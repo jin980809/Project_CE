@@ -31,10 +31,25 @@
 main      ← 출시·제출용. 안정 버전만. dev에서 PR로만 들어옴
  └ dev    ← 개발 통합 브랜치(기본 브랜치). 모든 작업 브랜치는 여기서 따고 여기로 PR
     ├ feature/<설명>   새 기능, 아트·레벨 작업 등 일반 작업
-    └ fix/<설명>       버그 수정
+    ├ fix/<설명>       버그 수정
+    ├ preview/<설명>   시연·플레이테스트 빌드 준비, 실험적인 시도 미리보기
+    └ docs/<설명>      문서만 수정 (선택, feature/로 해도 됨)
+main
+ └ hotfix/<설명>       제출·출시한 빌드의 긴급 버그 수정 (main에서 따서 main과 dev 둘 다에 반영)
 ```
 
-- `<설명>`은 영어 소문자, 단어는 `-`로 연결: `feature/player-dash`, `fix/wall-jump-stuck`
+| 접두어 | 언제 | 어디서 따서 → 어디로 | 이름 예시 |
+| --- | --- | --- | --- |
+| `feature/` | 새 기능, 시스템, 아트·레벨·UI 작업 | `dev` → `dev` | `feature/player-move`, `feature/mirror-lobby`, `feature/login-ui`, `feature/stage01-layout`, `feature/db-account-table` |
+| `fix/` | `dev`에서 발견한 버그 수정 | `dev` → `dev` | `fix/wall-jump-stuck`, `fix/sync-position-jitter`, `fix/db-connect-timeout` |
+| `preview/` | 시연·플레이테스트용 빌드 준비, 결과를 미리 보여 주는 실험 | `dev` → (필요한 것만) `dev` | `preview/playtest-1`, `preview/midterm-demo`, `preview/new-camera-test` |
+| `docs/` | 문서만 수정 | `dev` → `dev` | `docs/branch-rules`, `docs/gdd-combat` |
+| `hotfix/` | 제출·출시한 빌드의 긴급 수정 | `main` → `main` + `dev` | `hotfix/crash-on-start`, `hotfix/server-login-fail` |
+
+- `<설명>`은 영어 소문자, 단어는 `-`로 연결합니다. 한글, 공백, 대문자는 쓰지 않습니다.
+- 무엇을 하는지 알 수 있게 짓습니다: `feature/test`, `fix/bug` 같은 이름은 피합니다.
+- 이슈가 있으면 번호를 붙여도 됩니다: `feature/12-player-move`
+- `preview/` 브랜치는 시연이 끝나면 지웁니다. 그 안에서 고친 버그나 쓸 만한 변경은 `fix/`·`feature/` PR로 `dev`에 다시 올립니다. 빌드한 커밋에는 태그를 붙입니다: `git tag playtest-1`
 - 작업은 항상 최신 `dev`에서 시작합니다.
   ```bash
   git switch dev
@@ -106,7 +121,7 @@ main      ← 출시·제출용. 안정 버전만. dev에서 PR로만 들어옴
 
 ## 7. AI 작업 시 추가 규칙
 
-- 사람과 같은 브랜치 규칙(`feature/`, `fix/`)을 따르고, `dev`, `main`에서 직접 작업하지 않습니다.
+- 사람과 같은 브랜치 규칙(2장의 접두어)을 따르고, `dev`, `main`에서 직접 작업하지 않습니다.
 - `.meta` 파일은 직접 만들지 않습니다. Unity가 생성합니다.
 - `Library/`, `Temp/`, `Logs/`, `UserSettings/`, `Builds/`는 읽거나 수정하지 않습니다.
 - `ProjectSettings/`, `Packages/`, `Assets/Plugins/`, 다른 사람의 `Assets/_Sandbox/` 폴더는 사용자 확인 없이 수정하지 않습니다.
