@@ -1,0 +1,99 @@
+# ============================================================
+# .gitattributes (ProjectCE)
+# - 줄바꿈은 LF로 통일
+# - 바이너리는 명시해서 Git이 텍스트로 비교/병합하지 않게 함
+# - Unity YAML 파일에는 merge=unityyamlmerge 속성만 붙여 둠
+#   → Smart Merge 드라이버를 자기 PC에 등록한 사람에게만 동작하고,
+#     등록하지 않은 사람은 일반 Git 병합으로 처리됩니다. (등록은 선택, 강제 아님)
+# - Git LFS는 사용하지 않습니다.
+# ============================================================
+
+* text=auto eol=lf
+
+# --- 코드 / 텍스트 ---
+*.cs        text diff=csharp
+*.shader    text
+*.hlsl      text
+*.cginc     text
+*.compute   text
+*.json      text
+*.xml       text
+*.md        text
+*.txt       text
+*.yml       text
+*.yaml      text
+*.uss       text
+*.uxml      text
+*.asmdef    text
+*.asmref    text
+
+# --- Unity YAML (Smart Merge 선택 사용) ---
+*.unity         text merge=unityyamlmerge
+*.prefab        text merge=unityyamlmerge
+*.asset         text merge=unityyamlmerge
+*.mat           text merge=unityyamlmerge
+*.anim          text merge=unityyamlmerge
+*.controller    text merge=unityyamlmerge
+*.overrideController text merge=unityyamlmerge
+*.physicMaterial     text merge=unityyamlmerge
+*.physicsMaterial2D  text merge=unityyamlmerge
+*.playable      text merge=unityyamlmerge
+*.mask          text merge=unityyamlmerge
+*.spriteatlas   text merge=unityyamlmerge
+*.spriteatlasv2 text merge=unityyamlmerge
+*.renderTexture text merge=unityyamlmerge
+*.terrainlayer  text merge=unityyamlmerge
+*.signal        text merge=unityyamlmerge
+*.lighting      text merge=unityyamlmerge
+*.meta          text merge=unityyamlmerge
+
+# --- 바이너리로 저장되는 .asset (위 규칙보다 아래에 있어야 덮어씀) ---
+**/LightingData.asset   binary
+**/NavMesh*.asset       binary
+**/TerrainData*.asset   binary
+
+# --- TextMeshPro 폰트 에셋: 텍스트지만 거대해서 diff만 끔 ---
+*SDF*.asset -diff
+
+# --- 바이너리 ---
+# 이미지
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.psd binary
+*.tga binary
+*.tif binary
+*.tiff binary
+*.bmp binary
+*.exr binary
+*.hdr binary
+# 3D
+*.fbx binary
+*.FBX binary
+*.obj binary
+*.blend binary
+*.glb binary
+# 오디오 / 비디오
+*.wav binary
+*.mp3 binary
+*.ogg binary
+*.aif binary
+*.aiff binary
+*.flac binary
+*.mp4 binary
+*.mov binary
+*.webm binary
+# 폰트 / 기타
+*.ttf binary
+*.otf binary
+*.dll binary
+*.so binary
+*.dylib binary
+*.bytes binary
+*.zip binary
+*.7z binary
+*.pdf binary
+*.pptx binary
+*.cubemap binary
+*.unitypackage binary
