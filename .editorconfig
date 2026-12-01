@@ -1,0 +1,21 @@
+# 코드 스타일 기본값 (Rider / VS / VS Code 공통)
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+[*.{yml,yaml,json,md,uss,uxml}]
+indent_size = 2
+
+[*.md]
+trim_trailing_whitespace = false
+
+[*.cs]
+# Unity 스타일: private 필드 _camelCase, 나머지는 AGENTS.md 6장 참고
+csharp_new_line_before_open_brace = all
+dotnet_sort_system_directives_first = true

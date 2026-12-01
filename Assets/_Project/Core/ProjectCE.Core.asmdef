@@ -1,0 +1,10 @@
+{
+    "name": "ProjectCE.Core",
+    "rootNamespace": "ProjectCE.Core",
+    "references": [
+        "ProjectCE.Shared",
+        "Mirror",
+        "Unity.InputSystem"
+    ],
+    "autoReferenced": true
+}

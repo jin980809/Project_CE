@@ -1,0 +1,37 @@
+# ============================================================
+# CODEOWNERS — 경로별 담당자. 해당 경로가 바뀐 PR에 담당자가 자동으로 리뷰어로 지정됩니다.
+# 규칙: 아래에 있는 줄이 위의 줄보다 우선합니다.
+# 공개 저장소라서 동작합니다. Ruleset에서 "Require review from Code Owners"를 켜면 담당자 승인이 필수가 됩니다.
+#
+# 담당자가 정해지면 주석(#)을 풀고 @아이디를 바꾸세요. 없는 아이디를 적으면 GitHub가 오류로 표시합니다.
+# AGENTS.md 5장의 담당 표와 맞춰 주세요.
+# ============================================================
+
+# 기본: 리드
+*                                       @jin980809
+
+# 기능 폴더별 담당 (미정)
+# /Assets/_Project/Core/                  @아이디
+# /Assets/_Project/Shared/                @아이디
+# /Assets/_Project/Features/Player/       @아이디
+# /Assets/_Project/Features/Combat/       @아이디
+# /Assets/_Project/Features/Inventory/    @아이디
+# /Assets/_Project/Features/UI/           @아이디
+# /Assets/_Project/Data/                  @아이디
+
+# 씬 담당자 (미정)
+# /Assets/_Project/Scenes/Main/           @아이디
+# /Assets/_Project/Scenes/Levels/         @아이디
+
+# 설정 / 패키지 / 외부 라이브러리 (변경 시 리드 확인)
+/Assets/_Project/Settings/              @jin980809
+/Assets/Plugins/                        @jin980809
+/ProjectSettings/                       @jin980809
+/Packages/                              @jin980809
+
+# 규칙 / 저장소 설정
+/AGENTS.md                              @jin980809
+/CLAUDE.md                              @jin980809
+/.github/                               @jin980809
+/.gitattributes                         @jin980809
+/.gitignore                             @jin980809

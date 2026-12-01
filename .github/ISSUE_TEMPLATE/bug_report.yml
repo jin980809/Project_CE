@@ -1,0 +1,82 @@
+name: 🐛 버그 제보
+description: 게임이나 에디터에서 잘못 동작하는 것을 알려 주세요.
+title: "[Bug] "
+labels: ["type: bug", "status: triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        재현 방법이 정확할수록 빨리 고칠 수 있어요. 스크린샷이나 영상을 꼭 붙여 주세요.
+  - type: textarea
+    id: summary
+    attributes:
+      label: 어떤 문제인가요?
+      placeholder: 예) 벽에 붙은 상태에서 점프하면 캐릭터가 벽 안으로 들어감
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 재현 방법
+      placeholder: |
+        1. Stage01 씬 열기
+        2. Play
+        3. 왼쪽 벽으로 이동 후 Space 연타
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 기대한 동작
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 실제 동작 / 스크린샷 / 영상
+      description: 이미지나 영상은 드래그해서 붙일 수 있어요.
+    validations:
+      required: true
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: 재현 빈도
+      options:
+        - 항상
+        - 가끔
+        - 한 번만 봄
+    validations:
+      required: true
+  - type: dropdown
+    id: severity
+    attributes:
+      label: 심각도
+      options:
+        - "치명적 - 진행 불가 / 크래시"
+        - "높음 - 핵심 기능 오작동"
+        - "보통 - 우회 가능"
+        - "낮음 - 사소한 표시 문제"
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: 발생 위치
+      options:
+        - 에디터 (Play 모드)
+        - 빌드 (Windows)
+        - 빌드 (macOS)
+        - 기타
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 브랜치 / 커밋 / 빌드 버전
+      placeholder: 예) dev @ a1b2c3d
+  - type: textarea
+    id: logs
+    attributes:
+      label: Console 로그
+      description: 에러 메시지를 복사해서 붙여 주세요.
+      render: shell

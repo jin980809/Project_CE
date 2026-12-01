@@ -1,0 +1,82 @@
+# ============================================================
+# 라벨 정의 (제안)
+# GitHub 기본 라벨을 지우고 아래로 교체하는 것을 권장합니다.
+# 수동으로 만들거나, 도구(예: github-label-sync, gh label create)로 일괄 생성할 수 있습니다.
+# 사용법은 docs/GITHUB_SETUP.md 3장 참고.
+# ============================================================
+
+# --- 종류 (type) : 이슈마다 1개 ---
+- name: "type: bug"
+  color: "d73a4a"
+  description: "잘못된 동작"
+- name: "type: feature"
+  color: "0e8a16"
+  description: "새 기능 / 시스템"
+- name: "type: art"
+  color: "e99695"
+  description: "아트·사운드 에셋"
+- name: "type: level"
+  color: "c2e0c6"
+  description: "레벨 디자인 / 씬 배치"
+- name: "type: refactor"
+  color: "fbca04"
+  description: "동작 변화 없는 코드 개선"
+- name: "type: docs"
+  color: "0075ca"
+  description: "문서"
+- name: "type: chore"
+  color: "bfdadc"
+  description: "설정·패키지·빌드·툴"
+
+# --- 영역 (area) : 여러 개 가능 ---
+- name: "area: gameplay"
+  color: "5319e7"
+  description: "플레이어, 전투, 메카닉"
+- name: "area: ui"
+  color: "5319e7"
+  description: "UI / UX"
+- name: "area: audio"
+  color: "5319e7"
+  description: "사운드"
+- name: "area: level"
+  color: "5319e7"
+  description: "스테이지 / 씬"
+- name: "area: system"
+  color: "5319e7"
+  description: "매니저, 저장, 입력, 에디터 툴"
+
+# --- 우선순위 (priority) ---
+- name: "P0"
+  color: "b60205"
+  description: "이번 마일스톤 필수 / 진행 불가 버그"
+- name: "P1"
+  color: "d93f0b"
+  description: "이번 마일스톤 목표"
+- name: "P2"
+  color: "fef2c0"
+  description: "여유 있으면"
+
+# --- 상태 (status) : 보드 컬럼과 겹치지 않는 것만 ---
+- name: "status: triage"
+  color: "ededed"
+  description: "새로 등록됨, 분류 필요"
+- name: "status: blocked"
+  color: "000000"
+  description: "다른 작업/에셋을 기다리는 중"
+- name: "status: needs-design"
+  color: "d4c5f9"
+  description: "기획 확정 필요"
+
+# --- 기타 ---
+- name: "scene-conflict"
+  color: "ff7619"
+  description: "씬 담당자 조율 필요"
+- name: "good first issue"
+  color: "7057ff"
+  description: "처음 참여하는 팀원에게 추천"
+- name: "wontfix"
+  color: "ffffff"
+  description: "하지 않기로 함"
+- name: "duplicate"
+  color: "cfd3d7"
+  description: "중복 이슈"

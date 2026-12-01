@@ -1,0 +1,61 @@
+name: ✨ 기능 제안 / 작업
+description: 새 기능, 시스템, 개선 작업을 등록합니다.
+title: "[Feature] "
+labels: ["type: feature", "status: triage"]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: 무엇을 만들까요?
+      description: 플레이어 입장에서 한두 문장으로 적어 주세요.
+      placeholder: 예) 플레이어가 Shift를 누르면 짧은 거리를 빠르게 대시한다
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: 왜 필요한가요?
+      description: 어떤 재미/문제를 위한 것인지, GDD의 어느 부분과 연결되는지
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 완료 조건
+      description: 이 조건을 모두 만족하면 이슈를 닫습니다.
+      placeholder: |
+        - [ ] 대시 거리, 쿨타임을 인스펙터에서 조정 가능
+        - [ ] 대시 중 무적
+        - [ ] 대시 이펙트/사운드 연결 (임시 리소스 가능)
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: 영역
+      multiple: true
+      options:
+        - 게임플레이
+        - UI
+        - 오디오
+        - 레벨
+        - 시스템/툴
+        - 기타
+    validations:
+      required: true
+  - type: dropdown
+    id: priority
+    attributes:
+      label: 우선순위 (제안)
+      options:
+        - "P0 - 이번 마일스톤 필수"
+        - "P1 - 이번 마일스톤 목표"
+        - "P2 - 여유 있으면"
+  - type: textarea
+    id: scenes
+    attributes:
+      label: 수정이 필요할 것 같은 씬/프리팹
+      description: 씬 담당자와 조율이 필요한지 미리 확인하려고 적습니다.
+  - type: textarea
+    id: refs
+    attributes:
+      label: 참고 자료
+      description: 레퍼런스 영상, 스케치, 링크 등

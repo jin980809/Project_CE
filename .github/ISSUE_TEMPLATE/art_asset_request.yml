@@ -1,0 +1,67 @@
+name: 🎨 아트/사운드 에셋 요청
+description: 필요한 스프라이트, 모델, 애니메이션, 이펙트, 사운드를 요청합니다.
+title: "[Asset] "
+labels: ["type: art", "status: triage"]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: 에셋 종류
+      options:
+        - 스프라이트 / 2D 이미지
+        - 3D 모델
+        - 애니메이션
+        - UI 그래픽
+        - VFX / 파티클
+        - 효과음 (SFX)
+        - 배경음 (BGM)
+        - 폰트
+        - 기타
+    validations:
+      required: true
+  - type: textarea
+    id: desc
+    attributes:
+      label: 무엇이 필요한가요?
+      placeholder: 예) 슬라임 적 - 대기/이동/피격/사망 애니메이션
+    validations:
+      required: true
+  - type: textarea
+    id: usage
+    attributes:
+      label: 어디에 쓰이나요?
+      description: 사용될 씬/프리팹, 게임 내 상황
+      placeholder: 예) Features/Enemy/Prefabs/Slime.prefab, Stage01 씬 초반부
+    validations:
+      required: true
+  - type: textarea
+    id: specs
+    attributes:
+      label: 사양
+      description: 해당 항목만 적어 주세요.
+      placeholder: |
+        - 크기 / 해상도: 32x32, PPU 32
+        - 프레임 수 / FPS: 대기 4f, 이동 6f, 12fps
+        - 폴리곤 / 본 수:
+        - 길이 (사운드): 0.5초 이내, 루프 여부
+        - 파일 형식: .png (스프라이트 시트) / .fbx / .wav
+        - 네이밍/위치: Features/Enemy/Art/Slime_Idle.png (Assets/_Project/README.md 참고)
+  - type: textarea
+    id: refs
+    attributes:
+      label: 레퍼런스 / 스케치
+      description: 이미지나 링크를 붙여 주세요.
+  - type: dropdown
+    id: placeholder
+    attributes:
+      label: 임시 리소스로 먼저 진행해도 되나요?
+      options:
+        - 예 (회색 박스/무료 에셋으로 먼저 작업)
+        - 아니오 (이 에셋이 있어야 진행 가능)
+    validations:
+      required: true
+  - type: input
+    id: due
+    attributes:
+      label: 필요 시점
+      placeholder: 예) M1 플레이테스트 전 / 2027-01-15

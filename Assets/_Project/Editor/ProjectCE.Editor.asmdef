@@ -1,0 +1,13 @@
+{
+    "name": "ProjectCE.Editor",
+    "rootNamespace": "ProjectCE.Editor",
+    "references": [
+        "ProjectCE.Core",
+        "ProjectCE.Shared",
+        "ProjectCE.Features"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "autoReferenced": false
+}

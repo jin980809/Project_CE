@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 작업 규칙 (AGENTS.md)
+    url: https://github.com/jin980809/Project_CE/blob/dev/AGENTS.md
+    about: 이슈를 만들기 전에 규칙을 확인해 주세요.

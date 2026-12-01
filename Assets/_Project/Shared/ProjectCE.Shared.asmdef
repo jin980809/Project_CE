@@ -1,0 +1,6 @@
+{
+    "name": "ProjectCE.Shared",
+    "rootNamespace": "ProjectCE.Shared",
+    "references": [],
+    "autoReferenced": true
+}
