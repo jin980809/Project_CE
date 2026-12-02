@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a48ae0e3ea5903d4b8af92c969ebc0c2, type: 3}
+  m_Name: BP_FencePost
+  m_EditorClassIdentifier: ProjectCE.Features::ProjectCE.Features.Construction.ConstructionBlueprint
+  _displayName: "\uBAA9\uCC45"
+  _completedPrefab: {fileID: 9160410415602545823, guid: acb7bcc4189248f4e9c742489acaa65f, type: 3}
+  _stages:
+  - _name: "\uBAA9\uCC45 \uC138\uC6B0\uAE30"
+    _seconds: 3
+    _costs:
+    - _type: 0
+      _amount: 1
+  _footprint: {x: 0.252, y: 0.25200015}
+  _height: 1.3799999
+  _isFencePost: 1
+  _isPlank: 0

@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b891a2ee607ac214faf646470d0276ed, type: 3}
+  m_Name: WorldPropCatalog_Default
+  m_EditorClassIdentifier: ProjectCE.Features::ProjectCE.Features.WorldGen.WorldPropCatalog
+  _entries:
+  - Kind: 0
+    Prefab: {fileID: 4969688320142918857, guid: 2b0f3c284437d984585f407e4e9688ad, type: 3}
+  - Kind: 1
+    Prefab: {fileID: 9207940263234003257, guid: a7f6e3edb8c1ac149ad76d55444f3238, type: 3}
+  - Kind: 2
+    Prefab: {fileID: 6892408572899934271, guid: d0941aac79a545a4185b61b2aaad79da, type: 3}
+  - Kind: 3
+    Prefab: {fileID: 4573034356150226185, guid: 44b27739ecb66694ab4f4d1661b76b68, type: 3}
+  - Kind: 4
+    Prefab: {fileID: 3171722221509964621, guid: 0ead9341f08998549b69a38b3cb996a5, type: 3}
+  - Kind: 5
+    Prefab: {fileID: 8343290357285173871, guid: 033a715c4a8d8484885e0153b22d93b1, type: 3}
+  - Kind: 6
+    Prefab: {fileID: 4246828764033289637, guid: 19c75c23b39c0b04fa33b6e5ea16bb4d, type: 3}
+  - Kind: 7
+    Prefab: {fileID: 5085992091814292095, guid: cb0d492e76fd7184e8c68ce557d7aac5, type: 3}
+  - Kind: 8
+    Prefab: {fileID: 2024608630334000490, guid: 64278fac916f1874495f5c6651e68f2b, type: 3}
+  - Kind: 9
+    Prefab: {fileID: 1911671529617544760, guid: cd72b9052c00b2444a4c3030503cef0c, type: 3}

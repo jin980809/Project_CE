@@ -1,0 +1,43 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a48ae0e3ea5903d4b8af92c969ebc0c2, type: 3}
+  m_Name: BP_WoodHut
+  m_EditorClassIdentifier: ProjectCE.Features::ProjectCE.Features.Construction.ConstructionBlueprint
+  _displayName: "\uC624\uB450\uB9C9"
+  _completedPrefab: {fileID: 3802851686094492395, guid: 3eef37464246aca4ba8f0222ef95e1e2, type: 3}
+  _stages:
+  - _name: "\uD1A0\uB300 \uC9D3\uAE30"
+    _seconds: 4
+    _costs:
+    - _type: 1
+      _amount: 6
+  - _name: "\uAE30\uB465 \uC138\uC6B0\uAE30"
+    _seconds: 3
+    _costs:
+    - _type: 0
+      _amount: 4
+  - _name: "\uBCBD \uC138\uC6B0\uAE30"
+    _seconds: 5
+    _costs:
+    - _type: 0
+      _amount: 8
+  - _name: "\uC9C0\uBD95 \uC5B9\uAE30"
+    _seconds: 4
+    _costs:
+    - _type: 0
+      _amount: 4
+    - _type: 2
+      _amount: 2
+  _footprint: {x: 4.6508827, y: 4.2749996}
+  _height: 3.6249995
+  _isFencePost: 0
+  _isPlank: 0

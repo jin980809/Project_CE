@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cfcc0c36887b85a41b4f07aa8a6fa99c, type: 3}
+  m_Name: IslandGenSettings_Default
+  m_EditorClassIdentifier: ProjectCE.Features::ProjectCE.Features.WorldGen.IslandGenSettings
+  _sizeX: 1500
+  _sizeZ: 1100
+  _cellSize: 1
+  _chunkCells: 64
+  _islandFill: 0.8
+  _coastNoiseScale: 320
+  _coastNoiseStrength: 0.45
+  _coastFalloff: 0.22
+  _seaFloor: -6
+  _landBase: 1
+  _hillHeight: 38
+  _hillNoiseScale: 220
+  _hillOctaves: 5
+  _hillContrast: 1.6
+  _hillSharpness: 2.2
+  _sandMaxHeight: 1.8
+  _rockMinHeight: 24
+  _rockMaxNormalY: 0.8
