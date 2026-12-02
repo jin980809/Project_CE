@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace ProjectCE.Features.Hunting
 {
-    // The third-person camera: a low quarter view that the middle mouse button orbits and the wheel zooms,
+    // The third-person camera: a low quarter view that the middle mouse button or the left/right arrows orbit and the wheel zooms,
     // and an over-the-shoulder view while aiming. IslandField only needs Yaw (which way W walks), View and Reach
     // from it, so another camera can take its place: keep those three and call nothing else here.
     public sealed class FollowCamera
@@ -10,6 +10,8 @@ namespace ProjectCE.Features.Hunting
         // Low perspective quarter view. Holding the middle mouse button orbits.
         const float ViewYaw = 32, ViewPitch = 24, ViewFov = 50, ViewHeight = 1.25f;
         const float OrbitSpeed = 3;
+        // ←/→ 를 누르고 있는 동안 카메라가 캐릭터 주위를 도는 속도(도/초).
+        const float KeyTurnSpeed = 120;
         // Holding the right mouse button aims the bow from just over the right shoulder.
         const float AimFov = 45, AimDistance = 2.2f, AimSpeed = 1.6f, AimStartPitch = 11;
         static readonly Vector3 AimShoulder = new Vector3(.68f, 1.6f, 0);
@@ -44,7 +46,7 @@ namespace ProjectCE.Features.Hunting
 
         public void StartAim() => aimPitch = AimStartPitch;
 
-        // Mouse look: turns the aim while aiming, otherwise zooms with the wheel and orbits with the middle button.
+        // Mouse look: turns the aim while aiming, otherwise zooms with the wheel and orbits with the middle button or the left/right arrows.
         public void Turn(bool aiming)
         {
             var look = HuntInput.Look;
@@ -56,6 +58,7 @@ namespace ProjectCE.Features.Hunting
                 return;
             }
             distance = Mathf.Clamp(distance - HuntInput.Scroll * .6f, 3.5f, 12);
+            yaw += HuntInput.TurnView * KeyTurnSpeed * Time.deltaTime;
             if (!HuntInput.OrbitHeld) return;
             yaw += x * OrbitSpeed;
             pitch = Mathf.Clamp(pitch - y * OrbitSpeed, 10, 55);

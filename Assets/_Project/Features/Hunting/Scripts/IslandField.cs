@@ -199,6 +199,11 @@ namespace ProjectCE.Features.Hunting
         const float PlayerWalkStride = 1.32f, PlayerRunStride = 2.4f;
         float runBlend;
         float gait, blend, shotWanted;
+        // 점프: 발이 땅에서 뜬 높이와 위로 가는 속도. 이동은 지면에 붙이는 방식이라 높이만 따로 더한다.
+        // 높이 .5m, 체공 약 .45초. 실제 중력보다 세게 당겨야 사람 점프처럼 짧고 경쾌해 보인다.
+        const float JumpHeight = .5f, JumpGravity = 20;
+        float lift, liftSpeed;
+        bool Airborne => lift > 0 || liftSpeed > 0;
 
         static void EnsureModel(Transform holder, string model)
         {
@@ -437,6 +442,8 @@ namespace ProjectCE.Features.Hunting
             // Start가 도중에 실패하면 매 프레임 NullReference가 쌓여 첫 오류가 묻힌다. 준비가 안 됐으면 아무것도 하지 않는다.
             if (archer == null) return;
             var dt = Time.deltaTime;
+            // 이동·줍기 판단은 지면 높이에서 하고, 이동이 끝난 뒤 Jump에서 점프 높이를 다시 더한다.
+            if (lift > 0) _player.position -= Vector3.up * lift;
             var input = Vector3.ClampMagnitude(new Vector3(HuntInput.Move.x, 0, HuntInput.Move.y), 1);
             Look();
             UpdatePickUp(dt);
@@ -464,9 +471,12 @@ namespace ProjectCE.Features.Hunting
             runBlend = Mathf.MoveTowards(runBlend, walking && runRequested ? 1f : 0f, dt * 6f);
             Vector3 travel = _player.position - beforeMove;
             travel.y = 0;
+            // 공중에서는 걸음 박자를 멈춰, 뛰어오른 순간의 보폭 자세를 그대로 들고 간다.
+            bool wasAirborne = Airborne;
+            Jump(dt);
             float stride = Mathf.Lerp(PlayerWalkStride, PlayerRunStride, runBlend);
             float sign = Vector3.Dot(travel, _player.forward) < -.1f * travel.magnitude ? -1f : 1f;
-            gait = Mathf.Repeat(gait + sign * travel.magnitude / stride, 1f);
+            if (!wasAirborne) gait = Mathf.Repeat(gait + sign * travel.magnitude / stride, 1f);
             blend = Mathf.MoveTowards(blend, walking ? 1 : 0, dt * 8);
             archer.Tick(dt, aiming, walking, runBlend);
             archer.Reset();
@@ -478,6 +488,25 @@ namespace ProjectCE.Features.Hunting
             Repopulate(dt);
             wildlife?.Tick(dt);
             ClearBodies();
+        }
+
+        // Space로 뛰어오른다. 조준·줍기·손질 중이거나 이미 공중이면 무시한다.
+        // 앞으로 가는 속도는 땅에서와 같고, 나무·바위는 땅에서처럼 막는다(뛰어넘지는 못함).
+        void Jump(float dt)
+        {
+            if (!Airborne && HuntInput.JumpPressed && Application.isFocused
+                && !aiming && !Picking && !butchering && !MovementLocked)
+                liftSpeed = Mathf.Sqrt(2 * JumpGravity * JumpHeight);
+            if (!Airborne) return;
+            liftSpeed -= JumpGravity * dt;
+            lift += liftSpeed * dt;
+            if (lift <= 0)
+            {
+                lift = 0;
+                liftSpeed = 0;
+                return;
+            }
+            _player.position += Vector3.up * lift;
         }
 
         void Advance(Hare h, float dt)
