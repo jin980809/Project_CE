@@ -1,0 +1,714 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace ProjectCE.Features.Hunting
+{
+    // The survivor's bow: its model, the draw and reload timing, and the body pose laid over the animation clips.
+    public sealed class Archer
+    {
+        // Seconds to raise and lower the bow, and to fetch the next arrow.
+        const float RaiseSeconds = .45f, LowerSeconds = .35f, ReloadSeconds = .8f;
+        // Draw per second at the start and at the end. The string gets heavier, so the draw slows down: about 1 second in all.
+        const float LightDraw = 2.2f, HeavyDraw = .35f;
+        // A shot needs at least this much draw. Holding a full draw for SteadySeconds steadies the aim.
+        const float MinDraw = .4f, SteadySeconds = 1;
+        // Largest error of a shot, in degrees: half drawn, just fully drawn, fully steadied, and added while walking.
+        const float LooseSpread = 4.5f, FullSpread = 2, SteadySpread = .9f, WalkSpread = 1.5f;
+
+        // Bow space: +z points at the target, +y runs up the upper limb, and the arrow passes through the origin.
+        // The handle is beside and below it, so the arrow lies on top of the hand and passes the wood on the left.
+        static readonly Vector3 Grip = new Vector3(.026f, -.090f, 0);
+        // The fingers of the draw hand pull the string this far below the arrow, over this much of the string.
+        const float HookBelow = .064f, HookSpan = .115f;
+        const float LimbLength = .58f, Brace = .16f, DrawLength = .51f;
+        public const float ArrowLength = .63f;
+        // Where the fully drawn string ends up, from the head joint and turned to the target: the arrow beside the mouth, the hand below it.
+        static readonly Vector3 Anchor = new Vector3(.13f, -.053f, .105f);
+        // Distance from the anchor to the grip before drawing. The bow arm pushes out to DrawLength during the draw.
+        const float NearGrip = .42f;
+        // The draw hand comes in from the side by this many degrees, which keeps the wrist straight.
+        const float HookYaw = 10;
+
+        // How far the chest turns side-on, before drawing and fully drawn. The hips and feet take part of it, less while walking.
+        const float OpenTwist = 40, FullTwist = 70, HipTurn = 38, WalkingHipTurn = 10;
+        const float ShoulderHeight = 1.35f;
+        // Collarbones, in degrees: the bow shoulder reaches forward, the draw shoulder pulls back as the string does.
+        const float BowCollar = 14, DrawCollar = 10, CollarLift = 6, PickCollar = 12, PickDrop = 24;
+        // How far the elbows swing away from the body while the bow is raised or lowered, in degrees.
+        const float RaiseSwing = 14;
+
+        // Where a hand holds something, measured from the wrist: along the hand and into the palm.
+        const float FistReach = .095f, FistDepth = .035f, HookReach = .160f, HookDepth = .030f;
+        // Ears are held by the fingers, a little further out than something in the middle of the fist.
+        const float PinchReach = .152f, PinchDepth = .030f;
+        // Finger bend at each of the three joints, for a fist and for fingers hooked around the string.
+        static readonly float[] Fist = { 42, 42, 42 }, Hook = { 4, 58, 52 };
+        // Upper body while kneeling, in degrees: bent forward, right shoulder turned forward and lowered, and head down.
+        const float KneelBend = 58, KneelTurn = 30, KneelRoll = 26, KneelLook = 36;
+        // Where the bow hand goes while kneeling: out to the left, with the bow pointing forward (right, up, forward).
+        static readonly Vector3 KneelBow = new Vector3(-.50f, .50f, .16f);
+        // On the back (user's choice A, 2026-12-02): the bow lies flat against the back, wood and string both touching it,
+        // slanting from the right hip (lower tip) up to above the left shoulder (upper tip, BackLimb). The wood bows out
+        // toward the left hip (BackBulge, the bow's forward axis) and the string runs on the right-shoulder side.
+        // All in right, up, forward from the survivor at rest; fastened to UpperChest. The closest part of the bow stays
+        // about 1.5cm off the body.
+        static readonly Vector3 BackGrip = new Vector3(0, 1.10f, -.195f), BackLimb = new Vector3(-.55f, 1, 0),
+            BackBulge = new Vector3(-1, -.55f, 0);
+        // Putting the bow away or taking it out: how long it takes.
+        const float SwitchSeconds = 1.14f;
+        // Putting the bow away, in the user's keyed poses (2026-12-02). Each row: time in seconds, then the
+        // left arm's turns from the clip pose in degrees: upper arm forward, forearm forward from the upper arm, hand forward
+        // from the forearm (all about the survivor's right, so "down" turns toward "forward"), and the forearm turned toward
+        // the survivor's right, and the neck (with the head) bent forward. 1 hand forward and up, 2 level, 3 overhead, 4 over the shoulder with the forearm behind the
+        // head; then the empty hand comes back the same way (3, 2, 1) and down to the clip pose (user, 12:19: .18s longer,
+        // poses 3 and 1 added on the way back). The bow stays fast in the fist until StowRelease, then is laid on the back
+        // by StowLaid. 2026-12-02 14:16: pose 5-1 (forearm 20 more) between 5 and 5 again, where the hand lets go; the neck
+        // bends 10 forward from 4 to 5 and back from 6 to 7. Taking it out plays the same rows backwards. The arm passes through the poses without stopping at each
+        // one (see StowCurve); the way up and the laying down were given more of the time (2026-12-02, the bow spun too fast).
+        static readonly float[,] StowKeys =
+        {
+            { 0, 0, 0, 0, 0, 0 },
+            { .10f, 45, 20, 20, 0, 0 },
+            { .20f, 85, 20, 20, 0, 0 },
+            { .30f, 130, 20, 20, 0, 0 },
+            { .40f, 175, 65, 20, 30, 10 },
+            { .48f, 175, 85, 20, 30, 10 },
+            { .56f, 175, 65, 20, 30, 10 },
+            { .68f, 130, 20, 20, 0, 10 },
+            { .78f, 85, 20, 20, 0, 0 },
+            { .88f, 45, 20, 20, 0, 0 },
+            { SwitchSeconds, 0, 0, 0, 0, 0 },
+        };
+        // Seconds into the switch: the bow, still in the hand, starts turning to its place on the back (StowRelease), and
+        // lies there when the hand lets go at pose 5-1 (StowLaid).
+        const float StowRelease = .36f, StowLaid = .48f;
+        // Where the bow sits in the hand when not aiming: along the hand from the wrist, in the middle of the curled fingers
+        // (2026-12-02, 4.5cm further than FistReach, which aiming keeps).
+        const float HeldReach = .14f;
+        // The bow held but not aimed is turned this many degrees about its length (local up) at the grip, so the string,
+        // 12cm behind the grip, passes between the hand and the leg instead of through the wrist (user, 2026-12-02 14:25).
+        // Aiming and carrying blend from here to their own turns as before.
+        const float HeldSpin = -35;
+        // Running with the bow in hand (user's concept 9, 2026-12-01): the left arm hangs straight, a little forward, the
+        // hand on the grip; the bow stands across the front of the body, limbs left-right with the left tip a little higher,
+        // string above. The right forearm crosses the belly and the hand holds the string a fist to the right of the grip.
+        // 9b (2026-12-01): both arms raised about 20 degrees seen from the side, the string tucked between the left arm and
+        // the body, and the right elbow pushed out away from the armpit.
+        // 9c: the right hand holds the string 3cm further out and the elbow points straight out, so seen from the front the
+        // right upper arm opens about 10 degrees from the armpit.
+        // 9e: the left wrist bends up only CarryWristBend degrees from the forearm, with no sideways roll (back of the hand up),
+        // the fingers and the thumb wrap the grip tight (CarryFingerBend), and the string lies further back so it clears the forearm.
+        // Directions are in the player's space (x right, y up, z forward).
+        static readonly Vector3 CarryArm = new Vector3(-.07f, -.72f, .69f);
+        const float CarryArmReach = .40f;
+        const float CarryWristBend = 15;
+        // The left fist around the grip (user 2026-12-02): each finger joint is set to this angle from the bone before it,
+        // in the fingers' own curl plane (knuckle, middle, tip), and the thumb's tip joint to CarryThumbBend. The thumb's
+        // root joint stays as the clip has it.
+        static readonly float[] CarryFingerBend = { 45, 90, 45 };
+        const float CarryThumbBend = 45;
+        // The grip in that fist, from the wrist: along the hand and toward the palm (the middle of the ring the fingers make).
+        const float CarryGripReach = .132f, CarryGripDepth = .041f;
+        static readonly Vector3 CarryPalm = new Vector3(0, -1, 0), CarryBowElbow = new Vector3(-.7f, 0, -.4f);
+        static readonly Vector3 CarryLimb = new Vector3(-.97f, .24f, 0), CarryString = new Vector3(.071f, .284f, -.956f);
+        const float CarryHold = .13f;
+        static readonly Vector3 CarryFingers = new Vector3(-1, 0, .15f), CarryStringPalm = new Vector3(0, -1, -.3f);
+        static readonly Vector3 CarryStringElbow = new Vector3(1, -.3f, 0);
+        const float CarryRate = 4;
+
+        readonly Transform player, hips, neck, head, bow, nocked, upperChest;
+        readonly Transform[] spine;
+        readonly Arm left, right;
+        readonly List<Transform> posed = new List<Transform>();
+        readonly List<Quaternion> rest = new List<Quaternion>();
+        readonly Mesh bowMesh = new Mesh { name = "Bow" };
+        readonly Mesh arrowMesh;
+        readonly Material paint;
+        readonly Legs legs;
+        float reload, steady, walk, kneel, grab, carry, shownDraw = -1;
+        // The bow on the back: the grip in UpperChest space and the bow's turn relative to that bone.
+        Vector3 backGrip;
+        Quaternion backTurn;
+        // Putting away / taking out: 0 to 1 while it happens, and which way. Running with the bow: how far into that pose.
+        float switching = -1, running;
+        // How far this frame's pose is the running carry, for closing the left fist after the clip's finger curl.
+        float carried;
+        bool toBack;
+        // How far the body has opened up. It rises with the draw but eases back after a shot, while the string snaps.
+        float open;
+        Vector3 grabPoint;
+
+        public float Aim { get; private set; }
+        // The bow is on the back (from halfway through putting it away until halfway through taking it out).
+        public bool Stowed { get; private set; }
+        public bool Switching => switching >= 0;
+        // In hand and not being put away: it can be raised to aim.
+        public bool Armed => !Stowed && !Switching;
+        public bool Stowing => Switching && toBack;
+        public float Draw { get; private set; }
+        public bool Ready => reload <= 0 && Draw >= MinDraw;
+        public bool Steady => Draw >= 1 && steady >= 1 && walk <= 0;
+        public float Spread => Mathf.Lerp(Mathf.Lerp(LooseSpread, FullSpread, Mathf.InverseLerp(MinDraw, 1, Draw)), SteadySpread, steady)
+            + WalkSpread * walk;
+        public Vector3 Shoulders => player.position + Vector3.up * ShoulderHeight;
+
+        sealed class Arm
+        {
+            // twist is a helper bone that turns half as far as the upper arm, so the shoulder keeps its shape.
+            public Transform collar, upper, twist, lower, hand;
+            public readonly List<Transform> fingers = new List<Transform>(), thumb = new List<Transform>();
+            // The bone's x axis points out of the left palm and into the right one.
+            public float palm;
+            // Rest frames that line each bone up with its direction and the elbow's hinge, and the upper arm's rest rotation.
+            public Quaternion upperFrame, lowerFrame, upperRest;
+            // The planes the fingers and the thumb curl in at rest, in the hand's and the thumb root's space.
+            public Vector3 fingerAxis, thumbAxis;
+        }
+
+        public Archer(Transform player, Material paint)
+        {
+            this.player = player;
+            this.paint = paint;
+            var bones = new Dictionary<string, Transform>();
+            foreach (var t in player.GetComponentsInChildren<Transform>()) bones[t.name] = t;
+            Transform Bone(string name)
+            {
+                if (!bones.TryGetValue(name, out var bone)) throw new System.InvalidOperationException("Missing survivor bone: " + name);
+                return bone;
+            }
+            Arm Limb(string side, float palm)
+            {
+                var arm = new Arm
+                {
+                    collar = Bone(side + "Shoulder"), upper = Bone(side + "UpperArm"), twist = Bone(side + "UpperArmTwist"),
+                    lower = Bone(side + "LowerArm"), hand = Bone(side + "Hand"), palm = palm
+                };
+                foreach (var t in arm.hand.GetComponentsInChildren<Transform>())
+                    if (t != arm.hand) (t.name.Contains("Thumb") ? arm.thumb : arm.fingers).Add(t);
+                if (arm.fingers.Count > 1)
+                    arm.fingerAxis = Quaternion.Inverse(arm.hand.rotation) * Vector3.Cross(arm.fingers[0].up, arm.fingers[1].up).normalized;
+                if (arm.thumb.Count > 1)
+                    arm.thumbAxis = Quaternion.Inverse(arm.thumb[0].rotation) * Vector3.Cross(arm.thumb[0].up, arm.thumb[1].up).normalized;
+                Vector3 first = arm.lower.position - arm.upper.position, second = arm.hand.position - arm.lower.position;
+                var hinge = Vector3.Cross(first, second);
+                arm.upperFrame = Quaternion.Inverse(arm.upper.rotation) * Quaternion.LookRotation(first, hinge);
+                arm.lowerFrame = Quaternion.Inverse(arm.lower.rotation) * Quaternion.LookRotation(second, hinge);
+                // The helper has the same rest rotation as the upper arm and is never moved by the clips.
+                arm.upperRest = arm.twist.localRotation;
+                posed.Add(arm.collar); posed.Add(arm.upper); posed.Add(arm.lower); posed.Add(arm.hand);
+                posed.AddRange(arm.fingers);
+                posed.AddRange(arm.thumb);
+                return arm;
+            }
+            hips = Bone("Hips");
+            legs = new Legs(player);
+            spine = new[] { Bone("Spine"), Bone("Chest"), Bone("UpperChest") };
+            upperChest = spine[2];
+            neck = Bone("Neck");
+            head = Bone("Head");
+            left = Limb("Left", 1);
+            right = Limb("Right", -1);
+            posed.AddRange(legs.Bones);
+            posed.Add(hips);
+            posed.AddRange(spine);
+            posed.Add(neck);
+            posed.Add(head);
+            foreach (var bone in posed) rest.Add(bone.localRotation);
+
+            bow = Build("Bow", bowMesh);
+            // Not a child of the hand: the imported skeleton is scaled by 100.
+            bow.SetParent(player, false);
+            arrowMesh = ArrowShape();
+            nocked = Build("Nocked arrow", arrowMesh);
+            nocked.SetParent(bow, false);
+            nocked.gameObject.SetActive(false);
+            ShapeBow();
+            HoldBow(Quaternion.identity, 0, HeldReach);
+            // The place on the back, taken from the pose at start and kept relative to the chest from then on.
+            var onBack = Quaternion.LookRotation(player.TransformDirection(BackBulge), player.TransformDirection(BackLimb));
+            backGrip = upperChest.InverseTransformPoint(player.TransformPoint(BackGrip));
+            backTurn = Quaternion.Inverse(upperChest.rotation) * onBack;
+        }
+
+        // Puts the bow on the back, or takes it out again. Ignored while it is already moving or while aiming.
+        public void Toggle()
+        {
+            if (Switching || Aim > 0) return;
+            toBack = !Stowed;
+            switching = 0;
+        }
+
+        Transform Build(string name, Mesh mesh)
+        {
+            var part = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
+            part.GetComponent<MeshFilter>().sharedMesh = mesh;
+            part.GetComponent<MeshRenderer>().sharedMaterial = paint;
+            return part.transform;
+        }
+
+        public Transform CreateArrow() => Build("Arrow", arrowMesh);
+
+        // run is how far the survivor has gone from walking into running (0 to 1).
+        public void Tick(float dt, bool aiming, bool walking, float run)
+        {
+            if (Switching)
+            {
+                switching += dt / SwitchSeconds;
+                // Halfway, the bow changes from the hand to the back or back again.
+                if (switching >= .5f) Stowed = toBack;
+                if (switching >= 1) switching = -1;
+            }
+            running = Mathf.MoveTowards(running, Armed && !aiming && Aim <= 0 && run > .5f ? 1 : 0, dt * CarryRate);
+            Aim = Mathf.MoveTowards(Aim, aiming && Armed ? 1 : 0, dt / (aiming ? RaiseSeconds : LowerSeconds));
+            reload = Mathf.Max(0, reload - dt);
+            Draw = aiming && Aim > .8f && reload <= 0
+                ? Mathf.Min(1, Draw + dt * Mathf.Lerp(LightDraw, HeavyDraw, Draw))
+                : Mathf.MoveTowards(Draw, 0, dt * 6);
+            open = Mathf.Max(Draw, Mathf.MoveTowards(open, 0, dt * 3));
+            walk = Mathf.MoveTowards(walk, walking ? 1 : 0, dt * 4);
+            steady = Draw >= 1 && !walking ? Mathf.Min(1, steady + dt / SteadySeconds) : Mathf.MoveTowards(steady, 0, dt * 4);
+        }
+
+        // Where the arrow's nock and tip are right now.
+        public void ArrowLine(out Vector3 nock, out Vector3 tip)
+        {
+            nock = bow.TransformPoint(0, 0, NockZ);
+            tip = nock + bow.forward * ArrowLength;
+        }
+
+        // The two tips of the bow right now, for checking that it stays clear of trees and rocks.
+        public void BowTips(out Vector3 top, out Vector3 bottom)
+        {
+            top = bow.TransformPoint(LimbPoint(1, 1));
+            bottom = bow.TransformPoint(LimbPoint(1, -1));
+        }
+
+        public void Release()
+        {
+            Draw = 0;
+            reload = ReloadSeconds;
+            steady = 0;
+            nocked.gameObject.SetActive(false);
+            ShapeBow();
+        }
+
+        // Call before the clips are evaluated, so nothing laid over them last frame can build up.
+        public void Reset()
+        {
+            for (int i = 0; i < posed.Count; i++) posed[i].localRotation = rest[i];
+        }
+
+        // Where the right hand holds things by the fingers.
+        public Vector3 RightFist => right.hand.position + right.hand.up * PinchReach + right.hand.right * (right.palm * PinchDepth);
+
+        // For the next Pose: how far down on one knee, how far the right hand has reached for a point, and how far it has
+        // turned from picking something up off the ground to carrying it.
+        public void PickUp(float kneeling, float reaching, float carrying, Vector3 point)
+        {
+            kneel = kneeling;
+            grab = reaching;
+            carry = carrying;
+            grabPoint = point;
+        }
+
+        // Call after the clips are evaluated and the camera has moved.
+        public void Pose(Quaternion look, Vector3 target)
+        {
+            float weight = Mathf.SmoothStep(0, 1, Aim);
+            carried = 0;
+            if (weight > 0)
+            {
+                Stand(Mathf.DeltaAngle(0, look.eulerAngles.x), weight);
+                float reach = Mathf.Lerp(NearGrip, DrawLength, open);
+                var gripAt = Anchor + Vector3.forward * reach;
+                var aim = Quaternion.LookRotation(target - (head.position + look * gripAt));
+                Vector3 ahead = aim * Vector3.forward, side = aim * Vector3.right, grip = head.position + aim * gripAt;
+
+                // The grip is upright, so the bow hand may turn around it and keep the wrist nearly straight.
+                var bowElbow = aim * new Vector3(-1, -.45f, 0);
+                var handle = grip + aim * Grip;
+                Solve(left, handle - ahead * FistReach - side * FistDepth, bowElbow, out var bowJoint, out var bowWrist, out _);
+                var forearm = Vector3.ProjectOnPlane(bowWrist - bowJoint, aim * Vector3.up).normalized;
+                var knuckles = Vector3.Slerp(ahead, forearm, .8f);
+                var palm = Vector3.Cross(aim * Vector3.up, knuckles);
+                Reach(left, handle, knuckles, palm, bowElbow, FistReach, FistDepth, Collar(left, BowCollar, CollarLift), weight);
+                HoldBow(aim, weight, Mathf.Lerp(HeldReach, FistReach, weight));
+
+                // After a shot the hand goes down to the hip for the next arrow, around the body, and back up to the string.
+                var atString = bow.TransformPoint(0, -HookBelow, NockZ);
+                float done = 1 - reload / ReloadSeconds, fetch = 0;
+                if (reload > 0)
+                {
+                    bool down = done < .5f;
+                    float t = Mathf.SmoothStep(0, 1, down ? done * 2 : done * 2 - 1);
+                    fetch = down ? t : 1 - t;
+                    atString = Vector3.Lerp(down ? head.position + aim * (Anchor + Vector3.down * HookBelow) : atString, player.TransformPoint(.30f, .92f, -.05f), fetch)
+                        + player.right * (.14f * Mathf.Sin(Mathf.PI * fetch));
+                }
+                var inwards = aim * Quaternion.Euler(0, -HookYaw, 0) * Vector3.forward;
+                var fingers = Vector3.Slerp(inwards, (Vector3.down + player.forward * .3f).normalized, fetch);
+                var inward = Vector3.ProjectOnPlane(-side, fingers).normalized;
+                // The draw elbow points out to the side at first and swings back as the string is pulled.
+                var pull = aim * Vector3.Slerp(new Vector3(1, -.15f, -.2f).normalized, new Vector3(.2f, 0, -1).normalized, open);
+                var elbow = Vector3.Slerp(pull, (player.right * .6f - player.forward).normalized, fetch);
+                Reach(right, atString, fingers, inward, elbow, HookReach, HookDepth,
+                    Collar(right, -DrawCollar * open * (1 - fetch), CollarLift * (1 - fetch)), weight);
+            }
+            else
+            {
+                if (kneel > 0) Kneel();
+                if (grab > 0)
+                {
+                    // The fist points down to the ground and turns level for carrying, so the ears run straight down through it.
+                    var fingers = Vector3.Slerp((Vector3.down + player.forward * .45f).normalized, player.forward, carry);
+                    var inward = Vector3.ProjectOnPlane(-player.right, fingers).normalized;
+                    var elbow = player.right - player.forward * Mathf.Lerp(.2f, 1, carry);
+                    Reach(right, grabPoint, fingers, inward, elbow, PinchReach, PinchDepth, Collar(right, PickCollar, -PickDrop * kneel), grab);
+                }
+                float hand = Mathf.Max(grab, kneel);
+                if (Switching) Switch();
+                else if (Stowed) OnBack();
+                else if (running > 0 && hand < 1) Carry(Mathf.SmoothStep(0, 1, running) * (1 - hand));
+                else HoldBow(Quaternion.identity, 0, HeldReach);
+            }
+            // An empty left hand is only loosely closed.
+            Curl(left, Fist, Stowed && !Switching ? .35f : 1);
+            if (carried > 0) GripFist(left, carried);
+            if (weight > 0) Curl(right, Hook, weight);
+            else if (running > 0 && grab <= 0) Curl(right, Fist, Mathf.SmoothStep(0, 1, running));
+            else Curl(right, Fist, grab);
+            Soften(left);
+            Soften(right);
+            ShapeBow();
+            // The arrow shows up once the draw hand is at the string.
+            bool loaded = Aim > .8f && reload <= 0;
+            if (nocked.gameObject.activeSelf != loaded) nocked.gameObject.SetActive(loaded);
+            nocked.localPosition = new Vector3(0, 0, NockZ);
+        }
+
+        void Kneel()
+        {
+            Quaternion neckFacing = neck.rotation, headFacing = head.rotation;
+            legs.Kneel(kneel);
+            Vector3 side = player.right, forward = player.forward;
+            foreach (var bone in spine)
+                bone.rotation = Quaternion.AngleAxis(KneelBend * kneel / spine.Length, side)
+                    * Quaternion.AngleAxis(-KneelTurn * kneel / spine.Length, Vector3.up)
+                    * Quaternion.AngleAxis(-KneelRoll * kneel / spine.Length, forward) * bone.rotation;
+            var look = Quaternion.AngleAxis(KneelLook * kneel, side);
+            neck.rotation = Quaternion.Slerp(neck.rotation, look * neckFacing, .5f);
+            head.rotation = look * headFacing;
+            Reach(left, player.TransformPoint(KneelBow), Vector3.down, side, -forward - side, FistReach, FistDepth, Quaternion.identity, kneel);
+        }
+
+        // ---- Carrying the bow
+
+        void OnBack() => bow.SetPositionAndRotation(BackOrigin(out var turn), turn);
+
+        // Where the bow's origin goes on the back (and its turn), so that its grip sits at backGrip.
+        Vector3 BackOrigin(out Quaternion turn)
+        {
+            turn = upperChest.rotation * backTurn;
+            return upperChest.TransformPoint(backGrip) - turn * Grip;
+        }
+
+        // Putting the bow away or taking it out (see StowKeys). The arm is turned from the clip pose about fixed axes, so the
+        // hand does not roll on its own; the bow is held fast in the fist, at right angles to the hand, until StowRelease.
+        // From there it goes, still following the hand, to its place on the back, and lies there from StowLaid on.
+        void Switch()
+        {
+            // Seconds into putting it away (taking it out runs the same time backwards).
+            float there = (toBack ? switching : 1 - switching) * SwitchSeconds;
+            StowPose(there);
+            HoldBow(Quaternion.identity, 0, HeldReach);
+            if (there <= StowRelease) return;
+            var backAt = BackOrigin(out var backTurnNow);
+            float laid = Mathf.SmoothStep(0, 1, (there - StowRelease) / (StowLaid - StowRelease));
+            bow.SetPositionAndRotation(Vector3.Lerp(bow.position, backAt, laid), Quaternion.Slerp(bow.rotation, backTurnNow, laid));
+        }
+
+        // Turns the left arm into the StowKeys pose for this many seconds into the switch, on top of the clip pose.
+        void StowPose(float there)
+        {
+            int last = StowKeys.GetLength(0) - 1, k = 1;
+            while (k < last && there > StowKeys[k, 0]) k++;
+            float t = Mathf.InverseLerp(StowKeys[k - 1, 0], StowKeys[k, 0], there);
+            float Key(int column) => StowCurve(k - 1, column, t);
+            // A negative turn about the survivor's right takes "down" toward "forward".
+            var side = player.right;
+            left.upper.rotation = Quaternion.AngleAxis(-Key(1), side) * left.upper.rotation;
+            left.lower.rotation = Quaternion.AngleAxis(-Key(2), side) * left.lower.rotation;
+            left.hand.rotation = Quaternion.AngleAxis(-Key(3), side) * left.hand.rotation;
+            // Then the forearm (with the hand) toward the survivor's right, in the plane of the forearm and that direction.
+            var forearm = (left.hand.position - left.lower.position).normalized;
+            var across = Vector3.Cross(forearm, side);
+            if (across.sqrMagnitude > 1e-6f)
+                left.lower.rotation = Quaternion.AngleAxis(Key(4), across.normalized) * left.lower.rotation;
+            // The neck (the head follows) bent forward: a positive turn about the survivor's right takes "up" toward "forward".
+            neck.rotation = Quaternion.AngleAxis(Key(5), side) * neck.rotation;
+        }
+
+        // One StowKeys column between rows row and row + 1 (t from 0 to 1) on a smooth curve through the rows, so the arm keeps
+        // moving through each pose instead of stopping there. It eases in and out only at the first and last rows and where
+        // the column turns back (no overshoot past a pose).
+        static float StowCurve(int row, int column, float t)
+        {
+            float span = StowKeys[row + 1, 0] - StowKeys[row, 0];
+            float from = StowKeys[row, column], to = StowKeys[row + 1, column];
+            float leave = StowSlope(row, column) * span, arrive = StowSlope(row + 1, column) * span;
+            float t2 = t * t, t3 = t2 * t;
+            return (2 * t3 - 3 * t2 + 1) * from + (t3 - 2 * t2 + t) * leave + (3 * t2 - 2 * t3) * to + (t3 - t2) * arrive;
+        }
+
+        // How fast a StowKeys column moves (degrees a second) as it passes a row: zero at the ends and where it turns back.
+        static float StowSlope(int row, int column)
+        {
+            int last = StowKeys.GetLength(0) - 1;
+            if (row <= 0 || row >= last) return 0;
+            float before = StowKeys[row, column] - StowKeys[row - 1, column], after = StowKeys[row + 1, column] - StowKeys[row, column];
+            if (before * after <= 0) return 0;
+            return (StowKeys[row + 1, column] - StowKeys[row - 1, column]) / (StowKeys[row + 1, 0] - StowKeys[row - 1, 0]);
+        }
+
+        // Running with the bow (concept 9): see CarryArm.
+        void Carry(float weight)
+        {
+            // The arm hangs straight from the shoulder, so the grip follows the body as it bobs.
+            var wrist = left.upper.position + player.TransformDirection(CarryArm).normalized * CarryArmReach;
+            var bowElbow = player.TransformDirection(CarryBowElbow);
+            Solve(left, wrist, bowElbow, out var joint, out var end, out _);
+            var fingers = Vector3.RotateTowards((end - joint).normalized, player.up, CarryWristBend * Mathf.Deg2Rad, 0);
+            var palm = Vector3.ProjectOnPlane(player.TransformDirection(CarryPalm), fingers).normalized;
+            float reach = Mathf.Lerp(HeldReach, CarryGripReach, weight), depth = Mathf.Lerp(FistDepth, CarryGripDepth, weight);
+            var handle = wrist + fingers * reach + palm * depth;
+            Reach(left, handle, fingers, palm, bowElbow, reach, depth, Quaternion.identity, weight);
+            carried = weight;   // the fingers close after the clip's curl, in Pose (GripFist)
+            var up = player.TransformDirection(CarryLimb);
+            var turn = Quaternion.LookRotation(-player.TransformDirection(CarryString), up);
+            HoldBow(turn, weight, reach, depth);
+            // A fist to the right of the grip along the string, the hand level along the forearm, palm down.
+            var atString = bow.TransformPoint(0, -CarryHold, NockZ);
+            var across = player.TransformDirection(CarryFingers).normalized;
+            var down = Vector3.ProjectOnPlane(player.TransformDirection(CarryStringPalm), across).normalized;
+            Reach(right, atString, across, down, player.TransformDirection(CarryStringElbow), FistReach, FistDepth, Quaternion.identity, weight);
+        }
+
+        // Turns the body side-on from the feet up, while the neck and head keep looking at the target.
+        void Stand(float pitch, float weight)
+        {
+            Quaternion neckFacing = neck.rotation, headFacing = head.rotation;
+            float twist = Mathf.Lerp(OpenTwist, FullTwist, open) * weight;
+            float hipTurn = Mathf.Lerp(HipTurn, WalkingHipTurn, walk) * weight;
+            hips.rotation = Quaternion.AngleAxis(hipTurn, Vector3.up) * hips.rotation;
+            foreach (var bone in spine)
+                bone.rotation = Quaternion.AngleAxis((twist - hipTurn) / spine.Length, Vector3.up)
+                    * Quaternion.AngleAxis(pitch * .5f * weight / spine.Length, player.right) * bone.rotation;
+            var lean = Quaternion.AngleAxis(pitch * .9f * weight, player.right);
+            neck.rotation = Quaternion.Slerp(neck.rotation, lean * neckFacing, .5f);
+            head.rotation = lean * headFacing;
+        }
+
+        // The limbs run along the hand's z axis. While aiming the bow points exactly at the target.
+        void HoldBow(Quaternion aim, float weight, float reach = FistReach, float depth = FistDepth)
+        {
+            var hand = left.hand;
+            var held = Quaternion.LookRotation(hand.up, -hand.forward) * Quaternion.AngleAxis(HeldSpin, Vector3.up);
+            var turn = Quaternion.Slerp(held, aim, weight);
+            bow.SetPositionAndRotation(hand.position + hand.up * reach + hand.right * (left.palm * depth) - turn * Grip, turn);
+        }
+
+        // A collarbone turned forward and lifted, in degrees.
+        Quaternion Collar(Arm arm, float forward, float lift)
+        {
+            float side = arm == right ? 1 : -1;
+            var across = Vector3.Cross(right.upper.position - left.upper.position, Vector3.up).normalized;
+            return Quaternion.AngleAxis(-side * forward, Vector3.up) * Quaternion.AngleAxis(side * lift, across);
+        }
+
+        // Brings a hand to a point, with the fingers and palm facing the given ways and the elbow on the given side.
+        void Reach(Arm arm, Vector3 point, Vector3 fingers, Vector3 palm, Vector3 elbow, float along, float depth, Quaternion shrug, float weight)
+        {
+            Quaternion collar = arm.collar.rotation, upper = arm.upper.rotation, lower = arm.lower.rotation, hand = arm.hand.rotation;
+            var wrist = point - fingers * along - palm * depth;
+
+            arm.collar.rotation = Quaternion.Slerp(Quaternion.identity, shrug, weight) * collar;
+            Solve(arm, wrist, elbow, out var joint, out var end, out var hinge);
+
+            var upperGoal = Quaternion.LookRotation(joint - arm.upper.position, hinge) * Quaternion.Inverse(arm.upperFrame);
+            var lowerGoal = Quaternion.LookRotation(end - joint, hinge) * Quaternion.Inverse(arm.lowerFrame);
+            var handGoal = Quaternion.LookRotation(Vector3.Cross(palm * arm.palm, fingers), fingers);
+            // The forearm takes half of the hand's roll, as real forearms do.
+            var axis = (end - joint).normalized;
+            lowerGoal = Quaternion.AngleAxis(Roll(lowerGoal, handGoal, axis) * .5f, axis) * lowerGoal;
+
+            // Halfway up, the elbows swing outward so the arms go around the body.
+            float outward = arm == right ? 1 : -1;
+            var clear = Quaternion.AngleAxis(outward * RaiseSwing * 4 * weight * (1 - weight), player.forward);
+            arm.upper.rotation = clear * Quaternion.Slerp(upper, upperGoal, weight);
+            arm.lower.rotation = Quaternion.Slerp(lower, lowerGoal, weight);
+            arm.hand.rotation = Quaternion.Slerp(hand, handGoal, weight);
+        }
+
+        // Signed angle between two bones' rolls around an axis. Both bones have their x axis across the arm.
+        static float Roll(Quaternion from, Quaternion to, Vector3 axis)
+        {
+            var a = Vector3.ProjectOnPlane(from * Vector3.right, axis);
+            var b = Vector3.ProjectOnPlane(to * Vector3.right, axis);
+            return a.sqrMagnitude < .01f || b.sqrMagnitude < .01f ? 0 : Vector3.SignedAngle(a, b, axis);
+        }
+
+        // Two-bone solution: where the elbow and wrist go, and the axis the elbow bends around.
+        static void Solve(Arm arm, Vector3 wrist, Vector3 elbow, out Vector3 joint, out Vector3 end, out Vector3 hinge)
+        {
+            var root = arm.upper.position;
+            float a = (arm.lower.position - root).magnitude, b = (arm.hand.position - arm.lower.position).magnitude;
+            var line = wrist - root;
+            float distance = Mathf.Clamp(line.magnitude, Mathf.Abs(a - b) + .01f, a + b - .003f);
+            var along = line.normalized;
+            var bend = Vector3.ProjectOnPlane(elbow, along).normalized;
+            float x = (a * a - b * b + distance * distance) / (2 * distance);
+            joint = root + along * x + bend * Mathf.Sqrt(Mathf.Max(0, a * a - x * x));
+            end = root + along * distance;
+            hinge = Vector3.Cross(bend, along);
+        }
+
+        static void Curl(Arm arm, float[] joints, float weight) => Curl(arm.fingers, arm, joints, weight);
+
+        static void Curl(List<Transform> bones, Arm arm, float[] joints, float weight)
+        {
+            if (weight <= 0) return;
+            // Turning about this axis swings the fingers toward the palm.
+            var axis = Vector3.Cross(arm.hand.up, arm.hand.right * arm.palm);
+            for (int i = 0; i < bones.Count; i++)
+                bones[i].rotation = Quaternion.AngleAxis(joints[Mathf.Min(i, joints.Length - 1)] * weight, axis) * bones[i].rotation;
+        }
+
+        // The running fist (CarryFingerBend, CarryThumbBend), blended in by weight over whatever curl the hand has.
+        static void GripFist(Arm arm, float weight)
+        {
+            if (arm.fingers.Count >= CarryFingerBend.Length)
+            {
+                var axis = arm.hand.rotation * arm.fingerAxis;
+                for (int i = 0; i < CarryFingerBend.Length; i++)
+                    Bend(i == 0 ? arm.hand : arm.fingers[i - 1], arm.fingers[i], axis, CarryFingerBend[i], weight);
+            }
+            if (arm.thumb.Count > 1)
+                Bend(arm.thumb[0], arm.thumb[1], arm.thumb[0].rotation * arm.thumbAxis, CarryThumbBend, weight);
+        }
+
+        // Turns a bone about axis until it makes the given angle with the bone before it (bones run along their y axis).
+        static void Bend(Transform before, Transform bone, Vector3 axis, float angle, float weight)
+        {
+            float now = Vector3.SignedAngle(Vector3.ProjectOnPlane(before.up, axis), Vector3.ProjectOnPlane(bone.up, axis), axis);
+            bone.rotation = Quaternion.AngleAxis((angle - now) * weight, axis) * bone.rotation;
+        }
+
+        static void Soften(Arm arm)
+        {
+            arm.twist.localRotation = Quaternion.Slerp(arm.upperRest, arm.upper.localRotation, .5f);
+        }
+
+        // ---- Shapes
+
+        float TipZ => -(Brace + .15f * Draw) + .04f;
+        float NockZ => Mathf.Lerp(TipZ, -DrawLength, Draw);
+
+        Vector3 LimbPoint(float t, float sign)
+        {
+            // Wood bends back toward the archer, and the recurved tips flick forward again.
+            float y = LimbLength * t * (1 - .12f * Draw * t);
+            float z = -(Brace + .15f * Draw) * t * t + .04f * Mathf.Pow(t, 6);
+            // The middle of the bow is set to the side of the arrow and curves back in line with the string.
+            return new Vector3(Grip.x * (1 - Mathf.SmoothStep(0, 1, (y - .16f) / .16f)), y * sign, z);
+        }
+
+        void ShapeBow()
+        {
+            if (Mathf.Approximately(shownDraw, Draw)) return;
+            shownDraw = Draw;
+            var shape = new Shape();
+            Color wood = new Color(.36f, .21f, .11f), grip = new Color(.16f, .11f, .08f), cord = new Color(.86f, .82f, .70f);
+            const int steps = 22;
+            for (int sign = -1; sign <= 1; sign += 2)
+                for (int i = 0; i < steps; i++)
+                {
+                    float t = i / (float)steps, next = (i + 1) / (float)steps;
+                    shape.Tube(LimbPoint(t, sign), LimbPoint(next, sign), Mathf.Lerp(.017f, .008f, t), Mathf.Lerp(.017f, .008f, next), 8, wood);
+                }
+            shape.Tube(Grip + Vector3.down * .062f, Grip + Vector3.up * .062f, .021f, .021f, 8, grip);
+            var nock = new Vector3(0, 0, NockZ);
+            shape.Tube(LimbPoint(1, 1), nock, .003f, .003f, 4, cord);
+            // The fingers hold a short stretch of the string below the arrow.
+            var below = new Vector3(0, -HookSpan * Draw, NockZ);
+            if (Draw > 0) shape.Tube(nock, below, .003f, .003f, 4, cord);
+            shape.Tube(LimbPoint(1, -1), below, .003f, .003f, 4, cord);
+            shape.Apply(bowMesh);
+        }
+
+        static Mesh ArrowShape()
+        {
+            var shape = new Shape();
+            Color wood = new Color(.70f, .55f, .34f), iron = new Color(.36f, .38f, .40f), feather = new Color(.85f, .30f, .18f);
+            shape.Tube(Vector3.zero, Vector3.forward * (ArrowLength - .07f), .006f, .006f, 6, wood);
+            shape.Tube(Vector3.forward * (ArrowLength - .07f), Vector3.forward * ArrowLength, .016f, .0005f, 6, iron);
+            for (int i = 0; i < 3; i++)
+            {
+                var outward = Quaternion.Euler(0, 0, 90 + i * 120) * Vector3.right;
+                shape.Quad(outward * .005f + Vector3.forward * .02f, outward * .032f + Vector3.forward * .02f,
+                    outward * .026f + Vector3.forward * .055f, outward * .005f + Vector3.forward * .075f, feather);
+            }
+            var mesh = new Mesh { name = "Arrow" };
+            shape.Apply(mesh);
+            return mesh;
+        }
+
+        // Collects simple vertex-coloured geometry.
+        sealed class Shape
+        {
+            readonly List<Vector3> points = new List<Vector3>();
+            readonly List<Color> colors = new List<Color>();
+            readonly List<int> triangles = new List<int>();
+
+            public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color color)
+            {
+                int first = points.Count;
+                points.Add(a); points.Add(b); points.Add(c); points.Add(d);
+                for (int i = 0; i < 4; i++) colors.Add(color);
+                triangles.AddRange(new[] { first, first + 1, first + 2, first, first + 2, first + 3 });
+            }
+
+            public void Tube(Vector3 from, Vector3 to, float fromRadius, float toRadius, int sides, Color color)
+            {
+                var turn = Quaternion.LookRotation(to - from, Mathf.Abs((to - from).normalized.x) > .9f ? Vector3.up : Vector3.right);
+                int first = points.Count;
+                for (int i = 0; i < sides; i++)
+                {
+                    var around = turn * (Quaternion.Euler(0, 0, i * 360f / sides) * Vector3.right);
+                    points.Add(from + around * fromRadius); colors.Add(color);
+                    points.Add(to + around * toRadius); colors.Add(color);
+                }
+                for (int i = 0; i < sides; i++)
+                {
+                    int a = first + i * 2, b = first + (i + 1) % sides * 2;
+                    triangles.AddRange(new[] { a, b, a + 1, b, b + 1, a + 1 });
+                }
+            }
+
+            public void Apply(Mesh mesh)
+            {
+                mesh.Clear();
+                mesh.SetVertices(points);
+                mesh.SetColors(colors);
+                mesh.SetTriangles(triangles, 0);
+                mesh.RecalculateNormals();
+                mesh.RecalculateBounds();
+            }
+        }
+
+        public void Dispose()
+        {
+            Object.Destroy(bowMesh);
+            Object.Destroy(arrowMesh);
+        }
+    }
+}
