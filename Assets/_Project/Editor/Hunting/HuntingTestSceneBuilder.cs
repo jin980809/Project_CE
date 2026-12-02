@@ -75,6 +75,8 @@ namespace ProjectCE.Editor.Hunting
             var so = new SerializedObject(field);
             so.FindProperty("_landscape").objectReferenceValue = null; // 섬 없음: 섬 전용 처리는 모두 건너뛴다.
             so.FindProperty("_player").objectReferenceValue = player;
+            so.FindProperty("_groundLayers").intValue = 1 << GroundLayer;
+            so.FindProperty("_obstacleLayers").intValue = 1 << ObstacleLayer;
             var list = so.FindProperty("_rabbits");
             list.arraySize = rabbits.Length;
             for (int i = 0; i < rabbits.Length; i++) list.GetArrayElementAtIndex(i).objectReferenceValue = rabbits[i];

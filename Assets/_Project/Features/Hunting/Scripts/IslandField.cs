@@ -229,6 +229,17 @@ namespace ProjectCE.Features.Hunting
                     }
                 }
             Physics.SyncTransforms();
+            // 레이어 28·29는 이름이 없어서 Inspector에 "Nothing"으로 보이고, 실수로 저장되면 0이 된다. 그럴 때는 기본 레이어를 쓴다.
+            if (_groundLayers == 0)
+            {
+                Debug.LogWarning("IslandField: Ground Layers가 비어 있어 기본 레이어 " + GroundLayer + "을 씁니다.");
+                _groundLayers = 1 << GroundLayer;
+            }
+            if (_obstacleLayers == 0)
+            {
+                Debug.LogWarning("IslandField: Obstacle Layers가 비어 있어 기본 레이어 " + ObstacleLayer + "을 씁니다.");
+                _obstacleLayers = 1 << ObstacleLayer;
+            }
             world = new HuntWorld(_groundLayers, _obstacleLayers);
             Ground(_player);
             Settle(_player);
@@ -393,6 +404,8 @@ namespace ProjectCE.Features.Hunting
 
         void Update()
         {
+            // Start가 도중에 실패하면 매 프레임 NullReference가 쌓여 첫 오류가 묻힌다. 준비가 안 됐으면 아무것도 하지 않는다.
+            if (archer == null) return;
             var dt = Time.deltaTime;
             var input = Vector3.ClampMagnitude(new Vector3(HuntInput.Move.x, 0, HuntInput.Move.y), 1);
             Look();
@@ -1674,7 +1687,7 @@ namespace ProjectCE.Features.Hunting
 
         void LateUpdate()
         {
-            if (!view) return;
+            if (!view || archer == null) return;
             float dt = Time.deltaTime;
             cam.Follow(1 - Mathf.Exp(-6 * dt), archer.Aim, kneelNow, pickFacing);
             var target = AimPoint(out bool solid);
