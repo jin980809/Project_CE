@@ -16,8 +16,8 @@ namespace ProjectCE.Editor.Hunting
             var model = (ModelImporter)assetImporter;
             model.animationType = ModelImporterAnimationType.Generic;
             model.importAnimation = true;
-            if (assetPath == Models + "FieldRat.fbx")
-                model.useFileScale = true; // FBX가 cm 단위라서 켜야 Unity에서 m로 맞는다(끄면 100배).
+            if (assetPath == Models + "FieldRat.fbx" || assetPath == Models + "FieldBoar.fbx")
+                model.useFileScale = true; // 두 FBX 모두 cm 단위라서 켜야 Unity에서 m로 맞는다(끄면 100배).
             model.isReadable = false;
             model.importCameras = false;
             model.importLights = false;
