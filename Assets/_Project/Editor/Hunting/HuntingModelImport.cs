@@ -1,0 +1,42 @@
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+
+namespace ProjectCE.Editor.Hunting
+{
+    // 사냥 모델·텍스처 임포트 설정을 자동으로 맞춘다. 사람이 Inspector에서 하나씩 바꾸다 빠뜨리지 않게 하려는 것.
+    public sealed class HuntingModelImport : AssetPostprocessor
+    {
+        const string Models = "Assets/Resources/Hunting/Models/";
+        const string Textures = "Assets/Resources/Hunting/Textures/";
+
+        void OnPreprocessModel()
+        {
+            if (!assetPath.StartsWith(Models)) return;
+            var model = (ModelImporter)assetImporter;
+            model.animationType = ModelImporterAnimationType.Generic;
+            model.importAnimation = true;
+            if (assetPath == Models + "FieldRat.fbx" || assetPath == Models + "FieldBoar.fbx")
+                model.useFileScale = true; // 두 FBX 모두 cm 단위라서 켜야 Unity에서 m로 맞는다(끄면 100배).
+            model.isReadable = false;
+            model.importCameras = false;
+            model.importLights = false;
+        }
+
+        void OnPreprocessTexture()
+        {
+            if (!assetPath.StartsWith(Textures)) return;
+            var texture = (TextureImporter)assetImporter;
+            var name = Path.GetFileNameWithoutExtension(assetPath);
+            if (name.EndsWith("_Normal")) texture.textureType = TextureImporterType.NormalMap;
+            // 차폐·거칠기·금속은 색이 아니라 숫자라서 sRGB를 끈다.
+            else if (name.EndsWith("_ORM")) texture.sRGBTexture = false;
+        }
+
+        Material OnAssignMaterialModel(Material source, Renderer renderer)
+        {
+            if (!assetPath.StartsWith(Models)) return null;
+            return AssetDatabase.LoadAssetAtPath<Material>("Assets/Resources/Hunting/FieldPalette.mat");
+        }
+    }
+}

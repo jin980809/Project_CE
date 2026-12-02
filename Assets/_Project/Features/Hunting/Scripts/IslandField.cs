@@ -1,0 +1,2117 @@
+using System.Collections.Generic;
+using ProjectCE.Core;
+using UnityEngine;
+
+namespace ProjectCE.Features.Hunting
+{
+    public sealed class IslandField : MonoBehaviour
+    {
+        [SerializeField] private Transform _landscape, _player;
+        [SerializeField] private Transform[] _rabbits;
+        // Walkable ground and what blocks the way (trees, rocks). The island's own meshes are put on these layers at start;
+        // in another level, put its ground and obstacles on them or choose its layers here. See HuntWorld.
+        [SerializeField] private LayerMask _groundLayers = 1 << GroundLayer, _obstacleLayers = 1 << ObstacleLayer;
+        const int GroundLayer = WorldLayers.Ground, ObstacleLayer = WorldLayers.Obstacle;
+        // 시드 섬처럼 동물 자리를 알려 주는 쪽(IWildlifeHabitat). 넣으면 장면에 미리 둔 토끼·쥐 대신
+        // WildlifeSpawner가 플레이어 근처 서식지에 가끔 한 마리씩 내보내고, 잡은 토끼를 같은 수로 채우지 않는다.
+        [SerializeField] private MonoBehaviour _habitatBehaviour;
+        // 허리에 매단 짐승을 F로 내려 바로 손질하는 기능. 건축과 같이 쓰면 F(건설 시작)와 겹쳐서 끌 수 있게 둔다.
+        [SerializeField] private bool _butcherFromBelt = true;
+        IWildlifeHabitat habitat;
+        WildlifeSpawner wildlife;
+        Transform ratRoot;
+        int ratCount;
+        // 장면에 토끼가 하나도 없을 때(서식지 모드) 새 토끼의 크기. 사냥 테스트 씬의 토끼와 같다.
+        const float DefaultHareScale = 1.4f;
+        HuntWorld world;
+        FieldMotion playerMotion;
+        readonly List<FieldRat> rats = new List<FieldRat>();
+        // 멧돼지(적대 동물)와 생존자 체력. 체력은 팀 시스템이 생기기 전까지 쓰는 최소 구현(SurvivorHealth).
+        readonly List<FieldBoar> boars = new List<FieldBoar>();
+        Transform boarRoot;
+        int boarCount;
+        readonly SurvivorHealth health = new SurvivorHealth();
+        // 들이받혔을 때: 밀려나는 속도(줄어듦)와 조작이 안 되는 남은 시간. KnockDistance를 KnockSeconds 동안 밀려난다.
+        const float KnockDistance = 4, KnockSeconds = .6f, GoreHop = 3.5f;
+        Vector3 knock;
+        float stunned;
+        // 쓰러져 있는 동안 손질 때처럼 한쪽 무릎을 꿇는다(0~1).
+        float downKneel;
+        // 뛰고 있으면 멧돼지가 소리로 알아챈다.
+        bool playerRunning;
+        // 멧돼지는 크고 무거워서 손질이 더 오래 걸린다.
+        const float BoarButcherSeconds = 4;
+        GUIStyle healthStyle;
+        // Squirrels and birds on the bare trees.
+        TreeCritters critters;
+        // Meat, hides and feathers from butchering, and the campfire where meat is roasted.
+        Camp camp;
+        // Butchering: the shot body within reach or being cut up, how long it has been cut, and how far down on one knee.
+        object carcass;
+        bool butchering, butcherWalked;
+        float butcherTime, butcherKneel, butcherApproach;
+        Vector3 butcherPoint;
+        // F held this long, once on one knee, cuts a body up. The survivor first steps to within ButcherReach of it.
+        const float ButcherSeconds = 2, ButcherReach = .55f, ButcherKneelSeconds = .45f;
+        // Putting down: a tap of G drops the last one hung, holding G keeps dropping one every DropRepeat seconds after DropHold.
+        // A rabbit is let go with a small push forward so it lands in front of the feet, where it can be seen and picked up.
+        const float DropHold = .5f, DropRepeat = .3f, DropPush = 1.2f, DropLift = .4f;
+        float dropTimer;
+
+        enum HareState { Idle, Walk, Run, Graze, Turn, Leap, Dead }
+
+        // Matches the clips built by work/rabbit_gait.py. takeoff/touchdown are clip phases;
+        // lead/tail are the shares of the distance covered while the feet are on the ground.
+        // crouch/air/settle are seconds, so a leap keeps its speed while the clip plays each part at its own rate.
+        sealed class LeapStyle
+        {
+            public int clip;
+            public float crouch, air, settle, takeoff, touchdown, lead, tail, height, reach;
+        }
+        static readonly LeapStyle LongLeap = new LeapStyle
+            { clip = 3, crouch = .09f, air = .40f, settle = .05f, takeoff = .20f, touchdown = .80f,
+                lead = .0955f, tail = .0815f, height = .28f, reach = 1.57f };
+        // The shorter, slower version used to hop down from a rock.
+        static readonly LeapStyle DropLeap = new LeapStyle
+            { clip = 3, crouch = .12f, air = .37f, settle = .07f, takeoff = .20f, touchdown = .80f,
+                lead = .14f, tail = .12f, height = .24f, reach = 1.07f };
+        static readonly LeapStyle HighLeap = new LeapStyle
+            { clip = 4, crouch = .18f, air = .42f, settle = .12f, takeoff = .28f, touchdown = .78f, height = .30f };
+        const int GrazeClip = 5;
+        const float GrazeSeconds = 3.75f;
+        // What a hit adds to the ragdoll: kept running speed, push along the arrow, a small hop, and a blow where it struck.
+        // RollSpin (radians per second) starts the roll onto its side.
+        const float KeptSpeed = .7f, KnockSpeed = 1.8f, KnockHop = .6f, KnockImpulse = .8f, RollSpin = 8;
+        // A new rabbit appears this long after a kill, away from the player and out of view when possible.
+        const float SpawnSeconds = 6, SpawnRetry = .5f, SpawnDistance = 9, SpawnMinHeight = .3f;
+        const int SpawnSamples = 60, HiddenTries = 10;
+        // Bodies stay on the island up to this many; see ClearBodies.
+        const int MaxBodies = 20, MaxBodiesHard = 30;
+        // A living animal that keeps failing to move this long is put on the nearest open ground, searched in rings out to 1.6m (UnwedgeRings x UnwedgeStep).
+        const float StuckSeconds = 1.5f, UnwedgeStep = .2f;
+        const int UnwedgeRings = 8, UnwedgeSpokes = 12;
+        // Seen from this far out at this height, a trunk's sides block every way in (see Enclosed).
+        const float EncloseReach = .8f, EncloseHeight = .15f;
+        // How deep an arrow sinks past the point where it meets a rat.
+        const float RatPierce = .05f;
+        // Rats are carried by the tail, apart from the rabbits: where they hang (right, up, forward from the hips), outside the thighs.
+        const int RatCapacity = 4;
+        // On the belt a rat is fastened by its trunk: how far below the belt its middle sits, how far out from the hip,
+        // and which way its head points (right, up, forward from the hips).
+        static readonly Vector3 RatTuck = new Vector3(0, -.10f, 0), RatHang = new Vector3(0, -1, .15f);
+        const float RatOut = .03f;
+        static readonly Vector3[] RatPlaces =
+        {
+            new Vector3(.27f, .05f, -.08f), new Vector3(-.27f, .05f, -.08f),
+            new Vector3(.25f, .05f, .12f), new Vector3(-.25f, .05f, .12f),
+        };
+        // Squirrels and birds on the belt: how many, and where, relative to the hips like Belt.Places
+        // (back middle between the two rabbits, then front left, front right and front middle). They hang by tail or feet without physics.
+        const int CritterCapacity = 4;
+        static readonly Vector3[] CritterPlaces =
+        {
+            new Vector3(0, .05f, -.25f), new Vector3(.18f, .05f, .20f),
+            new Vector3(-.18f, .05f, .20f), new Vector3(0, .05f, .24f),
+        };
+        // An arrow that lands within ScareRadius of a living animal sends it running; rabbits keep running at least this long.
+        const float ScareRadius = 3.5f, HareScareSeconds = 2.5f;
+
+        sealed class Hare
+        {
+            public Transform body;
+            public Ragdoll ragdoll;
+            public FieldMotion motion;
+            public HareState state;
+            public Vector3 heading, leapFrom, leapTo;
+            public LeapStyle leap;
+            public bool perched;
+            public int action = GrazeClip;
+            public float timer, clock, speed, phase;
+            public float leapWait, ledgeWait, takeoffY, touchdownY, actionTime, actionWeight;
+            public float deadTime, stuck, scare;
+            public Vector3 scareFrom;
+            public bool settled;
+            public Vector3 velocity;
+        }
+
+        sealed class Spawn
+        {
+            public float wait;
+            public int tries;
+        }
+
+        sealed class Arrow
+        {
+            public Transform body;
+            public Vector3 tip, velocity;
+            public bool stuck;
+            public Hare hare;
+            public FieldRat rat;
+            public FieldBoar boar;
+        }
+
+        // Walking speed while aiming. The camera's own values are in FollowCamera.
+        const float AimWalkSpeed = 1.1f;
+        const float ArrowSpeed = 32, WeakShot = .6f, AimRange = 60, SeaLevel = -.21f, ShotMemory = .4f;
+        // The bow never turns toward a point closer ahead of the chest than AimNear.
+        // A shot needs its target at least ShotNear past the arrow tip; otherwise it flies straight along the arrow.
+        const float AimNear = 1.8f, ShotNear = .3f;
+        const int MaxArrows = 40;
+        // Picking up a rabbit: how close it has to be, and how long each part takes.
+        const float PickRange = 1.4f, PickHeight = .8f;
+        const float KneelSeconds = .7f, GripSeconds = .3f, RiseSeconds = .9f, TieSeconds = .8f;
+        // Where the ears should be, seen from the survivor, and the walk to get there.
+        const float EarsAhead = .61f, EarsAside = .16f, ApproachSpeed = 1.5f, ApproachLimit = 1.5f;
+        // Lowest the hand goes, and where it holds the rabbit after standing up and while tying it on (right, up, forward).
+        const float HandClearance = .05f;
+        static readonly Vector3 CarryAt = new Vector3(.30f, 1.08f, .30f), TieAt = new Vector3(.42f, 1.0f, .02f);
+        // Rabbits run when the player comes within HareAlarm and settle down again beyond HareSafe.
+        const float HareAlarm = 2.6f, HareSafe = 4.5f;
+        // Faster than the player's sprint.
+        const float HareWalkSpeed = .5f, HareRunSpeed = 4.4f;
+        // Ground covered by one clip cycle at model scale 1 (see work/rabbit_gait.py).
+        const float HareWalkStride = .24f, HareRunStride = .75f;
+        // Run phase where the hind feet have just landed; leaps start and end here.
+        const float HareGather = .36f;
+        const float HareNose = .22f, HareMouth = .21f;
+        // Rock tops a rabbit can jump onto: height above its feet, and the flat room needed around the landing point.
+        const float LedgeMin = .08f, LedgeMax = .6f, LedgeRoom = .09f;
+        const float GrassBladeWidth = .06f, GrassReach = .25f;
+        readonly Dictionary<Vector2Int, List<Vector3>> grass = new Dictionary<Vector2Int, List<Vector3>>();
+        Mesh solidScenery;
+
+        readonly List<Hare> hares = new List<Hare>();
+        readonly List<Spawn> spawns = new List<Spawn>();
+        Transform warren;
+        PhysicsMaterial fur;
+        Vector3 hareScale;
+        Archer archer;
+        Belt belt;
+        // Rabbits on the belt, in the order they were hung.
+        readonly List<Hare> carried = new List<Hare>();
+        Hare nearby, picked;
+        // The rat being picked up, the one within reach, and the rats on the belt.
+        FieldRat nearbyRat, pickedRat;
+        readonly List<FieldRat> carriedRats = new List<FieldRat>();
+        // Rabbits and rats in the order they were hung, so G always takes off the last one.
+        readonly List<object> hungOrder = new List<object>();
+        // The squirrel or bird being picked up, the one within reach, and those on the belt.
+        TreeCritters.Critter nearbyCritter, pickedCritter;
+        readonly List<TreeCritters.Critter> carriedCritters = new List<TreeCritters.Critter>();
+        bool Picking => picked != null || pickedRat != null || pickedCritter != null;
+        Vector3 PickTarget => picked != null ? picked.ragdoll.Ears : pickedRat != null ? pickedRat.TailTip : TreeCritters.Grip(pickedCritter);
+        // Set when the bow touched a tree or rock while aiming; cleared when the right button is let go.
+        bool aimBlocked;
+        GUIStyle hint;
+        float pickTime, approachTime, kneelNow;
+        Vector3 pickFacing = Vector3.forward, gripPoint;
+        bool kneeling, gripped, hung;
+        readonly List<Arrow> arrows = new List<Arrow>();
+        bool aiming, cursorLocked;
+        Camera view;
+        Material paint, skin;
+        // Third-person camera; swap it for another that gives a heading (Yaw), a Camera (View) and a Reach.
+        FollowCamera cam;
+        // Same ground distances as one cycle in survivor_model.py.
+        const float PlayerWalkStride = 1.32f, PlayerRunStride = 2.4f;
+        float runBlend;
+        float gait, blend, shotWanted;
+        // 점프: 발이 땅에서 뜬 높이와 위로 가는 속도. 이동은 지면에 붙이는 방식이라 높이만 따로 더한다.
+        // 높이 .5m, 체공 약 .45초. 실제 중력보다 세게 당겨야 사람 점프처럼 짧고 경쾌해 보인다.
+        const float JumpHeight = .5f, JumpGravity = 20;
+        float lift, liftSpeed;
+        bool Airborne => lift > 0 || liftSpeed > 0;
+
+        static void EnsureModel(Transform holder, string model)
+        {
+            if (holder.childCount == 0)
+                Instantiate(Resources.Load<GameObject>("Hunting/Models/" + model), holder, false);
+        }
+
+        void Start()
+        {
+            // landscape is the island; another level leaves it empty and brings its own colliders on the hunting layers.
+            if (_landscape) EnsureModel(_landscape, "Island");
+            EnsureModel(_player, "Survivor");
+            foreach (var rabbit in _rabbits) EnsureModel(rabbit, "FieldRabbit");
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+            RenderSettings.ambientLight = new Color(.57f, .61f, .66f);
+            paint = new Material(Resources.Load<Shader>("Hunting/IslandPaint"));
+            foreach (var renderer in GetComponentsInChildren<Renderer>())
+                renderer.sharedMaterial = paint;
+            skin = new Material(Resources.Load<Shader>("Hunting/SurvivorSkin"));
+            skin.SetTexture("_MainTex", Resources.Load<Texture2D>("Hunting/Textures/Survivor_Color"));
+            skin.SetTexture("_BumpMap", Resources.Load<Texture2D>("Hunting/Textures/Survivor_Normal"));
+            skin.SetTexture("_OrmMap", Resources.Load<Texture2D>("Hunting/Textures/Survivor_ORM"));
+            foreach (var renderer in _player.GetComponentsInChildren<Renderer>())
+                renderer.sharedMaterial = skin;
+            // Island only: colliders for its shore and for its trees and rocks (without the grass), on the hunting layers.
+            if (_landscape)
+                foreach (var part in _landscape.GetComponentsInChildren<MeshFilter>())
+                {
+                    if (part.name != "Shore" && part.name != "PinesStonesAndGrass") continue;
+                    var collider = part.gameObject.AddComponent<MeshCollider>();
+                    if (part.name == "Shore")
+                    {
+                        collider.sharedMesh = part.sharedMesh;
+                        part.gameObject.layer = GroundLayer;
+                    }
+                    else
+                    {
+                        collider.sharedMesh = solidScenery = SplitGrass(part.transform, part.sharedMesh);
+                        part.gameObject.layer = ObstacleLayer;
+                    }
+                }
+            Physics.SyncTransforms();
+            // 레이어 28·29는 이름이 없어서 Inspector에 "Nothing"으로 보이고, 실수로 저장되면 0이 된다. 그럴 때는 기본 레이어를 쓴다.
+            if (_groundLayers == 0)
+            {
+                Debug.LogWarning("IslandField: Ground Layers가 비어 있어 기본 레이어 " + GroundLayer + "을 씁니다.");
+                _groundLayers = 1 << GroundLayer;
+            }
+            if (_obstacleLayers == 0)
+            {
+                Debug.LogWarning("IslandField: Obstacle Layers가 비어 있어 기본 레이어 " + ObstacleLayer + "을 씁니다.");
+                _obstacleLayers = 1 << ObstacleLayer;
+            }
+            world = new HuntWorld(_groundLayers, _obstacleLayers);
+            Ground(_player);
+            Settle(_player);
+            playerMotion = new FieldMotion(_player.GetChild(0).gameObject, "Survivor", "Idle", "Walk", "Run");
+            playerMotion.Pose(0, 0, 0);
+            archer = new Archer(_player, paint);
+            belt = new Belt(_player, paint);
+            fur = new PhysicsMaterial("Fur") { dynamicFriction = .45f, staticFriction = .6f, bounciness = 0 };
+            // Small bodies need finer physics steps than the default.
+            Time.fixedDeltaTime = .01f;
+            // Remembered here because the scene rabbits can be cleared later.
+            if (_rabbits.Length > 0)
+            {
+                warren = _rabbits[0].parent;
+                hareScale = _rabbits[0].localScale;
+            }
+            else
+            {
+                warren = new GameObject("Rabbits").transform;
+                warren.SetParent(transform, false);
+                hareScale = Vector3.one * DefaultHareScale;
+            }
+            for (int i = 0; i < _rabbits.Length; i++)
+            {
+                var t = _rabbits[i];
+                Ground(t);
+                Settle(t);
+                AddHare(t, i * .57f).timer = .24f + i * .29f;
+            }
+            SpawnRats();
+            SpawnBoars();
+            // Island only: its bare trees are marked in the model; another level places CritterTree components instead.
+            if (_landscape) CritterTree.FromMarkers(_landscape);
+            critters = new TreeCritters(this, transform, paint, fur);
+            camp = MakeCamp();
+            habitat = _habitatBehaviour as IWildlifeHabitat;
+            if (_habitatBehaviour != null && habitat == null)
+                Debug.LogWarning("IslandField: Habitat Behaviour가 IWildlifeHabitat가 아니어서 무시합니다.", this);
+            if (habitat != null) wildlife = new WildlifeSpawner(this, habitat);
+            view = Camera.main;
+            if (view)
+            {
+                view.backgroundColor = new Color(.62f, .82f, .93f); // sky, now that the horizon is visible
+                cam = new FollowCamera(view, _player, world);
+                cam.Follow(1, 0, 0, pickFacing);
+            }
+        }
+
+        // Sample from above the actual mesh so animals can also use high ridges.
+        // The campfire goes on open, level ground a few steps in front of where the survivor starts.
+        // A campfire spot in the scene takes precedence.
+        Camp MakeCamp()
+        {
+            var placed = Spots(HuntSpot.Kind.Campfire);
+            if (placed.Count > 0 && LandHit(placed[0].Item1, out var at0)) return new Camp(transform, at0.point, at0.normal, paint);
+            var centre = _player.position + Flat(_player.forward) * 2.6f;
+            for (int ring = 0; ring <= 10; ring++)
+                for (int spoke = 0; spoke < (ring == 0 ? 1 : 12); spoke++)
+                {
+                    var at = centre + Quaternion.Euler(0, spoke * 30 + ring * 15, 0) * Vector3.forward * (ring * .35f);
+                    if (!LandHit(at, out var hit) || hit.normal.y < .9f || !OpenAround(hit.point) || Gap(hit.point) < 1.4f * 1.4f) continue;
+                    return new Camp(transform, hit.point, hit.normal, paint);
+                }
+            GroundAt(centre, out var ground);
+            return new Camp(transform, ground, Vector3.up, paint);
+        }
+
+        bool LandHit(Vector3 at, out RaycastHit hit)
+        {
+            Bounds bounds = world.Area;
+            var ray = new Ray(new Vector3(at.x, bounds.max.y + 1, at.z), Vector3.down);
+            return world.Ground(ray, out hit, bounds.size.y + 2) && hit.point.y > -.04f;
+        }
+
+        internal bool GroundPoint(Vector3 at, out Vector3 point) => GroundAt(at, out point);
+
+        bool GroundAt(Vector3 at, out Vector3 point)
+        {
+            bool found = LandHit(at, out var hit);
+            point = hit.point;
+            return found;
+        }
+
+        internal bool RatStep(Vector3 from, Vector3 direction, float distance, out Vector3 next, out Vector3 up)
+        {
+            next = from;
+            up = Vector3.up;
+            var end = from + direction * distance;
+            if (!LandHit(end, out var hit) || hit.normal.y < .76f) return false;
+            if (!GroundAt(end + direction * .14f, out var nose) || ObstacleAt(nose) || ObstacleAt(hit.point)) return false;
+            Vector3 delta = hit.point - from;
+            if (delta.sqrMagnitude > .000001f &&
+                world.Obstacle(new Ray(from + Vector3.up * .065f, delta.normalized), delta.magnitude + .09f)) return false;
+            next = hit.point;
+            up = hit.normal;
+            return true;
+        }
+
+        void SpawnRats()
+        {
+            if (!Resources.Load<GameObject>("Hunting/Models/FieldRat")) throw new System.InvalidOperationException("FieldRat model missing");
+            ratRoot = new GameObject("Field rats").transform;
+            ratRoot.SetParent(transform, false);
+            // One rat at each rat spot in the scene, or at six clearings on the island when there are none.
+            // 서식지 모드에서는 섬 기본 자리를 쓰지 않는다(그 좌표는 예전 손으로 만든 섬 기준).
+            var spots = Spots(HuntSpot.Kind.Rats);
+            if (spots.Count == 0 && _habitatBehaviour == null)
+                foreach (var c in new[] { new Vector2(1.7f, 2.4f), new Vector2(-4, 1), new Vector2(9, -4),
+                                          new Vector2(-12, 5), new Vector2(5, 12), new Vector2(-16, -5) })
+                    spots.Add((new Vector3(c.x, 0, c.y), 3.2f));
+            for (int i = 0; i < spots.Count; i++)
+            {
+                var (centre, radius) = spots[i];
+                for (int j = 0; j < 24; j++)
+                {
+                    Vector3 at = centre + Quaternion.Euler(0, 137.5f * j, 0) * Vector3.forward * (radius / 23 * j);
+                    if (!LandHit(at, out var hit) || hit.normal.y < .76f || !OpenAround(hit.point)) continue;
+                    AddRat(hit.point, hit.normal, i * 67, .3f + i * .21f);
+                    break;
+                }
+            }
+        }
+
+        void AddRat(Vector3 point, Vector3 normal, float yaw, float delay)
+        {
+            var body = new GameObject("Rat " + (++ratCount)).transform;
+            body.SetParent(ratRoot, false);
+            var forward = Quaternion.Euler(0, yaw, 0) * Vector3.forward;
+            body.SetPositionAndRotation(point, Quaternion.LookRotation(Vector3.ProjectOnPlane(forward, normal), normal));
+            body.localScale = Vector3.one * 1.4f;
+            var model = Instantiate(Resources.Load<GameObject>("Hunting/Models/FieldRat"), body, false);
+            foreach (var r in model.GetComponentsInChildren<Renderer>()) r.sharedMaterial = paint;
+            rats.Add(new FieldRat(this, body, model, delay, fur));
+        }
+
+        // The spots of one kind placed in the scene, with their radius.
+        static List<(Vector3, float)> Spots(HuntSpot.Kind kind)
+        {
+            var list = new List<(Vector3, float)>();
+            foreach (var spot in FindObjectsByType<HuntSpot>(FindObjectsSortMode.None))
+                if (spot.SpotKind == kind && spot.isActiveAndEnabled) list.Add((spot.transform.position, spot.Radius));
+            return list;
+        }
+
+        void Ground(Transform actor)
+        {
+            if (GroundAt(actor.position, out var p)) actor.position = p;
+        }
+
+        // Moves an actor placed in the scene off a trunk or rock it would start inside.
+        void Settle(Transform actor)
+        {
+            if (!OpenAround(actor.position) && Unwedge(actor.position, out var free, out _)) actor.position = free;
+        }
+
+        // Nearest open, walkable ground around a spot where an animal is wedged, closest ring first.
+        internal bool Unwedge(Vector3 from, out Vector3 free, out Vector3 normal)
+        {
+            for (int ring = 1; ring <= UnwedgeRings; ring++)
+                for (int spoke = 0; spoke < UnwedgeSpokes; spoke++)
+                {
+                    var way = Quaternion.Euler(0, (spoke + ring * .5f) * 360f / UnwedgeSpokes, 0) * Vector3.forward;
+                    if (!LandHit(from + way * (ring * UnwedgeStep), out var hit) || hit.normal.y < .76f || !OpenAround(hit.point)) continue;
+                    free = hit.point;
+                    normal = hit.normal;
+                    return true;
+                }
+            free = from;
+            normal = Vector3.up;
+            return false;
+        }
+
+        bool CanMove(Vector3 from, Vector3 to, out Vector3 ground)
+        {
+            if (!GroundAt(to, out ground)) return false;
+            var delta = to - from; delta.y = 0;
+            // Too short a move has no direction to check.
+            if (delta.sqrMagnitude < 1e-8f) return true;
+            return !world.Obstacle(new Ray(from + Vector3.up * .32f, delta.normalized), delta.magnitude + .11f);
+        }
+
+        void Update()
+        {
+            // Start가 도중에 실패하면 매 프레임 NullReference가 쌓여 첫 오류가 묻힌다. 준비가 안 됐으면 아무것도 하지 않는다.
+            if (archer == null) return;
+            var dt = Time.deltaTime;
+            // 이동·줍기 판단은 지면 높이에서 하고, 이동이 끝난 뒤 Jump에서 점프 높이를 다시 더한다.
+            if (lift > 0) _player.position -= Vector3.up * lift;
+            var input = Vector3.ClampMagnitude(new Vector3(HuntInput.Move.x, 0, HuntInput.Move.y), 1);
+            Look();
+            UpdatePickUp(dt);
+            cam?.Close(Picking, pickFacing, dt);
+            health.Tick(dt);
+            stunned -= dt;
+            downKneel = Mathf.MoveTowards(downKneel, health.Down ? 1 : 0, dt / ButcherKneelSeconds);
+            if (Picking || butchering || MovementLocked || Stunned) input = Vector3.zero;
+            if (aiming && HuntInput.FirePressed) shotWanted = ShotMemory;
+            // 이동은 몸 방향(Heading) 기준. 평소에는 카메라와 같고, Alt로 둘러보는 동안에는 시점과 상관없이 몸 방향으로 간다.
+            float yaw = cam != null ? cam.Heading : _player.eulerAngles.y;
+            var direction = Quaternion.Euler(0, yaw, 0) * input;
+            bool runRequested = !aiming && input.sqrMagnitude > .01f && HuntInput.Run;
+            float speed = aiming ? AimWalkSpeed : runRequested ? 3.35f : 1.95f;
+            Vector3 beforeMove = _player.position;
+            bool walking = Approach(dt) || butcherWalked;
+            // 몸은 서 있을 때도 늘 Heading(W 방향)을 본다. 그래서 A/D는 옆걸음, S는 뒷걸음이 된다.
+            // 줍기·손질·건설·나무베기 중에는 그쪽 코드가 몸을 돌리므로 건드리지 않는다.
+            if (!Picking && !butchering && !MovementLocked)
+                _player.rotation = Quaternion.RotateTowards(_player.rotation, Quaternion.Euler(0, yaw, 0), dt * 720);
+            if (input.sqrMagnitude > .01f)
+            {
+                if (CanMove(_player.position, _player.position + direction * speed * dt, out var floor) && !camp.Blocks(floor))
+                {
+                    _player.position = floor;
+                    walking = true;
+                }
+            }
+            if (Knockback(dt)) walking = false;
+            playerRunning = walking && runRequested;
+            runBlend = Mathf.MoveTowards(runBlend, walking && runRequested ? 1f : 0f, dt * 6f);
+            Vector3 travel = _player.position - beforeMove;
+            travel.y = 0;
+            // 공중에서는 걸음 박자를 멈춰, 뛰어오른 순간의 보폭 자세를 그대로 들고 간다.
+            bool wasAirborne = Airborne;
+            Jump(dt);
+            float stride = Mathf.Lerp(PlayerWalkStride, PlayerRunStride, runBlend);
+            float sign = Vector3.Dot(travel, _player.forward) < -.1f * travel.magnitude ? -1f : 1f;
+            if (!wasAirborne) gait = Mathf.Repeat(gait + sign * travel.magnitude / stride, 1f);
+            blend = Mathf.MoveTowards(blend, walking ? 1 : 0, dt * 8);
+            archer.Tick(dt, aiming, walking, runBlend);
+            archer.Reset();
+            playerMotion.Pose(Time.time, gait, blend * (1 - runBlend), blend * runBlend);
+            foreach (var h in hares) Advance(h, dt);
+            foreach (var rat in rats) rat.Tick(dt, _player.position);
+            foreach (var boar in boars) boar.Tick(dt, _player.position, playerRunning, health.Alive);
+            critters.Tick(dt, _player.position);
+            camp.Tick(dt);
+            Repopulate(dt);
+            wildlife?.Tick(dt);
+            ClearBodies();
+        }
+
+        // Space로 뛰어오른다. 조준·줍기·손질 중이거나 이미 공중이면 무시한다.
+        // 앞으로 가는 속도는 땅에서와 같고, 나무·바위는 땅에서처럼 막는다(뛰어넘지는 못함).
+        void Jump(float dt)
+        {
+            if (!Airborne && HuntInput.JumpPressed && Application.isFocused
+                && !aiming && !Picking && !butchering && !MovementLocked && !Stunned)
+                liftSpeed = Mathf.Sqrt(2 * JumpGravity * JumpHeight);
+            if (!Airborne) return;
+            liftSpeed -= JumpGravity * dt;
+            lift += liftSpeed * dt;
+            if (lift <= 0)
+            {
+                lift = 0;
+                liftSpeed = 0;
+                return;
+            }
+            _player.position += Vector3.up * lift;
+        }
+
+        void Advance(Hare h, float dt)
+        {
+            if (h.state == HareState.Dead)
+            {
+                Lie(h, dt);
+                return;
+            }
+            var before = h.body.position;
+            h.clock += dt;
+            h.timer -= dt;
+            h.leapWait -= dt;
+            h.ledgeWait -= dt;
+            h.scare -= dt;
+            if (h.state == HareState.Leap) Fly(h, dt);
+            else
+            {
+                Think(h, h.body.position);
+                if (h.state != HareState.Leap) Travel(h, dt);
+            }
+            Animate(h, dt);
+            if (dt > 0) h.velocity = (h.body.position - before) / dt;
+        }
+
+        void Think(Hare h, Vector3 p)
+        {
+            // A missed arrow that landed nearby is fled from instead of the player for a while.
+            var away = p - (h.scare > 0 ? h.scareFrom : _player.position); away.y = 0;
+            float distance = away.magnitude;
+            bool alarmed = distance < HareAlarm || h.scare > 0;
+            var flee = distance > .03f ? away / distance : Flat(h.body.forward);
+
+            if (h.perched)
+            {
+                if (h.state == HareState.Turn)
+                {
+                    if (Vector3.Angle(Flat(h.body.forward), h.heading) < 4) BeginLeap(h, DropLeap, h.leapTo, false);
+                    return;
+                }
+                if (alarmed) h.timer = Mathf.Min(h.timer, .2f);
+                if (h.timer > 0) return;
+                if (FindWayDown(p, alarmed ? flee : Flat(h.body.forward), h.body.lossyScale.z, out h.heading, out h.leapTo))
+                    h.state = HareState.Turn;
+                else h.timer = .5f;
+                return;
+            }
+
+            if (h.state == HareState.Run)
+            {
+                if (distance > HareSafe && h.scare <= 0) { Rest(h); return; }
+                if (h.timer > 0) return;
+            }
+            else if (alarmed)
+            {
+                h.state = HareState.Run;
+                h.leapWait = Random.Range(.6f, 2.2f);
+            }
+            else
+            {
+                if (h.timer > 0) return;
+                if (h.state != HareState.Idle && h.state != HareState.Graze) { Rest(h); return; }
+                if (h.state == HareState.Idle && Random.value < .75f && GrassAt(p + h.body.forward * HareMouth * h.body.lossyScale.z))
+                {
+                    // Whole loops only, so the head is up again when the rabbit moves on.
+                    h.state = HareState.Graze;
+                    h.actionTime = 0;
+                    h.timer = GrazeSeconds * Random.Range(1, 3);
+                    return;
+                }
+                h.state = HareState.Walk;
+                h.timer = Random.Range(1.2f, 2.8f);
+                h.heading = OpenHeading(p, Quaternion.Euler(0, Random.Range(-95f, 95f), 0) * Flat(h.body.forward), false);
+                return;
+            }
+            h.heading = OpenHeading(p, Quaternion.Euler(0, Random.Range(-25f, 25f), 0) * flee, h.ledgeWait <= 0);
+            h.timer = Random.Range(.5f, .9f);
+        }
+
+        void Travel(Hare h, float dt)
+        {
+            var p = h.body.position;
+            bool running = h.state == HareState.Run;
+            bool moving = running || h.state == HareState.Walk;
+            float target = running ? HareRunSpeed : moving ? HareWalkSpeed : 0;
+            h.speed = h.perched ? 0 : Mathf.MoveTowards(h.speed, target, dt * (running ? 16 : 8));
+            if (moving || h.state == HareState.Turn)
+                h.body.rotation = Quaternion.RotateTowards(h.body.rotation, Quaternion.LookRotation(h.heading),
+                    dt * (h.state == HareState.Walk ? 200 : 720));
+
+            float step = h.speed * dt;
+            if (step <= .00001f) return;
+            var forward = Flat(h.body.forward);
+            if (CanHareMove(p, forward, step, out var ground))
+            {
+                h.stuck = 0;
+                h.body.position = ground;
+                // The clip advances with the distance covered, so planted feet do not slide.
+                float stride = Mathf.Lerp(HareWalkStride, HareRunStride, RunBlend(h.speed)) * h.body.lossyScale.z;
+                float before = h.phase;
+                h.phase = Mathf.Repeat(h.phase + step / stride, 1);
+                // Leaps start as the hind feet land in front of the paws, ready to push.
+                bool gathered = Mathf.Repeat(HareGather - before, 1) <= step / stride;
+                if (running && gathered && h.speed > HareRunSpeed * .7f) TryLeap(h, forward);
+            }
+            else
+            {
+                if (running && TryClimb(h, forward)) return;
+                // Stop at the shore or scenery and turn to the nearest way that is really open (or climbable).
+                h.speed = 0;
+                if (!moving) return;
+                h.stuck += dt;
+                if (h.stuck > StuckSeconds && Unwedge(p, out var free, out _))
+                {
+                    h.stuck = 0;
+                    h.body.position = free;
+                    h.heading = OpenHeading(free, h.heading, false);
+                    return;
+                }
+                // Already facing the chosen way and still blocked: a rock corner slipped between the probes, so try elsewhere.
+                bool cornered = Vector3.Angle(forward, h.heading) < 5;
+                var wish = cornered ? Quaternion.Euler(0, Random.Range(60f, 300f), 0) * h.heading : h.heading;
+                h.heading = OpenHeading(p, wish, running && !cornered && h.ledgeWait <= 0);
+            }
+        }
+
+        void TryLeap(Hare h, Vector3 forward)
+        {
+            if (TryClimb(h, forward) || h.leapWait > 0) return;
+            var p = h.body.position;
+            float reach = LongLeap.reach * h.body.lossyScale.z;
+            if (!CanMove(p, p + forward * reach, out var landing)) return;
+            for (float d = .3f; d < reach + HareNose; d += .15f)
+                if (!GroundAt(p + forward * d, out var g) || ObstacleAt(g)) return;
+            h.leapWait = Random.Range(2.5f, 5f);
+            BeginLeap(h, LongLeap, landing, false);
+        }
+
+        bool TryClimb(Hare h, Vector3 forward)
+        {
+            if (h.ledgeWait > 0 || !FindLedge(h.body.position, forward, out var top)) return false;
+            BeginLeap(h, HighLeap, top, true);
+            return true;
+        }
+
+        void BeginLeap(Hare h, LeapStyle style, Vector3 to, bool ontoLedge)
+        {
+            bool fromLedge = h.perched;
+            h.state = HareState.Leap;
+            h.leap = style;
+            h.leapFrom = h.body.position;
+            h.leapTo = to;
+            h.takeoffY = h.leapFrom.y;
+            h.touchdownY = to.y;
+            if (!fromLedge && GroundAt(Vector3.Lerp(h.leapFrom, to, style.lead), out var g)) h.takeoffY = g.y;
+            if (!ontoLedge && GroundAt(Vector3.Lerp(h.leapFrom, to, 1 - style.tail), out g)) h.touchdownY = g.y;
+            h.perched = ontoLedge;
+            h.actionTime = 0;
+            h.heading = Flat(to - h.leapFrom);
+            h.body.rotation = Quaternion.LookRotation(h.heading);
+        }
+
+        // Push-off on the hind feet, a ballistic arc, then a landing on the fore paws.
+        void Fly(Hare h, float dt)
+        {
+            var s = h.leap;
+            float t = h.actionTime;
+            float rate = t < s.takeoff ? s.takeoff / s.crouch
+                : t < s.touchdown ? (s.touchdown - s.takeoff) / s.air : (1 - s.touchdown) / s.settle;
+            t = h.actionTime = Mathf.Min(1, t + dt * rate);
+            float air = Mathf.InverseLerp(s.takeoff, s.touchdown, t);
+            float along, y;
+            if (t < s.takeoff)
+            {
+                along = s.lead * t / s.takeoff;
+                y = Mathf.Lerp(h.leapFrom.y, h.takeoffY, t / s.takeoff);
+            }
+            else if (t < s.touchdown)
+            {
+                along = Mathf.Lerp(s.lead, 1 - s.tail, air);
+                y = Mathf.Lerp(h.takeoffY, h.touchdownY, air) + s.height * 4 * air * (1 - air);
+            }
+            else
+            {
+                float settle = (t - s.touchdown) / (1 - s.touchdown);
+                along = Mathf.Lerp(1 - s.tail, 1, settle);
+                y = Mathf.Lerp(h.touchdownY, h.leapTo.y, settle);
+            }
+            var position = Vector3.Lerp(h.leapFrom, h.leapTo, along);
+            position.y = y;
+            h.body.position = position;
+            if (t < 1) return;
+
+            h.ledgeWait = Random.Range(2f, 4f);
+            if (h.perched)
+            {
+                h.speed = 0;
+                Rest(h);
+                return;
+            }
+            // LeapLong ends on the running pose, so the run picks up from the same phase.
+            h.state = HareState.Run;
+            h.speed = HareRunSpeed;
+            h.phase = HareGather;
+            h.timer = Mathf.Max(h.timer, .2f);
+        }
+
+        void Animate(Hare h, float dt)
+        {
+            bool leaping = h.state == HareState.Leap, grazing = h.state == HareState.Graze;
+            if (leaping) h.action = h.leap.clip;
+            else if (grazing)
+            {
+                h.action = GrazeClip;
+                h.actionTime = Mathf.Repeat(h.actionTime + dt / GrazeSeconds, 1);
+            }
+            h.actionWeight = Mathf.MoveTowards(h.actionWeight, leaping || grazing ? 1 : 0, dt * (leaping ? 14 : 8));
+            float run = RunBlend(h.speed);
+            h.motion.Act(h.action, h.actionTime, h.actionWeight);
+            h.motion.Pose(h.clock, h.phase, Mathf.Clamp01(h.speed / HareWalkSpeed) * (1 - run), run);
+        }
+
+        static void Rest(Hare h)
+        {
+            h.state = HareState.Idle;
+            h.timer = Random.Range(1.2f, 3.5f);
+        }
+
+        static float RunBlend(float speed) => Mathf.InverseLerp(HareWalkSpeed, HareRunSpeed, speed);
+
+        static Vector3 Flat(Vector3 direction)
+        {
+            direction.y = 0;
+            return direction.normalized;
+        }
+
+        // Returns the open direction closest to the desired one. A rock counts as open only if the rabbit may climb it.
+        Vector3 OpenHeading(Vector3 from, Vector3 desired, bool mayClimb)
+        {
+            bool Open(Vector3 way) => CanHareMove(from, way, .04f, out _) && CanHareMove(from, way, .4f, out _)
+                || mayClimb && CanMove(from, from + way * .6f, out _) && FindLedge(from, way, out _);
+            for (int turn = 0; turn <= 180; turn += 30)
+            {
+                var right = Quaternion.Euler(0, turn, 0) * desired;
+                if (Open(right)) return right;
+                var left = Quaternion.Euler(0, -turn, 0) * desired;
+                if (Open(left)) return left;
+            }
+            return desired;
+        }
+
+        // Rocks below the player's collision ray still stop a rabbit, unless it already overlaps one.
+        bool CanHareMove(Vector3 from, Vector3 way, float step, out Vector3 ground)
+        {
+            if (!CanMove(from, from + way * step, out ground)) return false;
+            if (ObstacleAt(from)) return true;
+            // Sample the whole way to the nose, so a probe cannot skip over a small rock.
+            int samples = 1 + Mathf.CeilToInt(step / .1f);
+            for (int i = 0; i <= samples; i++)
+                if (GroundAt(from + way * (HareNose + step * i / samples), out var nose) && ObstacleAt(nose)) return false;
+            return true;
+        }
+
+        bool SceneryAt(Vector3 ground, float above, out RaycastHit hit)
+        {
+            return world.Obstacle(new Ray(ground + Vector3.up * above, Vector3.down), out hit, above);
+        }
+
+        bool ObstacleAt(Vector3 ground) => SceneryAt(ground, .6f, out var hit) && hit.point.y - ground.y > LedgeMin;
+
+        bool FlatTop(Vector3 at, float feet, out Vector3 top)
+        {
+            at.y = feet;
+            bool found = SceneryAt(at, LedgeMax, out var hit) && hit.normal.y > .9f && hit.point.y - feet > LedgeMin;
+            top = hit.point;
+            return found;
+        }
+
+        // Looks ahead for a flat rock top that is low enough to reach and wide enough to stand on.
+        bool FindLedge(Vector3 from, Vector3 way, out Vector3 top)
+        {
+            var side = Vector3.Cross(Vector3.up, way) * LedgeRoom;
+            var along = way * LedgeRoom;
+            top = default;
+            bool found = false;
+            for (float d = .4f; d <= 1.4f; d += .06f)
+            {
+                var q = from + way * d;
+                bool stands = FlatTop(q, from.y, out var t) && FlatTop(q + side, from.y, out _) && FlatTop(q - side, from.y, out _)
+                    && FlatTop(q + along, from.y, out _) && FlatTop(q - along, from.y, out _);
+                if (stands)
+                {
+                    top = t;
+                    if (found) return true;
+                    found = true;
+                }
+                else if (found) return true;
+            }
+            return found;
+        }
+
+        bool FindWayDown(Vector3 from, Vector3 desired, float scale, out Vector3 way, out Vector3 landing)
+        {
+            float reach = DropLeap.reach * scale;
+            for (int turn = 0; turn <= 180; turn += 20)
+                for (int sign = -1; sign <= 1; sign += 2)
+                {
+                    way = Quaternion.Euler(0, turn * sign, 0) * desired;
+                    if (CanMove(from, from + way * reach, out landing) && !ObstacleAt(landing)
+                        && GroundAt(landing + way * HareNose, out var nose) && !ObstacleAt(nose)
+                        && GroundAt(landing - way * HareNose, out var tail) && !ObstacleAt(tail)) return true;
+                }
+            way = desired;
+            landing = from;
+            return false;
+        }
+
+        // Splits the grass blades out of the scenery mesh: their positions feed the rabbits,
+        // and the collider keeps only trees and rocks so blades never block a ray.
+        Mesh SplitGrass(Transform part, Mesh source)
+        {
+            var vertices = source.vertices;
+            var triangles = source.triangles;
+            var solid = new List<int>(triangles.Length);
+            for (int i = 0; i < triangles.Length; i += 3)
+            {
+                var a = part.TransformPoint(vertices[triangles[i]]);
+                var b = part.TransformPoint(vertices[triangles[i + 1]]);
+                var c = part.TransformPoint(vertices[triangles[i + 2]]);
+                float shortest = Mathf.Min((a - b).magnitude, Mathf.Min((b - c).magnitude, (c - a).magnitude));
+                if (shortest < GrassBladeWidth)
+                {
+                    var root = a.y < b.y ? a : b;
+                    if (c.y < root.y) root = c;
+                    var cell = GrassCell(root);
+                    if (!grass.TryGetValue(cell, out var blades)) grass[cell] = blades = new List<Vector3>();
+                    blades.Add(root);
+                }
+                else { solid.Add(triangles[i]); solid.Add(triangles[i + 1]); solid.Add(triangles[i + 2]); }
+            }
+            var mesh = new Mesh { name = "Solid scenery", indexFormat = source.indexFormat };
+            mesh.vertices = vertices;
+            mesh.SetTriangles(solid, 0);
+            return mesh;
+        }
+
+        static Vector2Int GrassCell(Vector3 p) => new Vector2Int(Mathf.FloorToInt(p.x / GrassReach), Mathf.FloorToInt(p.z / GrassReach));
+
+        bool GrassAt(Vector3 point)
+        {
+            var center = GrassCell(point);
+            for (int x = -1; x <= 1; x++)
+                for (int z = -1; z <= 1; z++)
+                {
+                    if (!grass.TryGetValue(center + new Vector2Int(x, z), out var blades)) continue;
+                    foreach (var blade in blades)
+                    {
+                        var d = blade - point; d.y = 0;
+                        if (d.sqrMagnitude < GrassReach * GrassReach) return true;
+                    }
+                }
+            return false;
+        }
+
+        // ---- Picking up rabbits
+
+        Hare NearestBody()
+        {
+            Hare nearest = null;
+            float best = PickRange * PickRange;
+            foreach (var h in hares)
+            {
+                if (h.state != HareState.Dead) continue;
+                var gap = h.ragdoll.Center - _player.position;
+                if (Mathf.Abs(gap.y) > PickHeight) continue;
+                gap.y = 0;
+                if (gap.sqrMagnitude >= best) continue;
+                best = gap.sqrMagnitude;
+                nearest = h;
+            }
+            return nearest;
+        }
+
+        // Flat squared distance from the player.
+        float Gap(Vector3 point)
+        {
+            var gap = point - _player.position; gap.y = 0;
+            return gap.sqrMagnitude;
+        }
+
+        FieldRat NearestRat()
+        {
+            FieldRat nearest = null;
+            float best = PickRange * PickRange;
+            foreach (var r in rats)
+            {
+                if (!r.Lying || Mathf.Abs(r.TailTip.y - _player.position.y) > PickHeight) continue;
+                float gap = Gap(r.TailTip);
+                if (gap >= best) continue;
+                best = gap;
+                nearest = r;
+            }
+            return nearest;
+        }
+
+        void BeginPick(Vector3 target)
+        {
+            pickTime = 0;
+            approachTime = 0;
+            kneeling = gripped = hung = false;
+            var way = target - _player.position; way.y = 0;
+            pickFacing = way.sqrMagnitude > .02f ? way.normalized : Flat(_player.forward);
+        }
+
+        // The same kneel and reach as for a rabbit, but the hand takes the end of the tail.
+        void PickUp(FieldRat r)
+        {
+            pickedRat = r;
+            BeginPick(r.TailTip);
+            for (int i = arrows.Count - 1; i >= 0; i--)
+            {
+                if (arrows[i].rat != r) continue;
+                if (arrows[i].body) Destroy(arrows[i].body.gameObject);
+                arrows.RemoveAt(i);
+            }
+        }
+
+        // A squirrel is taken by the tip of its tail, a bird by its feet. Arrows in it are pulled out first.
+        void PickUp(TreeCritters.Critter c)
+        {
+            pickedCritter = c;
+            BeginPick(TreeCritters.Grip(c));
+            for (int i = arrows.Count - 1; i >= 0; i--)
+            {
+                if (!arrows[i].body || !arrows[i].body.IsChildOf(c.Root)) continue;
+                Destroy(arrows[i].body.gameObject);
+                arrows.RemoveAt(i);
+            }
+        }
+
+        void PickUp(Hare h)
+        {
+            picked = h;
+            BeginPick(h.ragdoll.Ears);
+            // The arrows are pulled out first.
+            for (int i = arrows.Count - 1; i >= 0; i--)
+            {
+                if (arrows[i].hare != h) continue;
+                if (arrows[i].body) Destroy(arrows[i].body.gameObject);
+                arrows.RemoveAt(i);
+            }
+            // It is no longer a body on the ground, so it is neither cleared nor hit by arrows.
+            hares.Remove(h);
+            carried.Add(h);
+            hungOrder.Add(h);
+        }
+
+        void UpdatePickUp(float dt)
+        {
+            // 건설·나무 베기 중에는 줍기·손질을 시작하지 않는다(같은 E·F 키를 쓴다).
+            if (!Picking && !butchering && (MovementLocked || Stunned))
+            {
+                nearby = null;
+                nearbyRat = null;
+                nearbyCritter = null;
+                carcass = null;
+                return;
+            }
+            if (!Picking)
+            {
+                UpdateButcher(dt);
+                if (butchering)
+                {
+                    nearby = null;
+                    nearbyRat = null;
+                    nearbyCritter = null;
+                    return;
+                }
+                nearby = aiming ? null : NearestBody();
+                nearbyRat = aiming ? null : NearestRat();
+                nearbyCritter = aiming ? null : critters.NearestDead(_player.position, PickRange, PickHeight);
+                if (aiming) return;
+                // Only the closest one is offered.
+                float hareGap = nearby != null ? Gap(nearby.ragdoll.Center) : float.MaxValue;
+                float ratGap = nearbyRat != null ? Gap(nearbyRat.TailTip) : float.MaxValue;
+                float critterGap = nearbyCritter != null ? Gap(TreeCritters.Center(nearbyCritter)) : float.MaxValue;
+                if (ratGap < hareGap || critterGap < hareGap) nearby = null;
+                if (hareGap <= ratGap || critterGap < ratGap) nearbyRat = null;
+                if (hareGap <= critterGap || ratGap <= critterGap) nearbyCritter = null;
+                if (nearby != null && !belt.Full && HuntInput.PickUpPressed) PickUp(nearby);
+                else if (nearbyRat != null && carriedRats.Count < RatCapacity && HuntInput.PickUpPressed) PickUp(nearbyRat);
+                else if (nearbyCritter != null && carriedCritters.Count < CritterCapacity && HuntInput.PickUpPressed) PickUp(nearbyCritter);
+                else if (hungOrder.Count > 0 && HuntInput.DropPressed)
+                {
+                    PutDown();
+                    dropTimer = DropHold;
+                }
+                else if (hungOrder.Count > 0 && HuntInput.DropHeld && (dropTimer -= dt) <= 0)
+                {
+                    PutDown();
+                    dropTimer = DropRepeat;
+                }
+                // At the fire, F takes off roasted meat or puts raw meat on the spit (a body within reach is butchered instead).
+                else if (carcass == null && camp.Near(_player.position) && HuntInput.UsePressed) camp.Use();
+                return;
+            }
+            if (!kneeling) return;
+            pickTime += dt;
+            if (!gripped && pickTime >= KneelSeconds + GripSeconds * .5f)
+            {
+                gripped = true;
+                gripPoint = archer.RightFist;
+                if (picked != null) belt.Grip(picked.ragdoll);
+                else if (pickedRat != null) pickedRat.Grab(gripPoint);
+                else critters.Hold(pickedCritter);
+            }
+            if (!hung && pickTime >= KneelSeconds + GripSeconds + RiseSeconds)
+            {
+                hung = true;
+                if (picked != null) belt.Hang(picked.ragdoll);
+            }
+            if (pickTime < KneelSeconds + GripSeconds + RiseSeconds + TieSeconds) return;
+            if (picked != null)
+            {
+                belt.LetGo();
+                picked = null;
+                return;
+            }
+            if (pickedCritter != null)
+            {
+                carriedCritters.Add(pickedCritter);
+                hungOrder.Add(pickedCritter);
+                pickedCritter = null;
+                return;
+            }
+            pickedRat.Pin(Belt.Layer);
+            carriedRats.Add(pickedRat);
+            hungOrder.Add(pickedRat);
+            pickedRat = null;
+        }
+
+        // Walks to the spot from which the right hand reaches the ears. True while still walking.
+        bool Approach(float dt)
+        {
+            if (!Picking || kneeling) return false;
+            approachTime += dt;
+            _player.rotation = Quaternion.RotateTowards(_player.rotation, Quaternion.LookRotation(pickFacing), dt * 600);
+            var right = Vector3.Cross(Vector3.up, pickFacing);
+            var gap = PickTarget - pickFacing * EarsAhead - right * EarsAside - _player.position; gap.y = 0;
+            float left = gap.magnitude, step = Mathf.Min(left, ApproachSpeed * dt);
+            bool arrived = left < .01f, turned = Quaternion.Angle(_player.rotation, Quaternion.LookRotation(pickFacing)) < 1;
+            bool moved = false;
+            if (!arrived && CanMove(_player.position, _player.position + gap / left * step, out var floor) && !camp.Blocks(floor))
+            {
+                _player.position = floor;
+                moved = true;
+            }
+            // If something is in the way, it kneels where it is.
+            kneeling = turned && (arrived || !moved) || approachTime > ApproachLimit;
+            return moved;
+        }
+
+        // Kneel, take the ears, stand up with the rabbit in hand, then tie its feet to the belt and let go of the ears.
+        void PosePickUp()
+        {
+            if (!Picking || !kneeling)
+            {
+                // Butchering kneels the same way, with the right hand sawing to and fro over the body.
+                // 쓰러져 있을 때도 같은 자세로 무릎을 꿇는다(손은 뻗지 않음).
+                float low = Mathf.Max(butcherKneel, downKneel);
+                kneelNow = low;
+                var cut = butcherPoint + _player.right * (butchering ? .06f * Mathf.Sin(Time.time * 15) : 0);
+                cut.y = Mathf.Max(cut.y, _player.position.y + HandClearance);
+                archer.PickUp(low, butcherKneel, 0, cut);
+                return;
+            }
+            float rise = Mathf.SmoothStep(0, 1, (pickTime - KneelSeconds - GripSeconds) / RiseSeconds);
+            float tie = Mathf.SmoothStep(0, 1, (pickTime - KneelSeconds - GripSeconds - RiseSeconds) / (TieSeconds * .5f));
+            float kneel = Mathf.SmoothStep(0, 1, pickTime / KneelSeconds) - rise;
+            float end = KneelSeconds + GripSeconds + RiseSeconds + TieSeconds;
+            float reachOut = Mathf.SmoothStep(0, 1, pickTime / KneelSeconds) * Mathf.SmoothStep(0, 1, (end - pickTime) / (TieSeconds * .4f));
+            var hand = gripped ? gripPoint : PickTarget;
+            hand.y = Mathf.Max(hand.y, _player.position.y + HandClearance);
+            hand = Vector3.Lerp(hand, _player.TransformPoint(CarryAt), rise);
+            hand = Vector3.Lerp(hand, _player.TransformPoint(TieAt), tie);
+            kneelNow = kneel;
+            archer.PickUp(kneel, reachOut, rise, hand);
+        }
+
+        // A rat in the hand hangs by its tail from the fingers and is carried to its place on the belt while the hand ties it on.
+        // Only the hold points are set here; the ragdolls follow them in the physics steps. Call after the survivor has been posed.
+        void HangRats()
+        {
+            if (pickedRat != null && gripped)
+            {
+                var anchor = archer.RightFist;
+                if (hung)
+                {
+                    float tie = Mathf.SmoothStep(0, 1, (pickTime - KneelSeconds - GripSeconds - RiseSeconds) / TieSeconds);
+                    anchor = Vector3.Lerp(anchor, belt.Waist(RatPlaces[carriedRats.Count]), tie);
+                }
+                pickedRat.HoldAt(anchor);
+            }
+            float dt = Time.deltaTime;
+            if (pickedCritter != null && gripped)
+            {
+                var anchor = archer.RightFist;
+                if (hung)
+                {
+                    float tie = Mathf.SmoothStep(0, 1, (pickTime - KneelSeconds - GripSeconds - RiseSeconds) / TieSeconds);
+                    anchor = Vector3.Lerp(anchor, belt.Waist(CritterPlaces[carriedCritters.Count]), tie);
+                }
+                critters.HoldAt(pickedCritter, anchor, _player.forward, dt);
+            }
+            for (int i = 0; i < carriedCritters.Count; i++)
+            {
+                // Belly against the survivor, back facing out from the waist.
+                var place = CritterPlaces[i];
+                var inward = belt.Facing * -new Vector3(place.x, 0, place.z);
+                critters.HoldAt(carriedCritters[i], belt.Waist(place), inward, dt);
+            }
+            var facing = belt.Facing;
+            for (int i = 0; i < carriedRats.Count; i++)
+            {
+                var place = RatPlaces[i];
+                var outward = new Vector3(place.x, 0, place.z).normalized;
+                // Tucked under the belt by the rump: head down and a little forward, back facing out from the hip.
+                carriedRats[i].PinAt(belt.Waist(place + RatTuck + outward * RatOut),
+                    facing * Quaternion.LookRotation(RatHang, outward));
+            }
+        }
+
+        // Unties the last rabbit or rat hung and returns it, now a body on the ground.
+        object PutDown()
+        {
+            var last = hungOrder[hungOrder.Count - 1];
+            hungOrder.RemoveAt(hungOrder.Count - 1);
+            if (last is TreeCritters.Critter critter)
+            {
+                carriedCritters.Remove(critter);
+                critters.Release(critter, Flat(_player.forward) * DropPush * .6f);
+                return critter;
+            }
+            if (last is FieldRat rat)
+            {
+                carriedRats.Remove(rat);
+                // Let go of the tail; it drops beside the survivor and settles.
+                rat.Drop();
+                return rat;
+            }
+            var h = carried[carried.Count - 1];
+            carried.RemoveAt(carried.Count - 1);
+            belt.Release(Flat(_player.forward) * DropPush + Vector3.up * DropLift);
+            h.deadTime = 0;
+            h.settled = false;
+            hares.Add(h);
+            return h;
+        }
+
+        // ---- Butchering
+
+        // F pressed near a shot body: step up to it, kneel, and cut it up while F stays held. Letting go stops it.
+        void UpdateButcher(float dt)
+        {
+            butcherWalked = false;
+            if (!butchering)
+            {
+                carcass = aiming ? null : NearestCarcass();
+                butcherKneel = Mathf.MoveTowards(butcherKneel, 0, dt / ButcherKneelSeconds);
+                if (!HuntInput.UsePressed) return;
+                // With nothing on the ground nearby (and away from the fire), F takes the last one off the belt and cuts it up there.
+                if (carcass == null && BeltButcher) carcass = PutDown();
+                if (carcass == null) return;
+                butchering = true;
+                butcherTime = butcherApproach = 0;
+            }
+            if (!HuntInput.UseHeld || !Present(carcass))
+            {
+                butchering = false;
+                return;
+            }
+            butcherPoint = CarcassPoint(carcass);
+            var way = butcherPoint - _player.position; way.y = 0;
+            float apart = way.magnitude;
+            if (apart > .01f) _player.rotation = Quaternion.RotateTowards(_player.rotation, Quaternion.LookRotation(way / apart), dt * 600);
+            butcherApproach += dt;
+            if (butcherKneel <= 0 && apart > ButcherReach + .03f && butcherApproach < ApproachLimit)
+            {
+                float step = Mathf.Min(apart - ButcherReach, ApproachSpeed * dt);
+                // If something is in the way, it kneels where it is.
+                if (CanMove(_player.position, _player.position + way / apart * step, out var floor) && !camp.Blocks(floor))
+                {
+                    _player.position = floor;
+                    butcherWalked = true;
+                    return;
+                }
+            }
+            butcherKneel = Mathf.MoveTowards(butcherKneel, 1, dt / ButcherKneelSeconds);
+            if (butcherKneel < 1) return;
+            butcherTime += dt;
+            if (butcherTime < ButcherDuration(carcass)) return;
+            Butcher(carcass);
+            butchering = false;
+            carcass = null;
+        }
+
+        static float ButcherDuration(object body) => body is FieldBoar ? BoarButcherSeconds : ButcherSeconds;
+
+        // F with no body on the ground in reach: butcher the last one on the belt. At the fire, F is for the spit instead.
+        bool BeltButcher => _butcherFromBelt && !aiming && hungOrder.Count > 0 && !camp.Near(_player.position);
+
+        // The nearest rabbit, rat, squirrel or bird lying dead on the ground within reach. Bodies on the belt are not offered.
+        object NearestCarcass()
+        {
+            object best = null;
+            float bestGap = PickRange * PickRange;
+            foreach (var h in hares)
+            {
+                if (h.state != HareState.Dead || Mathf.Abs(h.ragdoll.Center.y - _player.position.y) > PickHeight) continue;
+                float gap = Gap(h.ragdoll.Center);
+                if (gap >= bestGap) continue;
+                bestGap = gap;
+                best = h;
+            }
+            foreach (var r in rats)
+            {
+                if (!r.Lying || Mathf.Abs(r.Center.y - _player.position.y) > PickHeight) continue;
+                float gap = Gap(r.Center);
+                if (gap >= bestGap) continue;
+                bestGap = gap;
+                best = r;
+            }
+            var c = critters.NearestDead(_player.position, PickRange, PickHeight);
+            if (c != null && Gap(TreeCritters.Center(c)) < bestGap)
+            {
+                bestGap = Gap(TreeCritters.Center(c));
+                best = c;
+            }
+            // 멧돼지는 몸이 커서 몸통 중심이 조금 멀어도 손이 닿는다.
+            foreach (var b in boars)
+            {
+                if (!b.Lying || Mathf.Abs(b.Center.y - _player.position.y) > PickHeight) continue;
+                float reach = Mathf.Max(0, Mathf.Sqrt(Gap(b.Center)) - BoarReachBonus), gap = reach * reach;
+                if (gap >= bestGap) continue;
+                bestGap = gap;
+                best = b;
+            }
+            return best;
+        }
+
+        const float BoarReachBonus = .5f;
+
+        Vector3 CarcassPoint(object body) =>
+            body is Hare h ? h.ragdoll.Center : body is FieldRat r ? r.Center : body is FieldBoar b ? b.Center
+            : TreeCritters.Center((TreeCritters.Critter)body);
+
+        bool Present(object body) =>
+            body is Hare h ? h.state == HareState.Dead && hares.Contains(h)
+            : body is FieldRat r ? r.Lying && rats.Contains(r)
+            : body is FieldBoar b ? b.Lying && boars.Contains(b)
+            : body is TreeCritters.Critter c && !c.carried && critters.Has(c);
+
+        static string CarcassName(object body) =>
+            body is Hare ? "토끼" : body is FieldRat ? "쥐" : body is FieldBoar ? "멧돼지" : ((TreeCritters.Critter)body).bird ? "새" : "다람쥐";
+
+        // The body is taken away, with the arrows in it, and what it gives goes into the pack.
+        void Butcher(object body)
+        {
+            string gained;
+            if (body is Hare h)
+            {
+                RemoveHare(h);
+                camp.Add(Camp.Item.Meat, 2);
+                camp.Add(Camp.Item.Hide, 1);
+                gained = "고기 2, 가죽 1";
+            }
+            else if (body is FieldRat r)
+            {
+                for (int i = arrows.Count - 1; i >= 0; i--)
+                    if (arrows[i].rat == r) arrows.RemoveAt(i);
+                rats.Remove(r);
+                r.Dispose();
+                // Arrows stuck in the ragdoll are children of its bones and go with it.
+                Destroy(r.Body.gameObject);
+                camp.Add(Camp.Item.SmallMeat, 1);
+                gained = "작은 고기 1";
+            }
+            else if (body is FieldBoar b)
+            {
+                RemoveBoar(b);
+                camp.Add(Camp.Item.Meat, 4);
+                camp.Add(Camp.Item.Hide, 2);
+                gained = "고기 4, 가죽 2";
+            }
+            else
+            {
+                var c = (TreeCritters.Critter)body;
+                for (int i = arrows.Count - 1; i >= 0; i--)
+                    if (arrows[i].body && arrows[i].body.IsChildOf(c.Root)) arrows.RemoveAt(i);
+                camp.Add(Camp.Item.Meat, 1);
+                if (c.bird) camp.Add(Camp.Item.Feather, 2);
+                else camp.Add(Camp.Item.Hide, 1);
+                gained = c.bird ? "고기 1, 깃털 2" : "고기 1, 가죽 1";
+                critters.Remove(c);
+            }
+            camp.Notify(CarcassName(body) + " 손질: " + gained);
+        }
+
+        void FixedUpdate()
+        {
+            belt?.Step(Time.fixedDeltaTime);
+            foreach (var rat in rats) rat.Step(Time.fixedDeltaTime);
+        }
+
+        void DrawHints()
+        {
+            float unit = Mathf.Max(1, Screen.height / 720f);
+            if (hint == null) hint = new GUIStyle { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
+            hint.fontSize = Mathf.RoundToInt(20 * unit);
+            var middle = new Rect(0, Screen.height * .72f, Screen.width, 32 * unit);
+            string line = null;
+            DrawHealth(unit);
+            if (health.Down)
+                line = "쓰러졌어요… " + Mathf.CeilToInt(health.DownLeft) + "초 뒤 일어납니다";
+            else if (butchering)
+                line = CarcassName(carcass) + " 손질 중 " + Mathf.RoundToInt(100 * Mathf.Clamp01(butcherTime / ButcherDuration(carcass))) + "%";
+            else if (!Picking && !aiming)
+            {
+                if (nearby != null) line = belt.Full ? "허리에 더 매달 수 없어요" : "[E] 토끼 줍기";
+                else if (nearbyRat != null) line = carriedRats.Count >= RatCapacity ? "쥐를 더 매달 수 없어요" : "[E] 쥐 꼬리 잡아 줍기";
+                else if (nearbyCritter != null)
+                    line = carriedCritters.Count >= CritterCapacity ? "작은 짐승을 더 매달 수 없어요"
+                        : nearbyCritter.bird ? "[E] 새 다리 잡아 줍기" : "[E] 다람쥐 꼬리 잡아 줍기";
+                if (carcass != null) line = (line != null ? line + "   " : "") + "[F 길게] " + CarcassName(carcass) + " 손질";
+                else if (line == null && BeltButcher) line = "[F 길게] 허리의 " + CarcassName(hungOrder[hungOrder.Count - 1]) + " 내려서 손질";
+                else if (line == null && camp.Near(_player.position)) line = camp.FireHint();
+            }
+            if (line == null && archer.Switching) line = archer.Stowing ? "활을 등에 메는 중" : "활 꺼내는 중";
+            if (line != null)
+                Hint(middle, line, unit);
+            else if (aimBlocked && HuntInput.AimHeld)
+                Hint(middle, "막혀서 조준이 풀렸어요. 우클릭을 다시 눌러 주세요", unit);
+            if (hungOrder.Count > 0)
+            {
+                string count = carried.Count > 0 ? "토끼 " + carried.Count + "/" + Belt.Capacity : "";
+                if (carriedRats.Count > 0) count += (count.Length > 0 ? "   " : "") + "쥐 " + carriedRats.Count + "/" + RatCapacity;
+                if (carriedCritters.Count > 0) count += (count.Length > 0 ? "   " : "") + "다람쥐·새 " + carriedCritters.Count + "/" + CritterCapacity;
+                Hint(new Rect(0, Screen.height - 48 * unit, Screen.width, 32 * unit), count + "   [G] 내려놓기 (길게: 전부)", unit);
+            }
+            camp.Draw(unit);
+        }
+
+        void Hint(Rect rect, string text, float shadow)
+        {
+            hint.normal.textColor = new Color(0, 0, 0, .7f);
+            GUI.Label(new Rect(rect.x + shadow, rect.y + shadow, rect.width, rect.height), text, hint);
+            hint.normal.textColor = Color.white;
+            GUI.Label(rect, text, hint);
+        }
+
+        // ---- Bow
+
+        // Right mouse button aims over the shoulder. In the normal view the mouse turns the camera and the wheel zooms.
+        void Look()
+        {
+            bool held = HuntInput.AimHeld;
+            if (!held) aimBlocked = false;
+            // Q puts the bow on the back or takes it out. Right-click with the bow away takes it out first.
+            bool free = Application.isFocused && !Picking && !butchering && !MovementLocked && !Stunned;
+            if (free && !aiming && (HuntInput.StowPressed || (archer.Stowed && HuntInput.AimPressed))) archer.Toggle();
+            bool aim = free && held && !aimBlocked && archer.Armed;
+            if (aim != aiming) SetAiming(aim);
+            // 마우스가 늘 시점을 돌리므로 창에 포커스가 있는 동안은 커서를 잠근다(화면 끝에서 회전이 멈추지 않게).
+            // 건축 배치는 잠긴 커서 위치인 화면 가운데를 겨눈다.
+            LockCursor(Application.isFocused);
+            if (Application.isFocused) cam?.Turn(aiming);
+        }
+
+        void SetAiming(bool aim)
+        {
+            aiming = aim;
+            shotWanted = 0;
+            if (aim) cam?.StartAim();
+        }
+
+        void LockCursor(bool locked)
+        {
+            // 에디터에서 Esc로 커서가 풀린 뒤 Game 뷰를 다시 누르면 Unity가 잠금을 되살리므로, 바뀔 때만 설정한다.
+            if (locked == cursorLocked) return;
+            cursorLocked = locked;
+            Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None;
+            Cursor.visible = !locked;
+        }
+
+        void OnDisable()
+        {
+            if (aiming) SetAiming(false);
+            LockCursor(false);
+        }
+
+        // What the crosshair points at. Things between the camera and the player do not count.
+        Vector3 AimPoint(out bool solid)
+        {
+            var eye = view.transform;
+            var from = eye.position + eye.forward * cam.Reach;
+            var to = from + eye.forward * AimRange;
+            solid = HitAlong(from, to, out var point, out _, out _, out _, out _);
+            return solid ? point : to;
+        }
+
+        void Shoot(Vector3 target, bool solid)
+        {
+            archer.ArrowLine(out var nock, out var tip);
+            var delta = target - tip;
+            var along = (tip - nock).normalized;
+            if (Vector3.Dot(delta, along) < ShotNear)
+            {
+                solid = false;
+                delta = along;
+            }
+            // Lift the shot just enough for gravity to bring it down onto the crosshair.
+            // A half drawn bow shoots slower.
+            float power = ArrowSpeed * Mathf.Lerp(WeakShot, 1, archer.Draw);
+            float time = delta.magnitude / power;
+            var velocity = solid ? delta / time - Physics.gravity * (time * .5f) : delta.normalized * power;
+            velocity = Scatter(velocity, archer.Spread);
+            var arrow = new Arrow { body = archer.CreateArrow(), tip = tip, velocity = velocity };
+            arrows.Add(arrow);
+            if (arrows.Count > MaxArrows)
+            {
+                if (arrows[0].body) Destroy(arrows[0].body.gameObject);
+                arrows.RemoveAt(0);
+            }
+            archer.Release();
+            // Something closer than the arrow is long is hit at once.
+            if (!Strike(arrow, archer.Shoulders, tip)) Place(arrow);
+        }
+
+        // Turns a shot by a random angle inside the spread. Small errors are more likely than large ones.
+        static Vector3 Scatter(Vector3 velocity, float spread)
+        {
+            var turn = Quaternion.LookRotation(velocity);
+            var off = Quaternion.AngleAxis(Random.Range(0f, 360f), Vector3.forward) * Quaternion.AngleAxis(spread * Random.value, Vector3.right);
+            return turn * off * Vector3.forward * velocity.magnitude;
+        }
+
+        void FlyArrows(float dt)
+        {
+            for (int i = arrows.Count - 1; i >= 0; i--)
+            {
+                var arrow = arrows[i];
+                if (arrow.stuck) continue;
+                var next = arrow.tip + arrow.velocity * dt + Physics.gravity * (.5f * dt * dt);
+                arrow.velocity += Physics.gravity * dt;
+                if (Strike(arrow, arrow.tip, next)) continue;
+                arrow.tip = next;
+                Place(arrow);
+                if (next.y > SeaLevel && (next - _player.position).sqrMagnitude < 120 * 120) continue;
+                Destroy(arrow.body.gameObject);
+                arrows.RemoveAt(i);
+            }
+        }
+
+        static void Place(Arrow arrow)
+        {
+            var way = arrow.velocity.normalized;
+            arrow.body.SetPositionAndRotation(arrow.tip - way * Archer.ArrowLength, Quaternion.LookRotation(way));
+        }
+
+        bool Strike(Arrow arrow, Vector3 from, Vector3 to)
+        {
+            if (!HitAlong(from, to, out var point, out var hare, out var rat, out var critter, out var boar)) return false;
+            arrow.stuck = true;
+            arrow.tip = point + arrow.velocity.normalized * (hare != null || boar != null ? .16f : rat != null || critter != null ? RatPierce : .07f);
+            Place(arrow);
+            if (hare != null)
+            {
+                if (hare.state != HareState.Dead) Kill(hare, arrow.velocity, point);
+                arrow.body.SetParent(hare.ragdoll.Nearest(point), true);
+                arrow.hare = hare;
+            }
+            else if (rat != null)
+            {
+                rat.Kill(arrow.velocity, point);
+                // The arrow goes with the trunk or head of the ragdoll.
+                arrow.body.SetParent(rat.Nearest(point), true);
+                arrow.rat = rat;
+            }
+            else if (critter != null)
+            {
+                critters.Kill(critter, arrow.velocity);
+                arrow.body.SetParent(critter.Root, true);
+            }
+            else if (boar != null)
+            {
+                // 살아 있을 때는 애니메이션 뼈에, 죽은 뒤에는 랙돌 뼈에 박힌 채 따라간다.
+                arrow.body.SetParent(boar.Nearest(point), true);
+                arrow.boar = boar;
+                boar.Hit(arrow.velocity, point);
+            }
+            Startle(point);
+            return true;
+        }
+
+        // An arrow that lands near living rabbits or rats sends them running away from where it struck.
+        void Startle(Vector3 point)
+        {
+            foreach (var h in hares)
+            {
+                if (h.state == HareState.Dead) continue;
+                var gap = h.body.position - point; gap.y = 0;
+                if (gap.sqrMagnitude > ScareRadius * ScareRadius) continue;
+                h.scare = HareScareSeconds;
+                h.scareFrom = point;
+                h.timer = 0;
+            }
+            foreach (var r in rats)
+            {
+                var gap = r.Body.position - point; gap.y = 0;
+                if (gap.sqrMagnitude <= ScareRadius * ScareRadius) r.Scare(point);
+            }
+            foreach (var b in boars)
+                if (FlatGap(b.Body.position, point) <= ScareRadius * ScareRadius) b.Scare();
+            critters.Startle(point);
+        }
+
+        // While aiming, the arrow and bow must stay clear of trees and rocks.
+        bool BowTouches()
+        {
+            if (archer.Aim < .5f) return false;
+            archer.ArrowLine(out _, out var tip);
+            archer.BowTips(out var top, out var bottom);
+            var chest = archer.Shoulders;
+            return Crosses(chest, tip) || Crosses(chest, top) || Crosses(chest, bottom) || Crosses(top, bottom);
+        }
+
+        // Checked both ways, because a ray that starts inside a trunk or the foliage does not see it.
+        bool Crosses(Vector3 a, Vector3 b)
+        {
+            var way = b - a;
+            float length = way.magnitude;
+            if (length < 1e-4f) return false;
+            return world.Obstacle(new Ray(a, way), length) || world.Obstacle(new Ray(b, -way), length);
+        }
+
+        // Nearest tree, rock, ground, rabbit or living rat on the way from one point to another.
+        bool HitAlong(Vector3 from, Vector3 to, out Vector3 point, out Hare struck, out FieldRat struckRat, out TreeCritters.Critter struckCritter,
+            out FieldBoar struckBoar)
+        {
+            struckBoar = null;
+            var way = to - from;
+            float nearest = way.magnitude;
+            var ray = new Ray(from, way);
+            bool found = false;
+            point = to;
+            struck = null;
+            struckRat = null;
+            struckCritter = null;
+            if (nearest < .0001f) return false;
+            if (world.Obstacle(ray, out var hit, nearest)) { found = true; nearest = hit.distance; point = hit.point; }
+            if (world.Ground(ray, out hit, nearest)) { found = true; nearest = hit.distance; point = hit.point; }
+            foreach (var h in hares)
+            {
+                float s = h.body.lossyScale.z;
+                bool dead = h.state == HareState.Dead;
+                var tail = dead ? h.ragdoll.Tail : h.body.TransformPoint(0, .10f, -.10f);
+                var nose = dead ? h.ragdoll.Nose : h.body.TransformPoint(0, .12f, .15f);
+                if (!CapsuleHit(ray, tail, nose, (dead ? .06f : .10f) * s, nearest, out float at)) continue;
+                found = true;
+                nearest = at;
+                point = ray.GetPoint(at);
+                struck = h;
+            }
+            // Dead rats are left out, so they do not stop arrows the way rabbit bodies do.
+            foreach (var r in rats)
+            {
+                if (r.Dead || !CapsuleHit(ray, r.Tail, r.Nose, r.Radius, nearest, out float at)) continue;
+                found = true;
+                nearest = at;
+                point = ray.GetPoint(at);
+                struck = null;
+                struckRat = r;
+            }
+            // Squirrels and birds on the bare trees.
+            if (critters != null && critters.Hit(ray, ref nearest, out var critter))
+            {
+                found = true;
+                point = ray.GetPoint(nearest);
+                struck = null;
+                struckRat = null;
+                struckCritter = critter;
+            }
+            // 살아 있는 멧돼지. 죽은 몸은 쥐처럼 화살을 막지 않는다.
+            foreach (var b in boars)
+            {
+                if (b.Dead || !CapsuleHit(ray, b.Tail, b.Nose, b.Radius, nearest, out float at)) continue;
+                found = true;
+                nearest = at;
+                point = ray.GetPoint(at);
+                struck = null;
+                struckRat = null;
+                struckCritter = null;
+                struckBoar = b;
+            }
+            return found;
+        }
+
+        // A rabbit is a row of spheres along its body, which is close enough for an arrow.
+        static bool CapsuleHit(Ray ray, Vector3 a, Vector3 b, float radius, float length, out float at)
+        {
+            at = length;
+            bool hit = false;
+            const int spheres = 5;
+            for (int i = 0; i < spheres; i++)
+            {
+                var toCenter = Vector3.Lerp(a, b, i / (spheres - 1f)) - ray.origin;
+                float along = Vector3.Dot(toCenter, ray.direction);
+                float gap = radius * radius - (toCenter.sqrMagnitude - along * along);
+                if (gap < 0) continue;
+                float half = Mathf.Sqrt(gap);
+                if (along + half < 0) continue;
+                float enter = Mathf.Max(0, along - half);
+                if (enter > at) continue;
+                at = enter;
+                hit = true;
+            }
+            return hit;
+        }
+
+        // From here on the rabbit is a physics ragdoll: it keeps its own speed, takes the blow of the arrow and hangs loose.
+        void Kill(Hare h, Vector3 blow, Vector3 point)
+        {
+            var way = blow.normalized;
+            h.state = HareState.Dead;
+            h.speed = 0;
+            h.deadTime = 0;
+            h.settled = false;
+            h.perched = false;
+            h.motion.Stop();
+            // It rolls away from the arrow, or to either side when hit from the front or back.
+            float across = Vector3.Dot(way, h.body.right);
+            // A hit from the side already tips it, so it needs less help.
+            float side = Mathf.Abs(across) > .3f ? -Mathf.Sign(across) * (1 - .85f * Mathf.Abs(across)) : Random.value < .5f ? -1 : 1;
+            h.ragdoll.Drop(h.velocity * KeptSpeed + Flat(way) * KnockSpeed + Vector3.up * KnockHop,
+                h.body.forward * (side * RollSpin), point, way * KnockImpulse);
+            // 서식지 모드에서는 WildlifeSpawner가 수를 맞춘다.
+            if (wildlife == null) spawns.Add(new Spawn { wait = SpawnSeconds });
+        }
+
+        void Lie(Hare h, float dt)
+        {
+            h.deadTime += dt;
+            // A body at rest is frozen and costs no physics. One that slid into the sea stops under the surface.
+            if (h.settled || !h.ragdoll.AtRest(dt) && h.ragdoll.Center.y > SeaLevel - .6f) return;
+            h.settled = true;
+            h.ragdoll.Freeze();
+        }
+
+        // Bodies stay where they fall. Each kill books one new rabbit, so the number of living rabbits stays the same.
+        void Repopulate(float dt)
+        {
+            for (int i = spawns.Count - 1; i >= 0; i--)
+            {
+                var spawn = spawns[i];
+                spawn.wait -= dt;
+                if (spawn.wait > 0) continue;
+                // Prefer a place the player cannot see; if there is none for a while, take any open place.
+                if (FindSpawnPoint(spawn.tries < HiddenTries, out var spot))
+                {
+                    spawns.RemoveAt(i);
+                    SpawnHare(spot);
+                }
+                else
+                {
+                    spawn.tries++;
+                    spawn.wait = SpawnRetry;
+                }
+            }
+        }
+
+        void SpawnHare(Vector3 spot)
+        {
+            var body = new GameObject("Rabbit").transform;
+            body.SetParent(warren, false);
+            body.localScale = hareScale;
+            body.SetPositionAndRotation(spot, Quaternion.Euler(0, Random.Range(0f, 360f), 0));
+            EnsureModel(body, "FieldRabbit");
+            foreach (var renderer in body.GetComponentsInChildren<Renderer>()) renderer.sharedMaterial = paint;
+            var hare = AddHare(body, Random.Range(0f, 2.5f));
+            Rest(hare);
+            Animate(hare, 0);
+        }
+
+        Hare AddHare(Transform body, float clock)
+        {
+            // The ragdoll is built before the first clip poses the skeleton.
+            var ragdoll = new Ragdoll(body, fur);
+            var hare = new Hare { body = body, ragdoll = ragdoll, heading = Flat(body.forward), clock = clock,
+                motion = new FieldMotion(body.GetChild(0).gameObject, "FieldRabbit", "Idle", "Walk", "Run",
+                    "LeapLong", "LeapHigh", "Graze") };
+            hares.Add(hare);
+            return hare;
+        }
+
+        // Once there are too many bodies, the oldest one out of view is cleared. Past the hard limit, the oldest goes anyway.
+        void ClearBodies()
+        {
+            int bodies = 0;
+            foreach (var h in hares) if (h.state == HareState.Dead) bodies++;
+            while (bodies > MaxBodies)
+            {
+                Hare oldest = null;
+                foreach (var h in hares)
+                    if (h.state == HareState.Dead && (bodies > MaxBodiesHard || !InView(h.ragdoll.Center))
+                        && (oldest == null || h.deadTime > oldest.deadTime)) oldest = h;
+                if (oldest == null) return;
+                RemoveHare(oldest);
+                bodies--;
+            }
+        }
+
+        void RemoveHare(Hare h)
+        {
+            for (int i = arrows.Count - 1; i >= 0; i--)
+                if (arrows[i].hare == h) arrows.RemoveAt(i);
+            h.motion.Dispose();
+            hares.Remove(h);
+            // Arrows stuck in the body are its children and go with it.
+            Destroy(h.body.gameObject);
+        }
+
+        // The best of many random spots: open ground, far from the player and apart from other rabbits.
+        bool FindSpawnPoint(bool hidden, out Vector3 spot)
+        {
+            spot = default;
+            float best = float.MinValue;
+            // Inside the rabbit spots placed in the scene, or anywhere on the ground when there are none.
+            var areas = Spots(HuntSpot.Kind.Rabbits);
+            for (int i = 0; i < SpawnSamples; i++)
+            {
+                var bounds = world.Area;
+                var at = new Vector3(Random.Range(bounds.min.x, bounds.max.x), 0, Random.Range(bounds.min.z, bounds.max.z));
+                if (areas.Count > 0)
+                {
+                    var (centre, radius) = areas[Random.Range(0, areas.Count)];
+                    var offset = Random.insideUnitCircle * radius;
+                    at = centre + new Vector3(offset.x, 0, offset.y);
+                }
+                if (!GroundAt(at, out var ground) || ground.y < SpawnMinHeight || !OpenAround(ground)) continue;
+                var gap = ground - _player.position; gap.y = 0;
+                if (gap.magnitude < HareSafe || hidden && InView(ground)) continue;
+                float score = Mathf.Min(gap.magnitude, SpawnDistance) + Random.value;
+                foreach (var other in hares)
+                    if ((other.ragdoll.Center - ground).sqrMagnitude < 1) score -= SpawnDistance;
+                if (score <= best) continue;
+                best = score;
+                spot = ground;
+            }
+            return best > float.MinValue;
+        }
+
+        bool OpenAround(Vector3 ground)
+        {
+            for (int turn = 0; turn < 360; turn += 90)
+                if (!GroundAt(ground + Quaternion.Euler(0, turn, 0) * Vector3.forward * .35f, out var side) || ObstacleAt(side)) return false;
+            return !ObstacleAt(ground) && !Enclosed(ground);
+        }
+
+        // Trunks are open underneath and taller than ObstacleAt looks, so a point inside one seems clear from above.
+        // From outside, the trunk's sides block every way in, while a gap between trees always leaves one way open.
+        bool Enclosed(Vector3 ground)
+        {
+            var center = ground + Vector3.up * EncloseHeight;
+            for (int turn = 0; turn < 360; turn += 45)
+            {
+                var way = Quaternion.Euler(0, turn, 0) * Vector3.forward;
+                if (!world.Obstacle(new Ray(center + way * EncloseReach, -way), EncloseReach)) return false;
+            }
+            return true;
+        }
+
+        internal bool InView(Vector3 point)
+        {
+            if (!view) return false;
+            var v = view.WorldToViewportPoint(point + Vector3.up * .2f);
+            return v.z > 0 && v.x > -.1f && v.x < 1.1f && v.y > -.1f && v.y < 1.1f;
+        }
+
+        // ---- 멧돼지와 생존자 체력
+
+        // 들이받혀 밀려나는 중이거나 쓰러져 있으면 걷기·조준·점프·줍기·손질을 하지 않는다.
+        bool Stunned => stunned > 0 || health.Down;
+
+        // 장면에 둔 멧돼지 자리(HuntSpot Boar)마다 한 마리. 서식지 모드에서는 WildlifeSpawner가 가끔 내보낸다.
+        void SpawnBoars()
+        {
+            if (!Resources.Load<GameObject>("Hunting/Models/FieldBoar")) throw new System.InvalidOperationException("FieldBoar model missing");
+            boarRoot = new GameObject("Field boars").transform;
+            boarRoot.SetParent(transform, false);
+            foreach (var (centre, radius) in Spots(HuntSpot.Kind.Boar))
+            {
+                var offset = Random.insideUnitCircle * radius;
+                if (OpenGround(centre + new Vector3(offset.x, 0, offset.y), out var ground, out var normal))
+                    AddBoar(ground, normal, Random.Range(0f, 360f));
+            }
+        }
+
+        void AddBoar(Vector3 point, Vector3 normal, float yaw)
+        {
+            var body = new GameObject("Boar " + (++boarCount)).transform;
+            body.SetParent(boarRoot, false);
+            var forward = Quaternion.Euler(0, yaw, 0) * Vector3.forward;
+            body.SetPositionAndRotation(point, Quaternion.LookRotation(Vector3.ProjectOnPlane(forward, Vector3.up), Vector3.up));
+            var model = Instantiate(Resources.Load<GameObject>("Hunting/Models/FieldBoar"), body, false);
+            foreach (var r in model.GetComponentsInChildren<Renderer>()) r.sharedMaterial = paint;
+            boars.Add(new FieldBoar(this, body, model, fur));
+        }
+
+        void RemoveBoar(FieldBoar b)
+        {
+            for (int i = arrows.Count - 1; i >= 0; i--)
+                if (arrows[i].boar == b) arrows.RemoveAt(i);
+            boars.Remove(b);
+            b.Dispose();
+            // 박힌 화살은 뼈의 자식이라 같이 사라진다.
+            Destroy(b.Body.gameObject);
+        }
+
+        // RatStep과 같지만 멧돼지는 키가 크고 몸이 길어서, 낮은 돌은 넘고 몸 앞쪽(BoarFront)까지 막힘을 본다.
+        // 급한 턱(BoarClimb보다 높음)과 물가는 못 간다.
+        const float BoarFront = .8f, BoarClimb = .35f, BoarRock = .3f;
+        internal bool BoarStep(Vector3 from, Vector3 direction, float distance, out Vector3 next, out Vector3 up)
+        {
+            next = from;
+            up = Vector3.up;
+            var end = from + direction * distance;
+            if (!LandHit(end, out var hit) || hit.normal.y < .7f || hit.point.y - from.y > BoarClimb) return false;
+            if (SceneryAt(hit.point, .8f, out var rock) && rock.point.y - hit.point.y > BoarRock) return false;
+            var delta = hit.point - from;
+            if (delta.sqrMagnitude > 1e-6f)
+            {
+                var ray = delta.normalized;
+                float reach = delta.magnitude + BoarFront;
+                if (world.Obstacle(new Ray(from + Vector3.up * .3f, ray), reach) || world.Obstacle(new Ray(from + Vector3.up * .65f, ray), reach))
+                    return false;
+            }
+            next = hit.point;
+            up = hit.normal;
+            return true;
+        }
+
+        // 두 점 사이를 나무·바위가 가리지 않으면 true. 멧돼지가 생존자를 보는지 판단한다.
+        internal bool ClearLine(Vector3 a, Vector3 b) => !Crosses(a, b);
+
+        // 멧돼지에게 들이받힘: 체력이 깎이고 push 방향으로 밀려나며 잠깐 조작이 안 된다.
+        // 줍는 중이면 허리띠 상태가 꼬이지 않게 밀지는 않고 피해만 받는다. 피해가 들어갔으면 true(무적 시간이면 false).
+        internal bool Gore(Vector3 from, Vector3 push, float damage)
+        {
+            if (!health.TakeDamage(damage, from)) return false;
+            if (aiming) SetAiming(false);
+            butchering = false;
+            if (Picking) return true;
+            var way = Flat(Flat(push) + Flat(_player.position - from) * .5f);
+            knock = way * (2 * KnockDistance / KnockSeconds);
+            stunned = KnockSeconds;
+            if (!Airborne) liftSpeed = GoreHop;
+            return true;
+        }
+
+        // 밀려나는 중이면 한 프레임만큼 옮기고 true. 나무·바위에 막히면 그 자리에서 멈춘다.
+        bool Knockback(float dt)
+        {
+            if (knock.sqrMagnitude < 1e-4f) return false;
+            if (CanMove(_player.position, _player.position + knock * dt, out var floor) && !camp.Blocks(floor)) _player.position = floor;
+            else knock = Vector3.zero;
+            // 처음 속도에서 KnockSeconds 동안 일정하게 줄어 KnockDistance만큼 간다.
+            knock = Vector3.MoveTowards(knock, Vector3.zero, 2 * KnockDistance / (KnockSeconds * KnockSeconds) * dt);
+            return true;
+        }
+
+        // 체력 막대. 왼쪽 위는 가방 목록이 쓰므로 왼쪽 아래에 둔다.
+        void DrawHealth(float unit)
+        {
+            if (healthStyle == null) healthStyle = new GUIStyle { alignment = TextAnchor.MiddleLeft, fontStyle = FontStyle.Bold };
+            healthStyle.fontSize = Mathf.RoundToInt(16 * unit);
+            var bar = new Rect(16 * unit, Screen.height - 34 * unit, 180 * unit, 14 * unit);
+            float fill = health.Current / SurvivorHealth.Max;
+            var color = Color.Lerp(new Color(.85f, .2f, .15f), new Color(.35f, .8f, .3f), fill);
+            Mark(new Rect(bar.x, bar.y, bar.width * fill, bar.height), Color.Lerp(color, Color.white, health.Flash), unit);
+            var before = GUI.color;
+            GUI.color = new Color(1, 1, 1, .25f);
+            GUI.DrawTexture(new Rect(bar.x + bar.width * fill, bar.y, bar.width * (1 - fill), bar.height), Texture2D.whiteTexture);
+            GUI.color = before;
+            healthStyle.normal.textColor = Color.white;
+            GUI.Label(new Rect(bar.xMax + 8 * unit, bar.y - 5 * unit, 140 * unit, bar.height + 10 * unit), "체력 " + Mathf.CeilToInt(health.Current), healthStyle);
+        }
+
+        // ---- 다른 기능과 이어 쓰는 부분 (HuntingWorker, WildlifeSpawner)
+
+        /// <summary>건설·나무 베기·줍기 동작 중이면 true. 그동안 생존자는 걷지도 조준하지도 않는다.</summary>
+        internal bool MovementLocked { get; set; }
+
+        /// <summary>F를 사냥이 쓰려는 중(손질할 짐승이 손 닿는 곳에 있거나 모닥불 옆). 그동안 건설은 F를 양보한다.</summary>
+        internal bool WantsUseKey => archer != null && camp != null && (Picking || butchering || carcass != null || camp.Near(_player.position));
+
+        /// <summary>E를 사냥이 쓰려는 중(주울 짐승이 손 닿는 곳에 있음). 그동안 재료 줍기는 E를 양보한다.</summary>
+        internal bool WantsPickUpKey => archer != null && (Picking || butchering || nearby != null || nearbyRat != null || nearbyCritter != null);
+
+        internal Vector3 PlayerPosition => _player.position;
+
+        /// <summary>살아 있는 토끼·쥐 수 (평면 거리 radius 안).</summary>
+        internal void CountLiving(Vector3 around, float radius, out int rabbitCount, out int ratTotal)
+        {
+            rabbitCount = ratTotal = 0;
+            float r2 = radius * radius;
+            foreach (var h in hares)
+                if (h.state != HareState.Dead && FlatGap(h.body.position, around) < r2) rabbitCount++;
+            foreach (var r in rats)
+                if (!r.Dead && FlatGap(r.Body.position, around) < r2) ratTotal++;
+        }
+
+        /// <summary>살아 있는 토끼·쥐가 point에서 radius 안에 있으면 true.</summary>
+        internal bool LivingAnimalNear(Vector3 point, float radius)
+        {
+            CountLiving(point, radius, out int rabbitCount, out int ratTotal);
+            return rabbitCount + ratTotal + CountBoars(point, radius) > 0;
+        }
+
+        /// <summary>point 근처의 탁 트인 땅에 토끼를 내보낸다. 자리가 없으면 false.</summary>
+        internal bool SpawnRabbitNear(Vector3 point)
+        {
+            if (!OpenGround(point, out var ground, out _)) return false;
+            SpawnHare(ground);
+            return true;
+        }
+
+        /// <summary>point 근처의 탁 트인 땅에 쥐를 내보낸다. 자리가 없으면 false.</summary>
+        internal bool SpawnRatNear(Vector3 point)
+        {
+            if (!OpenGround(point, out var ground, out var normal)) return false;
+            AddRat(ground, normal, Random.Range(0f, 360f), Random.Range(.3f, 1.2f));
+            return true;
+        }
+
+        /// <summary>플레이어에게서 radius보다 멀고 보이지 않는 살아 있는 토끼·쥐를 치운다. 죽었거나 매단 몸은 그대로 둔다.</summary>
+        internal void DespawnBeyond(Vector3 from, float radius)
+        {
+            float r2 = radius * radius;
+            for (int i = hares.Count - 1; i >= 0; i--)
+            {
+                var h = hares[i];
+                if (h.state != HareState.Dead && FlatGap(h.body.position, from) > r2 && !InView(h.body.position)) RemoveHare(h);
+            }
+            for (int i = rats.Count - 1; i >= 0; i--)
+            {
+                var r = rats[i];
+                if (r.Dead || FlatGap(r.Body.position, from) <= r2 || InView(r.Body.position)) continue;
+                for (int j = arrows.Count - 1; j >= 0; j--)
+                    if (arrows[j].rat == r) arrows.RemoveAt(j);
+                rats.RemoveAt(i);
+                r.Dispose();
+                Destroy(r.Body.gameObject);
+            }
+            for (int i = boars.Count - 1; i >= 0; i--)
+            {
+                var b = boars[i];
+                if (!b.Dead && FlatGap(b.Body.position, from) > r2 && !InView(b.Body.position)) RemoveBoar(b);
+            }
+        }
+
+        /// <summary>살아 있는 멧돼지 수 (평면 거리 radius 안).</summary>
+        internal int CountBoars(Vector3 around, float radius)
+        {
+            int count = 0;
+            foreach (var b in boars)
+                if (!b.Dead && FlatGap(b.Body.position, around) < radius * radius) count++;
+            return count;
+        }
+
+        /// <summary>point 근처의 탁 트인 땅에 멧돼지를 내보낸다. 자리가 없으면 false.</summary>
+        internal bool SpawnBoarNear(Vector3 point)
+        {
+            if (!OpenGround(point, out var ground, out var normal)) return false;
+            AddBoar(ground, normal, Random.Range(0f, 360f));
+            return true;
+        }
+
+        static float FlatGap(Vector3 a, Vector3 b)
+        {
+            var d = a - b; d.y = 0;
+            return d.sqrMagnitude;
+        }
+
+        // 서식지 점은 지형 높이라서 그대로 쓰면 바위·나무 안일 수 있다. 땅을 다시 찾고, 막혀 있으면 가까운 빈 땅으로 옮긴다.
+        bool OpenGround(Vector3 near, out Vector3 ground, out Vector3 normal)
+        {
+            if (LandHit(near, out var hit) && hit.normal.y >= .76f && hit.point.y >= SpawnMinHeight && OpenAround(hit.point))
+            {
+                ground = hit.point;
+                normal = hit.normal;
+                return true;
+            }
+            return Unwedge(near, out ground, out normal) && ground.y >= SpawnMinHeight;
+        }
+
+        void OnGUI()
+        {
+            if (archer == null || Event.current.type != EventType.Repaint) return;
+            DrawHints();
+            if (archer.Aim < .5f) return;
+            float unit = Mathf.Max(1, Screen.height / 720f);
+            // The gap shows the real spread: shots leave inside the circle between the four marks.
+            float circle = Mathf.Tan(archer.Spread * Mathf.Deg2Rad) / Mathf.Tan(view.fieldOfView * .5f * Mathf.Deg2Rad) * Screen.height * .5f;
+            float gap = Mathf.Max(5 * unit, circle), length = 14 * unit, thick = 3 * unit;
+            var c = new Vector2(Screen.width * .5f, Screen.height * .5f);
+            var color = new Color(1, 1, 1, archer.Steady ? 1 : archer.Ready ? .95f : .8f);
+            Mark(new Rect(c.x - thick / 2, c.y - thick / 2, thick, thick), color, unit);
+            Mark(new Rect(c.x - gap - length, c.y - thick / 2, length, thick), color, unit);
+            Mark(new Rect(c.x + gap, c.y - thick / 2, length, thick), color, unit);
+            Mark(new Rect(c.x - thick / 2, c.y - gap - length, thick, length), color, unit);
+            Mark(new Rect(c.x - thick / 2, c.y + gap, thick, length), color, unit);
+        }
+
+        static void Mark(Rect rect, Color color, float outline)
+        {
+            var before = GUI.color;
+            GUI.color = new Color(0, 0, 0, color.a * .85f);
+            GUI.DrawTexture(new Rect(rect.x - outline, rect.y - outline, rect.width + outline * 2, rect.height + outline * 2), Texture2D.whiteTexture);
+            GUI.color = color;
+            GUI.DrawTexture(rect, Texture2D.whiteTexture);
+            GUI.color = before;
+        }
+
+        void LateUpdate()
+        {
+            if (!view || archer == null) return;
+            float dt = Time.deltaTime;
+            cam.Follow(1 - Mathf.Exp(-6 * dt), archer.Aim, kneelNow, pickFacing);
+            var target = AimPoint(out bool solid);
+            PosePickUp();
+            archer.Pose(view.transform.rotation, Ahead(target));
+            // Touching a tree or rock lowers the bow until the right button is pressed again.
+            if (aiming && BowTouches())
+            {
+                SetAiming(false);
+                aimBlocked = true;
+            }
+            belt.Follow(archer.RightFist);
+            HangRats();
+            shotWanted -= dt;
+            FlyArrows(dt);
+            if (aiming && shotWanted > 0 && archer.Aim >= 1 && archer.Ready)
+            {
+                shotWanted = 0;
+                Shoot(target, solid);
+            }
+        }
+
+        // The crosshair can land on leaves right beside the bow. Such a point is pushed out along the view,
+        // so the arms never swing to the side or backward, also while the bow is raised or lowered.
+        Vector3 Ahead(Vector3 target)
+        {
+            var look = view.transform.forward;
+            float ahead = Vector3.Dot(target - archer.Shoulders, look);
+            return ahead < AimNear ? target + look * (AimNear - ahead) : target;
+        }
+
+        void OnDestroy()
+        {
+            foreach (var rat in rats) rat.Dispose();
+            foreach (var boar in boars) boar.Dispose();
+            critters?.Dispose();
+            camp?.Dispose();
+            playerMotion?.Dispose();
+            archer?.Dispose();
+            foreach (var h in hares) h.motion.Dispose();
+            foreach (var h in carried) h.motion.Dispose();
+            if (paint) Destroy(paint);
+            if (skin) Destroy(skin);
+            if (solidScenery) Destroy(solidScenery);
+        }
+    }
+}
