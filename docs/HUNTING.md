@@ -9,6 +9,19 @@ RabbitIsland 테스트베드(Unity 6000.2, 내장 파이프라인)에서 만든 
    (평면 지면, 바위 3개, 다람쥐·새 나무 3그루, 쥐·토끼·모닥불 위치 표시, 생존자와 토끼 5마리 자리)
 2. Play. 생존자와 토끼 모델은 Play할 때 빈 자리에 채워집니다.
 
+### 랜덤 시드 섬에서 건축·사냥 같이 하기 (SurvivalTest)
+
+1. 메뉴 **ProjectCE > Test > Build Survival Test Scene** 실행 → `Assets/_Project/Scenes/Test/SurvivalTest.unity`.
+   - 섬: `IslandTerrainBuilder`(Play할 때마다 시드가 바뀜. Island의 `Random Seed On Play`를 끄고 `Seed`를 넣으면 고정).
+   - 플레이어: 사냥 생존자. 건설·나무 베기·재료 줍기는 `HuntingWorker`로 연결(망치·도끼 동작은 아직 없어 멈춰 서기만 함).
+   - 재료: 나무(Oak·Pine, E 길게 = 나무 3), 바위 옆 돌무더기(E = 돌 2), 나뭇가지(E = 나무 1), 캠프의 천 꾸러미(E = 천 1).
+     재료용 프리팹 변형은 `Features/Inventory/Prefabs/WorldProps/`, 카탈로그는 `Data/Survival/WorldPropCatalog_Survival.asset`.
+2. 동물 배치
+   - 섬 생성이 시드마다 서식지 점을 계산합니다(`IslandHabitat`): 26m 간격 격자를 흔들어 고르게 깔고, 주변 15m 안 나무가 많을수록 남깁니다. 바다가 22m 안에 보이면 제외, 45m 안이면 확률을 낮춥니다. 연못·장소·가파른 곳·바위 지대도 제외.
+   - 사냥(`WildlifeSpawner`)은 15~35초마다 한 번, 플레이어 80m 안에 살아 있는 토끼가 2마리·쥐가 1마리보다 적으면 30~70m 떨어진 서식지(화면 밖 우선, 다른 동물과 20m 이상)에서 한 마리만 내보냅니다. 120m 넘게 멀어지고 안 보이는 살아 있는 동물은 치웁니다.
+   - 숫자는 `WildlifeSpawner`·`IslandHabitat` 맨 위 상수에서 조정합니다.
+3. 키가 겹치는 곳: E(사냥감 줍기 / 재료 줍기·나무 베기), F(손질·모닥불 / 건설 시작). 손 닿는 곳에 사냥감이 있거나 모닥불 옆이면 사냥이 먼저입니다. 이 씬에서는 F로 허리의 짐승을 내려 바로 손질하는 기능을 끕니다(G로 내려놓고 F).
+
 ## 2. 조작
 
 | 입력 | 동작 |
@@ -54,6 +67,8 @@ RabbitIsland 테스트베드(Unity 6000.2, 내장 파이프라인)에서 만든 
 - `Time.fixedDeltaTime`을 `IslandField.Start`가 0.01로 바꿉니다(작은 몸 물리용). 다른 시스템과 겹치면 조정이 필요합니다.
 - 카메라를 바꾸려면 `FollowCamera` 대신 `Yaw`, `View`, `Reach`를 주는 클래스를 쓰고 `IslandField`의 `cam.*` 호출을 바꾸면 됩니다.
 - 섬 전용 코드(`_landscape`, `CritterTree.FromMarkers`, 쥐 기본 좌표 6곳)는 `Landscape`를 비워 두면 건너뜁니다.
+- 서식지를 알려 주는 컴포넌트(`IWildlifeHabitat`, 예: `IslandTerrainBuilder`)를 `Habitat Behaviour`에 넣으면 `Rabbits` 배열은 비워도 되고, 동물은 `WildlifeSpawner`가 서식지에서 내보냅니다. 잡은 토끼를 같은 수로 다시 채우는 재스폰은 꺼집니다.
+- 지면·장애물 레이어 번호는 `Core/Scripts/WorldLayers.cs`에 모았습니다. `IslandTerrainBuilder`가 청크를 28, 소품을 29에 둡니다.
 
 ## 5. 한 프레임의 순서 (바꾸면 자세가 깨질 수 있음)
 
@@ -78,3 +93,4 @@ RabbitIsland 테스트베드(Unity 6000.2, 내장 파이프라인)에서 만든 
 - 내부 private 필드 이름은 아직 RabbitIsland 그대로(`_` 없음)입니다. 컴파일 확인 후 따로 정리할 예정입니다.
 - `IslandField.cs`가 1,700줄이라 카메라 연결, 토끼 AI, 화살, 줍기 순서로 나누는 것이 좋습니다(나눠도 5장 순서는 유지).
 - 경사에서 무릎 꿇기, 매단 동물과 지형 겹침 등 RabbitIsland에서 알려진 문제는 그대로입니다.
+- SurvivalTest: 다람쥐·새는 `CritterTree`가 있는 나무가 없어 나오지 않습니다. 완성한 건축물은 사냥 이동의 장애물(29번 레이어)이 아니라서 통과합니다. 토끼가 연못 안으로 걸어 들어갈 수 있습니다. F로 손질할 때 건축 쪽에 "가까운 미완성 건설물이 없습니다" 메시지가 같이 뜹니다. 건설 배치 중 우클릭하면 활 조준이 됩니다.
