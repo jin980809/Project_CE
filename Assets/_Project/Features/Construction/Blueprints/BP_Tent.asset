@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a48ae0e3ea5903d4b8af92c969ebc0c2, type: 3}
+  m_Name: BP_Tent
+  m_EditorClassIdentifier: ProjectCE.Features::ProjectCE.Features.Construction.ConstructionBlueprint
+  _displayName: "\uD150\uD2B8"
+  _completedPrefab: {fileID: 827310211297905511, guid: 370e404dd483dd44faf4745ed34bc70c, type: 3}
+  _stages:
+  - _name: "\uB098\uBB34 \uC138\uC6B0\uAE30"
+    _seconds: 4
+    _costs:
+    - _type: 0
+      _amount: 3
+  - _name: "\uCC9C\uB9C9 \uB36E\uAE30"
+    _seconds: 4
+    _costs:
+    - _type: 2
+      _amount: 3
+  _footprint: {x: 2.54, y: 4.4399996}
+  _height: 1.7000002
+  _isFencePost: 0
+  _isPlank: 0

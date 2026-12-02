@@ -1,0 +1,350 @@
+using System;
+using System.Collections.Generic;
+using ProjectCE.Core;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace ProjectCE.Features.Construction
+{
+    /// <summary>
+    /// 착공한 건설 현장. 단계마다 재료를 내고 망치질하면 그 단계 부위(Stage_N)가 아래에서 위로 드러납니다.
+    /// 완성 후에는 철거(해체)할 수 있고, 철거하면 재료 일부를 돌려줍니다.
+    /// </summary>
+    public class ConstructionSite : MonoBehaviour
+    {
+        private static readonly int CutHeight = Shader.PropertyToID("_CutHeight");
+        private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
+        private static readonly Color HighlightColor = new Color(1f, .32f, .25f, 1f);
+        private static readonly Color HighlightGhostColor = new Color(1f, .25f, .2f, .45f);
+        private const float Hidden = -1e5f;
+        private const float Shown = 1e5f;
+        // 해체는 짓는 시간의 절반이 걸립니다.
+        private const float DemolishTimeRatio = .5f;
+        private static readonly List<ConstructionSite> Sites = new List<ConstructionSite>();
+        private readonly List<Material> _constructionMaterials = new List<Material>();
+        private ConstructionBlueprint _blueprint;
+        private Renderer[] _renderers;
+        private int[] _rendererStage;
+        private Vector2[] _stageHeights;
+        private Renderer[] _silhouetteRenderers = Array.Empty<Renderer>();
+        private int[] _silhouetteStage = Array.Empty<int>();
+        private Material[][] _originalMaterials;
+        private Material[][] _revealMaterials;
+        private Collider[] _solidColliders;
+        private Light[] _lights;
+        private BoxCollider _reservation;
+        private GameObject _silhouette;
+        private FenceConnections _fences;
+        private MaterialPropertyBlock _properties;
+        private MaterialPropertyBlock _ghostProperties;
+        private Vector2 _footprint;
+        private int _stage;
+        private float _stageProgress;
+        private bool _stagePaid;
+        private float _demolishProgress;
+        private bool _working;
+        private bool _demolishing;
+        private bool _highlighted;
+
+        public static IReadOnlyList<ConstructionSite> All => Sites;
+        public ConstructionBlueprint Blueprint => _blueprint;
+        public int StageCount => _blueprint.Stages.Count;
+        public int StageIndex => _stage;
+        public bool IsComplete => _stage >= StageCount;
+        public ConstructionStage CurrentStage => IsComplete ? null : _blueprint.Stages[_stage];
+        public bool StagePaid => _stagePaid;
+        public float StageProgress => _stageProgress;
+        public float Progress => IsComplete ? 1f : (_stage + _stageProgress) / StageCount;
+        public bool IsWorking => _working || _demolishing;
+        public bool IsDemolishing => _demolishing;
+        public float DemolishProgress => _demolishProgress;
+        public Vector2 Footprint => _footprint;
+        public event Action<ConstructionSite> Completed;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetRegistry() => Sites.Clear();
+
+        /// <param name="spanLength">판자처럼 두 목책 사이 길이에 맞춰 늘이는 구조물의 길이(로컬 X). 0이면 늘이지 않습니다.</param>
+        public void Initialize(ConstructionBlueprint blueprint, Material silhouetteMaterial,
+            Shader revealShader, FenceConnections fences, float spanLength = 0f)
+        {
+            _blueprint = blueprint;
+            _fences = fences;
+            _footprint = spanLength > 0f ? new Vector2(spanLength, blueprint.Footprint.y) : blueprint.Footprint;
+            name = blueprint.DisplayName + "_Construction";
+            var structure = Instantiate(blueprint.CompletedPrefab, transform);
+            structure.name = "Structure";
+            _silhouette = Instantiate(blueprint.CompletedPrefab, transform);
+            _silhouette.name = "UnfinishedOutline";
+            if (spanLength > 0f)
+            {
+                structure.transform.localScale = new Vector3(spanLength, 1f, 1f);
+                _silhouette.transform.localScale = new Vector3(spanLength, 1f, 1f);
+            }
+            _renderers = structure.GetComponentsInChildren<Renderer>(true);
+            _solidColliders = structure.GetComponentsInChildren<Collider>(true);
+            _lights = structure.GetComponentsInChildren<Light>(true);
+            foreach (var col in _solidColliders) col.enabled = false;
+            foreach (var light in _lights) light.enabled = false;
+            _reservation = gameObject.AddComponent<BoxCollider>();
+            _reservation.center = new Vector3(0, blueprint.Height * .5f, 0);
+            _reservation.size = new Vector3(_footprint.x, blueprint.Height, _footprint.y);
+
+            SetGhost(_silhouette, silhouetteMaterial);
+            _silhouetteRenderers = _silhouette.GetComponentsInChildren<Renderer>(true);
+            _silhouetteStage = new int[_silhouetteRenderers.Length];
+            for (int i = 0; i < _silhouetteRenderers.Length; i++)
+                _silhouetteStage[i] = StageOf(_silhouetteRenderers[i].transform, _silhouette.transform);
+            _properties = new MaterialPropertyBlock();
+            _ghostProperties = new MaterialPropertyBlock();
+            CacheStages(structure.transform);
+            CreateRevealMaterials(revealShader);
+            ApplyMaterials(_revealMaterials);
+            Sites.Add(this);
+            if (blueprint.IsFencePost) _fences?.Register(this);
+            UpdateVisuals();
+            RefreshSilhouette();
+        }
+
+        // 렌더러마다 어느 단계(Stage_N)에 속하는지와 단계별 높이 범위를 기억합니다.
+        private void CacheStages(Transform structure)
+        {
+            int count = Mathf.Max(1, StageCount);
+            _rendererStage = new int[_renderers.Length];
+            _stageHeights = new Vector2[count];
+            for (int i = 0; i < count; i++) _stageHeights[i] = new Vector2(float.MaxValue, float.MinValue);
+            for (int i = 0; i < _renderers.Length; i++)
+            {
+                int stage = StageOf(_renderers[i].transform, structure);
+                _rendererStage[i] = stage;
+                Bounds b = _renderers[i].bounds;
+                _stageHeights[stage] = new Vector2(Mathf.Min(_stageHeights[stage].x, b.min.y), Mathf.Max(_stageHeights[stage].y, b.max.y));
+            }
+            for (int i = 0; i < count; i++)
+                if (_stageHeights[i].x > _stageHeights[i].y) _stageHeights[i] = new Vector2(transform.position.y, transform.position.y + .1f);
+        }
+
+        // Stage_N 이름의 조상을 찾아 단계 번호(0부터)를 돌려줍니다. 없으면 0단계.
+        private int StageOf(Transform t, Transform root)
+        {
+            for (; t != null && t != root.parent; t = t.parent)
+                if (t.name.StartsWith("Stage_") && int.TryParse(t.name.Substring(6), out int number))
+                    return Mathf.Clamp(number - 1, 0, Mathf.Max(1, StageCount) - 1);
+            return 0;
+        }
+
+        private void CreateRevealMaterials(Shader revealShader)
+        {
+            _originalMaterials = new Material[_renderers.Length][];
+            _revealMaterials = new Material[_renderers.Length][];
+            var mapped = new Dictionary<Material, Material>();
+            for (int i = 0; i < _renderers.Length; i++)
+            {
+                _originalMaterials[i] = _renderers[i].sharedMaterials;
+                var materials = new Material[_originalMaterials[i].Length];
+                for (int j = 0; j < materials.Length; j++)
+                {
+                    Material original = _originalMaterials[i][j];
+                    if (!mapped.TryGetValue(original, out Material replacement))
+                    {
+                        replacement = new Material(revealShader);
+                        replacement.SetColor("_BaseColor", original.HasProperty("_BaseColor") ? original.GetColor("_BaseColor") : original.color);
+                        if (original.HasProperty("_BaseMap")) replacement.SetTexture("_BaseMap", original.GetTexture("_BaseMap"));
+                        mapped.Add(original, replacement);
+                        _constructionMaterials.Add(replacement);
+                    }
+                    materials[j] = replacement;
+                }
+                _revealMaterials[i] = materials;
+            }
+        }
+
+        public void SetWorking(bool working)
+        {
+            _working = working && !IsComplete;
+            RefreshSilhouette();
+        }
+
+        // 반투명 윤곽은 지금 지을 단계의 부품만 보여 줍니다. 한 단계라도 지은 뒤 쉬는 동안에는 꺼서 지은 부분만 보입니다.
+        // 착공 직후(아직 지은 게 없음)와 망치질하는 동안에만 켭니다.
+        private void RefreshSilhouette()
+        {
+            if (_silhouette == null || IsComplete) return;
+            _silhouette.SetActive(_working || _stage == 0);
+            for (int i = 0; i < _silhouetteRenderers.Length; i++)
+                if (_silhouetteRenderers[i] != null) _silhouetteRenderers[i].enabled = _silhouetteStage[i] == _stage;
+        }
+
+        /// <summary>현재 단계 재료를 냅니다. 이미 냈거나 다 내면 true, 모자라면 부족분을 missing에 담고 false.</summary>
+        public bool TryPayStage(IResourceStore store, List<ResourceCost> missing)
+        {
+            missing?.Clear();
+            if (IsComplete || _stagePaid) return true;
+            if (store == null || !store.TrySpend(CurrentStage.Costs, missing)) return false;
+            _stagePaid = true;
+            return true;
+        }
+
+        /// <summary>망치질을 진행합니다. 이번 호출로 한 단계를 끝냈으면 true.</summary>
+        public bool Advance(float seconds)
+        {
+            if (!_working || IsComplete || !_stagePaid || seconds <= 0) return false;
+            _stageProgress = Mathf.Min(1f, _stageProgress + seconds / CurrentStage.Seconds);
+            if (_stageProgress < 1f)
+            {
+                UpdateVisuals();
+                return false;
+            }
+            _stage++;
+            _stageProgress = 0f;
+            _stagePaid = false;
+            if (IsComplete) FinishConstruction();
+            else UpdateVisuals();
+            return true;
+        }
+
+        private void FinishConstruction()
+        {
+            _working = false;
+            _reservation.enabled = false;
+            ApplyMaterials(_originalMaterials);
+            foreach (var col in _solidColliders) col.enabled = true;
+            foreach (var light in _lights) light.enabled = true;
+            _silhouette.SetActive(false);
+            Destroy(_silhouette);
+            _silhouetteRenderers = Array.Empty<Renderer>();
+            name = _blueprint.DisplayName;
+            UpdateVisuals();
+            Physics.SyncTransforms();
+            if (_blueprint.IsFencePost || _blueprint.IsPlank) _fences?.Refresh();
+            Completed?.Invoke(this);
+        }
+
+        /// <summary>
+        /// 철거할 때 돌려받을 재료. 완성품은 전체 재료의 절반(내림), 미완성은 이미 낸 재료 전부입니다.
+        /// </summary>
+        public List<ResourceCost> DemolitionRefund()
+        {
+            var result = new List<ResourceCost>();
+            if (IsComplete)
+            {
+                foreach (var cost in _blueprint.TotalCosts())
+                    if (cost.Amount / 2 > 0) result.Add(new ResourceCost(cost.Type, cost.Amount / 2));
+                return result;
+            }
+            int paidStages = _stage + (_stagePaid ? 1 : 0);
+            var totals = new Dictionary<ResourceType, int>();
+            for (int i = 0; i < paidStages; i++)
+                foreach (var cost in _blueprint.Stages[i].Costs)
+                    totals[cost.Type] = (totals.TryGetValue(cost.Type, out int v) ? v : 0) + cost.Amount;
+            foreach (var pair in totals) result.Add(new ResourceCost(pair.Key, pair.Value));
+            return result;
+        }
+
+        /// <summary>완성된 구조물을 위에서부터 허물기 시작합니다. 취소하면 원래 모습으로 돌아옵니다.</summary>
+        public bool BeginDemolition()
+        {
+            if (!IsComplete || _demolishing) return false;
+            _demolishing = true;
+            _demolishProgress = 0f;
+            ApplyMaterials(_revealMaterials);
+            UpdateVisuals();
+            return true;
+        }
+
+        public void CancelDemolition()
+        {
+            if (!_demolishing) return;
+            _demolishing = false;
+            _demolishProgress = 0f;
+            ApplyMaterials(_originalMaterials);
+            UpdateVisuals();
+        }
+
+        /// <summary>해체를 진행하고, 다 허물었으면 true를 돌려줍니다. 오브젝트 제거는 호출한 쪽이 합니다.</summary>
+        public bool AdvanceDemolition(float seconds)
+        {
+            if (!_demolishing || seconds <= 0) return false;
+            _demolishProgress = Mathf.Min(1f, _demolishProgress + seconds / (_blueprint.BuildSeconds * DemolishTimeRatio));
+            UpdateVisuals();
+            return _demolishProgress >= 1f;
+        }
+
+        public void SetHighlight(bool highlighted)
+        {
+            if (_highlighted == highlighted) return;
+            _highlighted = highlighted;
+            UpdateVisuals();
+        }
+
+        private void UpdateVisuals()
+        {
+            bool reveal = !IsComplete || _demolishing;
+            if (!reveal && !_highlighted)
+            {
+                foreach (var renderer in _renderers) renderer.SetPropertyBlock(null);
+            }
+            else
+            {
+                // 해체는 전체가 위에서부터 내려가며 사라집니다.
+                float total = transform.position.y + Mathf.Lerp(.025f, _blueprint.Height + .1f, 1f - _demolishProgress);
+                for (int i = 0; i < _renderers.Length; i++)
+                {
+                    _properties.Clear();
+                    if (reveal) _properties.SetFloat(CutHeight, _demolishing ? total : StageCut(_rendererStage[i]));
+                    if (_highlighted) _properties.SetColor(BaseColor, HighlightColor);
+                    _renderers[i].SetPropertyBlock(_properties);
+                }
+            }
+            _ghostProperties.Clear();
+            if (_highlighted) _ghostProperties.SetColor(BaseColor, HighlightGhostColor);
+            foreach (var renderer in _silhouetteRenderers)
+                if (renderer != null) renderer.SetPropertyBlock(_highlighted ? _ghostProperties : null);
+        }
+
+        // 지난 단계는 다 보이고, 지금 단계는 진행률만큼 아래에서 위로, 다음 단계는 숨깁니다(윤곽만 보임).
+        private float StageCut(int stage)
+        {
+            if (stage < _stage) return Shown;
+            if (stage > _stage) return Hidden;
+            Vector2 range = _stageHeights[stage];
+            return Mathf.Lerp(range.x - .02f, range.y + .05f, _stageProgress);
+        }
+
+        private void ApplyMaterials(Material[][] materials)
+        {
+            for (int i = 0; i < _renderers.Length; i++) _renderers[i].sharedMaterials = materials[i];
+        }
+
+        public float DistanceToWorker(Vector3 position)
+        {
+            Vector3 local = transform.InverseTransformPoint(position);
+            Vector2 half = _footprint * .5f;
+            return new Vector2(Mathf.Max(0, Mathf.Abs(local.x) - half.x), Mathf.Max(0, Mathf.Abs(local.z) - half.y)).magnitude;
+        }
+
+        public static void SetGhost(GameObject root, Material material)
+        {
+            foreach (Transform child in root.GetComponentsInChildren<Transform>(true)) child.gameObject.layer = 2;
+            foreach (var col in root.GetComponentsInChildren<Collider>(true)) col.enabled = false;
+            foreach (var light in root.GetComponentsInChildren<Light>(true)) light.enabled = false;
+            foreach (var renderer in root.GetComponentsInChildren<Renderer>(true))
+            {
+                var materials = new Material[renderer.sharedMaterials.Length];
+                for (int i = 0; i < materials.Length; i++) materials[i] = material;
+                renderer.sharedMaterials = materials;
+                renderer.shadowCastingMode = ShadowCastingMode.Off;
+                renderer.receiveShadows = false;
+            }
+        }
+
+        private void OnDestroy()
+        {
+            Sites.Remove(this);
+            if (_blueprint != null && _blueprint.IsFencePost) _fences?.Unregister(this);
+            if (_blueprint != null && _blueprint.IsPlank) _fences?.UnregisterPlank(this);
+            foreach (Material material in _constructionMaterials) if (material != null) Destroy(material);
+            _constructionMaterials.Clear();
+        }
+    }
+}

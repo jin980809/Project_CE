@@ -1,0 +1,550 @@
+using System.Collections.Generic;
+using ProjectCE.Core;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace ProjectCE.Features.Construction
+{
+    /// <summary>
+    /// 1~4 건설 선택·배치, 5 판자 놓기, F 이어 짓기, X 철거 모드, C 중단을 처리합니다.
+    /// 건설은 단계마다 재료를 내고 진행하며, 재료가 모자라면 멈춥니다.
+    /// </summary>
+    public class ConstructionController : MonoBehaviour
+    {
+        public const int BlueprintCount = 5;
+        [SerializeField] private ConstructionBlueprint[] _blueprints;
+        [SerializeField] private MonoBehaviour _workerBehaviour;
+        [SerializeField] private MonoBehaviour _resourcesBehaviour;
+        [SerializeField] private FenceConnections _fences;
+        [SerializeField] private Material _validPreviewMaterial;
+        [SerializeField] private Material _invalidPreviewMaterial;
+        [SerializeField] private Material _unfinishedMaterial;
+        [SerializeField] private Shader _revealShader;
+        [SerializeField, Min(.5f)] private float _workRange = 1.6f;
+        [SerializeField, Min(2f)] private float _placementRange = 14f;
+        private const int IgnoreRaycastMask = ~(1 << 2);
+        private readonly List<ResourceCost> _missing = new List<ResourceCost>();
+        private readonly List<ConstructionSite> _attachedPlanks = new List<ConstructionSite>();
+        private IConstructionWorker _worker;
+        private IResourceStore _resources;
+        private Camera _camera;
+        private ConstructionHud _hud;
+        private GameObject _ghost;
+        private Renderer[] _ghostRenderers;
+        private Material[][] _validMaterials;
+        private Material[][] _invalidMaterials;
+        private ConstructionSite _activeSite;
+        private bool _activeIsDemolition;
+        private ConstructionSite _nearbySite;
+        private ConstructionSite _demolishTarget;
+        private bool _demolishMode;
+        private int _selection = -1;
+        private float _yaw;
+        private bool _valid;
+        private bool _previousValid;
+        private FenceConnections.Guide _guide;
+        private string _placementReason;
+        private string _message;
+        private float _messageUntil;
+
+        public ConstructionBlueprint[] Blueprints => _blueprints;
+        public int Selection => _selection;
+        public bool DemolishMode => _demolishMode;
+        public ConstructionSite ActiveSite => _activeSite;
+        public ConstructionSite NearbySite => _nearbySite;
+        public bool PlacementValid => _valid;
+
+        public string Prompt
+        {
+            get
+            {
+                if (Time.unscaledTime < _messageUntil) return _message;
+                if (_activeSite != null)
+                {
+                    if (_activeIsDemolition) return "철거 중  ·  C 취소";
+                    return StageLabel(_activeSite) + " 짓는 중  ·  C 중단";
+                }
+                if (_demolishMode)
+                {
+                    if (_demolishTarget == null) return "철거 모드  ·  철거할 구조물에 마우스를 올리세요  ·  C 해제";
+                    if (!_demolishTarget.IsComplete) return "좌클릭 즉시 철거 (미완성, 낸 재료 모두 돌려받음)  ·  C 해제";
+                    return InWorkRange(_demolishTarget) ? "좌클릭 철거 (재료 절반 돌려받음)  ·  C 해제" : "가까이 가서 좌클릭으로 철거하세요";
+                }
+                if (_selection >= 0)
+                {
+                    if (!_valid) return _placementReason;
+                    string costs = ResourceTypeNames.Format(_blueprints[_selection].TotalCosts());
+                    return _blueprints[_selection].IsPlank
+                        ? "좌클릭 판자 착공  ·  " + costs + "  ·  C 취소"
+                        : "좌클릭 착공  ·  R 회전  ·  전체 재료: " + costs + "  ·  C 취소";
+                }
+                if (_nearbySite != null)
+                {
+                    var stage = _nearbySite.CurrentStage;
+                    return _nearbySite.StagePaid
+                        ? "F 이어서 건설  ·  " + StageLabel(_nearbySite)
+                        : "F 이어서 건설  ·  다음: " + stage.Name + " (" + ResourceTypeNames.Format(stage.Costs) + ")";
+                }
+                return "1–4 건설  ·  5 판자  ·  X 철거  ·  E 재료 줍기";
+            }
+        }
+
+        public static string StageLabel(ConstructionSite site)
+        {
+            if (site.IsComplete) return site.Blueprint.DisplayName;
+            string label = site.CurrentStage.Name;
+            return site.StageCount > 1 ? (site.StageIndex + 1) + "/" + site.StageCount + " " + label : label;
+        }
+
+        private void Awake()
+        {
+            _worker = _workerBehaviour as IConstructionWorker;
+            _resources = _resourcesBehaviour as IResourceStore;
+            _camera = Camera.main;
+            _hud = GetComponent<ConstructionHud>();
+            if (_worker == null || _resources == null || _blueprints == null || _blueprints.Length != BlueprintCount || _camera == null)
+            {
+                Debug.LogError("[ConstructionController] 작업자·재료 보관함·설계도·카메라 연결을 확인하세요.", this);
+                enabled = false;
+            }
+        }
+
+        private void Update()
+        {
+            Keyboard keyboard = Keyboard.current;
+            Mouse mouse = Mouse.current;
+            if (keyboard == null) return;
+            if (keyboard.cKey.wasPressedThisFrame || keyboard.escapeKey.wasPressedThisFrame)
+            {
+                Cancel();
+                return;
+            }
+            if (keyboard.digit1Key.wasPressedThisFrame) SelectBlueprint(0);
+            if (keyboard.digit2Key.wasPressedThisFrame) SelectBlueprint(1);
+            if (keyboard.digit3Key.wasPressedThisFrame) SelectBlueprint(2);
+            if (keyboard.digit4Key.wasPressedThisFrame) SelectBlueprint(3);
+            if (keyboard.digit5Key.wasPressedThisFrame) SelectBlueprint(4);
+            if (keyboard.xKey.wasPressedThisFrame) ToggleDemolishMode();
+            _nearbySite = _demolishMode ? null : FindNearbySite();
+            if (keyboard.fKey.wasPressedThisFrame && _activeSite == null && !_demolishMode)
+            {
+                if (_nearbySite != null) BeginWork(_nearbySite);
+                else ShowMessage("가까운 미완성 건설물이 없습니다");
+            }
+            if (_activeSite != null)
+            {
+                UpdateActiveWork();
+                return;
+            }
+            if (mouse == null) return;
+            if (_demolishMode)
+            {
+                UpdateDemolition(mouse);
+                return;
+            }
+            if (_selection < 0) return;
+            if (_blueprints[_selection].IsPlank)
+            {
+                UpdatePlankPlacement(mouse);
+                return;
+            }
+            if (keyboard.rKey.wasPressedThisFrame) _yaw = Mathf.Repeat(_yaw + 45f, 360f);
+            UpdatePreview(mouse.position.ReadValue());
+            if (mouse.leftButton.wasPressedThisFrame && !IsOverHud(mouse))
+            {
+                if (_valid) PlaceSelected();
+                else ShowMessage(_placementReason);
+            }
+        }
+
+        // ---------------- 작업 진행 ----------------
+
+        private void UpdateActiveWork()
+        {
+            if (!InWorkRange(_activeSite))
+            {
+                StopWork();
+                ShowMessage("현장에서 멀어져 작업을 중단했습니다");
+                return;
+            }
+            if (_activeIsDemolition)
+            {
+                ShowDemolishPreview(_activeSite);
+                if (_activeSite.AdvanceDemolition(Time.deltaTime)) FinishDemolition();
+                return;
+            }
+
+            var site = _activeSite;
+            if (!site.StagePaid)
+            {
+                var stage = site.CurrentStage;
+                if (!site.TryPayStage(_resources, _missing))
+                {
+                    StopWork();
+                    ShowMessage(stage.Name + ": " + ResourceTypeNames.Format(_missing) + " 부족  ·  재료를 모아 와서 F", 4f);
+                    return;
+                }
+                ShowMessage(StageLabel(site) + " 시작  ·  " + ResourceTypeNames.Format(stage.Costs) + " 사용", 2f);
+            }
+            string finishedStage = site.CurrentStage.Name;
+            if (!site.Advance(Time.deltaTime)) return;
+            if (site.IsComplete)
+            {
+                StopWork();
+                ShowMessage(site.Blueprint.DisplayName + " 건설 완료");
+            }
+            else
+            {
+                // 단계마다 끊어서, 다음 단계는 F로 다시 시작합니다.
+                StopWork();
+                ShowMessage(finishedStage + " 완료  ·  F 다음 단계: " + site.CurrentStage.Name
+                    + " (" + ResourceTypeNames.Format(site.CurrentStage.Costs) + ")", 3f);
+            }
+        }
+
+        public bool BeginWork(ConstructionSite site)
+        {
+            if (site == null || site.IsComplete || !InWorkRange(site)) return false;
+            if (_worker.IsBusy)
+            {
+                ShowMessage("다른 작업을 마친 뒤 건설하세요");
+                return false;
+            }
+            StopWork();
+            ClearPreview();
+            _activeSite = site;
+            _activeIsDemolition = false;
+            _messageUntil = 0;
+            site.SetWorking(true);
+            _worker.BeginConstruction(site.transform.position);
+            return true;
+        }
+
+        public void Cancel()
+        {
+            if (_activeSite != null)
+            {
+                bool demolition = _activeIsDemolition;
+                StopWork();
+                ShowMessage(demolition ? "철거를 취소했습니다" : "건설 중단 · 가까이에서 F를 누르면 이어서 진행합니다");
+                return;
+            }
+            if (_demolishMode)
+            {
+                SetDemolishMode(false);
+                ShowMessage("철거 모드 해제");
+                return;
+            }
+            ClearPreview();
+        }
+
+        private void StopWork()
+        {
+            if (_activeSite == null) return;
+            if (_activeIsDemolition)
+            {
+                _activeSite.CancelDemolition();
+                _fences?.HidePreview();
+            }
+            else _activeSite.SetWorking(false);
+            _activeSite = null;
+            _activeIsDemolition = false;
+            _worker?.StopConstruction();
+        }
+
+        // ---------------- 선택·배치 ----------------
+
+        public void SelectBlueprint(int index)
+        {
+            if (index < 0 || index >= _blueprints.Length) return;
+            StopWork();
+            ClearPreview();
+            SetDemolishMode(false);
+            _selection = index;
+            _valid = false;
+            _messageUntil = 0;
+            if (_blueprints[index].IsPlank) return;
+            _ghost = Instantiate(_blueprints[index].CompletedPrefab);
+            _ghost.name = "PlacementPreview";
+            ConstructionSite.SetGhost(_ghost, _validPreviewMaterial);
+            _ghostRenderers = _ghost.GetComponentsInChildren<Renderer>(true);
+            _validMaterials = new Material[_ghostRenderers.Length][];
+            _invalidMaterials = new Material[_ghostRenderers.Length][];
+            for (int i = 0; i < _ghostRenderers.Length; i++)
+            {
+                _validMaterials[i] = _ghostRenderers[i].sharedMaterials;
+                _invalidMaterials[i] = new Material[_validMaterials[i].Length];
+                for (int j = 0; j < _invalidMaterials[i].Length; j++) _invalidMaterials[i][j] = _invalidPreviewMaterial;
+            }
+            _previousValid = true;
+            _ghost.SetActive(false);
+        }
+
+        private void UpdatePreview(Vector2 pointer)
+        {
+            _valid = false;
+            _placementReason = "땅 위에 마우스를 올리세요";
+            var blueprint = _blueprints[_selection];
+            if (!ConstructionPlacement.TryGround(_camera.ScreenPointToRay(pointer), 300f, out var hit))
+            {
+                _ghost.SetActive(false);
+                _fences?.HidePreview();
+                return;
+            }
+            _ghost.SetActive(true);
+            _ghost.transform.SetPositionAndRotation(hit.point, Quaternion.Euler(0, _yaw, 0));
+            Vector3 delta = hit.point - _worker.WorkerTransform.position;
+            if (new Vector2(delta.x, delta.z).magnitude > _placementRange)
+                _placementReason = "설치할 위치에 더 가까이 이동하세요";
+            else
+                _valid = ConstructionPlacement.CanPlace(blueprint, hit.point, _ghost.transform.rotation, out _placementReason);
+
+            // 목책은 세웠을 때 생길 판자 가이드(초록)와 없어질 가이드(빨강)를 함께 보여 줍니다.
+            if (blueprint.IsFencePost && _valid) _fences?.ShowPlacementPreview(hit.point, _validPreviewMaterial, _invalidPreviewMaterial);
+            else _fences?.HidePreview();
+
+            if (_valid == _previousValid) return;
+            for (int i = 0; i < _ghostRenderers.Length; i++) _ghostRenderers[i].sharedMaterials = _valid ? _validMaterials[i] : _invalidMaterials[i];
+            _previousValid = _valid;
+        }
+
+        private void PlaceSelected()
+        {
+            var blueprint = _blueprints[_selection];
+            Vector3 position = _ghost.transform.position;
+            Quaternion rotation = _ghost.transform.rotation;
+            ClearPreview();
+            var site = new GameObject(blueprint.DisplayName).AddComponent<ConstructionSite>();
+            site.transform.SetPositionAndRotation(position, rotation);
+            site.Initialize(blueprint, _unfinishedMaterial, _revealShader, _fences);
+            Physics.SyncTransforms();
+            AfterPlaced(site);
+        }
+
+        // 판자: 목책 사이 가이드 중 마우스에 가까운 곳을 골라 착공합니다.
+        private void UpdatePlankPlacement(Mouse mouse)
+        {
+            _valid = false;
+            _placementReason = "판자를 놓을 목책 사이(가이드)에 마우스를 올리세요";
+            int index = -1;
+            if (_fences == null)
+            {
+                _placementReason = "울타리 연결 설정이 없습니다";
+                return;
+            }
+            if (!IsOverHud(mouse) && ConstructionPlacement.TryGround(_camera.ScreenPointToRay(mouse.position.ReadValue()), 300f, out var hit)
+                && _fences.PickGuide(hit.point, out _guide, out index))
+            {
+                Vector3 middle = (_guide.PositionA + _guide.PositionB) * .5f - _worker.WorkerTransform.position;
+                if (!_guide.A.IsComplete || !_guide.B.IsComplete) _placementReason = "양쪽 목책을 먼저 완성하세요";
+                else if (new Vector2(middle.x, middle.z).magnitude > _placementRange) _placementReason = "판자를 놓을 곳에 더 가까이 이동하세요";
+                else _valid = true;
+            }
+            else if (_fences.Guides.Count == 0)
+            {
+                _placementReason = "판자를 놓을 목책 쌍이 없습니다  ·  목책을 3m 안에 두 개 이상 세우세요";
+            }
+            _fences.ShowPlankGuides(index, _unfinishedMaterial, _valid ? _validPreviewMaterial : _invalidPreviewMaterial);
+            if (!mouse.leftButton.wasPressedThisFrame || IsOverHud(mouse)) return;
+            if (!_valid)
+            {
+                ShowMessage(_placementReason);
+                return;
+            }
+            PlacePlank(_guide);
+        }
+
+        private void PlacePlank(FenceConnections.Guide guide)
+        {
+            var blueprint = _blueprints[_selection];
+            FenceConnections.SpanPose(guide.A.transform.position, guide.B.transform.position, out var position, out var rotation, out float length);
+            ClearPreview();
+            var site = new GameObject(blueprint.DisplayName).AddComponent<ConstructionSite>();
+            site.transform.SetPositionAndRotation(position, rotation);
+            site.Initialize(blueprint, _unfinishedMaterial, _revealShader, _fences, length);
+            _fences.RegisterPlank(site, guide.A, guide.B);
+            Physics.SyncTransforms();
+            AfterPlaced(site);
+        }
+
+        private void AfterPlaced(ConstructionSite site)
+        {
+            if (InWorkRange(site)) BeginWork(site);
+            else ShowMessage("착공 위치를 표시했습니다. 가까이 가서 F로 건설하세요", 5f);
+        }
+
+        // ---------------- 철거 ----------------
+
+        public void ToggleDemolishMode()
+        {
+            bool enable = !_demolishMode;
+            StopWork();
+            ClearPreview();
+            SetDemolishMode(enable);
+        }
+
+        private void SetDemolishMode(bool enabled)
+        {
+            _demolishMode = enabled;
+            if (!enabled) SetDemolishTarget(null);
+            _messageUntil = 0;
+        }
+
+        private void UpdateDemolition(Mouse mouse)
+        {
+            SetDemolishTarget(IsOverHud(mouse) ? null : FindDemolishTarget(mouse.position.ReadValue()));
+            // 다른 목책이 완성돼 연결이 바뀌어도 미리보기가 따라오도록 매 프레임 갱신합니다(변화 없으면 재계산 안 함).
+            ShowDemolishPreview(_demolishTarget);
+            if (!mouse.leftButton.wasPressedThisFrame || IsOverHud(mouse)) return;
+            var target = _demolishTarget;
+            if (target == null)
+            {
+                ShowMessage("철거할 구조물에 마우스를 올리세요");
+                return;
+            }
+            if (!target.IsComplete)
+            {
+                // 미완성 현장은 해체할 것이 없으므로 바로 치우고 낸 재료를 모두 돌려줍니다.
+                SetDemolishTarget(null);
+                ShowMessage(target.Blueprint.DisplayName + " 건설 현장 철거" + RemoveWithRefund(target));
+                return;
+            }
+            if (!InWorkRange(target))
+            {
+                ShowMessage("가까이 가서 철거하세요");
+                return;
+            }
+            if (_worker.IsBusy)
+            {
+                ShowMessage("다른 작업을 마친 뒤 철거하세요");
+                return;
+            }
+            SetDemolishTarget(null);
+            if (!target.BeginDemolition()) return;
+            _activeSite = target;
+            _activeIsDemolition = true;
+            _messageUntil = 0;
+            _worker.BeginConstruction(target.transform.position);
+        }
+
+        private void FinishDemolition()
+        {
+            var site = _activeSite;
+            _activeSite = null;
+            _activeIsDemolition = false;
+            _fences?.HidePreview();
+            _worker.StopConstruction();
+            ShowMessage(site.Blueprint.DisplayName + " 철거 완료" + RemoveWithRefund(site));
+        }
+
+        // 구조물(목책이면 붙은 판자까지)을 없애고 재료를 돌려준 뒤, 돌려받은 내용을 문구로 돌려줍니다.
+        private string RemoveWithRefund(ConstructionSite site)
+        {
+            var refund = new Dictionary<ResourceType, int>();
+            _attachedPlanks.Clear();
+            if (site.Blueprint.IsFencePost) _fences?.CollectPlanks(site, _attachedPlanks);
+            foreach (var plank in _attachedPlanks) AddRefund(plank, refund);
+            AddRefund(site, refund);
+            foreach (var plank in _attachedPlanks) Remove(plank);
+            Remove(site);
+
+            var costs = new List<ResourceCost>();
+            foreach (var pair in refund)
+            {
+                _resources.Add(pair.Key, pair.Value);
+                costs.Add(new ResourceCost(pair.Key, pair.Value));
+            }
+            costs.Sort((a, b) => a.Type.CompareTo(b.Type));
+            string planks = _attachedPlanks.Count > 0 ? "  ·  판자 " + _attachedPlanks.Count + "개 함께 철거" : string.Empty;
+            return planks + (costs.Count > 0 ? "  ·  돌려받음: " + ResourceTypeNames.Format(costs) : string.Empty);
+        }
+
+        private static void AddRefund(ConstructionSite site, Dictionary<ResourceType, int> refund)
+        {
+            foreach (var cost in site.DemolitionRefund())
+                refund[cost.Type] = (refund.TryGetValue(cost.Type, out int v) ? v : 0) + cost.Amount;
+        }
+
+        private static void Remove(ConstructionSite site)
+        {
+            if (site == null) return;
+            site.gameObject.SetActive(false);
+            Destroy(site.gameObject);
+        }
+
+        private ConstructionSite FindDemolishTarget(Vector2 pointer)
+        {
+            if (!Physics.Raycast(_camera.ScreenPointToRay(pointer), out var hit, 300f, IgnoreRaycastMask, QueryTriggerInteraction.Ignore))
+                return null;
+            var site = hit.collider.GetComponentInParent<ConstructionSite>();
+            if (site == null || site.IsDemolishing) return null;
+            Vector3 delta = site.transform.position - _worker.WorkerTransform.position;
+            return new Vector2(delta.x, delta.z).magnitude <= _placementRange ? site : null;
+        }
+
+        private void SetDemolishTarget(ConstructionSite site)
+        {
+            if (_demolishTarget == site) return;
+            if (_demolishTarget != null) _demolishTarget.SetHighlight(false);
+            _demolishTarget = site;
+            if (_demolishTarget != null) _demolishTarget.SetHighlight(true);
+            ShowDemolishPreview(site);
+        }
+
+        // 목책·판자를 허물면 같이 사라질 판자·가이드는 빨강, 새로 생길 가이드는 초록으로 보여 줍니다.
+        private void ShowDemolishPreview(ConstructionSite site)
+        {
+            if (_fences == null) return;
+            if (site == null || !(site.Blueprint.IsFencePost || site.Blueprint.IsPlank)) _fences.HidePreview();
+            else _fences.ShowDemolishPreview(site, _validPreviewMaterial, _invalidPreviewMaterial);
+        }
+
+        // ---------------- 공통 ----------------
+
+        private bool IsOverHud(Mouse mouse) => _hud != null && _hud.IsOverHotbar(mouse.position.ReadValue());
+
+        private bool InWorkRange(ConstructionSite site) => site.DistanceToWorker(_worker.WorkerTransform.position) <= _workRange
+            && Mathf.Abs(site.transform.position.y - _worker.WorkerTransform.position.y) < 1.5f;
+
+        private ConstructionSite FindNearbySite()
+        {
+            ConstructionSite closest = null;
+            float distance = _workRange;
+            foreach (var site in ConstructionSite.All)
+            {
+                if (site == null || !site.isActiveAndEnabled || site.IsComplete || site.IsWorking || !InWorkRange(site)) continue;
+                float current = site.DistanceToWorker(_worker.WorkerTransform.position);
+                if (current > distance) continue;
+                closest = site;
+                distance = current;
+            }
+            return closest;
+        }
+
+        private void ClearPreview()
+        {
+            if (_ghost != null)
+            {
+                _ghost.SetActive(false);
+                Destroy(_ghost);
+            }
+            _ghost = null;
+            _selection = -1;
+            _valid = false;
+            _fences?.HidePreview();
+        }
+
+        private void ShowMessage(string message, float seconds = 3f)
+        {
+            _message = message;
+            _messageUntil = Time.unscaledTime + seconds;
+        }
+
+        private void OnDisable()
+        {
+            StopWork();
+            ClearPreview();
+            SetDemolishMode(false);
+        }
+    }
+}
