@@ -102,3 +102,10 @@ InitTestScene*.unity*
 .DS_Store
 Thumbs.db
 Desktop.ini
+
+# 백엔드 (Server/, ASP.NET Core) — 위 Unity 규칙이 *.csproj, *.slnx를 무시하므로 Server/ 안에서는 다시 포함
+!/Server/**/*.csproj
+!/Server/*.slnx
+/Server/**/bin/
+/Server/**/obj/
+/Server/publish/
