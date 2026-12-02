@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Collections.Generic;
+using ProjectCE.Core;
 using UnityEngine;
 using Debug = UnityEngine.Debug;
 
@@ -8,8 +9,10 @@ namespace ProjectCE.Features.WorldGen
     /// <summary>
     /// 시드로 섬 높이맵을 만들고 청크 메시·콜라이더·바다를 씬에 배치합니다. (런타임 생성)
     /// 지금은 오프라인 테스트용으로 Awake에서 바로 만들고, 네트워크를 붙일 때는 서버가 보낸 시드로 Build(seed)를 부릅니다.
+    /// 사냥이 지면·장애물을 레이어로 구분하므로 청크는 WorldLayers.Ground, 자연물·장소는 WorldLayers.Obstacle에 둡니다.
+    /// 시드마다 동물 서식지(IslandHabitat)도 계산해 IWildlifeHabitat로 내줍니다.
     /// </summary>
-    public class IslandTerrainBuilder : MonoBehaviour
+    public class IslandTerrainBuilder : MonoBehaviour, IWildlifeHabitat
     {
         [SerializeField] private IslandGenSettings _settings;
         [Tooltip("섬 시드. 같은 시드면 항상 같은 섬이 나옵니다.")]
@@ -34,11 +37,15 @@ namespace ProjectCE.Features.WorldGen
         [SerializeField] private Transform _spawnTarget;
 
         private Transform _chunkRoot;
+        // 월드 좌표의 동물 서식지. 섬을 다시 만들 때마다 새로 채웁니다.
+        private readonly List<Vector3> _habitat = new List<Vector3>();
         [SerializeField, HideInInspector] private Transform _generatedRoot;
         [SerializeField, HideInInspector] private List<Mesh> _ownedMeshes = new List<Mesh>();
 
         public IslandHeightmap Heightmap { get; private set; }
         public ulong Seed => (ulong)_seed;
+        public bool HabitatReady => Heightmap != null;
+        public IReadOnlyList<Vector3> HabitatPoints => _habitat;
 
         private void Awake()
         {
@@ -90,10 +97,11 @@ namespace ProjectCE.Features.WorldGen
             CreateWater();
             if (_buildPonds) CreatePonds();
             if (_buildProps) CreateProps();
+            CreateHabitat();
             PlaceSpawnTarget();
 
             Debug.Log($"[IslandTerrainBuilder] 시드 {seed} · 생성 {genMs}ms · 메시 {watch.ElapsedMilliseconds - genMs}ms · " +
-                      $"{Heightmap.Archetype} · 청크 {chunkCount}개 · 연못 {Heightmap.Ponds.Count} · 장소 {Heightmap.Landmarks.Count} · 소품 {Heightmap.Props.Count} · 체크섬 {Heightmap.ComputeContentChecksum():X16}", this);
+                      $"{Heightmap.Archetype} · 청크 {chunkCount}개 · 연못 {Heightmap.Ponds.Count} · 장소 {Heightmap.Landmarks.Count} · 소품 {Heightmap.Props.Count} · 서식지 {_habitat.Count} · 체크섬 {Heightmap.ComputeContentChecksum():X16}", this);
         }
 
         public void Clear()
@@ -109,6 +117,7 @@ namespace ProjectCE.Features.WorldGen
             _ownedMeshes.Clear();
             _generatedRoot = null;
             _chunkRoot = null;
+            _habitat.Clear();
             Heightmap = null;
         }
 
@@ -136,6 +145,7 @@ namespace ProjectCE.Features.WorldGen
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             go.AddComponent<MeshRenderer>().sharedMaterials = materials;
             go.AddComponent<MeshCollider>().sharedMesh = mesh;
+            go.layer = WorldLayers.Ground;
             MarkTemporary(go);
             MarkTemporary(mesh);
         }
@@ -214,8 +224,19 @@ namespace ProjectCE.Features.WorldGen
                     go.transform.localPosition = new Vector3(point.X, point.Y, point.Z);
                     go.transform.localRotation = Quaternion.Euler(0f, point.Yaw, 0f);
                     go.transform.localScale = prefab.transform.localScale * point.Scale;
-                    foreach (var child in go.GetComponentsInChildren<Transform>()) MarkTemporary(child.gameObject);
+                    foreach (var child in go.GetComponentsInChildren<Transform>(true))
+                    {
+                        child.gameObject.layer = WorldLayers.Obstacle;
+                        MarkTemporary(child.gameObject);
+                    }
                 }
+        }
+
+        // 서식지는 지형·배치 체크섬에 넣지 않습니다. 동물 배치를 바꿔도 같은 시드의 섬 모양은 그대로입니다.
+        private void CreateHabitat()
+        {
+            foreach (var point in IslandHabitat.Compute(Heightmap, _settings))
+                _habitat.Add(transform.TransformPoint(new Vector3(point.X, point.Y, point.Z)));
         }
 
         private void CreatePonds()
