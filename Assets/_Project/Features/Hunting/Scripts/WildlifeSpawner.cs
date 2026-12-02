@@ -22,10 +22,15 @@ namespace ProjectCE.Features.Hunting
         // 이보다 멀어지고 화면에 없는 살아 있는 동물은 치운다.
         const float DespawnRadius = 120f;
 
+        // 멧돼지: 시작하고 BoarFirstWait초 뒤부터 BoarMinWait~BoarMaxWait초마다 확인해, CountRadius 안에 살아 있는 멧돼지가
+        // MaxBoars보다 적으면 BoarNear~SpawnFar 떨어진 서식지에 한 마리. 위험한 동물이라 토끼보다 멀리, 드물게 낸다.
+        const float BoarFirstWait = 60, BoarMinWait = 40, BoarMaxWait = 90, BoarNear = 40;
+        const int MaxBoars = 1;
+
         readonly IslandField field;
         readonly IWildlifeHabitat habitat;
         readonly List<Vector3> hidden = new List<Vector3>(), seen = new List<Vector3>();
-        float wait = FirstWait;
+        float wait = FirstWait, boarWait = BoarFirstWait;
 
         public WildlifeSpawner(IslandField field, IWildlifeHabitat habitat)
         {
@@ -36,6 +41,7 @@ namespace ProjectCE.Features.Hunting
         public void Tick(float dt)
         {
             if (!habitat.HabitatReady) return;
+            TickBoars(dt);
             wait -= dt;
             if (wait > 0) return;
             wait = Random.Range(MinWait, MaxWait);
@@ -47,16 +53,26 @@ namespace ProjectCE.Features.Hunting
             if (!wantRabbit && !wantRat) return;
             bool rabbit = wantRabbit && (!wantRat || Random.value < RabbitShare);
 
-            if (!PickPoint(player, out var point) || !(rabbit ? field.SpawnRabbitNear(point) : field.SpawnRatNear(point)))
+            if (!PickPoint(player, SpawnNear, out var point) || !(rabbit ? field.SpawnRabbitNear(point) : field.SpawnRatNear(point)))
                 wait = RetryWait;
         }
 
-        // 플레이어에게서 SpawnNear~SpawnFar 떨어진 서식지 점 하나. 화면 밖 점을 먼저 고른다.
-        bool PickPoint(Vector3 player, out Vector3 point)
+        void TickBoars(float dt)
+        {
+            boarWait -= dt;
+            if (boarWait > 0) return;
+            boarWait = Random.Range(BoarMinWait, BoarMaxWait);
+            var player = field.PlayerPosition;
+            if (field.CountBoars(player, CountRadius) >= MaxBoars) return;
+            if (!PickPoint(player, BoarNear, out var point) || !field.SpawnBoarNear(point)) boarWait = RetryWait;
+        }
+
+        // 플레이어에게서 near~SpawnFar 떨어진 서식지 점 하나. 화면 밖 점을 먼저 고른다.
+        bool PickPoint(Vector3 player, float near, out Vector3 point)
         {
             hidden.Clear();
             seen.Clear();
-            float near2 = SpawnNear * SpawnNear, far2 = SpawnFar * SpawnFar;
+            float near2 = near * near, far2 = SpawnFar * SpawnFar;
             var points = habitat.HabitatPoints;
             for (int i = 0; i < points.Count; i++)
             {

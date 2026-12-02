@@ -60,6 +60,8 @@ namespace ProjectCE.Editor.Hunting
             Spot(spots, "Rats 3", HuntSpot.Kind.Rats, new Vector3(2, 0, 12), 3);
             Spot(spots, "Rabbits", HuntSpot.Kind.Rabbits, Vector3.zero, 18);
             Spot(spots, "Campfire", HuntSpot.Kind.Campfire, new Vector3(-2.5f, 0, -3.5f), 0);
+            // 첫 적대 동물. 시작 자리에서 17m쯤 떨어진 곳이라 바로 달려들지는 않는다.
+            Spot(spots, "Boar", HuntSpot.Kind.Boar, new Vector3(12, 0, 12), 3);
 
             // 사냥 루트. IslandField가 Start에서 자식 Renderer 전부에 페인트 재질을 씌우므로,
             // 레벨 오브젝트(지면, 바위, 나무)는 여기 밑에 두지 않는다. 플레이어·토끼 모델은 Play할 때 비어 있는 자리에 채워진다.
