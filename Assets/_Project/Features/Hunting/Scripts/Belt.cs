@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using ProjectCE.Core;
 using UnityEngine;
 
 namespace ProjectCE.Features.Hunting
@@ -8,7 +9,7 @@ namespace ProjectCE.Features.Hunting
     {
         public const int Capacity = 4;
         // Hung rabbits collide only with each other and with the survivor's legs.
-        public const int Layer = 30;
+        public const int Layer = WorldLayers.Carried;
         // Places around the waist, relative to the hips: two at the back first, then one on each side.
         static readonly Vector3[] Places =
         {

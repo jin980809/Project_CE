@@ -1,0 +1,73 @@
+using System.Collections.Generic;
+using ProjectCE.Core;
+using UnityEngine;
+
+namespace ProjectCE.Features.Hunting
+{
+    // 시드 섬에서 동물을 "가끔 한 마리씩" 보이게 한다. 섬 전체에 미리 깔아 두면 수가 많고 물리 비용도 커서,
+    // 플레이어 주변 서식지(IWildlifeHabitat, 숲 안쪽 위주)에서만 몇 초~몇십 초마다 한 마리를 내보내고 멀어진 것은 치운다.
+    // 서식지 계산은 WorldGen이 하고, 여기서는 그 점 목록만 Core 인터페이스로 읽는다.
+    sealed class WildlifeSpawner
+    {
+        // 첫 등장은 시작하고 조금 뒤, 그다음부터는 MinWait~MaxWait초마다 한 번 확인한다.
+        const float FirstWait = 3f, MinWait = 15f, MaxWait = 35f, RetryWait = 4f;
+        // 플레이어 CountRadius 안에 살아 있는 토끼가 MaxRabbits, 쥐가 MaxRats 마리보다 적을 때만 내보낸다.
+        const float CountRadius = 80f;
+        const int MaxRabbits = 2, MaxRats = 1;
+        const float RabbitShare = .7f;
+        // 너무 가까우면 눈앞에서 튀어나오고, 너무 멀면 보이지 않는다.
+        const float SpawnNear = 30f, SpawnFar = 70f;
+        // 다른 동물과 이만큼 떨어진 자리만 쓴다(한곳에 몰리지 않게).
+        const float Apart = 20f;
+        // 이보다 멀어지고 화면에 없는 살아 있는 동물은 치운다.
+        const float DespawnRadius = 120f;
+
+        readonly IslandField field;
+        readonly IWildlifeHabitat habitat;
+        readonly List<Vector3> hidden = new List<Vector3>(), seen = new List<Vector3>();
+        float wait = FirstWait;
+
+        public WildlifeSpawner(IslandField field, IWildlifeHabitat habitat)
+        {
+            this.field = field;
+            this.habitat = habitat;
+        }
+
+        public void Tick(float dt)
+        {
+            if (!habitat.HabitatReady) return;
+            wait -= dt;
+            if (wait > 0) return;
+            wait = Random.Range(MinWait, MaxWait);
+
+            var player = field.PlayerPosition;
+            field.DespawnBeyond(player, DespawnRadius);
+            field.CountLiving(player, CountRadius, out int rabbits, out int rats);
+            bool wantRabbit = rabbits < MaxRabbits, wantRat = rats < MaxRats;
+            if (!wantRabbit && !wantRat) return;
+            bool rabbit = wantRabbit && (!wantRat || Random.value < RabbitShare);
+
+            if (!PickPoint(player, out var point) || !(rabbit ? field.SpawnRabbitNear(point) : field.SpawnRatNear(point)))
+                wait = RetryWait;
+        }
+
+        // 플레이어에게서 SpawnNear~SpawnFar 떨어진 서식지 점 하나. 화면 밖 점을 먼저 고른다.
+        bool PickPoint(Vector3 player, out Vector3 point)
+        {
+            hidden.Clear();
+            seen.Clear();
+            float near2 = SpawnNear * SpawnNear, far2 = SpawnFar * SpawnFar;
+            var points = habitat.HabitatPoints;
+            for (int i = 0; i < points.Count; i++)
+            {
+                var p = points[i];
+                float dx = p.x - player.x, dz = p.z - player.z, d2 = dx * dx + dz * dz;
+                if (d2 < near2 || d2 > far2 || field.LivingAnimalNear(p, Apart)) continue;
+                (field.InView(p) ? seen : hidden).Add(p);
+            }
+            var pool = hidden.Count > 0 ? hidden : seen;
+            point = pool.Count > 0 ? pool[Random.Range(0, pool.Count)] : default;
+            return pool.Count > 0;
+        }
+    }
+}

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using ProjectCE.Core;
 using UnityEngine;
 
 namespace ProjectCE.Features.Hunting
@@ -10,7 +11,18 @@ namespace ProjectCE.Features.Hunting
         // Walkable ground and what blocks the way (trees, rocks). The island's own meshes are put on these layers at start;
         // in another level, put its ground and obstacles on them or choose its layers here. See HuntWorld.
         [SerializeField] private LayerMask _groundLayers = 1 << GroundLayer, _obstacleLayers = 1 << ObstacleLayer;
-        const int GroundLayer = 28, ObstacleLayer = 29;
+        const int GroundLayer = WorldLayers.Ground, ObstacleLayer = WorldLayers.Obstacle;
+        // 시드 섬처럼 동물 자리를 알려 주는 쪽(IWildlifeHabitat). 넣으면 장면에 미리 둔 토끼·쥐 대신
+        // WildlifeSpawner가 플레이어 근처 서식지에 가끔 한 마리씩 내보내고, 잡은 토끼를 같은 수로 채우지 않는다.
+        [SerializeField] private MonoBehaviour _habitatBehaviour;
+        // 허리에 매단 짐승을 F로 내려 바로 손질하는 기능. 건축과 같이 쓰면 F(건설 시작)와 겹쳐서 끌 수 있게 둔다.
+        [SerializeField] private bool _butcherFromBelt = true;
+        IWildlifeHabitat habitat;
+        WildlifeSpawner wildlife;
+        Transform ratRoot;
+        int ratCount;
+        // 장면에 토끼가 하나도 없을 때(서식지 모드) 새 토끼의 크기. 사냥 테스트 씬의 토끼와 같다.
+        const float DefaultHareScale = 1.4f;
         HuntWorld world;
         FieldMotion playerMotion;
         readonly List<FieldRat> rats = new List<FieldRat>();
@@ -251,8 +263,17 @@ namespace ProjectCE.Features.Hunting
             // Small bodies need finer physics steps than the default.
             Time.fixedDeltaTime = .01f;
             // Remembered here because the scene rabbits can be cleared later.
-            warren = _rabbits[0].parent;
-            hareScale = _rabbits[0].localScale;
+            if (_rabbits.Length > 0)
+            {
+                warren = _rabbits[0].parent;
+                hareScale = _rabbits[0].localScale;
+            }
+            else
+            {
+                warren = new GameObject("Rabbits").transform;
+                warren.SetParent(transform, false);
+                hareScale = Vector3.one * DefaultHareScale;
+            }
             for (int i = 0; i < _rabbits.Length; i++)
             {
                 var t = _rabbits[i];
@@ -265,6 +286,10 @@ namespace ProjectCE.Features.Hunting
             if (_landscape) CritterTree.FromMarkers(_landscape);
             critters = new TreeCritters(this, transform, paint, fur);
             camp = MakeCamp();
+            habitat = _habitatBehaviour as IWildlifeHabitat;
+            if (_habitatBehaviour != null && habitat == null)
+                Debug.LogWarning("IslandField: Habitat Behaviour가 IWildlifeHabitat가 아니어서 무시합니다.", this);
+            if (habitat != null) wildlife = new WildlifeSpawner(this, habitat);
             view = Camera.main;
             if (view)
             {
@@ -326,13 +351,13 @@ namespace ProjectCE.Features.Hunting
 
         void SpawnRats()
         {
-            var asset = Resources.Load<GameObject>("Hunting/Models/FieldRat");
-            if (!asset) throw new System.InvalidOperationException("FieldRat model missing");
-            var root = new GameObject("Field rats").transform;
-            root.SetParent(transform, false);
+            if (!Resources.Load<GameObject>("Hunting/Models/FieldRat")) throw new System.InvalidOperationException("FieldRat model missing");
+            ratRoot = new GameObject("Field rats").transform;
+            ratRoot.SetParent(transform, false);
             // One rat at each rat spot in the scene, or at six clearings on the island when there are none.
+            // 서식지 모드에서는 섬 기본 자리를 쓰지 않는다(그 좌표는 예전 손으로 만든 섬 기준).
             var spots = Spots(HuntSpot.Kind.Rats);
-            if (spots.Count == 0)
+            if (spots.Count == 0 && _habitatBehaviour == null)
                 foreach (var c in new[] { new Vector2(1.7f, 2.4f), new Vector2(-4, 1), new Vector2(9, -4),
                                           new Vector2(-12, 5), new Vector2(5, 12), new Vector2(-16, -5) })
                     spots.Add((new Vector3(c.x, 0, c.y), 3.2f));
@@ -343,17 +368,22 @@ namespace ProjectCE.Features.Hunting
                 {
                     Vector3 at = centre + Quaternion.Euler(0, 137.5f * j, 0) * Vector3.forward * (radius / 23 * j);
                     if (!LandHit(at, out var hit) || hit.normal.y < .76f || !OpenAround(hit.point)) continue;
-                    var body = new GameObject("Rat " + (i + 1)).transform;
-                    body.SetParent(root, false);
-                    var forward = Quaternion.Euler(0, i * 67, 0) * Vector3.forward;
-                    body.SetPositionAndRotation(hit.point, Quaternion.LookRotation(Vector3.ProjectOnPlane(forward, hit.normal), hit.normal));
-                    body.localScale = Vector3.one * 1.4f;
-                    var model = Instantiate(asset, body, false);
-                    foreach (var r in model.GetComponentsInChildren<Renderer>()) r.sharedMaterial = paint;
-                    rats.Add(new FieldRat(this, body, model, .3f + i * .21f, fur));
+                    AddRat(hit.point, hit.normal, i * 67, .3f + i * .21f);
                     break;
                 }
             }
+        }
+
+        void AddRat(Vector3 point, Vector3 normal, float yaw, float delay)
+        {
+            var body = new GameObject("Rat " + (++ratCount)).transform;
+            body.SetParent(ratRoot, false);
+            var forward = Quaternion.Euler(0, yaw, 0) * Vector3.forward;
+            body.SetPositionAndRotation(point, Quaternion.LookRotation(Vector3.ProjectOnPlane(forward, normal), normal));
+            body.localScale = Vector3.one * 1.4f;
+            var model = Instantiate(Resources.Load<GameObject>("Hunting/Models/FieldRat"), body, false);
+            foreach (var r in model.GetComponentsInChildren<Renderer>()) r.sharedMaterial = paint;
+            rats.Add(new FieldRat(this, body, model, delay, fur));
         }
 
         // The spots of one kind placed in the scene, with their radius.
@@ -411,7 +441,7 @@ namespace ProjectCE.Features.Hunting
             Look();
             UpdatePickUp(dt);
             cam?.Close(Picking, pickFacing, dt);
-            if (Picking || butchering) input = Vector3.zero;
+            if (Picking || butchering || MovementLocked) input = Vector3.zero;
             if (aiming && HuntInput.FirePressed) shotWanted = ShotMemory;
             // Movement follows the camera, so W always walks away from it.
             float yaw = cam != null ? cam.Yaw : _player.eulerAngles.y;
@@ -446,6 +476,7 @@ namespace ProjectCE.Features.Hunting
             critters.Tick(dt, _player.position);
             camp.Tick(dt);
             Repopulate(dt);
+            wildlife?.Tick(dt);
             ClearBodies();
         }
 
@@ -906,6 +937,15 @@ namespace ProjectCE.Features.Hunting
 
         void UpdatePickUp(float dt)
         {
+            // 건설·나무 베기 중에는 줍기·손질을 시작하지 않는다(같은 E·F 키를 쓴다).
+            if (!Picking && !butchering && MovementLocked)
+            {
+                nearby = null;
+                nearbyRat = null;
+                nearbyCritter = null;
+                carcass = null;
+                return;
+            }
             if (!Picking)
             {
                 UpdateButcher(dt);
@@ -1143,7 +1183,7 @@ namespace ProjectCE.Features.Hunting
         }
 
         // F with no body on the ground in reach: butcher the last one on the belt. At the fire, F is for the spit instead.
-        bool BeltButcher => !aiming && hungOrder.Count > 0 && !camp.Near(_player.position);
+        bool BeltButcher => _butcherFromBelt && !aiming && hungOrder.Count > 0 && !camp.Near(_player.position);
 
         // The nearest rabbit, rat, squirrel or bird lying dead on the ground within reach. Bodies on the belt are not offered.
         object NearestCarcass()
@@ -1275,7 +1315,7 @@ namespace ProjectCE.Features.Hunting
             bool held = HuntInput.AimHeld;
             if (!held) aimBlocked = false;
             // Q puts the bow on the back or takes it out. Right-click with the bow away takes it out first.
-            bool free = Application.isFocused && !Picking && !butchering;
+            bool free = Application.isFocused && !Picking && !butchering && !MovementLocked;
             if (free && !aiming && (HuntInput.StowPressed || (archer.Stowed && HuntInput.AimPressed))) archer.Toggle();
             bool aim = free && held && !aimBlocked && archer.Armed;
             if (aim != aiming) SetAiming(aim);
@@ -1515,7 +1555,8 @@ namespace ProjectCE.Features.Hunting
             float side = Mathf.Abs(across) > .3f ? -Mathf.Sign(across) * (1 - .85f * Mathf.Abs(across)) : Random.value < .5f ? -1 : 1;
             h.ragdoll.Drop(h.velocity * KeptSpeed + Flat(way) * KnockSpeed + Vector3.up * KnockHop,
                 h.body.forward * (side * RollSpin), point, way * KnockImpulse);
-            spawns.Add(new Spawn { wait = SpawnSeconds });
+            // 서식지 모드에서는 WildlifeSpawner가 수를 맞춘다.
+            if (wildlife == null) spawns.Add(new Spawn { wait = SpawnSeconds });
         }
 
         void Lie(Hare h, float dt)
@@ -1650,11 +1691,97 @@ namespace ProjectCE.Features.Hunting
             return true;
         }
 
-        bool InView(Vector3 point)
+        internal bool InView(Vector3 point)
         {
             if (!view) return false;
             var v = view.WorldToViewportPoint(point + Vector3.up * .2f);
             return v.z > 0 && v.x > -.1f && v.x < 1.1f && v.y > -.1f && v.y < 1.1f;
+        }
+
+        // ---- 다른 기능과 이어 쓰는 부분 (HuntingWorker, WildlifeSpawner)
+
+        /// <summary>건설·나무 베기·줍기 동작 중이면 true. 그동안 생존자는 걷지도 조준하지도 않는다.</summary>
+        internal bool MovementLocked { get; set; }
+
+        /// <summary>F를 사냥이 쓰려는 중(손질할 짐승이 손 닿는 곳에 있거나 모닥불 옆). 그동안 건설은 F를 양보한다.</summary>
+        internal bool WantsUseKey => archer != null && camp != null && (Picking || butchering || carcass != null || camp.Near(_player.position));
+
+        /// <summary>E를 사냥이 쓰려는 중(주울 짐승이 손 닿는 곳에 있음). 그동안 재료 줍기는 E를 양보한다.</summary>
+        internal bool WantsPickUpKey => archer != null && (Picking || butchering || nearby != null || nearbyRat != null || nearbyCritter != null);
+
+        internal Vector3 PlayerPosition => _player.position;
+
+        /// <summary>살아 있는 토끼·쥐 수 (평면 거리 radius 안).</summary>
+        internal void CountLiving(Vector3 around, float radius, out int rabbitCount, out int ratTotal)
+        {
+            rabbitCount = ratTotal = 0;
+            float r2 = radius * radius;
+            foreach (var h in hares)
+                if (h.state != HareState.Dead && FlatGap(h.body.position, around) < r2) rabbitCount++;
+            foreach (var r in rats)
+                if (!r.Dead && FlatGap(r.Body.position, around) < r2) ratTotal++;
+        }
+
+        /// <summary>살아 있는 토끼·쥐가 point에서 radius 안에 있으면 true.</summary>
+        internal bool LivingAnimalNear(Vector3 point, float radius)
+        {
+            CountLiving(point, radius, out int rabbitCount, out int ratTotal);
+            return rabbitCount + ratTotal > 0;
+        }
+
+        /// <summary>point 근처의 탁 트인 땅에 토끼를 내보낸다. 자리가 없으면 false.</summary>
+        internal bool SpawnRabbitNear(Vector3 point)
+        {
+            if (!OpenGround(point, out var ground, out _)) return false;
+            SpawnHare(ground);
+            return true;
+        }
+
+        /// <summary>point 근처의 탁 트인 땅에 쥐를 내보낸다. 자리가 없으면 false.</summary>
+        internal bool SpawnRatNear(Vector3 point)
+        {
+            if (!OpenGround(point, out var ground, out var normal)) return false;
+            AddRat(ground, normal, Random.Range(0f, 360f), Random.Range(.3f, 1.2f));
+            return true;
+        }
+
+        /// <summary>플레이어에게서 radius보다 멀고 보이지 않는 살아 있는 토끼·쥐를 치운다. 죽었거나 매단 몸은 그대로 둔다.</summary>
+        internal void DespawnBeyond(Vector3 from, float radius)
+        {
+            float r2 = radius * radius;
+            for (int i = hares.Count - 1; i >= 0; i--)
+            {
+                var h = hares[i];
+                if (h.state != HareState.Dead && FlatGap(h.body.position, from) > r2 && !InView(h.body.position)) RemoveHare(h);
+            }
+            for (int i = rats.Count - 1; i >= 0; i--)
+            {
+                var r = rats[i];
+                if (r.Dead || FlatGap(r.Body.position, from) <= r2 || InView(r.Body.position)) continue;
+                for (int j = arrows.Count - 1; j >= 0; j--)
+                    if (arrows[j].rat == r) arrows.RemoveAt(j);
+                rats.RemoveAt(i);
+                r.Dispose();
+                Destroy(r.Body.gameObject);
+            }
+        }
+
+        static float FlatGap(Vector3 a, Vector3 b)
+        {
+            var d = a - b; d.y = 0;
+            return d.sqrMagnitude;
+        }
+
+        // 서식지 점은 지형 높이라서 그대로 쓰면 바위·나무 안일 수 있다. 땅을 다시 찾고, 막혀 있으면 가까운 빈 땅으로 옮긴다.
+        bool OpenGround(Vector3 near, out Vector3 ground, out Vector3 normal)
+        {
+            if (LandHit(near, out var hit) && hit.normal.y >= .76f && hit.point.y >= SpawnMinHeight && OpenAround(hit.point))
+            {
+                ground = hit.point;
+                normal = hit.normal;
+                return true;
+            }
+            return Unwedge(near, out ground, out normal) && ground.y >= SpawnMinHeight;
         }
 
         void OnGUI()
