@@ -32,16 +32,9 @@ namespace ProjectCE.Editor
         {
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
 
-            var settings = AssetDatabase.LoadAssetAtPath<IslandGenSettings>(WorldGenTestSceneBuilder.SettingsPath);
-            if (settings == null)
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(WorldGenTestSceneBuilder.SettingsPath));
-                AssetDatabase.Refresh();
-                settings = ScriptableObject.CreateInstance<IslandGenSettings>();
-                AssetDatabase.CreateAsset(settings, WorldGenTestSceneBuilder.SettingsPath);
-            }
+            EnsureSettings();
             WorldPropCatalogBuilder.Prepare();
-            var catalog = PrepareCatalog();
+            PrepareCatalog();
             var scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
 
             // 조명은 WorldGenTest 씬과 같은 톤. 환경광은 사냥(IslandField)이 Play할 때 자기 값으로 바꿉니다.
@@ -66,16 +59,6 @@ namespace ProjectCE.Editor
 
             var island = new GameObject("Island");
             var builder = island.AddComponent<IslandTerrainBuilder>();
-            var bso = new SerializedObject(builder);
-            bso.FindProperty("_settings").objectReferenceValue = settings;
-            bso.FindProperty("_randomSeedOnPlay").boolValue = true;
-            bso.FindProperty("_propCatalog").objectReferenceValue = catalog;
-            bso.FindProperty("_sandMaterial").objectReferenceValue = LoadMaterial("M_Sand");
-            bso.FindProperty("_grassMaterial").objectReferenceValue = LoadMaterial("M_Grass");
-            bso.FindProperty("_rockMaterial").objectReferenceValue = LoadMaterial("M_Rock");
-            bso.FindProperty("_waterMaterial").objectReferenceValue = LoadMaterial("M_Water");
-            bso.FindProperty("_spawnTarget").objectReferenceValue = survivor.transform;
-            bso.ApplyModifiedPropertiesWithoutUndo();
 
             var hunting = new GameObject("Hunting");
             var field = hunting.AddComponent<IslandField>();
@@ -113,6 +96,23 @@ namespace ProjectCE.Editor
             cso.FindProperty("_workerBehaviour").objectReferenceValue = worker;
             cso.ApplyModifiedPropertiesWithoutUndo();
 
+            // 섬 설정은 에셋 작업(설계도 저장 등)이 모두 끝난 뒤 경로로 다시 읽어 연결합니다.
+            // 앞에서 읽어 둔 참조를 쓰면 그사이 에셋이 다시 임포트되어 비어 버리는 경우가 있었습니다.
+            var bso = new SerializedObject(builder);
+            bso.FindProperty("_settings").objectReferenceValue = AssetDatabase.LoadAssetAtPath<IslandGenSettings>(WorldGenTestSceneBuilder.SettingsPath);
+            bso.FindProperty("_randomSeedOnPlay").boolValue = true;
+            bso.FindProperty("_propCatalog").objectReferenceValue = AssetDatabase.LoadAssetAtPath<WorldPropCatalog>(CatalogPath);
+            bso.FindProperty("_sandMaterial").objectReferenceValue = LoadMaterial("M_Sand");
+            bso.FindProperty("_grassMaterial").objectReferenceValue = LoadMaterial("M_Grass");
+            bso.FindProperty("_rockMaterial").objectReferenceValue = LoadMaterial("M_Rock");
+            bso.FindProperty("_waterMaterial").objectReferenceValue = LoadMaterial("M_Water");
+            bso.FindProperty("_spawnTarget").objectReferenceValue = survivor.transform;
+            bso.ApplyModifiedPropertiesWithoutUndo();
+            if (bso.FindProperty("_settings").objectReferenceValue == null)
+                Debug.LogError("[SurvivalTestSceneBuilder] 섬 설정을 읽지 못했습니다: " + WorldGenTestSceneBuilder.SettingsPath, builder);
+            if (bso.FindProperty("_propCatalog").objectReferenceValue == null)
+                Debug.LogError("[SurvivalTestSceneBuilder] 소품 카탈로그를 읽지 못했습니다: " + CatalogPath, builder);
+
             // 카메라는 사냥의 FollowCamera가 Play할 때 움직입니다. 섬이 넓어서 멀리까지 그립니다.
             var cam = Camera.main;
             cam.farClipPlane = 800f;
@@ -121,6 +121,15 @@ namespace ProjectCE.Editor
             AssetDatabase.SaveAssets();
             Selection.activeGameObject = hunting;
             Debug.Log("[SurvivalTestSceneBuilder] 완료: " + ScenePath + " (Play할 때마다 시드가 바뀝니다. Island의 Random Seed On Play를 끄면 고정)");
+        }
+
+        private static void EnsureSettings()
+        {
+            if (AssetDatabase.LoadAssetAtPath<IslandGenSettings>(WorldGenTestSceneBuilder.SettingsPath) != null) return;
+            Directory.CreateDirectory(Path.GetDirectoryName(WorldGenTestSceneBuilder.SettingsPath));
+            AssetDatabase.Refresh();
+            AssetDatabase.CreateAsset(ScriptableObject.CreateInstance<IslandGenSettings>(), WorldGenTestSceneBuilder.SettingsPath);
+            AssetDatabase.SaveAssets();
         }
 
         // 기본 카탈로그를 복사하고, 재료를 얻을 수 있는 종류만 변형 프리팹으로 바꿉니다. 이미 만든 변형은 덮어쓰지 않습니다.
