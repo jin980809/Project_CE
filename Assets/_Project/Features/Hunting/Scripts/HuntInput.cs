@@ -14,15 +14,14 @@ namespace ProjectCE.Features.Hunting
         static Keyboard Keys => Keyboard.current;
         static Mouse Pointer => Mouse.current;
 
-        // WASD와 위·아래 화살표: 예전 GetAxisRaw("Horizontal"/"Vertical")처럼 -1, 0, 1.
-        // 좌우 화살표는 카메라 회전(TurnView)에 쓰므로 이동에서 뺐다.
+        // WASD와 화살표: 예전 GetAxisRaw("Horizontal"/"Vertical")처럼 -1, 0, 1.
         public static Vector2 Move
         {
             get
             {
                 var k = Keys;
                 if (k == null) return Vector2.zero;
-                float x = (k.dKey.isPressed ? 1 : 0) - (k.aKey.isPressed ? 1 : 0);
+                float x = (k.dKey.isPressed || k.rightArrowKey.isPressed ? 1 : 0) - (k.aKey.isPressed || k.leftArrowKey.isPressed ? 1 : 0);
                 float y = (k.wKey.isPressed || k.upArrowKey.isPressed ? 1 : 0) - (k.sKey.isPressed || k.downArrowKey.isPressed ? 1 : 0);
                 return new Vector2(x, y);
             }
@@ -31,16 +30,8 @@ namespace ProjectCE.Features.Hunting
         public static bool Run => Keys != null && Keys.leftShiftKey.isPressed;
         public static bool JumpPressed => Keys != null && Keys.spaceKey.wasPressedThisFrame;
 
-        // 카메라 좌우 회전: ← 는 -1, → 는 1. Q/E는 활·줍기, C·X·R은 건축이 써서 화살표를 쓴다.
-        public static float TurnView
-        {
-            get
-            {
-                var k = Keys;
-                if (k == null) return 0;
-                return (k.rightArrowKey.isPressed ? 1 : 0) - (k.leftArrowKey.isPressed ? 1 : 0);
-            }
-        }
+        // Alt를 누른 채 마우스를 움직이면 카메라가 좌우로 돈다. 왼쪽·오른쪽 Alt 둘 다.
+        public static bool TurnViewHeld => Keys != null && (Keys.leftAltKey.isPressed || Keys.rightAltKey.isPressed);
 
         public static bool PickUpPressed => Keys != null && Keys.eKey.wasPressedThisFrame;
         public static bool DropPressed => Keys != null && Keys.gKey.wasPressedThisFrame;

@@ -190,7 +190,7 @@ namespace ProjectCE.Features.Hunting
         Vector3 pickFacing = Vector3.forward, gripPoint;
         bool kneeling, gripped, hung;
         readonly List<Arrow> arrows = new List<Arrow>();
-        bool aiming;
+        bool aiming, cursorLocked;
         Camera view;
         Material paint, skin;
         // Third-person camera; swap it for another that gives a heading (Yaw), a Camera (View) and a Reach.
@@ -460,8 +460,9 @@ namespace ProjectCE.Features.Hunting
             if (aiming) _player.rotation = Quaternion.RotateTowards(_player.rotation, Quaternion.Euler(0, yaw, 0), dt * 720);
             if (input.sqrMagnitude > .01f)
             {
+                // 움직이는 동안 몸은 늘 카메라가 보는 쪽(W 방향)을 본다. A/D는 옆걸음, S는 뒷걸음이 된다.
                 if (!aiming)
-                    _player.rotation = Quaternion.RotateTowards(_player.rotation, Quaternion.LookRotation(direction), dt * 600);
+                    _player.rotation = Quaternion.RotateTowards(_player.rotation, Quaternion.Euler(0, yaw, 0), dt * 600);
                 if (CanMove(_player.position, _player.position + direction * speed * dt, out var floor) && !camp.Blocks(floor))
                 {
                     _player.position = floor;
@@ -1348,6 +1349,8 @@ namespace ProjectCE.Features.Hunting
             if (free && !aiming && (HuntInput.StowPressed || (archer.Stowed && HuntInput.AimPressed))) archer.Toggle();
             bool aim = free && held && !aimBlocked && archer.Armed;
             if (aim != aiming) SetAiming(aim);
+            // Alt로 카메라를 돌리는 동안에도 커서를 잠가, 화면 끝에 닿아 회전이 멈추지 않게 한다.
+            LockCursor(aiming || (Application.isFocused && HuntInput.TurnViewHeld));
             cam?.Turn(aiming);
         }
 
@@ -1356,11 +1359,22 @@ namespace ProjectCE.Features.Hunting
             aiming = aim;
             shotWanted = 0;
             if (aim) cam?.StartAim();
-            Cursor.lockState = aim ? CursorLockMode.Locked : CursorLockMode.None;
-            Cursor.visible = !aim;
+            LockCursor(aim);
         }
 
-        void OnDisable() { if (aiming) SetAiming(false); }
+        void LockCursor(bool locked)
+        {
+            if (locked == cursorLocked) return;
+            cursorLocked = locked;
+            Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None;
+            Cursor.visible = !locked;
+        }
+
+        void OnDisable()
+        {
+            if (aiming) SetAiming(false);
+            LockCursor(false);
+        }
 
         // What the crosshair points at. Things between the camera and the player do not count.
         Vector3 AimPoint(out bool solid)
