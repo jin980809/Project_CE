@@ -30,8 +30,8 @@ namespace ProjectCE.Features.Hunting
         public static bool Run => Keys != null && Keys.leftShiftKey.isPressed;
         public static bool JumpPressed => Keys != null && Keys.spaceKey.wasPressedThisFrame;
 
-        // Alt를 누른 채 마우스를 움직이면 카메라가 좌우로 돈다. 왼쪽·오른쪽 Alt 둘 다.
-        public static bool TurnViewHeld => Keys != null && (Keys.leftAltKey.isPressed || Keys.rightAltKey.isPressed);
+        // Alt를 누르고 있는 동안은 마우스가 시점만 돌린다(몸 방향은 그대로). 왼쪽·오른쪽 Alt 둘 다.
+        public static bool FreeLookHeld => Keys != null && (Keys.leftAltKey.isPressed || Keys.rightAltKey.isPressed);
 
         public static bool PickUpPressed => Keys != null && Keys.eKey.wasPressedThisFrame;
         public static bool DropPressed => Keys != null && Keys.gKey.wasPressedThisFrame;
@@ -43,7 +43,6 @@ namespace ProjectCE.Features.Hunting
         public static bool FirePressed => Pointer != null && Pointer.leftButton.wasPressedThisFrame;
         public static bool AimPressed => Pointer != null && Pointer.rightButton.wasPressedThisFrame;
         public static bool AimHeld => Pointer != null && Pointer.rightButton.isPressed;
-        public static bool OrbitHeld => Pointer != null && Pointer.middleButton.isPressed;
 
         // 마우스 이동량. 예전 GetAxis("Mouse X"/"Mouse Y")와 같은 방향과 크기.
         public static Vector2 Look => Pointer != null ? Pointer.delta.ReadValue() * MouseSensitivity : Vector2.zero;

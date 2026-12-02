@@ -2,14 +2,16 @@ using UnityEngine;
 
 namespace ProjectCE.Features.Hunting
 {
-    // The third-person camera: a low quarter view that the middle mouse button or Alt + mouse orbit and the wheel zooms,
-    // and an over-the-shoulder view while aiming. IslandField only needs Yaw (which way W walks), View and Reach
+    // The third-person camera: a low quarter view that the mouse turns (Alt + mouse only looks around) and the wheel zooms,
+    // and an over-the-shoulder view while aiming. IslandField only needs Heading (which way W walks), View and Reach
     // from it, so another camera can take its place: keep those three and call nothing else here.
     public sealed class FollowCamera
     {
         // Low perspective quarter view. Holding the middle mouse button orbits.
         const float ViewYaw = 32, ViewPitch = 24, ViewFov = 50, ViewHeight = 1.25f;
         const float OrbitSpeed = 3;
+        // Alt 둘러보기를 끝냈을 때 시점이 몸 방향으로 돌아오는 속도(도/초).
+        const float FreeLookReturn = 540;
         // Holding the right mouse button aims the bow from just over the right shoulder.
         const float AimFov = 45, AimDistance = 2.2f, AimSpeed = 1.6f, AimStartPitch = 11;
         static readonly Vector3 AimShoulder = new Vector3(.68f, 1.6f, 0);
@@ -24,12 +26,15 @@ namespace ProjectCE.Features.Hunting
 
         readonly Transform player;
         readonly HuntWorld world;
-        float yaw = ViewYaw, pitch = ViewPitch, distance = 6, reach = 6, aimPitch = AimStartPitch, close;
+        float yaw = ViewYaw, heading = ViewYaw, pitch = ViewPitch, distance = 6, reach = 6, aimPitch = AimStartPitch, close;
         Vector3 focus;
+        bool freeLook;
 
         public Camera View { get; }
-        // The heading the camera looks along; movement keys are relative to it.
+        // The heading the camera looks along.
         public float Yaw => yaw;
+        // 몸과 이동(W)이 향하는 방향. 평소에는 Yaw와 같고, Alt로 둘러보는 동안만 따로 남는다.
+        public float Heading => heading;
         // How far the camera is from the point it orbits. Aiming rays start this far in front of it.
         public float Reach => reach;
 
@@ -44,23 +49,39 @@ namespace ProjectCE.Features.Hunting
 
         public void StartAim() => aimPitch = AimStartPitch;
 
-        // Mouse look: turns the aim while aiming, otherwise zooms with the wheel and orbits with the middle button or Alt.
+        // Mouse look: turns the aim while aiming, otherwise turns the view (and the survivor, unless Alt is held) and zooms with the wheel.
         public void Turn(bool aiming)
         {
             var look = HuntInput.Look;
             float x = look.x, y = look.y;
             if (aiming)
             {
+                // 조준은 둘러보기 없이 몸이 시점을 따라간다.
+                freeLook = false;
                 yaw += x * AimSpeed;
+                heading = yaw;
                 aimPitch = Mathf.Clamp(aimPitch - y * AimSpeed, -35, 50);
                 return;
             }
             distance = Mathf.Clamp(distance - HuntInput.Scroll * .6f, 3.5f, 12);
-            // Alt+마우스는 좌우만 돌린다. 휠 버튼 드래그는 위아래 기울기까지 바꾼다.
-            if (HuntInput.TurnViewHeld) yaw += x * OrbitSpeed;
-            if (!HuntInput.OrbitHeld) return;
+            // 마우스를 움직이면 바로 시점이 돈다. 평소에는 몸·이동 방향(heading)도 같이 돌고,
+            // Alt를 누르고 있는 동안은 시점만 돌아 주변을 둘러본다. Alt를 떼면 시점이 몸 방향으로 돌아온다.
             yaw += x * OrbitSpeed;
             pitch = Mathf.Clamp(pitch - y * OrbitSpeed, 10, 55);
+            if (HuntInput.FreeLookHeld)
+            {
+                freeLook = true;
+                return;
+            }
+            if (freeLook)
+            {
+                // 돌아오는 동안 움직인 마우스는 몸 방향에도 더해, 손을 떼자마자 돌려도 어색하지 않게 한다.
+                heading += x * OrbitSpeed;
+                yaw = Mathf.MoveTowardsAngle(yaw, heading, FreeLookReturn * Time.deltaTime);
+                if (Mathf.Abs(Mathf.DeltaAngle(yaw, heading)) > .5f) return;
+                freeLook = false;
+            }
+            heading = yaw;
         }
 
         // Eases toward the close view while picking up (only when CloseView is on). facing is where the survivor turns to pick up.

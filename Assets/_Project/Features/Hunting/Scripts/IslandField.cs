@@ -450,19 +450,19 @@ namespace ProjectCE.Features.Hunting
             cam?.Close(Picking, pickFacing, dt);
             if (Picking || butchering || MovementLocked) input = Vector3.zero;
             if (aiming && HuntInput.FirePressed) shotWanted = ShotMemory;
-            // Movement follows the camera, so W always walks away from it.
-            float yaw = cam != null ? cam.Yaw : _player.eulerAngles.y;
+            // 이동은 몸 방향(Heading) 기준. 평소에는 카메라와 같고, Alt로 둘러보는 동안에는 시점과 상관없이 몸 방향으로 간다.
+            float yaw = cam != null ? cam.Heading : _player.eulerAngles.y;
             var direction = Quaternion.Euler(0, yaw, 0) * input;
             bool runRequested = !aiming && input.sqrMagnitude > .01f && HuntInput.Run;
             float speed = aiming ? AimWalkSpeed : runRequested ? 3.35f : 1.95f;
             Vector3 beforeMove = _player.position;
             bool walking = Approach(dt) || butcherWalked;
-            if (aiming) _player.rotation = Quaternion.RotateTowards(_player.rotation, Quaternion.Euler(0, yaw, 0), dt * 720);
+            // 몸은 서 있을 때도 늘 Heading(W 방향)을 본다. 그래서 A/D는 옆걸음, S는 뒷걸음이 된다.
+            // 줍기·손질·건설·나무베기 중에는 그쪽 코드가 몸을 돌리므로 건드리지 않는다.
+            if (!Picking && !butchering && !MovementLocked)
+                _player.rotation = Quaternion.RotateTowards(_player.rotation, Quaternion.Euler(0, yaw, 0), dt * 720);
             if (input.sqrMagnitude > .01f)
             {
-                // 움직이는 동안 몸은 늘 카메라가 보는 쪽(W 방향)을 본다. A/D는 옆걸음, S는 뒷걸음이 된다.
-                if (!aiming)
-                    _player.rotation = Quaternion.RotateTowards(_player.rotation, Quaternion.Euler(0, yaw, 0), dt * 600);
                 if (CanMove(_player.position, _player.position + direction * speed * dt, out var floor) && !camp.Blocks(floor))
                 {
                     _player.position = floor;
@@ -1339,7 +1339,7 @@ namespace ProjectCE.Features.Hunting
 
         // ---- Bow
 
-        // Right mouse button aims over the shoulder. In the normal view the middle button turns the camera and the wheel zooms.
+        // Right mouse button aims over the shoulder. In the normal view the mouse turns the camera and the wheel zooms.
         void Look()
         {
             bool held = HuntInput.AimHeld;
@@ -1349,9 +1349,10 @@ namespace ProjectCE.Features.Hunting
             if (free && !aiming && (HuntInput.StowPressed || (archer.Stowed && HuntInput.AimPressed))) archer.Toggle();
             bool aim = free && held && !aimBlocked && archer.Armed;
             if (aim != aiming) SetAiming(aim);
-            // Alt로 카메라를 돌리는 동안에도 커서를 잠가, 화면 끝에 닿아 회전이 멈추지 않게 한다.
-            LockCursor(aiming || (Application.isFocused && HuntInput.TurnViewHeld));
-            cam?.Turn(aiming);
+            // 마우스가 늘 시점을 돌리므로 창에 포커스가 있는 동안은 커서를 잠근다(화면 끝에서 회전이 멈추지 않게).
+            // 건축 배치는 잠긴 커서 위치인 화면 가운데를 겨눈다.
+            LockCursor(Application.isFocused);
+            if (Application.isFocused) cam?.Turn(aiming);
         }
 
         void SetAiming(bool aim)
@@ -1359,11 +1360,11 @@ namespace ProjectCE.Features.Hunting
             aiming = aim;
             shotWanted = 0;
             if (aim) cam?.StartAim();
-            LockCursor(aim);
         }
 
         void LockCursor(bool locked)
         {
+            // 에디터에서 Esc로 커서가 풀린 뒤 Game 뷰를 다시 누르면 Unity가 잠금을 되살리므로, 바뀔 때만 설정한다.
             if (locked == cursorLocked) return;
             cursorLocked = locked;
             Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None;
