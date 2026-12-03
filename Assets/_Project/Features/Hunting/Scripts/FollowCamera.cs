@@ -91,12 +91,13 @@ namespace ProjectCE.Features.Hunting
             close = Mathf.MoveTowards(close, CloseView && picking ? 1 : 0, dt / Mathf.Lerp(CloseSeconds, CloseSwingSeconds, swing));
         }
 
-        // aim is how far the bow is raised (0 to 1), kneel how far down on one knee, facing as for Close.
+        // aim is how far the bow is raised (0 to 1), kneel how far down on one knee (also lowers the aiming shoulder), facing as for Close.
         public void Follow(float factor, float aimRaised, float kneel, Vector3 facing)
         {
             float aim = Mathf.SmoothStep(0, 1, aimRaised);
             focus = Vector3.Lerp(focus, player.position + Vector3.up * ViewHeight, factor);
-            var shoulder = player.position + Quaternion.Euler(0, yaw, 0) * AimShoulder;
+            // 무릎 꿇고(위급) 조준할 때는 어깨 시점도 그만큼 낮춘다.
+            var shoulder = player.position + Quaternion.Euler(0, yaw, 0) * AimShoulder + Vector3.down * (CloseDrop * kneel);
             float lookPitch = Mathf.Lerp(pitch, aimPitch, aim), lookYaw = yaw;
             var from = Vector3.Lerp(focus, shoulder, aim);
             float clear = Mathf.Lerp(distance, AimDistance, aim), fov = Mathf.Lerp(ViewFov, AimFov, aim);

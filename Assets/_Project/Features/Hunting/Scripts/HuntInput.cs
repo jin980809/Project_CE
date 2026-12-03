@@ -39,6 +39,9 @@ namespace ProjectCE.Features.Hunting
         public static bool UsePressed => Keys != null && Keys.fKey.wasPressedThisFrame;
         public static bool UseHeld => Keys != null && Keys.fKey.isPressed;
         public static bool StowPressed => Keys != null && Keys.qKey.wasPressedThisFrame;
+        // 응급 처치(H 길게): 풀잎으로 감거나 모닥불로 지진다.
+        public static bool TreatPressed => Keys != null && Keys.hKey.wasPressedThisFrame;
+        public static bool TreatHeld => Keys != null && Keys.hKey.isPressed;
 
         public static bool FirePressed => Pointer != null && Pointer.leftButton.wasPressedThisFrame;
         public static bool AimPressed => Pointer != null && Pointer.rightButton.wasPressedThisFrame;

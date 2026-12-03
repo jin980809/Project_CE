@@ -19,8 +19,9 @@ namespace ProjectCE.Features.Hunting
 
         public Transform WorkerTransform => transform;
         private bool PickingUp => Time.time < _pickupUntil;
-        bool IConstructionWorker.IsBusy => _chopping || PickingUp || (_field != null && _field.WantsUseKey);
-        bool IGatherWorker.IsBusy => _building || _chopping || PickingUp || (_field != null && _field.WantsPickUpKey);
+        // 위급(기어 다님)이거나 응급 처치 중이거나 죽어 있으면 건설하지 않습니다.
+        bool IConstructionWorker.IsBusy => _chopping || PickingUp || (_field != null && (_field.WantsUseKey || _field.Crawling || _field.Treating || _field.IsDead));
+        bool IGatherWorker.IsBusy => _building || _chopping || PickingUp || (_field != null && (_field.WantsPickUpKey || _field.Treating || _field.IsDead));
 
         private void Awake()
         {
