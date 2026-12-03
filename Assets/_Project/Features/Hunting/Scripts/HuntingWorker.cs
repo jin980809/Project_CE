@@ -6,22 +6,50 @@ namespace ProjectCE.Features.Hunting
     /// <summary>
     /// 사냥 생존자가 건설·나무 베기·재료 줍기를 하게 하는 작업자. 생존자 오브젝트(IslandField의 Player)에 붙입니다.
     /// 망치·도끼 동작이 아직 없어서 동작 중에는 대상 쪽을 보고 멈춰 서기만 합니다.
-    /// 사냥과 건설·재료가 같은 키(E 줍기, F 손질·건설)를 쓰므로, 사냥이 그 키를 쓰려는 동안에는 IsBusy로 양보받습니다.
+    /// 사냥과 건설이 같은 키(E 줍기·손질·모닥불과 E 이어 짓기)를 쓰므로, 사냥이 그 키를 쓰려는 동안에는 IsBusy로 양보받습니다.
+    /// 채집은 좌클릭이라, 조준(좌클릭 = 발사)이나 사냥감 줍기·손질 중에는 양보받습니다.
     /// </summary>
-    public sealed class HuntingWorker : MonoBehaviour, IConstructionWorker, IGatherWorker
+    public sealed class HuntingWorker : MonoBehaviour, IConstructionWorker, IGatherWorker, ICraftWorker, IEater
     {
         [SerializeField] private IslandField _field;
         // 재료를 줍는 동안 멈춰 있는 시간(초). 줍기 동작이 생기면 그 길이에 맞춥니다.
         [SerializeField, Min(.1f)] private float _pickupDuration = .8f;
         private bool _building;
         private bool _chopping;
+        private bool _crafting;
         private float _pickupUntil;
 
         public Transform WorkerTransform => transform;
         private bool PickingUp => Time.time < _pickupUntil;
         // 위급(기어 다님)이거나 응급 처치 중이거나 죽어 있으면 건설하지 않습니다.
-        bool IConstructionWorker.IsBusy => _chopping || PickingUp || (_field != null && (_field.WantsUseKey || _field.Crawling || _field.Treating || _field.IsDead));
-        bool IGatherWorker.IsBusy => _building || _chopping || PickingUp || (_field != null && (_field.WantsPickUpKey || _field.Treating || _field.IsDead));
+        bool IConstructionWorker.IsBusy => _chopping || _crafting || PickingUp || (_field != null && (_field.WantsUseKey || _field.Crawling || _field.Treating || _field.IsDead));
+        bool IGatherWorker.IsBusy => _building || _chopping || _crafting || PickingUp || (_field != null && (_field.Aiming || _field.HandsBusy || _field.Treating || _field.IsDead));
+
+        // 제작은 다른 일을 하지 않을 때만 시작한다. 죽으면 끊긴다.
+        bool ICraftWorker.IsBusy => _building || _chopping || _crafting || PickingUp || (_field != null && (_field.Aiming || _field.HandsBusy || _field.Treating));
+        bool ICraftWorker.IsDown => _field != null && _field.IsDead;
+
+        // 먹기는 가방 창·퀵슬롯에서 부르고, 허기는 생존자(IslandField)가 관리한다.
+        bool IEater.CanEat(out string reason)
+        {
+            reason = _field == null ? "먹을 수 없어요" : _crafting ? "만드는 중이에요" : null;
+            return reason == null && _field.CanEat(out reason);
+        }
+
+        void IEater.Eat(ResourceType food) => _field?.Eat(food);
+
+        public void BeginCraft(Vector3 lookAt)
+        {
+            Face(lookAt);
+            _crafting = true;
+            RefreshLock();
+        }
+
+        public void EndCraft()
+        {
+            _crafting = false;
+            RefreshLock();
+        }
 
         private void Awake()
         {
@@ -81,13 +109,13 @@ namespace ProjectCE.Features.Hunting
 
         private void RefreshLock()
         {
-            if (_field != null) _field.MovementLocked = _building || _chopping || PickingUp;
+            if (_field != null) _field.MovementLocked = _building || _chopping || _crafting || PickingUp;
         }
 
         private void OnDisable()
         {
             _pickupUntil = 0f;
-            _building = _chopping = false;
+            _building = _chopping = _crafting = false;
             RefreshLock();
         }
     }

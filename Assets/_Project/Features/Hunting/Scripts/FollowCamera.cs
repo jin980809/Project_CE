@@ -2,41 +2,65 @@ using UnityEngine;
 
 namespace ProjectCE.Features.Hunting
 {
-    // The third-person camera: a low quarter view that the mouse turns (Alt + mouse only looks around) and the wheel zooms,
-    // and an over-the-shoulder view while aiming. IslandField only needs Heading (which way W walks), View and Reach
-    // from it, so another camera can take its place: keep those three and call nothing else here.
+    // 생존자 카메라. V로 두 시점을 바꾼다. 우클릭 조준은 두 시점 모두 어깨 너머 시점으로 들어간다.
+    // 쿼터뷰(기획서 7-2·7-5, 기본): 50° 내려다보기, 시야각 35°, 휠로 8/12/16m 3단계. 커서가 보인다.
+    //   Alt 누른 채 마우스 좌우로 돌리고, 떼면 가장 가까운 45° 방향에 맞춘다. Alt 누른 채 휠 클릭은 기본값(12m, 북쪽이 화면 위).
+    // 3인칭: 마우스로 시점을 상하좌우로 돌리고 몸·이동 방향도 같이 돈다(커서 잠금). Alt를 누르는 동안은 시점만 돌아 둘러본다.
+    //   휠로 거리 3.5~12m.
+    // 조준 방식은 아직 확정 전이라 예전 백뷰 조준을 그대로 둔다.
+    // IslandField는 ThirdPerson, Yaw(이동 기준 방향), AimYaw·AimRay(조준), CursorGround(커서가 가리키는 땅)만 쓴다.
     public sealed class FollowCamera
     {
-        // Low perspective quarter view. Holding the middle mouse button orbits.
-        const float ViewYaw = 32, ViewPitch = 24, ViewFov = 50, ViewHeight = 1.25f;
+        // 쿼터뷰
+        const float QuarterPitch = 50, QuarterFov = 35, QuarterHeight = 1;
+        static readonly float[] Distances = { 8, 12, 16 };
+        const int DefaultStep = 1;
+        // 기본 방향: 북쪽(+Z)이 화면 위.
+        const float DefaultYaw = 0, YawStep = 45;
+        // Alt 회전 감도(마우스 한 단위당 도)와, 손을 뗀 뒤 45° 방향에 맞추는 속도(도/초).
+        const float RotateSpeed = 3, SnapSpeed = 360;
+        // 휠로 거리를 바꿀 때 걸리는 시간(초). 갑자기 튀지 않게.
+        const float ZoomSeconds = .25f;
+        // 3인칭: 낮게 비스듬히 보는 시점.
+        const float ThirdPitch = 24, ThirdFov = 50, ThirdHeight = 1.25f, ThirdDistance = 6, ThirdMin = 3.5f, ThirdMax = 12;
         const float OrbitSpeed = 3;
         // Alt 둘러보기를 끝냈을 때 시점이 몸 방향으로 돌아오는 속도(도/초).
         const float FreeLookReturn = 540;
-        // Holding the right mouse button aims the bow from just over the right shoulder.
+        // 시점을 바꿀 때 걸리는 시간(초).
+        const float SwitchSeconds = .4f;
+        // 우클릭 조준: 오른쪽 어깨 바로 뒤.
         const float AimFov = 45, AimDistance = 2.2f, AimSpeed = 1.6f, AimStartPitch = 11;
         static readonly Vector3 AimShoulder = new Vector3(.68f, 1.6f, 0);
-        // While picking up, the camera moves in behind the right shoulder, so the body hides part of the hand work.
-        // Offset is right, up (standing) and forward from the survivor; CloseDrop lowers it while kneeling.
+        // 줍는 동안 오른쪽 어깨 뒤로 들어가는 시점. 지금은 꺼 둠(CloseView). 무릎 꿇으면 CloseDrop만큼 낮춘다.
         static readonly Vector3 CloseShoulder = new Vector3(.40f, 1.50f, 0);
         const float CloseDrop = .50f, CloseDistance = 1.20f, ClosePitch = 22, CloseFov = 48;
-        // How long the move takes when the camera is already behind the survivor, and when it has to swing half a turn.
         const float CloseSeconds = .6f, CloseSwingSeconds = 1.3f;
-        // The close view is on hold: picking up keeps the normal view. Set to true to bring it back.
         const bool CloseView = false;
 
         readonly Transform player;
         readonly HuntWorld world;
-        float yaw = ViewYaw, heading = ViewYaw, pitch = ViewPitch, distance = 6, reach = 6, aimPitch = AimStartPitch, close;
-        Vector3 focus;
+        // 쿼터뷰 상태
+        float quarterYaw = DefaultYaw, quarterDistance = Distances[DefaultStep];
+        int step = DefaultStep;
+        // 3인칭 상태: 카메라 방향, 몸·이동 방향(Alt 둘러보기 중에만 다름), 내려다보는 각, 거리
+        float thirdYaw, heading, thirdPitch = ThirdPitch, thirdDistance = ThirdDistance;
         bool freeLook;
+        // 0 = 쿼터뷰, 1 = 3인칭. 바꾸는 동안 사이 값.
+        float third;
+        float aimYaw, aimPitch = AimStartPitch, reach, close;
+        Vector3 focus, aimPivot;
 
         public Camera View { get; }
-        // The heading the camera looks along.
-        public float Yaw => yaw;
-        // 몸과 이동(W)이 향하는 방향. 평소에는 Yaw와 같고, Alt로 둘러보는 동안만 따로 남는다.
-        public float Heading => heading;
-        // How far the camera is from the point it orbits. Aiming rays start this far in front of it.
-        public float Reach => reach;
+        public bool ThirdPerson { get; private set; }
+        // WASD 이동의 기준 방향(도). 쿼터뷰는 화면 위쪽, 3인칭은 몸 방향.
+        public float Yaw => ThirdPerson ? heading : quarterYaw;
+        // 쿼터뷰에서 Alt를 누르고 있어 마우스가 카메라를 돌리는 중.
+        public bool Rotating { get; private set; }
+        // 조준 방향. 몸과 활이 이쪽을 본다.
+        public float AimYaw => aimYaw;
+        public Quaternion AimRotation => Quaternion.Euler(aimPitch, aimYaw, 0);
+        // 조준 십자선이 가리키는 선(어깨에서 조준 방향으로). 화면이 아직 어깨 시점으로 다 오지 않았어도 같은 선이다.
+        public Ray AimRay => new Ray(aimPivot, AimRotation * Vector3.forward);
 
         public FollowCamera(Camera view, Transform player, HuntWorld world)
         {
@@ -44,31 +68,71 @@ namespace ProjectCE.Features.Hunting
             this.player = player;
             this.world = world;
             view.orthographic = false;
-            view.fieldOfView = ViewFov;
+            view.fieldOfView = QuarterFov;
+            reach = quarterDistance;
         }
 
-        public void StartAim() => aimPitch = AimStartPitch;
-
-        // Mouse look: turns the aim while aiming, otherwise turns the view (and the survivor, unless Alt is held) and zooms with the wheel.
-        public void Turn(bool aiming)
+        // 쿼터뷰 ↔ 3인칭. 3인칭으로 갈 때는 몸 뒤에서 시작한다.
+        public void Toggle(float bodyYaw)
         {
-            var look = HuntInput.Look;
-            float x = look.x, y = look.y;
+            ThirdPerson = !ThirdPerson;
+            Rotating = false;
+            freeLook = false;
+            if (ThirdPerson) thirdYaw = heading = bodyYaw;
+        }
+
+        // 조준을 시작할 때, 지금 몸이 보는 방향에서 겨누기 시작한다.
+        public void StartAim(float bodyYaw)
+        {
+            aimYaw = bodyYaw;
+            aimPitch = AimStartPitch;
+        }
+
+        // 조준 중이면 마우스가 조준을 돌리고, 아니면 지금 시점의 조작을 따른다.
+        // mouse가 false면(가방 창이 열려 커서를 쓰는 중) 마우스·휠은 무시하고 전환·45° 맞춤만 이어 간다.
+        public void Turn(bool aiming, float dt, bool mouse = true)
+        {
+            var look = mouse ? HuntInput.Look : Vector2.zero;
             if (aiming)
             {
-                // 조준은 둘러보기 없이 몸이 시점을 따라간다.
+                Rotating = false;
                 freeLook = false;
-                yaw += x * AimSpeed;
-                heading = yaw;
-                aimPitch = Mathf.Clamp(aimPitch - y * AimSpeed, -35, 50);
-                return;
+                aimYaw += look.x * AimSpeed;
+                aimPitch = Mathf.Clamp(aimPitch - look.y * AimSpeed, -35, 50);
+                // 3인칭은 조준을 풀어도 조준하던 방향을 그대로 본다.
+                if (ThirdPerson) thirdYaw = heading = aimYaw;
             }
-            distance = Mathf.Clamp(distance - HuntInput.Scroll * .6f, 3.5f, 12);
-            // 마우스를 움직이면 바로 시점이 돈다. 평소에는 몸·이동 방향(heading)도 같이 돌고,
-            // Alt를 누르고 있는 동안은 시점만 돌아 주변을 둘러본다. Alt를 떼면 시점이 몸 방향으로 돌아온다.
-            yaw += x * OrbitSpeed;
-            pitch = Mathf.Clamp(pitch - y * OrbitSpeed, 10, 55);
-            if (HuntInput.FreeLookHeld)
+            else if (!mouse) Rotating = false;
+            else if (ThirdPerson) TurnThird(look, dt);
+            else TurnQuarter(look);
+            if (!Rotating) quarterYaw = Mathf.MoveTowardsAngle(quarterYaw, Mathf.Round(quarterYaw / YawStep) * YawStep, SnapSpeed * dt);
+            float span = Distances[Distances.Length - 1] - Distances[0];
+            quarterDistance = Mathf.MoveTowards(quarterDistance, Distances[step], span / ZoomSeconds * dt);
+            third = Mathf.MoveTowards(third, ThirdPerson ? 1 : 0, dt / SwitchSeconds);
+        }
+
+        void TurnQuarter(Vector2 look)
+        {
+            float scroll = HuntInput.Scroll;
+            if (scroll > 0) step = Mathf.Max(0, step - 1);
+            else if (scroll < 0) step = Mathf.Min(Distances.Length - 1, step + 1);
+            Rotating = HuntInput.RotateHeld;
+            if (Rotating && HuntInput.ResetViewPressed)
+            {
+                step = DefaultStep;
+                quarterYaw = DefaultYaw;
+            }
+            else if (Rotating) quarterYaw += look.x * RotateSpeed;
+        }
+
+        // 예전 3인칭 시점: 마우스를 움직이면 시점과 몸 방향이 같이 돈다. Alt를 누르는 동안은 시점만 돌고, 떼면 몸 방향으로 돌아온다.
+        void TurnThird(Vector2 look, float dt)
+        {
+            Rotating = false;
+            thirdDistance = Mathf.Clamp(thirdDistance - HuntInput.Scroll * .6f, ThirdMin, ThirdMax);
+            thirdYaw += look.x * OrbitSpeed;
+            thirdPitch = Mathf.Clamp(thirdPitch - look.y * OrbitSpeed, 10, 55);
+            if (HuntInput.RotateHeld)
             {
                 freeLook = true;
                 return;
@@ -76,34 +140,47 @@ namespace ProjectCE.Features.Hunting
             if (freeLook)
             {
                 // 돌아오는 동안 움직인 마우스는 몸 방향에도 더해, 손을 떼자마자 돌려도 어색하지 않게 한다.
-                heading += x * OrbitSpeed;
-                yaw = Mathf.MoveTowardsAngle(yaw, heading, FreeLookReturn * Time.deltaTime);
-                if (Mathf.Abs(Mathf.DeltaAngle(yaw, heading)) > .5f) return;
+                heading += look.x * OrbitSpeed;
+                thirdYaw = Mathf.MoveTowardsAngle(thirdYaw, heading, FreeLookReturn * dt);
+                if (Mathf.Abs(Mathf.DeltaAngle(thirdYaw, heading)) > .5f) return;
                 freeLook = false;
             }
-            heading = yaw;
+            heading = thirdYaw;
         }
 
-        // Eases toward the close view while picking up (only when CloseView is on). facing is where the survivor turns to pick up.
+        // 마우스 커서가 가리키는 곳을 height 높이의 평평한 바닥으로 보고 구한다. 커서가 하늘을 가리키면 false.
+        public bool CursorGround(Vector2 screen, float height, out Vector3 point)
+        {
+            var ray = View.ScreenPointToRay(screen);
+            point = default;
+            if (ray.direction.y > -.01f) return false;
+            point = ray.GetPoint((ray.origin.y - height) / -ray.direction.y);
+            return true;
+        }
+
+        // 줍는 동안 가까운 시점으로 다가간다(CloseView가 켜져 있을 때만). facing은 줍느라 몸이 도는 방향.
         public void Close(bool picking, Vector3 facing, float dt)
         {
-            float swing = Mathf.Abs(Mathf.DeltaAngle(yaw, Quaternion.LookRotation(facing).eulerAngles.y)) / 180;
+            float swing = Mathf.Abs(Mathf.DeltaAngle(Yaw, Quaternion.LookRotation(facing).eulerAngles.y)) / 180;
             close = Mathf.MoveTowards(close, CloseView && picking ? 1 : 0, dt / Mathf.Lerp(CloseSeconds, CloseSwingSeconds, swing));
         }
 
-        // aim is how far the bow is raised (0 to 1), kneel how far down on one knee (also lowers the aiming shoulder), facing as for Close.
+        // aimRaised는 활을 든 정도(0~1), kneel은 무릎 꿇은 정도(조준 어깨도 그만큼 낮춘다), facing은 Close와 같다.
         public void Follow(float factor, float aimRaised, float kneel, Vector3 facing)
         {
-            float aim = Mathf.SmoothStep(0, 1, aimRaised);
-            focus = Vector3.Lerp(focus, player.position + Vector3.up * ViewHeight, factor);
-            // 무릎 꿇고(위급) 조준할 때는 어깨 시점도 그만큼 낮춘다.
-            var shoulder = player.position + Quaternion.Euler(0, yaw, 0) * AimShoulder + Vector3.down * (CloseDrop * kneel);
-            float lookPitch = Mathf.Lerp(pitch, aimPitch, aim), lookYaw = yaw;
-            var from = Vector3.Lerp(focus, shoulder, aim);
-            float clear = Mathf.Lerp(distance, AimDistance, aim), fov = Mathf.Lerp(ViewFov, AimFov, aim);
+            float aim = Mathf.SmoothStep(0, 1, aimRaised), mode = Mathf.SmoothStep(0, 1, third);
+            // 평소 시점: 쿼터뷰와 3인칭을 전환 정도만큼 섞는다.
+            float height = Mathf.Lerp(QuarterHeight, ThirdHeight, mode);
+            float basePitch = Mathf.Lerp(QuarterPitch, thirdPitch, mode), baseYaw = Mathf.LerpAngle(quarterYaw, thirdYaw, mode);
+            float baseDistance = Mathf.Lerp(quarterDistance, thirdDistance, mode), baseFov = Mathf.Lerp(QuarterFov, ThirdFov, mode);
+            focus = Vector3.Lerp(focus, player.position + Vector3.up * height, factor);
+            aimPivot = player.position + Quaternion.Euler(0, aimYaw, 0) * AimShoulder + Vector3.down * (CloseDrop * kneel);
+            // 평소 시점과 어깨 시점 사이를 활을 드는 정도만큼 섞는다. 몸 주위를 돌아 들어가는 움직임이 된다.
+            var from = Vector3.Lerp(focus, aimPivot, aim);
+            float lookPitch = Mathf.Lerp(basePitch, aimPitch, aim), lookYaw = Mathf.LerpAngle(baseYaw, aimYaw, aim);
+            float clear = Mathf.Lerp(baseDistance, AimDistance, aim), fov = Mathf.Lerp(baseFov, AimFov, aim);
             if (close > 0)
             {
-                // Only the view moves. yaw and pitch stay as the player left them, so it returns to the same place.
                 float near = Mathf.SmoothStep(0, 1, close);
                 var turn = Quaternion.LookRotation(facing);
                 var over = player.position + turn * CloseShoulder + Vector3.down * (CloseDrop * kneel);
@@ -115,8 +192,10 @@ namespace ProjectCE.Features.Hunting
             }
             var rotation = Quaternion.Euler(lookPitch, lookYaw, 0);
             var back = new Ray(from, rotation * Vector3.back);
-            // Pull in at once when a tree, rock or slope is in the way, then ease back out.
-            if (world.Obstacle(back, out var block, clear)) clear = Mathf.Max(.6f, block.distance - .25f);
+            // 비탈·언덕이 가리면 바로 당겨 온다. 나무·바위는 3인칭과 어깨 시점에서만 당긴다
+            // (쿼터뷰에서는 나무가 자주 걸려 카메라가 튀므로, 기획서대로 나중에 가리는 나무를 반투명으로 처리한다).
+            float pull = Mathf.Max(aim, mode);
+            if (pull > 0 && world.Obstacle(back, out var block, clear)) clear = Mathf.Lerp(clear, Mathf.Max(.6f, block.distance - .25f), pull);
             if (world.Ground(back, out block, clear)) clear = Mathf.Max(.6f, block.distance - .25f);
             reach = clear < reach ? clear : Mathf.Lerp(reach, clear, factor);
             View.fieldOfView = fov;

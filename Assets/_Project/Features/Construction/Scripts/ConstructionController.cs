@@ -6,7 +6,7 @@ using UnityEngine.InputSystem;
 namespace ProjectCE.Features.Construction
 {
     /// <summary>
-    /// 1~4 건설 선택·배치, 5 판자 놓기, F 이어 짓기, X 철거 모드, C 중단을 처리합니다.
+    /// 건설 모드(B)에서 설계도 클릭 선택·배치, E 이어 짓기, X 철거 모드, C 중단을 처리합니다.
     /// 건설은 단계마다 재료를 내고 진행하며, 재료가 모자라면 멈춥니다.
     /// </summary>
     public class ConstructionController : MonoBehaviour
@@ -37,8 +37,11 @@ namespace ProjectCE.Features.Construction
         private bool _activeIsDemolition;
         private ConstructionSite _nearbySite;
         private ConstructionSite _demolishTarget;
+        // 건설 기능 밖에서 만든 철거 가능한 시설(작업대 등). 지워진 오브젝트를 알아채려고 MonoBehaviour로 들고 있습니다.
+        private MonoBehaviour _otherTarget;
         private bool _demolishMode;
         private int _selection = -1;
+        private bool _buildMode;
         private float _yaw;
         private bool _valid;
         private bool _previousValid;
@@ -50,6 +53,8 @@ namespace ProjectCE.Features.Construction
         public ConstructionBlueprint[] Blueprints => _blueprints;
         public int Selection => _selection;
         public bool DemolishMode => _demolishMode;
+        // 건설 모드: 설계도 칸이 보이고 클릭으로 고른다.
+        public bool BuildMode => _buildMode;
         public ConstructionSite ActiveSite => _activeSite;
         public ConstructionSite NearbySite => _nearbySite;
         public bool PlacementValid => _valid;
@@ -66,6 +71,11 @@ namespace ProjectCE.Features.Construction
                 }
                 if (_demolishMode)
                 {
+                    if (_demolishTarget == null && _otherTarget != null)
+                    {
+                        var other = (IDemolishable)_otherTarget;
+                        return InWorkRange(other) ? "좌클릭 " + other.DisplayName + " 철거 (재료 절반 돌려받음)  ·  C 해제" : "가까이 가서 좌클릭으로 철거하세요";
+                    }
                     if (_demolishTarget == null) return "철거 모드  ·  철거할 구조물에 마우스를 올리세요  ·  C 해제";
                     if (!_demolishTarget.IsComplete) return "좌클릭 즉시 철거 (미완성, 낸 재료 모두 돌려받음)  ·  C 해제";
                     return InWorkRange(_demolishTarget) ? "좌클릭 철거 (재료 절반 돌려받음)  ·  C 해제" : "가까이 가서 좌클릭으로 철거하세요";
@@ -82,10 +92,10 @@ namespace ProjectCE.Features.Construction
                 {
                     var stage = _nearbySite.CurrentStage;
                     return _nearbySite.StagePaid
-                        ? "F 이어서 건설  ·  " + StageLabel(_nearbySite)
-                        : "F 이어서 건설  ·  다음: " + stage.Name + " (" + ResourceTypeNames.Format(stage.Costs) + ")";
+                        ? "E 이어서 건설  ·  " + StageLabel(_nearbySite)
+                        : "E 이어서 건설  ·  다음: " + stage.Name + " (" + ResourceTypeNames.Format(stage.Costs) + ")";
                 }
-                return "1–4 건설  ·  5 판자  ·  X 철거  ·  E 재료 줍기";
+                return _buildMode ? "아래 칸을 클릭해 설계도 고르기  ·  X 철거  ·  B 닫기" : "B 건설 모드";
             }
         }
 
@@ -119,17 +129,22 @@ namespace ProjectCE.Features.Construction
                 Cancel();
                 return;
             }
-            if (keyboard.digit1Key.wasPressedThisFrame) SelectBlueprint(0);
-            if (keyboard.digit2Key.wasPressedThisFrame) SelectBlueprint(1);
-            if (keyboard.digit3Key.wasPressedThisFrame) SelectBlueprint(2);
-            if (keyboard.digit4Key.wasPressedThisFrame) SelectBlueprint(3);
-            if (keyboard.digit5Key.wasPressedThisFrame) SelectBlueprint(4);
-            if (keyboard.xKey.wasPressedThisFrame) ToggleDemolishMode();
+            // B: 건설 모드(기획서 7-2). 숫자키 1~5는 퀵슬롯이 쓰므로, 설계도는 건설 모드에서 아래 칸을 클릭해 고릅니다.
+            if (keyboard.bKey.wasPressedThisFrame) SetBuildMode(!_buildMode);
+            if (_buildMode && keyboard.xKey.wasPressedThisFrame) ToggleDemolishMode();
+            // 배치·철거 중에는 좌클릭이 건설 것이라 채집이 쓰지 않게 알립니다.
+            PlayerFocus.LeftClickTaken = _selection >= 0 || _demolishMode;
+            PlayerFocus.BuildMenuOpen = _buildMode;
             _nearbySite = _demolishMode ? null : FindNearbySite();
-            if (keyboard.fKey.wasPressedThisFrame && _activeSite == null && !_demolishMode)
+            // E: 이어 짓기(기획서 조작표 E = 상호작용. F는 횃불). E는 줍기·모닥불에도 쓰므로 현장이 가까이 있고
+            // 작업자가 E를 다른 데 쓰지 않을 때만 반응합니다(아무것도 없을 때 안내 문구도 띄우지 않음).
+            if (keyboard.eKey.wasPressedThisFrame && _activeSite == null && !_demolishMode && _nearbySite != null && !_worker.IsBusy)
+                BeginWork(_nearbySite);
+            // 짓거나 철거하는 중에 이동 키를 누르면 그만두고 움직인다(다시 E로 이어서).
+            if (_activeSite != null && PlayerFocus.CancelWorkRequested)
             {
-                if (_nearbySite != null) BeginWork(_nearbySite);
-                else ShowMessage("가까운 미완성 건설물이 없습니다");
+                Cancel();
+                return;
             }
             if (_activeSite != null)
             {
@@ -181,7 +196,7 @@ namespace ProjectCE.Features.Construction
                 if (!site.TryPayStage(_resources, _missing))
                 {
                     StopWork();
-                    ShowMessage(stage.Name + ": " + ResourceTypeNames.Format(_missing) + " 부족  ·  재료를 모아 와서 F", 4f);
+                    ShowMessage(stage.Name + ": " + ResourceTypeNames.Format(_missing) + " 부족  ·  재료를 모아 와서 E", 4f);
                     return;
                 }
                 ShowMessage(StageLabel(site) + " 시작  ·  " + ResourceTypeNames.Format(stage.Costs) + " 사용", 2f);
@@ -195,9 +210,9 @@ namespace ProjectCE.Features.Construction
             }
             else
             {
-                // 단계마다 끊어서, 다음 단계는 F로 다시 시작합니다.
+                // 단계마다 끊어서, 다음 단계는 E로 다시 시작합니다.
                 StopWork();
-                ShowMessage(finishedStage + " 완료  ·  F 다음 단계: " + site.CurrentStage.Name
+                ShowMessage(finishedStage + " 완료  ·  E 다음 단계: " + site.CurrentStage.Name
                     + " (" + ResourceTypeNames.Format(site.CurrentStage.Costs) + ")", 3f);
             }
         }
@@ -220,13 +235,26 @@ namespace ProjectCE.Features.Construction
             return true;
         }
 
+        // 건설 모드를 끄면 고르던 설계도와 철거 모드도 끝낸다(짓던 현장은 그대로).
+        public void SetBuildMode(bool on)
+        {
+            if (_buildMode == on) return;
+            _buildMode = on;
+            if (on) ShowMessage("건설 모드 · 아래 칸을 클릭해 고르세요 (B 닫기)");
+            else
+            {
+                ClearPreview();
+                SetDemolishMode(false);
+            }
+        }
+
         public void Cancel()
         {
             if (_activeSite != null)
             {
                 bool demolition = _activeIsDemolition;
                 StopWork();
-                ShowMessage(demolition ? "철거를 취소했습니다" : "건설 중단 · 가까이에서 F를 누르면 이어서 진행합니다");
+                ShowMessage(demolition ? "철거를 취소했습니다" : "건설 중단 · 가까이에서 E를 누르면 이어서 진행합니다");
                 return;
             }
             if (_demolishMode)
@@ -370,7 +398,7 @@ namespace ProjectCE.Features.Construction
         private void AfterPlaced(ConstructionSite site)
         {
             if (InWorkRange(site)) BeginWork(site);
-            else ShowMessage("착공 위치를 표시했습니다. 가까이 가서 F로 건설하세요", 5f);
+            else ShowMessage("착공 위치를 표시했습니다. 가까이 가서 E로 건설하세요", 5f);
         }
 
         // ---------------- 철거 ----------------
@@ -386,16 +414,27 @@ namespace ProjectCE.Features.Construction
         private void SetDemolishMode(bool enabled)
         {
             _demolishMode = enabled;
-            if (!enabled) SetDemolishTarget(null);
+            if (!enabled)
+            {
+                SetDemolishTarget(null);
+                SetOtherTarget(null);
+            }
             _messageUntil = 0;
         }
 
         private void UpdateDemolition(Mouse mouse)
         {
-            SetDemolishTarget(IsOverHud(mouse) ? null : FindDemolishTarget(mouse.position.ReadValue()));
+            bool overHud = IsOverHud(mouse);
+            SetDemolishTarget(overHud ? null : FindDemolishTarget(mouse.position.ReadValue()));
+            SetOtherTarget(overHud || _demolishTarget != null ? null : FindOtherTarget(mouse.position.ReadValue()));
             // 다른 목책이 완성돼 연결이 바뀌어도 미리보기가 따라오도록 매 프레임 갱신합니다(변화 없으면 재계산 안 함).
             ShowDemolishPreview(_demolishTarget);
-            if (!mouse.leftButton.wasPressedThisFrame || IsOverHud(mouse)) return;
+            if (!mouse.leftButton.wasPressedThisFrame || overHud) return;
+            if (_demolishTarget == null && _otherTarget != null)
+            {
+                DemolishOther();
+                return;
+            }
             var target = _demolishTarget;
             if (target == null)
             {
@@ -482,6 +521,39 @@ namespace ProjectCE.Features.Construction
             return new Vector2(delta.x, delta.z).magnitude <= _placementRange ? site : null;
         }
 
+        // 작업대처럼 다른 기능이 만든 시설: 단계·해체 시간 없이 바로 치우고 시설이 정한 재료를 돌려받습니다.
+        private void DemolishOther()
+        {
+            var other = (IDemolishable)_otherTarget;
+            if (!InWorkRange(other))
+            {
+                ShowMessage("가까이 가서 철거하세요");
+                return;
+            }
+            SetOtherTarget(null);
+            var refund = other.Demolish();
+            foreach (var cost in refund) _resources.Add(cost.Type, cost.Amount);
+            ShowMessage(other.DisplayName + " 철거 완료" + (refund.Count > 0 ? "  ·  돌려받음: " + ResourceTypeNames.Format(refund) : string.Empty));
+        }
+
+        private MonoBehaviour FindOtherTarget(Vector2 pointer)
+        {
+            if (!Physics.Raycast(_camera.ScreenPointToRay(pointer), out var hit, 300f, IgnoreRaycastMask, QueryTriggerInteraction.Ignore))
+                return null;
+            var other = hit.collider.GetComponentInParent<IDemolishable>();
+            if (other == null || hit.collider.GetComponentInParent<ConstructionSite>() != null) return null;
+            Vector3 delta = other.Position - _worker.WorkerTransform.position;
+            return new Vector2(delta.x, delta.z).magnitude <= _placementRange ? other as MonoBehaviour : null;
+        }
+
+        private void SetOtherTarget(MonoBehaviour target)
+        {
+            if (_otherTarget == target) return;
+            if (_otherTarget != null) ((IDemolishable)_otherTarget).SetHighlight(false);
+            _otherTarget = target;
+            if (_otherTarget != null) ((IDemolishable)_otherTarget).SetHighlight(true);
+        }
+
         private void SetDemolishTarget(ConstructionSite site)
         {
             if (_demolishTarget == site) return;
@@ -501,10 +573,14 @@ namespace ProjectCE.Features.Construction
 
         // ---------------- 공통 ----------------
 
-        private bool IsOverHud(Mouse mouse) => _hud != null && _hud.IsOverHotbar(mouse.position.ReadValue());
+        // 가방 창이 열려 있으면 그 창을 누르는 것이므로 건설 클릭으로 치지 않습니다.
+        private bool IsOverHud(Mouse mouse) => PlayerFocus.CursorNeeded || (_hud != null && _hud.IsOverHotbar(mouse.position.ReadValue()));
 
         private bool InWorkRange(ConstructionSite site) => site.DistanceToWorker(_worker.WorkerTransform.position) <= _workRange
             && Mathf.Abs(site.transform.position.y - _worker.WorkerTransform.position.y) < 1.5f;
+
+        private bool InWorkRange(IDemolishable other) => other.DistanceTo(_worker.WorkerTransform.position) <= _workRange
+            && Mathf.Abs(other.Position.y - _worker.WorkerTransform.position.y) < 1.5f;
 
         private ConstructionSite FindNearbySite()
         {
@@ -545,6 +621,9 @@ namespace ProjectCE.Features.Construction
             StopWork();
             ClearPreview();
             SetDemolishMode(false);
+            _buildMode = false;
+            PlayerFocus.LeftClickTaken = false;
+            PlayerFocus.BuildMenuOpen = false;
         }
     }
 }

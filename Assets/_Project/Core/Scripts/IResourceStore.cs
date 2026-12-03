@@ -6,7 +6,12 @@ namespace ProjectCE.Core
     public interface IResourceStore
     {
         int Get(ResourceType type);
-        void Add(ResourceType type, int amount);
+
+        /// <summary>가방에 들어가는 만큼만 넣고, 실제로 넣은 개수를 돌려줍니다(가방이 가득 차면 0).</summary>
+        int Add(ResourceType type, int amount);
+
+        /// <summary>지금 이 재료를 몇 개 더 넣을 수 있는지.</summary>
+        int SpaceFor(ResourceType type);
 
         /// <summary>모두 있으면 한꺼번에 빼고 true, 하나라도 모자라면 아무것도 빼지 않고 부족분을 missing에 담습니다.</summary>
         bool TrySpend(IReadOnlyList<ResourceCost> costs, List<ResourceCost> missing);

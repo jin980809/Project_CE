@@ -28,16 +28,58 @@ namespace ProjectCE.Features.Hunting
         }
 
         public static bool Run => Keys != null && Keys.leftShiftKey.isPressed;
+        // 이동 키를 이번 프레임에 새로 눌렀는지. 작업(제작·건설·손질 등)을 그만두고 움직일 때 쓴다.
+        public static bool MovePressed
+        {
+            get
+            {
+                var k = Keys;
+                return k != null && (k.wKey.wasPressedThisFrame || k.aKey.wasPressedThisFrame || k.sKey.wasPressedThisFrame || k.dKey.wasPressedThisFrame
+                    || k.upArrowKey.wasPressedThisFrame || k.downArrowKey.wasPressedThisFrame || k.leftArrowKey.wasPressedThisFrame || k.rightArrowKey.wasPressedThisFrame);
+            }
+        }
+
         public static bool JumpPressed => Keys != null && Keys.spaceKey.wasPressedThisFrame;
 
-        // Alt를 누르고 있는 동안은 마우스가 시점만 돌린다(몸 방향은 그대로). 왼쪽·오른쪽 Alt 둘 다.
-        public static bool FreeLookHeld => Keys != null && (Keys.leftAltKey.isPressed || Keys.rightAltKey.isPressed);
+        // Alt를 누르고 있는 동안은 마우스 좌우가 쿼터뷰 카메라를 돌린다(조준은 멈춤). 왼쪽·오른쪽 Alt 둘 다.
+        public static bool RotateHeld => Keys != null && (Keys.leftAltKey.isPressed || Keys.rightAltKey.isPressed);
+        // Alt 누른 채 휠 클릭: 카메라 기본값. 휠 클릭만 하면 핑(나중)과 겹치므로 Alt와 함께 쓴다(FollowCamera가 Alt를 확인).
+        public static bool ResetViewPressed => Pointer != null && Pointer.middleButton.wasPressedThisFrame;
+        // V: 쿼터뷰 ↔ 3인칭 시점 전환.
+        public static bool ViewTogglePressed => Keys != null && Keys.vKey.wasPressedThisFrame;
 
-        public static bool PickUpPressed => Keys != null && Keys.eKey.wasPressedThisFrame;
+        // E = 상호작용(기획서 조작표). 짧게 눌렀다 떼면 줍기·모닥불(고기 굽기/꺼내기, 장작 넣기), 길게 누르면 손질.
+        // 짧게/길게를 가르려고 줍기는 뗄 때 일어난다. Tick을 매 프레임 한 번 불러야 한다(IslandField.Update 처음).
+        public const float HoldSeconds = .3f;
+        static float eHeld;
+        static bool eWasDown, eLong;
+
+        public static void Tick(float dt)
+        {
+            bool down = Keys != null && Keys.eKey.isPressed;
+            InteractTapped = eWasDown && !down && !eLong;
+            InteractHoldStarted = false;
+            if (down)
+            {
+                eHeld += dt;
+                if (!eLong && eHeld >= HoldSeconds) eLong = InteractHoldStarted = true;
+            }
+            else
+            {
+                eHeld = 0;
+                eLong = false;
+            }
+            eWasDown = down;
+        }
+
+        public static bool InteractTapped { get; private set; }
+        public static bool InteractHoldStarted { get; private set; }
+        public static bool InteractHeld => Keys != null && Keys.eKey.isPressed;
+        public static bool InteractPressed => Keys != null && Keys.eKey.wasPressedThisFrame;
         public static bool DropPressed => Keys != null && Keys.gKey.wasPressedThisFrame;
         public static bool DropHeld => Keys != null && Keys.gKey.isPressed;
-        public static bool UsePressed => Keys != null && Keys.fKey.wasPressedThisFrame;
-        public static bool UseHeld => Keys != null && Keys.fKey.isPressed;
+        // F: 횃불 들기/넣기(기획서 조작표).
+        public static bool TorchPressed => Keys != null && Keys.fKey.wasPressedThisFrame;
         public static bool StowPressed => Keys != null && Keys.qKey.wasPressedThisFrame;
         // 응급 처치(H 길게): 풀잎으로 감거나 모닥불로 지진다.
         public static bool TreatPressed => Keys != null && Keys.hKey.wasPressedThisFrame;
@@ -49,6 +91,9 @@ namespace ProjectCE.Features.Hunting
 
         // 마우스 이동량. 예전 GetAxis("Mouse X"/"Mouse Y")와 같은 방향과 크기.
         public static Vector2 Look => Pointer != null ? Pointer.delta.ReadValue() * MouseSensitivity : Vector2.zero;
+
+        // 화면 위 마우스 커서 위치(픽셀, 왼쪽 아래가 0). 쿼터뷰에서 몸이 커서 쪽을 본다.
+        public static Vector2 CursorPosition => Pointer != null ? Pointer.position.ReadValue() : new Vector2(Screen.width * .5f, Screen.height * .5f);
 
         // 휠 한 칸이 1이 되게 자른다(플랫폼에 따라 120이 들어올 수 있음).
         public static float Scroll => Pointer != null ? Mathf.Clamp(Pointer.scroll.ReadValue().y, -1, 1) : 0;

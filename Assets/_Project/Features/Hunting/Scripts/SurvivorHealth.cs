@@ -60,6 +60,17 @@ namespace ProjectCE.Features.Hunting
             flash = FlashSeconds;
         }
 
+        // 굶주림·배탈처럼 몸이 서서히 축나는 것. 상처를 열지 않고 깜빡이지도 않지만, 0이 되면 죽는다.
+        public void Drain(float amount)
+        {
+            if (Dead || amount <= 0) return;
+            Current = Mathf.Max(0, Current - amount);
+            if (Current <= 0) deathTime = DeathSeconds;
+        }
+
+        // 굶주리거나 배탈이 난 동안은 자연 회복이 멈춘다(IslandField가 매 프레임 정함).
+        public bool NoRegen { get; set; }
+
         // 상처를 감싸거나 지졌다. 출혈이 멈추고 회복이 시작된다.
         public void Treat()
         {
@@ -97,6 +108,7 @@ namespace ProjectCE.Features.Hunting
                 return;
             }
             sinceHit += dt;
+            if (NoRegen && (Level != Injury.Critical || Treated)) return;
             switch (Level)
             {
                 case Injury.Critical:

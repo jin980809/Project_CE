@@ -1,9 +1,13 @@
+using ProjectCE.Core;
 using UnityEngine;
 
 namespace ProjectCE.Features.Hunting
 {
     // What butchering gives (meat, hides, feathers), kept as simple counts, and a campfire with a spit
     // where raw meat roasts, turns brown when done and black when left too long.
+    // 연료(기획서 5-3): 장작(나무) 1개 = 2분. 연료가 1분 아래로 내려가면 불꽃·빛이 점점 작아지고, 다 타면 꺼진다.
+    // 본진 모닥불은 완전히 꺼지지 않고 작은 불씨로 남는다(빛만 줄고 고기는 굽지 못함). E로 장작을 넣는다.
+    // 가방(Store)이 있으면 고기·가죽 등은 가방에 넣고, 없는 씬(HuntingTest)에서는 예전처럼 여기서 센다.
     public sealed class Camp : System.IDisposable
     {
         public enum Item { Meat, SmallMeat, Hide, Feather, Roast, SmallRoast, Burnt }
@@ -41,9 +45,22 @@ namespace ProjectCE.Features.Hunting
 
         public Vector3 Fire => root.position;
 
-        public Camp(Transform parent, Vector3 at, Vector3 normal, Material paint)
+        // 빛 반경(기획서 1단계 12m), 처음 연료와 최대 연료(초).
+        public const float LightRadius = 12, HomeFuel = 360, KitFuel = 180, MaxFuel = 1200, WarnSeconds = 60;
+        readonly FireSource fire;
+        public FireSource Source => fire;
+        public bool Home { get; }
+        public string Title => Home ? "본진 모닥불" : "모닥불";
+        // 고기·가죽을 넣을 가방. 없으면 counts에 센다.
+        public IResourceStore Store { get; set; }
+
+        public Camp(Transform parent, Vector3 at, Vector3 normal, Material paint, bool home = true)
         {
             this.paint = paint;
+            Home = home;
+            fire = new FireSource(home ? "본진 모닥불" : "모닥불", home ? HomeFuel : KitFuel, MaxFuel, LightRadius, WarnSeconds, true, home);
+            fire.Position = at;
+            fire.Register();
             root = new GameObject("Campfire").transform;
             root.SetParent(parent, false);
             root.SetPositionAndRotation(at, Quaternion.FromToRotation(Vector3.up, normal) * Quaternion.Euler(0, Random.Range(0f, 360f), 0));
@@ -90,7 +107,7 @@ namespace ProjectCE.Features.Hunting
             glow.transform.localPosition = new Vector3(0, .35f, 0);
             glow.type = LightType.Point;
             glow.color = new Color(1, .62f, .3f);
-            glow.range = 5;
+            glow.range = LightRadius;
             glow.shadows = LightShadows.None;
 
             var m = new TreeCritters.Sculpt();
@@ -119,9 +136,38 @@ namespace ProjectCE.Features.Hunting
 
         // ---- Inventory
 
-        public int Count(Item item) => counts[(int)item];
+        public static ResourceType TypeOf(Item item)
+        {
+            switch (item)
+            {
+                case Item.Meat: return ResourceType.Meat;
+                case Item.SmallMeat: return ResourceType.SmallMeat;
+                case Item.Hide: return ResourceType.Hide;
+                case Item.Feather: return ResourceType.Feather;
+                case Item.Roast: return ResourceType.RoastMeat;
+                case Item.SmallRoast: return ResourceType.SmallRoastMeat;
+                default: return ResourceType.BurntMeat;
+            }
+        }
 
-        public void Add(Item item, int amount) => counts[(int)item] += amount;
+        public int Count(Item item) => Store != null ? Store.Get(TypeOf(item)) : counts[(int)item];
+
+        public void Add(Item item, int amount)
+        {
+            if (Store == null)
+            {
+                counts[(int)item] += amount;
+                return;
+            }
+            int added = Store.Add(TypeOf(item), amount);
+            if (added < amount) Notify("가방이 가득 차 " + Names[(int)item] + " " + (amount - added) + "개를 버렸어요");
+        }
+
+        void Take(Item item)
+        {
+            if (Store == null) counts[(int)item]--;
+            else Store.TrySpend(new[] { new ResourceCost(TypeOf(item), 1) }, null);
+        }
 
         public static string Name(Item item) => Names[(int)item];
 
@@ -157,15 +203,43 @@ namespace ProjectCE.Features.Hunting
             return -1;
         }
 
-        // What F does at the fire right now.
+        // 고기를 구울 수 있을 만큼 불이 있는지(불씨로는 굽지 못한다).
+        public bool Cooking => fire.Burning;
+
+        // What E does at the fire right now, and how much fuel is left.
         public string FireHint()
         {
-            foreach (var p in spit) if (Ready(p)) return "[F] 다 구운 고기 꺼내기";
+            string fuel = Title + " " + (fire.Burning ? "연료 " + FireSource.Duration(fire.Fuel) : Home ? "불씨만 남음" : "꺼짐");
+            string action = CookAction();
+            if (action == null)
+            {
+                int wood = Store != null ? Store.Get(ResourceType.Wood) : 0;
+                action = fire.WoodSpace <= 0 ? "장작이 가득해요"
+                    : wood > 0 ? "[E] 장작 넣기 (+" + FireSource.Duration(FireSource.WoodSeconds) + ", 나무 " + wood + ")" : "장작(나무)이 없어요";
+            }
+            return fuel + "   " + action;
+        }
+
+        // 꼬챙이에서 할 일(꺼내기·올리기). 없으면 null.
+        string CookAction()
+        {
+            foreach (var p in spit) if (Ready(p)) return "[E] 다 구운 고기 꺼내기";
             bool raw = Count(Item.Meat) + Count(Item.SmallMeat) > 0;
-            if (raw && FreeSlot() >= 0) return "[F] 꼬챙이에 고기 올리기";
-            if (raw) return "꼬챙이가 가득 찼어요";
-            foreach (var p in spit) if (p != null) return "굽는 중이에요";
-            return "구울 고기가 없어요";
+            if (raw && FreeSlot() >= 0) return fire.Burning ? "[E] 꼬챙이에 고기 올리기" : null;
+            return null;
+        }
+
+        // E: 꼬챙이 일이 있으면 그것을, 없으면 장작 1개를 넣는다.
+        public void Interact()
+        {
+            if (CookAction() != null)
+            {
+                Use();
+                return;
+            }
+            if (Store == null || fire.WoodSpace <= 0 || !Store.TrySpend(new[] { new ResourceCost(ResourceType.Wood, 1) }, null)) return;
+            fire.AddWood(1);
+            Notify(Title + "에 장작을 넣었어요 (연료 " + FireSource.Duration(fire.Fuel) + ")");
         }
 
         // Takes off a finished piece if there is one, otherwise puts a raw piece on the spit.
@@ -185,11 +259,11 @@ namespace ProjectCE.Features.Hunting
                 return;
             }
             int slot = FreeSlot();
-            if (slot < 0) return;
+            if (slot < 0 || !fire.Burning) return;
             bool small = Count(Item.Meat) == 0;
             var from = small ? Item.SmallMeat : Item.Meat;
             if (Count(from) == 0) return;
-            counts[(int)from]--;
+            Take(from);
             var mesh = Object.Instantiate(small ? smallMeatMesh : meatMesh);
             var piece = new Piece { mesh = mesh, colors = mesh.colors, small = small };
             piece.body = Part(small ? "Small meat" : "Meat", mesh, root, paint);
@@ -198,19 +272,28 @@ namespace ProjectCE.Features.Hunting
             spit[slot] = piece;
         }
 
-        public void Tick(float dt)
+        // 이번 프레임에 연료가 다 떨어졌으면 true(알림용).
+        public bool Tick(float dt)
         {
             clock += dt;
             noticeTime -= dt;
-            // Flames and light flicker together.
+            // 가방이 없는 씬(HuntingTest)은 장작을 넣을 수 없으니 연료가 줄지 않는다.
+            if (Store == null) fire.SetFuel(MaxFuel);
+            bool wentOut = fire.Tick(dt);
+            fire.Position = root.position;
+            float strength = fire.Strength;
+            flames.gameObject.SetActive(strength > 0);
+            glow.enabled = strength > 0;
+            // Flames and light flicker together, and shrink as the fuel runs low.
             float flicker = .82f + .12f * Mathf.Sin(clock * 11) + .08f * Mathf.Sin(clock * 23.7f + 1.3f);
-            flames.localScale = new Vector3(1 + .08f * Mathf.Sin(clock * 9.1f), flicker * 1.1f, 1 + .08f * Mathf.Cos(clock * 7.3f));
+            flames.localScale = new Vector3(1 + .08f * Mathf.Sin(clock * 9.1f), flicker * 1.1f, 1 + .08f * Mathf.Cos(clock * 7.3f)) * Mathf.Lerp(.25f, 1, strength);
             flames.localRotation = Quaternion.Euler(0, clock * 40, 0);
-            glow.intensity = 1.6f * flicker;
+            glow.intensity = 1.6f * flicker * strength;
+            glow.range = Mathf.Max(2, fire.Radius);
             foreach (var p in spit)
             {
                 if (p == null) continue;
-                p.heat += dt;
+                if (fire.Burning) p.heat += dt;
                 float cook = p.small ? SmallCookSeconds : CookSeconds;
                 var color = p.heat < cook ? Color.Lerp(Raw, Done, p.heat / cook) : Color.Lerp(Done, Black, (p.heat - cook) / BurnSeconds);
                 for (int i = 0; i < p.colors.Length; i++) p.colors[i] = color;
@@ -218,6 +301,7 @@ namespace ProjectCE.Features.Hunting
                 // The spit is turned now and then.
                 p.body.localRotation = Quaternion.Euler(clock * 25, 90, 0);
             }
+            return wentOut;
         }
 
         // ---- On screen
@@ -230,7 +314,8 @@ namespace ProjectCE.Features.Hunting
             float y = 12 * unit;
             for (int i = 0; i < counts.Length; i++)
             {
-                if (counts[i] == 0) continue;
+                // 가방이 있으면 가방 창·퀵슬롯이 보여 준다.
+                if (Store != null || counts[i] == 0) continue;
                 Line(new Rect(14 * unit, y, 400 * unit, 24 * unit), Names[i] + " " + counts[i], unit);
                 y += 24 * unit;
             }
@@ -253,6 +338,7 @@ namespace ProjectCE.Features.Hunting
 
         public void Dispose()
         {
+            fire.Unregister();
             foreach (var p in spit) if (p != null && p.mesh) Object.Destroy(p.mesh);
             foreach (var mesh in meshes) if (mesh) Object.Destroy(mesh);
             if (flameMaterial) Object.Destroy(flameMaterial);

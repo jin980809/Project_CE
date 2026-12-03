@@ -1,0 +1,36 @@
+using ProjectCE.Core;
+using UnityEngine;
+
+namespace ProjectCE.Features.Inventory
+{
+    /// <summary>아이콘·모델이 없어서 가방 칸과 바닥 물건을 이 색으로 구분합니다.</summary>
+    public static class ItemColors
+    {
+        public static Color Of(ResourceType type)
+        {
+            switch (type)
+            {
+                case ResourceType.Wood: return new Color(.55f, .36f, .2f);
+                case ResourceType.Stone: return new Color(.55f, .55f, .53f);
+                case ResourceType.Cloth: return new Color(.86f, .82f, .7f);
+                case ResourceType.Herb: return new Color(.3f, .62f, .25f);
+                case ResourceType.StoneAxe: return new Color(.42f, .5f, .58f);
+                case ResourceType.StonePickaxe: return new Color(.5f, .45f, .6f);
+                case ResourceType.StoneHammer: return new Color(.6f, .5f, .42f);
+                case ResourceType.Bandage: return new Color(.95f, .95f, .92f);
+                case ResourceType.Torch: return new Color(.95f, .55f, .18f);
+                case ResourceType.Arrow: return new Color(.75f, .68f, .5f);
+                case ResourceType.Bow: return new Color(.62f, .45f, .28f);
+                case ResourceType.Meat: return new Color(.78f, .27f, .25f);
+                case ResourceType.SmallMeat: return new Color(.85f, .4f, .38f);
+                case ResourceType.Hide: return new Color(.6f, .45f, .32f);
+                case ResourceType.Feather: return new Color(.9f, .9f, .85f);
+                case ResourceType.RoastMeat: return new Color(.55f, .32f, .15f);
+                case ResourceType.SmallRoastMeat: return new Color(.62f, .4f, .2f);
+                case ResourceType.BurntMeat: return new Color(.15f, .11f, .09f);
+                case ResourceType.CampfireKit: return new Color(.8f, .38f, .15f);
+                default: return Color.white;
+            }
+        }
+    }
+}

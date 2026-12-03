@@ -10,6 +10,9 @@ namespace ProjectCE.Features.Hunting
     {
         readonly int ground, obstacles;
 
+        // 지면 레이어 마스크. 생존자가 디딘 것이 지형인지 가릴 때 쓴다.
+        public int GroundMask => ground;
+
         // Covers every ground collider. Spawn points are sampled inside it and ground rays start above it.
         public Bounds Area { get; }
 

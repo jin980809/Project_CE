@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using ProjectCE.Core;
 using ProjectCE.Features.Construction;
+using ProjectCE.Features.DayNight;
 using ProjectCE.Features.Hunting;
 using ProjectCE.Features.Inventory;
 using ProjectCE.Features.WorldGen;
@@ -88,8 +89,17 @@ namespace ProjectCE.Editor
             hso.FindProperty("_inventory").objectReferenceValue = inventory;
             hso.FindProperty("_gatherer").objectReferenceValue = gatherer;
             hso.ApplyModifiedPropertiesWithoutUndo();
-            // Tab / I: 재료와 식량·사냥감을 한 화면에 보여 주는 인벤토리 창.
+            // 제작: 맨손 제작은 가방 창(Tab)에서, 작업대 제작은 작업대 가까이에서.
+            survivor.AddComponent<Crafter>();
+            // 퀵슬롯 1~5: 도구·활을 손에 든다.
+            survivor.AddComponent<Quickbar>();
+            // 작업대·모닥불 놓을 자리 고르기(미리보기).
+            survivor.AddComponent<FacilityPlacement>();
+            // Tab / I: 가방 칸, 식량·사냥감, 제작을 한 화면에 보여 주는 가방 창.
             survivor.AddComponent<InventoryWindow>();
+
+            // 낮 10분 + 밤 7분 하루 시계와 조명.
+            new GameObject("DayNight").AddComponent<DayNightCycle>();
 
             // 건축 시스템은 기존 설정을 그대로 쓰고, 작업자만 사냥 생존자로 바꿉니다.
             ConstructionSetup.SetupScene(island, survivor);

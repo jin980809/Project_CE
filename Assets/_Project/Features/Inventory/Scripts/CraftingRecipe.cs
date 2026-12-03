@@ -1,0 +1,60 @@
+using System.Collections.Generic;
+using ProjectCE.Core;
+
+namespace ProjectCE.Features.Inventory
+{
+    /// <summary>
+    /// 제작법 하나. 재료·시간·결과는 기획서 수치표(RecipeTable)가 나오기 전 임시 값입니다(기획서 5-2, 5-6, 5-8).
+    /// 맨손 제작은 어디서나(가방 창), 작업대 제작은 작업대 가까이에서만 됩니다.
+    /// </summary>
+    public sealed class CraftingRecipe
+    {
+        public enum Place { Hand, Workbench }
+
+        public string Name { get; }
+        public Place Where { get; }
+        public float Seconds { get; }
+        public IReadOnlyList<ResourceCost> Costs { get; }
+        // 결과 물건과 개수. PlacesWorkbench면 가방에 넣지 않고 앞에 작업대를 놓습니다.
+        public ResourceType Output { get; }
+        public int OutputAmount { get; }
+        public bool PlacesWorkbench { get; }
+
+        private CraftingRecipe(string name, Place where, float seconds, ResourceType output, int amount, bool placesWorkbench, params ResourceCost[] costs)
+        {
+            Name = name;
+            Where = where;
+            Seconds = seconds;
+            Output = output;
+            OutputAmount = amount;
+            PlacesWorkbench = placesWorkbench;
+            Costs = costs;
+        }
+
+        private static ResourceCost C(ResourceType type, int amount) => new ResourceCost(type, amount);
+
+        // 소모품 2~3초, 장비·시설 10초(기획서 5-8). 맨손 제작은 기본 돌 도구(2~3초)와, 처음 작업대를 놓을 수 있게 작업대 자체.
+        public static readonly IReadOnlyList<CraftingRecipe> All = new[]
+        {
+            new CraftingRecipe("돌도끼", Place.Hand, 2.5f, ResourceType.StoneAxe, 1, false,
+                C(ResourceType.Stone, 2), C(ResourceType.Wood, 1), C(ResourceType.Herb, 1)),
+            new CraftingRecipe("돌곡괭이", Place.Hand, 2.5f, ResourceType.StonePickaxe, 1, false,
+                C(ResourceType.Stone, 3), C(ResourceType.Wood, 1), C(ResourceType.Herb, 1)),
+            new CraftingRecipe("돌망치", Place.Hand, 2.5f, ResourceType.StoneHammer, 1, false,
+                C(ResourceType.Stone, 2), C(ResourceType.Wood, 2), C(ResourceType.Herb, 1)),
+            new CraftingRecipe("작업대", Place.Hand, 10f, default, 0, true,
+                C(ResourceType.Wood, 8), C(ResourceType.Stone, 4)),
+
+            new CraftingRecipe("붕대", Place.Workbench, 2.5f, ResourceType.Bandage, 1, false,
+                C(ResourceType.Cloth, 1), C(ResourceType.Herb, 2)),
+            new CraftingRecipe("횃불", Place.Workbench, 2.5f, ResourceType.Torch, 1, false,
+                C(ResourceType.Wood, 1), C(ResourceType.Herb, 1)),
+            new CraftingRecipe("활", Place.Workbench, 10f, ResourceType.Bow, 1, false,
+                C(ResourceType.Wood, 3), C(ResourceType.Herb, 2)),
+            new CraftingRecipe("화살 10개", Place.Workbench, 3f, ResourceType.Arrow, 10, false,
+                C(ResourceType.Wood, 2), C(ResourceType.Stone, 1)),
+            new CraftingRecipe("모닥불 세트", Place.Workbench, 10f, ResourceType.CampfireKit, 1, false,
+                C(ResourceType.Wood, 6), C(ResourceType.Stone, 6)),
+        };
+    }
+}

@@ -230,6 +230,21 @@ namespace ProjectCE.Features.Hunting
             backTurn = Quaternion.Inverse(upperChest.rotation) * onBack;
         }
 
+        // 활을 가지고 있지 않으면 등의 활도 보이지 않게 한다(퀵슬롯 방식에서 활을 만들기 전).
+        public bool Visible
+        {
+            set { if (bow.gameObject.activeSelf != value) bow.gameObject.SetActive(value); }
+        }
+
+        // 꺼내고 넣는 동작 없이 바로 등에 멘다(시작할 때 활을 들고 있지 않은 경우).
+        public void StowNow()
+        {
+            if (Aim > 0) return;
+            Stowed = true;
+            toBack = true;
+            switching = -1;
+        }
+
         // Puts the bow on the back, or takes it out again. Ignored while it is already moving or while aiming.
         public void Toggle()
         {
@@ -300,6 +315,9 @@ namespace ProjectCE.Features.Hunting
 
         // Where the right hand holds things by the fingers.
         public Vector3 RightFist => right.hand.position + right.hand.up * PinchReach + right.hand.right * (right.palm * PinchDepth);
+
+        // Where the left hand holds a torch.
+        public Vector3 LeftFist => left.hand.position + left.hand.up * PinchReach * .7f + left.hand.right * (left.palm * PinchDepth);
 
         // For the next Pose: how far down on one knee, how far the right hand has reached for a point, and how far it has
         // turned from picking something up off the ground to carrying it.
