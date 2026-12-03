@@ -55,6 +55,11 @@ namespace ProjectCE.Features.Inventory
                 C(ResourceType.Wood, 2), C(ResourceType.Stone, 1)),
             new CraftingRecipe("모닥불 세트", Place.Workbench, 10f, ResourceType.CampfireKit, 1, false,
                 C(ResourceType.Wood, 6), C(ResourceType.Stone, 6)),
+            // 근접 무기. 칼만 있어도 싸울 수 있고, 방패가 있으면 우클릭으로 막는다. 방패에 손질에서 나온 가죽을 쓴다.
+            new CraftingRecipe("돌칼", Place.Workbench, 10f, ResourceType.Sword, 1, false,
+                C(ResourceType.Stone, 3), C(ResourceType.Wood, 2), C(ResourceType.Herb, 1)),
+            new CraftingRecipe("나무 방패", Place.Workbench, 10f, ResourceType.Shield, 1, false,
+                C(ResourceType.Wood, 5), C(ResourceType.Hide, 1)),
         };
     }
 }

@@ -6,7 +6,7 @@ namespace ProjectCE.Features.Inventory
 {
     /// <summary>
     /// 바닥에 떨어진 재료(기획서 5장 채집·줍기). 채집하거나 가방에서 버리면 생깁니다.
-    /// 튀어 올랐다 땅에 떨어지고, 아무도 줍지 않으면 3분 뒤 사라집니다. 가까이 있어도 합치지 않습니다.
+    /// 튀어 올랐다 땅에 떨어지고, 아무도 줍지 않으면 3분 뒤 사라집니다(죽어서 쏟은 가방은 5분). 가까이 있어도 합치지 않습니다.
     /// 줍기는 ResourceGatherer가 반경 2m 안의 것을 끌어당겨 가방에 넣습니다.
     /// 모델이 없어서 재료 색의 작은 기본 도형으로 보여 줍니다.
     /// </summary>
@@ -39,7 +39,8 @@ namespace ProjectCE.Features.Inventory
         private static void ResetRegistry() => Items.Clear();
 
         /// <summary>at에서 튀어나오는 재료를 만듭니다. blockedFor가 있으면 그 줍는 이가 blockSeconds 동안 줍지 못합니다(내가 버린 것).</summary>
-        public static GroundItem Spawn(ResourceType type, int amount, Vector3 at, Vector3 velocity, object blockedFor = null, float blockSeconds = 0)
+        public static GroundItem Spawn(ResourceType type, int amount, Vector3 at, Vector3 velocity, object blockedFor = null, float blockSeconds = 0,
+            float lifeSeconds = LifeSeconds)
         {
             var go = new GameObject("Ground_" + type);
             go.transform.position = at;
@@ -47,7 +48,7 @@ namespace ProjectCE.Features.Inventory
             item.Type = type;
             item.Amount = amount;
             item._velocity = velocity;
-            item._dieAt = Time.time + LifeSeconds;
+            item._dieAt = Time.time + lifeSeconds;
             item._blockedFor = blockedFor;
             item._blockedUntil = Time.time + blockSeconds;
             item.BuildVisual(amount);

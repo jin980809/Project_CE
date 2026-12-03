@@ -71,7 +71,8 @@ namespace ProjectCE.Features.Inventory
 
         private void Update()
         {
-            AutoPickup();
+            // 죽어 있는 동안은 줍지 않는다(죽은 자리에 쏟은 가방을 그 자리에서 바로 다시 줍지 않게).
+            if (!(_worker is ICraftWorker crafter && crafter.IsDown)) AutoPickup();
             var mouse = Mouse.current;
             if (mouse == null) return;
 

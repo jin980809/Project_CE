@@ -26,5 +26,8 @@ namespace ProjectCE.Core
         BurntMeat,
         // 작업대에서 만들어 들고 가서 피우는 새 모닥불 재료 묶음(기획서 5-3)
         CampfireKit,
+        // 근접 무기(기획서 6장 장비). 칼을 퀵슬롯으로 들면 가방에 방패가 있을 때 왼손에 같이 든다.
+        Sword,
+        Shield,
     }
 }

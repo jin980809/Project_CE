@@ -32,6 +32,14 @@ namespace ProjectCE.Features.Hunting
             if (Exhausted && Current >= Recover) Exhausted = false;
         }
 
+        // 칼 휘두르기·방패로 막기처럼 한 번에 쓰는 양. 남은 만큼만 빠지고, 0이 되면 지친다. 회복은 달리기를 멈춘 것처럼 1초 뒤부터.
+        public void Spend(float amount)
+        {
+            Current = Mathf.Max(0, Current - amount);
+            sinceRun = 0;
+            if (Current <= 0) Exhausted = true;
+        }
+
         public void Refill()
         {
             Current = Max;

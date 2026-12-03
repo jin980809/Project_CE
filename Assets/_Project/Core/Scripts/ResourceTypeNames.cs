@@ -29,6 +29,8 @@ namespace ProjectCE.Core
                 case ResourceType.SmallRoastMeat: return "구운 작은 고기";
                 case ResourceType.BurntMeat: return "탄 고기";
                 case ResourceType.CampfireKit: return "모닥불 세트";
+                case ResourceType.Sword: return "돌칼";
+                case ResourceType.Shield: return "나무 방패";
                 default: return type.ToString();
             }
         }
@@ -38,7 +40,8 @@ namespace ProjectCE.Core
 
         /// <summary>한 칸에 하나만 들어가는 도구·장비인지(횃불은 여러 개 쌓임).</summary>
         public static bool IsTool(ResourceType type) =>
-            type == ResourceType.StoneAxe || type == ResourceType.StonePickaxe || type == ResourceType.StoneHammer || type == ResourceType.Bow;
+            type == ResourceType.StoneAxe || type == ResourceType.StonePickaxe || type == ResourceType.StoneHammer || type == ResourceType.Bow
+            || type == ResourceType.Sword || type == ResourceType.Shield;
 
         /// <summary>한 칸에 몇 개까지 쌓이는지. 도구는 1, 횃불·모닥불 세트는 5, 음식은 10, 나머지는 가방 기본값.</summary>
         public static int StackLimit(ResourceType type, int normal)
@@ -49,9 +52,11 @@ namespace ProjectCE.Core
             return normal;
         }
 
-        /// <summary>퀵슬롯(1~5)에 넣어 손에 드는 것. 횃불은 F로 따로 꺼내므로 넣지 않습니다.</summary>
+        /// <summary>퀵슬롯(1~5)에 넣어 손에 드는 것. 횃불은 F로 따로 꺼내므로 넣지 않습니다.
+        /// 방패는 칸에 넣지 않고, 칼을 들 때 가방에 있으면 왼손에 같이 듭니다(칼+방패 한 칸).</summary>
         public static bool IsHoldable(ResourceType type) =>
-            type == ResourceType.StoneAxe || type == ResourceType.StonePickaxe || type == ResourceType.StoneHammer || type == ResourceType.Bow;
+            type == ResourceType.StoneAxe || type == ResourceType.StonePickaxe || type == ResourceType.StoneHammer || type == ResourceType.Bow
+            || type == ResourceType.Sword;
 
         public static string Format(IReadOnlyList<ResourceCost> costs)
         {

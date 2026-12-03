@@ -81,6 +81,16 @@ namespace ProjectCE.Features.Hunting
             if (ThirdPerson) thirdYaw = heading = bodyYaw;
         }
 
+        // 처음부터 3인칭으로 둔다(전환 연출 없이 바로). 시점을 3인칭으로 고정할 때 쓴다.
+        public void StartThird(float bodyYaw)
+        {
+            ThirdPerson = true;
+            third = 1;
+            Rotating = false;
+            freeLook = false;
+            thirdYaw = heading = bodyYaw;
+        }
+
         // 조준을 시작할 때, 지금 몸이 보는 방향에서 겨누기 시작한다.
         public void StartAim(float bodyYaw)
         {

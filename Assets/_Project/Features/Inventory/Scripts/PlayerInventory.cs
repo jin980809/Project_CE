@@ -13,7 +13,7 @@ namespace ProjectCE.Features.Inventory
     /// 칸 수·쌓이는 개수는 기획서 수치표(InventoryConfig)가 나오기 전 임시 값입니다. 무게 한도는 없습니다(MVP 0 = 제한 없음).
     /// 저장하지 않고 플레이할 때마다 빈 가방에서 시작합니다.
     /// </summary>
-    public class PlayerInventory : MonoBehaviour, IResourceStore
+    public class PlayerInventory : MonoBehaviour, IResourceStore, IDeathDrop
     {
         public struct Slot
         {
@@ -124,6 +124,25 @@ namespace ProjectCE.Features.Inventory
         {
             Array.Clear(Slots, 0, Slots.Length);
             Changed?.Invoke();
+        }
+
+        // 죽은 자리에 칸마다 한 묶음씩 둘레로 쏟는다. 자동 줍기(2m)로 다시 주울 수 있다.
+        public int DropAll(Vector3 at, float seconds)
+        {
+            var slots = Slots;
+            int dropped = 0;
+            for (int i = 0; i < slots.Length; i++)
+            {
+                if (slots[i].Empty) continue;
+                float angle = dropped * 2.4f;
+                var outward = new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle));
+                GroundItem.Spawn(slots[i].Type, slots[i].Count, at + Vector3.up * .6f, outward * UnityEngine.Random.Range(1f, 2.2f) + Vector3.up * 3f,
+                    lifeSeconds: seconds);
+                dropped++;
+            }
+            Array.Clear(slots, 0, slots.Length);
+            Changed?.Invoke();
+            return dropped;
         }
 
         // 뒤쪽 칸부터 빼서, 앞쪽에 모아 둔 칸이 오래 남게 합니다.

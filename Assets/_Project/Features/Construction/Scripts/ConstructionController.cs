@@ -114,6 +114,9 @@ namespace ProjectCE.Features.Construction
                         : "E 이어서 건설  ·  다음: " + stage.Name + " (" + ResourceTypeNames.Format(stage.Costs) + ")";
                 }
                 if (!_buildMode) return "B 건설 모드";
+                // 3인칭은 커서가 잠겨 가운데 조준점으로 고른다. Alt를 누르면 커서가 풀려 칸을 클릭할 수 있다.
+                if (Cursor.lockState == CursorLockMode.Locked)
+                    return "숫자 부품 선택  ·  Alt 누른 채 칸·탭 클릭  ·  X 철거  ·  B 닫기";
                 return HasCampTab ? "숫자·클릭 부품 선택  ·  위 탭 클릭 전환  ·  X 철거  ·  B 닫기"
                     : "숫자·클릭 부품 선택  ·  X 철거  ·  B 닫기";
             }
