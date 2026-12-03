@@ -10,7 +10,7 @@ namespace ProjectCE.Features.Construction
     /// 착공한 건설 현장. 단계마다 재료를 내고 망치질하면 그 단계 부위(Stage_N)가 아래에서 위로 드러납니다.
     /// 완성 후에는 철거(해체)할 수 있고, 철거하면 재료 일부를 돌려줍니다.
     /// </summary>
-    public class ConstructionSite : MonoBehaviour
+    public class ConstructionSite : MonoBehaviour, IConstructionTraversal
     {
         private static readonly int CutHeight = Shader.PropertyToID("_CutHeight");
         private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
@@ -51,6 +51,15 @@ namespace ProjectCE.Features.Construction
         public int StageCount => _blueprint.Stages.Count;
         public int StageIndex => _stage;
         public bool IsComplete => _stage >= StageCount;
+        public bool IsSolidConstruction => IsComplete;
+        public bool IsLevelConstruction => IsComplete &&
+            (_blueprint.Piece == ConstructionPiece.Foundation || _blueprint.Piece == ConstructionPiece.Floor);
+        public bool IsWalkableConstruction => IsComplete &&
+            (_blueprint.Piece == ConstructionPiece.Foundation || _blueprint.Piece == ConstructionPiece.Floor ||
+             _blueprint.Piece == ConstructionPiece.Stairs);
+        public bool IsReservation(Collider collider) => collider == _reservation;
+        public ConstructionSite Support { get; set; }
+        public bool HasDependents => Sites.Exists(site => site != null && site.Support == this);
         public ConstructionStage CurrentStage => IsComplete ? null : _blueprint.Stages[_stage];
         public bool StagePaid => _stagePaid;
         public float StageProgress => _stageProgress;
@@ -66,7 +75,7 @@ namespace ProjectCE.Features.Construction
 
         /// <param name="spanLength">판자처럼 두 목책 사이 길이에 맞춰 늘이는 구조물의 길이(로컬 X). 0이면 늘이지 않습니다.</param>
         public void Initialize(ConstructionBlueprint blueprint, Material silhouetteMaterial,
-            Shader revealShader, FenceConnections fences, float spanLength = 0f)
+            Shader revealShader, FenceConnections fences, float spanLength = 0f, float foundationSkirt = 0f)
         {
             _blueprint = blueprint;
             _fences = fences;
@@ -76,6 +85,11 @@ namespace ProjectCE.Features.Construction
             structure.name = "Structure";
             _silhouette = Instantiate(blueprint.CompletedPrefab, transform);
             _silhouette.name = "UnfinishedOutline";
+            if (foundationSkirt > 0f)
+            {
+                AddFoundationSkirt(structure, foundationSkirt);
+                AddFoundationSkirt(_silhouette, foundationSkirt);
+            }
             if (spanLength > 0f)
             {
                 structure.transform.localScale = new Vector3(spanLength, 1f, 1f);
@@ -87,8 +101,9 @@ namespace ProjectCE.Features.Construction
             foreach (var col in _solidColliders) col.enabled = false;
             foreach (var light in _lights) light.enabled = false;
             _reservation = gameObject.AddComponent<BoxCollider>();
-            _reservation.center = new Vector3(0, blueprint.Height * .5f, 0);
-            _reservation.size = new Vector3(_footprint.x, blueprint.Height, _footprint.y);
+            _reservation.isTrigger = true;
+            _reservation.center = new Vector3(0, (blueprint.Height - foundationSkirt) * .5f, 0);
+            _reservation.size = new Vector3(_footprint.x, blueprint.Height + foundationSkirt, _footprint.y);
 
             SetGhost(_silhouette, silhouetteMaterial);
             _silhouetteRenderers = _silhouette.GetComponentsInChildren<Renderer>(true);
@@ -107,6 +122,17 @@ namespace ProjectCE.Features.Construction
         }
 
         // 렌더러마다 어느 단계(Stage_N)에 속하는지와 단계별 높이 범위를 기억합니다.
+        private static void AddFoundationSkirt(GameObject root, float depth)
+        {
+            var skirt = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            skirt.name = "FoundationSupport";
+            var stage = root.transform.Find("Stage_1");
+            skirt.transform.SetParent(stage != null ? stage : root.transform, false);
+            skirt.transform.localPosition = Vector3.down * (depth * .5f);
+            skirt.transform.localScale = new Vector3(ConstructionSnap.Tile - .04f, depth, ConstructionSnap.Tile - .04f);
+            skirt.GetComponent<Renderer>().sharedMaterial = root.GetComponentInChildren<Renderer>().sharedMaterial;
+        }
+
         private void CacheStages(Transform structure)
         {
             int count = Mathf.Max(1, StageCount);

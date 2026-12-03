@@ -7,17 +7,14 @@ namespace ProjectCE.Features.Construction
     public class ConstructionHud : MonoBehaviour
     {
         [SerializeField] private Font _font;
-        // 설계도 5칸 + X 철거 (건설 모드에서 클릭)
-        private const int SlotCount = ConstructionController.BlueprintCount + 1;
-        private const int DemolishSlot = SlotCount - 1;
+
         private const float SlotWidth = 124f;
         private const float SlotStep = 130f;
-        private const float BarWidth = SlotStep * SlotCount - (SlotStep - SlotWidth);
+        private float BarWidth => SlotStep * _controller.TabCount + SlotWidth;
         private ConstructionController _controller;
         private GUIStyle _label;
         private GUIStyle _slot;
         private GUIStyle _small;
-        private readonly string[] _slotLabels = new string[SlotCount];
         private readonly string[] _progressLabels = new string[101];
         private static readonly Color PanelColor = new Color(.055f, .075f, .075f, .93f);
         private static readonly Color Accent = new Color(.49f, .84f, .67f, 1);
@@ -29,14 +26,12 @@ namespace ProjectCE.Features.Construction
         private string _siteTitle;
         private string _siteDetail;
 
-        private float Scale => Mathf.Clamp(Screen.width / 1280f, .6f, 1.5f);
+        private float Scale => Mathf.Min(Mathf.Clamp(Screen.width / 1280f, .6f, 1.5f), Screen.width / (BarWidth + 24f));
 
         private void Awake()
         {
             _controller = GetComponent<ConstructionController>();
-            for (int i = 0; i < ConstructionController.BlueprintCount; i++)
-                _slotLabels[i] = _controller.Blueprints[i].DisplayName;
-            _slotLabels[DemolishSlot] = "X  철거";
+
             for (int i = 0; i <= 100; i++) _progressLabels[i] = i + "%";
         }
 
@@ -45,7 +40,7 @@ namespace ProjectCE.Features.Construction
             // 설계도 칸은 건설 모드(B)에서만 보인다.
             if (_controller == null || !_controller.BuildMode) return false;
             float s = Scale;
-            return new Rect(Screen.width * .5f - BarWidth * .5f * s, Screen.height - 98 * s, BarWidth * s, 76 * s)
+            return _controller.enabled && new Rect(Screen.width * .5f - BarWidth * .5f * s, Screen.height - 128 * s, BarWidth * s, 106 * s)
                 .Contains(new Vector2(screenPoint.x, Screen.height - screenPoint.y));
         }
 
@@ -65,27 +60,44 @@ namespace ProjectCE.Features.Construction
             _small.fontSize = Mathf.RoundToInt(14 * s);
             float left = Screen.width * .5f - BarWidth * .5f * s;
             float bottom = Screen.height - 96 * s;
-            // 설계도 칸은 건설 모드(B)에서만 그린다. 평소에는 그 자리에 퀵슬롯이 있다.
+            // 부품 칸은 건설 모드(B)에서만 그린다. 평소에는 그 자리에 퀵슬롯이 있다.
             if (_controller.BuildMode)
             {
+                if (_controller.HasCampTab)
+                {
+                    var assembly = new Rect(left, bottom - 30*s, 125*s, 24*s);
+                    var camp = new Rect(left + 132*s, bottom - 30*s, 125*s, 24*s);
+                    Draw(assembly, _controller.CampTab ? PanelColor : Accent);
+                    Draw(camp, _controller.CampTab ? Accent : PanelColor);
+                    if (GUI.Button(assembly, "조립 부품", _small)) _controller.SetCampTab(false);
+                    if (GUI.Button(camp, "야영·울타리", _small)) _controller.SetCampTab(true);
+                }
                 Draw(new Rect(left - 8*s, bottom - 8*s, (BarWidth + 16)*s, 78*s), PanelColor);
-                for (int i = 0; i < SlotCount; i++)
+                for (int i = 0; i <= _controller.TabCount; i++)
                 {
                     Rect slot = new Rect(left + i * SlotStep * s, bottom, SlotWidth * s, 60 * s);
-                    bool demolishSlot = i == DemolishSlot;
-                    bool selected = demolishSlot ? _controller.DemolishMode : _controller.Selection == i;
+                    bool demolishSlot = i == _controller.TabCount;
+                    int index = _controller.TabStart + i;
+                    bool selected = demolishSlot ? _controller.DemolishMode : _controller.Selection == index;
                     Color accent = demolishSlot ? DemolishAccent : Accent;
                     Draw(slot, selected ? accent : new Color(.18f, .23f, .23f, 1));
                     Draw(new Rect(slot.x + 2*s, slot.y + 2*s, slot.width - 4*s, slot.height - 4*s),
                         selected ? (demolishSlot ? new Color(.32f, .12f, .1f, 1) : new Color(.12f, .28f, .24f, 1)) : PanelColor);
-                    if (!GUI.Button(slot, _slotLabels[i], _slot)) continue;
+                    string label = demolishSlot ? "X  철거" : (i + 1) + "  " + _controller.Blueprints[index].DisplayName;
+                    if (!GUI.Button(slot, label, _slot)) continue;
                     if (demolishSlot) _controller.ToggleDemolishMode();
-                    else _controller.SelectBlueprint(i);
+                    else _controller.SelectBlueprint(index);
                 }
             }
-            Rect prompt = new Rect(Screen.width * .5f - 430*s, bottom - 48*s, 860*s, 32*s);
+            Rect prompt = new Rect(Screen.width * .5f - 430*s, bottom - 67*s, 860*s, 32*s);
             Draw(prompt, new Color(.03f, .04f, .04f, .78f));
             GUI.Label(prompt, _controller.Prompt, _label);
+            if (Cursor.lockState == CursorLockMode.Locked && (_controller.Selection >= 0 || _controller.DemolishMode))
+            {
+                Vector2 center = new Vector2(Screen.width * .5f, Screen.height * .5f);
+                Draw(new Rect(center.x - 7*s, center.y - s, 14*s, 2*s), Color.white);
+                Draw(new Rect(center.x - s, center.y - 7*s, 2*s, 14*s), Color.white);
+            }
 
             var site = _controller.ActiveSite != null ? _controller.ActiveSite : _controller.NearbySite;
             if (site == null || (site.IsComplete && !site.IsDemolishing)) return;

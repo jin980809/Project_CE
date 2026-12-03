@@ -9,6 +9,8 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 3665346613615618107}
+  - component: {fileID: 6664359743820437600}
+  - component: {fileID: 5108543486182587316}
   m_Layer: 0
   m_Name: Construct_Plank
   m_TagString: Untagged
@@ -30,10 +32,52 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 5091769442838594723}
-  - {fileID: 4530917959232465116}
+  - {fileID: 5092064700979064566}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1001 &4137599272105299767
+--- !u!65 &6664359743820437600
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4912378632755576460}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 1, y: 0.15999997, z: 0.09000002}
+  m_Center: {x: 0, y: 0.43, z: 0}
+--- !u!65 &5108543486182587316
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4912378632755576460}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 1, y: 0.15999997, z: 0.09000002}
+  m_Center: {x: 0, y: 0.92, z: 0}
+--- !u!1001 &4692782288018393373
 PrefabInstance:
   m_ObjectHideFlags: 0
   serializedVersion: 2
@@ -90,10 +134,10 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: e9338f20b44b22f45ae694fa2a4f69ab, type: 3}
---- !u!4 &4530917959232465116 stripped
+--- !u!4 &5092064700979064566 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: e9338f20b44b22f45ae694fa2a4f69ab, type: 3}
-  m_PrefabInstance: {fileID: 4137599272105299767}
+  m_PrefabInstance: {fileID: 4692782288018393373}
   m_PrefabAsset: {fileID: 0}
 --- !u!1001 &4693630600474010440
 PrefabInstance:

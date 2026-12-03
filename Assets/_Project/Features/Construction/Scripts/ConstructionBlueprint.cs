@@ -16,6 +16,7 @@ namespace ProjectCE.Features.Construction
         [SerializeField, Min(.1f)] private float _height = 2f;
         [SerializeField] private bool _isFencePost;
         [SerializeField] private bool _isPlank;
+        [SerializeField] private ConstructionPiece _piece;
 
         public string DisplayName => _displayName;
         public GameObject CompletedPrefab => _completedPrefab;
@@ -24,6 +25,7 @@ namespace ProjectCE.Features.Construction
         public float Height => _height;
         public bool IsFencePost => _isFencePost;
         public bool IsPlank => _isPlank;
+        public ConstructionPiece Piece => _piece;
 
         public float BuildSeconds
         {

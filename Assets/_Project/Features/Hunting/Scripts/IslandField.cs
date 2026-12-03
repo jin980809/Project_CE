@@ -6,6 +6,10 @@ namespace ProjectCE.Features.Hunting
 {
     public sealed class IslandField : MonoBehaviour, IInventorySection
     {
+        private readonly RaycastHit[] _buildTraversalHits = new RaycastHit[48];
+        private readonly RaycastHit[] _stepProbeHits = new RaycastHit[24];
+        private const float ConstructionStepHeight = .42f;
+        private const float ConstructionBodyRadius = .16f;
         [SerializeField] private Transform _landscape, _player;
         [SerializeField] private Transform[] _rabbits;
         // Walkable ground and what blocks the way (trees, rocks). The island's own meshes are put on these layers at start;
@@ -589,6 +593,107 @@ namespace ProjectCE.Features.Hunting
             return !world.Obstacle(new Ray(from + Vector3.up * .32f, delta.normalized), delta.magnitude + .11f);
         }
 
+        private bool CanMovePlayer(Vector3 from, Vector3 to, out Vector3 ground)
+        {
+            bool grounded = GroundAt(to, out ground);
+            int count = Physics.RaycastNonAlloc(new Vector3(to.x, from.y + ConstructionStepHeight + .01f, to.z),
+                Vector3.down, _buildTraversalHits,
+                4f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            float highest = grounded ? ground.y : float.NegativeInfinity;
+            for (int i = 0; i < count; i++)
+            {
+                var hit = _buildTraversalHits[i];
+                if (hit.point.y <= highest || hit.point.y > from.y + ConstructionStepHeight || hit.normal.y < .65f ||
+                    hit.collider.GetComponentInParent<IConstructionTraversal>()?.IsWalkableConstruction != true) continue;
+                ground = hit.point;
+                highest = hit.point.y;
+            }
+            if (float.IsNegativeInfinity(highest)) return false;
+            Vector3 delta = to - from;
+            delta.y = 0;
+            if (delta.sqrMagnitude < 1e-8f) return true;
+            Vector3 direction = delta.normalized;
+            if (world.Obstacle(new Ray(from + Vector3.up * .32f, direction), delta.magnitude + .11f))
+                return false;
+            for (int height = 0; height < 2; height++)
+            {
+                float y = height == 0 ? .32f : 1.24f;
+                Vector3 center = from + Vector3.up * y;
+                count = Physics.SphereCastNonAlloc(center, ConstructionBodyRadius, direction, _buildTraversalHits,
+                    delta.magnitude + .04f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                for (int i = 0; i < count; i++)
+                {
+                    var hit = _buildTraversalHits[i];
+                    var solid = hit.collider.GetComponentInParent<IConstructionTraversal>();
+                    if (solid?.IsSolidConstruction != true) continue;
+                    // 턱에서 내려갈 때 이미 접촉한 면이 이동 방향을 가로막는 경우에만 충돌로 처리합니다.
+                    if (hit.distance > 0f && Vector3.Dot(hit.normal, direction) >= -.01f) continue;
+                    if (hit.distance <= 0f && CanLeaveConstructionContact(hit.collider, center, delta)) continue;
+                    if (height == 0 && solid.IsWalkableConstruction)
+                    {
+                        // 평평한 발판은 상판 높이로 판단합니다. 구체가 모서리나 받침에 먼저 닿아도
+                        // 발을 올릴 수 있는 발판이라면 그 접촉으로 이동을 막지 않습니다.
+                        if (solid.IsLevelConstruction && hit.collider.bounds.max.y <= from.y + ConstructionStepHeight + .01f)
+                            continue;
+                        if (hit.normal.y > .65f || CanStepOnto(solid, from, delta)) continue;
+                    }
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private static bool CanLeaveConstructionContact(Collider collider, Vector3 center, Vector3 movement)
+        {
+            // 겹친 채 시작한 구체 캐스트의 법선은 실제 벽 방향을 나타내지 않습니다.
+            Vector3 separation = center - collider.ClosestPoint(center);
+            if (separation.sqrMagnitude > .00000001f)
+                return Vector3.Dot(separation, movement) >= -.0000001f;
+
+            if (!(collider is BoxCollider box)) return false;
+            Vector3 point = box.transform.InverseTransformPoint(center) - box.center;
+            Vector3 next = point + box.transform.InverseTransformVector(movement);
+            Vector3 half = box.size * .5f;
+            Vector3 scale = box.transform.lossyScale;
+            return Depth(next) < Depth(point) - .00001f;
+
+            float Depth(Vector3 local) => Mathf.Min(
+                (half.x - Mathf.Abs(local.x)) * Mathf.Abs(scale.x),
+                Mathf.Min((half.y - Mathf.Abs(local.y)) * Mathf.Abs(scale.y),
+                    (half.z - Mathf.Abs(local.z)) * Mathf.Abs(scale.z)));
+        }
+
+        private bool TryWalkPlayer(Vector3 from, Vector3 movement, out Vector3 ground)
+        {
+            if (TryDirection(movement, out ground)) return true;
+            // 모서리에 비스듬히 닿으면 막힌 방향만 제거해 옆으로 빠져나갈 수 있게 합니다.
+            if (Mathf.Abs(movement.x) < .0001f || Mathf.Abs(movement.z) < .0001f) return false;
+            var x = new Vector3(movement.x, 0f, 0f);
+            var z = new Vector3(0f, 0f, movement.z);
+            return Mathf.Abs(movement.x) >= Mathf.Abs(movement.z)
+                ? TryDirection(x, out ground) || TryDirection(z, out ground)
+                : TryDirection(z, out ground) || TryDirection(x, out ground);
+
+            bool TryDirection(Vector3 step, out Vector3 floor) =>
+                CanMovePlayer(from, from + step, out floor) && !CampBlocks(floor);
+        }
+
+        private bool CanStepOnto(IConstructionTraversal surface, Vector3 feet, Vector3 movement)
+        {
+            // 발끝이 상판 가장자리에 먼저 닿으므로 이동 목표보다 조금 앞에서 같은 부품의 윗면을 확인합니다.
+            Vector3 probe = feet + movement + movement.normalized * (ConstructionBodyRadius + .06f);
+            int count = Physics.RaycastNonAlloc(probe + Vector3.up * (ConstructionStepHeight + .01f),
+                Vector3.down, _stepProbeHits, ConstructionStepHeight + .04f,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                var hit = _stepProbeHits[i];
+                if (hit.normal.y >= .65f && hit.point.y <= feet.y + ConstructionStepHeight &&
+                    ReferenceEquals(hit.collider.GetComponentInParent<IConstructionTraversal>(), surface)) return true;
+            }
+            return false;
+        }
+
         void Update()
         {
             // Start가 도중에 실패하면 매 프레임 NullReference가 쌓여 첫 오류가 묻힌다. 준비가 안 됐으면 아무것도 하지 않는다.
@@ -643,13 +748,15 @@ namespace ProjectCE.Features.Hunting
                 _player.rotation = Quaternion.RotateTowards(_player.rotation, Quaternion.Euler(0, yaw, 0), dt * (Crawling && !aiming ? 120 : 720));
             if (input.sqrMagnitude > .01f)
             {
-                var to = _player.position + direction * speed * dt;
+                var walkStep = direction * speed * dt;
                 // 위급: 쓰러진 자리에서 멀어지는 쪽으로는 아주 느리게만 갈 수 있다.
+                var to = _player.position + walkStep;
                 if (Crawling && FlatGap(to, collapsePoint) > CrawlLeash * CrawlLeash && FlatGap(to, collapsePoint) > FlatGap(_player.position, collapsePoint))
-                    to = _player.position + direction * speed * CrawlLeashSlow * dt;
-                if (PlayerCanMove(_player.position, to, out var floor) && !CampBlocks(floor))
+                    walkStep *= CrawlLeashSlow;
+                // 걷기·점프 중 이동은 건설 브랜치의 판정(조립식 발판·계단 오르기, 벽 모서리 미끄러지기)을 쓴다.
+                if (TryWalkPlayer(_player.position, walkStep, out var floor))
                 {
-                    StepOnto(floor);
+                    _player.position = floor;
                     walking = true;
                 }
             }
