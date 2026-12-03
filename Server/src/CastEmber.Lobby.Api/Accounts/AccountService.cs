@@ -206,6 +206,36 @@ public sealed class AccountService(
         return await GetProfileAsync(accountId, ct);
     }
 
+    /// <summary>
+    /// 닉네임 설정 화면의 "확인" 버튼용. 쓸 수 없어도 오류가 아니라 available=false와 이유를 돌려준다.
+    /// 확인 뒤 저장 전에 다른 사람이 가져갈 수 있으므로, 최종 판단은 SetNicknameAsync의 UNIQUE 검사가 한다.
+    /// </summary>
+    public async Task<NicknameCheckResponse> CheckNicknameAsync(long accountId, string? nickname, CancellationToken ct)
+    {
+        var normalized = AccountRules.NormalizeNickname(nickname);
+        if (!AccountRules.IsValidNickname(normalized, Options))
+        {
+            return new NicknameCheckResponse(normalized, false, ErrorCodes.NicknameInvalid);
+        }
+
+        if (profanity.Contains(normalized))
+        {
+            return new NicknameCheckResponse(normalized, false, ErrorCodes.NicknameProfanity);
+        }
+
+        // 내가 지금 쓰는 닉네임은 "사용 가능"으로 본다. 그래서 내 계정은 빼고 찾는다.
+        // 비교는 테이블 COLLATE(utf8mb4_unicode_ci)를 따르므로 Nick과 nick은 같은 닉네임이다.
+        await using var connection = await db.OpenAsync(ct);
+        // EXISTS는 하나만 찾으면 바로 멈춘다 (COUNT(*)처럼 끝까지 세지 않음). 결과는 1 또는 0.
+        var takenByOther = await connection.ExecuteScalarAsync<int>(
+            "SELECT EXISTS(SELECT 1 FROM account WHERE nickname = @Nickname AND account_id <> @AccountId)",
+            new { Nickname = normalized, AccountId = accountId }) == 1;
+
+        return takenByOther
+            ? new NicknameCheckResponse(normalized, false, ErrorCodes.NicknameTaken)
+            : new NicknameCheckResponse(normalized, true, null);
+    }
+
     public async Task<AccountProfile> SetAppearanceAsync(long accountId, SetAppearanceRequest request, CancellationToken ct)
     {
         if (request.Appearance is not { ValueKind: JsonValueKind.Object } appearance)

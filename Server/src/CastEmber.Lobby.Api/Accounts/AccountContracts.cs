@@ -29,3 +29,5 @@ public sealed record ResetPasswordRequest(string? LoginId, string? RecoveryCode,
 public sealed record ResetPasswordResponse(string RecoveryCode);
 
 public sealed record DeleteAccountRequest(string? Password);
+
+public sealed record NicknameCheckResponse(string Nickname, bool Available, string? Reason);

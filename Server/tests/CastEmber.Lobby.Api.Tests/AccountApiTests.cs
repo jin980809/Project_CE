@@ -129,6 +129,35 @@ public class AccountApiTests(LobbyApiFactory factory)
     }
 
     [Fact]
+    public async Task 닉네임_확인은_오류_대신_available과_이유를_돌려준다()
+    {
+        var a = await Login(await Register(NewLoginId()));
+        var b = await Login(await Register(NewLoginId()));
+        var nickname = "Chk" + Random.Shared.Next(100000, 999999);
+        Assert.Equal(HttpStatusCode.OK, (await SetNickname(a, nickname)).StatusCode);
+
+        // 형식이 틀려도 400이 아니라 200 + available=false
+        await AssertCheck(b, "", false, ErrorCodes.NicknameInvalid);
+        await AssertCheck(b, "가", false, ErrorCodes.NicknameInvalid);
+
+        // 다른 사람이 쓰는 닉네임 (대소문자만 달라도 같은 닉네임)
+        await AssertCheck(b, nickname, false, ErrorCodes.NicknameTaken);
+        await AssertCheck(b, nickname.ToLowerInvariant(), false, ErrorCodes.NicknameTaken);
+
+        // 내가 지금 쓰는 닉네임과 아무도 안 쓰는 닉네임은 사용 가능
+        await AssertCheck(a, nickname, true, null);
+        await AssertCheck(b, nickname + "x", true, null);
+
+        // 앞뒤 공백은 정리된 값으로 돌려준다
+        var trimmed = await CheckNickname(b, "  " + nickname + "y  ");
+        Assert.Equal(nickname + "y", trimmed.Nickname);
+
+        // 로그인 없이는 부를 수 없다
+        var anonymous = await _client.GetAsync("/api/v1/me/nickname/check?nickname=" + nickname);
+        await AssertError(anonymous, HttpStatusCode.Unauthorized, ErrorCodes.Unauthorized);
+    }
+
+    [Fact]
     public async Task 외형은_JSON_객체를_그대로_저장한다()
     {
         var token = await Login(await Register(NewLoginId()));
@@ -222,6 +251,21 @@ public class AccountApiTests(LobbyApiFactory factory)
 
     private Task<HttpResponseMessage> SetNickname(string token, string nickname) =>
         Send(HttpMethod.Put, "/api/v1/me/nickname", token, new SetNicknameRequest(nickname));
+
+    private async Task<NicknameCheckResponse> CheckNickname(string token, string nickname)
+    {
+        // 한글·공백이 주소에 들어가므로 인코딩한다. (가 → %EA%B0%80)
+        var response = await Get("/api/v1/me/nickname/check?nickname=" + Uri.EscapeDataString(nickname), token);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<NicknameCheckResponse>())!;
+    }
+
+    private async Task AssertCheck(string token, string nickname, bool available, string? reason)
+    {
+        var result = await CheckNickname(token, nickname);
+        Assert.Equal(available, result.Available);
+        Assert.Equal(reason, result.Reason);
+    }
 
     private Task<HttpResponseMessage> Get(string path, string token) => Send(HttpMethod.Get, path, token);
 

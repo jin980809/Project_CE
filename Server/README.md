@@ -81,6 +81,7 @@ powershell -ExecutionPolicy Bypass -File Server/deploy/deploy.ps1 -HostName <탄
 | POST | `/api/v1/auth/login` | 로그인. 같은 계정의 이전 로그인은 끊김 (`SESSION_REPLACED`) |
 | POST | `/api/v1/auth/reset-password` | 아이디 + 복구 코드로 비밀번호 재설정. 새 복구 코드 발급 |
 | GET 🔒 | `/api/v1/me` | 내 정보 (`nickname`이 null이면 닉네임 설정 필요) |
+| GET 🔒 | `/api/v1/me/nickname/check?nickname=` | 닉네임 사용 가능 여부. 쓸 수 없어도 200 + `available: false`, `reason` |
 | PUT 🔒 | `/api/v1/me/nickname` | 닉네임 설정·변경 (2글자 이상, 너비 16 이하: 한글 2, 영문·숫자 1) |
 | PUT 🔒 | `/api/v1/me/appearance` | 외형 JSON 저장 |
 | POST 🔒 | `/api/v1/me/logout` | 로그아웃 |

@@ -82,8 +82,11 @@ public static class AccountEndpoints
             .Produces(StatusCodes.Status204NoContent)
             .Produces<ApiError>(StatusCodes.Status403Forbidden);
 
-        // [실습 자리] 닉네임 사용 가능 여부 확인: GET /api/v1/me/nickname/check?nickname=...
-        // 설명과 단계는 저장소 밖 학습 문서(CE_계정API_학습노트.md)에 있다.
+        // 쿼리스트링 ?nickname=... 은 같은 이름의 파라미터로 자동으로 들어온다.
+        me.MapGet("/nickname/check", async (string? nickname, HttpContext http, AccountService accounts, CancellationToken ct) =>
+                Results.Ok(await accounts.CheckNicknameAsync(AccountId(http), nickname, ct)))
+            .WithSummary("닉네임 사용 가능 여부 확인. 쓸 수 없으면 available=false와 reason(NICKNAME_INVALID / NICKNAME_PROFANITY / NICKNAME_TAKEN). 내 현재 닉네임은 available=true.")
+            .Produces<NicknameCheckResponse>();
     }
 
     /// <summary>Bearer 토큰을 확인해 계정 번호를 HttpContext에 넣는다. 실패하면 401 JSON.</summary>
