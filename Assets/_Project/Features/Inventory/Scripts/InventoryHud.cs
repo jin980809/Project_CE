@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace ProjectCE.Features.Inventory
 {
-    /// <summary>왼쪽 위 재료 개수, 재료 줍기 안내와 나무 베기 진행 바를 그립니다.</summary>
+    /// <summary>왼쪽 위 재료 개수, 재료 줍기 안내와 나무 베기 진행 바를 그립니다. 전체 목록은 InventoryWindow(Tab)가 보여 줍니다.</summary>
     public class InventoryHud : MonoBehaviour
     {
         [SerializeField] private PlayerInventory _inventory;
@@ -11,7 +11,7 @@ namespace ProjectCE.Features.Inventory
         [SerializeField] private Font _font;
         private static readonly Color PanelColor = new Color(.055f, .075f, .075f, .88f);
         private static readonly Color Accent = new Color(.93f, .76f, .42f, 1);
-        private readonly string[] _lines = new string[3];
+        private readonly string[] _lines = new string[PlayerInventory.Types.Count];
         private GUIStyle _label;
         private GUIStyle _left;
         private bool _dirty = true;

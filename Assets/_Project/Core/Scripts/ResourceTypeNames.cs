@@ -13,6 +13,7 @@ namespace ProjectCE.Core
                 case ResourceType.Wood: return "나무";
                 case ResourceType.Stone: return "돌";
                 case ResourceType.Cloth: return "천";
+                case ResourceType.Herb: return "풀잎";
                 default: return type.ToString();
             }
         }

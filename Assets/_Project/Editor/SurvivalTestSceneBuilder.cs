@@ -16,7 +16,7 @@ namespace ProjectCE.Editor
     /// <summary>
     /// 랜덤 시드 섬 + 건축 + 사냥을 한 번에 확인하는 통합 테스트 씬(Scenes/Test/SurvivalTest)을 만듭니다.
     /// 플레이어는 사냥 생존자이고, 건설·나무 베기·재료 줍기는 HuntingWorker로 연결합니다.
-    /// 섬 소품 중 나무·바위·나뭇가지·캠프는 재료를 얻을 수 있는 프리팹 변형(Inventory/Prefabs/WorldProps)으로 바꿔 끼웁니다.
+    /// 섬 소품 중 나무·바위·나뭇가지·덤불·캠프는 재료를 얻을 수 있는 프리팹 변형(Inventory/Prefabs/WorldProps)으로 바꿔 끼웁니다.
     /// 씬과 변형 프리팹은 텍스트로 만들지 않고 이 스크립트로 만듭니다(팀 규칙 3번).
     /// </summary>
     public static class SurvivalTestSceneBuilder
@@ -88,6 +88,8 @@ namespace ProjectCE.Editor
             hso.FindProperty("_inventory").objectReferenceValue = inventory;
             hso.FindProperty("_gatherer").objectReferenceValue = gatherer;
             hso.ApplyModifiedPropertiesWithoutUndo();
+            // Tab / I: 재료와 식량·사냥감을 한 화면에 보여 주는 인벤토리 창.
+            survivor.AddComponent<InventoryWindow>();
 
             // 건축 시스템은 기존 설정을 그대로 쓰고, 작업자만 사냥 생존자로 바꿉니다.
             ConstructionSetup.SetupScene(island, survivor);
@@ -170,6 +172,7 @@ namespace ProjectCE.Editor
                 case WorldPropKind.Pine:
                 case WorldPropKind.Rock:
                 case WorldPropKind.Branch:
+                case WorldPropKind.Bush:
                 case WorldPropKind.StartCamp:
                 case WorldPropKind.AbandonedCamp:
                     break;
@@ -199,6 +202,10 @@ namespace ProjectCE.Editor
                     case WorldPropKind.Branch:
                         AddNode(go, ResourceType.Wood, 1, 0f, .5f, null);
                         break;
+                    case WorldPropKind.Bush:
+                        // 덤불: E로 풀잎 2(응급 처치 한 번 분량). 다 뜯으면 사라졌다가 45초 뒤 다시 자랍니다.
+                        AddNode(go, ResourceType.Herb, 2, 0f, .6f, null, 45f);
+                        break;
                     default:
                         // 캠프: 텐트·화덕과 겹치지 않는 앞쪽에 천 꾸러미. 천막(텐트·오두막 지붕) 재료입니다.
                         AddNode(Model(go.transform, "ClothBundle_01.fbx", "ClothBundle", new Vector3(-1.5f, 0f, -2f)), ResourceType.Cloth, 1, 0f, .4f, null);
@@ -224,14 +231,14 @@ namespace ProjectCE.Editor
         }
 
         // ConstructionSetup.AddNode와 같은 값을 씁니다(그쪽은 private이라 여기서 따로 둡니다).
-        private static void AddNode(GameObject go, ResourceType type, int amount, float chopSeconds, float radius, GameObject depleted)
+        private static void AddNode(GameObject go, ResourceType type, int amount, float chopSeconds, float radius, GameObject depleted, float respawnSeconds = 10f)
         {
             var node = go.AddComponent<ResourceNode>();
             var so = new SerializedObject(node);
             so.FindProperty("_type").enumValueIndex = (int)type;
             so.FindProperty("_amount").intValue = amount;
             so.FindProperty("_chopSeconds").floatValue = chopSeconds;
-            so.FindProperty("_respawnSeconds").floatValue = 10f;
+            so.FindProperty("_respawnSeconds").floatValue = respawnSeconds;
             so.FindProperty("_interactRadius").floatValue = radius;
             so.FindProperty("_depletedVisual").objectReferenceValue = depleted;
             so.ApplyModifiedPropertiesWithoutUndo();

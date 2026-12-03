@@ -9,7 +9,7 @@ using UnityEngine.InputSystem;
 namespace ProjectCE.Features.Inventory
 {
     /// <summary>플레이어가 가진 재료 개수. 저장하지 않고 플레이할 때마다 0개에서 시작합니다.</summary>
-    public class PlayerInventory : MonoBehaviour, IResourceStore
+    public class PlayerInventory : MonoBehaviour, IResourceStore, IInventorySection
     {
         private static readonly ResourceType[] AllTypes = (ResourceType[])Enum.GetValues(typeof(ResourceType));
         [SerializeField, Min(1)] private int _cheatAmount = 20;
@@ -46,6 +46,21 @@ namespace ProjectCE.Features.Inventory
                 foreach (var cost in costs) _counts[(int)cost.Type] -= cost.Amount;
             Changed?.Invoke();
             return true;
+        }
+
+        public void Clear()
+        {
+            Array.Clear(_counts, 0, _counts.Length);
+            Changed?.Invoke();
+        }
+
+        int IInventorySection.Order => 0;
+        string IInventorySection.Title => "재료";
+
+        void IInventorySection.Fill(List<InventoryLine> lines)
+        {
+            foreach (var type in AllTypes)
+                if (_counts[(int)type] > 0) lines.Add(new InventoryLine(ResourceTypeNames.Korean(type), _counts[(int)type]));
         }
 
 #if UNITY_EDITOR
