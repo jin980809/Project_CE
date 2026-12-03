@@ -28,4 +28,18 @@ public static class ErrorCodes
     public const string NicknameTaken = "NICKNAME_TAKEN";
     public const string NicknameProfanity = "NICKNAME_PROFANITY";
     public const string AppearanceInvalid = "APPEARANCE_INVALID";
+    /// <summary>방을 만들려면 닉네임이 먼저 있어야 한다. (방 목록에 방장 닉네임이 보이므로)</summary>
+    public const string NicknameRequired = "NICKNAME_REQUIRED";
+
+    // 방
+    public const string RoomNameInvalid = "ROOM_NAME_INVALID";
+    public const string RoomNameProfanity = "ROOM_NAME_PROFANITY";
+    public const string RoomPasswordInvalid = "ROOM_PASSWORD_INVALID";
+    public const string RoomAddressInvalid = "ROOM_ADDRESS_INVALID";
+    /// <summary>없는 방, 닫힌 방, 방장 하트비트가 끊긴 방.</summary>
+    public const string RoomNotFound = "ROOM_NOT_FOUND";
+    public const string RoomPasswordWrong = "ROOM_PASSWORD_WRONG";
+    public const string RoomFull = "ROOM_FULL";
+    /// <summary>방장만 할 수 있는 요청(하트비트, 닫기)을 다른 사람이 보냈다.</summary>
+    public const string RoomNotHost = "ROOM_NOT_HOST";
 }

@@ -90,7 +90,7 @@ public static class AccountEndpoints
     }
 
     /// <summary>Bearer 토큰을 확인해 계정 번호를 HttpContext에 넣는다. 실패하면 401 JSON.</summary>
-    private static async ValueTask<object?> RequireSessionAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    internal static async ValueTask<object?> RequireSessionAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
         var http = context.HttpContext;
         var header = http.Request.Headers.Authorization.ToString();
@@ -107,7 +107,7 @@ public static class AccountEndpoints
         return await next(context);
     }
 
-    private static long AccountId(HttpContext http) => (long)http.Items[AccountIdItem]!;
+    internal static long AccountId(HttpContext http) => (long)http.Items[AccountIdItem]!;
 
     private static string Token(HttpContext http) => (string)http.Items[TokenItem]!;
 }

@@ -3,6 +3,7 @@ using System.Threading.RateLimiting;
 using CastEmber.Lobby.Api.Accounts;
 using CastEmber.Lobby.Api.Infrastructure.Database;
 using CastEmber.Lobby.Api.Infrastructure.Errors;
+using CastEmber.Lobby.Api.Rooms;
 using Microsoft.Extensions.Options;
 using Scalar.AspNetCore;
 
@@ -22,6 +23,8 @@ builder.Services.AddSingleton<DbConnectionFactory>();
 builder.Services.AddSingleton<MigrationRunner>();
 builder.Services.AddSingleton<ProfanityFilter>();
 builder.Services.AddSingleton<AccountService>();
+builder.Services.Configure<RoomOptions>(builder.Configuration.GetSection(RoomOptions.SectionName));
+builder.Services.AddSingleton<RoomService>();
 
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddProblemDetails();
@@ -69,6 +72,7 @@ app.MapGet("/health", () => Results.Ok(new HealthResponse("ok", version, DateTim
     .WithTags("Health");
 
 app.MapAccountEndpoints();
+app.MapRoomEndpoints();
 
 app.Run();
 

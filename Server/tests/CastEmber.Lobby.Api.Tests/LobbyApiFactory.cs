@@ -40,10 +40,19 @@ public sealed class LobbyApiFactory : WebApplicationFactory<Program>, IAsyncLife
         await using (var connection = new MySqlConnection(_connectionString))
         {
             await connection.OpenAsync();
-            await connection.ExecuteAsync("DROP TABLE IF EXISTS auth_session, account, schema_migrations");
+            // 외래 키가 가리키는 테이블(account)보다 가리키는 쪽(room, auth_session)을 먼저 지운다.
+            await connection.ExecuteAsync("DROP TABLE IF EXISTS room, auth_session, account, schema_migrations");
         }
 
         await Services.GetRequiredService<MigrationRunner>().RunAsync();
+    }
+
+    /// <summary>시간이 지난 상황(하트비트 끊김 등)을 만들 때 테스트 DB에 직접 SQL을 실행한다.</summary>
+    public async Task ExecuteSqlAsync(string sql, object? param = null)
+    {
+        await using var connection = new MySqlConnection(_connectionString);
+        await connection.OpenAsync();
+        await connection.ExecuteAsync(sql, param);
     }
 
     Task IAsyncLifetime.DisposeAsync() => Task.CompletedTask;
