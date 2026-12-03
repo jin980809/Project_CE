@@ -172,7 +172,16 @@ namespace ProjectCE.Features.Hunting
 
         // Walking speed while aiming. The camera's own values are in FollowCamera.
         const float AimWalkSpeed = 1.1f;
-        const float ArrowSpeed = 32, WeakShot = .6f, AimRange = 60, SeaLevel = -.21f, ShotMemory = .4f;
+        const float ArrowSpeed = 55, WeakShot = .6f, AimRange = 130, SeaLevel = -.21f, ShotMemory = .4f;
+        // 탄도: 십자선은 ZeroRange m에 영점이 맞아 있다(그 안은 십자선 그대로 꽂힘). 더 멀면 중력만큼 떨어지고,
+        // 공기 저항(속도 제곱에 비례, ArrowDrag)으로 느려진다. 생존자에게서 MaxArrowRange m를 넘은 화살은 사라져 맞지 않는다.
+        const float ZeroRange = 15, ArrowDrag = .001f, MaxArrowRange = 120;
+        // 낙차 보정선을 그릴 거리(m). 조준할 때 십자선 아래 가로선으로 보인다. 닿지 못하는 거리는 그리지 않는다.
+        static readonly float[] DropMarks = { 25, 50, 100 };
+        static readonly string[] DropLabels = { "25", "50", "100" };
+        readonly Vector2[] dropMarkAt = new Vector2[DropMarks.Length];
+        readonly bool[] dropMarkShown = new bool[DropMarks.Length];
+        GUIStyle dropStyle;
         // The bow never turns toward a point closer ahead of the chest than AimNear.
         // A shot needs its target at least ShotNear past the arrow tip; otherwise it flies straight along the arrow.
         const float AimNear = 1.8f, ShotNear = .3f;
@@ -1506,22 +1515,65 @@ namespace ProjectCE.Features.Hunting
             return solid ? point : to;
         }
 
+        // 화살이 나가는 속도. 십자선이 ZeroRange 안의 물체에 닿으면 그 점을 바로 맞히고(활과 눈 높이 차이만 보정),
+        // 그 밖은 십자선 위 ZeroRange 지점에 영점을 맞춰 쏜다. 그래서 먼 곳은 낙차만큼 아래에 떨어지고, 낙차 보정선을 보고 위를 겨눠야 한다.
+        // 덜 당긴 활은 느리게 나가 더 많이 떨어진다.
+        Vector3 LaunchVelocity(Vector3 nock, Vector3 tip, Vector3 target, bool solid)
+        {
+            var eye = view.transform;
+            var origin = eye.position + eye.forward * cam.Reach;
+            if (!solid || Vector3.Dot(target - origin, eye.forward) > ZeroRange) target = origin + eye.forward * ZeroRange;
+            var delta = target - tip;
+            var along = (tip - nock).normalized;
+            float power = ArrowSpeed * Mathf.Lerp(WeakShot, 1, archer.Draw);
+            if (Vector3.Dot(delta, along) < ShotNear) return along * power;
+            // 영점 거리에서 중력으로 떨어질 만큼만 살짝 위로 쏜다.
+            float time = delta.magnitude / power;
+            return delta / time - Physics.gravity * (time * .5f);
+        }
+
+        // 화살 한 걸음: 중력과 공기 저항. 비행(FlyArrows)과 낙차 보정선 계산(UpdateDropMarks)이 같이 쓴다.
+        static void StepArrow(ref Vector3 tip, ref Vector3 velocity, float dt)
+        {
+            var accel = Physics.gravity - velocity * (ArrowDrag * velocity.magnitude);
+            tip += velocity * dt + accel * (.5f * dt * dt);
+            velocity += accel * dt;
+        }
+
+        // 지금 쏘면 화살이 지나갈 길을 미리 따라가, 시선 방향으로 25·50·100m가 되는 곳을 화면 위 점으로 기억한다.
+        // 하늘을 겨눈 것처럼(영점 기준) 계산하고, 흩어짐은 넣지 않는다. 닿기 전에 사라지는 거리는 그리지 않는다.
+        void UpdateDropMarks()
+        {
+            for (int i = 0; i < dropMarkShown.Length; i++) dropMarkShown[i] = false;
+            if (!aiming || archer.Aim < .5f) return;
+            archer.ArrowLine(out var nock, out var tip);
+            var eye = view.transform;
+            var origin = eye.position + eye.forward * cam.Reach;
+            var p = tip;
+            var v = LaunchVelocity(nock, tip, default, false);
+            const float Step = 1 / 60f;
+            int next = 0;
+            for (float t = 0; t < 6 && next < DropMarks.Length; t += Step)
+            {
+                StepArrow(ref p, ref v, Step);
+                if ((p - _player.position).sqrMagnitude > MaxArrowRange * MaxArrowRange) break;
+                while (next < DropMarks.Length && Vector3.Dot(p - origin, eye.forward) >= DropMarks[next])
+                {
+                    var screen = view.WorldToScreenPoint(p);
+                    if (screen.z > 0)
+                    {
+                        dropMarkAt[next] = new Vector2(screen.x, Screen.height - screen.y);
+                        dropMarkShown[next] = true;
+                    }
+                    next++;
+                }
+            }
+        }
+
         void Shoot(Vector3 target, bool solid)
         {
             archer.ArrowLine(out var nock, out var tip);
-            var delta = target - tip;
-            var along = (tip - nock).normalized;
-            if (Vector3.Dot(delta, along) < ShotNear)
-            {
-                solid = false;
-                delta = along;
-            }
-            // Lift the shot just enough for gravity to bring it down onto the crosshair.
-            // A half drawn bow shoots slower.
-            float power = ArrowSpeed * Mathf.Lerp(WeakShot, 1, archer.Draw);
-            float time = delta.magnitude / power;
-            var velocity = solid ? delta / time - Physics.gravity * (time * .5f) : delta.normalized * power;
-            velocity = Scatter(velocity, archer.Spread);
+            var velocity = Scatter(LaunchVelocity(nock, tip, target, solid), archer.Spread);
             var arrow = new Arrow { body = archer.CreateArrow(), tip = tip, velocity = velocity };
             arrows.Add(arrow);
             if (arrows.Count > MaxArrows)
@@ -1548,12 +1600,12 @@ namespace ProjectCE.Features.Hunting
             {
                 var arrow = arrows[i];
                 if (arrow.stuck) continue;
-                var next = arrow.tip + arrow.velocity * dt + Physics.gravity * (.5f * dt * dt);
-                arrow.velocity += Physics.gravity * dt;
+                var next = arrow.tip;
+                StepArrow(ref next, ref arrow.velocity, dt);
                 if (Strike(arrow, arrow.tip, next)) continue;
                 arrow.tip = next;
                 Place(arrow);
-                if (next.y > SeaLevel && (next - _player.position).sqrMagnitude < 120 * 120) continue;
+                if (next.y > SeaLevel && (next - _player.position).sqrMagnitude < MaxArrowRange * MaxArrowRange) continue;
                 Destroy(arrow.body.gameObject);
                 arrows.RemoveAt(i);
             }
@@ -2280,6 +2332,22 @@ namespace ProjectCE.Features.Hunting
             Mark(new Rect(c.x + gap, c.y - thick / 2, length, thick), color, unit);
             Mark(new Rect(c.x - thick / 2, c.y - gap - length, thick, length), color, unit);
             Mark(new Rect(c.x - thick / 2, c.y + gap, thick, length), color, unit);
+            // 낙차 보정선: 그 거리의 표적에 이 선을 맞추면 맞는다. 멀수록 길고, 오른쪽에 거리(m).
+            if (dropStyle == null) dropStyle = new GUIStyle { alignment = TextAnchor.MiddleLeft, fontStyle = FontStyle.Bold };
+            dropStyle.fontSize = Mathf.RoundToInt(12 * unit);
+            for (int i = 0; i < DropMarks.Length; i++)
+            {
+                if (!dropMarkShown[i]) continue;
+                var at = dropMarkAt[i];
+                float half = (10 + 5 * i) * unit, line = 2 * unit;
+                var mark = new Color(1, 1, 1, color.a * .85f);
+                Mark(new Rect(at.x - half, at.y - line / 2, half * 2, line), mark, unit * .5f);
+                var label = new Rect(at.x + half + 4 * unit, at.y - 8 * unit, 40 * unit, 16 * unit);
+                dropStyle.normal.textColor = new Color(0, 0, 0, .7f);
+                GUI.Label(new Rect(label.x + unit, label.y + unit, label.width, label.height), DropLabels[i], dropStyle);
+                dropStyle.normal.textColor = mark;
+                GUI.Label(label, DropLabels[i], dropStyle);
+            }
         }
 
         static void Mark(Rect rect, Color color, float outline)
@@ -2302,6 +2370,7 @@ namespace ProjectCE.Features.Hunting
             var target = AimPoint(out bool solid);
             PosePickUp();
             archer.Pose(view.transform.rotation, Ahead(target));
+            UpdateDropMarks();
             // Touching a tree or rock lowers the bow until the right button is pressed again.
             if (aiming && BowTouches())
             {
