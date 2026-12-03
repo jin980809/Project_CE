@@ -238,15 +238,16 @@ namespace ProjectCE.Editor
 
         // ---------------- Assets ----------------
 
-        public static ConstructionBlueprint[] CreateBlueprints(out GameObject plankPrefab)
+        public static ConstructionBlueprint[] CreateBlueprints(out GameObject plankPrefab, bool includeHut = true)
         {
             Directory.CreateDirectory(PrefabDir);
             Directory.CreateDirectory(BlueprintDir);
             plankPrefab = CreatePlankPrefab();
-            var result = new ConstructionBlueprint[Defs.Length];
+            var result = new List<ConstructionBlueprint>();
             for (int i = 0; i < Defs.Length; i++)
             {
                 var d = Defs[i];
+                if (!includeHut && d.Id == "WoodHut") continue;
                 GameObject prefab;
                 Vector2 footprint;
                 float height;
@@ -293,10 +294,10 @@ namespace ProjectCE.Editor
                     }
                 }
                 so.ApplyModifiedPropertiesWithoutUndo();
-                result[i] = bp;
+                result.Add(bp);
             }
             AssetDatabase.SaveAssets();
-            return result;
+            return result.ToArray();
         }
 
         // 길이 1m(로컬 X) 판자 두 줄. 실제 길이는 ConstructionSite가 목책 사이 거리에 맞춰 늘입니다.
@@ -308,11 +309,13 @@ namespace ProjectCE.Editor
                 var rail = (GameObject)PrefabUtility.InstantiatePrefab(Load<GameObject>(ArtDir + "/FencePlank_01.fbx"), root.transform);
                 rail.name = "Rail";
                 rail.transform.localPosition = new Vector3(0f, h, 0f);
+                Bounds bounds = RendererBounds(rail);
+                var collider = root.AddComponent<BoxCollider>();
+                collider.center = root.transform.InverseTransformPoint(bounds.center);
+                collider.size = bounds.size;
             }
             var prefab = PrefabUtility.SaveAsPrefabAsset(root, PrefabDir + "/Construct_Plank.prefab");
             Object.DestroyImmediate(root);
-            // 예전 자동 판자 프리팹은 더 쓰지 않습니다.
-            AssetDatabase.DeleteAsset(PrefabDir + "/Construct_FenceRail.prefab");
             return prefab;
         }
 
@@ -325,6 +328,12 @@ namespace ProjectCE.Editor
 
             // 설치 검사는 피벗을 바닥 중심으로 보므로 모델의 수평 중심을 피벗에 맞춥니다.
             bounds = RendererBounds(model);
+            if (model.GetComponentInChildren<Collider>() == null)
+            {
+                var collider = root.AddComponent<BoxCollider>();
+                collider.center = root.transform.InverseTransformPoint(bounds.center);
+                collider.size = bounds.size;
+            }
             model.transform.localPosition = new Vector3(-bounds.center.x, 0f, -bounds.center.z);
             bounds = RendererBounds(model);
 
@@ -392,27 +401,17 @@ namespace ProjectCE.Editor
         {
             island.AddComponent<BuildSurface>();
 
-            var blueprints = CreateBlueprints(out var plankPrefab);
+            var blueprints = ModularConstructionSetup.CreateBlueprints();
             var mats = CreatePreviewMaterials();
             AssetDatabase.SaveAssets();
 
             var system = new GameObject("ConstructionSystem");
-            var fences = system.AddComponent<FenceConnections>();
-            var fso = new SerializedObject(fences);
-            fso.FindProperty("_guidePrefab").objectReferenceValue = plankPrefab;
-            // 한 목책에 판자를 최대 4방향(T자·십자)까지 잇습니다.
-            fso.FindProperty("_maximumNeighbors").intValue = 4;
-            fso.FindProperty("_minimumAngle").floatValue = 30f;
-            fso.ApplyModifiedPropertiesWithoutUndo();
 
             var controller = system.AddComponent<ConstructionController>();
+            ModularConstructionSetup.Assign(controller, blueprints);
             var cso = new SerializedObject(controller);
-            var bps = cso.FindProperty("_blueprints");
-            bps.arraySize = blueprints.Length;
-            for (int i = 0; i < blueprints.Length; i++) bps.GetArrayElementAtIndex(i).objectReferenceValue = blueprints[i];
             cso.FindProperty("_workerBehaviour").objectReferenceValue = player.GetComponent<PlayerConstructionWorker>();
             cso.FindProperty("_resourcesBehaviour").objectReferenceValue = player.GetComponent<PlayerInventory>();
-            cso.FindProperty("_fences").objectReferenceValue = fences;
             cso.FindProperty("_validPreviewMaterial").objectReferenceValue = mats.valid;
             cso.FindProperty("_invalidPreviewMaterial").objectReferenceValue = mats.invalid;
             cso.FindProperty("_unfinishedMaterial").objectReferenceValue = mats.unfinished;

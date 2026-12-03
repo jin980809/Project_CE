@@ -11,7 +11,7 @@ namespace ProjectCE.Features.Construction
     /// </summary>
     public class ConstructionController : MonoBehaviour
     {
-        public const int BlueprintCount = 5;
+        private int _campStart;
         [SerializeField] private ConstructionBlueprint[] _blueprints;
         [SerializeField] private MonoBehaviour _workerBehaviour;
         [SerializeField] private MonoBehaviour _resourcesBehaviour;
@@ -40,6 +40,24 @@ namespace ProjectCE.Features.Construction
         private bool _demolishMode;
         private int _selection = -1;
         private float _yaw;
+        private ConstructionSite _previewSupport;
+        private float _foundationSkirt;
+        public bool CampTab { get; private set; }
+        public bool HasCampTab => _campStart > 0 && _campStart < _blueprints.Length;
+        public int TabStart => CampTab ? _campStart : 0;
+        public int TabCount => CampTab ? _blueprints.Length - _campStart : HasCampTab ? _campStart : _blueprints.Length;
+
+        public void SetCampTab(bool camp)
+        {
+            if (camp == CampTab || camp && !HasCampTab) return;
+            Cancel();
+            CampTab = camp;
+        }
+
+        private void SelectSlot(int slot)
+        {
+            if (slot < TabCount) SelectBlueprint(TabStart + slot);
+        }
         private bool _valid;
         private bool _previousValid;
         private FenceConnections.Guide _guide;
@@ -85,7 +103,8 @@ namespace ProjectCE.Features.Construction
                         ? "F 이어서 건설  ·  " + StageLabel(_nearbySite)
                         : "F 이어서 건설  ·  다음: " + stage.Name + " (" + ResourceTypeNames.Format(stage.Costs) + ")";
                 }
-                return "1–4 건설  ·  5 판자  ·  X 철거  ·  E 재료 줍기";
+                return HasCampTab ? "Tab 탭 전환  ·  숫자 부품 선택  ·  X 철거  ·  E 재료 줍기"
+                    : "숫자 부품 선택  ·  X 철거  ·  E 재료 줍기";
             }
         }
 
@@ -102,11 +121,13 @@ namespace ProjectCE.Features.Construction
             _resources = _resourcesBehaviour as IResourceStore;
             _camera = Camera.main;
             _hud = GetComponent<ConstructionHud>();
-            if (_worker == null || _resources == null || _blueprints == null || _blueprints.Length != BlueprintCount || _camera == null)
+            if (_worker == null || _resources == null || _blueprints == null || _blueprints.Length == 0 || _camera == null)
             {
                 Debug.LogError("[ConstructionController] 작업자·재료 보관함·설계도·카메라 연결을 확인하세요.", this);
                 enabled = false;
+                return;
             }
+            _campStart = System.Array.FindIndex(_blueprints, blueprint => blueprint != null && blueprint.Piece == ConstructionPiece.Legacy);
         }
 
         private void Update()
@@ -114,16 +135,19 @@ namespace ProjectCE.Features.Construction
             Keyboard keyboard = Keyboard.current;
             Mouse mouse = Mouse.current;
             if (keyboard == null) return;
+            if (keyboard.tabKey.wasPressedThisFrame && HasCampTab) SetCampTab(!CampTab);
             if (keyboard.cKey.wasPressedThisFrame || keyboard.escapeKey.wasPressedThisFrame)
             {
                 Cancel();
                 return;
             }
-            if (keyboard.digit1Key.wasPressedThisFrame) SelectBlueprint(0);
-            if (keyboard.digit2Key.wasPressedThisFrame) SelectBlueprint(1);
-            if (keyboard.digit3Key.wasPressedThisFrame) SelectBlueprint(2);
-            if (keyboard.digit4Key.wasPressedThisFrame) SelectBlueprint(3);
-            if (keyboard.digit5Key.wasPressedThisFrame) SelectBlueprint(4);
+            if (keyboard.digit1Key.wasPressedThisFrame) SelectSlot(0);
+            if (keyboard.digit2Key.wasPressedThisFrame) SelectSlot(1);
+            if (keyboard.digit3Key.wasPressedThisFrame) SelectSlot(2);
+            if (keyboard.digit4Key.wasPressedThisFrame) SelectSlot(3);
+            if (keyboard.digit5Key.wasPressedThisFrame) SelectSlot(4);
+            if (keyboard.digit6Key.wasPressedThisFrame) SelectSlot(5);
+            if (keyboard.digit7Key.wasPressedThisFrame) SelectSlot(6);
             if (keyboard.xKey.wasPressedThisFrame) ToggleDemolishMode();
             _nearbySite = _demolishMode ? null : FindNearbySite();
             if (keyboard.fKey.wasPressedThisFrame && _activeSite == null && !_demolishMode)
@@ -148,8 +172,8 @@ namespace ProjectCE.Features.Construction
                 UpdatePlankPlacement(mouse);
                 return;
             }
-            if (keyboard.rKey.wasPressedThisFrame) _yaw = Mathf.Repeat(_yaw + 45f, 360f);
-            UpdatePreview(mouse.position.ReadValue());
+            if (keyboard.rKey.wasPressedThisFrame) _yaw = Mathf.Repeat(_yaw + (_blueprints[_selection].Piece == ConstructionPiece.Legacy ? 45f : 90f), 360f);
+            UpdatePreview(Pointer(mouse));
             if (mouse.leftButton.wasPressedThisFrame && !IsOverHud(mouse))
             {
                 if (_valid) PlaceSelected();
@@ -261,6 +285,7 @@ namespace ProjectCE.Features.Construction
             ClearPreview();
             SetDemolishMode(false);
             _selection = index;
+            _yaw = 0f;
             _valid = false;
             _messageUntil = 0;
             if (_blueprints[index].IsPlank) return;
@@ -285,6 +310,11 @@ namespace ProjectCE.Features.Construction
             _valid = false;
             _placementReason = "땅 위에 마우스를 올리세요";
             var blueprint = _blueprints[_selection];
+            if (blueprint.Piece != ConstructionPiece.Legacy)
+            {
+                UpdateModularPreview(blueprint, _camera.ScreenPointToRay(pointer));
+                return;
+            }
             if (!ConstructionPlacement.TryGround(_camera.ScreenPointToRay(pointer), 300f, out var hit))
             {
                 _ghost.SetActive(false);
@@ -308,15 +338,55 @@ namespace ProjectCE.Features.Construction
             _previousValid = _valid;
         }
 
+        private void UpdateModularPreview(ConstructionBlueprint blueprint, Ray ray)
+        {
+            _previewSupport = null;
+            _foundationSkirt = 0f;
+            bool foundation = blueprint.Piece == ConstructionPiece.Foundation;
+            if (!Physics.Raycast(ray, out var hit, 300f, IgnoreRaycastMask, QueryTriggerInteraction.Ignore))
+            {
+                _ghost.SetActive(false);
+                return;
+            }
+            var pose = new Pose(hit.point, Quaternion.Euler(0, _yaw, 0));
+            bool snapped = ConstructionSnap.TryFind(blueprint.Piece, blueprint.Height, hit.point, _yaw, out var snap, out var support);
+            var aimedSite = hit.collider.GetComponentInParent<ConstructionSite>();
+            if (blueprint.Piece == ConstructionPiece.Floor &&
+                ConstructionSnap.TryStairLanding(aimedSite, hit.point, blueprint.Height, out var landing))
+            {
+                snapped = true;
+                snap = landing;
+                support = aimedSite;
+            }
+            if (snapped) { pose = snap; if (!foundation) _previewSupport = support; }
+            _placementReason = "완성한 부품의 연결점을 조준하세요";
+            if (Vector3.Distance(pose.position, _worker.WorkerTransform.position) > _placementRange)
+                _placementReason = "설치할 위치에 더 가까이 이동하세요";
+            else if (snapped || foundation && hit.collider.GetComponentInParent<BuildSurface>() != null)
+            {
+                if (!foundation || ConstructionPlacement.TryFoundation(ref pose, snapped, out _foundationSkirt, out _placementReason))
+                    _valid = ConstructionPlacement.CanPlace(blueprint, pose.position, pose.rotation, out _placementReason, false, _foundationSkirt);
+            }
+            _ghost.SetActive(true);
+            _ghost.transform.SetPositionAndRotation(pose.position, pose.rotation);
+            if (_valid == _previousValid) return;
+            for (int i = 0; i < _ghostRenderers.Length; i++)
+                _ghostRenderers[i].sharedMaterials = _valid ? _validMaterials[i] : _invalidMaterials[i];
+            _previousValid = _valid;
+        }
+
         private void PlaceSelected()
         {
             var blueprint = _blueprints[_selection];
             Vector3 position = _ghost.transform.position;
             Quaternion rotation = _ghost.transform.rotation;
+            var support = blueprint.Piece == ConstructionPiece.Legacy ? null : _previewSupport;
             ClearPreview();
             var site = new GameObject(blueprint.DisplayName).AddComponent<ConstructionSite>();
             site.transform.SetPositionAndRotation(position, rotation);
-            site.Initialize(blueprint, _unfinishedMaterial, _revealShader, _fences);
+            site.Initialize(blueprint, _unfinishedMaterial, _revealShader, _fences,
+                foundationSkirt: blueprint.Piece == ConstructionPiece.Foundation ? _foundationSkirt : 0f);
+            site.Support = support;
             Physics.SyncTransforms();
             AfterPlaced(site);
         }
@@ -332,7 +402,7 @@ namespace ProjectCE.Features.Construction
                 _placementReason = "울타리 연결 설정이 없습니다";
                 return;
             }
-            if (!IsOverHud(mouse) && ConstructionPlacement.TryGround(_camera.ScreenPointToRay(mouse.position.ReadValue()), 300f, out var hit)
+            if (!IsOverHud(mouse) && ConstructionPlacement.TryGround(_camera.ScreenPointToRay(Pointer(mouse)), 300f, out var hit)
                 && _fences.PickGuide(hit.point, out _guide, out index))
             {
                 Vector3 middle = (_guide.PositionA + _guide.PositionB) * .5f - _worker.WorkerTransform.position;
@@ -369,6 +439,11 @@ namespace ProjectCE.Features.Construction
 
         private void AfterPlaced(ConstructionSite site)
         {
+            if (site.Blueprint.Piece != ConstructionPiece.Legacy)
+            {
+                ShowMessage("설계도를 배치했습니다. 가까이 가서 F로 망치질하세요", 5f);
+                return;
+            }
             if (InWorkRange(site)) BeginWork(site);
             else ShowMessage("착공 위치를 표시했습니다. 가까이 가서 F로 건설하세요", 5f);
         }
@@ -392,7 +467,7 @@ namespace ProjectCE.Features.Construction
 
         private void UpdateDemolition(Mouse mouse)
         {
-            SetDemolishTarget(IsOverHud(mouse) ? null : FindDemolishTarget(mouse.position.ReadValue()));
+            SetDemolishTarget(IsOverHud(mouse) ? null : FindDemolishTarget(Pointer(mouse)));
             // 다른 목책이 완성돼 연결이 바뀌어도 미리보기가 따라오도록 매 프레임 갱신합니다(변화 없으면 재계산 안 함).
             ShowDemolishPreview(_demolishTarget);
             if (!mouse.leftButton.wasPressedThisFrame || IsOverHud(mouse)) return;
@@ -400,6 +475,11 @@ namespace ProjectCE.Features.Construction
             if (target == null)
             {
                 ShowMessage("철거할 구조물에 마우스를 올리세요");
+                return;
+            }
+            if (target.HasDependents)
+            {
+                ShowMessage("연결된 부품을 먼저 철거하세요");
                 return;
             }
             if (!target.IsComplete)
@@ -474,9 +554,16 @@ namespace ProjectCE.Features.Construction
 
         private ConstructionSite FindDemolishTarget(Vector2 pointer)
         {
-            if (!Physics.Raycast(_camera.ScreenPointToRay(pointer), out var hit, 300f, IgnoreRaycastMask, QueryTriggerInteraction.Ignore))
-                return null;
-            var site = hit.collider.GetComponentInParent<ConstructionSite>();
+            ConstructionSite site = null;
+            float nearest = float.PositiveInfinity;
+            foreach (var hit in Physics.RaycastAll(_camera.ScreenPointToRay(pointer), 300f, IgnoreRaycastMask, QueryTriggerInteraction.Collide))
+            {
+                if (hit.distance >= nearest) continue;
+                var candidate = hit.collider.GetComponentInParent<ConstructionSite>();
+                if (hit.collider.isTrigger && (candidate == null || !candidate.IsReservation(hit.collider))) continue;
+                nearest = hit.distance;
+                site = candidate;
+            }
             if (site == null || site.IsDemolishing) return null;
             Vector3 delta = site.transform.position - _worker.WorkerTransform.position;
             return new Vector2(delta.x, delta.z).magnitude <= _placementRange ? site : null;
@@ -501,10 +588,14 @@ namespace ProjectCE.Features.Construction
 
         // ---------------- 공통 ----------------
 
-        private bool IsOverHud(Mouse mouse) => _hud != null && _hud.IsOverHotbar(mouse.position.ReadValue());
+        private static Vector2 Pointer(Mouse mouse) => Cursor.lockState == CursorLockMode.Locked
+            ? new Vector2(Screen.width * .5f, Screen.height * .5f) : mouse.position.ReadValue();
+
+        private bool IsOverHud(Mouse mouse) => Cursor.lockState != CursorLockMode.Locked && _hud != null && _hud.IsOverHotbar(Pointer(mouse));
 
         private bool InWorkRange(ConstructionSite site) => site.DistanceToWorker(_worker.WorkerTransform.position) <= _workRange
-            && Mathf.Abs(site.transform.position.y - _worker.WorkerTransform.position.y) < 1.5f;
+            && Mathf.Abs(site.transform.position.y - _worker.WorkerTransform.position.y)
+                < (site.Blueprint.Piece == ConstructionPiece.Floor || site.Blueprint.Piece == ConstructionPiece.Roof ? 3.25f : 1.5f);
 
         private ConstructionSite FindNearbySite()
         {

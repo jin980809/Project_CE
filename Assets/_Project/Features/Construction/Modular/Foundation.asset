@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a48ae0e3ea5903d4b8af92c969ebc0c2, type: 3}
+  m_Name: Foundation
+  m_EditorClassIdentifier: ProjectCE.Features::ProjectCE.Features.Construction.ConstructionBlueprint
+  _displayName: "\uD1A0\uB300"
+  _completedPrefab: {fileID: 3764849472616150082, guid: 15160596f58135341a599d69f7096c49, type: 3}
+  _stages:
+  - _name: "\uC870\uB9BD"
+    _seconds: 2.5
+    _costs:
+    - _type: 0
+      _amount: 6
+  _footprint: {x: 3, y: 3}
+  _height: 0.3
+  _isFencePost: 0
+  _isPlank: 0
+  _piece: 1
