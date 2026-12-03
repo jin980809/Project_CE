@@ -15,20 +15,28 @@ EC2(Ubuntu)에서 실행하는 백엔드입니다. 로그인, 로비, 방 등록
 
 .NET SDK 10이 필요합니다.
 
+로컬 MariaDB에 개발 DB(`cast_ember_dev`)와 테스트 DB(`cast_ember_test`)가 필요합니다. 연결 문자열은 아래 "설정과 비밀 값" 참고.
+
 ```bash
 cd Server
+dotnet run --project src/CastEmber.Lobby.Api -- migrate   # 테이블 생성·변경 (새 마이그레이션이 생길 때마다)
 dotnet run --project src/CastEmber.Lobby.Api
-# 다른 창에서
-curl http://localhost:5000/health
+# 브라우저에서 http://localhost:5000/scalar → API 문서와 호출 화면
 ```
 
 ```bash
-dotnet test
+dotnet test   # 테스트 DB를 매번 비우고 시작한다 (이름이 _test로 끝나는 DB만)
 ```
+
+### DB 테이블 바꾸기
+
+`src/CastEmber.Lobby.Api/Infrastructure/Database/Migrations/`에 `NNNN_설명.sql`을 **새로 추가**합니다.
+이미 배포한 파일은 고치지 않습니다. 서버는 적용한 번호를 `schema_migrations`에 기록하고 다시 실행하지 않습니다.
 
 ## 설정과 비밀 값
 
-- 공개 설정은 `appsettings.json`에 둡니다.
+- 공개 설정은 `appsettings.json`에 둡니다. 닉네임 길이처럼 기획이 바꿀 수 있는 값은 `"Account"` 구역 (`AccountOptions.cs` 참고).
+- 연결 문자열 이름: `Main`(API), `Migrator`(테이블 생성, 없으면 Main 사용), `Test`(테스트, 로컬만)
 - DB 비밀번호 같은 비밀 값은 **저장소에 넣지 않고** `server.secret.json` 파일에 둡니다 (`.gitignore`가 `*.secret.json`을 제외).
   - 로컬: 저장소 루트의 `Config/server.secret.json` (실행 설정 `launchSettings.json`이 `CE_SECRETS_FILE`로 지정)
   - EC2: 배포 폴더 안의 `server.secret.json`, 또는 환경 변수 `CE_SECRETS_FILE`로 경로 지정
@@ -57,10 +65,23 @@ sudo systemctl enable ce-api
 powershell -ExecutionPolicy Bypass -File Server/deploy/deploy.ps1 -HostName <탄력적 IP> -KeyPath <pem 경로>
 ```
 
-빌드 → 업로드 → 교체 → 재시작 → `/health` 확인까지 한 번에 합니다. 로그는 서버에서 `journalctl -u ce-api -f`.
+빌드 → 업로드 → DB 마이그레이션 → 교체 → 재시작 → `/health` 확인까지 한 번에 합니다. 로그는 서버에서 `journalctl -u ce-api -f`.
+마이그레이션은 MariaDB root(unix_socket 인증, `sudo`)로 실행하므로 API 계정 `ce_app`에는 읽기·쓰기 권한만 둡니다.
 
 ## API
+
+자세한 요청·응답 형식은 서버의 `/scalar` (OpenAPI 원본: `/openapi/v1.json`).
+실패 응답은 모두 `{ "code": "...", "message": "..." }`이고, 클라이언트는 `code`로 분기합니다 (`Infrastructure/Errors/ErrorCodes.cs`).
+🔒 표시는 `Authorization: Bearer <로그인 토큰>` 헤더가 필요합니다.
 
 | 메서드 | 경로 | 설명 |
 | --- | --- | --- |
 | GET | `/health` | 서버 상태, 버전, 서버 시각 |
+| POST | `/api/v1/auth/register` | 가입. 복구 코드는 이때 한 번만 받음 |
+| POST | `/api/v1/auth/login` | 로그인. 같은 계정의 이전 로그인은 끊김 (`SESSION_REPLACED`) |
+| POST | `/api/v1/auth/reset-password` | 아이디 + 복구 코드로 비밀번호 재설정. 새 복구 코드 발급 |
+| GET 🔒 | `/api/v1/me` | 내 정보 (`nickname`이 null이면 닉네임 설정 필요) |
+| PUT 🔒 | `/api/v1/me/nickname` | 닉네임 설정·변경 (2글자 이상, 너비 16 이하: 한글 2, 영문·숫자 1) |
+| PUT 🔒 | `/api/v1/me/appearance` | 외형 JSON 저장 |
+| POST 🔒 | `/api/v1/me/logout` | 로그아웃 |
+| POST 🔒 | `/api/v1/me/delete` | 계정 삭제 (비밀번호 재확인) |
