@@ -34,5 +34,11 @@ namespace ProjectCE.Core
 
         /// <summary>지금 걸린 상태를 tags에 채웁니다(비우지 않고 덧붙임).</summary>
         void GetStatusTags(List<StatusTag> tags);
+
+        /// <summary>플레이어 위치(월드). 미니맵에 씁니다.</summary>
+        UnityEngine.Vector3 Position { get; }
+
+        /// <summary>플레이어가 보는 방향(도, 0 = +Z 북쪽, 시계 방향). 미니맵 화살표에 씁니다.</summary>
+        float Heading { get; }
     }
 }

@@ -32,6 +32,14 @@ namespace ProjectCE.Features.Hunting
             public float heat;
         }
 
+        // 물 끓이기·증류(docs/SURVIVAL_BALANCE.md 1·8장). 모닥불 가운데 그릇 하나를 올려 둔다.
+        // 끓이기: 연못 물 1잔 → 20초 → 끓인 물 1잔. 증류: 증류 장치가 가방에 있으면 바닷물 2잔 → 90초 → 정제수 1잔 + 빈 그릇 1 + 소금 1.
+        enum Pot { None, Boil, Distill }
+        const float BoilSeconds = 20, DistillSeconds = 90;
+        Pot pot;
+        float potHeat;
+        readonly Transform potBody;
+
         readonly int[] counts = new int[Names.Length];
         readonly Piece[] spit = new Piece[3];
         readonly Transform root, flames;
@@ -117,6 +125,13 @@ namespace ProjectCE.Features.Hunting
             var sm = new TreeCritters.Sculpt();
             sm.Blob(Vector3.zero, new Vector3(.03f, .027f, .04f), Raw, 6, 4);
             smallMeatMesh = Keep(sm.Build("Small meat"));
+
+            // 잿불 위에 얹은 그릇과 그 안의 물.
+            var b = new TreeCritters.Sculpt();
+            b.Blob(new Vector3(0, .035f, 0), new Vector3(.075f, .035f, .075f), new Color(.40f, .27f, .16f), 8, 3);
+            b.Blob(new Vector3(0, .062f, 0), new Vector3(.062f, .008f, .062f), new Color(.35f, .58f, .72f), 8, 2);
+            potBody = Part("Water bowl", Keep(b.Build("Water bowl")), root, paint);
+            potBody.gameObject.SetActive(false);
         }
 
         Mesh Keep(Mesh mesh)
@@ -210,6 +225,8 @@ namespace ProjectCE.Features.Hunting
         public string FireHint()
         {
             string fuel = Title + " " + (fire.Burning ? "연료 " + FireSource.Duration(fire.Fuel) : Home ? "불씨만 남음" : "꺼짐");
+            string status = PotStatus();
+            if (status != null) fuel += "   " + status;
             string action = CookAction();
             if (action == null)
             {
@@ -220,13 +237,68 @@ namespace ProjectCE.Features.Hunting
             return fuel + "   " + action;
         }
 
-        // 꼬챙이에서 할 일(꺼내기·올리기). 없으면 null.
+        // 꼬챙이·그릇에서 할 일(꺼내기·올리기). 없으면 null.
         string CookAction()
         {
             foreach (var p in spit) if (Ready(p)) return "[E] 다 구운 고기 꺼내기";
+            if (PotReady) return pot == Pot.Boil ? "[E] 끓인 물 꺼내기" : "[E] 정제수와 소금 꺼내기";
             bool raw = Count(Item.Meat) + Count(Item.SmallMeat) > 0;
             if (raw && FreeSlot() >= 0) return fire.Burning ? "[E] 꼬챙이에 고기 올리기" : null;
+            if (pot == Pot.None && fire.Burning)
+            {
+                if (Has(ResourceType.PondWater, 1)) return "[E] 연못 물 끓이기 (" + BoilSeconds + "초)";
+                if (Has(ResourceType.DistillKit, 1) && Has(ResourceType.SeaWater, 2)) return "[E] 바닷물 2잔 증류하기 (" + DistillSeconds + "초)";
+            }
             return null;
+        }
+
+        bool Has(ResourceType type, int amount) => Store != null && Store.Get(type) >= amount;
+        bool PotReady => pot != Pot.None && potHeat >= (pot == Pot.Boil ? BoilSeconds : DistillSeconds);
+
+        // 그릇이 올라가 있으면 진행 상황, 아니면 null.
+        string PotStatus()
+        {
+            if (pot == Pot.None || PotReady) return null;
+            float need = pot == Pot.Boil ? BoilSeconds : DistillSeconds;
+            return (pot == Pot.Boil ? "물 끓이는 중 " : "증류 중 ") + Mathf.RoundToInt(100 * potHeat / need) + "%";
+        }
+
+        // 그릇 일을 했으면 true.
+        bool UsePot()
+        {
+            if (Store == null) return false;
+            if (PotReady)
+            {
+                if (pot == Pot.Boil)
+                {
+                    PutInBag(ResourceType.BoiledWater, 1);
+                    Notify("+끓인 물 1");
+                }
+                else
+                {
+                    PutInBag(ResourceType.PureWater, 1);
+                    PutInBag(ResourceType.Bowl, 1);
+                    PutInBag(ResourceType.Salt, 1);
+                    Notify("+정제수 1, 소금 1, 빈 그릇 1");
+                }
+                pot = Pot.None;
+                potBody.gameObject.SetActive(false);
+                return true;
+            }
+            if (pot != Pot.None || !fire.Burning) return false;
+            if (Store.TrySpend(new[] { new ResourceCost(ResourceType.PondWater, 1) }, null)) pot = Pot.Boil;
+            else if (Has(ResourceType.DistillKit, 1) && Store.TrySpend(new[] { new ResourceCost(ResourceType.SeaWater, 2) }, null)) pot = Pot.Distill;
+            else return false;
+            potHeat = 0;
+            potBody.gameObject.SetActive(true);
+            potBody.localScale = Vector3.one * (pot == Pot.Distill ? 1.3f : 1);
+            return true;
+        }
+
+        void PutInBag(ResourceType type, int amount)
+        {
+            int added = Store.Add(type, amount);
+            if (added < amount) Notify("가방이 가득 차 " + ResourceTypeNames.Korean(type) + " " + (amount - added) + "개를 버렸어요");
         }
 
         // E: 꼬챙이 일이 있으면 그것을, 없으면 장작 1개를 넣는다.
@@ -245,6 +317,11 @@ namespace ProjectCE.Features.Hunting
         // Takes off a finished piece if there is one, otherwise puts a raw piece on the spit.
         public void Use()
         {
+            // 다 구운 고기가 먼저, 다음은 다 끓은 물. 날고기가 있으면 꼬챙이에 올리고, 없으면 물을 올린다.
+            bool meatReady = false;
+            foreach (var p in spit) if (Ready(p)) meatReady = true;
+            bool raw = Count(Item.Meat) + Count(Item.SmallMeat) > 0 && FreeSlot() >= 0;
+            if (!meatReady && (PotReady || !raw) && UsePot()) return;
             for (int i = 0; i < spit.Length; i++)
             {
                 var p = spit[i];
@@ -290,6 +367,7 @@ namespace ProjectCE.Features.Hunting
             flames.localRotation = Quaternion.Euler(0, clock * 40, 0);
             glow.intensity = 1.6f * flicker * strength;
             glow.range = Mathf.Max(2, fire.Radius);
+            if (pot != Pot.None && fire.Burning) potHeat += dt;
             foreach (var p in spit)
             {
                 if (p == null) continue;

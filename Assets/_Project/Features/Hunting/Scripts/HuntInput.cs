@@ -81,6 +81,8 @@ namespace ProjectCE.Features.Hunting
         // F: 횃불 들기/넣기(기획서 조작표).
         public static bool TorchPressed => Keys != null && Keys.fKey.wasPressedThisFrame;
         public static bool StowPressed => Keys != null && Keys.qKey.wasPressedThisFrame;
+        // C: 휴식(앉기 → 한 번 더 누르면 눕기 → 한 번 더 누르면 일어남). 건설 중 C(취소)와 겹치지 않게 IslandField가 건설 모드에서는 무시한다.
+        public static bool RestPressed => Keys != null && Keys.cKey.wasPressedThisFrame;
         // 응급 처치(H 길게): 풀잎으로 감거나 모닥불로 지진다.
         public static bool TreatPressed => Keys != null && Keys.hKey.wasPressedThisFrame;
         public static bool TreatHeld => Keys != null && Keys.hKey.isPressed;

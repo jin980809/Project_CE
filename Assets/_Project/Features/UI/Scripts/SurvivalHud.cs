@@ -58,6 +58,8 @@ namespace ProjectCE.Features.UI
                 if (behaviour is not ISurvivalStatus) continue;
                 var hud = new GameObject("Survival HUD").AddComponent<SurvivalHud>();
                 hud._source = behaviour;
+                // 오른쪽 아래 미니맵과 N 전체 지도도 같이 붙인다(섬 지도가 없는 씬에서는 그리지 않음).
+                hud.gameObject.AddComponent<MapHud>().Init((ISurvivalStatus)behaviour, hud.art);
                 return;
             }
         }

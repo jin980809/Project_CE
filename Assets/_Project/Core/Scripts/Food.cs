@@ -1,31 +1,74 @@
 namespace ProjectCE.Core
 {
     /// <summary>
-    /// 먹을 수 있는 것과 먹으면 얼마나 배가 차는지(기획서 5-1 허기, 수치는 임시).
-    /// 날고기는 배를 조금 채우지만 절반 확률로 배탈이 난다(12/3 결정).
+    /// 먹고 마실 수 있는 것과 그 효과(docs/SURVIVAL_BALANCE.md 1·2장, 수치는 임시).
     /// 가방(인벤토리)과 생존자(사냥)가 같이 쓰도록 Core에 둡니다.
     /// </summary>
     public static class Food
     {
-        /// <summary>날고기를 먹었을 때 배탈이 날 확률.</summary>
-        public const float RawSickChance = .5f;
+        /// <summary>먹거나 마실 수 있는지(가방 메뉴·퀵슬롯).</summary>
+        public static bool IsFood(ResourceType type) => Hunger(type) > 0 || IsDrink(type);
 
-        public static bool IsFood(ResourceType type) => Hunger(type) > 0;
+        /// <summary>그릇에 담긴 물이라 마시면 빈 그릇이 남는지.</summary>
+        public static bool IsDrink(ResourceType type) =>
+            type == ResourceType.SeaWater || type == ResourceType.PondWater || type == ResourceType.BoiledWater || type == ResourceType.PureWater;
 
-        /// <summary>먹으면 차는 허기(최대 100). 음식이 아니면 0.</summary>
+        /// <summary>먹으면 차는 포만감(최대 100).</summary>
         public static float Hunger(ResourceType type)
         {
             switch (type)
             {
-                case ResourceType.RoastMeat: return 40;
-                case ResourceType.SmallRoastMeat: return 20;
+                case ResourceType.RoastMeat: return 35;
+                case ResourceType.SmallRoastMeat: return 18;
                 case ResourceType.BurntMeat: return 10;
-                case ResourceType.Meat: return 10;
-                case ResourceType.SmallMeat: return 5;
+                case ResourceType.Meat: return 15;
+                case ResourceType.SmallMeat: return 8;
+                default: return 0;
+            }
+        }
+
+        /// <summary>먹거나 마시면 바뀌는 수분. 바닷물은 오히려 줄인다.</summary>
+        public static float Thirst(ResourceType type)
+        {
+            switch (type)
+            {
+                case ResourceType.SeaWater: return -10;
+                case ResourceType.PondWater: return 25;
+                case ResourceType.BoiledWater: return 25;
+                case ResourceType.PureWater: return 30;
+                case ResourceType.RoastMeat:
+                case ResourceType.Meat: return 5;
+                case ResourceType.SmallRoastMeat:
+                case ResourceType.SmallMeat: return 3;
+                default: return 0;
+            }
+        }
+
+        /// <summary>먹거나 마셨을 때 식중독에 걸릴 확률(신선도는 아직 반영하지 않음).</summary>
+        public static float SickChance(ResourceType type)
+        {
+            switch (type)
+            {
+                case ResourceType.Meat:
+                case ResourceType.SmallMeat: return .25f;
+                // 연못 물은 기획의 "강물"과 같은 값으로 둔다(섬에 강이 아직 없음).
+                case ResourceType.PondWater: return .1f;
                 default: return 0;
             }
         }
 
         public static bool IsRaw(ResourceType type) => type == ResourceType.Meat || type == ResourceType.SmallMeat;
+
+        /// <summary>가방 메뉴에 쓰는 한 줄 설명. 예: "포만감 +15 · 수분 +5 · 식중독 25%".</summary>
+        public static string Describe(ResourceType type)
+        {
+            var text = new System.Text.StringBuilder();
+            float hunger = Hunger(type), thirst = Thirst(type), sick = SickChance(type);
+            if (hunger > 0) text.Append("포만감 +").Append(hunger);
+            if (thirst != 0) text.Append(text.Length > 0 ? " · " : "").Append("수분 ").Append(thirst > 0 ? "+" : "").Append(thirst);
+            if (sick > 0) text.Append(" · 식중독 ").Append(UnityEngine.Mathf.RoundToInt(sick * 100)).Append('%');
+            if (type == ResourceType.SeaWater) text.Append(" · 자주 마시면 구토");
+            return text.ToString();
+        }
     }
 }

@@ -335,9 +335,9 @@ namespace ProjectCE.Features.Inventory
             switch (action)
             {
                 case ItemAction.Eat:
-                    name = "먹기";
-                    detail = "허기 +" + Food.Hunger(_menuType) + (Food.IsRaw(_menuType) ? " · 날것이라 배탈 날 수 있음" : "");
-                    can = _eater != null && _eater.CanEat(out reason);
+                    name = Food.IsDrink(_menuType) ? "마시기" : "먹기";
+                    detail = Food.Describe(_menuType);
+                    can = _eater != null && _eater.CanEat(_menuType, out reason);
                     if (_eater == null) reason = "먹을 사람이 없어요";
                     break;
                 case ItemAction.Feed:

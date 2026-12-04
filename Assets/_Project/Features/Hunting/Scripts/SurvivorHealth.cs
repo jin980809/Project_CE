@@ -17,8 +17,8 @@ namespace ProjectCE.Features.Hunting
         public const float LightAbove = .75f * Max, SeriousAbove = .5f * Max;
         // 맞은 직후 연속으로 맞지 않게 하는 무적 시간. 돌진 한 번이 두 번 들어가는 것도 막는다.
         const float InvulnerableSeconds = 1;
-        // 경상이거나 치료한 상처는, 이만큼 안 맞으면 초당 회복량만큼 낫는다.
-        const float RegenDelay = 10, LightRegen = 2, TreatedRegen = 1;
+        // 경상이거나 치료한 상처는, 이만큼 안 맞으면 초당 회복량만큼 낫는다(docs/SURVIVAL_BALANCE.md 0장: 초당 0.5).
+        const float RegenDelay = 10, LightRegen = .5f, TreatedRegen = .5f;
         // 위급: 지혈 전 초당 출혈량(49에서 약 1분 40초 뒤 사망), 지혈 뒤 초당 회복량(20에서 50까지 약 2분).
         const float BleedRate = .5f, CriticalRegen = .25f;
         // 사망 화면을 보여 주는 시간. 그 뒤 처음 자리에서 다시 시작한다.
@@ -68,8 +68,14 @@ namespace ProjectCE.Features.Hunting
             if (Current <= 0) deathTime = DeathSeconds;
         }
 
-        // 굶주리거나 배탈이 난 동안은 자연 회복이 멈춘다(IslandField가 매 프레임 정함).
+        // 굶주리거나 목이 바짝 마른 동안은 자연 회복이 멈춘다(IslandField가 매 프레임 정함).
         public bool NoRegen { get; set; }
+
+        // 자연 회복 배율. 식중독이면 줄고 쉬면 는다(IslandField가 매 프레임 정함).
+        public float RegenScale { get; set; } = 1;
+
+        // 맞은 횟수. 바뀌면 쉬던 생존자를 일으킨다.
+        public int Hits { get; private set; }
 
         // 상처를 감싸거나 지졌다. 출혈이 멈추고 회복이 시작된다.
         public void Treat()
@@ -93,6 +99,7 @@ namespace ProjectCE.Features.Hunting
             Current = Mathf.Max(0, Current - amount);
             sinceHit = 0;
             flash = FlashSeconds;
+            Hits++;
             // 중상 이상이 되는 피해는 상처를 (다시) 연다.
             if (Current < LightAbove) Treated = false;
             if (Current <= 0) deathTime = DeathSeconds;
@@ -118,13 +125,13 @@ namespace ProjectCE.Features.Hunting
                         Current = Mathf.Max(0, Current - BleedRate * dt);
                         if (Current <= 0) deathTime = DeathSeconds;
                     }
-                    else Current = Mathf.Min(Max, Current + CriticalRegen * dt);
+                    else Current = Mathf.Min(Max, Current + CriticalRegen * RegenScale * dt);
                     break;
                 case Injury.Serious:
-                    if (Treated && sinceHit >= RegenDelay) Current = Mathf.Min(Max, Current + TreatedRegen * dt);
+                    if (Treated && sinceHit >= RegenDelay) Current = Mathf.Min(Max, Current + TreatedRegen * RegenScale * dt);
                     break;
                 default:
-                    if (sinceHit >= RegenDelay) Current = Mathf.Min(Max, Current + LightRegen * dt);
+                    if (sinceHit >= RegenDelay) Current = Mathf.Min(Max, Current + LightRegen * RegenScale * dt);
                     break;
             }
         }

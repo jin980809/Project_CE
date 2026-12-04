@@ -114,7 +114,7 @@ namespace ProjectCE.Features.Inventory
         // 음식 칸: 들지 않고 바로 1개 먹는다. 못 먹으면(다른 동작 중 등) 그대로 둔다.
         private void EatFrom(ResourceType food)
         {
-            if (_eater == null || !Has(food) || !_eater.CanEat(out _)) return;
+            if (_eater == null || !Has(food) || !_eater.CanEat(food, out _)) return;
             if (_inventory.TrySpend(new[] { new ResourceCost(food, 1) }, null)) _eater.Eat(food);
         }
 

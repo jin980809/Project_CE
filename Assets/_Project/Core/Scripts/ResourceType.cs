@@ -29,5 +29,14 @@ namespace ProjectCE.Core
         // 근접 무기(기획서 6장 장비). 칼을 퀵슬롯으로 들면 가방에 방패가 있을 때 왼손에 같이 든다.
         Sword,
         Shield,
+        // 물(docs/SURVIVAL_BALANCE.md 1장). 물은 그릇 1잔 단위로 들고 다니고, 마시면 빈 그릇이 남는다.
+        Bowl,
+        SeaWater,
+        PondWater,
+        BoiledWater,
+        PureWater,
+        Salt,
+        // 모닥불 옆에서 바닷물을 증류하는 장치(8장). 가방에 있으면 모닥불에서 증류할 수 있다.
+        DistillKit,
     }
 }

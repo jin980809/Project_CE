@@ -42,6 +42,12 @@ namespace ProjectCE.Features.Inventory
                 C(ResourceType.Stone, 3), C(ResourceType.Wood, 1), C(ResourceType.Herb, 1)),
             new CraftingRecipe("돌망치", Place.Hand, 2.5f, ResourceType.StoneHammer, 1, false,
                 C(ResourceType.Stone, 2), C(ResourceType.Wood, 2), C(ResourceType.Herb, 1)),
+            // 물그릇(docs/SURVIVAL_BALANCE.md 8장). 원래는 코코넛을 깨서 얻는 껍질인데, 섬에 코코넛 나무가 생기기 전까지 나무로 깎는다(임시).
+            new CraftingRecipe("그릇 (임시)", Place.Hand, 2.5f, ResourceType.Bowl, 1, false,
+                C(ResourceType.Wood, 1)),
+            // 줄이 아직 없어서 풀잎으로 묶는다(다른 제작법과 같음).
+            new CraftingRecipe("증류 장치", Place.Hand, 5f, ResourceType.DistillKit, 1, false,
+                C(ResourceType.Bowl, 2), C(ResourceType.Wood, 2), C(ResourceType.Herb, 1)),
             new CraftingRecipe("작업대", Place.Hand, 10f, default, 0, true,
                 C(ResourceType.Wood, 8), C(ResourceType.Stone, 4)),
 

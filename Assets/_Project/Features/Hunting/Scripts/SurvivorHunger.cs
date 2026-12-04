@@ -3,53 +3,36 @@ using UnityEngine;
 
 namespace ProjectCE.Features.Hunting
 {
-    // 생존자 허기와 배탈(기획서 5-1, 수치는 임시. 12/3 결정: 하루에 한 끼 반, 날고기는 절반 확률로 배탈).
-    // - 허기 100이 약 12분에 0이 된다(하루 17분에 한 끼 반). 달리면 2배로 줄어든다.
-    // - 0이면 체력이 서서히 줄고(초당 .25, 체력 100이면 약 7분) 자연 회복이 멈춘다.
-    // - 배탈: 90초 동안 처음 45초에 걸쳐 점점 심해지고 끝날 무렵 가라앉는다. 심한 만큼 체력이 줄고(최대 초당 .3)
-    //   스태미나 회복이 느려진다(최대 60%). 그동안 자연 회복도 멈춘다. 다시 날고기를 먹고 배탈이 나면 시간이 다시 90초가 된다.
+    // 생존자 포만감(docs/SURVIVAL_BALANCE.md 0·2장, 수치는 임시).
+    // - 100이 걷기 기준 15분에 0이 된다. 달리면 2배, 쉬면 덜 준다(배율은 IslandField가 넘김).
+    // - 0이면 체력이 서서히 줄고(초당 .25) 자연 회복이 멈춘다.
+    // - 식중독이면 최대 포만감이 줄어든다(cap). 식중독 자체는 SurvivorIllness가 맡는다.
     public sealed class SurvivorHunger
     {
         public const float Max = 100, Low = 30;
-        const float EmptySeconds = 720, RunScale = 2, StarveDamage = .25f;
-        const float SickSeconds = 90, SickRamp = 45, SickFade = 20, SickDamage = .3f, SickStaminaCut = .6f;
-
-        float sickTime, sickLeft;
+        const float EmptySeconds = 900, StarveDamage = .25f;
 
         public float Current { get; private set; } = Max;
         public bool Starving => Current <= 0;
-        public bool Sick => sickLeft > 0;
-        // 배탈이 얼마나 심한지 0~1.
-        public float Sickness => Sick ? Mathf.Min(Mathf.Clamp01(sickTime / SickRamp), Mathf.Clamp01(sickLeft / SickFade)) : 0;
 
         // 초당 줄어드는 체력.
-        public float HealthDrain => (Starving ? StarveDamage : 0) + Sickness * SickDamage;
-        public float StaminaRegenScale => 1 - SickStaminaCut * Sickness;
-        public bool BlocksRegen => Starving || Sick;
+        public float HealthDrain => Starving ? StarveDamage : 0;
 
-        public void Tick(float dt, bool running)
+        // scale: 활동 배율(달리기 2, 쉬기 .5~.7). cap: 지금 최대 포만감에서 빠지는 양.
+        public void Tick(float dt, float scale, float cap)
         {
-            Current = Mathf.Max(0, Current - Max / EmptySeconds * (running ? RunScale : 1) * dt);
-            if (!Sick) return;
-            sickTime += dt;
-            sickLeft = Mathf.Max(0, sickLeft - dt);
+            Current = Mathf.Clamp(Current - Max / EmptySeconds * scale * dt, 0, Max - cap);
         }
 
-        // 먹는다. 날것이면 절반 확률로 배탈이 나고 true를 돌려준다.
-        public bool Eat(ResourceType food)
+        public void Add(float amount, float cap)
         {
-            Current = Mathf.Min(Max, Current + Food.Hunger(food));
-            if (!Food.IsRaw(food) || Random.value >= Food.RawSickChance) return false;
-            if (!Sick) sickTime = 0;
-            sickLeft = SickSeconds;
-            return true;
+            Current = Mathf.Clamp(Current + amount, 0, Max - cap);
         }
 
-        // 다시 깨어날 때. 배탈은 낫고 허기는 조금 비어 있다.
+        // 다시 깨어날 때 포만감은 조금 비어 있다.
         public void Reset(float amount)
         {
             Current = Mathf.Clamp(amount, 0, Max);
-            sickTime = sickLeft = 0;
         }
     }
 }

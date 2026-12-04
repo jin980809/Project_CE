@@ -30,10 +30,10 @@ namespace ProjectCE.Features.Hunting
         bool ICraftWorker.IsDown => _field != null && _field.IsDead;
 
         // 먹기는 가방 창·퀵슬롯에서 부르고, 허기는 생존자(IslandField)가 관리한다.
-        bool IEater.CanEat(out string reason)
+        bool IEater.CanEat(ResourceType food, out string reason)
         {
             reason = _field == null ? "먹을 수 없어요" : _crafting ? "만드는 중이에요" : null;
-            return reason == null && _field.CanEat(out reason);
+            return reason == null && _field.CanEat(food, out reason);
         }
 
         void IEater.Eat(ResourceType food) => _field?.Eat(food);

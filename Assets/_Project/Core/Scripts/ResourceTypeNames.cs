@@ -31,6 +31,13 @@ namespace ProjectCE.Core
                 case ResourceType.CampfireKit: return "모닥불 세트";
                 case ResourceType.Sword: return "돌칼";
                 case ResourceType.Shield: return "나무 방패";
+                case ResourceType.Bowl: return "빈 그릇";
+                case ResourceType.SeaWater: return "바닷물";
+                case ResourceType.PondWater: return "연못 물";
+                case ResourceType.BoiledWater: return "끓인 물";
+                case ResourceType.PureWater: return "정제수";
+                case ResourceType.Salt: return "소금";
+                case ResourceType.DistillKit: return "증류 장치";
                 default: return type.ToString();
             }
         }
@@ -41,7 +48,7 @@ namespace ProjectCE.Core
         /// <summary>한 칸에 하나만 들어가는 도구·장비인지(횃불은 여러 개 쌓임).</summary>
         public static bool IsTool(ResourceType type) =>
             type == ResourceType.StoneAxe || type == ResourceType.StonePickaxe || type == ResourceType.StoneHammer || type == ResourceType.Bow
-            || type == ResourceType.Sword || type == ResourceType.Shield;
+            || type == ResourceType.Sword || type == ResourceType.Shield || type == ResourceType.DistillKit;
 
         /// <summary>한 칸에 몇 개까지 쌓이는지. 도구는 1, 횃불·모닥불 세트는 5, 음식은 10, 나머지는 가방 기본값.</summary>
         public static int StackLimit(ResourceType type, int normal)

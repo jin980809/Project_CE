@@ -12,7 +12,7 @@ namespace ProjectCE.Features.WorldGen
     /// 사냥이 지면·장애물을 레이어로 구분하므로 청크는 WorldLayers.Ground, 자연물·장소는 WorldLayers.Obstacle에 둡니다.
     /// 시드마다 동물 서식지(IslandHabitat)도 계산해 IWildlifeHabitat로 내줍니다.
     /// </summary>
-    public class IslandTerrainBuilder : MonoBehaviour, IWildlifeHabitat
+    public class IslandTerrainBuilder : MonoBehaviour, IWildlifeHabitat, IWaterMap, IIslandMap
     {
         [SerializeField] private IslandGenSettings _settings;
         [Tooltip("섬 시드. 같은 시드면 항상 같은 섬이 나옵니다.")]
@@ -43,6 +43,29 @@ namespace ProjectCE.Features.WorldGen
         [SerializeField, HideInInspector] private List<Mesh> _ownedMeshes = new List<Mesh>();
 
         public IslandHeightmap Heightmap { get; private set; }
+
+        // 미니맵·전체 지도용 그림. 처음 쓸 때 그리고, 섬을 다시 만들면 지운다.
+        private Texture2D _mapTexture;
+
+        public Texture2D MapTexture
+        {
+            get
+            {
+                if (_mapTexture == null && Heightmap != null && _settings != null) _mapTexture = IslandMapPainter.Paint(Heightmap, _settings);
+                return _mapTexture;
+            }
+        }
+
+        public Rect MapArea
+        {
+            get
+            {
+                if (Heightmap == null) return default;
+                var min = transform.TransformPoint(new Vector3(Heightmap.OriginX, 0f, Heightmap.OriginZ));
+                var max = transform.TransformPoint(new Vector3(Heightmap.OriginX + Heightmap.WidthMeters, 0f, Heightmap.OriginZ + Heightmap.DepthMeters));
+                return Rect.MinMaxRect(Mathf.Min(min.x, max.x), Mathf.Min(min.z, max.z), Mathf.Max(min.x, max.x), Mathf.Max(min.z, max.z));
+            }
+        }
         public ulong Seed => (ulong)_seed;
         public bool HabitatReady => Heightmap != null;
         public IReadOnlyList<Vector3> HabitatPoints => _habitat;
@@ -118,6 +141,8 @@ namespace ProjectCE.Features.WorldGen
             _generatedRoot = null;
             _chunkRoot = null;
             _habitat.Clear();
+            if (_mapTexture != null) Release(_mapTexture);
+            _mapTexture = null;
             Heightmap = null;
         }
 
@@ -134,6 +159,28 @@ namespace ProjectCE.Features.WorldGen
             if (Heightmap == null) return transform.position.y;
             var local = transform.InverseTransformPoint(new Vector3(worldX, transform.position.y, worldZ));
             return transform.TransformPoint(new Vector3(local.x, Heightmap.SampleHeight(local.x, local.z), local.z)).y;
+        }
+
+        // 물을 뜰 수 있는 수면 아래 깊이(m). 젖은 모래 정도로는 뜨지 못한다.
+        private const float ScoopDepth = 0.05f;
+        private static readonly Vector2[] WaterProbes =
+            { Vector2.zero, Vector2.right, Vector2.left, Vector2.up, Vector2.down, new Vector2(.7f, .7f), new Vector2(-.7f, .7f), new Vector2(.7f, -.7f), new Vector2(-.7f, -.7f) };
+
+        /// <summary>바다는 이 물체의 높이(바다 평면), 연못은 생성한 연못 수면. 둘레 몇 군데를 찍어 물가에서도 뜰 수 있게 합니다.</summary>
+        public WaterKind WaterNear(Vector3 position, float reach)
+        {
+            if (Heightmap == null) return WaterKind.None;
+            bool sea = false;
+            foreach (var probe in WaterProbes)
+            {
+                var world = position + new Vector3(probe.x, 0f, probe.y) * reach;
+                var local = transform.InverseTransformPoint(world);
+                float ground = Heightmap.SampleHeight(local.x, local.z);
+                foreach (var pond in Heightmap.Ponds)
+                    if (pond.Contains(local.x, local.z) && ground < pond.WaterHeight - ScoopDepth) return WaterKind.Fresh;
+                if (ground < -ScoopDepth) sea = true;
+            }
+            return sea ? WaterKind.Sea : WaterKind.None;
         }
 
         private void CreateChunk(int x0, int z0, int w, int d, Material[] materials)

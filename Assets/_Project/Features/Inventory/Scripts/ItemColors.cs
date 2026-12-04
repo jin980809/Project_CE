@@ -31,6 +31,13 @@ namespace ProjectCE.Features.Inventory
                 case ResourceType.CampfireKit: return new Color(.8f, .38f, .15f);
                 case ResourceType.Sword: return new Color(.68f, .72f, .76f);
                 case ResourceType.Shield: return new Color(.5f, .34f, .2f);
+                case ResourceType.Bowl: return new Color(.48f, .33f, .2f);
+                case ResourceType.SeaWater: return new Color(.16f, .42f, .5f);
+                case ResourceType.PondWater: return new Color(.36f, .55f, .42f);
+                case ResourceType.BoiledWater: return new Color(.55f, .78f, .9f);
+                case ResourceType.PureWater: return new Color(.78f, .92f, 1f);
+                case ResourceType.Salt: return new Color(.95f, .95f, .97f);
+                case ResourceType.DistillKit: return new Color(.6f, .48f, .32f);
                 default: return Color.white;
             }
         }
