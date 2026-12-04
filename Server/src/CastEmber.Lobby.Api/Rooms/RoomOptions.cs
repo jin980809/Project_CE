@@ -1,0 +1,27 @@
+namespace CastEmber.Lobby.Api.Rooms;
+
+/// <summary>
+/// 방 규칙 중 기획이 바꿀 수 있는 값. appsettings.json의 "Room" 구역에서 읽는다.
+/// </summary>
+public sealed class RoomOptions
+{
+    public const string SectionName = "Room";
+
+    /// <summary>방 최대 인원. 지금은 4인 고정, 나중에 6으로 늘린다. (기획 답변 12/03)</summary>
+    public int MaxPlayers { get; set; } = 4;
+
+    /// <summary>방 이름 최대 글자 수.</summary>
+    public int NameMaxChars { get; set; } = 24;
+
+    /// <summary>비공개방 비밀번호 최대 길이.</summary>
+    public int PasswordMaxLength { get; set; } = 32;
+
+    /// <summary>방장 클라이언트가 하트비트를 보내는 주기. 방을 만들 때 응답으로 알려 준다.</summary>
+    public int HeartbeatIntervalSeconds { get; set; } = 10;
+
+    /// <summary>마지막 하트비트 뒤 이 시간이 지나면 방장이 꺼진 것으로 보고 목록에서 뺀다.</summary>
+    public int HeartbeatTimeoutSeconds { get; set; } = 30;
+
+    /// <summary>방 목록 한 번에 돌려줄 최대 개수.</summary>
+    public int ListLimit { get; set; } = 100;
+}

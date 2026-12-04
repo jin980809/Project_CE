@@ -1,0 +1,34 @@
+namespace CastEmber.Lobby.Api.Rooms;
+
+// 방 API 요청·응답 형식. JSON 이름은 camelCase로 나간다.
+
+/// <param name="Password">비우면 공개방. 넣으면 비공개방(참가할 때 같은 비밀번호 필요).</param>
+/// <param name="Address">방장 PC 주소. 지금(LAN 테스트)은 방장 클라이언트가 자기 사내 IP(예: 192.168.0.12)를 넣는다. 릴레이를 붙이면 바뀐다.</param>
+/// <param name="Port">Mirror 포트. 기본 KCP Transport는 7777.</param>
+public sealed record CreateRoomRequest(string? Name, string? Password, string? Address, int? Port);
+
+/// <param name="HeartbeatIntervalSeconds">방장 클라이언트는 이 주기로 heartbeat를 보내야 한다. 끊기면 방이 목록에서 빠진다.</param>
+public sealed record CreateRoomResponse(long RoomId, int HeartbeatIntervalSeconds);
+
+/// <param name="Locked">비공개방이면 true. 참가할 때 비밀번호를 받는다.</param>
+/// <param name="Joined">내가 이 방의 월드에서 플레이한 적이 있으면 true. 월드 API 전까지는 항상 false.</param>
+/// <param name="LastPlayedAt">내가 이 월드에서 마지막으로 플레이한 시각. 월드 API 전까지는 항상 null.</param>
+public sealed record RoomSummary(
+    long RoomId,
+    string Name,
+    string HostNickname,
+    int CurrentPlayers,
+    int MaxPlayers,
+    int DaysSurvived,
+    bool Locked,
+    bool Joined,
+    DateTimeOffset? LastPlayedAt);
+
+public sealed record JoinRoomRequest(string? Password);
+
+/// <param name="Address">Mirror NetworkManager.networkAddress에 넣을 값.</param>
+public sealed record JoinRoomResponse(string Address, int Port);
+
+/// <param name="CurrentPlayers">방장 포함 현재 인원.</param>
+/// <param name="DaysSurvived">버틴 일수. 방 목록에 표시된다.</param>
+public sealed record RoomHeartbeatRequest(int? CurrentPlayers, int? DaysSurvived);
