@@ -1,0 +1,133 @@
+using System;
+using ProjectCE.Shared.Procedural;
+
+namespace ProjectCE.Features.WorldGen
+{
+    /// <summary>
+    /// 지면 텍스처(스플랫맵) 계산. 데모 섬 분석값을 따릅니다:
+    /// 깊은 바다 = 해저 모래, 얕은 바다 = 수중 모래, 해변 = 해변 모래(군데군데 조개 모래), 땅 = 풀 두 종류 섞기, 비탈 = 진흙/바위.
+    /// 결과 배열은 TerrainData.SetAlphamaps 형식 [z, x, layer]입니다.
+    /// </summary>
+    public static class IslandSurfacePainter
+    {
+        public static float[,,] Paint(IslandMap map, int resolution)
+        {
+            var f = map.Field;
+            var roles = map.Rules.Surface;
+            int layers = Math.Max(1, map.Rules.LayerCount);
+            var alpha = new float[resolution, resolution, layers];
+            ulong grassSeed = SeedHash.Combine(map.Seed, SeedHash.Id("surface-grass"));
+            ulong shellSeed = SeedHash.Combine(map.Seed, SeedHash.Id("surface-shells"));
+            ulong mudSeed = SeedHash.Combine(map.Seed, SeedHash.Id("surface-mud"));
+            float beachWidth = map.Params.BeachWidth;
+            float beachHeight = map.Params.BeachHeight;
+            var w = new float[8];
+
+            for (int zi = 0; zi < resolution; zi++)
+            {
+                float z = f.Origin + (zi + 0.5f) * f.Size / resolution;
+                for (int xi = 0; xi < resolution; xi++)
+                {
+                    float x = f.Origin + (xi + 0.5f) * f.Size / resolution;
+                    Array.Clear(w, 0, w.Length);
+                    float y = f.SampleHeight(x, z);
+                    float coast = f.SampleCoast(x, z);
+
+                    if (coast <= 0f)
+                    {
+                        float shallow = IslandShapeBuilder.Smooth(IslandShapeBuilder.Saturate((y + 7f) / 6f));
+                        float shore = IslandShapeBuilder.Saturate((coast + 4f) / 4f);
+                        w[1] = shore;                              // 물가 = 해변 모래
+                        w[3] = shallow * (1f - shore);             // 얕은 물
+                        w[0] = (1f - shallow) * (1f - shore);      // 깊은 바다
+                    }
+                    else
+                    {
+                        float slope = f.SampleSlope(x, z);
+                        float beach = 1f - IslandShapeBuilder.Smooth(IslandShapeBuilder.Saturate((coast - beachWidth * 0.7f) / (beachWidth * 0.6f)));
+                        beach *= 1f - IslandShapeBuilder.Saturate((y - beachHeight - 1f) / 2f);
+                        float shells = beach * IslandShapeBuilder.Saturate((IslandShapeBuilder.N01(ValueNoise.Fbm(shellSeed, x / 25f, z / 25f, 2)) - 0.6f) / 0.1f);
+                        float grass = 1f - beach;
+                        // Grass02는 모래가 비치는 풀이라 해변에서 풀밭으로 넘어가는 띠에만, 흙은 가파른 곳과 드문 흙길에만 옅게 씁니다.
+                        float edge = coast + 5f * ValueNoise.Fbm(grassSeed, x / 22f, z / 22f, 2);
+                        float alt = 1f - IslandShapeBuilder.Smooth(IslandShapeBuilder.Saturate((edge - beachWidth * 1.1f) / (beachWidth * 0.7f)));
+                        float steep = IslandShapeBuilder.Smooth(IslandShapeBuilder.Saturate((slope - 36f) / 12f));
+                        float bare = IslandShapeBuilder.Smooth(IslandShapeBuilder.Saturate((IslandShapeBuilder.N01(1.4f * ValueNoise.Fbm(mudSeed, x / 70f, z / 70f, 2)) - 0.8f) / 0.15f));
+                        float mud = Math.Max(0.6f * steep, 0.5f * bare) * (1f - alt);
+                        w[1] = beach - shells;
+                        w[2] = shells;
+                        w[7] = grass * alt;
+                        w[6] = grass * (1f - alt) * (1f - mud);
+                        w[5] = grass * (1f - alt) * mud;
+                    }
+
+                    Write(alpha, zi, xi, roles.SeaFloor, w[0], roles);
+                    Write(alpha, zi, xi, roles.Beach, w[1], roles);
+                    Write(alpha, zi, xi, roles.Shells, w[2], roles);
+                    Write(alpha, zi, xi, roles.Shallow, w[3], roles);
+                    Write(alpha, zi, xi, roles.Mud, w[4], roles);
+                    Write(alpha, zi, xi, roles.Rock, w[5], roles);
+                    Write(alpha, zi, xi, roles.Grass, w[6], roles);
+                    Write(alpha, zi, xi, roles.GrassAlt, w[7], roles);
+
+                    float sum = 0f;
+                    for (int l = 0; l < layers; l++) sum += alpha[zi, xi, l];
+                    if (sum <= 1e-5f) alpha[zi, xi, 0] = 1f;
+                    else for (int l = 0; l < layers; l++) alpha[zi, xi, l] /= sum;
+                }
+            }
+            return alpha;
+        }
+
+        private static void Write(float[,,] alpha, int z, int x, int layer, float value, in IslandSurfaceRoles roles)
+        {
+            if (value <= 0f) return;
+            // 역할에 맞는 레이어가 없으면 풀(없으면 0번)에 더합니다.
+            if (layer < 0) layer = roles.Grass >= 0 ? roles.Grass : 0;
+            if (layer >= alpha.GetLength(2)) return;
+            alpha[z, x, layer] += value;
+        }
+    }
+
+    /// <summary>풀·해초 분포(Terrain 디테일, Coverage 방식 0~255).</summary>
+    public static class IslandDetailPainter
+    {
+        /// <summary>규칙 하나의 디테일 레이어를 buffer[z, x]에 채웁니다. 반환값 = 0이 아닌 칸 수.</summary>
+        public static int Fill(IslandMap map, int ruleIndex, int[,] buffer)
+        {
+            var f = map.Field;
+            var rule = map.Rules.Details[ruleIndex];
+            int res = buffer.GetLength(0);
+            ulong seed = SeedHash.Combine(map.Seed, SeedHash.Id("detail"), (ulong)ruleIndex);
+            float density = map.Params.DetailDensity;
+            float cell = f.Size / res;
+            float campClear2 = map.Params.CampClearRadius * 0.5f;
+            campClear2 *= campClear2;
+            int filled = 0;
+            for (int zi = 0; zi < res; zi++)
+            {
+                float z = f.Origin + (zi + 0.5f) * cell;
+                for (int xi = 0; xi < res; xi++)
+                {
+                    buffer[zi, xi] = 0;
+                    float x = f.Origin + (xi + 0.5f) * cell;
+                    float y = f.SampleHeight(x, z);
+                    if (y < rule.MinHeight || y > rule.MaxHeight) continue;
+                    float coast = f.SampleCoast(x, z);
+                    if (coast < rule.MinCoast || coast > rule.MaxCoast) continue;
+                    if (rule.MaxSlope < 89f && f.SampleSlope(x, z) > rule.MaxSlope) continue;
+                    float cdx = x - map.CampPosition.x, cdz = z - map.CampPosition.z;
+                    if (cdx * cdx + cdz * cdz < campClear2) continue;
+                    float scale = Math.Max(1f, rule.PatchScale);
+                    float noise = ValueNoise.Fbm(seed, x / scale, z / scale, 2);
+                    float t = IslandShapeBuilder.Saturate((noise - rule.PatchThreshold) / 0.25f);
+                    int v = (int)(rule.Coverage * density * t);
+                    if (v <= 0) continue;
+                    buffer[zi, xi] = Math.Min(255, v);
+                    filled++;
+                }
+            }
+            return filled;
+        }
+    }
+}

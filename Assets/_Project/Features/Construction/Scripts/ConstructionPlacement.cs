@@ -47,7 +47,7 @@ namespace ProjectCE.Features.Construction
             if (count == Hits.Length) return false;
             for (int i = 0; i < count; i++)
             {
-                if (Hits[i].distance >= nearest || Hits[i].collider.GetComponentInParent<BuildSurface>() == null) continue;
+                if (Hits[i].distance >= nearest || !BuildSurface.Is(Hits[i].collider)) continue;
                 ground = Hits[i];
                 nearest = Hits[i].distance;
             }
@@ -126,7 +126,7 @@ namespace ProjectCE.Features.Construction
                     }
                 }
                 if (ConstructionSnap.IsWall(blueprint.Piece) && ConstructionSnap.IsWallCorner(position, rotation, site)) continue;
-                if (collider.GetComponentInParent<BuildSurface>() != null)
+                if (BuildSurface.Is(collider))
                 {
                     if (blueprint.Piece == ConstructionPiece.Legacy || blueprint.Piece == ConstructionPiece.Foundation) continue;
                     reason = "지형과 겹칩니다";

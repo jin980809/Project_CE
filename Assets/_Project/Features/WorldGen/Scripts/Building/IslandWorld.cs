@@ -1,0 +1,469 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using ProjectCE.Core;
+using ProjectCE.Shared.Procedural;
+using UnityEngine;
+using Debug = UnityEngine.Debug;
+using Object = UnityEngine.Object;
+
+namespace ProjectCE.Features.WorldGen
+{
+    /// <summary>
+    /// 시드로 Pure Nature 섬(Terrain + 나무·바위·수중 식물 + 시작 캠프)을 만드는 진입점.
+    /// 오프라인 테스트는 Awake에서 바로 만들고, 호스트-클라이언트 방식에서는 IslandNetworkSeed가 받은 시드로 Build(seed)를 부릅니다.
+    /// 같은 시드면 생성 결과(IslandMap)가 같으므로 맵 데이터는 보내지 않고 시드만 맞추면 됩니다.
+    /// </summary>
+    [DefaultExecutionOrder(-200)]
+    public sealed partial class IslandWorld : MonoBehaviour, IWildlifeHabitat
+    {
+        [SerializeField] private IslandSeedSettings _settings;
+        [SerializeField] private IslandBiomeProfile _profile;
+        [Tooltip("섬 시드. 같은 시드면 항상 같은 섬이 나옵니다.")]
+        [SerializeField] private long _seed = 12345;
+        [Tooltip("켜면 Play할 때마다 시드를 무작위로 바꿉니다.")]
+        [SerializeField] private bool _randomSeedOnPlay = true;
+        [Tooltip("네트워크 씬에서는 끄고 IslandNetworkSeed가 Build를 부르게 합니다.")]
+        [SerializeField] private bool _buildOnAwake = true;
+        [Tooltip("생성 후 시작 캠프 옆으로 옮길 대상(플레이어). 비워 두면 옮기지 않습니다.")]
+        [SerializeField] private Transform _spawnTarget;
+        [Tooltip("이 거리보다 먼 나무·바위는 그리지 않습니다(쿼터뷰 기준). 0이면 끔")]
+        [SerializeField, Min(0f)] private float _objectCullDistance = 220f;
+
+        [Tooltip("씬에 미리 배치해 둔 섬(Build WorldGen Test Scene이 채움). 시드와 생성 결과가 같으면 Play할 때 다시 만들지 않고 그대로 씁니다.")]
+        [SerializeField] private Transform _placed;
+        [SerializeField] private uint _placedChecksum;
+
+        private readonly Dictionary<int, GameObject> _objects = new Dictionary<int, GameObject>();
+        private TerrainData _terrainData;
+        private Transform _generated;
+        private Action<TerrainData> _persistTerrain;
+
+        public static IslandWorld Current { get; private set; }
+        public event Action<IslandWorld> Built;
+
+        public IslandMap Map { get; private set; }
+        public Terrain Terrain { get; private set; }
+        public ulong Seed => Map != null ? Map.Seed : (ulong)_seed;
+        public float MaxWadeDepth => _settings != null ? _settings.MaxWadeDepth : 1.2f;
+        public bool HabitatReady => Map != null;
+        public IReadOnlyList<Vector3> HabitatPoints => Map != null ? (IReadOnlyList<Vector3>)Map.Habitat : Array.Empty<Vector3>();
+
+        /// <summary>배치 Id로 생성된 오브젝트를 찾습니다(채집 상태 동기화용).</summary>
+        public bool TryGetObject(int id, out GameObject go) => _objects.TryGetValue(id, out go);
+
+        private void Awake()
+        {
+            Current = this;
+            if (!_buildOnAwake) return;
+            Build(_randomSeedOnPlay ? IslandSeeds.NewRandom() : (ulong)_seed);
+        }
+
+        private void OnDestroy()
+        {
+            if (Current == this) Current = null;
+            if (_terrainData != null) Destroy(_terrainData);
+        }
+
+        /// <summary>이전 섬을 지우고 시드로 새 섬을 만듭니다.</summary>
+        public void Build(ulong seed)
+        {
+            if (_settings == null || _profile == null)
+            {
+                Debug.LogError("[IslandWorld] Settings와 Profile을 연결하세요. 메뉴 ProjectCE > WorldGen > Pure Nature 섬 프로필 만들기를 먼저 실행합니다.", this);
+                return;
+            }
+            bool mayAdopt = Application.isPlaying && _placed != null && (ulong)_seed == seed;
+            if (!mayAdopt) Clear();
+            _seed = (long)seed;
+            var total = Stopwatch.StartNew();
+
+            var sw = Stopwatch.StartNew();
+            var rules = _profile.CreateRules();
+            Map = IslandMapGenerator.Generate(seed, _settings.CreateParams(), rules);
+            long genMs = sw.ElapsedMilliseconds;
+
+            if (mayAdopt)
+            {
+                if (Map.Checksum == _placedChecksum && TryAdoptPlaced())
+                {
+                    Debug.Log($"[IslandWorld] 시드 {seed} {IslandShapeBuilder.ShapeName(seed)} (v{IslandMapGenerator.GenVersion}, 체크섬 {Map.Checksum:X8}) 씬에 배치된 섬 사용 {total.ElapsedMilliseconds}ms · 오브젝트 {_objects.Count}, 돌산 {Map.Formations.Count}", this);
+                    Built?.Invoke(this);
+                    return;
+                }
+                // 배치한 뒤 생성 규칙이 바뀐 경우입니다. 낡은 섬을 지우고 새로 만듭니다.
+                Debug.LogWarning("[IslandWorld] 씬에 배치된 섬이 현재 생성 결과와 달라 새로 만듭니다. Build WorldGen Test Scene을 다시 실행하세요.", this);
+                var map = Map;
+                Clear();
+                Map = map;
+            }
+
+            _generated = new GameObject("Generated").transform;
+            _generated.SetParent(transform, false);
+
+            sw.Restart();
+            EnsureEnvironment();
+            BuildTerrain();
+            long terrainMs = sw.ElapsedMilliseconds;
+
+            sw.Restart();
+            BuildObjects();
+            BuildFormationPlants();
+            BuildCamp();
+            long objectMs = sw.ElapsedMilliseconds;
+
+            MoveSpawnTarget();
+            ConfigureCamera();
+            var atmosphere = FindFirstObjectByType<IslandAtmosphere>();
+            if (atmosphere != null && Application.isPlaying) atmosphere.RefreshReflections();
+
+            Debug.Log($"[IslandWorld] 시드 {seed} {IslandShapeBuilder.ShapeName(seed)} (v{IslandMapGenerator.GenVersion}, 체크섬 {Map.Checksum:X8}) 완료 {total.ElapsedMilliseconds}ms " +
+                      $"(데이터 {genMs}ms, 지형 {terrainMs}ms, 오브젝트 {objectMs}ms) · 오브젝트 {Map.Objects.Count}, 지형 나무 {Map.TerrainTrees.Count}, 돌산 {Map.Formations.Count}", this);
+            Built?.Invoke(this);
+        }
+
+        /// <summary>씬에 배치된 섬을 생성 결과로 받아들입니다. 손으로 옮기거나 지운 것도 그대로 유지됩니다.</summary>
+        private bool TryAdoptPlaced()
+        {
+            var terrain = _placed.GetComponentInChildren<Terrain>();
+            var root = _placed.Find("Objects");
+            if (terrain == null || terrain.terrainData == null || root == null) return false;
+            _generated = _placed;
+            Terrain = terrain;
+            _objects.Clear();
+            foreach (Transform child in root)
+            {
+                int mark = child.name.LastIndexOf('#');
+                if (mark >= 0 && int.TryParse(child.name.Substring(mark + 1), out int id)) _objects[id] = child.gameObject;
+            }
+            EnsureEnvironment();
+            MoveSpawnTarget();
+            ConfigureCamera();
+            var atmosphere = FindFirstObjectByType<IslandAtmosphere>();
+            if (atmosphere != null) atmosphere.RefreshReflections();
+            return true;
+        }
+
+#if UNITY_EDITOR
+        /// <summary>에디터에서 섬을 만들어 씬에 배치합니다. persistTerrain은 TerrainData를 에셋으로 저장합니다(지면 텍스처를 칠하기 전에 불림).</summary>
+        public void PlaceInScene(ulong seed, Action<TerrainData> persistTerrain)
+        {
+            _persistTerrain = persistTerrain;
+            try
+            {
+                Build(seed);
+            }
+            finally
+            {
+                _persistTerrain = null;
+            }
+            // 저장된 에셋이므로 이 컴포넌트가 없어질 때 지우지 않습니다.
+            _terrainData = null;
+            _placed = _generated;
+            _placedChecksum = Map != null ? Map.Checksum : 0u;
+        }
+#endif
+
+        /// <summary>씬에 배치할 때는 프리팹 연결을 유지하고, 게임 중에는 복제합니다.</summary>
+        private static GameObject Spawn(GameObject prefab, Vector3 position, Quaternion rotation, Transform parent)
+        {
+#if UNITY_EDITOR
+            if (!Application.isPlaying)
+            {
+                var placed = (GameObject)UnityEditor.PrefabUtility.InstantiatePrefab(prefab, parent);
+                placed.transform.SetPositionAndRotation(position, rotation);
+                return placed;
+            }
+#endif
+            return Instantiate(prefab, position, rotation, parent);
+        }
+
+        private static void Remove(Object target)
+        {
+            if (Application.isPlaying) Destroy(target);
+            else DestroyImmediate(target);
+        }
+
+        private void Clear()
+        {
+            _objects.Clear();
+            // 지우는 것은 프레임 끝에 되므로, 새 섬의 레이캐스트에 걸리지 않게 먼저 끕니다.
+            if (_placed != null && _placed != _generated)
+            {
+                _placed.gameObject.SetActive(false);
+                Remove(_placed.gameObject);
+            }
+            _placed = null;
+            if (_generated != null)
+            {
+                _generated.gameObject.SetActive(false);
+                Remove(_generated.gameObject);
+            }
+            _generated = null;
+            if (_terrainData != null) Remove(_terrainData);
+            _terrainData = null;
+            Terrain = null;
+            Map = null;
+        }
+
+        private void EnsureEnvironment()
+        {
+            if (_profile.EnvironmentPrefab == null || FindFirstObjectByType<IslandAtmosphere>() != null) return;
+            Instantiate(_profile.EnvironmentPrefab).name = _profile.EnvironmentPrefab.name;
+        }
+
+        // ---------------- Terrain ----------------
+
+        private void BuildTerrain()
+        {
+            var f = Map.Field;
+            int n = f.Resolution;
+            float range = f.MaxY - f.MinY;
+            var td = new TerrainData { name = "IslandTerrain_" + Map.Seed };
+            _persistTerrain?.Invoke(td);
+            td.heightmapResolution = n;
+            td.size = new Vector3(f.Size, range, f.Size);
+            var heights = new float[n, n];
+            for (int z = 0; z < n; z++)
+                for (int x = 0; x < n; x++)
+                    heights[z, x] = (f.Heights[f.Index(x, z)] - f.MinY) / range;
+            td.SetHeights(0, 0, heights);
+
+            // 지면 텍스처
+            td.terrainLayers = _profile.Layers;
+            int alphaRes = _settings.AlphamapResolution;
+            td.alphamapResolution = alphaRes;
+            td.baseMapResolution = Mathf.Min(1024, alphaRes * 2);
+            if (_profile.Layers.Length > 0) td.SetAlphamaps(0, 0, IslandSurfacePainter.Paint(Map, alphaRes));
+
+            // 풀·해초
+            int detailRes = _settings.DetailResolution;
+            td.SetDetailResolution(detailRes, 32);
+            td.SetDetailScatterMode(DetailScatterMode.CoverageMode);
+            var details = _profile.ValidDetails;
+            var prototypes = new DetailPrototype[details.Count];
+            for (int i = 0; i < details.Count; i++) prototypes[i] = ToPrototype(details[i]);
+            td.detailPrototypes = prototypes;
+            var buffer = new int[detailRes, detailRes];
+            for (int i = 0; i < details.Count; i++)
+            {
+                IslandDetailPainter.Fill(Map, i, buffer);
+                td.SetDetailLayer(0, 0, i, buffer);
+            }
+            td.wavingGrassTint = _profile.WavingGrassTint;
+            td.wavingGrassStrength = 0.5f;
+            td.wavingGrassAmount = 0.5f;
+            td.wavingGrassSpeed = 0.5f;
+
+            // 덤불 같은 비채집 식생은 Terrain 나무로 둡니다(빌보드·LOD를 Terrain이 처리).
+            BuildTerrainTrees(td);
+
+            _terrainData = td;
+            var go = Terrain.CreateTerrainGameObject(td);
+            go.name = "Terrain";
+            go.layer = WorldLayers.Ground;
+            go.transform.SetParent(_generated, false);
+            go.transform.position = new Vector3(f.Origin, f.MinY, f.Origin);
+            var terrain = go.GetComponent<Terrain>();
+            if (_profile.TerrainMaterial != null) terrain.materialTemplate = _profile.TerrainMaterial;
+            terrain.detailObjectDistance = _profile.DetailDistance;
+            terrain.detailObjectDensity = 1f;
+            terrain.treeDistance = _profile.TreeDistance;
+            terrain.treeBillboardDistance = _profile.TreeBillboardDistance;
+            terrain.treeCrossFadeLength = 5f;
+            terrain.treeMaximumFullLODCount = 50;
+            terrain.heightmapPixelError = _profile.HeightmapPixelError;
+            terrain.basemapDistance = _profile.BasemapDistance;
+            terrain.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.TwoSided;
+            Terrain = terrain;
+        }
+
+        private static DetailPrototype ToPrototype(IslandBiomeProfile.DetailEntry e)
+        {
+            var p = new DetailPrototype
+            {
+                prototype = e.Prefab,
+                usePrototypeMesh = true,
+                renderMode = DetailRenderMode.VertexLit,
+                useInstancing = true,
+                minWidth = e.MinWidth,
+                maxWidth = e.MaxWidth,
+                minHeight = e.MinHeight,
+                maxHeight = e.MaxHeight,
+                noiseSeed = e.NoiseSeed,
+                noiseSpread = e.NoiseSpread,
+                density = e.Density,
+                healthyColor = e.HealthyColor,
+                dryColor = e.DryColor,
+                useDensityScaling = true,
+                alignToGround = 1f,
+                positionJitter = 0f,
+            };
+            if (!p.Validate(out string message)) Debug.LogWarning($"[IslandWorld] 디테일 '{e.Name}' 설정 확인: {message}");
+            return p;
+        }
+
+        private void BuildTerrainTrees(TerrainData td)
+        {
+            var f = Map.Field;
+            var objects = _profile.ValidObjects;
+            var prototypes = new List<TreePrototype>();
+            var prototypeIndex = new Dictionary<GameObject, int>();
+            var instances = new List<TreeInstance>(Map.TerrainTrees.Count);
+            float range = f.MaxY - f.MinY;
+            foreach (var t in Map.TerrainTrees)
+            {
+                var prefab = IslandBiomeProfile.Pick(objects[t.Rule], Map.Seed, t.Id);
+                if (prefab == null) continue;
+                if (!prototypeIndex.TryGetValue(prefab, out int index))
+                {
+                    index = prototypes.Count;
+                    prototypeIndex.Add(prefab, index);
+                    prototypes.Add(new TreePrototype { prefab = prefab });
+                }
+                instances.Add(new TreeInstance
+                {
+                    prototypeIndex = index,
+                    position = new Vector3((t.Position.x - f.Origin) / f.Size, (t.Position.y - f.MinY) / range, (t.Position.z - f.Origin) / f.Size),
+                    widthScale = t.Scale,
+                    heightScale = t.Scale,
+                    rotation = t.Rotation.eulerAngles.y * Mathf.Deg2Rad,
+                    color = Color.white,
+                    lightmapColor = Color.white,
+                });
+            }
+            td.treePrototypes = prototypes.ToArray();
+            td.SetTreeInstances(instances.ToArray(), true);
+        }
+
+        // ---------------- 나무·바위·소품 ----------------
+
+        private void BuildObjects()
+        {
+            var root = new GameObject("Objects").transform;
+            root.SetParent(_generated, false);
+            var objects = _profile.ValidObjects;
+            foreach (var o in Map.Objects)
+            {
+                var entry = objects[o.Rule];
+                var prefab = IslandBiomeProfile.Pick(entry, Map.Seed, o.Id);
+                if (prefab == null) continue;
+                var pt = prefab.transform;
+                var go = Spawn(prefab, o.Position, o.Rotation * pt.localRotation, root);
+                go.transform.localScale = pt.localScale * o.Scale;
+                go.name = prefab.name + "#" + o.Id;
+                if (entry.Obstacle) SetLayer(go.transform, WorldLayers.Obstacle);
+                _objects[o.Id] = go;
+            }
+        }
+
+        /// <summary>
+        /// 돌산 윗면의 평평한 곳에 야자·덤불을 얹습니다. 모델 표면에 맞춰야 해서 레이캐스트를 씁니다.
+        /// 게임 규칙에 영향이 없는 장식이라 생성 데이터(IslandMap)에는 넣지 않습니다.
+        /// </summary>
+        private void BuildFormationPlants()
+        {
+            var plants = _profile.FormationPlants;
+            if (plants == null || plants.Length == 0 || Map.Formations.Count == 0) return;
+            Physics.SyncTransforms();
+            var root = new GameObject("FormationPlants").transform;
+            root.SetParent(_generated, false);
+            var scatter = Map.Rules.Scatter;
+            var rocks = new HashSet<Transform>();
+            foreach (var o in Map.Objects)
+            {
+                var part = scatter[o.Rule].Formation;
+                if (part != IslandFormationPart.Pillar && part != IslandFormationPart.Base) continue;
+                if (_objects.TryGetValue(o.Id, out var go)) rocks.Add(go.transform);
+            }
+            var rng = new DeterministicRandom(SeedHash.Combine(Map.Seed, SeedHash.Id("formation-plants")));
+            var spots = new List<RaycastHit>();
+            foreach (var formation in Map.Formations)
+            {
+                int tries = (int)(formation.Radius * 5f);
+                for (int i = 0; i < tries; i++)
+                {
+                    float a = rng.Range(0f, 360f) * Mathf.Deg2Rad;
+                    float r = formation.Radius * Mathf.Sqrt(rng.NextFloat());
+                    var from = new Vector3(formation.Center.x + Mathf.Cos(a) * r, 300f, formation.Center.z + Mathf.Sin(a) * r);
+                    if (!Physics.Raycast(from, Vector3.down, out var hit, 400f, 1 << WorldLayers.Obstacle, QueryTriggerInteraction.Ignore)) continue;
+                    if (hit.normal.y < 0.8f || hit.point.y < 1.5f || !IsRock(hit.transform)) continue;
+                    spots.Add(hit);
+                }
+            }
+            // 심는 동안 새 나무가 레이를 막지 않도록 자리를 모두 찾은 뒤에 만듭니다.
+            foreach (var hit in spots)
+            {
+                var prefab = plants[rng.Range(0, plants.Length)];
+                float yaw = rng.Range(0f, 360f), scale = rng.Range(0.8f, 1.4f);
+                if (prefab == null) continue;
+                var go = Spawn(prefab, hit.point - Vector3.up * 0.2f, Quaternion.Euler(0f, yaw, 0f) * prefab.transform.localRotation, root);
+                go.transform.localScale = prefab.transform.localScale * scale;
+                SetLayer(go.transform, WorldLayers.Obstacle);
+            }
+
+            bool IsRock(Transform t)
+            {
+                for (; t != null; t = t.parent)
+                    if (rocks.Contains(t)) return true;
+                return false;
+            }
+        }
+
+        private void BuildCamp()
+        {
+            if (_profile.StartCampPrefab == null) return;
+            var camp = Spawn(_profile.StartCampPrefab, Map.CampPosition, Quaternion.Euler(0f, Map.CampYaw, 0f), _generated);
+            camp.name = "StartCamp";
+            // 캠프 자리는 평평하게 만들었지만 가장자리 소품은 지면 높이에 다시 맞춥니다.
+            foreach (Transform child in camp.transform)
+            {
+                var p = child.position;
+                p.y = Map.Field.SampleHeight(p.x, p.z);
+                child.position = p;
+            }
+        }
+
+        private void MoveSpawnTarget()
+        {
+            if (_spawnTarget == null) return;
+            var controller = _spawnTarget.GetComponent<CharacterController>();
+            if (controller != null) controller.enabled = false;
+            // 바다를 등지고 섬 안쪽을 보게 둡니다.
+            _spawnTarget.SetPositionAndRotation(Map.SpawnPosition + Vector3.up * 0.1f, Quaternion.Euler(0f, Map.CampYaw + 180f, 0f));
+            if (controller != null) controller.enabled = true;
+            Physics.SyncTransforms();
+            var cam = Camera.main;
+            if (cam != null && Application.isPlaying) cam.SendMessage("SnapToTarget", SendMessageOptions.DontRequireReceiver);
+        }
+
+        private void ConfigureCamera()
+        {
+            var cam = Camera.main;
+            if (cam == null || _objectCullDistance <= 0f) return;
+            var distances = cam.layerCullDistances;
+            distances[WorldLayers.Obstacle] = _objectCullDistance;
+            cam.layerCullDistances = distances;
+        }
+
+        private static void SetLayer(Transform t, int layer)
+        {
+            t.gameObject.layer = layer;
+            for (int i = 0; i < t.childCount; i++) SetLayer(t.GetChild(i), layer);
+        }
+    }
+
+    /// <summary>새 섬 시드. 0은 "아직 없음"으로 쓰므로 나오지 않게 합니다.</summary>
+    public static class IslandSeeds
+    {
+        public static ulong NewRandom()
+        {
+            ulong a = (ulong)DateTime.UtcNow.Ticks;
+            ulong b = (ulong)Guid.NewGuid().GetHashCode();
+            ulong seed = SeedHash.Combine(a, b);
+            // 사람이 읽고 입력하기 쉽게 9자리 이하로 줄입니다.
+            seed %= 1_000_000_000UL;
+            return seed == 0 ? 1UL : seed;
+        }
+    }
+}

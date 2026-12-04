@@ -397,9 +397,10 @@ namespace ProjectCE.Editor
 
         // ---------------- Scene ----------------
 
+        /// <param name="island">설치 표면으로 쓸 지면 루트. null이면 붙이지 않습니다(Terrain은 BuildSurface.Is가 알아서 지면으로 봅니다).</param>
         public static void SetupScene(GameObject island, GameObject player)
         {
-            island.AddComponent<BuildSurface>();
+            if (island != null) island.AddComponent<BuildSurface>();
 
             var blueprints = ModularConstructionSetup.CreateBlueprints();
             var mats = CreatePreviewMaterials();
