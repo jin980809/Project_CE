@@ -109,3 +109,5 @@ Desktop.ini
 /Server/**/bin/
 /Server/**/obj/
 /Server/publish/
+# 개발 PC에서 API를 실행하면 저장 파일이 여기 생긴다 (World:SaveRoot 기본값)
+/Server/**/saves/

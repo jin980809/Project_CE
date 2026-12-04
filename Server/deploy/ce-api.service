@@ -18,6 +18,10 @@ Environment=DOTNET_NOLOGO=1
 Environment=DOTNET_CLI_TELEMETRY_OPTOUT=1
 # 비밀 값은 배포 폴더 밖에 둔다. 배포할 때 /opt/ce/api를 통째로 바꿔도 지워지지 않게 하기 위해서다.
 Environment=CE_SECRETS_FILE=/etc/ce/server.secret.json
+# 월드 저장 파일도 배포 폴더 밖에 둔다. StateDirectory가 /var/lib/ce를 ce 계정 소유로 만들어 준다.
+# 디스크 사고에 대비해 EBS 스냅샷을 하루 1번 찍는다. (AWS 콘솔의 Data Lifecycle Manager)
+StateDirectory=ce
+Environment=World__SaveRoot=/var/lib/ce/saves
 
 [Install]
 WantedBy=multi-user.target
