@@ -44,7 +44,9 @@ dotnet test   # 테스트 DB를 매번 비우고 시작한다 (이름이 _test�
 
 ## EC2 배포
 
-서버 쪽 구성: 실행 파일 `/opt/ce/api`, 서비스 `ce-api`(계정 `ce`), 비밀 파일 `/etc/ce/server.secret.json`.
+서버 쪽 구성: 실행 파일 `/opt/ce/api`, 서비스 `ce-api`(계정 `ce`), 비밀 파일 `/etc/ce/server.secret.json`, 월드 저장 파일 `/var/lib/ce/saves`.
+
+> `ce-api.service`를 바꾸면(예: 12/04 월드 저장 폴더 추가) 아래 "처음 한 번"의 `scp` → `cp` → `daemon-reload`를 다시 하고 배포합니다. `deploy.ps1`은 서비스 파일을 올리지 않습니다.
 
 처음 한 번 (서버에 서비스 등록):
 
@@ -91,5 +93,19 @@ powershell -ExecutionPolicy Bypass -File Server/deploy/deploy.ps1 -HostName <탄
 | POST 🔒 | `/api/v1/rooms/{roomId}/join` | 참가. 비밀번호가 맞으면 방장 주소·포트를 받음 → `StartClient` |
 | POST 🔒 | `/api/v1/rooms/{roomId}/heartbeat` | 방장이 주기적으로 인원·버틴 일수 갱신. 끊기면 목록에서 빠짐 |
 | POST 🔒 | `/api/v1/rooms/{roomId}/close` | 방 닫기 (방장) |
+| GET 🔒 | `/api/v1/worlds` | 내 월드 목록 (최대 3개). 칸별 저장 번호·크기·SHA-256·버틴 일수 |
+| POST 🔒 | `/api/v1/worlds` | 월드 만들기 |
+| DELETE 🔒 | `/api/v1/worlds/{worldId}` | 월드 삭제 (클라우드 저장본도 삭제, 열린 방은 닫힘) |
+| PUT 🔒 | `/api/v1/worlds/{worldId}/saves/{slot}` | 저장본 올리기 (`slot` = `latest` 또는 `morning`). 본문 = gzip 파일, 헤더 `X-Save-Index`, `X-Days-Survived` |
+| GET 🔒 | `/api/v1/worlds/{worldId}/saves/{slot}` | 저장본 받기. 헤더 `X-Save-Index`, `X-Days-Survived`, `X-Save-Sha256` |
 
 방 설정(최대 인원 4, 하트비트 주기 10초, 끊김 판단 30초 등)은 `appsettings.json`의 `"Room"` 구역에서 바꿉니다 (`Rooms/RoomOptions.cs`).
+방을 만들 때 `worldId`를 넣으면 그 월드의 참여 기록이 남고, 방 목록의 `joined`·`lastPlayedAt`이 채워집니다. (지금은 비워도 됨: 임시 로비용)
+
+월드 저장 규칙:
+
+- 저장 파일은 방장 클라이언트가 gzip으로 압축해서 올립니다. 서버는 내용을 열지 않고 `{SaveRoot}/{worldId}/latest.gz`, `morning.gz`로 보관하고, DB에는 번호·크기·SHA-256만 둡니다.
+- 저장 번호는 올라가기만 합니다. 서버의 latest 번호보다 큰 번호만 받습니다 (아니면 `409 SAVE_INDEX_STALE`). 전원 기절로 롤백할 때도 아침 내용을 **새 번호**로 latest에 올립니다.
+- `morning` 칸에 올리면 latest도 같은 파일로 바뀝니다 (아침 저장 = 그 시점의 최신).
+- 저장본은 월드 주인만 올리고 받습니다. 받은 파일은 `X-Save-Sha256`과 비교하고, 압축을 풀 때 최대 크기를 제한합니다.
+- 월드 설정(계정당 3개, 저장본 최대 50MB, 저장 폴더 등)은 `"World"` 구역 (`Worlds/WorldOptions.cs`). 개발 PC는 `SaveRoot`를 비우면 실행 폴더의 `saves/`를 씁니다.

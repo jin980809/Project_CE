@@ -42,4 +42,19 @@ public static class ErrorCodes
     public const string RoomFull = "ROOM_FULL";
     /// <summary>방장만 할 수 있는 요청(하트비트, 닫기)을 다른 사람이 보냈다.</summary>
     public const string RoomNotHost = "ROOM_NOT_HOST";
+
+    // 월드·저장본
+    public const string WorldNameInvalid = "WORLD_NAME_INVALID";
+    public const string WorldNameProfanity = "WORLD_NAME_PROFANITY";
+    /// <summary>한 계정이 가질 수 있는 월드 수(기본 3개)를 넘었다. 기존 월드를 지워야 만들 수 있다.</summary>
+    public const string WorldLimitReached = "WORLD_LIMIT_REACHED";
+    /// <summary>없는 월드이거나 내 월드가 아니다. (남의 월드가 있는지 알려 주지 않으려고 같은 코드를 쓴다)</summary>
+    public const string WorldNotFound = "WORLD_NOT_FOUND";
+    /// <summary>저장 칸 이름, 저장 번호·버틴 일수 헤더가 없거나 틀렸다. 또는 gzip이 아니다.</summary>
+    public const string SaveInvalid = "SAVE_INVALID";
+    public const string SaveTooLarge = "SAVE_TOO_LARGE";
+    /// <summary>서버에 있는 저장본보다 저장 번호가 크지 않다. (다른 PC가 더 최근에 올렸음)</summary>
+    public const string SaveIndexStale = "SAVE_INDEX_STALE";
+    /// <summary>그 칸에 아직 올린 저장본이 없다.</summary>
+    public const string SaveNotFound = "SAVE_NOT_FOUND";
 }
