@@ -348,7 +348,7 @@ namespace ProjectCE.Features.Construction
             for (int i = 0; i < count; i++)
             {
                 var col = _obstacles[i];
-                if (col.GetComponentInParent<BuildSurface>() != null || col is CharacterController) continue;
+                if (BuildSurface.Is(col) || col is CharacterController) continue;
                 var site = col.GetComponentInParent<ConstructionSite>();
                 // 판자끼리 만나는 건 교차·각도 검사에서 따로 막습니다.
                 if (site != null && (site == edge.A.Site || site == edge.B.Site || site == _excluded || site.Blueprint.IsPlank)) continue;

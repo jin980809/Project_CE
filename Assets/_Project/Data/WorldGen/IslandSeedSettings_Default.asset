@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 627cf1edc25796b46b4fd7d382e9a04b, type: 3}
+  m_Name: IslandSeedSettings_Default
+  m_EditorClassIdentifier: ProjectCE.Features::ProjectCE.Features.WorldGen.IslandSeedSettings
+  _size: 1024
+  _heightmap: 1025
+  _alphamapResolution: 512
+  _detailResolution: 512
+  _mainRadius: 0.62
+  _bayRadius: 0.31
+  _satelliteCount: {x: 2, y: 4}
+  _isletCount: {x: 6, y: 14}
+  _coastNoise: 0.07
+  _warp: 0.08
+  _seaDepth: 36
+  _beachWidth: 16
+  _beachHeight: 1.8
+  _rollingHeight: 7
+  _mountainHeight: 36
+  _mountainCoverage: 0.35
+  _cliffCoverage: 0.25
+  _cliffHeight: 5
+  _objectDensity: 1
+  _detailDensity: 1
+  _campClearRadius: 14
+  _maxWadeDepth: 1.2

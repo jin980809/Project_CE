@@ -1,0 +1,125 @@
+using System;
+using UnityEngine;
+
+namespace ProjectCE.Features.DayNight
+{
+    /// <summary>
+    /// 낮밤 주기. 해(Directional Light)를 시간에 따라 돌리고, 밤에는 달빛을 켭니다.
+    /// 하늘·안개·해 색은 Pure Nature의 BK_EnvironmentManager가 해 각도를 읽어 바꾸므로 여기서는 각도와 밝기만 다룹니다.
+    /// 시간 0 = 자정, 0.25 = 해 뜸, 0.5 = 정오, 0.75 = 해 짐.
+    /// </summary>
+    [DefaultExecutionOrder(-50)]
+    public sealed class DayNightCycle : MonoBehaviour
+    {
+        [SerializeField] private Light _sun;
+        [SerializeField] private Light _moon;
+        [Tooltip("하루 길이(실제 분)")]
+        [SerializeField, Min(0.1f)] private float _dayMinutes = 10f;
+        [SerializeField, Range(0f, 1f)] private float _time = 0.35f;
+        [SerializeField] private bool _autoAdvance = true;
+        [Tooltip("한낮 해 높이(도). 쿼터뷰에서 그림자가 잘 보이게 90보다 낮게 둡니다.")]
+        [SerializeField, Range(10f, 90f)] private float _maxSunElevation = 60f;
+        [Tooltip("해가 지나가는 방향(도). 정오에 해가 이 방향에서 비춥니다.")]
+        [SerializeField] private float _sunAzimuth = 30f;
+        [SerializeField] private float _sunIntensity = 0.85f;
+        [SerializeField] private float _moonIntensity = 0.35f;
+        [SerializeField] private Color _moonColor = new Color(0.55f, 0.65f, 1f);
+        [Tooltip("밤에도 이보다 어두워지지 않게 하는 환경광")]
+        [SerializeField] private Color _nightAmbientFloor = new Color(0.1f, 0.12f, 0.18f);
+        [Tooltip("버튼으로 바꿀 때 낮·밤 시각")]
+        [SerializeField, Range(0f, 1f)] private float _toggleDayTime = 0.4f;
+        [SerializeField, Range(0f, 1f)] private float _toggleNightTime = 0.95f;
+
+        private bool _isNight;
+        private float _night;
+
+        /// <summary>밤이 되거나 낮이 될 때 한 번 부릅니다(true = 밤).</summary>
+        public event Action<bool> NightChanged;
+
+        public float TimeOfDay => _time;
+        public bool IsNight => _isNight;
+        public bool AutoAdvance { get => _autoAdvance; set => _autoAdvance = value; }
+
+        /// <summary>시:분 문자열(게임 내 시각).</summary>
+        public string ClockText
+        {
+            get
+            {
+                int minutes = (int)(_time * 24f * 60f) % (24 * 60);
+                return $"{minutes / 60:00}:{minutes % 60:00}";
+            }
+        }
+
+        private void Reset() => _sun = FindFirstObjectByType<Light>();
+
+        private void OnEnable()
+        {
+            EnsureMoon();
+            Apply(true);
+        }
+
+        private void Update()
+        {
+            if (_autoAdvance && Application.isPlaying)
+                _time = Mathf.Repeat(_time + Time.deltaTime / (_dayMinutes * 60f), 1f);
+            Apply(false);
+        }
+
+        private void LateUpdate()
+        {
+            // BK_EnvironmentManager가 Update에서 환경광을 정한 뒤, 밤에 너무 어둡지 않게 바닥값만 올립니다.
+            if (_night <= 0f) return;
+            var floor = _nightAmbientFloor * _night;
+            var a = RenderSettings.ambientLight;
+            RenderSettings.ambientLight = new Color(Mathf.Max(a.r, floor.r), Mathf.Max(a.g, floor.g), Mathf.Max(a.b, floor.b), a.a);
+        }
+
+        /// <summary>시간을 바로 바꿉니다(0~1).</summary>
+        public void SetTime(float time01)
+        {
+            _time = Mathf.Repeat(time01, 1f);
+            Apply(false);
+        }
+
+        /// <summary>낮이면 밤으로, 밤이면 낮으로 바로 바꿉니다. 자동 진행은 그 시각부터 이어집니다.</summary>
+        public void ToggleDayNight() => SetTime(_isNight ? _toggleDayTime : _toggleNightTime);
+
+        private void Apply(bool force)
+        {
+            float elevation = _maxSunElevation * Mathf.Sin((_time - 0.25f) * Mathf.PI * 2f);
+            float azimuth = _sunAzimuth + (_time - 0.5f) * 160f;
+            if (_sun != null)
+            {
+                _sun.transform.rotation = Quaternion.Euler(elevation, azimuth, 0f);
+                _sun.intensity = _sunIntensity * Mathf.Clamp01(elevation / 8f + 0.3f);
+                _sun.enabled = elevation > -6f;
+            }
+
+            _night = Mathf.Clamp01(-elevation / 10f);
+            if (_moon != null)
+            {
+                _moon.enabled = _night > 0.01f;
+                _moon.intensity = _moonIntensity * _night;
+                _moon.color = _moonColor;
+                _moon.transform.rotation = Quaternion.Euler(Mathf.Max(25f, -elevation), azimuth + 180f, 0f);
+            }
+
+            bool night = elevation < -2f;
+            if (night == _isNight && !force) return;
+            _isNight = night;
+            NightChanged?.Invoke(night);
+        }
+
+        private void EnsureMoon()
+        {
+            if (_moon != null) return;
+            var go = new GameObject("Moon");
+            go.transform.SetParent(transform, false);
+            _moon = go.AddComponent<Light>();
+            _moon.type = LightType.Directional;
+            _moon.shadows = LightShadows.Soft;
+            _moon.shadowStrength = 0.6f;
+            _moon.enabled = false;
+        }
+    }
+}

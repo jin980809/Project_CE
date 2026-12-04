@@ -1,0 +1,1283 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f6ae0fe408cc1a64695fd668b3ff3190, type: 3}
+  m_Name: IslandBiomeProfile_PureNature
+  m_EditorClassIdentifier: ProjectCE.Features::ProjectCE.Features.WorldGen.IslandBiomeProfile
+  Layers:
+  - {fileID: 8574412962073106934, guid: 9e518f774d8a4c1d92a0dd4068cea3e1, type: 2}
+  - {fileID: 8574412962073106934, guid: 76f8f662ff5244918cf18bb4325c4932, type: 2}
+  - {fileID: 8574412962073106934, guid: 49ae9b12d1864a269b897c06d42f52da, type: 2}
+  - {fileID: 8574412962073106934, guid: 7850a9fae7a14786911f0dee8c399eaa, type: 2}
+  - {fileID: 8574412962073106934, guid: 7d07614027d344e5a1eb2906381787ed, type: 2}
+  - {fileID: 8574412962073106934, guid: 564981a455374bd581b1830ad8802e43, type: 2}
+  - {fileID: 8574412962073106934, guid: e20d75f9c104436bb37be23436d12527, type: 2}
+  - {fileID: 8574412962073106934, guid: fed28b647bca4804a1ff2d82a8d60e47, type: 2}
+  Roles:
+    SeaFloor: 0
+    Beach: 1
+    Shells: 2
+    Shallow: 3
+    Mud: 4
+    Rock: 5
+    Grass: 6
+    GrassAlt: 7
+  TerrainMaterial: {fileID: 2100000, guid: 49c5661de9404325abc2a0da9845cd80, type: 2}
+  Objects:
+  - Name: "\uB3CC\uC0B0 \uAE30\uB465"
+    Prefabs:
+    - {fileID: 6533995593411013638, guid: c66bdc3baacd4171bfb9402e69687fe1, type: 3}
+    Obstacle: 1
+    Rule:
+      AsTerrainTree: 0
+      Spacing: 0
+      Chance: 0
+      MinHeight: 0
+      MaxHeight: 0
+      MinCoast: 0
+      MaxCoast: 0
+      MinSlope: 0
+      MaxSlope: 0
+      ClusterScale: 0
+      ClusterThreshold: 0
+      MinScale: 0
+      MaxScale: 0
+      AlignToNormal: 0
+      Sink: 0
+      Radius: 0
+      MainIslandOnly: 0
+      FitRadius: 0
+      Formation: 1
+  - Name: "\uB3CC\uC0B0 \uBC1B\uCE68"
+    Prefabs:
+    - {fileID: 6533995593411013638, guid: c66bdc3baacd4171bfb9402e69687fe1, type: 3}
+    - {fileID: 5509919475490984959, guid: 5ba2f4314eef48eb8b35f0fe12b899c9, type: 3}
+    Obstacle: 1
+    Rule:
+      AsTerrainTree: 0
+      Spacing: 0
+      Chance: 0
+      MinHeight: 0
+      MaxHeight: 0
+      MinCoast: 0
+      MaxCoast: 0
+      MinSlope: 0
+      MaxSlope: 0
+      ClusterScale: 0
+      ClusterThreshold: 0
+      MinScale: 0
+      MaxScale: 0
+      AlignToNormal: 0
+      Sink: 0
+      Radius: 0
+      MainIslandOnly: 0
+      FitRadius: 0
+      Formation: 2
+  - Name: "\uB3CC\uC0B0 \uC8FC\uBCC0 \uBC14\uC704"
+    Prefabs:
+    - {fileID: 8888003951610112524, guid: d85b0b99ba2541fc8d1d67b661fcae64, type: 3}
+    - {fileID: 1144235722654694036, guid: 6117edfabfc34861a5f11525a3dd6716, type: 3}
+    - {fileID: 2498912299649407062, guid: c4e94b00b5fc406b9a10eda663aa7809, type: 3}
+    Obstacle: 1
+    Rule:
+      AsTerrainTree: 0
+      Spacing: 0
+      Chance: 0
+      MinHeight: 0
+      MaxHeight: 0
+      MinCoast: 0
+      MaxCoast: 0
+      MinSlope: 0
+      MaxSlope: 0
+      ClusterScale: 0
+      ClusterThreshold: 0
+      MinScale: 0
+      MaxScale: 0
+      AlignToNormal: 0
+      Sink: 0
+      Radius: 0
+      MainIslandOnly: 0
+      FitRadius: 0
+      Formation: 3
+  - Name: "\uD574\uC548 \uBC14\uC704"
+    Prefabs:
+    - {fileID: 6533995593411013638, guid: c66bdc3baacd4171bfb9402e69687fe1, type: 3}
+    - {fileID: 5509919475490984959, guid: 5ba2f4314eef48eb8b35f0fe12b899c9, type: 3}
+    Obstacle: 1
+    Rule:
+      AsTerrainTree: 0
+      Spacing: 70
+      Chance: 0.35
+      MinHeight: -3
+      MaxHeight: 8
+      MinCoast: -8
+      MaxCoast: 10
+      MinSlope: 0
+      MaxSlope: 90
+      ClusterScale: 140
+      ClusterThreshold: 0
+      MinScale: 0.4
+      MaxScale: 0.8
+      AlignToNormal: 0
+      Sink: 3
+      Radius: 14
+      MainIslandOnly: 0
+      FitRadius: 15
+      Formation: 0
+  - Name: "\uBAA8\uB798 \uC704 \uBC14\uC704"
+    Prefabs:
+    - {fileID: 5559208628506312436, guid: e2f88a108d6e4ff29fd8d1da53b63806, type: 3}
+    - {fileID: 6065205808983222126, guid: 5614d1d498e642a596c812b8e8097835, type: 3}
+    Obstacle: 1
+    Rule:
+      AsTerrainTree: 0
+      Spacing: 80
+      Chance: 0.25
+      MinHeight: -2
+      MaxHeight: 2.5
+      MinCoast: -6
+      MaxCoast: 6
+      MinSlope: 0
+      MaxSlope: 90
+      ClusterScale: 0
+      ClusterThreshold: 0
+      MinScale: 0.3
+      MaxScale: 0.7
+      AlignToNormal: 0
+      Sink: 3
+      Radius: 14
+      MainIslandOnly: 0
+      FitRadius: 15
+      Formation: 0
+  - Name: "\uC218\uC911 \uBC14\uC704"
+    Prefabs:
+    - {fileID: 1436734716642439925, guid: a2960aa6c8ca49ceb51ad67ba0d2419c, type: 3}
+    - {fileID: 631762084914167440, guid: 77a95e83116c408185af87dd1211b810, type: 3}
+    Obstacle: 1
+    Rule:
+      AsTerrainTree: 0
+      Spacing: 70
+      Chance: 0.45
+      MinHeight: -40
+      MaxHeight: -8
+      MinCoast: -400
+      MaxCoast: -25
+      MinSlope: 0
+      MaxSlope: 90
+      ClusterScale: 130
+      ClusterThreshold: -0.1
+      MinScale: 0.5
+      MaxScale: 1.2
+      AlignToNormal: 0
+      Sink: 3
+      Radius: 12
+      MainIslandOnly: 0
+      FitRadius: 15
+      Formation: 0
+  - Name: "\uCF54\uCF54\uB11B \uC57C\uC790 (\uB098\uBB34 \uCC44\uC9D1)"
+    Prefabs:
+    - {fileID: 4626227043013816600, guid: 460de225109011744b45d5e7d0a40301, type: 3}
+    - {fileID: 3165196814626773008, guid: 183abf76107e53a44ae5ca9d3c6aeba6, type: 3}
+    - {fileID: 2544697915197353795, guid: ec85c0b35df8c0a43852a18c18a5c310, type: 3}
+    - {fileID: 3734240851551905443, guid: c76e4a424205938459a54fd5a44bf1d1, type: 3}
+    - {fileID: 8707466237330042969, guid: bbb343d72ac3ed04081cb563e958a12d, type: 3}
+    - {fileID: 1828962102868053089, guid: 07544c1cc1299764abddd64740b252ae, type: 3}
+    Obstacle: 1
+    Rule:
+      AsTerrainTree: 0
+      Spacing: 9
+      Chance: 0.65
+      MinHeight: 0.8
+      MaxHeight: 60
+      MinCoast: 6
+      MaxCoast: 110
+      MinSlope: 0
+      MaxSlope: 32
+      ClusterScale: 90
+      ClusterThreshold: -0.25
+      MinScale: 0.9
+      MaxScale: 1.8
+      AlignToNormal: 0
+      Sink: 0
+      Radius: 2
+      MainIslandOnly: 0
+      FitRadius: 0
+      Formation: 0
+  - Name: "\uD310\uB2E4\uB204\uC2A4 (\uB098\uBB34 \uCC44\uC9D1)"
+    Prefabs:
+    - {fileID: 1675499624934315791, guid: 3b0a76773596fc645b3fa8af68561f46, type: 3}
+    - {fileID: 7776695209269557703, guid: 713412da3ae67604093fa49aee963f2f, type: 3}
+    - {fileID: 966647141776212060, guid: 30bbef169b8747b48836bb5ad03528b5, type: 3}
+    Obstacle: 1
+    Rule:
+      AsTerrainTree: 0
+      Spacing: 11
+      Chance: 0.45
+      MinHeight: 1.5
+      MaxHeight: 95
+      MinCoast: 15
+      MaxCoast: 1000
+      MinSlope: 0
+      MaxSlope: 30
+      ClusterScale: 120
+      ClusterThreshold: 0
+      MinScale: 0.9
+      MaxScale: 1.8
+      AlignToNormal: 0
+      Sink: 0
+      Radius: 2.2
+      MainIslandOnly: 0
+      FitRadius: 0
+      Formation: 0
+  - Name: "\uD070 \uBC14\uC704"
+    Prefabs:
+    - {fileID: 8888003951610112524, guid: d85b0b99ba2541fc8d1d67b661fcae64, type: 3}
+    - {fileID: 1280775136720273797, guid: c248f2c54a744cdb8ced79a33acddf12, type: 3}
+    - {fileID: 1144235722654694036, guid: 6117edfabfc34861a5f11525a3dd6716, type: 3}
+    - {fileID: 2498912299649407062, guid: c4e94b00b5fc406b9a10eda663aa7809, type: 3}
+    - {fileID: 4525297410845087473, guid: e9827a9f87a84566b7f07c41e1cad964, type: 3}
+    - {fileID: 5460746607856995012, guid: ab25310c65224d8fa7df7e0a58529e25, type: 3}
+    Obstacle: 1
+    Rule:
+      AsTerrainTree: 0
+      Spacing: 8
+      Chance: 0.35
+      MinHeight: -22
+      MaxHeight: 95
+      MinCoast: -40
+      MaxCoast: 1000
+      MinSlope: 0
+      MaxSlope: 50
+      ClusterScale: 60
+      ClusterThreshold: 0.1
+      MinScale: 0.5
+      MaxScale: 2.4
+      AlignToNormal: 0.6
+      Sink: 0.3
+      Radius: 2.5
+      MainIslandOnly: 0
+      FitRadius: 0
+      Formation: 0
+  - Name: "\uC791\uC740 \uBC14\uC704 (\uB3CC \uCC44\uC9D1)"
+    Prefabs:
+    - {fileID: 8953977603833528476, guid: 422bfcbe732b2674b8c66209c41fbe5c, type: 3}
+    - {fileID: 133696277680307971, guid: 98b7b1d9e85500947b4b9388ffd4037b, type: 3}
+    Obstacle: 1
+    Rule:
+      AsTerrainTree: 0
+      Spacing: 20
+      Chance: 0.4
+      MinHeight: 0.5
+      MaxHeight: 60
+      MinCoast: 8
+      MaxCoast: 1000
+      MinSlope: 0
+      MaxSlope: 30
+      ClusterScale: 0
+      ClusterThreshold: 0
+      MinScale: 0.55
+      MaxScale: 0.85
+      AlignToNormal: 0.5
+      Sink: 0
+      Radius: 1.2
+      MainIslandOnly: 0
+      FitRadius: 0
+      Formation: 0
+  - Name: "\uB364\uBD88"
+    Prefabs:
+    - {fileID: 3076760232845015929, guid: 6064bc7ce72a4b44aae75f5fcf0c9fc4, type: 3}
+    - {fileID: 459708278923358966, guid: ced8aa8282584fec9788f9e159996331, type: 3}
+    - {fileID: 7699218175217125046, guid: 3262da84c1664da7b1fee590d10fa651, type: 3}
+    Obstacle: 1
+    Rule:
+      AsTerrainTree: 1
+      Spacing: 6
+      Chance: 0.5
+      MinHeight: 1
+      MaxHeight: 90
+      MinCoast: 14
+      MaxCoast: 1000
+      MinSlope: 0
+      MaxSlope: 38
+      ClusterScale: 50
+      ClusterThreshold: -0.3
+      MinScale: 0.8
+      MaxScale: 2.4
+      AlignToNormal: 0
+      Sink: 0
+      Radius: 1.2
+      MainIslandOnly: 0
+      FitRadius: 0
+      Formation: 0
+  - Name: "\uC870\uAC1C\xB7\uBD88\uAC00\uC0AC\uB9AC"
+    Prefabs:
+    - {fileID: 1986548790831738546, guid: 800528b4fba1493f87ad3c637aacdfd5, type: 3}
+    - {fileID: 3111964855536198171, guid: df2d20bf3e164774bf1870e85f322cd2, type: 3}
+    - {fileID: 3846757717278398691, guid: a218b3b82eea4961a5227923a75b67d5, type: 3}
+    - {fileID: 6373612168353086010, guid: 9ecf2725bc314ecd886e3e1fe233eea7, type: 3}
+    - {fileID: 2254304293439182646, guid: 0e384bd76d2e41c7ad0fd77fe260b467, type: 3}
+    - {fileID: 3152471853455045587, guid: 8c83c0fcb81545459d3877f4edb6e502, type: 3}
+    Obstacle: 0
+    Rule:
+      AsTerrainTree: 0
+      Spacing: 10
+      Chance: 0.08
+      MinHeight: -0.6
+      MaxHeight: 1.6
+      MinCoast: -3
+      MaxCoast: 8
+      MinSlope: 0
+      MaxSlope: 90
+      ClusterScale: 0
+      ClusterThreshold: 0
+      MinScale: 0.6
+      MaxScale: 1.6
+      AlignToNormal: 1
+      Sink: 0
+      Radius: 0.5
+      MainIslandOnly: 0
+      FitRadius: 0
+      Formation: 0
+  - Name: "\uB5A0\uBC00\uB824 \uC628 \uD1B5"
+    Prefabs:
+    - {fileID: 7240775201900315335, guid: 83a43bacf38842aa833195e9a10277d8, type: 3}
+    - {fileID: 2313890860672116613, guid: 32cdfd84094f432dbcae47da9c44d5df, type: 3}
+    - {fileID: 3000711653135271433, guid: cdb46d76f9004794ac72522a051fb883, type: 3}
+    Obstacle: 1
+    Rule:
+      AsTerrainTree: 0
+      Spacing: 110
+      Chance: 0.35
+      MinHeight: 0.2
+      MaxHeight: 2.2
+      MinCoast: 1
+      MaxCoast: 10
+      MinSlope: 0
+      MaxSlope: 15
+      ClusterScale: 0
+      ClusterThreshold: 0
+      MinScale: 1
+      MaxScale: 1
+      AlignToNormal: 0.8
+      Sink: 0
+      Radius: 1.5
+      MainIslandOnly: 0
+      FitRadius: 0
+      Formation: 0
+  - Name: "\uD574\uC801 \uC720\uD574"
+    Prefabs:
+    - {fileID: 7014275346659730509, guid: 5fdd00f75a4248caaac6a299c30ce358, type: 3}
+    Obstacle: 0
+    Rule:
+      AsTerrainTree: 0
+      Spacing: 380
+      Chance: 0.5
+      MinHeight: 0.3
+      MaxHeight: 2.5
+      MinCoast: 2
+      MaxCoast: 10
+      MinSlope: 0
+      MaxSlope: 12
+      ClusterScale: 0
+      ClusterThreshold: 0
+      MinScale: 1
+      MaxScale: 1
+      AlignToNormal: 1
+      Sink: 0
+      Radius: 2
+      MainIslandOnly: 0
+      FitRadius: 0
+      Formation: 0
+  - Name: "\uBB3C\uBC29\uC6B8"
+    Prefabs:
+    - {fileID: 5231811932629848382, guid: 7c4900ea99b74307af2356a3d1926a4b, type: 3}
+    Obstacle: 0
+    Rule:
+      AsTerrainTree: 0
+      Spacing: 80
+      Chance: 0.35
+      MinHeight: -40
+      MaxHeight: -6
+      MinCoast: -1000
+      MaxCoast: -15
+      MinSlope: 0
+      MaxSlope: 90
+      ClusterScale: 0
+      ClusterThreshold: 0
+      MinScale: 1
+      MaxScale: 1
+      AlignToNormal: 0
+      Sink: 0
+      Radius: 3
+      MainIslandOnly: 0
+      FitRadius: 0
+      Formation: 0
+  - Name: "\uD50C\uB791\uD06C\uD1A4"
+    Prefabs:
+    - {fileID: 3570660484009953975, guid: 2b0f10da76934c9f8fbb080797d19bfc, type: 3}
+    Obstacle: 0
+    Rule:
+      AsTerrainTree: 0
+      Spacing: 300
+      Chance: 0.5
+      MinHeight: -40
+      MaxHeight: -8
+      MinCoast: -1000
+      MaxCoast: -30
+      MinSlope: 0
+      MaxSlope: 90
+      ClusterScale: 0
+      ClusterThreshold: 0
+      MinScale: 1
+      MaxScale: 1
+      AlignToNormal: 0
+      Sink: 0
+      Radius: 5
+      MainIslandOnly: 0
+      FitRadius: 0
+      Formation: 0
+  Details:
+  - Name: Grass1
+    Prefab: {fileID: 3987863668785023380, guid: 02ef8db388f544d6ac807b67758063ee, type: 3}
+    MinWidth: 0.5
+    MaxWidth: 1.1
+    MinHeight: 0.5
+    MaxHeight: 1.1
+    NoiseSpread: 2.36
+    Density: 2.5
+    NoiseSeed: 959277944
+    HealthyColor: {r: 0.263, g: 0.976, b: 0.165, a: 1}
+    DryColor: {r: 0.804, g: 0.737, b: 0.102, a: 1}
+    Rule:
+      MinHeight: 1
+      MaxHeight: 80
+      MinCoast: 12
+      MaxCoast: 1000
+      MaxSlope: 32
+      PatchScale: 40
+      PatchThreshold: -0.3
+      Coverage: 255
+  - Name: Grass2
+    Prefab: {fileID: 328724798720682844, guid: 5b7f82bb880d4b07a816096326b25e8e, type: 3}
+    MinWidth: 1
+    MaxWidth: 2
+    MinHeight: 1
+    MaxHeight: 3
+    NoiseSpread: 0.1
+    Density: 2
+    NoiseSeed: 830944943
+    HealthyColor: {r: 0.263, g: 0.976, b: 0.165, a: 1}
+    DryColor: {r: 0.804, g: 0.737, b: 0.102, a: 1}
+    Rule:
+      MinHeight: 1
+      MaxHeight: 80
+      MinCoast: 12
+      MaxCoast: 1000
+      MaxSlope: 32
+      PatchScale: 40
+      PatchThreshold: -0.3
+      Coverage: 255
+  - Name: Grass3
+    Prefab: {fileID: 3421414042460034697, guid: 8959c2ce095d4eb387e0d89f3c0f9d0e, type: 3}
+    MinWidth: 1
+    MaxWidth: 2
+    MinHeight: 1
+    MaxHeight: 3
+    NoiseSpread: 0.1
+    Density: 2
+    NoiseSeed: 1231923288
+    HealthyColor: {r: 0.263, g: 0.976, b: 0.165, a: 1}
+    DryColor: {r: 0.804, g: 0.737, b: 0.102, a: 1}
+    Rule:
+      MinHeight: 1
+      MaxHeight: 80
+      MinCoast: 10
+      MaxCoast: 1000
+      MaxSlope: 35
+      PatchScale: 30
+      PatchThreshold: 0.1
+      Coverage: 210
+  - Name: Branchs
+    Prefab: {fileID: 2538187427895312043, guid: 5dff9e8c44d24df5804ce691f95aa057, type: 3}
+    MinWidth: 1
+    MaxWidth: 3
+    MinHeight: 0.1
+    MaxHeight: 0.2
+    NoiseSpread: 0.37
+    Density: 2
+    NoiseSeed: 448214489
+    HealthyColor: {r: 0.263, g: 0.976, b: 0.165, a: 1}
+    DryColor: {r: 0.804, g: 0.737, b: 0.102, a: 1}
+    Rule:
+      MinHeight: 1
+      MaxHeight: 80
+      MinCoast: 10
+      MaxCoast: 1000
+      MaxSlope: 35
+      PatchScale: 30
+      PatchThreshold: 0.1
+      Coverage: 210
+  - Name: Blindweed
+    Prefab: {fileID: 2776539528301382917, guid: 50735f34b7da42889b94713ababe17ba, type: 3}
+    MinWidth: 0.5
+    MaxWidth: 1.25
+    MinHeight: 0.5
+    MaxHeight: 1
+    NoiseSpread: 0.1
+    Density: 2
+    NoiseSeed: 2085924513
+    HealthyColor: {r: 0.263, g: 0.976, b: 0.165, a: 1}
+    DryColor: {r: 0.804, g: 0.737, b: 0.102, a: 1}
+    Rule:
+      MinHeight: 1
+      MaxHeight: 80
+      MinCoast: 10
+      MaxCoast: 1000
+      MaxSlope: 35
+      PatchScale: 30
+      PatchThreshold: 0.1
+      Coverage: 210
+  - Name: Cordyline1
+    Prefab: {fileID: 1883203016015718108, guid: 91ab9175b39e4243a065b27a4d33d883, type: 3}
+    MinWidth: 0.5
+    MaxWidth: 2
+    MinHeight: 0.5
+    MaxHeight: 2
+    NoiseSpread: 1.25
+    Density: 2
+    NoiseSeed: 1146655578
+    HealthyColor: {r: 0.263, g: 0.976, b: 0.165, a: 1}
+    DryColor: {r: 0.804, g: 0.737, b: 0.102, a: 1}
+    Rule:
+      MinHeight: 1.5
+      MaxHeight: 80
+      MinCoast: 14
+      MaxCoast: 1000
+      MaxSlope: 35
+      PatchScale: 25
+      PatchThreshold: 0.4
+      Coverage: 190
+  - Name: Cordyline2
+    Prefab: {fileID: 3104581266277880389, guid: 115611a83bf24e1a8c7df487cd1a544d, type: 3}
+    MinWidth: 0.5
+    MaxWidth: 2
+    MinHeight: 0.5
+    MaxHeight: 2
+    NoiseSpread: 62.6
+    Density: 2
+    NoiseSeed: 1939955033
+    HealthyColor: {r: 0.263, g: 0.976, b: 0.165, a: 1}
+    DryColor: {r: 0.804, g: 0.737, b: 0.102, a: 1}
+    Rule:
+      MinHeight: 1.5
+      MaxHeight: 80
+      MinCoast: 14
+      MaxCoast: 1000
+      MaxSlope: 35
+      PatchScale: 25
+      PatchThreshold: 0.4
+      Coverage: 190
+  - Name: Cordyline3
+    Prefab: {fileID: 8459377158986489142, guid: 8faf8407a2f1417aafc7fc355f9674ff, type: 3}
+    MinWidth: 1
+    MaxWidth: 2
+    MinHeight: 1
+    MaxHeight: 2
+    NoiseSpread: 0.1
+    Density: 2
+    NoiseSeed: 1034769186
+    HealthyColor: {r: 0.263, g: 0.976, b: 0.165, a: 1}
+    DryColor: {r: 0.804, g: 0.737, b: 0.102, a: 1}
+    Rule:
+      MinHeight: 0.4
+      MaxHeight: 20
+      MinCoast: 4
+      MaxCoast: 70
+      MaxSlope: 30
+      PatchScale: 25
+      PatchThreshold: 0.35
+      Coverage: 200
+  - Name: Aloe1
+    Prefab: {fileID: 936885022748966400, guid: 37c6058d649849399ecd8453f0d0e9d5, type: 3}
+    MinWidth: 0.7
+    MaxWidth: 1
+    MinHeight: 0.7
+    MaxHeight: 1
+    NoiseSpread: 0.1
+    Density: 1
+    NoiseSeed: 1828971340
+    HealthyColor: {r: 0.263, g: 0.976, b: 0.165, a: 1}
+    DryColor: {r: 0.804, g: 0.737, b: 0.102, a: 1}
+    Rule:
+      MinHeight: 1.5
+      MaxHeight: 80
+      MinCoast: 14
+      MaxCoast: 1000
+      MaxSlope: 35
+      PatchScale: 25
+      PatchThreshold: 0.4
+      Coverage: 190
+  - Name: Aloe2
+    Prefab: {fileID: 3279766148649637828, guid: d91d1eb25948408988cbd8c28d2987c8, type: 3}
+    MinWidth: 1
+    MaxWidth: 1.5
+    MinHeight: 1
+    MaxHeight: 1.5
+    NoiseSpread: 0.49
+    Density: 1
+    NoiseSeed: 1783121251
+    HealthyColor: {r: 0.263, g: 0.976, b: 0.165, a: 1}
+    DryColor: {r: 0.804, g: 0.737, b: 0.102, a: 1}
+    Rule:
+      MinHeight: 1.5
+      MaxHeight: 80
+      MinCoast: 14
+      MaxCoast: 1000
+      MaxSlope: 35
+      PatchScale: 25
+      PatchThreshold: 0.4
+      Coverage: 190
+  - Name: Aloe3
+    Prefab: {fileID: 4062056727193576093, guid: 83eb4858addf4de5ad6fea60dc7ab7e4, type: 3}
+    MinWidth: 1
+    MaxWidth: 2.2
+    MinHeight: 1
+    MaxHeight: 2.2
+    NoiseSpread: 1.52
+    Density: 1
+    NoiseSeed: 334757220
+    HealthyColor: {r: 0.263, g: 0.976, b: 0.165, a: 1}
+    DryColor: {r: 0.804, g: 0.737, b: 0.102, a: 1}
+    Rule:
+      MinHeight: 1.5
+      MaxHeight: 80
+      MinCoast: 14
+      MaxCoast: 1000
+      MaxSlope: 35
+      PatchScale: 25
+      PatchThreshold: 0.4
+      Coverage: 190
+  - Name: BigKelp1
+    Prefab: {fileID: 7841097665662424982, guid: 0ada26a7892244f69a8ccc4485666d6c, type: 3}
+    MinWidth: 1
+    MaxWidth: 2
+    MinHeight: 1
+    MaxHeight: 2
+    NoiseSpread: 0.1
+    Density: 1
+    NoiseSeed: 467286907
+    HealthyColor: {r: 0.263, g: 0.976, b: 0.165, a: 1}
+    DryColor: {r: 0.804, g: 0.737, b: 0.102, a: 1}
+    Rule:
+      MinHeight: -36
+      MaxHeight: -12
+      MinCoast: -1000
+      MaxCoast: -25
+      MaxSlope: 90
+      PatchScale: 35
+      PatchThreshold: 0.2
+      Coverage: 200
+  - Name: BigKelp2
+    Prefab: {fileID: 6348494714212108215, guid: f615095358c34e0abde5aada38e99392, type: 3}
+    MinWidth: 1
+    MaxWidth: 2
+    MinHeight: 1
+    MaxHeight: 2
+    NoiseSpread: 0.1
+    Density: 2
+    NoiseSeed: 162670347
+    HealthyColor: {r: 0.263, g: 0.976, b: 0.165, a: 1}
+    DryColor: {r: 0.804, g: 0.737, b: 0.102, a: 1}
+    Rule:
+      MinHeight: -36
+      MaxHeight: -12
+      MinCoast: -1000
+      MaxCoast: -25
+      MaxSlope: 90
+      PatchScale: 35
+      PatchThreshold: 0.2
+      Coverage: 200
+  - Name: BigKelp3
+    Prefab: {fileID: 4955196392109637883, guid: 2cdd450925354b4897276ac7dca30fd4, type: 3}
+    MinWidth: 1
+    MaxWidth: 2
+    MinHeight: 1
+    MaxHeight: 2
+    NoiseSpread: 0.1
+    Density: 2
+    NoiseSeed: 1090513410
+    HealthyColor: {r: 0.263, g: 0.976, b: 0.165, a: 1}
+    DryColor: {r: 0.804, g: 0.737, b: 0.102, a: 1}
+    Rule:
+      MinHeight: -36
+      MaxHeight: -12
+      MinCoast: -1000
+      MaxCoast: -25
+      MaxSlope: 90
+      PatchScale: 35
+      PatchThreshold: 0.2
+      Coverage: 200
+  - Name: BigKelp4
+    Prefab: {fileID: 8462914715546912641, guid: ca89717752a54e1391c7ad11b45aac45, type: 3}
+    MinWidth: 1
+    MaxWidth: 2
+    MinHeight: 1
+    MaxHeight: 2
+    NoiseSpread: 0.1
+    Density: 2
+    NoiseSeed: 2043737850
+    HealthyColor: {r: 0.263, g: 0.976, b: 0.165, a: 1}
+    DryColor: {r: 0.804, g: 0.737, b: 0.102, a: 1}
+    Rule:
+      MinHeight: -36
+      MaxHeight: -12
+      MinCoast: -1000
+      MaxCoast: -25
+      MaxSlope: 90
+      PatchScale: 35
+      PatchThreshold: 0.2
+      Coverage: 200
+  - Name: Algae1
+    Prefab: {fileID: 6515039835730411980, guid: 308ccda5b49b45929c5570164daac185, type: 3}
+    MinWidth: 0.5
+    MaxWidth: 2
+    MinHeight: 0.5
+    MaxHeight: 2
+    NoiseSpread: 2.5
+    Density: 1.5
+    NoiseSeed: 591085822
+    HealthyColor: {r: 0.263, g: 0.976, b: 0.165, a: 1}
+    DryColor: {r: 0.804, g: 0.737, b: 0.102, a: 1}
+    Rule:
+      MinHeight: -36
+      MaxHeight: -2.5
+      MinCoast: -1000
+      MaxCoast: -4
+      MaxSlope: 90
+      PatchScale: 30
+      PatchThreshold: 0.15
+      Coverage: 200
+  - Name: Algae2
+    Prefab: {fileID: 8358351011164077954, guid: 917ff4d24e124413b9e6e05c83ddfc57, type: 3}
+    MinWidth: 0.5
+    MaxWidth: 1
+    MinHeight: 0.5
+    MaxHeight: 1
+    NoiseSpread: 0.49
+    Density: 1.5
+    NoiseSeed: 41874592
+    HealthyColor: {r: 0.263, g: 0.976, b: 0.165, a: 1}
+    DryColor: {r: 0.804, g: 0.737, b: 0.102, a: 1}
+    Rule:
+      MinHeight: -36
+      MaxHeight: -1.5
+      MinCoast: -1000
+      MaxCoast: -3
+      MaxSlope: 90
+      PatchScale: 35
+      PatchThreshold: -0.15
+      Coverage: 230
+  - Name: Pekel1
+    Prefab: {fileID: 4209940316704971031, guid: bbc4af3385124f729976b8f648f1a36b, type: 3}
+    MinWidth: 2
+    MaxWidth: 3
+    MinHeight: 2
+    MaxHeight: 3
+    NoiseSpread: 0.1
+    Density: 1
+    NoiseSeed: 1232094993
+    HealthyColor: {r: 0.263, g: 0.976, b: 0.165, a: 1}
+    DryColor: {r: 0.804, g: 0.737, b: 0.102, a: 1}
+    Rule:
+      MinHeight: -36
+      MaxHeight: -10
+      MinCoast: -1000
+      MaxCoast: -20
+      MaxSlope: 90
+      PatchScale: 30
+      PatchThreshold: 0.4
+      Coverage: 180
+  - Name: Pekel2
+    Prefab: {fileID: 1493072933555643239, guid: af6435ce01ed4b07a9876d5a2a549ae6, type: 3}
+    MinWidth: 2
+    MaxWidth: 3
+    MinHeight: 2
+    MaxHeight: 3
+    NoiseSpread: 0.1
+    Density: 2
+    NoiseSeed: 1932073526
+    HealthyColor: {r: 0.263, g: 0.976, b: 0.165, a: 1}
+    DryColor: {r: 0.804, g: 0.737, b: 0.102, a: 1}
+    Rule:
+      MinHeight: -36
+      MaxHeight: -10
+      MinCoast: -1000
+      MaxCoast: -20
+      MaxSlope: 90
+      PatchScale: 30
+      PatchThreshold: 0.4
+      Coverage: 180
+  - Name: Pepette1
+    Prefab: {fileID: 1802213368803725565, guid: 9c2e2688a86840c3815db54389860696, type: 3}
+    MinWidth: 1
+    MaxWidth: 2
+    MinHeight: 1
+    MaxHeight: 2
+    NoiseSpread: 0.1
+    Density: 1
+    NoiseSeed: 633225185
+    HealthyColor: {r: 0.263, g: 0.976, b: 0.165, a: 1}
+    DryColor: {r: 0.804, g: 0.737, b: 0.102, a: 1}
+    Rule:
+      MinHeight: -30
+      MaxHeight: -2
+      MinCoast: -1000
+      MaxCoast: -4
+      MaxSlope: 90
+      PatchScale: 25
+      PatchThreshold: 0.45
+      Coverage: 180
+  - Name: Pepette2
+    Prefab: {fileID: 2789446810316112189, guid: c0911f7f298a442bb87957393e0c860b, type: 3}
+    MinWidth: 2
+    MaxWidth: 3
+    MinHeight: 2
+    MaxHeight: 3
+    NoiseSpread: 0.83
+    Density: 1
+    NoiseSeed: 748286568
+    HealthyColor: {r: 0.263, g: 0.976, b: 0.165, a: 1}
+    DryColor: {r: 0.804, g: 0.737, b: 0.102, a: 1}
+    Rule:
+      MinHeight: -30
+      MaxHeight: -2
+      MinCoast: -1000
+      MaxCoast: -4
+      MaxSlope: 90
+      PatchScale: 25
+      PatchThreshold: 0.45
+      Coverage: 180
+  - Name: Whister1
+    Prefab: {fileID: 7075320755714564485, guid: aac536e0964a45cd8fa4c44ed5a841fe, type: 3}
+    MinWidth: 0.5
+    MaxWidth: 2
+    MinHeight: 0.5
+    MaxHeight: 2
+    NoiseSpread: 1.63
+    Density: 1
+    NoiseSeed: 688808916
+    HealthyColor: {r: 0.263, g: 0.976, b: 0.165, a: 1}
+    DryColor: {r: 0.804, g: 0.737, b: 0.102, a: 1}
+    Rule:
+      MinHeight: -30
+      MaxHeight: -2
+      MinCoast: -1000
+      MaxCoast: -4
+      MaxSlope: 90
+      PatchScale: 28
+      PatchThreshold: 0.2
+      Coverage: 200
+  - Name: Whister2
+    Prefab: {fileID: 1016799652938219402, guid: a30e6a01d6c0475e84d220056e8e7562, type: 3}
+    MinWidth: 1
+    MaxWidth: 2
+    MinHeight: 1
+    MaxHeight: 2
+    NoiseSpread: 1.45
+    Density: 1.5
+    NoiseSeed: 1720827067
+    HealthyColor: {r: 0.263, g: 0.976, b: 0.165, a: 1}
+    DryColor: {r: 0.804, g: 0.737, b: 0.102, a: 1}
+    Rule:
+      MinHeight: -30
+      MaxHeight: -2
+      MinCoast: -1000
+      MaxCoast: -4
+      MaxSlope: 90
+      PatchScale: 28
+      PatchThreshold: 0.2
+      Coverage: 200
+  - Name: Whister3
+    Prefab: {fileID: 6272967535869174393, guid: 07fdede194d94e49a2c186928a594af1, type: 3}
+    MinWidth: 1
+    MaxWidth: 4
+    MinHeight: 2
+    MaxHeight: 4
+    NoiseSpread: 1.78
+    Density: 2
+    NoiseSeed: 1357326715
+    HealthyColor: {r: 0.263, g: 0.976, b: 0.165, a: 1}
+    DryColor: {r: 0.804, g: 0.737, b: 0.102, a: 1}
+    Rule:
+      MinHeight: -30
+      MaxHeight: -2
+      MinCoast: -1000
+      MaxCoast: -4
+      MaxSlope: 90
+      PatchScale: 28
+      PatchThreshold: 0.2
+      Coverage: 200
+  - Name: Plaveina1
+    Prefab: {fileID: 4110222639623130015, guid: fe1645c52f964625912fc5a52d34478c, type: 3}
+    MinWidth: 1
+    MaxWidth: 3
+    MinHeight: 1
+    MaxHeight: 3
+    NoiseSpread: 1.24
+    Density: 1
+    NoiseSeed: 1778454570
+    HealthyColor: {r: 0.263, g: 0.976, b: 0.165, a: 1}
+    DryColor: {r: 0.804, g: 0.737, b: 0.102, a: 1}
+    Rule:
+      MinHeight: -30
+      MaxHeight: -2
+      MinCoast: -1000
+      MaxCoast: -4
+      MaxSlope: 90
+      PatchScale: 25
+      PatchThreshold: 0.45
+      Coverage: 180
+  - Name: Plaveina2
+    Prefab: {fileID: 8681065144399946935, guid: c784e2d4a255446880090fde4edbf00b, type: 3}
+    MinWidth: 2
+    MaxWidth: 3
+    MinHeight: 2
+    MaxHeight: 3
+    NoiseSpread: 0.1
+    Density: 1
+    NoiseSeed: 818561403
+    HealthyColor: {r: 0.263, g: 0.976, b: 0.165, a: 1}
+    DryColor: {r: 0.804, g: 0.737, b: 0.102, a: 1}
+    Rule:
+      MinHeight: -36
+      MaxHeight: -10
+      MinCoast: -1000
+      MaxCoast: -20
+      MaxSlope: 90
+      PatchScale: 30
+      PatchThreshold: 0.4
+      Coverage: 180
+  - Name: Plaveina3
+    Prefab: {fileID: 4518130242095511853, guid: 6fcda190f6414e3890615a08db8285c9, type: 3}
+    MinWidth: 2
+    MaxWidth: 4
+    MinHeight: 2
+    MaxHeight: 4
+    NoiseSpread: 0.1
+    Density: 1
+    NoiseSeed: 1532321720
+    HealthyColor: {r: 0.263, g: 0.976, b: 0.165, a: 1}
+    DryColor: {r: 0.804, g: 0.737, b: 0.102, a: 1}
+    Rule:
+      MinHeight: -30
+      MaxHeight: -2
+      MinCoast: -1000
+      MaxCoast: -4
+      MaxSlope: 90
+      PatchScale: 25
+      PatchThreshold: 0.45
+      Coverage: 180
+  - Name: Glocus1
+    Prefab: {fileID: 628820377632621396, guid: 5e387b35591e4f70a2da5e6c74908b85, type: 3}
+    MinWidth: 1
+    MaxWidth: 2
+    MinHeight: 1
+    MaxHeight: 2
+    NoiseSpread: 1.21
+    Density: 1
+    NoiseSeed: 1231828286
+    HealthyColor: {r: 0.263, g: 0.976, b: 0.165, a: 1}
+    DryColor: {r: 0.804, g: 0.737, b: 0.102, a: 1}
+    Rule:
+      MinHeight: -30
+      MaxHeight: -2
+      MinCoast: -1000
+      MaxCoast: -4
+      MaxSlope: 90
+      PatchScale: 25
+      PatchThreshold: 0.45
+      Coverage: 180
+  - Name: Glocus2
+    Prefab: {fileID: 6878995282589762992, guid: 5a86b3af8ec94ef7b7ed809e45a0a6ee, type: 3}
+    MinWidth: 1.5
+    MaxWidth: 2.5
+    MinHeight: 1.5
+    MaxHeight: 2.5
+    NoiseSpread: 2.78
+    Density: 1
+    NoiseSeed: 1531032550
+    HealthyColor: {r: 0.263, g: 0.976, b: 0.165, a: 1}
+    DryColor: {r: 0.804, g: 0.737, b: 0.102, a: 1}
+    Rule:
+      MinHeight: -30
+      MaxHeight: -2
+      MinCoast: -1000
+      MaxCoast: -4
+      MaxSlope: 90
+      PatchScale: 25
+      PatchThreshold: 0.45
+      Coverage: 180
+  - Name: Glocus3
+    Prefab: {fileID: 4168992908431386377, guid: 687915fedab24aeeb1c60296f528b0cc, type: 3}
+    MinWidth: 2
+    MaxWidth: 3
+    MinHeight: 2
+    MaxHeight: 3
+    NoiseSpread: 7.52
+    Density: 1
+    NoiseSeed: 2001021936
+    HealthyColor: {r: 0.263, g: 0.976, b: 0.165, a: 1}
+    DryColor: {r: 0.804, g: 0.737, b: 0.102, a: 1}
+    Rule:
+      MinHeight: -30
+      MaxHeight: -2
+      MinCoast: -1000
+      MaxCoast: -4
+      MaxSlope: 90
+      PatchScale: 25
+      PatchThreshold: 0.45
+      Coverage: 180
+  - Name: Fesh1
+    Prefab: {fileID: 8778185423289388944, guid: 411453c396204e1d862bcdbdc7df40c6, type: 3}
+    MinWidth: 1
+    MaxWidth: 2
+    MinHeight: 1
+    MaxHeight: 2
+    NoiseSpread: 0.1
+    Density: 2
+    NoiseSeed: 1997720546
+    HealthyColor: {r: 0.263, g: 0.976, b: 0.165, a: 1}
+    DryColor: {r: 0.804, g: 0.737, b: 0.102, a: 1}
+    Rule:
+      MinHeight: -30
+      MaxHeight: -2
+      MinCoast: -1000
+      MaxCoast: -4
+      MaxSlope: 90
+      PatchScale: 25
+      PatchThreshold: 0.45
+      Coverage: 180
+  - Name: Fesh2
+    Prefab: {fileID: 3123998265406294135, guid: 16a3d35c7bdb4aeeb606a67ca7de6c47, type: 3}
+    MinWidth: 1
+    MaxWidth: 2
+    MinHeight: 1
+    MaxHeight: 2
+    NoiseSpread: 0.1
+    Density: 2
+    NoiseSeed: 1610485394
+    HealthyColor: {r: 0.263, g: 0.976, b: 0.165, a: 1}
+    DryColor: {r: 0.804, g: 0.737, b: 0.102, a: 1}
+    Rule:
+      MinHeight: -30
+      MaxHeight: -2
+      MinCoast: -1000
+      MaxCoast: -4
+      MaxSlope: 90
+      PatchScale: 25
+      PatchThreshold: 0.45
+      Coverage: 180
+  - Name: Fesh3
+    Prefab: {fileID: 1142087309538500462, guid: 80284cb139bf41a0b0dab9fd59df6f0c, type: 3}
+    MinWidth: 1
+    MaxWidth: 2
+    MinHeight: 1
+    MaxHeight: 2
+    NoiseSpread: 0.1
+    Density: 2
+    NoiseSeed: 1169693468
+    HealthyColor: {r: 0.263, g: 0.976, b: 0.165, a: 1}
+    DryColor: {r: 0.804, g: 0.737, b: 0.102, a: 1}
+    Rule:
+      MinHeight: -30
+      MaxHeight: -2
+      MinCoast: -1000
+      MaxCoast: -4
+      MaxSlope: 90
+      PatchScale: 25
+      PatchThreshold: 0.45
+      Coverage: 180
+  - Name: Lucida1
+    Prefab: {fileID: 4599200346200251443, guid: 48f8fadd47c34f59a8af6fab33427629, type: 3}
+    MinWidth: 3
+    MaxWidth: 5
+    MinHeight: 3
+    MaxHeight: 5
+    NoiseSpread: 0.1
+    Density: 2
+    NoiseSeed: 987674785
+    HealthyColor: {r: 0.263, g: 0.976, b: 0.165, a: 1}
+    DryColor: {r: 0.804, g: 0.737, b: 0.102, a: 1}
+    Rule:
+      MinHeight: -30
+      MaxHeight: -2
+      MinCoast: -1000
+      MaxCoast: -4
+      MaxSlope: 90
+      PatchScale: 25
+      PatchThreshold: 0.45
+      Coverage: 180
+  - Name: Lucida2
+    Prefab: {fileID: 5228952152565440687, guid: 12d37abacd3f43eea12e7882c30eed12, type: 3}
+    MinWidth: 3
+    MaxWidth: 6
+    MinHeight: 3
+    MaxHeight: 6
+    NoiseSpread: 0.1
+    Density: 2
+    NoiseSeed: 1709297063
+    HealthyColor: {r: 0.263, g: 0.976, b: 0.165, a: 1}
+    DryColor: {r: 0.804, g: 0.737, b: 0.102, a: 1}
+    Rule:
+      MinHeight: -30
+      MaxHeight: -2
+      MinCoast: -1000
+      MaxCoast: -4
+      MaxSlope: 90
+      PatchScale: 25
+      PatchThreshold: 0.45
+      Coverage: 180
+  - Name: Lucida3
+    Prefab: {fileID: 7790944143591564570, guid: 1f3e565352f9425b99cb8abf9b181275, type: 3}
+    MinWidth: 3
+    MaxWidth: 5
+    MinHeight: 3
+    MaxHeight: 5
+    NoiseSpread: 0.1
+    Density: 2
+    NoiseSeed: 725349513
+    HealthyColor: {r: 0.263, g: 0.976, b: 0.165, a: 1}
+    DryColor: {r: 0.804, g: 0.737, b: 0.102, a: 1}
+    Rule:
+      MinHeight: -30
+      MaxHeight: -2
+      MinCoast: -1000
+      MaxCoast: -4
+      MaxSlope: 90
+      PatchScale: 25
+      PatchThreshold: 0.45
+      Coverage: 180
+  - Name: Cerfolet1
+    Prefab: {fileID: 9051603085483339158, guid: c316696271d443f0801e6d3170923cb9, type: 3}
+    MinWidth: 1
+    MaxWidth: 2
+    MinHeight: 1
+    MaxHeight: 2
+    NoiseSpread: 0.1
+    Density: 1
+    NoiseSeed: 592742972
+    HealthyColor: {r: 0.263, g: 0.976, b: 0.165, a: 1}
+    DryColor: {r: 0.804, g: 0.737, b: 0.102, a: 1}
+    Rule:
+      MinHeight: -30
+      MaxHeight: -2
+      MinCoast: -1000
+      MaxCoast: -4
+      MaxSlope: 90
+      PatchScale: 25
+      PatchThreshold: 0.45
+      Coverage: 180
+  - Name: Cerfolet2
+    Prefab: {fileID: 1248258751478844261, guid: af662f9e525345b69d660577f28a9963, type: 3}
+    MinWidth: 1
+    MaxWidth: 2
+    MinHeight: 1
+    MaxHeight: 2
+    NoiseSpread: 0.1
+    Density: 1
+    NoiseSeed: 135523063
+    HealthyColor: {r: 0.263, g: 0.976, b: 0.165, a: 1}
+    DryColor: {r: 0.804, g: 0.737, b: 0.102, a: 1}
+    Rule:
+      MinHeight: -30
+      MaxHeight: -2
+      MinCoast: -1000
+      MaxCoast: -4
+      MaxSlope: 90
+      PatchScale: 25
+      PatchThreshold: 0.45
+      Coverage: 180
+  - Name: Cerfolet3
+    Prefab: {fileID: 5508791052246764325, guid: 7d03dc9f310343948ec2d7a3fbaa83a7, type: 3}
+    MinWidth: 1
+    MaxWidth: 2
+    MinHeight: 1
+    MaxHeight: 2
+    NoiseSpread: 0.1
+    Density: 1
+    NoiseSeed: 997443371
+    HealthyColor: {r: 0.263, g: 0.976, b: 0.165, a: 1}
+    DryColor: {r: 0.804, g: 0.737, b: 0.102, a: 1}
+    Rule:
+      MinHeight: -8
+      MaxHeight: -0.6
+      MinCoast: -60
+      MaxCoast: -1
+      MaxSlope: 90
+      PatchScale: 20
+      PatchThreshold: 0.35
+      Coverage: 180
+  - Name: DryPalm1
+    Prefab: {fileID: 4543215982039617835, guid: d8263c51c41b4b129412274da254178a, type: 3}
+    MinWidth: 3
+    MaxWidth: 3
+    MinHeight: 1
+    MaxHeight: 1
+    NoiseSpread: 0.1
+    Density: 2
+    NoiseSeed: 434935118
+    HealthyColor: {r: 0.263, g: 0.976, b: 0.165, a: 1}
+    DryColor: {r: 0.804, g: 0.737, b: 0.102, a: 1}
+    Rule:
+      MinHeight: 0.4
+      MaxHeight: 20
+      MinCoast: 4
+      MaxCoast: 70
+      MaxSlope: 30
+      PatchScale: 25
+      PatchThreshold: 0.35
+      Coverage: 200
+  - Name: DryPalm2
+    Prefab: {fileID: 5028724566790373055, guid: b2616d17fa2545dda9e12db5bbc27895, type: 3}
+    MinWidth: 3
+    MaxWidth: 3
+    MinHeight: 1
+    MaxHeight: 1
+    NoiseSpread: 0.1
+    Density: 2
+    NoiseSeed: 1821972626
+    HealthyColor: {r: 0.263, g: 0.976, b: 0.165, a: 1}
+    DryColor: {r: 0.804, g: 0.737, b: 0.102, a: 1}
+    Rule:
+      MinHeight: 0.4
+      MaxHeight: 20
+      MinCoast: 4
+      MaxCoast: 70
+      MaxSlope: 30
+      PatchScale: 25
+      PatchThreshold: 0.35
+      Coverage: 200
+  FormationPlants:
+  - {fileID: 3076760232845015929, guid: 6064bc7ce72a4b44aae75f5fcf0c9fc4, type: 3}
+  - {fileID: 459708278923358966, guid: ced8aa8282584fec9788f9e159996331, type: 3}
+  - {fileID: 7699218175217125046, guid: 3262da84c1664da7b1fee590d10fa651, type: 3}
+  - {fileID: 3270251470116878460, guid: 8a7d7fcdbb174de18edc0b968e8dab51, type: 3}
+  - {fileID: 640726290076689912, guid: d6de07b6226a44d49af4fcaa7c722418, type: 3}
+  - {fileID: 4862012380726095740, guid: 3116fe56d90a4e4bb3c63be2c7ca6068, type: 3}
+  - {fileID: 7847929318069722688, guid: 552365f4070b4fc8aac383be43a197ed, type: 3}
+  EnvironmentPrefab: {fileID: 8186014880632274070, guid: 5b21fa6b516a268488fa14a3943fad59, type: 3}
+  StartCampPrefab: {fileID: 357140894834311274, guid: 527aa0073157fb544abf6f0218321bb2, type: 3}
+  DetailDistance: 80
+  TreeDistance: 400
+  TreeBillboardDistance: 120
+  HeightmapPixelError: 1
+  BasemapDistance: 300
+  WavingGrassTint: {r: 0.7, g: 0.6, b: 0.5, a: 1}

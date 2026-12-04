@@ -362,7 +362,7 @@ namespace ProjectCE.Features.Construction
             _placementReason = "완성한 부품의 연결점을 조준하세요";
             if (Vector3.Distance(pose.position, _worker.WorkerTransform.position) > _placementRange)
                 _placementReason = "설치할 위치에 더 가까이 이동하세요";
-            else if (snapped || foundation && hit.collider.GetComponentInParent<BuildSurface>() != null)
+            else if (snapped || foundation && BuildSurface.Is(hit.collider))
             {
                 if (!foundation || ConstructionPlacement.TryFoundation(ref pose, snapped, out _foundationSkirt, out _placementReason))
                     _valid = ConstructionPlacement.CanPlace(blueprint, pose.position, pose.rotation, out _placementReason, false, _foundationSkirt);
