@@ -1,0 +1,220 @@
+using System.Net;
+using System.Text;
+using CastEmber.Lobby.Api.Accounts;
+using CastEmber.Lobby.Api.Infrastructure.Database;
+using CastEmber.Lobby.Api.Infrastructure.Errors;
+using Dapper;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Options;
+using MySqlConnector;
+
+namespace CastEmber.Lobby.Api.Rooms;
+
+/// <summary>
+/// 로비 방 목록. 게임 자체는 방장 PC가 돌리고, 서버는 "어떤 방이 열려 있고 어디로 접속하면 되는지"만 관리한다.
+/// 방장 클라이언트: 방 만들기 → 주기적으로 하트비트 → 나갈 때 닫기.
+/// 참가자 클라이언트: 목록 → 참가(비밀번호 확인) → 받은 주소로 Mirror 접속.
+/// </summary>
+public sealed class RoomService(
+    DbConnectionFactory db,
+    IOptions<RoomOptions> options,
+    ProfanityFilter profanity,
+    TimeProvider time)
+{
+    private static readonly PasswordHasher<object> Hasher = new();
+    private static readonly object HashUser = new();
+
+    private RoomOptions Options => options.Value;
+
+    private DateTime UtcNow => time.GetUtcNow().UtcDateTime;
+
+    // 하트비트가 이 시각보다 오래됐으면 방장이 꺼진 것으로 본다.
+    private DateTime AliveSince => UtcNow.AddSeconds(-Options.HeartbeatTimeoutSeconds);
+
+    public async Task<CreateRoomResponse> CreateAsync(long accountId, CreateRoomRequest request, CancellationToken ct)
+    {
+        var name = (request.Name ?? string.Empty).Trim().Normalize(NormalizationForm.FormC);
+        if (name.Length == 0 || name.Length > Options.NameMaxChars || name.Any(char.IsControl))
+        {
+            throw new ApiException(400, ErrorCodes.RoomNameInvalid, $"방 이름은 1~{Options.NameMaxChars}글자여야 합니다.");
+        }
+
+        if (profanity.Contains(name))
+        {
+            throw new ApiException(400, ErrorCodes.RoomNameProfanity, "사용할 수 없는 단어가 들어 있습니다.");
+        }
+
+        // 빈 문자열은 공개방으로 본다. (클라이언트 입력칸을 비워 두면 "" 로 올 수 있음)
+        var password = string.IsNullOrEmpty(request.Password) ? null : request.Password;
+        if (password is not null && password.Length > Options.PasswordMaxLength)
+        {
+            throw new ApiException(400, ErrorCodes.RoomPasswordInvalid, $"비밀번호는 {Options.PasswordMaxLength}자 이하여야 합니다.");
+        }
+
+        // 지금은 LAN 테스트라 방장이 보낸 IP를 그대로 쓴다. 릴레이를 붙이면 서버가 정한 주소로 바뀐다.
+        if (!IPAddress.TryParse(request.Address, out var address) || request.Port is not (>= 1 and <= 65535))
+        {
+            throw new ApiException(400, ErrorCodes.RoomAddressInvalid, "방장 주소(IP)와 포트(1~65535)가 올바르지 않습니다.");
+        }
+
+        await using var connection = await db.OpenAsync(ct);
+        var nickname = await connection.ExecuteScalarAsync<string?>(
+            "SELECT nickname FROM account WHERE account_id = @AccountId",
+            new { AccountId = accountId });
+        if (nickname is null)
+        {
+            throw new ApiException(400, ErrorCodes.NicknameRequired, "닉네임을 먼저 정해야 방을 만들 수 있습니다.");
+        }
+
+        var now = UtcNow;
+        await using var tx = await connection.BeginTransactionAsync(ct);
+
+        // 방장 한 명은 방 하나만 연다. 게임이 비정상 종료돼 남은 이전 방은 여기서 닫는다.
+        await connection.ExecuteAsync(
+            "UPDATE room SET closed_at = @Now WHERE host_account_id = @AccountId AND closed_at IS NULL",
+            new { Now = now, AccountId = accountId },
+            tx);
+
+        var roomId = await connection.ExecuteScalarAsync<long>(
+            """
+            INSERT INTO room (host_account_id, name, password_hash, address, port, max_players, current_players,
+                              days_survived, created_at, last_heartbeat_at)
+            VALUES (@AccountId, @Name, @PasswordHash, @Address, @Port, @MaxPlayers, 1, 0, @Now, @Now);
+            SELECT LAST_INSERT_ID();
+            """,
+            new
+            {
+                AccountId = accountId,
+                Name = name,
+                PasswordHash = password is null ? null : Hasher.HashPassword(HashUser, password),
+                Address = address.ToString(),
+                Port = request.Port,
+                Options.MaxPlayers,
+                Now = now,
+            },
+            tx);
+        await tx.CommitAsync(ct);
+
+        return new CreateRoomResponse(roomId, Options.HeartbeatIntervalSeconds);
+    }
+
+    public async Task<IReadOnlyList<RoomSummary>> ListAsync(CancellationToken ct)
+    {
+        await using var connection = await db.OpenAsync(ct);
+        var rows = await connection.QueryAsync<RoomListRow>(
+            """
+            SELECT r.room_id AS RoomId, r.name AS Name, a.nickname AS HostNickname,
+                   r.current_players AS CurrentPlayers, r.max_players AS MaxPlayers, r.days_survived AS DaysSurvived,
+                   r.password_hash IS NOT NULL AS Locked
+            FROM room r
+            JOIN account a ON a.account_id = r.host_account_id
+            WHERE r.closed_at IS NULL AND r.last_heartbeat_at >= @AliveSince
+            ORDER BY r.created_at DESC
+            LIMIT @Limit
+            """,
+            new { AliveSince, Limit = Options.ListLimit });
+
+        // TODO(월드 API): 참여 기록을 붙여 Joined, LastPlayedAt을 채운다.
+        return rows
+            .Select(r => new RoomSummary(r.RoomId, r.Name, r.HostNickname ?? string.Empty, r.CurrentPlayers, r.MaxPlayers,
+                r.DaysSurvived, r.Locked, Joined: false, LastPlayedAt: null))
+            .ToList();
+    }
+
+    public async Task<JoinRoomResponse> JoinAsync(long roomId, JoinRoomRequest request, CancellationToken ct)
+    {
+        await using var connection = await db.OpenAsync(ct);
+        var room = await FindOpenAsync(connection, roomId)
+            ?? throw new ApiException(404, ErrorCodes.RoomNotFound, "방이 없거나 닫혔습니다.");
+
+        if (room.PasswordHash is not null
+            && (string.IsNullOrEmpty(request.Password)
+                || Hasher.VerifyHashedPassword(HashUser, room.PasswordHash, request.Password) == PasswordVerificationResult.Failed))
+        {
+            throw new ApiException(403, ErrorCodes.RoomPasswordWrong, "비밀번호가 올바르지 않습니다.");
+        }
+
+        // 인원은 하트비트 주기만큼 늦게 반영된다. 최종 인원 제한은 방장 쪽 Mirror(maxConnections)가 한다.
+        if (room.CurrentPlayers >= room.MaxPlayers)
+        {
+            throw new ApiException(409, ErrorCodes.RoomFull, "방이 가득 찼습니다.");
+        }
+
+        return new JoinRoomResponse(room.Address, room.Port);
+    }
+
+    public async Task HeartbeatAsync(long accountId, long roomId, RoomHeartbeatRequest request, CancellationToken ct)
+    {
+        await using var connection = await db.OpenAsync(ct);
+        var room = await FindHostedAsync(connection, accountId, roomId);
+
+        if (request.CurrentPlayers is not { } players || players < 1 || players > room.MaxPlayers
+            || request.DaysSurvived is not { } days || days < 0)
+        {
+            throw new ApiException(400, ErrorCodes.InvalidRequest, $"currentPlayers는 1~{room.MaxPlayers}, daysSurvived는 0 이상이어야 합니다.");
+        }
+
+        await connection.ExecuteAsync(
+            """
+            UPDATE room SET current_players = @Players, days_survived = @Days, last_heartbeat_at = @Now
+            WHERE room_id = @RoomId
+            """,
+            new { Players = players, Days = days, Now = UtcNow, RoomId = roomId });
+    }
+
+    public async Task CloseAsync(long accountId, long roomId, CancellationToken ct)
+    {
+        await using var connection = await db.OpenAsync(ct);
+        await FindHostedAsync(connection, accountId, roomId);
+        await connection.ExecuteAsync(
+            "UPDATE room SET closed_at = @Now WHERE room_id = @RoomId",
+            new { Now = UtcNow, RoomId = roomId });
+    }
+
+    // 방장 본인의 열린 방. 하트비트가 잠깐 늦었어도(타임아웃 지남) 방장이 다시 보내면 살아나도록 하트비트 시각은 보지 않는다.
+    private async Task<RoomRow> FindHostedAsync(MySqlConnection connection, long accountId, long roomId)
+    {
+        var room = await connection.QuerySingleOrDefaultAsync<RoomRow>(
+            RoomSelect + " WHERE room_id = @RoomId AND closed_at IS NULL",
+            new { RoomId = roomId })
+            ?? throw new ApiException(404, ErrorCodes.RoomNotFound, "방이 없거나 닫혔습니다.");
+
+        return room.HostAccountId == accountId
+            ? room
+            : throw new ApiException(403, ErrorCodes.RoomNotHost, "방장만 할 수 있습니다.");
+    }
+
+    private Task<RoomRow?> FindOpenAsync(MySqlConnection connection, long roomId) =>
+        connection.QuerySingleOrDefaultAsync<RoomRow>(
+            RoomSelect + " WHERE room_id = @RoomId AND closed_at IS NULL AND last_heartbeat_at >= @AliveSince",
+            new { RoomId = roomId, AliveSince });
+
+    private const string RoomSelect =
+        """
+        SELECT room_id AS RoomId, host_account_id AS HostAccountId, password_hash AS PasswordHash,
+               address AS Address, port AS Port, max_players AS MaxPlayers, current_players AS CurrentPlayers
+        FROM room
+        """;
+
+    private sealed class RoomRow
+    {
+        public long RoomId { get; init; }
+        public long HostAccountId { get; init; }
+        public string? PasswordHash { get; init; }
+        public string Address { get; init; } = string.Empty;
+        public int Port { get; init; }
+        public int MaxPlayers { get; init; }
+        public int CurrentPlayers { get; init; }
+    }
+
+    private sealed class RoomListRow
+    {
+        public long RoomId { get; init; }
+        public string Name { get; init; } = string.Empty;
+        public string? HostNickname { get; init; }
+        public int CurrentPlayers { get; init; }
+        public int MaxPlayers { get; init; }
+        public int DaysSurvived { get; init; }
+        public bool Locked { get; init; }
+    }
+}

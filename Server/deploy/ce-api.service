@@ -1,0 +1,23 @@
+# CAST EMBER 로비 API systemd 서비스
+# 설치: sudo cp ce-api.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now ce-api
+# 로그: journalctl -u ce-api -f
+[Unit]
+Description=CAST EMBER Lobby API
+After=network.target mariadb.service
+
+[Service]
+# root가 아닌 로그인 불가 계정으로 실행해서, API가 뚫려도 피해 범위를 줄인다.
+User=ce
+Group=ce
+WorkingDirectory=/opt/ce/api
+ExecStart=/usr/bin/dotnet /opt/ce/api/CastEmber.Lobby.Api.dll
+Restart=always
+RestartSec=5
+Environment=ASPNETCORE_ENVIRONMENT=Production
+Environment=DOTNET_NOLOGO=1
+Environment=DOTNET_CLI_TELEMETRY_OPTOUT=1
+# 비밀 값은 배포 폴더 밖에 둔다. 배포할 때 /opt/ce/api를 통째로 바꿔도 지워지지 않게 하기 위해서다.
+Environment=CE_SECRETS_FILE=/etc/ce/server.secret.json
+
+[Install]
+WantedBy=multi-user.target

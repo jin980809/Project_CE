@@ -1,0 +1,205 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using CastEmber.Lobby.Api.Accounts;
+using CastEmber.Lobby.Api.Infrastructure.Errors;
+using CastEmber.Lobby.Api.Rooms;
+
+namespace CastEmber.Lobby.Api.Tests;
+
+/// <summary>
+/// 방 API: 방장이 방을 만들고 하트비트를 보내면, 다른 사람이 목록에서 보고 참가해 방장 주소를 받는다.
+/// 다른 테스트의 방도 목록에 섞이므로 내가 만든 roomId로만 확인한다.
+/// </summary>
+[Collection(DatabaseCollection.Name)]
+public class RoomApiTests(LobbyApiFactory factory)
+{
+    private const string Password = "password-1234";
+    private const string HostAddress = "192.168.0.12";
+    private readonly HttpClient _client = factory.CreateClient();
+
+    [Fact]
+    public async Task 방을_만들면_목록에_보이고_참가하면_주소를_받고_닫으면_사라진다()
+    {
+        var host = await NewPlayer();
+        var guest = await NewPlayer();
+
+        var created = await CreateRoom(host.Token, "불꽃 방");
+        Assert.True(created.HeartbeatIntervalSeconds > 0);
+
+        var summary = await FindInList(guest.Token, created.RoomId);
+        Assert.NotNull(summary);
+        Assert.Equal("불꽃 방", summary.Name);
+        Assert.Equal(host.Nickname, summary.HostNickname);
+        Assert.Equal(1, summary.CurrentPlayers);
+        Assert.Equal(4, summary.MaxPlayers);
+        Assert.False(summary.Locked);
+
+        var join = await Send(HttpMethod.Post, $"/api/v1/rooms/{created.RoomId}/join", guest.Token, new JoinRoomRequest(null));
+        Assert.Equal(HttpStatusCode.OK, join.StatusCode);
+        Assert.Equal(new JoinRoomResponse(HostAddress, 7777), await join.Content.ReadFromJsonAsync<JoinRoomResponse>());
+
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Post, $"/api/v1/rooms/{created.RoomId}/close", host.Token)).StatusCode);
+        Assert.Null(await FindInList(guest.Token, created.RoomId));
+        await AssertError(
+            await Send(HttpMethod.Post, $"/api/v1/rooms/{created.RoomId}/join", guest.Token, new JoinRoomRequest(null)),
+            HttpStatusCode.NotFound, ErrorCodes.RoomNotFound);
+    }
+
+    [Fact]
+    public async Task 비공개방은_비밀번호가_맞아야_주소를_받는다()
+    {
+        var host = await NewPlayer();
+        var guest = await NewPlayer();
+        var created = await CreateRoom(host.Token, "비밀 방", password: "1234");
+
+        Assert.True((await FindInList(guest.Token, created.RoomId))!.Locked);
+
+        var path = $"/api/v1/rooms/{created.RoomId}/join";
+        await AssertError(await Send(HttpMethod.Post, path, guest.Token, new JoinRoomRequest(null)), HttpStatusCode.Forbidden, ErrorCodes.RoomPasswordWrong);
+        await AssertError(await Send(HttpMethod.Post, path, guest.Token, new JoinRoomRequest("9999")), HttpStatusCode.Forbidden, ErrorCodes.RoomPasswordWrong);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, path, guest.Token, new JoinRoomRequest("1234"))).StatusCode);
+    }
+
+    [Fact]
+    public async Task 하트비트로_인원과_버틴_일수를_갱신하고_가득_차면_참가할_수_없다()
+    {
+        var host = await NewPlayer();
+        var guest = await NewPlayer();
+        var created = await CreateRoom(host.Token, "꽉 찬 방");
+        var heartbeat = $"/api/v1/rooms/{created.RoomId}/heartbeat";
+
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Post, heartbeat, host.Token, new RoomHeartbeatRequest(4, 12))).StatusCode);
+        var summary = (await FindInList(guest.Token, created.RoomId))!;
+        Assert.Equal(4, summary.CurrentPlayers);
+        Assert.Equal(12, summary.DaysSurvived);
+
+        await AssertError(
+            await Send(HttpMethod.Post, $"/api/v1/rooms/{created.RoomId}/join", guest.Token, new JoinRoomRequest(null)),
+            HttpStatusCode.Conflict, ErrorCodes.RoomFull);
+
+        // 최대 인원을 넘는 값은 받지 않는다.
+        await AssertError(await Send(HttpMethod.Post, heartbeat, host.Token, new RoomHeartbeatRequest(5, 12)), HttpStatusCode.BadRequest, ErrorCodes.InvalidRequest);
+    }
+
+    [Fact]
+    public async Task 방장만_하트비트와_닫기를_할_수_있다()
+    {
+        var host = await NewPlayer();
+        var other = await NewPlayer();
+        var created = await CreateRoom(host.Token, "내 방");
+
+        await AssertError(
+            await Send(HttpMethod.Post, $"/api/v1/rooms/{created.RoomId}/heartbeat", other.Token, new RoomHeartbeatRequest(2, 0)),
+            HttpStatusCode.Forbidden, ErrorCodes.RoomNotHost);
+        await AssertError(
+            await Send(HttpMethod.Post, $"/api/v1/rooms/{created.RoomId}/close", other.Token),
+            HttpStatusCode.Forbidden, ErrorCodes.RoomNotHost);
+    }
+
+    [Fact]
+    public async Task 하트비트가_끊긴_방은_목록에서_빠지고_새_방을_만들면_이전_방은_닫힌다()
+    {
+        var host = await NewPlayer();
+        var guest = await NewPlayer();
+        var first = await CreateRoom(host.Token, "첫 방");
+
+        // 방장 게임이 꺼져서 하트비트가 오래 안 온 상황
+        await factory.ExecuteSqlAsync(
+            "UPDATE room SET last_heartbeat_at = last_heartbeat_at - INTERVAL 10 MINUTE WHERE room_id = @RoomId",
+            new { first.RoomId });
+        Assert.Null(await FindInList(guest.Token, first.RoomId));
+
+        // 다시 켜서 새 방을 만들면 이전 방은 닫히고 새 방만 보인다.
+        var second = await CreateRoom(host.Token, "둘째 방");
+        Assert.NotNull(await FindInList(guest.Token, second.RoomId));
+        await AssertError(
+            await Send(HttpMethod.Post, $"/api/v1/rooms/{first.RoomId}/heartbeat", host.Token, new RoomHeartbeatRequest(1, 0)),
+            HttpStatusCode.NotFound, ErrorCodes.RoomNotFound);
+    }
+
+    [Fact]
+    public async Task 방_만들기_입력을_검사한다()
+    {
+        // 닉네임이 없으면 방을 만들 수 없다 (목록에 방장 닉네임이 보이므로)
+        var noNickname = await Login(await Register(NewLoginId()));
+        await AssertError(
+            await Send(HttpMethod.Post, "/api/v1/rooms", noNickname, new CreateRoomRequest("방", null, HostAddress, 7777)),
+            HttpStatusCode.BadRequest, ErrorCodes.NicknameRequired);
+
+        var host = await NewPlayer();
+        await AssertError(
+            await Send(HttpMethod.Post, "/api/v1/rooms", host.Token, new CreateRoomRequest("  ", null, HostAddress, 7777)),
+            HttpStatusCode.BadRequest, ErrorCodes.RoomNameInvalid);
+        await AssertError(
+            await Send(HttpMethod.Post, "/api/v1/rooms", host.Token, new CreateRoomRequest("방", null, "not-an-ip", 7777)),
+            HttpStatusCode.BadRequest, ErrorCodes.RoomAddressInvalid);
+        await AssertError(
+            await Send(HttpMethod.Post, "/api/v1/rooms", host.Token, new CreateRoomRequest("방", null, HostAddress, 0)),
+            HttpStatusCode.BadRequest, ErrorCodes.RoomAddressInvalid);
+
+        // 로그인 없이는 목록도 볼 수 없다
+        await AssertError(await _client.GetAsync("/api/v1/rooms"), HttpStatusCode.Unauthorized, ErrorCodes.Unauthorized);
+    }
+
+    private sealed record Player(string Token, string Nickname);
+
+    private async Task<Player> NewPlayer()
+    {
+        var token = await Login(await Register(NewLoginId()));
+        var nickname = "Room" + Random.Shared.Next(100000, 999999);
+        var response = await Send(HttpMethod.Put, "/api/v1/me/nickname", token, new SetNicknameRequest(nickname));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return new Player(token, nickname);
+    }
+
+    private async Task<CreateRoomResponse> CreateRoom(string token, string name, string? password = null)
+    {
+        var response = await Send(HttpMethod.Post, "/api/v1/rooms", token, new CreateRoomRequest(name, password, HostAddress, 7777));
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<CreateRoomResponse>())!;
+    }
+
+    private async Task<RoomSummary?> FindInList(string token, long roomId)
+    {
+        var response = await Send(HttpMethod.Get, "/api/v1/rooms", token);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var rooms = await response.Content.ReadFromJsonAsync<List<RoomSummary>>();
+        return rooms!.SingleOrDefault(r => r.RoomId == roomId);
+    }
+
+    private static string NewLoginId() => "r" + Guid.NewGuid().ToString("N")[..12];
+
+    private async Task<string> Register(string loginId)
+    {
+        var response = await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterRequest(loginId, Password));
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return loginId;
+    }
+
+    private async Task<string> Login(string loginId)
+    {
+        var response = await _client.PostAsJsonAsync("/api/v1/auth/login", new LoginRequest(loginId, Password));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<LoginResponse>())!.Token;
+    }
+
+    private Task<HttpResponseMessage> Send(HttpMethod method, string path, string token, object? body = null)
+    {
+        var request = new HttpRequestMessage(method, path);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        if (body is not null)
+        {
+            request.Content = JsonContent.Create(body);
+        }
+
+        return _client.SendAsync(request);
+    }
+
+    private static async Task AssertError(HttpResponseMessage response, HttpStatusCode status, string code)
+    {
+        Assert.Equal(status, response.StatusCode);
+        var error = await response.Content.ReadFromJsonAsync<ApiError>();
+        Assert.Equal(code, error!.Code);
+    }
+}
