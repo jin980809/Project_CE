@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace ProjectCE.Features.Hunting
 {
-    public sealed class IslandField : MonoBehaviour, IInventorySection
+    public sealed class IslandField : MonoBehaviour, IInventorySection, ISurvivalStatus
     {
         private readonly RaycastHit[] _buildTraversalHits = new RaycastHit[48];
         private readonly RaycastHit[] _stepProbeHits = new RaycastHit[24];
@@ -37,6 +37,10 @@ namespace ProjectCE.Features.Hunting
         readonly SurvivorHealth health = new SurvivorHealth();
         readonly SurvivorStamina stamina = new SurvivorStamina();
         readonly SurvivorHunger hunger = new SurvivorHunger();
+        readonly SurvivorThirst thirst = new SurvivorThirst();
+        readonly SurvivorTemperature warmth = new SurvivorTemperature();
+        // 이 거리 안에 타고 있는 모닥불이 있으면 몸이 데워진다(m, 임시).
+        const float WarmRadius = 4;
         // 허기가 낮아졌다는 알림을 한 번만 하려고 지난 단계를 기억한다(0 보통, 1 배고픔, 2 굶주림).
         int hungerStage;
         // F로 드는 횃불.
@@ -94,7 +98,6 @@ namespace ProjectCE.Features.Hunting
         bool playerRunning;
         // 멧돼지는 크고 무거워서 손질이 더 오래 걸린다.
         const float BoarButcherSeconds = 4;
-        GUIStyle healthStyle;
         // Squirrels and birds on the bare trees.
         TreeCritters critters;
         // Meat, hides and feathers from butchering, and the campfire where meat is roasted.
@@ -813,6 +816,7 @@ namespace ProjectCE.Features.Hunting
             playerRunning = walking && runRequested;
             stamina.Tick(dt, playerRunning, hunger.StaminaRegenScale);
             UpdateHunger(dt);
+            UpdateThirstAndWarmth(dt);
             runBlend = Mathf.MoveTowards(runBlend, walking && runRequested ? 1f : 0f, dt * 6f);
             Vector3 travel = _player.position - beforeMove;
             travel.y = 0;
@@ -1712,7 +1716,6 @@ namespace ProjectCE.Features.Hunting
             var middle = new Rect(0, Screen.height * .72f, Screen.width, 32 * unit);
             string line = null;
             DrawInjuryOverlay();
-            DrawHealth(unit);
             if (health.Dead)
                 line = (supplies is IDeathDrop ? "사망했습니다. 가방은 이 자리에 5분 동안 남아요… " : "사망했습니다. 가진 것을 모두 잃었어요… ")
                     + Mathf.CeilToInt(health.DeathLeft) + "초 뒤 가까운 모닥불에서 다시 깨어납니다";
@@ -2400,6 +2403,8 @@ namespace ProjectCE.Features.Hunting
             torch?.Lose();
             hunger.Reset(RespawnHunger);
             hungerStage = 0;
+            thirst.Reset(RespawnHunger);
+            warmth.Reset();
             knock = Vector3.zero;
             stunned = 0;
             lift = liftSpeed = 0;
@@ -2600,49 +2605,42 @@ namespace ProjectCE.Features.Hunting
             return true;
         }
 
-        // 체력 막대. 왼쪽 위는 가방 목록이 쓰므로 왼쪽 아래에 둔다.
-        void DrawHealth(float unit)
+        // ---- 생존 HUD에 내주는 상태 (그리기는 UI 기능의 SurvivalHud가 맡는다)
+
+        float ISurvivalStatus.Health01 => health.Current / SurvivorHealth.Max;
+        float ISurvivalStatus.HitFlash => health.Flash;
+        bool ISurvivalStatus.HealthFalling => health.Alive && (health.Bleeding || hunger.HealthDrain + thirst.HealthDrain + warmth.HealthDrain > 0);
+        float ISurvivalStatus.Stamina01 => stamina.Current / SurvivorStamina.Max;
+        bool ISurvivalStatus.Exhausted => stamina.Exhausted;
+        float ISurvivalStatus.Hunger01 => hunger.Current / SurvivorHunger.Max;
+        float ISurvivalStatus.Thirst01 => thirst.Current / SurvivorThirst.Max;
+        float ISurvivalStatus.BodyTemperature => warmth.Current;
+
+        // 부상(경상은 빼고)과 배탈, 허기·수분·체온 단계(기획서 5-1의 3단계)를 태그로.
+        // 단계별 페널티 문구는 기획서 내용이고, 실제 페널티는 아직 0이 됐을 때 체력 감소만 들어가 있다.
+        void ISurvivalStatus.GetStatusTags(List<StatusTag> tags)
         {
-            if (healthStyle == null) healthStyle = new GUIStyle { alignment = TextAnchor.MiddleLeft, fontStyle = FontStyle.Bold };
-            healthStyle.fontSize = Mathf.RoundToInt(16 * unit);
-            var bar = new Rect(16 * unit, Screen.height - 40 * unit, 180 * unit, 14 * unit);
-            float fill = health.Current / SurvivorHealth.Max;
-            var color = Color.Lerp(new Color(.85f, .2f, .15f), new Color(.35f, .8f, .3f), fill);
-            Mark(new Rect(bar.x, bar.y, bar.width * fill, bar.height), Color.Lerp(color, Color.white, health.Flash), unit);
-            var before = GUI.color;
-            GUI.color = new Color(1, 1, 1, .25f);
-            GUI.DrawTexture(new Rect(bar.x + bar.width * fill, bar.y, bar.width * (1 - fill), bar.height), Texture2D.whiteTexture);
-            GUI.color = before;
-            healthStyle.normal.textColor = Color.white;
-            GUI.Label(new Rect(bar.xMax + 8 * unit, bar.y - 5 * unit, 140 * unit, bar.height + 10 * unit), "체력 " + Mathf.CeilToInt(health.Current), healthStyle);
-            // 스태미나: 체력 막대 바로 아래 얇은 막대. 지쳐서 못 달리는 동안은 주황색.
-            var staminaBar = new Rect(bar.x, bar.yMax + 4 * unit, bar.width, 6 * unit);
-            float staminaFill = stamina.Current / SurvivorStamina.Max;
-            Mark(new Rect(staminaBar.x, staminaBar.y, staminaBar.width * staminaFill, staminaBar.height),
-                stamina.Exhausted ? new Color(.95f, .55f, .2f) : new Color(.95f, .88f, .45f), unit);
-            GUI.color = new Color(1, 1, 1, .25f);
-            GUI.DrawTexture(new Rect(staminaBar.x + staminaBar.width * staminaFill, staminaBar.y, staminaBar.width * (1 - staminaFill), staminaBar.height), Texture2D.whiteTexture);
-            GUI.color = before;
-            // 허기: 스태미나 아래 얇은 막대. 30 아래면 깜빡인다(기획서 7-3). 배탈이면 초록빛.
-            var hungerBar = new Rect(bar.x, staminaBar.yMax + 3 * unit, bar.width, 6 * unit);
-            float hungerFill = hunger.Current / SurvivorHunger.Max;
-            bool blink = hunger.Current < SurvivorHunger.Low && Mathf.Repeat(Time.unscaledTime, .8f) < .4f;
-            Mark(new Rect(hungerBar.x, hungerBar.y, hungerBar.width * hungerFill, hungerBar.height),
-                blink ? new Color(1, .35f, .25f) : hunger.Sick ? new Color(.55f, .75f, .3f) : new Color(.9f, .6f, .3f), unit);
-            GUI.color = new Color(1, 1, 1, .25f);
-            GUI.DrawTexture(new Rect(hungerBar.x + hungerBar.width * hungerFill, hungerBar.y, hungerBar.width * (1 - hungerFill), hungerBar.height), Texture2D.whiteTexture);
-            GUI.color = before;
-            healthStyle.normal.textColor = hunger.Current < SurvivorHunger.Low ? new Color(1, .6f, .5f) : Color.white;
-            string belly = "허기 " + Mathf.CeilToInt(hunger.Current) + (hunger.Sick ? " · 배탈" : "");
-            GUI.Label(new Rect(bar.xMax + 8 * unit, staminaBar.y - 2 * unit, 200 * unit, 14 * unit), belly, healthStyle);
-            healthStyle.normal.textColor = Color.white;
-            // 부상 단계 경계(75, 50) 눈금.
-            Mark(new Rect(bar.x + bar.width * SurvivorHealth.LightAbove / SurvivorHealth.Max - unit, bar.y, 2 * unit, bar.height), new Color(1, 1, 1, .6f), 0);
-            Mark(new Rect(bar.x + bar.width * SurvivorHealth.SeriousAbove / SurvivorHealth.Max - unit, bar.y, 2 * unit, bar.height), new Color(1, 1, 1, .6f), 0);
-            healthStyle.normal.textColor = health.Level == SurvivorHealth.Injury.Light ? Color.white
-                : health.Level == SurvivorHealth.Injury.Serious ? new Color(1, .78f, .35f) : new Color(1, .4f, .35f);
-            GUI.Label(new Rect(bar.x, bar.y - 26 * unit, 600 * unit, 22 * unit), InjuryText(), healthStyle);
-            healthStyle.normal.textColor = Color.white;
+            if (health.Dead) return;
+            if (health.Level != SurvivorHealth.Injury.Light)
+                tags.Add(new StatusTag(InjuryText(), health.Bleeding ? 4 : health.Level == SurvivorHealth.Injury.Critical ? 3 : 2));
+            if (hunger.Sick) tags.Add(new StatusTag("배탈 · 체력 감소", 4));
+            AddStageTag(tags, "허기", NeedStage(hunger.Current / SurvivorHunger.Max), "스태미나 회복 느려짐", true);
+            AddStageTag(tags, "수분", NeedStage(thirst.Current / SurvivorThirst.Max), "시야 흐림", thirst.Hurts);
+            AddStageTag(tags, warmth.Cold ? "저체온" : "고체온", warmth.Stage, warmth.Cold ? "이동·작업 느려짐" : null, true);
+        }
+
+        // 60·40·20 아래로 1~3단계, 0이면 4(임시 경계).
+        static int NeedStage(float value01) => value01 <= 0 ? 4 : value01 < .2f ? 3 : value01 < .4f ? 2 : value01 < .6f ? 1 : 0;
+
+        static void AddStageTag(List<StatusTag> tags, string name, int stage, string penalty, bool hurtsAtZero)
+        {
+            if (stage <= 0) return;
+            if (stage >= 4)
+            {
+                tags.Add(hurtsAtZero ? new StatusTag(name + " 0 · 체력 감소", 4) : new StatusTag(name + " 0", 3));
+                return;
+            }
+            tags.Add(new StatusTag(name + " " + stage + "단계" + (penalty != null ? " · " + penalty : ""), stage));
         }
 
         // ---- 허기 · 먹기 (기획서 5-1)
@@ -2656,6 +2654,22 @@ namespace ProjectCE.Features.Hunting
             int stage = hunger.Starving ? 2 : hunger.Current < SurvivorHunger.Low ? 1 : 0;
             if (stage > hungerStage) camp.Notify(stage == 2 ? "굶주려서 체력이 줄고 있어요. 무엇이든 먹어야 해요" : "배가 고파요");
             hungerStage = stage;
+        }
+
+        // 수분은 늘 줄고, 체온은 낮밤·모닥불·횃불에 따라 오르내린다(기획서 5-1, 5-4).
+        void UpdateThirstAndWarmth(float dt)
+        {
+            if (health.Dead) return;
+            thirst.Tick(dt, playerRunning);
+            warmth.Tick(dt, WorldClock.Running && WorldClock.IsNight, NearWarmFire(), torch != null && torch.Held);
+            health.Drain((thirst.HealthDrain + warmth.HealthDrain) * dt);
+        }
+
+        bool NearWarmFire()
+        {
+            foreach (var c in camps)
+                if (c.Source.Burning && (c.Fire - _player.position).sqrMagnitude < WarmRadius * WarmRadius) return true;
+            return false;
         }
 
         internal bool CanEat(out string reason)
