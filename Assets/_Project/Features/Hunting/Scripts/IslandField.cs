@@ -45,6 +45,9 @@ namespace ProjectCE.Features.Hunting
         SurvivorBlade blade;
         // 시점을 3인칭으로 고정한다(V로 쿼터뷰 전환 안 됨).
         static readonly bool ThirdPersonOnly = true;
+        // 12/4 기획 변경: 3인칭 대신 탑뷰로 시작한다(ThirdPersonOnly일 때). false면 예전 3인칭.
+        // 탑뷰에서 A/D는 옆걸음 대신 몸을 그쪽으로 돌린 뒤 몸 앞쪽으로 걷는다.
+        static readonly bool TopViewStart = true;
         // 휘두르는 중이면 지난 시간(초), 아니면 음수.
         float swingTime = -1, swingCool;
         bool swingHit, blocking;
@@ -399,7 +402,8 @@ namespace ProjectCE.Features.Hunting
                 view.backgroundColor = new Color(.62f, .82f, .93f); // sky, now that the horizon is visible
                 cam = new FollowCamera(view, _player, world);
                 // 12/3 결정: 시점은 3인칭으로 고정(V 전환 끔). 쿼터뷰로 돌아가려면 ThirdPersonOnly를 false로.
-                if (ThirdPersonOnly) cam.StartThird(_player.eulerAngles.y);
+                if (ThirdPersonOnly && TopViewStart) cam.StartTop(_player.eulerAngles.y);
+                else if (ThirdPersonOnly) cam.StartThird(_player.eulerAngles.y);
                 cam.Follow(1, 0, 0, pickFacing);
             }
         }
@@ -769,6 +773,10 @@ namespace ProjectCE.Features.Hunting
             bool runRequested = !aiming && !blocking && !limping && !Crawling && input.sqrMagnitude > .01f && HuntInput.Run && stamina.CanRun;
             float speed = aiming ? AimWalkSpeed : blocking ? BlockWalkSpeed : runRequested ? RunSpeed : WalkSpeed;
             float yaw = FaceYaw(direction, runRequested);
+            // 탑뷰 A/D(대각 포함): 옆걸음하지 않고 몸을 가려는 쪽으로 돌린 뒤 몸 앞쪽으로 걷는다.
+            // 조준·방패 막기 중에는 예전처럼 옆걸음(시선을 유지해야 하므로). S만 누르면 앞을 본 채 뒷걸음.
+            bool turnToWalk = cam != null && cam.TopView && !aiming && !blocking && Mathf.Abs(input.x) > .01f;
+            if (turnToWalk) yaw = Quaternion.LookRotation(direction).eulerAngles.y;
             // 중상: 느리고, 다친 다리를 디딜 때마다 속도가 더 빠져 절뚝이는 박자가 생긴다.
             if (limping) speed *= LimpSpeed * (1 - LimpHitch * Mathf.Max(0, Mathf.Sin(gait * Mathf.PI * 2)));
             if (Crawling) speed = CrawlSpeed;
@@ -778,6 +786,14 @@ namespace ProjectCE.Features.Hunting
             // 줍기·손질·건설·나무베기·치료 중에는 그쪽 코드가 몸을 돌리거나 멈춰 있으므로 건드리지 않는다.
             if (!Picking && !butchering && !treating && !MovementLocked && !health.Dead)
                 _player.rotation = Quaternion.RotateTowards(_player.rotation, Quaternion.Euler(0, yaw, 0), dt * (Crawling && !aiming ? 120 : 720));
+            if (turnToWalk)
+            {
+                // 몸 앞쪽으로만 간다. 덜 돌았으면 그만큼 느리게(90° 넘게 어긋나면 제자리에서 돌기만) 해서 "돌고 나서 직진"이 된다.
+                var forward = _player.forward;
+                forward.y = 0;
+                forward.Normalize();
+                direction = forward * (direction.magnitude * Mathf.Clamp01(Vector3.Dot(forward, direction.normalized)));
+            }
             if (input.sqrMagnitude > .01f)
             {
                 var walkStep = direction * speed * dt;

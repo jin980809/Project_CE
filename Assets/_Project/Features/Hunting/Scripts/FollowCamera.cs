@@ -7,8 +7,10 @@ namespace ProjectCE.Features.Hunting
     //   Alt 누른 채 마우스 좌우로 돌리고, 떼면 가장 가까운 45° 방향에 맞춘다. Alt 누른 채 휠 클릭은 기본값(12m, 북쪽이 화면 위).
     // 3인칭: 마우스로 시점을 상하좌우로 돌리고 몸·이동 방향도 같이 돈다(커서 잠금). Alt를 누르는 동안은 시점만 돌아 둘러본다.
     //   휠로 거리 3.5~12m.
+    // 탑뷰(12/4 기획 변경, 기본): 3인칭과 같은 조작(마우스 좌우 = 시점·몸 방향, 커서 잠금)에서 카메라만 높이 올려 내려다본다.
+    //   위아래 각도는 고정, 휠로 거리 10~22m. 나무가 가려도 카메라를 당기지 않는다(쿼터뷰와 같은 이유).
     // 조준 방식은 아직 확정 전이라 예전 백뷰 조준을 그대로 둔다.
-    // IslandField는 ThirdPerson, Yaw(이동 기준 방향), AimYaw·AimRay(조준), CursorGround(커서가 가리키는 땅)만 쓴다.
+    // IslandField는 ThirdPerson, TopView, Yaw(이동 기준 방향), AimYaw·AimRay(조준), CursorGround(커서가 가리키는 땅)만 쓴다.
     public sealed class FollowCamera
     {
         // 쿼터뷰
@@ -24,6 +26,8 @@ namespace ProjectCE.Features.Hunting
         // 3인칭: 낮게 비스듬히 보는 시점.
         const float ThirdPitch = 24, ThirdFov = 50, ThirdHeight = 1.25f, ThirdDistance = 6, ThirdMin = 3.5f, ThirdMax = 12;
         const float OrbitSpeed = 3;
+        // 탑뷰: 위에서 내려다보는 시점. 12/4: 62°에서 20° 더 눕혀 42°(앞쪽이 더 멀리 보이게).
+        const float TopPitch = 42, TopFov = 45, TopHeight = 1, TopDistance = 15, TopMin = 10, TopMax = 22;
         // Alt 둘러보기를 끝냈을 때 시점이 몸 방향으로 돌아오는 속도(도/초).
         const float FreeLookReturn = 540;
         // 시점을 바꿀 때 걸리는 시간(초).
@@ -52,6 +56,8 @@ namespace ProjectCE.Features.Hunting
 
         public Camera View { get; }
         public bool ThirdPerson { get; private set; }
+        // 탑뷰. 조작은 3인칭과 같아서 ThirdPerson도 true다.
+        public bool TopView { get; private set; }
         // WASD 이동의 기준 방향(도). 쿼터뷰는 화면 위쪽, 3인칭은 몸 방향.
         public float Yaw => ThirdPerson ? heading : quarterYaw;
         // 쿼터뷰에서 Alt를 누르고 있어 마우스가 카메라를 돌리는 중.
@@ -89,6 +95,15 @@ namespace ProjectCE.Features.Hunting
             Rotating = false;
             freeLook = false;
             thirdYaw = heading = bodyYaw;
+        }
+
+        // 처음부터 탑뷰로 둔다. 3인칭 조작을 그대로 쓰고 높이·각도·거리만 탑뷰 값으로 바꾼다.
+        public void StartTop(float bodyYaw)
+        {
+            StartThird(bodyYaw);
+            TopView = true;
+            thirdPitch = TopPitch;
+            thirdDistance = TopDistance;
         }
 
         // 조준을 시작할 때, 지금 몸이 보는 방향에서 겨누기 시작한다.
@@ -139,9 +154,11 @@ namespace ProjectCE.Features.Hunting
         void TurnThird(Vector2 look, float dt)
         {
             Rotating = false;
-            thirdDistance = Mathf.Clamp(thirdDistance - HuntInput.Scroll * .6f, ThirdMin, ThirdMax);
+            if (TopView) thirdDistance = Mathf.Clamp(thirdDistance - HuntInput.Scroll * 1.5f, TopMin, TopMax);
+            else thirdDistance = Mathf.Clamp(thirdDistance - HuntInput.Scroll * .6f, ThirdMin, ThirdMax);
             thirdYaw += look.x * OrbitSpeed;
-            thirdPitch = Mathf.Clamp(thirdPitch - look.y * OrbitSpeed, 10, 55);
+            // 탑뷰는 내려다보는 각도를 고정한다(마우스 위아래는 쓰지 않음).
+            if (!TopView) thirdPitch = Mathf.Clamp(thirdPitch - look.y * OrbitSpeed, 10, 55);
             if (HuntInput.RotateHeld)
             {
                 freeLook = true;
@@ -180,9 +197,9 @@ namespace ProjectCE.Features.Hunting
         {
             float aim = Mathf.SmoothStep(0, 1, aimRaised), mode = Mathf.SmoothStep(0, 1, third);
             // 평소 시점: 쿼터뷰와 3인칭을 전환 정도만큼 섞는다.
-            float height = Mathf.Lerp(QuarterHeight, ThirdHeight, mode);
+            float height = Mathf.Lerp(QuarterHeight, TopView ? TopHeight : ThirdHeight, mode);
             float basePitch = Mathf.Lerp(QuarterPitch, thirdPitch, mode), baseYaw = Mathf.LerpAngle(quarterYaw, thirdYaw, mode);
-            float baseDistance = Mathf.Lerp(quarterDistance, thirdDistance, mode), baseFov = Mathf.Lerp(QuarterFov, ThirdFov, mode);
+            float baseDistance = Mathf.Lerp(quarterDistance, thirdDistance, mode), baseFov = Mathf.Lerp(QuarterFov, TopView ? TopFov : ThirdFov, mode);
             focus = Vector3.Lerp(focus, player.position + Vector3.up * height, factor);
             aimPivot = player.position + Quaternion.Euler(0, aimYaw, 0) * AimShoulder + Vector3.down * (CloseDrop * kneel);
             // 평소 시점과 어깨 시점 사이를 활을 드는 정도만큼 섞는다. 몸 주위를 돌아 들어가는 움직임이 된다.
@@ -204,7 +221,8 @@ namespace ProjectCE.Features.Hunting
             var back = new Ray(from, rotation * Vector3.back);
             // 비탈·언덕이 가리면 바로 당겨 온다. 나무·바위는 3인칭과 어깨 시점에서만 당긴다
             // (쿼터뷰에서는 나무가 자주 걸려 카메라가 튀므로, 기획서대로 나중에 가리는 나무를 반투명으로 처리한다).
-            float pull = Mathf.Max(aim, mode);
+            // 탑뷰는 위에서 보므로 나무에 걸려 당겨지면 화면이 튄다. 조준(어깨 시점)할 때만 당긴다.
+            float pull = TopView ? aim : Mathf.Max(aim, mode);
             if (pull > 0 && world.Obstacle(back, out var block, clear)) clear = Mathf.Lerp(clear, Mathf.Max(.6f, block.distance - .25f), pull);
             if (world.Ground(back, out block, clear)) clear = Mathf.Max(.6f, block.distance - .25f);
             reach = clear < reach ? clear : Mathf.Lerp(reach, clear, factor);
