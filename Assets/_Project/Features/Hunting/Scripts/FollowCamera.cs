@@ -50,6 +50,7 @@ namespace ProjectCE.Features.Hunting
         readonly Transform player;
         readonly HuntWorld world;
         readonly CameraOccluders occluders;
+        readonly TerrainTreeOccluders terrainTrees = new TerrainTreeOccluders();
         // 쿼터뷰 상태
         float quarterYaw = DefaultYaw, quarterDistance = Distances[DefaultStep];
         int step = DefaultStep;
@@ -250,7 +251,145 @@ namespace ProjectCE.Features.Hunting
             reach = clear < reach ? clear : Mathf.Lerp(reach, clear, factor);
             View.fieldOfView = fov;
             View.transform.SetPositionAndRotation(back.GetPoint(reach), rotation);
-            occluders.Update(View.transform.position, player.position + Vector3.up * OccludeTargetHeight, player);
+            var eye = View.transform.position;
+            var target = player.position + Vector3.up * OccludeTargetHeight;
+            occluders.Update(eye, target, player);
+            terrainTrees.Update(eye, target);
+        }
+
+        // 숨겼던 나무를 모두 되돌린다(IslandField가 없어질 때).
+        public void Dispose() => terrainTrees.RestoreAll();
+    }
+
+    // 지형(Terrain)에 심은 나무(야자수 등)는 게임 오브젝트가 아니라서 렌더러로 숨길 수 없다.
+    // 카메라→생존자 선분 근처의 지형 나무를 크기 0으로 바꿔 숨기고, 벗어나면 원래 크기로 되돌린다(V-02).
+    // 나무 모양은 프로토타입 메시 크기로 세운 원기둥으로 어림한다. 숨긴 동안은 그 나무 충돌도 잠깐 빠질 수 있다.
+    // 에디터에서 섬을 미리 구워 저장한 지형 데이터는 에셋이라, 바꾸면 Play를 끝내도 남는다. 그래서 에디터에서는 복사본을 쓴다.
+    sealed class TerrainTreeOccluders
+    {
+        // 선분을 몇 점으로 나눠 검사할지, 나무 둘레에 더하는 여유(m), 걸리지 않은 뒤 되돌리기까지 기다리는 시간(초, 깜빡임 방지).
+        const int Samples = 16;
+        const float Margin = .5f, HoldSeconds = .3f;
+        // 프로토타입 크기를 못 구했을 때 쓰는 나무 크기(m).
+        const float FallbackRadius = 3, FallbackHeight = 8;
+
+        Terrain terrain;
+        TerrainData data;
+        TreeInstance[] trees;
+        float[] protoRadius, protoHeight;
+        bool prepared;
+        readonly Dictionary<int, TreeInstance> hidden = new Dictionary<int, TreeInstance>();
+        readonly Dictionary<int, float> lastSeen = new Dictionary<int, float>();
+        readonly List<int> restore = new List<int>();
+        readonly Vector3[] points = new Vector3[Samples + 1];
+
+        void Prepare()
+        {
+            // 섬을 Play 중에 만드는 씬은 지형이 늦게 생길 수 있어서, 찾을 때까지 매 프레임 다시 본다.
+            terrain = Terrain.activeTerrain;
+            if (terrain == null || terrain.terrainData == null) return;
+            prepared = true;
+            data = terrain.terrainData;
+#if UNITY_EDITOR
+            if (UnityEditor.EditorUtility.IsPersistent(data))
+            {
+                data = Object.Instantiate(data);
+                terrain.terrainData = data;
+                var collider = terrain.GetComponent<TerrainCollider>();
+                if (collider != null) collider.terrainData = data;
+            }
+#endif
+            trees = data.treeInstances;
+            var prototypes = data.treePrototypes;
+            protoRadius = new float[prototypes.Length];
+            protoHeight = new float[prototypes.Length];
+            for (int i = 0; i < prototypes.Length; i++) Measure(prototypes[i].prefab, out protoRadius[i], out protoHeight[i]);
+        }
+
+        // 프리팹 메시들의 크기로 나무 반지름(가로 절반)과 높이를 구한다.
+        static void Measure(GameObject prefab, out float radius, out float height)
+        {
+            radius = FallbackRadius;
+            height = FallbackHeight;
+            if (prefab == null) return;
+            bool any = false;
+            var box = new Bounds();
+            foreach (var filter in prefab.GetComponentsInChildren<MeshFilter>())
+            {
+                if (filter.sharedMesh == null) continue;
+                var local = filter.sharedMesh.bounds;
+                var matrix = prefab.transform.worldToLocalMatrix * filter.transform.localToWorldMatrix;
+                var min = matrix.MultiplyPoint3x4(local.min);
+                var max = matrix.MultiplyPoint3x4(local.max);
+                var part = new Bounds((min + max) * .5f, Vector3.zero);
+                part.Encapsulate(min);
+                part.Encapsulate(max);
+                if (any) box.Encapsulate(part);
+                else box = part;
+                any = true;
+            }
+            if (!any) return;
+            radius = Mathf.Max(box.extents.x, box.extents.z);
+            height = Mathf.Max(1, box.max.y);
+        }
+
+        public void Update(Vector3 from, Vector3 to)
+        {
+            if (!prepared) Prepare();
+            if (data == null || trees == null || trees.Length == 0) return;
+            float now = Time.time;
+            for (int i = 0; i <= Samples; i++) points[i] = Vector3.Lerp(from, to, i / (float)Samples);
+            var origin = terrain.GetPosition();
+            var size = data.size;
+            float minX = Mathf.Min(from.x, to.x), maxX = Mathf.Max(from.x, to.x), minZ = Mathf.Min(from.z, to.z), maxZ = Mathf.Max(from.z, to.z);
+            for (int t = 0; t < trees.Length; t++)
+            {
+                var tree = trees[t];
+                int proto = tree.prototypeIndex;
+                float radius = (proto < protoRadius.Length ? protoRadius[proto] : FallbackRadius) * tree.widthScale + Margin;
+                var foot = origin + Vector3.Scale(tree.position, size);
+                // 선분을 둘러싼 상자 밖이면 바로 건너뛴다.
+                if (foot.x + radius < minX || foot.x - radius > maxX || foot.z + radius < minZ || foot.z - radius > maxZ) continue;
+                float top = foot.y + (proto < protoHeight.Length ? protoHeight[proto] : FallbackHeight) * tree.heightScale;
+                if (!Blocks(foot, top, radius)) continue;
+                lastSeen[t] = now;
+                if (hidden.ContainsKey(t)) continue;
+                hidden.Add(t, tree);
+                tree.widthScale = tree.heightScale = 0;
+                data.SetTreeInstance(t, tree);
+            }
+            restore.Clear();
+            foreach (var pair in hidden)
+                if (!lastSeen.TryGetValue(pair.Key, out float seen) || now - seen > HoldSeconds) restore.Add(pair.Key);
+            foreach (int t in restore) Restore(t);
+        }
+
+        // 선분 위의 점 하나라도 나무 원기둥(밑동~꼭대기, 반지름) 안에 있으면 가린다. 생존자 바로 곁 끝점은 빼서 서 있는 나무 옆에서 늘 사라지지 않게 한다.
+        bool Blocks(Vector3 foot, float top, float radius)
+        {
+            float radius2 = radius * radius;
+            for (int i = 0; i < Samples; i++)
+            {
+                var p = points[i];
+                if (p.y < foot.y || p.y > top) continue;
+                float dx = p.x - foot.x, dz = p.z - foot.z;
+                if (dx * dx + dz * dz <= radius2) return true;
+            }
+            return false;
+        }
+
+        void Restore(int index)
+        {
+            if (data != null && hidden.TryGetValue(index, out var original)) data.SetTreeInstance(index, original);
+            hidden.Remove(index);
+            lastSeen.Remove(index);
+        }
+
+        public void RestoreAll()
+        {
+            restore.Clear();
+            restore.AddRange(hidden.Keys);
+            foreach (int t in restore) Restore(t);
         }
     }
 

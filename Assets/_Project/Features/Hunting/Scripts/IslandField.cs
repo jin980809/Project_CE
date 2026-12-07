@@ -3270,6 +3270,7 @@ namespace ProjectCE.Features.Hunting
 
         void OnDestroy()
         {
+            cam?.Dispose();
             foreach (var rat in rats) rat.Dispose();
             foreach (var boar in boars) boar.Dispose();
             critters?.Dispose();
