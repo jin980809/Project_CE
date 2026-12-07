@@ -62,24 +62,53 @@ public class RoomApiTests(LobbyApiFactory factory)
     }
 
     [Fact]
-    public async Task 하트비트로_인원과_버틴_일수를_갱신하고_가득_차면_참가할_수_없다()
+    public async Task 하트비트로_인원과_버틴_일수를_갱신하고_가득_차면_목록에서_빠지고_참가할_수_없다()
     {
         var host = await NewPlayer();
         var guest = await NewPlayer();
         var created = await CreateRoom(host.Token, "꽉 찬 방");
         var heartbeat = $"/api/v1/rooms/{created.RoomId}/heartbeat";
 
-        Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Post, heartbeat, host.Token, new RoomHeartbeatRequest(4, 12))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Post, heartbeat, host.Token, new RoomHeartbeatRequest(3, 12))).StatusCode);
         var summary = (await FindInList(guest.Token, created.RoomId))!;
-        Assert.Equal(4, summary.CurrentPlayers);
+        Assert.Equal(3, summary.CurrentPlayers);
         Assert.Equal(12, summary.DaysSurvived);
 
+        // 다 차면 목록에서 빠진다. 목록을 늦게 받은 사람이 참가를 눌러도 막힌다.
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Post, heartbeat, host.Token, new RoomHeartbeatRequest(4, 12))).StatusCode);
+        Assert.Null(await FindInList(guest.Token, created.RoomId));
         await AssertError(
             await Send(HttpMethod.Post, $"/api/v1/rooms/{created.RoomId}/join", guest.Token, new JoinRoomRequest(null)),
             HttpStatusCode.Conflict, ErrorCodes.RoomFull);
 
         // 최대 인원을 넘는 값은 받지 않는다.
         await AssertError(await Send(HttpMethod.Post, heartbeat, host.Token, new RoomHeartbeatRequest(5, 12)), HttpStatusCode.BadRequest, ErrorCodes.InvalidRequest);
+
+        // 자리가 나면 다시 보인다.
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Post, heartbeat, host.Token, new RoomHeartbeatRequest(2, 12))).StatusCode);
+        Assert.NotNull(await FindInList(guest.Token, created.RoomId));
+    }
+
+    [Fact]
+    public async Task 출발하면_진행_중으로_보이고_중도_참여할_수_있다()
+    {
+        var host = await NewPlayer();
+        var guest = await NewPlayer();
+        var created = await CreateRoom(host.Token, "출발한 방", password: "1234");
+        var heartbeat = $"/api/v1/rooms/{created.RoomId}/heartbeat";
+
+        Assert.False((await FindInList(guest.Token, created.RoomId))!.InProgress);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Post, heartbeat, host.Token, new RoomHeartbeatRequest(2, 0, Started: true))).StatusCode);
+        Assert.True((await FindInList(guest.Token, created.RoomId))!.InProgress);
+
+        // 한 번 출발하면 started를 빼고 보내도 진행 중으로 남는다.
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Post, heartbeat, host.Token, new RoomHeartbeatRequest(2, 1))).StatusCode);
+        Assert.True((await FindInList(guest.Token, created.RoomId))!.InProgress);
+
+        // 진행 중이어도 빈자리가 있으면 비밀번호로 참가할 수 있다.
+        Assert.Equal(HttpStatusCode.OK,
+            (await Send(HttpMethod.Post, $"/api/v1/rooms/{created.RoomId}/join", guest.Token, new JoinRoomRequest("1234"))).StatusCode);
     }
 
     [Fact]

@@ -296,7 +296,7 @@ namespace ProjectCE.Features.Outgame
             foreach (var room in _flow.Join.Rooms)
             {
                 GUILayout.BeginHorizontal(GUI.skin.box);
-                GUILayout.Label($"{room.Name}  ({room.HostNickname})  {room.CurrentPlayers}/{room.MaxPlayers}명  {room.DaysSurvived}일차{(room.Locked ? "  [비공개]" : "")}{(room.Joined ? "  [참여했던 월드]" : "")}");
+                GUILayout.Label($"[{(room.InProgress ? "진행 중" : "대기 중")}]  {room.Name}  ({room.HostNickname})  {room.CurrentPlayers}/{room.MaxPlayers}명  {room.DaysSurvived}일차{(room.Locked ? "  [비공개]" : "")}{(room.Joined ? "  [참여했던 월드]" : "")}");
                 if (GUILayout.Button("참가", GUILayout.Width(60)))
                 {
                     var target = room;

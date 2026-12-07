@@ -121,11 +121,13 @@ public sealed class RoomService(
             """
             SELECT r.room_id AS RoomId, r.name AS Name, a.nickname AS HostNickname,
                    r.current_players AS CurrentPlayers, r.max_players AS MaxPlayers, r.days_survived AS DaysSurvived,
-                   r.password_hash IS NOT NULL AS Locked, p.last_played_at AS LastPlayedAt
+                   r.password_hash IS NOT NULL AS Locked, p.last_played_at AS LastPlayedAt,
+                   r.started_at IS NOT NULL AS InProgress
             FROM room r
             JOIN account a ON a.account_id = r.host_account_id
             LEFT JOIN world_participant p ON p.world_id = r.world_id AND p.account_id = @Viewer
             WHERE r.closed_at IS NULL AND r.last_heartbeat_at >= @AliveSince
+              AND r.current_players < r.max_players
             ORDER BY r.created_at DESC
             LIMIT @Limit
             """,
@@ -135,7 +137,8 @@ public sealed class RoomService(
             .Select(r => new RoomSummary(r.RoomId, r.Name, r.HostNickname ?? string.Empty, r.CurrentPlayers, r.MaxPlayers,
                 r.DaysSurvived, r.Locked,
                 Joined: r.LastPlayedAt is not null,
-                LastPlayedAt: r.LastPlayedAt is { } played ? new DateTimeOffset(DateTime.SpecifyKind(played, DateTimeKind.Utc)) : null))
+                LastPlayedAt: r.LastPlayedAt is { } played ? new DateTimeOffset(DateTime.SpecifyKind(played, DateTimeKind.Utc)) : null,
+                InProgress: r.InProgress))
             .ToList();
     }
 
@@ -181,10 +184,11 @@ public sealed class RoomService(
 
         await connection.ExecuteAsync(
             """
-            UPDATE room SET current_players = @Players, days_survived = @Days, last_heartbeat_at = @Now
+            UPDATE room SET current_players = @Players, days_survived = @Days, last_heartbeat_at = @Now,
+                            started_at = CASE WHEN @Started AND started_at IS NULL THEN @Now ELSE started_at END
             WHERE room_id = @RoomId
             """,
-            new { Players = players, Days = days, Now = UtcNow, RoomId = roomId });
+            new { Players = players, Days = days, Now = UtcNow, Started = request.Started, RoomId = roomId });
     }
 
     public async Task CloseAsync(long accountId, long roomId, CancellationToken ct)
@@ -243,5 +247,6 @@ public sealed class RoomService(
         public int DaysSurvived { get; init; }
         public bool Locked { get; init; }
         public DateTime? LastPlayedAt { get; init; }
+        public bool InProgress { get; init; }
     }
 }
