@@ -28,6 +28,11 @@ namespace ProjectCE.Features.Hunting
         }
 
         public static bool Run => Keys != null && Keys.leftShiftKey.isPressed;
+
+#if UNITY_EDITOR
+        // 테스트용(에디터에서만): F11 = HP 깎기. F9 물건 묶음, F10 시간 빨리 감기와 나란히 둔다.
+        public static bool DebugHurtPressed => Keys != null && Keys.f11Key.wasPressedThisFrame;
+#endif
         // 이동 키를 이번 프레임에 새로 눌렀는지. 작업(제작·건설·손질 등)을 그만두고 움직일 때 쓴다.
         public static bool MovePressed
         {

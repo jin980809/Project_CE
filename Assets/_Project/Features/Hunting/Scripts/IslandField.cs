@@ -774,6 +774,9 @@ namespace ProjectCE.Features.Hunting
                 spawnKnown = true;
             }
             Health.Tick(dt);
+#if UNITY_EDITOR
+            DebugHurt();
+#endif
             UpdateFaint();
             UpdateRest();
             Look();
@@ -2357,6 +2360,20 @@ namespace ProjectCE.Features.Hunting
         }
 
         // ---- 멧돼지와 생존자 체력
+
+#if UNITY_EDITOR
+        // 테스트용 HP 감소(에디터에서만 F11). 짐승에게 맞은 것과 같아서 깜빡이고, 쉬던 것이 풀리고, 출혈 확률도 굴린다.
+        // 무적 시간(1초) 안에 다시 누르면 깎이지 않는다.
+        const float DebugHurtAmount = 20;
+
+        void DebugHurt()
+        {
+            if (!HuntInput.DebugHurtPressed || Health.Fainted) return;
+            bool wasBleeding = Vitals.Bleeding;
+            if (!Vitals.TakeDamage(DebugHurtAmount, _player.position)) return;
+            camp.Notify("[테스트] HP -" + DebugHurtAmount + (!wasBleeding && Vitals.Bleeding ? " · 출혈!" : ""));
+        }
+#endif
 
         // 맞아서 밀려나는 중이거나 기절해 있으면 걷기·조준·점프·줍기·손질을 하지 않는다.
         bool Stunned => stunned > 0 || Health.Fainted;
