@@ -26,6 +26,9 @@ namespace ProjectCE.Features.Hunting
 
         bool RemoteWildlife => wildlifeRole == WildlifeRole.Remote;
 
+        /// <summary>지금 섬에 있는 토끼·쥐·멧돼지 수(쓰러진 몸 포함, 점검 로그용).</summary>
+        public int AnimalCount => hares.Count + rats.Count + boars.Count;
+
         /// <summary>Start가 끝나 동물을 받을 준비가 됐는지.</summary>
         public bool WildlifeReady => camp != null;
 

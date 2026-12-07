@@ -33,6 +33,8 @@ namespace ProjectCE.Features.LocalMulti
             Discovery = GetComponent<LocalRoomDiscovery>();
             if (authenticator == null) authenticator = GetComponent<LocalAuthenticator>();
             maxConnections = LocalSession.MaxPlayers;
+            // 명령줄 자동 점검(-ce-host / -ce-join). 인자가 없으면 아무것도 붙지 않는다.
+            if (Instance == this) LocalAutoTest.AttachIfRequested(this);
         }
 
         /// <summary>
