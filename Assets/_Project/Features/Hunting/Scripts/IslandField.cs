@@ -51,6 +51,8 @@ namespace ProjectCE.Features.Hunting
         SurvivorThirst Thirst => Vitals.Thirst;
         SurvivorTemperature Warmth => Vitals.Warmth;
         SurvivorStatusEffects Effects => Vitals.Effects;
+        // 출혈 중 바닥에 남는 핏자국(A-07). 딛고 설 수 있는 면(standMask)에만 묻는다.
+        BloodTrail bloodTrail;
         // 이 거리 안에 타고 있는 모닥불이 있으면 몸이 데워진다(m, 임시).
         const float WarmRadius = 4;
         // ---- 물 뜨기·휴식 (휴식 배율은 SurvivalTuning)
@@ -385,6 +387,7 @@ namespace ProjectCE.Features.Hunting
             world = new HuntWorld(_groundLayers, _obstacleLayers);
             // 생존자가 딛고 설 수 있는 것: 지면, 바위·나무 같은 장애물, 기본(0) 레이어의 건축물.
             standMask = _groundLayers | _obstacleLayers | 1;
+            bloodTrail = new BloodTrail(standMask);
             Ground(_player);
             Settle(_player);
             SetUpBody();
@@ -737,6 +740,8 @@ namespace ProjectCE.Features.Hunting
             playerRunning = walking && runRequested;
             Stamina.Tick(dt, playerRunning, Vitals.StaminaRegenScale(rest));
             UpdateNeeds(dt, walking);
+            // 물속·공중에서는 바닥에 떨어지지 않는다. 기절해 누워 있어도 출혈이면 그 자리에 고인다.
+            bloodTrail?.Tick(dt, _player.position, Vitals.Bleeding, !swimming && !Airborne);
             runBlend = Mathf.MoveTowards(runBlend, walking && runRequested ? 1f : 0f, dt * 6f);
             Vector3 travel = _player.position - beforeMove;
             travel.y = 0;
@@ -3243,6 +3248,7 @@ namespace ProjectCE.Features.Hunting
             foreach (var c in camps) c.Dispose();
             torch?.Dispose();
             blade?.Dispose();
+            bloodTrail?.Dispose();
             if (campfireBuilder != null) Facilities.Unregister(FacilityKind.Campfire, campfireBuilder);
             playerMotion?.Dispose();
             archer?.Dispose();

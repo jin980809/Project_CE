@@ -1,0 +1,203 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace ProjectCE.Features.Survival
+{
+    /// <summary>
+    /// 출혈 중인 생존자가 바닥에 남기는 핏자국(A-07).
+    /// 걸으면 일정 걸음마다 작은 방울이, 멈춰 서 있으면 같은 자리에 조금 더 큰 방울이 떨어지고, 시간이 지나면 흐려져 사라진다.
+    /// 핏방울마다 오브젝트를 만들지 않고 메시 하나에 모아 한 번에 그린다(방울이 많아도 드로우콜 1개).
+    /// 지금은 화면 표시용이다. 짐승이 냄새로 따라오는 규칙 같은 것을 붙일 때는 Drops 위치를 읽으면 된다.
+    /// </summary>
+    public sealed class BloodTrail
+    {
+        // 수치는 아직 기획 확정 전이라 임시값. 확정되면 SurvivalTuning으로 옮긴다.
+        const int MaxDrops = 160;
+        const float LifeSeconds = 120f;
+        const float FadeSeconds = 30f;
+        const float WalkSpacing = .7f;
+        const float IdleInterval = 2.2f;
+        const float RefreshInterval = .5f;
+
+        struct Drop
+        {
+            public Vector3 Position;
+            public Vector3 Normal;
+            public float Angle;
+            public float Size;
+            public float Seed;
+            public float Age;
+        }
+
+        readonly List<Drop> drops = new List<Drop>(MaxDrops);
+        readonly List<Vector3> vertices = new List<Vector3>(MaxDrops * 4);
+        readonly List<Vector2> uvs = new List<Vector2>(MaxDrops * 4);
+        readonly List<Color> colors = new List<Color>(MaxDrops * 4);
+        readonly int[] triangles = new int[MaxDrops * 6];
+        readonly int groundMask;
+        readonly GameObject holder;
+        readonly Mesh mesh;
+        readonly Material material;
+
+        Vector3 lastPosition;
+        bool hasLast;
+        float walked;
+        float idle;
+        float refresh;
+        bool dirty;
+
+        public BloodTrail(int groundMask)
+        {
+            this.groundMask = groundMask;
+            for (int i = 0; i < MaxDrops; i++)
+            {
+                int v = i * 4, t = i * 6;
+                triangles[t] = v;
+                triangles[t + 1] = v + 1;
+                triangles[t + 2] = v + 2;
+                triangles[t + 3] = v;
+                triangles[t + 4] = v + 2;
+                triangles[t + 5] = v + 3;
+            }
+            mesh = new Mesh { name = "BloodTrail" };
+            mesh.MarkDynamic();
+            var shader = Resources.Load<Shader>("Hunting/BloodDrop");
+            if (shader == null) Debug.LogWarning("BloodTrail: Resources/Hunting/BloodDrop 셰이더를 찾지 못해 핏자국을 그리지 않습니다.");
+            material = shader != null ? new Material(shader) : null;
+            holder = new GameObject("BloodTrail");
+            holder.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var renderer = holder.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            renderer.enabled = material != null;
+        }
+
+        /// <summary>바닥에 남은 핏방울 수.</summary>
+        public int Count => drops.Count;
+
+        /// <summary>
+        /// 매 프레임 부른다. feet는 발 위치, canDrop이 false면(헤엄·잠수 중 등) 떨어뜨리지 않고 있는 자국만 흐려진다.
+        /// </summary>
+        public void Tick(float dt, Vector3 feet, bool bleeding, bool canDrop)
+        {
+            if (drops.Count > 0) Age(dt);
+
+            Vector3 step = hasLast ? feet - lastPosition : Vector3.zero;
+            lastPosition = feet;
+            hasLast = true;
+            if (!bleeding || !canDrop)
+            {
+                walked = 0;
+                idle = 0;
+                return;
+            }
+
+            step.y = 0;
+            // 넉백·순간이동처럼 한 번에 크게 옮겨지면 그 사이를 채우지 않는다.
+            if (step.sqrMagnitude < 4f) walked += step.magnitude;
+            idle += dt;
+            if (walked >= WalkSpacing)
+            {
+                walked = Random.Range(-.2f, .1f);
+                idle = 0;
+                Spill(feet, .2f, Random.Range(.07f, .14f));
+            }
+            else if (idle >= IdleInterval)
+            {
+                // 가만히 있으면 같은 자리에 고여 웅덩이처럼 커진다.
+                idle = Random.Range(-.4f, 0f);
+                Spill(feet, .12f, Random.Range(.13f, .22f));
+            }
+        }
+
+        /// <summary>핏자국을 모두 지운다(다시 시작할 때 등).</summary>
+        public void Clear()
+        {
+            drops.Clear();
+            hasLast = false;
+            dirty = true;
+            Rebuild();
+        }
+
+        public void Dispose()
+        {
+            if (holder != null) Object.Destroy(holder);
+            if (mesh != null) Object.Destroy(mesh);
+            if (material != null) Object.Destroy(material);
+        }
+
+        void Spill(Vector3 feet, float spread, float size)
+        {
+            var offset = Random.insideUnitCircle * spread;
+            var from = feet + new Vector3(offset.x, .6f, offset.y);
+            if (!Physics.Raycast(from, Vector3.down, out var hit, 1.6f, groundMask, QueryTriggerInteraction.Ignore)) return;
+            // 너무 가파른 면(벽·바위 옆면)에는 묻히지 않는다.
+            if (hit.normal.y < .55f) return;
+            if (drops.Count >= MaxDrops) drops.RemoveAt(0);
+            drops.Add(new Drop
+            {
+                Position = hit.point,
+                Normal = hit.normal,
+                Angle = Random.Range(0f, 360f),
+                Size = size,
+                Seed = Random.value,
+            });
+            dirty = true;
+            Rebuild();
+        }
+
+        void Age(float dt)
+        {
+            for (int i = drops.Count - 1; i >= 0; i--)
+            {
+                var d = drops[i];
+                d.Age += dt;
+                if (d.Age >= LifeSeconds)
+                {
+                    // 오래된 것이 앞에 있으므로 여기서부터 앞쪽은 모두 지운다.
+                    drops.RemoveRange(0, i + 1);
+                    dirty = true;
+                    break;
+                }
+                drops[i] = d;
+            }
+            // 흐려지는 정도는 자주 바꿀 필요가 없어 0.5초마다 메시를 다시 만든다.
+            refresh -= dt;
+            if (dirty || refresh <= 0f) Rebuild();
+        }
+
+        void Rebuild()
+        {
+            refresh = RefreshInterval;
+            dirty = false;
+            vertices.Clear();
+            uvs.Clear();
+            colors.Clear();
+            foreach (var d in drops)
+            {
+                var rotation = Quaternion.FromToRotation(Vector3.up, d.Normal) * Quaternion.Euler(0, d.Angle, 0);
+                var right = rotation * Vector3.right * d.Size;
+                var forward = rotation * Vector3.forward * d.Size;
+                var center = d.Position + d.Normal * .015f;
+                float alpha = Mathf.Clamp01((LifeSeconds - d.Age) / FadeSeconds);
+                var color = new Color(0, 0, d.Seed, alpha);
+                vertices.Add(center - right - forward);
+                vertices.Add(center - right + forward);
+                vertices.Add(center + right + forward);
+                vertices.Add(center + right - forward);
+                uvs.Add(new Vector2(0, 0));
+                uvs.Add(new Vector2(0, 1));
+                uvs.Add(new Vector2(1, 1));
+                uvs.Add(new Vector2(1, 0));
+                for (int k = 0; k < 4; k++) colors.Add(color);
+            }
+            mesh.Clear();
+            if (drops.Count == 0) return;
+            mesh.SetVertices(vertices);
+            mesh.SetUVs(0, uvs);
+            mesh.SetColors(colors);
+            mesh.SetIndices(triangles, 0, drops.Count * 6, MeshTopology.Triangles, 0);
+        }
+    }
+}
