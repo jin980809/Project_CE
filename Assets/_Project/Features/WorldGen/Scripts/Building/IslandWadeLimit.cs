@@ -27,6 +27,8 @@ namespace ProjectCE.Features.WorldGen
                 return;
             }
             if (!_hasSafe) return;
+            // 생존자 몸(CharacterController)은 IslandField가 Start에서 붙이므로 Awake 때는 없을 수 있다. 되돌릴 때 다시 찾는다.
+            if (_controller == null) _controller = GetComponent<CharacterController>();
             if (_controller != null) _controller.enabled = false;
             transform.position = new Vector3(_lastSafe.x, p.y, _lastSafe.z);
             if (_controller != null) _controller.enabled = true;
