@@ -1,39 +1,39 @@
+using System.Collections.Generic;
 using UnityEngine;
 
-namespace ProjectCE.Features.Hunting
+namespace ProjectCE.Features.Survival
 {
-    // 식중독·구토·기절(docs/SURVIVAL_BALANCE.md 3장, 수치는 임시).
-    // - 식중독: 180초. 체력 초당 -0.15, 체력 회복 절반, 체온 목표 +1.2°C, 최대 포만감 -20, 40초마다 절반 확률로 구토.
-    //   다시 걸리면 시간이 180초로 돌아간다.
-    // - 바닷물: 5분 안에 3번째로 마시면 구토, 그 뒤 5분 안에 또 마시면 10초 기절.
-    // - 쉬면 남은 시간이 빨리 줄어든다(앉으면 2배, 누우면 3배).
+    // 식중독·구토·기절. 수치는 SurvivalTuning.
+    // - 식중독: 체력이 서서히 줄고, 체력 회복이 느려지고, 목표 체온이 오르고, 최대 포만감이 준다. 일정 간격마다 확률로 구토.
+    //   다시 걸리면 시간이 처음으로 돌아간다.
+    // - 바닷물: 창 안에서 여러 번 마시면 구토, 그 뒤 창 안에서 또 마시면 잠깐 기절.
+    // - 쉬면 남은 시간이 빨리 줄어든다(배율은 SurvivorVitals가 넘김).
+    // 새 기획서에서는 기절(10초 쓰러짐)이 "경직"으로 바뀌고 발생 조건이 미정이다. 다음 단계에서 정리한다.
     public sealed class SurvivorIllness
     {
-        const float PoisonSeconds = 180, VomitEvery = 40, VomitChance = .5f, PoisonDamage = .15f;
-        public const float PoisonFever = 1.2f, PoisonHungerCut = 20, PoisonRegenScale = .5f;
-        const float SeaWindow = 300, FaintSeconds = 10;
-        const int SeaVomitCount = 3;
-
+        readonly SurvivalTuning tuning;
         float poisonLeft, vomitClock, faintLeft;
         // 바닷물을 마신 시각(Time.time). 창 밖으로 나간 것은 지운다.
-        readonly System.Collections.Generic.List<float> seaDrinks = new System.Collections.Generic.List<float>();
+        readonly List<float> seaDrinks = new List<float>();
         float lastSeaVomit = float.NegativeInfinity;
+
+        public SurvivorIllness(SurvivalTuning tuning) => this.tuning = tuning;
 
         public bool Poisoned => poisonLeft > 0;
         public float PoisonLeft => poisonLeft;
         public bool Fainted => faintLeft > 0;
         public float FaintLeft => faintLeft;
-        public float HealthDrain => Poisoned ? PoisonDamage : 0;
-        public float RegenScale => Poisoned ? PoisonRegenScale : 1;
-        public float Fever => Poisoned ? PoisonFever : 0;
-        public float HungerCap => Poisoned ? PoisonHungerCut : 0;
+        public float HealthDrain => Poisoned ? tuning.PoisonDamage : 0;
+        public float RegenScale => Poisoned ? tuning.PoisonRegenScale : 1;
+        public float Fever => Poisoned ? tuning.PoisonFever : 0;
+        public float HungerCap => Poisoned ? tuning.PoisonHungerCut : 0;
 
         // 확률로 식중독에 걸린다. 걸렸으면 true.
         public bool TryPoison(float chance)
         {
             if (chance <= 0 || Random.value >= chance) return false;
             if (!Poisoned) vomitClock = 0;
-            poisonLeft = PoisonSeconds;
+            poisonLeft = tuning.PoisonSeconds;
             return true;
         }
 
@@ -41,14 +41,14 @@ namespace ProjectCE.Features.Hunting
         public int DrinkSeaWater()
         {
             float now = Time.time;
-            seaDrinks.RemoveAll(t => now - t > SeaWindow);
+            seaDrinks.RemoveAll(t => now - t > tuning.SeaWindow);
             seaDrinks.Add(now);
-            if (now - lastSeaVomit <= SeaWindow)
+            if (now - lastSeaVomit <= tuning.SeaWindow)
             {
-                faintLeft = FaintSeconds;
+                faintLeft = tuning.FaintSeconds;
                 return 2;
             }
-            if (seaDrinks.Count < SeaVomitCount) return 0;
+            if (seaDrinks.Count < tuning.SeaVomitCount) return 0;
             lastSeaVomit = now;
             seaDrinks.Clear();
             return 1;
@@ -61,9 +61,9 @@ namespace ProjectCE.Features.Hunting
             if (!Poisoned) return false;
             poisonLeft = Mathf.Max(0, poisonLeft - dt * restScale);
             vomitClock += dt;
-            if (vomitClock < VomitEvery) return false;
-            vomitClock -= VomitEvery;
-            return Random.value < VomitChance;
+            if (vomitClock < tuning.VomitEvery) return false;
+            vomitClock -= tuning.VomitEvery;
+            return Random.value < tuning.VomitChance;
         }
 
         public void Reset()

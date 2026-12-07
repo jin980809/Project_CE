@@ -1,35 +1,36 @@
 using ProjectCE.Core;
 using UnityEngine;
 
-namespace ProjectCE.Features.Hunting
+namespace ProjectCE.Features.Survival
 {
-    // 생존자 체력과 부상 단계.
-    // 경상(75% 이상): 지장 없음, 안 맞으면 저절로 회복.
-    // 중상(50% 이상): 절뚝임. 상처를 치료하기 전에는 회복하지 않는다.
-    // 위급(50% 미만): 기어 다님. 지혈하기 전에는 피가 계속 흘러 체력이 준다. 지혈하면 천천히 회복해 50%를 넘어야 다시 일어선다.
-    // 사망(0): IslandField가 가진 것을 모두 잃고 처음 자리에서 다시 시작하게 한다.
+    // 생존자 체력과 부상 단계. 수치는 SurvivalTuning.
+    // 경상: 지장 없음, 안 맞으면 저절로 회복.
+    // 중상: 절뚝임. 상처를 치료하기 전에는 회복하지 않는다.
+    // 위급: 기어 다님. 지혈하기 전에는 피가 계속 흘러 체력이 준다. 지혈하면 천천히 회복해 중상 경계를 넘어야 다시 일어선다.
+    // 사망(0): IslandField가 가진 것을 모두 잃고 다시 깨어나게 한다.
+    // 새 기획서(통합기획서 6-3)에서는 부상 단계 대신 HP 0 = 기절로 바뀐다. 다음 단계에서 교체한다.
     public sealed class SurvivorHealth : IDamageable
     {
         public enum Injury { Light, Serious, Critical, Dead }
 
         public const float Max = 100;
-        // 단계 경계(체력 비율). 이 값 이상이면 그 단계보다 가볍다.
-        public const float LightAbove = .75f * Max, SeriousAbove = .5f * Max;
-        // 맞은 직후 연속으로 맞지 않게 하는 무적 시간. 돌진 한 번이 두 번 들어가는 것도 막는다.
-        const float InvulnerableSeconds = 1;
-        // 경상이거나 치료한 상처는, 이만큼 안 맞으면 초당 회복량만큼 낫는다(docs/SURVIVAL_BALANCE.md 0장: 초당 0.5).
-        const float RegenDelay = 10, LightRegen = .5f, TreatedRegen = .5f;
-        // 위급: 지혈 전 초당 출혈량(49에서 약 1분 40초 뒤 사망), 지혈 뒤 초당 회복량(20에서 50까지 약 2분).
-        const float BleedRate = .5f, CriticalRegen = .25f;
-        // 사망 화면을 보여 주는 시간. 그 뒤 처음 자리에서 다시 시작한다.
-        const float DeathSeconds = 4;
-        // 맞았을 때 체력 표시가 붉게 번쩍이는 시간.
+        // 맞았을 때 체력 표시가 붉게 번쩍이는 시간(연출이라 수치표에 두지 않는다).
         const float FlashSeconds = .5f;
 
-        float invulnerable, sinceHit = RegenDelay, deathTime, flash;
+        readonly SurvivalTuning tuning;
+        float invulnerable, sinceHit, deathTime, flash;
+
+        public SurvivorHealth(SurvivalTuning tuning)
+        {
+            this.tuning = tuning;
+            sinceHit = tuning.RegenDelay;
+        }
+
+        float LightAbove => tuning.LightInjuryAbove * Max;
+        float SeriousAbove => tuning.SeriousInjuryAbove * Max;
 
         public float Current { get; private set; } = Max;
-        // 지금 상처를 치료(지혈)했는지. 75% 아래로 떨어지는 피해를 받으면 다시 벌어진다.
+        // 지금 상처를 치료(지혈)했는지. 경상 아래로 떨어지는 피해를 받으면 다시 벌어진다.
         public bool Treated { get; private set; } = true;
         public Injury Level => Current <= 0 ? Injury.Dead : Current < SeriousAbove ? Injury.Critical : Current < LightAbove ? Injury.Serious : Injury.Light;
         public bool Dead => Level == Injury.Dead;
@@ -47,7 +48,7 @@ namespace ProjectCE.Features.Hunting
         {
             if (Dead || invulnerable > 0 || amount <= 0) return false;
             Hurt(amount);
-            invulnerable = InvulnerableSeconds;
+            invulnerable = tuning.InvulnerableSeconds;
             return true;
         }
 
@@ -65,13 +66,13 @@ namespace ProjectCE.Features.Hunting
         {
             if (Dead || amount <= 0) return;
             Current = Mathf.Max(0, Current - amount);
-            if (Current <= 0) deathTime = DeathSeconds;
+            if (Current <= 0) deathTime = tuning.DeathSeconds;
         }
 
-        // 굶주리거나 목이 바짝 마른 동안은 자연 회복이 멈춘다(IslandField가 매 프레임 정함).
+        // 굶주리거나 목이 바짝 마른 동안은 자연 회복이 멈춘다(SurvivorVitals가 매 프레임 정함).
         public bool NoRegen { get; set; }
 
-        // 자연 회복 배율. 식중독이면 줄고 쉬면 는다(IslandField가 매 프레임 정함).
+        // 자연 회복 배율. 식중독이면 줄고 쉬면 는다(SurvivorVitals가 매 프레임 정함).
         public float RegenScale { get; set; } = 1;
 
         // 맞은 횟수. 바뀌면 쉬던 생존자를 일으킨다.
@@ -88,8 +89,8 @@ namespace ProjectCE.Features.Hunting
         {
             Current = Max;
             Treated = true;
-            sinceHit = RegenDelay;
-            invulnerable = InvulnerableSeconds;
+            sinceHit = tuning.RegenDelay;
+            invulnerable = tuning.InvulnerableSeconds;
             deathTime = 0;
             flash = 0;
         }
@@ -102,7 +103,7 @@ namespace ProjectCE.Features.Hunting
             Hits++;
             // 중상 이상이 되는 피해는 상처를 (다시) 연다.
             if (Current < LightAbove) Treated = false;
-            if (Current <= 0) deathTime = DeathSeconds;
+            if (Current <= 0) deathTime = tuning.DeathSeconds;
         }
 
         public void Tick(float dt)
@@ -122,16 +123,16 @@ namespace ProjectCE.Features.Hunting
                     // 출혈은 맞은 직후부터 계속된다. 지혈한 뒤에는 쉬지 않아도 아주 천천히 낫는다.
                     if (!Treated)
                     {
-                        Current = Mathf.Max(0, Current - BleedRate * dt);
-                        if (Current <= 0) deathTime = DeathSeconds;
+                        Current = Mathf.Max(0, Current - tuning.BleedRate * dt);
+                        if (Current <= 0) deathTime = tuning.DeathSeconds;
                     }
-                    else Current = Mathf.Min(Max, Current + CriticalRegen * RegenScale * dt);
+                    else Current = Mathf.Min(Max, Current + tuning.CriticalRegen * RegenScale * dt);
                     break;
                 case Injury.Serious:
-                    if (Treated && sinceHit >= RegenDelay) Current = Mathf.Min(Max, Current + TreatedRegen * RegenScale * dt);
+                    if (Treated && sinceHit >= tuning.RegenDelay) Current = Mathf.Min(Max, Current + tuning.TreatedRegen * RegenScale * dt);
                     break;
                 default:
-                    if (sinceHit >= RegenDelay) Current = Mathf.Min(Max, Current + LightRegen * RegenScale * dt);
+                    if (sinceHit >= tuning.RegenDelay) Current = Mathf.Min(Max, Current + tuning.LightRegen * RegenScale * dt);
                     break;
             }
         }
