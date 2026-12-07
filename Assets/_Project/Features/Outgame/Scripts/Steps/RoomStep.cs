@@ -157,11 +157,12 @@ namespace ProjectCE.Features.Outgame
         }
 
         /// <summary>창을 닫을 때, 세션이 끊겼을 때처럼 기다릴 수 없을 때. 방 닫기 요청은 보내기만 한다.</summary>
-        internal void LeaveWithoutWaiting()
+        /// <param name="closeOnServer">false: 서버에서 이미 방이 닫혔을 때. 닫기 요청을 보내지 않는다.</param>
+        internal void LeaveWithoutWaiting(bool closeOnServer = true)
         {
             var closing = IsHost ? RoomId : 0;
             StopLocal();
-            if (closing != 0 && _flow.Api.IsLoggedIn)
+            if (closeOnServer && closing != 0 && _flow.Api.IsLoggedIn)
             {
                 _ = _flow.Api.CloseRoomAsync(closing);
             }
@@ -232,9 +233,20 @@ namespace ProjectCE.Features.Outgame
                     _sentStarted |= started;
                     LastHeartbeatError = null;
                     LastHeartbeatAt = DateTime.Now;
+
+                    // 보내는 동안 인원이나 출발 여부가 또 바뀌었으면 바로 한 번 더 보낸다.
+                    // (예: 3→4명을 보내는 사이 다시 3명이 됨. 그대로 두면 다음 주기까지 "다 찬 방"으로 숨겨진다)
+                    OnRoomStateChanged();
                 }
                 catch (OperationCanceledException)
                 {
+                    return;
+                }
+                catch (ApiException e) when (e.Code == ApiErrorCodes.RoomNotFound || e.Code == ApiErrorCodes.RoomNotHost)
+                {
+                    // 서버에서 방이 닫혔다 (월드 삭제, 다른 곳에서 새 방을 엶 등). 하트비트를 계속 보내도 살아나지 않으므로 방에서 나온다.
+                    Debug.LogWarning($"[Outgame] 서버에서 방이 닫혀 방에서 나옵니다: {e}");
+                    _flow.OnHostRoomClosed();
                     return;
                 }
                 catch (ApiException e)
