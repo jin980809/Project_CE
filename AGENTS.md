@@ -110,9 +110,18 @@ main
 | --- | --- |
 | _(미정)_ | |
 
+### 폴더에 파일 넣기
+
+- 파일을 넣을 때 그 폴더에 **같은 종류(역할)의 하위 폴더가 없으면 새 폴더를 만들어** 넣습니다. 폴더 루트에 파일을 흩어 두지 않습니다.
+  - 예: `Inventory/Scripts/`에 가방 창 UI 스크립트를 추가 → `Inventory/Scripts/UI/`에, 새 역할(예: 상점)이면 `Inventory/Scripts/Shop/`을 만들어서
+  - 예: 새 기능이면 `Features/<기능>/`, 새 데이터 종류면 `Data/<기능>/`, 새 에디터 도구면 `Editor/<기능>/`
+- 폴더 이름은 영어 PascalCase, 역할이 드러나게 짓습니다 (`Misc/`, `Etc/`, `New Folder/` 금지).
+- 새 폴더의 `.meta`는 Unity가 만든 것을 파일과 **같은 커밋**에 넣습니다.
+- 하위 폴더를 나눠도 네임스페이스는 기능 단위(`ProjectCE.Features.Inventory`)로 유지합니다.
+
 ## 6. 코드 스타일 (요약)
 
-- 네임스페이스는 폴더를 따라감 (예: `ProjectCE.Core`, `ProjectCE.Features.Player`)
+- 네임스페이스는 기능 폴더를 따라감 (예: `ProjectCE.Core`, `ProjectCE.Features.Player`). `Scripts/` 아래 하위 폴더는 네임스페이스에 넣지 않음
 - 기능(`Features/` 하위)끼리 직접 참조하지 말고 Core·Shared의 이벤트·인터페이스로 연결
 - asmdef 의존 방향: Shared ← Core ← Features. 에디터 스크립트는 `Assets/_Project/Editor/`에만
 - 파일 1개 = public 클래스 1개, **파일명 = 클래스명**
