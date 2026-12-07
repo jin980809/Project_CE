@@ -45,6 +45,12 @@ namespace ProjectCE.Features.Inventory
             public void Build(Vector3 position, Quaternion rotation) => Workbench.Build(position, rotation);
         }
 
+        /// <summary>지금 섬에 있는 작업대(멀티 동기화가 새로 생긴 것·없어진 것을 찾을 때 씀).</summary>
+        public static IReadOnlyList<Workbench> All => Benches;
+
+        /// <summary>멀티에서 PC끼리 같은 작업대를 가리키는 번호. 0이면 아직 다른 PC에 알리지 않은 것.</summary>
+        public long NetId { get; set; }
+
         private void OnEnable() => Benches.Add(this);
         private void OnDisable() => Benches.Remove(this);
 

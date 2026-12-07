@@ -101,5 +101,79 @@ namespace ProjectCE.Features.LocalMulti
             public int[] Amounts;
             public UnityEngine.Vector3[] Positions;
         }
+    
+        // ---- 건축·작업대·모닥불 (LocalBuildSync) ----
+
+        /// <summary>현장을 착공했다(늦게 들어온 사람에게는 지금 진행 상태까지 담아 하나씩 보낸다). 만든 PC → 방장 → 모두.</summary>
+        public struct SitePlaced : NetworkMessage
+        {
+            public long Id;
+            public int From;
+            public int Blueprint;
+            public UnityEngine.Vector3 Position;
+            public UnityEngine.Quaternion Rotation;
+            public float Span;
+            public float Skirt;
+            public long SupportId;
+            public long PlankAId;
+            public long PlankBId;
+            public int Stage;
+            public bool Paid;
+            public float Progress;
+        }
+
+        /// <summary>현장 진행(단계·재료 냄·망치질). 진행한 PC → 방장 → 모두. 받은 쪽은 지금보다 앞선 상태일 때만 적용.</summary>
+        public struct SiteState : NetworkMessage
+        {
+            public long Id;
+            public int From;
+            public int Stage;
+            public bool Paid;
+            public float Progress;
+        }
+
+        /// <summary>현장을 철거했다(재료는 철거한 사람만 돌려받음).</summary>
+        public struct SiteRemoved : NetworkMessage
+        {
+            public long Id;
+            public int From;
+        }
+
+        public struct BenchBuilt : NetworkMessage
+        {
+            public long Id;
+            public int From;
+            public UnityEngine.Vector3 Position;
+            public UnityEngine.Quaternion Rotation;
+        }
+
+        public struct BenchRemoved : NetworkMessage
+        {
+            public long Id;
+            public int From;
+        }
+
+        /// <summary>모닥불 세트로 새 모닥불을 피웠다.</summary>
+        public struct FireBuilt : NetworkMessage
+        {
+            public long Id;
+            public int From;
+            public UnityEngine.Vector3 Position;
+            public UnityEngine.Quaternion Rotation;
+        }
+
+        /// <summary>참가자 → 방장: 이 모닥불에 장작을 넣어 연료가 Seconds만큼 늘었다.</summary>
+        public struct FireFed : NetworkMessage
+        {
+            public long Id;
+            public float Seconds;
+        }
+
+        /// <summary>방장 → 모두: 모닥불 연료. 2초마다.</summary>
+        public struct FireFuel : NetworkMessage
+        {
+            public long[] Ids;
+            public float[] Fuel;
+        }
     }
 }

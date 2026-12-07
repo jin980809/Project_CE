@@ -100,6 +100,7 @@ namespace ProjectCE.Features.LocalMulti
         {
             base.OnStartServer();
             LocalWorldSync.RegisterServerHandlers();
+            LocalBuildSync.RegisterServerHandlers();
         }
 
         public override void OnStartClient()
@@ -107,13 +108,16 @@ namespace ProjectCE.Features.LocalMulti
             base.OnStartClient();
             // 섬 씬이 열리기 전에 처리기를 먼저 등록한다(모르는 메시지를 받으면 Mirror가 접속을 끊음).
             LocalWorldSync.RegisterClientHandlers();
+            LocalBuildSync.RegisterClientHandlers();
         }
 
         public override void OnServerReady(NetworkConnectionToClient conn)
         {
             base.OnServerReady(conn);
             // 늦게(또는 방금) 들어온 참가자에게 지금 섬 상태를 보낸다. 방장 자신은 이미 같은 섬에 있다.
-            if (!(conn is LocalConnectionToClient)) LocalWorldSync.Instance?.SendSnapshot(conn);
+            if (conn is LocalConnectionToClient) return;
+            LocalWorldSync.Instance?.SendSnapshot(conn);
+            LocalBuildSync.Instance?.SendSnapshot(conn);
         }
 
         public override void OnStopServer()

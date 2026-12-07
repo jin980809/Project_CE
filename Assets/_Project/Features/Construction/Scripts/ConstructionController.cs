@@ -472,9 +472,45 @@ namespace ProjectCE.Features.Construction
             var site = new GameObject(blueprint.DisplayName).AddComponent<ConstructionSite>();
             site.transform.SetPositionAndRotation(position, rotation);
             site.Initialize(blueprint, _unfinishedMaterial, _revealShader, _fences, length);
+            site.PlankA = guide.A;
+            site.PlankB = guide.B;
             _fences.RegisterPlank(site, guide.A, guide.B);
             Physics.SyncTransforms();
             AfterPlaced(site);
+        }
+
+        // ---------------- 멀티(LocalMulti): 다른 PC에서 생긴 현장 ----------------
+
+        /// <summary>
+        /// 다른 PC가 착공한 현장을 이 PC에도 같은 모습으로 만든다(미리보기·자동 작업 시작 없이).
+        /// 판자는 plankA·plankB 두 목책 사이에 걸고, 기초 받침 깊이와 판자 길이는 보낸 PC 값을 그대로 쓴다.
+        /// </summary>
+        public ConstructionSite PlaceRemote(int blueprintIndex, Vector3 position, Quaternion rotation, float spanLength, float foundationSkirt,
+            ConstructionSite support, ConstructionSite plankA, ConstructionSite plankB)
+        {
+            if (_blueprints == null || blueprintIndex < 0 || blueprintIndex >= _blueprints.Length) return null;
+            var blueprint = _blueprints[blueprintIndex];
+            var site = new GameObject(blueprint.DisplayName).AddComponent<ConstructionSite>();
+            site.transform.SetPositionAndRotation(position, rotation);
+            site.Initialize(blueprint, _unfinishedMaterial, _revealShader, _fences, spanLength, foundationSkirt);
+            site.Support = support;
+            if (blueprint.IsPlank && plankA != null && plankB != null && _fences != null)
+            {
+                site.PlankA = plankA;
+                site.PlankB = plankB;
+                _fences.RegisterPlank(site, plankA, plankB);
+            }
+            Physics.SyncTransforms();
+            return site;
+        }
+
+        /// <summary>다른 PC가 철거한 현장을 이 PC에서도 없앤다. 내가 그 현장에서 일하던 중이면 먼저 멈춘다. 재료는 돌려주지 않는다.</summary>
+        public void RemoveRemote(ConstructionSite site)
+        {
+            if (site == null) return;
+            if (_activeSite == site) StopWork();
+            if (_demolishTarget == site) SetDemolishTarget(null);
+            Remove(site);
         }
 
         private void AfterPlaced(ConstructionSite site)

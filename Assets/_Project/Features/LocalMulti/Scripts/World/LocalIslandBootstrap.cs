@@ -52,7 +52,11 @@ namespace ProjectCE.Features.LocalMulti
             if (!networked) Debug.Log("[LocalMulti] 로비를 거치지 않아 혼자 플레이합니다. 시드 " + LocalSession.Seed);
             SpreadSpawn();
             // 섬 상태 동기화(시계·채집물·바닥 아이템 …). 혼자 플레이할 때는 붙이지 않아 싱글과 똑같이 돈다.
-            if (networked) gameObject.AddComponent<LocalWorldSync>();
+            if (networked)
+            {
+                gameObject.AddComponent<LocalWorldSync>();
+                gameObject.AddComponent<LocalBuildSync>();
+            }
         }
 
         private void OnDestroy()

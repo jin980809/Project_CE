@@ -70,6 +70,41 @@ namespace ProjectCE.Features.Construction
         public Vector2 Footprint => _footprint;
         public event Action<ConstructionSite> Completed;
 
+        // ---- 멀티(LocalMulti)에서 같은 현장을 다른 PC에 똑같이 만들 때 쓰는 값 ----
+        /// <summary>PC끼리 같은 현장을 가리키는 번호. 0이면 아직 다른 PC에 알리지 않은 것.</summary>
+        public long NetId { get; set; }
+        /// <summary>Initialize에 준 판자 길이(0이면 늘이지 않음).</summary>
+        public float SpanLength { get; private set; }
+        /// <summary>Initialize에 준 기초 받침 깊이.</summary>
+        public float FoundationSkirt { get; private set; }
+        /// <summary>판자가 걸린 두 목책(판자만).</summary>
+        public ConstructionSite PlankA { get; set; }
+        public ConstructionSite PlankB { get; set; }
+
+        /// <summary>진행 정도를 한 숫자로: 단계 + 재료 냄(.5) + 망치질(.49까지). 커질 뿐 작아지지 않는다.</summary>
+        public float StateKey => IsComplete ? StageCount : _stage + (_stagePaid ? .5f : 0f) + _stageProgress * .49f;
+
+        /// <summary>
+        /// 다른 PC에서 진행한 상태를 적용한다. 지금보다 앞선 상태일 때만 바꾼다(늦게 온 옛 소식으로 되돌아가지 않게).
+        /// 마지막 단계를 넘으면 완성 처리까지 한다.
+        /// </summary>
+        public void ApplyRemoteState(int stage, bool paid, float progress)
+        {
+            if (IsComplete) return;
+            stage = Mathf.Clamp(stage, 0, StageCount);
+            float key = stage >= StageCount ? StageCount : stage + (paid ? .5f : 0f) + Mathf.Clamp01(progress) * .49f;
+            if (key <= StateKey + 1e-4f) return;
+            _stage = stage;
+            _stagePaid = paid && stage < StageCount;
+            _stageProgress = stage < StageCount ? Mathf.Clamp01(progress) : 0f;
+            if (IsComplete) FinishConstruction();
+            else
+            {
+                UpdateVisuals();
+                RefreshSilhouette();
+            }
+        }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetRegistry() => Sites.Clear();
 
@@ -79,6 +114,8 @@ namespace ProjectCE.Features.Construction
         {
             _blueprint = blueprint;
             _fences = fences;
+            SpanLength = spanLength;
+            FoundationSkirt = foundationSkirt;
             _footprint = spanLength > 0f ? new Vector2(spanLength, blueprint.Footprint.y) : blueprint.Footprint;
             name = blueprint.DisplayName + "_Construction";
             var structure = Instantiate(blueprint.CompletedPrefab, transform);
