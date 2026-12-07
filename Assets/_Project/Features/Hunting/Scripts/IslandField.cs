@@ -230,8 +230,10 @@ namespace ProjectCE.Features.Hunting
             public FieldBoar boar;
         }
 
-        // 걷기·달리기 속도(기획서 5장 4m/s·7m/s, 임시)와 조준하며 걷는 속도. 카메라 값은 FollowCamera에 있다.
-        const float WalkSpeed = 4, RunSpeed = 7;
+        // 걷기·달리기 속도와 조준하며 걷는 속도. 카메라 값은 FollowCamera에 있다.
+        // 기획서 5장은 4m/s·7m/s(임시)지만, 1.75m 사람 모델로는 다리가 초당 3번씩 헛돌아 종종걸음이 된다.
+        // 모델을 키우지 않고 걸음 박자가 자연스러운 속도로 낮췄다(걷기 약 1.7회/초, 달리기 약 2회/초).
+        const float WalkSpeed = 2.6f, RunSpeed = 5.6f;
         // 커서가 몸에서 이만큼(m) 안에 있으면 몸을 돌리지 않는다(발밑에서 빙글빙글 돌지 않게).
         const float CursorDeadZone = .4f;
         const float AimWalkSpeed = 1.1f;
@@ -304,8 +306,9 @@ namespace ProjectCE.Features.Hunting
         Material paint, skin;
         // Third-person camera; swap it for another that gives a heading (Yaw), a Camera (View) and a Reach.
         FollowCamera cam;
-        // Same ground distances as one cycle in survivor_model.py.
-        const float PlayerWalkStride = 1.32f, PlayerRunStride = 2.4f;
+        // 걸음 한 주기에 나아가는 거리. survivor_model.py의 한 주기(걷기 1.32m, 달리기 2.4m)보다 조금 길게 잡아
+        // 박자를 늦췄다. 그만큼 발이 살짝 미끄러지지만, 모델을 키워(예전 2.4배) 텐트·나무와 크기가 어긋나는 것보다 낫다.
+        const float PlayerWalkStride = 1.5f, PlayerRunStride = 2.8f;
         float runBlend;
         float gait, blend, shotWanted;
         // 점프: 발이 땅에서 뜬 높이와 위로 가는 속도. 이동은 지면에 붙이는 방식이라 높이만 따로 더한다.
@@ -325,6 +328,7 @@ namespace ProjectCE.Features.Hunting
             // landscape is the island; another level leaves it empty and brings its own colliders on the hunting layers.
             if (_landscape) EnsureModel(_landscape, "Island");
             EnsureModel(_player, "Survivor");
+            var playerModel = _player.GetChild(0);
             foreach (var rabbit in _rabbits) EnsureModel(rabbit, "FieldRabbit");
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
             RenderSettings.ambientLight = new Color(.57f, .61f, .66f);
@@ -372,7 +376,7 @@ namespace ProjectCE.Features.Hunting
             blockMask = _obstacleLayers | 1;
             Ground(_player);
             Settle(_player);
-            playerMotion = new FieldMotion(_player.GetChild(0).gameObject, "Survivor", "Idle", "Walk", "Run");
+            playerMotion = new FieldMotion(playerModel.gameObject, "Survivor", "Idle", "Walk", "Run");
             playerMotion.Pose(0, 0, 0);
             archer = new Archer(_player, paint);
             belt = new Belt(_player, paint);
