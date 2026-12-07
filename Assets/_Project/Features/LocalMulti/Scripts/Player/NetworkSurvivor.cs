@@ -12,7 +12,8 @@ namespace ProjectCE.Features.LocalMulti
     /// 1단계에서는 각 PC가 자기 생존자를 싱글처럼 그대로 조작하고, 이 아바타가 그 위치·방향을 따라가서 다른 사람에게 보낸다.
     /// - 내 아바타(isLocalPlayer): 보이지 않음. 매 프레임 내 생존자 위치를 복사 → NetworkTransform(클라이언트 권한)이 보냄
     /// - 남의 아바타: 생존자 모델을 만들고, 움직인 거리로 걷기·달리기 애니메이션을 붙이고, 머리 위에 닉네임을 띄운다.
-    /// 채집·건축·동물·낮밤 같은 상태는 아직 맞추지 않는다(다음 단계).
+    /// 섬 상태(시계·채집·건축·모닥불)는 LocalWorldSync·LocalBuildSync가 맞춘다.
+    /// 기절하면 _down을 켜서 다른 사람 화면에서는 아바타가 바닥에 누워 보인다(소생은 아직 없음, 각자 거점에서 깨어남).
     /// </summary>
     [RequireComponent(typeof(NetworkIdentity))]
     public sealed class NetworkSurvivor : NetworkBehaviour
@@ -27,11 +28,19 @@ namespace ProjectCE.Features.LocalMulti
 
         [SyncVar] private string _nickname = "";
         [SyncVar] private int _slot;
+        [SyncVar] private bool _down;
 
         public string Nickname => _nickname;
         public int Slot => _slot;
 
+        // 쓰러진 모습: 모델을 뒤로 눕힌다(발끝 기준이라 조금 띄움). 넘어가는 데 걸리는 시간(초).
+        private const float FallSeconds = .6f, LieLift = .18f;
+
         private FieldMotion _motion;
+        private Transform _model;
+        private IslandField _field;
+        private bool _sentDown;
+        private float _lie;
         private Material _skin;
         private Vector3 _lastPosition;
         private float _speed, _gait, _blend, _runBlend;
@@ -64,9 +73,11 @@ namespace ProjectCE.Features.LocalMulti
             if (isLocalPlayer)
             {
                 FollowLocalSurvivor();
+                ReportDown();
                 return;
             }
             Animate(Time.deltaTime);
+            Lie(Time.deltaTime);
         }
 
         private void FollowLocalSurvivor()
@@ -75,6 +86,19 @@ namespace ProjectCE.Features.LocalMulti
             if (survivor == null) return;
             transform.SetPositionAndRotation(survivor.position, survivor.rotation);
         }
+
+        // 내 생존자가 기절했는지 바뀔 때만 방장에게 알린다.
+        private void ReportDown()
+        {
+            if (_field == null) _field = FindFirstObjectByType<IslandField>();
+            bool down = _field != null && _field.Fainted;
+            if (down == _sentDown) return;
+            _sentDown = down;
+            CmdSetDown(down);
+        }
+
+        [Command]
+        private void CmdSetDown(bool down) => _down = down;
 
         // ---- 남의 아바타 ----
 
@@ -88,6 +112,7 @@ namespace ProjectCE.Features.LocalMulti
             }
             var model = Instantiate(prefab, transform, false);
             model.name = "Model";
+            _model = model.transform;
 
             // IslandField가 내 생존자에 입히는 것과 같은 재질.
             var shader = Resources.Load<Shader>("Hunting/Shaders/SurvivorSkin");
@@ -115,6 +140,14 @@ namespace ProjectCE.Features.LocalMulti
         private void Animate(float dt)
         {
             if (_motion == null || dt <= 0f) return;
+            if (_down)
+            {
+                // 누워 있는 동안은 서 있는 자세로 굳힌다(다리를 움직이지 않음).
+                _lastPosition = transform.position;
+                _speed = _blend = _runBlend = 0f;
+                _motion.Pose(Time.time, _gait, 0f, 0f);
+                return;
+            }
             var delta = transform.position - _lastPosition;
             _lastPosition = transform.position;
             delta.y = 0f;
@@ -133,12 +166,22 @@ namespace ProjectCE.Features.LocalMulti
             _motion.Pose(Time.time, _gait, _blend * (1f - _runBlend), _blend * _runBlend);
         }
 
+        private void Lie(float dt)
+        {
+            if (_model == null) return;
+            _lie = Mathf.MoveTowards(_lie, _down ? 1f : 0f, dt / FallSeconds);
+            float t = Mathf.SmoothStep(0f, 1f, _lie);
+            // X축으로 -90도: 머리는 뒤로, 얼굴은 하늘로.
+            _model.localRotation = Quaternion.Euler(-90f * t, 0f, 0f);
+            _model.localPosition = Vector3.up * (LieLift * t);
+        }
+
         private void OnGUI()
         {
             if (isLocalPlayer || string.IsNullOrEmpty(_nickname)) return;
             var cam = Camera.main;
             if (cam == null) return;
-            var head = transform.position + Vector3.up * NameHeight;
+            var head = transform.position + Vector3.up * (_down ? .7f : NameHeight);
             if ((cam.transform.position - head).sqrMagnitude > _nameDistance * _nameDistance) return;
             var screen = cam.WorldToScreenPoint(head);
             if (screen.z <= 0f) return;
@@ -154,8 +197,9 @@ namespace ProjectCE.Features.LocalMulti
             }
             _nameStyle.fontSize = _shadowStyle.fontSize = Mathf.RoundToInt(15 * scale);
             var rect = new Rect(screen.x - 120f * scale, Screen.height - screen.y - 14f * scale, 240f * scale, 28f * scale);
-            GUI.Label(new Rect(rect.x + 1.5f, rect.y + 1.5f, rect.width, rect.height), _nickname, _shadowStyle);
-            GUI.Label(rect, _nickname, _nameStyle);
+            string label = _down ? _nickname + " (기절)" : _nickname;
+            GUI.Label(new Rect(rect.x + 1.5f, rect.y + 1.5f, rect.width, rect.height), label, _shadowStyle);
+            GUI.Label(rect, label, _nameStyle);
         }
 
         private void OnDestroy()

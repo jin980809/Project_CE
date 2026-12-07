@@ -2347,6 +2347,9 @@ namespace ProjectCE.Features.Hunting
         /// <summary>기절해서 깨어나기를 기다리는 중이면 true.</summary>
         internal bool IsFainted => Health.Fainted;
 
+        /// <summary>기절해 쓰러져 있는지. 로컬 멀티에서 다른 사람 화면에 쓰러진 모습을 보이려고 읽는다.</summary>
+        public bool Fainted => Health.Fainted;
+
         // HP 0이 되는 순간 하던 일을 멈추고, 기절 화면이 끝나면 거점에서 깨운다(통합기획서 6-3).
         // 수영·잠수는 스태미나를 쓴다. 수면에 가만히 떠 있으면 소모가 없어 Stamina.Tick이 회복시킨다.
         // 물속에서 스태미나가 바닥나면 숨이 막혀 HP가 줄고, HP 0이면 기절(익사)해 거점에서 깨어난다(사망 없음, 기절 규칙과 같음).
