@@ -52,7 +52,7 @@
 **/NavMesh*.asset       binary
 **/TerrainData*.asset   binary
 Assets/BK/**/Terrain_Island.asset binary
-Assets/_Project/Data/WorldGen/*_Terrain.asset binary
+Assets/_Project/Data/WorldGen/**/*_Terrain.asset binary
 
 # --- TextMeshPro 폰트 에셋: 텍스트지만 거대해서 diff만 끔 ---
 *SDF*.asset -diff
