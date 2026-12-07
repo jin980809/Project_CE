@@ -1,0 +1,51 @@
+using System;
+using System.Collections.Generic;
+
+namespace ProjectCE.Features.Outgame
+{
+    /// <summary>
+    /// 아웃게임이 Mirror에 시키는 일. 방장 = StartHost, 참가자 = StartClient, 그리고 대기실 상태 주고받기.
+    /// 인터페이스로 둔 이유: 인게임 NetworkManager가 정해지면 구현만 바꾸고 아웃게임 흐름은 그대로 쓰려고.
+    /// </summary>
+    public interface ISessionNetwork
+    {
+        /// <summary>방장으로 켜져 있는지.</summary>
+        bool IsHosting { get; }
+
+        /// <summary>방장일 때 지금 접속한 인원 (방장 포함). 하트비트로 서버에 알린다.</summary>
+        int PlayerCount { get; }
+
+        /// <summary>다른 사람이 접속할 수 있게 방에 등록할 이 PC의 주소.</summary>
+        string LocalAddress { get; }
+
+        /// <summary>대기실에 있는 사람들. 방장이 보내 준 마지막 상태.</summary>
+        IReadOnlyList<RoomMember> Members { get; }
+
+        /// <summary>방장이 출발했는지. (출발 뒤에 들어온 사람은 준비하면 바로 합류)</summary>
+        bool GameStarted { get; }
+
+        /// <summary>대기실 상태(Members, GameStarted)가 바뀌었다.</summary>
+        event Action RoomStateChanged;
+
+        /// <summary>참가자 연결이 끊겼을 때 (방장 종료, 접속 실패 포함). 직접 Stop한 경우는 오지 않는다.</summary>
+        event Action Disconnected;
+
+        /// <summary>방장으로 켠다. 켜지 못하면 false.</summary>
+        bool StartHost(ushort port, string nickname);
+
+        /// <summary>방장에게 접속을 시작한다. 실패는 나중에 Disconnected로 온다.</summary>
+        void StartClient(string address, ushort port, string nickname);
+
+        /// <summary>준비 / 준비 취소를 방장에게 알린다.</summary>
+        void SetReady(bool ready);
+
+        /// <summary>방장: 출발. 모두에게 알린다.</summary>
+        void StartGame();
+
+        /// <summary>방장이든 참가자든 끈다.</summary>
+        void Stop();
+
+        /// <summary>매 프레임 부른다. 접속·끊김을 확인하고, 방장이면 나간 사람을 명단에서 뺀다.</summary>
+        void Tick();
+    }
+}
