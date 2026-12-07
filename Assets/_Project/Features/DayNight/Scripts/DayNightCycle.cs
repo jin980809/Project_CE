@@ -10,7 +10,8 @@ namespace ProjectCE.Features.DayNight
     /// 생존 수치(체온·수분)는 WorldClock을 읽고, 여기서는 그 시간을 하루 비율로 바꿔 해와 달을 돌립니다.
     /// 하늘·안개·해 색은 Pure Nature의 BK_EnvironmentManager가 해 각도를 읽어 바꾸므로 여기서는 각도와 밝기만 다룹니다.
     /// 하루 비율: 0 = 자정, 0.25 = 해 뜸, 0.5 = 정오, 0.75 = 해 짐. 낮 10분이 0.25~0.75, 밤 7분이 0.75~1.25에 대응합니다.
-    /// - 테스트용: 에디터에서 F10을 누르고 있는 동안 시간이 빨리 갑니다.
+    /// 아침·밤이 시작될 때 다른 기능에 알리는 일은 WorldClock.MorningStarted·NightStarted가 합니다(기능끼리 직접 참조하지 않게 Core에 둠).
+    /// - 테스트용: 에디터에서 F10을 누르고 있는 동안 시간이 빨리 갑니다(시간 기준인 호스트·싱글에서만).
     /// 씬에 없으면, 생존자(IEater)가 있는 씬에 자동으로 하나 만들어집니다.
     /// </summary>
     [DefaultExecutionOrder(-50)]
@@ -20,6 +21,8 @@ namespace ProjectCE.Features.DayNight
         [SerializeField] private Light _moon;
         [Tooltip("시작 시각(하루 비율). 0.25 = 해 뜸, 0.5 = 정오")]
         [SerializeField, Range(0f, 1f)] private float _time = 0.35f;
+        [Tooltip("켜면 위 시작 시각과 상관없이 1일차 해 뜰 때(낮 10분을 꽉 채워서) 시작합니다. 위 값은 에디터에서 조명을 미리 볼 때만 씁니다.")]
+        [SerializeField] private bool _startAtSunrise = true;
         [SerializeField] private bool _autoAdvance = true;
         [SerializeField, Min(1f)] private float _fastForward = 30f;
         [Tooltip("한낮 해 높이(도). 쿼터뷰에서 그림자가 잘 보이게 90보다 낮게 둡니다.")]
@@ -78,9 +81,8 @@ namespace ProjectCE.Features.DayNight
             if (_driver == null && Application.isPlaying)
             {
                 _driver = this;
-                WorldClock.Day = 1;
-                WorldClock.Time = ToClock(_time);
-                WorldClock.Running = true;
+                // 참가자는 곧 NetworkWorldClock이 호스트 시간으로 맞춥니다.
+                WorldClock.Begin(1, _startAtSunrise ? 0f : ToClock(_time));
             }
             Apply(true);
         }
@@ -100,14 +102,8 @@ namespace ProjectCE.Features.DayNight
                 if (_driver == this && _autoAdvance)
                 {
                     var keyboard = Keyboard.current;
-                    float speed = Application.isEditor && keyboard != null && keyboard.f10Key.isPressed ? _fastForward : 1f;
-                    float time = WorldClock.Time + Time.deltaTime * speed;
-                    if (time >= WorldClock.CycleSeconds)
-                    {
-                        time -= WorldClock.CycleSeconds;
-                        WorldClock.Day++;
-                    }
-                    WorldClock.Time = time;
+                    bool fast = Application.isEditor && WorldClock.IsAuthority && keyboard != null && keyboard.f10Key.isPressed;
+                    WorldClock.Advance(Time.deltaTime * (fast ? _fastForward : 1f));
                 }
                 _time = ToFraction(WorldClock.Time);
             }
@@ -123,16 +119,32 @@ namespace ProjectCE.Features.DayNight
             RenderSettings.ambientLight = new Color(Mathf.Max(a.r, floor.r), Mathf.Max(a.g, floor.g), Mathf.Max(a.b, floor.b), a.a);
         }
 
-        /// <summary>시간을 바로 바꿉니다(하루 비율 0~1).</summary>
+        /// <summary>시간을 바로 바꿉니다(하루 비율 0~1, 같은 날 안에서). 게임 중에는 호스트·싱글에서만 됩니다.</summary>
         public void SetTime(float time01)
         {
+            if (Application.isPlaying && !WorldClock.IsAuthority) return;
             _time = Mathf.Repeat(time01, 1f);
-            if (Application.isPlaying) WorldClock.Time = ToClock(_time);
+            if (Application.isPlaying) WorldClock.Sync(WorldClock.Day, ToClock(_time));
             Apply(false);
         }
 
-        /// <summary>낮이면 밤으로, 밤이면 낮으로 바로 바꿉니다. 자동 진행은 그 시각부터 이어집니다.</summary>
-        public void ToggleDayNight() => SetTime(_isNight ? _toggleDayTime : _toggleNightTime);
+        /// <summary>
+        /// 디버그: 낮이면 그날 밤으로, 밤이면 다음 날 아침으로 바로 건너뜁니다. 시간은 늘 앞으로만 가므로 아침·밤 이벤트와 일차도 함께 넘어갑니다.
+        /// 게임 중에는 호스트·싱글에서만 됩니다.
+        /// </summary>
+        public void ToggleDayNight()
+        {
+            if (!Application.isPlaying)
+            {
+                SetTime(_isNight ? _toggleDayTime : _toggleNightTime);
+                return;
+            }
+            if (!WorldClock.IsAuthority) return;
+            if (WorldClock.IsNight) WorldClock.Sync(WorldClock.Day + 1, ToClock(_toggleDayTime));
+            else WorldClock.Sync(WorldClock.Day, ToClock(_toggleNightTime));
+            _time = ToFraction(WorldClock.Time);
+            Apply(false);
+        }
 
         /// <summary>WorldClock 초 → 하루 비율. 낮(0~DaySeconds)이 0.25~0.75, 밤이 0.75~1.25.</summary>
         private static float ToFraction(float seconds)
