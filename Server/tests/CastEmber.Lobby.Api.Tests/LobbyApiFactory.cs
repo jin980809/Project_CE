@@ -17,6 +17,9 @@ public sealed class LobbyApiFactory : WebApplicationFactory<Program>, IAsyncLife
 {
     private readonly string _connectionString = FindTestConnectionString();
 
+    // 저장 파일은 테스트마다 새 임시 폴더에 둔다. 끝나면 지운다.
+    public string SaveRoot { get; } = Path.Combine(Path.GetTempPath(), "ce-saves-test-" + Guid.NewGuid().ToString("N"));
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.ConfigureAppConfiguration(config => config.AddInMemoryCollection(new Dictionary<string, string?>
@@ -25,6 +28,8 @@ public sealed class LobbyApiFactory : WebApplicationFactory<Program>, IAsyncLife
             ["ConnectionStrings:Migrator"] = _connectionString,
             // 테스트는 한 IP에서 가입·로그인을 많이 하므로 요청 수 제한을 넉넉히 둔다.
             ["Account:AuthRequestsPerMinute"] = "100000",
+            ["World:SaveRoot"] = SaveRoot,
+            ["World:SaveRequestsPerMinute"] = "100000",
         }));
     }
 
@@ -40,8 +45,9 @@ public sealed class LobbyApiFactory : WebApplicationFactory<Program>, IAsyncLife
         await using (var connection = new MySqlConnection(_connectionString))
         {
             await connection.OpenAsync();
-            // 외래 키가 가리키는 테이블(account)보다 가리키는 쪽(room, auth_session)을 먼저 지운다.
-            await connection.ExecuteAsync("DROP TABLE IF EXISTS room, auth_session, account, schema_migrations");
+            // 외래 키가 가리키는 테이블(account, world)보다 가리키는 쪽을 먼저 지운다.
+            await connection.ExecuteAsync(
+                "DROP TABLE IF EXISTS room, world_save, world_participant, world, auth_session, account, schema_migrations");
         }
 
         await Services.GetRequiredService<MigrationRunner>().RunAsync();
@@ -55,7 +61,23 @@ public sealed class LobbyApiFactory : WebApplicationFactory<Program>, IAsyncLife
         await connection.ExecuteAsync(sql, param);
     }
 
-    Task IAsyncLifetime.DisposeAsync() => Task.CompletedTask;
+    /// <summary>테스트에서 DB 상태(행이 지워졌는지 등)를 직접 확인한다.</summary>
+    public async Task<long> QueryScalarAsync(string sql, object? param = null)
+    {
+        await using var connection = new MySqlConnection(_connectionString);
+        await connection.OpenAsync();
+        return await connection.ExecuteScalarAsync<long>(sql, param);
+    }
+
+    Task IAsyncLifetime.DisposeAsync()
+    {
+        if (Directory.Exists(SaveRoot))
+        {
+            Directory.Delete(SaveRoot, recursive: true);
+        }
+
+        return Task.CompletedTask;
+    }
 
     private static string FindTestConnectionString()
     {

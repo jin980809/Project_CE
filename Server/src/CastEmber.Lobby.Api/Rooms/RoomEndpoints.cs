@@ -15,20 +15,20 @@ public static class RoomEndpoints
             .AddEndpointFilter(AccountEndpoints.RequireSessionAsync)
             .WithMetadata(new ProducesResponseTypeMetadata(StatusCodes.Status401Unauthorized, typeof(ApiError), ["application/json"]));
 
-        rooms.MapGet("/", async (RoomService service, CancellationToken ct) =>
-                Results.Ok(await service.ListAsync(ct)))
-            .WithSummary("열려 있는 방 목록 (최근에 만든 순). 방장 하트비트가 끊긴 방은 빠진다.")
+        rooms.MapGet("/", async (HttpContext http, RoomService service, CancellationToken ct) =>
+                Results.Ok(await service.ListAsync(AccountEndpoints.AccountId(http), ct)))
+            .WithSummary("열려 있는 방 목록 (최근에 만든 순). 방장 하트비트가 끊긴 방은 빠진다. joined/lastPlayedAt은 내 참여 기록.")
             .Produces<IReadOnlyList<RoomSummary>>();
 
         rooms.MapPost("/", async (CreateRoomRequest request, HttpContext http, RoomService service, CancellationToken ct) =>
                 Results.Created("/api/v1/rooms", await service.CreateAsync(AccountEndpoints.AccountId(http), request, ct)))
-            .WithSummary("방 만들기 (방장). Mirror StartHost 뒤에 부른다. 내가 열어 둔 이전 방은 닫힌다.")
+            .WithSummary("방 만들기 (방장). Mirror StartHost 뒤에 부른다. 내가 열어 둔 이전 방은 닫힌다. worldId는 내 월드여야 한다.")
             .Produces<CreateRoomResponse>(StatusCodes.Status201Created)
             .Produces<ApiError>(StatusCodes.Status400BadRequest);
 
         // 비공개방 비밀번호를 대입해 보지 못하게 가입·로그인과 같은 요청 수 제한을 건다.
-        rooms.MapPost("/{roomId:long}/join", async (long roomId, JoinRoomRequest request, RoomService service, CancellationToken ct) =>
-                Results.Ok(await service.JoinAsync(roomId, request, ct)))
+        rooms.MapPost("/{roomId:long}/join", async (long roomId, JoinRoomRequest request, HttpContext http, RoomService service, CancellationToken ct) =>
+                Results.Ok(await service.JoinAsync(AccountEndpoints.AccountId(http), roomId, request, ct)))
             .RequireRateLimiting(AccountEndpoints.AuthRateLimitPolicy)
             .WithSummary("방 참가. 비밀번호가 맞으면 방장 주소를 돌려준다. 그 주소로 Mirror StartClient.")
             .Produces<JoinRoomResponse>()

@@ -3,6 +3,7 @@ using System.Text;
 using CastEmber.Lobby.Api.Accounts;
 using CastEmber.Lobby.Api.Infrastructure.Database;
 using CastEmber.Lobby.Api.Infrastructure.Errors;
+using CastEmber.Lobby.Api.Worlds;
 using Dapper;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
@@ -66,6 +67,11 @@ public sealed class RoomService(
             throw new ApiException(400, ErrorCodes.NicknameRequired, "닉네임을 먼저 정해야 방을 만들 수 있습니다.");
         }
 
+        // 월드를 지정했으면 내 월드인지 확인하고, 목록에 보일 버틴 일수를 월드에서 가져온다.
+        var daysSurvived = request.WorldId is { } worldId
+            ? await WorldService.RequireOwnedAsync(connection, accountId, worldId)
+            : 0;
+
         var now = UtcNow;
         await using var tx = await connection.BeginTransactionAsync(ct);
 
@@ -77,14 +83,16 @@ public sealed class RoomService(
 
         var roomId = await connection.ExecuteScalarAsync<long>(
             """
-            INSERT INTO room (host_account_id, name, password_hash, address, port, max_players, current_players,
+            INSERT INTO room (host_account_id, world_id, name, password_hash, address, port, max_players, current_players,
                               days_survived, created_at, last_heartbeat_at)
-            VALUES (@AccountId, @Name, @PasswordHash, @Address, @Port, @MaxPlayers, 1, 0, @Now, @Now);
+            VALUES (@AccountId, @WorldId, @Name, @PasswordHash, @Address, @Port, @MaxPlayers, 1, @Days, @Now, @Now);
             SELECT LAST_INSERT_ID();
             """,
             new
             {
                 AccountId = accountId,
+                request.WorldId,
+                Days = daysSurvived,
                 Name = name,
                 PasswordHash = password is null ? null : Hasher.HashPassword(HashUser, password),
                 Address = address.ToString(),
@@ -93,35 +101,45 @@ public sealed class RoomService(
                 Now = now,
             },
             tx);
+
+        // 방장도 자기 월드의 참여 기록을 남긴다. (마지막 플레이 시각)
+        if (request.WorldId is { } playedWorld)
+        {
+            await WorldService.RecordParticipationAsync(connection, playedWorld, accountId, now, tx);
+        }
+
         await tx.CommitAsync(ct);
 
         return new CreateRoomResponse(roomId, Options.HeartbeatIntervalSeconds);
     }
 
-    public async Task<IReadOnlyList<RoomSummary>> ListAsync(CancellationToken ct)
+    /// <param name="viewerAccountId">목록을 보는 사람. 이 사람의 참여 기록으로 Joined, LastPlayedAt을 채운다.</param>
+    public async Task<IReadOnlyList<RoomSummary>> ListAsync(long viewerAccountId, CancellationToken ct)
     {
         await using var connection = await db.OpenAsync(ct);
         var rows = await connection.QueryAsync<RoomListRow>(
             """
             SELECT r.room_id AS RoomId, r.name AS Name, a.nickname AS HostNickname,
                    r.current_players AS CurrentPlayers, r.max_players AS MaxPlayers, r.days_survived AS DaysSurvived,
-                   r.password_hash IS NOT NULL AS Locked
+                   r.password_hash IS NOT NULL AS Locked, p.last_played_at AS LastPlayedAt
             FROM room r
             JOIN account a ON a.account_id = r.host_account_id
+            LEFT JOIN world_participant p ON p.world_id = r.world_id AND p.account_id = @Viewer
             WHERE r.closed_at IS NULL AND r.last_heartbeat_at >= @AliveSince
             ORDER BY r.created_at DESC
             LIMIT @Limit
             """,
-            new { AliveSince, Limit = Options.ListLimit });
+            new { Viewer = viewerAccountId, AliveSince, Limit = Options.ListLimit });
 
-        // TODO(월드 API): 참여 기록을 붙여 Joined, LastPlayedAt을 채운다.
         return rows
             .Select(r => new RoomSummary(r.RoomId, r.Name, r.HostNickname ?? string.Empty, r.CurrentPlayers, r.MaxPlayers,
-                r.DaysSurvived, r.Locked, Joined: false, LastPlayedAt: null))
+                r.DaysSurvived, r.Locked,
+                Joined: r.LastPlayedAt is not null,
+                LastPlayedAt: r.LastPlayedAt is { } played ? new DateTimeOffset(DateTime.SpecifyKind(played, DateTimeKind.Utc)) : null))
             .ToList();
     }
 
-    public async Task<JoinRoomResponse> JoinAsync(long roomId, JoinRoomRequest request, CancellationToken ct)
+    public async Task<JoinRoomResponse> JoinAsync(long accountId, long roomId, JoinRoomRequest request, CancellationToken ct)
     {
         await using var connection = await db.OpenAsync(ct);
         var room = await FindOpenAsync(connection, roomId)
@@ -138,6 +156,13 @@ public sealed class RoomService(
         if (room.CurrentPlayers >= room.MaxPlayers)
         {
             throw new ApiException(409, ErrorCodes.RoomFull, "방이 가득 찼습니다.");
+        }
+
+        // 주소를 받은 시점을 "이 월드에서 플레이함"으로 본다. 실제 Mirror 접속 성공은 서버가 알 수 없다.
+        // TODO(입장권): 방장이 입장권을 확인할 때 기록하도록 옮기면 더 정확해진다.
+        if (room.WorldId is { } worldId && room.HostAccountId != accountId)
+        {
+            await WorldService.RecordParticipationAsync(connection, worldId, accountId, UtcNow);
         }
 
         return new JoinRoomResponse(room.Address, room.Port);
@@ -191,7 +216,7 @@ public sealed class RoomService(
 
     private const string RoomSelect =
         """
-        SELECT room_id AS RoomId, host_account_id AS HostAccountId, password_hash AS PasswordHash,
+        SELECT room_id AS RoomId, host_account_id AS HostAccountId, world_id AS WorldId, password_hash AS PasswordHash,
                address AS Address, port AS Port, max_players AS MaxPlayers, current_players AS CurrentPlayers
         FROM room
         """;
@@ -200,6 +225,7 @@ public sealed class RoomService(
     {
         public long RoomId { get; init; }
         public long HostAccountId { get; init; }
+        public long? WorldId { get; init; }
         public string? PasswordHash { get; init; }
         public string Address { get; init; } = string.Empty;
         public int Port { get; init; }
@@ -216,5 +242,6 @@ public sealed class RoomService(
         public int MaxPlayers { get; init; }
         public int DaysSurvived { get; init; }
         public bool Locked { get; init; }
+        public DateTime? LastPlayedAt { get; init; }
     }
 }

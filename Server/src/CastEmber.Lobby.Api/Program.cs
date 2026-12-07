@@ -4,6 +4,7 @@ using CastEmber.Lobby.Api.Accounts;
 using CastEmber.Lobby.Api.Infrastructure.Database;
 using CastEmber.Lobby.Api.Infrastructure.Errors;
 using CastEmber.Lobby.Api.Rooms;
+using CastEmber.Lobby.Api.Worlds;
 using Microsoft.Extensions.Options;
 using Scalar.AspNetCore;
 
@@ -25,6 +26,9 @@ builder.Services.AddSingleton<ProfanityFilter>();
 builder.Services.AddSingleton<AccountService>();
 builder.Services.Configure<RoomOptions>(builder.Configuration.GetSection(RoomOptions.SectionName));
 builder.Services.AddSingleton<RoomService>();
+builder.Services.Configure<WorldOptions>(builder.Configuration.GetSection(WorldOptions.SectionName));
+builder.Services.AddSingleton<ISaveStorage, FileSaveStorage>();
+builder.Services.AddSingleton<WorldService>();
 
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddProblemDetails();
@@ -35,6 +39,14 @@ builder.Services.AddRateLimiter(limiter =>
     limiter.AddPolicy(AccountEndpoints.AuthRateLimitPolicy, http =>
     {
         var perMinute = http.RequestServices.GetRequiredService<IOptions<AccountOptions>>().Value.AuthRequestsPerMinute;
+        return RateLimitPartition.GetFixedWindowLimiter(
+            http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = perMinute, Window = TimeSpan.FromMinutes(1) });
+    });
+    // 저장본은 수 MB라서 너무 자주 올리고 받지 못하게 한다. (정상 사용은 아침·종료·수동 저장 정도)
+    limiter.AddPolicy(WorldEndpoints.SaveRateLimitPolicy, http =>
+    {
+        var perMinute = http.RequestServices.GetRequiredService<IOptions<WorldOptions>>().Value.SaveRequestsPerMinute;
         return RateLimitPartition.GetFixedWindowLimiter(
             http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
             _ => new FixedWindowRateLimiterOptions { PermitLimit = perMinute, Window = TimeSpan.FromMinutes(1) });
@@ -56,6 +68,9 @@ if (args.Contains("migrate"))
     return;
 }
 
+// 저장 폴더 설정이 빠졌으면 요청을 받기 전에 바로 멈추도록 여기서 미리 만든다.
+app.Services.GetRequiredService<ISaveStorage>();
+
 app.UseExceptionHandler();
 app.UseRateLimiter();
 
@@ -73,6 +88,7 @@ app.MapGet("/health", () => Results.Ok(new HealthResponse("ok", version, DateTim
 
 app.MapAccountEndpoints();
 app.MapRoomEndpoints();
+app.MapWorldEndpoints();
 
 app.Run();
 

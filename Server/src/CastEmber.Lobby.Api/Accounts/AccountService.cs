@@ -1,6 +1,7 @@
 using System.Text.Json;
 using CastEmber.Lobby.Api.Infrastructure.Database;
 using CastEmber.Lobby.Api.Infrastructure.Errors;
+using CastEmber.Lobby.Api.Worlds;
 using Dapper;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
@@ -16,6 +17,7 @@ public sealed class AccountService(
     DbConnectionFactory db,
     IOptions<AccountOptions> options,
     ProfanityFilter profanity,
+    WorldService worlds,
     TimeProvider time)
 {
     private const int StatusActive = 0;
@@ -313,8 +315,10 @@ public sealed class AccountService(
         var now = UtcNow;
         await using var tx = await connection.BeginTransactionAsync(ct);
 
-        // 행은 남기고(섬·기록이 계정 번호를 참조하므로) 아이디·닉네임을 비워 바로 다른 사람이 쓸 수 있게 한다.
-        // TODO(섬 API): 이 계정이 주인인 섬과 백업 삭제, 다른 섬의 멤버 데이터 정리 표시를 여기서 함께 처리한다.
+        // 행은 남기고(방 기록이 계정 번호를 참조하므로) 아이디·닉네임을 비워 바로 다른 사람이 쓸 수 있게 한다.
+        // 내 월드와 클라우드 저장본, 다른 월드의 참여 기록도 함께 지운다.
+        // (다른 사람 월드 저장 파일 속 내 캐릭터는 그 방장 PC의 파일이라 서버가 지울 수 없다)
+        var ownedWorlds = await WorldService.DeleteAllOwnedAsync(connection, tx, accountId);
         await connection.ExecuteAsync(
             """
             UPDATE account
@@ -325,6 +329,7 @@ public sealed class AccountService(
             tx);
         await RevokeAllSessionsAsync(connection, tx, accountId, RevokeDeleted, now);
         await tx.CommitAsync(ct);
+        worlds.DeleteSaveFiles(ownedWorlds);
     }
 
     private static Task<AccountRow?> FindActiveByLoginIdAsync(MySqlConnection connection, string loginId) =>

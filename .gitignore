@@ -109,9 +109,14 @@ Desktop.ini
 /Server/**/bin/
 /Server/**/obj/
 /Server/publish/
+<<<<<<< HEAD
 
 # 외부 유료 에셋 팩(BK PureNature) — 공개 저장소라 올리지 않고 공유 드라이브로 나눔. 받은 사람은 Assets/BK/에 직접 넣기
 /[Aa]ssets/BK/
 /[Aa]ssets/BK.meta
 # Unity가 자동으로 만드는 씬 템플릿 설정
 /ProjectSettings/SceneTemplateSettings.json
+=======
+# 개발 PC에서 API를 실행하면 저장 파일이 여기 생긴다 (World:SaveRoot 기본값)
+/Server/**/saves/
+>>>>>>> origin/dev
