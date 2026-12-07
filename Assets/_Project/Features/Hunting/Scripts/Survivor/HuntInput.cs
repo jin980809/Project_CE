@@ -90,7 +90,6 @@ namespace ProjectCE.Features.Hunting
         public static bool DropHeld => Keys != null && Keys.gKey.isPressed;
         // F: 횃불 들기/넣기(기획서 조작표).
         public static bool TorchPressed => Keys != null && Keys.fKey.wasPressedThisFrame;
-        public static bool StowPressed => Keys != null && Keys.qKey.wasPressedThisFrame;
         // Z: 휴식(앉기 → 한 번 더 누르면 눕기 → 한 번 더 누르면 일어남). 통합기획서 9-1 조작표.
         public static bool RestPressed => Keys != null && Keys.zKey.wasPressedThisFrame;
         // 출혈 치료(H 길게): 붕대로 감거나 바닷물로 씻는다.

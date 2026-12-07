@@ -96,13 +96,16 @@ namespace ProjectCE.Features.Inventory
             {
                 if (!ReferenceEquals(_chest, null)) return;
                 if (Event.current.type != EventType.Repaint || PlayerFocus.CursorWanted || (_worker != null && _worker.IsBusy)) return;
-                if (StorageChest.Nearest(transform.position) == null) return;
+                bool nearChest = StorageChest.Nearest(transform.position) != null;
+                string prompt = nearChest ? "[E 짧게] 보관 상자 열기"
+                    : Workbench.Near(transform.position) ? "[Tab → 제작] 작업대 제작" : null;
+                if (prompt == null) return;
                 MakeStyles();
                 float u = Scale;
                 _prompt.fontSize = Mathf.RoundToInt(15 * u);
-                var rect = new Rect(0, Screen.height - 120 * u, Screen.width, 24 * u);
-                GUI.Label(new Rect(rect.x + 1.5f, rect.y + 1.5f, rect.width, rect.height), "<color=#000000BB>[E] 보관 상자 열기</color>", _prompt);
-                GUI.Label(rect, "[E] 보관 상자 열기", _prompt);
+                var rect = new Rect(0, Screen.height - 96 * u, Screen.width, 24 * u);
+                GUI.Label(new Rect(rect.x + 1.5f, rect.y + 1.5f, rect.width, rect.height), "<color=#000000BB>" + prompt + "</color>", _prompt);
+                GUI.Label(rect, prompt, _prompt);
                 return;
             }
             if (!_window.IsOpen) return;

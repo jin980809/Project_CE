@@ -1,27 +1,34 @@
 using UnityEngine;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using UnityEngine.InputSystem;
+#endif
 
 namespace ProjectCE.Features.DayNight
 {
-    /// <summary>화면 오른쪽 위에 시각과 낮/밤 전환 버튼을 그립니다. T 키로도 바꿉니다. (테스트용 IMGUI)
-    /// N은 전체 지도 키라서 T로 옮겼습니다. 필드 이름을 바꿔 프리팹에 저장된 예전 값(N)은 쓰지 않습니다.</summary>
+    /// <summary>게임 시각을 표시하고 개발 환경에서는 낮밤 전환을 제공합니다.</summary>
     public sealed class DayNightToggleUI : MonoBehaviour
     {
         [SerializeField] private DayNightCycle _cycle;
         [SerializeField] private Font _font;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         [SerializeField] private Key _switchKey = Key.T;
-        private GUIStyle _box, _button;
+        private GUIStyle _button;
+#endif
+        private GUIStyle _box;
 
         private void Awake()
         {
             if (_cycle == null) _cycle = FindFirstObjectByType<DayNightCycle>();
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         private void Update()
         {
             var keyboard = Keyboard.current;
             if (_cycle != null && keyboard != null && keyboard[_switchKey].wasPressedThisFrame) _cycle.ToggleDayNight();
         }
+
+#endif
 
         private void OnGUI()
         {
@@ -29,13 +36,15 @@ namespace ProjectCE.Features.DayNight
             if (_box == null)
             {
                 _box = new GUIStyle(GUI.skin.box) { font = _font, fontSize = 18, alignment = TextAnchor.MiddleCenter };
-                _button = new GUIStyle(GUI.skin.button) { font = _font, fontSize = 16 };
             }
             const float W = 170f;
             var area = new Rect(Screen.width - W - 16f, 16f, W, 76f);
             GUI.Box(new Rect(area.x, area.y, W, 32f), (_cycle.IsNight ? "밤 " : "낮 ") + _cycle.ClockText, _box);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            _button ??= new GUIStyle(GUI.skin.button) { font = _font, fontSize = 16 };
             string label = (_cycle.IsNight ? "낮으로" : "밤으로") + " (" + _switchKey + ")";
             if (GUI.Button(new Rect(area.x, area.y + 38f, W, 34f), label, _button)) _cycle.ToggleDayNight();
+#endif
         }
     }
 }

@@ -129,86 +129,90 @@ namespace ProjectCE.Features.Construction
             return site.StageCount > 1 ? (site.StageIndex + 1) + "/" + site.StageCount + " " + label : label;
         }
 
+        private readonly System.Collections.Generic.Dictionary<FacilityKind, IFacilityBuilder> _campFacilities =
+            new System.Collections.Generic.Dictionary<FacilityKind, IFacilityBuilder>();
+
         private void Awake()
         {
             _worker = _workerBehaviour as IConstructionWorker;
             _resources = _resourcesBehaviour as IResourceStore;
             _camera = Camera.main;
             _hud = GetComponent<ConstructionHud>();
-            if (_worker == null || _resources == null || _blueprints == null || _blueprints.Length == 0 || _camera == null)
+            if (_hud != null) _hud.enabled = false;
+            if (_blueprints == null) return;
+
+            for (int i = 0; i < _blueprints.Length; i++)
             {
-                Debug.LogError("[ConstructionController] 작업자·재료 보관함·설계도·카메라 연결을 확인하세요.", this);
-                enabled = false;
-                return;
+                var kind = CampFacilityKind(_blueprints[i]);
+                if (kind == FacilityKind.None || _campFacilities.ContainsKey(kind)) continue;
+                var builder = new CampFacilityBuilder(this, i);
+                _campFacilities.Add(kind, builder);
+                Facilities.Register(kind, builder);
             }
-            _campStart = System.Array.FindIndex(_blueprints, blueprint => blueprint != null && blueprint.Piece == ConstructionPiece.Legacy);
         }
 
-        private void Update()
+        private void OnDestroy()
         {
-            Keyboard keyboard = Keyboard.current;
-            Mouse mouse = Mouse.current;
-            if (keyboard == null) return;
-            if (keyboard.cKey.wasPressedThisFrame || keyboard.escapeKey.wasPressedThisFrame)
-            {
-                Cancel();
-                return;
-            }
-            // B: 건설 모드(기획서 7-2). 평소 숫자키는 퀵슬롯 것이라, 건설 모드에서만 숫자키로 부품을 고릅니다
-            // (건설 모드 동안 퀵슬롯은 숫자키를 듣지 않음). Tab은 가방 창이라 부품 탭 전환은 클릭으로만 합니다.
-            if (keyboard.bKey.wasPressedThisFrame) SetBuildMode(!_buildMode);
-            if (_buildMode)
-            {
-                if (keyboard.digit1Key.wasPressedThisFrame) SelectSlot(0);
-                if (keyboard.digit2Key.wasPressedThisFrame) SelectSlot(1);
-                if (keyboard.digit3Key.wasPressedThisFrame) SelectSlot(2);
-                if (keyboard.digit4Key.wasPressedThisFrame) SelectSlot(3);
-                if (keyboard.digit5Key.wasPressedThisFrame) SelectSlot(4);
-                if (keyboard.digit6Key.wasPressedThisFrame) SelectSlot(5);
-                if (keyboard.digit7Key.wasPressedThisFrame) SelectSlot(6);
-                if (keyboard.xKey.wasPressedThisFrame) ToggleDemolishMode();
-            }
-            // 배치·철거 중에는 좌클릭이 건설 것이라 채집이 쓰지 않게 알립니다.
-            PlayerFocus.LeftClickTaken = _selection >= 0 || _demolishMode;
-            PlayerFocus.BuildMenuOpen = _buildMode;
-            _nearbySite = _demolishMode ? null : FindNearbySite();
-            // E: 이어 짓기(기획서 조작표 E = 상호작용. F는 횃불). E는 줍기·모닥불에도 쓰므로 현장이 가까이 있고
-            // 작업자가 E를 다른 데 쓰지 않을 때만 반응합니다(아무것도 없을 때 안내 문구도 띄우지 않음).
-            if (keyboard.eKey.wasPressedThisFrame && _activeSite == null && !_demolishMode && _nearbySite != null && !_worker.IsBusy)
-                BeginWork(_nearbySite);
-            // 짓거나 철거하는 중에 이동 키를 누르면 그만두고 움직인다(다시 E로 이어서).
-            if (_activeSite != null && PlayerFocus.CancelWorkRequested)
-            {
-                Cancel();
-                return;
-            }
-            if (_activeSite != null)
-            {
-                UpdateActiveWork();
-                return;
-            }
-            if (mouse == null) return;
-            if (_demolishMode)
-            {
-                UpdateDemolition(mouse);
-                return;
-            }
-            if (_selection < 0) return;
-            if (_blueprints[_selection].IsPlank)
-            {
-                UpdatePlankPlacement(mouse);
-                return;
-            }
-            if (keyboard.rKey.wasPressedThisFrame) _yaw = Mathf.Repeat(_yaw + (_blueprints[_selection].Piece == ConstructionPiece.Legacy ? 45f : 90f), 360f);
-            UpdatePreview(Pointer(mouse));
-            if (mouse.leftButton.wasPressedThisFrame && !IsOverHud(mouse))
-            {
-                if (_valid) PlaceSelected();
-                else ShowMessage(_placementReason);
-            }
+            foreach (var facility in _campFacilities) Facilities.Unregister(facility.Key, facility.Value);
         }
 
-        // ---------------- 작업 진행 ----------------
+        private static FacilityKind CampFacilityKind(ConstructionBlueprint blueprint)
+        {
+            if (blueprint == null || blueprint.CompletedPrefab == null || blueprint.Piece != ConstructionPiece.Legacy)
+                return FacilityKind.None;
+            if (blueprint.IsFencePost) return FacilityKind.FencePost;
+            if (blueprint.IsPlank) return FacilityKind.FencePanel;
+            return blueprint.DisplayName == "텐트" ? FacilityKind.Tent : FacilityKind.None;
+        }
+
+        private sealed class CampFacilityBuilder : IFacilityBuilder
+        {
+            private readonly ConstructionController _owner;
+            private readonly int _index;
+            private ConstructionBlueprint Blueprint => _owner._blueprints[_index];
+
+            public CampFacilityBuilder(ConstructionController owner, int index)
+            {
+                _owner = owner;
+                _index = index;
+            }
+
+            public string Name => Blueprint.DisplayName;
+
+            public GameObject BuildGhost()
+            {
+                var ghost = Instantiate(Blueprint.CompletedPrefab);
+                ConstructionSite.SetGhost(ghost, _owner._validPreviewMaterial);
+                return ghost;
+            }
+
+            public void SetGhostColor(GameObject ghost, Color color)
+            {
+                var material = color.g > color.r ? _owner._validPreviewMaterial : _owner._invalidPreviewMaterial;
+                foreach (var renderer in ghost.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (renderer.sharedMaterial != material) renderer.sharedMaterial = material;
+                }
+            }
+
+            public bool CheckSpot(Vector3 at, Quaternion rotation, Transform person, out Vector3 floor, out string reason)
+            {
+                floor = at;
+                if (!ConstructionPlacement.TryGround(new Ray(at + Vector3.up * 2f, Vector3.down), 4f, out var ground))
+                {
+                    reason = "땅 위에 놓아 주세요";
+                    return false;
+                }
+                floor = ground.point;
+                return ConstructionPlacement.CanPlace(Blueprint, floor, rotation, out reason);
+            }
+
+            public void Build(Vector3 position, Quaternion rotation)
+            {
+                var site = _owner.PlaceRemote(_index, position, rotation, 0f, 0f, null, null, null);
+                if (site != null) site.ApplyRemoteState(site.StageCount, true, 1f);
+            }
+        }
 
         private void UpdateActiveWork()
         {
@@ -490,6 +494,7 @@ namespace ProjectCE.Features.Construction
         {
             if (_blueprints == null || blueprintIndex < 0 || blueprintIndex >= _blueprints.Length) return null;
             var blueprint = _blueprints[blueprintIndex];
+            if (CampFacilityKind(blueprint) == FacilityKind.None) return null;
             var site = new GameObject(blueprint.DisplayName).AddComponent<ConstructionSite>();
             site.transform.SetPositionAndRotation(position, rotation);
             site.Initialize(blueprint, _unfinishedMaterial, _revealShader, _fences, spanLength, foundationSkirt);

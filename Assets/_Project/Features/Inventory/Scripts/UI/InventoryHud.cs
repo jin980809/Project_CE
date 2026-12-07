@@ -19,7 +19,7 @@ namespace ProjectCE.Features.Inventory
 
         private void OnGUI()
         {
-            if (_inventory == null) return;
+            if (_inventory == null || Event.current.type != EventType.Repaint) return;
             if (_label == null)
             {
                 _label = new GUIStyle(GUI.skin.label) { font = _font, alignment = TextAnchor.MiddleCenter };
@@ -41,8 +41,8 @@ namespace ProjectCE.Features.Inventory
                 Draw(new Rect(craftBar.x, craftBar.y, craftBar.width * _crafter.Progress, craftBar.height), Accent);
                 return;
             }
-            if (_gatherer == null) return;
-            string prompt = _gatherer.Prompt;
+            if (PlayerFocus.CursorWanted) return;
+            string prompt = _gatherer != null ? _gatherer.Prompt : null;
             if (string.IsNullOrEmpty(prompt) && _crafter != null) prompt = _crafter.Message;
             if (!string.IsNullOrEmpty(prompt))
             {
@@ -50,7 +50,7 @@ namespace ProjectCE.Features.Inventory
                 Draw(box, new Color(.03f, .04f, .04f, .75f));
                 GUI.Label(box, prompt, _label);
             }
-            var tree = _gatherer.Chopping;
+            var tree = _gatherer != null ? _gatherer.Chopping : null;
             if (tree == null) return;
             Rect bar = new Rect(Screen.width * .5f - 120 * s, centerY + 36 * s, 240 * s, 10 * s);
             Draw(bar, new Color(.17f, .21f, .2f, 1));
