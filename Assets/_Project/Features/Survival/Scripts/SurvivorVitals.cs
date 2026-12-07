@@ -138,7 +138,7 @@ namespace ProjectCE.Features.Survival
             Thirst.Drink(wet);
         }
 
-        /// <summary>솔로 기절 뒤 거점에서 깨어날 때(H-05). HP는 SoloWakeHealth 비율, 스태미나는 가득, 포만감·수분은 조금 비어 있고, 체온·상태이상은 처음으로.</summary>
+        /// <summary>솔로 기절 뒤 거점(짓기 전에는 처음 자리)에서 깨어날 때(H-05). HP는 SoloWakeHealth 비율, 스태미나는 가득, 포만감·수분은 조금 비어 있고, 체온·상태이상은 처음으로.</summary>
         public void WakeUp()
         {
             Hunger.Reset(Tuning.RespawnHunger);

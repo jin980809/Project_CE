@@ -1681,7 +1681,7 @@ namespace ProjectCE.Features.Hunting
             DrawThirstBlur();
             DrawInjuryOverlay();
             if (Health.Fainted)
-                line = "기절했어요… " + Mathf.CeilToInt(Health.FaintLeft) + "초 뒤 거점에서 깨어납니다 (재료·음식을 잃고 장비는 남아요)";
+                line = "기절했어요… " + Mathf.CeilToInt(Health.FaintLeft) + "초 뒤 " + WakePlaceName + "에서 깨어납니다 (재료·음식을 잃고 장비는 남아요)";
             else if (Effects.Stiff)
                 line = "몸이 굳어 움직일 수 없어요… " + Mathf.CeilToInt(Effects.Left(SurvivorStatusEffects.Effect.Stiff)) + "초";
             else if (Resting)
@@ -2388,7 +2388,7 @@ namespace ProjectCE.Features.Hunting
             if (Health.WakeDue && !Picking) WakeAtBase();
         }
 
-        // 솔로 기절(H-05): 거점(본진 모닥불)에서 깨어나고, 들고 있던 재료(음식 포함)를 잃고 장비는 유지한다.
+        // 솔로 기절(H-05): 거점(짓기 전에는 처음 자리)에서 깨어나고, 들고 있던 재료(음식 포함)를 잃고 장비는 유지한다.
         // 장비 = 한 칸에 하나 들어가는 도구·무기·방패(ResourceTypeNames.IsTool). 허리에 매단 짐승과 횃불도 잃는다.
         // 동료가 옮겨 거점에서 소생시키는 것(H-03)과 전원 기절 롤백(H-04)은 네트워크가 붙으면 여기서 갈라진다.
         void WakeAtBase()
@@ -2409,7 +2409,7 @@ namespace ProjectCE.Features.Hunting
             Vitals.WakeUp();
             wasFainted = false;
             snapCamera = true;
-            camp.Notify("거점에서 깨어났어요. 들고 있던 재료와 음식을 잃었어요");
+            camp.Notify(WakePlaceName + "에서 깨어났어요. 들고 있던 재료와 음식을 잃었어요");
         }
 
         static readonly ResourceType[] AllItemTypes = (ResourceType[])System.Enum.GetValues(typeof(ResourceType));
@@ -2966,23 +2966,14 @@ namespace ProjectCE.Features.Hunting
             return false;
         }
 
-        // 솔로 기절 뒤 깨어나는 거점: 본진 모닥불 옆(처음 자리 쪽으로 1.5m). 본진이 없는 씬은 처음 선 자리.
-        // 거점 시스템(K-01~K-04)이 생기면 IBaseZone.WakeUpPoint로 바꾼다(docs/INVENTORY_INTERFACE.md 7장).
-        Vector3 WakePoint()
-        {
-            Camp best = null;
-            foreach (var c in camps)
-                if (c.Home)
-                {
-                    best = c;
-                    break;
-                }
-            if (best == null) return spawnPoint;
-            var away = Flat(spawnPoint - best.Fire);
-            if (away.sqrMagnitude < .5f) away = Vector3.forward;
-            var at = best.Fire + away * 1.5f;
-            return GroundAt(at, out var ground) ? ground : spawnPoint;
-        }
+        // 솔로 기절 뒤 깨어나는 자리. 거점(쉼터 키트)을 짓기 전에는 처음 선 자리에서 깨어난다(12-07 확정 K03).
+        // 본진 모닥불은 쉼터가 아니라서 깨어나는 자리가 되지 않는다.
+        // 쉼터 키트(K07-03)와 거점 시스템이 생기면 HasShelter·IBaseZone.WakeUpPoint로 바꾼다(docs/INVENTORY_INTERFACE.md 7장).
+        bool HasShelter => false;
+
+        string WakePlaceName => HasShelter ? "거점" : "처음 자리";
+
+        Vector3 WakePoint() => GroundAt(spawnPoint, out var ground) ? ground : spawnPoint;
 
         // 모닥불 세트를 놓을 수 있는 자리인지(기획서 5-3: 평평한 땅, 물 위 제외, 다른 모닥불과 최소 거리, 개수 상한).
         internal bool CheckCampfireSpot(Vector3 at, Transform person, out Vector3 floor, out string reason)
