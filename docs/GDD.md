@@ -232,6 +232,33 @@
 - 밤에는 더 적극적이고 위험해진다.
 - 일반 야생동물: 토끼, 사슴, 새 (확장: 원숭이).
 
+### 6-4. 맵 (L01)
+
+- 섬은 랜덤 시드로 생성한다. 검증된 시드 목록을 미리 만들고, 게임을 시작할 때 그 목록에서 시드 하나를 랜덤으로 고른다.
+- 검증된 시드는 아래 맵 크기와 필수 구조물 조건을 모두 만족하는 시드다.
+
+| 구분 | 크기 |
+| --- | --- |
+| 육지 범위(바다 제외) | 900m × 900m |
+| 지형 전체(바다 포함) | 1.2km × 1.2km |
+
+**초기 시작 안전 위치**: 불시착 비행기, 기장, 거점 터, 화물 잔해, 첫 연료통(화물 잔해 옆), 민물 수원 1곳을 함께 둔다.
+
+**섬 곳곳의 필수 구조물**
+
+| 구조물 | 설명 |
+| --- | --- |
+| 동굴 | 어두운 동굴 안의 연료통 (4-1) |
+| 절벽 | |
+| 고원 | |
+| 수원 | |
+| 늑대 서식지 | 늑대 서식지 안의 연료통 (4-1) |
+| 멧돼지 서식지 | 멧돼지 서식지 안의 연료통 (4-1) |
+| 큰 나무 | 나무 꼭대기의 연료통 (4-1) |
+| 화물 잔해 | 연료통 방향을 알려 주는 단서. 연료 단서는 화물 잔해 하나만 쓴다 |
+
+- 작은 섬에는 미량의 연료통을 둘 수 있다.
+
 ## 7. 거점과 제작
 
 ### 7-1. 거점 (K06)
@@ -399,7 +426,7 @@ MVP 목록은 개발 진행에 따라 추가될 수 있다.
 | 항목 | 내용 |
 | --- | --- |
 | 엔진 | Unity 6.3 LTS |
-| 맵 | 랜덤 시드로 생성하는 섬. 육지 900m × 900m, 바다 포함 1.2km × 1.2km |
+| 맵 | 검증된 시드 목록에서 랜덤으로 고른 시드로 생성하는 섬 (6-4) |
 | 플레이어 모델 | Tripo 모델 생성 + Mixamo 리깅·애니메이션 |
 | 야생동물 | 애니메이션 포함 에셋스토어 모델 |
 | 네트워크 | Mirror. 방장 PC 호스트 + EC2 서버(계정·로비·매칭·방 관리·수치표 배포) |
@@ -416,6 +443,7 @@ MVP 목록은 개발 진행에 따라 추가될 수 있다.
 | 통합 | [00_통합기획서](https://docs.google.com/document/d/1Dc9DYEhFNzIER7cykwTZpLba_XGu4VhS1sjx7_mVi6o/edit) |
 | 코어 | [00_코어기획서](https://docs.google.com/document/d/1rRTiciIQzboXjxUe2V5R1wwaAF--zBnXu7sluPTMsCA/edit) |
 | 코어 기능 | [K01_생존수치](https://docs.google.com/document/d/1qNiGtn0tiZtPnfsaCKYtt_E4KUV5a9OICLyTgkI0Ua0/edit), [K02_음식_물_불](https://docs.google.com/document/d/1dIZfkC45M5ImwXNlk04qesDmZ7Gc353jFVjmE90digM/edit), [K03_HP_기절](https://docs.google.com/document/d/1UqxObcEdIq8TcitDG8uJh6TGDfEdToEgOpv_OXQaKlM/edit), [K04_낮밤](https://docs.google.com/document/d/1CQzbmGUoKB9SQ8Mo7EFV_A55SAMR4jPmb3S1qsjI2Qw/edit), [K05_날씨](https://docs.google.com/document/d/1XERYVBFMc7_da5uh1-4goS769CWor6eRyNHTyWPwPfY/edit), [K06_거점](https://docs.google.com/document/d/1LtYqxkjCCpgmhvGR1TjWiZm4BWnWrU76hKGVqIWxDZ0/edit), [K07_크래프팅](https://docs.google.com/document/d/1vP04z_gvzs8cbP0o8kZ1Fm1RkLHDz_dn1HF5kZbazwk/edit), [K08_역할_성장](https://docs.google.com/document/d/1ohAFmLggMbzdjaxXkuy45QFsjPjcqwZ8vuxTpZ1iLIk/edit), [K09_카메라_시야](https://docs.google.com/document/d/1tb5HTl9lTn_gXjf1NnEK1j1Fmv0BmTdoQ4iG6fw9470/edit), [K10_상호작용](https://docs.google.com/document/d/14xAZX0gUXsOD2egouxJw5JKOSzgrmFzD78lcIE8vxGE/edit), [K11_인벤토리](https://docs.google.com/document/d/1nEIHY1zYbZWKvQPdw0jNjgaZRSbqEX5ljpxzp8dtfgs/edit), [K12_이동속도](https://docs.google.com/document/d/16LvIlRpgTYPU80LxL2dpXGixdbD0jVIJO8rm72zKSCY/edit), [K13_연료통_기믹](https://docs.google.com/document/d/1UXfiYGKHe_iVPdbU7kez2oNMUdRT78z93Aj2AHy29uA/edit), [K14_기장_급유](https://docs.google.com/document/d/1Q4ut34QC5J11KDuW5yugcH7eJbHz8OKrr6YClciN8dA/edit), [K15_조작](https://docs.google.com/document/d/1AUeVPqgX-q8yd-jNu_qh8FwZg4j33rkoDU9FQyDNTO8/edit), [K16_지도](https://docs.google.com/document/d/1HZM3Ikr-oEeXgLAHjlONS1XDMvi58JDnxRri1GGFRN0/edit) |
+| 레벨 | [L01_맵_크기_필수구조물](https://docs.google.com/document/d/1FU7KEwdHvDeH3m_v8Y4ud2qYzSWL4XRBrjHC6qymJmI/edit) |
 | 전투 | [C01_적대야생동물](https://docs.google.com/document/d/1Oq5xBNo9EIR-XLN3YxK5-WD1EqCiGkM6TrpCxSlQOXQ/edit), [C02_일반야생동물](https://docs.google.com/document/d/1xE8oOIwPd-vvJIIGg5IB6kzTQWikzVBjufpTjdHRCEE/edit) |
 | 아웃게임 | [00_아웃게임기획서](https://docs.google.com/document/d/1NnimJvU3gfrevz9cF8sDZXOuefDLTAIr0li6pvAbytg/edit) |
 | 구조설계 | [00_구조설계기획서](https://docs.google.com/document/d/1-cWx0B-BQ_ocdwFZmzAyD5S17fuzkrXDuzfXZD90MuU/edit) |
@@ -429,3 +457,4 @@ MVP 목록은 개발 진행에 따라 추가될 수 있다.
 | 2026-12-07 | Drive 통합기획서(12-07) 기준으로 전체 반영 | 김현호 |
 | 2026-12-07 | 맵을 랜덤 시드 섬으로 변경, 섬 크기 추가 | 김현호 |
 | 2026-12-07 | 건축을 완성 키트 방식으로 변경 | 김현호 |
+| 2026-12-07 | 맵 방식(검증된 시드 목록에서 랜덤)·크기·필수 구조물 추가 (L01) | 김현호 |
