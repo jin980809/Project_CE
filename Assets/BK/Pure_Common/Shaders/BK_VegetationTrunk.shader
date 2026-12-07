@@ -195,6 +195,28 @@ Shader "BK/Vegetation Trunk"
 			return tess;
 		}
 		#endif //ASE_TESS_FUNCS
+
+		// [ProjectCE] 플레이어 둘레 원형 투시. 카메라와 플레이어 사이에서 플레이어를 가리는 잎·줄기를
+		// 디더(체크무늬로 픽셀을 버림)로 성기게 만들어 뒤가 보이게 한다. 값은 FollowCamera가 매 프레임 전역으로 넘긴다.
+		// 그림자 패스(ShadowCaster)에서는 부르지 않아 나무 그림자는 그대로 남는다.
+		float4 _CE_SeeThrough;       // xy 플레이어 화면 위치(0~1), z 화면 가로/세로 비, w 반지름(화면 높이 비율, 0이면 끔)
+		float4 _CE_SeeThroughParams; // x 플레이어까지 깊이(m), y 플레이어 앞 여유(m), z 세기(0~1), w 가장자리 부드러움(0~1)
+
+		void CE_SeeThroughClip( float2 screenUV, float2 pixel, float eyeDepth )
+		{
+			if ( _CE_SeeThrough.w <= 0 ) return;
+			// 플레이어보다 앞(카메라 쪽)에 있는 것만 뚫는다. 뒤의 나무는 그대로.
+			if ( eyeDepth > _CE_SeeThroughParams.x - _CE_SeeThroughParams.y ) return;
+			float2 d = screenUV - _CE_SeeThrough.xy;
+			d.x *= _CE_SeeThrough.z;
+			float r = length( d ) / _CE_SeeThrough.w;
+			float hole = ( 1.0 - smoothstep( 1.0 - _CE_SeeThroughParams.w, 1.0, r ) ) * _CE_SeeThroughParams.z;
+			// 4x4 베이어 행렬 문턱값. hole만큼의 비율의 픽셀을 버린다.
+			uint2 p = uint2( pixel ) & 3;
+			uint i = p.y * 4 + p.x;
+			const float bayer[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
+			clip( ( bayer[i] + 0.5 ) / 16.0 - hole );
+		}
 		ENDHLSL
 
 		
@@ -783,6 +805,9 @@ Shader "BK/Vegetation Trunk"
 				#if defined( _ALPHATEST_ON )
 					AlphaDiscard( Alpha, AlphaClipThreshold );
 				#endif
+
+				// [ProjectCE] 플레이어 둘레 원형 투시
+				CE_SeeThroughClip( GetNormalizedScreenSpaceUV( input.positionCS ), input.positionCS.xy, LinearEyeDepth( input.positionCS.z, _ZBufferParams ) );
 
 				#if defined(MAIN_LIGHT_CALCULATE_SHADOWS) && defined(ASE_CHANGES_WORLD_POS)
 					ShadowCoord = TransformWorldToShadowCoord( PositionWS );
@@ -1758,6 +1783,9 @@ Shader "BK/Vegetation Trunk"
 				#if defined( _ALPHATEST_ON )
 					AlphaDiscard( Alpha, AlphaClipThreshold );
 				#endif
+
+				// [ProjectCE] 플레이어 둘레 원형 투시
+				CE_SeeThroughClip( GetNormalizedScreenSpaceUV( input.positionCS ), input.positionCS.xy, LinearEyeDepth( input.positionCS.z, _ZBufferParams ) );
 
 				#if defined(LOD_FADE_CROSSFADE)
 					LODFadeCrossFade( input.positionCS );
@@ -3025,6 +3053,9 @@ Shader "BK/Vegetation Trunk"
 					AlphaDiscard( Alpha, AlphaClipThreshold );
 				#endif
 
+				// [ProjectCE] 플레이어 둘레 원형 투시
+				CE_SeeThroughClip( GetNormalizedScreenSpaceUV( input.positionCS ), input.positionCS.xy, LinearEyeDepth( input.positionCS.z, _ZBufferParams ) );
+
 				#if defined(LOD_FADE_CROSSFADE)
 					LODFadeCrossFade( input.positionCS );
 				#endif
@@ -3628,6 +3659,9 @@ Shader "BK/Vegetation Trunk"
 				#if defined( _ALPHATEST_ON )
 					AlphaDiscard( Alpha, AlphaClipThreshold );
 				#endif
+
+				// [ProjectCE] 플레이어 둘레 원형 투시
+				CE_SeeThroughClip( GetNormalizedScreenSpaceUV( input.positionCS ), input.positionCS.xy, LinearEyeDepth( input.positionCS.z, _ZBufferParams ) );
 
 				#if defined(MAIN_LIGHT_CALCULATE_SHADOWS) && defined(ASE_CHANGES_WORLD_POS)
 					ShadowCoord = TransformWorldToShadowCoord( PositionWS );
