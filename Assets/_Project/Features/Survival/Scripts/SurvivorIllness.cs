@@ -3,16 +3,16 @@ using UnityEngine;
 
 namespace ProjectCE.Features.Survival
 {
-    // 식중독·구토·기절. 수치는 SurvivalTuning.
+    // 식중독·구토·경직. 수치는 SurvivalTuning.
     // - 식중독: 체력이 서서히 줄고, 체력 회복이 느려지고, 목표 체온이 오르고, 최대 포만감이 준다. 일정 간격마다 확률로 구토.
     //   다시 걸리면 시간이 처음으로 돌아간다.
-    // - 바닷물: 창 안에서 여러 번 마시면 구토, 그 뒤 창 안에서 또 마시면 잠깐 기절.
+    // - 바닷물: 창 안에서 여러 번 마시면 구토, 그 뒤 창 안에서 또 마시면 잠깐 경직(쓰러져 움직일 수 없음).
     // - 쉬면 남은 시간이 빨리 줄어든다(배율은 SurvivorVitals가 넘김).
-    // 새 기획서에서는 기절(10초 쓰러짐)이 "경직"으로 바뀌고 발생 조건이 미정이다. 다음 단계에서 정리한다.
+    // 경직은 통합기획서 6-4의 상태이상으로, HP 0이 되는 기절과는 다르다. 기획서에는 발생 조건이 아직 없어 바닷물 규칙을 그대로 쓴다.
     public sealed class SurvivorIllness
     {
         readonly SurvivalTuning tuning;
-        float poisonLeft, vomitClock, faintLeft;
+        float poisonLeft, vomitClock, stiffLeft;
         // 바닷물을 마신 시각(Time.time). 창 밖으로 나간 것은 지운다.
         readonly List<float> seaDrinks = new List<float>();
         float lastSeaVomit = float.NegativeInfinity;
@@ -21,8 +21,8 @@ namespace ProjectCE.Features.Survival
 
         public bool Poisoned => poisonLeft > 0;
         public float PoisonLeft => poisonLeft;
-        public bool Fainted => faintLeft > 0;
-        public float FaintLeft => faintLeft;
+        public bool Stiff => stiffLeft > 0;
+        public float StiffLeft => stiffLeft;
         public float HealthDrain => Poisoned ? tuning.PoisonDamage : 0;
         public float RegenScale => Poisoned ? tuning.PoisonRegenScale : 1;
         public float Fever => Poisoned ? tuning.PoisonFever : 0;
@@ -37,7 +37,7 @@ namespace ProjectCE.Features.Survival
             return true;
         }
 
-        // 바닷물을 한 번 마셨다. 0 = 괜찮음, 1 = 구토, 2 = 기절.
+        // 바닷물을 한 번 마셨다. 0 = 괜찮음, 1 = 구토, 2 = 경직.
         public int DrinkSeaWater()
         {
             float now = Time.time;
@@ -45,7 +45,7 @@ namespace ProjectCE.Features.Survival
             seaDrinks.Add(now);
             if (now - lastSeaVomit <= tuning.SeaWindow)
             {
-                faintLeft = tuning.FaintSeconds;
+                stiffLeft = tuning.StiffSeconds;
                 return 2;
             }
             if (seaDrinks.Count < tuning.SeaVomitCount) return 0;
@@ -57,7 +57,7 @@ namespace ProjectCE.Features.Survival
         // 이번 프레임에 식중독으로 토했으면 true. restScale: 쉬는 동안 남은 시간이 줄어드는 배율.
         public bool Tick(float dt, float restScale)
         {
-            faintLeft = Mathf.Max(0, faintLeft - dt);
+            stiffLeft = Mathf.Max(0, stiffLeft - dt);
             if (!Poisoned) return false;
             poisonLeft = Mathf.Max(0, poisonLeft - dt * restScale);
             vomitClock += dt;
@@ -68,7 +68,7 @@ namespace ProjectCE.Features.Survival
 
         public void Reset()
         {
-            poisonLeft = vomitClock = faintLeft = 0;
+            poisonLeft = vomitClock = stiffLeft = 0;
             seaDrinks.Clear();
             lastSeaVomit = float.NegativeInfinity;
         }
