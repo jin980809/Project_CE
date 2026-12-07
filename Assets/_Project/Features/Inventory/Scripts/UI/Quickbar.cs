@@ -33,7 +33,7 @@ namespace ProjectCE.Features.Inventory
         public ResourceType? SlotType(int index) => _slots[index];
 
         /// <summary>퀵슬롯에 넣을 수 있는 것: 손에 드는 도구·활과 음식.</summary>
-        public static bool CanSlot(ResourceType type) => ResourceTypeNames.IsHoldable(type) || Food.IsFood(type);
+        public static bool CanSlot(ResourceType type) => ResourceTypeNames.IsHoldable(type) || Food.IsFood(type) || Facilities.KindFor(type) != FacilityKind.None;
 
         private void Awake()
         {
@@ -83,6 +83,11 @@ namespace ProjectCE.Features.Inventory
                 if (_slots[i] != null && Food.IsFood(_slots[i].Value))
                 {
                     EatFrom(_slots[i].Value);
+                    continue;
+                }
+                if (_slots[i] is ResourceType item && Facilities.KindFor(item) != FacilityKind.None)
+                {
+                    GetComponent<FacilityPlacement>()?.BeginItem(item);
                     continue;
                 }
                 if (PlayerFocus.TorchHeld && _slots[i] != null)

@@ -33,8 +33,6 @@ namespace ProjectCE.Features.Inventory
 
         private readonly Crafter _crafter;
         private readonly IResourceStore _store;
-        private readonly FacilityPlacement _placement;
-        private readonly Action _closeWindow;
         private readonly List<CraftingRecipe> _shown = new List<CraftingRecipe>();
         // 매 OnGUI마다 새로 만들지 않으려고 정렬 순서와 비교 함수를 들고 있는다.
         private readonly Dictionary<CraftingRecipe, int> _order = new Dictionary<CraftingRecipe, int>();
@@ -44,12 +42,10 @@ namespace ProjectCE.Features.Inventory
         private Vector2 _scroll;
         private GUIStyle _tab, _row, _rowSmall, _big, _text, _small, _amount, _button;
 
-        public CraftingPanel(Crafter crafter, IResourceStore store, FacilityPlacement placement, Action closeWindow)
+        public CraftingPanel(Crafter crafter, IResourceStore store)
         {
             _crafter = crafter;
             _store = store;
-            _placement = placement;
-            _closeWindow = closeWindow;
         }
 
         /// <summary>이 패널에 필요한 높이(배율 s 기준). 가방 창이 창 크기를 정할 때 쓴다.</summary>
@@ -60,7 +56,7 @@ namespace ProjectCE.Features.Inventory
         // 결과물로 분류한다. 제작법 데이터(CraftingRecipe)는 기획 수치표가 나오면 바뀌므로 분류를 거기에 넣지 않았다.
         private static Category CategoryOf(CraftingRecipe recipe)
         {
-            if (recipe.PlacesWorkbench) return Category.Facility;
+            if (Facilities.KindFor(recipe.Output) != FacilityKind.None) return Category.Facility;
             switch (recipe.Output)
             {
                 case ResourceType.StoneAxe:
@@ -203,7 +199,7 @@ namespace ProjectCE.Features.Inventory
             GUI.Label(new Rect(x + iconSize + 12 * s, y + 4 * s, width - iconSize - 12 * s, 34 * s), recipe.Name, _big);
             _text.normal.textColor = Muted;
             string where = recipe.Where == CraftingRecipe.Place.Workbench ? "작업대 제작" : "맨손 제작 (어디서나)";
-            string output = recipe.PlacesWorkbench ? "만들면 고른 자리에 놓여요" : recipe.OutputAmount > 1 ? "만들면 " + recipe.OutputAmount + "개" : "";
+            string output = Facilities.KindFor(recipe.Output) != FacilityKind.None ? "완성하면 가방에 들어가요" : recipe.OutputAmount > 1 ? "만들면 " + recipe.OutputAmount + "개" : "";
             GUI.Label(new Rect(x + iconSize + 12 * s, y + 40 * s, width - iconSize - 12 * s, 22 * s), where + " · " + recipe.Seconds + "초", _text);
             if (output.Length > 0) GUI.Label(new Rect(x + iconSize + 12 * s, y + 60 * s, width - iconSize - 12 * s, 22 * s), output, _text);
             y += iconSize + 14 * s;
@@ -267,10 +263,10 @@ namespace ProjectCE.Features.Inventory
 
             Fill(button, can ? (over ? Color.Lerp(Accent, Color.white, .15f) : Accent) : RowColor);
             _button.normal.textColor = can ? new Color(.12f, .09f, .04f, 1f) : Muted;
-            GUI.Label(button, recipe.PlacesWorkbench ? "놓을 자리 고르기" : "만들기", _button);
+            GUI.Label(button, "만들기", _button);
             if (over)
             {
-                hover = can ? (recipe.PlacesWorkbench ? "좌클릭: 창을 닫고 " + recipe.Name + " 놓을 자리 고르기" : "좌클릭: " + recipe.Name + " 만들기 (이동 키로 그만두기)") : reason;
+                hover = can ? "좌클릭: " + recipe.Name + " 만들기 (이동 키로 그만두기)" : reason;
                 if (can && e.type == EventType.MouseDown && e.button == 0)
                 {
                     Start(recipe);
@@ -283,13 +279,12 @@ namespace ProjectCE.Features.Inventory
         private void Start(CraftingRecipe recipe)
         {
             if (_crafter == null || !_crafter.CanCraft(recipe, out _)) return;
-            if (!recipe.PlacesWorkbench) _crafter.TryStart(recipe);
-            else if (_placement != null && _placement.BeginRecipe(recipe)) _closeWindow?.Invoke();
+            _crafter.TryStart(recipe);
         }
 
         private static void DrawIcon(Rect rect, CraftingRecipe recipe, float brightness)
         {
-            if (recipe.PlacesWorkbench) Fill(rect, new Color(.5f * brightness, .34f * brightness, .2f * brightness));
+            if (Facilities.KindFor(recipe.Output) != FacilityKind.None) Fill(rect, new Color(.5f * brightness, .34f * brightness, .2f * brightness));
             else ItemIcons.Draw(rect, recipe.Output, brightness);
         }
 

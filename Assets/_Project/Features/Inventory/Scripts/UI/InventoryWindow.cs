@@ -105,7 +105,7 @@ namespace ProjectCE.Features.Inventory
             // 보관 상자 창(상자 가까이서 E). 예전에 만든 씬에도 생기도록 여기서 붙인다.
             if (GetComponent<StorageChestWindow>() == null) gameObject.AddComponent<StorageChestWindow>();
             _preview = new CharacterPreview(transform);
-            _craftPanel = new CraftingPanel(_crafter, GetComponent<IResourceStore>(), _placement, () => SetOpen(false));
+            _craftPanel = new CraftingPanel(_crafter, GetComponent<IResourceStore>());
         }
 
         private void OnDestroy() => _preview?.Dispose();
@@ -113,26 +113,13 @@ namespace ProjectCE.Features.Inventory
         private void Update()
         {
             var keyboard = Keyboard.current;
-            if (keyboard != null && (keyboard.tabKey.wasPressedThisFrame || keyboard.iKey.wasPressedThisFrame))
-                Toggle(Tab.Bag);
-            // C: 제작 탭. 건설 모드에서는 C가 건설 모드 닫기라 받지 않는다.
-            if (keyboard != null && keyboard.cKey.wasPressedThisFrame && !PlayerFocus.BuildMenuOpen && !PlayerFocus.Placing)
-                Toggle(Tab.Craft);
+            if (keyboard != null && keyboard.tabKey.wasPressedThisFrame)
+            {
+                if (IsOpen) SetOpen(false);
+                else Open();
+            }
             if (keyboard != null && IsOpen && keyboard.escapeKey.wasPressedThisFrame) SetOpen(false);
             if (IsOpen && Time.unscaledTime >= _nextRefresh) Refresh();
-        }
-
-        // 닫혀 있으면 그 탭으로 열고, 같은 탭이 열려 있으면 닫고, 다른 탭이면 바꾼다.
-        private void Toggle(Tab tab)
-        {
-            if (IsOpen && _tab == tab)
-            {
-                SetOpen(false);
-                return;
-            }
-            _tab = tab;
-            _menuSlot = -1;
-            if (!IsOpen) SetOpen(true);
         }
 
         private void SetOpen(bool open)
@@ -369,7 +356,7 @@ namespace ProjectCE.Features.Inventory
         // 메뉴를 띄울 물건: 제작 재료, 음식, 모닥불 세트.
         private static bool HasMenu(ResourceType type)
         {
-            if (ResourceTypeNames.IsMaterial(type) || Food.IsFood(type) || type == ResourceType.CampfireKit) return true;
+            if (ResourceTypeNames.IsMaterial(type) || Food.IsFood(type) || Facilities.KindFor(type) != FacilityKind.None) return true;
             foreach (var recipe in CraftingRecipe.All)
                 foreach (var cost in recipe.Costs)
                     if (cost.Type == type) return true;
@@ -384,7 +371,7 @@ namespace ProjectCE.Features.Inventory
             _menuActions.Clear();
             if (Food.IsFood(material)) _menuActions.Add(ItemAction.Eat);
             if (material == ResourceType.Wood && FireSource.NearestFeedable(transform.position, FeedReach) != null) _menuActions.Add(ItemAction.Feed);
-            if (material == ResourceType.CampfireKit) _menuActions.Add(ItemAction.Light);
+            if (Facilities.KindFor(material) != FacilityKind.None) _menuActions.Add(ItemAction.Light);
             _menuRecipes.Clear();
             _menuNeedsBench = false;
             bool nearBench = _crafter != null && _crafter.NearWorkbench;
@@ -440,7 +427,7 @@ namespace ProjectCE.Features.Inventory
                 float brightness = can || making ? 1f : .45f;
                 float icon = rect.height - 10 * s;
                 var iconRect = new Rect(rect.x + 5 * s, rect.y + 5 * s, icon, icon);
-                if (recipe.PlacesWorkbench)
+                if (Facilities.KindFor(recipe.Output) != FacilityKind.None)
                     Draw(iconRect, new Color(.5f * brightness, .34f * brightness, .2f * brightness));
                 else
                     ItemIcons.Draw(iconRect, recipe.Output, brightness);
@@ -451,13 +438,10 @@ namespace ProjectCE.Features.Inventory
                 GUI.Label(new Rect(rect.x + icon + 12 * s, rect.y + 18 * s, rect.width - icon - 14 * s, 18 * s), CostText(recipe), _slotName);
                 if (!over) continue;
                 hover = making ? recipe.Name + " 만드는 중 " + Mathf.RoundToInt(_crafter.Progress * 100) + "%  ·  이동 키를 누르면 그만둠(재료 돌려받음)"
-                    : can && recipe.PlacesWorkbench ? "좌클릭: 창을 닫고 " + recipe.Name + " 놓을 자리 고르기 (" + recipe.Seconds + "초)"
                     : can ? "좌클릭: " + recipe.Name + " 만들기 (" + recipe.Seconds + "초, 이동 키로 그만두기)" : reason;
                 if (can && e.type == EventType.MouseDown && e.button == 0)
                 {
-                    // 작업대는 창을 닫고 놓을 자리를 커서로 고른다(건설 모드처럼 미리보기).
-                    if (!recipe.PlacesWorkbench) _crafter.TryStart(recipe);
-                    else if (_placement.BeginRecipe(recipe)) SetOpen(false);
+                    _crafter.TryStart(recipe);
                     e.Use();
                 }
             }
@@ -489,10 +473,10 @@ namespace ProjectCE.Features.Inventory
                     reason = fire == null ? "모닥불에서 멀어요" : "모닥불에 장작이 가득해요";
                     break;
                 default:
-                    name = "모닥불 피우기";
-                    detail = "창을 닫고 피울 자리 고르기";
-                    can = Facilities.TryGet(FacilityKind.Campfire, out _);
-                    reason = "이 장면에서는 모닥불을 피울 수 없어요";
+                    name = "사용하기 · 배치";
+                    detail = "창을 닫고 놓을 자리 고르기";
+                    can = Facilities.TryGet(Facilities.KindFor(_menuType), out _);
+                    reason = "이 장면에서는 이 시설을 놓을 수 없어요";
                     break;
             }
             bool over = rect.Contains(e.mousePosition);
@@ -516,7 +500,7 @@ namespace ProjectCE.Features.Inventory
                         if (_inventory.TrySpend(one, null)) fire.AddWood(1);
                         break;
                     default:
-                        if (_placement.BeginItem(ResourceType.CampfireKit, FacilityKind.Campfire)) SetOpen(false);
+                        if (_placement.BeginItem(_menuType)) SetOpen(false);
                         break;
                 }
                 e.Use();

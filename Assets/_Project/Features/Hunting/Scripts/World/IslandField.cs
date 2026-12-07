@@ -1734,7 +1734,11 @@ namespace ProjectCE.Features.Hunting
                     + Mathf.RoundToInt(100 * Mathf.Clamp01(treatTime / (treatByWash ? WashSeconds : BandageSeconds))) + "%";
             else if (butchering)
                 line = CarcassName(carcass) + " 손질 중 " + Mathf.RoundToInt(100 * Mathf.Clamp01(butcherTime / ButcherDuration(carcass))) + "%";
-            else if (!Picking && !aiming)
+            else if (!PlayerFocus.CursorWanted && !MovementLocked && !Stunned && swimming)
+                line = Stamina.Exhausted
+                    ? "[WASD] 수영   [Space] 떠오르기   ·   지쳐서 잠수할 수 없어요"
+                    : "[WASD] 수영   [왼쪽 Ctrl] 잠수   [Space] 떠오르기";
+            else if (!PlayerFocus.CursorWanted && !MovementLocked && !Stunned && !Picking && !aiming && !swimming)
             {
                 if (nearby != null) line = belt.Full ? "허리에 더 매달 수 없어요" : "[E] 토끼 줍기";
                 else if (nearbyRat != null) line = carriedRats.Count >= RatCapacity ? "쥐를 더 매달 수 없어요" : "[E] 쥐 꼬리 잡아 줍기";
@@ -1746,12 +1750,19 @@ namespace ProjectCE.Features.Hunting
                 else if (line == null && NearCamp != null) line = NearCamp.FireHint();
                 else if (line == null && waterHere != WaterKind.None) line = WaterHint();
             }
-            if (line == null && archer.Switching) line = archer.Stowing ? "활을 등에 메는 중" : "활 꺼내는 중";
+            if (line == null && !PlayerFocus.CursorWanted && !MovementLocked && !Stunned && !Picking && !swimming && !archer.Switching)
+            {
+                if (aimBlocked && HuntInput.AimHeld) line = "막혀서 조준이 풀렸어요. [우클릭] 다시 조준";
+                else if (aiming) line = "[좌클릭] 활 쏘기";
+                else if (BowHeld || (heldItem == null && archer.Stowed)) line = "[우클릭 길게] 활 조준";
+                else if (SwordHeld) line = supplies != null && supplies.Get(ResourceType.Shield) > 0
+                    ? "[좌클릭] 돌칼 공격   [우클릭 길게] 방패 막기"
+                    : "[좌클릭] 돌칼 공격";
+            }
+            if (line == null && !PlayerFocus.CursorWanted && archer.Switching) line = archer.Stowing ? "활을 등에 메는 중" : "활 꺼내는 중";
             if (line != null)
                 Hint(middle, line, unit);
-            else if (aimBlocked && HuntInput.AimHeld)
-                Hint(middle, "막혀서 조준이 풀렸어요. 우클릭을 다시 눌러 주세요", unit);
-            if (hungOrder.Count > 0)
+            if (!PlayerFocus.CursorWanted && !swimming && hungOrder.Count > 0)
             {
                 string count = carried.Count > 0 ? "토끼 " + carried.Count + "/" + Belt.Capacity : "";
                 if (carriedRats.Count > 0) count += (count.Length > 0 ? "   " : "") + "쥐 " + carriedRats.Count + "/" + RatCapacity;
@@ -1777,11 +1788,11 @@ namespace ProjectCE.Features.Hunting
         {
             bool held = HuntInput.AimHeld;
             if (!held) aimBlocked = false;
-            // Q puts the bow on the back or takes it out. Right-click with the bow away takes it out first.
+            // 퀵슬롯이 없는 테스트 씬에서는 우클릭으로 활을 먼저 꺼냅니다.
             bool free = Application.isFocused && !Picking && !butchering && !treating && !MovementLocked && !Stunned;
             if (heldItem == null)
             {
-                if (free && !aiming && (HuntInput.StowPressed || (archer.Stowed && HuntInput.AimPressed))) archer.Toggle();
+                if (free && !aiming && archer.Stowed && HuntInput.AimPressed) archer.Toggle();
             }
             else
             {

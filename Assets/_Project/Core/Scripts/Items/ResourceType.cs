@@ -45,5 +45,10 @@ namespace ProjectCE.Core
         PoisonBerry,
         Mushroom,
         PoisonMushroom,
+        WorkbenchKit,
+        StorageChestKit,
+        TentKit,
+        FencePostKit,
+        FencePanelKit,
     }
 }

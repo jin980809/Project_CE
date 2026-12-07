@@ -42,6 +42,11 @@ namespace ProjectCE.Core
                 case ResourceType.PoisonBerry: return "독 열매";
                 case ResourceType.Mushroom: return "버섯";
                 case ResourceType.PoisonMushroom: return "독버섯";
+                case ResourceType.WorkbenchKit: return "작업대 세트";
+                case ResourceType.StorageChestKit: return "보관 상자 세트";
+                case ResourceType.TentKit: return "텐트 세트";
+                case ResourceType.FencePostKit: return "목책 세트";
+                case ResourceType.FencePanelKit: return "울타리 판자 세트";
                 default: return type.ToString();
             }
         }
@@ -58,7 +63,7 @@ namespace ProjectCE.Core
         public static int StackLimit(ResourceType type, int normal)
         {
             if (IsTool(type)) return 1;
-            if (type == ResourceType.Torch || type == ResourceType.CampfireKit) return 5;
+            if (type == ResourceType.Torch || Facilities.KindFor(type) != FacilityKind.None) return 5;
             if (Food.IsFood(type)) return 10;
             return normal;
         }

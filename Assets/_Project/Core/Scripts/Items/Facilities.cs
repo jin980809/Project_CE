@@ -10,6 +10,9 @@ namespace ProjectCE.Core
         Workbench,
         Campfire,
         StorageChest,
+        Tent,
+        FencePost,
+        FencePanel,
     }
 
     /// <summary>시설 하나를 미리보기·검사·짓는 방법. 그 시설을 가진 기능이 만들어 Facilities에 등록합니다.</summary>
@@ -35,6 +38,17 @@ namespace ProjectCE.Core
     public static class Facilities
     {
         private static readonly Dictionary<FacilityKind, IFacilityBuilder> Builders = new Dictionary<FacilityKind, IFacilityBuilder>();
+
+        public static FacilityKind KindFor(ResourceType item) => item switch
+        {
+            ResourceType.WorkbenchKit => FacilityKind.Workbench,
+            ResourceType.StorageChestKit => FacilityKind.StorageChest,
+            ResourceType.CampfireKit => FacilityKind.Campfire,
+            ResourceType.TentKit => FacilityKind.Tent,
+            ResourceType.FencePostKit => FacilityKind.FencePost,
+            ResourceType.FencePanelKit => FacilityKind.FencePanel,
+            _ => FacilityKind.None,
+        };
 
         public static void Register(FacilityKind kind, IFacilityBuilder builder) => Builders[kind] = builder;
 
