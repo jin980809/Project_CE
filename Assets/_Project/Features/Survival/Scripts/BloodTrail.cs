@@ -61,8 +61,8 @@ namespace ProjectCE.Features.Survival
             }
             mesh = new Mesh { name = "BloodTrail" };
             mesh.MarkDynamic();
-            var shader = Resources.Load<Shader>("Hunting/BloodDrop");
-            if (shader == null) Debug.LogWarning("BloodTrail: Resources/Hunting/BloodDrop 셰이더를 찾지 못해 핏자국을 그리지 않습니다.");
+            var shader = Resources.Load<Shader>("Hunting/Shaders/BloodDrop");
+            if (shader == null) Debug.LogWarning("BloodTrail: Resources/Hunting/Shaders/BloodDrop 셰이더를 찾지 못해 핏자국을 그리지 않습니다.");
             material = shader != null ? new Material(shader) : null;
             holder = new GameObject("BloodTrail");
             holder.AddComponent<MeshFilter>().sharedMesh = mesh;

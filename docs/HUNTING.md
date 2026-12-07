@@ -95,7 +95,7 @@ RabbitIsland 테스트베드(Unity 6000.2, 내장 파이프라인)에서 만든 
 | `HuntWorld.cs`, `HuntSpot.cs` | 지면·장애물 판정(물리 레이어), 쥐·토끼·멧돼지·모닥불 위치 표시 |
 | `Legs.cs`, `FieldMotion.cs` | 무릎 꿇기 다리 IK, 애니메이션 믹서(PlayableGraph) |
 | `HuntInput.cs` | 입력 |
-| `Assets/_Project/Features/Hunting/Resources/Hunting/` | 셰이더 3개(URP), 생존자·토끼·쥐·멧돼지 FBX, 생존자 텍스처 |
+| `Assets/_Project/Features/Hunting/Resources/Hunting/` | `Shaders/` 셰이더(URP), `Materials/` FieldPalette, 생존자·토끼·쥐·멧돼지 FBX, 생존자 텍스처 |
 | `Tools/Blender/field_boar.py` | 멧돼지 FBX 생성 스크립트(Blender 또는 pip `bpy`): `blender -b -P field_boar.py -- <출력 폴더>` |
 | `_Project/Editor/Hunting/` | 모델 임포트 설정, 테스트 씬 만들기 메뉴 |
 
@@ -134,7 +134,7 @@ RabbitIsland 테스트베드(Unity 6000.2, 내장 파이프라인)에서 만든 
 - 응급 처치(H 길게): 풀잎 2개가 있으면 풀잎으로 감고, 없으면 사냥 모닥불(`Camp`) 1.8m 안에서 불로 지집니다. 불은 체력 8을 쓰지만 1 아래로는 내려가지 않습니다. H를 떼거나 맞으면 멈추고, 재료는 끝까지 해야 씁니다.
 - 풀잎: SurvivalTest에서 덤불(Bush)에 다가가 E → 풀잎 2. 다 뜯은 덤불은 45초 뒤 다시 자랍니다.
 - 출혈 중에는 화면이 붉게 맥박 치고, 지혈하면 옅은 붉은색으로 고정됩니다.
-- 출혈 중에는 바닥에 핏자국이 남습니다(`Survival/Scripts/BloodTrail.cs`, 셰이더 `Features/Hunting/Resources/Hunting/BloodDrop.shader`). 걸으면 약 0.7m마다 작은 방울이, 서 있으면 2초쯤마다 같은 자리에 큰 방울이 떨어집니다. 2분 뒤 사라지고(마지막 30초 동안 흐려짐), 물속·공중·가파른 면에는 남지 않습니다. 최대 160개.
+- 출혈 중에는 바닥에 핏자국이 남습니다(`Survival/Scripts/BloodTrail.cs`, 셰이더 `Features/Hunting/Resources/Hunting/Shaders/BloodDrop.shader`). 걸으면 약 0.7m마다 작은 방울이, 서 있으면 2초쯤마다 같은 자리에 큰 방울이 떨어집니다. 2분 뒤 사라지고(마지막 30초 동안 흐려짐), 물속·공중·가파른 면에는 남지 않습니다. 최대 160개.
 사냥 테스트 씬은 메뉴로 다시 만들면 `Boar` 자리(12, 0, 12)에 한 마리가 나옵니다. 다른 씬은 빈 오브젝트에 `HuntSpot`(Kind: Boar)을 두면 됩니다.
 
 ### 채집과 가방 (기획서 5장, 수치는 `ResourceGatherer`·`PlayerInventory`·`GroundItem` 인스펙터·상수)

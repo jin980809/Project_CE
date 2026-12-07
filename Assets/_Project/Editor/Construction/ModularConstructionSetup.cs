@@ -10,7 +10,9 @@ namespace ProjectCE.Editor
 {
     public static class ModularConstructionSetup
     {
-        private const string PathRoot = "Assets/_Project/Features/Construction/Modular";
+        private const string PrefabRoot = "Assets/_Project/Features/Construction/Prefabs/Modular";
+        private const string PathRoot = "Assets/_Project/Data/Construction/Modular";
+        private const string MaterialPath = "Assets/_Project/Features/Construction/Art/Materials/ModularWood.mat";
         private const float PlatformHeight = .3f;
         private const float WallDepth = ConstructionSnap.WallDepth;
         private const float WallWidth = ConstructionSnap.Tile;
@@ -60,12 +62,13 @@ namespace ProjectCE.Editor
         internal static ConstructionBlueprint[] CreateBlueprints()
         {
             Directory.CreateDirectory(PathRoot);
+            Directory.CreateDirectory(PrefabRoot);
             AssetDatabase.Refresh();
-            var material = AssetDatabase.LoadAssetAtPath<Material>(PathRoot + "/ModularWood.mat");
+            var material = AssetDatabase.LoadAssetAtPath<Material>(MaterialPath);
             if (material == null)
             {
                 material = new Material(Shader.Find("Universal Render Pipeline/Lit")) { color = new Color(.48f, .31f, .19f) };
-                AssetDatabase.CreateAsset(material, PathRoot + "/ModularWood.mat");
+                AssetDatabase.CreateAsset(material, MaterialPath);
             }
             var result = new[]
             {
@@ -84,7 +87,7 @@ namespace ProjectCE.Editor
 
         private static ConstructionBlueprint Create(ConstructionPiece piece, string label, Vector2 footprint, float height, int wood, Material material)
         {
-            string prefabPath = $"{PathRoot}/{piece}.prefab";
+            string prefabPath = $"{PrefabRoot}/{piece}.prefab";
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
             if (prefab == null || ConstructionSnap.IsWall(piece) || piece == ConstructionPiece.Stairs)
             {

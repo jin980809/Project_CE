@@ -36,7 +36,7 @@ namespace ProjectCE.Features.Hunting
             stickMesh = s.Build("Torch stick");
             Part("Stick", stickMesh, root, paint);
 
-            var shader = Resources.Load<Shader>("Hunting/CampFlame");
+            var shader = Resources.Load<Shader>("Hunting/Shaders/CampFlame");
             flameMaterial = shader ? new Material(shader) : null;
             var f = new TreeCritters.Sculpt();
             for (int i = 0; i < 3; i++)

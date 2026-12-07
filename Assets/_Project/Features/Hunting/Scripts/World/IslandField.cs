@@ -348,10 +348,10 @@ namespace ProjectCE.Features.Hunting
             foreach (var rabbit in _rabbits) EnsureModel(rabbit, "FieldRabbit");
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
             RenderSettings.ambientLight = new Color(.57f, .61f, .66f);
-            paint = new Material(Resources.Load<Shader>("Hunting/IslandPaint"));
+            paint = new Material(Resources.Load<Shader>("Hunting/Shaders/IslandPaint"));
             foreach (var renderer in GetComponentsInChildren<Renderer>())
                 renderer.sharedMaterial = paint;
-            skin = new Material(Resources.Load<Shader>("Hunting/SurvivorSkin"));
+            skin = new Material(Resources.Load<Shader>("Hunting/Shaders/SurvivorSkin"));
             skin.SetTexture("_MainTex", Resources.Load<Texture2D>("Hunting/Textures/Survivor_Color"));
             skin.SetTexture("_BumpMap", Resources.Load<Texture2D>("Hunting/Textures/Survivor_Normal"));
             skin.SetTexture("_OrmMap", Resources.Load<Texture2D>("Hunting/Textures/Survivor_ORM"));

@@ -31,13 +31,13 @@ namespace ProjectCE.Editor.WorldGen
         public const string ProfilePath = "Assets/_Project/Data/WorldGen/IslandBiomeProfile_PureNature.asset";
         private const string PrefabDir = "Assets/_Project/Features/WorldGen/Prefabs";
         private const string HarvestDir = PrefabDir + "/Harvest";
-        public const string EnvironmentPrefabPath = PrefabDir + "/PN_IslandEnvironment.prefab";
-        public const string CampPrefabPath = PrefabDir + "/PN_StartCamp.prefab";
+        public const string EnvironmentPrefabPath = PrefabDir + "/Environment/PN_IslandEnvironment.prefab";
+        public const string CampPrefabPath = PrefabDir + "/Camp/PN_StartCamp.prefab";
         private const string DemoPostProcessPath = BkRoot + "/Settings/Islands_PostProcess.asset";
-        private const string OceanMaterialPath = "Assets/_Project/Data/WorldGen/PN_Ocean.mat";
-        private const string OceanUnderMaterialPath = "Assets/_Project/Data/WorldGen/PN_OceanUnder.mat";
-        private const string PostProcessPath = "Assets/_Project/Data/WorldGen/PN_Island_PostProcess.asset";
-        private const string IslandArtDir = "Assets/_Project/Shared/Art/Environment/Island";
+        private const string OceanMaterialPath = "Assets/_Project/Features/WorldGen/Art/Ocean/Materials/PN_Ocean.mat";
+        private const string OceanUnderMaterialPath = "Assets/_Project/Features/WorldGen/Art/Ocean/Materials/PN_OceanUnder.mat";
+        private const string PostProcessPath = "Assets/_Project/Features/WorldGen/Art/PostProcess/PN_Island_PostProcess.asset";
+        private const string IslandArtDir = "Assets/_Project/Shared/Art/Environment/Island/Models";
         private const string WreckageDir = "Assets/_Project/Features/WorldGen/Art/WreckageProps/Prefabs";
         private const string TerrainMaterialGuid = "49c5661de9404325abc2a0da9845cd80";
         // 데모 씬은 해수면이 y=50입니다. 우리 섬은 0이라 환경 오브젝트를 이만큼 내립니다.
@@ -532,8 +532,8 @@ namespace ProjectCE.Editor.WorldGen
             profile.RepairingPlanePrefab = AssetDatabase.LoadAssetAtPath<GameObject>(aircraft + "Repairing.prefab");
             profile.RepairedPlanePrefab = AssetDatabase.LoadAssetAtPath<GameObject>(aircraft + "Repaired.prefab");
             const string pond = "Assets/_Project/Features/WorldGen/Art/FreshwaterPond/";
-            profile.PondWaterMaterial = AssetDatabase.LoadAssetAtPath<Material>(pond + "CE_Freshwater.mat");
-            profile.PondShorePrefab = AssetDatabase.LoadAssetAtPath<GameObject>(pond + "CE_Pond_Shore.prefab");
+            profile.PondWaterMaterial = AssetDatabase.LoadAssetAtPath<Material>(pond + "Materials/CE_Freshwater.mat");
+            profile.PondShorePrefab = AssetDatabase.LoadAssetAtPath<GameObject>(pond + "Prefabs/CE_Pond_Shore.prefab");
             profile.CaveEntrancePrefabs = Array.FindAll(new[] { Wreck("CE_Cave_01_CoastalArch"), Wreck("CE_Cave_02_SlantedCrevice") }, p => p != null);
             profile.BigTreePrefabs = Array.FindAll(new[] { BkPrefab("Trees/Coconut1"), BkPrefab("Trees/Coconut5") }, p => p != null);
 

@@ -98,7 +98,7 @@ namespace ProjectCE.Features.Hunting
             Part("Fire pit", Keep(s.Build("Campfire")), root, paint);
 
             // The flames are drawn unlit and added on top, so they glow in shade too.
-            var shader = Resources.Load<Shader>("Hunting/CampFlame");
+            var shader = Resources.Load<Shader>("Hunting/Shaders/CampFlame");
             flameMaterial = shader ? new Material(shader) : null;
             var f = new TreeCritters.Sculpt();
             for (int i = 0; i < 5; i++)
