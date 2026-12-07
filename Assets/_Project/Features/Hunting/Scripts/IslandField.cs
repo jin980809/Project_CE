@@ -802,16 +802,17 @@ namespace ProjectCE.Features.Hunting
             injuryKneel = Mathf.MoveTowards(injuryKneel, Health.Fainted || treating || Resting || Effects.Stiff ? 1 : 0, dt / ButcherKneelSeconds);
             if (Picking || butchering || treating || MovementLocked || Stunned || Resting || Effects.Stiff) input = Vector3.zero;
             if (aiming && HuntInput.FirePressed) shotWanted = ShotMemory;
-            // 쿼터뷰: WASD는 화면 기준(W = 화면 위쪽). 3인칭은 몸 방향 기준, 조준 중에는 조준 방향 기준(A/D 옆걸음, S 뒷걸음).
+            // 쿼터뷰: WASD는 화면 기준(W = 화면 위쪽). 3인칭은 카메라 방향 기준(W = 화면 안쪽), 조준 중에는 조준 방향 기준(A/D 옆걸음, S 뒷걸음).
             float moveYaw = cam == null ? _player.eulerAngles.y : aiming ? cam.AimYaw : cam.Yaw;
             var direction = Quaternion.Euler(0, moveYaw, 0) * input;
             bool runRequested = !aiming && !blocking && input.sqrMagnitude > .01f && HuntInput.Run && Stamina.CanRun;
             // 저체온·고체온·연료통 같은 감소 요인은 곱해서 적용하고, 기본값의 50% 아래로는 내려가지 않는다(통합기획서 6-5).
             float speed = (aiming ? AimWalkSpeed : blocking ? BlockWalkSpeed : runRequested ? RunSpeed : WalkSpeed) * Vitals.MoveSpeedScale();
             float yaw = FaceYaw(direction, runRequested);
-            // 탑뷰 A/D/S(대각 포함): 옆걸음·뒷걸음하지 않고 몸을 가려는 쪽으로 돌린 뒤 몸 앞쪽으로 걷는다(12/4 S도 포함).
+            // 3인칭(탑뷰·백뷰): 어느 방향이든 옆걸음·뒷걸음하지 않고 몸을 가려는 쪽으로 돌린 뒤 몸 앞쪽으로 걷는다.
+            // 마우스로 시점만 돌려 몸과 카메라 방향이 달라도 W는 화면 안쪽으로 몸을 돌려 걷는다.
             // 조준·방패 막기 중에는 예전처럼 옆걸음·뒷걸음(시선을 유지해야 하므로).
-            bool turnToWalk = cam != null && cam.TopView && !aiming && !blocking && (Mathf.Abs(input.x) > .01f || input.z < -.01f);
+            bool turnToWalk = cam != null && cam.ThirdPerson && !aiming && !blocking && input.sqrMagnitude > .01f;
             if (turnToWalk) yaw = Quaternion.LookRotation(direction).eulerAngles.y;
             Vector3 beforeMove = _player.position;
             bool walking = Approach(dt) || butcherWalked;
@@ -866,15 +867,16 @@ namespace ProjectCE.Features.Hunting
             ClearBodies();
         }
 
-        // 몸이 볼 방향(도). 조준 중이면 조준 방향, 3인칭이면 시점 방향. 쿼터뷰에서는 달리면 가는 쪽, 그 밖에는 마우스 커서가 가리키는 땅 쪽.
+        // 몸이 볼 방향(도). 조준 중이면 조준 방향, 3인칭이면 가는 쪽(멈추면 그대로). 쿼터뷰에서는 달리면 가는 쪽, 그 밖에는 마우스 커서가 가리키는 땅 쪽.
         // 커서가 발밑이거나 하늘을 가리키면, 창에 포커스가 없거나 Alt 회전으로 커서가 잠겨 있으면 지금 방향을 그대로 둔다.
         float FaceYaw(Vector3 direction, bool running)
         {
             float now = _player.eulerAngles.y;
             if (cam == null) return now;
             if (aiming) return cam.AimYaw;
-            // 3인칭: 예전처럼 몸이 늘 시점(이동) 방향을 본다. A/D는 옆걸음, S는 뒷걸음.
-            if (cam.ThirdPerson) return cam.Yaw;
+            // 3인칭: 시점(마우스)과 몸 방향은 따로 논다. 움직이면 가는 쪽을 보고, 멈추면 마지막으로 가던 쪽을 그대로 본다.
+            // 방패를 막는 중에는 몸을 돌리지 않는다(옆걸음·뒷걸음으로 막는 방향 유지).
+            if (cam.ThirdPerson) return !blocking && direction.sqrMagnitude > .01f ? Quaternion.LookRotation(direction).eulerAngles.y : now;
             if (running && direction.sqrMagnitude > .01f) return Quaternion.LookRotation(direction).eulerAngles.y;
             if (!Application.isFocused || cursorLocked || PlayerFocus.CursorNeeded || !cam.CursorGround(HuntInput.CursorPosition, _player.position.y, out var point)) return now;
             var toCursor = point - _player.position;
