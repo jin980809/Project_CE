@@ -567,7 +567,7 @@ namespace ProjectCE.Features.Hunting
 
         // ---- 생존자가 딛는 곳: 지형뿐 아니라 바위·건축물 윗면에도 선다(점프로 올라서기)
         // 걸어서는 StepUp 높이의 턱까지만 넘고, 공중에서는 발보다 MantleReach 높은 윗면까지 짚고 올라선다.
-        // 그래서 점프(0.5m)하면 약 0.9m 높이까지 올라갈 수 있다. 가장자리에서 걸어 나가면 떨어진다.
+        // 그래서 점프(JumpHeight 1m)하면 약 1.4m 높이까지 올라갈 수 있다. 가장자리에서 걸어 나가면 떨어진다.
         // 동물들은 지금처럼 지형(CanMove)만 쓴다.
         const float StepUp = .3f, MantleReach = .45f, RiseReach = .08f, StandableNormal = .7f;
 
@@ -608,6 +608,35 @@ namespace ProjectCE.Features.Hunting
             if (hit.normal.y < StandableNormal) return false;
             floor = hit.point;
             return true;
+        }
+
+        // 바위는 모델 모양 그대로인 MeshCollider라, 둥근 바위는 가장자리가 가파르다(StandableNormal보다 기울어짐).
+        // 바로 앞만 보면 그 가파른 면에 닿아 "설 수 없음"이 되어, 점프로 충분히 높이 떠도 윗면에 못 올라서고 걸린 듯 멈췄다.
+        // 그래서 바로 앞이 설 수 없으면 조금 더 앞(SlopeProbes)에서 설 곳을 찾는다.
+        // - 공중: 윗면을 짚고 그 위로 올라선다(조금 앞으로 당겨짐).
+        // - 땅: 둥근 바위 위에서 가장자리로 걸어 나가면 아래로 떨어진다. 걸어서 높은 곳으로 오르지는 못한다(StepUp까지만).
+        // 바위 안쪽을 지나 건너편으로 빠지지 않게, 거기까지 가는 길이 막혀 있으면 쓰지 않는다.
+        static readonly float[] SlopeProbes = { .25f, .5f };
+
+        bool StandBeyondSlope(Vector3 from, Vector3 to, float reach, out Vector3 floor)
+        {
+            floor = to;
+            var way = to - from;
+            way.y = 0;
+            if (way.sqrMagnitude < 1e-8f) return false;
+            way.Normalize();
+            foreach (float d in SlopeProbes)
+            {
+                var probe = to + way * d;
+                if (!StandAt(probe, from.y + reach, out var found, true)) continue;
+                if (!Airborne && found.y > from.y + StepUp) continue;
+                var path = probe - from;
+                path.y = 0;
+                if (Blocked(from, path, reach + .02f, true)) return false;
+                floor = found;
+                return true;
+            }
+            return false;
         }
 
         // 옆으로 막는 것이 있는지. height는 발에서 잰 높이: 그보다 낮은 것은 넘어간다.
@@ -675,6 +704,13 @@ namespace ProjectCE.Features.Hunting
                     hit.collider.GetComponentInParent<IConstructionTraversal>()?.IsWalkableConstruction != true) continue;
                 ground = hit.point;
                 highest = hit.point.y;
+            }
+            if (float.IsNegativeInfinity(highest) && StandBeyondSlope(from, to, reach, out var beyond))
+            {
+                // 둥근 바위 가장자리: 그 너머 윗면(또는 아래 땅)으로 옮겨 디딘다.
+                ground = beyond;
+                to = beyond;
+                highest = beyond.y;
             }
             if (float.IsNegativeInfinity(highest)) return false;
             Vector3 delta = to - from;
