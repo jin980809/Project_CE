@@ -101,6 +101,7 @@ namespace ProjectCE.Features.LocalMulti
             base.OnStartServer();
             LocalWorldSync.RegisterServerHandlers();
             LocalBuildSync.RegisterServerHandlers();
+            LocalWildlifeSync.RegisterServerHandlers();
         }
 
         public override void OnStartClient()
@@ -109,6 +110,7 @@ namespace ProjectCE.Features.LocalMulti
             // 섬 씬이 열리기 전에 처리기를 먼저 등록한다(모르는 메시지를 받으면 Mirror가 접속을 끊음).
             LocalWorldSync.RegisterClientHandlers();
             LocalBuildSync.RegisterClientHandlers();
+            LocalWildlifeSync.RegisterClientHandlers();
         }
 
         public override void OnServerReady(NetworkConnectionToClient conn)
@@ -118,6 +120,7 @@ namespace ProjectCE.Features.LocalMulti
             if (conn is LocalConnectionToClient) return;
             LocalWorldSync.Instance?.SendSnapshot(conn);
             LocalBuildSync.Instance?.SendSnapshot(conn);
+            LocalWildlifeSync.Instance?.SendSnapshot(conn);
         }
 
         public override void OnStopServer()

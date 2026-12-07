@@ -175,5 +175,74 @@ namespace ProjectCE.Features.LocalMulti
             public long[] Ids;
             public float[] Fuel;
         }
+
+        // ---- 3단계: 동물·사냥·손질 (동물은 방장 PC에서만 생각하고 움직인다)
+
+        /// <summary>방장 → 모두: 동물이 생겼다(늦게 들어온 사람에게는 이미 쓰러진 몸도 Dead로).</summary>
+        public struct AnimalSpawn : NetworkMessage
+        {
+            public long Id;
+            public byte Kind;
+            public UnityEngine.Vector3 Position;
+            public UnityEngine.Quaternion Rotation;
+            public bool Dead;
+        }
+
+        /// <summary>방장 → 모두: 살아 있는 동물 위치·방향. 0.1초마다(순서 보장 없음).</summary>
+        public struct AnimalPoses : NetworkMessage
+        {
+            public long[] Ids;
+            public UnityEngine.Vector3[] Positions;
+            public UnityEngine.Quaternion[] Rotations;
+        }
+
+        /// <summary>방장 → 모두: 동물이 죽었다(맞은 방향·자리로 같은 쪽으로 쓰러짐).</summary>
+        public struct AnimalKill : NetworkMessage
+        {
+            public long Id;
+            public UnityEngine.Vector3 Blow;
+            public UnityEngine.Vector3 Point;
+        }
+
+        /// <summary>방장 → 모두: 동물을 치웠다(멀어진 동물, 오래된 몸).</summary>
+        public struct AnimalRemove : NetworkMessage
+        {
+            public long Id;
+        }
+
+        /// <summary>참가자 → 방장: 화살·칼로 이 동물을 맞혔다.</summary>
+        public struct AnimalHit : NetworkMessage
+        {
+            public long Id;
+            public UnityEngine.Vector3 Blow;
+            public UnityEngine.Vector3 Point;
+        }
+
+        /// <summary>참가자 → 방장: 화살·칼이 여기 떨어졌다(근처 동물이 놀람).</summary>
+        public struct AnimalStartle : NetworkMessage
+        {
+            public UnityEngine.Vector3 Point;
+        }
+
+        /// <summary>→ 방장: 이 쓰러진 몸을 줍거나 손질하겠다.</summary>
+        public struct AnimalClaim : NetworkMessage
+        {
+            public long Id;
+        }
+
+        /// <summary>방장 → 모두: 쓰러진 몸을 By 자리가 가져갔다(먼저 말한 사람).</summary>
+        public struct AnimalTaken : NetworkMessage
+        {
+            public long Id;
+            public int By;
+        }
+
+        /// <summary>방장 → 그 참가자: 멧돼지에게 들이받혔다.</summary>
+        public struct PeerGore : NetworkMessage
+        {
+            public UnityEngine.Vector3 From;
+            public UnityEngine.Vector3 Push;
+            public float Damage;
+        }
     }
 }

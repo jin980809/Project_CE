@@ -1,0 +1,243 @@
+using System;
+using System.Collections.Generic;
+using Mirror;
+using ProjectCE.Features.Hunting;
+using UnityEngine;
+using Msg = ProjectCE.Features.LocalMulti.LocalMultiMessages;
+
+namespace ProjectCE.Features.LocalMulti
+{
+    /// <summary>
+    /// 섬 상태 동기화 3단계: 동물·사냥·손질.
+    ///
+    /// 동물은 방장 PC에서만 생각하고 움직인다(IslandField.WildlifeRole = Host). 참가자 PC(Remote)는 방장이 보낸 동물만 두고
+    /// 0.1초마다 오는 위치를 따라간다. 참가자가 화살·칼로 맞히면 방장에게 알리고, 방장이 판정해서 죽으면 모두가 같은 쪽으로 쓰러뜨린다.
+    /// 쓰러진 몸은 먼저 "줍겠다/손질하겠다"고 한 사람 것. 그 사람 화면에만 남고(허리에 매달기·손질·고기는 그 사람 가방),
+    /// 다른 사람 화면에서는 사라진다. 멧돼지가 참가자를 들이받으면 그 참가자 PC에 피해를 보낸다.
+    ///
+    /// 맞추지 않는 것: 날아가는 화살(각자 화면에만 보임), 허리에 매단 몸·다시 내려놓은 몸(가져간 사람 화면에만), 나무 위 다람쥐·새.
+    /// </summary>
+    [DefaultExecutionOrder(-50)]
+    public sealed class LocalWildlifeSync : MonoBehaviour
+    {
+        private const float PoseInterval = .1f;
+        private const int PosesPerMessage = 24;
+
+        public static LocalWildlifeSync Instance { get; private set; }
+
+        private IslandField _field;
+        private bool _host;
+        private float _nextPose;
+        // 참가자: 섬 준비(IslandField.Start) 전에 온 소식은 모아 두었다가 준비되면 적용한다.
+        private readonly List<Action<IslandField>> _pending = new List<Action<IslandField>>();
+        private readonly List<WildlifePeer> _peers = new List<WildlifePeer>();
+        private readonly List<long> _ids = new List<long>();
+        private readonly List<Vector3> _positions = new List<Vector3>();
+        private readonly List<Quaternion> _rotations = new List<Quaternion>();
+        private readonly List<WildlifeAnimal> _animals = new List<WildlifeAnimal>();
+        // 방장: 이미 누가 가져간 몸.
+        private static readonly HashSet<long> ServerTaken = new HashSet<long>();
+
+        private void Awake()
+        {
+            Instance = this;
+            ServerTaken.Clear();
+            _host = NetworkServer.active;
+            // IslandField.Start보다 먼저(섬 부트스트랩 Awake에서 붙음) 역할을 정해야 참가자 PC가 동물을 직접 만들지 않는다.
+            _field = FindFirstObjectByType<IslandField>();
+            if (_field == null)
+            {
+                Debug.LogWarning("[LocalMulti] IslandField가 없어 동물을 맞추지 않습니다.", this);
+                return;
+            }
+            _field.WildlifeRole = _host ? WildlifeRole.Host : WildlifeRole.Remote;
+            _field.AnimalSpawned += OnAnimalSpawned;
+            _field.AnimalKilled += OnAnimalKilled;
+            _field.AnimalRemoved += OnAnimalRemoved;
+            _field.PeerGored += OnPeerGored;
+            _field.HitRequested += OnHitRequested;
+            _field.StartleRequested += OnStartleRequested;
+            _field.ClaimRequested += OnClaimRequested;
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+            if (_field == null) return;
+            _field.AnimalSpawned -= OnAnimalSpawned;
+            _field.AnimalKilled -= OnAnimalKilled;
+            _field.AnimalRemoved -= OnAnimalRemoved;
+            _field.PeerGored -= OnPeerGored;
+            _field.HitRequested -= OnHitRequested;
+            _field.StartleRequested -= OnStartleRequested;
+            _field.ClaimRequested -= OnClaimRequested;
+        }
+
+        private void Update()
+        {
+            if (_field == null) return;
+            if (_pending.Count > 0 && _field.WildlifeReady)
+            {
+                foreach (var action in _pending) action(_field);
+                _pending.Clear();
+            }
+            if (!_host) return;
+
+            // 동물이 함께 볼 다른 참가자(IslandField.Update보다 먼저: 실행 순서 -50).
+            _peers.Clear();
+            foreach (var avatar in NetworkSurvivor.All)
+            {
+                if (avatar == null || avatar.isLocalPlayer) continue;
+                _peers.Add(new WildlifePeer { Slot = avatar.Slot, Position = avatar.transform.position, Down = avatar.Down });
+            }
+            _field.SetPeers(_peers);
+
+            if (Time.unscaledTime < _nextPose || !NetworkServer.active) return;
+            _nextPose = Time.unscaledTime + PoseInterval;
+            _field.CollectPoses(_ids, _positions, _rotations);
+            // 순서 보장 없는 채널은 한 번에 보낼 수 있는 크기가 작아서 나눠 보낸다(한 마리 36바이트).
+            for (int start = 0; start < _ids.Count; start += PosesPerMessage)
+            {
+                int count = Mathf.Min(PosesPerMessage, _ids.Count - start);
+                NetworkServer.SendToReady(new Msg.AnimalPoses
+                {
+                    Ids = _ids.GetRange(start, count).ToArray(),
+                    Positions = _positions.GetRange(start, count).ToArray(),
+                    Rotations = _rotations.GetRange(start, count).ToArray(),
+                }, Channels.Unreliable);
+            }
+        }
+
+        // 참가자: 섬이 준비됐으면 바로, 아니면 준비된 뒤에.
+        private void Apply(Action<IslandField> action)
+        {
+            if (_field == null) return;
+            if (_field.WildlifeReady && _pending.Count == 0) action(_field);
+            else _pending.Add(action);
+        }
+
+        // ================= IslandField → 네트워크 =================
+
+        private static Msg.AnimalSpawn SpawnMessage(WildlifeAnimal a) => new Msg.AnimalSpawn
+        {
+            Id = a.Id, Kind = (byte)a.Kind, Position = a.Position, Rotation = a.Rotation, Dead = a.Dead,
+        };
+
+        private void OnAnimalSpawned(WildlifeAnimal a)
+        {
+            if (NetworkServer.active) NetworkServer.SendToReady(SpawnMessage(a));
+        }
+
+        private void OnAnimalKilled(long id, Vector3 blow, Vector3 point)
+        {
+            if (NetworkServer.active) NetworkServer.SendToReady(new Msg.AnimalKill { Id = id, Blow = blow, Point = point });
+        }
+
+        private void OnAnimalRemoved(long id)
+        {
+            if (NetworkServer.active) NetworkServer.SendToReady(new Msg.AnimalRemove { Id = id });
+        }
+
+        private void OnPeerGored(int slot, Vector3 from, Vector3 push, float damage)
+        {
+            foreach (var conn in NetworkServer.connections.Values)
+                if (LocalWorldSync.SlotOf(conn) == slot && !(conn is LocalConnectionToClient))
+                {
+                    conn.Send(new Msg.PeerGore { From = from, Push = push, Damage = damage });
+                    return;
+                }
+        }
+
+        private void OnHitRequested(long id, Vector3 blow, Vector3 point)
+        {
+            if (NetworkClient.isConnected) NetworkClient.Send(new Msg.AnimalHit { Id = id, Blow = blow, Point = point });
+        }
+
+        private void OnStartleRequested(Vector3 point)
+        {
+            if (NetworkClient.isConnected) NetworkClient.Send(new Msg.AnimalStartle { Point = point });
+        }
+
+        private void OnClaimRequested(long id)
+        {
+            if (NetworkClient.isConnected) NetworkClient.Send(new Msg.AnimalClaim { Id = id });
+        }
+
+        // ================= 늦게 들어온 사람 =================
+
+        /// <summary>방장: 지금 있는 동물(살아 있는 것과 아무도 가져가지 않은 쓰러진 몸)을 보낸다.</summary>
+        public void SendSnapshot(NetworkConnectionToClient conn)
+        {
+            if (_field == null || !_field.WildlifeReady) return;
+            _field.CollectAnimals(_animals);
+            foreach (var a in _animals) conn.Send(SpawnMessage(a));
+        }
+
+        // ================= 메시지 처리기 =================
+
+        public static void RegisterServerHandlers()
+        {
+            ServerTaken.Clear();
+            NetworkServer.ReplaceHandler<Msg.AnimalHit>((conn, msg) =>
+            {
+                if (conn is LocalConnectionToClient) return; // 방장 자신은 이미 판정했다
+                Instance?._field?.ApplyHit(msg.Id, msg.Blow, msg.Point);
+            });
+            NetworkServer.ReplaceHandler<Msg.AnimalStartle>((conn, msg) =>
+            {
+                if (conn is LocalConnectionToClient) return;
+                Instance?._field?.ApplyStartle(msg.Point);
+            });
+            NetworkServer.ReplaceHandler<Msg.AnimalClaim>(OnServerClaim);
+        }
+
+        // 먼저 말한 사람이 가져간다. 방장 화면은 여기서 바로 적용하고, 모두에게 알린다.
+        private static void OnServerClaim(NetworkConnectionToClient conn, Msg.AnimalClaim msg)
+        {
+            if (!ServerTaken.Add(msg.Id)) return;
+            int by = LocalWorldSync.SlotOf(conn);
+            Instance?._field?.ApplyTaken(msg.Id, by == LocalSession.Slot);
+            NetworkServer.SendToReady(new Msg.AnimalTaken { Id = msg.Id, By = by });
+        }
+
+        public static void RegisterClientHandlers()
+        {
+            // 방장 PC에도 같은 메시지가 오지만, 방장은 이미 자기 동물에 적용했다.
+            NetworkClient.ReplaceHandler<Msg.AnimalSpawn>(msg =>
+            {
+                if (NetworkServer.active) return;
+                var a = new WildlifeAnimal { Id = msg.Id, Kind = (WildlifeKind)msg.Kind, Position = msg.Position, Rotation = msg.Rotation, Dead = msg.Dead };
+                Instance?.Apply(f => f.SpawnRemote(a));
+            });
+            NetworkClient.ReplaceHandler<Msg.AnimalPoses>(msg =>
+            {
+                if (NetworkServer.active || msg.Ids == null) return;
+                var sync = Instance;
+                if (sync == null || sync._field == null || !sync._field.WildlifeReady) return; // 위치는 다음 것이 곧 온다
+                int count = Mathf.Min(msg.Ids.Length, Mathf.Min(msg.Positions?.Length ?? 0, msg.Rotations?.Length ?? 0));
+                for (int i = 0; i < count; i++) sync._field.SetAnimalPose(msg.Ids[i], msg.Positions[i], msg.Rotations[i]);
+            });
+            NetworkClient.ReplaceHandler<Msg.AnimalKill>(msg =>
+            {
+                if (NetworkServer.active) return;
+                Instance?.Apply(f => f.KillRemote(msg.Id, msg.Blow, msg.Point));
+            });
+            NetworkClient.ReplaceHandler<Msg.AnimalRemove>(msg =>
+            {
+                if (NetworkServer.active) return;
+                Instance?.Apply(f => f.RemoveRemote(msg.Id));
+            });
+            NetworkClient.ReplaceHandler<Msg.AnimalTaken>(msg =>
+            {
+                if (NetworkServer.active) return;
+                bool mine = msg.By == LocalSession.Slot;
+                Instance?.Apply(f => f.ApplyTaken(msg.Id, mine));
+            });
+            NetworkClient.ReplaceHandler<Msg.PeerGore>(msg =>
+            {
+                if (NetworkServer.active) return;
+                Instance?.Apply(f => f.ApplyGore(msg.From, msg.Push, msg.Damage));
+            });
+        }
+    }
+}

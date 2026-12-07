@@ -32,6 +32,11 @@ namespace ProjectCE.Features.LocalMulti
 
         public string Nickname => _nickname;
         public int Slot => _slot;
+        /// <summary>기절해 쓰러져 있는지(방장 화면의 멧돼지가 노리지 않음).</summary>
+        public bool Down => _down;
+
+        /// <summary>지금 섬에 있는 모든 아바타(내 것 포함). 방장이 동물에게 참가자 위치를 알려 줄 때 쓴다.</summary>
+        public static readonly System.Collections.Generic.List<NetworkSurvivor> All = new System.Collections.Generic.List<NetworkSurvivor>();
 
         // 쓰러진 모습: 모델을 뒤로 눕힌다(발끝 기준이라 조금 띄움). 넘어가는 데 걸리는 시간(초).
         private const float FallSeconds = .6f, LieLift = .18f;
@@ -58,6 +63,7 @@ namespace ProjectCE.Features.LocalMulti
 
         public override void OnStartClient()
         {
+            if (!All.Contains(this)) All.Add(this);
             if (!isLocalPlayer) BuildModel();
             _lastPosition = transform.position;
         }
@@ -204,6 +210,7 @@ namespace ProjectCE.Features.LocalMulti
 
         private void OnDestroy()
         {
+            All.Remove(this);
             _motion?.Dispose();
             if (_skin != null) Destroy(_skin);
         }
