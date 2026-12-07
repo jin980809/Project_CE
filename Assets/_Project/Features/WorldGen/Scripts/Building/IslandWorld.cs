@@ -397,7 +397,8 @@ namespace ProjectCE.Features.WorldGen
             foreach (var hit in spots)
             {
                 var prefab = plants[rng.Range(0, plants.Length)];
-                float yaw = rng.Range(0f, 360f), scale = rng.Range(0.8f, 1.4f);
+                // 생존자(1.75m)와 크기를 맞춰 덤불·판다누스·야자를 실제 크기 안쪽으로 둔다(예전 0.8~1.4).
+                float yaw = rng.Range(0f, 360f), scale = rng.Range(0.45f, 0.8f);
                 if (prefab == null) continue;
                 var go = Spawn(prefab, hit.point - Vector3.up * 0.2f, Quaternion.Euler(0f, yaw, 0f) * prefab.transform.localRotation, root);
                 go.transform.localScale = prefab.transform.localScale * scale;
