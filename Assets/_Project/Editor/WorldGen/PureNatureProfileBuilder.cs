@@ -34,6 +34,7 @@ namespace ProjectCE.Editor.WorldGen
         public const string CampPrefabPath = PrefabDir + "/PN_StartCamp.prefab";
         private const string DemoPostProcessPath = BkRoot + "/Settings/Islands_PostProcess.asset";
         private const string OceanMaterialPath = "Assets/_Project/Data/WorldGen/PN_Ocean.mat";
+        private const string OceanUnderMaterialPath = "Assets/_Project/Data/WorldGen/PN_OceanUnder.mat";
         private const string PostProcessPath = "Assets/_Project/Data/WorldGen/PN_Island_PostProcess.asset";
         private const string IslandArtDir = "Assets/_Project/Shared/Art/Environment/Island";
         private const string TerrainMaterialGuid = "49c5661de9404325abc2a0da9845cd80";
@@ -378,10 +379,38 @@ namespace ProjectCE.Editor.WorldGen
                 if (ocean == null)
                 {
                     ocean = new Material(renderer.sharedMaterial);
-                    if (ocean.HasProperty("_WavesHeight")) ocean.SetFloat("_WavesHeight", 0.12f);
                     AssetDatabase.CreateAsset(ocean, OceanMaterialPath);
                 }
+                if (ocean.HasProperty("_WavesHeight")) ocean.SetFloat("_WavesHeight", 0.12f);
+                // BK_Water에서 물 불투명도는 깊이/Edges Fade이고, 거품도 같은 값(깊이/Edges Fade, 1로 자르지 않음)을 곱합니다.
+                // 원본(Edges Fade 0.01)은 수심 1cm부터 물이 불투명한데 거품은 수심 4~10cm에서야 진해져,
+                // 그 사이에 얕은 물 색(밝은 청록)이 띠로 보였습니다. Edges Fade만 키우면 거품도 같은 비율로 사라집니다.
+                // 그래서 Edges Fade 0.1로 불투명도가 거품과 같은 속도로 올라오게 하고(띠 구간은 거의 투명),
+                // 줄어든 배율만큼 Foam Power를 올리고, Foam Distance로 거품 폭을 원본과 비슷하게 맞춥니다.
+                if (ocean.HasProperty("_EdgesFade")) ocean.SetFloat("_EdgesFade", 0.1f);
+                if (ocean.HasProperty("_FoamPower")) ocean.SetFloat("_FoamPower", 0.9f);
+                if (ocean.HasProperty("_FoamDistance")) ocean.SetFloat("_FoamDistance", 2f);
+                // 테셀레이션은 거리와 상관없이 삼각형을 이 배수로 쪼갭니다(16이면 바다 판 하나가 약 5만 삼각형).
+                // 파도 높이가 0.12m라 8로도 물결 모양 차이가 거의 없고, 삼각형 수는 약 4분의 1이 됩니다.
+                if (ocean.HasProperty("_TessValue")) ocean.SetFloat("_TessValue", 8f);
+                EditorUtility.SetDirty(ocean);
                 renderer.sharedMaterial = ocean;
+            }
+
+            // 바다 아래면(WaterUnder)도 같은 셰이더라 위에서 보이지 않아도 테셀레이션 비용을 그대로 냅니다.
+            // 물속에서만 보이는 면이라 테셀레이션 1인 복사본으로 바꿉니다(BK 원본 Ocean_under는 그대로).
+            foreach (var under in water.GetComponentsInChildren<Renderer>(true))
+            {
+                if (under == renderer || under.sharedMaterial == null || !under.sharedMaterial.HasProperty("_TessValue")) continue;
+                var underMat = AssetDatabase.LoadAssetAtPath<Material>(OceanUnderMaterialPath);
+                if (underMat == null)
+                {
+                    underMat = new Material(under.sharedMaterial);
+                    AssetDatabase.CreateAsset(underMat, OceanUnderMaterialPath);
+                }
+                underMat.SetFloat("_TessValue", 1f);
+                EditorUtility.SetDirty(underMat);
+                under.sharedMaterial = underMat;
             }
             var center = t.localPosition;
             t.localScale = new Vector3(OceanTileSize / 10f, t.localScale.y, OceanTileSize / 10f);

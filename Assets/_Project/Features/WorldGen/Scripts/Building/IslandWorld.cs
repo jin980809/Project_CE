@@ -273,6 +273,8 @@ namespace ProjectCE.Features.WorldGen
             terrain.treeCrossFadeLength = 5f;
             terrain.treeMaximumFullLODCount = 50;
             terrain.heightmapPixelError = _profile.HeightmapPixelError;
+            // 지형 조각을 GPU 인스턴싱으로 묶어 그립니다. 화면은 같고 드로우콜·CPU 부담이 줄어듭니다.
+            terrain.drawInstanced = true;
             terrain.basemapDistance = _profile.BasemapDistance;
             terrain.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.TwoSided;
             Terrain = terrain;

@@ -1,5 +1,8 @@
+using ProjectCE.Core;
 using ProjectCE.Editor.WorldGen;
-using ProjectCE.Features.Player;
+using ProjectCE.Features.Construction;
+using ProjectCE.Features.Hunting;
+using ProjectCE.Features.Inventory;
 using ProjectCE.Features.WorldGen;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -17,7 +20,6 @@ namespace ProjectCE.Editor
         public const string SettingsPath = PureNatureProfileBuilder.SettingsPath;
         private const string ScenePath = "Assets/_Project/Scenes/Test/WorldGenTest.unity";
         private const string TerrainDataPath = "Assets/_Project/Data/WorldGen/WorldGenTest_Terrain.asset";
-        private const string PlayerPrefabPath = "Assets/_Project/Features/Player/Prefabs/Player_Test.prefab";
 
         [MenuItem("ProjectCE/Test/Build WorldGen Test Scene")]
         public static void Build()
@@ -45,18 +47,13 @@ namespace ProjectCE.Editor
             if (environmentPrefab != null) PrefabUtility.InstantiatePrefab(environmentPrefab);
             else Debug.LogError("[WorldGenTestSceneBuilder] 환경 프리팹이 없습니다: " + PureNatureProfileBuilder.EnvironmentPrefabPath);
 
-            GameObject player = null;
-            var playerPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath);
-            if (playerPrefab != null)
-            {
-                player = (GameObject)PrefabUtility.InstantiatePrefab(playerPrefab);
-                player.transform.position = new Vector3(0f, 10f, 0f); // Play하면 IslandWorld가 남쪽 해안 캠프 앞으로 옮깁니다.
-                if (player.GetComponent<IslandWadeLimit>() == null) player.AddComponent<IslandWadeLimit>();
-            }
-            else
-            {
-                Debug.LogWarning("[WorldGenTestSceneBuilder] 플레이어 프리팹이 없어 카메라만 배치합니다. 먼저 ProjectCE > Test > Build Island Test Scene을 실행하세요.");
-            }
+            // 생존자: SurvivalTestSceneBuilder(사냥·생존·인벤토리·건축 통합 씬)와 같은 구성입니다.
+            // 그 빌더는 다른 팀원 담당이라 고치지 않고 같은 설정을 여기서 따로 만듭니다. 바뀌면 이쪽도 맞춰 주세요.
+            // 모델·카메라(FollowCamera)·체력·허기·수분·체온·HUD·미니맵은 Play할 때 IslandField가 이 오브젝트에 채웁니다.
+            var survivor = new GameObject("Survivor");
+            survivor.transform.position = new Vector3(0f, 10f, 0f); // 아래 PlaceInScene이 캠프 앞으로 옮깁니다.
+            // 수영이 생기기 전까지 깊은 바다로 걸어 들어가지 못하게 합니다.
+            survivor.AddComponent<IslandWadeLimit>();
 
             var island = new GameObject("Island");
             var world = island.AddComponent<IslandWorld>();
@@ -65,39 +62,60 @@ namespace ProjectCE.Editor
             so.FindProperty("_profile").objectReferenceValue = profile;
             so.FindProperty("_randomSeedOnPlay").boolValue = false; // 배치한 섬으로 Play합니다. 다시 Build하면 새 시드입니다.
             so.FindProperty("_buildOnAwake").boolValue = true;
-            so.FindProperty("_spawnTarget").objectReferenceValue = player != null ? player.transform : null;
+            so.FindProperty("_spawnTarget").objectReferenceValue = survivor.transform;
             so.ApplyModifiedPropertiesWithoutUndo();
 
-            // 로스트아크·디아블로 시점: 북쪽이 화면 위, 위에서 50도대로 내려다보는 좁은 화각, 휠 줌.
+            // 사냥·생존: IslandField가 동물 서식지(IWildlifeHabitat)·물 위치(IWaterMap)·지도(IIslandMap)를 IslandWorld에서 읽습니다.
+            var hunting = new GameObject("Hunting");
+            var field = hunting.AddComponent<IslandField>();
+            var fso = new SerializedObject(field);
+            fso.FindProperty("_landscape").objectReferenceValue = null;
+            fso.FindProperty("_player").objectReferenceValue = survivor.transform;
+            fso.FindProperty("_rabbits").arraySize = 0;
+            fso.FindProperty("_groundLayers").intValue = 1 << WorldLayers.Ground;
+            fso.FindProperty("_obstacleLayers").intValue = 1 << WorldLayers.Obstacle;
+            fso.FindProperty("_habitatBehaviour").objectReferenceValue = world;
+            fso.FindProperty("_butcherFromBelt").boolValue = false;
+            fso.ApplyModifiedPropertiesWithoutUndo();
+
+            var worker = survivor.AddComponent<HuntingWorker>();
+            var wso = new SerializedObject(worker);
+            wso.FindProperty("_field").objectReferenceValue = field;
+            wso.ApplyModifiedPropertiesWithoutUndo();
+
+            // 인벤토리·채집·제작·퀵슬롯·시설 배치·가방 창(Tab).
+            var inventory = survivor.AddComponent<PlayerInventory>();
+            var gatherer = survivor.AddComponent<ResourceGatherer>();
+            var gso = new SerializedObject(gatherer);
+            gso.FindProperty("_inventoryBehaviour").objectReferenceValue = inventory;
+            gso.FindProperty("_workerBehaviour").objectReferenceValue = worker;
+            gso.ApplyModifiedPropertiesWithoutUndo();
+            var hud = survivor.AddComponent<InventoryHud>();
+            var hso = new SerializedObject(hud);
+            hso.FindProperty("_inventory").objectReferenceValue = inventory;
+            hso.FindProperty("_gatherer").objectReferenceValue = gatherer;
+            hso.ApplyModifiedPropertiesWithoutUndo();
+            survivor.AddComponent<Crafter>();
+            survivor.AddComponent<Quickbar>();
+            survivor.AddComponent<FacilityPlacement>();
+            survivor.AddComponent<InventoryWindow>();
+
+            // 건축: 숫자키 건설·철거(ConstructionSetup). 작업자는 사냥 생존자입니다.
+            // 섬 루트에는 바위·나무도 있어 BuildSurface를 붙이지 않고, 생성된 Terrain을 지면으로 씁니다.
+            ConstructionSetup.SetupScene(null, survivor);
+            var controller = Object.FindFirstObjectByType<ConstructionController>();
+            if (controller != null)
+            {
+                var ctrl = new SerializedObject(controller);
+                ctrl.FindProperty("_workerBehaviour").objectReferenceValue = worker;
+                ctrl.ApplyModifiedPropertiesWithoutUndo();
+            }
+
+            // 카메라는 Play할 때 IslandField의 FollowCamera가 움직입니다(쿼터뷰, V로 3인칭).
             var cam = Camera.main;
             cam.nearClipPlane = 0.3f;
             cam.farClipPlane = 600f;
-            cam.fieldOfView = 35f;
             EnablePostProcessing(cam);
-            if (player != null)
-            {
-                var follow = cam.gameObject.AddComponent<QuarterViewCamera>();
-                var cso = new SerializedObject(follow);
-                cso.FindProperty("_target").objectReferenceValue = player.transform;
-                cso.FindProperty("_yaw").floatValue = 0f;
-                cso.FindProperty("_pitch").floatValue = 52f;
-                cso.FindProperty("_distance").floatValue = 20f;
-                cso.FindProperty("_lookHeight").floatValue = 1f;
-                cso.FindProperty("_fieldOfView").floatValue = 35f;
-                cso.FindProperty("_wheelZoom").boolValue = true;
-                cso.FindProperty("_minDistance").floatValue = 12f;
-                cso.FindProperty("_maxDistance").floatValue = 28f;
-                cso.ApplyModifiedPropertiesWithoutUndo();
-            }
-            else
-            {
-                cam.transform.SetPositionAndRotation(new Vector3(0f, 700f, -450f), Quaternion.Euler(55f, 0f, 0f));
-                cam.farClipPlane = 2000f;
-            }
-
-            // 건축: 숫자키 건설·철거 시스템(ConstructionSetup). 섬 루트에는 바위·나무도 있어 BuildSurface를 붙이지 않고,
-            // 생성된 Terrain을 지면으로 씁니다. 플레이어 프리팹에는 인벤토리·채집·작업자가 이미 붙어 있습니다.
-            if (player != null) ConstructionSetup.SetupScene(null, player);
 
             var atmosphere = Object.FindFirstObjectByType<IslandAtmosphere>();
             if (atmosphere != null) atmosphere.Apply(); // Play 전에도 씬 뷰에서 데모와 같은 하늘·안개가 보이게 합니다.
@@ -108,10 +126,10 @@ namespace ProjectCE.Editor
                 AssetDatabase.CreateAsset(terrainData, TerrainDataPath);
             });
             EditorUtility.SetDirty(world);
-            if (player != null)
             {
+                // Play 전 씬 뷰·Game 뷰에서도 캠프 쪽이 보이게 둡니다.
                 var rotation = Quaternion.Euler(52f, 0f, 0f);
-                cam.transform.SetPositionAndRotation(player.transform.position + Vector3.up - rotation * Vector3.forward * 20f, rotation);
+                cam.transform.SetPositionAndRotation(survivor.transform.position + Vector3.up - rotation * Vector3.forward * 20f, rotation);
             }
 
             System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(ScenePath));

@@ -152,15 +152,15 @@ Material:
     - _EdgeDistance: 0.941
     - _EdgeLength: 50
     - _EdgePower: 1
-    - _EdgesFade: 0.01
+    - _EdgesFade: 0.1
     - _EnvironmentReflections: 1
     - _Float2: 1000
     - _Float3: 0.744
     - _FoamContrast: 10
     - _FoamDepth: 0
-    - _FoamDistance: 1.7
+    - _FoamDistance: 2
     - _FoamFalloff: 0
-    - _FoamPower: 0.103
+    - _FoamPower: 0.9
     - _FoamScale: 3
     - _FoamSmoothness: 0
     - _FoamSpeed: 1
@@ -193,7 +193,7 @@ Material:
     - _SpecularHighlights: 1
     - _SrcBlend: 1
     - _Tess: 16
-    - _TessValue: 16
+    - _TessValue: 8
     - _TesselationPower: 128
     - _Tiling: 4
     - _UVSec: 0
