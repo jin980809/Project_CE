@@ -1,0 +1,19 @@
+{
+    "name": "ProjectCE.Editor.LocalMulti",
+    "rootNamespace": "ProjectCE.Editor",
+    "references": [
+        "ProjectCE.Core",
+        "ProjectCE.Shared",
+        "ProjectCE.Features",
+        "ProjectCE.Features.LocalMulti",
+        "ProjectCE.Editor",
+        "Mirror",
+        "Mirror.Components",
+        "Mirror.Transports",
+        "UnityEngine.UI"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "autoReferenced": false
+}

@@ -31,6 +31,39 @@ namespace ProjectCE.Editor
 
             var scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
 
+            if (!PopulateScene(out var world, out var survivor)) return;
+            var cam = Camera.main;
+
+            var atmosphere = Object.FindFirstObjectByType<IslandAtmosphere>();
+            if (atmosphere != null) atmosphere.Apply(); // Play 전에도 씬 뷰에서 데모와 같은 하늘·안개가 보이게 합니다.
+            world.PlaceInScene(world.NewSeed(), terrainData =>
+            {
+                // 높이·지면 텍스처를 채우기 전에 에셋으로 만들어야 지면 텍스처가 함께 저장됩니다.
+                AssetDatabase.DeleteAsset(TerrainDataPath);
+                AssetDatabase.CreateAsset(terrainData, TerrainDataPath);
+            });
+            EditorUtility.SetDirty(world);
+            {
+                // Play 전 씬 뷰·Game 뷰에서도 캠프 쪽이 보이게 둡니다.
+                var rotation = Quaternion.Euler(52f, 0f, 0f);
+                cam.transform.SetPositionAndRotation(survivor.transform.position + Vector3.up - rotation * Vector3.forward * 20f, rotation);
+            }
+
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(ScenePath));
+            EditorSceneManager.SaveScene(scene, ScenePath);
+            AssetDatabase.SaveAssets();
+            Debug.Log("[WorldGenTestSceneBuilder] 완료: " + ScenePath + " (새 시드의 섬을 씬에 배치했습니다. Play해도 같은 섬입니다. Play마다 바꾸려면 Island 오브젝트에서 Random Seed On Play를 켜세요)");
+        }
+
+        /// <summary>
+        /// 방금 만든 빈 씬(NewSceneSetup.DefaultGameObjects)에 환경 프리팹·생존자·섬(IslandWorld)·사냥·인벤토리·건축·카메라를 채웁니다.
+        /// 섬 지형은 만들지 않습니다(씬에 배치할지, Play할 때 만들지는 부르는 쪽이 정함). 로컬 멀티 섬 씬 빌더도 같은 구성을 쓰려고 나눴습니다.
+        /// </summary>
+        public static bool PopulateScene(out IslandWorld world, out GameObject survivor)
+        {
+            world = null;
+            survivor = null;
+
             // 에셋은 NewScene 뒤에 불러옵니다. 앞에서 불러 두면 씬 전환 때 언로드되어 빈 참조로 저장됩니다.
             var settings = AssetDatabase.LoadAssetAtPath<IslandSeedSettings>(PureNatureProfileBuilder.SettingsPath);
             var profile = AssetDatabase.LoadAssetAtPath<IslandBiomeProfile>(PureNatureProfileBuilder.ProfilePath);
@@ -38,7 +71,7 @@ namespace ProjectCE.Editor
             if (settings == null || profile == null)
             {
                 Debug.LogError("[WorldGenTestSceneBuilder] 설정·프로필 에셋을 불러오지 못했습니다: " + PureNatureProfileBuilder.SettingsPath + ", " + PureNatureProfileBuilder.ProfilePath);
-                return;
+                return false;
             }
 
             // 해·안개·포스트프로세스·바다는 환경 프리팹(데모 씬에서 가져온 것)이 담당합니다. 기본 Directional Light는 지웁니다.
@@ -50,13 +83,13 @@ namespace ProjectCE.Editor
             // 생존자: SurvivalTestSceneBuilder(사냥·생존·인벤토리·건축 통합 씬)와 같은 구성입니다.
             // 그 빌더는 다른 팀원 담당이라 고치지 않고 같은 설정을 여기서 따로 만듭니다. 바뀌면 이쪽도 맞춰 주세요.
             // 모델·카메라(FollowCamera)·체력·허기·수분·체온·HUD·미니맵은 Play할 때 IslandField가 이 오브젝트에 채웁니다.
-            var survivor = new GameObject("Survivor");
+            survivor = new GameObject("Survivor");
             survivor.transform.position = new Vector3(0f, 10f, 0f); // 아래 PlaceInScene이 캠프 앞으로 옮깁니다.
             // 수영이 생기기 전까지 깊은 바다로 걸어 들어가지 못하게 합니다.
             survivor.AddComponent<IslandWadeLimit>();
 
             var island = new GameObject("Island");
-            var world = island.AddComponent<IslandWorld>();
+            world = island.AddComponent<IslandWorld>();
             var so = new SerializedObject(world);
             so.FindProperty("_settings").objectReferenceValue = settings;
             so.FindProperty("_profile").objectReferenceValue = profile;
@@ -118,26 +151,7 @@ namespace ProjectCE.Editor
             cam.nearClipPlane = 0.3f;
             cam.farClipPlane = 600f;
             EnablePostProcessing(cam);
-
-            var atmosphere = Object.FindFirstObjectByType<IslandAtmosphere>();
-            if (atmosphere != null) atmosphere.Apply(); // Play 전에도 씬 뷰에서 데모와 같은 하늘·안개가 보이게 합니다.
-            world.PlaceInScene(world.NewSeed(), terrainData =>
-            {
-                // 높이·지면 텍스처를 채우기 전에 에셋으로 만들어야 지면 텍스처가 함께 저장됩니다.
-                AssetDatabase.DeleteAsset(TerrainDataPath);
-                AssetDatabase.CreateAsset(terrainData, TerrainDataPath);
-            });
-            EditorUtility.SetDirty(world);
-            {
-                // Play 전 씬 뷰·Game 뷰에서도 캠프 쪽이 보이게 둡니다.
-                var rotation = Quaternion.Euler(52f, 0f, 0f);
-                cam.transform.SetPositionAndRotation(survivor.transform.position + Vector3.up - rotation * Vector3.forward * 20f, rotation);
-            }
-
-            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(ScenePath));
-            EditorSceneManager.SaveScene(scene, ScenePath);
-            AssetDatabase.SaveAssets();
-            Debug.Log("[WorldGenTestSceneBuilder] 완료: " + ScenePath + " (새 시드의 섬을 씬에 배치했습니다. Play해도 같은 섬입니다. Play마다 바꾸려면 Island 오브젝트에서 Random Seed On Play를 켜세요)");
+            return true;
         }
 
         // 데모의 Global Volume(블룸·톤매핑 등)이 보이도록 카메라 포스트프로세싱을 켭니다. Editor 어셈블리가 URP를 참조하지 않아 이름으로 찾습니다.
