@@ -6,7 +6,7 @@ namespace ProjectCE.Features.Survival
     // 생존자 체력과 부상 단계. 수치는 SurvivalTuning.
     // 경상: 지장 없음, 안 맞으면 저절로 회복.
     // 중상: 절뚝임. 상처를 치료하기 전에는 회복하지 않는다.
-    // 위급: 기어 다님. 지혈하기 전에는 피가 계속 흘러 체력이 준다. 지혈하면 천천히 회복해 중상 경계를 넘어야 다시 일어선다.
+    // 위급: 기어 다님. 지혈하기 전에는 회복하지 않는다(피가 흐르는 것은 상태이상 '출혈'로, SurvivorVitals가 건다). 지혈하면 천천히 회복해 중상 경계를 넘어야 다시 일어선다.
     // 사망(0): IslandField가 가진 것을 모두 잃고 다시 깨어나게 한다.
     // 새 기획서(통합기획서 6-3)에서는 부상 단계 대신 HP 0 = 기절로 바뀐다. 다음 단계에서 교체한다.
     public sealed class SurvivorHealth : IDamageable
@@ -34,7 +34,6 @@ namespace ProjectCE.Features.Survival
         public bool Treated { get; private set; } = true;
         public Injury Level => Current <= 0 ? Injury.Dead : Current < SeriousAbove ? Injury.Critical : Current < LightAbove ? Injury.Serious : Injury.Light;
         public bool Dead => Level == Injury.Dead;
-        public bool Bleeding => Level == Injury.Critical && !Treated;
         // 치료할 상처가 있으면 true(경상은 치료가 필요 없다).
         public bool NeedsTreatment => !Treated && (Level == Injury.Serious || Level == Injury.Critical);
         public bool Alive => !Dead;
@@ -116,17 +115,12 @@ namespace ProjectCE.Features.Survival
                 return;
             }
             sinceHit += dt;
-            if (NoRegen && (Level != Injury.Critical || Treated)) return;
+            if (NoRegen) return;
             switch (Level)
             {
                 case Injury.Critical:
-                    // 출혈은 맞은 직후부터 계속된다. 지혈한 뒤에는 쉬지 않아도 아주 천천히 낫는다.
-                    if (!Treated)
-                    {
-                        Current = Mathf.Max(0, Current - tuning.BleedRate * dt);
-                        if (Current <= 0) deathTime = tuning.DeathSeconds;
-                    }
-                    else Current = Mathf.Min(Max, Current + tuning.CriticalRegen * RegenScale * dt);
+                    // 지혈한 뒤에는 쉬지 않아도 아주 천천히 낫는다.
+                    if (Treated) Current = Mathf.Min(Max, Current + tuning.CriticalRegen * RegenScale * dt);
                     break;
                 case Injury.Serious:
                     if (Treated && sinceHit >= tuning.RegenDelay) Current = Mathf.Min(Max, Current + tuning.TreatedRegen * RegenScale * dt);

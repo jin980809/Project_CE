@@ -5,7 +5,7 @@ namespace ProjectCE.Features.Survival
     // 생존자 포만감. 수치는 SurvivalTuning.
     // - 100이 걷기 기준 HungerEmptySeconds에 0이 된다. 달리면 더 빨리, 쉬면 덜 준다(활동 배율은 SurvivorVitals가 넘김).
     // - 0이면 체력이 서서히 줄고 자연 회복이 멈춘다.
-    // - 식중독이면 최대 포만감이 줄어든다(cap). 식중독 자체는 SurvivorIllness가 맡는다.
+    // - 식중독이면 최대 포만감이 줄어든다(cap). 식중독 자체는 SurvivorStatusEffects가 맡는다.
     public sealed class SurvivorHunger
     {
         public const float Max = 100;

@@ -24,8 +24,6 @@ namespace ProjectCE.Features.Survival
         [SerializeField, Min(0f)] private float _lightRegen = .5f;
         [Tooltip("중상을 치료한 뒤 초당 회복량.")]
         [SerializeField, Min(0f)] private float _treatedRegen = .5f;
-        [Tooltip("위급인데 지혈하지 않았을 때 초당 출혈량.")]
-        [SerializeField, Min(0f)] private float _bleedRate = .5f;
         [Tooltip("위급을 지혈한 뒤 초당 회복량.")]
         [SerializeField, Min(0f)] private float _criticalRegen = .25f;
         [Tooltip("쓰러진 화면을 보여 주는 시간(초). 그 뒤 다시 깨어난다.")]
@@ -87,16 +85,38 @@ namespace ProjectCE.Features.Survival
         [Tooltip("저체온·고체온이 오래 이어질 때 초당 체력 감소.")]
         [SerializeField, Min(0f)] private float _temperatureDamage = .25f;
 
-        [Header("식중독")]
-        [SerializeField, Min(0f)] private float _poisonSeconds = 180;
+        [Header("상태이상: 출혈 (통합기획서 6-4)")]
+        [Tooltip("지속 시간(초). 위급 상처를 지혈하지 않으면 걸린다. 붕대로 즉시 멈추고, 소금물로 씻으면 남은 시간 절반.")]
+        [SerializeField, Min(0f)] private float _bleedSeconds = 120;
         [Tooltip("초당 체력 감소.")]
-        [SerializeField, Min(0f)] private float _poisonDamage = .15f;
+        [FormerlySerializedAs("_bleedRate")]
+        [SerializeField, Min(0f)] private float _bleedDamage = .5f;
+
+        [Header("상태이상: 중독 (통합기획서 6-4)")]
+        [Tooltip("지속 시간(초). 독 열매·버섯, 독사.")]
+        [SerializeField, Min(0f)] private float _venomSeconds = 90;
+        [Tooltip("초당 체력 감소.")]
+        [SerializeField, Min(0f)] private float _venomDamage = .2f;
         [Tooltip("체력 회복 배율.")]
-        [SerializeField, Range(0f, 1f)] private float _poisonRegenScale = .5f;
+        [SerializeField, Range(0f, 1f)] private float _venomRegenScale = .5f;
         [Tooltip("목표 체온에 더하는 값(°C).")]
-        [SerializeField] private float _poisonFever = 1.2f;
+        [SerializeField] private float _venomFever = 1f;
+
+        [Header("상태이상: 식중독 (통합기획서 6-4)")]
+        [FormerlySerializedAs("_poisonSeconds")]
+        [SerializeField, Min(0f)] private float _foodPoisonSeconds = 180;
+        [Tooltip("초당 체력 감소.")]
+        [FormerlySerializedAs("_poisonDamage")]
+        [SerializeField, Min(0f)] private float _foodPoisonDamage = .15f;
+        [Tooltip("체력 회복 배율.")]
+        [FormerlySerializedAs("_poisonRegenScale")]
+        [SerializeField, Range(0f, 1f)] private float _foodPoisonRegenScale = .5f;
+        [Tooltip("목표 체온에 더하는 값(°C).")]
+        [FormerlySerializedAs("_poisonFever")]
+        [SerializeField] private float _foodPoisonFever = 1.2f;
         [Tooltip("최대 포만감에서 빼는 값.")]
-        [SerializeField, Min(0f)] private float _poisonHungerCut = 20;
+        [FormerlySerializedAs("_poisonHungerCut")]
+        [SerializeField, Min(0f)] private float _foodPoisonHungerCut = 20;
         [Tooltip("구토를 굴리는 간격(초).")]
         [SerializeField, Min(1f)] private float _vomitEvery = 40;
         [SerializeField, Range(0f, 1f)] private float _vomitChance = .5f;
@@ -132,7 +152,6 @@ namespace ProjectCE.Features.Survival
         public float RegenDelay => _regenDelay;
         public float LightRegen => _lightRegen;
         public float TreatedRegen => _treatedRegen;
-        public float BleedRate => _bleedRate;
         public float CriticalRegen => _criticalRegen;
         public float DeathSeconds => _deathSeconds;
 
@@ -169,11 +188,19 @@ namespace ProjectCE.Features.Survival
         public float TemperatureDamageDelay => _temperatureDamageDelay;
         public float TemperatureDamage => _temperatureDamage;
 
-        public float PoisonSeconds => _poisonSeconds;
-        public float PoisonDamage => _poisonDamage;
-        public float PoisonRegenScale => _poisonRegenScale;
-        public float PoisonFever => _poisonFever;
-        public float PoisonHungerCut => _poisonHungerCut;
+        public float BleedSeconds => _bleedSeconds;
+        public float BleedDamage => _bleedDamage;
+
+        public float VenomSeconds => _venomSeconds;
+        public float VenomDamage => _venomDamage;
+        public float VenomRegenScale => _venomRegenScale;
+        public float VenomFever => _venomFever;
+
+        public float FoodPoisonSeconds => _foodPoisonSeconds;
+        public float FoodPoisonDamage => _foodPoisonDamage;
+        public float FoodPoisonRegenScale => _foodPoisonRegenScale;
+        public float FoodPoisonFever => _foodPoisonFever;
+        public float FoodPoisonHungerCut => _foodPoisonHungerCut;
         public float VomitEvery => _vomitEvery;
         public float VomitChance => _vomitChance;
         public float VomitThirst => _vomitThirst;
