@@ -23,18 +23,18 @@
 
 | 파일 (`Assets/_Project/`) | 하는 일 | 누가 쓰나 |
 | --- | --- | --- |
-| `Core/Scripts/ResourceType.cs` | 아이템 종류 enum (28종, 번호로 저장되므로 뒤에만 추가) | 전부 |
-| `Core/Scripts/ResourceTypeNames.cs` | 한국어 이름, 도구 여부, 칸당 개수, 퀵슬롯 가능 여부 | 인벤토리·UI |
-| `Core/Scripts/IResourceStore.cs` | 넣기·빼기 API (`Get`, `Add`, `SpaceFor`, `TrySpend`, `Clear`) | 건설, 사냥(Camp·IslandField), 제작, 채집 |
-| `Core/Scripts/ResourceCost.cs` | (종류, 개수) 한 쌍 | 레시피, 건설 단계 |
-| `Core/Scripts/IHeldItem.cs` | 지금 손에 든 것 | 채집(도끼·곡괭이), 사냥(활) |
-| `Core/Scripts/IEater.cs`, `Food.cs` | 먹기와 음식 수치(하드코딩) | 가방 창, 퀵슬롯, 생존자 |
-| `Core/Scripts/IDeathDrop.cs` | 사망 시 가방 전체를 바닥에 쏟기 | 생존자 |
-| `Core/Scripts/IInventorySection.cs` | 가방 창에 다른 기능의 칸을 끼워 넣기 | 가방 창 |
-| `Features/Inventory/Scripts/PlayerInventory.cs` | 칸 배열 가방 (20칸 × 20개, 임시), `Changed` 이벤트 | — |
-| `Features/Inventory/Scripts/CraftingRecipe.cs` | 레시피 13개 (하드코딩, 임시) | Crafter |
-| `Features/Inventory/Scripts/Crafter.cs` | 제작: 시작 때 재료를 한꺼번에 빼고, 취소하면 돌려줌, 가방이 차면 바닥에 떨굼 | — |
-| `Features/Inventory/Scripts/ResourceNode.cs`, `ResourceGatherer.cs` | 채집: 노드에서 `GroundItem`을 떨구고, 2m 안이면 자동으로 주워 `Add` | — |
+| `Core/Scripts/Items/ResourceType.cs` | 아이템 종류 enum (28종, 번호로 저장되므로 뒤에만 추가) | 전부 |
+| `Core/Scripts/Items/ResourceTypeNames.cs` | 한국어 이름, 도구 여부, 칸당 개수, 퀵슬롯 가능 여부 | 인벤토리·UI |
+| `Core/Scripts/Interfaces/IResourceStore.cs` | 넣기·빼기 API (`Get`, `Add`, `SpaceFor`, `TrySpend`, `Clear`) | 건설, 사냥(Camp·IslandField), 제작, 채집 |
+| `Core/Scripts/Items/ResourceCost.cs` | (종류, 개수) 한 쌍 | 레시피, 건설 단계 |
+| `Core/Scripts/Interfaces/IHeldItem.cs` | 지금 손에 든 것 | 채집(도끼·곡괭이), 사냥(활) |
+| `Core/Scripts/Interfaces/IEater.cs`, `Food.cs` | 먹기와 음식 수치(하드코딩) | 가방 창, 퀵슬롯, 생존자 |
+| `Core/Scripts/Interfaces/IDeathDrop.cs` | 사망 시 가방 전체를 바닥에 쏟기 | 생존자 |
+| `Core/Scripts/Interfaces/IInventorySection.cs` | 가방 창에 다른 기능의 칸을 끼워 넣기 | 가방 창 |
+| `Features/Inventory/Scripts/Player/PlayerInventory.cs` | 칸 배열 가방 (20칸 × 20개, 임시), `Changed` 이벤트 | — |
+| `Features/Inventory/Scripts/Crafting/CraftingRecipe.cs` | 레시피 13개 (하드코딩, 임시) | Crafter |
+| `Features/Inventory/Scripts/Crafting/Crafter.cs` | 제작: 시작 때 재료를 한꺼번에 빼고, 취소하면 돌려줌, 가방이 차면 바닥에 떨굼 | — |
+| `Features/Inventory/Scripts/Items/ResourceNode.cs`, `ResourceGatherer.cs` | 채집: 노드에서 `GroundItem`을 떨구고, 2m 안이면 자동으로 주워 `Add` | — |
 | `Features/Survival/Scripts/SurvivalTuning.cs` | 생존 수치표 (ScriptableObject) — B-01의 첫 표 | 생존자 |
 
 **기획서와 다른 점** (코드가 임시 값이라 생긴 차이):

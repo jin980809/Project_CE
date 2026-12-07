@@ -26,10 +26,10 @@ namespace ProjectCE.Editor
         {
             var scene = EditorSceneManager.GetActiveScene();
             var controller = Object.FindFirstObjectByType<ConstructionController>();
-            if ((scene.name != "IslandTest" && scene.name != "SurvivalTest") ||
+            if ((scene.name != "SurvivalTest" && scene.name != "WorldGenTest") ||
                 controller == null || controller.gameObject.scene != scene || EditorApplication.isPlayingOrWillChangePlaymode)
             {
-                Debug.LogWarning("편집 모드에서 ConstructionSystem이 있는 IslandTest 또는 SurvivalTest를 여세요.");
+                Debug.LogWarning("편집 모드에서 ConstructionSystem이 있는 SurvivalTest 또는 WorldGenTest를 여세요.");
                 return;
             }
             Undo.RecordObject(controller, "Enable Modular Construction");

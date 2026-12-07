@@ -68,26 +68,26 @@ RabbitIsland 테스트베드(Unity 6000.2, 내장 파이프라인)에서 만든 
 
 | 파일 | 역할 |
 |---|---|
-| `Features/Hunting/Scripts/IslandField.cs` | 게임 흐름: 이동, 카메라 연결, 토끼 AI, 화살, 에임, 줍기·손질 순서, 스폰 |
+| `Features/Hunting/Scripts/World/IslandField.cs` | 게임 흐름: 이동, 카메라 연결, 토끼 AI, 화살, 에임, 줍기·손질 순서, 스폰 |
 | `Archer.cs` | 활과 화살 메시(코드 생성), 당기기, 상체·팔 IK, 활 메기 키프레임 |
 | `Belt.cs` | 허리에 토끼 매달기(끈 물리), 다리 충돌체 |
 | `Ragdoll.cs` / `RatRagdoll.cs` | 토끼(뼈 15개) / 쥐(뼈 11개) 랙돌 |
 | `FieldRat.cs` | 쥐 이동·도주·죽음 |
 | `FieldBoar.cs` / `BoarRagdoll.cs` | 멧돼지(적대 동물) 배회·발견·경계·돌진·피격 / 랙돌(뼈 16개, 약 88kg) |
 | `SurvivorBlade.cs` | 손에 드는 돌칼·나무 방패 모양(휘두르기·막기 판정은 `IslandField`의 `UpdateMelee`·`MeleeHit`·`Gore`) |
-| `SurvivorHealth.cs` | 생존자 체력과 부상 단계(경상·중상·위급·사망), 출혈, 치료. `Core/Scripts/IDamageable.cs` 구현 |
-| `Features/Inventory/Scripts/InventoryWindow.cs` | Tab/I 가방 창. 가방 칸(`PlayerInventory`)과 장면의 다른 `IInventorySection`(식량·사냥감은 `IslandField`) |
-| `Features/Inventory/Scripts/PlayerInventory.cs` | 가방: 칸 수 20, 한 칸 20개(임시 값, 인스펙터에서 변경). 가득 차면 `Add`가 들어간 만큼만 받음 |
-| `Features/Inventory/Scripts/ResourceGatherer.cs` / `GroundItem.cs` | 좌클릭 채집, 바닥에 떨어진 재료(3분 뒤 사라짐), 2m 자동 줍기, 버리기 |
-| `Features/Inventory/Scripts/Crafter.cs` / `CraftingRecipe.cs` / `Workbench.cs` | 제작 진행, 제작법 목록, 작업대(놓기·가까이 있는지), `FacilityPlacement.cs` 작업대·모닥불 놓을 자리 고르기 |
-| `Core/Scripts/Facilities.cs` | 시설 종류와 짓는 방법(`IFacilityBuilder`) 등록. 작업대는 인벤토리, 모닥불은 사냥(`CampfireBuilder.cs`)이 등록 |
-| `Core/Scripts/FireSource.cs` | 불 하나의 연료·세기·빛 반경과 모든 불 목록(모닥불·횃불). 장작 1개 = 2분, 연료 1분 아래부터 불이 작아짐. 밤 생물이 "빛 안"을 확인할 때 쓸 `InLight` |
-| `Core/Scripts/WorldClock.cs` / `Features/DayNight/Scripts/DayNightCycle.cs` | 하루 시계(낮 10분 + 밤 7분)와 해·달·주변광·안개, 화면 위 시계. 씬에 없으면 생존자 씬에 자동으로 생김 |
-| `Core/Scripts/Food.cs` / `IEater.cs`, `Features/Hunting/Scripts/SurvivorHunger.cs` | 음식별 허기 회복, 먹기, 허기·배탈 |
-| `Features/Hunting/Scripts/SurvivorTorch.cs` | F로 드는 횃불(5분, 점점 약해지는 불꽃과 빛) |
-| `Core/Scripts/IDemolishable.cs` | 건설 모드 철거(X)로 치울 수 있는 다른 기능의 시설(작업대). 건설 쪽은 이 인터페이스만 안다 |
-| `Features/Inventory/Scripts/Quickbar.cs` / `Core/Scripts/IHeldItem.cs` | 퀵슬롯 5칸과 손에 든 물건(사냥·채집이 `IHeldItem`으로 확인) |
-| `Core/Scripts/PlayerFocus.cs` | 기능끼리 마우스를 나눠 쓰는 신호(가방 창이 커서를 씀, 건설이 좌클릭을 씀, UI가 떠서 커서를 풀어야 함 `CursorWanted`) |
+| `SurvivorHealth.cs` | 생존자 체력과 부상 단계(경상·중상·위급·사망), 출혈, 치료. `Core/Scripts/Interfaces/IDamageable.cs` 구현 |
+| `Features/Inventory/Scripts/UI/InventoryWindow.cs` | Tab/I 가방 창. 가방 칸(`PlayerInventory`)과 장면의 다른 `IInventorySection`(식량·사냥감은 `IslandField`) |
+| `Features/Inventory/Scripts/Player/PlayerInventory.cs` | 가방: 칸 수 20, 한 칸 20개(임시 값, 인스펙터에서 변경). 가득 차면 `Add`가 들어간 만큼만 받음 |
+| `Features/Inventory/Scripts/Items/ResourceGatherer.cs` / `GroundItem.cs` | 좌클릭 채집, 바닥에 떨어진 재료(3분 뒤 사라짐), 2m 자동 줍기, 버리기 |
+| `Features/Inventory/Scripts/Crafting/Crafter.cs` / `CraftingRecipe.cs` / `Workbench.cs` | 제작 진행, 제작법 목록, 작업대(놓기·가까이 있는지), `FacilityPlacement.cs` 작업대·모닥불 놓을 자리 고르기 |
+| `Core/Scripts/Items/Facilities.cs` | 시설 종류와 짓는 방법(`IFacilityBuilder`) 등록. 작업대는 인벤토리, 모닥불은 사냥(`CampfireBuilder.cs`)이 등록 |
+| `Core/Scripts/Items/FireSource.cs` | 불 하나의 연료·세기·빛 반경과 모든 불 목록(모닥불·횃불). 장작 1개 = 2분, 연료 1분 아래부터 불이 작아짐. 밤 생물이 "빛 안"을 확인할 때 쓸 `InLight` |
+| `Core/Scripts/World/WorldClock.cs` / `Features/DayNight/Scripts/DayNightCycle.cs` | 하루 시계(낮 10분 + 밤 7분)와 해·달·주변광·안개, 화면 위 시계. 씬에 없으면 생존자 씬에 자동으로 생김 |
+| `Core/Scripts/Items/Food.cs` / `IEater.cs`, `Features/Survival/Scripts/SurvivorHunger.cs` | 음식별 허기 회복, 먹기, 허기·배탈 |
+| `Features/Hunting/Scripts/Survivor/SurvivorTorch.cs` | F로 드는 횃불(5분, 점점 약해지는 불꽃과 빛) |
+| `Core/Scripts/Interfaces/IDemolishable.cs` | 건설 모드 철거(X)로 치울 수 있는 다른 기능의 시설(작업대). 건설 쪽은 이 인터페이스만 안다 |
+| `Features/Inventory/Scripts/UI/Quickbar.cs` / `Core/Scripts/Interfaces/IHeldItem.cs` | 퀵슬롯 5칸과 손에 든 물건(사냥·채집이 `IHeldItem`으로 확인) |
+| `Core/Scripts/World/PlayerFocus.cs` | 기능끼리 마우스를 나눠 쓰는 신호(가방 창이 커서를 씀, 건설이 좌클릭을 씀, UI가 떠서 커서를 풀어야 함 `CursorWanted`) |
 | `TreeCritters.cs`, `CritterTree.cs` | 다람쥐·새(코드 생성 모델)와 그들이 쓰는 나무 표시 |
 | `Camp.cs` | 모닥불(본진·새 모닥불), 연료, 굽기. 가방이 있으면 고기·가죽은 가방에, 없는 HuntingTest는 여기서 셈 |
 | `FollowCamera.cs` | V로 바꾸는 쿼터뷰·3인칭 카메라. 쿼터뷰(50°·시야각 35°·8/12/16m, Alt로 45° 회전)와 우클릭 조준 어깨 시점 |
@@ -95,11 +95,11 @@ RabbitIsland 테스트베드(Unity 6000.2, 내장 파이프라인)에서 만든 
 | `HuntWorld.cs`, `HuntSpot.cs` | 지면·장애물 판정(물리 레이어), 쥐·토끼·멧돼지·모닥불 위치 표시 |
 | `Legs.cs`, `FieldMotion.cs` | 무릎 꿇기 다리 IK, 애니메이션 믹서(PlayableGraph) |
 | `HuntInput.cs` | 입력 |
-| `Assets/Resources/Hunting/` | 셰이더 3개(URP), 생존자·토끼·쥐·멧돼지 FBX, 생존자 텍스처 |
+| `Assets/_Project/Features/Hunting/Resources/Hunting/` | 셰이더 3개(URP), 생존자·토끼·쥐·멧돼지 FBX, 생존자 텍스처 |
 | `Tools/Blender/field_boar.py` | 멧돼지 FBX 생성 스크립트(Blender 또는 pip `bpy`): `blender -b -P field_boar.py -- <출력 폴더>` |
 | `_Project/Editor/Hunting/` | 모델 임포트 설정, 테스트 씬 만들기 메뉴 |
 
-`Resources.Load`로 이름을 찾으니 `Assets/Resources/Hunting/` 안의 파일 이름과 경로를 바꾸지 마세요.
+`Resources.Load`로 이름을 찾으니 `Assets/_Project/Features/Hunting/Resources/Hunting/` 안의 파일 이름과 경로를 바꾸지 마세요.
 
 ### 활 탄도와 낙차 보정선 (수치는 `IslandField` 맨 위 `ArrowSpeed`, `ZeroRange`, `ArrowDrag`, `MaxArrowRange`, `DropMarks`)
 
@@ -134,7 +134,7 @@ RabbitIsland 테스트베드(Unity 6000.2, 내장 파이프라인)에서 만든 
 - 응급 처치(H 길게): 풀잎 2개가 있으면 풀잎으로 감고, 없으면 사냥 모닥불(`Camp`) 1.8m 안에서 불로 지집니다. 불은 체력 8을 쓰지만 1 아래로는 내려가지 않습니다. H를 떼거나 맞으면 멈추고, 재료는 끝까지 해야 씁니다.
 - 풀잎: SurvivalTest에서 덤불(Bush)에 다가가 E → 풀잎 2. 다 뜯은 덤불은 45초 뒤 다시 자랍니다.
 - 출혈 중에는 화면이 붉게 맥박 치고, 지혈하면 옅은 붉은색으로 고정됩니다.
-- 출혈 중에는 바닥에 핏자국이 남습니다(`Survival/Scripts/BloodTrail.cs`, 셰이더 `Resources/Hunting/BloodDrop.shader`). 걸으면 약 0.7m마다 작은 방울이, 서 있으면 2초쯤마다 같은 자리에 큰 방울이 떨어집니다. 2분 뒤 사라지고(마지막 30초 동안 흐려짐), 물속·공중·가파른 면에는 남지 않습니다. 최대 160개.
+- 출혈 중에는 바닥에 핏자국이 남습니다(`Survival/Scripts/BloodTrail.cs`, 셰이더 `Features/Hunting/Resources/Hunting/BloodDrop.shader`). 걸으면 약 0.7m마다 작은 방울이, 서 있으면 2초쯤마다 같은 자리에 큰 방울이 떨어집니다. 2분 뒤 사라지고(마지막 30초 동안 흐려짐), 물속·공중·가파른 면에는 남지 않습니다. 최대 160개.
 사냥 테스트 씬은 메뉴로 다시 만들면 `Boar` 자리(12, 0, 12)에 한 마리가 나옵니다. 다른 씬은 빈 오브젝트에 `HuntSpot`(Kind: Boar)을 두면 됩니다.
 
 ### 채집과 가방 (기획서 5장, 수치는 `ResourceGatherer`·`PlayerInventory`·`GroundItem` 인스펙터·상수)
@@ -195,7 +195,7 @@ RabbitIsland 테스트베드(Unity 6000.2, 내장 파이프라인)에서 만든 
 - 카메라를 바꾸려면 `FollowCamera` 대신 `Yaw`, `ThirdPerson`, `AimYaw`, `AimRay`, `AimRotation`, `CursorGround`, `View`를 주는 클래스를 쓰고 `IslandField`의 `cam.*` 호출을 바꾸면 됩니다.
 - 섬 전용 코드(`_landscape`, `CritterTree.FromMarkers`, 쥐 기본 좌표 6곳)는 `Landscape`를 비워 두면 건너뜁니다.
 - 서식지를 알려 주는 컴포넌트(`IWildlifeHabitat`, 예: `IslandTerrainBuilder`)를 `Habitat Behaviour`에 넣으면 `Rabbits` 배열은 비워도 되고, 동물은 `WildlifeSpawner`가 서식지에서 내보냅니다. 잡은 토끼를 같은 수로 다시 채우는 재스폰은 꺼집니다.
-- 지면·장애물 레이어 번호는 `Core/Scripts/WorldLayers.cs`에 모았습니다. `IslandTerrainBuilder`가 청크를 28, 소품을 29에 둡니다.
+- 지면·장애물 레이어 번호는 `Core/Scripts/World/WorldLayers.cs`에 모았습니다. `IslandTerrainBuilder`가 청크를 28, 소품을 29에 둡니다.
 
 ## 5. 한 프레임의 순서 (바꾸면 자세가 깨질 수 있음)
 

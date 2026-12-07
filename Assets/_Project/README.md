@@ -8,49 +8,56 @@
 ```
 Assets/
 ├── _Project/                    우리 팀이 만드는 모든 것 (맨 위에 정렬되도록 _ 붙임)
-│   ├── Core/                    게임 뼈대: 부트스트랩, GameManager, 씬 로딩, 입력, 저장, 사운드 재생
+│   ├── Core/                    게임 뼈대와 기능끼리 연결하는 약속
 │   │   ├── Scripts/
+│   │   │   ├── Api/             로비 API 클라이언트 (LobbyApi.Current), Models/
+│   │   │   ├── Interfaces/      기능끼리 연결하는 인터페이스 (I*.cs)
+│   │   │   ├── Items/           아이템·자원 종류, 비용, 음식, 시설 종류, 불
+│   │   │   └── World/           하루 시계, 레이어, 물 종류, 상태 태그, 입력 포커스
 │   │   ├── Prefabs/
 │   │   └── ProjectCE.Core.asmdef
-│   ├── Features/                기능별 폴더 (아래는 예시, 장르 확정 후 교체)
-│   │   ├── Player/
-│   │   │   ├── Scripts/
-│   │   │   ├── Prefabs/
-│   │   │   ├── Art/             스프라이트, 텍스처, 모델, 머티리얼
-│   │   │   ├── Animations/      .anim, .controller
-│   │   │   └── Audio/
-│   │   ├── Combat/
+│   ├── Features/                기능별 폴더
+│   │   ├── Construction/        건설 (Scripts, Prefabs, Blueprints, Modular, Art, Materials, Shaders)
+│   │   ├── DayNight/            낮밤 주기
+│   │   ├── Hunting/
+│   │   │   ├── Scripts/{Wildlife, Survivor, World}   동물, 생존자 장비·입력·카메라, 사냥 월드 흐름
+│   │   │   └── Resources/Hunting/                    Resources.Load로 읽는 셰이더·모델·텍스처
 │   │   ├── Inventory/
-│   │   ├── UI/
+│   │   │   ├── Scripts/{Items, Crafting, UI, Player} 바닥 물건·채집, 제작·작업대, 가방 창·퀵슬롯, 가방·장비
+│   │   │   └── Art/Resources/InventoryIcons/         아이콘 (Resources.Load)
+│   │   ├── Outgame/             로그인·로비·방 흐름 (Scripts/Steps, Scripts/Views)
+│   │   ├── Player/              플레이어 모델·애니메이션·프리팹
+│   │   ├── Survival/            생존 수치 (체력, 허기, 수분, 체온, 상태 이상)
+│   │   ├── UI/                  공용 HUD
+│   │   ├── WorldGen/            시드 섬 생성 (Scripts/{Generation, Building, Network}, Prefabs/Harvest, Art)
+│   │   ├── Combat/              (비어 있음, 전투 기능용 자리)
 │   │   └── ProjectCE.Features.asmdef
-│   ├── Shared/                  두 개 이상 기능이 같이 쓰는 것 (유틸 코드, 공용 머티리얼·셰이더·폰트·사운드)
-│   │   ├── Scripts/
-│   │   ├── Art/{Materials, Shaders, Fonts/Pretendard}
+│   ├── Shared/                  두 개 이상 기능이 같이 쓰는 것
+│   │   ├── Scripts/Procedural/
+│   │   ├── Art/{Environment/Island, Materials, Shaders, Fonts/Pretendard}
 │   │   ├── Audio/
 │   │   ├── Prefabs/
 │   │   └── ProjectCE.Shared.asmdef
-│   ├── Data/                    ScriptableObject 데이터 (스탯, 아이템, 밸런스 수치)
+│   ├── Data/                    ScriptableObject 데이터 (Data/<기능>/, 예: Data/WorldGen/)
 │   ├── Scenes/
-│   │   ├── Main/                Boot, Title, InGame 등 게임 흐름 씬
+│   │   ├── Main/                게임 흐름 씬 (Outgame)
 │   │   ├── Levels/              스테이지·레벨 씬
 │   │   └── Test/                팀 공용 테스트 씬 (기능 검증용)
 │   ├── Settings/
-│   │   ├── URP/                 렌더 파이프라인 에셋 (PC/Mobile RP Asset, Volume Profile)
+│   │   ├── URP/                 렌더 파이프라인 에셋
 │   │   └── Input/               Input Actions (InputSystem_Actions)
-│   └── Editor/                  에디터 전용 스크립트 (빌드에 포함 안 됨)
+│   └── Editor/                  에디터 전용 스크립트 (빌드에 포함 안 됨), 기능별 하위 폴더
+│       ├── Construction/ Hunting/ Outgame/ Survival/ WorldGen/ Backend/
+│       ├── Tools/               팀 공용 도구 (SmartMergeAutoConfig 등)
 │       └── ProjectCE.Editor.asmdef
 ├── _Sandbox/                    개인 실험 공간
 │   └── <이름>/
 ├── Plugins/                     외부 라이브러리 (_Project 밖, 수정하지 않기)
-│   ├── Mirror/                  네트워크 (Mirror 96.11.6, ScriptTemplates 포함)
-│   ├── MySql.Data.dll           MariaDB 접속
-│   ├── LitJson.dll              JSON
-│   ├── I18N*.dll                MySql.Data 문자 인코딩 지원
-│   └── .net 4.x/                Ookii.Dialogs, System.Windows.Forms (Windows 파일 대화상자)
-└── Resources/                   Resources.Load로 읽는 에셋 (꼭 필요한 것만)
+│   └── Mirror/ 등
+└── BK/                          외부 에셋 팩 Pure Nature 2 Islands (약 1GB, 옮기지 않기. WorldGen이 경로로 참조)
 ```
 
-> `Features/` 아래 Player, Combat, Inventory, UI는 **예시**입니다. 장르가 정해지면 실제 기능 이름으로 바꿔 주세요.
+> `Scripts/` 안 파일이 15개를 넘으면 역할별 하위 폴더(`Interfaces/`, `UI/` 등)로 나눕니다. 폴더를 옮겨도 네임스페이스는 바꾸지 않습니다(다른 브랜치와 충돌을 줄이기 위해).
 > 빈 폴더는 `.gitkeep`으로 유지됩니다. 폴더에 파일이 생기면 `.gitkeep`은 지워도 됩니다.
 
 ## 2. 어디에 둘까? 판단 기준
@@ -65,7 +72,7 @@ Assets/
 | 팀이 같이 보는 테스트 씬 | `Scenes/Test/` |
 | 나만 쓰는 실험, 임시 에셋 | `_Sandbox/<내 이름>/` |
 | 에셋 스토어·외부 패키지 | `Plugins/` (수정하지 않기) |
-| `Resources.Load`로 꼭 불러와야 하는 것 | `Resources/` (남용하지 않기, 가능하면 직렬화 참조) |
+| `Resources.Load`로 꼭 불러와야 하는 것 | `Features/<기능>/Resources/<기능>/` (남용하지 않기, 가능하면 직렬화 참조) |
 | `UnityEditor`를 쓰는 스크립트 | `Editor/` |
 
 ## 3. 팀 작업 규칙
