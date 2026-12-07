@@ -47,6 +47,6 @@ Closes #
 - [ ] 폴더·네이밍 규칙([Assets/_Project/README.md](../Assets/_Project/README.md))을 지켰다
 - [ ] `ProjectSettings/` 또는 `Packages/` 변경이 있다면 아래에 이유를 적었다
 
-## 리뷰어에게
+## 리뷰어에게 (선택)
 
-<!-- 특히 봐 줬으면 하는 부분, 고민한 부분 -->
+<!-- dev 대상 PR은 승인 없이 직접 머지합니다. 리뷰를 받고 싶을 때만 적고 리뷰어를 지정하세요 -->
