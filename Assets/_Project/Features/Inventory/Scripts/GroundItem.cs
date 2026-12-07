@@ -7,7 +7,7 @@ namespace ProjectCE.Features.Inventory
     /// <summary>
     /// 바닥에 떨어진 재료(기획서 5장 채집·줍기). 채집하거나 가방에서 버리면 생깁니다.
     /// 튀어 올랐다 땅에 떨어지고, 아무도 줍지 않으면 3분 뒤 사라집니다(죽어서 쏟은 가방은 5분). 가까이 있어도 합치지 않습니다.
-    /// 줍기는 ResourceGatherer가 반경 2m 안의 것을 끌어당겨 가방에 넣습니다.
+    /// 줍기는 GroundItemPicker가 반경 2m 안의 것을 끌어당겨 가방에 넣습니다.
     /// 모델이 없어서 재료 색의 작은 기본 도형으로 보여 줍니다.
     /// </summary>
     public class GroundItem : MonoBehaviour

@@ -16,7 +16,7 @@ namespace ProjectCE.Editor.WorldGen
 {
     /// <summary>
     /// Pure Nature 2: Islands 에셋을 시드 섬 생성에 연결합니다. WorldGenTest 씬 빌더가 실행할 때 아래를 만들거나 덮어씁니다.
-    /// 1) 채집 프리팹: 코코넛·판다누스 = 나무, 작은 바위 = 돌 (Features/WorldGen/Prefabs/Harvest)
+    /// 1) 채집 프리팹: 코코넛·판다누스 = 나무, 작은 바위 = 돌 줍기, 바위(Boulder_9·14) = 곡괭이로 돌 캐기 (Features/WorldGen/Prefabs/Harvest)
     /// 2) 시작 캠프 프리팹 (텐트·모닥불·천 꾸러미·돌무더기·통)
     /// 3) 환경 프리팹: Islands_Demo 씬의 해·바다·수중 볼륨·포스트프로세스·Environment Manager를 해수면 0m에 맞춰 옮기고 밤낮을 붙임
     /// 4) 생성 설정(IslandSeedSettings)과 배치 프로필(IslandBiomeProfile) 에셋 (Data/WorldGen)
@@ -97,9 +97,31 @@ namespace ProjectCE.Editor.WorldGen
                 // 작은 바위: E로 바로 주워 돌 2.
                 result[name] = MakeHarvest(name, BkPrefab("Rocks/" + name), ResourceType.Stone, 2, 0f, 0.9f, 45f, null);
             }
+            foreach (var name in MineRocks)
+            {
+                // 바위(C-01): 돌곡괭이를 들고 좌클릭을 4초 누르고 있으면 돌 3. 다 캐면 사라졌다가 다음 날 아침 다시 생깁니다.
+                // 상호작용 반경(음수 = 모델 크기로 자동)은 놓일 크기(0.6~0.9배)의 가운데쯤 바닥 둘레에 맞춥니다.
+                var prefab = BkPrefab("Rocks/" + name);
+                result[name] = MakeHarvest(name, prefab, ResourceType.Stone, 3, 4f, -0.75f, 45f, null);
+            }
             return result;
         }
 
+        // 곡괭이로 캐는 바위로 쓰는 모양. 경치용 "큰 바위"에서는 뺐습니다(같은 모양인데 어떤 것은 캐지고 어떤 것은 안 캐지면 헷갈리므로).
+        private static readonly string[] MineRocks = { "Boulder_9", "Boulder_14" };
+
+        // 씬에 꺼낸 모델 바닥의 대략적인 반지름(m). 렌더러 경계의 가로·세로 중 큰 쪽 절반. 프리팹 에셋은 경계가 비어 있어 꺼낸 뒤에 잽니다.
+        private static float FootprintRadius(GameObject instance)
+        {
+            if (instance == null) return 1f;
+            var renderers = instance.GetComponentsInChildren<Renderer>(true);
+            if (renderers.Length == 0) return 1f;
+            var bounds = renderers[0].bounds;
+            foreach (var r in renderers) bounds.Encapsulate(r.bounds);
+            return Mathf.Clamp(Mathf.Max(bounds.extents.x, bounds.extents.z), .5f, 3f);
+        }
+
+        // radius가 음수면 모델 바닥 반지름에 -radius배를 곱해 씁니다.
         private static GameObject MakeHarvest(string name, GameObject basePrefab, ResourceType type, int amount, float chop, float radius, float respawn, GameObject stumpModel)
         {
             if (basePrefab == null) return null;
@@ -125,7 +147,7 @@ namespace ProjectCE.Editor.WorldGen
                 so.FindProperty("_amount").intValue = amount;
                 so.FindProperty("_chopSeconds").floatValue = chop;
                 so.FindProperty("_respawnSeconds").floatValue = respawn;
-                so.FindProperty("_interactRadius").floatValue = radius;
+                so.FindProperty("_interactRadius").floatValue = radius < 0f ? FootprintRadius(go) * -radius : radius;
                 so.FindProperty("_depletedVisual").objectReferenceValue = depleted;
                 so.ApplyModifiedPropertiesWithoutUndo();
                 return PrefabUtility.SaveAsPrefabAsset(go, path);
@@ -486,7 +508,9 @@ namespace ProjectCE.Editor.WorldGen
                 Obj("판다누스 (나무 채집)", Rule(spacing: 11f, chance: 0.45f, minY: 1.5f, maxY: 95f, minCoast: 15f, maxCoast: 1000f, maxSlope: 30f, cluster: (120f, 0f), scale: (0.9f, 1.8f), radius: 2.2f),
                     H("Pandanace1"), H("Pandanace2"), H("Pandanace3")),
                 Obj("큰 바위", Rule(spacing: 8f, chance: 0.35f, minY: -22f, maxY: 95f, minCoast: -40f, maxCoast: 1000f, maxSlope: 50f, cluster: (60f, 0.1f), scale: (0.5f, 2.4f), align: 0.6f, sink: 0.3f, radius: 2.5f),
-                    BkPrefab("Rocks/Boulder_8"), BkPrefab("Rocks/Boulder_9"), BkPrefab("Rocks/Boulder_10"), BkPrefab("Rocks/Boulder_11"), BkPrefab("Rocks/Boulder_14"), BkPrefab("Rocks/Boulder_15")),
+                    BkPrefab("Rocks/Boulder_8"), BkPrefab("Rocks/Boulder_10"), BkPrefab("Rocks/Boulder_11"), BkPrefab("Rocks/Boulder_15")),
+                Obj("바위 (곡괭이 채집)", Rule(spacing: 24f, chance: 0.45f, minY: 0.5f, maxY: 90f, minCoast: 10f, maxCoast: 1000f, maxSlope: 35f, cluster: (80f, 0f), scale: (0.6f, 0.9f), align: 0.5f, sink: 0.2f, radius: 2f),
+                    H("Boulder_9"), H("Boulder_14")),
                 Obj("작은 바위 (돌 채집)", Rule(spacing: 20f, chance: 0.4f, minY: 0.5f, maxY: 60f, minCoast: 8f, maxCoast: 1000f, maxSlope: 30f, scale: (0.55f, 0.85f), align: 0.5f, radius: 1.2f),
                     H("Boulder_12"), H("Boulder_13")),
                 Obj("덤불", Rule(spacing: 6f, chance: 0.5f, minY: 1f, maxY: 90f, minCoast: 14f, maxCoast: 1000f, maxSlope: 38f, cluster: (50f, -0.3f), scale: (0.8f, 2.4f), radius: 1.2f, terrainTree: true),
