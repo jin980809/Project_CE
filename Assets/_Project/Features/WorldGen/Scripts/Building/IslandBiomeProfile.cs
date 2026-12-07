@@ -62,6 +62,40 @@ namespace ProjectCE.Features.WorldGen
         public float BasemapDistance = 300f;
         public Color WavingGrassTint = new Color(0.7f, 0.6f, 0.5f);
 
+        [Header("필수 구조물 (레벨 요청서 L01)")]
+        [Tooltip("일반 연료통")]
+        public GameObject FuelCanPrefab;
+        [Tooltip("금 간 연료통(연료 미량: 시작 위치·작은 섬)")]
+        public GameObject CrackedFuelCanPrefab;
+        [Tooltip("화물 잔해(시작 위치에는 여러 개를 흩뿌리고, 단서 잔해는 하나씩)")]
+        public GameObject[] CargoPrefabs = Array.Empty<GameObject>();
+        [Tooltip("비행기 모델이 나오기 전까지 불시착 자리에 둘 큰 잔해(동체 조각을 키워서 씀)")]
+        public GameObject PlaneStandInPrefab;
+        public float PlaneStandInScale = 5f;
+        [Tooltip("동굴 입구")]
+        public GameObject[] CaveEntrancePrefabs = Array.Empty<GameObject>();
+        [Tooltip("동굴 입구 모델의 입구가 +Z(앞)를 보면 0. 모델 방향이 다르면 여기서 돌립니다(도).")]
+        public float CaveEntranceYawOffset = 0f;
+        [Tooltip("동굴 입구 모델 배율(원본 폭 약 5m)")]
+        public float CaveEntranceScale = 1.8f;
+        [Tooltip("입구 안쪽 검은 막 머티리얼. 비우면 검정 Unlit을 만들어 씀")]
+        public Material CaveDarkMaterial;
+        [Tooltip("검은 막 폭·높이(모델 기준 m)")]
+        public Vector2 CaveDarkSize = new Vector2(3.4f, 3.2f);
+        [Tooltip("검은 막 깊이(모델 기준 m, 입구 앞이 +Z). 테두리가 보이면 더 작은 값으로")]
+        public float CaveDarkDepth = -1.2f;
+        [Tooltip("큰 나무로 키워 쓸 나무 모델(채집용 아님)")]
+        public GameObject[] BigTreePrefabs = Array.Empty<GameObject>();
+        public float BigTreeScale = 2.8f;
+        [Tooltip("연못 수면. 비우면 단색 물 머티리얼을 만들어 씁니다.")]
+        public Material PondWaterMaterial;
+        public GameObject PondShorePrefab;
+        public GameObject DamagedPlanePrefab;
+        [Tooltip("파손된 비행기에서 부서진 쪽(모델 -X)이 캠프를 보도록 돌린 뒤 더할 각도(도). 부서진 쪽이 +X인 모델이면 180.")]
+        public float PlaneDamageYawOffset = 0f;
+        public GameObject RepairingPlanePrefab;
+        public GameObject RepairedPlanePrefab;
+
         [NonSerialized] private readonly List<ObjectEntry> _validObjects = new List<ObjectEntry>();
         [NonSerialized] private readonly List<DetailEntry> _validDetails = new List<DetailEntry>();
 

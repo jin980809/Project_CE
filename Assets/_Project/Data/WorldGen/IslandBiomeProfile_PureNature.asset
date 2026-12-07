@@ -203,8 +203,8 @@ MonoBehaviour:
       MaxSlope: 32
       ClusterScale: 90
       ClusterThreshold: -0.25
-      MinScale: 0.5
-      MaxScale: 0.9
+      MinScale: 0.9
+      MaxScale: 1.8
       AlignToNormal: 0
       Sink: 0
       Radius: 2
@@ -229,8 +229,8 @@ MonoBehaviour:
       MaxSlope: 30
       ClusterScale: 120
       ClusterThreshold: 0
-      MinScale: 0.4
-      MaxScale: 0.7
+      MinScale: 0.9
+      MaxScale: 1.8
       AlignToNormal: 0
       Sink: 0
       Radius: 2.2
@@ -309,8 +309,8 @@ MonoBehaviour:
       MaxSlope: 38
       ClusterScale: 50
       ClusterThreshold: -0.3
-      MinScale: 0.5
-      MaxScale: 1
+      MinScale: 0.8
+      MaxScale: 2.4
       AlignToNormal: 0
       Sink: 0
       Radius: 1.2
@@ -1281,3 +1281,29 @@ MonoBehaviour:
   HeightmapPixelError: 1
   BasemapDistance: 300
   WavingGrassTint: {r: 0.7, g: 0.6, b: 0.5, a: 1}
+  FuelCanPrefab: {fileID: 4775280605503905761, guid: bd1666d3d93bbfa4ab94e70bd10f682e, type: 3}
+  CrackedFuelCanPrefab: {fileID: 2775368005314114460, guid: 5e95a0eb452d1c74a9b4531a7b8dd0b0, type: 3}
+  CargoPrefabs:
+  - {fileID: 1100388072824636346, guid: c47c8bec389fff44daccd3a8ec41f96e, type: 3}
+  - {fileID: 5901667020334035405, guid: cfe1f3d2e19d716418907e69a67dd3e7, type: 3}
+  - {fileID: 7824655924210397093, guid: 95abf8019f1468b4cb43973ff2eda7be, type: 3}
+  PlaneStandInPrefab: {fileID: 3970420710435343953, guid: 2f62984a80e2897449806105fc0830c2, type: 3}
+  PlaneStandInScale: 5
+  CaveEntrancePrefabs:
+  - {fileID: 155461180913513095, guid: 88b78ed9a58cf94428692cb066fa8ba3, type: 3}
+  - {fileID: 7280579162916906636, guid: 5b9c82d0fb0f9e244998985b9fb1911d, type: 3}
+  CaveEntranceYawOffset: 0
+  CaveEntranceScale: 1.8
+  CaveDarkMaterial: {fileID: 0}
+  CaveDarkSize: {x: 3.4, y: 3.2}
+  CaveDarkDepth: -1.2
+  BigTreePrefabs:
+  - {fileID: 4862012380726095740, guid: 3116fe56d90a4e4bb3c63be2c7ca6068, type: 3}
+  - {fileID: 7847929318069722688, guid: 552365f4070b4fc8aac383be43a197ed, type: 3}
+  BigTreeScale: 2.8
+  PondWaterMaterial: {fileID: 2100000, guid: 60941b0d8db60574c899d6b44016d6fd, type: 2}
+  PondShorePrefab: {fileID: 6856262146318337507, guid: ffb515e52d2f6a84698eaee5bcfb3f28, type: 3}
+  DamagedPlanePrefab: {fileID: 6338472117924251808, guid: c551b3d61fabf2a4886fdc35e3bdbc65, type: 3}
+  PlaneDamageYawOffset: 0
+  RepairingPlanePrefab: {fileID: 3410368531151572612, guid: bac0e1e9e59154c4fb9e34bd308a80f5, type: 3}
+  RepairedPlanePrefab: {fileID: 7504549576163703914, guid: 5ed1e24ea47948a40a09cf88a0db8ea8, type: 3}

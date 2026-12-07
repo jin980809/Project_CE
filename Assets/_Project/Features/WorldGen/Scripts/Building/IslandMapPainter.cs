@@ -11,7 +11,7 @@ namespace ProjectCE.Features.WorldGen
     {
         static readonly Color DeepSea = Hex(0x24506a), ShallowSea = Hex(0x3a87a8);
         static readonly Color Sand = Hex(0xc9b48a), Grass = Hex(0x3f6a44), Rock = Hex(0x8a8478), Tree = Hex(0x2c4f33);
-        static readonly Color PondMark = Hex(0x6ec3ea), CliffMark = Hex(0x5a5650), CaveMark = Hex(0x1e1b18), WolfMark = Hex(0x9aa0b8), BoarMark = Hex(0xb07a52);
+        static readonly Color PondMark = Hex(0x6ec3ea), CaveMark = Hex(0x1e1b18);
         static readonly Color PlaneMark = Hex(0xf2f2ea), FuelMark = Hex(0xe0281e), SmallFuelMark = Hex(0xf2c018), CargoMark = Hex(0x7a5530);
         const float ShallowDepth = 6f, MaxSize = 1024, MinSize = 256, SteepSlope = 38f;
 
@@ -47,10 +47,7 @@ namespace ProjectCE.Features.WorldGen
                 switch (l.Kind)
                 {
                     case IslandLandmarkKind.Pond: Dot(pixels, size, l.Position, l.Radius, f.Origin, metersPerPixel, PondMark); break;
-                    case IslandLandmarkKind.Plateau: Ring(pixels, size, l.Position, l.Radius + 1.2f, f.Origin, metersPerPixel, CliffMark); break;
                     case IslandLandmarkKind.Cave: Dot(pixels, size, l.Position, l.Radius, f.Origin, metersPerPixel, CaveMark); break;
-                    case IslandLandmarkKind.WolfDen: Ring(pixels, size, l.Position, l.Radius, f.Origin, metersPerPixel, WolfMark); break;
-                    case IslandLandmarkKind.BoarDen: Ring(pixels, size, l.Position, l.Radius, f.Origin, metersPerPixel, BoarMark); break;
                     case IslandLandmarkKind.BigTree: Dot(pixels, size, l.Position, 5f, f.Origin, metersPerPixel, Tree); break;
                     case IslandLandmarkKind.Plane: Dot(pixels, size, l.Position, 5f, f.Origin, metersPerPixel, PlaneMark); break;
                 }
@@ -104,16 +101,6 @@ namespace ProjectCE.Features.WorldGen
                     float dx = x + .5f - cx, dy = y + .5f - cy;
                     if (dx * dx + dy * dy <= radius * radius) pixels[y * size + x] = color;
                 }
-        }
-
-        static void Ring(Color32[] pixels, int size, Vector3 world, float radiusMeters, float origin, float metersPerPixel, Color32 color)
-        {
-            int steps = Mathf.Max(24, Mathf.CeilToInt(2f * Mathf.PI * radiusMeters / metersPerPixel));
-            for (int i = 0; i < steps; i++)
-            {
-                float a = i * 2f * Mathf.PI / steps;
-                Dot(pixels, size, world + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * radiusMeters, metersPerPixel, origin, metersPerPixel, color);
-            }
         }
 
         static Color Hex(int rgb) => new Color(((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f);

@@ -1,13 +1,14 @@
 using System;
-using System.Collections.Generic;
+using ProjectCE.Core;
+using ProjectCE.Shared.Procedural;
 using UnityEngine;
 
 namespace ProjectCE.Features.WorldGen
 {
     /// <summary>
-    /// 레벨 요청서 L01: 필수 구조물을 임시 도형으로 그리고, 검증된 시드 목록에서 시드를 고릅니다.
-    /// 비행기·화물·연료통·사다리·동굴 모델이 Pure Nature에 없어 아트가 나올 때까지 색 도형으로 둡니다.
-    /// 절벽·동굴 벽만 충돌체가 있습니다(지금 이동은 Terrain 경사와 상관없이 올라가므로 벽으로 막음).
+    /// 레벨 요청서 L01: 필수 구조물을 프랍으로 놓고, 검증된 시드 목록에서 시드를 고릅니다.
+    /// 지형(고원·동굴 골·연못 바닥)은 생성 단계에서 이미 다듬어져 있으므로 여기서는 모델만 얹습니다.
+    /// 인위적인 도형·벽은 쓰지 않습니다. 모델이 없는 기장·사다리는 자리 데이터만 있습니다.
     /// </summary>
     public sealed partial class IslandWorld
     {
@@ -46,174 +47,260 @@ namespace ProjectCE.Features.WorldGen
             else Debug.LogWarning($"[IslandWorld] 시드 {Map.Seed} 필수 구조물 검증 실패 {problems.Count}건: " + string.Join(" / ", problems), this);
         }
 
-        // ---------------- 임시 도형 ----------------
+        // ---------------- 프랍 배치 ----------------
 
-        private static readonly Color PlaneColor = new Color(0.92f, 0.92f, 0.88f), PlaneStripe = new Color(0.75f, 0.2f, 0.18f);
-        private static readonly Color PilotColor = new Color(0.95f, 0.55f, 0.15f), CargoColor = new Color(0.55f, 0.38f, 0.2f);
-        private static readonly Color FuelColor = new Color(0.85f, 0.12f, 0.1f), SmallFuelColor = new Color(0.95f, 0.75f, 0.1f);
-        private static readonly Color PondColor = new Color(0.25f, 0.55f, 0.75f), CliffColor = new Color(0.45f, 0.43f, 0.4f);
-        private static readonly Color CaveColor = new Color(0.12f, 0.11f, 0.1f), LadderColor = new Color(0.6f, 0.45f, 0.25f);
-        private static readonly Color WolfColor = new Color(0.35f, 0.35f, 0.42f), BoarColor = new Color(0.45f, 0.3f, 0.22f);
-        private static readonly Color TrunkColor = new Color(0.4f, 0.28f, 0.16f), LeafColor = new Color(0.2f, 0.42f, 0.18f);
-        private static readonly Color BaseColor = new Color(0.9f, 0.9f, 0.3f);
-
-        private readonly Dictionary<Color, Material> _landmarkMaterials = new Dictionary<Color, Material>();
+        private static readonly Color PondFallbackColor = new Color(0.16f, 0.3f, 0.3f);
+        private Material _pondMaterial;
 
         private void BuildLandmarks()
         {
-            _landmarkMaterials.Clear();
+            // 돌산 꼭대기·나무 높이를 레이캐스트로 찾으므로 방금 만든 오브젝트의 충돌을 먼저 반영합니다.
+            Physics.SyncTransforms();
             var root = new GameObject("Landmarks").transform;
             root.SetParent(_generated, false);
+            // 모양 선택만 시드에 묶습니다(배치 위치는 생성 데이터가 정함).
+            var rng = new DeterministicRandom(SeedHash.Combine(Map.Seed, SeedHash.Id("landmark-props")));
             foreach (var l in Map.Landmarks)
             {
-                var go = new GameObject(l.Kind + (l.Kind == IslandLandmarkKind.FuelCan ? "_" + l.Site : ""));
-                go.transform.SetParent(root, false);
-                go.transform.SetPositionAndRotation(l.Position, Quaternion.Euler(0f, l.Yaw, 0f));
-                BuildLandmark(go.transform, l);
-            }
-            foreach (var w in IslandLandmarks.Walls(Map)) BuildWall(root, w);
-        }
-
-        private void BuildLandmark(Transform t, in IslandLandmark l)
-        {
-            switch (l.Kind)
-            {
-                case IslandLandmarkKind.Plane:
-                    // 물에 뜬 수상비행기: 동체·날개·꼬리·플로트 2개.
-                    Box(t, new Vector3(0f, 1.6f, 0f), new Vector3(1.8f, 1.6f, 9f), PlaneColor);
-                    Box(t, new Vector3(0f, 2.5f, 0.8f), new Vector3(12f, 0.25f, 1.8f), PlaneColor);
-                    Box(t, new Vector3(0f, 2.8f, -4.2f), new Vector3(0.2f, 1.6f, 1.2f), PlaneStripe);
-                    Box(t, new Vector3(-1.6f, 0.3f, 0.3f), new Vector3(0.6f, 0.5f, 7f), PlaneStripe);
-                    Box(t, new Vector3(1.6f, 0.3f, 0.3f), new Vector3(0.6f, 0.5f, 7f), PlaneStripe);
-                    break;
-                case IslandLandmarkKind.Pilot:
-                    // 다쳐 누워 있는 기장.
-                    Shape(t, PrimitiveType.Capsule, new Vector3(0f, 0.3f, 0f), new Vector3(0.6f, 0.9f, 0.6f), PilotColor, Quaternion.Euler(90f, 0f, 0f));
-                    break;
-                case IslandLandmarkKind.BaseSite:
-                    // 거점 터 16m x 16m 테두리.
-                    for (int i = 0; i < 4; i++)
-                    {
-                        var rot = Quaternion.Euler(0f, i * 90f, 0f);
-                        Box(t, rot * new Vector3(0f, 0.05f, 8f), rot * new Vector3(16f, 0.1f, 0.25f), BaseColor, abs: true);
-                    }
-                    break;
-                case IslandLandmarkKind.Cargo:
-                    Box(t, new Vector3(0f, 0.5f, 0f), new Vector3(1.4f, 1f, 1f), CargoColor, Quaternion.Euler(0f, 12f, 4f));
-                    Box(t, new Vector3(1.3f, 0.35f, 0.6f), new Vector3(0.9f, 0.7f, 0.9f), CargoColor, Quaternion.Euler(8f, -20f, 0f));
-                    Box(t, new Vector3(-0.8f, 0.3f, 1f), new Vector3(1.6f, 0.15f, 0.6f), CargoColor, Quaternion.Euler(0f, 40f, 10f));
-                    break;
-                case IslandLandmarkKind.ClueCargo:
-                    // 단서 잔해: 연료통 쪽(앞)을 향해 쓰러진 상자 하나와 조각.
-                    Box(t, new Vector3(0f, 0.35f, 0f), new Vector3(0.9f, 0.7f, 0.7f), CargoColor, Quaternion.Euler(0f, 0f, 15f));
-                    Box(t, new Vector3(0f, 0.08f, 1.1f), new Vector3(0.3f, 0.12f, 1.2f), CargoColor);
-                    break;
-                case IslandLandmarkKind.FuelCan:
-                    Shape(t, PrimitiveType.Cylinder, new Vector3(0f, 0.45f, 0f), new Vector3(0.6f, 0.45f, 0.6f), l.Small ? SmallFuelColor : FuelColor);
-                    break;
-                case IslandLandmarkKind.Pond:
-                    // 수면. 물 판정은 IWaterMap(WaterNear)이 연못 목록으로 합니다.
-                    Shape(t, PrimitiveType.Cylinder, Vector3.zero, new Vector3(l.Radius * 2f + 1f, 0.01f, l.Radius * 2f + 1f), PondColor);
-                    break;
-                case IslandLandmarkKind.Ladder:
+                switch (l.Kind)
                 {
-                    // 절벽 아래에서 윗면 가장자리까지 기댄 사다리. 오르기 조작은 아직 없으므로 사다리 자리는 벽이 비어 있습니다.
-                    float run = l.Height / 3f + 1f;
-                    float length = Mathf.Sqrt(run * run + l.Height * l.Height);
-                    float tilt = Mathf.Atan2(run, l.Height) * Mathf.Rad2Deg;
-                    var mid = new Vector3(0f, l.Height * 0.5f, run * 0.5f);
-                    var lean = Quaternion.Euler(tilt, 0f, 0f);
-                    Box(t, mid + new Vector3(-0.35f, 0f, 0f), new Vector3(0.1f, length, 0.1f), LadderColor, lean);
-                    Box(t, mid + new Vector3(0.35f, 0f, 0f), new Vector3(0.1f, length, 0.1f), LadderColor, lean);
-                    for (float s = 0.5f; s < length; s += 0.5f)
-                        Box(t, lean * new Vector3(0f, s - length * 0.5f, 0f) + mid, new Vector3(0.7f, 0.06f, 0.06f), LadderColor, lean);
-                    break;
-                }
-                case IslandLandmarkKind.Cave:
-                    // 어두운 바닥(위가 뚫린 동굴). 실제 어둠 연출은 조명 작업 때.
-                    Shape(t, PrimitiveType.Cylinder, new Vector3(0f, 0.05f, 0f), new Vector3(l.Radius * 2f, 0.02f, l.Radius * 2f), CaveColor);
-                    break;
-                case IslandLandmarkKind.WolfDen:
-                case IslandLandmarkKind.BoarDen:
-                {
-                    var color = l.Kind == IslandLandmarkKind.WolfDen ? WolfColor : BoarColor;
-                    Box(t, new Vector3(0f, 0.6f, 0f), new Vector3(2.5f, 1.2f, 2f), color);
-                    for (int i = 0; i < 12; i++)
+                    case IslandLandmarkKind.Plane:
                     {
-                        float a = i * 30f * Mathf.Deg2Rad;
-                        var p = new Vector3(Mathf.Cos(a) * l.Radius, 0f, Mathf.Sin(a) * l.Radius);
-                        p.y = Map.Field.SampleHeight(t.position.x + p.x, t.position.z + p.z) - t.position.y + 0.6f;
-                        Box(t, p, new Vector3(0.25f, 1.2f, 0.25f), color, abs: true);
+                        var plane = _profile.DamagedPlanePrefab;
+                        float yaw = l.Yaw;
+                        if (plane != null)
+                        {
+                            // 파손된 쪽(모델 -X, 부러진 날개)이 캠프·섬을 보게 돌립니다. -X가 캠프를 보려면 앞(+Z)이 캠프 방향에서 90도 돌아가 있어야 합니다.
+                            // 너무 반듯하지 않게 시드로 ±12도 흔듭니다. 별도 난수를 써서 다른 프랍 선택은 바뀌지 않게 합니다.
+                            var toCamp = Map.CampPosition - l.Position;
+                            if (toCamp.x * toCamp.x + toCamp.z * toCamp.z > 0.01f)
+                            {
+                                var wobble = new DeterministicRandom(SeedHash.Combine(Map.Seed, SeedHash.Id("plane-yaw")));
+                                yaw = Mathf.Atan2(toCamp.x, toCamp.z) * Mathf.Rad2Deg + 90f + _profile.PlaneDamageYawOffset + wobble.Range(-12f, 12f);
+                            }
+                        }
+                        var go = Place(plane != null ? plane : _profile.PlaneStandInPrefab, root, l.Position,
+                            Quaternion.Euler(0f, yaw, 0f), plane != null ? 1f : _profile.PlaneStandInScale);
+                        if (go != null) go.name = plane != null ? "CE_CoastalFloatplane_Damaged" : "Plane (임시: 동체 조각)";
+                        break;
                     }
-                    break;
+                    case IslandLandmarkKind.Cargo:
+                    {
+                        // 불시착 때 흩어진 화물: 2.5m 안에 4개를 기울여 흩뿌립니다.
+                        for (int i = 0; i < 4; i++)
+                        {
+                            float a = rng.Range(0f, 360f) * Mathf.Deg2Rad, r = i == 0 ? 0f : rng.Range(1.2f, 2.6f);
+                            var p = l.Position + new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r);
+                            var go = OnGround(PickPrefab(_profile.CargoPrefabs, rng), root, p, rng.Range(0f, 360f), rng.Range(-8f, 8f));
+                            if (go != null) SetLayer(go.transform, WorldLayers.Obstacle);
+                        }
+                        break;
+                    }
+                    case IslandLandmarkKind.ClueCargo:
+                    {
+                        // 단서 잔해는 다음 단서(연료통) 쪽을 향해 하나만 둡니다.
+                        var go = OnGround(PickPrefab(_profile.CargoPrefabs, rng), root, l.Position, l.Yaw, rng.Range(-10f, 10f));
+                        if (go != null) SetLayer(go.transform, WorldLayers.Obstacle);
+                        break;
+                    }
+                    case IslandLandmarkKind.FuelCan:
+                        BuildFuelCan(root, l, rng);
+                        break;
+                    case IslandLandmarkKind.Cave:
+                    {
+                        // 동굴은 입구 모델만: 골 끝 비탈에 박아 넣고 골 쪽(바깥)을 보게 합니다.
+                        var prefab = PickPrefab(_profile.CaveEntrancePrefabs, rng);
+                        var forward = Quaternion.Euler(0f, l.Yaw, 0f) * Vector3.forward;
+                        // 키운 모델의 뒤쪽 절반이 비탈에 묻히도록 골 끝보다 조금 앞에 놓습니다.
+                        var p = l.Position + forward * (l.Radius - 1.5f);
+                        p.y = Map.Field.SampleHeight(p.x, p.z);
+                        var go = Place(prefab, root, p, Quaternion.Euler(0f, l.Yaw + 180f + _profile.CaveEntranceYawOffset, 0f), _profile.CaveEntranceScale);
+                        if (go != null)
+                        {
+                            SetLayer(go.transform, WorldLayers.Obstacle);
+                            BuildCaveDark(go.transform);
+                        }
+                        break;
+                    }
+                    case IslandLandmarkKind.BigTree:
+                    {
+                        var prefab = PickPrefab(_profile.BigTreePrefabs, rng);
+                        var p = l.Position;
+                        p.y = Map.Field.SampleHeight(p.x, p.z) - 0.3f;
+                        var go = Place(prefab, root, p, Quaternion.Euler(0f, l.Yaw, 0f), _profile.BigTreeScale);
+                        if (go != null)
+                        {
+                            go.name = "BigTree";
+                            SetLayer(go.transform, WorldLayers.Obstacle);
+                        }
+                        break;
+                    }
+                    case IslandLandmarkKind.Pond:
+                        BuildPondSurface(root, l);
+                        break;
+                    // 기장·사다리는 모델이 없어 아직 그리지 않습니다(자리 데이터만 있음).
+                    // 거점 터·고원·절벽 위는 지형·돌산 자체가 구조물입니다.
                 }
-                case IslandLandmarkKind.BigTree:
-                    Shape(t, PrimitiveType.Cylinder, new Vector3(0f, l.Height * 0.5f, 0f), new Vector3(2.4f, l.Height * 0.5f, 2.4f), TrunkColor);
-                    Shape(t, PrimitiveType.Sphere, new Vector3(0f, l.Height - 3.5f, 0f), new Vector3(9f, 6f, 9f), LeafColor);
-                    break;
             }
+            Physics.SyncTransforms();
         }
 
-        private void BuildWall(Transform root, in IslandLandmarks.Wall w)
+        private void BuildFuelCan(Transform root, in IslandLandmark l, DeterministicRandom rng)
         {
-            var go = new GameObject("Wall");
-            go.transform.SetParent(root, false);
-            go.transform.position = new Vector3(w.Center.x, 0f, w.Center.y);
-            const float Segment = 2.5f;
-            int count = Mathf.CeilToInt(2f * Mathf.PI * w.Radius / Segment);
-            var gapDir = new Vector2(Mathf.Cos(w.GapAngle), Mathf.Sin(w.GapAngle));
-            var color = w.GapHalfWidth > 2f ? CaveColor : CliffColor;
-            for (int i = 0; i < count; i++)
+            var prefab = l.Small && _profile.CrackedFuelCanPrefab != null ? _profile.CrackedFuelCanPrefab : _profile.FuelCanPrefab;
+            if (prefab == null) return;
+            float yaw = rng.Range(0f, 360f);
+            GameObject go;
+            if (l.Site == IslandLandmarkKind.CliffTop && TopOfRock(l.Position, 4f, out var top))
             {
-                float a = (i + 0.5f) * 2f * Mathf.PI / count;
-                var dir = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
-                var p = w.Center + dir * w.Radius;
-                // 입구 자리는 비웁니다.
-                var v = p - w.Center;
-                float along = Vector2.Dot(v, gapDir), lateral = Mathf.Abs(v.x * gapDir.y - v.y * gapDir.x);
-                if (along > 0f && lateral < w.GapHalfWidth + Segment * 0.5f) continue;
-                float ground = Map.Field.SampleHeight(p.x, p.y);
-                float bottom = Mathf.Min(w.Bottom, ground - 0.5f), top = w.Top;
-                var seg = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                seg.name = "Segment";
-                seg.transform.SetParent(go.transform, false);
-                seg.transform.SetPositionAndRotation(new Vector3(p.x, (bottom + top) * 0.5f, p.y), Quaternion.LookRotation(new Vector3(-dir.y, 0f, dir.x)));
-                seg.transform.localScale = new Vector3(0.8f, top - bottom, Segment + 0.15f);
-                seg.GetComponent<Renderer>().sharedMaterial = LandmarkMaterial(color);
+                // 돌산 꼭대기 바위 표면 위.
+                go = Place(prefab, root, top, Quaternion.Euler(0f, yaw, 0f), 1f);
             }
-        }
-
-        private GameObject Box(Transform parent, Vector3 local, Vector3 size, Color color, Quaternion? rotation = null, bool abs = false)
-        {
-            if (abs)
+            else if (l.Site == IslandLandmarkKind.BigTree)
             {
-                // size가 회전된 벡터로 들어오면 축 크기만 씁니다.
-                size = new Vector3(Mathf.Abs(size.x), Mathf.Abs(size.y), Mathf.Abs(size.z));
+                // 큰 나무 밑동 옆, 뿌리 사이에 끼어 있는 통.
+                var p = l.Position + Quaternion.Euler(0f, yaw, 0f) * Vector3.forward * (l.Radius * 0.6f + 0.6f);
+                go = OnGround(prefab, root, p, yaw, 0f);
             }
-            return Shape(parent, PrimitiveType.Cube, local, size, color, rotation);
+            else
+            {
+                go = OnGround(prefab, root, l.Position, yaw, 0f);
+            }
+            if (go != null) go.name = "FuelCan_" + l.Site + (l.Small ? "_Small" : "");
         }
 
-        private GameObject Shape(Transform parent, PrimitiveType type, Vector3 local, Vector3 scale, Color color, Quaternion? rotation = null)
+        /// <summary>돌산 중심 근처에서 가장 높은 바위 윗면을 찾습니다.</summary>
+        private static bool TopOfRock(Vector3 center, float searchRadius, out Vector3 top)
         {
-            var go = GameObject.CreatePrimitive(type);
-            go.transform.SetParent(parent, false);
-            go.transform.localPosition = local;
-            go.transform.localRotation = rotation ?? Quaternion.identity;
-            go.transform.localScale = scale;
-            // 임시 도형은 길을 막지 않게 충돌체를 뺍니다(벽만 충돌).
-            Remove(go.GetComponent<Collider>());
-            go.GetComponent<Renderer>().sharedMaterial = LandmarkMaterial(color);
+            top = center;
+            bool found = false;
+            for (int i = 0; i < 9; i++)
+            {
+                var offset = i == 0 ? Vector2.zero : new Vector2(Mathf.Cos(i * 45f * Mathf.Deg2Rad), Mathf.Sin(i * 45f * Mathf.Deg2Rad)) * searchRadius;
+                var from = new Vector3(center.x + offset.x, 400f, center.z + offset.y);
+                if (!Physics.Raycast(from, Vector3.down, out var hit, 500f, 1 << WorldLayers.Obstacle, QueryTriggerInteraction.Ignore)) continue;
+                if (hit.normal.y < 0.6f) continue;
+                if (!found || hit.point.y > top.y) top = hit.point;
+                found = true;
+            }
+            return found;
+        }
+
+        /// <summary>지면에 붙이고 지면 기울기를 따라 눕힙니다(조금 더 흔들어 떨어진 느낌).</summary>
+        private GameObject OnGround(GameObject prefab, Transform parent, Vector3 position, float yaw, float tilt)
+        {
+            if (prefab == null) return null;
+            position.y = Map.Field.SampleHeight(position.x, position.z);
+            var normal = Map.Field.SampleNormal(position.x, position.z);
+            var rot = Quaternion.FromToRotation(Vector3.up, normal) * Quaternion.Euler(tilt, yaw, tilt * 0.5f);
+            return Place(prefab, parent, position, rot, 1f);
+        }
+
+        private static GameObject Place(GameObject prefab, Transform parent, Vector3 position, Quaternion rotation, float scale)
+        {
+            if (prefab == null) return null;
+            var pt = prefab.transform;
+            var go = Spawn(prefab, position, rotation * pt.localRotation, parent);
+            go.transform.localScale = pt.localScale * scale;
             return go;
         }
 
-        private Material LandmarkMaterial(Color color)
+        private static GameObject PickPrefab(GameObject[] prefabs, DeterministicRandom rng)
         {
-            if (_landmarkMaterials.TryGetValue(color, out var m) && m != null) return m;
+            if (prefabs == null || prefabs.Length == 0) return null;
+            var p = prefabs[rng.Range(0, prefabs.Length)];
+            if (p != null) return p;
+            foreach (var other in prefabs) if (other != null) return other;
+            return null;
+        }
+
+        /// <summary>
+        /// 연못 수면. 바닥은 생성 단계에서 지형이 파 놓았으므로, 가운데서 방사형으로 물가(지면이 수면보다 높아지는 곳)까지
+        /// 늘린 물 메시를 만듭니다. 사각 판이 둑 밖으로 비치지 않고 물가 모양을 그대로 따라갑니다.
+        /// </summary>
+        private void BuildPondSurface(Transform root, in IslandLandmark l)
+        {
+            const int Rays = 48;
+            const float Step = 0.5f, Overlap = 0.6f;
+            float maxReach = l.Radius * 2f + 6f;
+            var vertices = new Vector3[Rays + 1];
+            var triangles = new int[Rays * 3];
+            vertices[0] = Vector3.zero;
+            for (int i = 0; i < Rays; i++)
+            {
+                float a = i * 2f * Mathf.PI / Rays;
+                var dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                float r = Step;
+                while (r < maxReach && Map.Field.SampleHeight(l.Position.x + dir.x * r, l.Position.z + dir.z * r) < l.Position.y) r += Step;
+                // 물가 아래로 조금 더 넣어 틈이 보이지 않게 합니다(넘친 부분은 지형에 가려짐).
+                vertices[i + 1] = dir * (r + Overlap);
+                triangles[i * 3] = 0;
+                triangles[i * 3 + 1] = (i + 1) % Rays + 1;
+                triangles[i * 3 + 2] = i + 1;
+            }
+            var mesh = new Mesh { name = "PondWater" };
+            mesh.vertices = vertices;
+            mesh.triangles = triangles;
+            var uv = new Vector2[vertices.Length];
+            for (int i = 0; i < uv.Length; i++) uv[i] = new Vector2(vertices[i].x, vertices[i].z) * 0.1f;
+            mesh.uv = uv;
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+
+            var go = new GameObject("PondWater");
+            go.transform.SetParent(root, false);
+            go.transform.position = l.Position;
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var renderer = go.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = _profile.PondWaterMaterial != null ? _profile.PondWaterMaterial : PondMaterial();
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            if (_profile.PondShorePrefab != null)
+                Spawn(_profile.PondShorePrefab, go.transform.position, go.transform.rotation, go.transform);
+        }
+
+        private Material _caveDarkMaterial;
+
+        /// <summary>
+        /// 동굴 입구 안쪽을 검게 막아 속이 보이지 않게 합니다. 나중에 장소 전환 트리거를 이 자리(CaveDark)에 붙입니다.
+        /// 입구 모델 안에 자식으로 두어 모델 배율·방향을 그대로 따릅니다(모델 앞 = +Z, 막은 앞을 봄).
+        /// </summary>
+        private void BuildCaveDark(Transform entrance)
+        {
+            var dark = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            dark.name = "CaveDark";
+            // 충돌 없음: 지금은 막기만 하고, 들어가는 기믹은 나중에 트리거로 만듭니다.
+            Remove(dark.GetComponent<Collider>());
+            var t = dark.transform;
+            t.SetParent(entrance, false);
+            var size = _profile.CaveDarkSize;
+            // 아래 가장자리는 땅속으로 조금 넣어 바닥 틈이 보이지 않게 합니다.
+            t.localPosition = new Vector3(0f, size.y * 0.5f - 0.3f, _profile.CaveDarkDepth);
+            // 기본 Quad는 앞면이 -Z를 봅니다. 입구 앞(+Z)에서 보이도록 뒤집습니다.
+            t.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            t.localScale = new Vector3(size.x, size.y, 1f);
+            var renderer = dark.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = _profile.CaveDarkMaterial != null ? _profile.CaveDarkMaterial : CaveDarkMaterial();
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+        }
+
+        private Material CaveDarkMaterial()
+        {
+            if (_caveDarkMaterial != null) return _caveDarkMaterial;
+            var shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
+            _caveDarkMaterial = new Material(shader) { name = "CaveDark (임시)", color = Color.black };
+            if (_caveDarkMaterial.HasProperty("_BaseColor")) _caveDarkMaterial.SetColor("_BaseColor", Color.black);
+            return _caveDarkMaterial;
+        }
+
+        private Material PondMaterial()
+        {
+            if (_pondMaterial != null) return _pondMaterial;
             var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-            m = new Material(shader) { name = "Landmark_" + ColorUtility.ToHtmlStringRGB(color), color = color };
-            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", color);
-            _landmarkMaterials[color] = m;
-            return m;
+            _pondMaterial = new Material(shader) { name = "PondWater (임시)", color = PondFallbackColor };
+            if (_pondMaterial.HasProperty("_BaseColor")) _pondMaterial.SetColor("_BaseColor", PondFallbackColor);
+            if (_pondMaterial.HasProperty("_Smoothness")) _pondMaterial.SetFloat("_Smoothness", 0.92f);
+            return _pondMaterial;
         }
 
         // ---------------- 민물 ----------------

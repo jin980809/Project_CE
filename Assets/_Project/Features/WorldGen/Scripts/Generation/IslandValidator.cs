@@ -23,58 +23,40 @@ namespace ProjectCE.Features.WorldGen
             MainIslandExtent(f, out float width, out float depth);
             if (width < RequiredLand || depth < RequiredLand) problems.Add($"육지 범위 {width:0}m x {depth:0}m < {RequiredLand:0}m");
 
-            // L01-04~17 필수 구조물
+            // L01-03 작은 섬: 2개 이상
+            int smallIslands = IslandLandmarks.SmallIslandCenters(f).Count;
+            if (smallIslands < IslandLandmarks.MinSmallIslands) problems.Add($"작은 섬 {smallIslands}개 < {IslandLandmarks.MinSmallIslands}개");
+
+            // L01-04~17 필수 구조물 (서식지 L01-14·15는 아직 만들지 않음)
             Require(map, problems, IslandLandmarkKind.Plane, IslandLandmarkKind.BaseSite, "불시착 비행기");
             Require(map, problems, IslandLandmarkKind.Pilot, IslandLandmarkKind.BaseSite, "기장");
             Require(map, problems, IslandLandmarkKind.BaseSite, IslandLandmarkKind.BaseSite, "거점 터");
             Require(map, problems, IslandLandmarkKind.Cargo, IslandLandmarkKind.BaseSite, "화물 잔해");
             Require(map, problems, IslandLandmarkKind.FuelCan, IslandLandmarkKind.BaseSite, "첫 연료통");
             Require(map, problems, IslandLandmarkKind.Pond, IslandLandmarkKind.BaseSite, "시작 민물 수원");
-            Require(map, problems, IslandLandmarkKind.Cave, IslandLandmarkKind.Cave, "동굴");
+            Require(map, problems, IslandLandmarkKind.Cave, IslandLandmarkKind.Cave, "동굴 입구");
             Require(map, problems, IslandLandmarkKind.FuelCan, IslandLandmarkKind.Cave, "동굴 연료통");
-            Require(map, problems, IslandLandmarkKind.Plateau, IslandLandmarkKind.Plateau, "고원·절벽");
-            Require(map, problems, IslandLandmarkKind.Ladder, IslandLandmarkKind.Plateau, "절벽 사다리");
-            Require(map, problems, IslandLandmarkKind.FuelCan, IslandLandmarkKind.Plateau, "절벽 위 연료통");
+            Require(map, problems, IslandLandmarkKind.CliffTop, IslandLandmarkKind.CliffTop, "절벽(돌산)");
+            Require(map, problems, IslandLandmarkKind.FuelCan, IslandLandmarkKind.CliffTop, "절벽 위 연료통");
+            Require(map, problems, IslandLandmarkKind.Plateau, IslandLandmarkKind.Plateau, "고원");
             Require(map, problems, IslandLandmarkKind.Pond, IslandLandmarkKind.Pond, "시작 위치 밖 수원");
-            Require(map, problems, IslandLandmarkKind.WolfDen, IslandLandmarkKind.WolfDen, "늑대 서식지");
-            Require(map, problems, IslandLandmarkKind.FuelCan, IslandLandmarkKind.WolfDen, "늑대 서식지 연료통");
-            Require(map, problems, IslandLandmarkKind.BoarDen, IslandLandmarkKind.BoarDen, "멧돼지 서식지");
-            Require(map, problems, IslandLandmarkKind.FuelCan, IslandLandmarkKind.BoarDen, "멧돼지 서식지 연료통");
             Require(map, problems, IslandLandmarkKind.BigTree, IslandLandmarkKind.BigTree, "큰 나무");
             Require(map, problems, IslandLandmarkKind.FuelCan, IslandLandmarkKind.BigTree, "큰 나무 연료통");
 
-            // 걸어서 갈 수 있는지: 사다리를 열면 모든 본섬 연료통에 닿고, 사다리를 막으면 절벽 위에 못 닿아야 합니다.
-            var camp = new Vector2(map.CampPosition.x, map.CampPosition.z);
-            var walls = IslandLandmarks.Walls(map);
-            var open = new IslandWalkGrid(f, walls, sealLadders: false);
-            open.Flood(camp);
-            int clues = 0;
+            // 걸어서 갈 수 있는지: 본섬 연료통(돌산 위는 사다리 자리)과 수원, 고원에 시작 위치에서 닿아야 합니다.
+            var grid = new IslandWalkGrid(f);
+            grid.Flood(new Vector2(map.CampPosition.x, map.CampPosition.z));
+            int fuelsNeedingClues = 0, clues = 0;
             foreach (var l in map.Landmarks)
+            {
                 if (l.Kind == IslandLandmarkKind.ClueCargo) clues++;
-            foreach (var l in map.Landmarks)
-            {
-                if (l.Kind != IslandLandmarkKind.FuelCan || l.Site == IslandLandmarkKind.BaseSite || l.Site == IslandLandmarkKind.FuelCan) continue;
-                if (l.Site == IslandLandmarkKind.BigTree) continue; // 나무 꼭대기는 나무 밑동으로 봅니다(아래에서 확인).
-                if (!open.Reachable(new Vector2(l.Position.x, l.Position.z))) problems.Add($"{l.Site} 연료통에 걸어서 못 감");
-            }
-            foreach (var l in map.Landmarks)
-            {
-                if (l.Kind == IslandLandmarkKind.BigTree && !open.Reachable(new Vector2(l.Position.x, l.Position.z))) problems.Add("큰 나무에 걸어서 못 감");
-                if (l.Kind == IslandLandmarkKind.Pond && !open.Reachable(new Vector2(l.Position.x, l.Position.z) + new Vector2(l.Radius + 2f, 0f))
-                    && !open.Reachable(new Vector2(l.Position.x, l.Position.z) - new Vector2(l.Radius + 2f, 0f))) problems.Add("수원에 걸어서 못 감");
-            }
-            foreach (var l in map.Landmarks)
-            {
-                if (l.Kind != IslandLandmarkKind.Plateau) continue;
-                var sealedGrid = new IslandWalkGrid(f, walls, sealLadders: true);
-                sealedGrid.Flood(camp);
-                if (sealedGrid.Reachable(new Vector2(l.Position.x, l.Position.z))) problems.Add("절벽 위에 사다리 없이 올라갈 수 있음");
+                bool fuel = l.Kind == IslandLandmarkKind.FuelCan && l.Site != IslandLandmarkKind.BaseSite && l.Site != IslandLandmarkKind.FuelCan;
+                if (fuel) fuelsNeedingClues++;
+                if (!fuel && l.Kind != IslandLandmarkKind.Pond && l.Kind != IslandLandmarkKind.Plateau) continue;
+                if (!grid.Reachable(IslandLandmarks.WalkTarget(map, l))) problems.Add($"{l.Site} {l.Kind}에 걸어서 못 감");
             }
 
             // L01-17: 단서 잔해는 연료통마다 있어야 합니다(시작 위치 통은 화물 잔해 옆이라 제외).
-            int fuelsNeedingClues = 0;
-            foreach (var l in map.Landmarks)
-                if (l.Kind == IslandLandmarkKind.FuelCan && l.Site != IslandLandmarkKind.BaseSite && l.Site != IslandLandmarkKind.FuelCan) fuelsNeedingClues++;
             if (clues < fuelsNeedingClues) problems.Add($"단서 잔해 {clues}개 < 연료통 {fuelsNeedingClues}개");
             return problems;
         }

@@ -23,14 +23,14 @@ namespace ProjectCE.Features.WorldGen
     /// <summary>필수 구조물 종류(레벨 요청서 L01). 모델이 나오기 전까지는 임시 도형으로 그립니다.</summary>
     public enum IslandLandmarkKind
     {
-        Plane, Pilot, BaseSite, Cargo, FuelCan, Pond, Plateau, Ladder, Cave, WolfDen, BoarDen, BigTree, ClueCargo,
+        Plane, Pilot, BaseSite, Cargo, FuelCan, Pond, Plateau, Ladder, Cave, CliffTop, BigTree, ClueCargo,
     }
 
     /// <summary>
     /// 필수 구조물 하나. Site는 연료통·단서 잔해가 어느 구조물에 속하는지(시작 구역은 BaseSite)입니다.
-    /// Radius·Height 뜻은 종류마다 다릅니다: 연못 = 수면 반지름, 고원 = 윗면 반지름·절벽 높이, 동굴 = 바닥 반지름·깊이,
-    /// 서식지 = 구역 반지름, 큰 나무·사다리 = 높이. 고원·동굴의 Yaw는 입구(사다리·경사로) 방향의 수학 각도(+X에서 +Z 쪽, 도)이고,
-    /// 나머지의 Yaw는 Unity 회전(+Z 기준, 도)입니다.
+    /// Radius·Height 뜻은 종류마다 다릅니다: 연못 = 물가 최대 반지름, 고원 = 윗면 반지름·주변보다 높은 정도,
+    /// 동굴 = 입구에서 안쪽까지 길이·입구 위 언덕 높이, 절벽(돌산) = 돌산 반지름. Yaw는 Unity 회전(+Z 기준, 도)이고 동굴은 안쪽 방향입니다.
+    /// 절벽 위·큰 나무 위 연료통의 높이는 모델에 맞춰 그릴 때 정합니다.
     /// </summary>
     public struct IslandLandmark
     {

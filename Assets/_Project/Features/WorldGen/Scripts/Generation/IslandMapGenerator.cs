@@ -11,15 +11,16 @@ namespace ProjectCE.Features.WorldGen
     public static class IslandMapGenerator
     {
         /// <summary>생성 규칙이 바뀌어 같은 시드에서 다른 섬이 나오면 올립니다. 저장된 섬과 맞지 않을 때 경고에 씁니다.</summary>
-        public const int GenVersion = 8;
+        public const int GenVersion = 11;
 
         public static IslandMap Generate(ulong seed, IslandShapeParams p, IslandRules rules)
         {
             var map = new IslandMap { Seed = seed, Params = p, Rules = rules };
             map.Field = IslandShapeBuilder.Build(seed, p);
             ChooseCamp(map);
-            IslandLandmarks.Place(map);
+            IslandLandmarks.PlaceBeforeScatter(map);
             Scatter(map);
+            IslandLandmarks.PlaceAfterScatter(map);
             BuildHabitat(map);
             map.Checksum = Checksum(map);
             return map;
@@ -229,12 +230,11 @@ namespace ProjectCE.Features.WorldGen
         {
             switch (l.Kind)
             {
-                case IslandLandmarkKind.Plateau: return l.Radius + l.Height / 3f + 3f;
-                case IslandLandmarkKind.Cave: return l.Radius + 20f;
-                case IslandLandmarkKind.Pond: return l.Radius + 4f;
+                // 고원은 나무·바위가 그대로 자라는 땅이라 비우지 않습니다.
+                case IslandLandmarkKind.Plateau: return 0f;
+                case IslandLandmarkKind.Cave: return l.Radius + 3f;
+                case IslandLandmarkKind.Pond: return l.Radius + 2f;
                 case IslandLandmarkKind.BaseSite: return 12f;
-                case IslandLandmarkKind.WolfDen:
-                case IslandLandmarkKind.BoarDen:
                 case IslandLandmarkKind.BigTree: return 6f;
                 case IslandLandmarkKind.Ladder:
                 case IslandLandmarkKind.Cargo:
@@ -258,21 +258,8 @@ namespace ProjectCE.Features.WorldGen
                 {
                     float x = -half + (gx + rng.NextFloat()) * Step, z = -half + (gz + rng.NextFloat()) * Step;
                     if (f.SampleCoast(x, z) < 35f || f.SampleSlope(x, z) > 25f) continue;
-                    if (InsideCliffOrCave(map, x, z)) continue;
                     map.Habitat.Add(new Vector3(x, f.SampleHeight(x, z), z));
                 }
-        }
-
-        // 고원 위와 동굴 안에는 동물이 생기지 않게 합니다(사다리·경사로로만 들어가는 곳).
-        private static bool InsideCliffOrCave(IslandMap map, float x, float z)
-        {
-            foreach (var l in map.Landmarks)
-            {
-                if (l.Kind != IslandLandmarkKind.Plateau && l.Kind != IslandLandmarkKind.Cave) continue;
-                float dx = x - l.Position.x, dz = z - l.Position.z, r = l.Radius + 4f;
-                if (dx * dx + dz * dz < r * r) return true;
-            }
-            return false;
         }
 
         private static uint Checksum(IslandMap map)

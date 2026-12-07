@@ -6,8 +6,10 @@ using UnityEngine;
 namespace ProjectCE.Features.WorldGen
 {
     /// <summary>
-    /// 시드 → 섬 높이 격자. 시드마다 섬 종류(초승달·둥근 섬·긴 섬·군도·환초·반도·쌍둥이)를 고르고
-    /// 방향·크기·굴곡도 다르게 하며, 둘레에 중간 섬과 작은 바위섬을 흩뿌립니다.
+    /// 시드 → 섬 높이 격자. 실제 섬처럼 보이게 도형(원·별·아령·고리)을 이어 붙이지 않고,
+    /// 조금 늘인 땅덩이를 큰 노이즈(반도·만)·좁은 노이즈(깊은 후미)·잔 노이즈(해안 굴곡)로 깎아 만듭니다.
+    /// 작은 섬은 본섬 해안 가까운 앞바다에 불규칙한 모양으로 무리 지어 둡니다.
+    /// 레벨 요청서 조건(육지 900m, 작은 섬 2개)은 거친 격자로 먼저 확인하고, 안 맞으면 같은 시드에서 정해진 순서로 다른 모양을 고릅니다.
     /// UnityEngine.Random·Mathf.PerlinNoise를 쓰지 않으므로 같은 시드·같은 설정이면 호스트와 클라이언트가 같은 섬을 얻습니다.
     /// </summary>
     public static class IslandShapeBuilder
@@ -17,41 +19,40 @@ namespace ProjectCE.Features.WorldGen
             public Vector2 Center;
             public float A, B;       // 타원 반지름(정규화 좌표)
             public float Cos, Sin;   // 타원 방향
+            public ulong Noise;      // 모양을 흔드는 노이즈 시드
         }
 
+        /// <summary>본섬 모양 수치와 작은 섬 목록. 좌표는 정규화(1 = 영역 반 변).</summary>
         private sealed class Layout
         {
-            /// <summary>부드럽게 이어 붙이는 본섬 덩어리.</summary>
-            public readonly List<Blob> Land = new List<Blob>();
-            /// <summary>본섬에서 파내는 만·석호·물길.</summary>
-            public readonly List<Blob> Cuts = new List<Blob>();
-            /// <summary>따로 떠 있는 작은 섬(파내기의 영향을 받지 않음).</summary>
+            public float Cos, Sin, Stretch, Radius;
+            public ulong WarpX, WarpZ, Lobe, Inlet, Detail;
+            public float WarpAmp, LobeAmp, InletAmp, DetailAmp;
+            /// <summary>따로 떠 있는 작은 섬과 바위섬.</summary>
             public readonly List<Blob> Islets = new List<Blob>();
-            public float Blend = 0.08f;
-            public float NoiseScale = 1f, WarpScale = 1f;
         }
 
-        private static readonly string[] ShapeNames = { "초승달", "둥근 섬", "긴 섬", "군도", "환초", "반도", "쌍둥이" };
+        /// <summary>영역 가장자리(반 변 대비) 이 밖은 바다로 깎습니다. 1.2km 기준 0.9 = 540m, 바깥 60m는 늘 바다.</summary>
+        private const float EdgeSea = 0.9f;
 
-        // 군도(3)는 땅이 여러 섬으로 쪼개져 육지 900m(레벨 요청서 L01-02)를 채우지 못하므로 고르지 않습니다.
-        private static readonly int[] AllowedShapes = { 0, 1, 2, 4, 5, 6 };
+        /// <summary>육지 900m(L01-02)를 정규화 좌표로 바꾼 값에 여유를 조금 둔 것. 반 변 600m 기준 1.5.</summary>
+        private const float MinSpan = 1.53f;
 
-        private static int Shape(ulong seed) => AllowedShapes[(int)(SeedHash.Combine(seed, SeedHash.Id("shape")) % (ulong)AllowedShapes.Length)];
+        private const int MaxAttempts = 40;
 
-        public static string ShapeName(ulong seed) => ShapeNames[Shape(seed)];
+        /// <summary>레벨 요청서 L01-03: 작은 섬 2개 이상(IslandLandmarks.MinSmallIslands와 같음).</summary>
+        private const int MinSmallIslands = 2;
+
+        public static string ShapeName(ulong seed) => "자연형 섬";
 
         public static IslandHeightField Build(ulong seed, in IslandShapeParams p)
         {
             var field = new IslandHeightField(p.Resolution, p.Size);
-            var layout = CreateLayout(seed, p);
+            var layout = ChooseLayout(seed, p);
             int n = field.Resolution;
             int count = n * n;
             var land = new bool[count];
             var signedField = new float[count];
-
-            ulong warpX = SeedHash.Combine(seed, SeedHash.Id("warp-x"));
-            ulong warpZ = SeedHash.Combine(seed, SeedHash.Id("warp-z"));
-            ulong coastSeed = SeedHash.Combine(seed, SeedHash.Id("coast"));
             float half = p.Size * 0.5f;
 
             // 1) 땅/물 마스크
@@ -60,15 +61,14 @@ namespace ProjectCE.Features.WorldGen
                 for (int x = 0; x < n; x++)
                 {
                     var pn = new Vector2((field.Origin + x * field.Cell) / half, (field.Origin + z * field.Cell) / half);
-                    var q = pn + p.Warp * layout.WarpScale * new Vector2(ValueNoise.Fbm(warpX, pn.x * 1.6f, pn.y * 1.6f, 3), ValueNoise.Fbm(warpZ, pn.x * 1.6f, pn.y * 1.6f, 3));
-                    float d = LandDistance(layout, q);
-                    d += p.CoastNoise * layout.NoiseScale * ValueNoise.Fbm(coastSeed, q.x * 5f, q.y * 5f, 4);
-                    float edge = Math.Max(Math.Abs(pn.x), Math.Abs(pn.y));
-                    d -= Math.Max(0f, edge - 0.82f) * 1.5f;
+                    float d = LandDistance(layout, pn);
                     signedField[field.Index(x, z)] = d;
                     land[field.Index(x, z)] = d > 0f;
                 }
             }
+
+            // 섬 안에 갇힌 물(바다와 이어지지 않은 웅덩이)은 땅으로 메웁니다. 해수면 높이의 호수는 바다처럼 그려져 어색합니다.
+            FillEnclosedWater(land, signedField, n);
 
             // 2) 해안까지 거리(m)와 섬 번호
             var toWater = DistanceField(land, n, true);
@@ -91,163 +91,248 @@ namespace ProjectCE.Features.WorldGen
             return field;
         }
 
-        private static Layout CreateLayout(ulong seed, in IslandShapeParams p)
+        private static void FillEnclosedWater(bool[] land, float[] signedField, int n)
         {
-            var rng = new DeterministicRandom(SeedHash.Combine(seed, SeedHash.Id("layout")));
-            float spin = rng.Range(0f, 360f) * Mathf.Deg2Rad;
-            float cr = (float)Math.Cos(spin), sr = (float)Math.Sin(spin);
-            bool flip = rng.NextFloat() < 0.5f;
-            Vector2 World(float vx, float vy)
+            var sea = new bool[land.Length];
+            var stack = new Stack<int>();
+            for (int k = 0; k < n; k++)
             {
-                if (flip) vx = -vx;
-                return new Vector2(vx * cr - vy * sr, vx * sr + vy * cr);
+                Seed(k); Seed((n - 1) * n + k); Seed(k * n); Seed(k * n + n - 1);
             }
-            // 덩어리의 축도 전체 회전·뒤집기를 따라가야 모양이 유지됩니다.
-            float Turn(float angle) => (flip ? (float)Math.PI - angle : angle) + spin;
+            while (stack.Count > 0)
+            {
+                int i = stack.Pop();
+                int x = i % n, z = i / n;
+                if (x > 0) Seed(i - 1);
+                if (x < n - 1) Seed(i + 1);
+                if (z > 0) Seed(i - n);
+                if (z < n - 1) Seed(i + n);
+            }
+            for (int i = 0; i < land.Length; i++)
+            {
+                if (land[i] || sea[i]) continue;
+                land[i] = true;
+                signedField[i] = 0.002f;
+            }
 
+            void Seed(int i)
+            {
+                if (land[i] || sea[i]) return;
+                sea[i] = true;
+                stack.Push(i);
+            }
+        }
+
+        // ---------------- 모양 고르기 ----------------
+
+        /// <summary>
+        /// 시드에서 모양 후보를 정해진 순서로 만들어, 본섬 범위·작은 섬 수가 맞는 첫 후보를 씁니다.
+        /// 끝내 맞는 것이 없으면 가장 가까운 후보를 쓰고, IslandValidator가 그 시드를 떨어뜨립니다.
+        /// </summary>
+        private static Layout ChooseLayout(ulong seed, in IslandShapeParams p)
+        {
+            Layout best = null;
+            float bestScore = float.MinValue;
+            for (int attempt = 0; attempt < MaxAttempts; attempt++)
+            {
+                var l = CreateLayout(seed, attempt, p);
+                float score = CoarseScore(l, out bool ok);
+                if (ok) return l;
+                if (score > bestScore) { bestScore = score; best = l; }
+            }
+            return best;
+        }
+
+        private static Layout CreateLayout(ulong seed, int attempt, in IslandShapeParams p)
+        {
+            ulong s = SeedHash.Combine(seed, SeedHash.Id("layout"), (ulong)attempt);
+            var rng = new DeterministicRandom(s);
+            float angle = rng.Range(0f, 3.1416f);
             var l = new Layout
             {
-                NoiseScale = rng.Range(0.7f, 1.5f),
-                WarpScale = rng.Range(0.5f, 1.6f),
-                Blend = rng.Range(0.06f, 0.14f),
+                Cos = (float)Math.Cos(angle),
+                Sin = (float)Math.Sin(angle),
+                // 실제 섬은 한쪽으로 조금 긴 경우가 많습니다. 육지 900m를 양쪽 모두 채워야 해서 크게 늘이지는 않습니다.
+                Stretch = rng.Range(1f, 1.22f),
+                Radius = p.MainRadius * rng.Range(0.7f, 0.84f),
+                WarpX = SeedHash.Combine(s, SeedHash.Id("warp-x")),
+                WarpZ = SeedHash.Combine(s, SeedHash.Id("warp-z")),
+                Lobe = SeedHash.Combine(s, SeedHash.Id("lobe")),
+                Inlet = SeedHash.Combine(s, SeedHash.Id("inlet")),
+                Detail = SeedHash.Combine(s, SeedHash.Id("coast")),
+                WarpAmp = p.Warp * rng.Range(1.2f, 2.4f),
+                LobeAmp = rng.Range(0.5f, 0.85f),
+                InletAmp = rng.Range(0.03f, 0.12f),
+                DetailAmp = p.CoastNoise * rng.Range(1f, 1.6f),
             };
-            float r = p.MainRadius * rng.Range(0.88f, 1.06f);
-            // 긴 섬·반도·쌍둥이는 덩어리 크기를 숫자로 적어 두었습니다. 처음 맞춘 반지름(0.62) 대비 배율로 함께 키웁니다.
-            float k = p.MainRadius / 0.62f;
-            switch (Shape(seed))
-            {
-                case 0: // 초승달: 가운데 만과 입구를 파냅니다.
-                {
-                    float bayR = p.BayRadius * rng.Range(0.75f, 1.2f);
-                    float bx = r * rng.Range(0.25f, 0.45f), by = rng.Range(-0.1f, 0.1f);
-                    float mouth = bayR * rng.Range(0.7f, 1.2f);
-                    Circle(l.Land, World(0f, 0f), r);
-                    Circle(l.Cuts, World(bx, by), bayR);
-                    Circle(l.Cuts, World(bx + bayR + mouth * 0.55f, by + rng.Range(-0.1f, 0.1f)), mouth);
-                    break;
-                }
-                case 1: // 둥근 섬: 둘레에 작은 만 몇 개.
-                {
-                    float ra = r * rng.Range(0.8f, 0.98f), rb = ra * rng.Range(0.7f, 1f);
-                    AddBlob(l.Land, World(0f, 0f), ra, rb, Turn(0f));
-                    int bays = rng.Range(1, 5);
-                    for (int i = 0; i < bays; i++)
-                    {
-                        float t = rng.Range(0f, 360f) * Mathf.Deg2Rad;
-                        Circle(l.Cuts, World((float)Math.Cos(t) * ra, (float)Math.Sin(t) * rb), rng.Range(0.1f, 0.2f));
-                    }
-                    break;
-                }
-                case 2: // 긴 섬: 굽은 줄기를 따라 굵기가 다른 덩어리를 잇습니다.
-                {
-                    int parts = rng.Range(4, 6);
-                    float bend = rng.Range(-0.35f, 0.35f);
-                    for (int i = 0; i < parts; i++)
-                    {
-                        float t = -1f + 2f * i / (parts - 1);
-                        Circle(l.Land, World(t * 0.52f * k, (bend * (t * t - 0.4f) + rng.Range(-0.05f, 0.05f)) * k), rng.Range(0.19f, 0.28f) * k);
-                    }
-                    break;
-                }
-                case 3: // 군도: 큰 섬 하나와 중간 섬 여럿.
-                {
-                    l.Blend = 0.03f;
-                    AddBlob(l.Land, World(0f, 0f), r * rng.Range(0.5f, 0.62f), r * rng.Range(0.4f, 0.5f), Turn(rng.Range(0f, 3.14f)));
-                    int parts = rng.Range(4, 7);
-                    float start = rng.Range(0f, 6.28f);
-                    for (int i = 0; i < parts; i++)
-                    {
-                        float t = start + 6.2832f * (i + rng.Range(-0.25f, 0.25f)) / parts;
-                        float dist = rng.Range(0.5f, 0.64f), ra = rng.Range(0.1f, 0.21f);
-                        AddBlob(l.Land, World((float)Math.Cos(t) * dist, (float)Math.Sin(t) * dist), ra, ra * rng.Range(0.55f, 1f), Turn(rng.Range(0f, 3.14f)));
-                    }
-                    break;
-                }
-                case 4: // 환초: 석호를 둘러싼 고리와 물길 1~2개.
-                {
-                    Circle(l.Land, World(0f, 0f), r);
-                    float lagoon = r * rng.Range(0.42f, 0.55f);
-                    Circle(l.Cuts, World(rng.Range(-0.06f, 0.06f), rng.Range(-0.06f, 0.06f)), lagoon);
-                    int channels = rng.Range(1, 3);
-                    float t = rng.Range(0f, 6.28f);
-                    for (int i = 0; i < channels; i++)
-                    {
-                        float dist = (lagoon + r) * 0.5f;
-                        AddBlob(l.Cuts, World((float)Math.Cos(t) * dist, (float)Math.Sin(t) * dist), r * 0.5f, rng.Range(0.06f, 0.1f), Turn(t));
-                        t += rng.Range(1.8f, 4f);
-                    }
-                    break;
-                }
-                case 5: // 반도: 가운데에서 여러 갈래로 뻗습니다.
-                {
-                    Circle(l.Land, World(0f, 0f), r * rng.Range(0.45f, 0.58f));
-                    int arms = rng.Range(3, 6);
-                    float start = rng.Range(0f, 6.28f);
-                    for (int i = 0; i < arms; i++)
-                    {
-                        float t = start + 6.2832f * (i + rng.Range(-0.2f, 0.2f)) / arms;
-                        float length = rng.Range(0.24f, 0.34f) * k, dist = (0.3f + rng.Range(0f, 0.08f)) * k;
-                        AddBlob(l.Land, World((float)Math.Cos(t) * dist, (float)Math.Sin(t) * dist), length, rng.Range(0.11f, 0.17f) * k, Turn(t));
-                    }
-                    break;
-                }
-                default: // 쌍둥이: 두 덩어리를 잘록한 목으로 잇습니다.
-                {
-                    float dist = rng.Range(0.3f, 0.38f) * k;
-                    AddBlob(l.Land, World(-dist, rng.Range(-0.1f, 0.1f) * k), r * rng.Range(0.5f, 0.62f), r * rng.Range(0.42f, 0.55f), Turn(1.57f));
-                    AddBlob(l.Land, World(dist, rng.Range(-0.1f, 0.1f) * k), r * rng.Range(0.4f, 0.55f), r * rng.Range(0.36f, 0.5f), Turn(rng.Range(0f, 3.14f)));
-                    AddBlob(l.Land, World(0f, 0f), dist, rng.Range(0.07f, 0.14f) * k, Turn(0f));
-                    break;
-                }
-            }
-
-            int satellites = rng.Range(p.SatelliteMin, p.SatelliteMax + 1);
-            for (int i = 0; i < satellites; i++)
-            {
-                float t = rng.Range(0f, 360f) * Mathf.Deg2Rad, dist = rng.Range(0.55f, 0.74f);
-                float ra = rng.Range(0.07f, 0.16f);
-                AddBlob(l.Islets, World((float)Math.Cos(t) * dist, (float)Math.Sin(t) * dist), ra, ra * rng.Range(0.45f, 0.9f), Turn(rng.Range(0f, 3.14f)));
-            }
-            int islets = rng.Range(p.IsletMin, p.IsletMax + 1);
-            for (int i = 0; i < islets; i++)
-            {
-                float t = rng.Range(0f, 360f) * Mathf.Deg2Rad, dist = rng.Range(0.3f, 0.85f);
-                float ra = rng.Range(0.018f, 0.05f);
-                AddBlob(l.Islets, World((float)Math.Cos(t) * dist, (float)Math.Sin(t) * dist), ra, ra * rng.Range(0.5f, 1f), Turn(rng.Range(0f, 3.14f)));
-            }
+            PlaceIslets(l, rng, p);
             return l;
         }
 
-        private static void Circle(List<Blob> list, Vector2 center, float radius) => AddBlob(list, center, radius, radius, 0f);
-
-        private static void AddBlob(List<Blob> list, Vector2 center, float a, float b, float angle)
+        /// <summary>
+        /// 작은 섬(L01-03)은 본섬 해안에서 40~150m 떨어진 앞바다에, 바위섬은 해안 바로 앞에 둡니다.
+        /// 작은 섬은 절반쯤 곁섬을 하나 더 붙여 무리 지은 모양으로 만듭니다.
+        /// </summary>
+        private static void PlaceIslets(Layout l, DeterministicRandom rng, in IslandShapeParams p)
         {
-            list.Add(new Blob { Center = center, A = a, B = b, Cos = (float)Math.Cos(angle), Sin = (float)Math.Sin(angle) });
+            int satellites = Math.Max(2, rng.Range(p.SatelliteMin, p.SatelliteMax + 1));
+            int placed = 0;
+            // 실제 섬 둘레의 작은 섬은 고르게 흩어지지 않고 한두 방향(곶 앞, 얕은 바다)에 몰려 있습니다.
+            float side1 = rng.Range(0f, 6.2832f), side2 = side1 + rng.Range(1.8f, 4.5f);
+            bool twoSides = rng.NextFloat() < 0.5f;
+            for (int tries = 0; placed < satellites && tries < 300; tries++)
+            {
+                float t = (twoSides && rng.NextFloat() < 0.5f ? side2 : side1) + rng.Range(-0.8f, 0.8f) * (1f + tries / 100f);
+                float ra = rng.Range(0.035f, 0.065f), rb = ra * rng.Range(0.5f, 0.9f);
+                var c = OffshorePoint(l, t, rng.Range(0.07f, 0.25f) + ra);
+                if (c == null) continue;
+                var at = c.Value;
+                if (!InsideEdge(at, ra + 0.03f) || !ClearOfIslets(l, at, ra + 0.06f)) continue;
+                AddBlob(l.Islets, at, ra, rb, rng.Range(0f, 3.1416f), rng);
+                placed++;
+                // 곁섬: 바로 옆에 작은 덩이를 붙이거나 살짝 띄워 둡니다.
+                if (rng.NextFloat() < 0.55f)
+                {
+                    float a2 = rng.Range(0f, 6.2832f), r2 = ra * rng.Range(0.35f, 0.6f);
+                    var c2 = at + new Vector2((float)Math.Cos(a2), (float)Math.Sin(a2)) * (ra + r2 * rng.Range(0.3f, 1.6f));
+                    if (InsideEdge(c2, r2 + 0.02f) && MainDistance(l, c2) < -(r2 + 0.05f))
+                        AddBlob(l.Islets, c2, r2, r2 * rng.Range(0.5f, 0.9f), rng.Range(0f, 3.1416f), rng);
+                }
+            }
+            // 해안 바위섬: 곶 앞에 잘 생기므로 해안 바로 앞(10~35m)에 작게 둡니다.
+            int rocks = rng.Range(p.IsletMin, p.IsletMax + 1) / 3;
+            for (int i = 0, tries = 0; i < rocks && tries < 200; tries++)
+            {
+                float t = (rng.NextFloat() < 0.6f ? side1 : rng.Range(0f, 6.2832f)) + rng.Range(-1f, 1f), ra = rng.Range(0.01f, 0.025f);
+                var c = OffshorePoint(l, t, rng.Range(0.015f, 0.06f) + ra);
+                if (c == null || !InsideEdge(c.Value, ra + 0.01f)) continue;
+                AddBlob(l.Islets, c.Value, ra, ra * rng.Range(0.5f, 1f), rng.Range(0f, 3.1416f), rng);
+                i++;
+            }
+        }
+
+        /// <summary>가운데에서 angle 방향으로 나가다 본섬 해안을 지난 뒤 offset만큼 더 간 점. 바다를 끝내 못 만나면 null.</summary>
+        private static Vector2? OffshorePoint(Layout l, float angle, float offset)
+        {
+            var dir = new Vector2((float)Math.Cos(angle), (float)Math.Sin(angle));
+            float r = 0.3f;
+            for (; r < 1.3f; r += 0.01f)
+                if (MainDistance(l, dir * r) < 0f) break;
+            if (r >= 1.3f) return null;
+            // 해안을 지난 뒤에도 땅(반도 끝 등)을 다시 만나면 그만큼 더 나갑니다.
+            float target = r + offset;
+            for (float k = r; k < target + 0.3f && k < 1.3f; k += 0.01f)
+                if (MainDistance(l, dir * k) > 0f) target = k + offset;
+            var at = dir * target;
+            return MainDistance(l, at) < -offset * 0.6f ? at : (Vector2?)null;
+        }
+
+        private static bool InsideEdge(Vector2 c, float margin) => Math.Max(Math.Abs(c.x), Math.Abs(c.y)) + margin <= EdgeSea - 0.02f;
+
+        private static bool ClearOfIslets(Layout l, Vector2 c, float gap)
+        {
+            foreach (var b in l.Islets)
+                if ((b.Center - c).magnitude < Math.Max(b.A, b.B) + gap) return false;
+            return true;
+        }
+
+        /// <summary>
+        /// 거친 격자(약 7.5m 칸)로 마스크를 만들어 본섬 가로·세로 범위와 작은 섬 수를 셉니다.
+        /// ok = 조건 통과. 점수는 모자란 정도가 작을수록 큽니다.
+        /// </summary>
+        private static float CoarseScore(Layout l, out bool ok)
+        {
+            const int N = 161;
+            var land = new bool[N * N];
+            for (int z = 0; z < N; z++)
+                for (int x = 0; x < N; x++)
+                    land[z * N + x] = LandDistance(l, new Vector2(-1f + 2f * x / (N - 1), -1f + 2f * z / (N - 1))) > 0f;
+            var region = new int[N * N];
+            LabelRegions(land, N, region);
+            int minX = N, maxX = -1, minZ = N, maxZ = -1;
+            var sizes = new Dictionary<int, int>();
+            for (int i = 0; i < region.Length; i++)
+            {
+                int r = region[i];
+                if (r == 0) continue;
+                sizes[r] = sizes.TryGetValue(r, out int c) ? c + 1 : 1;
+                if (r != 1) continue;
+                int x = i % N, z = i / N;
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+                if (z < minZ) minZ = z;
+                if (z > maxZ) maxZ = z;
+            }
+            float cell = 2f / (N - 1);
+            float span = Math.Min(maxX - minX, maxZ - minZ) * cell;
+            // 작은 섬: 해안에서 5m 넘게 들어간 땅이 있으려면 거친 칸으로 최소 6칸은 되어야 합니다.
+            int small = 0;
+            foreach (var kv in sizes) if (kv.Key != 1 && kv.Value >= 6) small++;
+            ok = span >= MinSpan && small >= MinSmallIslands;
+            return Math.Min(0f, span - MinSpan) * 10f + Math.Min(0, small - MinSmallIslands);
+        }
+
+        // ---------------- 땅 함수 ----------------
+
+        private static void AddBlob(List<Blob> list, Vector2 center, float a, float b, float angle, DeterministicRandom rng)
+        {
+            list.Add(new Blob
+            {
+                Center = center, A = a, B = b, Cos = (float)Math.Cos(angle), Sin = (float)Math.Sin(angle),
+                Noise = rng.NextULong(),
+            });
         }
 
         /// <summary>양수 = 땅 안쪽. 단위는 정규화 좌표(1 = 영역 반 변).</summary>
         private static float LandDistance(Layout l, Vector2 q)
         {
-            float d = -10f;
-            foreach (var b in l.Land) d = SmoothMax(d, Inside(b, q), l.Blend);
-            foreach (var b in l.Cuts) d = Math.Min(d, -Inside(b, q));
-            foreach (var b in l.Islets) d = Math.Max(d, Inside(b, q));
+            float d = MainDistance(l, q);
+            foreach (var b in l.Islets) d = Math.Max(d, IsletDistance(b, q, l));
+            // 영역 가장자리는 늘 바다.
+            float edge = Math.Max(Math.Abs(q.x), Math.Abs(q.y));
+            return d - Math.Max(0f, edge - EdgeSea) * 1.5f;
+        }
+
+        /// <summary>본섬. 늘인 원에서 시작해 휨·큰 굴곡·좁은 후미·잔 굴곡을 차례로 더합니다.</summary>
+        private static float MainDistance(Layout l, Vector2 pn)
+        {
+            // 도메인 휨: 해안선이 한 방향으로 쏠리거나 휘어 들어가게 합니다.
+            var q = pn + l.WarpAmp * new Vector2(ValueNoise.Fbm(l.WarpX, pn.x * 1.4f, pn.y * 1.4f, 3), ValueNoise.Fbm(l.WarpZ, pn.x * 1.4f, pn.y * 1.4f, 3));
+            float u = (q.x * l.Cos + q.y * l.Sin) / l.Stretch;
+            float v = -q.x * l.Sin + q.y * l.Cos;
+            float d = l.Radius - (float)Math.Sqrt(u * u + v * v);
+            // 영역 가장자리에 가까워질수록 서서히 깎아, 땅이 영역 끝에 닿아 직선 해안이 생기지 않게 합니다.
+            float rim = Math.Max(0f, (float)Math.Sqrt(q.x * q.x + q.y * q.y) - 0.8f);
+            d -= rim * rim * 8f;
+            // 큰 굴곡(수백 m): 반도와 넓은 만.
+            d += l.LobeAmp * ValueNoise.Fbm(l.Lobe, q.x * 1.15f, q.y * 1.15f, 4);
+            // 좁고 깊은 후미: 노이즈가 0을 지나는 가는 선을 따라 해안 근처만 파 들어갑니다.
+            if (l.InletAmp > 0f)
+            {
+                float ridge = 1f - Math.Abs(ValueNoise.Fbm(l.Inlet, q.x * 2.4f, q.y * 2.4f, 3));
+                float r8 = ridge * ridge; r8 *= r8; r8 *= r8;
+                float nearCoast = Saturate(1f - Math.Abs(d) / 0.22f);
+                d -= l.InletAmp * r8 * nearCoast;
+            }
+            // 잔 굴곡(수 m~수십 m): 실제 해안처럼 큰 굴곡 안에 작은 굴곡이 겹칩니다.
+            d += l.DetailAmp * ValueNoise.Fbm(l.Detail, q.x * 6f, q.y * 6f, 6);
             return d;
         }
 
-        private static float Inside(in Blob b, Vector2 q)
+        /// <summary>작은 섬 하나. 타원을 자기 크기에 맞춘 노이즈로 흔들어 바위가 깎인 듯한 윤곽을 만듭니다.</summary>
+        private static float IsletDistance(in Blob b, Vector2 q, Layout l)
         {
             var o = q - b.Center;
             float lx = o.x * b.Cos + o.y * b.Sin;
             float ly = -o.x * b.Sin + o.y * b.Cos;
             float e = (float)Math.Sqrt(lx * lx / (b.A * b.A) + ly * ly / (b.B * b.B));
-            return (1f - e) * Math.Min(b.A, b.B);
-        }
-
-        private static float SmoothMax(float a, float b, float k)
-        {
-            float h = Math.Max(k - Math.Abs(a - b), 0f) / k;
-            return Math.Max(a, b) + h * h * k * 0.25f;
+            float size = Math.Min(b.A, b.B);
+            if (e > 2.2f) return -size;
+            float d = (1f - e) * size;
+            float scale = 1.4f / b.A;
+            d += size * 0.35f * ValueNoise.Fbm(b.Noise, o.x * scale, o.y * scale, 4);
+            d += l.DetailAmp * 0.6f * ValueNoise.Fbm(l.Detail, q.x * 6f, q.y * 6f, 6);
+            return d;
         }
 
         private static void FillHeights(ulong seed, in IslandShapeParams p, IslandHeightField f)

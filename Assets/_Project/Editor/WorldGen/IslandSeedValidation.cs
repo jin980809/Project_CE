@@ -42,8 +42,14 @@ namespace ProjectCE.Editor.WorldGen
             PureNatureProfileBuilder.ApplyMapSize(settings);
             AssetDatabase.SaveAssets();
             var p = settings.CreateParams();
-            // 필수 구조물과 검증은 나무·바위 배치와 상관없으므로 빈 규칙으로 빠르게 돌립니다.
-            var rules = new IslandRules();
+            // 절벽 위 연료통은 돌산을, 단서·사다리 자리는 나무·바위가 차지한 자리를 보므로 게임과 같은 규칙으로 돌립니다.
+            var profile = AssetDatabase.LoadAssetAtPath<IslandBiomeProfile>(PureNatureProfileBuilder.ProfilePath);
+            if (profile == null)
+            {
+                Debug.LogError("[IslandSeedValidation] 바이옴 프로필이 없습니다. ProjectCE > Test > Build WorldGen Test Scene을 먼저 실행하세요: " + PureNatureProfileBuilder.ProfilePath);
+                return;
+            }
+            var rules = profile.CreateRules();
 
             var passed = new List<long>();
             var reasons = new Dictionary<string, int>();

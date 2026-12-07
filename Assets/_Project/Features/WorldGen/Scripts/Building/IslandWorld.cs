@@ -22,7 +22,7 @@ namespace ProjectCE.Features.WorldGen
         [Tooltip("섬 시드. 같은 시드면 항상 같은 섬이 나옵니다.")]
         [SerializeField] private long _seed = 12345;
         [Tooltip("켜면 Play할 때마다 시드를 무작위로 바꿉니다.")]
-        [SerializeField] private bool _randomSeedOnPlay = true;
+        [SerializeField] private bool _randomSeedOnPlay;
         [Tooltip("네트워크 씬에서는 끄고 IslandNetworkSeed가 Build를 부르게 합니다.")]
         [SerializeField] private bool _buildOnAwake = true;
         [Tooltip("생성 후 시작 캠프 옆으로 옮길 대상(플레이어). 비워 두면 옮기지 않습니다.")]
@@ -86,14 +86,17 @@ namespace ProjectCE.Features.WorldGen
 
             if (mayAdopt)
             {
-                if (Map.Checksum == _placedChecksum && TryAdoptPlaced())
+                // 맵은 툴(Build WorldGen Test Scene)로만 만듭니다. 생성 규칙이 바뀌어 체크섬이 달라도 Play에서 섬을 새로 만들지 않고 배치된 섬을 씁니다.
+                if (TryAdoptPlaced())
                 {
+                    if (Map.Checksum != _placedChecksum)
+                        Debug.LogWarning($"[IslandWorld] 씬에 배치된 섬이 현재 생성 규칙(v{IslandMapGenerator.GenVersion})과 다릅니다. 배치된 섬을 그대로 씁니다. 새 규칙을 반영하려면 Build WorldGen Test Scene을 다시 실행하세요.", this);
                     Debug.Log($"[IslandWorld] 시드 {seed} {IslandShapeBuilder.ShapeName(seed)} (v{IslandMapGenerator.GenVersion}, 체크섬 {Map.Checksum:X8}) 씬에 배치된 섬 사용 {total.ElapsedMilliseconds}ms · 오브젝트 {_objects.Count}, 돌산 {Map.Formations.Count}", this);
                     Built?.Invoke(this);
                     return;
                 }
-                // 배치한 뒤 생성 규칙이 바뀐 경우입니다. 낡은 섬을 지우고 새로 만듭니다.
-                Debug.LogWarning("[IslandWorld] 씬에 배치된 섬이 현재 생성 결과와 달라 새로 만듭니다. Build WorldGen Test Scene을 다시 실행하세요.", this);
+                // 배치된 섬이 깨진 경우(지형이나 Objects가 없음)에만 새로 만듭니다.
+                Debug.LogWarning("[IslandWorld] 씬에 배치된 섬에 지형이나 Objects가 없어 새로 만듭니다. Build WorldGen Test Scene을 다시 실행하세요.", this);
                 var map = Map;
                 Clear();
                 Map = map;

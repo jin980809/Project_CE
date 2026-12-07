@@ -12,11 +12,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 627cf1edc25796b46b4fd7d382e9a04b, type: 3}
   m_Name: IslandSeedSettings_Default
   m_EditorClassIdentifier: ProjectCE.Features::ProjectCE.Features.WorldGen.IslandSeedSettings
-  _size: 1024
+  _size: 1200
   _heightmap: 1025
   _alphamapResolution: 512
   _detailResolution: 512
-  _mainRadius: 0.62
+  _mainRadius: 0.9
   _bayRadius: 0.31
   _satelliteCount: {x: 2, y: 4}
   _isletCount: {x: 6, y: 14}

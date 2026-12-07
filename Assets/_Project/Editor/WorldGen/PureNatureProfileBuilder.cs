@@ -38,6 +38,7 @@ namespace ProjectCE.Editor.WorldGen
         private const string OceanUnderMaterialPath = "Assets/_Project/Data/WorldGen/PN_OceanUnder.mat";
         private const string PostProcessPath = "Assets/_Project/Data/WorldGen/PN_Island_PostProcess.asset";
         private const string IslandArtDir = "Assets/_Project/Shared/Art/Environment/Island";
+        private const string WreckageDir = "Assets/_Project/Features/WorldGen/Art/WreckageProps/Prefabs";
         private const string TerrainMaterialGuid = "49c5661de9404325abc2a0da9845cd80";
         // 데모 씬은 해수면이 y=50입니다. 우리 섬은 0이라 환경 오브젝트를 이만큼 내립니다.
         private const float DemoSeaLevel = 50f;
@@ -334,7 +335,8 @@ namespace ProjectCE.Editor.WorldGen
                             for (int i = child.childCount - 1; i >= 0; i--)
                             {
                                 var fx = child.GetChild(i);
-                                if (fx.name.StartsWith("Bubbles") || fx.name.StartsWith("Plankton")) Object.DestroyImmediate(fx.gameObject);
+                                // 빛줄기(LightShafts)는 데모 섬 위치에 고정돼 있어 우리 섬에서는 엉뚱한 풀밭 위에 흰 쐐기로 보이므로 뺍니다.
+                                if (fx.name.StartsWith("Bubbles") || fx.name.StartsWith("Plankton") || fx.name.StartsWith("LightShafts")) Object.DestroyImmediate(fx.gameObject);
                             }
                             break;
                     }
@@ -513,6 +515,27 @@ namespace ProjectCE.Editor.WorldGen
             profile.HeightmapPixelError = 1f;
             profile.EnvironmentPrefab = environment;
             profile.StartCampPrefab = camp;
+
+            // 필수 구조물(L01): 사용자가 만든 잔해 프랍(Features/WorldGen/Art/WreckageProps)과 Pure Nature 나무.
+            GameObject Wreck(string name)
+            {
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>($"{WreckageDir}/{name}.prefab");
+                if (prefab == null) Debug.LogWarning("[PureNatureProfileBuilder] 잔해 프랍 없음: " + name);
+                return prefab;
+            }
+            profile.FuelCanPrefab = Wreck("CE_FuelCan_Standard");
+            profile.CrackedFuelCanPrefab = Wreck("CE_FuelCan_Cracked");
+            profile.CargoPrefabs = Array.FindAll(new[] { Wreck("CE_Cargo_01_BrokenCrate"), Wreck("CE_Cargo_02_Duffel"), Wreck("CE_Cargo_03_Suitcase") }, p => p != null);
+            profile.PlaneStandInPrefab = Wreck("CE_Cargo_04_TornFuselage");
+            const string aircraft = "Assets/_Project/Features/WorldGen/Art/CoastalFloatplane/Prefabs/CE_CoastalFloatplane_";
+            profile.DamagedPlanePrefab = AssetDatabase.LoadAssetAtPath<GameObject>(aircraft + "Damaged.prefab");
+            profile.RepairingPlanePrefab = AssetDatabase.LoadAssetAtPath<GameObject>(aircraft + "Repairing.prefab");
+            profile.RepairedPlanePrefab = AssetDatabase.LoadAssetAtPath<GameObject>(aircraft + "Repaired.prefab");
+            const string pond = "Assets/_Project/Features/WorldGen/Art/FreshwaterPond/";
+            profile.PondWaterMaterial = AssetDatabase.LoadAssetAtPath<Material>(pond + "CE_Freshwater.mat");
+            profile.PondShorePrefab = AssetDatabase.LoadAssetAtPath<GameObject>(pond + "CE_Pond_Shore.prefab");
+            profile.CaveEntrancePrefabs = Array.FindAll(new[] { Wreck("CE_Cave_01_CoastalArch"), Wreck("CE_Cave_02_SlantedCrevice") }, p => p != null);
+            profile.BigTreePrefabs = Array.FindAll(new[] { BkPrefab("Trees/Coconut1"), BkPrefab("Trees/Coconut5") }, p => p != null);
 
             GameObject H(string name) => harvest.TryGetValue(name, out var p) ? p : null;
             // 순서가 배치 우선순위입니다(큰 것 먼저). 높이는 해수면 기준 m, 해안 거리는 땅 + / 물 -.
