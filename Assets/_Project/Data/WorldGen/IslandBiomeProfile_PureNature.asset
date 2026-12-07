@@ -203,8 +203,8 @@ MonoBehaviour:
       MaxSlope: 32
       ClusterScale: 90
       ClusterThreshold: -0.25
-      MinScale: 0.9
-      MaxScale: 1.8
+      MinScale: 0.5
+      MaxScale: 0.9
       AlignToNormal: 0
       Sink: 0
       Radius: 2
@@ -229,8 +229,8 @@ MonoBehaviour:
       MaxSlope: 30
       ClusterScale: 120
       ClusterThreshold: 0
-      MinScale: 0.9
-      MaxScale: 1.8
+      MinScale: 0.4
+      MaxScale: 0.7
       AlignToNormal: 0
       Sink: 0
       Radius: 2.2
@@ -309,8 +309,8 @@ MonoBehaviour:
       MaxSlope: 38
       ClusterScale: 50
       ClusterThreshold: -0.3
-      MinScale: 0.8
-      MaxScale: 2.4
+      MinScale: 0.5
+      MaxScale: 1
       AlignToNormal: 0
       Sink: 0
       Radius: 1.2
