@@ -68,8 +68,11 @@ namespace ProjectCE.Core.Api
         /// <summary>참가 허락을 받고 방장 주소를 받는다. 받은 주소로 Mirror StartClient.</summary>
         Task<JoinRoomResult> JoinRoomAsync(long roomId, string password = null, CancellationToken ct = default);
 
-        /// <summary>방장이 주기적으로 보낸다. 끊기면 방 목록에서 빠진다.</summary>
-        Task HeartbeatAsync(long roomId, int currentPlayers, int daysSurvived, CancellationToken ct = default);
+        /// <summary>
+        /// 방장이 주기적으로 보낸다. 끊기면 방 목록에서 빠진다.
+        /// started가 true면 목록에 "진행 중"으로 보인다. 한 번 기록되면 방을 닫을 때까지 유지된다.
+        /// </summary>
+        Task HeartbeatAsync(long roomId, int currentPlayers, int daysSurvived, bool started, CancellationToken ct = default);
 
         /// <summary>방 닫기 (방장만).</summary>
         Task CloseRoomAsync(long roomId, CancellationToken ct = default);

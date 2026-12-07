@@ -103,8 +103,8 @@ namespace ProjectCE.Core.Api
         public Task<JoinRoomResult> JoinRoomAsync(long roomId, string password = null, CancellationToken ct = default) =>
             SendJsonAsync<JoinRoomResult>("POST", $"/api/v1/rooms/{roomId}/join", new { password }, ct);
 
-        public Task HeartbeatAsync(long roomId, int currentPlayers, int daysSurvived, CancellationToken ct = default) =>
-            SendJsonAsync<object>("POST", $"/api/v1/rooms/{roomId}/heartbeat", new { currentPlayers, daysSurvived }, ct);
+        public Task HeartbeatAsync(long roomId, int currentPlayers, int daysSurvived, bool started, CancellationToken ct = default) =>
+            SendJsonAsync<object>("POST", $"/api/v1/rooms/{roomId}/heartbeat", new { currentPlayers, daysSurvived, started }, ct);
 
         public Task CloseRoomAsync(long roomId, CancellationToken ct = default) =>
             SendAsync("POST", $"/api/v1/rooms/{roomId}/close", null, null, null, DefaultTimeoutSeconds, ct);

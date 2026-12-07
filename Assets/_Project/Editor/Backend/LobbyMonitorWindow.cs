@@ -287,7 +287,7 @@ namespace ProjectCE.Editor.Backend
             }
 
             var myNickname = Application.isPlaying && LobbyApi.Current.IsLoggedIn ? LobbyApi.Current.Me?.Nickname : null;
-            Header("#", 50, "방 이름", 0, "방장", 110, "인원", 45, "일차", 40, "잠금", 35);
+            Header("#", 50, "방 이름", 0, "방장", 110, "인원", 45, "일차", 40, "잠금", 35, "상태", 55);
             foreach (var room in _rooms)
             {
                 var mine = myNickname != null && room.HostNickname == myNickname;
@@ -299,13 +299,14 @@ namespace ProjectCE.Editor.Backend
                     GUILayout.Label($"{room.CurrentPlayers}/{room.MaxPlayers}", GUILayout.Width(45));
                     GUILayout.Label(room.DaysSurvived.ToString(), GUILayout.Width(40));
                     GUILayout.Label(room.Locked ? "잠김" : "", GUILayout.Width(35));
+                    GUILayout.Label(room.InProgress ? "진행 중" : "대기 중", GUILayout.Width(55));
                 }
             }
 
             if (_vanishedRooms.Count > 0)
             {
                 EditorGUILayout.Space();
-                EditorGUILayout.LabelField("목록에서 빠진 방 (닫힘 또는 하트비트 끊김)", EditorStyles.boldLabel);
+                EditorGUILayout.LabelField("목록에서 빠진 방 (닫힘, 하트비트 끊김 또는 인원 다 참)", EditorStyles.boldLabel);
                 foreach (var line in _vanishedRooms)
                 {
                     EditorGUILayout.LabelField(line);

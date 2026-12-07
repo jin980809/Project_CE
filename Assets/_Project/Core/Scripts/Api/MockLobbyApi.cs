@@ -38,8 +38,9 @@ namespace ProjectCE.Core.Api
 
         public MockLobbyApi()
         {
-            var others = new[] { ("모닥불지기", 3, 4, 12, false), ("섬탈출단", 1, 4, 3, true), ("늦게자는곰", 4, 4, 27, false) };
-            foreach (var (host, players, max, days, locked) in others)
+            // 진행 중 방, 대기 중 잠긴 방, 다 찬 방(목록에 안 보임) 하나씩
+            var others = new[] { ("모닥불지기", 3, 4, 12, false, true), ("섬탈출단", 1, 4, 3, true, false), ("늦게자는곰", 4, 4, 27, false, true) };
+            foreach (var (host, players, max, days, locked, inProgress) in others)
             {
                 _rooms.Add(new MockRoom
                 {
@@ -48,7 +49,7 @@ namespace ProjectCE.Core.Api
                     Summary = new RoomSummary
                     {
                         RoomId = NextId(), Name = host + "의 섬", HostNickname = host,
-                        CurrentPlayers = players, MaxPlayers = max, DaysSurvived = days, Locked = locked,
+                        CurrentPlayers = players, MaxPlayers = max, DaysSurvived = days, Locked = locked, InProgress = inProgress,
                     },
                 });
             }
@@ -144,7 +145,8 @@ namespace ProjectCE.Core.Api
         public async Task<IReadOnlyList<RoomSummary>> ListRoomsAsync(CancellationToken ct = default)
         {
             await Begin(ct);
-            return _rooms.Select(r => r.Summary).ToList();
+            // 서버와 같이 다 찬 방은 빼고 준다.
+            return _rooms.Where(r => r.Summary.CurrentPlayers < r.Summary.MaxPlayers).Select(r => r.Summary).ToList();
         }
 
         public async Task<CreateRoomResult> CreateRoomAsync(string name, string password, string address, int port, long? worldId = null, CancellationToken ct = default)
@@ -199,12 +201,13 @@ namespace ProjectCE.Core.Api
             return new JoinRoomResult { Address = "127.0.0.1", Port = 7777 };
         }
 
-        public async Task HeartbeatAsync(long roomId, int currentPlayers, int daysSurvived, CancellationToken ct = default)
+        public async Task HeartbeatAsync(long roomId, int currentPlayers, int daysSurvived, bool started, CancellationToken ct = default)
         {
             await Begin(ct);
             var room = HostedRoom(roomId);
             room.Summary.CurrentPlayers = currentPlayers;
             room.Summary.DaysSurvived = daysSurvived;
+            room.Summary.InProgress |= started;
         }
 
         public async Task CloseRoomAsync(long roomId, CancellationToken ct = default)
