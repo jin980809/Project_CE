@@ -58,6 +58,51 @@ namespace ProjectCE.Features.Hunting
         public Vector3 Center => ragdoll.Center;
         public Transform Nearest(Vector3 point) => ragdoll.Nearest(point);
 
+        // ---- 로컬 멀티: 참가자 화면에서는 방장이 보낸 위치를 따라가기만 한다(IslandField.Net.cs).
+        public long NetId { get; set; }
+        Vector3 netPos;
+        Quaternion netRot;
+        bool netSet;
+        const float FollowSharpness = 12, SnapDistance = 6;
+
+        /// <summary>방장 쪽 위치·방향. 다음 Follow부터 그쪽으로 부드럽게 옮긴다.</summary>
+        public void SetTarget(Vector3 position, Quaternion rotation)
+        {
+            netPos = position;
+            netRot = rotation;
+            if (!netSet) body.SetPositionAndRotation(position, rotation);
+            netSet = true;
+        }
+
+        /// <summary>살아 있는 동안 Tick 대신 부른다. 움직인 속도로 걷기·질주 애니메이션을 고른다.</summary>
+        public void Follow(float dt)
+        {
+            if (Dead || dt <= 0) return;
+            clock += dt;
+            var before = body.position;
+            if (netSet)
+            {
+                float k = 1 - Mathf.Exp(-FollowSharpness * dt);
+                body.position = (netPos - before).sqrMagnitude > SnapDistance * SnapDistance ? netPos : Vector3.Lerp(before, netPos, k);
+                body.rotation = Quaternion.Slerp(body.rotation, netRot, k);
+            }
+            var moved = body.position - before;
+            velocity = moved / dt;
+            moved.y = 0;
+            float travel = moved.magnitude;
+            speed = Mathf.Lerp(speed, travel / dt, 1 - Mathf.Exp(-10 * dt));
+            phase = Mathf.Repeat(phase + travel / (Mathf.Lerp(WalkStride, GallopStride, gallop) * body.lossyScale.z), 1);
+            Animate(dt, 0);
+        }
+
+        /// <summary>방장이 "죽었다"고 알려 왔을 때(참가자 화면). 체력과 상관없이 쓰러진다.</summary>
+        public void KillNow(Vector3 blow, Vector3 point)
+        {
+            if (Dead) return;
+            Health = 0;
+            Kill(blow, point);
+        }
+
         public FieldBoar(IslandField island, Transform body, GameObject model, PhysicsMaterial surface)
         {
             this.island = island;
@@ -247,7 +292,7 @@ namespace ProjectCE.Features.Hunting
             var nose = Nose;
             var gap = player - nose; float up = gap.y; gap.y = 0;
             // 한 번 들이받으면 그대로 지나쳐 미끄러진다(밀려난 생존자를 연달아 들이받지 않게).
-            if (gap.magnitude < GoreReach && Mathf.Abs(up) < GoreHeight && island.Gore(body.position, heading, GoreDamage))
+            if (gap.magnitude < GoreReach && Mathf.Abs(up) < GoreHeight && island.Gore(body.position, heading, GoreDamage, player))
             {
                 EndCharge(false);
                 return;

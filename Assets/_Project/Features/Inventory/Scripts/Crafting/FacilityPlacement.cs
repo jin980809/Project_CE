@@ -51,7 +51,7 @@ namespace ProjectCE.Features.Inventory
         public bool BeginRecipe(CraftingRecipe recipe)
         {
             if (_crafter == null || !_crafter.CanCraft(recipe, out _)) return false;
-            return Begin(FacilityKind.Workbench, recipe.Name,
+            return Begin(recipe.Places, recipe.Name,
                 () => _crafter.CanCraft(recipe, out _),
                 (at, turn) => _crafter.TryStartAt(recipe, at, turn),
                 () => _crafter.Current == recipe);

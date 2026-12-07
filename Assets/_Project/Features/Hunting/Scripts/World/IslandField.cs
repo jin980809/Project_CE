@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace ProjectCE.Features.Hunting
 {
-    public sealed class IslandField : MonoBehaviour, IInventorySection, ISurvivalStatus
+    public sealed partial class IslandField : MonoBehaviour, IInventorySection, ISurvivalStatus
     {
         [SerializeField] private Transform _landscape, _player;
         [SerializeField] private Transform[] _rabbits;
@@ -226,6 +226,11 @@ namespace ProjectCE.Features.Hunting
             public Vector3 scareFrom;
             public bool settled;
             public Vector3 velocity;
+            // 로컬 멀티: 방장이 붙인 번호와, 참가자 화면에서 따라갈 방장 쪽 위치(IslandField.Net.cs).
+            public long netId;
+            public Vector3 netPos;
+            public Quaternion netRot;
+            public bool netSet;
         }
 
         sealed class Spawn
@@ -415,6 +420,12 @@ namespace ProjectCE.Features.Hunting
             for (int i = 0; i < _rabbits.Length; i++)
             {
                 var t = _rabbits[i];
+                // 참가자 화면의 동물은 방장이 보내 준 것만 둔다.
+                if (RemoteWildlife)
+                {
+                    Destroy(t.gameObject);
+                    continue;
+                }
                 Ground(t);
                 Settle(t);
                 AddHare(t, i * .57f).timer = .24f + i * .29f;
@@ -429,7 +440,7 @@ namespace ProjectCE.Features.Hunting
             habitat = _habitatBehaviour as IWildlifeHabitat;
             if (_habitatBehaviour != null && habitat == null)
                 Debug.LogWarning("IslandField: Habitat Behaviour가 IWildlifeHabitat가 아니어서 무시합니다.", this);
-            if (habitat != null) wildlife = new WildlifeSpawner(this, habitat);
+            if (habitat != null && !RemoteWildlife) wildlife = new WildlifeSpawner(this, habitat);
             waterMap = _habitatBehaviour as IWaterMap;
             if (waterMap == null)
                 foreach (var behaviour in FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None))
@@ -513,6 +524,7 @@ namespace ProjectCE.Features.Hunting
             if (!Resources.Load<GameObject>("Hunting/Models/FieldRat")) throw new System.InvalidOperationException("FieldRat model missing");
             ratRoot = new GameObject("Field rats").transform;
             ratRoot.SetParent(transform, false);
+            if (RemoteWildlife) return;
             // One rat at each rat spot in the scene, or at six clearings on the island when there are none.
             // 서식지 모드에서는 섬 기본 자리를 쓰지 않는다(그 좌표는 예전 손으로 만든 섬 기준).
             var spots = Spots(HuntSpot.Kind.Rats);
@@ -535,14 +547,22 @@ namespace ProjectCE.Features.Hunting
 
         void AddRat(Vector3 point, Vector3 normal, float yaw, float delay)
         {
+            var forward = Quaternion.Euler(0, yaw, 0) * Vector3.forward;
+            AddRatAt(point, Quaternion.LookRotation(Vector3.ProjectOnPlane(forward, normal), normal), delay);
+        }
+
+        FieldRat AddRatAt(Vector3 point, Quaternion rotation, float delay)
+        {
             var body = new GameObject("Rat " + (++ratCount)).transform;
             body.SetParent(ratRoot, false);
-            var forward = Quaternion.Euler(0, yaw, 0) * Vector3.forward;
-            body.SetPositionAndRotation(point, Quaternion.LookRotation(Vector3.ProjectOnPlane(forward, normal), normal));
+            body.SetPositionAndRotation(point, rotation);
             body.localScale = Vector3.one * 1.4f;
             var model = Instantiate(Resources.Load<GameObject>("Hunting/Models/FieldRat"), body, false);
             foreach (var r in model.GetComponentsInChildren<Renderer>()) r.sharedMaterial = paint;
-            rats.Add(new FieldRat(this, body, model, delay, fur));
+            var rat = new FieldRat(this, body, model, delay, fur);
+            rats.Add(rat);
+            rat.NetId = Announce(WildlifeKind.Rat, rat, body);
+            return rat;
         }
 
         // The spots of one kind placed in the scene, with their radius.
@@ -792,15 +812,34 @@ namespace ProjectCE.Features.Hunting
             diveBlend = Mathf.MoveTowards(diveBlend, diveTarget, dt * 2.5f);
             driftBlend = Mathf.MoveTowards(driftBlend, driftTarget, dt * 2f);
             archer.Swim(swimWeight, swimDrive, swimStroke, Mathf.SmoothStep(0f, 1f, diveBlend), Mathf.SmoothStep(0f, 1f, driftBlend));
-            foreach (var h in hares) Advance(h, dt);
-            foreach (var rat in rats) rat.Tick(dt, _player.position);
-            foreach (var boar in boars) boar.Tick(dt, _player.position, playerRunning, Health.Alive);
+            // 로컬 멀티 참가자: 살아 있는 동물은 방장이 보낸 위치를 따라가기만 한다(생각은 방장 PC에서).
+            // 방장·혼자: 가장 가까운 사람(나 또는 다른 참가자)을 보고 움직인다.
+            foreach (var h in hares)
+            {
+                if (RemoteWildlife && h.state != HareState.Dead) Follow(h, dt);
+                else Advance(h, dt);
+            }
+            foreach (var rat in rats)
+            {
+                if (RemoteWildlife && !rat.Dead) rat.Follow(dt);
+                else rat.Tick(dt, NearestPlayer(rat.Body.position));
+            }
+            foreach (var boar in boars)
+            {
+                if (RemoteWildlife && !boar.Dead)
+                {
+                    boar.Follow(dt);
+                    continue;
+                }
+                var target = BoarTarget(boar.Body.position, out bool targetRunning, out bool targetable);
+                boar.Tick(dt, target, targetRunning, targetable);
+            }
             critters.Tick(dt, _player.position);
             foreach (var c in camps)
                 if (c.Tick(dt)) camp.Notify(c.Home ? "본진 모닥불이 불씨만 남았어요. 장작을 넣어 주세요" : "모닥불이 꺼졌어요");
-            Repopulate(dt);
+            if (!RemoteWildlife) Repopulate(dt);
             wildlife?.Tick(dt);
-            ClearBodies();
+            if (!RemoteWildlife) ClearBodies();
         }
 
         // 몸이 볼 방향(도). 조준 중이면 조준 방향, 3인칭이면 가는 쪽(멈추면 그대로). 쿼터뷰에서는 달리면 가는 쪽, 그 밖에는 마우스 커서가 가리키는 땅 쪽.
@@ -867,7 +906,7 @@ namespace ProjectCE.Features.Hunting
         void Think(Hare h, Vector3 p)
         {
             // A missed arrow that landed nearby is fled from instead of the player for a while.
-            var away = p - (h.scare > 0 ? h.scareFrom : _player.position); away.y = 0;
+            var away = p - (h.scare > 0 ? h.scareFrom : NearestPlayer(p)); away.y = 0;
             float distance = away.magnitude;
             bool alarmed = distance < HareAlarm || h.scare > 0;
             var flee = distance > .03f ? away / distance : Flat(h.body.forward);
@@ -1330,8 +1369,9 @@ namespace ProjectCE.Features.Hunting
                 if (ratGap < hareGap || critterGap < hareGap) nearby = null;
                 if (hareGap <= ratGap || critterGap < ratGap) nearbyRat = null;
                 if (hareGap <= critterGap || ratGap <= critterGap) nearbyCritter = null;
-                if (nearby != null && !belt.Full && HuntInput.InteractTapped) PickUp(nearby);
-                else if (nearbyRat != null && carriedRats.Count < RatCapacity && HuntInput.InteractTapped) PickUp(nearbyRat);
+                // 로컬 멀티에서는 먼저 방장에게 "내가 줍는다"를 받아야 줍는다(MayTake, 받으면 TakeGranted가 줍기 시작).
+                if (nearby != null && !belt.Full && HuntInput.InteractTapped) { if (MayTake(nearby)) PickUp(nearby); }
+                else if (nearbyRat != null && carriedRats.Count < RatCapacity && HuntInput.InteractTapped) { if (MayTake(nearbyRat)) PickUp(nearbyRat); }
                 else if (nearbyCritter != null && carriedCritters.Count < CritterCapacity && HuntInput.InteractTapped) PickUp(nearbyCritter);
                 else if (hungOrder.Count > 0 && HuntInput.DropPressed)
                 {
@@ -1518,6 +1558,8 @@ namespace ProjectCE.Features.Hunting
                 if (carcass == null) return;
                 butchering = true;
                 butcherTime = butcherApproach = 0;
+                // 손질은 바로 시작하고 방장에게 알린다. 다른 사람이 먼저였으면 몸이 사라져 손질이 멈춘다.
+                ClaimForButcher(carcass);
             }
             if (!HuntInput.InteractHeld || !Present(carcass))
             {
@@ -1650,6 +1692,7 @@ namespace ProjectCE.Features.Hunting
                 for (int i = arrows.Count - 1; i >= 0; i--)
                     if (arrows[i].rat == r) arrows.RemoveAt(i);
                 rats.Remove(r);
+                Forget(r.NetId);
                 r.Dispose();
                 // Arrows stuck in the ragdoll are children of its bones and go with it.
                 Destroy(r.Body.gameObject);
@@ -1823,7 +1866,7 @@ namespace ProjectCE.Features.Hunting
             {
                 if (h.state == HareState.Dead || !InSwing(h.body.position, origin, ahead)) continue;
                 struck = h.body.position + Vector3.up * .1f;
-                Kill(h, blow, struck);
+                HitAnimal(h, blow, struck);
                 any = true;
             }
             for (int i = 0; i < rats.Count; i++)
@@ -1831,7 +1874,7 @@ namespace ProjectCE.Features.Hunting
                 var r = rats[i];
                 if (r.Dead || !InSwing(r.Body.position, origin, ahead)) continue;
                 struck = r.Body.position + Vector3.up * .05f;
-                r.Kill(blow, struck);
+                HitAnimal(r, blow, struck);
                 any = true;
             }
             for (int i = 0; i < boars.Count; i++)
@@ -1843,7 +1886,7 @@ namespace ProjectCE.Features.Hunting
                 if (!InSwing(at, origin, ahead)) continue;
                 // 머리 판정에 걸리지 않게 몸통 쪽 점으로 맞힌다(칼은 몸통 1).
                 struck = b.Body.position + Vector3.up * .45f;
-                b.Hit(blow, struck);
+                HitAnimal(b, blow, struck);
                 any = true;
             }
             if (any) Startle(struck);
@@ -2002,13 +2045,13 @@ namespace ProjectCE.Features.Hunting
             Place(arrow);
             if (hare != null)
             {
-                if (hare.state != HareState.Dead) Kill(hare, arrow.velocity, point);
+                if (hare.state != HareState.Dead) HitAnimal(hare, arrow.velocity, point);
                 arrow.body.SetParent(hare.ragdoll.Nearest(point), true);
                 arrow.hare = hare;
             }
             else if (rat != null)
             {
-                rat.Kill(arrow.velocity, point);
+                if (!rat.Dead) HitAnimal(rat, arrow.velocity, point);
                 // The arrow goes with the trunk or head of the ragdoll.
                 arrow.body.SetParent(rat.Nearest(point), true);
                 arrow.rat = rat;
@@ -2023,7 +2066,7 @@ namespace ProjectCE.Features.Hunting
                 // 살아 있을 때는 애니메이션 뼈에, 죽은 뒤에는 랙돌 뼈에 박힌 채 따라간다.
                 arrow.body.SetParent(boar.Nearest(point), true);
                 arrow.boar = boar;
-                boar.Hit(arrow.velocity, point);
+                HitAnimal(boar, arrow.velocity, point);
             }
             Startle(point);
             return true;
@@ -2032,6 +2075,8 @@ namespace ProjectCE.Features.Hunting
         // An arrow that lands near living rabbits or rats sends them running away from where it struck.
         void Startle(Vector3 point)
         {
+            // 참가자 화면의 동물은 따라가기만 하므로 방장 쪽 동물도 놀라게 한다.
+            if (RemoteWildlife) StartleRequested?.Invoke(point);
             foreach (var h in hares)
             {
                 if (h.state == HareState.Dead) continue;
@@ -2171,7 +2216,7 @@ namespace ProjectCE.Features.Hunting
             h.ragdoll.Drop(h.velocity * KeptSpeed + Flat(way) * KnockSpeed + Vector3.up * KnockHop,
                 h.body.forward * (side * RollSpin), point, way * KnockImpulse);
             // 서식지 모드에서는 WildlifeSpawner가 수를 맞춘다.
-            if (wildlife == null) spawns.Add(new Spawn { wait = SpawnSeconds });
+            if (wildlife == null && !RemoteWildlife) spawns.Add(new Spawn { wait = SpawnSeconds });
         }
 
         void Lie(Hare h, float dt)
@@ -2205,17 +2250,20 @@ namespace ProjectCE.Features.Hunting
             }
         }
 
-        void SpawnHare(Vector3 spot)
+        void SpawnHare(Vector3 spot) => SpawnHareAt(spot, Quaternion.Euler(0, Random.Range(0f, 360f), 0));
+
+        Hare SpawnHareAt(Vector3 spot, Quaternion rotation)
         {
             var body = new GameObject("Rabbit").transform;
             body.SetParent(warren, false);
             body.localScale = hareScale;
-            body.SetPositionAndRotation(spot, Quaternion.Euler(0, Random.Range(0f, 360f), 0));
+            body.SetPositionAndRotation(spot, rotation);
             EnsureModel(body, "FieldRabbit");
             foreach (var renderer in body.GetComponentsInChildren<Renderer>()) renderer.sharedMaterial = paint;
             var hare = AddHare(body, Random.Range(0f, 2.5f));
             Rest(hare);
             Animate(hare, 0);
+            return hare;
         }
 
         Hare AddHare(Transform body, float clock)
@@ -2226,6 +2274,7 @@ namespace ProjectCE.Features.Hunting
                 motion = new FieldMotion(body.GetChild(0).gameObject, "FieldRabbit", "Idle", "Walk", "Run",
                     "LeapLong", "LeapHigh", "Graze") };
             hares.Add(hare);
+            hare.netId = Announce(WildlifeKind.Rabbit, hare, body);
             return hare;
         }
 
@@ -2252,6 +2301,7 @@ namespace ProjectCE.Features.Hunting
                 if (arrows[i].hare == h) arrows.RemoveAt(i);
             h.motion.Dispose();
             hares.Remove(h);
+            Forget(h.netId);
             // Arrows stuck in the body are its children and go with it.
             Destroy(h.body.gameObject);
         }
@@ -2346,6 +2396,9 @@ namespace ProjectCE.Features.Hunting
 
         /// <summary>기절해서 깨어나기를 기다리는 중이면 true.</summary>
         internal bool IsFainted => Health.Fainted;
+
+        /// <summary>기절해 쓰러져 있는지. 로컬 멀티에서 다른 사람 화면에 쓰러진 모습을 보이려고 읽는다.</summary>
+        public bool Fainted => Health.Fainted;
 
         // HP 0이 되는 순간 하던 일을 멈추고, 기절 화면이 끝나면 거점에서 깨운다(통합기획서 6-3).
         // 수영·잠수는 스태미나를 쓴다. 수면에 가만히 떠 있으면 소모가 없어 Stamina.Tick이 회복시킨다.
@@ -2601,6 +2654,7 @@ namespace ProjectCE.Features.Hunting
             if (!Resources.Load<GameObject>("Hunting/Models/FieldBoar")) throw new System.InvalidOperationException("FieldBoar model missing");
             boarRoot = new GameObject("Field boars").transform;
             boarRoot.SetParent(transform, false);
+            if (RemoteWildlife) return;
             foreach (var (centre, radius) in Spots(HuntSpot.Kind.Boar))
             {
                 var offset = Random.insideUnitCircle * radius;
@@ -2611,13 +2665,21 @@ namespace ProjectCE.Features.Hunting
 
         void AddBoar(Vector3 point, Vector3 normal, float yaw)
         {
+            var forward = Quaternion.Euler(0, yaw, 0) * Vector3.forward;
+            AddBoarAt(point, Quaternion.LookRotation(Vector3.ProjectOnPlane(forward, Vector3.up), Vector3.up));
+        }
+
+        FieldBoar AddBoarAt(Vector3 point, Quaternion rotation)
+        {
             var body = new GameObject("Boar " + (++boarCount)).transform;
             body.SetParent(boarRoot, false);
-            var forward = Quaternion.Euler(0, yaw, 0) * Vector3.forward;
-            body.SetPositionAndRotation(point, Quaternion.LookRotation(Vector3.ProjectOnPlane(forward, Vector3.up), Vector3.up));
+            body.SetPositionAndRotation(point, rotation);
             var model = Instantiate(Resources.Load<GameObject>("Hunting/Models/FieldBoar"), body, false);
             foreach (var r in model.GetComponentsInChildren<Renderer>()) r.sharedMaterial = paint;
-            boars.Add(new FieldBoar(this, body, model, fur));
+            var boar = new FieldBoar(this, body, model, fur);
+            boars.Add(boar);
+            boar.NetId = Announce(WildlifeKind.Boar, boar, body);
+            return boar;
         }
 
         void RemoveBoar(FieldBoar b)
@@ -2625,6 +2687,7 @@ namespace ProjectCE.Features.Hunting
             for (int i = arrows.Count - 1; i >= 0; i--)
                 if (arrows[i].boar == b) arrows.RemoveAt(i);
             boars.Remove(b);
+            Forget(b.NetId);
             b.Dispose();
             // 박힌 화살은 뼈의 자식이라 같이 사라진다.
             Destroy(b.Body.gameObject);
@@ -3094,22 +3157,23 @@ namespace ProjectCE.Features.Hunting
             for (int i = hares.Count - 1; i >= 0; i--)
             {
                 var h = hares[i];
-                if (h.state != HareState.Dead && FlatGap(h.body.position, from) > r2 && !InView(h.body.position)) RemoveHare(h);
+                if (h.state != HareState.Dead && FarFromAll(h.body.position, from, r2) && !InView(h.body.position)) RemoveHare(h);
             }
             for (int i = rats.Count - 1; i >= 0; i--)
             {
                 var r = rats[i];
-                if (r.Dead || FlatGap(r.Body.position, from) <= r2 || InView(r.Body.position)) continue;
+                if (r.Dead || !FarFromAll(r.Body.position, from, r2) || InView(r.Body.position)) continue;
                 for (int j = arrows.Count - 1; j >= 0; j--)
                     if (arrows[j].rat == r) arrows.RemoveAt(j);
                 rats.RemoveAt(i);
+                Forget(r.NetId);
                 r.Dispose();
                 Destroy(r.Body.gameObject);
             }
             for (int i = boars.Count - 1; i >= 0; i--)
             {
                 var b = boars[i];
-                if (!b.Dead && FlatGap(b.Body.position, from) > r2 && !InView(b.Body.position)) RemoveBoar(b);
+                if (!b.Dead && FarFromAll(b.Body.position, from, r2) && !InView(b.Body.position)) RemoveBoar(b);
             }
         }
 

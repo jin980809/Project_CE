@@ -45,6 +45,12 @@ namespace ProjectCE.Features.Inventory
             public void Build(Vector3 position, Quaternion rotation) => Workbench.Build(position, rotation);
         }
 
+        /// <summary>지금 섬에 있는 작업대(멀티 동기화가 새로 생긴 것·없어진 것을 찾을 때 씀).</summary>
+        public static IReadOnlyList<Workbench> All => Benches;
+
+        /// <summary>멀티에서 PC끼리 같은 작업대를 가리키는 번호. 0이면 아직 다른 PC에 알리지 않은 것.</summary>
+        public long NetId { get; set; }
+
         private void OnEnable() => Benches.Add(this);
         private void OnDisable() => Benches.Remove(this);
 
@@ -151,7 +157,7 @@ namespace ProjectCE.Features.Inventory
         }
 
         // 기본 도형의 URP Lit 재질을 복사해 반투명으로 바꾼다(셰이더를 이름으로 찾지 않아 빌드에서도 같은 셰이더를 쓴다).
-        private static Material MakeTransparent(Material source)
+        internal static Material MakeTransparent(Material source)
         {
             var material = new Material(source);
             material.SetFloat("_Surface", 1);
@@ -205,7 +211,7 @@ namespace ProjectCE.Features.Inventory
             return Refund;
         }
 
-        private static void Part(Transform parent, Vector3 localPosition, Vector3 size, Color color)
+        internal static void Part(Transform parent, Vector3 localPosition, Vector3 size, Color color)
         {
             var part = GameObject.CreatePrimitive(PrimitiveType.Cube);
             Destroy(part.GetComponent<Collider>());

@@ -29,6 +29,22 @@ namespace ProjectCE.Features.Inventory
         private float _blockedUntil;
 
         public static IReadOnlyList<GroundItem> All => Items;
+
+        /// <summary>새 바닥 아이템이 생겼을 때(재료·튀어나가는 속도). 멀티에서는 다른 PC에도 같은 아이템을 만든다.</summary>
+        public static event System.Action<GroundItem, Vector3> Spawned;
+
+        /// <summary>
+        /// 줍기 허락. 없으면(싱글) 바로 줍는다. 있으면 true일 때만 바로 줍고, false면 허락(<see cref="GrantPickup"/>)을 기다린다.
+        /// 멀티에서 두 사람이 같은 아이템을 동시에 주워 재료가 늘어나지 않게 방장이 먼저 집은 사람을 정하려고 둔다.
+        /// </summary>
+        public static System.Func<GroundItem, bool> PickupGate;
+
+        /// <summary>멀티에서 PC끼리 같은 아이템을 가리키는 번호. 0이면 이 PC에만 있는 것.</summary>
+        public long NetId { get; set; }
+
+        // 줍기 허락을 기다리는 사람과 기다림을 그만둘 시각.
+        private Transform _pendingPicker;
+        private float _pendingUntil;
         public ResourceType Type { get; private set; }
         public int Amount { get; private set; }
         public bool Flying => _flyTo != null;
@@ -36,7 +52,12 @@ namespace ProjectCE.Features.Inventory
         public bool Ready => _landed && !Flying;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetRegistry() => Items.Clear();
+        private static void ResetRegistry()
+        {
+            Items.Clear();
+            Spawned = null;
+            PickupGate = null;
+        }
 
         /// <summary>at에서 튀어나오는 재료를 만듭니다. blockedFor가 있으면 그 줍는 이가 blockSeconds 동안 줍지 못합니다(내가 버린 것).</summary>
         public static GroundItem Spawn(ResourceType type, int amount, Vector3 at, Vector3 velocity, object blockedFor = null, float blockSeconds = 0,
@@ -52,7 +73,54 @@ namespace ProjectCE.Features.Inventory
             item._blockedFor = blockedFor;
             item._blockedUntil = Time.time + blockSeconds;
             item.BuildVisual(amount);
+            Spawned?.Invoke(item, velocity);
             return item;
+        }
+
+        /// <summary>다른 PC에서 생긴 아이템을 이 PC에도 만든다(Spawned는 부르지 않음).</summary>
+        public static GroundItem SpawnRemote(long netId, ResourceType type, int amount, Vector3 at, Vector3 velocity)
+        {
+            var handler = Spawned;
+            Spawned = null;
+            try
+            {
+                var item = Spawn(type, amount, at, velocity);
+                item.NetId = netId;
+                return item;
+            }
+            finally
+            {
+                Spawned = handler;
+            }
+        }
+
+        /// <summary>
+        /// picker가 이 아이템을 주우려 한다. 허락이 필요 없으면 바로 날아가기 시작하고 true.
+        /// 허락을 기다리는 중이면 false(ResourceGatherer가 다음 프레임에 다시 묻지 않게 Pending이 true가 됨).
+        /// </summary>
+        public bool TryBeginPickup(Transform picker)
+        {
+            if (Flying) return false;
+            if (Pending) return false;
+            if (PickupGate == null || PickupGate(this))
+            {
+                FlyTo(picker);
+                return true;
+            }
+            _pendingPicker = picker;
+            _pendingUntil = Time.time + 1.5f;
+            return false;
+        }
+
+        /// <summary>허락을 기다리는 중(답이 1.5초 안에 안 오면 다시 물을 수 있음).</summary>
+        public bool Pending => _pendingPicker != null && Time.time < _pendingUntil;
+
+        /// <summary>방장이 이 PC가 줍도록 허락했다. 기다리던 사람에게 날아간다. 기다리던 사람이 없으면 fallback에게.</summary>
+        public void GrantPickup(Transform fallback)
+        {
+            var to = _pendingPicker != null ? _pendingPicker : fallback;
+            _pendingPicker = null;
+            if (to != null && !Flying) FlyTo(to);
         }
 
         public bool BlockedFor(object picker) => picker == _blockedFor && Time.time < _blockedUntil;

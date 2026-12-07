@@ -1,0 +1,180 @@
+using ProjectCE.Core;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace ProjectCE.Features.Inventory
+{
+    /// <summary>
+    /// 보관 상자 창. 상자 가까이서 E를 짧게 누르면 가방 창과 함께 열려, 가방 오른쪽에 상자 16칸이 붙는다.
+    /// - 가방 칸 좌클릭: 그 칸을 통째로 상자에 넣기
+    /// - 상자 칸 좌클릭: 통째로 가방에 꺼내기, 우클릭: 1개만 꺼내기
+    /// - 가방 창을 닫거나 상자에서 멀어지면 닫힌다.
+    /// E는 사냥(줍기·손질·모닥불)과 건설도 쓰므로, 그쪽이 E를 쓰려는 중(IConstructionWorker.IsBusy)이면 상자를 열지 않는다.
+    /// </summary>
+    [RequireComponent(typeof(InventoryWindow))]
+    public class StorageChestWindow : MonoBehaviour
+    {
+        private const int Columns = 4;
+        // 짧게 눌렀다 뗐을 때만 연다(길게 누르기는 손질이 쓴다).
+        private const float TapSeconds = .35f;
+        // 열린 상자에서 이만큼 멀어지면 닫는다(상자 가장자리에서, m).
+        private const float CloseRange = 3f;
+        private static readonly Color PanelColor = new Color(.055f, .075f, .075f, .92f);
+        private static readonly Color HeaderColor = new Color(.11f, .14f, .13f, 1);
+        private static readonly Color SlotColor = new Color(.13f, .16f, .15f, 1);
+        private static readonly Color SlotHover = new Color(.22f, .26f, .24f, 1);
+        private static readonly Color Accent = new Color(1f, .78f, .45f);
+
+        private InventoryWindow _window;
+        private PlayerInventory _bag;
+        private IConstructionWorker _worker;
+        private StorageChest _chest;
+        private float _pressedAt = -1;
+        private GUIStyle _title, _count, _name, _footer, _prompt;
+
+        public StorageChest Current => _chest;
+
+        private float Scale => Mathf.Clamp(Screen.height / 720f, .7f, 1.6f);
+
+        private void Awake()
+        {
+            _window = GetComponent<InventoryWindow>();
+            _bag = GetComponent<PlayerInventory>();
+            _worker = GetComponent<IConstructionWorker>();
+            StorageChest.LocalBag = _bag;
+        }
+
+        private void OnDisable() => Close();
+
+        private void Update()
+        {
+            // 사냥 쪽 일꾼은 시작 뒤에 붙을 수 있어 늦게 찾는다.
+            if (_worker == null) _worker = GetComponent<IConstructionWorker>();
+            // 철거된 상자는 Unity에서 null처럼 보이므로 참조 자체로 열려 있는지 본다.
+            if (!ReferenceEquals(_chest, null))
+            {
+                if (_chest == null || !_window.IsOpen || _chest.DistanceTo(transform.position) > CloseRange) Close();
+                return;
+            }
+            var keyboard = Keyboard.current;
+            if (keyboard == null) return;
+            if (keyboard.eKey.wasPressedThisFrame) _pressedAt = Time.unscaledTime;
+            if (!keyboard.eKey.wasReleasedThisFrame || _pressedAt < 0) return;
+            bool tap = Time.unscaledTime - _pressedAt <= TapSeconds;
+            _pressedAt = -1;
+            if (!tap || PlayerFocus.CursorWanted || (_worker != null && _worker.IsBusy)) return;
+            var chest = StorageChest.Nearest(transform.position);
+            if (chest != null) Open(chest);
+        }
+
+        private void Open(StorageChest chest)
+        {
+            _chest = chest;
+            StorageChest.LocalBag = _bag;
+            InventoryWindow.BagSlotClick = PutFromBag;
+            _window.Open();
+        }
+
+        private void Close()
+        {
+            _chest = null;
+            if (InventoryWindow.BagSlotClick == (System.Func<PlayerInventory, int, bool>)PutFromBag) InventoryWindow.BagSlotClick = null;
+            InventoryWindow.ExtraWidth = 0;
+        }
+
+        private bool PutFromBag(PlayerInventory bag, int index)
+        {
+            if (_chest == null) return false;
+            _chest.PutFromBag(bag, index);
+            return true;
+        }
+
+        private void OnGUI()
+        {
+            // 상자 가까이 있으면 화면 아래에 알려 준다(창이 닫혀 있을 때).
+            if (_chest == null)
+            {
+                if (!ReferenceEquals(_chest, null)) return;
+                if (Event.current.type != EventType.Repaint || PlayerFocus.CursorWanted || (_worker != null && _worker.IsBusy)) return;
+                if (StorageChest.Nearest(transform.position) == null) return;
+                MakeStyles();
+                float u = Scale;
+                _prompt.fontSize = Mathf.RoundToInt(15 * u);
+                var rect = new Rect(0, Screen.height - 120 * u, Screen.width, 24 * u);
+                GUI.Label(new Rect(rect.x + 1.5f, rect.y + 1.5f, rect.width, rect.height), "<color=#000000BB>[E] 보관 상자 열기</color>", _prompt);
+                GUI.Label(rect, "[E] 보관 상자 열기", _prompt);
+                return;
+            }
+            if (!_window.IsOpen) return;
+            MakeStyles();
+            float s = Scale;
+            _title.fontSize = Mathf.RoundToInt(18 * s);
+            _count.fontSize = Mathf.RoundToInt(15 * s);
+            _name.fontSize = Mathf.RoundToInt(12 * s);
+            _footer.fontSize = Mathf.RoundToInt(13 * s);
+
+            float pad = 16 * s, cell = 62 * s, gap = 6 * s, header = 34 * s, between = 12 * s;
+            int rows = Mathf.CeilToInt(StorageChest.SlotCount / (float)Columns);
+            float gridWidth = Columns * cell + (Columns - 1) * gap;
+            float width = pad * 2 + gridWidth;
+            // 가방 창을 이만큼 왼쪽으로 밀고, 그 오른쪽에 붙인다.
+            InventoryWindow.ExtraWidth = width + between;
+            var bagPanel = InventoryWindow.LastPanel;
+            float height = pad * 2 + header + rows * cell + (rows - 1) * gap + 50 * s;
+            var panel = new Rect(bagPanel.xMax + between, bagPanel.y > 0 ? bagPanel.y : (Screen.height - height) * .5f, width, height);
+            Draw(panel, PanelColor);
+
+            var head = new Rect(panel.x + pad, panel.y + pad, gridWidth, header - 6 * s);
+            Draw(head, HeaderColor);
+            GUI.Label(new Rect(head.x + 10 * s, head.y, head.width - 20 * s, head.height),
+                _chest.DisplayName + "  " + _chest.UsedSlots + " / " + StorageChest.SlotCount + "칸", _title);
+
+            var e = Event.current;
+            string hover = null;
+            float top = panel.y + pad + header;
+            for (int i = 0; i < StorageChest.SlotCount; i++)
+            {
+                int c = i % Columns, r = i / Columns;
+                var rect = new Rect(panel.x + pad + c * (cell + gap), top + r * (cell + gap), cell, cell);
+                bool over = rect.Contains(e.mousePosition);
+                var slot = _chest.GetSlot(i);
+                Draw(rect, over ? SlotHover : SlotColor);
+                if (slot.Empty) continue;
+                ItemIcons.Draw(new Rect(rect.x + 8 * s, rect.y + 8 * s, rect.width - 16 * s, rect.height - 30 * s), slot.Type);
+                GUI.Label(new Rect(rect.x, rect.yMax - 22 * s, rect.width - 5 * s, 20 * s), slot.Count.ToString(), _count);
+                GUI.Label(new Rect(rect.x + 5 * s, rect.yMax - 22 * s, rect.width, 20 * s), ResourceTypeNames.Korean(slot.Type), _name);
+                if (!over) continue;
+                hover = ResourceTypeNames.Korean(slot.Type) + " " + slot.Count + "   ·   좌클릭: 모두 꺼내기   ·   우클릭: 1개 꺼내기";
+                if (e.type != EventType.MouseDown || (e.button != 0 && e.button != 1)) continue;
+                _chest.TakeToBag(_bag, i, e.button == 0 ? slot.Count : 1);
+                e.Use();
+            }
+            GUI.Label(new Rect(panel.x, panel.yMax - pad - 34 * s, width, 40 * s),
+                hover ?? "가방 칸 좌클릭: 상자에 넣기\n상자에서 멀어지거나 Tab: 닫기", _footer);
+        }
+
+        private void MakeStyles()
+        {
+            if (_title != null) return;
+            var font = _window != null ? _window.Font : null;
+            _title = new GUIStyle(GUI.skin.label) { font = font, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft };
+            _title.normal.textColor = Accent;
+            _count = new GUIStyle(GUI.skin.label) { font = font, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleRight };
+            _count.normal.textColor = Color.white;
+            _name = new GUIStyle(GUI.skin.label) { font = font, alignment = TextAnchor.MiddleLeft };
+            _name.normal.textColor = new Color(1, 1, 1, .75f);
+            _footer = new GUIStyle(GUI.skin.label) { font = font, alignment = TextAnchor.MiddleCenter, wordWrap = true };
+            _footer.normal.textColor = new Color(.7f, .74f, .72f);
+            _prompt = new GUIStyle(GUI.skin.label) { font = font, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, richText = true };
+            _prompt.normal.textColor = Color.white;
+        }
+
+        private static void Draw(Rect rect, Color color)
+        {
+            var old = GUI.color;
+            GUI.color = color;
+            GUI.DrawTexture(rect, Texture2D.whiteTexture);
+            GUI.color = old;
+        }
+    }
+}

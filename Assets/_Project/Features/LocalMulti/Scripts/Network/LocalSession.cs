@@ -1,0 +1,88 @@
+using UnityEngine;
+
+namespace ProjectCE.Features.LocalMulti
+{
+    /// <summary>
+    /// 로컬(같은 공유기) 멀티 한 판의 값. 로비 씬 → 섬 씬으로 넘어갈 때 씬 오브젝트로는 넘길 수 없어서 static으로 둔다.
+    /// 방장은 방을 열 때, 참가자는 접속 인증(<see cref="LocalAuthenticator"/>)에서 방장이 보내 준 값으로 채운다.
+    /// </summary>
+    public static class LocalSession
+    {
+        /// <summary>한 방 최대 인원(MVP 1~4인).</summary>
+        public const int MaxPlayers = 4;
+
+        /// <summary>게임 접속 포트(KCP, UDP). 방 찾기 포트(47777)와 다르다.</summary>
+        public const ushort GamePort = 7777;
+
+        /// <summary>
+        /// 접속 규칙이 바뀌면 올린다. 버전이 다른 빌드끼리는 방 목록에 보이지 않고 참가도 거절된다.
+        /// 섬 생성 규칙(IslandMapGenerator.GenVersion)이 다르면 같은 시드라도 섬이 달라지므로 그것도 함께 비교한다.
+        /// </summary>
+        public const int ProtocolVersion = 1;
+
+        private const string NicknameKey = "ProjectCE.LocalMulti.Nickname";
+
+        /// <summary>이번 판 섬 시드. 0이면 아직 없음.</summary>
+        public static ulong Seed { get; set; }
+
+        /// <summary>방 안에서 내 자리 번호(0 = 방장). 스폰 위치를 옆으로 벌리는 데 쓴다.</summary>
+        public static int Slot { get; set; }
+
+        /// <summary>방 이름(방 찾기 목록에 보임).</summary>
+        public static string RoomName { get; set; } = "";
+
+        /// <summary>방장이 정해 준 최종 닉네임(같은 이름이 있으면 뒤에 (2)가 붙음).</summary>
+        public static string ConfirmedNickname { get; set; } = "";
+
+        /// <summary>로비로 돌아왔을 때 보여 줄 안내(접속 실패, 방장 종료 등). 보여 주고 나면 비운다.</summary>
+        public static string LastMessage { get; set; }
+
+        /// <summary>
+        /// 저장해 둔 닉네임. 처음이면 "생존자1234"처럼 만들어 저장한다.
+        /// ParrelSync 클론은 같은 PC라 PlayerPrefs를 같이 쓰므로, 두 창이 같은 이름이면 방장이 뒤에 (2)를 붙여 구분한다.
+        /// </summary>
+        public static string Nickname
+        {
+            get
+            {
+                var saved = PlayerPrefs.GetString(NicknameKey, "");
+                if (!string.IsNullOrWhiteSpace(saved)) return saved;
+                var made = "생존자" + Random.Range(1000, 10000);
+                PlayerPrefs.SetString(NicknameKey, made);
+                return made;
+            }
+            set
+            {
+                var clean = CleanNickname(value);
+                if (clean.Length == 0) return;
+                PlayerPrefs.SetString(NicknameKey, clean);
+                PlayerPrefs.Save();
+            }
+        }
+
+        /// <summary>앞뒤 공백을 빼고 16자로 자른다. 2자 미만이면 빈 문자열.</summary>
+        public static string CleanNickname(string value)
+        {
+            var clean = (value ?? "").Trim().Replace("\n", "").Replace("\r", "");
+            if (clean.Length > 16) clean = clean.Substring(0, 16);
+            return clean.Length < 2 ? "" : clean;
+        }
+
+        /// <summary>한 판이 끝나면(로비로 돌아오면) 비운다. 닉네임과 안내 문구는 남긴다.</summary>
+        public static void ResetGame()
+        {
+            Seed = 0;
+            Slot = 0;
+            RoomName = "";
+            ConfirmedNickname = "";
+        }
+
+        // 도메인 리로드를 끈 에디터 설정에서도 이전 플레이 값이 남지 않게 한다.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetOnPlay()
+        {
+            ResetGame();
+            LastMessage = null;
+        }
+    }
+}
