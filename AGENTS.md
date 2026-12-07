@@ -82,13 +82,14 @@ main
 
 ## 4. Pull Request
 
-- 모든 변경은 PR로 `dev`에 들어갑니다. **최소 1명 승인** 후 머지합니다.
-- PR 템플릿(`.github/pull_request_template.md`) 체크리스트를 채웁니다. 씬·프리팹·UI 변경은 스크린샷이나 영상을 첨부합니다.
-- 리뷰어는 브랜치를 받아 **Unity에서 열고 플레이**해 봅니다. Console 에러, Missing Reference, `.meta` 누락을 확인합니다.
+- 모든 변경은 PR로 `dev`에 들어갑니다. **`dev` 대상 PR은 승인 없이 작업자가 직접 머지**합니다. 리뷰가 필요하면 리뷰어를 지정해 요청해도 됩니다.
+- 머지 전에 작업자가 직접 PR 템플릿(`.github/pull_request_template.md`) 체크리스트를 채우고, **Unity에서 열고 플레이**해서 Console 에러, Missing Reference, `.meta` 누락이 없는지 확인합니다. 씬·프리팹·UI 변경은 스크린샷이나 영상을 첨부합니다.
+- 다른 담당자의 씬·기능 폴더를 수정했다면 머지 전에 그 담당자에게 알립니다.
+- `main` 대상 PR(`dev` → `main`, `hotfix/`)은 지금처럼 팀이 합의한 뒤 머지합니다.
 - AI 도구로 만든 PR도 반드시 사람이 리뷰하고 사람이 머지합니다.
 - 머지 방식은 Squash and merge를 권장합니다.
 
-> 공개 저장소라서 `main`/`dev` 보호 규칙(Ruleset)과 CODEOWNERS 자동 리뷰어 지정을 쓸 수 있습니다. 설정 방법은 [docs/GITHUB_SETUP.md](docs/GITHUB_SETUP.md).
+> 공개 저장소라서 보호 규칙(Ruleset)과 CODEOWNERS 자동 리뷰어 지정을 쓸 수 있습니다. 설정 방법은 [docs/GITHUB_SETUP.md](docs/GITHUB_SETUP.md).
 > ⚠️ **공개 저장소이므로 DB 비밀번호, 서버 IP, API 키 같은 비밀 정보를 절대 커밋하지 않습니다.** 접속 정보는 프로젝트 루트의 `Config/server.secret.json`(git 제외)이나 환경 변수로 관리합니다. `Assets/` 안(특히 `StreamingAssets/`, `Resources/`)에 두면 **빌드에 그대로 포함**되므로 절대 넣지 않습니다. 서버 빌드를 배포할 때는 이 파일을 빌드 폴더 옆에 따로 복사합니다.
 
 ## 5. 씬 · 프리팹 작업

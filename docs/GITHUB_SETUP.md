@@ -89,8 +89,8 @@ Settings > General
 Settings > Rules > Rulesets (공개 저장소라 사용 가능)
 - [ ] `main`, `dev` 대상 Ruleset 생성
   - Restrict deletions, Block force pushes
-  - Require a pull request before merging → Required approvals: 1
-  - (선택) Require review from Code Owners
+  - Require a pull request before merging → Required approvals: **0** (`dev`는 작업자가 승인 없이 직접 머지)
+  - (선택) `main`에만 Required approvals 1 이상
   - (선택) Require conversation resolution before merging
 
 Settings > General > Features
