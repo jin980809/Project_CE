@@ -109,7 +109,8 @@ namespace ProjectCE.Features.LocalMulti
             var right = Vector3.Cross(Vector3.up, forward);
             var bench = Workbench.Build(survivor.position + forward * 3 - right * 1.5f, Quaternion.LookRotation(forward));
             var chest = StorageChest.Build(survivor.position + forward * 3 + right * 1.5f, Quaternion.LookRotation(forward));
-            GroundItem.Spawn(ResourceType.Stone, 3, survivor.position + forward * 1.5f + Vector3.up, Vector3.up);
+            // 자동 줍기에 바로 주워지지 않게 조금 멀리 떨어뜨린다.
+            GroundItem.Spawn(ResourceType.Stone, 3, survivor.position - forward * 8f + Vector3.up, Vector3.up);
             Debug.Log("[LocalMulti 점검] 방장: 작업대·보관 상자·바닥 돌 3을 만들었어요 " + (bench != null) + " " + (chest != null));
             StartCoroutine(FillChestLater(chest));
         }
