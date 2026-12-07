@@ -101,22 +101,17 @@ namespace ProjectCE.Features.Survival
         [Header("상태이상: 중독 (통합기획서 6-4)")]
         [Tooltip("지속 시간(초). 독 열매·버섯, 독사.")]
         [SerializeField, Min(0f)] private float _venomSeconds = 90;
-        [Tooltip("초당 체력 감소.")]
-        [SerializeField, Min(0f)] private float _venomDamage = .2f;
-        [Tooltip("체력 회복 배율.")]
-        [SerializeField, Range(0f, 1f)] private float _venomRegenScale = .5f;
+        [Tooltip("초당 체력 감소(12-07 확정 R-14).")]
+        [SerializeField, Min(0f)] private float _venomDamage = .3f;
         [Tooltip("목표 체온에 더하는 값(°C).")]
         [SerializeField] private float _venomFever = 1f;
 
         [Header("상태이상: 식중독 (통합기획서 6-4)")]
         [FormerlySerializedAs("_poisonSeconds")]
         [SerializeField, Min(0f)] private float _foodPoisonSeconds = 180;
-        [Tooltip("초당 체력 감소.")]
+        [Tooltip("초당 체력 감소(12-07 확정 R-14).")]
         [FormerlySerializedAs("_poisonDamage")]
-        [SerializeField, Min(0f)] private float _foodPoisonDamage = .15f;
-        [Tooltip("체력 회복 배율.")]
-        [FormerlySerializedAs("_poisonRegenScale")]
-        [SerializeField, Range(0f, 1f)] private float _foodPoisonRegenScale = .5f;
+        [SerializeField, Min(0f)] private float _foodPoisonDamage = .3f;
         [Tooltip("목표 체온에 더하는 값(°C).")]
         [FormerlySerializedAs("_poisonFever")]
         [SerializeField] private float _foodPoisonFever = 1.2f;
@@ -216,12 +211,10 @@ namespace ProjectCE.Features.Survival
 
         public float VenomSeconds => _venomSeconds;
         public float VenomDamage => _venomDamage;
-        public float VenomRegenScale => _venomRegenScale;
         public float VenomFever => _venomFever;
 
         public float FoodPoisonSeconds => _foodPoisonSeconds;
         public float FoodPoisonDamage => _foodPoisonDamage;
-        public float FoodPoisonRegenScale => _foodPoisonRegenScale;
         public float FoodPoisonFever => _foodPoisonFever;
         public float FoodPoisonHungerCut => _foodPoisonHungerCut;
         public float VomitEvery => _vomitEvery;

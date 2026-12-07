@@ -5,9 +5,10 @@ namespace ProjectCE.Features.Survival
 {
     // 상태이상(통합기획서 6-4): 출혈·중독·식중독·경직. 수치는 SurvivalTuning.
     // 상태이상마다 남은 시간만 가지고, 체력 감소·회복 배율·체온 상승·최대 포만감 감소는 걸린 것을 모두 합쳐 SurvivorVitals에 넘긴다.
+    // 출혈·중독·식중독이 걸려 있는 동안은 HP 자연 회복이 멈춘다(BlocksRegen).
     // - 출혈: 체력이 계속 준다. 맞으면 확률로 걸린다(SurvivorVitals.TakeDamage). 붕대로 즉시 멈춤, 소금물로 씻으면 남은 시간 절반(TryHalve, 한 번).
-    // - 중독: 체력 감소, 회복 느려짐, 열. 독 열매·버섯·독사(아직 발생 조건 없음).
-    // - 식중독: 체력 감소, 회복 느려짐, 열, 최대 포만감 감소, 일정 간격마다 확률로 구토.
+    // - 중독: 체력 감소, 열. 독 열매·버섯·독사(아직 발생 조건 없음).
+    // - 식중독: 체력 감소, 열, 최대 포만감 감소, 일정 간격마다 확률로 구토.
     // - 경직: 잠깐 움직일 수 없음. 바닷물 규칙으로 걸린다. HP 0이 되는 기절과는 다르다.
     // 다시 걸리면 남은 시간이 처음으로 돌아간다. 쉬면 출혈·중독·식중독이 빨리 끝난다(경직은 그대로).
     public sealed class SurvivorStatusEffects
@@ -44,8 +45,8 @@ namespace ProjectCE.Features.Survival
 
         // 초당 줄어드는 체력(걸린 것의 합).
         public float HealthDrain => (Bleeding ? tuning.BleedDamage : 0) + (Venom ? tuning.VenomDamage : 0) + (FoodPoisoning ? tuning.FoodPoisonDamage : 0);
-        // 체력 회복 배율(걸린 것의 곱).
-        public float RegenScale => (Venom ? tuning.VenomRegenScale : 1) * (FoodPoisoning ? tuning.FoodPoisonRegenScale : 1);
+        // 출혈·중독·식중독 중 하나라도 걸려 있으면 HP 자연 회복이 멈춘다(12-07 확정 R-13). 경직은 해당 없음.
+        public bool BlocksRegen => Bleeding || Venom || FoodPoisoning;
         // 목표 체온에 더하는 값(걸린 것의 합).
         public float Fever => (Venom ? tuning.VenomFever : 0) + (FoodPoisoning ? tuning.FoodPoisonFever : 0);
         // 최대 포만감에서 빼는 값.

@@ -117,8 +117,8 @@ namespace ProjectCE.Features.Survival
             if (vomited) Vomit();
             Warmth.Tick(dt, night, nearFire, torchHeld, restPlace, Effects.Fever);
             Health.Drain((Hunger.HealthDrain + Thirst.HealthDrain + Warmth.HealthDrain + Effects.HealthDrain) * dt);
-            Health.NoRegen = Hunger.Starving || Thirst.Parched;
-            Health.RegenScale = Effects.RegenScale * Tuning.RestHealthRegen(pose);
+            Health.NoRegen = Hunger.Starving || Thirst.Parched || Effects.BlocksRegen;
+            Health.RegenScale = Tuning.RestHealthRegen(pose);
             return vomited;
         }
 
