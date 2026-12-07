@@ -792,9 +792,9 @@ namespace ProjectCE.Features.Hunting
             UpdateTreat(dt);
             cam?.Close(Picking, pickFacing, dt);
             stunned -= dt;
-            // 쉬거나 기절해 있을 때도 같은 자세로 앉는다(눕는 동작은 아직 없어서 앉은 자세와 같다).
-            injuryKneel = Mathf.MoveTowards(injuryKneel, Crawling || Health.Dead || treating || Resting || Illness.Fainted ? 1 : 0, dt / ButcherKneelSeconds);
-            if (Picking || butchering || treating || MovementLocked || Stunned || Resting || Illness.Fainted) input = Vector3.zero;
+            // 쉬거나 경직돼 있을 때도 같은 자세로 앉는다(눕는 동작은 아직 없어서 앉은 자세와 같다).
+            injuryKneel = Mathf.MoveTowards(injuryKneel, Crawling || Health.Dead || treating || Resting || Illness.Stiff ? 1 : 0, dt / ButcherKneelSeconds);
+            if (Picking || butchering || treating || MovementLocked || Stunned || Resting || Illness.Stiff) input = Vector3.zero;
             // 위급: 조준하는 동안은 기지 못하고 그 자리에서 몸만 돌린다.
             if (Crawling && aiming) input = Vector3.zero;
             if (aiming && HuntInput.FirePressed) shotWanted = ShotMemory;
@@ -816,7 +816,7 @@ namespace ProjectCE.Features.Hunting
             bool walking = Approach(dt) || butcherWalked;
             // 몸은 커서 쪽(조준 중에는 조준 방향, 달릴 때는 가는 쪽)을 본다. 그래서 걸을 때는 옆걸음·뒷걸음도 된다.
             // 줍기·손질·건설·나무베기·치료 중에는 그쪽 코드가 몸을 돌리거나 멈춰 있으므로 건드리지 않는다.
-            if (!Picking && !butchering && !treating && !MovementLocked && !Health.Dead && !Resting && !Illness.Fainted)
+            if (!Picking && !butchering && !treating && !MovementLocked && !Health.Dead && !Resting && !Illness.Stiff)
                 _player.rotation = Quaternion.RotateTowards(_player.rotation, Quaternion.Euler(0, yaw, 0), dt * (Crawling && !aiming ? 120 : 720));
             if (turnToWalk)
             {
@@ -894,7 +894,7 @@ namespace ProjectCE.Features.Hunting
         void Jump(float dt)
         {
             if (!Airborne && HuntInput.JumpPressed && Application.isFocused
-                && !aiming && !Picking && !butchering && !treating && !MovementLocked && !Stunned && !Resting && !Illness.Fainted
+                && !aiming && !Picking && !butchering && !treating && !MovementLocked && !Stunned && !Resting && !Illness.Stiff
                 && Health.Level == SurvivorHealth.Injury.Light)
                 liftSpeed = Mathf.Sqrt(2 * JumpGravity * JumpHeight);
             if (!Airborne) return;
@@ -1369,7 +1369,7 @@ namespace ProjectCE.Features.Hunting
             // 건설·나무 베기 중에는 줍기·손질을 시작하지 않는다(같은 E·F 키를 쓴다).
             // 기어 다니거나 치료 중에도 짐승을 줍거나 손질하지 않는다(무릎을 이미 꿇고 있다).
             waterHere = WaterKind.None;
-            if (!Picking && !butchering && (MovementLocked || Stunned || Crawling || treating || Resting || Illness.Fainted))
+            if (!Picking && !butchering && (MovementLocked || Stunned || Crawling || treating || Resting || Illness.Stiff))
             {
                 nearby = null;
                 nearbyRat = null;
@@ -1754,8 +1754,8 @@ namespace ProjectCE.Features.Hunting
             if (Health.Dead)
                 line = (supplies is IDeathDrop ? "사망했습니다. 가방은 이 자리에 5분 동안 남아요… " : "사망했습니다. 가진 것을 모두 잃었어요… ")
                     + Mathf.CeilToInt(Health.DeathLeft) + "초 뒤 가까운 모닥불에서 다시 깨어납니다";
-            else if (Illness.Fainted)
-                line = "기절했어요… " + Mathf.CeilToInt(Illness.FaintLeft) + "초";
+            else if (Illness.Stiff)
+                line = "몸이 굳어 움직일 수 없어요… " + Mathf.CeilToInt(Illness.StiffLeft) + "초";
             else if (Resting)
                 line = (rest == RestPose.Sit ? "앉아서 쉬는 중   [C] 눕기" : "누워서 쉬는 중   [C] 일어나기") + "   이동 키: 일어나기   " + RestPlaceText();
             else if (treating)
@@ -2654,19 +2654,24 @@ namespace ProjectCE.Features.Hunting
         Vector3 ISurvivalStatus.Position => _player.position;
         float ISurvivalStatus.Heading => _player.eulerAngles.y;
 
-        // 부상(경상은 빼고), 기절·식중독·휴식, 포만감·수분·체온 단계를 태그로.
+        // 부상(경상은 빼고), 경직·식중독·휴식, 포만감·수분 단계, 저체온·고체온을 태그로.
         // 단계별 페널티 문구는 기획서 내용이고, 실제로는 0이 됐을 때 체력 감소만 들어가 있다.
         void ISurvivalStatus.GetStatusTags(List<StatusTag> tags)
         {
             if (Health.Dead) return;
             if (Health.Level != SurvivorHealth.Injury.Light)
                 tags.Add(new StatusTag(InjuryText(), Health.Bleeding ? 4 : Health.Level == SurvivorHealth.Injury.Critical ? 3 : 2));
-            if (Illness.Fainted) tags.Add(new StatusTag("기절", 4));
+            if (Illness.Stiff) tags.Add(new StatusTag("경직", 4));
             if (Illness.Poisoned) tags.Add(new StatusTag("식중독 · 체력 감소 · 구토", 4));
             if (Resting) tags.Add(new StatusTag((rest == RestPose.Sit ? "앉아서 휴식" : "누워서 휴식") + " · " + RestPlaceText(), 1));
             AddStageTag(tags, "허기", NeedStage(Hunger.Current / SurvivorHunger.Max), "스태미나 회복 느려짐", true);
             AddStageTag(tags, "수분", NeedStage(Thirst.Current / SurvivorThirst.Max), "시야 흐림", true);
-            AddStageTag(tags, Warmth.Cold ? "저체온" : "고체온", Warmth.Stage, Warmth.Cold ? "이동·작업 느려짐" : null, true);
+            if (Warmth.Abnormal)
+            {
+                // 저체온 35.5°C 이하, 고체온 38.0°C 이상. 오래 이어지면 체력이 준다(통합기획서 6-1).
+                string name = Warmth.Condition == SurvivorTemperature.State.Hypothermia ? "저체온" : "고체온";
+                tags.Add(Warmth.Hurting ? new StatusTag(name + " · 체력 감소", 4) : new StatusTag(name + " · 이동·작업 느려짐", 3));
+            }
         }
 
         // 60·40·20 아래로 1~3단계, 0이면 4(임시 경계).
@@ -2720,7 +2725,7 @@ namespace ProjectCE.Features.Hunting
         internal bool CanEat(ResourceType food, out string reason)
         {
             bool drink = Food.IsDrink(food);
-            reason = Health.Dead ? "쓰러져 있어요" : Illness.Fainted ? "기절해 있어요" : Picking || butchering || treating ? "다른 동작 중이에요"
+            reason = Health.Dead ? "쓰러져 있어요" : Illness.Stiff ? "몸이 굳어 있어요" : Picking || butchering || treating ? "다른 동작 중이에요"
                 : drink && Food.Thirst(food) > 0 && Vitals.Quenched ? "목이 마르지 않아요"
                 : !drink && Vitals.Full ? "배가 불러요" : null;
             return reason == null;
@@ -2752,7 +2757,7 @@ namespace ProjectCE.Features.Hunting
             else if (sea == 2)
             {
                 rest = RestPose.None;
-                camp.Notify("바닷물을 또 마셔서 기절했어요");
+                camp.Notify("바닷물을 또 마셔서 몸이 굳었어요(경직)");
             }
         }
 
@@ -2792,8 +2797,8 @@ namespace ProjectCE.Features.Hunting
 
         void UpdateRest()
         {
-            // 맞거나, 밀려나거나, 다른 일에 묶이거나, 기절·사망하면 일어난다.
-            if (Resting && (Health.Hits != restHits || Stunned || MovementLocked || Illness.Fainted || Health.Dead
+            // 맞거나, 밀려나거나, 다른 일에 묶이거나, 경직·사망하면 일어난다.
+            if (Resting && (Health.Hits != restHits || Stunned || MovementLocked || Illness.Stiff || Health.Dead
                 || (HuntInput.MovePressed && !PlayerFocus.CursorNeeded)))
             {
                 rest = RestPose.None;
@@ -2806,7 +2811,7 @@ namespace ProjectCE.Features.Hunting
                 rest = rest == RestPose.Sit ? RestPose.Lie : RestPose.None;
                 return;
             }
-            if (Health.Dead || Illness.Fainted || Picking || butchering || treating || MovementLocked || Stunned || Airborne) return;
+            if (Health.Dead || Illness.Stiff || Picking || butchering || treating || MovementLocked || Stunned || Airborne) return;
             if (aiming) SetAiming(false);
             rest = RestPose.Sit;
             restHits = Health.Hits;

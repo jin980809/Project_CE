@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Serialization;
 
 namespace ProjectCE.Features.Survival
 {
@@ -77,9 +78,13 @@ namespace ProjectCE.Features.Survival
         [Tooltip("목표 쪽으로 움직이는 속도(초당 °C).")]
         [SerializeField, Min(0f)] private float _temperatureRate = .01f;
         [SerializeField] private float _minTarget = 33, _maxTarget = 40;
-        [Tooltip("정상(36.5)에서 이만큼 벗어나면 1·2·3단계, 마지막 값 이상이면 체력이 준다.")]
-        [SerializeField] private float[] _temperatureStages = { 1, 1.5f, 2, 3 };
-        [Tooltip("체온 마지막 단계에서 초당 체력 감소.")]
+        [Tooltip("이 체온 이하면 저체온(통합기획서 6-1).")]
+        [SerializeField] private float _hypothermiaAt = 35.5f;
+        [Tooltip("이 체온 이상이면 고체온(통합기획서 6-1).")]
+        [SerializeField] private float _hyperthermiaAt = 38f;
+        [Tooltip("저체온·고체온이 이만큼 이어지면 체력이 줄기 시작한다(초). 기획서는 '일정 시간'이라 임시값.")]
+        [SerializeField, Min(0f)] private float _temperatureDamageDelay = 60;
+        [Tooltip("저체온·고체온이 오래 이어질 때 초당 체력 감소.")]
         [SerializeField, Min(0f)] private float _temperatureDamage = .25f;
 
         [Header("식중독")]
@@ -105,8 +110,9 @@ namespace ProjectCE.Features.Survival
         [SerializeField, Min(0f)] private float _seaWindow = 300;
         [Tooltip("창 안에서 이만큼째 마시면 토한다.")]
         [SerializeField, Min(1)] private int _seaVomitCount = 3;
-        [Tooltip("토한 뒤 창 안에서 또 마시면 쓰러져 있는 시간(초).")]
-        [SerializeField, Min(0f)] private float _faintSeconds = 10;
+        [Tooltip("토한 뒤 창 안에서 또 마시면 경직(쓰러져 움직일 수 없음)되는 시간(초). HP 0의 기절과는 다르다.")]
+        [FormerlySerializedAs("_faintSeconds")]
+        [SerializeField, Min(0f)] private float _stiffSeconds = 10;
 
         [Header("휴식 배율 (앉기 / 눕기)")]
         [Tooltip("병의 남은 시간이 줄어드는 배율.")]
@@ -158,6 +164,9 @@ namespace ProjectCE.Features.Survival
         public float TemperatureRate => _temperatureRate;
         public float MinTarget => _minTarget;
         public float MaxTarget => _maxTarget;
+        public float HypothermiaAt => _hypothermiaAt;
+        public float HyperthermiaAt => _hyperthermiaAt;
+        public float TemperatureDamageDelay => _temperatureDamageDelay;
         public float TemperatureDamage => _temperatureDamage;
 
         public float PoisonSeconds => _poisonSeconds;
@@ -172,23 +181,10 @@ namespace ProjectCE.Features.Survival
 
         public float SeaWindow => _seaWindow;
         public int SeaVomitCount => _seaVomitCount;
-        public float FaintSeconds => _faintSeconds;
+        public float StiffSeconds => _stiffSeconds;
 
         public float RespawnHunger => _respawnHunger;
         public float RespawnThirst => _respawnThirst;
-
-        /// <summary>체온이 정상에서 벗어난 정도 → 0(정상), 1~3단계, 4(체력이 준다).</summary>
-        public int TemperatureStage(float deviation)
-        {
-            int stage = 0;
-            if (_temperatureStages == null) return stage;
-            for (int i = 0; i < _temperatureStages.Length; i++)
-                if (deviation >= _temperatureStages[i]) stage = i + 1;
-            return stage;
-        }
-
-        /// <summary>단계 수(마지막 단계에서 체력이 준다).</summary>
-        public int TemperatureStageCount => _temperatureStages != null ? _temperatureStages.Length : 0;
 
         public float RestIllness(RestPose pose) => ByPose(pose, _restIllness);
         public float RestHealthRegen(RestPose pose) => ByPose(pose, _restHealthRegen);
