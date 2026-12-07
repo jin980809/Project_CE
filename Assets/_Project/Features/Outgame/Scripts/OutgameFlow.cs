@@ -1,0 +1,231 @@
+using System;
+using System.Threading.Tasks;
+using ProjectCE.Core.Api;
+using UnityEngine;
+
+namespace ProjectCE.Features.Outgame
+{
+    /// <summary>
+    /// 아웃게임 흐름 관리자. 씬에 하나 두고, 화면(View)은 이 컴포넌트만 보고 그린다.
+    ///
+    /// - 단계별 일은 각 Step(<see cref="LoginStep"/> 등)이 하고, **단계 사이의 순서는 이 파일의 "단계 순서" 구역에서만** 정한다.
+    ///   UX 기획으로 순서가 바뀌면 여기만 고친다. (단계 목록과 그림은 <see cref="OutgameStep"/>)
+    /// - 화면은 버튼이 눌리면 <c>flow.Run(() => flow.Login.LoginAsync(id, pw))</c>처럼 부른다.
+    ///   요청 중 표시(<see cref="Busy"/>)와 실패 코드(<see cref="ErrorCode"/>)는 Run이 한곳에서 처리한다.
+    /// - 화면이 바뀌어야 할 때마다 <see cref="Changed"/>가 불린다.
+    /// </summary>
+    public sealed class OutgameFlow : MonoBehaviour
+    {
+        [Tooltip("방장이 Mirror 호스트를 여는 포트 (KCP, UDP)")]
+        [SerializeField] private ushort _hostPort = 7777;
+
+        public ILobbyApi Api { get; private set; }
+        public ISessionNetwork Network { get; private set; }
+
+        public LoginStep Login { get; private set; }
+        public PasswordResetStep PasswordReset { get; private set; }
+        public NicknameStep Nickname { get; private set; }
+        public JoinStep Join { get; private set; }
+        public CreateRoomStep CreateRoom { get; private set; }
+        public RoomStep Room { get; private set; }
+
+        /// <summary>지금 단계.</summary>
+        public OutgameStep Current { get; private set; } = OutgameStep.Login;
+
+        /// <summary>요청 중. 화면은 이때 버튼을 막는다.</summary>
+        public bool Busy { get; private set; }
+
+        /// <summary>마지막 실패 코드 (ApiErrorCodes 또는 OutgameErrors). 없으면 null. 문구는 화면이 정한다.</summary>
+        public string ErrorCode { get; private set; }
+
+        /// <summary>내 계정. 로그인 전이면 null.</summary>
+        public AccountProfile Me => Api.Me;
+
+        public ushort HostPort => _hostPort;
+
+        /// <summary>단계, 요청 상태, 데이터가 바뀌었다. 화면은 다시 그린다.</summary>
+        public event Action Changed;
+
+        private void Awake()
+        {
+            Api = LobbyApi.Current;
+            Network = new MirrorSessionNetwork();
+
+            Login = new LoginStep(this);
+            PasswordReset = new PasswordResetStep(this);
+            Nickname = new NicknameStep(this);
+            Join = new JoinStep(this);
+            CreateRoom = new CreateRoomStep(this);
+            Room = new RoomStep(this);
+
+            Api.SessionLost += OnSessionLost;
+            Network.Disconnected += OnNetworkDisconnected;
+            Network.RoomStateChanged += OnRoomStateChanged;
+
+            // 다른 씬에서 돌아왔는데 이미 로그인돼 있으면 로그인을 건너뛴다.
+            if (Api.IsLoggedIn)
+            {
+                Run(AfterLogin);
+            }
+        }
+
+        private void OnDestroy()
+        {
+            Api.SessionLost -= OnSessionLost;
+            Network.Disconnected -= OnNetworkDisconnected;
+            Network.RoomStateChanged -= OnRoomStateChanged;
+        }
+
+        private void Update() => Network.Tick();
+
+        private void OnApplicationQuit()
+        {
+            // 방장이 창을 닫을 때 방을 닫아 둔다. 실패해도 하트비트가 끊기면 잠시 뒤 목록에서 빠진다.
+            Room.LeaveWithoutWaiting();
+        }
+
+        /// <summary>
+        /// 화면의 버튼이 부르는 입구. 요청 중이면 무시하고, 실패하면 <see cref="ErrorCode"/>에 코드를 남긴다.
+        /// </summary>
+        public async void Run(Func<Task> action)
+        {
+            if (Busy)
+            {
+                return;
+            }
+
+            Busy = true;
+            ErrorCode = null;
+            NotifyChanged();
+            try
+            {
+                await action();
+            }
+            catch (ApiException e)
+            {
+                ErrorCode = e.Code;
+                Debug.Log($"[Outgame] 요청 실패 {e}");
+            }
+            catch (OutgameException e)
+            {
+                ErrorCode = e.Code;
+                Debug.Log($"[Outgame] {e.Code}: {e.Message}");
+            }
+            catch (Exception e)
+            {
+                ErrorCode = OutgameErrors.Unknown;
+                Debug.LogException(e);
+            }
+            finally
+            {
+                if (this != null)
+                {
+                    Busy = false;
+                    NotifyChanged();
+                }
+            }
+        }
+
+        /// <summary>화면에서 실패 문구를 닫을 때.</summary>
+        public void ClearError()
+        {
+            ErrorCode = null;
+            NotifyChanged();
+        }
+
+        /// <summary>게임 종료. 방에 있으면 나오고 끈다. (에디터에서는 꺼지지 않음)</summary>
+        public void Quit()
+        {
+            Room.LeaveWithoutWaiting();
+            Application.Quit();
+        }
+
+        internal void NotifyChanged() => Changed?.Invoke();
+
+        // ================= 단계 순서 (UX 기획에 따라 바뀌는 곳은 여기뿐) =================
+
+        // 로그인 → (닉네임 없으면 닉네임) → 메인화면
+        internal Task AfterLogin() =>
+            Api.Me != null && Api.Me.HasNickname ? GoToAsync(OutgameStep.MainMenu) : GoToAsync(OutgameStep.Nickname);
+
+        internal Task AfterNickname() => GoToAsync(OutgameStep.MainMenu);
+
+        internal Task AfterLogout() => GoToAsync(OutgameStep.Login);
+
+        public void OpenPasswordReset() => Run(() => GoToAsync(OutgameStep.PasswordReset));
+
+        public void BackToLogin() => Run(() => GoToAsync(OutgameStep.Login));
+
+        // 메인화면 → 멀티플레이 → 참여하기 / 방 생성하기
+        public void OpenMultiplayer() => Run(() => GoToAsync(OutgameStep.Multiplayer));
+
+        public void BackToMainMenu() => Run(() => GoToAsync(OutgameStep.MainMenu));
+
+        public void OpenJoin() => Run(() => GoToAsync(OutgameStep.Join));
+
+        public void OpenCreateRoom() => Run(() => GoToAsync(OutgameStep.CreateRoom));
+
+        public void BackToMultiplayer() => Run(() => GoToAsync(OutgameStep.Multiplayer));
+
+        // 방 열기 / 참가 → 대기실 → (출발) → 인게임
+        internal Task AfterEnterRoom() => GoToAsync(OutgameStep.WaitingRoom);
+
+        // 방에서 나오면 멀티플레이 화면으로
+        internal Task AfterLeaveRoom() => GoToAsync(OutgameStep.Multiplayer);
+
+        private async Task GoToAsync(OutgameStep step)
+        {
+            Current = step;
+            NotifyChanged();
+
+            // 들어갈 때 목록을 새로 받는 단계
+            switch (step)
+            {
+                case OutgameStep.Join:
+                    await Join.RefreshAsync();
+                    break;
+                case OutgameStep.CreateRoom:
+                    await CreateRoom.RefreshAsync();
+                    break;
+            }
+        }
+
+        // 대기실 상태가 바뀜: 방장이 출발했고 나도 준비됐으면(방장은 항상) 인게임으로.
+        // 출발 뒤에 들어온 참가자는 준비하는 순간 여기서 합류한다.
+        private void OnRoomStateChanged()
+        {
+            if (Current == OutgameStep.WaitingRoom && Room.GameStarted && (Room.IsHost || Room.IsReady))
+            {
+                // TODO(인게임): 인게임 씬 전환은 RoomStep.StartGame에서 붙인다. 지금은 단계만 바꾼다.
+                Current = OutgameStep.InGame;
+            }
+
+            NotifyChanged();
+        }
+
+        // ================= 끊김 처리 =================
+
+        // 다른 곳에서 같은 계정으로 로그인했거나 세션이 만료됐다. 방에 있었으면 나오고 로그인으로 돌아간다.
+        private void OnSessionLost(string code)
+        {
+            Room.LeaveWithoutWaiting();
+            Current = OutgameStep.Login;
+            ErrorCode = code;
+            NotifyChanged();
+        }
+
+        // 참가자 연결이 끊겼다 (방장 종료, 접속 실패). 멀티플레이 화면으로 돌아간다.
+        private void OnNetworkDisconnected()
+        {
+            if (Current != OutgameStep.WaitingRoom && Current != OutgameStep.InGame)
+            {
+                return;
+            }
+
+            Room.LeaveWithoutWaiting();
+            Current = OutgameStep.Multiplayer;
+            ErrorCode = OutgameErrors.Disconnected;
+            NotifyChanged();
+        }
+    }
+}
