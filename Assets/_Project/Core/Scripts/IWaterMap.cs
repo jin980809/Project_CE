@@ -10,5 +10,7 @@ namespace ProjectCE.Core
     {
         /// <summary>position에서 reach(m) 안에 물이 있으면 그 종류. 민물을 바다보다 먼저 봅니다.</summary>
         WaterKind WaterNear(Vector3 position, float reach);
+        /// <summary>해당 지점의 수면 높이와 바닥까지의 수심을 월드 단위로 반환한다.</summary>
+        bool TryGetWaterColumn(Vector3 position, out float surfaceY, out float depth);
     }
 }

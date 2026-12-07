@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using ProjectCE.Core;
 using ProjectCE.Features.DayNight;
 using ProjectCE.Features.Inventory;
@@ -69,6 +70,37 @@ namespace ProjectCE.Editor.WorldGen
             return true;
         }
 
+        /// <summary>
+        /// 배치 프로필(나무·바위 배율, 간격 등)만 이 파일의 값으로 다시 채웁니다. 채집·캠프·환경 프리팹은 이미 만들어 둔 것을 쓰고,
+        /// 씬은 건드리지 않습니다. 배치 수치만 바꿨을 때 테스트 씬을 통째로 다시 만들지 않으려고 둡니다.
+        /// </summary>
+        [MenuItem("ProjectCE/WorldGen/Refill Biome Profile Only")]
+        public static void RefillProfileOnly()
+        {
+            var harvest = new Dictionary<string, GameObject>();
+            foreach (var name in TreeHarvestNames.Concat(StoneHarvestNames))
+            {
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>($"{HarvestDir}/PN_{name}_Harvest.prefab");
+                if (prefab != null) harvest[name] = prefab;
+            }
+            var camp = AssetDatabase.LoadAssetAtPath<GameObject>(CampPrefabPath);
+            var environment = AssetDatabase.LoadAssetAtPath<GameObject>(EnvironmentPrefabPath);
+            var profile = AssetDatabase.LoadAssetAtPath<IslandBiomeProfile>(ProfilePath);
+            if (harvest.Count == 0 || camp == null || environment == null || profile == null)
+            {
+                EditorUtility.DisplayDialog("프로필을 채울 수 없음", "채집·캠프·환경 프리팹이나 프로필이 없습니다. ProjectCE/Test/Build Survival Test Scene을 먼저 실행하세요.", "확인");
+                return;
+            }
+            FillProfile(profile, harvest, camp, environment);
+            EditorUtility.SetDirty(profile);
+            AssetDatabase.SaveAssets();
+            Debug.Log("[PureNatureProfileBuilder] 배치 프로필만 다시 채움: " + ProfilePath);
+        }
+
+        // 채집 프리팹으로 만드는 BK 나무·작은 바위 이름.
+        private static readonly string[] TreeHarvestNames = { "Coconut1", "Coconut2", "Coconut3", "Coconut4", "Coconut5", "Coconut6", "Pandanace1", "Pandanace2", "Pandanace3" };
+        private static readonly string[] StoneHarvestNames = { "Boulder_12", "Boulder_13" };
+
         /// <summary>높이는 돌산이 맡으므로 흙산은 낮고 완만하게 바꿉니다. 예전 기본값일 때만 바꿔 직접 조정한 값은 지킵니다.</summary>
         private static void SoftenHills(IslandSeedSettings settings)
         {
@@ -87,12 +119,12 @@ namespace ProjectCE.Editor.WorldGen
         {
             var result = new Dictionary<string, GameObject>();
             var stump = AssetDatabase.LoadAssetAtPath<GameObject>(IslandArtDir + "/TreeStump_01.fbx");
-            foreach (var name in new[] { "Coconut1", "Coconut2", "Coconut3", "Coconut4", "Coconut5", "Coconut6", "Pandanace1", "Pandanace2", "Pandanace3" })
+            foreach (var name in TreeHarvestNames)
             {
                 // 나무: E를 길게 눌러 베면 나무 3. 그루터기만 남았다가 다시 자랍니다.
                 result[name] = MakeHarvest(name, BkPrefab("Trees/" + name), ResourceType.Wood, 3, 3f, 0.5f, 60f, stump);
             }
-            foreach (var name in new[] { "Boulder_12", "Boulder_13" })
+            foreach (var name in StoneHarvestNames)
             {
                 // 작은 바위: E로 바로 주워 돌 2.
                 result[name] = MakeHarvest(name, BkPrefab("Rocks/" + name), ResourceType.Stone, 2, 0f, 0.9f, 45f, null);
@@ -468,6 +500,8 @@ namespace ProjectCE.Editor.WorldGen
 
             GameObject H(string name) => harvest.TryGetValue(name, out var p) ? p : null;
             // 순서가 배치 우선순위입니다(큰 것 먼저). 높이는 해수면 기준 m, 해안 거리는 땅 + / 물 -.
+            // 식물 배율(12/07): BK 모델이 이미 실제 크기라 1.75m 생존자 옆에서 나무가 지나치게 커 보였다. 실제 크기 안쪽으로 줄였다
+            // (덤불 약 1~3.5m, 판다누스 약 4.5~10m, 코코넛 약 2~16m).
             profile.Objects = new[]
             {
                 // 돌산 조각: 배치는 IslandRockFormations가 시드로 조합합니다(데모 씬의 세운 기둥 + 눕힌 받침).
@@ -481,15 +515,15 @@ namespace ProjectCE.Editor.WorldGen
                     BkPrefab("Rocks/IslandCliff1_Sand"), BkPrefab("Rocks/IslandClif2_Sand")),
                 Obj("수중 바위", Rule(spacing: 70f, chance: 0.45f, minY: -40f, maxY: -8f, minCoast: -400f, maxCoast: -25f, cluster: (130f, -0.1f), scale: (0.5f, 1.2f), sink: 3f, radius: 12f, fit: 15f),
                     BkPrefab("Rocks/IslandCliff1_underwater"), BkPrefab("Rocks/IslandCliff2_underwater")),
-                Obj("코코넛 야자 (나무 채집)", Rule(spacing: 9f, chance: 0.65f, minY: 0.8f, maxY: 60f, minCoast: 6f, maxCoast: 110f, maxSlope: 32f, cluster: (90f, -0.25f), scale: (0.9f, 1.8f), radius: 2f),
+                Obj("코코넛 야자 (나무 채집)", Rule(spacing: 9f, chance: 0.65f, minY: 0.8f, maxY: 60f, minCoast: 6f, maxCoast: 110f, maxSlope: 32f, cluster: (90f, -0.25f), scale: (0.5f, 0.9f), radius: 2f),
                     H("Coconut1"), H("Coconut2"), H("Coconut3"), H("Coconut4"), H("Coconut5"), H("Coconut6")),
-                Obj("판다누스 (나무 채집)", Rule(spacing: 11f, chance: 0.45f, minY: 1.5f, maxY: 95f, minCoast: 15f, maxCoast: 1000f, maxSlope: 30f, cluster: (120f, 0f), scale: (0.9f, 1.8f), radius: 2.2f),
+                Obj("판다누스 (나무 채집)", Rule(spacing: 11f, chance: 0.45f, minY: 1.5f, maxY: 95f, minCoast: 15f, maxCoast: 1000f, maxSlope: 30f, cluster: (120f, 0f), scale: (0.4f, 0.7f), radius: 2.2f),
                     H("Pandanace1"), H("Pandanace2"), H("Pandanace3")),
                 Obj("큰 바위", Rule(spacing: 8f, chance: 0.35f, minY: -22f, maxY: 95f, minCoast: -40f, maxCoast: 1000f, maxSlope: 50f, cluster: (60f, 0.1f), scale: (0.5f, 2.4f), align: 0.6f, sink: 0.3f, radius: 2.5f),
                     BkPrefab("Rocks/Boulder_8"), BkPrefab("Rocks/Boulder_9"), BkPrefab("Rocks/Boulder_10"), BkPrefab("Rocks/Boulder_11"), BkPrefab("Rocks/Boulder_14"), BkPrefab("Rocks/Boulder_15")),
                 Obj("작은 바위 (돌 채집)", Rule(spacing: 20f, chance: 0.4f, minY: 0.5f, maxY: 60f, minCoast: 8f, maxCoast: 1000f, maxSlope: 30f, scale: (0.55f, 0.85f), align: 0.5f, radius: 1.2f),
                     H("Boulder_12"), H("Boulder_13")),
-                Obj("덤불", Rule(spacing: 6f, chance: 0.5f, minY: 1f, maxY: 90f, minCoast: 14f, maxCoast: 1000f, maxSlope: 38f, cluster: (50f, -0.3f), scale: (0.8f, 2.4f), radius: 1.2f, terrainTree: true),
+                Obj("덤불", Rule(spacing: 6f, chance: 0.5f, minY: 1f, maxY: 90f, minCoast: 14f, maxCoast: 1000f, maxSlope: 38f, cluster: (50f, -0.3f), scale: (0.5f, 1f), radius: 1.2f, terrainTree: true),
                     BkPrefab("Trees/Bush1"), BkPrefab("Trees/Bush2"), BkPrefab("Trees/Bush3")),
                 Obj("조개·불가사리", Rule(spacing: 10f, chance: 0.08f, minY: -0.6f, maxY: 1.6f, minCoast: -3f, maxCoast: 8f, scale: (0.6f, 1.6f), align: 1f, radius: 0.5f), false,
                     BkPrefab("Seashells/Starfish1"), BkPrefab("Seashells/Starfish2"), BkPrefab("Seashells/Shell1_Up"), BkPrefab("Seashells/Shell1_Down"), BkPrefab("Seashells/Shell2"), BkPrefab("Seashells/Pearl")),

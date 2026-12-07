@@ -45,6 +45,9 @@ namespace ProjectCE.Features.Hunting
         }
 
         public static bool JumpPressed => Keys != null && Keys.spaceKey.wasPressedThisFrame;
+        public static bool DiveHeld => Keys != null && Keys.leftCtrlKey.isPressed;
+        // 물속에서 Space를 누르고 있으면 위로 올라간다(땅에서는 JumpPressed로 점프).
+        public static bool SwimUpHeld => Keys != null && Keys.spaceKey.isPressed;
 
         // Alt를 누르고 있는 동안은 마우스 좌우가 쿼터뷰 카메라를 돌린다(조준은 멈춤). 왼쪽·오른쪽 Alt 둘 다.
         public static bool RotateHeld => Keys != null && (Keys.leftAltKey.isPressed || Keys.rightAltKey.isPressed);

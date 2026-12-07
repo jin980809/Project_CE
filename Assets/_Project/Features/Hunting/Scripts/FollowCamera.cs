@@ -8,7 +8,7 @@ namespace ProjectCE.Features.Hunting
     // 지금 쓰는 것: 탑뷰(기본)와 3인칭 백뷰, V로 바꾼다(통합기획서 9-2). 쿼터뷰는 코드만 남아 있다(IslandField.ThirdPersonOnly).
     // 쿼터뷰(기획서 7-2·7-5, 기본): 50° 내려다보기, 시야각 35°, 휠로 8/12/16m 3단계. 커서가 보인다.
     //   Alt 누른 채 마우스 좌우로 돌리고, 떼면 가장 가까운 45° 방향에 맞춘다. Alt 누른 채 휠 클릭은 기본값(12m, 북쪽이 화면 위).
-    // 3인칭: 마우스로 시점을 상하좌우로 돌리고 몸·이동 방향도 같이 돈다(커서 잠금). Alt를 누르는 동안은 시점만 돌아 둘러본다.
+    // 3인칭(탑뷰·백뷰): 마우스는 시점만 상하좌우로 돌린다(커서 잠금, Alt 필요 없음). 몸은 WASD로 가는 쪽을 보고, 멈추면 그 방향을 유지한다.
     //   휠로 거리 3.5~12m.
     // 탑뷰(12/4 기획 변경, 기본): 3인칭과 같은 조작(마우스 좌우 = 시점·몸 방향, 커서 잠금)에서 카메라만 높이 올려 내려다본다.
     //   위아래 각도는 고정, 휠로 거리 10~22m. 나무가 가려도 카메라를 당기지 않는다(쿼터뷰와 같은 이유).
@@ -31,8 +31,6 @@ namespace ProjectCE.Features.Hunting
         const float OrbitSpeed = 3;
         // 탑뷰: 위에서 내려다보는 시점. 12/4: 62°에서 20° 더 눕혀 42°(앞쪽이 더 멀리 보이게).
         const float TopPitch = 42, TopFov = 45, TopHeight = 1, TopDistance = 15, TopMin = 10, TopMax = 22;
-        // Alt 둘러보기를 끝냈을 때 시점이 몸 방향으로 돌아오는 속도(도/초).
-        const float FreeLookReturn = 540;
         // 시점을 바꿀 때 걸리는 시간(초).
         const float SwitchSeconds = .4f;
         // 우클릭 조준: 오른쪽 어깨 바로 뒤.
@@ -54,11 +52,10 @@ namespace ProjectCE.Features.Hunting
         // 쿼터뷰 상태
         float quarterYaw = DefaultYaw, quarterDistance = Distances[DefaultStep];
         int step = DefaultStep;
-        // 3인칭 상태: 카메라 방향, 몸·이동 방향(Alt 둘러보기 중에만 다름), 백뷰의 내려다보는 각·거리, 탑뷰 거리
-        float thirdYaw, heading, backPitch = ThirdPitch, backDistance = ThirdDistance, topDistance = TopDistance;
+        // 3인칭 상태: 카메라 방향, 백뷰의 내려다보는 각·거리, 탑뷰 거리. 몸 방향은 카메라와 따로 논다(IslandField가 정함).
+        float thirdYaw, backPitch = ThirdPitch, backDistance = ThirdDistance, topDistance = TopDistance;
         // 0 = 백뷰, 1 = 탑뷰. V로 바꾸는 동안 사이 값.
         float top;
-        bool freeLook;
         // 0 = 쿼터뷰, 1 = 3인칭. 바꾸는 동안 사이 값.
         float third;
         float aimYaw, aimPitch = AimStartPitch, reach, close;
@@ -68,8 +65,8 @@ namespace ProjectCE.Features.Hunting
         public bool ThirdPerson { get; private set; }
         // 탑뷰. 조작은 3인칭과 같아서 ThirdPerson도 true다.
         public bool TopView { get; private set; }
-        // WASD 이동의 기준 방향(도). 쿼터뷰는 화면 위쪽, 3인칭은 몸 방향.
-        public float Yaw => ThirdPerson ? heading : quarterYaw;
+        // WASD 이동의 기준 방향(도). 쿼터뷰는 화면 위쪽, 3인칭은 카메라가 보는 방향(W = 화면 안쪽).
+        public float Yaw => ThirdPerson ? thirdYaw : quarterYaw;
         // 쿼터뷰에서 Alt를 누르고 있어 마우스가 카메라를 돌리는 중.
         public bool Rotating { get; private set; }
         // 조준 방향. 몸과 활이 이쪽을 본다.
@@ -94,8 +91,7 @@ namespace ProjectCE.Features.Hunting
         {
             ThirdPerson = !ThirdPerson;
             Rotating = false;
-            freeLook = false;
-            if (ThirdPerson) thirdYaw = heading = bodyYaw;
+            if (ThirdPerson) thirdYaw = bodyYaw;
         }
 
         // 처음부터 3인칭으로 둔다(전환 연출 없이 바로). 시점을 3인칭으로 고정할 때 쓴다.
@@ -104,8 +100,7 @@ namespace ProjectCE.Features.Hunting
             ThirdPerson = true;
             third = 1;
             Rotating = false;
-            freeLook = false;
-            thirdYaw = heading = bodyYaw;
+            thirdYaw = bodyYaw;
         }
 
         // 처음부터 탑뷰로 둔다. 3인칭 조작을 그대로 쓰고 높이·각도·거리만 탑뷰 값으로 바꾼다.
@@ -120,17 +115,16 @@ namespace ProjectCE.Features.Hunting
         public void ToggleTopBack()
         {
             TopView = !TopView;
-            freeLook = false;
         }
 
         // 지금 섞인 내려다보는 각과 거리(탑뷰·백뷰 전환 중에는 사이 값).
         float ThirdPitchNow => Mathf.Lerp(backPitch, TopPitch, Mathf.SmoothStep(0, 1, top));
         float ThirdDistanceNow => Mathf.Lerp(backDistance, topDistance, Mathf.SmoothStep(0, 1, top));
 
-        // 조준을 시작할 때, 지금 몸이 보는 방향에서 겨누기 시작한다.
+        // 조준을 시작할 때 겨누기 시작하는 방향. 3인칭은 몸과 카메라 방향이 다를 수 있어, 화면이 튀지 않게 카메라가 보는 방향에서 시작한다.
         public void StartAim(float bodyYaw)
         {
-            aimYaw = bodyYaw;
+            aimYaw = ThirdPerson ? thirdYaw : bodyYaw;
             aimPitch = AimStartPitch;
         }
 
@@ -142,11 +136,10 @@ namespace ProjectCE.Features.Hunting
             if (aiming)
             {
                 Rotating = false;
-                freeLook = false;
                 aimYaw += look.x * AimSpeed;
                 aimPitch = Mathf.Clamp(aimPitch - look.y * AimSpeed, -35, 50);
                 // 3인칭은 조준을 풀어도 조준하던 방향을 그대로 본다.
-                if (ThirdPerson) thirdYaw = heading = aimYaw;
+                if (ThirdPerson) thirdYaw = aimYaw;
             }
             else if (!mouse) Rotating = false;
             else if (ThirdPerson) TurnThird(look, dt);
@@ -172,7 +165,8 @@ namespace ProjectCE.Features.Hunting
             else if (Rotating) quarterYaw += look.x * RotateSpeed;
         }
 
-        // 예전 3인칭 시점: 마우스를 움직이면 시점과 몸 방향이 같이 돈다. Alt를 누르는 동안은 시점만 돌고, 떼면 몸 방향으로 돌아온다.
+        // 3인칭(탑뷰·백뷰): 마우스는 시점만 돌린다(Alt 없이). 몸 방향은 바꾸지 않는다 — 몸은 이동할 때 가는 쪽으로 돌고,
+        // 멈추면 마지막으로 가던 쪽을 그대로 본다(IslandField.FaceYaw).
         void TurnThird(Vector2 look, float dt)
         {
             Rotating = false;
@@ -181,20 +175,6 @@ namespace ProjectCE.Features.Hunting
             thirdYaw += look.x * OrbitSpeed;
             // 탑뷰는 내려다보는 각도를 고정한다(마우스 위아래는 쓰지 않음).
             if (!TopView) backPitch = Mathf.Clamp(backPitch - look.y * OrbitSpeed, 10, 55);
-            if (HuntInput.RotateHeld)
-            {
-                freeLook = true;
-                return;
-            }
-            if (freeLook)
-            {
-                // 돌아오는 동안 움직인 마우스는 몸 방향에도 더해, 손을 떼자마자 돌려도 어색하지 않게 한다.
-                heading += look.x * OrbitSpeed;
-                thirdYaw = Mathf.MoveTowardsAngle(thirdYaw, heading, FreeLookReturn * dt);
-                if (Mathf.Abs(Mathf.DeltaAngle(thirdYaw, heading)) > .5f) return;
-                freeLook = false;
-            }
-            heading = thirdYaw;
         }
 
         // 마우스 커서가 가리키는 곳을 height 높이의 평평한 바닥으로 보고 구한다. 커서가 하늘을 가리키면 false.
