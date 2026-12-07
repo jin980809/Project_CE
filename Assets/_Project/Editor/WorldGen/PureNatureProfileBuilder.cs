@@ -61,12 +61,28 @@ namespace ProjectCE.Editor.WorldGen
             var harvest = BuildHarvestPrefabs();
             var camp = BuildCampPrefab();
             var environment = BuildEnvironmentPrefab();
-            SoftenHills(LoadOrCreate<IslandSeedSettings>(SettingsPath));
+            var settings = LoadOrCreate<IslandSeedSettings>(SettingsPath);
+            SoftenHills(settings);
+            ApplyMapSize(settings);
             var profile = LoadOrCreate<IslandBiomeProfile>(ProfilePath);
             FillProfile(profile, harvest, camp, environment);
             AssetDatabase.SaveAssets();
             Debug.Log("[PureNatureProfileBuilder] 프로필 갱신: " + ProfilePath);
             return true;
+        }
+
+        /// <summary>
+        /// 레벨 요청서 L01-02: 지형 전체 1.2km, 육지 900m. 예전 기본값(1024m, 반지름 0.62)일 때만 바꿔 직접 조정한 값은 지킵니다.
+        /// 시드 검증 메뉴도 이걸 먼저 부릅니다.
+        /// </summary>
+        public static void ApplyMapSize(IslandSeedSettings settings)
+        {
+            var so = new SerializedObject(settings);
+            var size = so.FindProperty("_size");
+            var radius = so.FindProperty("_mainRadius");
+            if (size.intValue == 1024) size.intValue = 1200;
+            if (Mathf.Approximately(radius.floatValue, 0.62f)) radius.floatValue = 0.9f;
+            if (so.ApplyModifiedPropertiesWithoutUndo()) EditorUtility.SetDirty(settings);
         }
 
         /// <summary>높이는 돌산이 맡으므로 흙산은 낮고 완만하게 바꿉니다. 예전 기본값일 때만 바꿔 직접 조정한 값은 지킵니다.</summary>

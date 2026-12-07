@@ -11,13 +11,14 @@ namespace ProjectCE.Features.WorldGen
     public static class IslandMapGenerator
     {
         /// <summary>생성 규칙이 바뀌어 같은 시드에서 다른 섬이 나오면 올립니다. 저장된 섬과 맞지 않을 때 경고에 씁니다.</summary>
-        public const int GenVersion = 7;
+        public const int GenVersion = 8;
 
         public static IslandMap Generate(ulong seed, IslandShapeParams p, IslandRules rules)
         {
             var map = new IslandMap { Seed = seed, Params = p, Rules = rules };
             map.Field = IslandShapeBuilder.Build(seed, p);
             ChooseCamp(map);
+            IslandLandmarks.Place(map);
             Scatter(map);
             BuildHabitat(map);
             map.Checksum = Checksum(map);
@@ -83,7 +84,7 @@ namespace ProjectCE.Features.WorldGen
             map.SpawnPosition = spawn;
         }
 
-        private static void Flatten(IslandHeightField f, float cx, float cz, float y, float inner, float outer)
+        internal static void Flatten(IslandHeightField f, float cx, float cz, float y, float inner, float outer)
         {
             int n = f.Resolution;
             int r = (int)Math.Ceiling(outer / f.Cell) + 1;
@@ -119,6 +120,20 @@ namespace ProjectCE.Features.WorldGen
                 _origin = -size * 0.5f;
             }
 
+            /// <summary>이미 차 있어도 차지합니다(필수 구조물 자리).</summary>
+            public void Claim(float x, float z, float radius)
+            {
+                int r = Math.Max(0, (int)Math.Ceiling(radius / CellSize));
+                int cx = (int)((x - _origin) / CellSize), cz = (int)((z - _origin) / CellSize);
+                for (int j = cz - r; j <= cz + r; j++)
+                    for (int i = cx - r; i <= cx + r; i++)
+                    {
+                        if (i < 0 || j < 0 || i >= _n || j >= _n) continue;
+                        float dx = i - cx, dz = j - cz;
+                        if (dx * dx + dz * dz <= r * r + 0.5f) _cells[j * _n + i] = true;
+                    }
+            }
+
             public bool TryClaim(float x, float z, float radius)
             {
                 int r = Math.Max(0, (int)Math.Ceiling(radius / CellSize));
@@ -146,6 +161,12 @@ namespace ProjectCE.Features.WorldGen
             float half = f.Size * 0.5f;
             int nextId = 0;
             var rules = map.Rules.Scatter;
+            // 필수 구조물 자리에는 나무·바위를 두지 않습니다.
+            foreach (var l in map.Landmarks)
+            {
+                float clear = LandmarkClearRadius(l);
+                if (clear > 0f) occupancy.Claim(l.Position.x, l.Position.z, clear);
+            }
             // 돌산이 가장 크므로 먼저 자리를 잡습니다.
             IslandRockFormations.Build(map, occupancy.TryClaim, (rule, position, rotation, scale) =>
                 map.Objects.Add(new IslandPlacement { Id = nextId++, Rule = rule, Position = position, Rotation = rotation, Scale = scale }));
@@ -204,6 +225,25 @@ namespace ProjectCE.Features.WorldGen
             }
         }
 
+        private static float LandmarkClearRadius(in IslandLandmark l)
+        {
+            switch (l.Kind)
+            {
+                case IslandLandmarkKind.Plateau: return l.Radius + l.Height / 3f + 3f;
+                case IslandLandmarkKind.Cave: return l.Radius + 20f;
+                case IslandLandmarkKind.Pond: return l.Radius + 4f;
+                case IslandLandmarkKind.BaseSite: return 12f;
+                case IslandLandmarkKind.WolfDen:
+                case IslandLandmarkKind.BoarDen:
+                case IslandLandmarkKind.BigTree: return 6f;
+                case IslandLandmarkKind.Ladder:
+                case IslandLandmarkKind.Cargo:
+                case IslandLandmarkKind.Pilot: return 3f;
+                case IslandLandmarkKind.Plane: return 0f;
+                default: return 1.5f;
+            }
+        }
+
         // ---------------- 동물 서식지 ----------------
 
         private static void BuildHabitat(IslandMap map)
@@ -218,8 +258,21 @@ namespace ProjectCE.Features.WorldGen
                 {
                     float x = -half + (gx + rng.NextFloat()) * Step, z = -half + (gz + rng.NextFloat()) * Step;
                     if (f.SampleCoast(x, z) < 35f || f.SampleSlope(x, z) > 25f) continue;
+                    if (InsideCliffOrCave(map, x, z)) continue;
                     map.Habitat.Add(new Vector3(x, f.SampleHeight(x, z), z));
                 }
+        }
+
+        // 고원 위와 동굴 안에는 동물이 생기지 않게 합니다(사다리·경사로로만 들어가는 곳).
+        private static bool InsideCliffOrCave(IslandMap map, float x, float z)
+        {
+            foreach (var l in map.Landmarks)
+            {
+                if (l.Kind != IslandLandmarkKind.Plateau && l.Kind != IslandLandmarkKind.Cave) continue;
+                float dx = x - l.Position.x, dz = z - l.Position.z, r = l.Radius + 4f;
+                if (dx * dx + dz * dz < r * r) return true;
+            }
+            return false;
         }
 
         private static uint Checksum(IslandMap map)
@@ -231,6 +284,8 @@ namespace ProjectCE.Features.WorldGen
             Add((uint)map.Objects.Count);
             Add((uint)map.TerrainTrees.Count);
             foreach (var o in map.Objects) Add((uint)BitConverter.SingleToInt32Bits(o.Position.x + o.Position.z));
+            Add((uint)map.Landmarks.Count);
+            foreach (var l in map.Landmarks) Add((uint)BitConverter.SingleToInt32Bits(l.Position.x + l.Position.y + l.Position.z));
             return h;
         }
     }

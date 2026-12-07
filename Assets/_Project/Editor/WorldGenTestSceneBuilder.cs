@@ -63,6 +63,8 @@ namespace ProjectCE.Editor
             so.FindProperty("_randomSeedOnPlay").boolValue = false; // 배치한 섬으로 Play합니다. 다시 Build하면 새 시드입니다.
             so.FindProperty("_buildOnAwake").boolValue = true;
             so.FindProperty("_spawnTarget").objectReferenceValue = survivor.transform;
+            // 검증된 시드 목록(L01-01)이 있으면 연결합니다. 없으면 메뉴 ProjectCE > WorldGen > 시드 검증을 먼저 돌리세요.
+            so.FindProperty("_validatedSeeds").objectReferenceValue = AssetDatabase.LoadAssetAtPath<TextAsset>(IslandSeedValidation.ListPath);
             so.ApplyModifiedPropertiesWithoutUndo();
 
             // 사냥·생존: IslandField가 동물 서식지(IWildlifeHabitat)·물 위치(IWaterMap)·지도(IIslandMap)를 IslandWorld에서 읽습니다.
@@ -119,7 +121,7 @@ namespace ProjectCE.Editor
 
             var atmosphere = Object.FindFirstObjectByType<IslandAtmosphere>();
             if (atmosphere != null) atmosphere.Apply(); // Play 전에도 씬 뷰에서 데모와 같은 하늘·안개가 보이게 합니다.
-            world.PlaceInScene(IslandSeeds.NewRandom(), terrainData =>
+            world.PlaceInScene(world.NewSeed(), terrainData =>
             {
                 // 높이·지면 텍스처를 채우기 전에 에셋으로 만들어야 지면 텍스처가 함께 저장됩니다.
                 AssetDatabase.DeleteAsset(TerrainDataPath);

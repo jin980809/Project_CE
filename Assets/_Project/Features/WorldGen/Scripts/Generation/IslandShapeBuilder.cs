@@ -33,7 +33,10 @@ namespace ProjectCE.Features.WorldGen
 
         private static readonly string[] ShapeNames = { "초승달", "둥근 섬", "긴 섬", "군도", "환초", "반도", "쌍둥이" };
 
-        private static int Shape(ulong seed) => (int)(SeedHash.Combine(seed, SeedHash.Id("shape")) % (ulong)ShapeNames.Length);
+        // 군도(3)는 땅이 여러 섬으로 쪼개져 육지 900m(레벨 요청서 L01-02)를 채우지 못하므로 고르지 않습니다.
+        private static readonly int[] AllowedShapes = { 0, 1, 2, 4, 5, 6 };
+
+        private static int Shape(ulong seed) => AllowedShapes[(int)(SeedHash.Combine(seed, SeedHash.Id("shape")) % (ulong)AllowedShapes.Length)];
 
         public static string ShapeName(ulong seed) => ShapeNames[Shape(seed)];
 
@@ -109,6 +112,8 @@ namespace ProjectCE.Features.WorldGen
                 Blend = rng.Range(0.06f, 0.14f),
             };
             float r = p.MainRadius * rng.Range(0.88f, 1.06f);
+            // 긴 섬·반도·쌍둥이는 덩어리 크기를 숫자로 적어 두었습니다. 처음 맞춘 반지름(0.62) 대비 배율로 함께 키웁니다.
+            float k = p.MainRadius / 0.62f;
             switch (Shape(seed))
             {
                 case 0: // 초승달: 가운데 만과 입구를 파냅니다.
@@ -140,7 +145,7 @@ namespace ProjectCE.Features.WorldGen
                     for (int i = 0; i < parts; i++)
                     {
                         float t = -1f + 2f * i / (parts - 1);
-                        Circle(l.Land, World(t * 0.52f, bend * (t * t - 0.4f) + rng.Range(-0.05f, 0.05f)), rng.Range(0.19f, 0.28f));
+                        Circle(l.Land, World(t * 0.52f * k, (bend * (t * t - 0.4f) + rng.Range(-0.05f, 0.05f)) * k), rng.Range(0.19f, 0.28f) * k);
                     }
                     break;
                 }
@@ -181,17 +186,17 @@ namespace ProjectCE.Features.WorldGen
                     for (int i = 0; i < arms; i++)
                     {
                         float t = start + 6.2832f * (i + rng.Range(-0.2f, 0.2f)) / arms;
-                        float length = rng.Range(0.24f, 0.34f), dist = 0.3f + rng.Range(0f, 0.08f);
-                        AddBlob(l.Land, World((float)Math.Cos(t) * dist, (float)Math.Sin(t) * dist), length, rng.Range(0.11f, 0.17f), Turn(t));
+                        float length = rng.Range(0.24f, 0.34f) * k, dist = (0.3f + rng.Range(0f, 0.08f)) * k;
+                        AddBlob(l.Land, World((float)Math.Cos(t) * dist, (float)Math.Sin(t) * dist), length, rng.Range(0.11f, 0.17f) * k, Turn(t));
                     }
                     break;
                 }
                 default: // 쌍둥이: 두 덩어리를 잘록한 목으로 잇습니다.
                 {
-                    float dist = rng.Range(0.3f, 0.38f);
-                    AddBlob(l.Land, World(-dist, rng.Range(-0.1f, 0.1f)), r * rng.Range(0.5f, 0.62f), r * rng.Range(0.42f, 0.55f), Turn(1.57f));
-                    AddBlob(l.Land, World(dist, rng.Range(-0.1f, 0.1f)), r * rng.Range(0.4f, 0.55f), r * rng.Range(0.36f, 0.5f), Turn(rng.Range(0f, 3.14f)));
-                    AddBlob(l.Land, World(0f, 0f), dist, rng.Range(0.07f, 0.14f), Turn(0f));
+                    float dist = rng.Range(0.3f, 0.38f) * k;
+                    AddBlob(l.Land, World(-dist, rng.Range(-0.1f, 0.1f) * k), r * rng.Range(0.5f, 0.62f), r * rng.Range(0.42f, 0.55f), Turn(1.57f));
+                    AddBlob(l.Land, World(dist, rng.Range(-0.1f, 0.1f) * k), r * rng.Range(0.4f, 0.55f), r * rng.Range(0.36f, 0.5f), Turn(rng.Range(0f, 3.14f)));
+                    AddBlob(l.Land, World(0f, 0f), dist, rng.Range(0.07f, 0.14f) * k, Turn(0f));
                     break;
                 }
             }

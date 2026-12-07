@@ -11,8 +11,8 @@ namespace ProjectCE.Features.WorldGen
     public sealed class IslandSeedSettings : ScriptableObject
     {
         [Header("크기·해상도")]
-        [Tooltip("섬 영역 한 변, m. 바다 여백 포함 (데모 씬은 1000m)")]
-        [SerializeField, Min(256)] private int _size = 1024;
+        [Tooltip("섬 영역 한 변, m. 바다 여백 포함. 레벨 요청서 L01-02: 지형 전체 1.2km")]
+        [SerializeField, Min(256)] private int _size = 1200;
         [Tooltip("높이맵 해상도. 1025 = 1m 간격, 513 = 2m 간격(생성이 4배 빠름)")]
         [SerializeField] private HeightmapQuality _heightmap = HeightmapQuality.Fine1025;
         [Tooltip("지면 텍스처(스플랫) 해상도")]
@@ -21,8 +21,8 @@ namespace ProjectCE.Features.WorldGen
         [SerializeField] private int _detailResolution = 512;
 
         [Header("섬 모양 (가운데 만을 큰 섬과 작은 섬들이 둘러싼 형태)")]
-        [Tooltip("큰 섬 반지름 (영역 반 변 대비)")]
-        [SerializeField, Range(0.35f, 0.8f)] private float _mainRadius = 0.62f;
+        [Tooltip("큰 섬 반지름 (영역 반 변 대비). 1.2km에서 육지 900m(L01-02)가 되려면 0.75 이상")]
+        [SerializeField, Range(0.35f, 1f)] private float _mainRadius = 0.9f;
         [Tooltip("가운데 만 반지름 (영역 반 변 대비)")]
         [SerializeField, Range(0.15f, 0.5f)] private float _bayRadius = 0.31f;
         [SerializeField] private Vector2Int _satelliteCount = new Vector2Int(2, 4);
@@ -58,6 +58,9 @@ namespace ProjectCE.Features.WorldGen
         [SerializeField, Min(0f)] private float _maxWadeDepth = 1.2f;
 
         public enum HeightmapQuality { Fast513 = 513, Fine1025 = 1025 }
+
+        /// <summary>설정 값 요약. 검증된 시드 목록이 지금 설정으로 만든 것인지 확인할 때 씁니다.</summary>
+        public string Fingerprint() => ProjectCE.Shared.Procedural.SeedHash.Id(JsonUtility.ToJson(this)).ToString("X16");
 
         public int Size => _size;
         public int HeightmapResolution => (int)_heightmap;

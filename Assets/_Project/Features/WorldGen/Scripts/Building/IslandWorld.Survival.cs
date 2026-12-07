@@ -6,7 +6,7 @@ namespace ProjectCE.Features.WorldGen
     /// <summary>
     /// 생존 기능이 섬에 묻는 것: 근처에 뜰 수 있는 물이 있는지(IWaterMap), 미니맵에 그릴 섬 그림(IIslandMap).
     /// 생성 코드(IslandWorld.cs)와 나눠 두려고 partial로 분리했습니다.
-    /// 지금 섬 생성에는 연못이 없어서 물은 바다(짠물)만 나옵니다.
+    /// 연못(필수 구조물 민물 수원) 근처는 민물, 그 밖의 물은 바다(짠물)입니다.
     /// </summary>
     public sealed partial class IslandWorld : IWaterMap, IIslandMap
     {
@@ -22,6 +22,7 @@ namespace ProjectCE.Features.WorldGen
         public WaterKind WaterNear(Vector3 position, float reach)
         {
             if (Map == null) return WaterKind.None;
+            if (FreshWaterNear(position, reach)) return WaterKind.Fresh;
             var f = Map.Field;
             foreach (var probe in WaterProbes)
             {

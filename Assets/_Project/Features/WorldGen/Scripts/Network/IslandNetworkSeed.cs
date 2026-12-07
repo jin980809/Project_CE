@@ -21,7 +21,9 @@ namespace ProjectCE.Features.WorldGen
 
         public override void OnStartServer()
         {
-            if (_seed == 0) _seed = _fixedSeed != 0 ? (ulong)_fixedSeed : IslandSeeds.NewRandom();
+            if (_world == null) _world = IslandWorld.Current;
+            // 검증된 시드 목록이 있으면 그중에서 고릅니다(레벨 요청서 L01-01).
+            if (_seed == 0) _seed = _fixedSeed != 0 ? (ulong)_fixedSeed : _world != null ? _world.NewSeed() : IslandSeeds.NewRandom();
             BuildIfNeeded(_seed);
         }
 

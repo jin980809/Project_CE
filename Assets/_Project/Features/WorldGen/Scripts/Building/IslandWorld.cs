@@ -56,7 +56,7 @@ namespace ProjectCE.Features.WorldGen
         {
             Current = this;
             if (!_buildOnAwake) return;
-            Build(_randomSeedOnPlay ? IslandSeeds.NewRandom() : (ulong)_seed);
+            Build(_randomSeedOnPlay ? NewSeed() : (ulong)_seed);
         }
 
         private void OnDestroy()
@@ -82,6 +82,7 @@ namespace ProjectCE.Features.WorldGen
             var rules = _profile.CreateRules();
             Map = IslandMapGenerator.Generate(seed, _settings.CreateParams(), rules);
             long genMs = sw.ElapsedMilliseconds;
+            ReportValidation();
 
             if (mayAdopt)
             {
@@ -110,6 +111,7 @@ namespace ProjectCE.Features.WorldGen
             BuildObjects();
             BuildFormationPlants();
             BuildCamp();
+            BuildLandmarks();
             long objectMs = sw.ElapsedMilliseconds;
 
             MoveSpawnTarget();
