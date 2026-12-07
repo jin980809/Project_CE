@@ -176,10 +176,7 @@ namespace ProjectCE.Features.Inventory
                 bool owned = type != null && Has(type.Value);
                 if (type != null)
                 {
-                    var color = ItemColors.Of(type.Value);
-                    if (!owned) color *= .35f;
-                    color.a = 1;
-                    Draw(new Rect(rect.x + 10 * s, rect.y + 10 * s, rect.width - 20 * s, rect.height - 28 * s), color);
+                    ItemIcons.Draw(new Rect(rect.x + 10 * s, rect.y + 10 * s, rect.width - 20 * s, rect.height - 28 * s), type.Value, owned ? 1f : .35f);
                     _name.normal.textColor = owned ? Color.white : new Color(1, 1, 1, .4f);
                     GUI.Label(new Rect(rect.x, rect.y, rect.width, rect.height - 2 * s), ResourceTypeNames.Korean(type.Value), _name);
                     // 활은 남은 화살 수, 음식은 남은 개수를 보여 준다.
