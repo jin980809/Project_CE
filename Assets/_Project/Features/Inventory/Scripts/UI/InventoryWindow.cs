@@ -62,6 +62,11 @@ namespace ProjectCE.Features.Inventory
         private readonly List<StatusTag> _tags = new List<StatusTag>();
         private const int StatRows = 5, TagRows = 3;
 
+        // 위쪽 탭: 가방(Tab·I) / 제작(C). 제작 탭은 왼쪽 캐릭터·장비 자리에 제작 패널을 그리고 가방은 오른쪽에 그대로 둔다(재료를 보면서 만들게).
+        private enum Tab { Bag, Craft }
+        private Tab _tab;
+        private CraftingPanel _craftPanel;
+
         public bool IsOpen { get; private set; }
 
         // ---- 보관 상자(StorageChestWindow)와 같이 열 때 쓰는 것. 상자 창이 없으면 아무 일도 하지 않는다.
@@ -74,9 +79,10 @@ namespace ProjectCE.Features.Inventory
 
         public Font Font => _font;
 
-        /// <summary>가방 창을 연다(이미 열려 있으면 그대로).</summary>
+        /// <summary>가방 창을 가방 탭으로 연다(보관 상자와 같이 쓸 때).</summary>
         public void Open()
         {
+            _tab = Tab.Bag;
             if (!IsOpen) SetOpen(true);
         }
 
@@ -99,6 +105,7 @@ namespace ProjectCE.Features.Inventory
             // 보관 상자 창(상자 가까이서 E). 예전에 만든 씬에도 생기도록 여기서 붙인다.
             if (GetComponent<StorageChestWindow>() == null) gameObject.AddComponent<StorageChestWindow>();
             _preview = new CharacterPreview(transform);
+            _craftPanel = new CraftingPanel(_crafter, GetComponent<IResourceStore>(), _placement, () => SetOpen(false));
         }
 
         private void OnDestroy() => _preview?.Dispose();
@@ -107,9 +114,25 @@ namespace ProjectCE.Features.Inventory
         {
             var keyboard = Keyboard.current;
             if (keyboard != null && (keyboard.tabKey.wasPressedThisFrame || keyboard.iKey.wasPressedThisFrame))
-                SetOpen(!IsOpen);
+                Toggle(Tab.Bag);
+            // C: 제작 탭. 건설 모드에서는 C가 건설 모드 닫기라 받지 않는다.
+            if (keyboard != null && keyboard.cKey.wasPressedThisFrame && !PlayerFocus.BuildMenuOpen && !PlayerFocus.Placing)
+                Toggle(Tab.Craft);
             if (keyboard != null && IsOpen && keyboard.escapeKey.wasPressedThisFrame) SetOpen(false);
             if (IsOpen && Time.unscaledTime >= _nextRefresh) Refresh();
+        }
+
+        // 닫혀 있으면 그 탭으로 열고, 같은 탭이 열려 있으면 닫고, 다른 탭이면 바꾼다.
+        private void Toggle(Tab tab)
+        {
+            if (IsOpen && _tab == tab)
+            {
+                SetOpen(false);
+                return;
+            }
+            _tab = tab;
+            _menuSlot = -1;
+            if (!IsOpen) SetOpen(true);
         }
 
         private void SetOpen(bool open)
@@ -182,7 +205,9 @@ namespace ProjectCE.Features.Inventory
             float characterWidth = CharacterWidth * s, previewHeight = PreviewHeight * s;
             float bagWidth = Columns * cell + (Columns - 1) * gap;
             // 여백: 바깥 양쪽 2 + 캐릭터·장비 사이 1 + 장비·가방 사이 2.
-            float width = pad * 5 + characterWidth + cell + bagWidth;
+            bool craftTab = _tab == Tab.Craft;
+            float craftWidth = CraftingPanel.PreferredWidth * s;
+            float width = craftTab ? pad * 3 + craftWidth + bagWidth : pad * 5 + characterWidth + cell + bagWidth;
             float characterHeight = header + previewHeight + 6 * s + (StatRows + TagRows) * statRow;
             int equipCount = PlayerEquipment.All.Length;
             float equipHeight = header + equipCount * cell + (equipCount - 1) * gap;
@@ -190,30 +215,65 @@ namespace ProjectCE.Features.Inventory
             float sideHeight = 0;
             foreach (var section in _sections) sideHeight += header + Mathf.Max(1, section.Lines.Count) * row + 8 * s;
             float rightHeight = bagHeight + (sideHeight > 0 ? 10 * s + sideHeight : 0);
-            float height = pad * 2 + 40 * s + Mathf.Max(characterHeight, Mathf.Max(equipHeight, rightHeight)) + 30 * s;
+            float leftHeight = craftTab ? CraftingPanel.PreferredHeight(s) : Mathf.Max(characterHeight, equipHeight);
+            float height = pad * 2 + 40 * s + Mathf.Max(leftHeight, rightHeight) + 30 * s;
             height = Mathf.Min(height, Screen.height - 40 * s);
             var panel = new Rect((Screen.width - width - ExtraWidth) * .5f, (Screen.height - height) * .5f, width, height);
             LastPanel = panel;
             Draw(panel, PanelColor);
-            GUI.Label(new Rect(panel.x, panel.y + pad, width, 32 * s), "가방", _big);
+            DrawTabs(new Rect(panel.x, panel.y + pad, width, 32 * s));
             float top = panel.y + pad + 40 * s;
 
             var mouse = Event.current.mousePosition;
             // 제작 메뉴 위에 있으면 그 아래 칸은 가리킨 것으로 치지 않는다(메뉴가 다른 칸으로 옮겨 가지 않게).
             bool inMenu = _menuSlot >= 0 && _menuRect.Contains(mouse);
             float x = panel.x + pad;
-            DrawCharacter(new Rect(x, top, characterWidth, characterHeight), header, previewHeight, statRow);
-            x += characterWidth + pad;
-            string equipHover = DrawEquipment(new Rect(x, top, cell, equipHeight), cell, gap, header, inMenu);
-            x += cell + pad * 2;
+            string equipHover = null;
+            if (craftTab)
+            {
+                equipHover = _craftPanel.Draw(new Rect(x, top, craftWidth, panel.yMax - top - pad - 26 * s), s, _font);
+                x += craftWidth + pad;
+            }
+            else
+            {
+                DrawCharacter(new Rect(x, top, characterWidth, characterHeight), header, previewHeight, statRow);
+                x += characterWidth + pad;
+                equipHover = DrawEquipment(new Rect(x, top, cell, equipHeight), cell, gap, header, inMenu);
+                x += cell + pad * 2;
+            }
             string hover = DrawBag(new Rect(x, top, bagWidth, bagHeight), cell, gap, header, inMenu, out int materialSlot, out Rect materialRect) ?? equipHover;
             float sideTop = top + bagHeight + 10 * s;
             DrawSections(new Rect(x, sideTop, bagWidth, panel.yMax - sideTop - pad - 24 * s), row, header);
             UpdateMenu(materialSlot, materialRect, inMenu, mouse);
             string menuHover = DrawRecipeMenu();
 
-            string footer = menuHover ?? hover ?? "칸 위에 커서: 할 수 있는 것  ·  1~5: 퀵슬롯에 넣기  ·  우클릭: 버리기  ·  캐릭터 드래그: 돌려 보기  ·  Tab 닫기";
+            string footer = menuHover ?? hover ?? (craftTab
+                ? "제작법을 골라 만들기  ·  더블클릭: 바로 만들기  ·  재료 칸 위에 커서: 빠른 제작  ·  C 닫기  ·  Tab 가방"
+                : "칸 위에 커서: 할 수 있는 것  ·  1~5: 퀵슬롯에 넣기  ·  우클릭: 버리기  ·  캐릭터 드래그: 돌려 보기  ·  Tab 닫기  ·  C 제작");
             GUI.Label(new Rect(panel.x, panel.yMax - pad - 20 * s, width, 20 * s), footer, _footer);
+        }
+
+        // 창 위쪽의 "가방 / 제작" 탭. 누르면 탭을 바꾼다.
+        private void DrawTabs(Rect area)
+        {
+            float s = Scale, tabWidth = 150 * s, gap = 8 * s;
+            var e = Event.current;
+            for (int i = 0; i < 2; i++)
+            {
+                var tab = i == 0 ? Tab.Bag : Tab.Craft;
+                var rect = new Rect(area.center.x - tabWidth - gap * .5f + i * (tabWidth + gap), area.y, tabWidth, area.height);
+                bool on = _tab == tab;
+                if (on) Draw(new Rect(rect.x + 20 * s, rect.yMax - 3 * s, rect.width - 40 * s, 3 * s), Accent);
+                _big.normal.textColor = on ? Accent : rect.Contains(e.mousePosition) ? Color.white : Muted;
+                GUI.Label(rect, i == 0 ? "가방" : "제작", _big);
+                if (!on && rect.Contains(e.mousePosition) && e.type == EventType.MouseDown && e.button == 0)
+                {
+                    _tab = tab;
+                    _menuSlot = -1;
+                    e.Use();
+                }
+            }
+            _big.normal.textColor = Accent;
         }
 
         // 가방 칸을 그리고, 커서가 올라간 칸의 설명을 돌려줍니다. 우클릭한 칸은 버립니다.
