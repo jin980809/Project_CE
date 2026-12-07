@@ -215,6 +215,17 @@ namespace ProjectCE.Features.Outgame
             NotifyChanged();
         }
 
+        // 방장: 서버에서 내 방이 닫혔다 (월드 삭제, 다른 곳에서 새 방을 엶 등). 방에서 나와 멀티플레이 화면으로 간다.
+        // 서버 방은 이미 닫혔으므로 닫기 요청은 보내지 않는다.
+        // TODO(인게임): 인게임 중이면 바로 내보내지 말고 "로비 목록에서 빠짐" 안내만 할지 정한다.
+        internal void OnHostRoomClosed()
+        {
+            Room.LeaveWithoutWaiting(closeOnServer: false);
+            Current = OutgameStep.Multiplayer;
+            ErrorCode = ApiErrorCodes.RoomNotFound;
+            NotifyChanged();
+        }
+
         // 참가자 연결이 끊겼다 (방장 종료, 접속 실패). 멀티플레이 화면으로 돌아간다.
         private void OnNetworkDisconnected()
         {
