@@ -31,22 +31,24 @@ namespace ProjectCE.Features.Survival
         public bool Bleeding => Effects.Bleeding;
 
         /// <summary>
-        /// 맞았다. 맞은 뒤 위급인데 지혈하지 않았으면 출혈이 걸린다(이미 걸렸으면 시간이 처음으로).
+        /// 맞았다. 기절하지 않았으면 확률(HitBleedChance)로 출혈이 걸린다(이미 걸렸으면 시간이 처음으로).
         /// 실제로 피해를 받았으면 true(무적 시간이면 false).
         /// </summary>
-        public bool TakeDamage(float amount, UnityEngine.Vector3 source)
+        public bool TakeDamage(float amount, UnityEngine.Vector3 source, bool canBleed = true)
         {
             if (!Health.TakeDamage(amount, source)) return false;
-            if (Health.Level == SurvivorHealth.Injury.Critical && !Health.Treated) Effects.Apply(SurvivorStatusEffects.Effect.Bleeding);
+            if (canBleed && Health.Alive) Effects.TryApply(SurvivorStatusEffects.Effect.Bleeding, Tuning.HitBleedChance);
             return true;
         }
 
-        /// <summary>상처를 감싸거나 지졌다. 출혈이 바로 멈추고 회복이 시작된다.</summary>
-        public void TreatWound()
-        {
-            Health.Treat();
-            Effects.Clear(SurvivorStatusEffects.Effect.Bleeding);
-        }
+        /// <summary>붕대를 감았다. 출혈이 바로 멈춘다.</summary>
+        public void Bandage() => Effects.Clear(SurvivorStatusEffects.Effect.Bleeding);
+
+        /// <summary>소금물로 상처를 씻었다. 출혈 남은 시간이 절반(출혈마다 한 번). 줄었으면 true.</summary>
+        public bool WashWound() => Effects.TryHalve(SurvivorStatusEffects.Effect.Bleeding);
+
+        /// <summary>소금물로 씻을 수 있는지(출혈 중이고 아직 안 씻음).</summary>
+        public bool CanWashWound => Effects.Bleeding && !Effects.Halved(SurvivorStatusEffects.Effect.Bleeding);
 
         /// <summary>배고픔 알림 단계: 0 보통, 1 배고픔, 2 굶주림.</summary>
         public int HungerStage => Hunger.Starving ? 2 : Hunger.Low ? 1 : 0;
@@ -72,13 +74,13 @@ namespace ProjectCE.Features.Survival
         public float StaminaRegenScale(RestPose pose) => Tuning.RestStaminaRegen(pose);
 
         /// <summary>
-        /// 포만감·수분·상태이상·체온을 한 프레임 진행하고 그 결과로 체력을 깎습니다. 쓰러져 있으면 아무것도 하지 않습니다.
+        /// 포만감·수분·상태이상·체온을 한 프레임 진행하고 그 결과로 체력을 깎습니다. 기절해 있으면 아무것도 하지 않습니다.
         /// restPlace: 쉬고 있을 때 그 장소의 체온 목표(쉬지 않으면 None).
         /// 식중독으로 토했으면 true(구토 효과는 이미 적용됨, 알림은 부르는 쪽이).
         /// </summary>
         public bool TickNeeds(float dt, RestPose pose, bool running, bool walking, bool night, bool nearFire, bool torchHeld, SurvivorTemperature.Rest restPlace)
         {
-            if (Health.Dead) return false;
+            if (Health.Fainted) return false;
             float activity = Activity(pose, running, walking);
             Hunger.Tick(dt, activity, Effects.HungerCap);
             Thirst.Tick(dt, activity * (night ? 1 : Tuning.DayThirstScale));
@@ -105,14 +107,14 @@ namespace ProjectCE.Features.Survival
             Thirst.Drink(wet);
         }
 
-        /// <summary>쓰러진 뒤 다시 깨어날 때. 체력·스태미나는 가득, 포만감·수분은 조금 비어 있다.</summary>
-        public void Respawn()
+        /// <summary>솔로 기절 뒤 거점에서 깨어날 때(H-05). HP는 SoloWakeHealth 비율, 스태미나는 가득, 포만감·수분은 조금 비어 있고, 체온·상태이상은 처음으로.</summary>
+        public void WakeUp()
         {
             Hunger.Reset(Tuning.RespawnHunger);
             Thirst.Reset(Tuning.RespawnThirst);
             Warmth.Reset();
             Effects.Reset();
-            Health.Revive();
+            Health.Revive(Tuning.SoloWakeHealth);
             Stamina.Refill();
         }
     }

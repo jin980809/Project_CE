@@ -5,7 +5,7 @@ namespace ProjectCE.Features.Survival
 {
     // 상태이상(통합기획서 6-4): 출혈·중독·식중독·경직. 수치는 SurvivalTuning.
     // 상태이상마다 남은 시간만 가지고, 체력 감소·회복 배율·체온 상승·최대 포만감 감소는 걸린 것을 모두 합쳐 SurvivorVitals에 넘긴다.
-    // - 출혈: 체력이 계속 준다. 위급 상처를 지혈하지 않으면 걸린다(SurvivorVitals.TakeDamage). 붕대·지지기로 즉시 멈춤, 소금물로 씻으면 남은 시간 절반(Halve).
+    // - 출혈: 체력이 계속 준다. 맞으면 확률로 걸린다(SurvivorVitals.TakeDamage). 붕대로 즉시 멈춤, 소금물로 씻으면 남은 시간 절반(TryHalve, 한 번).
     // - 중독: 체력 감소, 회복 느려짐, 열. 독 열매·버섯·독사(아직 발생 조건 없음).
     // - 식중독: 체력 감소, 회복 느려짐, 열, 최대 포만감 감소, 일정 간격마다 확률로 구토.
     // - 경직: 잠깐 움직일 수 없음. 바닷물 규칙으로 걸린다. HP 0이 되는 기절과는 다르다.
@@ -18,6 +18,7 @@ namespace ProjectCE.Features.Survival
 
         readonly SurvivalTuning tuning;
         readonly float[] left = new float[Count];
+        readonly bool[] halved = new bool[Count];
         float vomitClock;
         // 바닷물을 마신 시각(Time.time). 창 밖으로 나간 것은 지운다.
         readonly List<float> seaDrinks = new List<float>();
@@ -66,6 +67,7 @@ namespace ProjectCE.Features.Survival
         {
             if (effect == Effect.FoodPoisoning && !FoodPoisoning) vomitClock = 0;
             left[(int)effect] = Duration(effect);
+            halved[(int)effect] = false;
         }
 
         // 확률로 건다. 걸렸으면 true.
@@ -78,8 +80,17 @@ namespace ProjectCE.Features.Survival
 
         public void Clear(Effect effect) => left[(int)effect] = 0;
 
-        // 남은 시간을 절반으로(소금물로 상처 씻기 등).
-        public void Halve(Effect effect) => left[(int)effect] *= .5f;
+        // 남은 시간을 절반으로(소금물로 상처 씻기). 걸릴 때마다 한 번만 된다. 줄였으면 true.
+        public bool TryHalve(Effect effect)
+        {
+            if (!Has(effect) || halved[(int)effect]) return false;
+            left[(int)effect] *= .5f;
+            halved[(int)effect] = true;
+            return true;
+        }
+
+        // 이번에 걸린 것을 이미 절반으로 줄였는지.
+        public bool Halved(Effect effect) => halved[(int)effect];
 
         // 바닷물을 한 번 마셨다. 0 = 괜찮음, 1 = 구토, 2 = 경직.
         public int DrinkSeaWater()
@@ -116,7 +127,11 @@ namespace ProjectCE.Features.Survival
 
         public void Reset()
         {
-            for (int i = 0; i < Count; i++) left[i] = 0;
+            for (int i = 0; i < Count; i++)
+            {
+                left[i] = 0;
+                halved[i] = false;
+            }
             vomitClock = 0;
             seaDrinks.Clear();
             lastSeaVomit = float.NegativeInfinity;

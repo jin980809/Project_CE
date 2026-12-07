@@ -186,7 +186,7 @@ namespace ProjectCE.Features.Hunting
 
         public static string Name(Item item) => Names[(int)item];
 
-        // 가진 것을 모두 잃는다(생존자 사망). 꼬챙이에서 굽고 있는 고기는 모닥불에 그대로 남는다.
+        // 가진 것을 모두 잃는다(생존자 기절). 꼬챙이에서 굽고 있는 고기는 모닥불에 그대로 남는다.
         public void Clear() => System.Array.Clear(counts, 0, counts.Length);
 
         public void Notify(string text)

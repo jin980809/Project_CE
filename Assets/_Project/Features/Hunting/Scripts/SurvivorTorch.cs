@@ -88,7 +88,7 @@ namespace ProjectCE.Features.Hunting
             root.gameObject.SetActive(false);
         }
 
-        // 타다 만 횃불도 잃는다(사망).
+        // 타다 만 횃불도 잃는다(기절).
         public void Lose()
         {
             Stow();

@@ -4,30 +4,28 @@ using UnityEngine.Serialization;
 namespace ProjectCE.Features.Survival
 {
     /// <summary>
-    /// 생존 수치표(기능개발 목록 B-01). 체력·스태미나·포만감·수분·체온·병에 쓰는 숫자를 한곳에 모읍니다.
+    /// 생존 수치표(기능개발 목록 B-01). HP·스태미나·포만감·수분·체온·상태이상에 쓰는 숫자를 한곳에 모읍니다.
     /// 기획에서 수치가 바뀌면 코드 대신 이 에셋을 고칩니다. 나중에 서버가 수치표를 배포(D-05)할 때도 이 형식을 기준으로 맞춥니다.
     /// 에셋이 없으면 CreateDefault()가 아래 기본값으로 만든 것을 씁니다. 기본값은 지금까지 코드에 있던 값(임시)과 같습니다.
     /// </summary>
     [CreateAssetMenu(menuName = "ProjectCE/Survival/Survival Tuning", fileName = "SurvivalTuning")]
     public sealed class SurvivalTuning : ScriptableObject
     {
-        [Header("체력")]
-        [Tooltip("이 비율 이상이면 경상(지장 없음).")]
-        [SerializeField, Range(0f, 1f)] private float _lightInjuryAbove = .75f;
-        [Tooltip("이 비율 이상이면 중상(절뚝임), 아래면 위급(기어 다님).")]
-        [SerializeField, Range(0f, 1f)] private float _seriousInjuryAbove = .5f;
+        [Header("HP · 기절 (통합기획서 6-3)")]
         [Tooltip("맞은 뒤 연속으로 맞지 않는 시간(초).")]
         [SerializeField, Min(0f)] private float _invulnerableSeconds = 1;
         [Tooltip("이만큼 안 맞아야 자연 회복이 시작된다(초).")]
         [SerializeField, Min(0f)] private float _regenDelay = 10;
-        [Tooltip("경상일 때 초당 회복량.")]
-        [SerializeField, Min(0f)] private float _lightRegen = .5f;
-        [Tooltip("중상을 치료한 뒤 초당 회복량.")]
-        [SerializeField, Min(0f)] private float _treatedRegen = .5f;
-        [Tooltip("위급을 지혈한 뒤 초당 회복량.")]
-        [SerializeField, Min(0f)] private float _criticalRegen = .25f;
-        [Tooltip("쓰러진 화면을 보여 주는 시간(초). 그 뒤 다시 깨어난다.")]
-        [SerializeField, Min(0f)] private float _deathSeconds = 4;
+        [Tooltip("초당 자연 회복량.")]
+        [FormerlySerializedAs("_lightRegen")]
+        [SerializeField, Min(0f)] private float _regen = .5f;
+        [Tooltip("맞았을 때 출혈이 걸릴 확률. 기획서에 아직 없는 임시 규칙(맨발 I-03이 생기기 전 출혈 테스트용).")]
+        [SerializeField, Range(0f, 1f)] private float _hitBleedChance = .25f;
+        [Tooltip("기절 화면을 보여 주는 시간(초). 솔로면 그 뒤 거점에서 깨어난다.")]
+        [FormerlySerializedAs("_deathSeconds")]
+        [SerializeField, Min(0f)] private float _faintSeconds = 4;
+        [Tooltip("솔로 기절 뒤 거점에서 깨어날 때 HP 비율.")]
+        [SerializeField, Range(0f, 1f)] private float _soloWakeHealth = 1;
 
         [Header("스태미나")]
         [Tooltip("달릴 때 초당 소모량.")]
@@ -86,7 +84,7 @@ namespace ProjectCE.Features.Survival
         [SerializeField, Min(0f)] private float _temperatureDamage = .25f;
 
         [Header("상태이상: 출혈 (통합기획서 6-4)")]
-        [Tooltip("지속 시간(초). 위급 상처를 지혈하지 않으면 걸린다. 붕대로 즉시 멈추고, 소금물로 씻으면 남은 시간 절반.")]
+        [Tooltip("지속 시간(초). 맞으면 확률로 걸린다(HitBleedChance). 붕대로 즉시 멈추고, 소금물로 씻으면 남은 시간 절반(한 번), 쉬면 빨리 끝난다.")]
         [SerializeField, Min(0f)] private float _bleedSeconds = 120;
         [Tooltip("초당 체력 감소.")]
         [FormerlySerializedAs("_bleedRate")]
@@ -142,18 +140,16 @@ namespace ProjectCE.Features.Survival
         [Tooltip("스태미나 회복 배율.")]
         [SerializeField] private Vector2 _restStaminaRegen = new Vector2(1.5f, 2);
 
-        [Header("다시 깨어날 때")]
+        [Header("기절에서 깨어날 때")]
         [SerializeField, Min(0f)] private float _respawnHunger = 70;
         [SerializeField, Min(0f)] private float _respawnThirst = 70;
 
-        public float LightInjuryAbove => _lightInjuryAbove;
-        public float SeriousInjuryAbove => _seriousInjuryAbove;
         public float InvulnerableSeconds => _invulnerableSeconds;
         public float RegenDelay => _regenDelay;
-        public float LightRegen => _lightRegen;
-        public float TreatedRegen => _treatedRegen;
-        public float CriticalRegen => _criticalRegen;
-        public float DeathSeconds => _deathSeconds;
+        public float Regen => _regen;
+        public float HitBleedChance => _hitBleedChance;
+        public float FaintSeconds => _faintSeconds;
+        public float SoloWakeHealth => _soloWakeHealth;
 
         public float RunCost => _runCost;
         public float StaminaRegen => _staminaRegen;

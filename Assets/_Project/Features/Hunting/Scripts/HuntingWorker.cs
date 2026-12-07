@@ -21,13 +21,13 @@ namespace ProjectCE.Features.Hunting
 
         public Transform WorkerTransform => transform;
         private bool PickingUp => Time.time < _pickupUntil;
-        // 위급(기어 다님)이거나 응급 처치 중이거나 죽어 있으면 건설하지 않습니다.
-        bool IConstructionWorker.IsBusy => _chopping || _crafting || PickingUp || (_field != null && (_field.WantsUseKey || _field.Crawling || _field.Treating || _field.IsDead));
-        bool IGatherWorker.IsBusy => _building || _chopping || _crafting || PickingUp || (_field != null && (_field.Aiming || _field.HandsBusy || _field.Treating || _field.IsDead));
+        // 출혈 치료 중이거나 기절해 있으면 건설하지 않습니다.
+        bool IConstructionWorker.IsBusy => _chopping || _crafting || PickingUp || (_field != null && (_field.WantsUseKey || _field.Treating || _field.IsFainted));
+        bool IGatherWorker.IsBusy => _building || _chopping || _crafting || PickingUp || (_field != null && (_field.Aiming || _field.HandsBusy || _field.Treating || _field.IsFainted));
 
         // 제작은 다른 일을 하지 않을 때만 시작한다. 죽으면 끊긴다.
         bool ICraftWorker.IsBusy => _building || _chopping || _crafting || PickingUp || (_field != null && (_field.Aiming || _field.HandsBusy || _field.Treating));
-        bool ICraftWorker.IsDown => _field != null && _field.IsDead;
+        bool ICraftWorker.IsDown => _field != null && _field.IsFainted;
 
         // 먹기는 가방 창·퀵슬롯에서 부르고, 허기는 생존자(IslandField)가 관리한다.
         bool IEater.CanEat(ResourceType food, out string reason)
