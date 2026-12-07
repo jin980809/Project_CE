@@ -329,6 +329,75 @@ namespace ProjectCE.Features.Hunting
             grabPoint = point;
         }
 
+        // 수영 중(절반 이상)에는 Pose에서 활을 등에 멘다(손이 물을 젓고 있으므로).
+        float swimBlend;
+
+        // drift: 물속에서 Ctrl을 떼고 떠오를 때의 둥둥 뜬 자세(0~1). 몸을 세워 살짝 뒤로 젖히고,
+        // 팔을 옆으로 벌려 천천히 물을 젓고(스컬링), 다리는 느슨하게 천천히 찬다.
+        public void Swim(float weight, float drive, float phase, float dive, float drift = 0f)
+        {
+            swimBlend = weight;
+            if (weight <= 0f) return;
+            float angle = phase * (2f * Mathf.PI);
+            Vector3 side = player.right, forward = player.forward, up = Vector3.up;
+            float pitch = Mathf.Lerp(Mathf.Lerp(Mathf.Lerp(14f, 64f, drive), 106f, dive), -8f, drift);
+            hips.rotation = Quaternion.AngleAxis(pitch * weight, side) * hips.rotation;
+            // 떠 있을 때는 조금 더 크게 오르내린다.
+            float bob = Mathf.Lerp(.025f, .045f, drift) * Mathf.Sin(angle);
+            hips.position += up * ((bob - .19f * dive) * weight);
+            float neckLift = Mathf.Lerp(Mathf.Lerp(Mathf.Lerp(8f, 42f, drive), 6f, dive), -6f, drift);
+            neck.rotation = Quaternion.AngleAxis(-neckLift * weight, side) * neck.rotation;
+            legs.SwimKick(weight * Mathf.Lerp(1f, .45f, drift), Mathf.Lerp(Mathf.Lerp(drive, 1f, dive), 0f, drift), angle);
+            Paddle(left, -1f);
+            Paddle(right, 1f);
+
+            void Paddle(Arm arm, float sign)
+            {
+                // 손을 앞으로 뻗고 양옆으로 물을 당긴 뒤 팔꿈치를 접어 회수한다.
+                float reach = .5f + .5f * Mathf.Cos(angle);
+                float sweep = .5f + .5f * Mathf.Sin(angle);
+                Vector3 outward = side * sign;
+                Vector3 upper = outward * (.45f + .6f * sweep) + forward * (drive * (1.5f * reach - .55f))
+                    - up * (.32f + .22f * sweep);
+                Vector3 forearm = forward * (.5f + reach) + outward * (.85f * sweep - .6f) - up * (.3f * sweep);
+                // 머리를 따라 손끝을 모아 뻗고, 물속에서는 발차기로 자세를 이어간다.
+                Vector3 glide = forward - up * .28f;
+                upper = Vector3.Lerp(upper, glide + outward * .08f, dive);
+                forearm = Vector3.Lerp(forearm, glide - outward * .18f, dive);
+                // 둥둥 뜬 자세: 위팔은 옆으로 비스듬히 내리고, 아래팔을 앞뒤로 천천히 흔들어 물을 젓는다.
+                Vector3 floatUpper = outward * .9f - up * .45f + forward * (.12f * Mathf.Sin(angle));
+                Vector3 floatForearm = outward * .55f + forward * (.4f * Mathf.Cos(angle)) - up * .15f;
+                upper = Vector3.Lerp(upper, floatUpper, drift);
+                forearm = Vector3.Lerp(forearm, floatForearm, drift);
+                arm.upper.rotation = Quaternion.Slerp(Quaternion.identity,
+                    Quaternion.FromToRotation(arm.lower.position - arm.upper.position, upper), weight) * arm.upper.rotation;
+                arm.lower.rotation = Quaternion.Slerp(Quaternion.identity,
+                    Quaternion.FromToRotation(arm.hand.position - arm.lower.position, forearm), weight) * arm.lower.rotation;
+            }
+        }
+
+        public void ApplyRest(float phase)
+        {
+            if (phase <= 0f) return;
+            float seated = Mathf.SmoothStep(0f, 1f, phase);
+            float reclined = Mathf.SmoothStep(0f, 1f, phase - 1f);
+            legs.Rest(seated, reclined);
+            // 앉을 때 팔을 무릎 앞으로 모으고, 누울 때는 옆구리로 내린다.
+            float lap = seated - reclined;
+            foreach (var bone in spine)
+                bone.rotation = Quaternion.AngleAxis((6f * lap + 3f * reclined) / spine.Length, player.right) * bone.rotation;
+            neck.rotation = Quaternion.AngleAxis(8f * reclined, player.right) * neck.rotation;
+            RestArm(left, -1f);
+            RestArm(right, 1f);
+
+            void RestArm(Arm arm, float sign)
+            {
+                arm.upper.rotation = Quaternion.AngleAxis(sign * 12f * reclined, player.up)
+                    * Quaternion.AngleAxis(-32f * lap, player.right) * arm.upper.rotation;
+                arm.lower.rotation = Quaternion.AngleAxis(-38f * lap, player.right) * arm.lower.rotation;
+            }
+        }
+
         // Call after the clips are evaluated and the camera has moved.
         public void Pose(Quaternion look, Vector3 target)
         {
@@ -384,7 +453,8 @@ namespace ProjectCE.Features.Hunting
                     Reach(right, grabPoint, fingers, inward, elbow, PinchReach, PinchDepth, Collar(right, PickCollar, -PickDrop * kneel), grab);
                 }
                 float hand = Mathf.Max(grab, kneel);
-                if (Switching) Switch();
+                if (swimBlend > .5f) OnBack();
+                else if (Switching) Switch();
                 else if (Stowed) OnBack();
                 else if (running > 0 && hand < 1) Carry(Mathf.SmoothStep(0, 1, running) * (1 - hand));
                 else HoldBow(Quaternion.identity, 0, HeldReach);

@@ -56,6 +56,18 @@ namespace ProjectCE.Features.Hunting
         // ---- 물 뜨기·휴식 (휴식 배율은 SurvivalTuning)
         // 섬 생성 쪽이 알려 주는 바다·연못. 없는 씬에서는 물을 뜰 수 없다.
         IWaterMap waterMap;
+        const float SwimEnterDepth = 1.25f, SwimExitDepth = .95f, SwimSpeed = 2.2f;
+        const float SurfaceSwimDepth = 1.08f, DiveFloorClearance = .15f;
+        // Ctrl을 떼면 몸이 FloatSpeed로 서서히 떠오르고, Space를 누르면 RiseSpeed로 빨리 올라간다.
+        // 지치면(스태미나 0) 잠수할 수 없고(떠오르기만 함) 헤엄 속도도 ExhaustedSwimScale만큼 준다.
+        const float DiveSpeed = 1.4f, FloatSpeed = .35f, RiseSpeed = 1.6f, SurfaceReturnSpeed = 3f, ExhaustedSwimScale = .5f;
+        // 발이 수면에서 이만큼(SurfaceSwimDepth + 이 값) 넘게 내려가면 머리가 잠긴 것으로 본다(스태미나를 숨처럼 쓴다).
+        const float UnderwaterMargin = .3f;
+        bool swimming, underwater;
+        // 수면에서 발까지의 목표 깊이(m). Ctrl로 늘리고, 떼면 서서히(Space면 빨리) 줄어든다.
+        float swimDepth;
+        float swimSurface, swimWeight, swimStroke, swimDrive;
+        float diveBlend, driftBlend;
         WaterKind waterHere;
         // 물가에서 이만큼 안이면 뜰 수 있다(m). 손으로 떠 마시면 그릇 반 잔만큼.
         const float WaterReach = 1.2f, HandSip = .5f;
@@ -88,8 +100,10 @@ namespace ProjectCE.Features.Hunting
         const float KnockDistance = 4, KnockSeconds = .6f, GoreHop = 3.5f;
         Vector3 knock;
         float stunned;
-        // 기절·치료·휴식·경직 중에는 손질 때처럼 한쪽 무릎을 꿇는다(0~1). 쓰러지는 동작이 생기면 여기를 바꾼다.
+        // 기절·치료·경직은 기존 무릎 꿇기 자세를 쓴다.
         float injuryKneel;
+        // 전환 중 다시 Z를 누르거나 움직이면 현재 자세에서 이어 간다 (서기 0, 앉기 1, 눕기 2).
+        float restPhase;
 
         // ---- 출혈 치료 (H 길게, 통합기획서 6-4)
         // 붕대: 출혈이 즉시 멈춘다. 붕대가 없으면 바닷물(소금물) 한 그릇으로 씻어 남은 시간을 절반으로(출혈마다 한 번).
@@ -600,6 +614,11 @@ namespace ProjectCE.Features.Hunting
         {
             step.y = 0;
             if (step.sqrMagnitude < 1e-10f || CampBlocks(_player.position + step)) return 0;
+            if (swimming && waterMap is IIslandMap island)
+            {
+                Vector3 next = _player.position + step;
+                if (!island.MapArea.Contains(new Vector2(next.x, next.z))) return 0;
+            }
             IgnoreUnfinishedConstruction();
             var before = _player.position;
             body.Move(step);
@@ -667,6 +686,12 @@ namespace ProjectCE.Features.Hunting
             DebugHurt();
 #endif
             UpdateFaint();
+            // 수심과 발 높이를 함께 검사해 다리 위와 공중에서는 걷기 상태를 유지한다.
+            bool wasSwimming = swimming;
+            float minDepth = swimming ? SwimExitDepth : SwimEnterDepth;
+            float depth = 0f;
+            swimming = waterMap != null && waterMap.TryGetWaterColumn(_player.position, out swimSurface, out depth)
+                && depth >= minDepth && swimSurface - _player.position.y >= (swimming ? .75f : 1.1f);
             UpdateRest();
             Look();
             UpdateMelee(dt);
@@ -675,21 +700,22 @@ namespace ProjectCE.Features.Hunting
             UpdateTreat(dt);
             cam?.Close(Picking, pickFacing, dt);
             stunned -= dt;
-            // 쉬거나 경직돼 있을 때도 같은 자세로 앉는다(눕는 동작은 아직 없어서 앉은 자세와 같다).
-            injuryKneel = Mathf.MoveTowards(injuryKneel, Health.Fainted || treating || Resting || Effects.Stiff ? 1 : 0, dt / ButcherKneelSeconds);
+            injuryKneel = Mathf.MoveTowards(injuryKneel, Health.Fainted || treating || Effects.Stiff ? 1 : 0, dt / ButcherKneelSeconds);
+            float targetRestPhase = rest == RestPose.Lie ? 2f : rest == RestPose.Sit ? 1f : 0f;
+            restPhase = Mathf.MoveTowards(restPhase, targetRestPhase, dt / (Resting ? .7f : .3f));
             if (Picking || butchering || treating || MovementLocked || Stunned || Resting || Effects.Stiff) input = Vector3.zero;
             if (aiming && HuntInput.FirePressed) shotWanted = ShotMemory;
             // 쿼터뷰: WASD는 화면 기준(W = 화면 위쪽). 3인칭은 카메라 방향 기준(W = 화면 안쪽), 조준 중에는 조준 방향 기준(A/D 옆걸음, S 뒷걸음).
             float moveYaw = cam == null ? _player.eulerAngles.y : aiming ? cam.AimYaw : cam.Yaw;
             var direction = Quaternion.Euler(0, moveYaw, 0) * input;
-            bool runRequested = !aiming && !blocking && input.sqrMagnitude > .01f && HuntInput.Run && Stamina.CanRun;
+            bool runRequested = !swimming && !aiming && !blocking && input.sqrMagnitude > .01f && HuntInput.Run && Stamina.CanRun;
             // 저체온·고체온·연료통 같은 감소 요인은 곱해서 적용하고, 기본값의 50% 아래로는 내려가지 않는다(통합기획서 6-5).
-            float speed = (aiming ? AimWalkSpeed : blocking ? BlockWalkSpeed : runRequested ? RunSpeed : WalkSpeed) * Vitals.MoveSpeedScale();
+            float speed = (swimming ? SwimSpeed * (Stamina.Exhausted ? ExhaustedSwimScale : 1f) : aiming ? AimWalkSpeed : blocking ? BlockWalkSpeed : runRequested ? RunSpeed : WalkSpeed) * Vitals.MoveSpeedScale();
             float yaw = FaceYaw(direction, runRequested);
             // 3인칭(탑뷰·백뷰): 어느 방향이든 옆걸음·뒷걸음하지 않고 몸을 가려는 쪽으로 돌린 뒤 몸 앞쪽으로 걷는다.
             // 마우스로 시점만 돌려 몸과 카메라 방향이 달라도 W는 화면 안쪽으로 몸을 돌려 걷는다.
             // 조준·방패 막기 중에는 예전처럼 옆걸음·뒷걸음(시선을 유지해야 하므로).
-            bool turnToWalk = cam != null && cam.ThirdPerson && !aiming && !blocking && input.sqrMagnitude > .01f;
+            bool turnToWalk = (swimming || cam != null && cam.ThirdPerson) && !aiming && !blocking && input.sqrMagnitude > .01f;
             if (turnToWalk) yaw = Quaternion.LookRotation(direction).eulerAngles.y;
             Vector3 beforeMove = _player.position;
             bool walking = Approach(dt) || butcherWalked;
@@ -716,14 +742,48 @@ namespace ProjectCE.Features.Hunting
             travel.y = 0;
             // 공중에서는 걸음 박자를 멈춰, 뛰어오른 순간의 보폭 자세를 그대로 들고 간다.
             bool wasAirborne = Airborne;
-            Jump(dt);
+            bool swimControl = swimming && Application.isFocused && !PlayerFocus.CursorWanted && !Health.Fainted && !MovementLocked;
+            bool diveHeld = swimControl && !Stamina.Exhausted && HuntInput.DiveHeld;
+            bool riseHeld = swimControl && !diveHeld && HuntInput.SwimUpHeld;
+            if (swimming)
+            {
+                liftSpeed = 0f;
+                bodyGrounded = false;
+                float floorDepth = Mathf.Max(0f, depth - DiveFloorClearance);
+                // 물에 막 들어왔으면 지금 발 깊이에서 시작한다(수면으로 튀어 오르지 않게).
+                if (!wasSwimming) swimDepth = swimSurface - _player.position.y;
+                // Ctrl은 내려가기. 떼면 지쳤든 아니든 서서히 떠오르고, Space를 누르면 빨리 올라간다.
+                if (diveHeld) swimDepth += DiveSpeed * dt;
+                else swimDepth -= (riseHeld ? RiseSpeed : FloatSpeed) * dt;
+                swimDepth = Mathf.Clamp(swimDepth, Mathf.Min(SurfaceSwimDepth, floorDepth), floorDepth);
+                float offset = swimSurface - swimDepth - _player.position.y;
+                body.Move(Vector3.up * Mathf.Clamp(offset, -SurfaceReturnSpeed * dt, SurfaceReturnSpeed * dt));
+                underwater = swimSurface - _player.position.y > SurfaceSwimDepth + UnderwaterMargin;
+                UpdateBreath(dt, walking);
+            }
+            else
+            {
+                underwater = false;
+                Jump(dt);
+            }
             float stride = Mathf.Lerp(PlayerWalkStride, PlayerRunStride, runBlend);
             float sign = Vector3.Dot(travel, _player.forward) < -.1f * travel.magnitude ? -1f : 1f;
             if (!wasAirborne) gait = Mathf.Repeat(gait + sign * travel.magnitude / stride, 1f);
-            blend = Mathf.MoveTowards(blend, walking ? 1 : 0, dt * 8);
+            blend = Mathf.MoveTowards(blend, walking && !swimming ? 1 : 0, dt * 8);
+            swimWeight = Mathf.MoveTowards(swimWeight, swimming ? 1f : 0f, dt * 3f);
+            float progress = dt > 0f ? Mathf.Clamp01(travel.magnitude / (SwimSpeed * dt)) : 0f;
+            swimDrive = Mathf.MoveTowards(swimDrive, swimming ? progress : 0f, 3f * dt);
+            swimStroke = Mathf.Repeat(swimStroke + dt * Mathf.Lerp(.6f, 1f, swimDrive), 1f);
             archer.Tick(dt, aiming, walking, runBlend);
             archer.Reset();
             playerMotion.Pose(Time.time, gait, blend * (1 - runBlend), blend * runBlend);
+            archer.ApplyRest(restPhase);
+            // Ctrl을 누르면 잠수 자세. 떼고 물속에서 떠오르는 동안은 둥둥 뜬 자세인데, 헤엄쳐 움직이면 그만큼 잠수 자세로 섞는다.
+            float diveTarget = diveHeld ? 1f : underwater ? swimDrive : 0f;
+            float driftTarget = underwater && !diveHeld ? 1f - swimDrive : 0f;
+            diveBlend = Mathf.MoveTowards(diveBlend, diveTarget, dt * 2.5f);
+            driftBlend = Mathf.MoveTowards(driftBlend, driftTarget, dt * 2f);
+            archer.Swim(swimWeight, swimDrive, swimStroke, Mathf.SmoothStep(0f, 1f, diveBlend), Mathf.SmoothStep(0f, 1f, driftBlend));
             foreach (var h in hares) Advance(h, dt);
             foreach (var rat in rats) rat.Tick(dt, _player.position);
             foreach (var boar in boars) boar.Tick(dt, _player.position, playerRunning, Health.Alive);
@@ -1233,7 +1293,7 @@ namespace ProjectCE.Features.Hunting
             // 건설·나무 베기 중에는 줍기·손질을 시작하지 않는다(같은 E·F 키를 쓴다).
             // 치료·휴식·경직 중에도 짐승을 줍거나 손질하지 않는다(무릎을 이미 꿇고 있다).
             waterHere = WaterKind.None;
-            if (!Picking && !butchering && (MovementLocked || Stunned || treating || Resting || Effects.Stiff))
+            if (!Picking && !butchering && (swimming || MovementLocked || Stunned || treating || Resting || Effects.Stiff))
             {
                 nearby = null;
                 nearbyRat = null;
@@ -1688,7 +1748,7 @@ namespace ProjectCE.Features.Hunting
             // 쿼터뷰에서 Alt로 카메라를 돌리는 동안은 조준하지 않는다(기획서 7-2). 3인칭의 Alt는 둘러보기라 조준과 상관없다.
             // 가방 창·건설 모드처럼 커서를 쓰는 UI가 떠 있으면 커서를 풀고 시점 회전·조준을 멈춘다(Alt 없이 바로 클릭).
             bool windowOpen = PlayerFocus.CursorWanted;
-            bool aim = free && held && !aimBlocked && archer.Armed && !windowOpen && (heldItem == null || BowHeld) && (thirdPerson || !HuntInput.RotateHeld);
+            bool aim = !swimming && free && held && !aimBlocked && archer.Armed && !windowOpen && (heldItem == null || BowHeld) && (thirdPerson || !HuntInput.RotateHeld);
             if (aim != aiming) SetAiming(aim);
             // 3인칭, 조준, Alt 회전처럼 마우스 움직임을 쓰는 동안은 커서를 잠근다(화면 끝에서 멈추지 않게).
             // 쿼터뷰 평소에는 커서가 보이고, 몸이 커서 쪽을 보며 건축 배치도 커서 위치를 겨눈다(3인칭은 화면 가운데).
@@ -1709,7 +1769,7 @@ namespace ProjectCE.Features.Hunting
         void UpdateMelee(float dt)
         {
             swingCool -= dt;
-            if (!SwordHeld || Health.Fainted)
+            if (swimming || !SwordHeld || Health.Fainted)
             {
                 swingTime = -1;
                 blocking = false;
@@ -2271,6 +2331,32 @@ namespace ProjectCE.Features.Hunting
         internal bool IsFainted => Health.Fainted;
 
         // HP 0이 되는 순간 하던 일을 멈추고, 기절 화면이 끝나면 거점에서 깨운다(통합기획서 6-3).
+        // 수영·잠수는 스태미나를 쓴다. 수면에 가만히 떠 있으면 소모가 없어 Stamina.Tick이 회복시킨다.
+        // 물속에서 스태미나가 바닥나면 숨이 막혀 HP가 줄고, HP 0이면 기절(익사)해 거점에서 깨어난다(사망 없음, 기절 규칙과 같음).
+        bool breathWarned, drownWarned;
+
+        void UpdateBreath(float dt, bool moving)
+        {
+            if (Health.Fainted) return;
+            var t = Vitals.Tuning;
+            if (underwater) Stamina.Spend(t.DiveCost * dt);
+            else if (moving) Stamina.Spend(t.SwimCost * dt);
+            bool drowning = underwater && Stamina.Current <= 0;
+            if (drowning) Health.Drain(t.DrownDamage * dt);
+            // 알림은 한 번만: 숨이 30% 아래로 떨어질 때, 숨이 막히기 시작할 때. 수면으로 나오면 다시 알릴 수 있다.
+            if (underwater && !breathWarned && Stamina.Current < SurvivorStamina.Max * .3f)
+            {
+                breathWarned = true;
+                camp.Notify("숨이 차요. Space로 올라가세요");
+            }
+            if (drowning && !drownWarned)
+            {
+                drownWarned = true;
+                camp.Notify("숨이 막혀요! 물 밖으로 나가세요");
+            }
+            if (!underwater) breathWarned = drownWarned = false;
+        }
+
         void UpdateFaint()
         {
             if (Health.Fainted && !wasFainted)
@@ -2341,6 +2427,7 @@ namespace ProjectCE.Features.Hunting
 
         void UpdateTreat(float dt)
         {
+            if (swimming) { treating = false; return; }
             if (treating)
             {
                 // H를 떼거나, 맞아서 밀려나거나, 그새 출혈이 멎었으면 그만둔다(재료는 끝까지 해야 쓴다).
@@ -2609,6 +2696,10 @@ namespace ProjectCE.Features.Hunting
             if (Health.Fainted) return;
             if (Vitals.Bleeding) tags.Add(new StatusTag("출혈 · 체력 감소" + TreatHint(), 4));
             if (Effects.Stiff) tags.Add(new StatusTag("경직", 4));
+            if (underwater && Stamina.Current <= 0) tags.Add(new StatusTag("익사 직전 · 체력 감소", 4));
+            else if (swimming && Stamina.Exhausted) tags.Add(new StatusTag("지침 · 잠수 불가 · 느린 수영", 3));
+            else if (underwater) tags.Add(new StatusTag("잠수 · 스태미나 감소", 2));
+            else if (swimming) tags.Add(new StatusTag("수영 중", 1));
             if (Effects.Venom) tags.Add(new StatusTag("중독 · 체력 감소 · 열", 4));
             if (Effects.FoodPoisoning) tags.Add(new StatusTag("식중독 · 체력 감소 · 구토", 4));
             if (Resting) tags.Add(new StatusTag((rest == RestPose.Sit ? "앉아서 휴식" : "누워서 휴식") + " · " + RestPlaceText(), 1));
@@ -2746,6 +2837,11 @@ namespace ProjectCE.Features.Hunting
 
         void UpdateRest()
         {
+            if (swimming)
+            {
+                rest = RestPose.None;
+                return;
+            }
             // 맞거나, 밀려나거나, 다른 일에 묶이거나, 경직·기절하면 일어난다.
             if (Resting && (Health.Hits != restHits || Stunned || MovementLocked || Effects.Stiff || Health.Fainted
                 || (HuntInput.MovePressed && !PlayerFocus.CursorNeeded)))
@@ -2802,8 +2898,8 @@ namespace ProjectCE.Features.Hunting
         {
             if (torch == null) return;
             // 퀵슬롯이 없는 씬(HuntingTest)은 활을 늘 쓸 수 있어서, 조준하면 횃불을 넣는다.
-            if (torch.Held && (Health.Fainted || (heldItem == null && aiming))) torch.Stow();
-            if (HuntInput.TorchPressed && !PlayerFocus.CursorWanted && !Health.Fainted)
+            if (torch.Held && (swimming || Health.Fainted || (heldItem == null && aiming))) torch.Stow();
+            if (!swimming && HuntInput.TorchPressed && !PlayerFocus.CursorWanted && !Health.Fainted)
             {
                 if (torch.Held) torch.Stow();
                 else if (torch.Left <= 0 && (supplies == null || supplies.Get(ResourceType.Torch) <= 0))
@@ -3108,7 +3204,7 @@ namespace ProjectCE.Features.Hunting
                 aimBlocked = true;
             }
             belt.Follow(archer.RightFist);
-            bool armed = SwordHeld && !Health.Fainted;
+            bool armed = !swimming && SwordHeld && !Health.Fainted;
             blade?.Tick(armed, armed && ShieldOwned, archer.RightFist, archer.LeftFist, _player.position + Vector3.up * 1.15f, _player.forward,
                 swingTime >= 0 ? swingTime / SwingSeconds : -1, blocking);
             if (torch != null && torch.Tick(dt, archer.LeftFist, _player.forward))

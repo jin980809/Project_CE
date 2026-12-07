@@ -37,6 +37,14 @@ namespace ProjectCE.Features.Survival
         [Tooltip("지친 뒤 이만큼 차야 다시 달릴 수 있다.")]
         [SerializeField, Min(0f)] private float _exhaustRecover = 30;
 
+        [Header("수영 · 잠수 · 익사")]
+        [Tooltip("수면에서 헤엄쳐 움직일 때 초당 스태미나 소모. 수면에 가만히 떠 있으면 소모 없이 회복한다.")]
+        [SerializeField, Min(0f)] private float _swimCost = 5;
+        [Tooltip("물속(머리가 잠긴 상태)에 있는 동안 초당 스태미나 소모. 숨 참기 대신 쓴다.")]
+        [SerializeField, Min(0f)] private float _diveCost = 8;
+        [Tooltip("물속에서 스태미나가 0이면 초당 잃는 HP. HP 0이면 기절(익사)해 거점에서 깨어난다.")]
+        [SerializeField, Min(0f)] private float _drownDamage = 12;
+
         [Header("포만감")]
         [Tooltip("걷기 기준으로 100이 0이 되는 시간(초).")]
         [SerializeField, Min(1f)] private float _hungerEmptySeconds = 900;
@@ -171,6 +179,9 @@ namespace ProjectCE.Features.Survival
         public float StaminaRegen => _staminaRegen;
         public float StaminaRegenDelay => _staminaRegenDelay;
         public float ExhaustRecover => _exhaustRecover;
+        public float SwimCost => _swimCost;
+        public float DiveCost => _diveCost;
+        public float DrownDamage => _drownDamage;
 
         public float HungerEmptySeconds => _hungerEmptySeconds;
         public float StarveDamage => _starveDamage;

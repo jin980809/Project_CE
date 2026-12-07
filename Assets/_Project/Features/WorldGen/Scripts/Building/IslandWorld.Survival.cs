@@ -31,6 +31,15 @@ namespace ProjectCE.Features.WorldGen
             return WaterKind.None;
         }
 
+        public bool TryGetWaterColumn(Vector3 position, out float surfaceY, out float depth)
+        {
+            surfaceY = 0f;
+            depth = 0f;
+            if (Map == null || !Map.Field.Contains(position.x, position.z)) return false;
+            depth = surfaceY - Map.Field.SampleHeight(position.x, position.z);
+            return depth > 0f;
+        }
+
         /// <summary>섬 지도 그림. 섬을 새로 만들면 다음에 읽을 때 다시 그립니다.</summary>
         public Texture2D MapTexture
         {

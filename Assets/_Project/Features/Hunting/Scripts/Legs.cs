@@ -96,6 +96,46 @@ namespace ProjectCE.Features.Hunting
             right.toes.rotation = toesFlat;
         }
 
+        public void Rest(float seated, float reclined)
+        {
+            Vector3 forward = player.forward, side = player.right, up = Vector3.up;
+            float length = left.thigh + left.shin;
+            Vector3 leftStart = left.foot.position, rightStart = right.foot.position;
+            Quaternion leftFlat = left.foot.rotation, rightFlat = right.foot.rotation;
+
+            // 엉덩이를 먼저 발뒤꿈치 뒤로 내린 다음, 등을 바닥으로 기울인다.
+            float height = length * Mathf.Lerp(.22f, .19f, reclined);
+            hips.position += seated * (up * (player.position.y + height - hips.position.y) - forward * (.39f * length));
+            hips.rotation = Quaternion.AngleAxis(9f * seated - 95f * reclined, side) * hips.rotation;
+
+            RestFoot(left, -1f, leftStart, leftFlat);
+            RestFoot(right, 1f, rightStart, rightFlat);
+
+            void RestFoot(Leg leg, float sign, Vector3 start, Quaternion flat)
+            {
+                float reach = Mathf.Lerp(.49f, .93f, reclined) * (leg.thigh + leg.shin);
+                var target = leg.upper.position + forward * reach + side * (sign * length * .08f);
+                target.y = Mathf.Lerp(start.y, player.position.y + length * .13f, reclined);
+                Bend(leg, Vector3.Lerp(start, target, seated), up + forward + side * (sign * .3f), seated);
+                leg.foot.rotation = Quaternion.AngleAxis(-72f * reclined, side) * flat;
+            }
+        }
+
+        public void SwimKick(float weight, float drive, float angle)
+        {
+            Kick(left, Mathf.Sin(2f * angle));
+            Kick(right, -Mathf.Sin(2f * angle));
+
+            void Kick(Leg leg, float beat)
+            {
+                Vector3 side = player.right;
+                float swing = -12f + Mathf.Lerp(13f, 23f, drive) * beat;
+                leg.upper.rotation = Quaternion.AngleAxis(swing * weight, side) * leg.upper.rotation;
+                leg.lower.rotation = Quaternion.AngleAxis((20f - 16f * beat) * weight, side) * leg.lower.rotation;
+                leg.foot.rotation = Quaternion.AngleAxis(18f * weight, side) * leg.foot.rotation;
+            }
+        }
+
         static void Bend(Leg leg, Vector3 ankle, Vector3 toward, float weight)
         {
             var root = leg.upper.position;
