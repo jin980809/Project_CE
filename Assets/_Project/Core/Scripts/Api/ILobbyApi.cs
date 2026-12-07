@@ -1,0 +1,97 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace ProjectCE.Core.Api
+{
+    /// <summary>
+    /// 로비 서버(EC2)에 보내는 요청 목록. 게임 코드는 <see cref="LobbyApi.Current"/>로 이 인터페이스만 쓴다.
+    /// 진짜 서버로 보낼지(<see cref="HttpLobbyApi"/>), 가짜로 답할지(<see cref="MockLobbyApi"/>)는 설정으로 바뀌고 부르는 코드는 같다.
+    ///
+    /// 모든 메서드는 실패하면 <see cref="ApiException"/>을 던진다. 메인 스레드에서 부른다.
+    /// </summary>
+    public interface ILobbyApi
+    {
+        /// <summary>로그인해서 세션이 있는지.</summary>
+        bool IsLoggedIn { get; }
+
+        /// <summary>마지막으로 받은 내 계정 정보. 로그인 전이면 null.</summary>
+        AccountProfile Me { get; }
+
+        /// <summary>
+        /// 세션이 끊겼을 때 (다른 곳에서 로그인, 만료). 인자는 실패 코드.
+        /// 로그인 화면으로 돌아가는 처리를 한곳에서 하려고 둔다. 해당 요청의 ApiException도 따로 던져진다.
+        /// </summary>
+        event Action<string> SessionLost;
+
+        // ---- 계정 ----
+
+        /// <summary>가입. 결과의 복구 코드는 이때 한 번만 받으므로 꼭 보여 준다. 가입만 하고 로그인은 따로 한다.</summary>
+        Task<RegisterResult> RegisterAsync(string loginId, string password, CancellationToken ct = default);
+
+        /// <summary>로그인. 성공하면 토큰을 보관해서 이후 요청에 붙인다. 같은 계정의 이전 로그인은 끊긴다.</summary>
+        Task<LoginResult> LoginAsync(string loginId, string password, CancellationToken ct = default);
+
+        /// <summary>복구 코드로 비밀번호 재설정. 새 복구 코드를 돌려준다. (로그인 불필요)</summary>
+        Task<string> ResetPasswordAsync(string loginId, string recoveryCode, string newPassword, CancellationToken ct = default);
+
+        /// <summary>내 정보를 다시 받는다.</summary>
+        Task<AccountProfile> GetMeAsync(CancellationToken ct = default);
+
+        /// <summary>닉네임 사용 가능 여부. 쓸 수 없어도 예외가 아니라 Available = false로 온다.</summary>
+        Task<NicknameCheckResult> CheckNicknameAsync(string nickname, CancellationToken ct = default);
+
+        /// <summary>닉네임 설정·변경. 2글자 이상, 너비 16 이하 (한글 2, 영문·숫자 1).</summary>
+        Task<AccountProfile> SetNicknameAsync(string nickname, CancellationToken ct = default);
+
+        /// <summary>외형 저장. appearance는 JSON으로 바꿀 수 있는 아무 객체.</summary>
+        Task<AccountProfile> SetAppearanceAsync(object appearance, CancellationToken ct = default);
+
+        /// <summary>로그아웃. 서버에 실패해도 로컬 세션은 지운다.</summary>
+        Task LogoutAsync(CancellationToken ct = default);
+
+        /// <summary>계정 삭제 (비밀번호 재확인). 내 월드와 클라우드 저장본도 모두 지워진다.</summary>
+        Task DeleteAccountAsync(string password, CancellationToken ct = default);
+
+        // ---- 방 ----
+
+        /// <summary>열린 방 목록.</summary>
+        Task<IReadOnlyList<RoomSummary>> ListRoomsAsync(CancellationToken ct = default);
+
+        /// <summary>
+        /// 방 만들기. Mirror StartHost가 성공한 뒤 부른다.
+        /// password가 null이면 공개 방. worldId는 이 방에서 플레이할 내 월드 (없으면 null).
+        /// </summary>
+        Task<CreateRoomResult> CreateRoomAsync(string name, string password, string address, int port, long? worldId = null, CancellationToken ct = default);
+
+        /// <summary>참가 허락을 받고 방장 주소를 받는다. 받은 주소로 Mirror StartClient.</summary>
+        Task<JoinRoomResult> JoinRoomAsync(long roomId, string password = null, CancellationToken ct = default);
+
+        /// <summary>방장이 주기적으로 보낸다. 끊기면 방 목록에서 빠진다.</summary>
+        Task HeartbeatAsync(long roomId, int currentPlayers, int daysSurvived, CancellationToken ct = default);
+
+        /// <summary>방 닫기 (방장만).</summary>
+        Task CloseRoomAsync(long roomId, CancellationToken ct = default);
+
+        // ---- 월드 ----
+
+        /// <summary>내 월드 목록 (최대 3개). 칸별 저장 정보가 같이 온다.</summary>
+        Task<IReadOnlyList<WorldSummary>> ListWorldsAsync(CancellationToken ct = default);
+
+        /// <summary>월드 만들기. 3개가 넘으면 WORLD_LIMIT_REACHED.</summary>
+        Task<WorldSummary> CreateWorldAsync(string name, CancellationToken ct = default);
+
+        /// <summary>월드 삭제. 클라우드 저장본도 지워지고, 이 월드로 열린 방은 닫힌다.</summary>
+        Task DeleteWorldAsync(long worldId, CancellationToken ct = default);
+
+        /// <summary>
+        /// 저장본 올리기. gzip은 압축된 저장 파일 그대로.
+        /// saveIndex는 서버에 있는 latest 칸보다 커야 한다 (아니면 SAVE_INDEX_STALE). Morning에 올리면 Latest도 같이 바뀐다.
+        /// </summary>
+        Task<SaveInfo> UploadSaveAsync(long worldId, SaveSlot slot, byte[] gzip, long saveIndex, int daysSurvived, CancellationToken ct = default);
+
+        /// <summary>저장본 받기. 올린 적 없는 칸이면 SAVE_NOT_FOUND.</summary>
+        Task<SaveDownload> DownloadSaveAsync(long worldId, SaveSlot slot, CancellationToken ct = default);
+    }
+}

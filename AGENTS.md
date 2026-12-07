@@ -17,8 +17,8 @@
 | 항목 | 값 |
 | --- | --- |
 | Unity | `6000.3.29f1` (URP 17.3, 3D) |
-| 네트워크 / DB | Mirror (`Assets/Plugins/Mirror/`) / MariaDB (`MySql.Data.dll`) |
-| 서버 | AWS EC2 Windows (Windows용 서버 빌드로 배포) |
+| 네트워크 / DB | Mirror (`Assets/Plugins/Mirror/`) / 로비 API (HTTP, `ProjectCE.Core.Api`). MariaDB는 서버에만 있음 |
+| 서버 | 게임은 방장 PC에서 Mirror Host로 실행 / AWS EC2(Ubuntu)는 로비 API(`Server/`, ASP.NET)와 MariaDB만 실행 |
 | 기간 | 2026-12-01 ~ 2027-02-13 |
 | 에셋 루트 | `Assets/_Project/` 기능별 구조 (구조와 네이밍은 [Assets/_Project/README.md](Assets/_Project/README.md)) |
 | 개인 실험 | `Assets/_Sandbox/<이름>/` (다른 사람 폴더 참조 금지) |
@@ -90,7 +90,7 @@ main
 - 머지 방식은 Squash and merge를 권장합니다.
 
 > 공개 저장소라서 보호 규칙(Ruleset)과 CODEOWNERS 자동 리뷰어 지정을 쓸 수 있습니다. 설정 방법은 [docs/GITHUB_SETUP.md](docs/GITHUB_SETUP.md).
-> ⚠️ **공개 저장소이므로 DB 비밀번호, 서버 IP, API 키 같은 비밀 정보를 절대 커밋하지 않습니다.** 접속 정보는 프로젝트 루트의 `Config/server.secret.json`(git 제외)이나 환경 변수로 관리합니다. `Assets/` 안(특히 `StreamingAssets/`, `Resources/`)에 두면 **빌드에 그대로 포함**되므로 절대 넣지 않습니다. 서버 빌드를 배포할 때는 이 파일을 빌드 폴더 옆에 따로 복사합니다.
+> ⚠️ **공개 저장소이므로 DB 비밀번호, 서버 IP, API 키 같은 비밀 정보를 절대 커밋하지 않습니다.** 접속 정보는 프로젝트 루트의 `Config/`(git 제외)나 환경 변수로 관리합니다. 서버용은 `Config/server.secret.json`, 클라이언트용(로비 API 주소)은 `Config/client.secret.json`이며, 클라이언트용 파일이 없으면 로비 API는 목업으로 동작합니다. `Assets/` 안(특히 `StreamingAssets/`, `Resources/`)에 두면 **빌드에 그대로 포함**되므로 절대 넣지 않습니다. 서버 빌드를 배포할 때는 이 파일을 빌드 폴더 옆에 따로 복사합니다.
 
 ## 5. 씬 · 프리팹 작업
 
@@ -129,12 +129,16 @@ main
 - Unity 에디터 없이 확인할 수 없는 부분은 PR에 "Unity에서 확인 필요"라고 적습니다.
 - 문서·커밋 설명은 한국어로 씁니다.
 - DB 접속 정보, 비밀번호, 토큰을 코드나 문서에 쓰지 않습니다. (공개 저장소)
+- `Server/`의 DB 마이그레이션·배포 설정(`Server/deploy/`)은 사용자 확인 없이 수정하지 않습니다.
 
-## 8. 네트워크 (Mirror) 메모
+## 8. 네트워크 · 서버 메모
 
 - 네트워크 동기화 코드는 `NetworkBehaviour`를 상속하고, 서버 전용 로직은 `[Server]`, 클라이언트 전용은 `[Client]`로 구분합니다.
 - 네트워크로 생성하는 프리팹은 `NetworkIdentity`를 붙이고 NetworkManager의 Registered Spawnable Prefabs에 등록합니다.
 - Mirror 자체 코드(`Assets/Plugins/Mirror/`)는 수정하지 않습니다. 버전 업데이트는 팀 합의 후 별도 PR로 합니다.
-- DB 접근은 서버에서만 합니다. 클라이언트 빌드에 DB 접속 정보가 들어가지 않게 합니다.
-- 서버는 AWS EC2 Windows에서 실행합니다. 보안 그룹에서 Mirror 포트(기본 KCP Transport UDP 7777)만 열고, MariaDB 포트(3306)는 외부에 열지 않습니다.
-- EC2 접속 정보(IP, 키 파일 .pem, RDP 비밀번호)는 저장소에 올리지 않습니다.
+- 게임(인게임)은 방장 PC가 Mirror Host로 실행합니다. EC2에서는 Unity 서버를 돌리지 않습니다.
+- Unity에서 서버(로그인, 방 목록, 월드, 클라우드 저장 등)를 부를 때는 `LobbyApi.Current`(`Assets/_Project/Core/Scripts/Api/`)만 사용합니다. `UnityWebRequest`로 서버 주소를 직접 부르지 않습니다.
+- Unity 코드는 DB에 직접 접속하지 않습니다. DB는 로비 API(`Server/`)만 접근하며, 클라이언트 빌드에 DB 접속 정보가 들어가지 않게 합니다.
+- EC2와 `Server/` 폴더는 백엔드 담당이 관리합니다. 새 API가 필요하면 백엔드 담당에게 요청합니다. 자세한 내용은 [Server/README.md](Server/README.md).
+- EC2 보안 그룹은 SSH(22, 관리자 IP만)와 로비 API(5000)만 엽니다. MariaDB 포트(3306)는 외부에 열지 않습니다.
+- EC2 접속 정보(IP, 키 파일 .pem)와 `Config/*.secret.json`은 저장소에 올리지 않습니다.

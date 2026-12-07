@@ -7,16 +7,20 @@ namespace ProjectCE.Features.Hunting
 {
     public sealed class IslandField : MonoBehaviour, IInventorySection, ISurvivalStatus
     {
-        private readonly RaycastHit[] _buildTraversalHits = new RaycastHit[48];
-        private readonly RaycastHit[] _stepProbeHits = new RaycastHit[24];
-        private const float ConstructionStepHeight = .42f;
-        private const float ConstructionBodyRadius = .16f;
         [SerializeField] private Transform _landscape, _player;
         [SerializeField] private Transform[] _rabbits;
         // Walkable ground and what blocks the way (trees, rocks). The island's own meshes are put on these layers at start;
         // in another level, put its ground and obstacles on them or choose its layers here. See HuntWorld.
         [SerializeField] private LayerMask _groundLayers = 1 << GroundLayer, _obstacleLayers = 1 << ObstacleLayer;
         const int GroundLayer = WorldLayers.Ground, ObstacleLayer = WorldLayers.Obstacle;
+        [Header("시야 제한 (통합기획서 9-2, V-03 · 수치 임시)")]
+        [Tooltip("낮에 보이는 거리(m). 이 거리의 75%까지 또렷하고, 그 밖은 서서히 어두워진다.")]
+        [SerializeField, Min(1f)] private float _sightRadius = 22;
+        [Tooltip("밤에 보이는 거리(m). 횃불을 들면 TorchSight만큼 넓어진다.")]
+        [SerializeField, Min(1f)] private float _nightSightRadius = 12;
+        [SerializeField, Min(0f)] private float _torchSight = 5;
+        [Tooltip("시야 밖 어둠의 진하기(0 = 끔).")]
+        [SerializeField, Range(0f, 1f)] private float _sightDarkness = .8f;
         // 시드 섬처럼 동물 자리를 알려 주는 쪽(IWildlifeHabitat). 넣으면 장면에 미리 둔 토끼·쥐 대신
         // WildlifeSpawner가 플레이어 근처 서식지에 가끔 한 마리씩 내보내고, 잡은 토끼를 같은 수로 채우지 않는다.
         [SerializeField] private MonoBehaviour _habitatBehaviour;
@@ -47,11 +51,27 @@ namespace ProjectCE.Features.Hunting
         SurvivorThirst Thirst => Vitals.Thirst;
         SurvivorTemperature Warmth => Vitals.Warmth;
         SurvivorStatusEffects Effects => Vitals.Effects;
+        // 출혈 중 바닥에 남는 핏자국(A-07). 딛고 설 수 있는 면(standMask)에만 묻는다.
+        BloodTrail bloodTrail;
+        // 지금 날씨. 날씨 시스템(S-03)이 생기기 전에는 맑음(에디터에서 F12로 바꿔 볼 수 있음).
+        SurvivorTemperature.Weather weather = SurvivorTemperature.Weather.Clear;
         // 이 거리 안에 타고 있는 모닥불이 있으면 몸이 데워진다(m, 임시).
         const float WarmRadius = 4;
         // ---- 물 뜨기·휴식 (휴식 배율은 SurvivalTuning)
         // 섬 생성 쪽이 알려 주는 바다·연못. 없는 씬에서는 물을 뜰 수 없다.
         IWaterMap waterMap;
+        const float SwimEnterDepth = 1.25f, SwimExitDepth = .95f, SwimSpeed = 2.2f;
+        const float SurfaceSwimDepth = 1.08f, DiveFloorClearance = .15f;
+        // Ctrl을 떼면 몸이 FloatSpeed로 서서히 떠오르고, Space를 누르면 RiseSpeed로 빨리 올라간다.
+        // 지치면(스태미나 0) 잠수할 수 없고(떠오르기만 함) 헤엄 속도도 ExhaustedSwimScale만큼 준다.
+        const float DiveSpeed = 1.4f, FloatSpeed = .35f, RiseSpeed = 1.6f, SurfaceReturnSpeed = 3f, ExhaustedSwimScale = .5f;
+        // 발이 수면에서 이만큼(SurfaceSwimDepth + 이 값) 넘게 내려가면 머리가 잠긴 것으로 본다(스태미나를 숨처럼 쓴다).
+        const float UnderwaterMargin = .3f;
+        bool swimming, underwater;
+        // 수면에서 발까지의 목표 깊이(m). Ctrl로 늘리고, 떼면 서서히(Space면 빨리) 줄어든다.
+        float swimDepth;
+        float swimSurface, swimWeight, swimStroke, swimDrive;
+        float diveBlend, driftBlend;
         WaterKind waterHere;
         // 물가에서 이만큼 안이면 뜰 수 있다(m). 손으로 떠 마시면 그릇 반 잔만큼.
         const float WaterReach = 1.2f, HandSip = .5f;
@@ -66,7 +86,7 @@ namespace ProjectCE.Features.Hunting
         SurvivorTorch torch;
         // ---- 근접 전투 (칼·방패, R&D 10번)
         SurvivorBlade blade;
-        // 시점을 3인칭으로 고정한다(V로 쿼터뷰 전환 안 됨).
+        // 3인칭 조작으로 고정한다(쿼터뷰 안 씀). 이때 V는 탑뷰 ↔ 3인칭 백뷰 전환이다.
         static readonly bool ThirdPersonOnly = true;
         // 12/4 기획 변경: 3인칭 대신 탑뷰로 시작한다(ThirdPersonOnly일 때). false면 예전 3인칭.
         // 탑뷰에서 A/D는 옆걸음 대신 몸을 그쪽으로 돌린 뒤 몸 앞쪽으로 걷는다.
@@ -84,8 +104,10 @@ namespace ProjectCE.Features.Hunting
         const float KnockDistance = 4, KnockSeconds = .6f, GoreHop = 3.5f;
         Vector3 knock;
         float stunned;
-        // 기절·치료·휴식·경직 중에는 손질 때처럼 한쪽 무릎을 꿇는다(0~1). 쓰러지는 동작이 생기면 여기를 바꾼다.
+        // 기절·치료·경직은 기존 무릎 꿇기 자세를 쓴다.
         float injuryKneel;
+        // 전환 중 다시 Z를 누르거나 움직이면 현재 자세에서 이어 간다 (서기 0, 앉기 1, 눕기 2).
+        float restPhase;
 
         // ---- 출혈 치료 (H 길게, 통합기획서 6-4)
         // 붕대: 출혈이 즉시 멈춘다. 붕대가 없으면 바닷물(소금물) 한 그릇으로 씻어 남은 시간을 절반으로(출혈마다 한 번).
@@ -222,8 +244,10 @@ namespace ProjectCE.Features.Hunting
             public FieldBoar boar;
         }
 
-        // 걷기·달리기 속도(기획서 5장 4m/s·7m/s, 임시)와 조준하며 걷는 속도. 카메라 값은 FollowCamera에 있다.
-        const float WalkSpeed = 4, RunSpeed = 7;
+        // 걷기·달리기 속도와 조준하며 걷는 속도. 카메라 값은 FollowCamera에 있다.
+        // 기획서 5장은 4m/s·7m/s(임시)지만, 1.75m 사람 모델로는 다리가 초당 3번씩 헛돌아 종종걸음이 된다.
+        // 모델을 키우지 않고 걸음 박자가 자연스러운 속도로 낮췄다(걷기 약 1.7회/초, 달리기 약 2회/초).
+        const float WalkSpeed = 2.6f, RunSpeed = 5.6f;
         // 커서가 몸에서 이만큼(m) 안에 있으면 몸을 돌리지 않는다(발밑에서 빙글빙글 돌지 않게).
         const float CursorDeadZone = .4f;
         const float AimWalkSpeed = 1.1f;
@@ -296,15 +320,18 @@ namespace ProjectCE.Features.Hunting
         Material paint, skin;
         // Third-person camera; swap it for another that gives a heading (Yaw), a Camera (View) and a Reach.
         FollowCamera cam;
-        // Same ground distances as one cycle in survivor_model.py.
-        const float PlayerWalkStride = 1.32f, PlayerRunStride = 2.4f;
+        // 걸음 한 주기에 나아가는 거리. survivor_model.py의 한 주기(걷기 1.32m, 달리기 2.4m)보다 조금 길게 잡아
+        // 박자를 늦췄다. 그만큼 발이 살짝 미끄러지지만, 모델을 키워(예전 2.4배) 텐트·나무와 크기가 어긋나는 것보다 낫다.
+        const float PlayerWalkStride = 1.5f, PlayerRunStride = 2.8f;
         float runBlend;
         float gait, blend, shotWanted;
-        // 점프: 발이 땅에서 뜬 높이와 위로 가는 속도. 이동은 지면에 붙이는 방식이라 높이만 따로 더한다.
+        // 점프: 위로 가는 속도(아래로 떨어지면 음수). 생존자 몸(CharacterController)이 Move로 실제로 오르내린다.
         // 높이 1m, 체공 약 .7초. 떨어질 때는 같은 중력으로 점점 빨라지고, 아주 높은 데서는 MaxFallSpeed에서 더 빨라지지 않는다.
         const float JumpHeight = 1f, JumpGravity = 16, MaxFallSpeed = 18;
-        float lift, liftSpeed;
-        bool Airborne => lift > 0 || liftSpeed > 0;
+        float liftSpeed;
+        bool bodyGrounded = true;
+        CharacterController body;
+        bool Airborne => !bodyGrounded || liftSpeed > 0;
 
         static void EnsureModel(Transform holder, string model)
         {
@@ -317,6 +344,7 @@ namespace ProjectCE.Features.Hunting
             // landscape is the island; another level leaves it empty and brings its own colliders on the hunting layers.
             if (_landscape) EnsureModel(_landscape, "Island");
             EnsureModel(_player, "Survivor");
+            var playerModel = _player.GetChild(0);
             foreach (var rabbit in _rabbits) EnsureModel(rabbit, "FieldRabbit");
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
             RenderSettings.ambientLight = new Color(.57f, .61f, .66f);
@@ -361,10 +389,11 @@ namespace ProjectCE.Features.Hunting
             world = new HuntWorld(_groundLayers, _obstacleLayers);
             // 생존자가 딛고 설 수 있는 것: 지면, 바위·나무 같은 장애물, 기본(0) 레이어의 건축물.
             standMask = _groundLayers | _obstacleLayers | 1;
-            blockMask = _obstacleLayers | 1;
+            bloodTrail = new BloodTrail(standMask);
             Ground(_player);
             Settle(_player);
-            playerMotion = new FieldMotion(_player.GetChild(0).gameObject, "Survivor", "Idle", "Walk", "Run");
+            SetUpBody();
+            playerMotion = new FieldMotion(playerModel.gameObject, "Survivor", "Idle", "Walk", "Run");
             playerMotion.Pose(0, 0, 0);
             archer = new Archer(_player, paint);
             belt = new Belt(_player, paint);
@@ -422,7 +451,7 @@ namespace ProjectCE.Features.Hunting
             {
                 view.backgroundColor = new Color(.62f, .82f, .93f); // sky, now that the horizon is visible
                 cam = new FollowCamera(view, _player, world);
-                // 12/3 결정: 시점은 3인칭으로 고정(V 전환 끔). 쿼터뷰로 돌아가려면 ThirdPersonOnly를 false로.
+                // 12/3 결정: 3인칭 조작으로 고정(V는 탑뷰 ↔ 백뷰). 쿼터뷰로 돌아가려면 ThirdPersonOnly를 false로.
                 if (ThirdPersonOnly && TopViewStart) cam.StartTop(_player.eulerAngles.y);
                 else if (ThirdPersonOnly) cam.StartThird(_player.eulerAngles.y);
                 cam.Follow(1, 0, 0, pickFacing);
@@ -553,87 +582,76 @@ namespace ProjectCE.Features.Hunting
             return false;
         }
 
-        // ---- 생존자가 딛는 곳: 지형뿐 아니라 바위·건축물 윗면에도 선다(점프로 올라서기)
-        // 걸어서는 StepUp 높이의 턱까지만 넘고, 공중에서는 발보다 MantleReach 높은 윗면까지 짚고 올라선다.
-        // 그래서 점프(0.5m)하면 약 0.9m 높이까지 올라갈 수 있다. 가장자리에서 걸어 나가면 떨어진다.
-        // 동물들은 지금처럼 지형(CanMove)만 쓴다.
-        const float StepUp = .3f, MantleReach = .45f, RiseReach = .08f, StandableNormal = .7f;
+        // ---- 생존자 이동: CharacterController(캡슐)로 물리 충돌한다.
+        // 예전에는 레이 몇 줄로 설 곳·막힘을 직접 판정했는데, 둥근 바위·비스듬한 면에서 걸리거나 빠지는 문제가 계속 생겨 바꿨다.
+        // 턱(StepHeight, 조립식 계단 한 칸 포함)은 걸어서 넘고, 그보다 높은 바위·작업대·건축물 윗면은 점프해서 발이 넘으면 올라선다.
+        // 가장자리에서 걸어 나가면 떨어진다. 동물들은 지금처럼 지형(CanMove)만 쓴다.
+        const float BodyHeight = 1.7f, BodyRadius = .3f, BodySkin = .04f, StepHeight = .42f, SlopeLimit = 50;
+        // 땅에 서 있을 때 아래로 붙이는 속도(m/s). 비탈·계단을 내려갈 때 발이 떠서 "공중"이 되지 않게, 수평으로 간 거리만큼도 더 내린다.
+        const float StickDown = 2;
+        const int IgnoreRaycastLayer = 2;
+        int standMask;
+        float movedThisFrame;
+        readonly Collider[] nearConstruction = new Collider[32];
 
-        // 발(공중이면 뜬 높이까지 더해서) 위로 얼마나 높은 윗면까지 디딜 수 있는지.
-        // - 땅: 턱 StepUp.
-        // - 올라가는 중: 발이 윗면을 거의 넘었을 때만(RiseReach). 그래서 옆 구조물로 순간이동하지 않고, 발이 넘어가면 그 위로 계속 뛴다.
-        // - 꼭대기·내려오는 중: 손으로 짚고 올라서는 높이(MantleReach)까지.
-        float PlayerReach => !Airborne ? StepUp : lift + (liftSpeed > 0 ? RiseReach : MantleReach);
-        int standMask, blockMask;
-        readonly RaycastHit[] standHits = new RaycastHit[16];
-
-        // 생존자 몸·허리에 매단 짐승, 굴러다니는 몸통(랙돌), 트리거는 딛거나 부딪히는 것으로 치지 않는다.
-        bool Solid(Collider c) =>
-            !c.isTrigger && !c.transform.IsChildOf(_player) && (c.attachedRigidbody == null || c.attachedRigidbody.isKinematic);
-
-        // at 위 top 높이에서 아래로 내려 보내, 처음 닿는 딛을 수 있는 윗면을 찾는다. 가파른 면에 먼저 닿으면 설 수 없다.
-        // 조립식 건축 부품(층·벽·계단). 생존자 이동에서는 건설 쪽 판정(CanMovePlayer 안)이 따로 다룬다.
-        static bool Construction(Collider c) => c.GetComponentInParent<IConstructionTraversal>() != null;
-
-        // skipConstruction: 조립식 부품은 건너뛰고 그 밖의 것(지면·바위·쓰러진 나무·작업대 등)만 본다.
-        bool StandAt(Vector3 at, float top, out Vector3 floor, bool skipConstruction = false)
+        void SetUpBody()
         {
-            floor = at;
-            var origin = new Vector3(at.x, top, at.z);
-            int count = Physics.RaycastNonAlloc(origin, Vector3.down, standHits, top - world.Area.min.y + 2, standMask, QueryTriggerInteraction.Ignore);
-            float best = float.MaxValue;
-            int pick = -1;
-            for (int i = 0; i < count; i++)
-                if (standHits[i].distance < best && Solid(standHits[i].collider) && !(skipConstruction && Construction(standHits[i].collider)))
-                {
-                    best = standHits[i].distance;
-                    pick = i;
-                }
-            if (pick < 0) return GroundAt(at, out floor);
-            var hit = standHits[pick];
-            bool terrain = (world.GroundMask & (1 << hit.collider.gameObject.layer)) != 0;
-            if (terrain) return GroundAt(at, out floor);
-            if (hit.normal.y < StandableNormal) return false;
-            floor = hit.point;
-            return true;
+            body = _player.GetComponent<CharacterController>();
+            if (body == null) body = _player.gameObject.AddComponent<CharacterController>();
+            body.height = BodyHeight;
+            body.radius = BodyRadius;
+            body.skinWidth = BodySkin;
+            // 캡슐 바닥이 발(_player 위치)에 오게. 스킨만큼 올려야 서 있을 때 발이 땅에 닿아 보인다.
+            body.center = Vector3.up * (BodyHeight * .5f + BodySkin);
+            body.stepOffset = StepHeight;
+            body.slopeLimit = SlopeLimit;
+            body.minMoveDistance = 0;
+            // 예전 판정처럼 지면·장애물·기본 레이어하고만 부딪힌다(허리에 매단 짐승은 Belt가 따로 레이어를 쓴다).
+            body.excludeLayers = ~standMask;
+            // 몸(캡슐)은 Unity 기본 "Ignore Raycast" 레이어(2)에 둔다. 건설·시설 배치·화살 같은 레이가 생존자 몸에 맞지 않게
+            // (예전에는 몸에 콜라이더가 없었다). 모델·장비는 자식이라 레이어가 그대로다.
+            _player.gameObject.layer = IgnoreRaycastLayer;
+            Physics.SyncTransforms();
         }
 
-        // 옆으로 막는 것이 있는지. height는 발에서 잰 높이: 그보다 낮은 것은 넘어간다.
-        bool Blocked(Vector3 from, Vector3 delta, float height, bool skipConstruction = false)
+        // 한 프레임 수평 이동. 캠프(모닥불 둘레)로는 들어가지 않는다. 벽·바위에 비스듬히 닿으면 미끄러진다. 실제로 간 수평 거리를 돌려준다.
+        float MovePlayer(Vector3 step)
         {
-            var ray = new Ray(from + Vector3.up * height, delta.normalized);
-            int count = Physics.RaycastNonAlloc(ray, standHits, delta.magnitude + .11f, blockMask, QueryTriggerInteraction.Ignore);
-            for (int i = 0; i < count; i++)
-                if (Solid(standHits[i].collider) && !(skipConstruction && Construction(standHits[i].collider))) return true;
-            return false;
-        }
-
-        // 생존자 이동 판정. 공중(lift)이면 그만큼 높은 곳을 지나가고, 닿는 윗면에 올라선다.
-        bool PlayerCanMove(Vector3 from, Vector3 to, out Vector3 floor)
-        {
-            float reach = PlayerReach;
-            if (!StandAt(to, from.y + reach, out floor)) return false;
-            var delta = to - from;
-            delta.y = 0;
-            if (delta.sqrMagnitude < 1e-8f) return true;
-            return !Blocked(from, delta, reach + .02f);
-        }
-
-        // 새 발판으로 옮긴다. 턱보다 크게 낮아졌으면(가장자리에서 걸어 나감) 그 높이에서 떨어지게 하고,
-        // 공중에서 더 높은 윗면에 닿았으면 그 위에 선다.
-        void StepOnto(Vector3 floor)
-        {
-            float feet = _player.position.y + lift;
-            float drop = feet - floor.y;
-            _player.position = floor;
-            // 계단 한 칸(조립식 계단 .42m)까지는 바로 디디고, 그보다 낮으면 그 높이에서 중력으로 떨어진다.
-            if (!Airborne && drop <= Mathf.Max(StepUp, ConstructionStepHeight))
+            step.y = 0;
+            if (step.sqrMagnitude < 1e-10f || CampBlocks(_player.position + step)) return 0;
+            if (swimming && waterMap is IIslandMap island)
             {
-                lift = 0;
-                return;
+                Vector3 next = _player.position + step;
+                if (!island.MapArea.Contains(new Vector2(next.x, next.z))) return 0;
             }
-            lift = Mathf.Max(0, drop);
-            if (lift <= 0 && liftSpeed < 0) liftSpeed = 0;
+            IgnoreUnfinishedConstruction();
+            var before = _player.position;
+            body.Move(step);
+            var moved = _player.position - before;
+            moved.y = 0;
+            movedThisFrame += moved.magnitude;
+            return moved.magnitude;
+        }
+
+        // 다 짓지 않은 건축 부지는 지나갈 수 있다(예전 판정과 같음). 몸 가까운 부품마다 충돌을 켜고 끈다.
+        void IgnoreUnfinishedConstruction()
+        {
+            int count = Physics.OverlapSphereNonAlloc(_player.position + Vector3.up * (BodyHeight * .5f), BodyHeight + 1, nearConstruction, standMask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                var part = nearConstruction[i].GetComponentInParent<IConstructionTraversal>();
+                if (part != null) Physics.IgnoreCollision(body, nearConstruction[i], !part.IsSolidConstruction);
+            }
+        }
+
+        // 순간이동(기절 뒤 깨어남 등). CharacterController는 켜진 채 위치를 바꾸면 다음 Move에서 예전 자리로 돌아가므로 잠깐 끈다.
+        void TeleportPlayer(Vector3 point)
+        {
+            body.enabled = false;
+            _player.position = point;
+            body.enabled = true;
+            liftSpeed = 0;
+            bodyGrounded = true;
         }
 
         bool CanMove(Vector3 from, Vector3 to, out Vector3 ground)
@@ -645,110 +663,6 @@ namespace ProjectCE.Features.Hunting
             return !world.Obstacle(new Ray(from + Vector3.up * .32f, delta.normalized), delta.magnitude + .11f);
         }
 
-        // 생존자 이동 판정. 건설 브랜치 판정(조립식 부품: 발판·계단 오르기, 벽에 비스듬히 닿으면 미끄러지기)에
-        // 예전 판정(바위·쓰러진 나무·작업대 윗면에 올라서기, 점프 중에는 그만큼 높이 + 손으로 짚는 높이까지)을 합쳤다.
-        private bool CanMovePlayer(Vector3 from, Vector3 to, out Vector3 ground)
-        {
-            float reach = PlayerReach;
-            float buildReach = Mathf.Max(ConstructionStepHeight, reach);
-            bool grounded = StandAt(to, from.y + reach, out ground, true);
-            int count = Physics.RaycastNonAlloc(new Vector3(to.x, from.y + buildReach + .01f, to.z),
-                Vector3.down, _buildTraversalHits,
-                4f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-            float highest = grounded ? ground.y : float.NegativeInfinity;
-            for (int i = 0; i < count; i++)
-            {
-                var hit = _buildTraversalHits[i];
-                if (hit.point.y <= highest || hit.point.y > from.y + buildReach || hit.normal.y < .65f ||
-                    hit.collider.GetComponentInParent<IConstructionTraversal>()?.IsWalkableConstruction != true) continue;
-                ground = hit.point;
-                highest = hit.point.y;
-            }
-            if (float.IsNegativeInfinity(highest)) return false;
-            Vector3 delta = to - from;
-            delta.y = 0;
-            if (delta.sqrMagnitude < 1e-8f) return true;
-            Vector3 direction = delta.normalized;
-            // 바위·나무 등은 발에서 reach 높이로 막는다(그보다 낮은 것은 위에서 찾은 윗면으로 올라섬).
-            if (Blocked(from, delta, reach + .02f, true)) return false;
-            for (int height = 0; height < 2; height++)
-            {
-                float y = (height == 0 ? .32f : 1.24f) + lift;
-                Vector3 center = from + Vector3.up * y;
-                count = Physics.SphereCastNonAlloc(center, ConstructionBodyRadius, direction, _buildTraversalHits,
-                    delta.magnitude + .04f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-                for (int i = 0; i < count; i++)
-                {
-                    var hit = _buildTraversalHits[i];
-                    var solid = hit.collider.GetComponentInParent<IConstructionTraversal>();
-                    if (solid?.IsSolidConstruction != true) continue;
-                    // 턱에서 내려갈 때 이미 접촉한 면이 이동 방향을 가로막는 경우에만 충돌로 처리합니다.
-                    if (hit.distance > 0f && Vector3.Dot(hit.normal, direction) >= -.01f) continue;
-                    if (hit.distance <= 0f && CanLeaveConstructionContact(hit.collider, center, delta)) continue;
-                    if (height == 0 && solid.IsWalkableConstruction)
-                    {
-                        // 평평한 발판은 상판 높이로 판단합니다. 구체가 모서리나 받침에 먼저 닿아도
-                        // 발을 올릴 수 있는 발판이라면 그 접촉으로 이동을 막지 않습니다.
-                        if (solid.IsLevelConstruction && hit.collider.bounds.max.y <= from.y + buildReach + .01f)
-                            continue;
-                        if (hit.normal.y > .65f || CanStepOnto(solid, from, delta)) continue;
-                    }
-                    return false;
-                }
-            }
-            return true;
-        }
-
-        private static bool CanLeaveConstructionContact(Collider collider, Vector3 center, Vector3 movement)
-        {
-            // 겹친 채 시작한 구체 캐스트의 법선은 실제 벽 방향을 나타내지 않습니다.
-            Vector3 separation = center - collider.ClosestPoint(center);
-            if (separation.sqrMagnitude > .00000001f)
-                return Vector3.Dot(separation, movement) >= -.0000001f;
-
-            if (!(collider is BoxCollider box)) return false;
-            Vector3 point = box.transform.InverseTransformPoint(center) - box.center;
-            Vector3 next = point + box.transform.InverseTransformVector(movement);
-            Vector3 half = box.size * .5f;
-            Vector3 scale = box.transform.lossyScale;
-            return Depth(next) < Depth(point) - .00001f;
-
-            float Depth(Vector3 local) => Mathf.Min(
-                (half.x - Mathf.Abs(local.x)) * Mathf.Abs(scale.x),
-                Mathf.Min((half.y - Mathf.Abs(local.y)) * Mathf.Abs(scale.y),
-                    (half.z - Mathf.Abs(local.z)) * Mathf.Abs(scale.z)));
-        }
-
-        private bool TryWalkPlayer(Vector3 from, Vector3 movement, out Vector3 ground)
-        {
-            if (TryDirection(movement, out ground)) return true;
-            // 모서리에 비스듬히 닿으면 막힌 방향만 제거해 옆으로 빠져나갈 수 있게 합니다.
-            if (Mathf.Abs(movement.x) < .0001f || Mathf.Abs(movement.z) < .0001f) return false;
-            var x = new Vector3(movement.x, 0f, 0f);
-            var z = new Vector3(0f, 0f, movement.z);
-            return Mathf.Abs(movement.x) >= Mathf.Abs(movement.z)
-                ? TryDirection(x, out ground) || TryDirection(z, out ground)
-                : TryDirection(z, out ground) || TryDirection(x, out ground);
-
-            bool TryDirection(Vector3 step, out Vector3 floor) =>
-                CanMovePlayer(from, from + step, out floor) && !CampBlocks(floor);
-        }
-
-        private bool CanStepOnto(IConstructionTraversal surface, Vector3 feet, Vector3 movement)
-        {
-            // 발끝이 상판 가장자리에 먼저 닿으므로 이동 목표보다 조금 앞에서 같은 부품의 윗면을 확인합니다.
-            Vector3 probe = feet + movement + movement.normalized * (ConstructionBodyRadius + .06f);
-            int count = Physics.RaycastNonAlloc(probe + Vector3.up * (ConstructionStepHeight + .01f),
-                Vector3.down, _stepProbeHits, ConstructionStepHeight + .04f,
-                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-            for (int i = 0; i < count; i++)
-            {
-                var hit = _stepProbeHits[i];
-                if (hit.normal.y >= .65f && hit.point.y <= feet.y + ConstructionStepHeight &&
-                    ReferenceEquals(hit.collider.GetComponentInParent<IConstructionTraversal>(), surface)) return true;
-            }
-            return false;
-        }
 
         void Update()
         {
@@ -756,8 +670,7 @@ namespace ProjectCE.Features.Hunting
             if (archer == null) return;
             var dt = Time.deltaTime;
             HuntInput.Tick(dt);
-            // 이동·줍기 판단은 지면 높이에서 하고, 이동이 끝난 뒤 Jump에서 점프 높이를 다시 더한다.
-            if (lift > 0) _player.position -= Vector3.up * lift;
+            movedThisFrame = 0;
             var input = Vector3.ClampMagnitude(new Vector3(HuntInput.Move.x, 0, HuntInput.Move.y), 1);
             // 작업 중(제작·건설·나무 베기·손질·치료)에 이동 키를 새로 누르면 그만두고 움직인다.
             // 제작·건설·채집은 다른 기능이라 Core로 알리고, 손질·치료는 여기서 바로 멈춘다.
@@ -776,8 +689,15 @@ namespace ProjectCE.Features.Hunting
             Health.Tick(dt);
 #if UNITY_EDITOR
             DebugHurt();
+            DebugWeather();
 #endif
             UpdateFaint();
+            // 수심과 발 높이를 함께 검사해 다리 위와 공중에서는 걷기 상태를 유지한다.
+            bool wasSwimming = swimming;
+            float minDepth = swimming ? SwimExitDepth : SwimEnterDepth;
+            float depth = 0f;
+            swimming = waterMap != null && waterMap.TryGetWaterColumn(_player.position, out swimSurface, out depth)
+                && depth >= minDepth && swimSurface - _player.position.y >= (swimming ? .75f : 1.1f);
             UpdateRest();
             Look();
             UpdateMelee(dt);
@@ -786,20 +706,22 @@ namespace ProjectCE.Features.Hunting
             UpdateTreat(dt);
             cam?.Close(Picking, pickFacing, dt);
             stunned -= dt;
-            // 쉬거나 경직돼 있을 때도 같은 자세로 앉는다(눕는 동작은 아직 없어서 앉은 자세와 같다).
-            injuryKneel = Mathf.MoveTowards(injuryKneel, Health.Fainted || treating || Resting || Effects.Stiff ? 1 : 0, dt / ButcherKneelSeconds);
+            injuryKneel = Mathf.MoveTowards(injuryKneel, Health.Fainted || treating || Effects.Stiff ? 1 : 0, dt / ButcherKneelSeconds);
+            float targetRestPhase = rest == RestPose.Lie ? 2f : rest == RestPose.Sit ? 1f : 0f;
+            restPhase = Mathf.MoveTowards(restPhase, targetRestPhase, dt / (Resting ? .7f : .3f));
             if (Picking || butchering || treating || MovementLocked || Stunned || Resting || Effects.Stiff) input = Vector3.zero;
             if (aiming && HuntInput.FirePressed) shotWanted = ShotMemory;
-            // 쿼터뷰: WASD는 화면 기준(W = 화면 위쪽). 3인칭은 몸 방향 기준, 조준 중에는 조준 방향 기준(A/D 옆걸음, S 뒷걸음).
+            // 쿼터뷰: WASD는 화면 기준(W = 화면 위쪽). 3인칭은 카메라 방향 기준(W = 화면 안쪽), 조준 중에는 조준 방향 기준(A/D 옆걸음, S 뒷걸음).
             float moveYaw = cam == null ? _player.eulerAngles.y : aiming ? cam.AimYaw : cam.Yaw;
             var direction = Quaternion.Euler(0, moveYaw, 0) * input;
-            bool runRequested = !aiming && !blocking && input.sqrMagnitude > .01f && HuntInput.Run && Stamina.CanRun;
+            bool runRequested = !swimming && !aiming && !blocking && input.sqrMagnitude > .01f && HuntInput.Run && Stamina.CanRun;
             // 저체온·고체온·연료통 같은 감소 요인은 곱해서 적용하고, 기본값의 50% 아래로는 내려가지 않는다(통합기획서 6-5).
-            float speed = (aiming ? AimWalkSpeed : blocking ? BlockWalkSpeed : runRequested ? RunSpeed : WalkSpeed) * Vitals.MoveSpeedScale();
+            float speed = (swimming ? SwimSpeed * (Stamina.Exhausted ? ExhaustedSwimScale : 1f) : aiming ? AimWalkSpeed : blocking ? BlockWalkSpeed : runRequested ? RunSpeed : WalkSpeed) * Vitals.MoveSpeedScale();
             float yaw = FaceYaw(direction, runRequested);
-            // 탑뷰 A/D/S(대각 포함): 옆걸음·뒷걸음하지 않고 몸을 가려는 쪽으로 돌린 뒤 몸 앞쪽으로 걷는다(12/4 S도 포함).
+            // 3인칭(탑뷰·백뷰): 어느 방향이든 옆걸음·뒷걸음하지 않고 몸을 가려는 쪽으로 돌린 뒤 몸 앞쪽으로 걷는다.
+            // 마우스로 시점만 돌려 몸과 카메라 방향이 달라도 W는 화면 안쪽으로 몸을 돌려 걷는다.
             // 조준·방패 막기 중에는 예전처럼 옆걸음·뒷걸음(시선을 유지해야 하므로).
-            bool turnToWalk = cam != null && cam.TopView && !aiming && !blocking && (Mathf.Abs(input.x) > .01f || input.z < -.01f);
+            bool turnToWalk = (swimming || cam != null && cam.ThirdPerson) && !aiming && !blocking && input.sqrMagnitude > .01f;
             if (turnToWalk) yaw = Quaternion.LookRotation(direction).eulerAngles.y;
             Vector3 beforeMove = _player.position;
             bool walking = Approach(dt) || butcherWalked;
@@ -815,34 +737,61 @@ namespace ProjectCE.Features.Hunting
                 forward.Normalize();
                 direction = forward * (direction.magnitude * Mathf.Clamp01(Vector3.Dot(forward, direction.normalized)));
             }
-            if (input.sqrMagnitude > .01f)
-            {
-                var walkStep = direction * speed * dt;
-                // 걷기·점프 중 이동은 건설 브랜치의 판정(조립식 발판·계단 오르기, 벽 모서리 미끄러지기)을 쓴다.
-                if (TryWalkPlayer(_player.position, walkStep, out var floor))
-                {
-                    // 발판 높이로 바로 옮기지 않고 StepOnto로 옮겨, 턱에서 걸어 나가면 떨어지게 한다.
-                    StepOnto(floor);
-                    walking = true;
-                }
-            }
+            // 걷기·점프 중 이동. 턱·계단은 몸(CharacterController)이 넘고, 벽·바위에 비스듬히 닿으면 미끄러진다.
+            if (input.sqrMagnitude > .01f && MovePlayer(direction * speed * dt) > 1e-4f) walking = true;
             if (Knockback(dt)) walking = false;
             playerRunning = walking && runRequested;
             Stamina.Tick(dt, playerRunning, Vitals.StaminaRegenScale(rest));
             UpdateNeeds(dt, walking);
+            // 물속·공중에서는 바닥에 떨어지지 않는다. 기절해 누워 있어도 출혈이면 그 자리에 고인다.
+            bloodTrail?.Tick(dt, _player.position, Vitals.Bleeding, !swimming && !Airborne);
             runBlend = Mathf.MoveTowards(runBlend, walking && runRequested ? 1f : 0f, dt * 6f);
             Vector3 travel = _player.position - beforeMove;
             travel.y = 0;
             // 공중에서는 걸음 박자를 멈춰, 뛰어오른 순간의 보폭 자세를 그대로 들고 간다.
             bool wasAirborne = Airborne;
-            Jump(dt);
+            bool swimControl = swimming && Application.isFocused && !PlayerFocus.CursorWanted && !Health.Fainted && !MovementLocked;
+            bool diveHeld = swimControl && !Stamina.Exhausted && HuntInput.DiveHeld;
+            bool riseHeld = swimControl && !diveHeld && HuntInput.SwimUpHeld;
+            if (swimming)
+            {
+                liftSpeed = 0f;
+                bodyGrounded = false;
+                float floorDepth = Mathf.Max(0f, depth - DiveFloorClearance);
+                // 물에 막 들어왔으면 지금 발 깊이에서 시작한다(수면으로 튀어 오르지 않게).
+                if (!wasSwimming) swimDepth = swimSurface - _player.position.y;
+                // Ctrl은 내려가기. 떼면 지쳤든 아니든 서서히 떠오르고, Space를 누르면 빨리 올라간다.
+                if (diveHeld) swimDepth += DiveSpeed * dt;
+                else swimDepth -= (riseHeld ? RiseSpeed : FloatSpeed) * dt;
+                swimDepth = Mathf.Clamp(swimDepth, Mathf.Min(SurfaceSwimDepth, floorDepth), floorDepth);
+                float offset = swimSurface - swimDepth - _player.position.y;
+                body.Move(Vector3.up * Mathf.Clamp(offset, -SurfaceReturnSpeed * dt, SurfaceReturnSpeed * dt));
+                underwater = swimSurface - _player.position.y > SurfaceSwimDepth + UnderwaterMargin;
+                UpdateBreath(dt, walking);
+            }
+            else
+            {
+                underwater = false;
+                Jump(dt);
+            }
             float stride = Mathf.Lerp(PlayerWalkStride, PlayerRunStride, runBlend);
             float sign = Vector3.Dot(travel, _player.forward) < -.1f * travel.magnitude ? -1f : 1f;
             if (!wasAirborne) gait = Mathf.Repeat(gait + sign * travel.magnitude / stride, 1f);
-            blend = Mathf.MoveTowards(blend, walking ? 1 : 0, dt * 8);
+            blend = Mathf.MoveTowards(blend, walking && !swimming ? 1 : 0, dt * 8);
+            swimWeight = Mathf.MoveTowards(swimWeight, swimming ? 1f : 0f, dt * 3f);
+            float progress = dt > 0f ? Mathf.Clamp01(travel.magnitude / (SwimSpeed * dt)) : 0f;
+            swimDrive = Mathf.MoveTowards(swimDrive, swimming ? progress : 0f, 3f * dt);
+            swimStroke = Mathf.Repeat(swimStroke + dt * Mathf.Lerp(.6f, 1f, swimDrive), 1f);
             archer.Tick(dt, aiming, walking, runBlend);
             archer.Reset();
             playerMotion.Pose(Time.time, gait, blend * (1 - runBlend), blend * runBlend);
+            archer.ApplyRest(restPhase);
+            // Ctrl을 누르면 잠수 자세. 떼고 물속에서 떠오르는 동안은 둥둥 뜬 자세인데, 헤엄쳐 움직이면 그만큼 잠수 자세로 섞는다.
+            float diveTarget = diveHeld ? 1f : underwater ? swimDrive : 0f;
+            float driftTarget = underwater && !diveHeld ? 1f - swimDrive : 0f;
+            diveBlend = Mathf.MoveTowards(diveBlend, diveTarget, dt * 2.5f);
+            driftBlend = Mathf.MoveTowards(driftBlend, driftTarget, dt * 2f);
+            archer.Swim(swimWeight, swimDrive, swimStroke, Mathf.SmoothStep(0f, 1f, diveBlend), Mathf.SmoothStep(0f, 1f, driftBlend));
             foreach (var h in hares) Advance(h, dt);
             foreach (var rat in rats) rat.Tick(dt, _player.position);
             foreach (var boar in boars) boar.Tick(dt, _player.position, playerRunning, Health.Alive);
@@ -854,15 +803,16 @@ namespace ProjectCE.Features.Hunting
             ClearBodies();
         }
 
-        // 몸이 볼 방향(도). 조준 중이면 조준 방향, 3인칭이면 시점 방향. 쿼터뷰에서는 달리면 가는 쪽, 그 밖에는 마우스 커서가 가리키는 땅 쪽.
+        // 몸이 볼 방향(도). 조준 중이면 조준 방향, 3인칭이면 가는 쪽(멈추면 그대로). 쿼터뷰에서는 달리면 가는 쪽, 그 밖에는 마우스 커서가 가리키는 땅 쪽.
         // 커서가 발밑이거나 하늘을 가리키면, 창에 포커스가 없거나 Alt 회전으로 커서가 잠겨 있으면 지금 방향을 그대로 둔다.
         float FaceYaw(Vector3 direction, bool running)
         {
             float now = _player.eulerAngles.y;
             if (cam == null) return now;
             if (aiming) return cam.AimYaw;
-            // 3인칭: 예전처럼 몸이 늘 시점(이동) 방향을 본다. A/D는 옆걸음, S는 뒷걸음.
-            if (cam.ThirdPerson) return cam.Yaw;
+            // 3인칭: 시점(마우스)과 몸 방향은 따로 논다. 움직이면 가는 쪽을 보고, 멈추면 마지막으로 가던 쪽을 그대로 본다.
+            // 방패를 막는 중에는 몸을 돌리지 않는다(옆걸음·뒷걸음으로 막는 방향 유지).
+            if (cam.ThirdPerson) return !blocking && direction.sqrMagnitude > .01f ? Quaternion.LookRotation(direction).eulerAngles.y : now;
             if (running && direction.sqrMagnitude > .01f) return Quaternion.LookRotation(direction).eulerAngles.y;
             if (!Application.isFocused || cursorLocked || PlayerFocus.CursorNeeded || !cam.CursorGround(HuntInput.CursorPosition, _player.position.y, out var point)) return now;
             var toCursor = point - _player.position;
@@ -870,23 +820,25 @@ namespace ProjectCE.Features.Hunting
             return toCursor.sqrMagnitude > CursorDeadZone * CursorDeadZone ? Quaternion.LookRotation(toCursor).eulerAngles.y : now;
         }
 
-        // Space로 뛰어오른다. 조준·줍기·손질 중이거나 이미 공중이면 무시한다.
-        // 앞으로 가는 속도는 땅에서와 같고, 나무·바위는 땅에서처럼 막는다(뛰어넘지는 못함).
+        // Space로 뛰어오르고, 중력으로 떨어진다. 조준·줍기·손질 중이거나 이미 공중이면 뛰지 않는다.
+        // 앞으로 가는 속도는 땅에서와 같다. 발이 바위·작업대 윗면보다 높이 뜨면 그 위에 올라선다(약 1m까지).
         void Jump(float dt)
         {
+            float down = 0;
             if (!Airborne && HuntInput.JumpPressed && Application.isFocused
                 && !aiming && !Picking && !butchering && !treating && !MovementLocked && !Stunned && !Resting && !Effects.Stiff)
                 liftSpeed = Mathf.Sqrt(2 * JumpGravity * JumpHeight);
-            if (!Airborne) return;
-            liftSpeed = Mathf.Max(-MaxFallSpeed, liftSpeed - JumpGravity * dt);
-            lift += liftSpeed * dt;
-            if (lift <= 0)
+            else if (bodyGrounded && liftSpeed <= 0)
             {
-                lift = 0;
+                // 땅에 붙인다. 이번 프레임 수평으로 간 만큼 비탈 한도(SlopeLimit)로 내려갈 수 있는 높이까지 더 내린다.
                 liftSpeed = 0;
-                return;
+                down = StickDown * dt + movedThisFrame * Mathf.Tan(SlopeLimit * Mathf.Deg2Rad);
             }
-            _player.position += Vector3.up * lift;
+            else liftSpeed = Mathf.Max(-MaxFallSpeed, liftSpeed - JumpGravity * dt);
+            var flags = body.Move(Vector3.up * (liftSpeed * dt - down));
+            bodyGrounded = (flags & CollisionFlags.Below) != 0;
+            if (bodyGrounded && liftSpeed < 0) liftSpeed = 0;
+            if ((flags & CollisionFlags.Above) != 0 && liftSpeed > 0) liftSpeed = 0;
         }
 
         void Advance(Hare h, float dt)
@@ -1349,7 +1301,7 @@ namespace ProjectCE.Features.Hunting
             // 건설·나무 베기 중에는 줍기·손질을 시작하지 않는다(같은 E·F 키를 쓴다).
             // 치료·휴식·경직 중에도 짐승을 줍거나 손질하지 않는다(무릎을 이미 꿇고 있다).
             waterHere = WaterKind.None;
-            if (!Picking && !butchering && (MovementLocked || Stunned || treating || Resting || Effects.Stiff))
+            if (!Picking && !butchering && (swimming || MovementLocked || Stunned || treating || Resting || Effects.Stiff))
             {
                 nearby = null;
                 nearbyRat = null;
@@ -1447,11 +1399,7 @@ namespace ProjectCE.Features.Hunting
             float left = gap.magnitude, step = Mathf.Min(left, ApproachSpeed * dt);
             bool arrived = left < .01f, turned = Quaternion.Angle(_player.rotation, Quaternion.LookRotation(pickFacing)) < 1;
             bool moved = false;
-            if (!arrived && PlayerCanMove(_player.position, _player.position + gap / left * step, out var floor) && !CampBlocks(floor))
-            {
-                _player.position = floor;
-                moved = true;
-            }
+            if (!arrived) moved = MovePlayer(gap / left * step) > step * .5f;
             // If something is in the way, it kneels where it is.
             kneeling = turned && (arrived || !moved) || approachTime > ApproachLimit;
             return moved;
@@ -1585,9 +1533,8 @@ namespace ProjectCE.Features.Hunting
             {
                 float step = Mathf.Min(apart - ButcherReach, ApproachSpeed * dt);
                 // If something is in the way, it kneels where it is.
-                if (PlayerCanMove(_player.position, _player.position + way / apart * step, out var floor) && !CampBlocks(floor))
+                if (MovePlayer(way / apart * step) > step * .5f)
                 {
-                    _player.position = floor;
                     butcherWalked = true;
                     return;
                 }
@@ -1730,10 +1677,11 @@ namespace ProjectCE.Features.Hunting
             hint.fontSize = Mathf.RoundToInt(20 * unit);
             var middle = new Rect(0, Screen.height * .72f, Screen.width, 32 * unit);
             string line = null;
+            DrawSightLimit();
             DrawThirstBlur();
             DrawInjuryOverlay();
             if (Health.Fainted)
-                line = "기절했어요… " + Mathf.CeilToInt(Health.FaintLeft) + "초 뒤 거점에서 깨어납니다 (재료·음식을 잃고 장비는 남아요)";
+                line = "기절했어요… " + Mathf.CeilToInt(Health.FaintLeft) + "초 뒤 " + WakePlaceName + "에서 깨어납니다 (재료·음식을 잃고 장비는 남아요)";
             else if (Effects.Stiff)
                 line = "몸이 굳어 움직일 수 없어요… " + Mathf.CeilToInt(Effects.Left(SurvivorStatusEffects.Effect.Stiff)) + "초";
             else if (Resting)
@@ -1798,13 +1746,17 @@ namespace ProjectCE.Features.Hunting
                 archer.Visible = BowOwned;
                 if (free && !aiming && !archer.Switching && archer.Stowed == BowHeld) archer.Toggle();
             }
-            // V: 쿼터뷰 ↔ 3인칭. 조준 중에는 바꾸지 않는다.
-            if (!ThirdPersonOnly && Application.isFocused && !aiming && HuntInput.ViewTogglePressed && cam != null) cam.Toggle(_player.eulerAngles.y);
+            // V: 탑뷰 ↔ 3인칭 백뷰(통합기획서 9-2). 쿼터뷰를 쓰던 예전 설정이면 쿼터뷰 ↔ 3인칭. 조준 중에는 바꾸지 않는다.
+            if (Application.isFocused && !aiming && HuntInput.ViewTogglePressed && cam != null)
+            {
+                if (ThirdPersonOnly) cam.ToggleTopBack();
+                else cam.Toggle(_player.eulerAngles.y);
+            }
             bool thirdPerson = cam != null && cam.ThirdPerson;
             // 쿼터뷰에서 Alt로 카메라를 돌리는 동안은 조준하지 않는다(기획서 7-2). 3인칭의 Alt는 둘러보기라 조준과 상관없다.
             // 가방 창·건설 모드처럼 커서를 쓰는 UI가 떠 있으면 커서를 풀고 시점 회전·조준을 멈춘다(Alt 없이 바로 클릭).
             bool windowOpen = PlayerFocus.CursorWanted;
-            bool aim = free && held && !aimBlocked && archer.Armed && !windowOpen && (heldItem == null || BowHeld) && (thirdPerson || !HuntInput.RotateHeld);
+            bool aim = !swimming && free && held && !aimBlocked && archer.Armed && !windowOpen && (heldItem == null || BowHeld) && (thirdPerson || !HuntInput.RotateHeld);
             if (aim != aiming) SetAiming(aim);
             // 3인칭, 조준, Alt 회전처럼 마우스 움직임을 쓰는 동안은 커서를 잠근다(화면 끝에서 멈추지 않게).
             // 쿼터뷰 평소에는 커서가 보이고, 몸이 커서 쪽을 보며 건축 배치도 커서 위치를 겨눈다(3인칭은 화면 가운데).
@@ -1825,7 +1777,7 @@ namespace ProjectCE.Features.Hunting
         void UpdateMelee(float dt)
         {
             swingCool -= dt;
-            if (!SwordHeld || Health.Fainted)
+            if (swimming || !SwordHeld || Health.Fainted)
             {
                 swingTime = -1;
                 blocking = false;
@@ -2375,6 +2327,15 @@ namespace ProjectCE.Features.Hunting
             if (!Vitals.TakeDamage(DebugHurtAmount, _player.position)) return;
             camp.Notify("[테스트] HP -" + DebugHurtAmount + (!wasBleeding && Vitals.Bleeding ? " · 출혈!" : ""));
         }
+
+        // 테스트용 날씨 바꾸기(에디터에서만 F12). 날씨 시스템(S-03)이 생기면 그쪽 값으로 바꾼다.
+        void DebugWeather()
+        {
+            if (!HuntInput.DebugWeatherPressed) return;
+            weather = weather == SurvivorTemperature.Weather.Clear ? SurvivorTemperature.Weather.Rain
+                : weather == SurvivorTemperature.Weather.Rain ? SurvivorTemperature.Weather.Storm : SurvivorTemperature.Weather.Clear;
+            camp.Notify("[테스트] 날씨: " + (weather == SurvivorTemperature.Weather.Rain ? "비" : weather == SurvivorTemperature.Weather.Storm ? "폭풍우" : "맑음"));
+        }
 #endif
 
         // 맞아서 밀려나는 중이거나 기절해 있으면 걷기·조준·점프·줍기·손질을 하지 않는다.
@@ -2387,6 +2348,32 @@ namespace ProjectCE.Features.Hunting
         internal bool IsFainted => Health.Fainted;
 
         // HP 0이 되는 순간 하던 일을 멈추고, 기절 화면이 끝나면 거점에서 깨운다(통합기획서 6-3).
+        // 수영·잠수는 스태미나를 쓴다. 수면에 가만히 떠 있으면 소모가 없어 Stamina.Tick이 회복시킨다.
+        // 물속에서 스태미나가 바닥나면 숨이 막혀 HP가 줄고, HP 0이면 기절(익사)해 거점에서 깨어난다(사망 없음, 기절 규칙과 같음).
+        bool breathWarned, drownWarned;
+
+        void UpdateBreath(float dt, bool moving)
+        {
+            if (Health.Fainted) return;
+            var t = Vitals.Tuning;
+            if (underwater) Stamina.Spend(t.DiveCost * dt);
+            else if (moving) Stamina.Spend(t.SwimCost * dt);
+            bool drowning = underwater && Stamina.Current <= 0;
+            if (drowning) Health.Drain(t.DrownDamage * dt);
+            // 알림은 한 번만: 숨이 30% 아래로 떨어질 때, 숨이 막히기 시작할 때. 수면으로 나오면 다시 알릴 수 있다.
+            if (underwater && !breathWarned && Stamina.Current < SurvivorStamina.Max * .3f)
+            {
+                breathWarned = true;
+                camp.Notify("숨이 차요. Space로 올라가세요");
+            }
+            if (drowning && !drownWarned)
+            {
+                drownWarned = true;
+                camp.Notify("숨이 막혀요! 물 밖으로 나가세요");
+            }
+            if (!underwater) breathWarned = drownWarned = false;
+        }
+
         void UpdateFaint()
         {
             if (Health.Fainted && !wasFainted)
@@ -2401,7 +2388,7 @@ namespace ProjectCE.Features.Hunting
             if (Health.WakeDue && !Picking) WakeAtBase();
         }
 
-        // 솔로 기절(H-05): 거점(본진 모닥불)에서 깨어나고, 들고 있던 재료(음식 포함)를 잃고 장비는 유지한다.
+        // 솔로 기절(H-05): 거점(짓기 전에는 처음 자리)에서 깨어나고, 들고 있던 재료(음식 포함)를 잃고 장비는 유지한다.
         // 장비 = 한 칸에 하나 들어가는 도구·무기·방패(ResourceTypeNames.IsTool). 허리에 매단 짐승과 횃불도 잃는다.
         // 동료가 옮겨 거점에서 소생시키는 것(H-03)과 전원 기절 롤백(H-04)은 네트워크가 붙으면 여기서 갈라진다.
         void WakeAtBase()
@@ -2417,13 +2404,12 @@ namespace ProjectCE.Features.Hunting
             rest = RestPose.None;
             knock = Vector3.zero;
             stunned = 0;
-            lift = liftSpeed = 0;
-            _player.position = WakePoint();
+            TeleportPlayer(WakePoint());
             // HP는 SoloWakeHealth 비율, 포만감·수분은 조금 비운 채로, 체온·상태이상은 처음으로.
             Vitals.WakeUp();
             wasFainted = false;
             snapCamera = true;
-            camp.Notify("거점에서 깨어났어요. 들고 있던 재료와 음식을 잃었어요");
+            camp.Notify(WakePlaceName + "에서 깨어났어요. 들고 있던 재료와 음식을 잃었어요");
         }
 
         static readonly ResourceType[] AllItemTypes = (ResourceType[])System.Enum.GetValues(typeof(ResourceType));
@@ -2458,6 +2444,7 @@ namespace ProjectCE.Features.Hunting
 
         void UpdateTreat(float dt)
         {
+            if (swimming) { treating = false; return; }
             if (treating)
             {
                 // H를 떼거나, 맞아서 밀려나거나, 그새 출혈이 멎었으면 그만둔다(재료는 끝까지 해야 쓴다).
@@ -2505,6 +2492,58 @@ namespace ProjectCE.Features.Hunting
         }
 
         // 출혈 중이면 화면 전체가 붉게 맥박 치고, 기절하면 어두워진다.
+        // 시야 제한(통합기획서 9-2, V-03): 생존자 둘레 일정 거리 밖을 어둡게 덮는다. 밤에는 좁고, 횃불을 들면 넓어진다.
+        // 거리(m)를 화면 크기로 바꿔서 그리므로 휠로 카메라를 멀리 빼도 보이는 땅 넓이는 같다.
+        // 지금은 IMGUI 덮개다. 어둠 속 짐승을 실제로 안 보이게 하는 것(서버 판정)은 아니다.
+        static Texture2D sightHole;
+        float sightNow;
+
+        void DrawSightLimit()
+        {
+            if (_sightDarkness <= 0 || cam == null || aiming) return;
+            bool night = WorldClock.Running && WorldClock.IsNight;
+            float target = (night ? _nightSightRadius : _sightRadius) + (torch != null && torch.Held ? _torchSight : 0);
+            // 낮밤·횃불이 바뀔 때 시야가 한 번에 튀지 않게 천천히 따라간다.
+            sightNow = sightNow <= 0 ? target : Mathf.MoveTowards(sightNow, target, 6 * Time.unscaledDeltaTime);
+            var camView = cam.View;
+            var centre = _player.position + Vector3.up;
+            var screen = camView.WorldToScreenPoint(centre);
+            var edge = camView.WorldToScreenPoint(centre + camView.transform.right * sightNow);
+            if (screen.z <= 0 || edge.z <= 0) return;
+            // 바깥 테두리 반지름(px). 안쪽 60%는 투명하고 바깥으로 갈수록 어두워진다(텍스처).
+            float radius = Vector2.Distance(screen, edge) / .8f;
+            var centreGui = new Vector2(screen.x, Screen.height - screen.y);
+            var hole = new Rect(centreGui.x - radius, centreGui.y - radius, radius * 2, radius * 2);
+            if (sightHole == null) sightHole = MakeSightHole(128);
+            var before = GUI.color;
+            GUI.color = new Color(.02f, .03f, .05f, _sightDarkness);
+            GUI.DrawTexture(hole, sightHole);
+            // 구멍 텍스처 바깥은 꽉 채운다.
+            var tex = Texture2D.whiteTexture;
+            GUI.DrawTexture(new Rect(0, 0, Screen.width, Mathf.Max(0, hole.yMin)), tex);
+            GUI.DrawTexture(new Rect(0, hole.yMax, Screen.width, Mathf.Max(0, Screen.height - hole.yMax)), tex);
+            GUI.DrawTexture(new Rect(0, hole.yMin, Mathf.Max(0, hole.xMin), hole.height), tex);
+            GUI.DrawTexture(new Rect(hole.xMax, hole.yMin, Mathf.Max(0, Screen.width - hole.xMax), hole.height), tex);
+            GUI.color = before;
+        }
+
+        // 가운데가 뚫린 흰 원 텍스처: 반지름 60%까지 투명, 100%에서 불투명(색은 GUI.color로 입힌다).
+        static Texture2D MakeSightHole(int size)
+        {
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave };
+            var pixels = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x + .5f) / size * 2 - 1, dy = (y + .5f) / size * 2 - 1;
+                    float a = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.6f, 1, Mathf.Sqrt(dx * dx + dy * dy)));
+                    pixels[y * size + x] = new Color32(255, 255, 255, (byte)(a * 255));
+                }
+            texture.SetPixels32(pixels);
+            texture.Apply();
+            return texture;
+        }
+
         // 수분 부족 시야 흐림(통합기획서 6-1, V-04). 지금은 화면을 뿌옇게 덮고 가장자리를 어둡게 하는 IMGUI 근사다.
         // 진짜 흐림(URP 후처리 Depth of Field 등)은 시야 제한(V-03)과 같이 카메라 쪽에서 바꾼다.
         static Texture2D blurEdge;
@@ -2647,8 +2686,8 @@ namespace ProjectCE.Features.Hunting
         bool Knockback(float dt)
         {
             if (knock.sqrMagnitude < 1e-4f) return false;
-            if (PlayerCanMove(_player.position, _player.position + knock * dt, out var floor) && !CampBlocks(floor)) StepOnto(floor);
-            else knock = Vector3.zero;
+            float want = knock.magnitude * dt;
+            if (MovePlayer(knock * dt) < want * .5f) knock = Vector3.zero;
             // 처음 속도에서 KnockSeconds 동안 일정하게 줄어 KnockDistance만큼 간다.
             knock = Vector3.MoveTowards(knock, Vector3.zero, 2 * KnockDistance / (KnockSeconds * KnockSeconds) * dt);
             return true;
@@ -2674,6 +2713,10 @@ namespace ProjectCE.Features.Hunting
             if (Health.Fainted) return;
             if (Vitals.Bleeding) tags.Add(new StatusTag("출혈 · 체력 감소" + TreatHint(), 4));
             if (Effects.Stiff) tags.Add(new StatusTag("경직", 4));
+            if (underwater && Stamina.Current <= 0) tags.Add(new StatusTag("익사 직전 · 체력 감소", 4));
+            else if (swimming && Stamina.Exhausted) tags.Add(new StatusTag("지침 · 잠수 불가 · 느린 수영", 3));
+            else if (underwater) tags.Add(new StatusTag("잠수 · 스태미나 감소", 2));
+            else if (swimming) tags.Add(new StatusTag("수영 중", 1));
             if (Effects.Venom) tags.Add(new StatusTag("중독 · 체력 감소 · 열", 4));
             if (Effects.FoodPoisoning) tags.Add(new StatusTag("식중독 · 체력 감소 · 구토", 4));
             if (Resting) tags.Add(new StatusTag((rest == RestPose.Sit ? "앉아서 휴식" : "누워서 휴식") + " · " + RestPlaceText(), 1));
@@ -2708,7 +2751,7 @@ namespace ProjectCE.Features.Hunting
             if (Health.Fainted) return;
             bool night = WorldClock.Running && WorldClock.IsNight;
             var restPlace = Resting ? RestPlace() : SurvivorTemperature.Rest.None;
-            if (Vitals.TickNeeds(dt, rest, playerRunning, walking, night, NearWarmFire(), torch != null && torch.Held, restPlace))
+            if (Vitals.TickNeeds(dt, rest, playerRunning, walking, night, NearWarmFire(), torch != null && torch.Held, restPlace, weather))
                 NotifyVomit("식중독으로 토했어요");
             int stage = Vitals.HungerStage;
             if (stage > hungerStage) camp.Notify(stage == 2 ? "굶주려서 체력이 줄고 있어요. 무엇이든 먹어야 해요" : "배가 고파요");
@@ -2811,6 +2854,11 @@ namespace ProjectCE.Features.Hunting
 
         void UpdateRest()
         {
+            if (swimming)
+            {
+                rest = RestPose.None;
+                return;
+            }
             // 맞거나, 밀려나거나, 다른 일에 묶이거나, 경직·기절하면 일어난다.
             if (Resting && (Health.Hits != restHits || Stunned || MovementLocked || Effects.Stiff || Health.Fainted
                 || (HuntInput.MovePressed && !PlayerFocus.CursorNeeded)))
@@ -2867,8 +2915,8 @@ namespace ProjectCE.Features.Hunting
         {
             if (torch == null) return;
             // 퀵슬롯이 없는 씬(HuntingTest)은 활을 늘 쓸 수 있어서, 조준하면 횃불을 넣는다.
-            if (torch.Held && (Health.Fainted || (heldItem == null && aiming))) torch.Stow();
-            if (HuntInput.TorchPressed && !PlayerFocus.CursorWanted && !Health.Fainted)
+            if (torch.Held && (swimming || Health.Fainted || (heldItem == null && aiming))) torch.Stow();
+            if (!swimming && HuntInput.TorchPressed && !PlayerFocus.CursorWanted && !Health.Fainted)
             {
                 if (torch.Held) torch.Stow();
                 else if (torch.Left <= 0 && (supplies == null || supplies.Get(ResourceType.Torch) <= 0))
@@ -2918,23 +2966,14 @@ namespace ProjectCE.Features.Hunting
             return false;
         }
 
-        // 솔로 기절 뒤 깨어나는 거점: 본진 모닥불 옆(처음 자리 쪽으로 1.5m). 본진이 없는 씬은 처음 선 자리.
-        // 거점 시스템(K-01~K-04)이 생기면 IBaseZone.WakeUpPoint로 바꾼다(docs/INVENTORY_INTERFACE.md 7장).
-        Vector3 WakePoint()
-        {
-            Camp best = null;
-            foreach (var c in camps)
-                if (c.Home)
-                {
-                    best = c;
-                    break;
-                }
-            if (best == null) return spawnPoint;
-            var away = Flat(spawnPoint - best.Fire);
-            if (away.sqrMagnitude < .5f) away = Vector3.forward;
-            var at = best.Fire + away * 1.5f;
-            return GroundAt(at, out var ground) ? ground : spawnPoint;
-        }
+        // 솔로 기절 뒤 깨어나는 자리. 거점(쉼터 키트)을 짓기 전에는 처음 선 자리에서 깨어난다(12-07 확정 K03).
+        // 본진 모닥불은 쉼터가 아니라서 깨어나는 자리가 되지 않는다.
+        // 쉼터 키트(K07-03)와 거점 시스템이 생기면 HasShelter·IBaseZone.WakeUpPoint로 바꾼다(docs/INVENTORY_INTERFACE.md 7장).
+        bool HasShelter => false;
+
+        string WakePlaceName => HasShelter ? "거점" : "처음 자리";
+
+        Vector3 WakePoint() => GroundAt(spawnPoint, out var ground) ? ground : spawnPoint;
 
         // 모닥불 세트를 놓을 수 있는 자리인지(기획서 5-3: 평평한 땅, 물 위 제외, 다른 모닥불과 최소 거리, 개수 상한).
         internal bool CheckCampfireSpot(Vector3 at, Transform person, out Vector3 floor, out string reason)
@@ -3112,6 +3151,8 @@ namespace ProjectCE.Features.Hunting
         void OnGUI()
         {
             if (archer == null || Event.current.type != EventType.Repaint) return;
+            // 시야 제한·흐림 같은 화면 덮개가 HUD·가방 창을 덮지 않게 다른 OnGUI(기본 0)보다 뒤에 그린다.
+            GUI.depth = 10;
             DrawHints();
             if (archer.Aim < .5f) return;
             float unit = Mathf.Max(1, Screen.height / 720f);
@@ -3171,7 +3212,7 @@ namespace ProjectCE.Features.Hunting
                 aimBlocked = true;
             }
             belt.Follow(archer.RightFist);
-            bool armed = SwordHeld && !Health.Fainted;
+            bool armed = !swimming && SwordHeld && !Health.Fainted;
             blade?.Tick(armed, armed && ShieldOwned, archer.RightFist, archer.LeftFist, _player.position + Vector3.up * 1.15f, _player.forward,
                 swingTime >= 0 ? swingTime / SwingSeconds : -1, blocking);
             if (torch != null && torch.Tick(dt, archer.LeftFist, _player.forward))
@@ -3203,12 +3244,14 @@ namespace ProjectCE.Features.Hunting
 
         void OnDestroy()
         {
+            cam?.Dispose();
             foreach (var rat in rats) rat.Dispose();
             foreach (var boar in boars) boar.Dispose();
             critters?.Dispose();
             foreach (var c in camps) c.Dispose();
             torch?.Dispose();
             blade?.Dispose();
+            bloodTrail?.Dispose();
             if (campfireBuilder != null) Facilities.Unregister(FacilityKind.Campfire, campfireBuilder);
             playerMotion?.Dispose();
             archer?.Dispose();

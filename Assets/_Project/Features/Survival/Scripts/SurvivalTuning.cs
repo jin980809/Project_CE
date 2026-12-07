@@ -37,6 +37,14 @@ namespace ProjectCE.Features.Survival
         [Tooltip("지친 뒤 이만큼 차야 다시 달릴 수 있다.")]
         [SerializeField, Min(0f)] private float _exhaustRecover = 30;
 
+        [Header("수영 · 잠수 · 익사")]
+        [Tooltip("수면에서 헤엄쳐 움직일 때 초당 스태미나 소모. 기본 수영은 거의 지치지 않게 아주 작게(100이 0이 되기까지 약 3분 20초). 수면에 가만히 떠 있으면 소모 없이 회복한다.")]
+        [SerializeField, Min(0f)] private float _swimCost = .5f;
+        [Tooltip("물속(머리가 잠긴 상태)에 있는 동안 초당 스태미나 소모. 숨 참기 대신 쓴다.")]
+        [SerializeField, Min(0f)] private float _diveCost = 8;
+        [Tooltip("물속에서 스태미나가 0이면 초당 잃는 HP. HP 0이면 기절(익사)해 거점에서 깨어난다.")]
+        [SerializeField, Min(0f)] private float _drownDamage = 12;
+
         [Header("포만감")]
         [Tooltip("걷기 기준으로 100이 0이 되는 시간(초).")]
         [SerializeField, Min(1f)] private float _hungerEmptySeconds = 900;
@@ -60,28 +68,42 @@ namespace ProjectCE.Features.Survival
         [SerializeField, Min(0f)] private float _sitActivity = .7f;
         [SerializeField, Min(0f)] private float _lieActivity = .5f;
 
-        [Header("체온 (°C)")]
-        [SerializeField] private float _dayTarget = 36.8f;
-        [SerializeField] private float _nightTarget = 35.2f;
-        [Tooltip("타는 모닥불 곁의 목표 체온.")]
-        [SerializeField] private float _fireTarget = 37f;
+        [Header("체온 (°C) · 목표 체온 방식 (12-07 확정 R-15·R-16)")]
+        [Tooltip("맑은 낮 목표 체온. 여기에 밤·비·폭풍우·모닥불·횃불 보정을 더한다.")]
+        [SerializeField] private float _baseTarget = 36.5f;
+        [Tooltip("비 올 때 목표 체온 보정.")]
+        [SerializeField] private float _rainOffset = -1.2f;
+        [Tooltip("밤 보정 = 비 보정 × 이 값(확정: 1.5배).")]
+        [SerializeField, Min(0f)] private float _nightPerRain = 1.5f;
+        [Tooltip("폭풍우일 때 목표 체온 보정(비 보정 대신). 폭풍우는 체온 변동 속도를 바꾸지 않는다.")]
+        [SerializeField] private float _stormOffset = -2.5f;
+        [Tooltip("타는 모닥불 곁이면 목표 체온에 더한다. 기획 값이 아직 없어 임시값(맑은 밤 곁이면 예전과 같은 37.0°C).")]
+        [SerializeField] private float _fireBonus = 2.3f;
         [Tooltip("횃불을 들면 목표 체온에 더한다(모닥불 곁이면 없음).")]
         [SerializeField] private float _torchBonus = .6f;
         [Tooltip("낮에 그늘 없이 쉴 때 목표 체온.")]
         [SerializeField] private float _sunnyRestTarget = 37.8f;
-        [Tooltip("밤에 따뜻하지 않은 곳에서 쉴 때 목표 체온.")]
-        [SerializeField] private float _coldRestTarget = 34.8f;
-        [Tooltip("목표 쪽으로 움직이는 속도(초당 °C).")]
-        [SerializeField, Min(0f)] private float _temperatureRate = .01f;
-        [SerializeField] private float _minTarget = 33, _maxTarget = 40;
+        [Tooltip("밤에 따뜻하지 않은 곳에서 쉬면 그때 목표 체온에 더한다.")]
+        [SerializeField] private float _coldRestOffset = -.4f;
+        [Tooltip("목표가 더 높을 때 데워지는 속도(분당 °C).")]
+        [SerializeField, Min(0f)] private float _warmPerMinute = 1f;
+        [Tooltip("목표가 더 낮을 때 식는 속도(분당 °C).")]
+        [SerializeField, Min(0f)] private float _coolPerMinute = .6f;
+        [SerializeField] private float _minTarget = 30, _maxTarget = 40;
         [Tooltip("이 체온 이하면 저체온(통합기획서 6-1).")]
         [SerializeField] private float _hypothermiaAt = 35.5f;
         [Tooltip("이 체온 이상이면 고체온(통합기획서 6-1).")]
         [SerializeField] private float _hyperthermiaAt = 38f;
-        [Tooltip("저체온·고체온이 이만큼 이어지면 체력이 줄기 시작한다(초). 기획서는 '일정 시간'이라 임시값.")]
-        [SerializeField, Min(0f)] private float _temperatureDamageDelay = 60;
-        [Tooltip("저체온·고체온이 오래 이어질 때 초당 체력 감소.")]
-        [SerializeField, Min(0f)] private float _temperatureDamage = .25f;
+        [Tooltip("저체온이 이만큼 이어지면 체력이 줄기 시작한다(초).")]
+        [SerializeField, Min(0f)] private float _hypothermiaDamageDelay = 30;
+        [Tooltip("저체온 초당 체력 감소 = 이 값 × (저체온 기준 − 목표 체온).")]
+        [SerializeField, Min(0f)] private float _hypothermiaDamagePerDegree = .6f;
+        [Tooltip("고체온이 이만큼 이어지면 체력이 줄기 시작한다(초). 기획서는 '일정 시간'이라 임시값.")]
+        [FormerlySerializedAs("_temperatureDamageDelay")]
+        [SerializeField, Min(0f)] private float _hyperthermiaDamageDelay = 60;
+        [Tooltip("고체온이 오래 이어질 때 초당 체력 감소.")]
+        [FormerlySerializedAs("_temperatureDamage")]
+        [SerializeField, Min(0f)] private float _hyperthermiaDamage = .25f;
 
         [Header("상태이상: 출혈 (통합기획서 6-4)")]
         [Tooltip("지속 시간(초). 맞으면 확률로 걸린다(HitBleedChance). 붕대로 즉시 멈추고, 소금물로 씻으면 남은 시간 절반(한 번), 쉬면 빨리 끝난다.")]
@@ -93,22 +115,17 @@ namespace ProjectCE.Features.Survival
         [Header("상태이상: 중독 (통합기획서 6-4)")]
         [Tooltip("지속 시간(초). 독 열매·버섯, 독사.")]
         [SerializeField, Min(0f)] private float _venomSeconds = 90;
-        [Tooltip("초당 체력 감소.")]
-        [SerializeField, Min(0f)] private float _venomDamage = .2f;
-        [Tooltip("체력 회복 배율.")]
-        [SerializeField, Range(0f, 1f)] private float _venomRegenScale = .5f;
+        [Tooltip("초당 체력 감소(12-07 확정 R-14).")]
+        [SerializeField, Min(0f)] private float _venomDamage = .3f;
         [Tooltip("목표 체온에 더하는 값(°C).")]
         [SerializeField] private float _venomFever = 1f;
 
         [Header("상태이상: 식중독 (통합기획서 6-4)")]
         [FormerlySerializedAs("_poisonSeconds")]
         [SerializeField, Min(0f)] private float _foodPoisonSeconds = 180;
-        [Tooltip("초당 체력 감소.")]
+        [Tooltip("초당 체력 감소(12-07 확정 R-14).")]
         [FormerlySerializedAs("_poisonDamage")]
-        [SerializeField, Min(0f)] private float _foodPoisonDamage = .15f;
-        [Tooltip("체력 회복 배율.")]
-        [FormerlySerializedAs("_poisonRegenScale")]
-        [SerializeField, Range(0f, 1f)] private float _foodPoisonRegenScale = .5f;
+        [SerializeField, Min(0f)] private float _foodPoisonDamage = .3f;
         [Tooltip("목표 체온에 더하는 값(°C).")]
         [FormerlySerializedAs("_poisonFever")]
         [SerializeField] private float _foodPoisonFever = 1.2f;
@@ -171,6 +188,9 @@ namespace ProjectCE.Features.Survival
         public float StaminaRegen => _staminaRegen;
         public float StaminaRegenDelay => _staminaRegenDelay;
         public float ExhaustRecover => _exhaustRecover;
+        public float SwimCost => _swimCost;
+        public float DiveCost => _diveCost;
+        public float DrownDamage => _drownDamage;
 
         public float HungerEmptySeconds => _hungerEmptySeconds;
         public float StarveDamage => _starveDamage;
@@ -186,31 +206,34 @@ namespace ProjectCE.Features.Survival
         public float SitActivity => _sitActivity;
         public float LieActivity => _lieActivity;
 
-        public float DayTarget => _dayTarget;
-        public float NightTarget => _nightTarget;
-        public float FireTarget => _fireTarget;
+        public float BaseTarget => _baseTarget;
+        public float RainOffset => _rainOffset;
+        public float NightOffset => _rainOffset * _nightPerRain;
+        public float StormOffset => _stormOffset;
+        public float FireBonus => _fireBonus;
         public float TorchBonus => _torchBonus;
         public float SunnyRestTarget => _sunnyRestTarget;
-        public float ColdRestTarget => _coldRestTarget;
-        public float TemperatureRate => _temperatureRate;
+        public float ColdRestOffset => _coldRestOffset;
+        public float WarmPerSecond => _warmPerMinute / 60f;
+        public float CoolPerSecond => _coolPerMinute / 60f;
         public float MinTarget => _minTarget;
         public float MaxTarget => _maxTarget;
         public float HypothermiaAt => _hypothermiaAt;
         public float HyperthermiaAt => _hyperthermiaAt;
-        public float TemperatureDamageDelay => _temperatureDamageDelay;
-        public float TemperatureDamage => _temperatureDamage;
+        public float HypothermiaDamageDelay => _hypothermiaDamageDelay;
+        public float HypothermiaDamagePerDegree => _hypothermiaDamagePerDegree;
+        public float HyperthermiaDamageDelay => _hyperthermiaDamageDelay;
+        public float HyperthermiaDamage => _hyperthermiaDamage;
 
         public float BleedSeconds => _bleedSeconds;
         public float BleedDamage => _bleedDamage;
 
         public float VenomSeconds => _venomSeconds;
         public float VenomDamage => _venomDamage;
-        public float VenomRegenScale => _venomRegenScale;
         public float VenomFever => _venomFever;
 
         public float FoodPoisonSeconds => _foodPoisonSeconds;
         public float FoodPoisonDamage => _foodPoisonDamage;
-        public float FoodPoisonRegenScale => _foodPoisonRegenScale;
         public float FoodPoisonFever => _foodPoisonFever;
         public float FoodPoisonHungerCut => _foodPoisonHungerCut;
         public float VomitEvery => _vomitEvery;

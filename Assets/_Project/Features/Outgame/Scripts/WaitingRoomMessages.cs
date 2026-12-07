@@ -1,0 +1,32 @@
+using Mirror;
+
+namespace ProjectCE.Features.Outgame
+{
+    /// <summary>
+    /// 대기실에서 Mirror로 주고받는 메시지. 대기실 상태(누가 있나, 준비했나, 출발했나)는 방장 PC가 들고 있고, 바뀔 때마다 모두에게 보낸다.
+    /// 로비 서버(EC2)는 이 상태를 모른다.
+    /// </summary>
+    public static class WaitingRoomMessages
+    {
+        /// <summary>참가자 → 방장: 접속하면 한 번 보내는 내 닉네임.</summary>
+        public struct Hello : NetworkMessage
+        {
+            public string Nickname;
+        }
+
+        /// <summary>참가자 → 방장: 준비 / 준비 취소.</summary>
+        public struct SetReady : NetworkMessage
+        {
+            public bool Ready;
+        }
+
+        /// <summary>방장 → 모두: 대기실 상태 전체. (배열은 같은 순서로 한 사람씩)</summary>
+        public struct RoomState : NetworkMessage
+        {
+            public string[] Nicknames;
+            public bool[] Ready;
+            public bool[] IsHost;
+            public bool Started;
+        }
+    }
+}

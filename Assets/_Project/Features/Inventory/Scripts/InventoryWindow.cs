@@ -177,9 +177,8 @@ namespace ProjectCE.Features.Inventory
                 bool menuOpen = i == _menuSlot;
                 Draw(rect, over || menuOpen ? SlotHover : SlotColor);
                 if (slot.Empty) continue;
-                // 재료 색 네모를 아이콘 대신 씁니다.
                 var icon = new Rect(rect.x + 8 * s, rect.y + 8 * s, rect.width - 16 * s, rect.height - 30 * s);
-                Draw(icon, ItemColors.Of(slot.Type));
+                ItemIcons.Draw(icon, slot.Type);
                 GUI.Label(new Rect(rect.x, rect.yMax - 22 * s, rect.width - 5 * s, 20 * s), slot.Count.ToString(), _count);
                 GUI.Label(new Rect(rect.x + 5 * s, rect.yMax - 22 * s, rect.width, 20 * s), ResourceTypeNames.Korean(slot.Type), _slotName);
                 if (!over) continue;
@@ -298,11 +297,13 @@ namespace ProjectCE.Features.Inventory
                 bool over = rect.Contains(e.mousePosition);
                 Draw(rect, over && can ? SlotHover : SlotColor);
                 if (making) Draw(new Rect(rect.x, rect.y, rect.width * _crafter.Progress, rect.height), new Color(Accent.r, Accent.g, Accent.b, .35f));
-                var color = recipe.PlacesWorkbench ? new Color(.5f, .34f, .2f) : ItemColors.Of(recipe.Output);
-                if (!(can || making)) color *= .45f;
-                color.a = 1;
+                float brightness = can || making ? 1f : .45f;
                 float icon = rect.height - 10 * s;
-                Draw(new Rect(rect.x + 5 * s, rect.y + 5 * s, icon, icon), color);
+                var iconRect = new Rect(rect.x + 5 * s, rect.y + 5 * s, icon, icon);
+                if (recipe.PlacesWorkbench)
+                    Draw(iconRect, new Color(.5f * brightness, .34f * brightness, .2f * brightness));
+                else
+                    ItemIcons.Draw(iconRect, recipe.Output, brightness);
                 string label = recipe.Where == CraftingRecipe.Place.Workbench ? recipe.Name + "  (작업대)" : recipe.Name;
                 _name.normal.textColor = can || making ? Color.white : Muted;
                 GUI.Label(new Rect(rect.x + icon + 12 * s, rect.y, rect.width - icon - 14 * s, 20 * s), label, _name);
@@ -356,11 +357,8 @@ namespace ProjectCE.Features.Inventory
             }
             bool over = rect.Contains(e.mousePosition);
             Draw(rect, over && can ? SlotHover : SlotColor);
-            var color = action == ItemAction.Eat ? ItemColors.Of(_menuType) : new Color(.95f, .55f, .18f);
-            if (!can) color *= .45f;
-            color.a = 1;
             float icon = rect.height - 10 * s;
-            Draw(new Rect(rect.x + 5 * s, rect.y + 5 * s, icon, icon), color);
+            ItemIcons.Draw(new Rect(rect.x + 5 * s, rect.y + 5 * s, icon, icon), _menuType, can ? 1f : .45f);
             _name.normal.textColor = can ? Color.white : Muted;
             GUI.Label(new Rect(rect.x + icon + 12 * s, rect.y, rect.width - icon - 14 * s, 20 * s), name, _name);
             _name.normal.textColor = Color.white;

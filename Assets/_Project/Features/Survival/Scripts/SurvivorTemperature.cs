@@ -2,18 +2,23 @@ using UnityEngine;
 
 namespace ProjectCE.Features.Survival
 {
-    // 생존자 체온(통합기획서 6-1). 수치는 SurvivalTuning.
-    // 체온은 목표 온도 쪽으로 천천히 움직인다. 목표는 아래로 정하고 MinTarget~MaxTarget으로 자른다.
-    // - 낮·밤·타는 모닥불 곁 목표가 다르고, 횃불을 들면 더해진다(모닥불 곁이면 없음).
-    // - 쉴 때: 정상 장소면 36.5, 낮에 그늘이 없으면 더 덥고, 밤에 따뜻하지 않으면 더 춥다.
-    // - 식중독 같은 병은 fever만큼 더한다.
-    // - 35.5°C 이하면 저체온, 38.0°C 이상이면 고체온. 이 상태가 일정 시간 이어지면 체력이 서서히 준다.
-    //   (이동·작업 속도 감소는 이동속도 계산을 만들 때 Condition을 읽어 넣는다.)
+    // 생존자 체온(통합기획서 6-1, 12-07 확정 R-15·R-16). 수치는 SurvivalTuning.
+    // 목표 체온 방식: 체온은 목표 체온 쪽으로 움직이다가 닿으면 멈춘다. 데워질 때와 식을 때 속도가 다르다(분당 1.0 / 0.6°C).
+    // - 목표 = 맑은 낮 기준 + 밤 보정(비 보정의 1.5배) + 비 또는 폭풍우 보정 + 모닥불·횃불 보정 + 병의 열. MinTarget~MaxTarget으로 자른다.
+    //   폭풍우는 속도 배율 없이 목표 보정으로만 영향을 준다. 복장 보정은 복장(R-07~09)이 생기면 더한다.
+    // - 쉴 때: 정상 장소면 36.5(날씨 무관), 낮에 그늘이 없으면 더 덥고, 밤에 따뜻하지 않으면 그때 목표보다 더 춥다.
+    // - 35.5°C 이하면 저체온, 38.0°C 이상이면 고체온.
+    //   저체온이 30초 이어지면 초당 0.6 × (35.5 − 목표 체온)만큼 HP가 준다(목표가 낮을수록, 즉 날씨가 험할수록 빨리).
+    //   고체온은 예전 규칙 그대로(일정 시간 뒤 고정량).
+    //   (이동·작업 속도 감소는 SurvivorVitals가 Condition을 읽어 넣는다.)
     public sealed class SurvivorTemperature
     {
         public enum Rest { None, Normal, Sunny, Cold }
 
         public enum State { Normal, Hypothermia, Hyperthermia }
+
+        // 날씨. 날씨 시스템(S-03)이 생기기 전에는 늘 맑음.
+        public enum Weather { Clear, Rain, Storm }
 
         public const float Normal = 36.5f;
 
@@ -25,6 +30,9 @@ namespace ProjectCE.Features.Survival
 
         public float Current { get; private set; } = Normal;
 
+        // 이번 프레임의 목표 체온(HUD·저체온 피해 계산용).
+        public float Target { get; private set; } = Normal;
+
         public State Condition => Current <= tuning.HypothermiaAt ? State.Hypothermia
             : Current >= tuning.HyperthermiaAt ? State.Hyperthermia : State.Normal;
 
@@ -34,32 +42,54 @@ namespace ProjectCE.Features.Survival
         public float AbnormalSeconds => abnormalTime;
 
         // 저체온·고체온이 오래 이어져 체력이 줄고 있는지.
-        public bool Hurting => Abnormal && abnormalTime >= tuning.TemperatureDamageDelay;
+        public bool Hurting => HealthDrain > 0;
 
         // 초당 줄어드는 체력.
-        public float HealthDrain => Hurting ? tuning.TemperatureDamage : 0;
-
-        public void Tick(float dt, bool night, bool nearFire, bool torch, Rest rest, float fever)
+        public float HealthDrain
         {
+            get
+            {
+                switch (Condition)
+                {
+                    case State.Hypothermia:
+                        if (abnormalTime < tuning.HypothermiaDamageDelay) return 0;
+                        // 몸을 녹이는 중이라 목표가 기준보다 높으면 더 줄지 않는다.
+                        return tuning.HypothermiaDamagePerDegree * Mathf.Max(0, tuning.HypothermiaAt - Target);
+                    case State.Hyperthermia:
+                        return abnormalTime >= tuning.HyperthermiaDamageDelay ? tuning.HyperthermiaDamage : 0;
+                    default:
+                        return 0;
+                }
+            }
+        }
+
+        public void Tick(float dt, bool night, bool nearFire, bool torch, Rest rest, float fever, Weather weather = Weather.Clear)
+        {
+            float outside = tuning.BaseTarget + (night ? tuning.NightOffset : 0) + WeatherOffset(weather);
             float target;
             switch (rest)
             {
                 case Rest.Normal: target = Normal; break;
                 case Rest.Sunny: target = tuning.SunnyRestTarget; break;
-                case Rest.Cold: target = tuning.ColdRestTarget; break;
+                case Rest.Cold: target = outside + tuning.ColdRestOffset; break;
                 default:
-                    target = nearFire ? tuning.FireTarget : night ? tuning.NightTarget : tuning.DayTarget;
-                    if (torch && !nearFire) target += tuning.TorchBonus;
+                    target = outside;
+                    if (nearFire) target += tuning.FireBonus;
+                    else if (torch) target += tuning.TorchBonus;
                     break;
             }
-            target = Mathf.Clamp(target + fever, tuning.MinTarget, tuning.MaxTarget);
-            Current = Mathf.MoveTowards(Current, target, tuning.TemperatureRate * dt);
+            Target = Mathf.Clamp(target + fever, tuning.MinTarget, tuning.MaxTarget);
+            float rate = Target > Current ? tuning.WarmPerSecond : tuning.CoolPerSecond;
+            Current = Mathf.MoveTowards(Current, Target, rate * dt);
             abnormalTime = Abnormal ? abnormalTime + dt : 0;
         }
+
+        float WeatherOffset(Weather weather) => weather == Weather.Storm ? tuning.StormOffset : weather == Weather.Rain ? tuning.RainOffset : 0;
 
         public void Reset()
         {
             Current = Normal;
+            Target = Normal;
             abnormalTime = 0;
         }
     }

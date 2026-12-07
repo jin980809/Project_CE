@@ -1,0 +1,396 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Threading;
+using System.Threading.Tasks;
+using Newtonsoft.Json.Linq;
+
+namespace ProjectCE.Core.Api
+{
+    /// <summary>
+    /// 서버 없이 가짜로 답하는 로비 API. 서버가 꺼져 있거나 아직 없는 기능의 UI를 만들 때 쓴다.
+    /// 데이터는 메모리에만 있어서 플레이를 멈추면 사라진다.
+    ///
+    /// - 로그인: 아무 아이디·비밀번호나 성공한다. 처음 보는 아이디면 닉네임 없는 계정을 새로 만든다. (닉네임 설정 화면 확인용)
+    /// - 방: 다른 사람이 만든 예시 방이 3개 있다. 잠긴 방의 비밀번호는 "1234".
+    /// - 월드·저장본: 계정당 3개, 저장 번호 규칙 등 서버와 같은 규칙으로 막는다.
+    /// - 오류 화면 확인: <see cref="FailNext"/>로 다음 요청을 원하는 코드로 실패시킨다.
+    /// </summary>
+    public sealed class MockLobbyApi : ILobbyApi
+    {
+        public const string LockedRoomPassword = "1234";
+        private const int MaxWorlds = 3;
+
+        /// <summary>응답을 늦추는 시간(밀리초). 로딩 표시를 확인할 때 늘린다.</summary>
+        public int DelayMilliseconds { get; set; } = 300;
+
+        private readonly Dictionary<string, MockAccount> _accounts = new Dictionary<string, MockAccount>();
+        private readonly List<MockRoom> _rooms = new List<MockRoom>();
+        private readonly Dictionary<long, MockWorld> _worlds = new Dictionary<long, MockWorld>();
+        private MockAccount _session;
+        private string _failNextCode;
+        private long _nextId = 100;
+
+        public bool IsLoggedIn => _session != null;
+        public AccountProfile Me => _session?.Profile;
+        public event Action<string> SessionLost;
+
+        public MockLobbyApi()
+        {
+            var others = new[] { ("모닥불지기", 3, 4, 12, false), ("섬탈출단", 1, 4, 3, true), ("늦게자는곰", 4, 4, 27, false) };
+            foreach (var (host, players, max, days, locked) in others)
+            {
+                _rooms.Add(new MockRoom
+                {
+                    HostAccountId = -1,
+                    Password = locked ? LockedRoomPassword : null,
+                    Summary = new RoomSummary
+                    {
+                        RoomId = NextId(), Name = host + "의 섬", HostNickname = host,
+                        CurrentPlayers = players, MaxPlayers = max, DaysSurvived = days, Locked = locked,
+                    },
+                });
+            }
+        }
+
+        /// <summary>다음 요청 하나를 이 코드로 실패시킨다. 예: <c>mock.FailNext(ApiErrorCodes.SessionReplaced)</c></summary>
+        public void FailNext(string code) => _failNextCode = code;
+
+        // ---- 계정 ----
+
+        public async Task<RegisterResult> RegisterAsync(string loginId, string password, CancellationToken ct = default)
+        {
+            await Begin(ct, needsLogin: false);
+            if (_accounts.ContainsKey(loginId ?? ""))
+            {
+                throw Error(409, ApiErrorCodes.LoginIdTaken);
+            }
+
+            var account = AddAccount(loginId);
+            return new RegisterResult { AccountId = account.Profile.AccountId, RecoveryCode = "MOCK-RECOVERY-CODE" };
+        }
+
+        public async Task<LoginResult> LoginAsync(string loginId, string password, CancellationToken ct = default)
+        {
+            await Begin(ct, needsLogin: false);
+            if (string.IsNullOrEmpty(loginId) || string.IsNullOrEmpty(password))
+            {
+                throw Error(401, ApiErrorCodes.LoginFailed);
+            }
+
+            _session = _accounts.TryGetValue(loginId, out var account) ? account : AddAccount(loginId);
+            return new LoginResult { Token = "mock-token", ExpiresAt = DateTimeOffset.UtcNow.AddDays(7), Account = _session.Profile };
+        }
+
+        public async Task<string> ResetPasswordAsync(string loginId, string recoveryCode, string newPassword, CancellationToken ct = default)
+        {
+            await Begin(ct, needsLogin: false);
+            return "MOCK-RECOVERY-CODE-2";
+        }
+
+        public async Task<AccountProfile> GetMeAsync(CancellationToken ct = default)
+        {
+            await Begin(ct);
+            return _session.Profile;
+        }
+
+        public async Task<NicknameCheckResult> CheckNicknameAsync(string nickname, CancellationToken ct = default)
+        {
+            await Begin(ct);
+            return new NicknameCheckResult { Nickname = nickname, Available = NicknameProblem(nickname) == null, Reason = NicknameProblem(nickname) };
+        }
+
+        public async Task<AccountProfile> SetNicknameAsync(string nickname, CancellationToken ct = default)
+        {
+            await Begin(ct);
+            var problem = NicknameProblem(nickname);
+            if (problem != null)
+            {
+                throw Error(problem == ApiErrorCodes.NicknameTaken ? 409 : 400, problem);
+            }
+
+            _session.Profile.Nickname = nickname;
+            return _session.Profile;
+        }
+
+        public async Task<AccountProfile> SetAppearanceAsync(object appearance, CancellationToken ct = default)
+        {
+            await Begin(ct);
+            _session.Profile.Appearance = appearance == null ? null : JToken.FromObject(appearance);
+            return _session.Profile;
+        }
+
+        public async Task LogoutAsync(CancellationToken ct = default)
+        {
+            await Begin(ct, needsLogin: false);
+            _session = null;
+        }
+
+        public async Task DeleteAccountAsync(string password, CancellationToken ct = default)
+        {
+            await Begin(ct);
+            foreach (var world in _worlds.Values.Where(w => w.OwnerId == _session.Profile.AccountId).ToList())
+            {
+                RemoveWorld(world);
+            }
+
+            _accounts.Remove(_session.Profile.LoginId);
+            _session = null;
+        }
+
+        // ---- 방 ----
+
+        public async Task<IReadOnlyList<RoomSummary>> ListRoomsAsync(CancellationToken ct = default)
+        {
+            await Begin(ct);
+            return _rooms.Select(r => r.Summary).ToList();
+        }
+
+        public async Task<CreateRoomResult> CreateRoomAsync(string name, string password, string address, int port, long? worldId = null, CancellationToken ct = default)
+        {
+            await Begin(ct);
+            if (!_session.Profile.HasNickname)
+            {
+                throw Error(409, ApiErrorCodes.NicknameRequired);
+            }
+
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                throw Error(400, ApiErrorCodes.RoomNameInvalid);
+            }
+
+            var days = 0;
+            if (worldId != null)
+            {
+                days = OwnedWorld(worldId.Value).Summary.DaysSurvived;
+            }
+
+            var room = new MockRoom
+            {
+                HostAccountId = _session.Profile.AccountId,
+                Password = string.IsNullOrEmpty(password) ? null : password,
+                Summary = new RoomSummary
+                {
+                    RoomId = NextId(), Name = name, HostNickname = _session.Profile.Nickname,
+                    CurrentPlayers = 1, MaxPlayers = 4, DaysSurvived = days, Locked = !string.IsNullOrEmpty(password),
+                },
+            };
+            _rooms.Add(room);
+            return new CreateRoomResult { RoomId = room.Summary.RoomId, HeartbeatIntervalSeconds = 15 };
+        }
+
+        public async Task<JoinRoomResult> JoinRoomAsync(long roomId, string password = null, CancellationToken ct = default)
+        {
+            await Begin(ct);
+            var room = FindRoom(roomId);
+            if (room.Password != null && room.Password != password)
+            {
+                throw Error(403, ApiErrorCodes.RoomPasswordWrong);
+            }
+
+            if (room.Summary.CurrentPlayers >= room.Summary.MaxPlayers)
+            {
+                throw Error(409, ApiErrorCodes.RoomFull);
+            }
+
+            room.Summary.Joined = true;
+            room.Summary.LastPlayedAt = DateTimeOffset.UtcNow;
+            return new JoinRoomResult { Address = "127.0.0.1", Port = 7777 };
+        }
+
+        public async Task HeartbeatAsync(long roomId, int currentPlayers, int daysSurvived, CancellationToken ct = default)
+        {
+            await Begin(ct);
+            var room = HostedRoom(roomId);
+            room.Summary.CurrentPlayers = currentPlayers;
+            room.Summary.DaysSurvived = daysSurvived;
+        }
+
+        public async Task CloseRoomAsync(long roomId, CancellationToken ct = default)
+        {
+            await Begin(ct);
+            _rooms.Remove(HostedRoom(roomId));
+        }
+
+        // ---- 월드 ----
+
+        public async Task<IReadOnlyList<WorldSummary>> ListWorldsAsync(CancellationToken ct = default)
+        {
+            await Begin(ct);
+            return _worlds.Values.Where(w => w.OwnerId == _session.Profile.AccountId).Select(w => w.Summary).ToList();
+        }
+
+        public async Task<WorldSummary> CreateWorldAsync(string name, CancellationToken ct = default)
+        {
+            await Begin(ct);
+            if (string.IsNullOrWhiteSpace(name) || name.Length > 24)
+            {
+                throw Error(400, ApiErrorCodes.WorldNameInvalid);
+            }
+
+            if (_worlds.Values.Count(w => w.OwnerId == _session.Profile.AccountId) >= MaxWorlds)
+            {
+                throw Error(409, ApiErrorCodes.WorldLimitReached);
+            }
+
+            var world = new MockWorld
+            {
+                OwnerId = _session.Profile.AccountId,
+                Summary = new WorldSummary { WorldId = NextId(), Name = name, CreatedAt = DateTimeOffset.UtcNow },
+            };
+            _worlds.Add(world.Summary.WorldId, world);
+            return world.Summary;
+        }
+
+        public async Task DeleteWorldAsync(long worldId, CancellationToken ct = default)
+        {
+            await Begin(ct);
+            RemoveWorld(OwnedWorld(worldId));
+        }
+
+        public async Task<SaveInfo> UploadSaveAsync(long worldId, SaveSlot slot, byte[] gzip, long saveIndex, int daysSurvived, CancellationToken ct = default)
+        {
+            await Begin(ct);
+            var world = OwnedWorld(worldId);
+            // 서버와 같은 검사: gzip 파일인지(앞 2바이트), 저장 번호가 latest보다 큰지
+            if (gzip == null || gzip.Length < 2 || gzip[0] != 0x1f || gzip[1] != 0x8b || saveIndex <= 0)
+            {
+                throw Error(400, ApiErrorCodes.SaveInvalid);
+            }
+
+            if (world.Summary.Latest != null && saveIndex <= world.Summary.Latest.SaveIndex)
+            {
+                throw Error(409, ApiErrorCodes.SaveIndexStale);
+            }
+
+            var info = new SaveInfo
+            {
+                SaveIndex = saveIndex, SizeBytes = gzip.Length, Sha256 = Sha256Hex(gzip),
+                DaysSurvived = daysSurvived, SavedAt = DateTimeOffset.UtcNow,
+            };
+            var copy = (byte[])gzip.Clone();
+            world.LatestContent = copy;
+            world.Summary.Latest = info;
+            // 아침 저장은 최신 칸도 같이 바꾼다. (서버 규칙)
+            if (slot == SaveSlot.Morning)
+            {
+                world.MorningContent = copy;
+                world.Summary.Morning = info;
+            }
+
+            world.Summary.DaysSurvived = daysSurvived;
+            return info;
+        }
+
+        public async Task<SaveDownload> DownloadSaveAsync(long worldId, SaveSlot slot, CancellationToken ct = default)
+        {
+            await Begin(ct);
+            var world = OwnedWorld(worldId);
+            var info = slot == SaveSlot.Morning ? world.Summary.Morning : world.Summary.Latest;
+            var content = slot == SaveSlot.Morning ? world.MorningContent : world.LatestContent;
+            if (info == null)
+            {
+                throw Error(404, ApiErrorCodes.SaveNotFound);
+            }
+
+            return new SaveDownload { Info = info, Content = (byte[])content.Clone() };
+        }
+
+        // ---- 내부 ----
+
+        private sealed class MockAccount
+        {
+            public AccountProfile Profile;
+        }
+
+        private sealed class MockRoom
+        {
+            public long HostAccountId;
+            public string Password;
+            public RoomSummary Summary;
+        }
+
+        private sealed class MockWorld
+        {
+            public long OwnerId;
+            public WorldSummary Summary;
+            public byte[] LatestContent;
+            public byte[] MorningContent;
+        }
+
+        /// <summary>모든 요청의 앞부분: 지연, FailNext, 로그인 확인.</summary>
+        private async Task Begin(CancellationToken ct, bool needsLogin = true)
+        {
+            if (DelayMilliseconds > 0)
+            {
+                await Task.Delay(DelayMilliseconds, ct);
+            }
+
+            ct.ThrowIfCancellationRequested();
+
+            if (_failNextCode != null)
+            {
+                var code = _failNextCode;
+                _failNextCode = null;
+                if (ApiErrorCodes.IsSessionLost(code) && _session != null)
+                {
+                    _session = null;
+                    SessionLost?.Invoke(code);
+                }
+
+                throw Error(code == ApiErrorCodes.NetworkError ? 0 : 400, code);
+            }
+
+            if (needsLogin && _session == null)
+            {
+                throw Error(401, ApiErrorCodes.Unauthorized);
+            }
+        }
+
+        private MockAccount AddAccount(string loginId)
+        {
+            var account = new MockAccount { Profile = new AccountProfile { AccountId = NextId(), LoginId = loginId } };
+            _accounts[loginId] = account;
+            return account;
+        }
+
+        private string NicknameProblem(string nickname)
+        {
+            if (string.IsNullOrWhiteSpace(nickname) || nickname.Length < 2 || nickname.Length > 16)
+            {
+                return ApiErrorCodes.NicknameInvalid;
+            }
+
+            var taken = _accounts.Values.Any(a => a != _session && a.Profile.Nickname == nickname)
+                || _rooms.Any(r => r.HostAccountId == -1 && r.Summary.HostNickname == nickname);
+            return taken ? ApiErrorCodes.NicknameTaken : null;
+        }
+
+        private MockRoom FindRoom(long roomId) =>
+            _rooms.FirstOrDefault(r => r.Summary.RoomId == roomId) ?? throw Error(404, ApiErrorCodes.RoomNotFound);
+
+        private MockRoom HostedRoom(long roomId)
+        {
+            var room = FindRoom(roomId);
+            return room.HostAccountId == _session.Profile.AccountId ? room : throw Error(403, ApiErrorCodes.RoomNotHost);
+        }
+
+        private MockWorld OwnedWorld(long worldId) =>
+            _worlds.TryGetValue(worldId, out var world) && world.OwnerId == _session.Profile.AccountId
+                ? world
+                : throw Error(404, ApiErrorCodes.WorldNotFound);
+
+        private void RemoveWorld(MockWorld world) => _worlds.Remove(world.Summary.WorldId);
+
+        private long NextId() => _nextId++;
+
+        private static ApiException Error(int status, string code) => new ApiException(status, code, "[목업] " + code);
+
+        private static string Sha256Hex(byte[] data)
+        {
+            using var sha = SHA256.Create();
+            return BitConverter.ToString(sha.ComputeHash(data)).Replace("-", "").ToLowerInvariant();
+        }
+    }
+}
