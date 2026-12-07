@@ -4656,7 +4656,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: ProjectCE.Features::ProjectCE.Features.DayNight.DayNightCycle
   _sun: {fileID: 3864215433417278810}
   _moon: {fileID: 0}
-  _font: {fileID: 0}
   _time: 0.35
   _autoAdvance: 1
   _fastForward: 30
