@@ -1,0 +1,273 @@
+using System.Collections.Generic;
+using Mirror;
+using ProjectCE.Core;
+using ProjectCE.Features.Inventory;
+using UnityEngine;
+using Msg = ProjectCE.Features.LocalMulti.LocalMultiMessages;
+
+namespace ProjectCE.Features.LocalMulti
+{
+    /// <summary>
+    /// 섬 상태 동기화 1단계: 섬 시계, 채집물 고갈, 바닥 아이템.
+    ///
+    /// 원칙: 섬 상태는 방장이 정하고 모두에게 보낸다. 다른 기능(인벤토리 등)은 네트워크를 모르고,
+    /// 자기 일(캤다, 아이템이 생겼다)을 정적 이벤트로 알리기만 한다. 이 컴포넌트가 그 소식을 메시지로 바꿔 주고받는다.
+    /// - 채집물: 누가 캐면 모두의 화면에서 숨는다. 다시 나타나는 시간은 각 PC가 같은 규칙으로 센다.
+    /// - 바닥 아이템: 생긴 PC가 번호를 붙여 알리고 모두 같은 자리에 만든다. 줍기는 방장에게 먼저 물어서 한 사람만 가져간다.
+    /// - 시계: 방장 시간을 1초마다 보내 맞춘다.
+    /// 늦게 들어온 사람에게는 방장이 지금 상태를 한꺼번에 보낸다(<see cref="SendSnapshot"/>).
+    ///
+    /// 섬 씬에서 <see cref="LocalIslandBootstrap"/>가 붙인다. 메시지 처리기는 접속할 때 미리 등록해 두고(<see cref="RegisterHandlers"/>),
+    /// 이 컴포넌트가 없을 때 온 메시지는 버린다(늦게 들어온 사람은 스냅숏으로 따라잡음).
+    /// </summary>
+    public sealed class LocalWorldSync : MonoBehaviour
+    {
+        private const float ClockInterval = 1f;
+        private const float PruneInterval = 10f;
+
+        public static LocalWorldSync Instance { get; private set; }
+
+        private readonly Dictionary<int, ResourceNode> _nodes = new Dictionary<int, ResourceNode>();
+        private readonly Dictionary<ResourceNode, int> _nodeIds = new Dictionary<ResourceNode, int>();
+        private readonly Dictionary<long, GroundItem> _items = new Dictionary<long, GroundItem>();
+        // 방장만 씀: 이미 누가 가져간 아이템 번호.
+        private readonly HashSet<long> _claimed = new HashSet<long>();
+        private readonly List<long> _stale = new List<long>();
+        private long _nextItem;
+        private float _nextClock, _nextPrune;
+
+        private void Awake()
+        {
+            Instance = this;
+            // 다시 들어온 같은 자리 번호와 겹치지 않게 시작 번호를 섞는다.
+            _nextItem = (long)Random.Range(0, 1 << 20) << 16;
+            ResourceNode.Harvested += OnLocalHarvest;
+            GroundItem.Spawned += OnLocalSpawn;
+            GroundItem.PickupGate = AllowPickup;
+        }
+
+        private void Start()
+        {
+            IndexNodes();
+        }
+
+        private void OnDestroy()
+        {
+            ResourceNode.Harvested -= OnLocalHarvest;
+            GroundItem.Spawned -= OnLocalSpawn;
+            if (GroundItem.PickupGate == (System.Func<GroundItem, bool>)AllowPickup) GroundItem.PickupGate = null;
+            if (Instance == this) Instance = null;
+        }
+
+        private void Update()
+        {
+            if (NetworkServer.active && Time.unscaledTime >= _nextClock)
+            {
+                _nextClock = Time.unscaledTime + ClockInterval;
+                NetworkServer.SendToReady(new Msg.ClockSync { Day = WorldClock.Day, Time = WorldClock.Time }, Channels.Unreliable);
+            }
+            if (Time.unscaledTime >= _nextPrune)
+            {
+                _nextPrune = Time.unscaledTime + PruneInterval;
+                Prune();
+            }
+        }
+
+        // ---- 채집물 번호 ----
+
+        // 같은 시드면 모든 PC에서 채집물 자리가 같으므로, 10cm 단위로 반올림한 위치로 번호를 만든다.
+        // 같은 번호가 나오면(거의 없음) 생긴 순서대로 1씩 더한다. 생긴 순서도 PC마다 같다.
+        private void IndexNodes()
+        {
+            _nodes.Clear();
+            _nodeIds.Clear();
+            foreach (var node in ResourceNode.All)
+            {
+                var p = node.transform.position;
+                int id = unchecked(Mathf.RoundToInt(p.x * 10f) * 73856093 ^ Mathf.RoundToInt(p.z * 10f) * 19349663 ^ Mathf.RoundToInt(p.y * 10f) * 83492791);
+                while (_nodes.ContainsKey(id)) id = unchecked(id + 1);
+                _nodes[id] = node;
+                _nodeIds[node] = id;
+            }
+        }
+
+        private ResourceNode FindNode(int id)
+        {
+            if (_nodes.Count == 0) IndexNodes();
+            return _nodes.TryGetValue(id, out var node) && node != null ? node : null;
+        }
+
+        // ---- 이 PC에서 생긴 일 → 보내기 ----
+
+        private void OnLocalHarvest(ResourceNode node)
+        {
+            if (!NetworkClient.isConnected) return;
+            if (_nodeIds.Count == 0) IndexNodes();
+            if (_nodeIds.TryGetValue(node, out int id)) NetworkClient.Send(new Msg.NodeHarvested { NodeId = id });
+        }
+
+        private void OnLocalSpawn(GroundItem item, Vector3 velocity)
+        {
+            if (!NetworkClient.isConnected) return;
+            long id = ((long)(LocalSession.Slot + 1) << 40) | (++_nextItem & 0xFF_FFFF_FFFFL);
+            item.NetId = id;
+            _items[id] = item;
+            NetworkClient.Send(new Msg.ItemSpawned
+            {
+                Id = id, Type = (int)item.Type, Amount = item.Amount, Position = item.transform.position, Velocity = velocity,
+            });
+        }
+
+        private bool AllowPickup(GroundItem item)
+        {
+            // 번호가 없는 것(이 PC에만 있음)이나 접속이 끊긴 상태면 바로 줍는다.
+            if (item.NetId == 0 || !NetworkClient.isConnected) return true;
+            NetworkClient.Send(new Msg.ItemClaim { Id = item.NetId });
+            return false;
+        }
+
+        // ---- 늦게 들어온 사람 ----
+
+        /// <summary>방장: 막 준비된 참가자에게 지금 섬 상태를 보낸다.</summary>
+        public void SendSnapshot(NetworkConnectionToClient conn)
+        {
+            conn.Send(new Msg.ClockSync { Day = WorldClock.Day, Time = WorldClock.Time });
+
+            var nodeIds = new List<int>();
+            var remaining = new List<float>();
+            foreach (var pair in _nodeIds)
+            {
+                if (pair.Key == null || pair.Key.Available) continue;
+                nodeIds.Add(pair.Value);
+                remaining.Add(pair.Key.RespawnRemaining);
+            }
+            conn.Send(new Msg.NodeSnapshot { NodeIds = nodeIds.ToArray(), Remaining = remaining.ToArray() });
+
+            var ids = new List<long>();
+            var types = new List<int>();
+            var amounts = new List<int>();
+            var positions = new List<Vector3>();
+            foreach (var item in GroundItem.All)
+            {
+                if (item == null || item.NetId == 0 || item.Flying || _claimed.Contains(item.NetId)) continue;
+                ids.Add(item.NetId);
+                types.Add((int)item.Type);
+                amounts.Add(item.Amount);
+                positions.Add(item.transform.position);
+            }
+            conn.Send(new Msg.ItemSnapshot { Ids = ids.ToArray(), Types = types.ToArray(), Amounts = amounts.ToArray(), Positions = positions.ToArray() });
+        }
+
+        private void Prune()
+        {
+            _stale.Clear();
+            foreach (var pair in _items)
+                if (pair.Value == null) _stale.Add(pair.Key);
+            foreach (var id in _stale)
+            {
+                _items.Remove(id);
+                _claimed.Remove(id);
+            }
+        }
+
+        // ================= 메시지 처리기 =================
+
+        /// <summary>방장: 참가자가 보내는 메시지 처리기. 서버가 켜질 때 부른다.</summary>
+        public static void RegisterServerHandlers()
+        {
+            NetworkServer.ReplaceHandler<Msg.NodeHarvested>(OnServerHarvest);
+            NetworkServer.ReplaceHandler<Msg.ItemSpawned>(OnServerItemSpawned);
+            NetworkServer.ReplaceHandler<Msg.ItemClaim>(OnServerItemClaim);
+        }
+
+        /// <summary>모두(방장 포함): 방장이 보내는 메시지 처리기. 클라이언트가 켜질 때 부른다.</summary>
+        public static void RegisterClientHandlers()
+        {
+            NetworkClient.ReplaceHandler<Msg.ClockSync>(OnClock);
+            NetworkClient.ReplaceHandler<Msg.NodeHarvested>(OnHarvest);
+            NetworkClient.ReplaceHandler<Msg.NodeSnapshot>(OnNodeSnapshot);
+            NetworkClient.ReplaceHandler<Msg.ItemSpawned>(OnItemSpawned);
+            NetworkClient.ReplaceHandler<Msg.ItemTaken>(OnItemTaken);
+            NetworkClient.ReplaceHandler<Msg.ItemSnapshot>(OnItemSnapshot);
+        }
+
+        internal static int SlotOf(NetworkConnectionToClient conn) => conn?.authenticationData is LocalPlayerInfo info ? info.Slot : -1;
+
+        // ---- 방장 ----
+
+        private static void OnServerHarvest(NetworkConnectionToClient conn, Msg.NodeHarvested msg)
+        {
+            msg.From = SlotOf(conn);
+            NetworkServer.SendToReady(msg);
+        }
+
+        private static void OnServerItemSpawned(NetworkConnectionToClient conn, Msg.ItemSpawned msg)
+        {
+            msg.From = SlotOf(conn);
+            NetworkServer.SendToReady(msg);
+        }
+
+        private static void OnServerItemClaim(NetworkConnectionToClient conn, Msg.ItemClaim msg)
+        {
+            var sync = Instance;
+            if (sync == null || !sync._claimed.Add(msg.Id)) return; // 이미 누가 가져감
+            NetworkServer.SendToReady(new Msg.ItemTaken { Id = msg.Id, By = SlotOf(conn) });
+        }
+
+        // ---- 모두 ----
+
+        private static void OnClock(Msg.ClockSync msg)
+        {
+            if (NetworkServer.active) return; // 방장 시계가 기준
+            WorldClock.Day = msg.Day;
+            WorldClock.Time = msg.Time;
+        }
+
+        private static void OnHarvest(Msg.NodeHarvested msg)
+        {
+            var sync = Instance;
+            if (sync == null || msg.From == LocalSession.Slot) return; // 내가 캔 것은 이미 숨겼다
+            sync.FindNode(msg.NodeId)?.ApplyRemoteHarvest();
+        }
+
+        private static void OnNodeSnapshot(Msg.NodeSnapshot msg)
+        {
+            var sync = Instance;
+            if (sync == null || msg.NodeIds == null) return;
+            for (int i = 0; i < msg.NodeIds.Length; i++)
+                sync.FindNode(msg.NodeIds[i])?.ApplyRemoteHarvest(msg.Remaining != null && i < msg.Remaining.Length ? msg.Remaining[i] : -1f);
+        }
+
+        private static void OnItemSpawned(Msg.ItemSpawned msg)
+        {
+            var sync = Instance;
+            if (sync == null || msg.From == LocalSession.Slot || sync._items.ContainsKey(msg.Id)) return;
+            sync._items[msg.Id] = GroundItem.SpawnRemote(msg.Id, (ResourceType)msg.Type, msg.Amount, msg.Position, msg.Velocity);
+        }
+
+        private static void OnItemTaken(Msg.ItemTaken msg)
+        {
+            var sync = Instance;
+            if (sync == null || !sync._items.TryGetValue(msg.Id, out var item) || item == null) return;
+            if (msg.By == LocalSession.Slot)
+            {
+                item.GrantPickup(LocalIslandBootstrap.LocalSurvivor);
+                return;
+            }
+            sync._items.Remove(msg.Id);
+            Destroy(item.gameObject);
+        }
+
+        private static void OnItemSnapshot(Msg.ItemSnapshot msg)
+        {
+            var sync = Instance;
+            if (sync == null || msg.Ids == null) return;
+            for (int i = 0; i < msg.Ids.Length; i++)
+            {
+                if (sync._items.ContainsKey(msg.Ids[i])) continue;
+                // 이미 땅에 있는 것이라 속도 없이 그 자리에 둔다(살짝 떨어져 바닥에 닿음).
+                sync._items[msg.Ids[i]] = GroundItem.SpawnRemote(msg.Ids[i], (ResourceType)msg.Types[i], msg.Amounts[i], msg.Positions[i] + Vector3.up * .05f, Vector3.zero);
+            }
+        }
+    }
+}

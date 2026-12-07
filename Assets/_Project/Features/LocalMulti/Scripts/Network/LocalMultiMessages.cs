@@ -44,5 +44,62 @@ namespace ProjectCE.Features.LocalMulti
             public string Nickname;
             public string RoomName;
         }
+    
+        // ---- 섬 상태 (LocalWorldSync) ----
+        // From은 보낸 사람 자리 번호(LocalSession.Slot). 방장이 접속 정보로 채워서 다시 보내므로 참가자가 속일 수 없다.
+
+        /// <summary>방장 → 모두: 섬 시계. 1초마다.</summary>
+        public struct ClockSync : NetworkMessage
+        {
+            public int Day;
+            public float Time;
+        }
+
+        /// <summary>누가 채집물을 캤다. 참가자 → 방장 → 모두.</summary>
+        public struct NodeHarvested : NetworkMessage
+        {
+            public int NodeId;
+            public int From;
+        }
+
+        /// <summary>방장 → 늦게 들어온 사람: 지금 숨어 있는 채집물과 다시 나타날 때까지 남은 시간.</summary>
+        public struct NodeSnapshot : NetworkMessage
+        {
+            public int[] NodeIds;
+            public float[] Remaining;
+        }
+
+        /// <summary>바닥 아이템이 생겼다. 만든 PC → 방장 → 모두.</summary>
+        public struct ItemSpawned : NetworkMessage
+        {
+            public long Id;
+            public int Type;
+            public int Amount;
+            public UnityEngine.Vector3 Position;
+            public UnityEngine.Vector3 Velocity;
+            public int From;
+        }
+
+        /// <summary>이 아이템을 줍고 싶다. 참가자 → 방장. 방장은 먼저 온 한 사람에게만 ItemTaken을 보낸다.</summary>
+        public struct ItemClaim : NetworkMessage
+        {
+            public long Id;
+        }
+
+        /// <summary>방장 → 모두: By가 이 아이템을 가져갔다. By 본인은 줍고, 나머지는 지운다.</summary>
+        public struct ItemTaken : NetworkMessage
+        {
+            public long Id;
+            public int By;
+        }
+
+        /// <summary>방장 → 늦게 들어온 사람: 지금 바닥에 있는 아이템.</summary>
+        public struct ItemSnapshot : NetworkMessage
+        {
+            public long[] Ids;
+            public int[] Types;
+            public int[] Amounts;
+            public UnityEngine.Vector3[] Positions;
+        }
     }
 }

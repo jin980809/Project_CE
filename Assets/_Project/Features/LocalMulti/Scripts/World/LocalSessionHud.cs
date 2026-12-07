@@ -6,8 +6,8 @@ using UnityEngine.InputSystem;
 namespace ProjectCE.Features.LocalMulti
 {
     /// <summary>
-    /// 섬 씬 오른쪽 위의 방 정보(방 이름, 인원)와 F10 "방 나가기" 창. 개발용 IMGUI라 진짜 UI가 나오면 바꾼다.
-    /// Esc는 가방 창이 쓰므로 F10을 쓴다.
+    /// 섬 씬 오른쪽 위의 방 정보(방 이름, 인원)와 F8 "방 나가기" 창. 개발용 IMGUI라 진짜 UI가 나오면 바꾼다.
+    /// Esc는 가방 창이, F10은 낮밤 빨리 감기(에디터)가 쓰므로 F8을 쓴다.
     /// </summary>
     public sealed class LocalSessionHud : MonoBehaviour
     {
@@ -23,7 +23,7 @@ namespace ProjectCE.Features.LocalMulti
         {
             if (!NetworkClient.active && !NetworkServer.active) return;
             var keyboard = Keyboard.current;
-            if (keyboard != null && keyboard.f10Key.wasPressedThisFrame) SetConfirm(!_confirmOpen);
+            if (keyboard != null && keyboard.f8Key.wasPressedThisFrame) SetConfirm(!_confirmOpen);
             if (_confirmOpen && keyboard != null && keyboard.escapeKey.wasPressedThisFrame) SetConfirm(false);
             if (Time.unscaledTime >= _nextCount)
             {
@@ -50,7 +50,7 @@ namespace ProjectCE.Features.LocalMulti
             EnsureStyles(s);
 
             string role = NetworkServer.active ? "방장" : "참가";
-            string line = LocalSession.RoomName + "  ·  " + _players + "/" + LocalSession.MaxPlayers + "명  ·  " + role + "\nF10: 방 나가기";
+            string line = LocalSession.RoomName + "  ·  " + _players + "/" + LocalSession.MaxPlayers + "명  ·  " + role + "\nF8: 방 나가기";
             var box = new Rect(Screen.width - 270 * s - 12 * s, 12 * s, 270 * s, 46 * s);
             GUI.color = new Color(0, 0, 0, .45f);
             GUI.DrawTexture(box, Texture2D.whiteTexture);

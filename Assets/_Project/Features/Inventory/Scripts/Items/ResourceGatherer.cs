@@ -178,7 +178,8 @@ namespace ProjectCE.Features.Inventory
                     blockedByFull = true;
                     continue;
                 }
-                item.FlyTo(transform);
+                // 멀티에서는 방장이 먼저 집은 사람을 정한다(허락이 오면 그때 날아옴).
+                item.TryBeginPickup(transform);
             }
             if (blockedByFull && Time.unscaledTime >= _fullWarnAt)
             {
