@@ -18,12 +18,12 @@ namespace ProjectCE.Editor
     public static class ConstructionSetup
     {
         private const string Root = "Assets/_Project/Features/Construction";
-        private const string ArtDir = Root + "/Art";
-        private const string MatDir = Root + "/Materials";
-        private const string PrefabDir = Root + "/Prefabs";
-        private const string BlueprintDir = Root + "/Blueprints";
-        private const string ShaderPath = Root + "/Shaders/ConstructionReveal.shader";
-        private const string EnvDir = "Assets/_Project/Shared/Art/Environment/Island";
+        private const string ArtDir = Root + "/Art/Models";
+        private const string MatDir = Root + "/Art/Materials";
+        private const string PrefabDir = Root + "/Prefabs/Structures";
+        private const string BlueprintDir = "Assets/_Project/Data/Construction/Blueprints";
+        private const string ShaderPath = Root + "/Art/Shaders/ConstructionReveal.shader";
+        private const string EnvDir = "Assets/_Project/Shared/Art/Environment/Island/Models";
         private static readonly float[] PlankHeights = { .43f, .92f };
 
         private struct StageDef

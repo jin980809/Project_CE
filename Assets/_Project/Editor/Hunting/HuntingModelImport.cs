@@ -36,7 +36,7 @@ namespace ProjectCE.Editor.Hunting
         Material OnAssignMaterialModel(Material source, Renderer renderer)
         {
             if (!assetPath.StartsWith(Models)) return null;
-            return AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Features/Hunting/Resources/Hunting/FieldPalette.mat");
+            return AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Features/Hunting/Resources/Hunting/Materials/FieldPalette.mat");
         }
     }
 }

@@ -17,28 +17,35 @@ Assets/
 │   │   ├── Prefabs/
 │   │   └── ProjectCE.Core.asmdef
 │   ├── Features/                기능별 폴더
-│   │   ├── Construction/        건설 (Scripts, Prefabs, Blueprints, Modular, Art, Materials, Shaders)
+│   │   ├── Construction/        건설
+│   │   │   ├── Art/{Models, Materials, Shaders}
+│   │   │   └── Prefabs/{Structures, Modular}       단계 건설물, 조립식 부품
 │   │   ├── DayNight/            낮밤 주기
 │   │   ├── Hunting/
 │   │   │   ├── Scripts/{Wildlife, Survivor, World}   동물, 생존자 장비·입력·카메라, 사냥 월드 흐름
-│   │   │   └── Resources/Hunting/                    Resources.Load로 읽는 셰이더·모델·텍스처
+│   │   │   └── Resources/Hunting/{Shaders, Materials, Models, Textures}   Resources.Load로 읽음
 │   │   ├── Inventory/
 │   │   │   ├── Scripts/{Items, Crafting, UI, Player} 바닥 물건·채집, 제작·작업대, 가방 창·퀵슬롯, 가방·장비
 │   │   │   └── Art/Resources/InventoryIcons/         아이콘 (Resources.Load)
 │   │   ├── Outgame/             로그인·로비·방 흐름 (Scripts/Steps, Scripts/Views)
-│   │   ├── Player/              플레이어 모델·애니메이션·프리팹
+│   │   ├── Player/              플레이어 (Art/Character/{Models, Textures, Materials})
 │   │   ├── Survival/            생존 수치 (체력, 허기, 수분, 체온, 상태 이상)
 │   │   ├── UI/                  공용 HUD
-│   │   ├── WorldGen/            시드 섬 생성 (Scripts/{Generation, Building, Network}, Prefabs/Harvest, Art)
+│   │   ├── WorldGen/            시드 섬 생성
+│   │   │   ├── Scripts/{Generation, Building, Network}
+│   │   │   ├── Prefabs/{Environment, Camp, Harvest}
+│   │   │   └── Art/{CoastalFloatplane, FreshwaterPond, WreckageProps, Ocean, PostProcess}  각각 Models·Materials·Prefabs 등으로 나눔
 │   │   ├── Combat/              (비어 있음, 전투 기능용 자리)
 │   │   └── ProjectCE.Features.asmdef
 │   ├── Shared/                  두 개 이상 기능이 같이 쓰는 것
 │   │   ├── Scripts/Procedural/
-│   │   ├── Art/{Environment/Island, Materials, Shaders, Fonts/Pretendard}
+│   │   ├── Art/{Environment/Island/{Models, Materials}, Materials, Shaders, Fonts/Pretendard}
 │   │   ├── Audio/
 │   │   ├── Prefabs/
 │   │   └── ProjectCE.Shared.asmdef
-│   ├── Data/                    ScriptableObject 데이터 (Data/<기능>/, 예: Data/WorldGen/)
+│   ├── Data/                    ScriptableObject 데이터
+│   │   ├── Construction/{Blueprints, Modular}   건설 설계도
+│   │   └── WorldGen/            섬 생성 설정·프로필·검증 시드, Terrain/
 │   ├── Scenes/
 │   │   ├── Main/                게임 흐름 씬 (Outgame)
 │   │   ├── Levels/              스테이지·레벨 씬

@@ -19,7 +19,7 @@ namespace ProjectCE.Editor
     {
         public const string SettingsPath = PureNatureProfileBuilder.SettingsPath;
         private const string ScenePath = "Assets/_Project/Scenes/Test/WorldGenTest.unity";
-        private const string TerrainDataPath = "Assets/_Project/Data/WorldGen/WorldGenTest_Terrain.asset";
+        private const string TerrainDataPath = "Assets/_Project/Data/WorldGen/Terrain/WorldGenTest_Terrain.asset";
 
         [MenuItem("ProjectCE/Test/Build WorldGen Test Scene")]
         public static void Build()
