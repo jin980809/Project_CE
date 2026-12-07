@@ -38,6 +38,10 @@ namespace ProjectCE.Core
                 case ResourceType.PureWater: return "정제수";
                 case ResourceType.Salt: return "소금";
                 case ResourceType.DistillKit: return "증류 장치";
+                case ResourceType.Berry: return "열매";
+                case ResourceType.PoisonBerry: return "독 열매";
+                case ResourceType.Mushroom: return "버섯";
+                case ResourceType.PoisonMushroom: return "독버섯";
                 default: return type.ToString();
             }
         }

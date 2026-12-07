@@ -2753,6 +2753,7 @@ namespace ProjectCE.Features.Hunting
             if (wet != 0) text.Append("수분 ").Append(wet > 0 ? "+" : "").Append(Mathf.RoundToInt(wet));
             text.Append(')');
             if (Effects.TryApply(SurvivorStatusEffects.Effect.FoodPoisoning, Food.SickChance(food))) text.Append("  ·  식중독에 걸렸어요… 쉬면 빨리 나아요");
+            if (Effects.TryApply(SurvivorStatusEffects.Effect.Venom, Food.VenomChance(food))) text.Append("  ·  독이 퍼져요! 중독… 쉬면 빨리 나아요");
             camp.Notify(text.ToString());
             if (food != ResourceType.SeaWater) return;
             int sea = Effects.DrinkSeaWater();

@@ -115,6 +115,10 @@ namespace ProjectCE.Features.Inventory
                 case ResourceType.Stone: shape = PrimitiveType.Sphere; size = new Vector3(.2f, .15f, .18f); break;
                 case ResourceType.Cloth: shape = PrimitiveType.Cube; size = new Vector3(.22f, .08f, .18f); break;
                 case ResourceType.Herb: shape = PrimitiveType.Cube; size = new Vector3(.22f, .03f, .12f); break;
+                case ResourceType.Berry:
+                case ResourceType.PoisonBerry: shape = PrimitiveType.Sphere; size = Vector3.one * .1f; break;
+                case ResourceType.Mushroom:
+                case ResourceType.PoisonMushroom: shape = PrimitiveType.Sphere; size = new Vector3(.14f, .07f, .14f); break;
                 default: shape = PrimitiveType.Cube; size = Vector3.one * .15f; break;
             }
             // 버린 묶음(여러 개)은 조금 크게 보인다.

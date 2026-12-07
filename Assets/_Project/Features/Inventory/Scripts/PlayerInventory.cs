@@ -172,14 +172,16 @@ namespace ProjectCE.Features.Inventory
             new ResourceCost(ResourceType.Bandage, 5),
             new ResourceCost(ResourceType.Herb, 10),
             new ResourceCost(ResourceType.Meat, 5),
-            new ResourceCost(ResourceType.SmallMeat, 5),
             new ResourceCost(ResourceType.RoastMeat, 5),
+            new ResourceCost(ResourceType.Berry, 5),
+            new ResourceCost(ResourceType.PoisonBerry, 3),
+            new ResourceCost(ResourceType.Mushroom, 5),
+            new ResourceCost(ResourceType.PoisonMushroom, 3),
             new ResourceCost(ResourceType.PureWater, 5),
             new ResourceCost(ResourceType.PondWater, 3),
             new ResourceCost(ResourceType.SeaWater, 3),
             new ResourceCost(ResourceType.Wood, 20),
             new ResourceCost(ResourceType.Stone, 20),
-            new ResourceCost(ResourceType.Cloth, 10),
         };
 
         private void Update()

@@ -38,5 +38,12 @@ namespace ProjectCE.Core
         Salt,
         // 모닥불 옆에서 바닷물을 증류하는 장치(8장). 가방에 있으면 모닥불에서 증류할 수 있다.
         DistillKit,
+        // 채집 음식(통합기획서 6-2). 독 있는 종류는 먹으면 100% 중독(6-4, I-06).
+        // 아직 섬에 스폰되지 않는다(R-06 채집물 스폰은 월드 담당). 지금은 F9 치트로만 얻는다.
+        // 저장된 값이 밀리지 않게 항상 맨 뒤에 추가한다.
+        Berry,
+        PoisonBerry,
+        Mushroom,
+        PoisonMushroom,
     }
 }
