@@ -1,8 +1,11 @@
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace ProjectCE.Features.Hunting
 {
-    // 생존자 카메라. V로 두 시점을 바꾼다. 우클릭 조준은 두 시점 모두 어깨 너머 시점으로 들어간다.
+    // 생존자 카메라. 우클릭 조준은 모든 시점에서 어깨 너머 시점으로 들어간다.
+    // 지금 쓰는 것: 탑뷰(기본)와 3인칭 백뷰, V로 바꾼다(통합기획서 9-2). 쿼터뷰는 코드만 남아 있다(IslandField.ThirdPersonOnly).
     // 쿼터뷰(기획서 7-2·7-5, 기본): 50° 내려다보기, 시야각 35°, 휠로 8/12/16m 3단계. 커서가 보인다.
     //   Alt 누른 채 마우스 좌우로 돌리고, 떼면 가장 가까운 45° 방향에 맞춘다. Alt 누른 채 휠 클릭은 기본값(12m, 북쪽이 화면 위).
     // 3인칭: 마우스로 시점을 상하좌우로 돌리고 몸·이동 방향도 같이 돈다(커서 잠금). Alt를 누르는 동안은 시점만 돌아 둘러본다.
@@ -41,13 +44,19 @@ namespace ProjectCE.Features.Hunting
         const float CloseSeconds = .6f, CloseSwingSeconds = 1.3f;
         const bool CloseView = false;
 
+        // 가림 처리: 생존자 가슴 높이를 본다.
+        const float OccludeTargetHeight = 1.2f;
+
         readonly Transform player;
         readonly HuntWorld world;
+        readonly CameraOccluders occluders;
         // 쿼터뷰 상태
         float quarterYaw = DefaultYaw, quarterDistance = Distances[DefaultStep];
         int step = DefaultStep;
-        // 3인칭 상태: 카메라 방향, 몸·이동 방향(Alt 둘러보기 중에만 다름), 내려다보는 각, 거리
-        float thirdYaw, heading, thirdPitch = ThirdPitch, thirdDistance = ThirdDistance;
+        // 3인칭 상태: 카메라 방향, 몸·이동 방향(Alt 둘러보기 중에만 다름), 백뷰의 내려다보는 각·거리, 탑뷰 거리
+        float thirdYaw, heading, backPitch = ThirdPitch, backDistance = ThirdDistance, topDistance = TopDistance;
+        // 0 = 백뷰, 1 = 탑뷰. V로 바꾸는 동안 사이 값.
+        float top;
         bool freeLook;
         // 0 = 쿼터뷰, 1 = 3인칭. 바꾸는 동안 사이 값.
         float third;
@@ -73,6 +82,7 @@ namespace ProjectCE.Features.Hunting
             View = view;
             this.player = player;
             this.world = world;
+            occluders = new CameraOccluders(world.ObstacleMask);
             view.orthographic = false;
             view.fieldOfView = QuarterFov;
             reach = quarterDistance;
@@ -102,9 +112,19 @@ namespace ProjectCE.Features.Hunting
         {
             StartThird(bodyYaw);
             TopView = true;
-            thirdPitch = TopPitch;
-            thirdDistance = TopDistance;
+            top = 1;
         }
+
+        // 탑뷰 ↔ 3인칭 백뷰(통합기획서 9-2: 탑뷰로 진행하고, 문제가 생기면 백뷰로 바꾼다). 조작은 둘 다 3인칭과 같다.
+        public void ToggleTopBack()
+        {
+            TopView = !TopView;
+            freeLook = false;
+        }
+
+        // 지금 섞인 내려다보는 각과 거리(탑뷰·백뷰 전환 중에는 사이 값).
+        float ThirdPitchNow => Mathf.Lerp(backPitch, TopPitch, Mathf.SmoothStep(0, 1, top));
+        float ThirdDistanceNow => Mathf.Lerp(backDistance, topDistance, Mathf.SmoothStep(0, 1, top));
 
         // 조준을 시작할 때, 지금 몸이 보는 방향에서 겨누기 시작한다.
         public void StartAim(float bodyYaw)
@@ -134,6 +154,7 @@ namespace ProjectCE.Features.Hunting
             float span = Distances[Distances.Length - 1] - Distances[0];
             quarterDistance = Mathf.MoveTowards(quarterDistance, Distances[step], span / ZoomSeconds * dt);
             third = Mathf.MoveTowards(third, ThirdPerson ? 1 : 0, dt / SwitchSeconds);
+            top = Mathf.MoveTowards(top, TopView ? 1 : 0, dt / SwitchSeconds);
         }
 
         void TurnQuarter(Vector2 look)
@@ -154,11 +175,11 @@ namespace ProjectCE.Features.Hunting
         void TurnThird(Vector2 look, float dt)
         {
             Rotating = false;
-            if (TopView) thirdDistance = Mathf.Clamp(thirdDistance - HuntInput.Scroll * 1.5f, TopMin, TopMax);
-            else thirdDistance = Mathf.Clamp(thirdDistance - HuntInput.Scroll * .6f, ThirdMin, ThirdMax);
+            if (TopView) topDistance = Mathf.Clamp(topDistance - HuntInput.Scroll * 1.5f, TopMin, TopMax);
+            else backDistance = Mathf.Clamp(backDistance - HuntInput.Scroll * .6f, ThirdMin, ThirdMax);
             thirdYaw += look.x * OrbitSpeed;
             // 탑뷰는 내려다보는 각도를 고정한다(마우스 위아래는 쓰지 않음).
-            if (!TopView) thirdPitch = Mathf.Clamp(thirdPitch - look.y * OrbitSpeed, 10, 55);
+            if (!TopView) backPitch = Mathf.Clamp(backPitch - look.y * OrbitSpeed, 10, 55);
             if (HuntInput.RotateHeld)
             {
                 freeLook = true;
@@ -197,9 +218,10 @@ namespace ProjectCE.Features.Hunting
         {
             float aim = Mathf.SmoothStep(0, 1, aimRaised), mode = Mathf.SmoothStep(0, 1, third);
             // 평소 시점: 쿼터뷰와 3인칭을 전환 정도만큼 섞는다.
-            float height = Mathf.Lerp(QuarterHeight, TopView ? TopHeight : ThirdHeight, mode);
-            float basePitch = Mathf.Lerp(QuarterPitch, thirdPitch, mode), baseYaw = Mathf.LerpAngle(quarterYaw, thirdYaw, mode);
-            float baseDistance = Mathf.Lerp(quarterDistance, thirdDistance, mode), baseFov = Mathf.Lerp(QuarterFov, TopView ? TopFov : ThirdFov, mode);
+            float topMix = Mathf.SmoothStep(0, 1, top);
+            float height = Mathf.Lerp(QuarterHeight, Mathf.Lerp(ThirdHeight, TopHeight, topMix), mode);
+            float basePitch = Mathf.Lerp(QuarterPitch, ThirdPitchNow, mode), baseYaw = Mathf.LerpAngle(quarterYaw, thirdYaw, mode);
+            float baseDistance = Mathf.Lerp(quarterDistance, ThirdDistanceNow, mode), baseFov = Mathf.Lerp(QuarterFov, Mathf.Lerp(ThirdFov, TopFov, topMix), mode);
             focus = Vector3.Lerp(focus, player.position + Vector3.up * height, factor);
             aimPivot = player.position + Quaternion.Euler(0, aimYaw, 0) * AimShoulder + Vector3.down * (CloseDrop * kneel);
             // 평소 시점과 어깨 시점 사이를 활을 드는 정도만큼 섞는다. 몸 주위를 돌아 들어가는 움직임이 된다.
@@ -222,12 +244,78 @@ namespace ProjectCE.Features.Hunting
             // 비탈·언덕이 가리면 바로 당겨 온다. 나무·바위는 3인칭과 어깨 시점에서만 당긴다
             // (쿼터뷰에서는 나무가 자주 걸려 카메라가 튀므로, 기획서대로 나중에 가리는 나무를 반투명으로 처리한다).
             // 탑뷰는 위에서 보므로 나무에 걸려 당겨지면 화면이 튄다. 조준(어깨 시점)할 때만 당긴다.
-            float pull = TopView ? aim : Mathf.Max(aim, mode);
+            float pull = Mathf.Max(aim, mode * (1 - topMix));
             if (pull > 0 && world.Obstacle(back, out var block, clear)) clear = Mathf.Lerp(clear, Mathf.Max(.6f, block.distance - .25f), pull);
             if (world.Ground(back, out block, clear)) clear = Mathf.Max(.6f, block.distance - .25f);
             reach = clear < reach ? clear : Mathf.Lerp(reach, clear, factor);
             View.fieldOfView = fov;
             View.transform.SetPositionAndRotation(back.GetPoint(reach), rotation);
+            occluders.Update(View.transform.position, player.position + Vector3.up * OccludeTargetHeight, player);
+        }
+    }
+
+    // 카메라와 생존자 사이를 가리는 나무·바위를 숨긴다(통합기획서 9-2 가림 처리, V-02).
+    // 카메라에서 생존자 가슴 쪽으로 스피어캐스트를 쏘아 걸린 장애물 하나(배치된 오브젝트 단위)의 렌더러를 그림자만 남기고 숨기고,
+    // 더 이상 걸리지 않으면 되돌린다. 반투명 처리는 URP 머티리얼을 바꿔야 해서 일단 숨기기로 한다.
+    // 건축물·동물은 기본 레이어에 생존자와 섞여 있어서 아직 숨기지 않는다.
+    sealed class CameraOccluders
+    {
+        // 스피어 반지름(m). 생존자 몸이 조금이라도 가려지면 숨길 만큼.
+        const float Radius = .5f;
+        // 이보다 큰 렌더러(여러 나무를 합친 섬 메시 등)나 렌더러가 너무 많은 묶음은 숨기지 않는다. 섬 전체가 사라지지 않게.
+        const float MaxSize = 30;
+        const int MaxRenderers = 40;
+
+        readonly int mask;
+        readonly RaycastHit[] hits = new RaycastHit[32];
+        readonly Dictionary<Renderer, ShadowCastingMode> hidden = new Dictionary<Renderer, ShadowCastingMode>();
+        readonly HashSet<Renderer> seen = new HashSet<Renderer>();
+        readonly List<Renderer> restore = new List<Renderer>();
+        readonly List<Renderer> found = new List<Renderer>();
+
+        public CameraOccluders(int mask) => this.mask = mask;
+
+        public void Update(Vector3 from, Vector3 to, Transform player)
+        {
+            seen.Clear();
+            var line = to - from;
+            float distance = line.magnitude - Radius;
+            if (distance > 0)
+            {
+                int count = Physics.SphereCastNonAlloc(from, Radius, line.normalized, hits, distance, mask, QueryTriggerInteraction.Ignore);
+                for (int i = 0; i < count; i++)
+                    if (!hits[i].collider.transform.IsChildOf(player)) Collect(hits[i].collider.transform);
+            }
+            restore.Clear();
+            foreach (var pair in hidden)
+                if (!seen.Contains(pair.Key)) restore.Add(pair.Key);
+            foreach (var renderer in restore)
+            {
+                if (renderer != null) renderer.shadowCastingMode = hidden[renderer];
+                hidden.Remove(renderer);
+            }
+        }
+
+        void Collect(Transform part)
+        {
+            Root(part).GetComponentsInChildren(false, found);
+            if (found.Count > MaxRenderers) return;
+            foreach (var renderer in found)
+            {
+                if (renderer.bounds.size.magnitude > MaxSize) continue;
+                seen.Add(renderer);
+                if (hidden.ContainsKey(renderer)) continue;
+                hidden.Add(renderer, renderer.shadowCastingMode);
+                renderer.shadowCastingMode = ShadowCastingMode.ShadowsOnly;
+            }
+        }
+
+        // 섬 생성기는 배치한 오브젝트 전체를 장애물 레이어로 둔다. 같은 레이어인 부모까지 올라가면 나무 하나(줄기+잎)가 된다.
+        static Transform Root(Transform part)
+        {
+            int layer = part.gameObject.layer;
+            while (part.parent != null && part.parent.gameObject.layer == layer) part = part.parent;
+            return part;
         }
     }
 }

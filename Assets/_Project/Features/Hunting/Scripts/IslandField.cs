@@ -17,6 +17,14 @@ namespace ProjectCE.Features.Hunting
         // in another level, put its ground and obstacles on them or choose its layers here. See HuntWorld.
         [SerializeField] private LayerMask _groundLayers = 1 << GroundLayer, _obstacleLayers = 1 << ObstacleLayer;
         const int GroundLayer = WorldLayers.Ground, ObstacleLayer = WorldLayers.Obstacle;
+        [Header("시야 제한 (통합기획서 9-2, V-03 · 수치 임시)")]
+        [Tooltip("낮에 보이는 거리(m). 이 거리의 75%까지 또렷하고, 그 밖은 서서히 어두워진다.")]
+        [SerializeField, Min(1f)] private float _sightRadius = 22;
+        [Tooltip("밤에 보이는 거리(m). 횃불을 들면 TorchSight만큼 넓어진다.")]
+        [SerializeField, Min(1f)] private float _nightSightRadius = 12;
+        [SerializeField, Min(0f)] private float _torchSight = 5;
+        [Tooltip("시야 밖 어둠의 진하기(0 = 끔).")]
+        [SerializeField, Range(0f, 1f)] private float _sightDarkness = .8f;
         // 시드 섬처럼 동물 자리를 알려 주는 쪽(IWildlifeHabitat). 넣으면 장면에 미리 둔 토끼·쥐 대신
         // WildlifeSpawner가 플레이어 근처 서식지에 가끔 한 마리씩 내보내고, 잡은 토끼를 같은 수로 채우지 않는다.
         [SerializeField] private MonoBehaviour _habitatBehaviour;
@@ -66,7 +74,7 @@ namespace ProjectCE.Features.Hunting
         SurvivorTorch torch;
         // ---- 근접 전투 (칼·방패, R&D 10번)
         SurvivorBlade blade;
-        // 시점을 3인칭으로 고정한다(V로 쿼터뷰 전환 안 됨).
+        // 3인칭 조작으로 고정한다(쿼터뷰 안 씀). 이때 V는 탑뷰 ↔ 3인칭 백뷰 전환이다.
         static readonly bool ThirdPersonOnly = true;
         // 12/4 기획 변경: 3인칭 대신 탑뷰로 시작한다(ThirdPersonOnly일 때). false면 예전 3인칭.
         // 탑뷰에서 A/D는 옆걸음 대신 몸을 그쪽으로 돌린 뒤 몸 앞쪽으로 걷는다.
@@ -422,7 +430,7 @@ namespace ProjectCE.Features.Hunting
             {
                 view.backgroundColor = new Color(.62f, .82f, .93f); // sky, now that the horizon is visible
                 cam = new FollowCamera(view, _player, world);
-                // 12/3 결정: 시점은 3인칭으로 고정(V 전환 끔). 쿼터뷰로 돌아가려면 ThirdPersonOnly를 false로.
+                // 12/3 결정: 3인칭 조작으로 고정(V는 탑뷰 ↔ 백뷰). 쿼터뷰로 돌아가려면 ThirdPersonOnly를 false로.
                 if (ThirdPersonOnly && TopViewStart) cam.StartTop(_player.eulerAngles.y);
                 else if (ThirdPersonOnly) cam.StartThird(_player.eulerAngles.y);
                 cam.Follow(1, 0, 0, pickFacing);
@@ -1730,6 +1738,7 @@ namespace ProjectCE.Features.Hunting
             hint.fontSize = Mathf.RoundToInt(20 * unit);
             var middle = new Rect(0, Screen.height * .72f, Screen.width, 32 * unit);
             string line = null;
+            DrawSightLimit();
             DrawThirstBlur();
             DrawInjuryOverlay();
             if (Health.Fainted)
@@ -1798,8 +1807,12 @@ namespace ProjectCE.Features.Hunting
                 archer.Visible = BowOwned;
                 if (free && !aiming && !archer.Switching && archer.Stowed == BowHeld) archer.Toggle();
             }
-            // V: 쿼터뷰 ↔ 3인칭. 조준 중에는 바꾸지 않는다.
-            if (!ThirdPersonOnly && Application.isFocused && !aiming && HuntInput.ViewTogglePressed && cam != null) cam.Toggle(_player.eulerAngles.y);
+            // V: 탑뷰 ↔ 3인칭 백뷰(통합기획서 9-2). 쿼터뷰를 쓰던 예전 설정이면 쿼터뷰 ↔ 3인칭. 조준 중에는 바꾸지 않는다.
+            if (Application.isFocused && !aiming && HuntInput.ViewTogglePressed && cam != null)
+            {
+                if (ThirdPersonOnly) cam.ToggleTopBack();
+                else cam.Toggle(_player.eulerAngles.y);
+            }
             bool thirdPerson = cam != null && cam.ThirdPerson;
             // 쿼터뷰에서 Alt로 카메라를 돌리는 동안은 조준하지 않는다(기획서 7-2). 3인칭의 Alt는 둘러보기라 조준과 상관없다.
             // 가방 창·건설 모드처럼 커서를 쓰는 UI가 떠 있으면 커서를 풀고 시점 회전·조준을 멈춘다(Alt 없이 바로 클릭).
@@ -2505,6 +2518,58 @@ namespace ProjectCE.Features.Hunting
         }
 
         // 출혈 중이면 화면 전체가 붉게 맥박 치고, 기절하면 어두워진다.
+        // 시야 제한(통합기획서 9-2, V-03): 생존자 둘레 일정 거리 밖을 어둡게 덮는다. 밤에는 좁고, 횃불을 들면 넓어진다.
+        // 거리(m)를 화면 크기로 바꿔서 그리므로 휠로 카메라를 멀리 빼도 보이는 땅 넓이는 같다.
+        // 지금은 IMGUI 덮개다. 어둠 속 짐승을 실제로 안 보이게 하는 것(서버 판정)은 아니다.
+        static Texture2D sightHole;
+        float sightNow;
+
+        void DrawSightLimit()
+        {
+            if (_sightDarkness <= 0 || cam == null || aiming) return;
+            bool night = WorldClock.Running && WorldClock.IsNight;
+            float target = (night ? _nightSightRadius : _sightRadius) + (torch != null && torch.Held ? _torchSight : 0);
+            // 낮밤·횃불이 바뀔 때 시야가 한 번에 튀지 않게 천천히 따라간다.
+            sightNow = sightNow <= 0 ? target : Mathf.MoveTowards(sightNow, target, 6 * Time.unscaledDeltaTime);
+            var camView = cam.View;
+            var centre = _player.position + Vector3.up;
+            var screen = camView.WorldToScreenPoint(centre);
+            var edge = camView.WorldToScreenPoint(centre + camView.transform.right * sightNow);
+            if (screen.z <= 0 || edge.z <= 0) return;
+            // 바깥 테두리 반지름(px). 안쪽 60%는 투명하고 바깥으로 갈수록 어두워진다(텍스처).
+            float radius = Vector2.Distance(screen, edge) / .8f;
+            var centreGui = new Vector2(screen.x, Screen.height - screen.y);
+            var hole = new Rect(centreGui.x - radius, centreGui.y - radius, radius * 2, radius * 2);
+            if (sightHole == null) sightHole = MakeSightHole(128);
+            var before = GUI.color;
+            GUI.color = new Color(.02f, .03f, .05f, _sightDarkness);
+            GUI.DrawTexture(hole, sightHole);
+            // 구멍 텍스처 바깥은 꽉 채운다.
+            var tex = Texture2D.whiteTexture;
+            GUI.DrawTexture(new Rect(0, 0, Screen.width, Mathf.Max(0, hole.yMin)), tex);
+            GUI.DrawTexture(new Rect(0, hole.yMax, Screen.width, Mathf.Max(0, Screen.height - hole.yMax)), tex);
+            GUI.DrawTexture(new Rect(0, hole.yMin, Mathf.Max(0, hole.xMin), hole.height), tex);
+            GUI.DrawTexture(new Rect(hole.xMax, hole.yMin, Mathf.Max(0, Screen.width - hole.xMax), hole.height), tex);
+            GUI.color = before;
+        }
+
+        // 가운데가 뚫린 흰 원 텍스처: 반지름 60%까지 투명, 100%에서 불투명(색은 GUI.color로 입힌다).
+        static Texture2D MakeSightHole(int size)
+        {
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave };
+            var pixels = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x + .5f) / size * 2 - 1, dy = (y + .5f) / size * 2 - 1;
+                    float a = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.6f, 1, Mathf.Sqrt(dx * dx + dy * dy)));
+                    pixels[y * size + x] = new Color32(255, 255, 255, (byte)(a * 255));
+                }
+            texture.SetPixels32(pixels);
+            texture.Apply();
+            return texture;
+        }
+
         // 수분 부족 시야 흐림(통합기획서 6-1, V-04). 지금은 화면을 뿌옇게 덮고 가장자리를 어둡게 하는 IMGUI 근사다.
         // 진짜 흐림(URP 후처리 Depth of Field 등)은 시야 제한(V-03)과 같이 카메라 쪽에서 바꾼다.
         static Texture2D blurEdge;
@@ -3112,6 +3177,8 @@ namespace ProjectCE.Features.Hunting
         void OnGUI()
         {
             if (archer == null || Event.current.type != EventType.Repaint) return;
+            // 시야 제한·흐림 같은 화면 덮개가 HUD·가방 창을 덮지 않게 다른 OnGUI(기본 0)보다 뒤에 그린다.
+            GUI.depth = 10;
             DrawHints();
             if (archer.Aim < .5f) return;
             float unit = Mathf.Max(1, Screen.height / 720f);
