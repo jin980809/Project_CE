@@ -10,7 +10,6 @@ namespace ProjectCE.Features.DayNight
     /// 생존 수치(체온·수분)는 WorldClock을 읽고, 여기서는 그 시간을 하루 비율로 바꿔 해와 달을 돌립니다.
     /// 하늘·안개·해 색은 Pure Nature의 BK_EnvironmentManager가 해 각도를 읽어 바꾸므로 여기서는 각도와 밝기만 다룹니다.
     /// 하루 비율: 0 = 자정, 0.25 = 해 뜸, 0.5 = 정오, 0.75 = 해 짐. 낮 10분이 0.25~0.75, 밤 7분이 0.75~1.25에 대응합니다.
-    /// - 화면 위 가운데에 "n일째 · 낮 · 해 질 때까지 02:10"을 보여 줍니다(기획서 7-3: 해 질 때까지 남은 시간이 가장 중요).
     /// - 테스트용: 에디터에서 F10을 누르고 있는 동안 시간이 빨리 갑니다.
     /// 씬에 없으면, 생존자(IEater)가 있는 씬에 자동으로 하나 만들어집니다.
     /// </summary>
@@ -19,7 +18,6 @@ namespace ProjectCE.Features.DayNight
     {
         [SerializeField] private Light _sun;
         [SerializeField] private Light _moon;
-        [SerializeField] private Font _font;
         [Tooltip("시작 시각(하루 비율). 0.25 = 해 뜸, 0.5 = 정오")]
         [SerializeField, Range(0f, 1f)] private float _time = 0.35f;
         [SerializeField] private bool _autoAdvance = true;
@@ -41,7 +39,6 @@ namespace ProjectCE.Features.DayNight
         private static DayNightCycle _driver;
         private bool _isNight;
         private float _night;
-        private GUIStyle _style;
 
         /// <summary>밤이 되거나 낮이 될 때 한 번 부릅니다(true = 밤).</summary>
         public event Action<bool> NightChanged;
@@ -189,27 +186,6 @@ namespace ProjectCE.Features.DayNight
             _moon.shadows = LightShadows.Soft;
             _moon.shadowStrength = 0.6f;
             _moon.enabled = false;
-        }
-
-        private void OnGUI()
-        {
-            if (_driver != this || Event.current.type != EventType.Repaint) return;
-            float s = Mathf.Clamp(Screen.height / 720f, .7f, 1.6f);
-            if (_style == null)
-                _style = new GUIStyle(GUI.skin.label) { font = _font, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
-            _style.fontSize = Mathf.RoundToInt(17 * s);
-            int left = Mathf.CeilToInt(WorldClock.Left);
-            string clock = (left / 60).ToString("00") + ":" + (left % 60).ToString("00");
-            bool night = WorldClock.IsNight;
-            string text = WorldClock.Day + "일째  ·  " + (night ? "밤  ·  해 뜰 때까지 " : "낮  ·  해 질 때까지 ") + clock;
-            var rect = new Rect(Screen.width * .5f - 170 * s, 8 * s, 340 * s, 30 * s);
-            var old = GUI.color;
-            GUI.color = new Color(.055f, .075f, .075f, .7f);
-            GUI.DrawTexture(rect, Texture2D.whiteTexture);
-            GUI.color = old;
-            // 해 지기 1분 전부터는 주황색으로 알린다.
-            _style.normal.textColor = night ? new Color(.7f, .8f, 1f) : left <= 60 ? new Color(1, .7f, .35f) : Color.white;
-            GUI.Label(rect, text, _style);
         }
     }
 }
