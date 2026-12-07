@@ -794,7 +794,8 @@ namespace ProjectCE.Features.Hunting
             float moveYaw = cam == null ? _player.eulerAngles.y : aiming ? cam.AimYaw : cam.Yaw;
             var direction = Quaternion.Euler(0, moveYaw, 0) * input;
             bool runRequested = !aiming && !blocking && input.sqrMagnitude > .01f && HuntInput.Run && Stamina.CanRun;
-            float speed = aiming ? AimWalkSpeed : blocking ? BlockWalkSpeed : runRequested ? RunSpeed : WalkSpeed;
+            // 저체온·고체온·연료통 같은 감소 요인은 곱해서 적용하고, 기본값의 50% 아래로는 내려가지 않는다(통합기획서 6-5).
+            float speed = (aiming ? AimWalkSpeed : blocking ? BlockWalkSpeed : runRequested ? RunSpeed : WalkSpeed) * Vitals.MoveSpeedScale();
             float yaw = FaceYaw(direction, runRequested);
             // 탑뷰 A/D/S(대각 포함): 옆걸음·뒷걸음하지 않고 몸을 가려는 쪽으로 돌린 뒤 몸 앞쪽으로 걷는다(12/4 S도 포함).
             // 조준·방패 막기 중에는 예전처럼 옆걸음·뒷걸음(시선을 유지해야 하므로).
@@ -1593,7 +1594,7 @@ namespace ProjectCE.Features.Hunting
             }
             butcherKneel = Mathf.MoveTowards(butcherKneel, 1, dt / ButcherKneelSeconds);
             if (butcherKneel < 1) return;
-            butcherTime += dt;
+            butcherTime += dt * Vitals.WorkSpeedScale;
             if (butcherTime < ButcherDuration(carcass)) return;
             Butcher(carcass);
             butchering = false;
@@ -1729,13 +1730,14 @@ namespace ProjectCE.Features.Hunting
             hint.fontSize = Mathf.RoundToInt(20 * unit);
             var middle = new Rect(0, Screen.height * .72f, Screen.width, 32 * unit);
             string line = null;
+            DrawThirstBlur();
             DrawInjuryOverlay();
             if (Health.Fainted)
                 line = "기절했어요… " + Mathf.CeilToInt(Health.FaintLeft) + "초 뒤 거점에서 깨어납니다 (재료·음식을 잃고 장비는 남아요)";
             else if (Effects.Stiff)
                 line = "몸이 굳어 움직일 수 없어요… " + Mathf.CeilToInt(Effects.Left(SurvivorStatusEffects.Effect.Stiff)) + "초";
             else if (Resting)
-                line = (rest == RestPose.Sit ? "앉아서 쉬는 중   [C] 눕기" : "누워서 쉬는 중   [C] 일어나기") + "   이동 키: 일어나기   " + RestPlaceText();
+                line = (rest == RestPose.Sit ? "앉아서 쉬는 중   [Z] 눕기" : "누워서 쉬는 중   [Z] 일어나기") + "   이동 키: 일어나기   " + RestPlaceText();
             else if (treating)
                 line = (treatByWash ? "바닷물로 상처를 씻는 중 " : "붕대로 상처를 감는 중 ")
                     + Mathf.RoundToInt(100 * Mathf.Clamp01(treatTime / (treatByWash ? WashSeconds : BandageSeconds))) + "%";
@@ -2464,7 +2466,7 @@ namespace ProjectCE.Features.Hunting
                     treating = false;
                     return;
                 }
-                treatTime += dt;
+                treatTime += dt * Vitals.WorkSpeedScale;
                 if (treatTime < (treatByWash ? WashSeconds : BandageSeconds)) return;
                 treating = false;
                 if (!treatByWash && supplies.TrySpend(BandageCosts, null))
@@ -2503,6 +2505,43 @@ namespace ProjectCE.Features.Hunting
         }
 
         // 출혈 중이면 화면 전체가 붉게 맥박 치고, 기절하면 어두워진다.
+        // 수분 부족 시야 흐림(통합기획서 6-1, V-04). 지금은 화면을 뿌옇게 덮고 가장자리를 어둡게 하는 IMGUI 근사다.
+        // 진짜 흐림(URP 후처리 Depth of Field 등)은 시야 제한(V-03)과 같이 카메라 쪽에서 바꾼다.
+        static Texture2D blurEdge;
+
+        void DrawThirstBlur()
+        {
+            float blur = Health.Fainted ? 0 : Vitals.ThirstBlur;
+            if (blur <= .001f) return;
+            if (blurEdge == null) blurEdge = MakeEdgeTexture(64);
+            // 천천히 일렁여서 멈춘 그림이 아니라 눈이 침침한 느낌이 나게 한다.
+            float wave = .85f + .15f * Mathf.Sin(Time.time * 1.3f);
+            var before = GUI.color;
+            var screen = new Rect(0, 0, Screen.width, Screen.height);
+            GUI.color = new Color(.86f, .88f, .9f, blur * .35f * wave);
+            GUI.DrawTexture(screen, Texture2D.whiteTexture);
+            GUI.color = new Color(.08f, .07f, .06f, blur * wave);
+            GUI.DrawTexture(screen, blurEdge);
+            GUI.color = before;
+        }
+
+        // 가운데는 투명하고 가장자리로 갈수록 진해지는 흰 텍스처(색은 GUI.color로 입힌다).
+        static Texture2D MakeEdgeTexture(int size)
+        {
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave };
+            var pixels = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x + .5f) / size * 2 - 1, dy = (y + .5f) / size * 2 - 1;
+                    float a = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.35f, 1.25f, Mathf.Sqrt(dx * dx + dy * dy)));
+                    pixels[y * size + x] = new Color32(255, 255, 255, (byte)(a * 255));
+                }
+            texture.SetPixels32(pixels);
+            texture.Apply();
+            return texture;
+        }
+
         void DrawInjuryOverlay()
         {
             var before = GUI.color;
@@ -2629,7 +2668,7 @@ namespace ProjectCE.Features.Hunting
         float ISurvivalStatus.Heading => _player.eulerAngles.y;
 
         // 출혈·경직·중독·식중독·휴식, 포만감·수분 단계, 저체온·고체온을 태그로.
-        // 단계별 페널티 문구는 기획서 내용이고, 실제로는 0이 됐을 때 체력 감소만 들어가 있다.
+        // 허기·수분은 디버프 경계(수치표, 기본 60) 아래부터 스태미나 회복 감소·시야 흐림이 실제로 걸린다.
         void ISurvivalStatus.GetStatusTags(List<StatusTag> tags)
         {
             if (Health.Fainted) return;
@@ -2638,8 +2677,8 @@ namespace ProjectCE.Features.Hunting
             if (Effects.Venom) tags.Add(new StatusTag("중독 · 체력 감소 · 열", 4));
             if (Effects.FoodPoisoning) tags.Add(new StatusTag("식중독 · 체력 감소 · 구토", 4));
             if (Resting) tags.Add(new StatusTag((rest == RestPose.Sit ? "앉아서 휴식" : "누워서 휴식") + " · " + RestPlaceText(), 1));
-            AddStageTag(tags, "허기", NeedStage(Hunger.Current / SurvivorHunger.Max), "스태미나 회복 느려짐", true);
-            AddStageTag(tags, "수분", NeedStage(Thirst.Current / SurvivorThirst.Max), "시야 흐림", true);
+            AddStageTag(tags, "허기", NeedStage(Hunger.Current / SurvivorHunger.Max), Vitals.Hungry ? "스태미나 회복 느려짐" : null, true);
+            AddStageTag(tags, "수분", NeedStage(Thirst.Current / SurvivorThirst.Max), Vitals.ThirstBlur > 0 ? "시야 흐림" : null, true);
             if (Warmth.Abnormal)
             {
                 // 저체온 35.5°C 이하, 고체온 38.0°C 이상. 오래 이어지면 체력이 준다(통합기획서 6-1).
@@ -2768,7 +2807,7 @@ namespace ProjectCE.Features.Hunting
             Consume(item, HandSip, "손으로 " + ResourceTypeNames.Korean(item) + "을 떠 마셨어요");
         }
 
-        // ---- 휴식 (C: 앉기 → 눕기 → 일어나기, 이동 키로도 일어남)
+        // ---- 휴식 (Z: 앉기 → 눕기 → 일어나기, 이동 키로도 일어남. 통합기획서 9-1 조작)
 
         void UpdateRest()
         {
@@ -2779,7 +2818,7 @@ namespace ProjectCE.Features.Hunting
                 rest = RestPose.None;
                 return;
             }
-            // 건설 모드·시설 놓기 중에는 C가 건설 취소 키다.
+            // 건설 모드·시설 놓기·창이 열려 커서가 필요할 때는 쉬지 않는다.
             if (!HuntInput.RestPressed || PlayerFocus.CursorWanted) return;
             if (Resting)
             {

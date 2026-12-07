@@ -1,3 +1,5 @@
+using UnityEngine;
+
 namespace ProjectCE.Features.Survival
 {
     /// <summary>
@@ -34,7 +36,7 @@ namespace ProjectCE.Features.Survival
         /// 맞았다. 기절하지 않았으면 확률(HitBleedChance)로 출혈이 걸린다(이미 걸렸으면 시간이 처음으로).
         /// 실제로 피해를 받았으면 true(무적 시간이면 false).
         /// </summary>
-        public bool TakeDamage(float amount, UnityEngine.Vector3 source, bool canBleed = true)
+        public bool TakeDamage(float amount, Vector3 source, bool canBleed = true)
         {
             if (!Health.TakeDamage(amount, source)) return false;
             if (canBleed && Health.Alive) Effects.TryApply(SurvivorStatusEffects.Effect.Bleeding, Tuning.HitBleedChance);
@@ -70,8 +72,35 @@ namespace ProjectCE.Features.Survival
             return running ? Tuning.RunActivity : walking ? Tuning.WalkActivity : Tuning.IdleActivity;
         }
 
-        /// <summary>스태미나 회복 배율(쉬면 빨라진다).</summary>
-        public float StaminaRegenScale(RestPose pose) => Tuning.RestStaminaRegen(pose);
+        /// <summary>배고픔 디버프: 포만감이 경계 아래면 스태미나 회복이 느려진다(통합기획서 6-1).</summary>
+        public bool Hungry => Hunger.Current < Tuning.HungerDebuffBelow;
+
+        /// <summary>스태미나 회복 배율(쉬면 빨라지고, 배고프면 느려진다).</summary>
+        public float StaminaRegenScale(RestPose pose) => Tuning.RestStaminaRegen(pose) * (Hungry ? Tuning.HungryStaminaRegen : 1);
+
+        /// <summary>수분 부족 시야 흐림 세기(0~1). 경계에서 0, 수분 0이면 ThirstBlurMax(통합기획서 6-1, V-04).</summary>
+        public float ThirstBlur
+        {
+            get
+            {
+                float below = Tuning.ThirstDebuffBelow;
+                if (below <= 0 || Thirst.Current >= below) return 0;
+                return Tuning.ThirstBlurMax * (1 - Thirst.Current / below);
+            }
+        }
+
+        /// <summary>
+        /// 이동속도 배율(통합기획서 6-5). 감소 요인은 곱하고(복리), MinSpeed 아래로는 내려가지 않는다.
+        /// 지금 요인: 저체온·고체온, 연료통(G-01이 생기면 carryingFuelCan을 넘긴다).
+        /// </summary>
+        public float MoveSpeedScale(bool carryingFuelCan = false)
+        {
+            float scale = (Warmth.Abnormal ? Tuning.TemperatureSpeed : 1) * (carryingFuelCan ? Tuning.FuelCanSpeed : 1);
+            return Mathf.Max(Tuning.MinSpeed, scale);
+        }
+
+        /// <summary>작업 속도 배율(손질·치료처럼 시간이 걸리는 일). 저체온·고체온이면 느려진다.</summary>
+        public float WorkSpeedScale => Warmth.Abnormal ? Mathf.Max(Tuning.MinSpeed, Tuning.TemperatureSpeed) : 1;
 
         /// <summary>
         /// 포만감·수분·상태이상·체온을 한 프레임 진행하고 그 결과로 체력을 깎습니다. 기절해 있으면 아무것도 하지 않습니다.

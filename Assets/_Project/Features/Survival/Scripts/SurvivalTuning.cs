@@ -140,6 +140,22 @@ namespace ProjectCE.Features.Survival
         [Tooltip("스태미나 회복 배율.")]
         [SerializeField] private Vector2 _restStaminaRegen = new Vector2(1.5f, 2);
 
+        [Header("디버프 (통합기획서 6-1 · 6-5)")]
+        [Tooltip("포만감이 이 값 아래면 배고픔 디버프(HUD 1단계와 같은 경계).")]
+        [SerializeField, Range(0f, 100f)] private float _hungerDebuffBelow = 60;
+        [Tooltip("배고픔 디버프일 때 스태미나 회복 배율.")]
+        [SerializeField, Range(0f, 1f)] private float _hungryStaminaRegen = .5f;
+        [Tooltip("수분이 이 값 아래면 시야가 흐려지기 시작한다(HUD 1단계와 같은 경계).")]
+        [SerializeField, Range(0f, 100f)] private float _thirstDebuffBelow = 60;
+        [Tooltip("수분 0일 때 시야 흐림 세기(0~1). 경계에서 0으로 시작해 수분이 줄수록 세진다.")]
+        [SerializeField, Range(0f, 1f)] private float _thirstBlurMax = .6f;
+        [Tooltip("저체온·고체온일 때 이동·작업 속도 배율.")]
+        [SerializeField, Range(0f, 1f)] private float _temperatureSpeed = .8f;
+        [Tooltip("연료통을 들었을 때 이동속도 배율(연료통 G-01이 생기면 연결).")]
+        [SerializeField, Range(0f, 1f)] private float _fuelCanSpeed = .9f;
+        [Tooltip("감소 요인을 곱해도 이동속도는 이 배율 아래로 내려가지 않는다.")]
+        [SerializeField, Range(0f, 1f)] private float _minSpeed = .5f;
+
         [Header("기절에서 깨어날 때")]
         [SerializeField, Min(0f)] private float _respawnHunger = 70;
         [SerializeField, Min(0f)] private float _respawnThirst = 70;
@@ -205,6 +221,14 @@ namespace ProjectCE.Features.Survival
         public float SeaWindow => _seaWindow;
         public int SeaVomitCount => _seaVomitCount;
         public float StiffSeconds => _stiffSeconds;
+
+        public float HungerDebuffBelow => _hungerDebuffBelow;
+        public float HungryStaminaRegen => _hungryStaminaRegen;
+        public float ThirstDebuffBelow => _thirstDebuffBelow;
+        public float ThirstBlurMax => _thirstBlurMax;
+        public float TemperatureSpeed => _temperatureSpeed;
+        public float FuelCanSpeed => _fuelCanSpeed;
+        public float MinSpeed => _minSpeed;
 
         public float RespawnHunger => _respawnHunger;
         public float RespawnThirst => _respawnThirst;
