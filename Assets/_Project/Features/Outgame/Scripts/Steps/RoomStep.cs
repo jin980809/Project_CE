@@ -17,6 +17,13 @@ namespace ProjectCE.Features.Outgame
         private readonly OutgameFlow _flow;
         private CancellationTokenSource _heartbeat;
 
+        // 하트비트를 주기보다 일찍 보내게 깨우는 신호. 인원이 바뀌거나 출발하면 목록에 바로 반영되게 한다.
+        private TaskCompletionSource<bool> _heartbeatWake = NewWake();
+
+        // 서버에 마지막으로 알린 인원과 출발 여부. 달라졌을 때만 일찍 보낸다.
+        private int _sentPlayers;
+        private bool _sentStarted;
+
         public bool IsHost { get; private set; }
 
         /// <summary>방 번호. 방에 없으면 0.</summary>
@@ -180,8 +187,28 @@ namespace ProjectCE.Features.Outgame
         {
             _heartbeat?.Cancel();
             _heartbeat = new CancellationTokenSource();
+            // 방을 만들 때 서버는 1명, 대기 중으로 기록한다.
+            _sentPlayers = 1;
+            _sentStarted = false;
             _ = HeartbeatLoop(roomId, Math.Max(1, intervalSeconds), _heartbeat.Token);
         }
+
+        /// <summary>
+        /// 대기실 상태가 바뀌었을 때 OutgameFlow가 부른다. 방장이고 인원이나 출발 여부가 바뀌었으면 하트비트를 바로 보낸다.
+        /// 다 찬 방은 목록에서 빠지고 출발한 방은 "진행 중"으로 보이므로, 주기(수 초)만큼 늦지 않게 한다.
+        /// </summary>
+        internal void OnRoomStateChanged()
+        {
+            if (IsHost && RoomId != 0 && (CurrentPlayers != _sentPlayers || GameStarted != _sentStarted))
+            {
+                _heartbeatWake.TrySetResult(true);
+            }
+        }
+
+        private int CurrentPlayers => Math.Max(1, _flow.Network.PlayerCount);
+
+        private static TaskCompletionSource<bool> NewWake() =>
+            new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
         private async Task HeartbeatLoop(long roomId, int intervalSeconds, CancellationToken ct)
         {
@@ -189,9 +216,20 @@ namespace ProjectCE.Features.Outgame
             {
                 try
                 {
-                    await Task.Delay(intervalSeconds * 1000, ct);
+                    var wake = _heartbeatWake.Task;
+                    await Task.WhenAny(Task.Delay(intervalSeconds * 1000, ct), wake);
+                    ct.ThrowIfCancellationRequested();
+                    if (wake.IsCompleted)
+                    {
+                        _heartbeatWake = NewWake();
+                    }
+
+                    var players = CurrentPlayers;
+                    var started = GameStarted;
                     // TODO(인게임): 버틴 일수는 인게임 시계에서 받는다. 지금은 월드에 저장된 값을 그대로 보낸다.
-                    await _flow.Api.HeartbeatAsync(roomId, Math.Max(1, _flow.Network.PlayerCount), World?.DaysSurvived ?? 0, ct);
+                    await _flow.Api.HeartbeatAsync(roomId, players, World?.DaysSurvived ?? 0, started, ct);
+                    _sentPlayers = players;
+                    _sentStarted |= started;
                     LastHeartbeatError = null;
                     LastHeartbeatAt = DateTime.Now;
                 }

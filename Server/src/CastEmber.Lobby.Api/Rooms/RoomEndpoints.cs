@@ -17,7 +17,7 @@ public static class RoomEndpoints
 
         rooms.MapGet("/", async (HttpContext http, RoomService service, CancellationToken ct) =>
                 Results.Ok(await service.ListAsync(AccountEndpoints.AccountId(http), ct)))
-            .WithSummary("열려 있는 방 목록 (최근에 만든 순). 방장 하트비트가 끊긴 방은 빠진다. joined/lastPlayedAt은 내 참여 기록.")
+            .WithSummary("열려 있는 방 목록 (최근에 만든 순). 방장 하트비트가 끊긴 방과 인원이 다 찬 방은 빠진다. inProgress는 출발 여부, joined/lastPlayedAt은 내 참여 기록.")
             .Produces<IReadOnlyList<RoomSummary>>();
 
         rooms.MapPost("/", async (CreateRoomRequest request, HttpContext http, RoomService service, CancellationToken ct) =>
@@ -41,7 +41,7 @@ public static class RoomEndpoints
                 await service.HeartbeatAsync(AccountEndpoints.AccountId(http), roomId, request, ct);
                 return Results.NoContent();
             })
-            .WithSummary("방장 하트비트. 인원과 버틴 일수를 갱신한다. 방을 만들 때 받은 주기로 보낸다.")
+            .WithSummary("방장 하트비트. 인원과 버틴 일수를 갱신하고, started가 true면 출발(진행 중)로 기록한다. 방을 만들 때 받은 주기로 보낸다.")
             .Produces(StatusCodes.Status204NoContent)
             .Produces<ApiError>(StatusCodes.Status403Forbidden)
             .Produces<ApiError>(StatusCodes.Status404NotFound);

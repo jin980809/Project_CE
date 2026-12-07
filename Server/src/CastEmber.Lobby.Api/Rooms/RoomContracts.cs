@@ -15,6 +15,7 @@ public sealed record CreateRoomResponse(long RoomId, int HeartbeatIntervalSecond
 /// <param name="Locked">비공개방이면 true. 참가할 때 비밀번호를 받는다.</param>
 /// <param name="Joined">내가 이 방의 월드에서 플레이한 적이 있으면 true. (방을 만들거나 참가한 기록 기준)</param>
 /// <param name="LastPlayedAt">내가 이 월드에서 마지막으로 플레이한 시각. 처음이면 null.</param>
+/// <param name="InProgress">방장이 출발했으면 true(진행 중, 중도 참여). false면 대기실에서 출발을 기다리는 중.</param>
 public sealed record RoomSummary(
     long RoomId,
     string Name,
@@ -24,7 +25,8 @@ public sealed record RoomSummary(
     int DaysSurvived,
     bool Locked,
     bool Joined,
-    DateTimeOffset? LastPlayedAt);
+    DateTimeOffset? LastPlayedAt,
+    bool InProgress);
 
 public sealed record JoinRoomRequest(string? Password);
 
@@ -33,4 +35,5 @@ public sealed record JoinRoomResponse(string Address, int Port);
 
 /// <param name="CurrentPlayers">방장 포함 현재 인원.</param>
 /// <param name="DaysSurvived">버틴 일수. 방 목록에 표시된다.</param>
-public sealed record RoomHeartbeatRequest(int? CurrentPlayers, int? DaysSurvived);
+/// <param name="Started">방장이 출발했으면 true. 한 번 기록되면 방을 닫을 때까지 "진행 중"이다. (false를 보내도 되돌리지 않음)</param>
+public sealed record RoomHeartbeatRequest(int? CurrentPlayers, int? DaysSurvived, bool Started = false);

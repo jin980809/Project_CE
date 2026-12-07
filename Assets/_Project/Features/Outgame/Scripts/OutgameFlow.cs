@@ -194,6 +194,7 @@ namespace ProjectCE.Features.Outgame
         // 출발 뒤에 들어온 참가자는 준비하는 순간 여기서 합류한다.
         private void OnRoomStateChanged()
         {
+            Room.OnRoomStateChanged();
             if (Current == OutgameStep.WaitingRoom && Room.GameStarted && (Room.IsHost || Room.IsReady))
             {
                 // TODO(인게임): 인게임 씬 전환은 RoomStep.StartGame에서 붙인다. 지금은 단계만 바꾼다.
