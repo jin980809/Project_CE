@@ -38,6 +38,8 @@ namespace ProjectCE.Features.LocalMulti
         private readonly Dictionary<long, SiteEntry> _sites = new Dictionary<long, SiteEntry>();
         private readonly Dictionary<long, Workbench> _benches = new Dictionary<long, Workbench>();
         private readonly HashSet<long> _benchesRemovedRemotely = new HashSet<long>();
+        private readonly Dictionary<long, StorageChest> _chests = new Dictionary<long, StorageChest>();
+        private readonly HashSet<long> _chestsRemovedRemotely = new HashSet<long>();
         private readonly Dictionary<long, FireSource> _fires = new Dictionary<long, FireSource>();
         private readonly Dictionary<FireSource, long> _fireIds = new Dictionary<FireSource, long>();
         private readonly Dictionary<FireSource, float> _fireFuel = new Dictionary<FireSource, float>();
@@ -70,6 +72,7 @@ namespace ProjectCE.Features.LocalMulti
                 _nextPoll = Time.unscaledTime + PollInterval;
                 PollSites();
                 PollBenches();
+                PollChests();
                 PollFires();
             }
             if (NetworkServer.active && Time.unscaledTime >= _nextFuel)
@@ -206,6 +209,48 @@ namespace ProjectCE.Features.LocalMulti
             bench.Demolish(); // 재료는 돌려받지 않는다(돌려받는 것은 Demolish를 부른 쪽이 가방에 넣을 때)
         }
 
+        // ================= 보관 상자 =================
+        // 작업대와 같다. 다른 PC가 철거하면 물건을 쏟지 않고 없앤다(쏟은 물건은 철거한 PC의 바닥 아이템으로 온다).
+        // 안의 물건은 LocalStorageSync가 방장 기준으로 맞춘다.
+
+        private void PollChests()
+        {
+            foreach (var chest in StorageChest.All)
+            {
+                if (chest == null || chest.NetId != 0) continue;
+                chest.NetId = NewId();
+                _chests[chest.NetId] = chest;
+                if (Online)
+                    NetworkClient.Send(new Msg.ChestBuilt { Id = chest.NetId, Position = chest.transform.position, Rotation = chest.transform.rotation });
+            }
+            _gone.Clear();
+            foreach (var pair in _chests)
+                if (pair.Value == null) _gone.Add(pair.Key);
+            foreach (var id in _gone)
+            {
+                _chests.Remove(id);
+                if (!_chestsRemovedRemotely.Remove(id) && Online) NetworkClient.Send(new Msg.ChestRemoved { Id = id });
+            }
+        }
+
+        private void ApplyChestBuilt(Msg.ChestBuilt msg)
+        {
+            if (_chests.ContainsKey(msg.Id)) return;
+            var chest = StorageChest.Build(msg.Position, msg.Rotation);
+            chest.NetId = msg.Id;
+            _chests[msg.Id] = chest;
+        }
+
+        private void ApplyChestRemoved(long id)
+        {
+            if (!_chests.TryGetValue(id, out var chest) || chest == null) return;
+            _chestsRemovedRemotely.Add(id);
+            chest.RemoveSilently();
+        }
+
+        /// <summary>번호로 상자 찾기(LocalStorageSync).</summary>
+        public StorageChest FindChest(long id) => id != 0 && _chests.TryGetValue(id, out var chest) ? chest : null;
+
         // ================= 모닥불 =================
 
         // 본진 모닥불(불씨로 남는 것)은 모든 PC가 같은 자리에 처음부터 만든다 → 자리로 번호를 정한다.
@@ -288,6 +333,7 @@ namespace ProjectCE.Features.LocalMulti
         {
             PollSites();
             PollBenches();
+            PollChests();
             PollFires();
             var controller = Controller;
             foreach (var site in ConstructionSite.All)
@@ -299,6 +345,12 @@ namespace ProjectCE.Features.LocalMulti
             foreach (var pair in _benches)
                 if (pair.Value != null)
                     conn.Send(new Msg.BenchBuilt { Id = pair.Key, Position = pair.Value.transform.position, Rotation = pair.Value.transform.rotation });
+            foreach (var pair in _chests)
+                if (pair.Value != null)
+                {
+                    conn.Send(new Msg.ChestBuilt { Id = pair.Key, Position = pair.Value.transform.position, Rotation = pair.Value.transform.rotation });
+                    conn.Send(LocalStorageSync.ContentsMessage(pair.Value));
+                }
             foreach (var pair in _fires)
                 if (pair.Value != null && !pair.Value.KeepsEmber)
                     conn.Send(new Msg.FireBuilt { Id = pair.Key, Position = pair.Value.Position, Rotation = Quaternion.identity });
@@ -315,6 +367,8 @@ namespace ProjectCE.Features.LocalMulti
             NetworkServer.ReplaceHandler<Msg.BenchBuilt>((conn, msg) => { msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
             NetworkServer.ReplaceHandler<Msg.BenchRemoved>((conn, msg) => { msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
             NetworkServer.ReplaceHandler<Msg.FireBuilt>((conn, msg) => { msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
+            NetworkServer.ReplaceHandler<Msg.ChestBuilt>((conn, msg) => { msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
+            NetworkServer.ReplaceHandler<Msg.ChestRemoved>((conn, msg) => { msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
             NetworkServer.ReplaceHandler<Msg.FireFed>(OnServerFireFed);
         }
 
@@ -326,6 +380,8 @@ namespace ProjectCE.Features.LocalMulti
             NetworkClient.ReplaceHandler<Msg.BenchBuilt>(msg => { if (Mine(msg.From)) return; Instance?.ApplyBenchBuilt(msg); });
             NetworkClient.ReplaceHandler<Msg.BenchRemoved>(msg => { if (Mine(msg.From)) return; Instance?.ApplyBenchRemoved(msg.Id); });
             NetworkClient.ReplaceHandler<Msg.FireBuilt>(msg => { if (Mine(msg.From)) return; Instance?.ApplyFireBuilt(msg); });
+            NetworkClient.ReplaceHandler<Msg.ChestBuilt>(msg => { if (Mine(msg.From)) return; Instance?.ApplyChestBuilt(msg); });
+            NetworkClient.ReplaceHandler<Msg.ChestRemoved>(msg => { if (Mine(msg.From)) return; Instance?.ApplyChestRemoved(msg.Id); });
             NetworkClient.ReplaceHandler<Msg.FireFuel>(msg => { if (NetworkServer.active) return; Instance?.ApplyFuel(msg); });
         }
 

@@ -9,6 +9,7 @@ namespace ProjectCE.Core
         None,
         Workbench,
         Campfire,
+        StorageChest,
     }
 
     /// <summary>시설 하나를 미리보기·검사·짓는 방법. 그 시설을 가진 기능이 만들어 Facilities에 등록합니다.</summary>

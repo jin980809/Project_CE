@@ -102,6 +102,7 @@ namespace ProjectCE.Features.LocalMulti
             LocalWorldSync.RegisterServerHandlers();
             LocalBuildSync.RegisterServerHandlers();
             LocalWildlifeSync.RegisterServerHandlers();
+            LocalStorageSync.RegisterServerHandlers();
         }
 
         public override void OnStartClient()
@@ -111,6 +112,7 @@ namespace ProjectCE.Features.LocalMulti
             LocalWorldSync.RegisterClientHandlers();
             LocalBuildSync.RegisterClientHandlers();
             LocalWildlifeSync.RegisterClientHandlers();
+            LocalStorageSync.RegisterClientHandlers();
         }
 
         public override void OnServerReady(NetworkConnectionToClient conn)

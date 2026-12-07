@@ -56,6 +56,7 @@ namespace ProjectCE.Features.LocalMulti
             {
                 gameObject.AddComponent<LocalWorldSync>();
                 gameObject.AddComponent<LocalBuildSync>();
+                gameObject.AddComponent<LocalStorageSync>();
                 // 동물 역할(방장/참가자)은 IslandField.Start 전에 정해야 해서 여기(Awake)에서 붙인다.
                 gameObject.AddComponent<LocalWildlifeSync>();
             }

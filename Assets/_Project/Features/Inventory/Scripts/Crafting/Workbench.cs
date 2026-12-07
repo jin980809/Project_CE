@@ -157,7 +157,7 @@ namespace ProjectCE.Features.Inventory
         }
 
         // 기본 도형의 URP Lit 재질을 복사해 반투명으로 바꾼다(셰이더를 이름으로 찾지 않아 빌드에서도 같은 셰이더를 쓴다).
-        private static Material MakeTransparent(Material source)
+        internal static Material MakeTransparent(Material source)
         {
             var material = new Material(source);
             material.SetFloat("_Surface", 1);
@@ -211,7 +211,7 @@ namespace ProjectCE.Features.Inventory
             return Refund;
         }
 
-        private static void Part(Transform parent, Vector3 localPosition, Vector3 size, Color color)
+        internal static void Part(Transform parent, Vector3 localPosition, Vector3 size, Color color)
         {
             var part = GameObject.CreatePrimitive(PrimitiveType.Cube);
             Destroy(part.GetComponent<Collider>());

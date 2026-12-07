@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using ProjectCE.Core;
 using UnityEngine;
@@ -63,6 +64,22 @@ namespace ProjectCE.Features.Inventory
 
         public bool IsOpen { get; private set; }
 
+        // ---- 보관 상자(StorageChestWindow)와 같이 열 때 쓰는 것. 상자 창이 없으면 아무 일도 하지 않는다.
+        /// <summary>가방 칸 좌클릭을 가로챈다(상자에 넣기). true를 돌려주면 그 클릭은 다른 동작을 하지 않는다.</summary>
+        public static Func<PlayerInventory, int, bool> BagSlotClick { get; set; }
+        /// <summary>오른쪽에 붙일 창 너비(픽셀). 가방 창을 그만큼 왼쪽으로 민다.</summary>
+        public static float ExtraWidth { get; set; }
+        /// <summary>마지막으로 그린 가방 창 자리.</summary>
+        public static Rect LastPanel { get; private set; }
+
+        public Font Font => _font;
+
+        /// <summary>가방 창을 연다(이미 열려 있으면 그대로).</summary>
+        public void Open()
+        {
+            if (!IsOpen) SetOpen(true);
+        }
+
         private float Scale => Mathf.Clamp(Screen.height / 720f, .7f, 1.6f);
 
         private void Awake()
@@ -79,6 +96,8 @@ namespace ProjectCE.Features.Inventory
             if (_placement == null) _placement = gameObject.AddComponent<FacilityPlacement>();
             _equipment = GetComponent<PlayerEquipment>();
             if (_equipment == null) _equipment = gameObject.AddComponent<PlayerEquipment>();
+            // 보관 상자 창(상자 가까이서 E). 예전에 만든 씬에도 생기도록 여기서 붙인다.
+            if (GetComponent<StorageChestWindow>() == null) gameObject.AddComponent<StorageChestWindow>();
             _preview = new CharacterPreview(transform);
         }
 
@@ -173,7 +192,8 @@ namespace ProjectCE.Features.Inventory
             float rightHeight = bagHeight + (sideHeight > 0 ? 10 * s + sideHeight : 0);
             float height = pad * 2 + 40 * s + Mathf.Max(characterHeight, Mathf.Max(equipHeight, rightHeight)) + 30 * s;
             height = Mathf.Min(height, Screen.height - 40 * s);
-            var panel = new Rect((Screen.width - width) * .5f, (Screen.height - height) * .5f, width, height);
+            var panel = new Rect((Screen.width - width - ExtraWidth) * .5f, (Screen.height - height) * .5f, width, height);
+            LastPanel = panel;
             Draw(panel, PanelColor);
             GUI.Label(new Rect(panel.x, panel.y + pad, width, 32 * s), "가방", _big);
             float top = panel.y + pad + 40 * s;
@@ -231,6 +251,15 @@ namespace ProjectCE.Features.Inventory
                 bool holdable = Quickbar.CanSlot(slot.Type);
                 hover = ResourceTypeNames.Korean(slot.Type) + " " + slot.Count + " / " + _inventory.StackFor(slot.Type)
                     + (holdable ? "   ·   1~5: 퀵슬롯에 넣기" : "") + "   ·   우클릭: 버리기";
+                if (BagSlotClick != null)
+                {
+                    hover += "   ·   좌클릭: 상자에 넣기";
+                    if (e.type == EventType.MouseDown && e.button == 0 && BagSlotClick(_inventory, i))
+                    {
+                        e.Use();
+                        continue;
+                    }
+                }
                 // 커서를 올린 채 숫자키를 누르면 그 퀵슬롯에 넣는다.
                 var keyboard = Keyboard.current;
                 if (holdable && _quickbar != null && keyboard != null)

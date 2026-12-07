@@ -107,8 +107,9 @@ namespace ProjectCE.Features.Inventory
             Finish();
             if (done.PlacesWorkbench)
             {
-                Workbench.Build(_benchAt, _benchTurn);
-                ShowMessage("작업대를 놓았어요");
+                if (done.Places == FacilityKind.StorageChest) StorageChest.Build(_benchAt, _benchTurn);
+                else Workbench.Build(_benchAt, _benchTurn);
+                ShowMessage(done.Name + "를 놓았어요");
                 return;
             }
             int added = _store.Add(done.Output, done.OutputAmount);

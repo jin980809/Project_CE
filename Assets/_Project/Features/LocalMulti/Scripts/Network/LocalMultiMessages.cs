@@ -176,6 +176,54 @@ namespace ProjectCE.Features.LocalMulti
             public float[] Fuel;
         }
 
+        // ---- 보관 상자
+
+        public struct ChestBuilt : NetworkMessage
+        {
+            public long Id;
+            public int From;
+            public UnityEngine.Vector3 Position;
+            public UnityEngine.Quaternion Rotation;
+        }
+
+        public struct ChestRemoved : NetworkMessage
+        {
+            public long Id;
+            public int From;
+        }
+
+        /// <summary>방장 → 모두: 상자 안 물건 전부(칸 순서대로 종류 번호와 개수).</summary>
+        public struct ChestContents : NetworkMessage
+        {
+            public long Id;
+            public int[] Types;
+            public int[] Counts;
+        }
+
+        /// <summary>→ 방장: 가방에서 뺀 물건을 상자에 넣어 달라.</summary>
+        public struct ChestPut : NetworkMessage
+        {
+            public long Id;
+            public int Type;
+            public int Amount;
+        }
+
+        /// <summary>→ 방장: 상자 칸에서 꺼내 달라.</summary>
+        public struct ChestTake : NetworkMessage
+        {
+            public long Id;
+            public int Slot;
+            public int Type;
+            public int Amount;
+        }
+
+        /// <summary>방장 → 요청한 사람: 가방에 넣을 물건(꺼낸 것, 또는 상자에 못 들어간 것).</summary>
+        public struct ChestReturn : NetworkMessage
+        {
+            public int Type;
+            public int Amount;
+        }
+
         // ---- 3단계: 동물·사냥·손질 (동물은 방장 PC에서만 생각하고 움직인다)
 
         /// <summary>방장 → 모두: 동물이 생겼다(늦게 들어온 사람에게는 이미 쓰러진 몸도 Dead로).</summary>
