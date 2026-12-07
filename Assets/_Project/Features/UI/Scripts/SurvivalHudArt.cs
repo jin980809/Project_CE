@@ -58,15 +58,83 @@ namespace ProjectCE.Features.UI
             int key = (size * 401 + Mathf.RoundToInt(hunger * 300)) * 401 + Mathf.RoundToInt(thirst * 300);
             if (rings && key == ringKey) return rings;
             ringKey = key;
+            bool fresh = !rings || rings.width != size || ringBase == null || ringBase.Length != size * size * 4;
             Prepare(ref rings, ref ringPixels, size, size);
+            if (fresh) BakeRings(size);
             float hungerEnd = ArcStart + ArcSweep * hunger, thirstEnd = ArcStart + ArcSweep * thirst;
+
+            // 예전에는 값이 바뀔 때마다 모든 픽셀을 Atan2로 처음부터 다시 그려(1~2초마다 수십 ms) 화면이 끊겼습니다.
+            // 이제 변하지 않는 홈·그림자는 크기가 바뀔 때 한 번만 굽고, 채움 끝이 움직인 각도 근처 픽셀만 다시 그립니다.
+            // 다시 그리는 픽셀의 계산 순서는 예전과 같아 결과 색도 같습니다.
+            float lo = 360, hi = -1;
+            if (fresh || hungerEnd != ringHungerEnd) Widen(ref lo, ref hi, ringHungerEnd, hungerEnd, fresh);
+            if (fresh || thirstEnd != ringThirstEnd) Widen(ref lo, ref hi, ringThirstEnd, thirstEnd, fresh);
+            ringHungerEnd = hungerEnd;
+            ringThirstEnd = thirstEnd;
+            if (hi < lo) return rings;
+            // 끝의 둥근 마개는 각도 바깥으로 조금 나옵니다(안쪽 링 26, 반폭 5 → asin(5/21) ≈ 14°).
+            lo -= RingCapMargin;
+            hi += RingCapMargin;
+
+            var hungerCap = CapPoint(OuterR, hungerEnd);
+            var thirstCap = CapPoint(InnerR, thirstEnd);
+            var hungerGlossCap = CapPoint(OuterR + GlossOut, hungerEnd);
+            var thirstGlossCap = CapPoint(InnerR + GlossOut, thirstEnd);
+            for (int i = 0, count = size * size; i < count; i++)
+            {
+                if (!ringDynamic[i]) continue;
+                if (!fresh && (ringAngleMax[i] < lo || ringAngleMin[i] > hi)) continue;
+                var sum = new Color(0, 0, 0, 0);
+                for (int k = 0; k < 4; k++)
+                {
+                    int s = i * 4 + k;
+                    var c = ringBase[s];
+                    float u = ringU[s], v = ringV[s], angle = ringAngle[s], dist = ringDist[s];
+                    // 채움(위 밝게 → 아래 어둡게).
+                    if (hunger > 0 && FastBand(u, v, angle, dist, OuterR, RingW, hungerEnd, hungerCap, ringStartCap[s * 4])) c = Over(c, Grad3(HungerTop, HungerMid, HungerLow, v, OuterR));
+                    if (thirst > 0 && FastBand(u, v, angle, dist, InnerR, RingW, thirstEnd, thirstCap, ringStartCap[s * 4 + 1])) c = Over(c, Grad3(ThirstTop, ThirstMid, ThirstLow, v, InnerR));
+                    // 광택: 채운 만큼 바깥 가장자리를 따라 얇은 흰 띠.
+                    if (hunger > 0 && FastBand(u, v, angle, dist, OuterR + GlossOut, GlossW, hungerEnd, hungerGlossCap, ringStartCap[s * 4 + 2])) c = Over(c, new Color(1, 1, 1, .45f));
+                    if (thirst > 0 && FastBand(u, v, angle, dist, InnerR + GlossOut, GlossW, thirstEnd, thirstGlossCap, ringStartCap[s * 4 + 3])) c = Over(c, new Color(1, 1, 1, .45f));
+                    sum += Premultiply(c);
+                }
+                ringPixels[i] = Unpremultiply(sum * .25f);
+            }
+            rings.SetPixels32(ringPixels);
+            rings.Apply(false);
+            return rings;
+        }
+
+        const float RingCapMargin = 15;
+        // 크기별 캐시: 표본(픽셀당 2x2)마다 좌표·각도·중심 거리, 홈·그림자까지 합성한 색, 시작 마개 안인지.
+        Color[] ringBase;
+        float[] ringU, ringV, ringAngle, ringDist, ringAngleMin, ringAngleMax;
+        bool[] ringStartCap, ringDynamic;
+        float ringHungerEnd, ringThirstEnd;
+
+        void BakeRings(int size)
+        {
+            int count = size * size;
+            ringBase = new Color[count * 4];
+            ringU = new float[count * 4];
+            ringV = new float[count * 4];
+            ringAngle = new float[count * 4];
+            ringDist = new float[count * 4];
+            ringStartCap = new bool[count * 16];
+            ringAngleMin = new float[count];
+            ringAngleMax = new float[count];
+            ringDynamic = new bool[count];
             for (int py = 0; py < size; py++)
             for (int px = 0; px < size; px++)
             {
+                int i = py * size + px;
                 var sum = new Color(0, 0, 0, 0);
+                bool dynamic = false;
+                float min = 360, max = 0;
                 for (int sy = 0; sy < 2; sy++)
                 for (int sx = 0; sx < 2; sx++)
                 {
+                    int s = i * 4 + sy * 2 + sx;
                     float u = (px + .25f + .5f * sx) / size * 100;
                     float v = (1 - (py + .25f + .5f * sy) / size) * 100;
                     var c = new Color(0, 0, 0, 0);
@@ -76,19 +144,60 @@ namespace ProjectCE.Features.UI
                     // 홈(안으로 파인 느낌: 위가 더 어둡다).
                     if (Band(u, v, OuterR, TrackW, ArcStart, ArcStart + ArcSweep)) c = Over(c, Grad2(TrackTop, TrackLow, v, OuterR));
                     if (Band(u, v, InnerR, TrackW, ArcStart, ArcStart + ArcSweep)) c = Over(c, Grad2(TrackTop, TrackLow, v, InnerR));
-                    // 채움(위 밝게 → 아래 어둡게).
-                    if (hunger > 0 && Band(u, v, OuterR, RingW, ArcStart, hungerEnd)) c = Over(c, Grad3(HungerTop, HungerMid, HungerLow, v, OuterR));
-                    if (thirst > 0 && Band(u, v, InnerR, RingW, ArcStart, thirstEnd)) c = Over(c, Grad3(ThirstTop, ThirstMid, ThirstLow, v, InnerR));
-                    // 광택: 채운 만큼 바깥 가장자리를 따라 얇은 흰 띠.
-                    if (hunger > 0 && Band(u, v, OuterR + GlossOut, GlossW, ArcStart, hungerEnd)) c = Over(c, new Color(1, 1, 1, .45f));
-                    if (thirst > 0 && Band(u, v, InnerR + GlossOut, GlossW, ArcStart, thirstEnd)) c = Over(c, new Color(1, 1, 1, .45f));
+                    float dx = u - 50, dy = v - 50;
+                    float angle = Mathf.Atan2(dx, -dy) * Mathf.Rad2Deg;
+                    if (angle < 0) angle += 360;
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                    ringBase[s] = c;
+                    ringU[s] = u;
+                    ringV[s] = v;
+                    ringAngle[s] = angle;
+                    ringDist[s] = dist;
+                    ringStartCap[s * 4] = DistToAngle(u, v, OuterR, ArcStart) <= RingW * .5f;
+                    ringStartCap[s * 4 + 1] = DistToAngle(u, v, InnerR, ArcStart) <= RingW * .5f;
+                    ringStartCap[s * 4 + 2] = DistToAngle(u, v, OuterR + GlossOut, ArcStart) <= GlossW * .5f;
+                    ringStartCap[s * 4 + 3] = DistToAngle(u, v, InnerR + GlossOut, ArcStart) <= GlossW * .5f;
+                    // 채움·광택 띠는 (마개 포함) 중심 거리가 반지름 ± 반폭 안에서만 생깁니다. 그 밖 픽셀은 늘 같은 색입니다.
+                    if (Mathf.Abs(dist - OuterR) <= RingW * .5f || Mathf.Abs(dist - InnerR) <= RingW * .5f ||
+                        Mathf.Abs(dist - (OuterR + GlossOut)) <= GlossW * .5f || Mathf.Abs(dist - (InnerR + GlossOut)) <= GlossW * .5f)
+                        dynamic = true;
+                    min = Mathf.Min(min, angle);
+                    max = Mathf.Max(max, angle);
                     sum += Premultiply(c);
                 }
-                ringPixels[py * size + px] = Unpremultiply(sum * .25f);
+                ringDynamic[i] = dynamic;
+                ringAngleMin[i] = min;
+                ringAngleMax[i] = max;
+                // 채움이 닿지 않는 픽셀은 여기서 최종 색을 정합니다.
+                ringPixels[i] = Unpremultiply(sum * .25f);
             }
-            rings.SetPixels32(ringPixels);
-            rings.Apply(false);
-            return rings;
+        }
+
+        static void Widen(ref float lo, ref float hi, float a, float b, bool all)
+        {
+            if (all) { lo = 0; hi = 360; return; }
+            lo = Mathf.Min(lo, Mathf.Min(a, b));
+            hi = Mathf.Max(hi, Mathf.Max(a, b));
+        }
+
+        static Vector2 CapPoint(float r, float angle)
+        {
+            float a = angle * Mathf.Deg2Rad;
+            return new Vector2(50 + r * Mathf.Sin(a), 50 - r * Mathf.Cos(a));
+        }
+
+        // Band와 같은 판정을 미리 구한 각도·거리로 합니다(Atan2 없음). 시작 마개는 크기별로 미리 구해 둡니다.
+        static bool FastBand(float u, float v, float angle, float dist, float r, float w, float to, Vector2 cap, bool startCap)
+        {
+            if (to <= ArcStart) return false;
+            float d;
+            if (angle >= ArcStart && angle <= to) d = Mathf.Abs(dist - r);
+            else
+            {
+                if (startCap) return true;
+                d = Mathf.Sqrt((u - cap.x) * (u - cap.x) + (v - cap.y) * (v - cap.y));
+            }
+            return d <= w * .5f;
         }
 
         // 링 텍스처 안에서 아이콘 자리(0~1, 위가 0). 위쪽 틈 가운데.
@@ -108,16 +217,91 @@ namespace ProjectCE.Features.UI
             int key = height * 1000 + Mathf.RoundToInt((celsius - TempLow) * 100);
             if (thermo && key == thermoKey) return thermo;
             thermoKey = key;
+            bool fresh = !thermo || thermo.width != width || thermo.height != height || thermoBase == null || thermoBase.Length != width * height * 4;
             Prepare(ref thermo, ref thermoPixels, width, height);
+            if (fresh) BakeThermometer(width, height);
             float top = 104 - (celsius - TempLow) / (TempHigh - TempLow) * 98;
             var liquid = LiquidColor(celsius);
+
+            // 링과 같은 이유로, 유리·그림자는 크기별로 한 번만 굽고 액체가 닿을 수 있는 픽셀만 다시 그립니다.
+            // 액체 색이 그대로면 기둥 꼭대기가 움직인 줄 근처(둥근 끝 반지름 4)만 바뀝니다.
+            float start = Mathf.Min(top + 4, 104);
+            bool all = fresh || liquid != thermoLiquid;
+            float vLo = Mathf.Min(start, thermoStart) - 4.5f, vHi = Mathf.Max(start, thermoStart) + 4.5f;
+            thermoLiquid = liquid;
+            thermoStart = start;
+            for (int py = 0; py < height; py++)
+            {
+                if (!all)
+                {
+                    // 이 줄 표본의 v 범위(위가 0인 좌표).
+                    float vTop = (1 - (py + .25f) / height) * 128, vBottom = (1 - (py + .75f) / height) * 128;
+                    if (vTop < vLo || vBottom > vHi) continue;
+                }
+                for (int px = 0; px < width; px++)
+                {
+                    int i = py * width + px;
+                    if (!thermoDynamic[i]) continue;
+                    var sum = new Color(0, 0, 0, 0);
+                    for (int k = 0; k < 4; k++)
+                    {
+                        int s = i * 4 + k;
+                        float u = thermoU[s], v = thermoV[s];
+                        var c = thermoBase[s];
+                        bool inBulb = thermoBulb[s];
+                        bool inColumn = Segment(u, v, 18, start, 18, 104) <= 4;
+                        if (inColumn || inBulb)
+                        {
+                            c = Over(c, liquid);
+                            if (inBulb)
+                            {
+                                // 구부: 왼쪽 위가 밝은 공 모양.
+                                float d = Vector2.Distance(new Vector2(u, v), new Vector2(15.7f, 109.2f)) / 13.3f;
+                                c = Over(c, d < .45f ? new Color(1, 1, 1, .5f * (1 - d / .45f)) : new Color(0, 0, 0, .4f * Mathf.Clamp01((d - .45f) / .55f)));
+                            }
+                            else
+                            {
+                                // 액체 기둥: 왼쪽 밝고 오른쪽 어두운 원통 음영.
+                                float t = Mathf.InverseLerp(14, 22, u);
+                                c = Over(c, t < .5f ? new Color(1, 1, 1, .35f * (1 - t * 2)) : new Color(0, 0, 0, .35f * (t * 2 - 1)));
+                            }
+                        }
+                        c = ThermoTopLayers(c, u, v);
+                        sum += Premultiply(c);
+                    }
+                    thermoPixels[i] = Unpremultiply(sum * .25f);
+                }
+            }
+            thermo.SetPixels32(thermoPixels);
+            thermo.Apply(false);
+            return thermo;
+        }
+
+        // 크기별 캐시: 표본마다 좌표, 그림자·유리까지 합성한 색, 구부 안인지. 액체가 닿을 수 있는 픽셀 표시.
+        Color[] thermoBase;
+        float[] thermoU, thermoV;
+        bool[] thermoBulb, thermoDynamic;
+        Color thermoLiquid;
+        float thermoStart;
+
+        void BakeThermometer(int width, int height)
+        {
+            int count = width * height;
+            thermoBase = new Color[count * 4];
+            thermoU = new float[count * 4];
+            thermoV = new float[count * 4];
+            thermoBulb = new bool[count * 4];
+            thermoDynamic = new bool[count];
             for (int py = 0; py < height; py++)
             for (int px = 0; px < width; px++)
             {
+                int i = py * width + px;
                 var sum = new Color(0, 0, 0, 0);
+                bool dynamic = false;
                 for (int sy = 0; sy < 2; sy++)
                 for (int sx = 0; sx < 2; sx++)
                 {
+                    int s = i * 4 + sy * 2 + sx;
                     float u = (px + .25f + .5f * sx) / width * 36;
                     float v = (1 - (py + .25f + .5f * sy) / height) * 128;
                     var c = new Color(0, 0, 0, 0);
@@ -132,36 +316,29 @@ namespace ProjectCE.Features.UI
                         c = Over(c, new Color(1, 1, 1, a));
                     }
                     bool inBulb = Vector2.Distance(new Vector2(u, v), new Vector2(18, 112)) <= 9.5f;
-                    bool inColumn = Segment(u, v, 18, Mathf.Min(top + 4, 104), 18, 104) <= 4;
-                    if (inColumn || inBulb)
-                    {
-                        c = Over(c, liquid);
-                        if (inBulb)
-                        {
-                            // 구부: 왼쪽 위가 밝은 공 모양.
-                            float d = Vector2.Distance(new Vector2(u, v), new Vector2(15.7f, 109.2f)) / 13.3f;
-                            c = Over(c, d < .45f ? new Color(1, 1, 1, .5f * (1 - d / .45f)) : new Color(0, 0, 0, .4f * Mathf.Clamp01((d - .45f) / .55f)));
-                        }
-                        else
-                        {
-                            // 액체 기둥: 왼쪽 밝고 오른쪽 어두운 원통 음영.
-                            float t = Mathf.InverseLerp(14, 22, u);
-                            c = Over(c, t < .5f ? new Color(1, 1, 1, .35f * (1 - t * 2)) : new Color(0, 0, 0, .35f * (t * 2 - 1)));
-                        }
-                    }
-                    // 유리 반사광.
-                    if (u >= 13 && u <= 15 && v >= 7 && v <= 99) c = Over(c, new Color(1, 1, 1, .45f));
-                    if (Vector2.Distance(new Vector2(u, v), new Vector2(14, 108)) <= 2.6f) c = Over(c, new Color(1, 1, 1, .7f));
-                    // 36.5°C 기준선: 밝은 테두리 위에 검은 선.
-                    if (Segment(u, v, 5, 55, 31, 55) <= 2.5f) c = Over(c, new Color(242 / 255f, 238 / 255f, 227 / 255f, .55f));
-                    if (Segment(u, v, 6, 55, 30, 55) <= 1.25f) c = Over(c, Color.black);
-                    sum += Premultiply(c);
+                    thermoBase[s] = c;
+                    thermoU[s] = u;
+                    thermoV[s] = v;
+                    thermoBulb[s] = inBulb;
+                    // 기둥은 시작점이 아무리 내려와도(top ≥ 6) 가운데 세로줄에서 4 안, v 6~108 안에만 생깁니다.
+                    if (inBulb || (Mathf.Abs(u - 18) <= 4 && v >= 6 - 4 && v <= 104 + 4)) dynamic = true;
+                    sum += Premultiply(ThermoTopLayers(c, u, v));
                 }
-                thermoPixels[py * width + px] = Unpremultiply(sum * .25f);
+                thermoDynamic[i] = dynamic;
+                // 액체가 닿지 않는 픽셀은 여기서 최종 색을 정합니다.
+                thermoPixels[i] = Unpremultiply(sum * .25f);
             }
-            thermo.SetPixels32(thermoPixels);
-            thermo.Apply(false);
-            return thermo;
+        }
+
+        // 액체 위에 덮는 유리 반사광과 36.5°C 기준선.
+        static Color ThermoTopLayers(Color c, float u, float v)
+        {
+            if (u >= 13 && u <= 15 && v >= 7 && v <= 99) c = Over(c, new Color(1, 1, 1, .45f));
+            if (Vector2.Distance(new Vector2(u, v), new Vector2(14, 108)) <= 2.6f) c = Over(c, new Color(1, 1, 1, .7f));
+            // 36.5°C 기준선: 밝은 테두리 위에 검은 선.
+            if (Segment(u, v, 5, 55, 31, 55) <= 2.5f) c = Over(c, new Color(242 / 255f, 238 / 255f, 227 / 255f, .55f));
+            if (Segment(u, v, 6, 55, 30, 55) <= 1.25f) c = Over(c, Color.black);
+            return c;
         }
 
         // 36.5에서 0.3°C 안쪽이면 옅은 회색, 낮으면 파랑, 높으면 빨강.

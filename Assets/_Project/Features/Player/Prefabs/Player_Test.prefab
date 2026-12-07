@@ -113,6 +113,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 80b65ca9efa02d440b45c64b138d6311, type: 3}
   m_Name: 
   m_EditorClassIdentifier: ProjectCE.Features::ProjectCE.Features.Inventory.PlayerInventory
+  _slotCount: 20
+  _stackSize: 20
   _cheatAmount: 20
 --- !u!114 &5123806787142864263
 MonoBehaviour:
@@ -130,6 +132,9 @@ MonoBehaviour:
   _workerBehaviour: {fileID: 3244183320613721425}
   _range: 1.2
   _pickupMoment: 0.45
+  _autoPickupRadius: 2
+  _dropBlockSeconds: 3
+  _starterAxe: 1
 --- !u!114 &4187507774619091449
 MonoBehaviour:
   m_ObjectHideFlags: 0
