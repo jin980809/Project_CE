@@ -4,7 +4,6 @@ using System.Linq;
 using ProjectCE.Core;
 using ProjectCE.Features.Construction;
 using ProjectCE.Features.Inventory;
-using ProjectCE.Features.Player;
 using UnityEditor;
 using UnityEditor.Animations;
 using UnityEngine;
@@ -14,7 +13,7 @@ namespace ProjectCE.Editor
 {
     /// <summary>
     /// 단계 건설·판자·철거·재료 수급에 필요한 에셋(모델 임포트, 반투명 재질, 완성 프리팹, 설계도)과
-    /// 플레이어·애니메이터·씬 연결을 에디터 API로 만듭니다. IslandTestSceneBuilder가 호출합니다.
+    /// 씬 연결을 에디터 API로 만듭니다. SurvivalTest·WorldGenTest 빌더가 호출하고, 작업자(_workerBehaviour)는 호출한 쪽이 연결합니다.
     /// </summary>
     public static class ConstructionSetup
     {
@@ -90,101 +89,6 @@ namespace ProjectCE.Editor
                     mi.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), kv.Key), kv.Value);
                 mi.SaveAndReimport();
             }
-        }
-
-        // ---------------- Animator / Player ----------------
-
-        public static void AddActionStates(AnimatorController ctrl, Dictionary<string, AnimationClip> clips)
-        {
-            var sm = ctrl.layers[0].stateMachine;
-            var locomotion = sm.states.First(s => s.state.name == "Locomotion").state;
-            if (clips.TryGetValue("Build", out var build))
-            {
-                // 도끼질은 망치질 동작을 그대로 씁니다.
-                AddLoopState(ctrl, sm, locomotion, "Build", "IsBuilding", build);
-                AddLoopState(ctrl, sm, locomotion, "Chop", "IsChopping", build);
-            }
-            else Debug.LogError("[ConstructionSetup] Build 클립이 없습니다. 캐릭터 FBX를 확인하세요.");
-
-            if (clips.TryGetValue("Pickup", out var pickup))
-            {
-                ctrl.AddParameter("Pickup", AnimatorControllerParameterType.Trigger);
-                var state = sm.AddState("Pickup");
-                state.motion = pickup;
-                var enter = locomotion.AddTransition(state);
-                enter.hasExitTime = false;
-                enter.duration = .1f;
-                enter.AddCondition(AnimatorConditionMode.If, 0f, "Pickup");
-                var exit = state.AddTransition(locomotion);
-                exit.hasExitTime = true;
-                exit.exitTime = .9f;
-                exit.duration = .1f;
-            }
-            else Debug.LogError("[ConstructionSetup] Pickup 클립이 없습니다. 캐릭터 FBX를 확인하세요.");
-            EditorUtility.SetDirty(ctrl);
-        }
-
-        private static void AddLoopState(AnimatorController ctrl, AnimatorStateMachine sm, AnimatorState locomotion,
-            string name, string parameter, AnimationClip clip)
-        {
-            ctrl.AddParameter(parameter, AnimatorControllerParameterType.Bool);
-            var state = sm.AddState(name);
-            state.motion = clip;
-            var enter = locomotion.AddTransition(state);
-            enter.hasExitTime = false;
-            enter.duration = .15f;
-            enter.AddCondition(AnimatorConditionMode.If, 0f, parameter);
-            var exit = state.AddTransition(locomotion);
-            exit.hasExitTime = false;
-            exit.duration = .2f;
-            exit.AddCondition(AnimatorConditionMode.IfNot, 0f, parameter);
-        }
-
-        /// <summary>플레이어 프리팹 루트에 도구(망치·도끼), 작업자, 인벤토리, 재료 줍기, HUD를 붙입니다.</summary>
-        public static void SetupPlayer(GameObject root, Animator animator)
-        {
-            var hand = animator.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "RightHand");
-            if (hand == null) Debug.LogError("[ConstructionSetup] RightHand 뼈를 찾지 못했습니다.");
-            var hammer = hand != null ? AttachTool(hand, ArtDir + "/ConstructionHammer_01.fbx", "Hammer") : null;
-            var axe = hand != null ? AttachTool(hand, ArtDir + "/Axe_01.fbx", "Axe") : null;
-
-            var worker = root.AddComponent<PlayerConstructionWorker>();
-            var so = new SerializedObject(worker);
-            so.FindProperty("_movement").objectReferenceValue = root.GetComponent<PlayerMovement>();
-            so.FindProperty("_animator").objectReferenceValue = animator;
-            so.FindProperty("_hammer").objectReferenceValue = hammer;
-            so.FindProperty("_axe").objectReferenceValue = axe;
-            so.ApplyModifiedPropertiesWithoutUndo();
-
-            var inventory = root.AddComponent<PlayerInventory>();
-            var gatherer = root.AddComponent<ResourceGatherer>();
-            var gso = new SerializedObject(gatherer);
-            gso.FindProperty("_inventoryBehaviour").objectReferenceValue = inventory;
-            gso.FindProperty("_workerBehaviour").objectReferenceValue = worker;
-            gso.ApplyModifiedPropertiesWithoutUndo();
-
-            var hud = root.AddComponent<InventoryHud>();
-            var hso = new SerializedObject(hud);
-            hso.FindProperty("_inventory").objectReferenceValue = inventory;
-            hso.FindProperty("_gatherer").objectReferenceValue = gatherer;
-            hso.ApplyModifiedPropertiesWithoutUndo();
-        }
-
-        // 손 뼈 기준 도구 위치. 쥐는 모양이 어긋나면 이 두 값만 조정합니다.
-        private static readonly Vector3 ToolLocalPosition = new Vector3(0f, 0.08f, 0.02f);
-        private static readonly Vector3 ToolLocalEuler = new Vector3(0f, 0f, -90f);
-
-        private static GameObject AttachTool(Transform hand, string path, string name)
-        {
-            var tool = (GameObject)PrefabUtility.InstantiatePrefab(Load<GameObject>(path), hand);
-            tool.name = name;
-            tool.transform.localPosition = ToolLocalPosition;
-            tool.transform.localRotation = Quaternion.Euler(ToolLocalEuler) * tool.transform.localRotation;
-            // 뼈 스케일(FBX 단위 변환)에 영향받지 않도록 월드 크기를 1로 맞춥니다.
-            Vector3 s = hand.lossyScale;
-            tool.transform.localScale = new Vector3(1f / s.x, 1f / s.y, 1f / s.z);
-            foreach (var r in tool.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = ShadowCastingMode.On;
-            return tool;
         }
 
         // ---------------- Resource nodes ----------------
@@ -411,7 +315,6 @@ namespace ProjectCE.Editor
             var controller = system.AddComponent<ConstructionController>();
             ModularConstructionSetup.Assign(controller, blueprints);
             var cso = new SerializedObject(controller);
-            cso.FindProperty("_workerBehaviour").objectReferenceValue = player.GetComponent<PlayerConstructionWorker>();
             cso.FindProperty("_resourcesBehaviour").objectReferenceValue = player.GetComponent<PlayerInventory>();
             cso.FindProperty("_validPreviewMaterial").objectReferenceValue = mats.valid;
             cso.FindProperty("_invalidPreviewMaterial").objectReferenceValue = mats.invalid;
