@@ -1,0 +1,146 @@
+using Mirror;
+using UnityEngine;
+
+namespace ProjectCE.Features.LocalMulti
+{
+    /// <summary>
+    /// 로컬(같은 공유기) 멀티용 NetworkManager. 로비 씬(오프라인 씬)에 하나 두면 섬 씬으로 넘어가도 남아 있다(DontDestroyOnLoad).
+    ///
+    /// - 방 만들기: <see cref="HostRoom"/> → Mirror Host 시작 → 섬 씬(온라인 씬)으로 넘어가 섬 생성
+    /// - 참가: <see cref="JoinRoom"/> → 방장 PC에 접속 → 인증(시드 받음) → 섬 씬으로 넘어가 같은 섬 생성
+    /// - 나가기: <see cref="Leave"/> → 로비 씬으로 돌아감. 방장이 나가면 모두 로비로 돌아간다(호스트 구조라 피할 수 없음).
+    ///
+    /// 지은 님 아웃게임(Features/Outgame, 로그인·로비 API)과는 따로 돈다. 그쪽은 고치지 않았다.
+    /// 로비 씬이 다시 열리면 씬에 있는 새 NetworkManager는 Mirror가 지우고 남아 있던 것을 쓰므로,
+    /// 화면 코드는 씬 참조 대신 <see cref="Instance"/>로 찾는다.
+    /// </summary>
+    [RequireComponent(typeof(LocalAuthenticator), typeof(LocalRoomDiscovery))]
+    public sealed class LocalNetworkManager : NetworkManager
+    {
+        public static LocalNetworkManager Instance => singleton as LocalNetworkManager;
+
+        public LocalRoomDiscovery Discovery { get; private set; }
+
+        /// <summary>참가 접속을 시도 중(인증 전). 로비 화면이 "접속 중" 표시와 실패 확인에 쓴다.</summary>
+        public bool Joining { get; private set; }
+
+        // 내가 직접 나간 경우. 끊김 안내("방장이 방을 닫았어요")를 띄우지 않으려고 둔다.
+        private bool _leaving;
+
+        public override void Awake()
+        {
+            base.Awake();
+            Discovery = GetComponent<LocalRoomDiscovery>();
+            if (authenticator == null) authenticator = GetComponent<LocalAuthenticator>();
+            maxConnections = LocalSession.MaxPlayers;
+        }
+
+        /// <summary>
+        /// 방 만들기. seed가 0이면 섬 씬이 열릴 때 검증된 시드 목록에서 고른다(<see cref="LocalIslandBootstrap"/>).
+        /// 실패하면(같은 PC에서 이미 방을 열어 포트가 겹침 등) false.
+        /// </summary>
+        public bool HostRoom(string roomName, ulong seed)
+        {
+            if (NetworkServer.active || NetworkClient.active) return false;
+            _leaving = false;
+            LocalSession.ResetGame();
+            LocalSession.Seed = seed;
+            LocalSession.RoomName = roomName;
+            Discovery.StopSearching();
+            SetPort(LocalSession.GamePort);
+            StartHost();
+            if (!NetworkServer.active)
+            {
+                StopHost();
+                LocalSession.LastMessage = "방을 열지 못했어요. 이 PC에서 이미 방을 열었는지 확인해 주세요.";
+                return false;
+            }
+            Discovery.StartAdvertising();
+            return true;
+        }
+
+        /// <summary>방 참가. 실패하면 로비에 남고 <see cref="LocalSession.LastMessage"/>에 이유가 남는다.</summary>
+        public void JoinRoom(string address, ushort port)
+        {
+            if (NetworkServer.active || NetworkClient.active) return;
+            _leaving = false;
+            LocalSession.ResetGame();
+            Discovery.StopSearching();
+            networkAddress = address;
+            SetPort(port == 0 ? LocalSession.GamePort : port);
+            Joining = true;
+            StartClient();
+        }
+
+        /// <summary>방에서 나와 로비로. 방장이면 방이 닫힌다.</summary>
+        public void Leave()
+        {
+            _leaving = true;
+            if (NetworkServer.active && NetworkClient.isConnected) StopHost();
+            else if (NetworkClient.active) StopClient();
+            else if (NetworkServer.active) StopServer();
+        }
+
+        public override void OnClientConnect()
+        {
+            base.OnClientConnect();
+            Joining = false;
+        }
+
+        public override void OnClientDisconnect()
+        {
+            base.OnClientDisconnect();
+            // 방장이 아닌데 끊겼다 = 접속 실패이거나 방장이 방을 닫음. (거절이면 인증이 이미 이유를 적어 둠)
+            if (!_leaving && !NetworkServer.active && string.IsNullOrEmpty(LocalSession.LastMessage))
+                LocalSession.LastMessage = Joining ? "방에 접속하지 못했어요. 방이 닫혔거나 방화벽이 막고 있을 수 있어요." : "방장이 방을 닫았어요.";
+            Joining = false;
+        }
+
+        public override void OnStartServer()
+        {
+            base.OnStartServer();
+            LocalWorldSync.RegisterServerHandlers();
+            LocalBuildSync.RegisterServerHandlers();
+            LocalWildlifeSync.RegisterServerHandlers();
+            LocalStorageSync.RegisterServerHandlers();
+        }
+
+        public override void OnStartClient()
+        {
+            base.OnStartClient();
+            // 섬 씬이 열리기 전에 처리기를 먼저 등록한다(모르는 메시지를 받으면 Mirror가 접속을 끊음).
+            LocalWorldSync.RegisterClientHandlers();
+            LocalBuildSync.RegisterClientHandlers();
+            LocalWildlifeSync.RegisterClientHandlers();
+            LocalStorageSync.RegisterClientHandlers();
+        }
+
+        public override void OnServerReady(NetworkConnectionToClient conn)
+        {
+            base.OnServerReady(conn);
+            // 늦게(또는 방금) 들어온 참가자에게 지금 섬 상태를 보낸다. 방장 자신은 이미 같은 섬에 있다.
+            if (conn is LocalConnectionToClient) return;
+            LocalWorldSync.Instance?.SendSnapshot(conn);
+            LocalBuildSync.Instance?.SendSnapshot(conn);
+            LocalWildlifeSync.Instance?.SendSnapshot(conn);
+        }
+
+        public override void OnStopServer()
+        {
+            base.OnStopServer();
+            Discovery.StopDiscovery();
+        }
+
+        public override void OnStopClient()
+        {
+            base.OnStopClient();
+            Joining = false;
+            LocalSession.ResetGame();
+        }
+
+        private void SetPort(ushort port)
+        {
+            if (transport is PortTransport portTransport) portTransport.Port = port;
+        }
+    }
+}

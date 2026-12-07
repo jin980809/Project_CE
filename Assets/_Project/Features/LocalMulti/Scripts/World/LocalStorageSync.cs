@@ -1,0 +1,93 @@
+using Mirror;
+using ProjectCE.Core;
+using ProjectCE.Features.Inventory;
+using UnityEngine;
+using Msg = ProjectCE.Features.LocalMulti.LocalMultiMessages;
+
+namespace ProjectCE.Features.LocalMulti
+{
+    /// <summary>
+    /// 보관 상자 안의 물건을 방장 기준으로 맞춘다(상자 자체의 설치·철거는 LocalBuildSync).
+    ///
+    /// 넣기: 가방에서 먼저 빼서 방장에게 보낸다 → 방장이 넣을 수 있는 만큼 넣고, 못 들어간 것은 돌려보낸다.
+    /// 꺼내기: 방장에게 부탁한다 → 방장이 그 칸에 남은 만큼 빼서 부탁한 사람에게 보낸다.
+    /// 방장은 바뀔 때마다 상자 내용 전부를 모두에게 보낸다. 방장도 같은 길(자기 자신에게 보내기)로 넣고 빼서 순서가 하나로 정해진다.
+    /// 그래서 두 사람이 같은 물건을 동시에 꺼내면 먼저 도착한 쪽만 가져가고, 물건이 늘거나 사라지지 않는다.
+    /// </summary>
+    public sealed class LocalStorageSync : MonoBehaviour, IStorageNet
+    {
+        private void Awake() => StorageChest.Net = this;
+
+        private void OnDestroy()
+        {
+            if (ReferenceEquals(StorageChest.Net, this)) StorageChest.Net = null;
+        }
+
+        public void RequestPut(StorageChest chest, ResourceType type, int amount)
+        {
+            // 아직 다른 PC에 알리기 전(놓은 지 0.2초 안)이거나 연결이 끊겼으면 넣지 않고 돌려준다.
+            if (chest == null || chest.NetId == 0 || !NetworkClient.isConnected)
+            {
+                StorageChest.GiveToLocal(type, amount);
+                return;
+            }
+            NetworkClient.Send(new Msg.ChestPut { Id = chest.NetId, Type = (int)type, Amount = amount });
+        }
+
+        public void RequestTake(StorageChest chest, int slot, ResourceType type, int amount)
+        {
+            if (chest == null || chest.NetId == 0 || !NetworkClient.isConnected) return;
+            NetworkClient.Send(new Msg.ChestTake { Id = chest.NetId, Slot = slot, Type = (int)type, Amount = amount });
+        }
+
+        public static Msg.ChestContents ContentsMessage(StorageChest chest)
+        {
+            var types = new int[StorageChest.SlotCount];
+            var counts = new int[StorageChest.SlotCount];
+            chest.GetContents(types, counts);
+            return new Msg.ChestContents { Id = chest.NetId, Types = types, Counts = counts };
+        }
+
+        private static StorageChest Find(long id) => LocalBuildSync.Instance != null ? LocalBuildSync.Instance.FindChest(id) : null;
+
+        // ================= 방장 =================
+
+        public static void RegisterServerHandlers()
+        {
+            NetworkServer.ReplaceHandler<Msg.ChestPut>(OnServerPut);
+            NetworkServer.ReplaceHandler<Msg.ChestTake>(OnServerTake);
+        }
+
+        private static void OnServerPut(NetworkConnectionToClient conn, Msg.ChestPut msg)
+        {
+            var chest = Find(msg.Id);
+            int put = chest != null && msg.Amount > 0 ? chest.Put((ResourceType)msg.Type, msg.Amount) : 0;
+            if (put > 0) NetworkServer.SendToReady(ContentsMessage(chest));
+            if (put < msg.Amount) conn.Send(new Msg.ChestReturn { Type = msg.Type, Amount = msg.Amount - put });
+        }
+
+        private static void OnServerTake(NetworkConnectionToClient conn, Msg.ChestTake msg)
+        {
+            var chest = Find(msg.Id);
+            if (chest == null || msg.Amount <= 0) return;
+            int taken = chest.Take(msg.Slot, (ResourceType)msg.Type, msg.Amount);
+            if (taken <= 0) return;
+            NetworkServer.SendToReady(ContentsMessage(chest));
+            conn.Send(new Msg.ChestReturn { Type = msg.Type, Amount = taken });
+        }
+
+        // ================= 모두 =================
+
+        public static void RegisterClientHandlers()
+        {
+            NetworkClient.ReplaceHandler<Msg.ChestContents>(msg =>
+            {
+                // 방장 상자는 이미 바뀌어 있다.
+                if (NetworkServer.active) return;
+                Find(msg.Id)?.SetContents(msg.Types, msg.Counts);
+            });
+            // 방장도 자기 몫은 이 메시지로 받는다.
+            NetworkClient.ReplaceHandler<Msg.ChestReturn>(msg => StorageChest.GiveToLocal((ResourceType)msg.Type, msg.Amount));
+        }
+    }
+}

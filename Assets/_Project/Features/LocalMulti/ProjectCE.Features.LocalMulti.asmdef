@@ -1,0 +1,15 @@
+{
+    "name": "ProjectCE.Features.LocalMulti",
+    "rootNamespace": "ProjectCE.Features.LocalMulti",
+    "references": [
+        "ProjectCE.Core",
+        "ProjectCE.Shared",
+        "ProjectCE.Features",
+        "Mirror",
+        "Mirror.Components",
+        "Mirror.Transports",
+        "Unity.InputSystem",
+        "UnityEngine.UI"
+    ],
+    "autoReferenced": true
+}

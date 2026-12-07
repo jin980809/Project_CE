@@ -1,0 +1,401 @@
+using System.Collections.Generic;
+using Mirror;
+using ProjectCE.Core;
+using ProjectCE.Features.Construction;
+using ProjectCE.Features.Inventory;
+using UnityEngine;
+using Msg = ProjectCE.Features.LocalMulti.LocalMultiMessages;
+
+namespace ProjectCE.Features.LocalMulti
+{
+    /// <summary>
+    /// 섬 상태 동기화 2단계: 건축 현장, 작업대, 모닥불.
+    ///
+    /// 건축·작업대·모닥불 기능은 네트워크를 모른다. 이 컴포넌트가 0.2초마다 목록(ConstructionSite.All, Workbench.All, FireSource.All)을 훑어서
+    /// - 번호 없는 새것 = 이 PC에서 지은 것 → 번호를 붙여 알림
+    /// - 진행이 앞서 나간 현장 = 이 PC에서 망치질한 것 → 진행 상태를 알림
+    /// - 사라진 것 = 이 PC에서 철거한 것 → 철거를 알림
+    /// - 연료가 갑자기 늘어난 모닥불 = 이 PC에서 장작을 넣은 것 → 방장에게 알림
+    /// 을 찾는다. 다른 PC 소식은 각 기능의 공개 메서드(PlaceRemote, Workbench.Build, Facilities 모닥불 짓기, SetFuel)로 적용한다.
+    /// 모닥불 연료는 방장 값이 기준이라 2초마다 모두에게 보낸다(장작을 넣은 순간은 각자 바로 보이고, 2초 안에 맞춰짐).
+    /// </summary>
+    public sealed class LocalBuildSync : MonoBehaviour
+    {
+        private const float PollInterval = .2f;
+        private const float FuelInterval = 2f;
+        // 망치질 진행은 이만큼 늘 때마다 보낸다(단계·재료 냄이 바뀌면 바로).
+        private const float ProgressStep = .1f;
+
+        public static LocalBuildSync Instance { get; private set; }
+
+        private sealed class SiteEntry
+        {
+            public ConstructionSite Site;
+            public float SentKey;
+            public bool RemovedRemotely;
+        }
+
+        private readonly Dictionary<long, SiteEntry> _sites = new Dictionary<long, SiteEntry>();
+        private readonly Dictionary<long, Workbench> _benches = new Dictionary<long, Workbench>();
+        private readonly HashSet<long> _benchesRemovedRemotely = new HashSet<long>();
+        private readonly Dictionary<long, StorageChest> _chests = new Dictionary<long, StorageChest>();
+        private readonly HashSet<long> _chestsRemovedRemotely = new HashSet<long>();
+        private readonly Dictionary<long, FireSource> _fires = new Dictionary<long, FireSource>();
+        private readonly Dictionary<FireSource, long> _fireIds = new Dictionary<FireSource, long>();
+        private readonly Dictionary<FireSource, float> _fireFuel = new Dictionary<FireSource, float>();
+        private readonly List<long> _gone = new List<long>();
+        private ConstructionController _controller;
+        private long _nextId;
+        private float _nextPoll, _nextFuel;
+
+        private void Awake()
+        {
+            Instance = this;
+            _nextId = (long)Random.Range(0, 1 << 20) << 16;
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+        }
+
+        private ConstructionController Controller => _controller != null ? _controller : _controller = FindFirstObjectByType<ConstructionController>();
+
+        private long NewId() => ((long)(LocalSession.Slot + 1) << 40) | (++_nextId & 0xFF_FFFF_FFFFL);
+
+        private static bool Online => NetworkClient.isConnected;
+
+        private void Update()
+        {
+            if (Time.unscaledTime >= _nextPoll)
+            {
+                _nextPoll = Time.unscaledTime + PollInterval;
+                PollSites();
+                PollBenches();
+                PollChests();
+                PollFires();
+            }
+            if (NetworkServer.active && Time.unscaledTime >= _nextFuel)
+            {
+                _nextFuel = Time.unscaledTime + FuelInterval;
+                NetworkServer.SendToReady(FuelMessage(), Channels.Unreliable);
+            }
+        }
+
+        // ================= 건축 현장 =================
+
+        private void PollSites()
+        {
+            var controller = Controller;
+            // 새로 착공한 것(이 PC). 지지대·목책이 먼저 알려지도록 생긴 순서대로 본다.
+            foreach (var site in ConstructionSite.All)
+            {
+                if (site == null || site.NetId != 0 || controller == null) continue;
+                int index = System.Array.IndexOf(controller.Blueprints, site.Blueprint);
+                if (index < 0) continue;
+                site.NetId = NewId();
+                _sites[site.NetId] = new SiteEntry { Site = site, SentKey = site.StateKey };
+                if (Online) NetworkClient.Send(PlacedMessage(site, index));
+            }
+
+            _gone.Clear();
+            foreach (var pair in _sites)
+            {
+                var entry = pair.Value;
+                if (entry.Site == null)
+                {
+                    // 이 PC에서 철거했다(다른 PC가 철거한 것은 RemovedRemotely).
+                    if (!entry.RemovedRemotely && Online) NetworkClient.Send(new Msg.SiteRemoved { Id = pair.Key });
+                    _gone.Add(pair.Key);
+                    continue;
+                }
+                float key = entry.Site.StateKey;
+                if (key <= entry.SentKey + 1e-4f) continue;
+                // 단계·재료 냄이 바뀌었거나 망치질이 충분히 나갔을 때만 보낸다.
+                bool stepChanged = Mathf.Floor(key * 2f) != Mathf.Floor(entry.SentKey * 2f);
+                if (!stepChanged && key - entry.SentKey < ProgressStep * .49f && !entry.Site.IsComplete) continue;
+                entry.SentKey = key;
+                if (Online) NetworkClient.Send(StateMessage(pair.Key, entry.Site));
+            }
+            foreach (var id in _gone) _sites.Remove(id);
+        }
+
+        private static Msg.SitePlaced PlacedMessage(ConstructionSite site, int blueprint) => new Msg.SitePlaced
+        {
+            Id = site.NetId,
+            Blueprint = blueprint,
+            Position = site.transform.position,
+            Rotation = site.transform.rotation,
+            Span = site.SpanLength,
+            Skirt = site.FoundationSkirt,
+            SupportId = site.Support != null ? site.Support.NetId : 0,
+            PlankAId = site.PlankA != null ? site.PlankA.NetId : 0,
+            PlankBId = site.PlankB != null ? site.PlankB.NetId : 0,
+            Stage = site.IsComplete ? site.StageCount : site.StageIndex,
+            Paid = site.StagePaid,
+            Progress = site.StageProgress,
+        };
+
+        private static Msg.SiteState StateMessage(long id, ConstructionSite site) => new Msg.SiteState
+        {
+            Id = id,
+            Stage = site.IsComplete ? site.StageCount : site.StageIndex,
+            Paid = site.StagePaid,
+            Progress = site.StageProgress,
+        };
+
+        private ConstructionSite FindSite(long id) => id != 0 && _sites.TryGetValue(id, out var entry) ? entry.Site : null;
+
+        private void ApplyPlaced(Msg.SitePlaced msg)
+        {
+            if (_sites.ContainsKey(msg.Id) || Controller == null) return;
+            var site = Controller.PlaceRemote(msg.Blueprint, msg.Position, msg.Rotation, msg.Span, msg.Skirt,
+                FindSite(msg.SupportId), FindSite(msg.PlankAId), FindSite(msg.PlankBId));
+            if (site == null) return;
+            site.NetId = msg.Id;
+            site.ApplyRemoteState(msg.Stage, msg.Paid, msg.Progress);
+            _sites[msg.Id] = new SiteEntry { Site = site, SentKey = site.StateKey };
+        }
+
+        private void ApplyState(Msg.SiteState msg)
+        {
+            if (!_sites.TryGetValue(msg.Id, out var entry) || entry.Site == null) return;
+            entry.Site.ApplyRemoteState(msg.Stage, msg.Paid, msg.Progress);
+            // 받은 상태는 다시 보내지 않는다.
+            entry.SentKey = Mathf.Max(entry.SentKey, entry.Site.StateKey);
+        }
+
+        private void ApplyRemoved(long id)
+        {
+            if (!_sites.TryGetValue(id, out var entry)) return;
+            entry.RemovedRemotely = true;
+            if (entry.Site != null) Controller?.RemoveRemote(entry.Site);
+        }
+
+        // ================= 작업대 =================
+
+        private void PollBenches()
+        {
+            foreach (var bench in Workbench.All)
+            {
+                if (bench == null || bench.NetId != 0) continue;
+                bench.NetId = NewId();
+                _benches[bench.NetId] = bench;
+                if (Online)
+                    NetworkClient.Send(new Msg.BenchBuilt { Id = bench.NetId, Position = bench.transform.position, Rotation = bench.transform.rotation });
+            }
+            _gone.Clear();
+            foreach (var pair in _benches)
+                if (pair.Value == null) _gone.Add(pair.Key);
+            foreach (var id in _gone)
+            {
+                _benches.Remove(id);
+                if (!_benchesRemovedRemotely.Remove(id) && Online) NetworkClient.Send(new Msg.BenchRemoved { Id = id });
+            }
+        }
+
+        private void ApplyBenchBuilt(Msg.BenchBuilt msg)
+        {
+            if (_benches.ContainsKey(msg.Id)) return;
+            var bench = Workbench.Build(msg.Position, msg.Rotation);
+            bench.NetId = msg.Id;
+            _benches[msg.Id] = bench;
+        }
+
+        private void ApplyBenchRemoved(long id)
+        {
+            if (!_benches.TryGetValue(id, out var bench) || bench == null) return;
+            _benchesRemovedRemotely.Add(id);
+            bench.Demolish(); // 재료는 돌려받지 않는다(돌려받는 것은 Demolish를 부른 쪽이 가방에 넣을 때)
+        }
+
+        // ================= 보관 상자 =================
+        // 작업대와 같다. 다른 PC가 철거하면 물건을 쏟지 않고 없앤다(쏟은 물건은 철거한 PC의 바닥 아이템으로 온다).
+        // 안의 물건은 LocalStorageSync가 방장 기준으로 맞춘다.
+
+        private void PollChests()
+        {
+            foreach (var chest in StorageChest.All)
+            {
+                if (chest == null || chest.NetId != 0) continue;
+                chest.NetId = NewId();
+                _chests[chest.NetId] = chest;
+                if (Online)
+                    NetworkClient.Send(new Msg.ChestBuilt { Id = chest.NetId, Position = chest.transform.position, Rotation = chest.transform.rotation });
+            }
+            _gone.Clear();
+            foreach (var pair in _chests)
+                if (pair.Value == null) _gone.Add(pair.Key);
+            foreach (var id in _gone)
+            {
+                _chests.Remove(id);
+                if (!_chestsRemovedRemotely.Remove(id) && Online) NetworkClient.Send(new Msg.ChestRemoved { Id = id });
+            }
+        }
+
+        private void ApplyChestBuilt(Msg.ChestBuilt msg)
+        {
+            if (_chests.ContainsKey(msg.Id)) return;
+            var chest = StorageChest.Build(msg.Position, msg.Rotation);
+            chest.NetId = msg.Id;
+            _chests[msg.Id] = chest;
+        }
+
+        private void ApplyChestRemoved(long id)
+        {
+            if (!_chests.TryGetValue(id, out var chest) || chest == null) return;
+            _chestsRemovedRemotely.Add(id);
+            chest.RemoveSilently();
+        }
+
+        /// <summary>번호로 상자 찾기(LocalStorageSync).</summary>
+        public StorageChest FindChest(long id) => id != 0 && _chests.TryGetValue(id, out var chest) ? chest : null;
+
+        // ================= 모닥불 =================
+
+        // 본진 모닥불(불씨로 남는 것)은 모든 PC가 같은 자리에 처음부터 만든다 → 자리로 번호를 정한다.
+        // 그 밖의 장작을 넣을 수 있는 불은 누가 모닥불 세트로 피운 것 → 피운 PC가 번호를 붙여 알린다.
+        // 횃불(장작을 넣지 않음)은 들고 다니는 불이라 맞추지 않는다.
+        private void PollFires()
+        {
+            foreach (var fire in FireSource.All)
+            {
+                if (fire == null || !fire.Feedable) continue;
+                if (!_fireIds.TryGetValue(fire, out long id))
+                {
+                    id = fire.KeepsEmber ? PositionId(fire.Position) : NewId();
+                    Track(id, fire);
+                    if (!fire.KeepsEmber && Online)
+                        NetworkClient.Send(new Msg.FireBuilt { Id = id, Position = fire.Position, Rotation = Quaternion.identity });
+                    continue;
+                }
+                // 연료는 타면서 줄기만 하므로, 늘었으면 이 PC에서 장작을 넣은 것.
+                float last = _fireFuel[fire];
+                if (fire.Fuel > last + 1f && Online && !NetworkServer.active)
+                    NetworkClient.Send(new Msg.FireFed { Id = id, Seconds = fire.Fuel - last });
+                _fireFuel[fire] = fire.Fuel;
+            }
+        }
+
+        private void Track(long id, FireSource fire)
+        {
+            _fires[id] = fire;
+            _fireIds[fire] = id;
+            _fireFuel[fire] = fire.Fuel;
+        }
+
+        private static long PositionId(Vector3 p) =>
+            -1L - (uint)unchecked(Mathf.RoundToInt(p.x * 2f) * 73856093 ^ Mathf.RoundToInt(p.z * 2f) * 19349663);
+
+        private void ApplyFireBuilt(Msg.FireBuilt msg)
+        {
+            if (_fires.ContainsKey(msg.Id) || !Facilities.TryGet(FacilityKind.Campfire, out var builder)) return;
+            // 짓기 전에 있던 불을 기억해 두고, 새로 생긴 불에 받은 번호를 붙인다.
+            var before = new HashSet<FireSource>(FireSource.All);
+            builder.Build(msg.Position, msg.Rotation);
+            foreach (var fire in FireSource.All)
+                if (!before.Contains(fire) && fire.Feedable)
+                {
+                    Track(msg.Id, fire);
+                    return;
+                }
+        }
+
+        private Msg.FireFuel FuelMessage()
+        {
+            var ids = new long[_fires.Count];
+            var fuel = new float[_fires.Count];
+            int i = 0;
+            foreach (var pair in _fires)
+            {
+                ids[i] = pair.Key;
+                fuel[i] = pair.Value != null ? pair.Value.Fuel : 0f;
+                i++;
+            }
+            return new Msg.FireFuel { Ids = ids, Fuel = fuel };
+        }
+
+        private void ApplyFuel(Msg.FireFuel msg)
+        {
+            if (msg.Ids == null) return;
+            for (int i = 0; i < msg.Ids.Length; i++)
+            {
+                if (!_fires.TryGetValue(msg.Ids[i], out var fire) || fire == null) continue;
+                fire.SetFuel(msg.Fuel[i]);
+                _fireFuel[fire] = fire.Fuel;
+            }
+        }
+
+        // ================= 늦게 들어온 사람 =================
+
+        /// <summary>방장: 지금 있는 현장(생긴 순서대로)·작업대·모닥불·연료를 보낸다.</summary>
+        public void SendSnapshot(NetworkConnectionToClient conn)
+        {
+            PollSites();
+            PollBenches();
+            PollChests();
+            PollFires();
+            var controller = Controller;
+            foreach (var site in ConstructionSite.All)
+            {
+                if (site == null || site.NetId == 0 || controller == null) continue;
+                int index = System.Array.IndexOf(controller.Blueprints, site.Blueprint);
+                if (index >= 0) conn.Send(PlacedMessage(site, index));
+            }
+            foreach (var pair in _benches)
+                if (pair.Value != null)
+                    conn.Send(new Msg.BenchBuilt { Id = pair.Key, Position = pair.Value.transform.position, Rotation = pair.Value.transform.rotation });
+            foreach (var pair in _chests)
+                if (pair.Value != null)
+                {
+                    conn.Send(new Msg.ChestBuilt { Id = pair.Key, Position = pair.Value.transform.position, Rotation = pair.Value.transform.rotation });
+                    conn.Send(LocalStorageSync.ContentsMessage(pair.Value));
+                }
+            foreach (var pair in _fires)
+                if (pair.Value != null && !pair.Value.KeepsEmber)
+                    conn.Send(new Msg.FireBuilt { Id = pair.Key, Position = pair.Value.Position, Rotation = Quaternion.identity });
+            conn.Send(FuelMessage());
+        }
+
+        // ================= 메시지 처리기 =================
+
+        public static void RegisterServerHandlers()
+        {
+            NetworkServer.ReplaceHandler<Msg.SitePlaced>((conn, msg) => { msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
+            NetworkServer.ReplaceHandler<Msg.SiteState>((conn, msg) => { msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
+            NetworkServer.ReplaceHandler<Msg.SiteRemoved>((conn, msg) => { msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
+            NetworkServer.ReplaceHandler<Msg.BenchBuilt>((conn, msg) => { msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
+            NetworkServer.ReplaceHandler<Msg.BenchRemoved>((conn, msg) => { msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
+            NetworkServer.ReplaceHandler<Msg.FireBuilt>((conn, msg) => { msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
+            NetworkServer.ReplaceHandler<Msg.ChestBuilt>((conn, msg) => { msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
+            NetworkServer.ReplaceHandler<Msg.ChestRemoved>((conn, msg) => { msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
+            NetworkServer.ReplaceHandler<Msg.FireFed>(OnServerFireFed);
+        }
+
+        public static void RegisterClientHandlers()
+        {
+            NetworkClient.ReplaceHandler<Msg.SitePlaced>(msg => { if (Mine(msg.From)) return; Instance?.ApplyPlaced(msg); });
+            NetworkClient.ReplaceHandler<Msg.SiteState>(msg => { if (Mine(msg.From)) return; Instance?.ApplyState(msg); });
+            NetworkClient.ReplaceHandler<Msg.SiteRemoved>(msg => { if (Mine(msg.From)) return; Instance?.ApplyRemoved(msg.Id); });
+            NetworkClient.ReplaceHandler<Msg.BenchBuilt>(msg => { if (Mine(msg.From)) return; Instance?.ApplyBenchBuilt(msg); });
+            NetworkClient.ReplaceHandler<Msg.BenchRemoved>(msg => { if (Mine(msg.From)) return; Instance?.ApplyBenchRemoved(msg.Id); });
+            NetworkClient.ReplaceHandler<Msg.FireBuilt>(msg => { if (Mine(msg.From)) return; Instance?.ApplyFireBuilt(msg); });
+            NetworkClient.ReplaceHandler<Msg.ChestBuilt>(msg => { if (Mine(msg.From)) return; Instance?.ApplyChestBuilt(msg); });
+            NetworkClient.ReplaceHandler<Msg.ChestRemoved>(msg => { if (Mine(msg.From)) return; Instance?.ApplyChestRemoved(msg.Id); });
+            NetworkClient.ReplaceHandler<Msg.FireFuel>(msg => { if (NetworkServer.active) return; Instance?.ApplyFuel(msg); });
+        }
+
+        // 스냅숏은 방장이 From을 비워(0) 보내는데, 0은 방장 자리라 참가자 쪽에서는 "내 것 아님"으로 처리된다.
+        private static bool Mine(int from) => from == LocalSession.Slot;
+
+        private static void OnServerFireFed(NetworkConnectionToClient conn, Msg.FireFed msg)
+        {
+            // 방장 자신이 넣은 장작은 이미 방장 불에 들어가 있다.
+            if (conn is LocalConnectionToClient) return;
+            var sync = Instance;
+            if (sync == null || !sync._fires.TryGetValue(msg.Id, out var fire) || fire == null) return;
+            fire.SetFuel(fire.Fuel + Mathf.Max(0f, msg.Seconds));
+            sync._fireFuel[fire] = fire.Fuel;
+        }
+    }
+}

@@ -29,7 +29,7 @@ namespace ProjectCE.Features.Hunting
 
         readonly IslandField field;
         readonly IWildlifeHabitat habitat;
-        readonly List<Vector3> hidden = new List<Vector3>(), seen = new List<Vector3>();
+        readonly List<Vector3> hidden = new List<Vector3>(), seen = new List<Vector3>(), players = new List<Vector3>();
         float wait = FirstWait, boarWait = BoarFirstWait;
 
         public WildlifeSpawner(IslandField field, IWildlifeHabitat habitat)
@@ -46,15 +46,19 @@ namespace ProjectCE.Features.Hunting
             if (wait > 0) return;
             wait = Random.Range(MinWait, MaxWait);
 
-            var player = field.PlayerPosition;
-            field.DespawnBeyond(player, DespawnRadius);
-            field.CountLiving(player, CountRadius, out int rabbits, out int rats);
-            bool wantRabbit = rabbits < MaxRabbits, wantRat = rats < MaxRats;
-            if (!wantRabbit && !wantRat) return;
-            bool rabbit = wantRabbit && (!wantRat || Random.value < RabbitShare);
+            // 로컬 멀티(방장)에서는 사람마다 주변을 따로 본다. 혼자면 나 하나.
+            field.GetPlayerPositions(players);
+            if (players.Count > 0) field.DespawnBeyond(players[0], DespawnRadius);
+            foreach (var player in players)
+            {
+                field.CountLiving(player, CountRadius, out int rabbits, out int rats);
+                bool wantRabbit = rabbits < MaxRabbits, wantRat = rats < MaxRats;
+                if (!wantRabbit && !wantRat) continue;
+                bool rabbit = wantRabbit && (!wantRat || Random.value < RabbitShare);
 
-            if (!PickPoint(player, SpawnNear, out var point) || !(rabbit ? field.SpawnRabbitNear(point) : field.SpawnRatNear(point)))
-                wait = RetryWait;
+                if (!PickPoint(player, SpawnNear, out var point) || !(rabbit ? field.SpawnRabbitNear(point) : field.SpawnRatNear(point)))
+                    wait = RetryWait;
+            }
         }
 
         void TickBoars(float dt)
@@ -62,9 +66,12 @@ namespace ProjectCE.Features.Hunting
             boarWait -= dt;
             if (boarWait > 0) return;
             boarWait = Random.Range(BoarMinWait, BoarMaxWait);
-            var player = field.PlayerPosition;
-            if (field.CountBoars(player, CountRadius) >= MaxBoars) return;
-            if (!PickPoint(player, BoarNear, out var point) || !field.SpawnBoarNear(point)) boarWait = RetryWait;
+            field.GetPlayerPositions(players);
+            foreach (var player in players)
+            {
+                if (field.CountBoars(player, CountRadius) >= MaxBoars) continue;
+                if (!PickPoint(player, BoarNear, out var point) || !field.SpawnBoarNear(point)) boarWait = RetryWait;
+            }
         }
 
         // 플레이어에게서 near~SpawnFar 떨어진 서식지 점 하나. 화면 밖 점을 먼저 고른다.

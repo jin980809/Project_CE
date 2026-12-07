@@ -1,0 +1,402 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace ProjectCE.Features.Hunting
+{
+    // 로컬 멀티에서 동물을 방장 기준으로 맞추는 부분. IslandField 본체는 싱글 그대로 두고, 네트워크를 모르는 채로
+    // 이 파일의 이벤트·메서드만 바깥(LocalMulti의 LocalWildlifeSync)에 내준다. 혼자 플레이(Solo)면 아무것도 하지 않는다.
+    //
+    // 방장(Host): 동물을 만들면 번호를 붙여 AnimalSpawned, 죽으면 AnimalKilled, 치우면 AnimalRemoved를 알린다.
+    //             동물은 나와 다른 참가자(Peers) 중 가까운 사람을 보고 움직이고, 멧돼지가 참가자를 들이받으면 PeerGored.
+    // 참가자(Remote): 동물을 직접 만들지 않고 SpawnRemote로 받은 것만 둔다. 살아 있는 동안은 SetAnimalPose 위치를 따라가고,
+    //             화살·칼로 맞히면 죽이지 않고 HitRequested로 방장에게 알린다(죽음은 KillRemote로 받음).
+    // 줍기·손질(모두): 쓰러진 몸은 먼저 잡은 사람 것. 줍기 전에 ClaimRequested로 묻고, ApplyTaken으로 답을 받는다.
+    //             다른 사람이 가져간 몸은 내 화면에서 사라지고, 가져간 사람의 가방에 고기가 들어간다.
+    public sealed partial class IslandField
+    {
+        WildlifeRole wildlifeRole = WildlifeRole.Solo;
+
+        /// <summary>이 PC에서 동물을 누가 움직이는지. Start 전에 정해야 한다.</summary>
+        public WildlifeRole WildlifeRole
+        {
+            get => wildlifeRole;
+            set => wildlifeRole = value;
+        }
+
+        bool RemoteWildlife => wildlifeRole == WildlifeRole.Remote;
+
+        /// <summary>Start가 끝나 동물을 받을 준비가 됐는지.</summary>
+        public bool WildlifeReady => camp != null;
+
+        public event Action<WildlifeAnimal> AnimalSpawned;
+        public event Action<long> AnimalRemoved;
+        /// <summary>방장: 동물이 죽었다(번호, 맞은 방향, 맞은 자리).</summary>
+        public event Action<long, Vector3, Vector3> AnimalKilled;
+        /// <summary>방장: 멧돼지가 다른 참가자를 들이받았다(자리 번호, 멧돼지 위치, 미는 방향, 피해).</summary>
+        public event Action<int, Vector3, Vector3, float> PeerGored;
+        /// <summary>참가자: 동물을 맞혔다(번호, 맞은 방향, 맞은 자리).</summary>
+        public event Action<long, Vector3, Vector3> HitRequested;
+        /// <summary>참가자: 화살·칼이 이 근처에 떨어져 동물이 놀랄 자리.</summary>
+        public event Action<Vector3> StartleRequested;
+        /// <summary>쓰러진 몸을 줍거나 손질하려 한다(번호).</summary>
+        public event Action<long> ClaimRequested;
+
+        readonly List<WildlifePeer> peers = new List<WildlifePeer>();
+        readonly Dictionary<long, object> netAnimals = new Dictionary<long, object>();
+        // 누가 가져간 몸(모두), 내가 가져간 몸, 내가 달라고 한 몸.
+        readonly HashSet<long> takenIds = new HashSet<long>(), ownedIds = new HashSet<long>(), claimedIds = new HashSet<long>();
+        long nextAnimalId;
+        object pendingTake;
+        const float FollowSharpness = 12, FollowSnap = 4;
+
+        /// <summary>다른 참가자 목록을 바꾼다(방장, 매 프레임).</summary>
+        public void SetPeers(List<WildlifePeer> list)
+        {
+            peers.Clear();
+            if (list != null) peers.AddRange(list);
+        }
+
+        internal void GetPlayerPositions(List<Vector3> list)
+        {
+            list.Clear();
+            list.Add(_player.position);
+            foreach (var p in peers) list.Add(p.Position);
+        }
+
+        Vector3 NearestPlayer(Vector3 from)
+        {
+            var best = _player.position;
+            float gap = FlatGap(best, from);
+            foreach (var p in peers)
+            {
+                float g = FlatGap(p.Position, from);
+                if (g >= gap) continue;
+                gap = g;
+                best = p.Position;
+            }
+            return best;
+        }
+
+        // 멧돼지가 노릴 사람: 때릴 수 있는(쓰러지지 않은) 사람 중 가장 가까운 사람. 모두 쓰러졌으면 가장 가까운 사람.
+        // 다른 참가자가 뛰는지는 모르므로 소리로는 알아채지 못한다(보고만 알아챔).
+        Vector3 BoarTarget(Vector3 from, out bool running, out bool targetable)
+        {
+            var best = _player.position;
+            running = playerRunning;
+            targetable = Health.Alive;
+            float gap = FlatGap(best, from);
+            foreach (var p in peers)
+            {
+                bool can = !p.Down;
+                float g = FlatGap(p.Position, from);
+                if (!(can && !targetable) && !(can == targetable && g < gap)) continue;
+                best = p.Position;
+                gap = g;
+                running = false;
+                targetable = can;
+            }
+            return best;
+        }
+
+        // DespawnBeyond: 모든 사람에게서 멀어야 치운다.
+        bool FarFromAll(Vector3 point, Vector3 from, float r2)
+        {
+            if (FlatGap(point, from) <= r2) return false;
+            foreach (var p in peers)
+                if (FlatGap(point, p.Position) <= r2) return false;
+            return true;
+        }
+
+        // 멧돼지가 노린 사람이 다른 참가자면 그 사람 PC에 피해를 넘긴다. 맞았는지(무적 시간)는 그쪽이 정한다.
+        internal bool Gore(Vector3 from, Vector3 push, float damage, Vector3 target)
+        {
+            foreach (var p in peers)
+                if ((p.Position - target).sqrMagnitude < 1e-6f)
+                {
+                    PeerGored?.Invoke(p.Slot, from, push, damage);
+                    return true;
+                }
+            return Gore(from, push, damage);
+        }
+
+        /// <summary>참가자: 방장 화면의 멧돼지에게 들이받혔다.</summary>
+        public void ApplyGore(Vector3 from, Vector3 push, float damage) => Gore(from, push, damage);
+
+        static long IdOf(object animal) =>
+            animal is Hare h ? h.netId : animal is FieldRat r ? r.NetId : animal is FieldBoar b ? b.NetId : 0;
+
+        // 방장: 새로 만든 동물에 번호를 붙여 알린다. 그 밖에는 0(번호 없음, 참가자는 SpawnRemote에서 받은 번호를 씀).
+        long Announce(WildlifeKind kind, object animal, Transform body)
+        {
+            if (wildlifeRole != WildlifeRole.Host) return 0;
+            long id = ++nextAnimalId;
+            netAnimals[id] = animal;
+            AnimalSpawned?.Invoke(new WildlifeAnimal { Id = id, Kind = kind, Position = body.position, Rotation = body.rotation });
+            return id;
+        }
+
+        // 동물을 장면에서 치울 때. 방장은 아직 누구도 가져가지 않은 것이면 모두에게서 치우라고 알린다.
+        void Forget(long id)
+        {
+            if (id == 0 || !netAnimals.Remove(id)) return;
+            if (wildlifeRole == WildlifeRole.Host && !takenIds.Contains(id)) AnimalRemoved?.Invoke(id);
+        }
+
+        // ---- 맞히기
+
+        // 화살·칼이 동물에 닿았다. 참가자는 방장에게 알리기만 하고, 방장·혼자는 바로 판정한다.
+        void HitAnimal(object animal, Vector3 blow, Vector3 point)
+        {
+            if (RemoteWildlife)
+            {
+                long id = IdOf(animal);
+                if (id != 0) HitRequested?.Invoke(id, blow, point);
+                return;
+            }
+            ApplyHitLocal(animal, blow, point);
+        }
+
+        void ApplyHitLocal(object animal, Vector3 blow, Vector3 point)
+        {
+            bool died = false;
+            if (animal is Hare h)
+            {
+                if (h.state != HareState.Dead)
+                {
+                    Kill(h, blow, point);
+                    died = true;
+                }
+            }
+            else if (animal is FieldRat r)
+            {
+                if (!r.Dead)
+                {
+                    r.Kill(blow, point);
+                    died = true;
+                }
+            }
+            else if (animal is FieldBoar b) died = b.Hit(blow, point);
+            long id = IdOf(animal);
+            if (died && id != 0 && wildlifeRole == WildlifeRole.Host) AnimalKilled?.Invoke(id, blow, point);
+        }
+
+        /// <summary>방장: 참가자가 동물을 맞혔다.</summary>
+        public void ApplyHit(long id, Vector3 blow, Vector3 point)
+        {
+            if (netAnimals.TryGetValue(id, out var animal)) ApplyHitLocal(animal, blow, point);
+        }
+
+        /// <summary>방장: 참가자 쪽에서 화살·칼이 떨어진 자리 근처 동물을 놀라게 한다.</summary>
+        public void ApplyStartle(Vector3 point)
+        {
+            if (!RemoteWildlife) Startle(point);
+        }
+
+        // ---- 방장 → 참가자
+
+        /// <summary>방장: 살아 있는 동물의 번호·위치·방향.</summary>
+        public void CollectPoses(List<long> ids, List<Vector3> positions, List<Quaternion> rotations)
+        {
+            ids.Clear();
+            positions.Clear();
+            rotations.Clear();
+            foreach (var h in hares)
+                if (h.netId != 0 && h.state != HareState.Dead) AddPose(h.netId, h.body, ids, positions, rotations);
+            foreach (var r in rats)
+                if (r.NetId != 0 && !r.Dead) AddPose(r.NetId, r.Body, ids, positions, rotations);
+            foreach (var b in boars)
+                if (b.NetId != 0 && !b.Dead) AddPose(b.NetId, b.Body, ids, positions, rotations);
+        }
+
+        static void AddPose(long id, Transform body, List<long> ids, List<Vector3> positions, List<Quaternion> rotations)
+        {
+            ids.Add(id);
+            positions.Add(body.position);
+            rotations.Add(body.rotation);
+        }
+
+        /// <summary>방장: 늦게 들어온 사람에게 보낼 동물 전부(살아 있는 것과 아직 아무도 가져가지 않은 쓰러진 몸).</summary>
+        public void CollectAnimals(List<WildlifeAnimal> list)
+        {
+            list.Clear();
+            foreach (var h in hares)
+            {
+                if (h.netId == 0 || takenIds.Contains(h.netId)) continue;
+                bool dead = h.state == HareState.Dead;
+                list.Add(new WildlifeAnimal { Id = h.netId, Kind = WildlifeKind.Rabbit, Dead = dead,
+                    Position = dead ? h.ragdoll.Center : h.body.position, Rotation = h.body.rotation });
+            }
+            foreach (var r in rats)
+            {
+                if (r.NetId == 0 || r.Carried || takenIds.Contains(r.NetId)) continue;
+                list.Add(new WildlifeAnimal { Id = r.NetId, Kind = WildlifeKind.Rat, Dead = r.Dead,
+                    Position = r.Dead ? r.Center : r.Body.position, Rotation = r.Body.rotation });
+            }
+            foreach (var b in boars)
+            {
+                if (b.NetId == 0 || takenIds.Contains(b.NetId)) continue;
+                list.Add(new WildlifeAnimal { Id = b.NetId, Kind = WildlifeKind.Boar, Dead = b.Dead,
+                    Position = b.Dead ? b.Center : b.Body.position, Rotation = b.Body.rotation });
+            }
+        }
+
+        // ---- 참가자: 받은 것 적용
+
+        /// <summary>참가자: 방장이 만든 동물을 같은 번호로 만든다.</summary>
+        public void SpawnRemote(WildlifeAnimal a)
+        {
+            if (!RemoteWildlife || a.Id == 0 || netAnimals.ContainsKey(a.Id) || takenIds.Contains(a.Id)) return;
+            object animal;
+            switch (a.Kind)
+            {
+                case WildlifeKind.Rabbit:
+                    var h = SpawnHareAt(a.Position, a.Rotation);
+                    h.netId = a.Id;
+                    h.netPos = a.Position;
+                    h.netRot = a.Rotation;
+                    h.netSet = true;
+                    animal = h;
+                    break;
+                case WildlifeKind.Rat:
+                    var r = AddRatAt(a.Position, a.Rotation, 0);
+                    r.NetId = a.Id;
+                    r.SetTarget(a.Position, a.Rotation);
+                    animal = r;
+                    break;
+                default:
+                    var b = AddBoarAt(a.Position, a.Rotation);
+                    b.NetId = a.Id;
+                    b.SetTarget(a.Position, a.Rotation);
+                    animal = b;
+                    break;
+            }
+            netAnimals[a.Id] = animal;
+            // 이미 쓰러진 몸이면 그 자리에 쓰러뜨린다(살짝 아래로 미는 정도).
+            if (a.Dead) KillRemote(a.Id, Vector3.down * .01f, a.Position);
+        }
+
+        /// <summary>참가자: 방장 쪽 위치·방향.</summary>
+        public void SetAnimalPose(long id, Vector3 position, Quaternion rotation)
+        {
+            if (!netAnimals.TryGetValue(id, out var animal)) return;
+            if (animal is Hare h)
+            {
+                h.netPos = position;
+                h.netRot = rotation;
+                h.netSet = true;
+            }
+            else if (animal is FieldRat r) r.SetTarget(position, rotation);
+            else if (animal is FieldBoar b) b.SetTarget(position, rotation);
+        }
+
+        /// <summary>참가자: 방장이 이 동물이 죽었다고 알렸다.</summary>
+        public void KillRemote(long id, Vector3 blow, Vector3 point)
+        {
+            if (!netAnimals.TryGetValue(id, out var animal)) return;
+            if (animal is Hare h)
+            {
+                if (h.state != HareState.Dead) Kill(h, blow, point);
+            }
+            else if (animal is FieldRat r) r.Kill(blow, point);
+            else if (animal is FieldBoar b) b.KillNow(blow, point);
+        }
+
+        /// <summary>참가자: 방장이 이 동물을 치웠다(멀어졌거나 오래된 몸).</summary>
+        public void RemoveRemote(long id)
+        {
+            if (netAnimals.TryGetValue(id, out var animal)) RemoveAnimal(animal);
+        }
+
+        void RemoveAnimal(object animal)
+        {
+            if (animal is Hare h)
+            {
+                // 허리에 매단 것은 목록에 없다. 그런 것은 번호만 지운다.
+                if (hares.Contains(h)) RemoveHare(h);
+                else Forget(h.netId);
+            }
+            else if (animal is FieldRat r)
+            {
+                if (r.Carried) Forget(r.NetId);
+                else if (rats.Contains(r)) RemoveCarcass(r);
+            }
+            else if (animal is FieldBoar b && boars.Contains(b)) RemoveBoar(b);
+        }
+
+        // 살아 있는 토끼(참가자 화면): 방장 위치로 부드럽게 옮기고, 움직인 거리만큼 걷기·뛰기 애니메이션을 넘긴다.
+        void Follow(Hare h, float dt)
+        {
+            if (dt <= 0) return;
+            h.clock += dt;
+            var before = h.body.position;
+            if (h.netSet)
+            {
+                float k = 1 - Mathf.Exp(-FollowSharpness * dt);
+                h.body.position = (h.netPos - before).sqrMagnitude > FollowSnap * FollowSnap ? h.netPos : Vector3.Lerp(before, h.netPos, k);
+                h.body.rotation = Quaternion.Slerp(h.body.rotation, h.netRot, k);
+            }
+            var moved = h.body.position - before;
+            h.velocity = moved / dt;
+            moved.y = 0;
+            float travel = moved.magnitude;
+            h.speed = Mathf.Lerp(h.speed, travel / dt, 1 - Mathf.Exp(-10 * dt));
+            h.state = h.speed > HareWalkSpeed * 1.3f ? HareState.Run : h.speed > .1f ? HareState.Walk : HareState.Idle;
+            float stride = Mathf.Lerp(HareWalkStride, HareRunStride, RunBlend(h.speed)) * h.body.lossyScale.z;
+            h.phase = Mathf.Repeat(h.phase + travel / stride, 1);
+            Animate(h, dt);
+        }
+
+        // ---- 쓰러진 몸 줍기·손질
+
+        // 줍기 전에 묻는다. 내 것이 됐으면 true(바로 줍기), 아니면 방장에게 묻고 false(답이 오면 TakeGranted).
+        bool MayTake(object body)
+        {
+            if (wildlifeRole == WildlifeRole.Solo) return true;
+            long id = IdOf(body);
+            if (id == 0 || ownedIds.Contains(id)) return true;
+            pendingTake = body;
+            if (claimedIds.Add(id)) ClaimRequested?.Invoke(id);
+            return false;
+        }
+
+        void ClaimForButcher(object body)
+        {
+            if (wildlifeRole == WildlifeRole.Solo) return;
+            long id = IdOf(body);
+            if (id == 0 || ownedIds.Contains(id)) return;
+            if (claimedIds.Add(id)) ClaimRequested?.Invoke(id);
+        }
+
+        /// <summary>쓰러진 몸 id를 누가 가져갔는지(mine = 나). 내가 아니면 내 화면에서 그 몸을 치운다.</summary>
+        public void ApplyTaken(long id, bool mine)
+        {
+            takenIds.Add(id);
+            claimedIds.Remove(id);
+            netAnimals.TryGetValue(id, out var body);
+            if (mine)
+            {
+                ownedIds.Add(id);
+                if (body != null && body == pendingTake)
+                {
+                    pendingTake = null;
+                    TakeGranted(body);
+                }
+                return;
+            }
+            if (body == null) return;
+            if (body == pendingTake) pendingTake = null;
+            if (Present(body)) RemoveCarcass(body);
+            else netAnimals.Remove(id);
+        }
+
+        // 내가 줍겠다고 한 몸을 받았다. 아직 손 닿는 곳에 있고 다른 일을 하고 있지 않으면 줍는다.
+        void TakeGranted(object body)
+        {
+            if (Picking || butchering || !Present(body)) return;
+            float reach = PickRange * 1.5f;
+            if (body is Hare h && !belt.Full && Gap(h.ragdoll.Center) < reach * reach) PickUp(h);
+            else if (body is FieldRat r && carriedRats.Count < RatCapacity && Gap(r.TailTip) < reach * reach) PickUp(r);
+        }
+    }
+}

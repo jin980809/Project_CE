@@ -1,0 +1,296 @@
+using Mirror;
+
+namespace ProjectCE.Features.LocalMulti
+{
+    /// <summary>로컬 멀티에서 주고받는 메시지 모음. Mirror Weaver가 직렬화 코드를 만든다.</summary>
+    public static class LocalMultiMessages
+    {
+        // ---- 방 찾기 (UDP 브로드캐스트, LocalRoomDiscovery) ----
+
+        /// <summary>참가자 → 같은 공유기의 모든 PC: "열린 방 있어요?"</summary>
+        public struct RoomQuery : NetworkMessage
+        {
+            public int Protocol;
+        }
+
+        /// <summary>방장 → 참가자: 방 정보. 버전이 다르거나 다 찬 방은 답하지 않는다.</summary>
+        public struct RoomInfo : NetworkMessage
+        {
+            public long ServerId;
+            public string RoomName;
+            public string HostNickname;
+            public int Players;
+            public int MaxPlayers;
+            public ushort Port;
+        }
+
+        // ---- 접속 인증 (LocalAuthenticator) ----
+
+        /// <summary>참가자 → 방장: 접속 직후 내 닉네임과 버전.</summary>
+        public struct JoinRequest : NetworkMessage
+        {
+            public string Nickname;
+            public int Protocol;
+            public int GenVersion;
+        }
+
+        /// <summary>방장 → 참가자: 받아 줬는지, 섬 시드와 자리 번호. 거절이면 Reason에 문구.</summary>
+        public struct JoinReply : NetworkMessage
+        {
+            public bool Accepted;
+            public string Reason;
+            public ulong Seed;
+            public int Slot;
+            public string Nickname;
+            public string RoomName;
+        }
+    
+        // ---- 섬 상태 (LocalWorldSync) ----
+        // From은 보낸 사람 자리 번호(LocalSession.Slot). 방장이 접속 정보로 채워서 다시 보내므로 참가자가 속일 수 없다.
+
+        /// <summary>방장 → 모두: 섬 시계. 1초마다.</summary>
+        public struct ClockSync : NetworkMessage
+        {
+            public int Day;
+            public float Time;
+        }
+
+        /// <summary>누가 채집물을 캤다. 참가자 → 방장 → 모두.</summary>
+        public struct NodeHarvested : NetworkMessage
+        {
+            public int NodeId;
+            public int From;
+        }
+
+        /// <summary>방장 → 늦게 들어온 사람: 지금 숨어 있는 채집물과 다시 나타날 때까지 남은 시간.</summary>
+        public struct NodeSnapshot : NetworkMessage
+        {
+            public int[] NodeIds;
+            public float[] Remaining;
+        }
+
+        /// <summary>바닥 아이템이 생겼다. 만든 PC → 방장 → 모두.</summary>
+        public struct ItemSpawned : NetworkMessage
+        {
+            public long Id;
+            public int Type;
+            public int Amount;
+            public UnityEngine.Vector3 Position;
+            public UnityEngine.Vector3 Velocity;
+            public int From;
+        }
+
+        /// <summary>이 아이템을 줍고 싶다. 참가자 → 방장. 방장은 먼저 온 한 사람에게만 ItemTaken을 보낸다.</summary>
+        public struct ItemClaim : NetworkMessage
+        {
+            public long Id;
+        }
+
+        /// <summary>방장 → 모두: By가 이 아이템을 가져갔다. By 본인은 줍고, 나머지는 지운다.</summary>
+        public struct ItemTaken : NetworkMessage
+        {
+            public long Id;
+            public int By;
+        }
+
+        /// <summary>방장 → 늦게 들어온 사람: 지금 바닥에 있는 아이템.</summary>
+        public struct ItemSnapshot : NetworkMessage
+        {
+            public long[] Ids;
+            public int[] Types;
+            public int[] Amounts;
+            public UnityEngine.Vector3[] Positions;
+        }
+    
+        // ---- 건축·작업대·모닥불 (LocalBuildSync) ----
+
+        /// <summary>현장을 착공했다(늦게 들어온 사람에게는 지금 진행 상태까지 담아 하나씩 보낸다). 만든 PC → 방장 → 모두.</summary>
+        public struct SitePlaced : NetworkMessage
+        {
+            public long Id;
+            public int From;
+            public int Blueprint;
+            public UnityEngine.Vector3 Position;
+            public UnityEngine.Quaternion Rotation;
+            public float Span;
+            public float Skirt;
+            public long SupportId;
+            public long PlankAId;
+            public long PlankBId;
+            public int Stage;
+            public bool Paid;
+            public float Progress;
+        }
+
+        /// <summary>현장 진행(단계·재료 냄·망치질). 진행한 PC → 방장 → 모두. 받은 쪽은 지금보다 앞선 상태일 때만 적용.</summary>
+        public struct SiteState : NetworkMessage
+        {
+            public long Id;
+            public int From;
+            public int Stage;
+            public bool Paid;
+            public float Progress;
+        }
+
+        /// <summary>현장을 철거했다(재료는 철거한 사람만 돌려받음).</summary>
+        public struct SiteRemoved : NetworkMessage
+        {
+            public long Id;
+            public int From;
+        }
+
+        public struct BenchBuilt : NetworkMessage
+        {
+            public long Id;
+            public int From;
+            public UnityEngine.Vector3 Position;
+            public UnityEngine.Quaternion Rotation;
+        }
+
+        public struct BenchRemoved : NetworkMessage
+        {
+            public long Id;
+            public int From;
+        }
+
+        /// <summary>모닥불 세트로 새 모닥불을 피웠다.</summary>
+        public struct FireBuilt : NetworkMessage
+        {
+            public long Id;
+            public int From;
+            public UnityEngine.Vector3 Position;
+            public UnityEngine.Quaternion Rotation;
+        }
+
+        /// <summary>참가자 → 방장: 이 모닥불에 장작을 넣어 연료가 Seconds만큼 늘었다.</summary>
+        public struct FireFed : NetworkMessage
+        {
+            public long Id;
+            public float Seconds;
+        }
+
+        /// <summary>방장 → 모두: 모닥불 연료. 2초마다.</summary>
+        public struct FireFuel : NetworkMessage
+        {
+            public long[] Ids;
+            public float[] Fuel;
+        }
+
+        // ---- 보관 상자
+
+        public struct ChestBuilt : NetworkMessage
+        {
+            public long Id;
+            public int From;
+            public UnityEngine.Vector3 Position;
+            public UnityEngine.Quaternion Rotation;
+        }
+
+        public struct ChestRemoved : NetworkMessage
+        {
+            public long Id;
+            public int From;
+        }
+
+        /// <summary>방장 → 모두: 상자 안 물건 전부(칸 순서대로 종류 번호와 개수).</summary>
+        public struct ChestContents : NetworkMessage
+        {
+            public long Id;
+            public int[] Types;
+            public int[] Counts;
+        }
+
+        /// <summary>→ 방장: 가방에서 뺀 물건을 상자에 넣어 달라.</summary>
+        public struct ChestPut : NetworkMessage
+        {
+            public long Id;
+            public int Type;
+            public int Amount;
+        }
+
+        /// <summary>→ 방장: 상자 칸에서 꺼내 달라.</summary>
+        public struct ChestTake : NetworkMessage
+        {
+            public long Id;
+            public int Slot;
+            public int Type;
+            public int Amount;
+        }
+
+        /// <summary>방장 → 요청한 사람: 가방에 넣을 물건(꺼낸 것, 또는 상자에 못 들어간 것).</summary>
+        public struct ChestReturn : NetworkMessage
+        {
+            public int Type;
+            public int Amount;
+        }
+
+        // ---- 3단계: 동물·사냥·손질 (동물은 방장 PC에서만 생각하고 움직인다)
+
+        /// <summary>방장 → 모두: 동물이 생겼다(늦게 들어온 사람에게는 이미 쓰러진 몸도 Dead로).</summary>
+        public struct AnimalSpawn : NetworkMessage
+        {
+            public long Id;
+            public byte Kind;
+            public UnityEngine.Vector3 Position;
+            public UnityEngine.Quaternion Rotation;
+            public bool Dead;
+        }
+
+        /// <summary>방장 → 모두: 살아 있는 동물 위치·방향. 0.1초마다(순서 보장 없음).</summary>
+        public struct AnimalPoses : NetworkMessage
+        {
+            public long[] Ids;
+            public UnityEngine.Vector3[] Positions;
+            public UnityEngine.Quaternion[] Rotations;
+        }
+
+        /// <summary>방장 → 모두: 동물이 죽었다(맞은 방향·자리로 같은 쪽으로 쓰러짐).</summary>
+        public struct AnimalKill : NetworkMessage
+        {
+            public long Id;
+            public UnityEngine.Vector3 Blow;
+            public UnityEngine.Vector3 Point;
+        }
+
+        /// <summary>방장 → 모두: 동물을 치웠다(멀어진 동물, 오래된 몸).</summary>
+        public struct AnimalRemove : NetworkMessage
+        {
+            public long Id;
+        }
+
+        /// <summary>참가자 → 방장: 화살·칼로 이 동물을 맞혔다.</summary>
+        public struct AnimalHit : NetworkMessage
+        {
+            public long Id;
+            public UnityEngine.Vector3 Blow;
+            public UnityEngine.Vector3 Point;
+        }
+
+        /// <summary>참가자 → 방장: 화살·칼이 여기 떨어졌다(근처 동물이 놀람).</summary>
+        public struct AnimalStartle : NetworkMessage
+        {
+            public UnityEngine.Vector3 Point;
+        }
+
+        /// <summary>→ 방장: 이 쓰러진 몸을 줍거나 손질하겠다.</summary>
+        public struct AnimalClaim : NetworkMessage
+        {
+            public long Id;
+        }
+
+        /// <summary>방장 → 모두: 쓰러진 몸을 By 자리가 가져갔다(먼저 말한 사람).</summary>
+        public struct AnimalTaken : NetworkMessage
+        {
+            public long Id;
+            public int By;
+        }
+
+        /// <summary>방장 → 그 참가자: 멧돼지에게 들이받혔다.</summary>
+        public struct PeerGore : NetworkMessage
+        {
+            public UnityEngine.Vector3 From;
+            public UnityEngine.Vector3 Push;
+            public float Damage;
+        }
+    }
+}

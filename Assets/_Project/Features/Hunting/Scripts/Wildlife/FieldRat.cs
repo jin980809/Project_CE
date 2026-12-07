@@ -55,6 +55,45 @@ namespace ProjectCE.Features.Hunting
         public Vector3 Center => ragdoll.Center;
         public Transform Nearest(Vector3 point) => ragdoll.Nearest(point);
 
+        // ---- 로컬 멀티: 참가자 화면에서는 방장이 보낸 위치를 따라가기만 한다(IslandField.Net.cs).
+        public long NetId { get; set; }
+        Vector3 netPos;
+        Quaternion netRot;
+        bool netSet;
+        const float FollowSharpness = 12, SnapDistance = 4;
+
+        /// <summary>방장 쪽 위치·방향. 다음 Follow부터 그쪽으로 부드럽게 옮긴다.</summary>
+        public void SetTarget(Vector3 position, Quaternion rotation)
+        {
+            netPos = position;
+            netRot = rotation;
+            if (!netSet) body.SetPositionAndRotation(position, rotation);
+            netSet = true;
+        }
+
+        /// <summary>살아 있는 동안 Tick 대신 부른다. 움직인 거리만큼 종종걸음 애니메이션을 넘긴다.</summary>
+        public void Follow(float dt)
+        {
+            if (Dead || dt <= 0) return;
+            clock += dt;
+            var before = body.position;
+            if (netSet)
+            {
+                float k = 1 - Mathf.Exp(-FollowSharpness * dt);
+                body.position = (netPos - before).sqrMagnitude > SnapDistance * SnapDistance ? netPos : Vector3.Lerp(before, netPos, k);
+                body.rotation = Quaternion.Slerp(body.rotation, netRot, k);
+            }
+            var moved = body.position - before;
+            velocity = moved / dt;
+            moved.y = 0;
+            float travel = moved.magnitude;
+            moving = travel / dt > .15f;
+            fleeing = travel / dt > 1.5f;
+            phase = Mathf.Repeat(phase + travel / ((fleeing ? .33f : .20f) * body.lossyScale.z), 1);
+            weight = Mathf.MoveTowards(weight, moving ? 1 : 0, dt * 12);
+            motion.Pose(clock, phase, weight);
+        }
+
         public FieldRat(IslandField island, Transform body, GameObject model, float delay, PhysicsMaterial surface)
         {
             this.island = island;

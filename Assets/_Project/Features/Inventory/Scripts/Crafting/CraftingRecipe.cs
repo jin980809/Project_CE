@@ -15,19 +15,26 @@ namespace ProjectCE.Features.Inventory
         public Place Where { get; }
         public float Seconds { get; }
         public IReadOnlyList<ResourceCost> Costs { get; }
-        // 결과 물건과 개수. PlacesWorkbench면 가방에 넣지 않고 앞에 작업대를 놓습니다.
+        // 결과 물건과 개수. PlacesWorkbench면 가방에 넣지 않고 고른 자리에 시설(Places: 작업대·보관 상자)을 놓습니다.
         public ResourceType Output { get; }
         public int OutputAmount { get; }
         public bool PlacesWorkbench { get; }
+        public FacilityKind Places { get; }
 
         private CraftingRecipe(string name, Place where, float seconds, ResourceType output, int amount, bool placesWorkbench, params ResourceCost[] costs)
+            : this(name, where, seconds, placesWorkbench ? FacilityKind.Workbench : FacilityKind.None, output, amount, costs)
+        {
+        }
+
+        private CraftingRecipe(string name, Place where, float seconds, FacilityKind places, ResourceType output, int amount, params ResourceCost[] costs)
         {
             Name = name;
             Where = where;
             Seconds = seconds;
             Output = output;
             OutputAmount = amount;
-            PlacesWorkbench = placesWorkbench;
+            Places = places;
+            PlacesWorkbench = places != FacilityKind.None;
             Costs = costs;
         }
 
@@ -66,6 +73,9 @@ namespace ProjectCE.Features.Inventory
                 C(ResourceType.Stone, 3), C(ResourceType.Wood, 2), C(ResourceType.Herb, 1)),
             new CraftingRecipe("나무 방패", Place.Workbench, 10f, ResourceType.Shield, 1, false,
                 C(ResourceType.Wood, 5), C(ResourceType.Hide, 1)),
+            // 보관 상자(16칸). 작업대처럼 놓을 자리를 고른 뒤 만든다. 수치 임시.
+            new CraftingRecipe("보관 상자", Place.Workbench, 8f, FacilityKind.StorageChest, default, 0,
+                C(ResourceType.Wood, 10)),
         };
     }
 }
