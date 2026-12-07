@@ -190,7 +190,7 @@ Shader "BK/Vegetation Leaves"
 		}
 		#endif //ASE_TESS_FUNCS
 
-		// [ProjectCE] 플레이어 둘레 원형 투시. 카메라와 플레이어 사이에서 플레이어를 가리는 잎·줄기를
+		// [ProjectCE] 플레이어 둘레 원형 투시. 카메라와 플레이어 사이에서 플레이어를 가리는 잎을
 		// 디더(체크무늬로 픽셀을 버림)로 성기게 만들어 뒤가 보이게 한다. 값은 FollowCamera가 매 프레임 전역으로 넘긴다.
 		// 그림자 패스(ShadowCaster)에서는 부르지 않아 나무 그림자는 그대로 남는다.
 		float4 _CE_SeeThrough;       // xy 플레이어 화면 위치(0~1), z 화면 가로/세로 비, w 반지름(화면 높이 비율, 0이면 끔)

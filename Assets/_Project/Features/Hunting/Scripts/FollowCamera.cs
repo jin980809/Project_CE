@@ -261,8 +261,8 @@ namespace ProjectCE.Features.Hunting
         public void Dispose() => SeeThroughHole.Off();
     }
 
-    // 생존자 둘레 원형 투시(V-02). BK 식물 셰이더(BK/Vegetation Leaves·Trunk)에 넣은 CE_SeeThroughClip이 읽는 전역값을 매 프레임 넘긴다.
-    // 화면에서 생존자 가슴을 중심으로 한 원 안에서, 생존자보다 카메라 쪽에 있는 잎·줄기만 디더로 성기게 만든다.
+    // 생존자 둘레 원형 투시(V-02). BK 잎 셰이더(BK/Vegetation Leaves)에 넣은 CE_SeeThroughClip이 읽는 전역값을 매 프레임 넘긴다.
+    // 화면에서 생존자 가슴을 중심으로 한 원 안에서, 생존자보다 카메라 쪽에 있는 잎만 디더로 성기게 만든다. 줄기·가지(BK/Vegetation Trunk)는 그대로 보인다.
     // 지형 나무(야자수)처럼 오브젝트가 아니라 숨길 수 없는 것도, 줄기에서 먼 잎이 가리는 것도 같이 해결된다. 그림자는 남는다.
     sealed class SeeThroughHole
     {
@@ -353,7 +353,7 @@ namespace ProjectCE.Features.Hunting
             foreach (var renderer in found)
             {
                 if (renderer.bounds.size.magnitude > MaxSize) continue;
-                // BK 식물 셰이더는 원형 투시(SeeThroughHole)로 뚫리므로 통째로 숨기지 않는다.
+                // BK 식물은 잎만 원형 투시(SeeThroughHole)로 뚫고 줄기는 보여야 하므로 통째로 숨기지 않는다.
                 if (SeeThroughHole.Handles(renderer)) continue;
                 seen.Add(renderer);
                 if (hidden.ContainsKey(renderer)) continue;
