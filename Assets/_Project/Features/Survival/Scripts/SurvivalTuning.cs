@@ -68,28 +68,42 @@ namespace ProjectCE.Features.Survival
         [SerializeField, Min(0f)] private float _sitActivity = .7f;
         [SerializeField, Min(0f)] private float _lieActivity = .5f;
 
-        [Header("체온 (°C)")]
-        [SerializeField] private float _dayTarget = 36.8f;
-        [SerializeField] private float _nightTarget = 35.2f;
-        [Tooltip("타는 모닥불 곁의 목표 체온.")]
-        [SerializeField] private float _fireTarget = 37f;
+        [Header("체온 (°C) · 목표 체온 방식 (12-07 확정 R-15·R-16)")]
+        [Tooltip("맑은 낮 목표 체온. 여기에 밤·비·폭풍우·모닥불·횃불 보정을 더한다.")]
+        [SerializeField] private float _baseTarget = 36.5f;
+        [Tooltip("비 올 때 목표 체온 보정.")]
+        [SerializeField] private float _rainOffset = -1.2f;
+        [Tooltip("밤 보정 = 비 보정 × 이 값(확정: 1.5배).")]
+        [SerializeField, Min(0f)] private float _nightPerRain = 1.5f;
+        [Tooltip("폭풍우일 때 목표 체온 보정(비 보정 대신). 폭풍우는 체온 변동 속도를 바꾸지 않는다.")]
+        [SerializeField] private float _stormOffset = -2.5f;
+        [Tooltip("타는 모닥불 곁이면 목표 체온에 더한다. 기획 값이 아직 없어 임시값(맑은 밤 곁이면 예전과 같은 37.0°C).")]
+        [SerializeField] private float _fireBonus = 2.3f;
         [Tooltip("횃불을 들면 목표 체온에 더한다(모닥불 곁이면 없음).")]
         [SerializeField] private float _torchBonus = .6f;
         [Tooltip("낮에 그늘 없이 쉴 때 목표 체온.")]
         [SerializeField] private float _sunnyRestTarget = 37.8f;
-        [Tooltip("밤에 따뜻하지 않은 곳에서 쉴 때 목표 체온.")]
-        [SerializeField] private float _coldRestTarget = 34.8f;
-        [Tooltip("목표 쪽으로 움직이는 속도(초당 °C).")]
-        [SerializeField, Min(0f)] private float _temperatureRate = .01f;
-        [SerializeField] private float _minTarget = 33, _maxTarget = 40;
+        [Tooltip("밤에 따뜻하지 않은 곳에서 쉬면 그때 목표 체온에 더한다.")]
+        [SerializeField] private float _coldRestOffset = -.4f;
+        [Tooltip("목표가 더 높을 때 데워지는 속도(분당 °C).")]
+        [SerializeField, Min(0f)] private float _warmPerMinute = 1f;
+        [Tooltip("목표가 더 낮을 때 식는 속도(분당 °C).")]
+        [SerializeField, Min(0f)] private float _coolPerMinute = .6f;
+        [SerializeField] private float _minTarget = 30, _maxTarget = 40;
         [Tooltip("이 체온 이하면 저체온(통합기획서 6-1).")]
         [SerializeField] private float _hypothermiaAt = 35.5f;
         [Tooltip("이 체온 이상이면 고체온(통합기획서 6-1).")]
         [SerializeField] private float _hyperthermiaAt = 38f;
-        [Tooltip("저체온·고체온이 이만큼 이어지면 체력이 줄기 시작한다(초). 기획서는 '일정 시간'이라 임시값.")]
-        [SerializeField, Min(0f)] private float _temperatureDamageDelay = 60;
-        [Tooltip("저체온·고체온이 오래 이어질 때 초당 체력 감소.")]
-        [SerializeField, Min(0f)] private float _temperatureDamage = .25f;
+        [Tooltip("저체온이 이만큼 이어지면 체력이 줄기 시작한다(초).")]
+        [SerializeField, Min(0f)] private float _hypothermiaDamageDelay = 30;
+        [Tooltip("저체온 초당 체력 감소 = 이 값 × (저체온 기준 − 목표 체온).")]
+        [SerializeField, Min(0f)] private float _hypothermiaDamagePerDegree = .6f;
+        [Tooltip("고체온이 이만큼 이어지면 체력이 줄기 시작한다(초). 기획서는 '일정 시간'이라 임시값.")]
+        [FormerlySerializedAs("_temperatureDamageDelay")]
+        [SerializeField, Min(0f)] private float _hyperthermiaDamageDelay = 60;
+        [Tooltip("고체온이 오래 이어질 때 초당 체력 감소.")]
+        [FormerlySerializedAs("_temperatureDamage")]
+        [SerializeField, Min(0f)] private float _hyperthermiaDamage = .25f;
 
         [Header("상태이상: 출혈 (통합기획서 6-4)")]
         [Tooltip("지속 시간(초). 맞으면 확률로 걸린다(HitBleedChance). 붕대로 즉시 멈추고, 소금물로 씻으면 남은 시간 절반(한 번), 쉬면 빨리 끝난다.")]
@@ -192,19 +206,24 @@ namespace ProjectCE.Features.Survival
         public float SitActivity => _sitActivity;
         public float LieActivity => _lieActivity;
 
-        public float DayTarget => _dayTarget;
-        public float NightTarget => _nightTarget;
-        public float FireTarget => _fireTarget;
+        public float BaseTarget => _baseTarget;
+        public float RainOffset => _rainOffset;
+        public float NightOffset => _rainOffset * _nightPerRain;
+        public float StormOffset => _stormOffset;
+        public float FireBonus => _fireBonus;
         public float TorchBonus => _torchBonus;
         public float SunnyRestTarget => _sunnyRestTarget;
-        public float ColdRestTarget => _coldRestTarget;
-        public float TemperatureRate => _temperatureRate;
+        public float ColdRestOffset => _coldRestOffset;
+        public float WarmPerSecond => _warmPerMinute / 60f;
+        public float CoolPerSecond => _coolPerMinute / 60f;
         public float MinTarget => _minTarget;
         public float MaxTarget => _maxTarget;
         public float HypothermiaAt => _hypothermiaAt;
         public float HyperthermiaAt => _hyperthermiaAt;
-        public float TemperatureDamageDelay => _temperatureDamageDelay;
-        public float TemperatureDamage => _temperatureDamage;
+        public float HypothermiaDamageDelay => _hypothermiaDamageDelay;
+        public float HypothermiaDamagePerDegree => _hypothermiaDamagePerDegree;
+        public float HyperthermiaDamageDelay => _hyperthermiaDamageDelay;
+        public float HyperthermiaDamage => _hyperthermiaDamage;
 
         public float BleedSeconds => _bleedSeconds;
         public float BleedDamage => _bleedDamage;

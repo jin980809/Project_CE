@@ -105,9 +105,11 @@ namespace ProjectCE.Features.Survival
         /// <summary>
         /// 포만감·수분·상태이상·체온을 한 프레임 진행하고 그 결과로 체력을 깎습니다. 기절해 있으면 아무것도 하지 않습니다.
         /// restPlace: 쉬고 있을 때 그 장소의 체온 목표(쉬지 않으면 None).
+        /// weather: 날씨(비·폭풍우는 목표 체온을 낮춘다). 날씨 시스템이 생기기 전에는 맑음.
         /// 식중독으로 토했으면 true(구토 효과는 이미 적용됨, 알림은 부르는 쪽이).
         /// </summary>
-        public bool TickNeeds(float dt, RestPose pose, bool running, bool walking, bool night, bool nearFire, bool torchHeld, SurvivorTemperature.Rest restPlace)
+        public bool TickNeeds(float dt, RestPose pose, bool running, bool walking, bool night, bool nearFire, bool torchHeld, SurvivorTemperature.Rest restPlace,
+            SurvivorTemperature.Weather weather = SurvivorTemperature.Weather.Clear)
         {
             if (Health.Fainted) return false;
             float activity = Activity(pose, running, walking);
@@ -115,7 +117,7 @@ namespace ProjectCE.Features.Survival
             Thirst.Tick(dt, activity * (night ? 1 : Tuning.DayThirstScale));
             bool vomited = Effects.Tick(dt, Tuning.RestIllness(pose));
             if (vomited) Vomit();
-            Warmth.Tick(dt, night, nearFire, torchHeld, restPlace, Effects.Fever);
+            Warmth.Tick(dt, night, nearFire, torchHeld, restPlace, Effects.Fever, weather);
             Health.Drain((Hunger.HealthDrain + Thirst.HealthDrain + Warmth.HealthDrain + Effects.HealthDrain) * dt);
             Health.NoRegen = Hunger.Starving || Thirst.Parched || Effects.BlocksRegen;
             Health.RegenScale = Tuning.RestHealthRegen(pose);

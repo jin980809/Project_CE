@@ -53,6 +53,8 @@ namespace ProjectCE.Features.Hunting
         SurvivorStatusEffects Effects => Vitals.Effects;
         // 출혈 중 바닥에 남는 핏자국(A-07). 딛고 설 수 있는 면(standMask)에만 묻는다.
         BloodTrail bloodTrail;
+        // 지금 날씨. 날씨 시스템(S-03)이 생기기 전에는 맑음(에디터에서 F12로 바꿔 볼 수 있음).
+        SurvivorTemperature.Weather weather = SurvivorTemperature.Weather.Clear;
         // 이 거리 안에 타고 있는 모닥불이 있으면 몸이 데워진다(m, 임시).
         const float WarmRadius = 4;
         // ---- 물 뜨기·휴식 (휴식 배율은 SurvivalTuning)
@@ -687,6 +689,7 @@ namespace ProjectCE.Features.Hunting
             Health.Tick(dt);
 #if UNITY_EDITOR
             DebugHurt();
+            DebugWeather();
 #endif
             UpdateFaint();
             // 수심과 발 높이를 함께 검사해 다리 위와 공중에서는 걷기 상태를 유지한다.
@@ -2324,6 +2327,15 @@ namespace ProjectCE.Features.Hunting
             if (!Vitals.TakeDamage(DebugHurtAmount, _player.position)) return;
             camp.Notify("[테스트] HP -" + DebugHurtAmount + (!wasBleeding && Vitals.Bleeding ? " · 출혈!" : ""));
         }
+
+        // 테스트용 날씨 바꾸기(에디터에서만 F12). 날씨 시스템(S-03)이 생기면 그쪽 값으로 바꾼다.
+        void DebugWeather()
+        {
+            if (!HuntInput.DebugWeatherPressed) return;
+            weather = weather == SurvivorTemperature.Weather.Clear ? SurvivorTemperature.Weather.Rain
+                : weather == SurvivorTemperature.Weather.Rain ? SurvivorTemperature.Weather.Storm : SurvivorTemperature.Weather.Clear;
+            camp.Notify("[테스트] 날씨: " + (weather == SurvivorTemperature.Weather.Rain ? "비" : weather == SurvivorTemperature.Weather.Storm ? "폭풍우" : "맑음"));
+        }
 #endif
 
         // 맞아서 밀려나는 중이거나 기절해 있으면 걷기·조준·점프·줍기·손질을 하지 않는다.
@@ -2739,7 +2751,7 @@ namespace ProjectCE.Features.Hunting
             if (Health.Fainted) return;
             bool night = WorldClock.Running && WorldClock.IsNight;
             var restPlace = Resting ? RestPlace() : SurvivorTemperature.Rest.None;
-            if (Vitals.TickNeeds(dt, rest, playerRunning, walking, night, NearWarmFire(), torch != null && torch.Held, restPlace))
+            if (Vitals.TickNeeds(dt, rest, playerRunning, walking, night, NearWarmFire(), torch != null && torch.Held, restPlace, weather))
                 NotifyVomit("식중독으로 토했어요");
             int stage = Vitals.HungerStage;
             if (stage > hungerStage) camp.Notify(stage == 2 ? "굶주려서 체력이 줄고 있어요. 무엇이든 먹어야 해요" : "배가 고파요");
