@@ -32,6 +32,8 @@ namespace ProjectCE.Features.WorldGen
             foreach (var o in map.Objects)
             {
                 var rule = scatter[o.Rule];
+                // 작은 풀·조개까지 찍으면 지도가 점투성이가 되므로 덤불 크기 이상만 그립니다.
+                if (rule.Formation == IslandFormationPart.None && rule.Radius < 1f) continue;
                 bool rock = rule.Formation != IslandFormationPart.None;
                 float radius = Mathf.Max(rock ? 2f : 1.2f, rule.Radius * o.Scale);
                 Dot(pixels, size, o.Position, radius, f.Origin, metersPerPixel, rock ? Rock : Tree);
