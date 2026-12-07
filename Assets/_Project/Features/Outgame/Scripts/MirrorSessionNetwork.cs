@@ -34,7 +34,7 @@ namespace ProjectCE.Features.Outgame
 
         public bool IsHosting => NetworkServer.active;
         public int PlayerCount => NetworkServer.active ? Mathf.Clamp(NetworkServer.connections.Count, 1, MaxConnections) : 0;
-        public string LocalAddress { get; } = FindLanAddress();
+        public string LocalAddress { get; private set; } = FindLanAddress();
         public IReadOnlyList<RoomMember> Members => _members;
         public bool GameStarted { get; private set; }
         public event Action RoomStateChanged;
@@ -43,6 +43,8 @@ namespace ProjectCE.Features.Outgame
         public bool StartHost(ushort port, string nickname)
         {
             ResetState(nickname);
+            // 게임을 켠 뒤 Wi-Fi를 바꿨을 수도 있으니 방을 열 때마다 다시 찾는다.
+            LocalAddress = FindLanAddress();
             var manager = Manager();
             SetPort(manager, port);
             manager.StartHost();
@@ -237,21 +239,59 @@ namespace ProjectCE.Features.Outgame
 
         // 같은 공유기 안에서 접속할 수 있는 이 PC의 사설 IPv4 주소. 못 찾으면 127.0.0.1 (같은 PC에서만 접속 가능)
         // 공유기 밖(인터넷)에서 접속하려면 포트 포워딩이나 릴레이가 필요하다. (릴레이는 보류 중)
+        //
+        // 첫 번째 사설 IP를 고르면 WSL·Docker·Hyper-V·VirtualBox·VMware 같은 가상 어댑터(172.x, 192.168.56.x 등)가
+        // 먼저 잡혀서, 방은 목록에 뜨는데 아무도 접속하지 못할 수 있다. 그래서 점수를 매겨 고른다.
+        //   1순위: 기본 게이트웨이가 있는 실제 어댑터 (공유기에 붙은 Wi-Fi·유선)
+        //   2순위: 게이트웨이는 없지만 가상 어댑터가 아닌 것
+        //   3순위: 그 밖의 사설 IP
         private static string FindLanAddress()
         {
             try
             {
-                var address = NetworkInterface.GetAllNetworkInterfaces()
+                var candidates = NetworkInterface.GetAllNetworkInterfaces()
                     .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
-                    .SelectMany(n => n.GetIPProperties().UnicastAddresses)
-                    .Select(a => a.Address)
-                    .FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork && IsPrivate(a.GetAddressBytes()));
-                return address?.ToString() ?? "127.0.0.1";
+                    .SelectMany(n =>
+                    {
+                        var props = n.GetIPProperties();
+                        var hasGateway = props.GatewayAddresses.Any(g =>
+                            g.Address.AddressFamily == AddressFamily.InterNetwork && !g.Address.Equals(System.Net.IPAddress.Any));
+                        var isVirtual = LooksVirtual(n);
+                        return props.UnicastAddresses
+                            .Select(a => a.Address)
+                            .Where(a => a.AddressFamily == AddressFamily.InterNetwork && IsPrivate(a.GetAddressBytes()))
+                            .Select(a => (Address: a.ToString(), Name: n.Name, Score: (hasGateway && !isVirtual ? 2 : 0) + (isVirtual ? 0 : 1)));
+                    })
+                    .OrderByDescending(c => c.Score)
+                    .ToList();
+
+                if (candidates.Count == 0)
+                {
+                    Debug.LogWarning("[Outgame] 사설 IPv4 주소를 찾지 못해 127.0.0.1로 방을 엽니다. (같은 PC에서만 접속 가능)");
+                    return "127.0.0.1";
+                }
+
+                // 고른 주소와 후보를 남겨서, 접속이 안 될 때 어떤 어댑터가 잡혔는지 바로 볼 수 있게 한다.
+                Debug.Log($"[Outgame] 방 주소: {candidates[0].Address} ({candidates[0].Name})" +
+                    (candidates.Count > 1 ? $"  후보: {string.Join(", ", candidates.Select(c => $"{c.Address}({c.Name})"))}" : ""));
+                return candidates[0].Address;
             }
-            catch (Exception)
+            catch (Exception e)
             {
+                Debug.LogWarning($"[Outgame] 네트워크 어댑터를 읽지 못해 127.0.0.1로 방을 엽니다: {e.Message}");
                 return "127.0.0.1";
             }
+        }
+
+        private static readonly string[] VirtualAdapterWords =
+        {
+            "virtual", "vmware", "virtualbox", "hyper-v", "vethernet", "wsl", "docker", "vpn", "tap-", "tailscale", "zerotier", "hamachi", "loopback",
+        };
+
+        private static bool LooksVirtual(NetworkInterface n)
+        {
+            var text = (n.Name + " " + n.Description).ToLowerInvariant();
+            return VirtualAdapterWords.Any(text.Contains);
         }
 
         private static bool IsPrivate(byte[] b) =>
