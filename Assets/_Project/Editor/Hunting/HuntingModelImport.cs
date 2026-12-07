@@ -7,8 +7,8 @@ namespace ProjectCE.Editor.Hunting
     // 사냥 모델·텍스처 임포트 설정을 자동으로 맞춘다. 사람이 Inspector에서 하나씩 바꾸다 빠뜨리지 않게 하려는 것.
     public sealed class HuntingModelImport : AssetPostprocessor
     {
-        const string Models = "Assets/Resources/Hunting/Models/";
-        const string Textures = "Assets/Resources/Hunting/Textures/";
+        const string Models = "Assets/_Project/Features/Hunting/Resources/Hunting/Models/";
+        const string Textures = "Assets/_Project/Features/Hunting/Resources/Hunting/Textures/";
 
         void OnPreprocessModel()
         {
@@ -36,7 +36,7 @@ namespace ProjectCE.Editor.Hunting
         Material OnAssignMaterialModel(Material source, Renderer renderer)
         {
             if (!assetPath.StartsWith(Models)) return null;
-            return AssetDatabase.LoadAssetAtPath<Material>("Assets/Resources/Hunting/FieldPalette.mat");
+            return AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Features/Hunting/Resources/Hunting/FieldPalette.mat");
         }
     }
 }
