@@ -25,7 +25,6 @@ namespace ProjectCE.Features.Inventory
         private static readonly ResourceType[] AllTypes = (ResourceType[])Enum.GetValues(typeof(ResourceType));
         [SerializeField, Min(1)] private int _slotCount = 20;
         [SerializeField, Min(1)] private int _stackSize = 20;
-        [SerializeField, Min(1)] private int _cheatAmount = 20;
         private Slot[] _slots;
 
         public static IReadOnlyList<ResourceType> Types => AllTypes;
@@ -160,12 +159,38 @@ namespace ProjectCE.Features.Inventory
         }
 
 #if UNITY_EDITOR
-        // 테스트용 치트: 에디터에서만 F9로 모든 재료를 얻습니다(가방에 들어가는 만큼). 빌드에는 들어가지 않습니다.
+        // 테스트용 치트: 에디터에서만 F9로 생존 테스트에 쓰는 물건 묶음을 얻습니다(가방에 들어가는 만큼). 빌드에는 들어가지 않습니다.
+        // 모든 재료를 넣으면 한 칸에 하나씩 들어가는 도구(돌도끼 등)가 가방을 다 채워서, 필요한 것만 골랐다.
+        // 장비(쌓이지 않는 것)는 이미 있으면 더 주지 않는다.
+        private static readonly ResourceCost[] CheatKit =
+        {
+            new ResourceCost(ResourceType.Bow, 1),
+            new ResourceCost(ResourceType.Arrow, 20),
+            new ResourceCost(ResourceType.Sword, 1),
+            new ResourceCost(ResourceType.Shield, 1),
+            new ResourceCost(ResourceType.Torch, 1),
+            new ResourceCost(ResourceType.Bandage, 5),
+            new ResourceCost(ResourceType.Herb, 10),
+            new ResourceCost(ResourceType.Meat, 5),
+            new ResourceCost(ResourceType.SmallMeat, 5),
+            new ResourceCost(ResourceType.RoastMeat, 5),
+            new ResourceCost(ResourceType.PureWater, 5),
+            new ResourceCost(ResourceType.PondWater, 3),
+            new ResourceCost(ResourceType.SeaWater, 3),
+            new ResourceCost(ResourceType.Wood, 20),
+            new ResourceCost(ResourceType.Stone, 20),
+            new ResourceCost(ResourceType.Cloth, 10),
+        };
+
         private void Update()
         {
             var keyboard = Keyboard.current;
             if (keyboard == null || !keyboard.f9Key.wasPressedThisFrame) return;
-            foreach (var type in AllTypes) Add(type, _cheatAmount);
+            foreach (var item in CheatKit)
+            {
+                if (StackFor(item.Type) == 1 && Get(item.Type) > 0) continue;
+                Add(item.Type, item.Amount);
+            }
         }
 #endif
     }
