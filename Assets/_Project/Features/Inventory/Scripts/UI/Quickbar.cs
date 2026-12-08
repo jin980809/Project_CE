@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using ProjectCE.Core;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -5,103 +6,150 @@ using UnityEngine.InputSystem;
 namespace ProjectCE.Features.Inventory
 {
     /// <summary>
-    /// 퀵슬롯 5칸(기획서 7-3, 화면 아래 가운데, 숫자키 1~5). 칸에 도구 종류를 넣어 두고 숫자키로 손에 든다.
-    /// - 같은 숫자를 다시 누르면 넣고 맨손이 된다. 손에는 한 번에 하나만 든다.
-    /// - 손에 들 수 있는 것(돌도끼·돌곡괭이·돌망치·활)을 처음 얻으면 빈 칸에 자동으로 들어간다.
-    /// - 가방 창에서 칸에 커서를 올리고 숫자키를 누르면 그 퀵슬롯에 넣는다(바꾸기).
-    /// - 칸은 종류만 기억한다. 가방에 그 물건이 없으면 흐리게 보이고 들 수 없다(죽어서 잃었을 때 등).
-    /// - 음식도 넣을 수 있다(가방 창에서 넣기). 음식 칸의 숫자를 누르면 손에 들지 않고 바로 1개 먹는다.
-    /// - 횃불(F)을 들고 있는 동안은 도구·활을 들 수 없다(F로 횃불을 넣어야 함). 음식은 먹을 수 있다.
-    /// 칼+방패, 삽, 건설 재료(나무판자 등)도 나중에 같은 칸에 들어간다.
+    /// 퀵슬롯 5칸(기획서 7-3, 화면 아래 가운데). 12-08부터 바로가기가 아니라 가방(PlayerInventory)의 앞쪽 5칸 자체다.
+    /// - 새로 얻은 아이템은 같은 아이템 칸 → 퀵슬롯 빈 칸(1번부터) → 가방 순서로 들어간다(PlayerInventory.Add).
+    /// - 숫자키 1~5나 마우스 휠로 그 칸을 고른다(들기만 한다). 빈 칸을 고르면 맨손. 같은 숫자를 다시 누르면 선택 해제(맨손).
+    ///   휠은 빈 칸도 들르며 1~5를 돈다. X를 누르면 선택을 풀고 맨손(12-08).
+    /// - 모든 아이템을 넣고 들 수 있다. 다 써서 0개가 되면 칸은 비고 선택은 그대로라 맨손이 된다.
+    /// - 든 채로 좌클릭: 플레이어의 IHeldItemUse(모닥불에 넣기·치료·물 뜨기 등)가 먼저, 아무도 안 쓰면 먹기·마시기·설치.
+    ///   도끼·곡괭이·망치·활·칼은 채집·사냥 쪽이 좌클릭을 직접 쓰므로 여기서는 아무것도 하지 않는다.
+    /// - 횃불을 들면 불이 붙는다(사냥 쪽 IslandField가 TryGetHeld로 본다).
+    /// - 가방 창이 열려 있을 때는 숫자키·휠·좌클릭을 쓰지 않는다(칸 드래그·옮기기는 InventoryWindow가 한다).
+    /// 손에 든 모양과 몸에 붙는 도구는 HeldItemView가 그린다.
     /// </summary>
     public class Quickbar : MonoBehaviour, IHeldItem
     {
-        public const int Count = 5;
+        public const int Count = PlayerInventory.QuickCount;
         [SerializeField] private Font _font;
+        // 안내 문구를 다시 만드는 간격(초). 매 프레임 문자열을 만들지 않으려고 둔다.
+        [SerializeField, Min(.05f)] private float _hintSeconds = .15f;
         private static readonly Color PanelColor = new Color(.055f, .075f, .075f, .82f);
         private static readonly Color Accent = new Color(.93f, .76f, .42f, 1);
         private static readonly string[] Numbers = { "1", "2", "3", "4", "5" };
-        private readonly ResourceType?[] _slots = new ResourceType?[Count];
         private PlayerInventory _inventory;
         private IEater _eater;
+        private FacilityPlacement _placement;
+        private readonly List<IHeldItemUse> _uses = new List<IHeldItemUse>();
         private int _selected = -1;
-        private GUIStyle _number, _name, _count, _note;
-        private string _message;
-        private float _messageUntil;
+        private GUIStyle _number, _name, _count, _note, _hintStyle;
+        private string _message, _hint;
+        private float _messageUntil, _nextHint;
 
         public int Selected => _selected;
-        public ResourceType? SlotType(int index) => _slots[index];
+        public ResourceType? SlotType(int index)
+        {
+            if (_inventory == null) return null;
+            var slot = _inventory.GetSlot(index);
+            return slot.Empty ? (ResourceType?)null : slot.Type;
+        }
 
-        /// <summary>퀵슬롯에 넣을 수 있는 것: 손에 드는 도구·활과 음식.</summary>
-        public static bool CanSlot(ResourceType type) => ResourceTypeNames.IsHoldable(type) || Food.IsFood(type) || Facilities.KindFor(type) != FacilityKind.None;
+        /// <summary>퀵슬롯에는 모든 아이템을 넣을 수 있다(12-08).</summary>
+        public static bool CanSlot(ResourceType type) => true;
+
+        // 좌클릭을 채집·사냥 쪽이 직접 쓰는 도구(여기서는 들기만).
+        public static bool UsedByOthers(ResourceType type) =>
+            type == ResourceType.StoneAxe || type == ResourceType.StonePickaxe || type == ResourceType.StoneHammer
+            || type == ResourceType.Bow || type == ResourceType.Sword;
 
         private void Awake()
         {
             _inventory = GetComponent<PlayerInventory>();
             _eater = GetComponent<IEater>();
+            _placement = GetComponent<FacilityPlacement>();
+            if (GetComponent<HeldItemView>() == null) gameObject.AddComponent<HeldItemView>();
         }
 
-        private void OnEnable()
+        private void Start()
         {
-            if (_inventory != null) _inventory.Changed += AutoFill;
+            // 사냥 쪽 작업자는 시작 뒤에 붙을 수 있어 여기서 모은다.
+            _uses.Clear();
+            GetComponents(_uses);
         }
-
-        private void OnDisable()
-        {
-            if (_inventory != null) _inventory.Changed -= AutoFill;
-        }
-
-        private void Start() => AutoFill();
 
         public bool TryGetHeld(out ResourceType type)
         {
             type = default;
-            if (_selected < 0 || _slots[_selected] == null || !Has(_slots[_selected].Value)) return false;
-            type = _slots[_selected].Value;
+            if (_selected < 0 || _inventory == null) return false;
+            var slot = _inventory.GetSlot(_selected);
+            if (slot.Empty) return false;
+            type = slot.Type;
             return true;
         }
 
         public void PutAway() => _selected = -1;
 
-        /// <summary>type을 index 칸에 넣는다. 다른 칸에 있던 같은 종류는 그 칸과 자리를 바꾼다.</summary>
-        public void Assign(int index, ResourceType type)
+        /// <summary>가방의 index 칸을 퀵슬롯 quick 칸(0~4)으로 옮긴다. 원래 있던 것은 그 자리와 바꾼다.</summary>
+        public void Assign(int quick, int index)
         {
-            if (!CanSlot(type)) return;
-            for (int i = 0; i < Count; i++)
-                if (i != index && _slots[i] == type) _slots[i] = _slots[index];
-            _slots[index] = type;
+            if (_inventory == null || quick < 0 || quick >= Count) return;
+            _inventory.Move(index, quick);
         }
 
         private void Update()
         {
             var keyboard = Keyboard.current;
-            // 가방 창이 열려 있으면 숫자키는 가방 창이 칸 바꾸기에 쓴다. 건설 모드 동안에는 숨는다.
-            if (keyboard == null || PlayerFocus.CursorNeeded || PlayerFocus.BuildMenuOpen) return;
-            for (int i = 0; i < Count; i++)
+            var mouse = Mouse.current;
+            // 가방 창이 열려 있으면 숫자키는 가방 창이 칸 옮기기에 쓴다. 건설·설치 중에는 바꾸지 않는다.
+            bool free = !PlayerFocus.CursorWanted;
+            if (keyboard != null && free)
+                for (int i = 0; i < Count; i++)
+                {
+                    if (!NumberKey(keyboard, i).wasPressedThisFrame) continue;
+                    _selected = _selected == i ? -1 : i;
+                }
+            // X: 선택을 풀고 맨손.
+            if (keyboard != null && free && keyboard.xKey.wasPressedThisFrame) _selected = -1;
+            // 휠: 아래로 굴리면 다음 칸, 위로 굴리면 앞 칸(빈 칸도 들름, 5번 다음은 1번). 활 조준(우클릭) 중에는 바꾸지 않는다.
+            if (mouse != null && free && !mouse.rightButton.isPressed)
             {
-                if (!NumberKey(keyboard, i).wasPressedThisFrame) continue;
-                if (_slots[i] != null && Food.IsFood(_slots[i].Value))
-                {
-                    EatFrom(_slots[i].Value);
-                    continue;
-                }
-                if (_slots[i] is ResourceType item && Facilities.KindFor(item) != FacilityKind.None)
-                {
-                    GetComponent<FacilityPlacement>()?.BeginItem(item);
-                    continue;
-                }
-                if (PlayerFocus.TorchHeld && _slots[i] != null)
-                {
-                    _message = "횃불을 들고 있어요. F로 횃불을 넣어야 다른 도구를 쓸 수 있어요";
-                    _messageUntil = Time.unscaledTime + 2.5f;
-                    continue;
-                }
-                _selected = _selected == i || _slots[i] == null || !Has(_slots[i].Value) ? -1 : i;
+                float scroll = mouse.scroll.ReadValue().y;
+                if (scroll < 0) Cycle(1);
+                else if (scroll > 0) Cycle(-1);
             }
-            // 횃불을 든 동안은 손이 비어 있지 않다.
-            if (PlayerFocus.TorchHeld) _selected = -1;
-            // 들고 있던 것을 잃으면(버림·사망) 맨손이 된다.
-            if (_selected >= 0 && (_slots[_selected] == null || !Has(_slots[_selected].Value))) _selected = -1;
+            if (mouse != null && free && !PlayerFocus.LeftClickTaken && mouse.leftButton.wasPressedThisFrame && TryGetHeld(out var held))
+                UseHeld(held);
+            if (Time.unscaledTime >= _nextHint)
+            {
+                _nextHint = Time.unscaledTime + _hintSeconds;
+                // 사냥 쪽 작업자가 늦게 붙는 씬도 있어 비어 있으면 다시 모은다.
+                if (_uses.Count == 0) GetComponents(_uses);
+                _hint = free && TryGetHeld(out var type) ? HintFor(type) : null;
+            }
+        }
+
+        private void Cycle(int step)
+        {
+            int start = _selected < 0 ? (step > 0 ? -1 : Count) : _selected;
+            _selected = ((start + step) % Count + Count) % Count;
+        }
+
+        // 든 채 좌클릭. 모닥불·치료·물 뜨기 같은 곳이 먼저, 아니면 먹기·마시기·설치.
+        private void UseHeld(ResourceType type)
+        {
+            if (UsedByOthers(type)) return;
+            foreach (var use in _uses)
+                if (use != null && use.UseHeld(type)) return;
+            if (Food.IsFood(type))
+            {
+                EatFrom(type);
+                return;
+            }
+            if (Facilities.KindFor(type) != FacilityKind.None)
+            {
+                if (_placement == null) _placement = GetComponent<FacilityPlacement>();
+                _placement?.BeginItem(type);
+            }
+        }
+
+        // 지금 든 것으로 좌클릭하면 무엇을 하는지(화면 아래 안내). 할 것이 없으면 null.
+        private string HintFor(ResourceType type)
+        {
+            if (UsedByOthers(type) || type == ResourceType.Torch) return null;
+            foreach (var use in _uses)
+                if (use != null && use.CanUseHeld(type, out var hint)) return hint;
+            if (Food.IsFood(type)) return Food.IsDrink(type) ? "[좌클릭] 마시기" : "[좌클릭] 먹기";
+            if (Facilities.KindFor(type) != FacilityKind.None) return "[좌클릭] 놓을 자리 고르기";
+            return null;
         }
 
         public static UnityEngine.InputSystem.Controls.KeyControl NumberKey(Keyboard keyboard, int index)
@@ -116,80 +164,100 @@ namespace ProjectCE.Features.Inventory
             }
         }
 
-        // 음식 칸: 들지 않고 바로 1개 먹는다. 못 먹으면(다른 동작 중 등) 그대로 둔다.
+        // 1개 먹는다(마신다). 못 먹으면 까닭을 잠깐 보여 준다.
         private void EatFrom(ResourceType food)
         {
-            if (_eater == null || !Has(food) || !_eater.CanEat(food, out _)) return;
+            if (_eater == null || _inventory == null || _inventory.Get(food) <= 0) return;
+            if (!_eater.CanEat(food, out var reason))
+            {
+                ShowMessage(reason);
+                return;
+            }
             if (_inventory.TrySpend(new[] { new ResourceCost(food, 1) }, null)) _eater.Eat(food);
         }
 
-        private bool Has(ResourceType type) => _inventory != null && _inventory.Get(type) > 0;
-
-        // 가방에 새로 생긴 손에 드는 물건을 빈 칸에 넣는다(이미 칸이 있으면 그대로).
-        private void AutoFill()
+        private void ShowMessage(string text)
         {
-            if (_inventory == null) return;
-            for (int s = 0; s < _inventory.SlotCount; s++)
-            {
-                var slot = _inventory.GetSlot(s);
-                if (slot.Empty || !ResourceTypeNames.IsHoldable(slot.Type) || InBar(slot.Type)) continue;
-                for (int i = 0; i < Count; i++)
-                {
-                    if (_slots[i] != null) continue;
-                    _slots[i] = slot.Type;
-                    break;
-                }
-            }
+            if (string.IsNullOrEmpty(text)) return;
+            _message = text;
+            _messageUntil = Time.unscaledTime + 2.5f;
         }
 
-        private bool InBar(ResourceType type)
+        // ---- 그리기. 칸 자리는 가방 창의 드래그 앤 드롭도 같이 쓴다.
+
+        public static float Scale => Mathf.Clamp(Screen.height / 720f, .7f, 1.6f);
+
+        /// <summary>퀵슬롯 i번 칸의 화면 자리(GUI 좌표).</summary>
+        public static Rect SlotRect(int index)
         {
-            foreach (var t in _slots) if (t == type) return true;
-            return false;
+            float s = Scale, cell = 58 * s, gap = 6 * s, width = Count * cell + (Count - 1) * gap;
+            return new Rect((Screen.width - width) * .5f + index * (cell + gap), Screen.height - cell - 16 * s, cell, cell);
+        }
+
+        /// <summary>퀵슬롯 판(배경 포함)의 화면 자리.</summary>
+        public static Rect BarRect
+        {
+            get
+            {
+                float s = Scale;
+                Rect first = SlotRect(0), last = SlotRect(Count - 1);
+                return new Rect(first.x - 6 * s, first.y - 6 * s, last.xMax - first.x + 12 * s, first.height + 12 * s);
+            }
         }
 
         private void OnGUI()
         {
             if (Event.current.type != EventType.Repaint || PlayerFocus.BuildMenuOpen) return;
-            float s = Mathf.Clamp(Screen.height / 720f, .7f, 1.6f);
+            float s = Scale;
             if (_number == null)
             {
                 _number = new GUIStyle(GUI.skin.label) { font = _font, fontStyle = FontStyle.Bold, alignment = TextAnchor.UpperLeft };
                 _name = new GUIStyle(GUI.skin.label) { font = _font, alignment = TextAnchor.LowerCenter };
                 _count = new GUIStyle(GUI.skin.label) { font = _font, fontStyle = FontStyle.Bold, alignment = TextAnchor.UpperRight };
+                _note = new GUIStyle(GUI.skin.label) { font = _font, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+                _hintStyle = new GUIStyle(_note);
             }
             _number.fontSize = Mathf.RoundToInt(13 * s);
             _name.fontSize = Mathf.RoundToInt(12 * s);
             _count.fontSize = Mathf.RoundToInt(12 * s);
-            float cell = 58 * s, gap = 6 * s, width = Count * cell + (Count - 1) * gap;
-            var bar = new Rect((Screen.width - width) * .5f, Screen.height - cell - 16 * s, width, cell);
+            var bar = BarRect;
             if (Time.unscaledTime < _messageUntil && _message != null)
             {
-                if (_note == null) _note = new GUIStyle(GUI.skin.label) { font = _font, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
                 _note.fontSize = Mathf.RoundToInt(15 * s);
                 _note.normal.textColor = new Color(1, .75f, .5f);
-                GUI.Label(new Rect(0, bar.y - 60 * s, Screen.width, 24 * s), _message, _note);
+                GUI.Label(new Rect(0, bar.y - 54 * s, Screen.width, 24 * s), _message, _note);
             }
-            Draw(new Rect(bar.x - 6 * s, bar.y - 6 * s, bar.width + 12 * s, bar.height + 12 * s), PanelColor);
+            else if (_hint != null && !PlayerFocus.CursorWanted)
+            {
+                _hintStyle.fontSize = Mathf.RoundToInt(14 * s);
+                _hintStyle.normal.textColor = new Color(1, 1, 1, .9f);
+                var rect = new Rect(0, bar.y - 28 * s, Screen.width, 22 * s);
+                _hintStyle.normal.textColor = new Color(0, 0, 0, .7f);
+                GUI.Label(new Rect(rect.x + 1.5f, rect.y + 1.5f, rect.width, rect.height), _hint, _hintStyle);
+                _hintStyle.normal.textColor = Color.white;
+                GUI.Label(rect, _hint, _hintStyle);
+            }
+            Draw(bar, PanelColor);
             for (int i = 0; i < Count; i++)
             {
-                var rect = new Rect(bar.x + i * (cell + gap), bar.y, cell, cell);
+                var rect = SlotRect(i);
                 bool selected = i == _selected;
                 if (selected) Draw(new Rect(rect.x - 2 * s, rect.y - 2 * s, rect.width + 4 * s, rect.height + 4 * s), Accent);
                 Draw(rect, new Color(.13f, .16f, .15f, 1));
-                var type = _slots[i];
-                bool owned = type != null && Has(type.Value);
-                if (type != null)
+                var slot = _inventory != null ? _inventory.GetSlot(i) : default;
+                // 가방 창에서 이 칸을 끌고 있는 동안은 흐리게.
+                bool dragged = ItemDrag.IsDragging(ItemDrag.Source.Inventory, i);
+                if (!slot.Empty)
                 {
-                    ItemIcons.Draw(new Rect(rect.x + 10 * s, rect.y + 10 * s, rect.width - 20 * s, rect.height - 28 * s), type.Value, owned ? 1f : .35f);
-                    _name.normal.textColor = owned ? Color.white : new Color(1, 1, 1, .4f);
-                    GUI.Label(new Rect(rect.x, rect.y, rect.width, rect.height - 2 * s), ResourceTypeNames.Korean(type.Value), _name);
-                    // 활은 남은 화살 수, 음식은 남은 개수를 보여 준다.
-                    if ((type == ResourceType.Bow || Food.IsFood(type.Value)) && owned)
+                    ItemIcons.Draw(new Rect(rect.x + 10 * s, rect.y + 10 * s, rect.width - 20 * s, rect.height - 28 * s), slot.Type, dragged ? .3f : 1f);
+                    _name.normal.textColor = dragged ? new Color(1, 1, 1, .4f) : Color.white;
+                    GUI.Label(new Rect(rect.x, rect.y, rect.width, rect.height - 2 * s), ResourceTypeNames.Korean(slot.Type), _name);
+                    // 여러 개 쌓이는 것은 개수, 활은 남은 화살 수.
+                    int shown = slot.Type == ResourceType.Bow ? _inventory.Get(ResourceType.Arrow) : _inventory.StackFor(slot.Type) > 1 ? slot.Count : -1;
+                    if (shown >= 0)
                     {
                         _count.normal.textColor = Color.white;
-                        var shown = type == ResourceType.Bow ? ResourceType.Arrow : type.Value;
-                        GUI.Label(new Rect(rect.x, rect.y + 2 * s, rect.width - 4 * s, 16 * s), _inventory.Get(shown).ToString(), _count);
+                        GUI.Label(new Rect(rect.x, rect.y + 2 * s, rect.width - 4 * s, 16 * s), shown.ToString(), _count);
                     }
                 }
                 _number.normal.textColor = selected ? Accent : new Color(1, 1, 1, .7f);

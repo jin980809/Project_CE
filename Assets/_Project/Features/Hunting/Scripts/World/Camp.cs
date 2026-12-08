@@ -6,7 +6,8 @@ namespace ProjectCE.Features.Hunting
     // What butchering gives (meat, hides, feathers), kept as simple counts, and a campfire with a spit
     // where raw meat roasts, turns brown when done and black when left too long.
     // 연료(기획서 5-3): 장작(나무) 1개 = 2분. 연료가 1분 아래로 내려가면 불꽃·빛이 점점 작아지고, 다 타면 꺼진다.
-    // 본진 모닥불은 완전히 꺼지지 않고 작은 불씨로 남는다(빛만 줄고 고기는 굽지 못함). E로 장작을 넣는다.
+    // 본진 모닥불은 완전히 꺼지지 않고 작은 불씨로 남는다(빛만 줄고 고기는 굽지 못함).
+    // 퀵슬롯이 있는 씬: 나무·날고기·연못 물·바닷물을 들고 좌클릭으로 넣고(UseHeld), E로 다 된 것을 꺼낸다(TakeOut). 없는 씬은 E 하나로 다 한다(Interact).
     // 가방(Store)이 있으면 고기·가죽 등은 가방에 넣고, 없는 씬(HuntingTest)에서는 예전처럼 여기서 센다.
     public sealed class Camp : System.IDisposable
     {
@@ -222,26 +223,39 @@ namespace ProjectCE.Features.Hunting
         public bool Cooking => fire.Burning;
 
         // What E does at the fire right now, and how much fuel is left.
-        public string FireHint()
+        public string FireHint() => FireHint(false, null);
+
+        // quickbar: 퀵슬롯이 있는 씬인지, held: 손에 든 것(맨손이면 null).
+        // 퀵슬롯이 있는 씬에서는 E는 꺼내기만, 넣기·올리기는 그 아이템을 들고 좌클릭.
+        public string FireHint(bool quickbar, ResourceType? held)
         {
             string fuel = Title + " " + (fire.Burning ? "연료 " + FireSource.Duration(fire.Fuel) : Home ? "불씨만 남음" : "꺼짐");
             string status = PotStatus();
             if (status != null) fuel += "   " + status;
-            string action = CookAction();
-            if (action == null)
+            string action;
+            if (!quickbar)
             {
-                int wood = Store != null ? Store.Get(ResourceType.Wood) : 0;
-                action = fire.WoodSpace <= 0 ? "장작이 가득해요"
-                    : wood > 0 ? "[E] 장작 넣기 (+" + FireSource.Duration(FireSource.WoodSeconds) + ", 나무 " + wood + ")" : "장작(나무)이 없어요";
+                // 퀵슬롯이 없는 씬(HuntingTest): 예전처럼 E 하나로 다 한다.
+                action = CookAction();
+                if (action == null)
+                {
+                    int wood = Store != null ? Store.Get(ResourceType.Wood) : 0;
+                    action = fire.WoodSpace <= 0 ? "장작이 가득해요"
+                        : wood > 0 ? "[E] 장작 넣기 (+" + FireSource.Duration(FireSource.WoodSeconds) + ", 나무 " + wood + ")" : "장작(나무)이 없어요";
+                }
+                return fuel + "   " + action;
             }
-            return fuel + "   " + action;
+            action = TakeOutAction();
+            if (action == null && (held == null || !CanUseHeld(held.Value, out _)))
+                action = fire.WoodSpace > 0 ? "나무를 들고 [좌클릭] 장작 넣기" : "장작이 가득해요";
+            return action == null ? fuel : fuel + "   " + action;
         }
 
         // 꼬챙이·그릇에서 할 일(꺼내기·올리기). 없으면 null.
         string CookAction()
         {
-            foreach (var p in spit) if (Ready(p)) return "[E] 다 구운 고기 꺼내기";
-            if (PotReady) return pot == Pot.Boil ? "[E] 끓인 물 꺼내기" : "[E] 정제수와 소금 꺼내기";
+            var take = TakeOutAction();
+            if (take != null) return take;
             bool raw = Count(Item.Meat) + Count(Item.SmallMeat) > 0;
             if (raw && FreeSlot() >= 0) return fire.Burning ? "[E] 꼬챙이에 고기 올리기" : null;
             if (pot == Pot.None && fire.Burning)
@@ -250,6 +264,88 @@ namespace ProjectCE.Features.Hunting
                 if (Has(ResourceType.DistillKit, 1) && Has(ResourceType.SeaWater, 2)) return "[E] 바닷물 2잔 증류하기 (" + DistillSeconds + "초)";
             }
             return null;
+        }
+
+        // E로 꺼낼 것(다 구운 고기, 다 끓은 물). 없으면 null.
+        public string TakeOutAction()
+        {
+            foreach (var p in spit) if (Ready(p)) return "[E] 다 구운 고기 꺼내기";
+            if (PotReady) return pot == Pot.Boil ? "[E] 끓인 물 꺼내기" : "[E] 정제수와 소금 꺼내기";
+            return null;
+        }
+
+        /// <summary>E: 다 구운 고기나 다 끓은 물을 꺼낸다(퀵슬롯이 있는 씬). 꺼냈으면 true.</summary>
+        public bool TakeOut()
+        {
+            if (TakeOutAction() == null) return false;
+            foreach (var p in spit)
+                if (Ready(p))
+                {
+                    Use();
+                    return true;
+                }
+            return UsePot();
+        }
+
+        /// <summary>손에 든 아이템으로 이 모닥불에서 할 수 있는 것(장작 넣기·고기 올리기·끓이기·증류). 있으면 true와 안내.</summary>
+        public bool CanUseHeld(ResourceType held, out string hint)
+        {
+            hint = null;
+            if (Store == null) return false;
+            switch (held)
+            {
+                case ResourceType.Wood:
+                    if (fire.WoodSpace <= 0) return false;
+                    hint = "[좌클릭] 장작 넣기 (+" + FireSource.Duration(FireSource.WoodSeconds) + ")";
+                    return true;
+                case ResourceType.Meat:
+                case ResourceType.SmallMeat:
+                    if (!fire.Burning || FreeSlot() < 0) return false;
+                    hint = "[좌클릭] 꼬챙이에 " + ResourceTypeNames.Korean(held) + " 올리기";
+                    return true;
+                case ResourceType.PondWater:
+                    if (pot != Pot.None || !fire.Burning) return false;
+                    hint = "[좌클릭] 연못 물 끓이기 (" + BoilSeconds + "초)";
+                    return true;
+                case ResourceType.SeaWater:
+                    if (pot != Pot.None || !fire.Burning || !Has(ResourceType.DistillKit, 1) || !Has(ResourceType.SeaWater, 2)) return false;
+                    hint = "[좌클릭] 바닷물 2잔 증류하기 (" + DistillSeconds + "초)";
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>손에 든 아이템을 이 모닥불에 쓴다(CanUseHeld가 true일 때). 했으면 true.</summary>
+        public bool UseHeld(ResourceType held)
+        {
+            if (!CanUseHeld(held, out _)) return false;
+            switch (held)
+            {
+                case ResourceType.Wood:
+                    if (!Store.TrySpend(new[] { new ResourceCost(ResourceType.Wood, 1) }, null)) return false;
+                    fire.AddWood(1);
+                    Notify(Title + "에 장작을 넣었어요 (연료 " + FireSource.Duration(fire.Fuel) + ")");
+                    return true;
+                case ResourceType.Meat:
+                case ResourceType.SmallMeat:
+                    return PutOnSpit(held == ResourceType.SmallMeat);
+                case ResourceType.PondWater:
+                    if (!Store.TrySpend(new[] { new ResourceCost(ResourceType.PondWater, 1) }, null)) return false;
+                    StartPot(Pot.Boil);
+                    return true;
+                default:
+                    if (!Store.TrySpend(new[] { new ResourceCost(ResourceType.SeaWater, 2) }, null)) return false;
+                    StartPot(Pot.Distill);
+                    return true;
+            }
+        }
+
+        void StartPot(Pot kind)
+        {
+            pot = kind;
+            potHeat = 0;
+            potBody.gameObject.SetActive(true);
+            potBody.localScale = Vector3.one * (pot == Pot.Distill ? 1.3f : 1);
         }
 
         bool Has(ResourceType type, int amount) => Store != null && Store.Get(type) >= amount;
@@ -289,9 +385,7 @@ namespace ProjectCE.Features.Hunting
             if (Store.TrySpend(new[] { new ResourceCost(ResourceType.PondWater, 1) }, null)) pot = Pot.Boil;
             else if (Has(ResourceType.DistillKit, 1) && Store.TrySpend(new[] { new ResourceCost(ResourceType.SeaWater, 2) }, null)) pot = Pot.Distill;
             else return false;
-            potHeat = 0;
-            potBody.gameObject.SetActive(true);
-            potBody.localScale = Vector3.one * (pot == Pot.Distill ? 1.3f : 1);
+            StartPot(pot);
             return true;
         }
 
@@ -335,11 +429,16 @@ namespace ProjectCE.Features.Hunting
                 spit[i] = null;
                 return;
             }
+            PutOnSpit(Count(Item.Meat) == 0);
+        }
+
+        // 날고기 한 점을 꼬챙이 빈자리에 올린다. 올렸으면 true.
+        bool PutOnSpit(bool small)
+        {
             int slot = FreeSlot();
-            if (slot < 0 || !fire.Burning) return;
-            bool small = Count(Item.Meat) == 0;
+            if (slot < 0 || !fire.Burning) return false;
             var from = small ? Item.SmallMeat : Item.Meat;
-            if (Count(from) == 0) return;
+            if (Count(from) == 0) return false;
             Take(from);
             var mesh = Object.Instantiate(small ? smallMeatMesh : meatMesh);
             var piece = new Piece { mesh = mesh, colors = mesh.colors, small = small };
@@ -347,6 +446,7 @@ namespace ProjectCE.Features.Hunting
             piece.body.localPosition = new Vector3(SpitPlaces[slot], SpitHeight, 0);
             piece.body.localRotation = Quaternion.Euler(0, 90, 0);
             spit[slot] = piece;
+            return true;
         }
 
         // 이번 프레임에 연료가 다 떨어졌으면 true(알림용).

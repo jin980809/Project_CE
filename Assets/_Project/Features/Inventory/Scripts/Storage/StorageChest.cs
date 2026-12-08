@@ -118,10 +118,16 @@ namespace ProjectCE.Features.Inventory
         /// 가방 칸 하나를 통째로 넣는다. 혼자면 바로 넣고 못 들어간 것은 가방에 돌려준다.
         /// 멀티면 가방에서 빼서 방장에게 보내고, 못 들어간 것은 방장 답이 오면 돌려받는다.
         /// </summary>
-        public void PutFromBag(PlayerInventory bag, int bagSlot)
+        public void PutFromBag(PlayerInventory bag, int bagSlot) => PutFromBag(bag, bagSlot, 0);
+
+        /// <summary>가방 칸에서 amount개(0 이하이면 통째로)를 넣는다(드래그, Shift면 절반).</summary>
+        public void PutFromBag(PlayerInventory bag, int bagSlot, int amount)
         {
-            var slot = bag.TakeSlot(bagSlot);
+            var slot = bag.GetSlot(bagSlot);
             if (slot.Empty) return;
+            if (amount <= 0 || amount >= slot.Count) slot = bag.TakeSlot(bagSlot);
+            else slot.Count = bag.TakeFrom(bagSlot, amount);
+            if (slot.Count <= 0) return;
             if (Net != null)
             {
                 Net.RequestPut(this, slot.Type, slot.Count);
