@@ -53,7 +53,7 @@ namespace ProjectCE.Features.Inventory
 
         public const float PreferredWidth = 560;
 
-        // 결과물로 분류한다. 제작법 데이터(CraftingRecipe)는 기획 수치표가 나오면 바뀌므로 분류를 거기에 넣지 않았다.
+        // 결과물로 분류한다. 분류는 화면 묶음일 뿐이라 recipes.json에 넣지 않았다.
         private static Category CategoryOf(CraftingRecipe recipe)
         {
             if (Facilities.KindFor(recipe.Output) != FacilityKind.None) return Category.Facility;
@@ -66,7 +66,6 @@ namespace ProjectCE.Features.Inventory
                 case ResourceType.Bow:
                 case ResourceType.Arrow:
                 case ResourceType.Sword:
-                case ResourceType.Shield:
                     return Category.Weapon;
                 case ResourceType.CampfireKit:
                 case ResourceType.DistillKit:
@@ -125,7 +124,7 @@ namespace ProjectCE.Features.Inventory
         {
             _shown.Clear();
             // 지금 만들 수 있는 것을 위로. 같으면 원래 순서(맨손 → 작업대).
-            foreach (var recipe in CraftingRecipe.All)
+            foreach (var recipe in RecipeDatabase.All)
                 if (_category == Category.All || CategoryOf(recipe) == _category) _shown.Add(recipe);
             _order.Clear();
             for (int i = 0; i < _shown.Count; i++) _order[_shown[i]] = (CanMake(_shown[i]) ? 0 : 1000) + i;
@@ -135,7 +134,7 @@ namespace ProjectCE.Features.Inventory
         private int CountReady(Category category)
         {
             int count = 0;
-            foreach (var recipe in CraftingRecipe.All)
+            foreach (var recipe in RecipeDatabase.All)
                 if ((category == Category.All || CategoryOf(recipe) == category) && CanMake(recipe)) count++;
             return count;
         }

@@ -12,6 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a48ae0e3ea5903d4b8af92c969ebc0c2, type: 3}
   m_Name: WindowWall
   m_EditorClassIdentifier: ProjectCE.Features::ProjectCE.Features.Construction.ConstructionBlueprint
+  _id: window_wall
   _displayName: "\uCC3D\uBB38 \uBCBD"
   _completedPrefab: {fileID: 6170581576962507128, guid: 14c35293d35dca74fb249c2df0da36b9, type: 3}
   _stages:

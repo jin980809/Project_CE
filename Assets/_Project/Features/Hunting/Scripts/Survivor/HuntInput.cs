@@ -88,15 +88,12 @@ namespace ProjectCE.Features.Hunting
         public static bool InteractPressed => Keys != null && Keys.eKey.wasPressedThisFrame;
         public static bool DropPressed => Keys != null && Keys.gKey.wasPressedThisFrame;
         public static bool DropHeld => Keys != null && Keys.gKey.isPressed;
-        // F: 횃불 들기/넣기(기획서 조작표).
-        public static bool TorchPressed => Keys != null && Keys.fKey.wasPressedThisFrame;
         // Z: 휴식(앉기 ↔ 일어나기). 눕기는 나중에 침대 같은 물체 상호작용으로 넣는다(12/8).
         public static bool RestPressed => Keys != null && Keys.zKey.wasPressedThisFrame;
-        // 출혈 치료(H 길게): 붕대로 감거나 바닷물로 씻는다.
-        public static bool TreatPressed => Keys != null && Keys.hKey.wasPressedThisFrame;
-        public static bool TreatHeld => Keys != null && Keys.hKey.isPressed;
 
         public static bool FirePressed => Pointer != null && Pointer.leftButton.wasPressedThisFrame;
+        // 좌클릭을 누르고 있음(붕대·바닷물 치료는 누르고 있는 동안 이어진다).
+        public static bool FireHeld => Pointer != null && Pointer.leftButton.isPressed;
         public static bool AimPressed => Pointer != null && Pointer.rightButton.wasPressedThisFrame;
         public static bool AimHeld => Pointer != null && Pointer.rightButton.isPressed;
 
@@ -105,8 +102,5 @@ namespace ProjectCE.Features.Hunting
 
         // 화면 위 마우스 커서 위치(픽셀, 왼쪽 아래가 0). 쿼터뷰에서 몸이 커서 쪽을 본다.
         public static Vector2 CursorPosition => Pointer != null ? Pointer.position.ReadValue() : new Vector2(Screen.width * .5f, Screen.height * .5f);
-
-        // 휠 한 칸이 1이 되게 자른다(플랫폼에 따라 120이 들어올 수 있음).
-        public static float Scroll => Pointer != null ? Mathf.Clamp(Pointer.scroll.ReadValue().y, -1, 1) : 0;
     }
 }

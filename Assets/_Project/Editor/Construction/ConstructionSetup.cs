@@ -26,48 +26,20 @@ namespace ProjectCE.Editor
         private const string EnvDir = "Assets/_Project/Shared/Art/Environment/Island/Models";
         private static readonly float[] PlankHeights = { .43f, .92f };
 
-        private struct StageDef
-        {
-            public string Name;
-            public float Seconds;
-            public (ResourceType type, int amount)[] Costs;
-
-            public StageDef(string name, float seconds, params (ResourceType, int)[] costs)
-            {
-                Name = name;
-                Seconds = seconds;
-                Costs = costs;
-            }
-        }
-
         private struct Def
         {
-            public string Id, DisplayName, ModelPath;
-            public StageDef[] Stages;
+            public string Id, ModelPath;
             public bool FencePost, Plank, CampfireLight;
         }
 
-        private const ResourceType Wood = ResourceType.Wood;
-        private const ResourceType Stone = ResourceType.Stone;
-        private const ResourceType Cloth = ResourceType.Cloth;
-
-        // 1~5 숫자키 순서와 같습니다. 단계 이름·시간·재료는 여기서 조정합니다.
+        // 1~5 숫자키 순서와 같습니다. 이름·단계 시간·재료는 Data/Tables/buildables.json에서 고칩니다(Id ↔ 표 id: FencePost ↔ fence_post).
         private static readonly Def[] Defs =
         {
-            new Def { Id = "FencePost", DisplayName = "목책", ModelPath = ArtDir + "/FencePost_01.fbx", FencePost = true,
-                Stages = new[] { new StageDef("목책 세우기", 3f, (Wood, 1)) } },
-            new Def { Id = "Tent", DisplayName = "텐트", ModelPath = ArtDir + "/Tent_Staged.fbx",
-                Stages = new[] { new StageDef("나무 세우기", 4f, (Wood, 3)), new StageDef("천막 덮기", 4f, (Cloth, 3)) } },
-            new Def { Id = "Campfire", DisplayName = "모닥불", ModelPath = ArtDir + "/Campfire_Staged.fbx", CampfireLight = true,
-                Stages = new[] { new StageDef("돌 놓기", 2f, (Stone, 4)), new StageDef("나무 놓기", 2f, (Wood, 2)), new StageDef("불 피우기", 1.5f, (Wood, 1)) } },
-            new Def { Id = "WoodHut", DisplayName = "오두막", ModelPath = ArtDir + "/WoodHut_01.fbx",
-                Stages = new[]
-                {
-                    new StageDef("토대 짓기", 4f, (Stone, 6)), new StageDef("기둥 세우기", 3f, (Wood, 4)),
-                    new StageDef("벽 세우기", 5f, (Wood, 8)), new StageDef("지붕 얹기", 4f, (Wood, 4), (Cloth, 2)),
-                } },
-            new Def { Id = "Plank", DisplayName = "판자", Plank = true,
-                Stages = new[] { new StageDef("판자 대기", 3f, (Wood, 2)) } },
+            new Def { Id = "FencePost", ModelPath = ArtDir + "/FencePost_01.fbx", FencePost = true },
+            new Def { Id = "Tent", ModelPath = ArtDir + "/Tent_Staged.fbx" },
+            new Def { Id = "Campfire", ModelPath = ArtDir + "/Campfire_Staged.fbx", CampfireLight = true },
+            new Def { Id = "WoodHut", ModelPath = ArtDir + "/WoodHut_01.fbx" },
+            new Def { Id = "Plank", Plank = true },
         };
 
         public static void ConfigureModels(Dictionary<string, Material> envMats)
@@ -175,29 +147,13 @@ namespace ProjectCE.Editor
                     AssetDatabase.CreateAsset(bp, path);
                 }
                 var so = new SerializedObject(bp);
-                so.FindProperty("_displayName").stringValue = d.DisplayName;
                 so.FindProperty("_completedPrefab").objectReferenceValue = prefab;
                 so.FindProperty("_footprint").vector2Value = footprint;
                 so.FindProperty("_height").floatValue = height;
                 so.FindProperty("_isFencePost").boolValue = d.FencePost;
                 so.FindProperty("_isPlank").boolValue = d.Plank;
-                var stages = so.FindProperty("_stages");
-                stages.arraySize = d.Stages.Length;
-                for (int s = 0; s < d.Stages.Length; s++)
-                {
-                    var stage = stages.GetArrayElementAtIndex(s);
-                    stage.FindPropertyRelative("_name").stringValue = d.Stages[s].Name;
-                    stage.FindPropertyRelative("_seconds").floatValue = d.Stages[s].Seconds;
-                    var costs = stage.FindPropertyRelative("_costs");
-                    costs.arraySize = d.Stages[s].Costs.Length;
-                    for (int c = 0; c < d.Stages[s].Costs.Length; c++)
-                    {
-                        var cost = costs.GetArrayElementAtIndex(c);
-                        cost.FindPropertyRelative("_type").enumValueIndex = (int)d.Stages[s].Costs[c].type;
-                        cost.FindPropertyRelative("_amount").intValue = d.Stages[s].Costs[c].amount;
-                    }
-                }
                 so.ApplyModifiedPropertiesWithoutUndo();
+                TableImporter.ApplyBuildable(bp, TableImporter.ToTableId(d.Id));
                 result.Add(bp);
             }
             AssetDatabase.SaveAssets();

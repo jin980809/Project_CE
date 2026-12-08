@@ -12,6 +12,9 @@ namespace ProjectCE.Features.Inventory
     /// 오른쪽은 가방 칸(PlayerInventory)과 그 아래 장면의 다른 IInventorySection(식량·사냥감 등).
     /// 재료 칸에 커서를 올리면 그 재료로 만들 수 있는 것(맨손 제작, 작업대 가까이면 작업대 제작도)이 옆에 뜨고, 좌클릭하면 만들기 시작합니다.
     /// 칸에 커서를 올리면 이름과 개수, 우클릭하면 그 칸을 통째로 앞쪽 바닥에 버립니다.
+    /// 드래그 앤 드롭(12-08, ItemDrag): 가방·퀵슬롯(화면 아래 5칸도 가방의 칸)·장비·보관 상자 사이로 옮긴다.
+    /// 빈 칸이면 옮기고, 같은 아이템이면 합치고, 다르면 자리를 바꾼다. Shift를 누르고 잡으면 절반, 창 밖에 놓으면 바닥에 버린다.
+    /// 창은 아래 퀵슬롯·생존 HUD와 겹치지 않게 그 위 공간에 놓고, 모자라면 캐릭터 미리보기를 줄인다.
     /// 창이 열려 있는 동안 커서가 보이고(PlayerFocus.CursorNeeded), 걸어 다닐 수는 있습니다.
     /// </summary>
     public class InventoryWindow : MonoBehaviour
@@ -41,7 +44,7 @@ namespace ProjectCE.Features.Inventory
         private Quickbar _quickbar;
         private FacilityPlacement _placement;
         private readonly System.Text.StringBuilder _text = new System.Text.StringBuilder();
-        private GUIStyle _big, _title, _name, _value, _muted, _footer, _count, _slotName, _slotHint;
+        private GUIStyle _big, _title, _name, _value, _muted, _footer, _footerInfo, _count, _slotName, _slotHint;
         private float _nextRefresh;
         // 재료 칸 위에 뜨는 제작 메뉴: 그 칸 번호(없으면 -1), 재료, 칸·메뉴 자리, 보여 줄 제작법.
         private int _menuSlot = -1;
@@ -66,6 +69,10 @@ namespace ProjectCE.Features.Inventory
         private enum Tab { Bag, Craft }
         private Tab _tab;
         private CraftingPanel _craftPanel;
+        private StorageChestWindow _chestWindow;
+        // 드래그를 놓을 곳 판정용: 이번에 그린 가방 칸(PlayerInventory 칸 번호별)과 장비 칸 자리.
+        private Rect[] _slotRects = new Rect[0];
+        private readonly Rect[] _equipRects = new Rect[PlayerEquipment.All.Length];
 
         public bool IsOpen { get; private set; }
 
@@ -103,7 +110,8 @@ namespace ProjectCE.Features.Inventory
             _equipment = GetComponent<PlayerEquipment>();
             if (_equipment == null) _equipment = gameObject.AddComponent<PlayerEquipment>();
             // 보관 상자 창(상자 가까이서 E). 예전에 만든 씬에도 생기도록 여기서 붙인다.
-            if (GetComponent<StorageChestWindow>() == null) gameObject.AddComponent<StorageChestWindow>();
+            _chestWindow = GetComponent<StorageChestWindow>();
+            if (_chestWindow == null) _chestWindow = gameObject.AddComponent<StorageChestWindow>();
             _preview = new CharacterPreview(transform);
             _craftPanel = new CraftingPanel(_crafter, GetComponent<IResourceStore>());
         }
@@ -127,6 +135,7 @@ namespace ProjectCE.Features.Inventory
             IsOpen = open;
             PlayerFocus.CursorNeeded = open;
             _menuSlot = -1;
+            ItemDrag.Clear();
             if (!open)
             {
                 _preview?.Hide();
@@ -136,10 +145,24 @@ namespace ProjectCE.Features.Inventory
             Refresh();
             // 여는 순간의 모습을 찍어 둔다(크기는 OnGUI의 캐릭터 칸과 같게).
             float s = Scale;
-            _preview?.Show(Mathf.RoundToInt(CharacterWidth * s), Mathf.RoundToInt(PreviewHeight * s));
+            _preview?.Show(Mathf.RoundToInt(CharacterWidth * s), Mathf.RoundToInt(PreviewHeight() * s));
         }
 
-        private const float CharacterWidth = 200, PreviewHeight = 270;
+        private const float CharacterWidth = 200, MaxPreviewHeight = 270, MinPreviewHeight = 120;
+        // 창이 쓸 수 있는 세로 공간: 위 여백과, 아래 퀵슬롯·생존 HUD(높이 128 + 여백)를 뺀 곳(배율 1 기준).
+        private const float TopMargin = 16, BottomReserve = 136;
+        // 창 아래 안내: 윗줄은 커서를 올린 칸 정보, 그 아래 두 줄까지는 늘 보이는 조작법.
+        private const float FooterHeight = 62, StatRowHeight = 22, Pad = 16, Header = 34, TabsHeight = 40;
+
+        private static float AvailableHeight(float s) => Screen.height - (TopMargin + BottomReserve) * s;
+
+        // 캐릭터 미리보기 높이(배율 1 기준). 창이 아래 HUD와 겹치지 않을 만큼만 쓴다.
+        private float PreviewHeight()
+        {
+            float s = Scale;
+            float other = Pad * 2 + TabsHeight + Header + 6 + (StatRows + TagRows) * StatRowHeight + FooterHeight;
+            return Mathf.Clamp(AvailableHeight(s) / s - other, MinPreviewHeight, MaxPreviewHeight);
+        }
 
         private void OnDisable()
         {
@@ -176,6 +199,8 @@ namespace ProjectCE.Features.Inventory
         private void OnGUI()
         {
             if (!IsOpen) return;
+            // 끌고 있는 아이템이 보관 상자 창 위에도 보이고, 놓기 판정을 먼저 하도록 다른 창보다 위에 둔다.
+            GUI.depth = -1;
             if (_title == null) MakeStyles();
             float s = Scale;
             _title.fontSize = Mathf.RoundToInt(18 * s);
@@ -185,11 +210,12 @@ namespace ProjectCE.Features.Inventory
             _count.fontSize = Mathf.RoundToInt(15 * s);
             _slotName.fontSize = _slotHint.fontSize = Mathf.RoundToInt(12 * s);
 
-            int slotCount = _inventory != null ? _inventory.SlotCount : 0;
-            int rows = Mathf.Max(1, Mathf.CeilToInt(slotCount / (float)Columns));
-            float pad = 16 * s, cell = 62 * s, gap = 6 * s, row = 26 * s, header = 34 * s, statRow = 22 * s;
+            int bagCount = _inventory != null ? _inventory.BagSlotCount : 0;
+            int rows = Mathf.Max(1, Mathf.CeilToInt(bagCount / (float)Columns));
+            float pad = Pad * s, cell = 62 * s, gap = 6 * s, row = 26 * s, header = Header * s, statRow = StatRowHeight * s;
+            float footerHeight = FooterHeight * s;
             // 왼쪽부터: 캐릭터·상태 | 장비 칸 | 가방(아래에 식량·사냥감 같은 다른 목록).
-            float characterWidth = CharacterWidth * s, previewHeight = PreviewHeight * s;
+            float characterWidth = CharacterWidth * s, previewHeight = PreviewHeight() * s;
             float bagWidth = Columns * cell + (Columns - 1) * gap;
             // 여백: 바깥 양쪽 2 + 캐릭터·장비 사이 1 + 장비·가방 사이 2.
             bool craftTab = _tab == Tab.Craft;
@@ -203,23 +229,29 @@ namespace ProjectCE.Features.Inventory
             foreach (var section in _sections) sideHeight += header + Mathf.Max(1, section.Lines.Count) * row + 8 * s;
             float rightHeight = bagHeight + (sideHeight > 0 ? 10 * s + sideHeight : 0);
             float leftHeight = craftTab ? CraftingPanel.PreferredHeight(s) : Mathf.Max(characterHeight, equipHeight);
-            float height = pad * 2 + 40 * s + Mathf.Max(leftHeight, rightHeight) + 30 * s;
-            height = Mathf.Min(height, Screen.height - 40 * s);
-            var panel = new Rect((Screen.width - width - ExtraWidth) * .5f, (Screen.height - height) * .5f, width, height);
+            float height = pad * 2 + TabsHeight * s + Mathf.Max(leftHeight, rightHeight) + footerHeight;
+            // 아래 퀵슬롯·생존 HUD 위 공간 안에서 가운데.
+            float available = AvailableHeight(s);
+            height = Mathf.Min(height, available);
+            var panel = new Rect((Screen.width - width - ExtraWidth) * .5f, TopMargin * s + (available - height) * .5f, width, height);
             LastPanel = panel;
             Draw(panel, PanelColor);
             DrawTabs(new Rect(panel.x, panel.y + pad, width, 32 * s));
-            float top = panel.y + pad + 40 * s;
+            float top = panel.y + pad + TabsHeight * s;
+            float contentBottom = panel.yMax - pad - footerHeight;
 
-            var mouse = Event.current.mousePosition;
+            var e = Event.current;
+            var mouse = e.mousePosition;
+            if (e.type == EventType.MouseDrag) ItemDrag.Move(mouse);
             // 제작 메뉴 위에 있으면 그 아래 칸은 가리킨 것으로 치지 않는다(메뉴가 다른 칸으로 옮겨 가지 않게).
             bool inMenu = _menuSlot >= 0 && _menuRect.Contains(mouse);
             float x = panel.x + pad;
             string equipHover = null;
             if (craftTab)
             {
-                equipHover = _craftPanel.Draw(new Rect(x, top, craftWidth, panel.yMax - top - pad - 26 * s), s, _font);
+                equipHover = _craftPanel.Draw(new Rect(x, top, craftWidth, contentBottom - top), s, _font);
                 x += craftWidth + pad;
+                for (int i = 0; i < _equipRects.Length; i++) _equipRects[i] = default;
             }
             else
             {
@@ -229,15 +261,28 @@ namespace ProjectCE.Features.Inventory
                 x += cell + pad * 2;
             }
             string hover = DrawBag(new Rect(x, top, bagWidth, bagHeight), cell, gap, header, inMenu, out int materialSlot, out Rect materialRect) ?? equipHover;
+            hover = QuickbarHover(inMenu) ?? hover;
             float sideTop = top + bagHeight + 10 * s;
-            DrawSections(new Rect(x, sideTop, bagWidth, panel.yMax - sideTop - pad - 24 * s), row, header);
+            DrawSections(new Rect(x, sideTop, bagWidth, contentBottom - sideTop), row, header);
+            // 끄는 동안에는 제작 메뉴를 숨긴다.
+            if (ItemDrag.Pending) materialSlot = -1;
             UpdateMenu(materialSlot, materialRect, inMenu, mouse);
+            if (ItemDrag.Pending) _menuSlot = -1;
             string menuHover = DrawRecipeMenu();
 
-            string footer = menuHover ?? hover ?? (craftTab
+            string info = ItemDrag.Active
+                ? ResourceTypeNames.Korean(ItemDrag.Type) + " " + ItemDrag.Amount + "개 옮기는 중  ·  칸에 놓기: 옮기기·바꾸기  ·  창 밖에 놓기: 버리기"
+                : menuHover ?? hover ?? "";
+            string controls = craftTab
                 ? "제작법을 골라 만들기  ·  더블클릭: 바로 만들기  ·  재료 칸 위에 커서: 빠른 제작  ·  C 닫기  ·  Tab 가방"
-                : "칸 위에 커서: 할 수 있는 것  ·  1~5: 퀵슬롯에 넣기  ·  우클릭: 버리기  ·  캐릭터 드래그: 돌려 보기  ·  Tab 닫기  ·  C 제작");
-            GUI.Label(new Rect(panel.x, panel.yMax - pad - 20 * s, width, 20 * s), footer, _footer);
+                : "드래그: 옮기기 (Shift 절반)  ·  퀵슬롯 칸에 놓기: 등록  ·  창 밖에 놓기·우클릭: 버리기\n칸 위에서 1~5: 그 퀵슬롯으로  ·  캐릭터 드래그: 돌려 보기  ·  Tab 닫기  ·  C 제작";
+            float footerTop = panel.yMax - pad - footerHeight + 4 * s;
+            _footerInfo.fontSize = Mathf.RoundToInt(13 * s);
+            GUI.Label(new Rect(panel.x + pad, footerTop, width - pad * 2, 20 * s), info, _footerInfo);
+            GUI.Label(new Rect(panel.x + pad, footerTop + 22 * s, width - pad * 2, 36 * s), controls, _footer);
+
+            HandleDrop(e);
+            DrawDragGhost(e);
         }
 
         // 창 위쪽의 "가방 / 제작" 탭. 누르면 탭을 바꾼다.
@@ -263,72 +308,175 @@ namespace ProjectCE.Features.Inventory
             _big.normal.textColor = Accent;
         }
 
-        // 가방 칸을 그리고, 커서가 올라간 칸의 설명을 돌려줍니다. 우클릭한 칸은 버립니다.
+        // 가방 칸을 그리고, 커서가 올라간 칸의 설명을 돌려줍니다. 우클릭한 칸은 버립니다. 좌클릭은 눌러 두고 떼거나 끌 때 판정합니다.
         // 커서가 재료 칸에 있으면 materialSlot에 그 칸 번호(없으면 -1).
         private string DrawBag(Rect area, float cell, float gap, float header, bool blocked, out int materialSlot, out Rect materialRect)
         {
             float s = Scale;
             materialSlot = -1;
             materialRect = default;
-            string title = _inventory == null ? "가방 없음" : "가방  " + _inventory.UsedSlots + " / " + _inventory.SlotCount + "칸";
+            string title = _inventory == null ? "가방 없음" : "가방  " + _inventory.UsedBagSlots + " / " + _inventory.BagSlotCount + "칸";
             Draw(new Rect(area.x, area.y, area.width, header - 6 * s), HeaderColor);
             GUI.Label(new Rect(area.x + 10 * s, area.y, area.width - 20 * s, header - 6 * s), title, _title);
             if (_inventory == null) return null;
+            if (_slotRects.Length != _inventory.SlotCount) _slotRects = new Rect[_inventory.SlotCount];
             var e = Event.current;
             string hover = null;
-            for (int i = 0; i < _inventory.SlotCount; i++)
+            for (int i = PlayerInventory.QuickCount; i < _inventory.SlotCount; i++)
             {
-                int c = i % Columns, r = i / Columns;
+                int n = i - PlayerInventory.QuickCount;
+                int c = n % Columns, r = n / Columns;
                 var rect = new Rect(area.x + c * (cell + gap), area.y + header + r * (cell + gap), cell, cell);
+                _slotRects[i] = rect;
                 bool over = !blocked && rect.Contains(e.mousePosition);
                 var slot = _inventory.GetSlot(i);
                 bool menuOpen = i == _menuSlot;
-                Draw(rect, over || menuOpen ? SlotHover : SlotColor);
+                bool target = over && ItemDrag.Active;
+                Draw(rect, target ? Accent * new Color(1, 1, 1, .35f) : over || menuOpen ? SlotHover : SlotColor);
                 if (slot.Empty) continue;
+                bool dragged = ItemDrag.IsDragging(ItemDrag.Source.Inventory, i);
                 var icon = new Rect(rect.x + 8 * s, rect.y + 8 * s, rect.width - 16 * s, rect.height - 30 * s);
-                ItemIcons.Draw(icon, slot.Type);
+                ItemIcons.Draw(icon, slot.Type, dragged ? .3f : 1f);
                 GUI.Label(new Rect(rect.x, rect.yMax - 22 * s, rect.width - 5 * s, 20 * s), slot.Count.ToString(), _count);
                 GUI.Label(new Rect(rect.x + 5 * s, rect.yMax - 22 * s, rect.width, 20 * s), ResourceTypeNames.Korean(slot.Type), _slotName);
-                if (!over) continue;
+                if (!over || ItemDrag.Active) continue;
                 if (HasMenu(slot.Type))
                 {
                     materialSlot = i;
                     materialRect = rect;
                 }
-                bool holdable = Quickbar.CanSlot(slot.Type);
-                hover = ResourceTypeNames.Korean(slot.Type) + " " + slot.Count + " / " + _inventory.StackFor(slot.Type)
-                    + (holdable ? "   ·   1~5: 퀵슬롯에 넣기" : "") + "   ·   우클릭: 버리기";
-                if (BagSlotClick != null)
-                {
-                    hover += "   ·   좌클릭: 상자에 넣기";
-                    if (e.type == EventType.MouseDown && e.button == 0 && BagSlotClick(_inventory, i))
-                    {
-                        e.Use();
-                        continue;
-                    }
-                }
-                // 커서를 올린 채 숫자키를 누르면 그 퀵슬롯에 넣는다.
-                var keyboard = Keyboard.current;
-                if (holdable && _quickbar != null && keyboard != null)
-                    for (int k = 0; k < Quickbar.Count; k++)
-                        if (Quickbar.NumberKey(keyboard, k).wasPressedThisFrame) _quickbar.Assign(k, slot.Type);
-                // 복장이면 좌클릭으로 입는다(복장 아이템이 생기면 동작, PlayerEquipment.SlotOf).
-                if (_equipment != null && PlayerEquipment.CanEquip(slot.Type))
-                {
-                    hover += "   ·   좌클릭: 입기";
-                    if (e.type == EventType.MouseDown && e.button == 0)
-                    {
-                        _equipment.TryEquip(_inventory, i);
-                        e.Use();
-                    }
-                }
-                if (e.type == EventType.MouseDown && e.button == 1 && _gatherer != null)
-                {
-                    _gatherer.DropSlot(_inventory, i);
-                    e.Use();
-                }
+                hover = SlotInfo(i, slot);
+                HandleSlotInput(e, i, slot);
             }
             return hover;
+        }
+
+        // "구운 고기 3 / 10  ·  드래그: 옮기기  ·  좌클릭: 상자에 넣기"
+        private string SlotInfo(int index, PlayerInventory.Slot slot)
+        {
+            string text = ResourceTypeNames.Korean(slot.Type) + " " + slot.Count + " / " + _inventory.StackFor(slot.Type);
+            if (PlayerInventory.IsQuickSlot(index)) text = "퀵슬롯 " + (index + 1) + "번  ·  " + text;
+            if (BagSlotClick != null) text += "   ·   좌클릭: 상자에 넣기";
+            else if (_equipment != null && PlayerEquipment.CanEquip(slot.Type)) text += "   ·   좌클릭: 입기";
+            return text;
+        }
+
+        // 커서가 올라간 가방·퀵슬롯 칸의 입력: 좌클릭 누름(드래그 시작 후보), 우클릭(버리기), 숫자키(그 퀵슬롯으로 옮기기).
+        private void HandleSlotInput(Event e, int index, PlayerInventory.Slot slot)
+        {
+            if (e.type == EventType.MouseDown && e.button == 0)
+            {
+                ItemDrag.Press(ItemDrag.Source.Inventory, index, slot.Type, slot.Count, e.shift, e.mousePosition);
+                e.Use();
+                return;
+            }
+            if (e.type == EventType.MouseDown && e.button == 1 && _gatherer != null)
+            {
+                _gatherer.DropSlot(_inventory, index);
+                e.Use();
+                return;
+            }
+            // 커서를 올린 채 숫자키를 누르면 그 퀵슬롯 칸과 자리를 바꾼다.
+            var keyboard = Keyboard.current;
+            if (_quickbar == null || keyboard == null || e.type != EventType.Repaint) return;
+            for (int k = 0; k < Quickbar.Count; k++)
+                if (Quickbar.NumberKey(keyboard, k).wasPressedThisFrame) _quickbar.Assign(k, index);
+        }
+
+        // 창이 열려 있는 동안 화면 아래 퀵슬롯 칸도 가방 칸처럼 끌고, 놓고, 버릴 수 있다.
+        private string QuickbarHover(bool blocked)
+        {
+            if (_inventory == null) return null;
+            if (_slotRects.Length != _inventory.SlotCount) _slotRects = new Rect[_inventory.SlotCount];
+            var e = Event.current;
+            string hover = null;
+            for (int i = 0; i < Quickbar.Count; i++)
+            {
+                var rect = Quickbar.SlotRect(i);
+                _slotRects[i] = rect;
+                if (blocked || !rect.Contains(e.mousePosition)) continue;
+                if (ItemDrag.Active)
+                {
+                    Draw(new Rect(rect.x, rect.y, rect.width, 3 * Scale), Accent);
+                    continue;
+                }
+                var slot = _inventory.GetSlot(i);
+                if (slot.Empty)
+                {
+                    hover = "퀵슬롯 " + (i + 1) + "번  ·  비어 있음 (가방 칸을 끌어다 놓으면 등록)";
+                    continue;
+                }
+                hover = SlotInfo(i, slot);
+                HandleSlotInput(e, i, slot);
+            }
+            return hover;
+        }
+
+        // 좌클릭을 뗐을 때: 끌지 않았으면 클릭, 끌었으면 놓은 곳에 따라 옮기기·바꾸기·입기·상자에 넣기·버리기.
+        private void HandleDrop(Event e)
+        {
+            if (!ItemDrag.Pending || e.type != EventType.MouseUp || e.button != 0) return;
+            if (!ItemDrag.Active) Click();
+            else Drop(e.mousePosition);
+            ItemDrag.Clear();
+            e.Use();
+        }
+
+        private void Click()
+        {
+            int index = ItemDrag.Index;
+            switch (ItemDrag.From)
+            {
+                case ItemDrag.Source.Inventory:
+                    if (BagSlotClick != null && BagSlotClick(_inventory, index)) return;
+                    // 복장이면 좌클릭으로 입는다(복장 아이템이 생기면 동작, PlayerEquipment.SlotOf).
+                    if (_equipment != null && PlayerEquipment.CanEquip(_inventory.GetSlot(index).Type)) _equipment.TryEquip(_inventory, index);
+                    break;
+                case ItemDrag.Source.Chest:
+                    // 상자 칸 클릭: 모두 꺼내기.
+                    _chestWindow?.TakeDragged(index, int.MaxValue);
+                    break;
+            }
+        }
+
+        private void Drop(Vector2 at)
+        {
+            int target = -1;
+            for (int i = 0; i < _slotRects.Length; i++)
+                if (_slotRects[i].width > 0 && _slotRects[i].Contains(at)) target = i;
+            int equipTarget = -1;
+            for (int i = 0; i < _equipRects.Length; i++)
+                if (_equipRects[i].width > 0 && _equipRects[i].Contains(at)) equipTarget = i;
+            bool onChest = StorageChestWindow.PanelRect.width > 0 && StorageChestWindow.PanelRect.Contains(at);
+            int index = ItemDrag.Index, amount = ItemDrag.Whole ? 0 : ItemDrag.Amount;
+            switch (ItemDrag.From)
+            {
+                case ItemDrag.Source.Inventory:
+                    if (_inventory.GetSlot(index).Empty || _inventory.GetSlot(index).Type != ItemDrag.Type) return;
+                    if (target >= 0) _inventory.Move(index, target, amount);
+                    else if (equipTarget >= 0) _equipment?.TryEquip(_inventory, index);
+                    else if (onChest) _chestWindow?.PutDragged(index, amount);
+                    else if (!LastPanel.Contains(at) && !Quickbar.BarRect.Contains(at) && _gatherer != null)
+                        _gatherer.DropSlot(_inventory, index, amount);
+                    break;
+                case ItemDrag.Source.Chest:
+                    if (target >= 0) _chestWindow?.TakeDragged(index, ItemDrag.Amount);
+                    break;
+                case ItemDrag.Source.Equipment:
+                    if (target >= 0 && _equipment != null) _equipment.TryUnequip(_inventory, PlayerEquipment.All[index]);
+                    break;
+            }
+        }
+
+        // 끄는 아이템을 커서에 붙여 그린다.
+        private void DrawDragGhost(Event e)
+        {
+            if (!ItemDrag.Active || e.type != EventType.Repaint) return;
+            float s = Scale, size = 54 * s;
+            var rect = new Rect(e.mousePosition.x - size * .5f, e.mousePosition.y - size * .5f, size, size);
+            Draw(rect, new Color(.07f, .09f, .09f, .85f));
+            ItemIcons.Draw(new Rect(rect.x + 6 * s, rect.y + 6 * s, rect.width - 12 * s, rect.height - 18 * s), ItemDrag.Type);
+            GUI.Label(new Rect(rect.x, rect.yMax - 20 * s, rect.width - 4 * s, 18 * s), ItemDrag.Amount.ToString(), _count);
         }
 
         // 재료·음식 칸에 커서를 올리면 그것으로 할 수 있는 것 메뉴를 연다. 커서가 그 칸이나 메뉴 위에 있는 동안 열려 있다.
@@ -357,7 +505,7 @@ namespace ProjectCE.Features.Inventory
         private static bool HasMenu(ResourceType type)
         {
             if (ResourceTypeNames.IsMaterial(type) || Food.IsFood(type) || Facilities.KindFor(type) != FacilityKind.None) return true;
-            foreach (var recipe in CraftingRecipe.All)
+            foreach (var recipe in RecipeDatabase.All)
                 foreach (var cost in recipe.Costs)
                     if (cost.Type == type) return true;
             return false;
@@ -375,7 +523,7 @@ namespace ProjectCE.Features.Inventory
             _menuRecipes.Clear();
             _menuNeedsBench = false;
             bool nearBench = _crafter != null && _crafter.NearWorkbench;
-            foreach (var recipe in CraftingRecipe.All)
+            foreach (var recipe in RecipeDatabase.All)
             {
                 bool uses = false;
                 foreach (var cost in recipe.Costs) if (cost.Type == material) uses = true;
@@ -532,7 +680,7 @@ namespace ProjectCE.Features.Inventory
             {
                 GUI.DrawTexture(view, _preview.Texture, ScaleMode.ScaleAndCrop, false);
                 var e = Event.current;
-                if (e.type == EventType.MouseDrag && e.button == 0 && view.Contains(e.mousePosition))
+                if (e.type == EventType.MouseDrag && e.button == 0 && !ItemDrag.Pending && view.Contains(e.mousePosition))
                 {
                     _preview.Rotate(-e.delta.x * .6f);
                     e.Use();
@@ -590,8 +738,9 @@ namespace ProjectCE.Features.Inventory
             {
                 var slot = PlayerEquipment.All[i];
                 var rect = new Rect(area.x, area.y + header + i * (cell + gap), cell, cell);
+                _equipRects[i] = rect;
                 bool over = !blocked && rect.Contains(e.mousePosition);
-                Draw(rect, over ? SlotHover : SlotColor);
+                Draw(rect, over && ItemDrag.Active ? Accent * new Color(1, 1, 1, .35f) : over ? SlotHover : SlotColor);
                 ResourceType type = default;
                 bool worn = _equipment != null && _equipment.TryGet(slot, out type);
                 if (worn)
@@ -600,9 +749,14 @@ namespace ProjectCE.Features.Inventory
                     GUI.Label(new Rect(rect.x + 5 * s, rect.yMax - 22 * s, rect.width, 20 * s), ResourceTypeNames.Korean(type), _slotName);
                 }
                 else GUI.Label(rect, PlayerEquipment.Korean(slot), _slotHint);
-                if (!over) continue;
-                hover = !worn ? PlayerEquipment.Korean(slot) + " · 비어 있음 (가방의 복장을 좌클릭하면 입어요)"
-                    : PlayerEquipment.Korean(slot) + " · " + ResourceTypeNames.Korean(type) + "   ·   우클릭: 벗기";
+                if (!over || ItemDrag.Active) continue;
+                hover = !worn ? PlayerEquipment.Korean(slot) + " · 비어 있음 (가방의 복장을 끌어다 놓거나 좌클릭하면 입어요)"
+                    : PlayerEquipment.Korean(slot) + " · " + ResourceTypeNames.Korean(type) + "   ·   우클릭 또는 가방으로 드래그: 벗기";
+                if (worn && e.type == EventType.MouseDown && e.button == 0)
+                {
+                    ItemDrag.Press(ItemDrag.Source.Equipment, i, type, 1, false, e.mousePosition);
+                    e.Use();
+                }
                 if (worn && e.type == EventType.MouseDown && e.button == 1)
                 {
                     _equipment.TryUnequip(_inventory, slot);
@@ -643,8 +797,12 @@ namespace ProjectCE.Features.Inventory
             _name = new GUIStyle(GUI.skin.label) { font = _font, alignment = TextAnchor.MiddleLeft };
             _name.normal.textColor = Color.white;
             _value = new GUIStyle(_name) { alignment = TextAnchor.MiddleRight, fontStyle = FontStyle.Bold };
-            _footer = new GUIStyle(_name) { alignment = TextAnchor.MiddleCenter };
+            // 늘 보이는 조작법(두 줄까지, 넘치면 줄바꿈).
+            _footer = new GUIStyle(_name) { alignment = TextAnchor.UpperCenter, wordWrap = true };
             _footer.normal.textColor = Muted;
+            // 커서를 올린 칸 정보(한 줄, 조금 더 밝게).
+            _footerInfo = new GUIStyle(_name) { alignment = TextAnchor.MiddleCenter, clipping = TextClipping.Clip };
+            _footerInfo.normal.textColor = new Color(1, 1, 1, .85f);
             _muted = new GUIStyle(_name);
             _muted.normal.textColor = Muted;
             _big = new GUIStyle(_title) { alignment = TextAnchor.MiddleCenter };

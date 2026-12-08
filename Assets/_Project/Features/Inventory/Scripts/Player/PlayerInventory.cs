@@ -10,6 +10,8 @@ namespace ProjectCE.Features.Inventory
 {
     /// <summary>
     /// 플레이어 가방(기획서 5-10). 칸마다 재료 한 종류를 한 칸에 쌓이는 개수까지 담습니다.
+    /// 앞의 QuickCount(5)칸은 퀵슬롯(화면 아래, 숫자키 1~5), 그 뒤 _slotCount칸이 가방입니다(12-08: 5 + 20 = 25칸).
+    /// 새로 들어오는 아이템은 같은 아이템이 쌓인 칸 → 퀵슬롯 빈 칸(1번부터) → 가방 빈 칸 순서로 들어갑니다.
     /// 칸 수·쌓이는 개수는 기획서 수치표(InventoryConfig)가 나오기 전 임시 값입니다. 무게 한도는 없습니다(MVP 0 = 제한 없음).
     /// 저장하지 않고 플레이할 때마다 빈 가방에서 시작합니다.
     /// </summary>
@@ -23,17 +25,23 @@ namespace ProjectCE.Features.Inventory
         }
 
         private static readonly ResourceType[] AllTypes = (ResourceType[])Enum.GetValues(typeof(ResourceType));
+        /// <summary>앞쪽 퀵슬롯 칸 수. 칸 번호 0~4가 퀵슬롯 1~5번입니다.</summary>
+        public const int QuickCount = 5;
+        // 가방 칸 수(퀵슬롯 제외).
         [SerializeField, Min(1)] private int _slotCount = 20;
         [SerializeField, Min(1)] private int _stackSize = 20;
         private Slot[] _slots;
 
         public static IReadOnlyList<ResourceType> Types => AllTypes;
         public event Action Changed;
+        /// <summary>퀵슬롯과 가방을 합친 칸 수. 가방 칸은 QuickCount부터입니다.</summary>
         public int SlotCount => Slots.Length;
+        public int BagSlotCount => Slots.Length - QuickCount;
+        public static bool IsQuickSlot(int index) => index >= 0 && index < QuickCount;
         // 한 칸에 쌓이는 개수. 도구·장비는 한 칸에 하나.
         public int StackFor(ResourceType type) => ResourceTypeNames.StackLimit(type, _stackSize);
 
-        private Slot[] Slots => _slots ??= new Slot[_slotCount];
+        private Slot[] Slots => _slots ??= new Slot[QuickCount + _slotCount];
 
         public Slot GetSlot(int index) => Slots[index];
 
@@ -43,6 +51,17 @@ namespace ProjectCE.Features.Inventory
             {
                 int used = 0;
                 foreach (var slot in Slots) if (!slot.Empty) used++;
+                return used;
+            }
+        }
+
+        /// <summary>가방 칸(퀵슬롯 제외) 중 찬 칸 수.</summary>
+        public int UsedBagSlots
+        {
+            get
+            {
+                int used = 0;
+                for (int i = QuickCount; i < Slots.Length; i++) if (!Slots[i].Empty) used++;
                 return used;
             }
         }
@@ -108,6 +127,65 @@ namespace ProjectCE.Features.Inventory
             return true;
         }
 
+        /// <summary>
+        /// from 칸의 아이템을 to 칸으로 옮깁니다(드래그 앤 드롭). amount가 0 이하이면 전부.
+        /// 빈 칸이면 옮기고, 같은 아이템이면 한 칸 최대치까지 합치고, 다른 아이템이면 전부 옮길 때만 자리를 바꿉니다.
+        /// 무엇이든 바뀌었으면 true.
+        /// </summary>
+        public bool Move(int from, int to, int amount = 0)
+        {
+            var slots = Slots;
+            if (from == to || from < 0 || to < 0 || from >= slots.Length || to >= slots.Length) return false;
+            var source = slots[from];
+            if (source.Empty) return false;
+            if (amount <= 0 || amount > source.Count) amount = source.Count;
+            var target = slots[to];
+            if (target.Empty || target.Type == source.Type)
+            {
+                int room = StackFor(source.Type) - (target.Empty ? 0 : target.Count);
+                int put = Mathf.Min(amount, room);
+                if (put <= 0) return false;
+                slots[to] = new Slot { Type = source.Type, Count = (target.Empty ? 0 : target.Count) + put };
+                source.Count -= put;
+                slots[from] = source.Count > 0 ? source : default;
+            }
+            else
+            {
+                // 다른 아이템과 나눠 옮기면 둘 곳이 없으므로 전부 옮길 때만 바꾼다.
+                if (amount < source.Count) return false;
+                slots[to] = source;
+                slots[from] = target;
+            }
+            Changed?.Invoke();
+            return true;
+        }
+
+        /// <summary>빈 칸에 한 묶음을 그대로 넣습니다(보관 상자에서 드래그로 꺼낼 때). 넣은 개수를 돌려줍니다.</summary>
+        public int PutInto(int index, ResourceType type, int amount)
+        {
+            var slots = Slots;
+            if (index < 0 || index >= slots.Length || amount <= 0) return 0;
+            var target = slots[index];
+            if (!target.Empty && target.Type != type) return 0;
+            int put = Mathf.Min(amount, StackFor(type) - (target.Empty ? 0 : target.Count));
+            if (put <= 0) return 0;
+            slots[index] = new Slot { Type = type, Count = (target.Empty ? 0 : target.Count) + put };
+            Changed?.Invoke();
+            return put;
+        }
+
+        /// <summary>한 칸에서 amount개를 뺍니다(나눠 옮기기). 뺀 개수를 돌려줍니다.</summary>
+        public int TakeFrom(int index, int amount)
+        {
+            var slots = Slots;
+            if (index < 0 || index >= slots.Length || slots[index].Empty || amount <= 0) return 0;
+            int take = Mathf.Min(amount, slots[index].Count);
+            slots[index].Count -= take;
+            if (slots[index].Count <= 0) slots[index] = default;
+            Changed?.Invoke();
+            return take;
+        }
+
         /// <summary>한 칸을 통째로 비우고 그 내용을 돌려줍니다(바닥에 버리기).</summary>
         public Slot TakeSlot(int index)
         {
@@ -144,7 +222,7 @@ namespace ProjectCE.Features.Inventory
             return dropped;
         }
 
-        // 뒤쪽 칸부터 빼서, 앞쪽에 모아 둔 칸이 오래 남게 합니다.
+        // 뒤쪽 칸부터 빼서, 앞쪽에 모아 둔 칸(퀵슬롯 포함)이 오래 남게 합니다.
         private void Remove(ResourceType type, int amount)
         {
             var slots = Slots;
@@ -167,7 +245,6 @@ namespace ProjectCE.Features.Inventory
             new ResourceCost(ResourceType.Bow, 1),
             new ResourceCost(ResourceType.Arrow, 20),
             new ResourceCost(ResourceType.Sword, 1),
-            new ResourceCost(ResourceType.Shield, 1),
             new ResourceCost(ResourceType.Torch, 1),
             new ResourceCost(ResourceType.Bandage, 5),
             new ResourceCost(ResourceType.Herb, 10),

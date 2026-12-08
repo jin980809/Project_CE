@@ -12,6 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a48ae0e3ea5903d4b8af92c969ebc0c2, type: 3}
   m_Name: Doorway
   m_EditorClassIdentifier: ProjectCE.Features::ProjectCE.Features.Construction.ConstructionBlueprint
+  _id: doorway
   _displayName: "\uBB38\uD2C0"
   _completedPrefab: {fileID: 8375004169796760582, guid: 40bd8817f38a0df489ef161686e35d96, type: 3}
   _stages:

@@ -6,12 +6,12 @@ namespace ProjectCE.Features.Hunting
 {
     // 생존자 카메라. 우클릭 조준은 모든 시점에서 어깨 너머 시점으로 들어간다.
     // 지금 쓰는 것: 3인칭 백뷰(12/8부터 기본)와 탑뷰, V로 바꾼다(통합기획서 9-2). 쿼터뷰는 코드만 남아 있다(IslandField.ThirdPersonOnly).
-    // 쿼터뷰(기획서 7-2·7-5, 기본): 50° 내려다보기, 시야각 35°, 휠로 8/12/16m 3단계. 커서가 보인다.
+    // 쿼터뷰(기획서 7-2·7-5, 기본): 50° 내려다보기, 시야각 35°, 거리 12m 고정(휠은 퀵슬롯). 커서가 보인다.
     //   Alt 누른 채 마우스 좌우로 돌리고, 떼면 가장 가까운 45° 방향에 맞춘다. Alt 누른 채 휠 클릭은 기본값(12m, 북쪽이 화면 위).
     // 3인칭(탑뷰·백뷰): 마우스는 시점만 상하좌우로 돌린다(커서 잠금, Alt 필요 없음). 몸은 WASD로 가는 쪽을 보고, 멈추면 그 방향을 유지한다.
-    //   휠로 거리 3.5~12m.
+    //   거리 고정(휠은 퀵슬롯).
     // 탑뷰(12/4 기획 변경으로 기본이었다가 12/8에 백뷰가 기본으로 돌아옴): 3인칭과 같은 조작(마우스 좌우 = 시점·몸 방향, 커서 잠금)에서 카메라만 높이 올려 내려다본다.
-    //   위아래 각도는 고정, 휠로 거리 10~22m. 나무가 가려도 카메라를 당기지 않는다(쿼터뷰와 같은 이유).
+    //   위아래 각도·거리 고정(휠은 퀵슬롯). 나무가 가려도 카메라를 당기지 않는다(쿼터뷰와 같은 이유).
     // 조준 방식은 아직 확정 전이라 예전 백뷰 조준을 그대로 둔다.
     // IslandField는 ThirdPerson, TopView, Yaw(이동 기준 방향), AimYaw·AimRay(조준), CursorGround(커서가 가리키는 땅)만 쓴다.
     public sealed class FollowCamera
@@ -155,9 +155,7 @@ namespace ProjectCE.Features.Hunting
 
         void TurnQuarter(Vector2 look)
         {
-            float scroll = HuntInput.Scroll;
-            if (scroll > 0) step = Mathf.Max(0, step - 1);
-            else if (scroll < 0) step = Mathf.Min(Distances.Length - 1, step + 1);
+            // 휠은 퀵슬롯 바꾸기에 쓴다(12-08). 거리는 기본값(12m) 고정.
             Rotating = HuntInput.RotateHeld;
             if (Rotating && HuntInput.ResetViewPressed)
             {
@@ -172,8 +170,7 @@ namespace ProjectCE.Features.Hunting
         void TurnThird(Vector2 look, float dt)
         {
             Rotating = false;
-            if (TopView) topDistance = Mathf.Clamp(topDistance - HuntInput.Scroll * 1.5f, TopMin, TopMax);
-            else backDistance = Mathf.Clamp(backDistance - HuntInput.Scroll * .6f, ThirdMin, ThirdMax);
+            // 휠은 퀵슬롯 바꾸기에 쓴다(12-08). 거리는 기본값 고정.
             thirdYaw += look.x * OrbitSpeed;
             // 탑뷰는 내려다보는 각도를 고정한다(마우스 위아래는 쓰지 않음).
             if (!TopView) backPitch = Mathf.Clamp(backPitch - look.y * OrbitSpeed, 10, 55);

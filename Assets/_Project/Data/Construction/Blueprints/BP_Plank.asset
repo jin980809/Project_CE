@@ -12,6 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a48ae0e3ea5903d4b8af92c969ebc0c2, type: 3}
   m_Name: BP_Plank
   m_EditorClassIdentifier: ProjectCE.Features::ProjectCE.Features.Construction.ConstructionBlueprint
+  _id: plank
   _displayName: "\uD310\uC790"
   _completedPrefab: {fileID: 4912378632755576460, guid: 49db175956858c843a541a87abb5f4ef, type: 3}
   _stages:
@@ -24,3 +25,4 @@ MonoBehaviour:
   _height: 1.1
   _isFencePost: 0
   _isPlank: 1
+  _piece: 0

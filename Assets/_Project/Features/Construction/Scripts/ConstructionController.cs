@@ -162,10 +162,11 @@ namespace ProjectCE.Features.Construction
                 return FacilityKind.None;
             if (blueprint.IsFencePost) return FacilityKind.FencePost;
             if (blueprint.IsPlank) return FacilityKind.FencePanel;
-            return blueprint.DisplayName == "텐트" ? FacilityKind.Tent : FacilityKind.None;
+            return blueprint.Id == "tent" ? FacilityKind.Tent : FacilityKind.None;
         }
 
-        private sealed class CampFacilityBuilder : IFacilityBuilder
+        // 아이템으로 놓을 때도 설계도의 건설 시간만큼 망치질하게 한다(IFacilityBuildTime).
+        private sealed class CampFacilityBuilder : IFacilityBuilder, IFacilityBuildTime
         {
             private readonly ConstructionController _owner;
             private readonly int _index;
@@ -178,6 +179,7 @@ namespace ProjectCE.Features.Construction
             }
 
             public string Name => Blueprint.DisplayName;
+            public float BuildSeconds => Blueprint.BuildSeconds;
 
             public GameObject BuildGhost()
             {
