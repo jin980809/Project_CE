@@ -114,3 +114,6 @@ Desktop.ini
 /ProjectSettings/SceneTemplateSettings.json
 # 개발 PC에서 API를 실행하면 저장 파일이 여기 생긴다 (World:SaveRoot 기본값)
 /Server/**/saves/
+# 외부 애니메이션 팩 원본(변환 전 재료). 유료 에셋 원본은 공개 저장소에 올리지 않음
+/[Aa]ssets/_RawImport/
+/[Aa]ssets/_RawImport.meta
