@@ -18,11 +18,12 @@ namespace ProjectCE.Editor
     /// 그 압축을 푼 폴더를 고르면 됩니다. (구글 API로 바로 읽는 방법은 서비스 계정이 필요해 지금은 쓰지 않습니다)
     ///
     /// 기존 수치표(Data/Tables, TableImporter)와는 형식이 달라(문자열 id·중첩 배열 vs 정수 ID·평평한 열)
-    /// 다른 폴더(Data/SheetTables)에 씁니다. 그래서 TableAutoImport도 건드리지 않습니다.
+    /// 다른 폴더(Data/SheetTables/Resources/SheetTables)에 씁니다. 그래서 TableAutoImport도 건드리지 않습니다.
     /// </summary>
     internal static class SheetTableImporter
     {
-        public const string OutputDir = "Assets/_Project/Data/SheetTables";
+        /// <summary>빌드에 들어가야 게임이 읽을 수 있어서 Resources 아래에 씁니다. GameTables가 여기서 기본 표를 읽습니다.</summary>
+        public const string OutputDir = "Assets/_Project/Data/SheetTables/Resources/" + ProjectCE.Core.GameTables.ResourceFolder;
         private const string SourcePrefKey = "ProjectCE.SheetTables.SourceDir";
         private const string Log = "[기획 시트] ";
 
@@ -111,6 +112,7 @@ namespace ProjectCE.Editor
                 Debug.LogWarning(Log + $"{OutputDir}/{stale}.json은 지금 시트에 없는 표입니다. 필요 없으면 지워 주세요.");
 
             AssetDatabase.Refresh();
+            ProjectCE.Core.GameTables.ResetToBuiltin(); // 에디터에서 이미 읽어 둔 표가 있으면 새 JSON으로 다시 읽게
             Debug.Log(Log + $"가져오기 완료: 파일 {files.Length}개, 표 {tables.Count}개, 행 {tables.Sum(t => t.Rows.Count)}개, 바뀐 JSON {written}개");
             return true;
         }
