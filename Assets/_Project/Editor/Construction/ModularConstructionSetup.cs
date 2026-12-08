@@ -72,20 +72,21 @@ namespace ProjectCE.Editor
             }
             var result = new[]
             {
-                Create(ConstructionPiece.Foundation, "토대", new Vector2(3, 3), PlatformHeight, 6, material),
-                Create(ConstructionPiece.Wall, "벽", new Vector2(WallWidth, WallDepth), ConstructionSnap.WallHeight, 4, material),
-                Create(ConstructionPiece.Doorway, "문틀", new Vector2(WallWidth, WallDepth), ConstructionSnap.WallHeight, 4, material),
-                Create(ConstructionPiece.Floor, "바닥·천장", new Vector2(3, 3), PlatformHeight, 5, material),
-                Create(ConstructionPiece.Stairs, "계단", new Vector2(StairWidth, StairRun), StairRise, 6, material),
-                Create(ConstructionPiece.Roof, "경사 지붕", new Vector2(3, 3), RoofRise + RoofThickness, 5, material),
-                Create(ConstructionPiece.WindowWall, "창문 벽", new Vector2(WallWidth, WallDepth), ConstructionSnap.WallHeight, 4, material)
+                Create(ConstructionPiece.Foundation, new Vector2(3, 3), PlatformHeight, material),
+                Create(ConstructionPiece.Wall, new Vector2(WallWidth, WallDepth), ConstructionSnap.WallHeight, material),
+                Create(ConstructionPiece.Doorway, new Vector2(WallWidth, WallDepth), ConstructionSnap.WallHeight, material),
+                Create(ConstructionPiece.Floor, new Vector2(3, 3), PlatformHeight, material),
+                Create(ConstructionPiece.Stairs, new Vector2(StairWidth, StairRun), StairRise, material),
+                Create(ConstructionPiece.Roof, new Vector2(3, 3), RoofRise + RoofThickness, material),
+                Create(ConstructionPiece.WindowWall, new Vector2(WallWidth, WallDepth), ConstructionSnap.WallHeight, material)
             };
             var camp = ConstructionSetup.CreateBlueprints(out _, includeHut: false);
             AssetDatabase.SaveAssets();
-            return result.Concat(camp.OrderBy(item => item.IsPlank ? 3 : item.IsFencePost ? 2 : item.DisplayName == "텐트" ? 0 : 1)).ToArray();
+            return result.Concat(camp.OrderBy(item => item.IsPlank ? 3 : item.IsFencePost ? 2 : item.Id == "tent" ? 0 : 1)).ToArray();
         }
 
-        private static ConstructionBlueprint Create(ConstructionPiece piece, string label, Vector2 footprint, float height, int wood, Material material)
+        // 이름과 단계 시간·재료는 Data/Tables/buildables.json에서 읽습니다(WindowWall ↔ window_wall).
+        private static ConstructionBlueprint Create(ConstructionPiece piece, Vector2 footprint, float height, Material material)
         {
             string prefabPath = $"{PrefabRoot}/{piece}.prefab";
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
@@ -152,21 +153,11 @@ namespace ProjectCE.Editor
             if (isNew) blueprint = ScriptableObject.CreateInstance<ConstructionBlueprint>();
             var so = new SerializedObject(blueprint);
             so.FindProperty("_piece").enumValueIndex = (int)piece;
-            so.FindProperty("_displayName").stringValue = label;
             so.FindProperty("_completedPrefab").objectReferenceValue = prefab;
             so.FindProperty("_footprint").vector2Value = footprint;
             so.FindProperty("_height").floatValue = height;
-            var stages = so.FindProperty("_stages");
-            stages.arraySize = 1;
-            var stageData = stages.GetArrayElementAtIndex(0);
-            stageData.FindPropertyRelative("_name").stringValue = "조립";
-            stageData.FindPropertyRelative("_seconds").floatValue = 2.5f;
-            var costs = stageData.FindPropertyRelative("_costs");
-            costs.arraySize = 1;
-            var cost = costs.GetArrayElementAtIndex(0);
-            cost.FindPropertyRelative("_type").enumValueIndex = (int)ResourceType.Wood;
-            cost.FindPropertyRelative("_amount").intValue = wood;
             so.ApplyModifiedPropertiesWithoutUndo();
+            TableImporter.ApplyBuildable(blueprint, TableImporter.ToTableId(piece.ToString()));
             if (isNew) AssetDatabase.CreateAsset(blueprint, path);
             return blueprint;
         }

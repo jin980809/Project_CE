@@ -1,0 +1,167 @@
+{
+  "table": "buildables",
+  "rows": [
+    {
+      "id": "fence_post",
+      "name": "목책",
+      "stages": [
+        {
+          "name": "목책 세우기",
+          "seconds": 3,
+          "costs": [ { "id": "wood", "count": 1 } ]
+        }
+      ]
+    },
+    {
+      "id": "tent",
+      "name": "텐트",
+      "stages": [
+        {
+          "name": "나무 세우기",
+          "seconds": 4,
+          "costs": [ { "id": "wood", "count": 3 } ]
+        },
+        {
+          "name": "천막 덮기",
+          "seconds": 4,
+          "costs": [ { "id": "cloth", "count": 3 } ]
+        }
+      ]
+    },
+    {
+      "id": "campfire",
+      "name": "모닥불",
+      "stages": [
+        {
+          "name": "돌 놓기",
+          "seconds": 2,
+          "costs": [ { "id": "stone", "count": 4 } ]
+        },
+        {
+          "name": "나무 놓기",
+          "seconds": 2,
+          "costs": [ { "id": "wood", "count": 2 } ]
+        },
+        {
+          "name": "불 피우기",
+          "seconds": 1.5,
+          "costs": [ { "id": "wood", "count": 1 } ]
+        }
+      ]
+    },
+    {
+      "id": "wood_hut",
+      "name": "오두막",
+      "stages": [
+        {
+          "name": "토대 짓기",
+          "seconds": 4,
+          "costs": [ { "id": "stone", "count": 6 } ]
+        },
+        {
+          "name": "기둥 세우기",
+          "seconds": 3,
+          "costs": [ { "id": "wood", "count": 4 } ]
+        },
+        {
+          "name": "벽 세우기",
+          "seconds": 5,
+          "costs": [ { "id": "wood", "count": 8 } ]
+        },
+        {
+          "name": "지붕 얹기",
+          "seconds": 4,
+          "costs": [ { "id": "wood", "count": 4 }, { "id": "cloth", "count": 2 } ]
+        }
+      ]
+    },
+    {
+      "id": "plank",
+      "name": "판자",
+      "stages": [
+        {
+          "name": "판자 대기",
+          "seconds": 3,
+          "costs": [ { "id": "wood", "count": 2 } ]
+        }
+      ]
+    },
+    {
+      "id": "foundation",
+      "name": "토대",
+      "stages": [
+        {
+          "name": "조립",
+          "seconds": 2.5,
+          "costs": [ { "id": "wood", "count": 6 } ]
+        }
+      ]
+    },
+    {
+      "id": "wall",
+      "name": "벽",
+      "stages": [
+        {
+          "name": "조립",
+          "seconds": 2.5,
+          "costs": [ { "id": "wood", "count": 4 } ]
+        }
+      ]
+    },
+    {
+      "id": "doorway",
+      "name": "문틀",
+      "stages": [
+        {
+          "name": "조립",
+          "seconds": 2.5,
+          "costs": [ { "id": "wood", "count": 4 } ]
+        }
+      ]
+    },
+    {
+      "id": "floor",
+      "name": "바닥·천장",
+      "stages": [
+        {
+          "name": "조립",
+          "seconds": 2.5,
+          "costs": [ { "id": "wood", "count": 5 } ]
+        }
+      ]
+    },
+    {
+      "id": "stairs",
+      "name": "계단",
+      "stages": [
+        {
+          "name": "조립",
+          "seconds": 2.5,
+          "costs": [ { "id": "wood", "count": 6 } ]
+        }
+      ]
+    },
+    {
+      "id": "roof",
+      "name": "경사 지붕",
+      "stages": [
+        {
+          "name": "조립",
+          "seconds": 2.5,
+          "costs": [ { "id": "wood", "count": 5 } ]
+        }
+      ]
+    },
+    {
+      "id": "window_wall",
+      "name": "창문 벽",
+      "stages": [
+        {
+          "name": "조립",
+          "seconds": 2.5,
+          "costs": [ { "id": "wood", "count": 4 } ]
+        }
+      ]
+    }
+  ]
+}
