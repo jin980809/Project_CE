@@ -22,7 +22,11 @@ namespace ProjectCE.Features.Hunting
     public sealed class SurvivorMotion : IDisposable
     {
         // 값은 네트워크로 보내므로(NetworkSurvivor) 새 활동은 끝에 붙인다.
-        public enum Activity : byte { None, Sit, Sleep, Swim, Treat, Butcher, Chop, Build, Craft, Gather, Faint, Drink }
+        public enum Activity : byte
+        {
+            None, Sit, Sleep, Swim, Treat, Butcher, Chop, Build, Craft, Gather, Faint, Drink,
+            Eat, DrinkBottle, FillBowl, Vomit, PickBerry, LightTorch, AddWood, CookPut, CookTake, FireStick,
+        }
         public enum Style : byte { Normal, Cold, Hurt }
 
         public const string ModelResource = "Player/Survivor_Male";
@@ -92,6 +96,13 @@ namespace ProjectCE.Features.Hunting
         readonly PlayableGraph graph;
         readonly Animator animator;
         readonly AnimationMixerPlayable mixer;
+        readonly AnimationLayerMixerPlayable layers;
+        // 횃불 든 오른팔 클립(없으면 비어 있음)과 그 시계, 덮는 정도.
+        readonly AnimationClipPlayable torchArm;
+        float torchClock, torchWeight;
+        const string TorchArmClip = "IP_Idle_torch_01", CrouchToFire = "IP_standed_crouched_fire";
+        const float TorchArmBlend = .3f;
+        readonly Dictionary<Activity, Vector3> reaches = new Dictionary<Activity, Vector3>();
         readonly List<AnimationClipPlayable> playables = new List<AnimationClipPlayable>();
         readonly List<float> lengths = new List<float>();
         readonly Dictionary<string, int> index = new Dictionary<string, int>();
@@ -221,8 +232,22 @@ namespace ProjectCE.Features.Hunting
             Define(Activity.Chop, null, "IP_Chop_Loop_01", null, .35f);
             Define(Activity.Build, "IP_Build_Standing_Start", "IP_Build_Standing_Loop", "IP_Build_Standing_End", .25f);
             Define(Activity.Craft, "IP_Build_Ground_Start", "IP_Build_Ground_Loop", "IP_Build_Ground_End", .25f);
-            Define(Activity.Gather, null, "IP_Crouch_Harvest_Down", null, .25f);
+            // 재료 줍기: 허리 숙여 줍는 클립(나무 줍기)을 한 번. 골반으로 잰 움직임 1.0~3.5초.
+            Once(Activity.Gather, "IP_Pick_Up_Wood", .8f, 3.6f, 2.2f);
             Define(Activity.Faint, null, "IP_loot_body_looted_death_pose_01", null, .6f);
+            // 한 번 동작들. 구간은 팔 근육 곡선·골반 높이로 잰 움직이는 부분(2026-12-08), 빠르기는 3~6초 안에 끝나게.
+            Once(Activity.Eat, "IP_eat_standing_01", .8f, 8.2f, 2f);
+            Once(Activity.DrinkBottle, "IP_drink_bottle", .5f, 4.9f, 1.4f);
+            Once(Activity.FillBowl, "IP_fill_bottle", 1.2f, 10.5f, 1.6f);
+            Once(Activity.Vomit, "IP_vomit", .3f, 5.2f, 1.2f);
+            Once(Activity.PickBerry, "IP_Standing_Harvest_Mid", 0, 0, 1.2f);
+            Once(Activity.LightTorch, "IP_turn_on_torch_01", .4f, 5.5f, 1.5f);
+            // 모닥불 앞 동작은 쪼그려 앉는 데까지(standed_crouched_fire 1.2~3.4초)를 먼저 틀고 본 동작을 튼다. 끝나면 서기로 섞여 빠진다.
+            Once(Activity.AddWood, "IP_Fire_Add_Wood", 0, 0, 1.3f, CrouchToFire, 1.2f, 3.4f, .45f);
+            Once(Activity.CookPut, "IP_cook_ground_put_food_on_stick", 0, 0, 1.2f, CrouchToFire, 1.2f, 3.4f, .45f);
+            Once(Activity.CookTake, "IP_cook_ground_remove_food_from_stick", 0, 0, 1.2f, CrouchToFire, 1.2f, 3.4f, .45f);
+            // 나무 비벼 불 피우기: 시작 → 반복(불이 붙을 때까지) → 끝. 클립을 아직 변환하지 않았으면 빠진다(호출하는 쪽은 시간만 센다).
+            Define(Activity.FireStick, "IP_Fire_Stick_Start", "IP_Fire_Stick_Loop", "IP_Fire_Stick_End", .35f);
             // 물가에서 무릎 꿇고 엎드려 물 마시기(14초 클립). 골반 높이로 잰 움직임: 1.2초에 앉기 시작, 4.2~8초 엎드려 마심, 11.4초에 다 일어섬.
             // 앞뒤 가만히 있는 부분을 잘라 1.6배로 튼다(약 6.5초).
             var drink = Define(Activity.Drink, null, "IP_drink_floor", null, .3f);
@@ -241,7 +266,21 @@ namespace ProjectCE.Features.Hunting
             for (int i = 0; i < playables.Count; i++) graph.Connect(playables[i], 0, mixer, i);
             weights = new float[playables.Count];
             times = new float[playables.Count];
-            AnimationPlayableOutput.Create(graph, "Pose", animator).SetSourcePlayable(mixer);
+            // 횃불을 든 오른팔: 온몸 자세(mixer) 위에 오른팔만 횃불 든 클립으로 덮는다(걸으면서도 횃불을 들고 있게).
+            layers = AnimationLayerMixerPlayable.Create(graph, 2);
+            graph.Connect(mixer, 0, layers, 0);
+            layers.SetInputWeight(0, 1);
+            if (library.TryGetValue(TorchArmClip, out var torchClip))
+            {
+                torchArm = AnimationClipPlayable.Create(graph, torchClip);
+                torchArm.SetApplyFootIK(false);
+                torchArm.SetApplyPlayableIK(false);
+                torchArm.Pause();
+                graph.Connect(torchArm, 0, layers, 1);
+                layers.SetLayerMaskFromAvatarMask(1, RightArmMask());
+            }
+            layers.SetInputWeight(1, 0);
+            AnimationPlayableOutput.Create(graph, "Pose", animator).SetSourcePlayable(layers);
             graph.Play();
             // 작업 자리를 정하려고 클립 속 손·머리 위치를 한 번 잰다(클립을 바꿔도 자리가 저절로 맞게).
             var chopAct = acts[(int)Activity.Chop];
@@ -256,11 +295,66 @@ namespace ProjectCE.Features.Hunting
                 var right = Measure(drinkAct.loop, low, low, HumanBodyBones.RightHand, p => 0, out _);
                 if (left.HasValue && right.HasValue) DrinkHands = (left.Value + right.Value) * .5f;
             }
+            // 한 번 동작에서 오른손이 가장 낮게 내려간 곳(물 뜨기·장작 넣기·꼬치) 또는 가장 앞으로 뻗은 곳(열매 따기).
+            MeasureReach(Activity.FillBowl, p => -p.y);
+            MeasureReach(Activity.AddWood, p => -p.y);
+            MeasureReach(Activity.CookPut, p => -p.y);
+            MeasureReach(Activity.CookTake, p => -p.y);
+            MeasureReach(Activity.PickBerry, p => p.z);
+            var stick = acts[(int)Activity.FireStick];
+            if (stick != null)
+            {
+                var r = Measure(stick.loop, 0, lengths[stick.loop], HumanBodyBones.RightHand, p => -p.y, out _);
+                if (r.HasValue) reaches[Activity.FireStick] = r.Value;
+            }
             if (!measuredOnce)
             {
                 measuredOnce = true;
-                Debug.Log("SurvivorMotion: 클립에서 잰 위치(모델 기준 m) 찍는 손 " + ChopHand + ", 마시는 머리 " + DrinkHead + ", 마실 때 손 " + DrinkHands);
+                var text = new System.Text.StringBuilder("SurvivorMotion: 클립에서 잰 위치(모델 기준 m) 찍는 손 ")
+                    .Append(ChopHand).Append(", 마시는 머리 ").Append(DrinkHead).Append(", 마실 때 손 ").Append(DrinkHands);
+                foreach (var pair in reaches) text.Append(", ").Append(pair.Key).Append(' ').Append(pair.Value);
+                Debug.Log(text.ToString());
             }
+        }
+
+        // 한 번 동작(once)의 본 클립 구간에서 오른손 위치 중 score가 가장 큰 것을 reaches에 넣는다.
+        void MeasureReach(Activity activity, Func<Vector3, float> score)
+        {
+            var act = acts[(int)activity];
+            if (act == null) return;
+            float to = act.exitTo > 0 ? act.exitTo : lengths[act.exit];
+            var r = Measure(act.exit, act.exitFrom, to, HumanBodyBones.RightHand, score, out _);
+            if (r.HasValue) reaches[activity] = r.Value;
+        }
+
+        /// <summary>
+        /// 이 동작을 할 때 오른손이 물체에 닿는 곳(모델 기준, m). 클립에서 잰 값이 없으면 false.
+        /// 모닥불·물가·덤불 앞에 설 자리를 정할 때 쓴다(이 점이 물체에 오도록 선다).
+        /// </summary>
+        public bool TryReach(Activity activity, out Vector3 reach) => reaches.TryGetValue(activity, out reach);
+
+        /// <summary>횃불을 든 오른팔 자세를 얼마나 덮을지(0~1). 횃불을 들면 1.</summary>
+        public float TorchArm { get; set; }
+
+        // 오른팔(어깨~손가락)만 켠 휴머노이드 마스크.
+        static AvatarMask RightArmMask()
+        {
+            var mask = new AvatarMask();
+            for (var part = (AvatarMaskBodyPart)0; part < AvatarMaskBodyPart.LastBodyPart; part++) mask.SetHumanoidBodyPartActive(part, false);
+            mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.RightArm, true);
+            mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.RightFingers, true);
+            return mask;
+        }
+
+        // 한 번만 하는 동작을 정의한다. clip의 from~to초(to가 0이면 끝까지)를 rate배로 튼다.
+        // enter가 있으면 그 클립의 enterFrom~enterTo초를 먼저 튼다(쪼그려 앉기 등).
+        void Once(Activity activity, string clip, float from, float to, float rate, string enter = null, float enterFrom = 0, float enterTo = 0, float fade = .3f)
+        {
+            var act = Define(activity, enter, clip, null, fade);
+            if (act == null) return;
+            act.once = true;
+            act.exit = act.loop;
+            Trim(act, enterFrom, enterTo, from, to, rate);
         }
 
         /// <summary>땅에 내려앉았다. speed는 닿을 때 내려오던 속도(m/s)로, 빠를수록 무릎을 깊이 굽힌다.</summary>
@@ -384,6 +478,14 @@ namespace ProjectCE.Features.Hunting
             {
                 mixer.SetInputWeight(i, weights[i]);
                 if (weights[i] > 0) playables[i].SetTime(times[i]);
+            }
+            // 횃불 든 오른팔: 활동(앉기·마시기 등) 중에는 그 클립의 팔을 그대로 둔다.
+            torchWeight = Mathf.MoveTowards(torchWeight, Mathf.Clamp01(TorchArm) * (1 - act), dt / TorchArmBlend);
+            if (torchArm.IsValid())
+            {
+                torchClock += dt;
+                torchArm.SetTime(Mathf.Repeat(torchClock, torchArm.GetAnimationClip().length));
+                layers.SetInputWeight(1, torchWeight);
             }
             graph.Evaluate(0);
             // 걷기·달리기 클립은 고개를 숙여 땅을 보고 걸어서, 움직이는 만큼 시선을 수평으로 들어 준다.
@@ -534,7 +636,8 @@ namespace ProjectCE.Features.Hunting
                         // 시작 클립의 끝 자세(지금 ShownTime)를 남겨 두고 반복 클립으로 겹쳐 넘긴다.
                         Show(act.loop);
                         actTime -= span;
-                        stage = Stage.Loop;
+                        // 한 번 동작은 시작(쪼그려 앉기) 다음에 본 클립을 끝까지 튼다.
+                        stage = act.once ? Stage.Exit : Stage.Loop;
                     }
                     break;
                 case Stage.Exit:
@@ -603,8 +706,8 @@ namespace ProjectCE.Features.Hunting
             current = activity;
             actTime = 0;
             // 한 번 동작은 클립 하나(exit 구간)만 튼다.
-            stage = act.once ? Stage.Exit : act.enter >= 0 ? Stage.Enter : Stage.Loop;
-            shown = act.once ? act.exit : act.enter >= 0 ? act.enter : act.loop;
+            stage = act.enter >= 0 ? Stage.Enter : act.once ? Stage.Exit : Stage.Loop;
+            shown = act.enter >= 0 ? act.enter : act.once ? act.exit : act.loop;
             // 시작 클립이 있으면 그 첫 자세가 서 있는 자세라 금방 넘겨도 된다.
             actWeight = 0;
         }

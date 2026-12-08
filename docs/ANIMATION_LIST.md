@@ -1,7 +1,7 @@
 # 플레이어 애니메이션 목록 (505 Survival Mocap)
 
 > 2026-12-08 정리. 원본 팩 구성과, 우리 게임 조작·시스템 기준 추천 클립을 정리한 문서입니다.
-> 원본은 유료 에셋이라 저장소에 올리지 않습니다(`Assets/_RawImport/`, git 제외). 변환한 클립도 라이선스 확인 전에는 커밋하지 않습니다.
+> 원본은 유료 에셋이라 저장소에 올리지 않습니다(`Assets/_RawImport/`, git 제외). 변환한 클립(`Features/Player/Resources/Player/Animations/`)은 커밋합니다.
 
 ## 1. 팩 개요
 
@@ -26,7 +26,7 @@
 | 체온 이상 | 저체온·고체온 감속 중 | `IP_Cold_Idle`, `IP_Cold_Walk_Loop_Front`, `IP_Cold_Jog_Front_Loop` |
 | 부상 | HP 낮음·출혈 | `IP_Hurt_Idle`, `IP_Walk_Hurt_Front_Loop`, `IP_Jog_Hurt_Front_Loop` |
 | 휴식 | Z 앉기 ↔ 일어나기(이동 키로도 일어남). 눕기는 나중에 침대 상호작용으로 | `IP_standing_to_sitting_on_floor`, `IP_idle_sit_ground`, `IP_sitting_on_floor_to_standing`, `IP_sleep_ground_start_01`, `IP_sleep_ground_loop`, `IP_sleep_ground_end_01` |
-| 횃불 | F 꺼내기·들고 대기 | `IP_turn_on_torch_01`, `IP_Idle_torch_01`, `IP_Look_around_torch_01` |
+| 횃불 | 퀵슬롯에서 꺼내기·들고 대기 | `IP_turn_on_torch_01`, `IP_Idle_torch_01`, `IP_Look_around_torch_01` |
 | 모닥불 | E 불 붙이기·장작 넣기·꼬치 굽기 | `IP_Fire_Light_Flint_All_In`, `IP_Fire_Add_Wood`, `IP_standed_crouched_fire`, `IP_cook_ground_put_food_on_stick`, `IP_cook_ground_cook_on_stick`, `IP_cook_ground_remove_food_from_stick` |
 | 먹기·마시기 | 음식 먹기 / 물병 / 물가에서 마시기 / 물 뜨기 | `IP_eat_standing_01`, `IP_drink_bottle`, `IP_drink_floor`, `IP_fill_bottle` |
 | 치료·상태이상 | H 붕대·바닷물 / 중독·식중독 | `IP_healing_torso`, `IP_healing_left_leg`, `IP_vomit` |
@@ -83,7 +83,14 @@
 | 출혈 치료 (H) | `IP_healing_torso` | |
 | 벌목 / 건설 / 제작 | `IP_Chop_Loop_01`만 / `IP_Build_Standing_*` / `IP_Build_Ground_*` | HuntingWorker가 작업 종류를 알려 줌. 벌목 시작·끝 클립은 골반이 60~70° 돌아간 자세라 넘어갈 때 몸이 홱 돌아서 빼고 반복 클립만 씀. 벌목은 줄기 표면에서 (찍는 손까지 거리 + 도끼날 0.3m, 0.6~1.3m) 떨어져 서고, 옆으로 찍는 클립이라 찍는 손이 줄기를 향하게 몸을 돌린 뒤 시작(손 위치는 클립에서 잼, 줄기는 손 높이로 쏴서 찾음) |
 | 손으로 물 마시기 (물가 E, 그릇 없을 때) | `IP_drink_floor` | 가장 가까운 물가(2.5m 안)를 찾아, 엎드렸을 때 땅을 짚은 두 손이 물가 끝에 오는 자리로 걸어가 물 쪽을 본 뒤 클립을 한 번 틂(1.1~11.6초 구간을 1.6배, 약 6.5초). 수분은 엎드리기 시작할 때 오름. 도는 동안은 이동 불가 |
-| 채집 | `IP_Crouch_Harvest_Down` | |
+| 채집·나무 줍기 | `IP_Pick_Up_Wood` | 0.8~3.6초를 2.2배로 (허리 굽혀 줍는 구간만) |
+| 덤불 열매 따기 (맨손 E) | `IP_Standing_Harvest_Mid` | 덤불(지형 나무 Bush1~3) 가장자리로 걸어가 1.2배로 한 번. 열매 2~4개, 25%는 독 열매, 5분 뒤 다시 열림 (모두 임시값) |
+| 먹기 / 물(그릇) 마시기 | `IP_eat_standing_01` / `IP_drink_bottle` | 가방·퀵슬롯에서 먹을 때. 효과는 바로, 동작만 한 번(먹기 0.8~8.2초 2배, 물 0.5~4.9초 1.4배) |
+| 그릇에 물 뜨기 | `IP_fill_bottle` | 물가 끝에 오른손이 닿는 자리로 걸어가 1.2~10.5초를 1.6배로 |
+| 토하기 | `IP_vomit` | 바닷물·식중독으로 토할 때. 마시는 동작이 끝난 다음에 이어서 |
+| 모닥불 장작 넣기 / 꼬챙이 올리기 / 꺼내기 | `IP_standed_crouched_fire`(쪼그려 앉기) → `IP_Fire_Add_Wood` / `IP_cook_ground_put_food_on_stick` / `IP_cook_ground_remove_food_from_stick` | 효과는 바로. 불 앞 0.3m에 오른손이 오는 자리로 걸어가서 |
+| 나무 비벼 불 피우기 | `IP_Fire_Stick_Start` → `_Loop` → `_End` (**아직 변환 안 함**) | 꺼진 모닥불(본진 제외) 옆에서 나무를 들고 좌클릭 → 6초 비비면 나무 1개를 써서 불이 붙음. 이동 키·맞으면 멈춤. 클립을 변환하기 전에는 서서 시간만 감 |
+| 횃불 켜기 / 들고 있기 | `IP_turn_on_torch_01` / `IP_Idle_torch_01`(오른팔만, 아바타 마스크 레이어) | 퀵슬롯에서 횃불을 들면 켜는 동작(0.4~5.5초 1.5배) 뒤 오른팔을 들고 다님. 횃불은 오른손에 붙음 |
 | 기절 | `IP_loot_body_looted_death_pose_01` | |
 | 맞았을 때 | `IP_hit` | 잠깐 섞었다가 빠짐 |
 | 점프 | (점프 클립 없음) `IP_idle_crouched`를 아주 약하게 섞어 대신 | 공중 0.15초 뒤부터 무릎을 살짝 당기고(10%), 착지 속도만큼 살짝 굽혀 받음(6~20%). 점프 클립(시작·공중·착지)을 구하면 교체 |
