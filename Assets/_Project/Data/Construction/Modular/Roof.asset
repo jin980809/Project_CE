@@ -12,6 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a48ae0e3ea5903d4b8af92c969ebc0c2, type: 3}
   m_Name: Roof
   m_EditorClassIdentifier: ProjectCE.Features::ProjectCE.Features.Construction.ConstructionBlueprint
+  _id: roof
   _displayName: "\uACBD\uC0AC \uC9C0\uBD95"
   _completedPrefab: {fileID: 7857121889137989740, guid: fda70850157042049ad77b549cc3eb54, type: 3}
   _stages:

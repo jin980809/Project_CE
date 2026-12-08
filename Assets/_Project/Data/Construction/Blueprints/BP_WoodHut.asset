@@ -12,6 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a48ae0e3ea5903d4b8af92c969ebc0c2, type: 3}
   m_Name: BP_WoodHut
   m_EditorClassIdentifier: ProjectCE.Features::ProjectCE.Features.Construction.ConstructionBlueprint
+  _id: wood_hut
   _displayName: "\uC624\uB450\uB9C9"
   _completedPrefab: {fileID: 3802851686094492395, guid: 3eef37464246aca4ba8f0222ef95e1e2, type: 3}
   _stages:
@@ -41,3 +42,4 @@ MonoBehaviour:
   _height: 3.6249995
   _isFencePost: 0
   _isPlank: 0
+  _piece: 0
