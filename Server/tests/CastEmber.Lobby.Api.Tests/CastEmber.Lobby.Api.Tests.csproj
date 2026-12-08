@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
-    <!-- 아래에서 가져오는 Unity 공용 코드(Shared/Scripts/Tables)는 Unity에 맞춰 nullable 표기가 없어서, 그 경고만 끈다. -->
+    <!-- 아래에서 가져오는 Unity 코드(Shared/Scripts/Tables, Core/Scripts/Save·Api)는 Unity에 맞춰 nullable 표기가 없어서, 그 경고만 끈다. -->
     <NoWarn>$(NoWarn);CS8600;CS8601;CS8602;CS8603;CS8604;CS8618;CS8625</NoWarn>
   </PropertyGroup>
 
@@ -13,6 +13,8 @@
     <PackageReference Include="coverlet.collector" Version="6.0.4" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.15" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <!-- Unity(com.unity.nuget.newtonsoft-json)와 같은 13.x. 저장 시스템 검사용. -->
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
   </ItemGroup>
@@ -24,6 +26,13 @@
   <ItemGroup>
     <!-- Unity와 같이 쓰는 기획 시트 파서를 그대로 가져와 검사한다. 나중에 서버가 표를 받아 배포할 때도 같은 코드를 쓴다. -->
     <Compile Include="..\..\..\Assets\_Project\Shared\Scripts\Tables\*.cs" Link="SharedTables\%(Filename)%(Extension)" />
+    <!-- 방장 PC의 저장 시스템(저장 파일·로컬 저장소·열기 판단·업로드)도 Unity 없이 검사한다. Unity 시계 부분(WorldSaveRunner)만 뺀다. -->
+    <Compile Include="..\..\..\Assets\_Project\Core\Scripts\Save\*.cs" Exclude="..\..\..\Assets\_Project\Core\Scripts\Save\WorldSaveRunner.cs" Link="CoreSave\%(Filename)%(Extension)" />
+    <Compile Include="..\..\..\Assets\_Project\Core\Scripts\Api\Models\*.cs" Link="CoreApi\%(Filename)%(Extension)" />
+    <Compile Include="..\..\..\Assets\_Project\Core\Scripts\Api\ILobbyApi.cs" Link="CoreApi\ILobbyApi.cs" />
+    <Compile Include="..\..\..\Assets\_Project\Core\Scripts\Api\MockLobbyApi.cs" Link="CoreApi\MockLobbyApi.cs" />
+    <Compile Include="..\..\..\Assets\_Project\Core\Scripts\Api\ApiException.cs" Link="CoreApi\ApiException.cs" />
+    <Compile Include="..\..\..\Assets\_Project\Core\Scripts\Api\ApiErrorCodes.cs" Link="CoreApi\ApiErrorCodes.cs" />
   </ItemGroup>
 
   <ItemGroup>

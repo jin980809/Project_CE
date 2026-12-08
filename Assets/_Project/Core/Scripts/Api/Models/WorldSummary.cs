@@ -7,6 +7,13 @@ namespace ProjectCE.Core.Api
     {
         public long WorldId { get; set; }
         public string Name { get; set; }
+
+        /// <summary>섬 시드. 월드를 만들 때 서버가 정한다. 이 시드로 기본 섬을 만든다.</summary>
+        public long Seed { get; set; }
+
+        /// <summary>마지막 저장본을 만든 섬 생성기 버전. 0이면 저장본 없음. 내 생성기 버전과 다르면 열지 않는다.</summary>
+        public int GenVersion { get; set; }
+
         public int DaysSurvived { get; set; }
         public DateTimeOffset CreatedAt { get; set; }
 

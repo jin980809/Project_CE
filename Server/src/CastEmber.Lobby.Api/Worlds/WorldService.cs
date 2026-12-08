@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Security.Cryptography;
 using System.Text;
 using CastEmber.Lobby.Api.Accounts;
 using CastEmber.Lobby.Api.Infrastructure.Database;
@@ -17,6 +18,7 @@ namespace CastEmber.Lobby.Api.Worlds;
 /// - 칸은 latest(가장 최근)와 morning(그날 아침) 두 개. 아침 저장은 두 칸을 모두 갱신한다.
 /// - 저장 번호는 올라가기만 한다. 서버의 latest 번호보다 큰 번호만 받는다. 롤백도 새 번호로 저장한다.
 /// - 저장 파일은 월드 주인만 올리고 받는다. 참가자는 저장 파일 없이 Mirror로만 받는다.
+/// - 섬 시드는 월드를 만들 때 서버가 정한다(당분간 고정 시드, WorldOptions.FixedSeed). 섬 생성기 버전은 저장본을 올릴 때 같이 기록한다. (12/08)
 /// </summary>
 public sealed class WorldService(
     DbConnectionFactory db,
@@ -68,17 +70,18 @@ public sealed class WorldService(
         }
 
         var now = UtcNow;
+        var seed = NewSeed();
         var worldId = await connection.ExecuteScalarAsync<long>(
             """
-            INSERT INTO world (owner_account_id, name, days_survived, created_at)
-            VALUES (@AccountId, @Name, 0, @Now);
+            INSERT INTO world (owner_account_id, name, seed, gen_version, days_survived, created_at)
+            VALUES (@AccountId, @Name, @Seed, 0, 0, @Now);
             SELECT LAST_INSERT_ID();
             """,
-            new { AccountId = accountId, Name = name, Now = now },
+            new { AccountId = accountId, Name = name, Seed = seed, Now = now },
             tx);
         await tx.CommitAsync(ct);
 
-        return new WorldSummary(worldId, name, 0, ToUtc(now), Latest: null, Morning: null);
+        return new WorldSummary(worldId, name, seed, GenVersion: 0, DaysSurvived: 0, ToUtc(now), Latest: null, Morning: null);
     }
 
     public async Task DeleteAsync(long accountId, long worldId, CancellationToken ct)
@@ -106,7 +109,7 @@ public sealed class WorldService(
     /// 저장본 올리기. 순서: 번호 미리 확인 → 임시 파일로 받기 → (잠금) 다시 확인 → 파일 교체 → DB 갱신.
     /// </summary>
     public async Task<SaveInfo> UploadAsync(
-        long accountId, long worldId, string? slotName, long? saveIndex, int? daysSurvived,
+        long accountId, long worldId, string? slotName, long? saveIndex, int? daysSurvived, int? genVersion,
         long? contentLength, Stream body, CancellationToken ct)
     {
         if (!SaveSlotNames.TryParse(slotName, out var slot))
@@ -114,9 +117,9 @@ public sealed class WorldService(
             throw new ApiException(400, ErrorCodes.SaveInvalid, "저장 칸은 latest 또는 morning이어야 합니다.");
         }
 
-        if (saveIndex is not { } index || index < 1 || daysSurvived is not { } days || days < 0)
+        if (saveIndex is not { } index || index < 1 || daysSurvived is not { } days || days < 0 || genVersion is not { } gen || gen < 1)
         {
-            throw new ApiException(400, ErrorCodes.SaveInvalid, "X-Save-Index(1 이상), X-Days-Survived(0 이상) 헤더가 필요합니다.");
+            throw new ApiException(400, ErrorCodes.SaveInvalid, "X-Save-Index(1 이상), X-Days-Survived(0 이상), X-Gen-Version(1 이상) 헤더가 필요합니다.");
         }
 
         if (contentLength > Options.MaxSaveBytes)
@@ -170,8 +173,8 @@ public sealed class WorldService(
             }
 
             await connection.ExecuteAsync(
-                "UPDATE world SET days_survived = @Days WHERE world_id = @WorldId",
-                new { Days = days, WorldId = worldId },
+                "UPDATE world SET days_survived = @Days, gen_version = @Gen WHERE world_id = @WorldId",
+                new { Days = days, Gen = gen, WorldId = worldId },
                 tx);
             await tx.CommitAsync(ct);
 
@@ -286,6 +289,10 @@ public sealed class WorldService(
         }
     }
 
+    // 당분간은 설정의 고정 시드(기본 12345). 0이면 무작위: 사람이 읽고 입력하기 쉽게 9자리 이하(클라이언트 IslandSeeds.NewRandom과 같은 범위).
+    // TODO(시드 검증): 무작위로 바꿀 때는 생성 규칙 검증을 통과한 시드 목록(IslandValidatedSeeds.json)에서 고르게 한다.
+    private long NewSeed() => Options.FixedSeed > 0 ? Options.FixedSeed : RandomNumberGenerator.GetInt32(1, 1_000_000_000);
+
     private SemaphoreSlim Lock(long worldId) => _locks.GetOrAdd(worldId, _ => new SemaphoreSlim(1, 1));
 
     // DB의 DATETIME은 시간대 정보가 없다. 서버는 항상 UTC로 저장한다.
@@ -294,6 +301,8 @@ public sealed class WorldService(
     private static WorldSummary ToSummary(WorldRow r) => new(
         r.WorldId,
         r.Name,
+        r.Seed,
+        r.GenVersion,
         r.DaysSurvived,
         ToUtc(r.CreatedAt),
         r.LatestIndex is { } li ? new SaveInfo(li, r.LatestSize!.Value, r.LatestSha256!, r.LatestDays!.Value, ToUtc(r.LatestSavedAt!.Value)) : null,
@@ -301,7 +310,7 @@ public sealed class WorldService(
 
     private const string WorldSelect =
         """
-        SELECT w.world_id AS WorldId, w.name AS Name, w.days_survived AS DaysSurvived, w.created_at AS CreatedAt,
+        SELECT w.world_id AS WorldId, w.name AS Name, w.seed AS Seed, w.gen_version AS GenVersion, w.days_survived AS DaysSurvived, w.created_at AS CreatedAt,
                l.save_index AS LatestIndex, l.size_bytes AS LatestSize, l.sha256 AS LatestSha256,
                l.days_survived AS LatestDays, l.saved_at AS LatestSavedAt,
                m.save_index AS MorningIndex, m.size_bytes AS MorningSize, m.sha256 AS MorningSha256,
@@ -315,6 +324,8 @@ public sealed class WorldService(
     {
         public long WorldId { get; init; }
         public string Name { get; init; } = string.Empty;
+        public long Seed { get; init; }
+        public int GenVersion { get; init; }
         public int DaysSurvived { get; init; }
         public DateTime CreatedAt { get; init; }
         public long? LatestIndex { get; init; }

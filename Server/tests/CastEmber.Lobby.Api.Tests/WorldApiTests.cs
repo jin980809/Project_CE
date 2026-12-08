@@ -20,6 +20,7 @@ namespace CastEmber.Lobby.Api.Tests;
 public class WorldApiTests(LobbyApiFactory factory)
 {
     private const string Password = "password-1234";
+    private const int GenVersion = 11;
     private readonly HttpClient _client = factory.CreateClient();
 
     [Fact]
@@ -79,6 +80,39 @@ public class WorldApiTests(LobbyApiFactory factory)
     }
 
     [Fact]
+    public async Task 월드를_만들면_서버가_시드를_정하고_저장본을_올리면_생성기_버전이_남는다()
+    {
+        var owner = await NewPlayer();
+        var created = await CreateWorld(owner.Token, "시드 섬");
+        Assert.Equal(12345, created.Seed); // 당분간 고정 시드 (WorldOptions.FixedSeed)
+        Assert.Equal(0, created.GenVersion);
+
+        var listed = (await ListWorlds(owner.Token)).Single();
+        Assert.Equal(created.Seed, listed.Seed);
+        Assert.Equal(0, listed.GenVersion);
+
+        Assert.Equal(HttpStatusCode.OK, (await Upload(owner.Token, created.WorldId, "latest", Gzip("{}"), 1, 0, genVersion: 12)).StatusCode);
+        var saved = (await ListWorlds(owner.Token)).Single();
+        Assert.Equal(created.Seed, saved.Seed);
+        Assert.Equal(12, saved.GenVersion);
+    }
+
+    [Fact]
+    public async Task 고정_시드를_0으로_두면_월드마다_무작위_시드를_준다()
+    {
+        using var random = factory.WithWebHostBuilder(builder => builder.ConfigureAppConfiguration(config =>
+            config.AddInMemoryCollection(new Dictionary<string, string?> { ["World:FixedSeed"] = "0" })));
+        var client = random.CreateClient();
+        var owner = await NewPlayer();
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/worlds") { Content = JsonContent.Create(new CreateWorldRequest("무작위 섬")) };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", owner.Token);
+
+        var response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.InRange((await response.Content.ReadFromJsonAsync<WorldSummary>())!.Seed, 1, 999_999_999);
+    }
+
+    [Fact]
     public async Task 저장_번호가_서버보다_크지_않으면_거절하고_아침_저장은_두_칸을_갱신한다()
     {
         var owner = await NewPlayer();
@@ -118,6 +152,8 @@ public class WorldApiTests(LobbyApiFactory factory)
         await AssertError(await Upload(owner.Token, id, "latest", [], 1, 0), HttpStatusCode.BadRequest, ErrorCodes.SaveInvalid);
         await AssertError(await Upload(owner.Token, id, "noon", Gzip("{}"), 1, 0), HttpStatusCode.BadRequest, ErrorCodes.SaveInvalid);
         await AssertError(await Upload(owner.Token, id, "latest", Gzip("{}"), null, 0), HttpStatusCode.BadRequest, ErrorCodes.SaveInvalid);
+        await AssertError(await Upload(owner.Token, id, "latest", Gzip("{}"), 1, 0, genVersion: null), HttpStatusCode.BadRequest, ErrorCodes.SaveInvalid);
+        await AssertError(await Upload(owner.Token, id, "latest", Gzip("{}"), 1, 0, genVersion: 0), HttpStatusCode.BadRequest, ErrorCodes.SaveInvalid);
 
         // 거절된 업로드는 저장본을 남기지 않는다.
         Assert.Null((await ListWorlds(owner.Token)).Single().Latest);
@@ -234,7 +270,7 @@ public class WorldApiTests(LobbyApiFactory factory)
         return rooms!.SingleOrDefault(r => r.RoomId == roomId);
     }
 
-    private Task<HttpResponseMessage> Upload(string token, long worldId, string slot, byte[] file, long? saveIndex, int days, HttpClient? client = null)
+    private Task<HttpResponseMessage> Upload(string token, long worldId, string slot, byte[] file, long? saveIndex, int days, HttpClient? client = null, int? genVersion = GenVersion)
     {
         var request = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/worlds/{worldId}/saves/{slot}");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -244,6 +280,11 @@ public class WorldApiTests(LobbyApiFactory factory)
         }
 
         request.Headers.Add(WorldEndpoints.DaysSurvivedHeader, days.ToString());
+        if (genVersion is { } gen)
+        {
+            request.Headers.Add(WorldEndpoints.GenVersionHeader, gen.ToString());
+        }
+
         request.Content = new ByteArrayContent(file);
         request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/gzip");
         return (client ?? _client).SendAsync(request);

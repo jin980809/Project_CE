@@ -10,6 +10,12 @@ public sealed class WorldOptions
     /// <summary>한 계정이 가질 수 있는 월드 수. (기획 결정 12/03)</summary>
     public int MaxWorldsPerAccount { get; set; } = 3;
 
+    /// <summary>
+    /// 새 월드에 줄 섬 시드. 당분간 모든 월드가 같은 섬(본 게임 씬 Island.unity와 같은 12345)을 쓴다. (12/08 결정)
+    /// 0으로 두면 월드마다 무작위 시드(1~999,999,999)를 준다.
+    /// </summary>
+    public long FixedSeed { get; set; } = 12345;
+
     /// <summary>월드 이름 최대 글자 수.</summary>
     public int NameMaxChars { get; set; } = 24;
 

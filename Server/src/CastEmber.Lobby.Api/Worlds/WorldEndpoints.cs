@@ -17,6 +17,7 @@ public static class WorldEndpoints
     public const string SaveIndexHeader = "X-Save-Index";
     public const string DaysSurvivedHeader = "X-Days-Survived";
     public const string Sha256Header = "X-Save-Sha256";
+    public const string GenVersionHeader = "X-Gen-Version";
 
     public static void MapWorldEndpoints(this IEndpointRouteBuilder app)
     {
@@ -32,7 +33,7 @@ public static class WorldEndpoints
 
         worlds.MapPost("/", async (CreateWorldRequest request, HttpContext http, WorldService service, CancellationToken ct) =>
                 Results.Created("/api/v1/worlds", await service.CreateAsync(AccountEndpoints.AccountId(http), request, ct)))
-            .WithSummary("월드 만들기. 계정당 3개까지.")
+            .WithSummary("월드 만들기. 계정당 3개까지. 섬 시드는 서버가 정해서 돌려준다.")
             .Produces<WorldSummary>(StatusCodes.Status201Created)
             .Produces<ApiError>(StatusCodes.Status400BadRequest)
             .Produces<ApiError>(StatusCodes.Status409Conflict);
@@ -51,6 +52,7 @@ public static class WorldEndpoints
                 string slot,
                 [FromHeader(Name = SaveIndexHeader)] long? saveIndex,
                 [FromHeader(Name = DaysSurvivedHeader)] int? daysSurvived,
+                [FromHeader(Name = GenVersionHeader)] int? genVersion,
                 HttpContext http,
                 WorldService service,
                 IOptions<WorldOptions> options,
@@ -63,14 +65,14 @@ public static class WorldEndpoints
                     bodyLimit.MaxRequestBodySize = options.Value.MaxSaveBytes + 1;
                 }
 
-                var info = await service.UploadAsync(AccountEndpoints.AccountId(http), worldId, slot, saveIndex, daysSurvived,
+                var info = await service.UploadAsync(AccountEndpoints.AccountId(http), worldId, slot, saveIndex, daysSurvived, genVersion,
                     http.Request.ContentLength, http.Request.Body, ct);
                 return Results.Ok(info);
             })
             .RequireRateLimiting(SaveRateLimitPolicy)
             .Accepts<Stream>("application/gzip", "application/octet-stream")
             .WithSummary("저장본 올리기 (주인만). 본문 = gzip 압축한 저장 파일. slot = latest 또는 morning(아침 저장, latest도 같이 갱신). "
-                + "헤더 X-Save-Index(서버 번호보다 커야 함), X-Days-Survived 필요.")
+                + "헤더 X-Save-Index(서버 번호보다 커야 함), X-Days-Survived, X-Gen-Version(섬 생성기 버전) 필요.")
             .Produces<SaveInfo>()
             .Produces<ApiError>(StatusCodes.Status400BadRequest)
             .Produces<ApiError>(StatusCodes.Status404NotFound)
