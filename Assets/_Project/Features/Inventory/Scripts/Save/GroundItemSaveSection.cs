@@ -44,24 +44,45 @@ namespace ProjectCE.Features.Inventory
 
         public void Restore(JToken data, int version)
         {
-            // 지금 있는 것을 모두 치운다(아침 되감기에서도 불리므로). 목록을 돌면서 지우면 목록이 바뀌어서 복사해 둔다.
-            foreach (var item in new List<GroundItem>(GroundItem.All))
+            // 먼저 저장본을 다 읽고 검사한다. 읽다가 실패하면(예외) 지금 바닥 아이템은 그대로 남는다.
+            var restore = new List<(ResourceType Type, int Amount, Vector3 At)>();
+            if (data != null)
             {
-                if (item != null) UnityEngine.Object.Destroy(item.gameObject);
+                foreach (var saved in data.ToObject<ItemsSave>()?.Items ?? new List<SavedItem>())
+                {
+                    if (saved == null || saved.Amount <= 0) continue;
+                    // 이름만 받는다. "3" 같은 숫자 글자나 없어진 이름은 건너뛴다.
+                    if (string.IsNullOrEmpty(saved.Type) || char.IsDigit(saved.Type[0]) ||
+                        !Enum.TryParse(saved.Type, out ResourceType type) || !Enum.IsDefined(typeof(ResourceType), type))
+                    {
+                        Debug.LogWarning($"[GroundItemSaveSection] 모르는 아이템 종류라 건너뜀: {saved.Type}");
+                        continue;
+                    }
+
+                    var at = new Vector3(saved.X, saved.Y, saved.Z);
+                    if (float.IsNaN(at.x) || float.IsNaN(at.y) || float.IsNaN(at.z) ||
+                        float.IsInfinity(at.x) || float.IsInfinity(at.y) || float.IsInfinity(at.z))
+                    {
+                        Debug.LogWarning($"[GroundItemSaveSection] 위치가 이상해서 건너뜀: {saved.Type}");
+                        continue;
+                    }
+
+                    restore.Add((type, saved.Amount, at));
+                }
             }
 
-            if (data == null) return;
-
-            foreach (var saved in data.ToObject<ItemsSave>()?.Items ?? new List<SavedItem>())
+            // 지금 있는 것을 모두 치운다(아침 되감기에서도 불리므로). 목록을 돌면서 지우면 목록이 바뀌어서 복사해 둔다.
+            // Destroy는 프레임 끝에 일어나므로 먼저 끈다. 꺼지면(OnDisable) 바로 GroundItem.All에서 빠져서, 같은 프레임에 저장해도 옛것이 섞이지 않는다.
+            foreach (var item in new List<GroundItem>(GroundItem.All))
             {
-                if (saved.Amount <= 0) continue;
-                if (!Enum.TryParse(saved.Type, out ResourceType type))
-                {
-                    Debug.LogWarning($"[GroundItemSaveSection] 모르는 아이템 종류라 건너뜀: {saved.Type}");
-                    continue;
-                }
+                if (item == null) continue;
+                item.gameObject.SetActive(false);
+                UnityEngine.Object.Destroy(item.gameObject);
+            }
 
-                GroundItem.Spawn(type, saved.Amount, new Vector3(saved.X, saved.Y, saved.Z), Vector3.zero);
+            foreach (var (type, amount, at) in restore)
+            {
+                GroundItem.Spawn(type, amount, at, Vector3.zero);
             }
         }
 

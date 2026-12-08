@@ -115,33 +115,32 @@ namespace ProjectCE.Core
         private void SaveIndex() =>
             ReplaceFile(Path.Combine(Directory, IndexFile), Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(Index, Formatting.Indented)), keepBackup: false);
 
+        /// <summary>
+        /// index.json을 읽고 실제 파일과 맞춘다. index.json이 없거나 깨졌으면 올린 기록은 모르므로 0(= 다시 올림).
+        /// Latest/Morning은 지금 실제로 읽히는 파일(깨졌으면 .bak)의 번호로 바꾼다. 둘 다 못 읽으면 0 → 클라우드에서 받는다.
+        /// Highest는 줄이지 않는다(이미 쓴 번호를 다시 쓰지 않게).
+        /// </summary>
         private LocalSaveIndex LoadIndex()
         {
+            var index = new LocalSaveIndex();
             var path = Path.Combine(Directory, IndexFile);
             if (File.Exists(path))
             {
                 try
                 {
-                    var loaded = JsonConvert.DeserializeObject<LocalSaveIndex>(File.ReadAllText(path, Encoding.UTF8));
-                    if (loaded != null) return loaded;
+                    index = JsonConvert.DeserializeObject<LocalSaveIndex>(File.ReadAllText(path, Encoding.UTF8)) ?? new LocalSaveIndex();
                 }
                 catch (Exception e) when (e is JsonException || e is IOException)
                 {
                 }
             }
 
-            // index.json이 없거나 깨졌으면 저장 파일 머리에서 다시 만든다. 올린 기록은 모르므로 0(= 다시 올림).
-            var index = new LocalSaveIndex();
             var latest = TryReadHeader(SaveSlot.Latest);
             var morning = TryReadHeader(SaveSlot.Morning);
-            if (latest != null)
-            {
-                index.Latest = latest.SaveIndex;
-                index.GenVersion = latest.GenVersion;
-            }
-
-            if (morning != null) index.Morning = morning.SaveIndex;
-            index.Highest = Math.Max(index.Latest, index.Morning);
+            index.Latest = latest?.SaveIndex ?? 0;
+            index.GenVersion = latest?.GenVersion ?? 0;
+            index.Morning = morning?.SaveIndex ?? 0;
+            index.Highest = Math.Max(index.Highest, Math.Max(index.Latest, index.Morning));
             return index;
         }
 

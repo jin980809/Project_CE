@@ -53,15 +53,20 @@ namespace ProjectCE.Core
             }
         }
 
-        /// <summary>저장본대로 모든 칸을 되살린다. Order 순서. 저장본에 없는 칸은 Restore(null, 0).</summary>
-        public static void RestoreFrom(WorldSaveData save, List<string> problems)
+        /// <summary>
+        /// 저장본대로 모든 칸을 되살린다. Order 순서. 저장본에 없는 칸은 Restore(null, 0).
+        /// 한 칸이라도 되살리지 못했으면 false. (그래도 나머지 칸은 계속한다)
+        /// </summary>
+        public static bool RestoreFrom(WorldSaveData save, List<string> problems)
         {
+            var ok = true;
             foreach (var section in Ordered())
             {
                 save.Sections.TryGetValue(section.Id, out var data);
                 if (data != null && data.Version > section.Version)
                 {
                     problems?.Add($"[{section.Id}] 저장 형식 v{data.Version}이 이 게임(v{section.Version})보다 새것이라 되살리지 않았습니다. 게임을 업데이트하세요.");
+                    ok = false;
                     continue;
                 }
 
@@ -72,8 +77,11 @@ namespace ProjectCE.Core
                 catch (Exception e)
                 {
                     problems?.Add($"[{section.Id}] 되살리기 실패: {e.Message}");
+                    ok = false;
                 }
             }
+
+            return ok;
         }
 
         /// <summary>테스트·씬 정리용.</summary>

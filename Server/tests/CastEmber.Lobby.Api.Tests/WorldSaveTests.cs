@@ -173,6 +173,7 @@ public sealed class WorldSaveTests : IDisposable
     [InlineData(10, 8, 12, 11, SaveSource.Local, false, true, true)]
     [InlineData(10, 8, 12, 8, SaveSource.Local, false, false, true)]
     [InlineData(10, 8, 10, 8, SaveSource.Local, false, false, false)]
+    [InlineData(10, 8, 10, 4, SaveSource.Local, true, false, false)]   // 최신은 같고 아침만 클라우드가 새것 → 아침만 받는다
     public void 번호를_비교해_쓸_저장본과_올릴_칸을_정한다(
         long cloudLatest, long cloudMorning, long localLatest, long localMorning,
         SaveSource source, bool downloadMorning, bool uploadMorning, bool uploadLatest)
@@ -286,6 +287,164 @@ public sealed class WorldSaveTests : IDisposable
 
         Assert.Contains(session.Problems, p => p.Contains("더 새 저장본"));
         Assert.Equal(50, (await api.ListWorldsAsync()).Single().Latest!.SaveIndex);
+    }
+
+    // ---- 검증 보고서(12/08) 회귀 테스트 ----
+
+    [Fact]
+    public void 머리_필수_값이_빠진_파일은_깨진_것으로_본다()
+    {
+        var noWorld = NewSave(1);
+        noWorld.WorldId = 0;
+        Assert.Throws<SaveFileException>(() => WorldSaveFile.Read(WorldSaveFile.Write(noWorld)));
+
+        var noGen = NewSave(1);
+        noGen.GenVersion = 0;
+        Assert.Throws<SaveFileException>(() => WorldSaveFile.Read(WorldSaveFile.Write(noGen)));
+    }
+
+    [Fact]
+    public void 오래된_index_json은_실제_파일_번호에_맞추고_번호는_줄이지_않는다()
+    {
+        var dir = Path.Combine(_root, "stale-index");
+        var store = new LocalSaveStore(dir);
+        store.Write(SaveSlot.Latest, WorldSaveFile.Write(NewSave(3)));
+        // index.json은 3인데 파일만 5로 바뀐 상황(쓰기 중단 흉내)
+        File.WriteAllBytes(Path.Combine(dir, "latest.sav"), WorldSaveFile.Write(NewSave(5)));
+
+        var reopened = new LocalSaveStore(dir);
+        Assert.Equal(5, reopened.Index.Latest);
+        Assert.Equal(6, reopened.NextIndex());
+
+        // 파일이 모두 깨지면 Latest는 0(→ 클라우드에서 받음), 이미 쓴 번호는 그대로
+        File.WriteAllBytes(Path.Combine(dir, "latest.sav"), [1, 2, 3]);
+        File.WriteAllBytes(Path.Combine(dir, "latest.sav.bak"), [1, 2, 3]);
+        var broken = new LocalSaveStore(dir);
+        Assert.Equal(0, broken.Index.Latest);
+        Assert.Equal(6, broken.Index.Highest);
+    }
+
+    [Fact]
+    public async Task 번호가_같아도_로컬_파일이_깨졌으면_클라우드에서_받는다()
+    {
+        var api = await LoggedInMock();
+        var world = await api.CreateWorldAsync("복구 섬");
+        SaveRegistry.Register(new FakeSection("build", 1, null) { Value = 4 });
+        var a = new WorldSaveSession(api, world, new LocalSaveStore(Path.Combine(_root, "repairA")), Gen);
+        await a.OpenAsync();
+        a.SaveLocal(false, 0);
+        a.SaveLocal(false, 0);
+        await a.UploadPendingAsync();
+        var cloud = (await api.ListWorldsAsync()).Single();
+        Assert.Equal(2, cloud.Latest!.SaveIndex);
+
+        // 같은 폴더(번호 2)에서 본 파일이 깨지고 .bak(번호 1)만 남음 → 1이 아니라 클라우드 2를 연다
+        var dir = Path.Combine(_root, "repairA");
+        File.WriteAllBytes(Path.Combine(dir, "latest.sav"), [0x1f, 0x8b, 0, 0]);
+        var again = new WorldSaveSession(api, cloud, new LocalSaveStore(dir), Gen);
+        var opened = await again.OpenAsync();
+        Assert.Equal(SaveSource.Cloud, again.Plan.Source);
+        Assert.Equal(2, opened!.SaveIndex);
+        Assert.Equal(3, again.SaveLocal(false, 0).SaveIndex);
+    }
+
+    [Fact]
+    public async Task 받은_파일이_서버_기록과_다르면_로컬을_덮지_않는다()
+    {
+        var api = await LoggedInMock();
+        var world = await api.CreateWorldAsync("검사 섬");
+        SaveRegistry.Register(new FakeSection("build", 1, null));
+        var dir = Path.Combine(_root, "verify");
+        var local = new LocalSaveStore(dir);
+        local.Write(SaveSlot.Latest, WorldSaveFile.Write(NewSave(3, world.WorldId)));
+
+        // 서버 번호는 10인데 파일 안 번호는 7
+        await api.UploadSaveAsync(world.WorldId, SaveSlot.Latest, WorldSaveFile.Write(NewSave(7, world.WorldId)), 10, 0, Gen);
+        var cloud = (await api.ListWorldsAsync()).Single();
+        var session = new WorldSaveSession(api, cloud, local, Gen);
+        await Assert.ThrowsAsync<SaveFileException>(() => session.OpenAsync());
+        Assert.Equal(3, new LocalSaveStore(dir).Read(SaveSlot.Latest)!.SaveIndex);
+
+        // 다른 월드의 파일도 덮기 전에 거부
+        await api.UploadSaveAsync(world.WorldId, SaveSlot.Latest, WorldSaveFile.Write(NewSave(11, world.WorldId + 1000)), 11, 0, Gen);
+        cloud = (await api.ListWorldsAsync()).Single();
+        session = new WorldSaveSession(api, cloud, new LocalSaveStore(dir), Gen);
+        await Assert.ThrowsAsync<SaveFileException>(() => session.OpenAsync());
+        Assert.Equal(3, new LocalSaveStore(dir).Read(SaveSlot.Latest)!.SaveIndex);
+    }
+
+    [Fact]
+    public async Task 되감기는_다른_월드의_아침_파일이나_칸_실패면_저장하지_않는다()
+    {
+        var api = await LoggedInMock();
+        var world = await api.CreateWorldAsync("안전 되감기 섬");
+        var section = new FakeSection("players", SaveOrder.Players, null) { Value = 1 };
+        SaveRegistry.Register(section);
+        var session = new WorldSaveSession(api, world, new LocalSaveStore(Path.Combine(_root, "safe-rollback")), Gen);
+        await session.OpenAsync();
+        session.SaveLocal(false, 0); // 최신 1
+
+        // 아침 칸에 다른 월드 파일
+        session.Store.Write(SaveSlot.Morning, WorldSaveFile.Write(NewSave(1, world.WorldId + 1000)));
+        Assert.Null(session.RollbackToMorning());
+        Assert.Equal(1, session.Store.Index.Latest);
+
+        // 아침은 정상인데 다른 칸이 되살리기 실패
+        session.SaveLocal(true, 0); // 최신·아침 2
+        SaveRegistry.Register(new FakeSection("broken", SaveOrder.Escape, null) { Throw = true });
+        session.Problems.Clear();
+        Assert.Null(session.RollbackToMorning());
+        Assert.Equal(2, session.Store.Index.Latest);
+        Assert.Contains(session.Problems, p => p.Contains("저장하지 않았습니다"));
+    }
+
+    [Fact]
+    public async Task 올리는_도중_새로_저장한_것도_같은_업로드에서_올린다()
+    {
+        var api = await LoggedInMock();
+        var world = await api.CreateWorldAsync("이어 올리기 섬");
+        SaveRegistry.Register(new FakeSection("build", 1, null));
+        var session = new WorldSaveSession(api, world, new LocalSaveStore(Path.Combine(_root, "coalesce")), Gen);
+        await session.OpenAsync();
+        session.SaveLocal(false, 0); // 1
+
+        api.DelayMilliseconds = 150;
+        var first = session.UploadPendingAsync();
+        session.SaveLocal(false, 0); // 2 (1을 올리는 중)
+        var second = session.UploadPendingAsync();
+        Assert.Same(first, second);
+        await second;
+
+        Assert.Equal(2, session.Store.Index.UploadedLatest);
+        api.DelayMilliseconds = 0;
+        Assert.Equal(2, (await api.ListWorldsAsync()).Single().Latest!.SaveIndex);
+    }
+
+    [Fact]
+    public async Task 아는_서버_번호보다_작은_칸은_보내지_않고_409를_반복하지_않는다()
+    {
+        var api = await LoggedInMock();
+        var world = await api.CreateWorldAsync("반복 섬");
+        SaveRegistry.Register(new FakeSection("build", 1, null));
+        await api.UploadSaveAsync(world.WorldId, SaveSlot.Latest, WorldSaveFile.Write(NewSave(5, world.WorldId)), 5, 0, Gen);
+
+        // 로컬: 아침 4, 최신 6 (아직 안 올림). 서버 최신은 5.
+        var dir = Path.Combine(_root, "known-server");
+        var store = new LocalSaveStore(dir);
+        store.Write(SaveSlot.Morning, WorldSaveFile.Write(NewSave(4, world.WorldId)));
+        store.Write(SaveSlot.Latest, WorldSaveFile.Write(NewSave(6, world.WorldId)));
+        var session = new WorldSaveSession(api, (await api.ListWorldsAsync()).Single(), new LocalSaveStore(dir), Gen);
+        await session.OpenAsync();
+        await session.UploadPendingAsync();
+        Assert.Empty(session.Problems); // 아침 4는 보내지 않았다(보냈다면 409)
+        Assert.Equal(6, (await api.ListWorldsAsync()).Single().Latest!.SaveIndex);
+
+        // 다른 PC가 더 큰 번호(20)를 올림 → 7은 한 번 거절되고, 다시 불러도 같은 번호를 또 보내지 않는다
+        await api.UploadSaveAsync(world.WorldId, SaveSlot.Latest, WorldSaveFile.Write(NewSave(20, world.WorldId)), 20, 0, Gen);
+        session.SaveLocal(false, 0);
+        await session.UploadPendingAsync();
+        await session.UploadPendingAsync();
+        Assert.Single(session.Problems);
     }
 
     // ---- 도우미 ----

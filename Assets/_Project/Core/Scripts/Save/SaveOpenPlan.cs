@@ -36,10 +36,11 @@ namespace ProjectCE.Core
             var cloudMorning = world.Morning?.SaveIndex ?? 0;
             var plan = new SaveOpenPlan();
             int gen;
+            // 아침 칸은 최신 칸과 따로 비교한다. (최신은 같은데 아침만 클라우드가 새것이거나, 지난번 아침 받기가 실패한 경우)
+            plan.DownloadMorning = cloudMorning > local.Morning;
             if (cloudLatest > local.Latest)
             {
                 plan.Source = SaveSource.Cloud;
-                plan.DownloadMorning = cloudMorning > local.Morning;
                 gen = world.GenVersion;
             }
             else if (local.Latest > 0)
@@ -53,6 +54,7 @@ namespace ProjectCE.Core
             else
             {
                 plan.Source = SaveSource.NewIsland;
+                plan.DownloadMorning = false;
                 return plan;
             }
 

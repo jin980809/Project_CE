@@ -66,9 +66,20 @@ namespace ProjectCE.Core
                 throw new SaveFileException($"모르는 저장 형식입니다(format {save.Format}). 게임을 업데이트하세요.");
             }
 
+            // 머리 필수 값이 빠진 파일은 깨진 것으로 본다. (정상 파일처럼 번호 복구·슬롯 교체에 쓰이지 않게)
             if (save.SaveIndex < 1)
             {
                 throw new SaveFileException("저장 번호가 없습니다.");
+            }
+
+            if (save.WorldId < 1)
+            {
+                throw new SaveFileException("월드 번호가 없습니다.");
+            }
+
+            if (save.GenVersion < 1)
+            {
+                throw new SaveFileException("섬 생성기 버전이 없습니다.");
             }
 
             if (save.Sections == null)
