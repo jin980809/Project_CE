@@ -21,7 +21,6 @@
     { "id": "burnt_meat", "name": "탄 고기", "category": "food", "stack": 10, "hold": false, "legacy": "BurntMeat" },
     { "id": "campfire_kit", "name": "모닥불 세트", "category": "placeable", "stack": 5, "hold": false, "legacy": "CampfireKit" },
     { "id": "sword", "name": "돌칼", "category": "equipment", "stack": 1, "hold": true, "legacy": "Sword" },
-    { "id": "shield", "name": "나무 방패", "category": "equipment", "stack": 1, "hold": false, "legacy": "Shield" },
     { "id": "bowl", "name": "빈 그릇", "category": "misc", "stack": 0, "hold": false, "legacy": "Bowl" },
     { "id": "sea_water", "name": "바닷물", "category": "drink", "stack": 10, "hold": false, "legacy": "SeaWater" },
     { "id": "pond_water", "name": "연못 물", "category": "drink", "stack": 10, "hold": false, "legacy": "PondWater" },

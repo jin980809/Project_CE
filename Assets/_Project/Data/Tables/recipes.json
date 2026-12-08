@@ -98,14 +98,6 @@
       "costs": [ { "id": "stone", "count": 3 }, { "id": "wood", "count": 2 }, { "id": "herb", "count": 1 } ]
     },
     {
-      "id": "shield",
-      "name": "나무 방패",
-      "place": "workbench",
-      "seconds": 10,
-      "output": { "id": "shield", "count": 1 },
-      "costs": [ { "id": "wood", "count": 5 }, { "id": "hide", "count": 1 } ]
-    },
-    {
       "id": "storage_chest",
       "name": "보관 상자",
       "place": "workbench",

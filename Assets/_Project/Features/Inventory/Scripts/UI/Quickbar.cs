@@ -8,8 +8,9 @@ namespace ProjectCE.Features.Inventory
     /// <summary>
     /// 퀵슬롯 5칸(기획서 7-3, 화면 아래 가운데). 12-08부터 바로가기가 아니라 가방(PlayerInventory)의 앞쪽 5칸 자체다.
     /// - 새로 얻은 아이템은 같은 아이템 칸 → 퀵슬롯 빈 칸(1번부터) → 가방 순서로 들어간다(PlayerInventory.Add).
-    /// - 숫자키 1~5나 마우스 휠로 그 칸을 손에 든다(들기만 한다). 같은 숫자를 다시 누르면 맨손. 휠은 빈 칸을 건너뛴다.
-    /// - 모든 아이템을 넣고 들 수 있다. 다 써서 0개가 되면 칸이 비고 맨손이 된다.
+    /// - 숫자키 1~5나 마우스 휠로 그 칸을 고른다(들기만 한다). 빈 칸을 고르면 맨손. 같은 숫자를 다시 누르면 선택 해제(맨손).
+    ///   휠은 빈 칸도 들르며 1~5를 돈다. X를 누르면 선택을 풀고 맨손(12-08).
+    /// - 모든 아이템을 넣고 들 수 있다. 다 써서 0개가 되면 칸은 비고 선택은 그대로라 맨손이 된다.
     /// - 든 채로 좌클릭: 플레이어의 IHeldItemUse(모닥불에 넣기·치료·물 뜨기 등)가 먼저, 아무도 안 쓰면 먹기·마시기·설치.
     ///   도끼·곡괭이·망치·활·칼은 채집·사냥 쪽이 좌클릭을 직접 쓰므로 여기서는 아무것도 하지 않는다.
     /// - 횃불을 들면 불이 붙는다(사냥 쪽 IslandField가 TryGetHeld로 본다).
@@ -86,8 +87,6 @@ namespace ProjectCE.Features.Inventory
 
         private void Update()
         {
-            // 다 써서 비었으면 맨손.
-            if (_selected >= 0 && (_inventory == null || _inventory.GetSlot(_selected).Empty)) _selected = -1;
             var keyboard = Keyboard.current;
             var mouse = Mouse.current;
             // 가방 창이 열려 있으면 숫자키는 가방 창이 칸 옮기기에 쓴다. 건설·설치 중에는 바꾸지 않는다.
@@ -96,9 +95,11 @@ namespace ProjectCE.Features.Inventory
                 for (int i = 0; i < Count; i++)
                 {
                     if (!NumberKey(keyboard, i).wasPressedThisFrame) continue;
-                    _selected = _selected == i || _inventory == null || _inventory.GetSlot(i).Empty ? -1 : i;
+                    _selected = _selected == i ? -1 : i;
                 }
-            // 휠: 아래로 굴리면 다음 칸, 위로 굴리면 앞 칸(빈 칸은 건너뜀). 활 조준(우클릭) 중에는 바꾸지 않는다.
+            // X: 선택을 풀고 맨손.
+            if (keyboard != null && free && keyboard.xKey.wasPressedThisFrame) _selected = -1;
+            // 휠: 아래로 굴리면 다음 칸, 위로 굴리면 앞 칸(빈 칸도 들름, 5번 다음은 1번). 활 조준(우클릭) 중에는 바꾸지 않는다.
             if (mouse != null && free && !mouse.rightButton.isPressed)
             {
                 float scroll = mouse.scroll.ReadValue().y;
@@ -118,15 +119,8 @@ namespace ProjectCE.Features.Inventory
 
         private void Cycle(int step)
         {
-            if (_inventory == null) return;
             int start = _selected < 0 ? (step > 0 ? -1 : Count) : _selected;
-            for (int n = 1; n <= Count; n++)
-            {
-                int i = ((start + step * n) % Count + Count) % Count;
-                if (_inventory.GetSlot(i).Empty) continue;
-                _selected = i;
-                return;
-            }
+            _selected = ((start + step) % Count + Count) % Count;
         }
 
         // 든 채 좌클릭. 모닥불·치료·물 뜨기 같은 곳이 먼저, 아니면 먹기·마시기·설치.

@@ -10,7 +10,7 @@ namespace ProjectCE.Features.Inventory
     /// - 모델·애니메이션은 곧 통째로 바뀌므로 Humanoid 뼈(손·가슴·엉덩이)를 찾아 붙이고, 뼈가 사라지면 다시 찾는다.
     ///   가져온 뼈대가 100배 크기일 수 있어 뼈의 자식으로 두지 않고 매 프레임 자리만 옮긴다(사냥 쪽 횃불·칼과 같은 방식).
     ///   자리와 회전은 몸 방향 기준이라 뼈 축이 모델마다 달라도 같게 보인다. 애니메이션은 건드리지 않는다.
-    /// - 활·횃불·돌칼(손)·나무 방패(칼을 들었을 때)는 사냥 쪽이 따로 그리므로 여기서는 그리지 않는다.
+    /// - 활·횃불·돌칼(손)은 사냥 쪽이 따로 그리므로 여기서는 그리지 않는다.
     /// 다른 사람 화면에 보이게 하는 것(멀티 동기화)은 다른 담당이 한다.
     /// </summary>
     [DisallowMultipleComponent]
@@ -59,10 +59,8 @@ namespace ProjectCE.Features.Inventory
 
             // 손에 든 것
             Transform held = null;
-            bool swordHeld = false;
             if (_quickbar.TryGetHeld(out var type))
             {
-                swordHeld = type == ResourceType.Sword;
                 if (!DrawnElsewhereInHand(type))
                 {
                     held = Model(_heldModels, type, data);
@@ -92,7 +90,6 @@ namespace ProjectCE.Features.Inventory
                 data?.TryGet(slot.Type, out entry);
                 var place = entry != null ? entry.Stow : DefaultStow(slot.Type);
                 if (place == ItemHeldModels.StowPlace.None || slot.Type == ResourceType.Bow) continue;
-                if (swordHeld && slot.Type == ResourceType.Shield) continue;
                 var model = Model(_stowModels, slot.Type, data);
                 Vector3 offset = entry != null ? entry.StowPosition : Vector3.zero;
                 Vector3 euler = entry != null && entry.StowRotation != Vector3.zero ? entry.StowRotation : DefaultStowRotation(place);
@@ -128,7 +125,6 @@ namespace ProjectCE.Features.Inventory
                 case ResourceType.StonePickaxe: return ItemHeldModels.StowPlace.BackLeft;
                 case ResourceType.StoneHammer: return ItemHeldModels.StowPlace.HipRight;
                 case ResourceType.Sword: return ItemHeldModels.StowPlace.HipLeft;
-                case ResourceType.Shield: return ItemHeldModels.StowPlace.BackCenter;
                 default: return ItemHeldModels.StowPlace.None;
             }
         }
@@ -163,7 +159,7 @@ namespace ProjectCE.Features.Inventory
 
         private static bool IsTool(ResourceType type) =>
             type == ResourceType.StoneAxe || type == ResourceType.StonePickaxe || type == ResourceType.StoneHammer
-            || type == ResourceType.Sword || type == ResourceType.Shield;
+            || type == ResourceType.Sword;
 
         // ---- 뼈 찾기
 
@@ -216,7 +212,7 @@ namespace ProjectCE.Features.Inventory
             return model;
         }
 
-        // 임시 도형: 도구는 막대(손잡이) + 머리, 방패는 둥근 판, 그 밖에는 그 아이템 색의 작은 상자. 손에 쥐는 곳이 원점, 위가 +y.
+        // 임시 도형: 도구는 막대(손잡이) + 머리, 그 밖에는 그 아이템 색의 작은 상자. 손에 쥐는 곳이 원점, 위가 +y.
         private static Transform Placeholder(ResourceType type)
         {
             var root = new GameObject("Placeholder").transform;
@@ -238,9 +234,6 @@ namespace ProjectCE.Features.Inventory
                 case ResourceType.Sword:
                     Part(root, PrimitiveType.Cylinder, new Vector3(0, 0, 0), new Vector3(.03f, .08f, .03f), Handle);
                     Part(root, PrimitiveType.Cube, new Vector3(0, .36f, 0), new Vector3(.05f, .56f, .015f), color);
-                    break;
-                case ResourceType.Shield:
-                    Part(root, PrimitiveType.Cylinder, Vector3.zero, new Vector3(.5f, .02f, .5f), color).localRotation = Quaternion.Euler(90, 0, 0);
                     break;
                 default:
                     Part(root, PrimitiveType.Cube, new Vector3(0, .04f, 0), Vector3.one * .12f, color);

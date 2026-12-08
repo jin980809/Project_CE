@@ -84,7 +84,7 @@ namespace ProjectCE.Features.Hunting
         int hungerStage;
         // 퀵슬롯으로 드는 횃불(아이템).
         SurvivorTorch torch;
-        // ---- 근접 전투 (칼·방패, R&D 10번)
+        // ---- 근접 전투 (칼, R&D 10번. 방패는 12-08 삭제)
         SurvivorBlade blade;
         // 3인칭 조작으로 고정한다(쿼터뷰 안 씀). 이때 V는 탑뷰 ↔ 3인칭 백뷰 전환이다.
         static readonly bool ThirdPersonOnly = true;
@@ -93,13 +93,11 @@ namespace ProjectCE.Features.Hunting
         static readonly bool TopViewStart = true;
         // 휘두르는 중이면 지난 시간(초), 아니면 음수.
         float swingTime = -1, swingCool;
-        bool swingHit, blocking;
+        bool swingHit;
         // 한 번 휘두르는 시간과 맞는 순간(그 비율), 다음 휘두르기까지 쉬는 시간. 수치는 임시.
         const float SwingSeconds = .42f, SwingHitAt = .35f, SwingRest = .2f, SwingStamina = 12;
         // 칼이 닿는 거리와 앞쪽 각도(한쪽). 몸 바로 옆(.6m 안)은 각도와 상관없이 맞는다.
         const float SwordReach = 1.9f, SwordArc = 75, SwordClose = .6f;
-        // 방패로 막으면 받는 피해 비율, 막을 때 드는 스태미나, 막는 앞쪽 각도(한쪽), 막는 동안 걷는 속도.
-        const float BlockKeep = .2f, BlockStamina = 15, BlockArc = 75, BlockWalkSpeed = 2;
         // 들이받혔을 때: 밀려나는 속도(줄어듦)와 조작이 안 되는 남은 시간. KnockDistance를 KnockSeconds 동안 밀려난다.
         const float KnockDistance = 4, KnockSeconds = .6f, GoreHop = 3.5f;
         Vector3 knock;
@@ -734,14 +732,14 @@ namespace ProjectCE.Features.Hunting
             // 쿼터뷰: WASD는 화면 기준(W = 화면 위쪽). 3인칭은 카메라 방향 기준(W = 화면 안쪽), 조준 중에는 조준 방향 기준(A/D 옆걸음, S 뒷걸음).
             float moveYaw = cam == null ? _player.eulerAngles.y : aiming ? cam.AimYaw : cam.Yaw;
             var direction = Quaternion.Euler(0, moveYaw, 0) * input;
-            bool runRequested = !swimming && !aiming && !blocking && input.sqrMagnitude > .01f && HuntInput.Run && Stamina.CanRun;
+            bool runRequested = !swimming && !aiming && input.sqrMagnitude > .01f && HuntInput.Run && Stamina.CanRun;
             // 저체온·고체온·연료통 같은 감소 요인은 곱해서 적용하고, 기본값의 50% 아래로는 내려가지 않는다(통합기획서 6-5).
-            float speed = (swimming ? SwimSpeed * (Stamina.Exhausted ? ExhaustedSwimScale : 1f) : aiming ? AimWalkSpeed : blocking ? BlockWalkSpeed : runRequested ? RunSpeed : WalkSpeed) * Vitals.MoveSpeedScale();
+            float speed = (swimming ? SwimSpeed * (Stamina.Exhausted ? ExhaustedSwimScale : 1f) : aiming ? AimWalkSpeed : runRequested ? RunSpeed : WalkSpeed) * Vitals.MoveSpeedScale();
             float yaw = FaceYaw(direction, runRequested);
             // 3인칭(탑뷰·백뷰): 어느 방향이든 옆걸음·뒷걸음하지 않고 몸을 가려는 쪽으로 돌린 뒤 몸 앞쪽으로 걷는다.
             // 마우스로 시점만 돌려 몸과 카메라 방향이 달라도 W는 화면 안쪽으로 몸을 돌려 걷는다.
-            // 조준·방패 막기 중에는 예전처럼 옆걸음·뒷걸음(시선을 유지해야 하므로).
-            bool turnToWalk = (swimming || cam != null && cam.ThirdPerson) && !aiming && !blocking && input.sqrMagnitude > .01f;
+            // 조준 중에는 예전처럼 옆걸음·뒷걸음(시선을 유지해야 하므로).
+            bool turnToWalk = (swimming || cam != null && cam.ThirdPerson) && !aiming && input.sqrMagnitude > .01f;
             if (turnToWalk) yaw = Quaternion.LookRotation(direction).eulerAngles.y;
             Vector3 beforeMove = _player.position;
             bool walking = Approach(dt) || butcherWalked;
@@ -850,8 +848,7 @@ namespace ProjectCE.Features.Hunting
             if (cam == null) return now;
             if (aiming) return cam.AimYaw;
             // 3인칭: 시점(마우스)과 몸 방향은 따로 논다. 움직이면 가는 쪽을 보고, 멈추면 마지막으로 가던 쪽을 그대로 본다.
-            // 방패를 막는 중에는 몸을 돌리지 않는다(옆걸음·뒷걸음으로 막는 방향 유지).
-            if (cam.ThirdPerson) return !blocking && direction.sqrMagnitude > .01f ? Quaternion.LookRotation(direction).eulerAngles.y : now;
+            if (cam.ThirdPerson) return direction.sqrMagnitude > .01f ? Quaternion.LookRotation(direction).eulerAngles.y : now;
             if (running && direction.sqrMagnitude > .01f) return Quaternion.LookRotation(direction).eulerAngles.y;
             if (!Application.isFocused || cursorLocked || PlayerFocus.CursorNeeded || !cam.CursorGround(HuntInput.CursorPosition, _player.position.y, out var point)) return now;
             var toCursor = point - _player.position;
@@ -1765,9 +1762,7 @@ namespace ProjectCE.Features.Hunting
                 if (aimBlocked && HuntInput.AimHeld) line = "막혀서 조준이 풀렸어요. [우클릭] 다시 조준";
                 else if (aiming) line = "[좌클릭] 활 쏘기";
                 else if (BowHeld || (heldItem == null && archer.Stowed)) line = "[우클릭 길게] 활 조준";
-                else if (SwordHeld) line = supplies != null && supplies.Get(ResourceType.Shield) > 0
-                    ? "[좌클릭] 돌칼 공격   [우클릭 길게] 방패 막기"
-                    : "[좌클릭] 돌칼 공격";
+                else if (SwordHeld) line = "[좌클릭] 돌칼 공격";
             }
             if (line == null && !PlayerFocus.CursorWanted && archer.Switching) line = archer.Stowing ? "활을 등에 메는 중" : "활 꺼내는 중";
             if (line != null)
@@ -1835,16 +1830,14 @@ namespace ProjectCE.Features.Hunting
 
         bool BowHeld => heldItem != null && heldItem.TryGetHeld(out var type) && type == ResourceType.Bow;
         bool SwordHeld => heldItem != null && heldItem.TryGetHeld(out var type) && type == ResourceType.Sword;
-        bool ShieldOwned => supplies != null && supplies.Get(ResourceType.Shield) > 0;
 
-        // ---- 근접 전투: 칼을 들고 좌클릭 = 휘두르기, 방패가 있으면 우클릭을 누른 동안 막기(기획서 7-2 "무기에 따라 우클릭").
+        // ---- 근접 전투: 칼을 들고 좌클릭 = 휘두르기(방패 막기는 12-08 삭제).
         void UpdateMelee(float dt)
         {
             swingCool -= dt;
             if (swimming || !SwordHeld || Health.Fainted)
             {
                 swingTime = -1;
-                blocking = false;
                 return;
             }
             bool free = Application.isFocused && !Picking && !butchering && !treating && !MovementLocked && !Stunned;
@@ -1863,8 +1856,7 @@ namespace ProjectCE.Features.Hunting
                     swingCool = SwingRest;
                 }
             }
-            blocking = ShieldOwned && free && !windowOpen && HuntInput.AimHeld && swingTime < 0 && !Stamina.Exhausted;
-            if (swingTime >= 0 || swingCool > 0 || blocking || !free || windowOpen || PlayerFocus.LeftClickTaken || !HuntInput.FirePressed) return;
+            if (swingTime >= 0 || swingCool > 0 || !free || windowOpen || PlayerFocus.LeftClickTaken || !HuntInput.FirePressed) return;
             if (Stamina.Exhausted)
             {
                 camp.Notify("지쳐서 휘두를 수 없어요");
@@ -2727,24 +2719,15 @@ namespace ProjectCE.Features.Hunting
         // 줍는 중이면 허리띠 상태가 꼬이지 않게 밀지는 않고 피해만 받는다. 피해가 들어갔으면 true(무적 시간이면 false).
         internal bool Gore(Vector3 from, Vector3 push, float damage)
         {
-            // 방패를 들고 그쪽을 보고 있으면 피해가 크게 줄고 덜 밀린다(스태미나를 쓴다).
-            bool blocked = blocking && Vector3.Angle(Flat(_player.forward), Flat(from - _player.position)) <= BlockArc;
-            if (blocked) damage *= BlockKeep;
             bool wasBleeding = Vitals.Bleeding;
-            // 방패로 막은 공격은 상처가 나지 않는다(출혈 없음).
-            if (!Vitals.TakeDamage(damage, from, canBleed: !blocked)) return false;
+            if (!Vitals.TakeDamage(damage, from, canBleed: true)) return false;
             if (!wasBleeding && Vitals.Bleeding) camp.Notify("피를 흘리고 있어요! " + TreatHint().Trim());
-            if (blocked)
-            {
-                Stamina.Spend(BlockStamina);
-                camp.Notify(Stamina.Exhausted ? "방패로 막았지만 지쳤어요" : "방패로 막았어요");
-            }
             if (aiming) SetAiming(false);
             butchering = false;
             if (Picking) return true;
             var way = Flat(Flat(push) + Flat(_player.position - from) * .5f);
-            knock = way * (2 * KnockDistance / KnockSeconds) * (blocked ? .4f : 1);
-            stunned = blocked ? KnockSeconds * .4f : KnockSeconds;
+            knock = way * (2 * KnockDistance / KnockSeconds);
+            stunned = KnockSeconds;
             if (!Airborne) liftSpeed = GoreHop;
             return true;
         }
@@ -3340,8 +3323,8 @@ namespace ProjectCE.Features.Hunting
             }
             belt.Follow(archer.RightFist);
             bool armed = !swimming && SwordHeld && !Health.Fainted;
-            blade?.Tick(armed, armed && ShieldOwned, archer.RightFist, archer.LeftFist, _player.position + Vector3.up * 1.15f, _player.forward,
-                swingTime >= 0 ? swingTime / SwingSeconds : -1, blocking);
+            blade?.Tick(armed, archer.RightFist, _player.position + Vector3.up * 1.15f, _player.forward,
+                swingTime >= 0 ? swingTime / SwingSeconds : -1);
             if (torch != null && torch.Tick(dt, archer.LeftFist, _player.forward))
             {
                 // 다 탄 횃불 1개를 가방에서 뺀다. 남아 있고 계속 들고 있으면 다음 프레임에 새 횃불에 불이 붙는다.

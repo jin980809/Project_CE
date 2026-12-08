@@ -26,8 +26,7 @@ namespace ProjectCE.Core
             return def != null && def.Stack > 0 ? def.Stack : normal;
         }
 
-        /// <summary>퀵슬롯(1~5)에 넣어 손에 드는 것(items.json의 hold 칸). 횃불은 F로 따로 꺼내므로 넣지 않습니다.
-        /// 방패는 칸에 넣지 않고, 칼을 들 때 가방에 있으면 왼손에 같이 듭니다(칼+방패 한 칸).</summary>
+        /// <summary>도구·무기로 손에 드는 것(items.json의 hold 칸). 12-08부터 퀵슬롯에는 모든 아이템을 넣고 들 수 있습니다.</summary>
         public static bool IsHoldable(ResourceType type) => ItemDatabase.Find(type)?.Hold ?? false;
 
         public static string Format(IReadOnlyList<ResourceCost> costs)
