@@ -357,7 +357,7 @@ namespace ProjectCE.Features.Inventory
         private static bool HasMenu(ResourceType type)
         {
             if (ResourceTypeNames.IsMaterial(type) || Food.IsFood(type) || Facilities.KindFor(type) != FacilityKind.None) return true;
-            foreach (var recipe in CraftingRecipe.All)
+            foreach (var recipe in RecipeDatabase.All)
                 foreach (var cost in recipe.Costs)
                     if (cost.Type == type) return true;
             return false;
@@ -375,7 +375,7 @@ namespace ProjectCE.Features.Inventory
             _menuRecipes.Clear();
             _menuNeedsBench = false;
             bool nearBench = _crafter != null && _crafter.NearWorkbench;
-            foreach (var recipe in CraftingRecipe.All)
+            foreach (var recipe in RecipeDatabase.All)
             {
                 bool uses = false;
                 foreach (var cost in recipe.Costs) if (cost.Type == material) uses = true;
