@@ -1,0 +1,11 @@
+{
+  "table": "SurvivalDebuff",
+  "rows": [
+    { "ID": 2101, "SurvivalStatID": 2001, "Condition": "Low", "Step": 1, "DebuffKey": "StaminaRegen", "Rate": null },
+    { "ID": 2102, "SurvivalStatID": 2002, "Condition": "Low", "Step": 1, "DebuffKey": "VisionBlur", "Rate": null },
+    { "ID": 2103, "SurvivalStatID": 2003, "Condition": "Low", "Step": 1, "DebuffKey": "MoveSpeed", "Rate": null },
+    { "ID": 2104, "SurvivalStatID": 2003, "Condition": "Low", "Step": 1, "DebuffKey": "WorkSpeed", "Rate": null },
+    { "ID": 2105, "SurvivalStatID": 2003, "Condition": "High", "Step": 1, "DebuffKey": "MoveSpeed", "Rate": null },
+    { "ID": 2106, "SurvivalStatID": 2003, "Condition": "High", "Step": 1, "DebuffKey": "WorkSpeed", "Rate": null }
+  ]
+}

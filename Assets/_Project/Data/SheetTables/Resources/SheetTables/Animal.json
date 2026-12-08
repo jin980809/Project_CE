@@ -1,0 +1,13 @@
+{
+  "table": "Animal",
+  "rows": [
+    { "ID": 3001, "TextID": 30028, "Category": "Hostile", "HP": null, "ATK": null, "MoveSpeed": null, "DetectRange": null, "AttackFirst": true, "Retaliate": true, "SeekPlayer": false, "TrackBlood": false, "CarryItemID": 0 },
+    { "ID": 3002, "TextID": 30029, "Category": "Hostile", "HP": null, "ATK": null, "MoveSpeed": null, "DetectRange": null, "AttackFirst": true, "Retaliate": true, "SeekPlayer": false, "TrackBlood": true, "CarryItemID": 0 },
+    { "ID": 3003, "TextID": 30030, "Category": "Hostile", "HP": null, "ATK": null, "MoveSpeed": null, "DetectRange": null, "AttackFirst": false, "Retaliate": true, "SeekPlayer": false, "TrackBlood": false, "CarryItemID": 0 },
+    { "ID": 3004, "TextID": 30031, "Category": "Hostile", "HP": null, "ATK": null, "MoveSpeed": null, "DetectRange": null, "AttackFirst": false, "Retaliate": true, "SeekPlayer": false, "TrackBlood": false, "CarryItemID": 0 },
+    { "ID": 3101, "TextID": 30032, "Category": "Passive", "HP": null, "ATK": null, "MoveSpeed": null, "DetectRange": null, "AttackFirst": false, "Retaliate": null, "SeekPlayer": false, "TrackBlood": false, "CarryItemID": 0 },
+    { "ID": 3102, "TextID": 30033, "Category": "Passive", "HP": null, "ATK": null, "MoveSpeed": null, "DetectRange": null, "AttackFirst": false, "Retaliate": null, "SeekPlayer": false, "TrackBlood": false, "CarryItemID": 0 },
+    { "ID": 3103, "TextID": 30034, "Category": "Passive", "HP": null, "ATK": null, "MoveSpeed": null, "DetectRange": null, "AttackFirst": false, "Retaliate": null, "SeekPlayer": false, "TrackBlood": false, "CarryItemID": 0 },
+    { "ID": 3201, "TextID": 30035, "Category": null, "HP": null, "ATK": null, "MoveSpeed": null, "DetectRange": null, "AttackFirst": null, "Retaliate": null, "SeekPlayer": null, "TrackBlood": null, "CarryItemID": 6101 }
+  ]
+}

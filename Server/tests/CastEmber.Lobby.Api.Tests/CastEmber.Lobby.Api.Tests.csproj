@@ -5,6 +5,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
+    <!-- 아래에서 가져오는 Unity 공용 코드(Shared/Scripts/Tables)는 Unity에 맞춰 nullable 표기가 없어서, 그 경고만 끈다. -->
+    <NoWarn>$(NoWarn);CS8600;CS8601;CS8602;CS8603;CS8604;CS8618;CS8625</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
@@ -17,6 +19,11 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Unity와 같이 쓰는 기획 시트 파서를 그대로 가져와 검사한다. 나중에 서버가 표를 받아 배포할 때도 같은 코드를 쓴다. -->
+    <Compile Include="..\..\..\Assets\_Project\Shared\Scripts\Tables\*.cs" Link="SharedTables\%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

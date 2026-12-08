@@ -1,0 +1,11 @@
+{
+  "table": "Food",
+  "rows": [
+    { "ID": 6601, "ItemID": 6401, "FullnessAdd": null, "HydrationAdd": null, "SpoilPer10s": 50, "Raw": true, "Poisonous": false },
+    { "ID": 6602, "ItemID": 6402, "FullnessAdd": null, "HydrationAdd": null, "SpoilPer10s": 30, "Raw": false, "Poisonous": false },
+    { "ID": 6603, "ItemID": 6403, "FullnessAdd": null, "HydrationAdd": null, "SpoilPer10s": 50, "Raw": false, "Poisonous": false },
+    { "ID": 6604, "ItemID": 6404, "FullnessAdd": null, "HydrationAdd": null, "SpoilPer10s": 50, "Raw": false, "Poisonous": true },
+    { "ID": 6605, "ItemID": 6405, "FullnessAdd": null, "HydrationAdd": null, "SpoilPer10s": 50, "Raw": false, "Poisonous": false },
+    { "ID": 6606, "ItemID": 6406, "FullnessAdd": null, "HydrationAdd": null, "SpoilPer10s": 50, "Raw": false, "Poisonous": true }
+  ]
+}

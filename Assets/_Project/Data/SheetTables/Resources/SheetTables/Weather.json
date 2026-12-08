@@ -1,0 +1,10 @@
+{
+  "table": "Weather",
+  "rows": [
+    { "ID": 7101, "WeatherKey": "Clear", "IsExtreme": false, "TargetTempAdd": 0, "TriggerChance": null, "DailyChanceAdd": null, "FullnessDropRate": null, "FirewoodBurnRate": null, "ContentEnabled": true },
+    { "ID": 7102, "WeatherKey": "Cloudy", "IsExtreme": false, "TargetTempAdd": null, "TriggerChance": null, "DailyChanceAdd": null, "FullnessDropRate": null, "FirewoodBurnRate": null, "ContentEnabled": true },
+    { "ID": 7103, "WeatherKey": "Rain", "IsExtreme": false, "TargetTempAdd": -120, "TriggerChance": null, "DailyChanceAdd": null, "FullnessDropRate": null, "FirewoodBurnRate": null, "ContentEnabled": true },
+    { "ID": 7104, "WeatherKey": "Storm", "IsExtreme": true, "TargetTempAdd": -250, "TriggerChance": null, "DailyChanceAdd": null, "FullnessDropRate": null, "FirewoodBurnRate": null, "ContentEnabled": true },
+    { "ID": 7105, "WeatherKey": "Snow", "IsExtreme": true, "TargetTempAdd": null, "TriggerChance": null, "DailyChanceAdd": null, "FullnessDropRate": null, "FirewoodBurnRate": null, "ContentEnabled": false }
+  ]
+}

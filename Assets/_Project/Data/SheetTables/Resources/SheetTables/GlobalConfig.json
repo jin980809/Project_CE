@@ -1,0 +1,26 @@
+{
+  "table": "GlobalConfig",
+  "rows": [
+    { "ID": 1001, "Key": "MoveSpeedMinRate", "Value": 5000 },
+    { "ID": 1002, "Key": "InventoryBaseSlots", "Value": 4 },
+    { "ID": 1003, "Key": "InventoryBagSlots", "Value": 16 },
+    { "ID": 1004, "Key": "MaterialMaxStack", "Value": 10 },
+    { "ID": 1005, "Key": "EquipMaxStack", "Value": 1 },
+    { "ID": 1006, "Key": "PlayerMaxMvp", "Value": 4 },
+    { "ID": 1007, "Key": "PlayerMax", "Value": 6 },
+    { "ID": 1008, "Key": "StartShelterCount", "Value": 1 },
+    { "ID": 1009, "Key": "WorkbenchMaxLevel", "Value": 3 },
+    { "ID": 1010, "Key": "LocalSaveInterval", "Value": 60000 },
+    { "ID": 1013, "Key": "FuelMax", "Value": 10000 },
+    { "ID": 1014, "Key": "EscapeSuccessFuel", "Value": 6000 },
+    { "ID": 1015, "Key": "NormalAreaFuelTarget", "Value": 600 },
+    { "ID": 1016, "Key": "CaptainCareFood", "Value": null },
+    { "ID": 1017, "Key": "CaptainCareWater", "Value": null },
+    { "ID": 1012, "Key": "StormNightFaintTarget", "Value": 180000 },
+    { "ID": 1018, "Key": "BodyTempBaseTarget", "Value": 3650 },
+    { "ID": 1019, "Key": "CampfireTargetTempAdd", "Value": 80 },
+    { "ID": 1020, "Key": "TorchTargetTempAdd", "Value": 60 },
+    { "ID": 1021, "Key": "TorchWarmRadius", "Value": null },
+    { "ID": 1022, "Key": "IslandSaveMax", "Value": 3 }
+  ]
+}

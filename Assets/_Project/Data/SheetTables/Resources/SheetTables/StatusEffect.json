@@ -1,0 +1,10 @@
+{
+  "table": "StatusEffect",
+  "rows": [
+    { "ID": 4001, "TextID": 30023, "Category": "Bleed", "Duration": 120000, "HPLossPerSec": 50, "HPRegenRate": -10000, "TargetTempAdd": 0, "MaxFullnessAdd": 0, "HydrationAdd": 0, "FullnessAdd": 0, "ProcInterval": 0, "ProcChance": 0, "ProcEffectID": 0, "BloodTrail": true, "MoveLock": false, "RestCure": true },
+    { "ID": 4002, "TextID": 30024, "Category": "Poison", "Duration": 90000, "HPLossPerSec": 30, "HPRegenRate": -10000, "TargetTempAdd": 100, "MaxFullnessAdd": 0, "HydrationAdd": 0, "FullnessAdd": 0, "ProcInterval": 0, "ProcChance": 0, "ProcEffectID": 0, "BloodTrail": false, "MoveLock": false, "RestCure": true },
+    { "ID": 4003, "TextID": 30025, "Category": "FoodPoison", "Duration": 180000, "HPLossPerSec": 30, "HPRegenRate": -10000, "TargetTempAdd": 120, "MaxFullnessAdd": -2000, "HydrationAdd": 0, "FullnessAdd": 0, "ProcInterval": 40000, "ProcChance": 5000, "ProcEffectID": 4004, "BloodTrail": false, "MoveLock": false, "RestCure": true },
+    { "ID": 4004, "TextID": 30026, "Category": "Vomit", "Duration": 0, "HPLossPerSec": 0, "HPRegenRate": 0, "TargetTempAdd": 0, "MaxFullnessAdd": 0, "HydrationAdd": -1500, "FullnessAdd": -1000, "ProcInterval": 0, "ProcChance": 0, "ProcEffectID": 0, "BloodTrail": false, "MoveLock": false, "RestCure": false },
+    { "ID": 4005, "TextID": 30027, "Category": "Stiff", "Duration": 10000, "HPLossPerSec": 0, "HPRegenRate": 0, "TargetTempAdd": 0, "MaxFullnessAdd": 0, "HydrationAdd": 0, "FullnessAdd": 0, "ProcInterval": 0, "ProcChance": 0, "ProcEffectID": 0, "BloodTrail": false, "MoveLock": true, "RestCure": false }
+  ]
+}

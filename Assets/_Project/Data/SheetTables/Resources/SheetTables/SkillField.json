@@ -1,0 +1,9 @@
+{
+  "table": "SkillField",
+  "rows": [
+    { "ID": 8001, "FieldKey": "Gathering", "TextID": 30036 },
+    { "ID": 8002, "FieldKey": "Building", "TextID": 30037 },
+    { "ID": 8003, "FieldKey": "Hunting", "TextID": 30038 },
+    { "ID": 8004, "FieldKey": "Exploration", "TextID": 30039 }
+  ]
+}
