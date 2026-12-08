@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 07d01fa1fd7fcd7419a35bfd64c76372, type: 3}
+  m_Name: BuildableDatabase
+  m_EditorClassIdentifier: ProjectCE.Features::ProjectCE.Features.Construction.BuildableDatabase
+  _blueprints:
+  - {fileID: 11400000, guid: 80f9a386680812d458fecea93bf2f918, type: 2}
+  - {fileID: 11400000, guid: 1073d68ac8f45444fbbef8a712dc510a, type: 2}
+  - {fileID: 11400000, guid: 99cebd88fb4ffef439ce17d302f8edba, type: 2}
+  - {fileID: 11400000, guid: 0fa950d5e80eadd42b9a0177515e247a, type: 2}
+  - {fileID: 11400000, guid: 9db57883407f82b439a6699b70cd989c, type: 2}
+  - {fileID: 11400000, guid: 550e95c54b43cd74a8b21a529e15bef8, type: 2}
+  - {fileID: 11400000, guid: 5252c6eec319e5a4e9f3853dff395831, type: 2}
+  - {fileID: 11400000, guid: 10155c248ed94e94f874a88829e70846, type: 2}
+  - {fileID: 11400000, guid: 05c164e3dd7fbd547846a36edd3324ad, type: 2}
+  - {fileID: 11400000, guid: 1579f70179d7a1e4c9bf5be97d447689, type: 2}
+  - {fileID: 11400000, guid: be735f6d4d2112c4faf06f19bfce1095, type: 2}
+  - {fileID: 11400000, guid: 8fc0076771090e44aa5d5d1cace79bd4, type: 2}

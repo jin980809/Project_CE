@@ -1,0 +1,204 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 07b8af1d1df1e3d4ab5c9f1721e841c1, type: 3}
+  m_Name: RecipeDatabase
+  m_EditorClassIdentifier: ProjectCE.Features::ProjectCE.Features.Inventory.RecipeDatabase
+  _recipes:
+  - _id: stone_axe
+    _name: "\uB3CC\uB3C4\uB07C"
+    _where: 0
+    _seconds: 2.5
+    _output: 4
+    _outputAmount: 1
+    _costs:
+    - _type: 1
+      _amount: 2
+    - _type: 0
+      _amount: 1
+    - _type: 3
+      _amount: 1
+  - _id: stone_pickaxe
+    _name: "\uB3CC\uACE1\uAD2D\uC774"
+    _where: 0
+    _seconds: 2.5
+    _output: 5
+    _outputAmount: 1
+    _costs:
+    - _type: 1
+      _amount: 3
+    - _type: 0
+      _amount: 1
+    - _type: 3
+      _amount: 1
+  - _id: stone_hammer
+    _name: "\uB3CC\uB9DD\uCE58"
+    _where: 0
+    _seconds: 2.5
+    _output: 6
+    _outputAmount: 1
+    _costs:
+    - _type: 1
+      _amount: 2
+    - _type: 0
+      _amount: 2
+    - _type: 3
+      _amount: 1
+  - _id: bowl
+    _name: "\uADF8\uB987 (\uC784\uC2DC)"
+    _where: 0
+    _seconds: 2.5
+    _output: 21
+    _outputAmount: 1
+    _costs:
+    - _type: 0
+      _amount: 1
+  - _id: distill_kit
+    _name: "\uC99D\uB958 \uC7A5\uCE58"
+    _where: 0
+    _seconds: 5
+    _output: 27
+    _outputAmount: 1
+    _costs:
+    - _type: 21
+      _amount: 2
+    - _type: 0
+      _amount: 2
+    - _type: 3
+      _amount: 1
+  - _id: workbench
+    _name: "\uC791\uC5C5\uB300"
+    _where: 0
+    _seconds: 10
+    _output: 32
+    _outputAmount: 1
+    _costs:
+    - _type: 0
+      _amount: 8
+    - _type: 1
+      _amount: 4
+  - _id: bandage
+    _name: "\uBD95\uB300"
+    _where: 1
+    _seconds: 2.5
+    _output: 7
+    _outputAmount: 1
+    _costs:
+    - _type: 2
+      _amount: 1
+    - _type: 3
+      _amount: 2
+  - _id: torch
+    _name: "\uD683\uBD88"
+    _where: 1
+    _seconds: 2.5
+    _output: 8
+    _outputAmount: 1
+    _costs:
+    - _type: 0
+      _amount: 1
+    - _type: 3
+      _amount: 1
+  - _id: bow
+    _name: "\uD65C"
+    _where: 1
+    _seconds: 10
+    _output: 10
+    _outputAmount: 1
+    _costs:
+    - _type: 0
+      _amount: 3
+    - _type: 3
+      _amount: 2
+  - _id: arrow
+    _name: "\uD654\uC0B4 10\uAC1C"
+    _where: 1
+    _seconds: 3
+    _output: 9
+    _outputAmount: 10
+    _costs:
+    - _type: 0
+      _amount: 2
+    - _type: 1
+      _amount: 1
+  - _id: campfire_kit
+    _name: "\uBAA8\uB2E5\uBD88 \uC138\uD2B8"
+    _where: 1
+    _seconds: 10
+    _output: 18
+    _outputAmount: 1
+    _costs:
+    - _type: 0
+      _amount: 6
+    - _type: 1
+      _amount: 6
+  - _id: sword
+    _name: "\uB3CC\uCE7C"
+    _where: 1
+    _seconds: 10
+    _output: 19
+    _outputAmount: 1
+    _costs:
+    - _type: 1
+      _amount: 3
+    - _type: 0
+      _amount: 2
+    - _type: 3
+      _amount: 1
+  - _id: shield
+    _name: "\uB098\uBB34 \uBC29\uD328"
+    _where: 1
+    _seconds: 10
+    _output: 20
+    _outputAmount: 1
+    _costs:
+    - _type: 0
+      _amount: 5
+    - _type: 13
+      _amount: 1
+  - _id: storage_chest
+    _name: "\uBCF4\uAD00 \uC0C1\uC790"
+    _where: 1
+    _seconds: 8
+    _output: 33
+    _outputAmount: 1
+    _costs:
+    - _type: 0
+      _amount: 10
+  - _id: tent
+    _name: "\uD150\uD2B8"
+    _where: 0
+    _seconds: 8
+    _output: 34
+    _outputAmount: 1
+    _costs:
+    - _type: 0
+      _amount: 3
+    - _type: 2
+      _amount: 3
+  - _id: fence_post
+    _name: "\uBAA9\uCC45"
+    _where: 0
+    _seconds: 3
+    _output: 35
+    _outputAmount: 1
+    _costs:
+    - _type: 0
+      _amount: 1
+  - _id: fence_panel
+    _name: "\uC6B8\uD0C0\uB9AC \uD310\uC790"
+    _where: 0
+    _seconds: 3
+    _output: 36
+    _outputAmount: 1
+    _costs:
+    - _type: 0
+      _amount: 2

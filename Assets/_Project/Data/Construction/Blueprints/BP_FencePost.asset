@@ -12,6 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a48ae0e3ea5903d4b8af92c969ebc0c2, type: 3}
   m_Name: BP_FencePost
   m_EditorClassIdentifier: ProjectCE.Features::ProjectCE.Features.Construction.ConstructionBlueprint
+  _id: fence_post
   _displayName: "\uBAA9\uCC45"
   _completedPrefab: {fileID: 9160410415602545823, guid: acb7bcc4189248f4e9c742489acaa65f, type: 3}
   _stages:
@@ -24,3 +25,4 @@ MonoBehaviour:
   _height: 1.3799999
   _isFencePost: 1
   _isPlank: 0
+  _piece: 0

@@ -12,6 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a48ae0e3ea5903d4b8af92c969ebc0c2, type: 3}
   m_Name: BP_Tent
   m_EditorClassIdentifier: ProjectCE.Features::ProjectCE.Features.Construction.ConstructionBlueprint
+  _id: tent
   _displayName: "\uD150\uD2B8"
   _completedPrefab: {fileID: 827310211297905511, guid: 370e404dd483dd44faf4745ed34bc70c, type: 3}
   _stages:
@@ -29,3 +30,4 @@ MonoBehaviour:
   _height: 1.7000002
   _isFencePost: 0
   _isPlank: 0
+  _piece: 0
