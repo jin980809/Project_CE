@@ -4,7 +4,8 @@ using UnityEngine;
 namespace ProjectCE.Features.Hunting
 {
     // 손에 드는 횃불(기획서 6장 장비 "들고 다니는 작은 빛", 12/3 결정: 1개 = 5분, 다 타면 사라짐).
-    // - F로 들면 가방의 횃불 1개에 불을 붙인다. 넣었다 다시 들면 타다 만 횃불을 이어서 쓴다(남은 시간 유지).
+    // - 퀵슬롯에서 횃불 칸을 들면 불을 붙인다(12-08, F 키 삭제). 다른 칸으로 바꿨다 다시 들면 타다 만 횃불을 이어서 쓴다(남은 시간 유지).
+    //   가방의 횃불 1개는 다 탔을 때 줄어든다(IslandField).
     // - 타는 동안 불꽃과 빛이 처음부터 끝까지 서서히 작아져, 남은 시간을 숫자 없이 눈으로 알 수 있다.
     // - 빛은 Core의 FireSource로 등록되어, 나중에 밤 생물이 "빛 안"을 확인할 때 모닥불과 같이 쓴다.
     public sealed class SurvivorTorch : System.IDisposable
