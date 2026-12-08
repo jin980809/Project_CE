@@ -32,6 +32,15 @@ namespace ProjectCE.Core
     }
 
     /// <summary>
+    /// 설치(망치질)에 걸리는 시간을 시설 쪽이 정할 때 IFacilityBuilder와 함께 붙입니다.
+    /// 예: 텐트·목책·판자는 건설 설계도의 단계 시간 합을 씁니다. 없으면 놓기 화면의 기본값을 씁니다.
+    /// </summary>
+    public interface IFacilityBuildTime
+    {
+        float BuildSeconds { get; }
+    }
+
+    /// <summary>
     /// 시설을 짓는 기능과 놓을 자리를 고르는 기능(가방·제작)을 잇는 곳. 기능끼리 직접 참조하지 않으려고 Core에 둡니다.
     /// 예: 작업대는 인벤토리가, 모닥불은 사냥(모닥불·요리를 가진 쪽)이 등록하고, 놓기 화면은 종류만 보고 찾아 씁니다.
     /// </summary>
