@@ -9,7 +9,7 @@ namespace ProjectCE.Features.Hunting
     /// 사냥과 건설이 같은 키(E 줍기·손질·모닥불과 E 이어 짓기)를 쓰므로, 사냥이 그 키를 쓰려는 동안에는 IsBusy로 양보받습니다.
     /// 채집은 좌클릭이라, 조준(좌클릭 = 발사)이나 사냥감 줍기·손질 중에는 양보받습니다.
     /// </summary>
-    public sealed class HuntingWorker : MonoBehaviour, IConstructionWorker, IGatherWorker, ICraftWorker, IEater
+    public sealed class HuntingWorker : MonoBehaviour, IConstructionWorker, IGatherWorker, ICraftWorker, IEater, IHeldItemUse
     {
         [SerializeField] private IslandField _field;
         // 재료를 줍는 동안 멈춰 있는 시간(초). 줍기 동작이 생기면 그 길이에 맞춥니다.
@@ -37,6 +37,15 @@ namespace ProjectCE.Features.Hunting
         }
 
         void IEater.Eat(ResourceType food) => _field?.Eat(food);
+
+        // 들고 좌클릭(퀵슬롯): 모닥불에 넣기·붕대 치료·바닷물로 씻기·그릇으로 물 뜨기는 생존자(IslandField)가 한다.
+        bool IHeldItemUse.CanUseHeld(ResourceType type, out string hint)
+        {
+            hint = null;
+            return _field != null && !_crafting && _field.CanUseHeld(type, out hint);
+        }
+
+        bool IHeldItemUse.UseHeld(ResourceType type) => _field != null && !_crafting && _field.UseHeld(type);
 
         public void BeginCraft(Vector3 lookAt)
         {

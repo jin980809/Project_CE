@@ -82,9 +82,9 @@ namespace ProjectCE.Features.Hunting
         bool Resting => rest != RestPose.None;
         // 허기가 낮아졌다는 알림을 한 번만 하려고 지난 단계를 기억한다(0 보통, 1 배고픔, 2 굶주림).
         int hungerStage;
-        // F로 드는 횃불.
+        // 퀵슬롯으로 드는 횃불(아이템).
         SurvivorTorch torch;
-        // ---- 근접 전투 (칼·방패, R&D 10번)
+        // ---- 근접 전투 (칼, R&D 10번. 방패는 12-08 삭제)
         SurvivorBlade blade;
         // 3인칭 조작으로 고정한다(쿼터뷰 안 씀). 이때 V는 탑뷰 ↔ 3인칭 백뷰 전환이다.
         static readonly bool ThirdPersonOnly = true;
@@ -93,13 +93,11 @@ namespace ProjectCE.Features.Hunting
         static readonly bool TopViewStart = true;
         // 휘두르는 중이면 지난 시간(초), 아니면 음수.
         float swingTime = -1, swingCool;
-        bool swingHit, blocking;
+        bool swingHit;
         // 한 번 휘두르는 시간과 맞는 순간(그 비율), 다음 휘두르기까지 쉬는 시간. 수치는 임시.
         const float SwingSeconds = .42f, SwingHitAt = .35f, SwingRest = .2f, SwingStamina = 12;
         // 칼이 닿는 거리와 앞쪽 각도(한쪽). 몸 바로 옆(.6m 안)은 각도와 상관없이 맞는다.
         const float SwordReach = 1.9f, SwordArc = 75, SwordClose = .6f;
-        // 방패로 막으면 받는 피해 비율, 막을 때 드는 스태미나, 막는 앞쪽 각도(한쪽), 막는 동안 걷는 속도.
-        const float BlockKeep = .2f, BlockStamina = 15, BlockArc = 75, BlockWalkSpeed = 2;
         // 들이받혔을 때: 밀려나는 속도(줄어듦)와 조작이 안 되는 남은 시간. KnockDistance를 KnockSeconds 동안 밀려난다.
         const float KnockDistance = 4, KnockSeconds = .6f, GoreHop = 3.5f;
         Vector3 knock;
@@ -734,14 +732,14 @@ namespace ProjectCE.Features.Hunting
             // 쿼터뷰: WASD는 화면 기준(W = 화면 위쪽). 3인칭은 카메라 방향 기준(W = 화면 안쪽), 조준 중에는 조준 방향 기준(A/D 옆걸음, S 뒷걸음).
             float moveYaw = cam == null ? _player.eulerAngles.y : aiming ? cam.AimYaw : cam.Yaw;
             var direction = Quaternion.Euler(0, moveYaw, 0) * input;
-            bool runRequested = !swimming && !aiming && !blocking && input.sqrMagnitude > .01f && HuntInput.Run && Stamina.CanRun;
+            bool runRequested = !swimming && !aiming && input.sqrMagnitude > .01f && HuntInput.Run && Stamina.CanRun;
             // 저체온·고체온·연료통 같은 감소 요인은 곱해서 적용하고, 기본값의 50% 아래로는 내려가지 않는다(통합기획서 6-5).
-            float speed = (swimming ? SwimSpeed * (Stamina.Exhausted ? ExhaustedSwimScale : 1f) : aiming ? AimWalkSpeed : blocking ? BlockWalkSpeed : runRequested ? RunSpeed : WalkSpeed) * Vitals.MoveSpeedScale();
+            float speed = (swimming ? SwimSpeed * (Stamina.Exhausted ? ExhaustedSwimScale : 1f) : aiming ? AimWalkSpeed : runRequested ? RunSpeed : WalkSpeed) * Vitals.MoveSpeedScale();
             float yaw = FaceYaw(direction, runRequested);
             // 3인칭(탑뷰·백뷰): 어느 방향이든 옆걸음·뒷걸음하지 않고 몸을 가려는 쪽으로 돌린 뒤 몸 앞쪽으로 걷는다.
             // 마우스로 시점만 돌려 몸과 카메라 방향이 달라도 W는 화면 안쪽으로 몸을 돌려 걷는다.
-            // 조준·방패 막기 중에는 예전처럼 옆걸음·뒷걸음(시선을 유지해야 하므로).
-            bool turnToWalk = (swimming || cam != null && cam.ThirdPerson) && !aiming && !blocking && input.sqrMagnitude > .01f;
+            // 조준 중에는 예전처럼 옆걸음·뒷걸음(시선을 유지해야 하므로).
+            bool turnToWalk = (swimming || cam != null && cam.ThirdPerson) && !aiming && input.sqrMagnitude > .01f;
             if (turnToWalk) yaw = Quaternion.LookRotation(direction).eulerAngles.y;
             Vector3 beforeMove = _player.position;
             bool walking = Approach(dt) || butcherWalked;
@@ -850,8 +848,7 @@ namespace ProjectCE.Features.Hunting
             if (cam == null) return now;
             if (aiming) return cam.AimYaw;
             // 3인칭: 시점(마우스)과 몸 방향은 따로 논다. 움직이면 가는 쪽을 보고, 멈추면 마지막으로 가던 쪽을 그대로 본다.
-            // 방패를 막는 중에는 몸을 돌리지 않는다(옆걸음·뒷걸음으로 막는 방향 유지).
-            if (cam.ThirdPerson) return !blocking && direction.sqrMagnitude > .01f ? Quaternion.LookRotation(direction).eulerAngles.y : now;
+            if (cam.ThirdPerson) return direction.sqrMagnitude > .01f ? Quaternion.LookRotation(direction).eulerAngles.y : now;
             if (running && direction.sqrMagnitude > .01f) return Quaternion.LookRotation(direction).eulerAngles.y;
             if (!Application.isFocused || cursorLocked || PlayerFocus.CursorNeeded || !cam.CursorGround(HuntInput.CursorPosition, _player.position.y, out var point)) return now;
             var toCursor = point - _player.position;
@@ -1384,12 +1381,22 @@ namespace ProjectCE.Features.Hunting
                     dropTimer = DropRepeat;
                 }
                 // At the fire, E takes off roasted meat, puts raw meat on the spit, or adds a log (a body within reach is picked up instead).
-                else if (carcass == null && NearCamp != null && HuntInput.InteractTapped) NearCamp.Interact();
+                // 퀵슬롯이 있는 씬에서는 E로 다 된 것을 꺼내기만 한다(장작·고기·물은 들고 좌클릭, UseHeld).
+                else if (carcass == null && NearCamp != null && HuntInput.InteractTapped)
+                {
+                    if (heldItem == null) NearCamp.Interact();
+                    else NearCamp.TakeOut();
+                }
                 else if (carcass == null && NearCamp == null && nearby == null && nearbyRat == null && nearbyCritter == null)
                 {
-                    // 물가: E로 빈 그릇에 물을 뜨거나, 그릇이 없으면 손으로 떠 마신다.
+                    // 물가: E로 손으로 떠 마신다. 빈 그릇으로 뜨기는 그릇을 들고 좌클릭(UseHeld).
+                    // 퀵슬롯이 없는 씬은 예전처럼 E로 그릇에 뜨고, 그릇이 없으면 마신다.
                     waterHere = waterMap != null && !Airborne ? waterMap.WaterNear(_player.position, WaterReach) : WaterKind.None;
-                    if (waterHere != WaterKind.None && HuntInput.InteractTapped) ScoopWater(waterHere);
+                    if (waterHere != WaterKind.None && HuntInput.InteractTapped)
+                    {
+                        if (heldItem == null) ScoopWater(waterHere);
+                        else DrinkByHand(waterHere);
+                    }
                 }
                 return;
             }
@@ -1747,7 +1754,7 @@ namespace ProjectCE.Features.Hunting
                         : nearbyCritter.bird ? "[E] 새 다리 잡아 줍기" : "[E] 다람쥐 꼬리 잡아 줍기";
                 if (carcass != null) line = (line != null ? line + "   " : "") + "[E 길게] " + CarcassName(carcass) + " 손질";
                 else if (line == null && BeltButcher) line = "[E 길게] 허리의 " + CarcassName(hungOrder[hungOrder.Count - 1]) + " 내려서 손질";
-                else if (line == null && NearCamp != null) line = NearCamp.FireHint();
+                else if (line == null && NearCamp != null) line = heldItem == null ? NearCamp.FireHint() : NearCamp.FireHint(true, HeldType);
                 else if (line == null && waterHere != WaterKind.None) line = WaterHint();
             }
             if (line == null && !PlayerFocus.CursorWanted && !MovementLocked && !Stunned && !Picking && !swimming && !archer.Switching)
@@ -1755,9 +1762,7 @@ namespace ProjectCE.Features.Hunting
                 if (aimBlocked && HuntInput.AimHeld) line = "막혀서 조준이 풀렸어요. [우클릭] 다시 조준";
                 else if (aiming) line = "[좌클릭] 활 쏘기";
                 else if (BowHeld || (heldItem == null && archer.Stowed)) line = "[우클릭 길게] 활 조준";
-                else if (SwordHeld) line = supplies != null && supplies.Get(ResourceType.Shield) > 0
-                    ? "[좌클릭] 돌칼 공격   [우클릭 길게] 방패 막기"
-                    : "[좌클릭] 돌칼 공격";
+                else if (SwordHeld) line = "[좌클릭] 돌칼 공격";
             }
             if (line == null && !PlayerFocus.CursorWanted && archer.Switching) line = archer.Stowing ? "활을 등에 메는 중" : "활 꺼내는 중";
             if (line != null)
@@ -1825,16 +1830,14 @@ namespace ProjectCE.Features.Hunting
 
         bool BowHeld => heldItem != null && heldItem.TryGetHeld(out var type) && type == ResourceType.Bow;
         bool SwordHeld => heldItem != null && heldItem.TryGetHeld(out var type) && type == ResourceType.Sword;
-        bool ShieldOwned => supplies != null && supplies.Get(ResourceType.Shield) > 0;
 
-        // ---- 근접 전투: 칼을 들고 좌클릭 = 휘두르기, 방패가 있으면 우클릭을 누른 동안 막기(기획서 7-2 "무기에 따라 우클릭").
+        // ---- 근접 전투: 칼을 들고 좌클릭 = 휘두르기(방패 막기는 12-08 삭제).
         void UpdateMelee(float dt)
         {
             swingCool -= dt;
             if (swimming || !SwordHeld || Health.Fainted)
             {
                 swingTime = -1;
-                blocking = false;
                 return;
             }
             bool free = Application.isFocused && !Picking && !butchering && !treating && !MovementLocked && !Stunned;
@@ -1853,8 +1856,7 @@ namespace ProjectCE.Features.Hunting
                     swingCool = SwingRest;
                 }
             }
-            blocking = ShieldOwned && free && !windowOpen && HuntInput.AimHeld && swingTime < 0 && !Stamina.Exhausted;
-            if (swingTime >= 0 || swingCool > 0 || blocking || !free || windowOpen || PlayerFocus.LeftClickTaken || !HuntInput.FirePressed) return;
+            if (swingTime >= 0 || swingCool > 0 || !free || windowOpen || PlayerFocus.LeftClickTaken || !HuntInput.FirePressed) return;
             if (Stamina.Exhausted)
             {
                 camp.Notify("지쳐서 휘두를 수 없어요");
@@ -2494,25 +2496,18 @@ namespace ProjectCE.Features.Hunting
             foreach (var item in keptEquipment) supplies.Add(item.Type, item.Amount);
         }
 
-        // ---- 출혈 치료 (H 길게)
+        // ---- 출혈 치료 (붕대·바닷물을 들고 좌클릭 길게)
 
         bool HasBandage => supplies != null && supplies.Get(ResourceType.Bandage) > 0;
         bool HasSeaWater => supplies != null && supplies.Get(ResourceType.SeaWater) > 0;
-
-        // 무엇으로 치료할 수 있는지. 붕대가 먼저, 없으면 바닷물로 씻기(출혈마다 한 번).
-        bool CanTreat(out bool byWash)
-        {
-            byWash = !HasBandage;
-            return HasBandage || (HasSeaWater && Vitals.CanWashWound);
-        }
 
         void UpdateTreat(float dt)
         {
             if (swimming) { treating = false; return; }
             if (treating)
             {
-                // H를 떼거나, 맞아서 밀려나거나, 그새 출혈이 멎었으면 그만둔다(재료는 끝까지 해야 쓴다).
-                if (!HuntInput.TreatHeld || Stunned || !Vitals.Bleeding)
+                // 좌클릭을 떼거나, 든 것을 바꾸거나, 맞아서 밀려나거나, 그새 출혈이 멎었으면 그만둔다(재료는 끝까지 해야 쓴다).
+                if (!HuntInput.FireHeld || !Holding(treatByWash ? ResourceType.SeaWater : ResourceType.Bandage) || Stunned || !Vitals.Bleeding)
                 {
                     treating = false;
                     return;
@@ -2533,25 +2528,15 @@ namespace ProjectCE.Features.Hunting
                 }
                 return;
             }
-            if (!HuntInput.TreatPressed || !Vitals.Bleeding) return;
-            if (Picking || butchering || aiming || MovementLocked || Stunned) return;
-            if (!CanTreat(out treatByWash))
-            {
-                camp.Notify(supplies == null ? "쉬면 출혈이 빨리 멎어요"
-                    : Vitals.CanWashWound ? "붕대나 바닷물이 필요해요. 쉬면 출혈이 빨리 멎어요"
-                    : "붕대가 필요해요. 쉬면 출혈이 빨리 멎어요");
-                return;
-            }
-            treating = true;
-            treatTime = 0;
+            // 시작은 퀵슬롯에서 붕대·바닷물을 들고 좌클릭(UseHeld). 퀵슬롯이 없는 씬은 치료가 없다.
         }
 
         // 상태 태그에 붙이는 출혈 치료 안내.
         string TreatHint()
         {
             if (treating) return "";
-            if (HasBandage) return "   [H 길게] 붕대";
-            if (HasSeaWater && Vitals.CanWashWound) return "   [H 길게] 바닷물로 씻기";
+            if (HasBandage) return "   붕대를 들고 [좌클릭 길게]";
+            if (HasSeaWater && Vitals.CanWashWound) return "   바닷물을 들고 [좌클릭 길게] 씻기";
             return "   쉬면 빨리 멎음";
         }
 
@@ -2734,24 +2719,15 @@ namespace ProjectCE.Features.Hunting
         // 줍는 중이면 허리띠 상태가 꼬이지 않게 밀지는 않고 피해만 받는다. 피해가 들어갔으면 true(무적 시간이면 false).
         internal bool Gore(Vector3 from, Vector3 push, float damage)
         {
-            // 방패를 들고 그쪽을 보고 있으면 피해가 크게 줄고 덜 밀린다(스태미나를 쓴다).
-            bool blocked = blocking && Vector3.Angle(Flat(_player.forward), Flat(from - _player.position)) <= BlockArc;
-            if (blocked) damage *= BlockKeep;
             bool wasBleeding = Vitals.Bleeding;
-            // 방패로 막은 공격은 상처가 나지 않는다(출혈 없음).
-            if (!Vitals.TakeDamage(damage, from, canBleed: !blocked)) return false;
+            if (!Vitals.TakeDamage(damage, from, canBleed: true)) return false;
             if (!wasBleeding && Vitals.Bleeding) camp.Notify("피를 흘리고 있어요! " + TreatHint().Trim());
-            if (blocked)
-            {
-                Stamina.Spend(BlockStamina);
-                camp.Notify(Stamina.Exhausted ? "방패로 막았지만 지쳤어요" : "방패로 막았어요");
-            }
             if (aiming) SetAiming(false);
             butchering = false;
             if (Picking) return true;
             var way = Flat(Flat(push) + Flat(_player.position - from) * .5f);
-            knock = way * (2 * KnockDistance / KnockSeconds) * (blocked ? .4f : 1);
-            stunned = blocked ? KnockSeconds * .4f : KnockSeconds;
+            knock = way * (2 * KnockDistance / KnockSeconds);
+            stunned = KnockSeconds;
             if (!Airborne) liftSpeed = GoreHop;
             return true;
         }
@@ -2900,22 +2876,36 @@ namespace ProjectCE.Features.Hunting
         {
             string name = waterHere == WaterKind.Sea ? "바닷물" : "연못 물";
             int bowls = supplies != null ? supplies.Get(ResourceType.Bowl) : 0;
-            return bowls > 0 ? "[E] 빈 그릇에 " + name + " 뜨기 (빈 그릇 " + bowls + ")" : "[E] 손으로 " + name + " 떠 마시기 (반 잔)";
+            if (heldItem == null)
+                return bowls > 0 ? "[E] 빈 그릇에 " + name + " 뜨기 (빈 그릇 " + bowls + ")" : "[E] 손으로 " + name + " 떠 마시기 (반 잔)";
+            string drink = "[E] 손으로 " + name + " 떠 마시기 (반 잔)";
+            if (Holding(ResourceType.Bowl)) return "[좌클릭] 빈 그릇에 " + name + " 뜨기   " + drink;
+            return bowls > 0 ? drink + "   ·   빈 그릇을 들고 [좌클릭] 뜨기" : drink;
         }
 
+        // 퀵슬롯이 없는 씬: 그릇이 있으면 뜨고, 없으면 손으로 마신다.
         void ScoopWater(WaterKind kind)
         {
+            if (!ScoopWithBowl(kind)) DrinkByHand(kind);
+        }
+
+        // 빈 그릇 1개로 물을 뜬다. 그릇이 없으면 false.
+        bool ScoopWithBowl(WaterKind kind)
+        {
             var item = WaterItem(kind);
-            if (supplies != null && supplies.TrySpend(new[] { new ResourceCost(ResourceType.Bowl, 1) }, null))
+            if (supplies == null || !supplies.TrySpend(new[] { new ResourceCost(ResourceType.Bowl, 1) }, null)) return false;
+            if (supplies.Add(item, 1) > 0) camp.Notify("+" + ResourceTypeNames.Korean(item) + " 1");
+            else
             {
-                if (supplies.Add(item, 1) > 0) camp.Notify("+" + ResourceTypeNames.Korean(item) + " 1");
-                else
-                {
-                    supplies.Add(ResourceType.Bowl, 1);
-                    camp.Notify("가방이 가득 찼어요");
-                }
-                return;
+                supplies.Add(ResourceType.Bowl, 1);
+                camp.Notify("가방이 가득 찼어요");
             }
+            return true;
+        }
+
+        void DrinkByHand(WaterKind kind)
+        {
+            var item = WaterItem(kind);
             if (Food.Thirst(item) > 0 && Vitals.Quenched)
             {
                 camp.Notify("목이 마르지 않아요");
@@ -2981,32 +2971,18 @@ namespace ProjectCE.Features.Hunting
             }
         }
 
-        // ---- 횃불 (F)
+        // ---- 횃불 (퀵슬롯 아이템)
 
-        // F: 횃불을 들거나 넣는다. 남은 시간은 넣어 둬도 유지된다.
-        // 손에 든 도구·활이 있으면 넣고(활은 등에 멤) 횃불을 든다. 횃불을 든 동안은 퀵슬롯 도구를 들 수 없다(F로 넣어야 함).
+        // 퀵슬롯에서 횃불 칸을 들면 불이 붙고, 다른 칸으로 바꾸면 꺼진다. 남은 시간은 꺼 둬도 유지된다.
+        // 가방의 횃불 1개는 다 탔을 때 줄어든다(들 때 줄이면 마지막 1개를 드는 순간 칸이 비어 손에서 사라지므로).
+        // 퀵슬롯이 없는 씬(HuntingTest)에서는 횃불을 쓰지 않는다.
         void UpdateTorch()
         {
             if (torch == null) return;
-            // 퀵슬롯이 없는 씬(HuntingTest)은 활을 늘 쓸 수 있어서, 조준하면 횃불을 넣는다.
-            if (torch.Held && (swimming || Health.Fainted || (heldItem == null && aiming))) torch.Stow();
-            if (!swimming && HuntInput.TorchPressed && !PlayerFocus.CursorWanted && !Health.Fainted)
-            {
-                if (torch.Held) torch.Stow();
-                else if (torch.Left <= 0 && (supplies == null || supplies.Get(ResourceType.Torch) <= 0))
-                    camp.Notify("횃불이 없어요 (작업대에서 횃불 제작)");
-                else
-                {
-                    if (heldItem != null && heldItem.TryGetHeld(out var held))
-                    {
-                        heldItem.PutAway();
-                        camp.Notify(ResourceTypeNames.Korean(held) + (held == ResourceType.Bow ? "을 등에 메고" : "를 넣고") + " 횃불을 들었어요");
-                    }
-                    else if (aiming) SetAiming(false);
-                    if (torch.Left > 0) torch.Light(false);
-                    else if (supplies.TrySpend(TorchCost, null)) torch.Light(true);
-                }
-            }
+            bool want = heldItem != null && supplies != null && heldItem.TryGetHeld(out var held) && held == ResourceType.Torch
+                && !swimming && !Health.Fainted;
+            if (want && !torch.Held) torch.Light(torch.Left <= 0);
+            else if (!want && torch.Held) torch.Stow();
             PlayerFocus.TorchHeld = torch.Held;
         }
 
@@ -3084,7 +3060,65 @@ namespace ProjectCE.Features.Hunting
             var normal = LandHit(at, out var hit) ? hit.normal : Vector3.up;
             var fire = new Camp(transform, at, normal, paint, false) { Store = supplies };
             camps.Add(fire);
-            camp.Notify("모닥불을 피웠어요 (연료 " + FireSource.Duration(fire.Source.Fuel) + ", E로 장작 넣기)");
+            camp.Notify("모닥불을 피웠어요 (연료 " + FireSource.Duration(fire.Source.Fuel) + (heldItem == null ? ", E로 장작 넣기)" : ", 나무를 들고 좌클릭으로 장작 넣기)"));
+        }
+
+        // ---- 들고 좌클릭 (퀵슬롯, HuntingWorker → IHeldItemUse)
+
+        // 지금 퀵슬롯으로 손에 든 것. 맨손이거나 퀵슬롯이 없으면 null.
+        ResourceType? HeldType => heldItem != null && heldItem.TryGetHeld(out var type) ? type : (ResourceType?)null;
+
+        bool Holding(ResourceType type) => HeldType == type;
+
+        /// <summary>손에 든 type으로 지금 할 수 있는 일(치료·씻기·물 뜨기·모닥불에 넣기)이 있으면 true와 안내.</summary>
+        internal bool CanUseHeld(ResourceType type, out string hint)
+        {
+            hint = null;
+            if (supplies == null || swimming || Health.Fainted || Picking || butchering || treating || aiming || MovementLocked || Stunned) return false;
+            switch (type)
+            {
+                case ResourceType.Bandage:
+                    if (!Vitals.Bleeding || !HasBandage) break;
+                    hint = "[좌클릭 길게] 붕대로 상처 감기";
+                    return true;
+                case ResourceType.SeaWater:
+                    // 피가 날 때는 씻기가 먼저(마시면 해롭다). 아니면 모닥불 증류, 둘 다 아니면 마시기(퀵슬롯 기본).
+                    if (!Vitals.Bleeding || !Vitals.CanWashWound) break;
+                    hint = "[좌클릭 길게] 바닷물로 상처 씻기";
+                    return true;
+                case ResourceType.Bowl:
+                    if (waterHere == WaterKind.None) break;
+                    hint = "[좌클릭] 빈 그릇에 " + (waterHere == WaterKind.Sea ? "바닷물" : "연못 물") + " 뜨기";
+                    return true;
+            }
+            var near = NearCamp;
+            return near != null && near.CanUseHeld(type, out hint);
+        }
+
+        /// <summary>좌클릭을 누른 순간. 했으면 true. 치료는 좌클릭을 누르고 있는 동안 이어진다(UpdateTreat).</summary>
+        internal bool UseHeld(ResourceType type)
+        {
+            if (!CanUseHeld(type, out _)) return false;
+            switch (type)
+            {
+                case ResourceType.Bandage:
+                    StartTreat(false);
+                    return true;
+                case ResourceType.SeaWater when Vitals.Bleeding && Vitals.CanWashWound:
+                    StartTreat(true);
+                    return true;
+                case ResourceType.Bowl when waterHere != WaterKind.None:
+                    return ScoopWithBowl(waterHere);
+            }
+            var near = NearCamp;
+            return near != null && near.UseHeld(type);
+        }
+
+        void StartTreat(bool byWash)
+        {
+            treating = true;
+            treatByWash = byWash;
+            treatTime = 0;
         }
 
         // ---- 다른 기능과 이어 쓰는 부분 (HuntingWorker, WildlifeSpawner)
@@ -3093,7 +3127,8 @@ namespace ProjectCE.Features.Hunting
         internal bool MovementLocked { get; set; }
 
         /// <summary>E를 사냥이 쓰려는 중(줍거나 손질할 짐승이 손 닿는 곳에 있거나 모닥불 옆). 그동안 건설은 E(이어 짓기)를 양보한다.</summary>
-        internal bool WantsUseKey => archer != null && camp != null && (Picking || butchering || carcass != null || NearCamp != null
+        internal bool WantsUseKey => archer != null && camp != null && (Picking || butchering || carcass != null
+            || (NearCamp != null && (heldItem == null || NearCamp.TakeOutAction() != null))
             || nearby != null || nearbyRat != null || nearbyCritter != null);
 
         /// <summary>E를 사냥이 쓰려는 중(주울 짐승이 손 닿는 곳에 있음). 그동안 재료 줍기는 E를 양보한다.</summary>
@@ -3288,10 +3323,15 @@ namespace ProjectCE.Features.Hunting
             }
             belt.Follow(archer.RightFist);
             bool armed = !swimming && SwordHeld && !Health.Fainted;
-            blade?.Tick(armed, armed && ShieldOwned, archer.RightFist, archer.LeftFist, _player.position + Vector3.up * 1.15f, _player.forward,
-                swingTime >= 0 ? swingTime / SwingSeconds : -1, blocking);
+            blade?.Tick(armed, archer.RightFist, _player.position + Vector3.up * 1.15f, _player.forward,
+                swingTime >= 0 ? swingTime / SwingSeconds : -1);
             if (torch != null && torch.Tick(dt, archer.LeftFist, _player.forward))
-                camp.Notify(supplies != null && supplies.Get(ResourceType.Torch) > 0 ? "횃불이 다 탔어요. F로 새 횃불을 들 수 있어요" : "횃불이 다 탔어요");
+            {
+                // 다 탄 횃불 1개를 가방에서 뺀다. 남아 있고 계속 들고 있으면 다음 프레임에 새 횃불에 불이 붙는다.
+                supplies?.TrySpend(TorchCost, null);
+                int left = supplies != null ? supplies.Get(ResourceType.Torch) : 0;
+                camp.Notify(left > 0 ? "횃불 하나가 다 탔어요 (남은 횃불 " + left + ")" : "횃불이 다 탔어요");
+            }
             HangRats();
             shotWanted -= dt;
             FlyArrows(dt);

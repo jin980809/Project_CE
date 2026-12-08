@@ -6,8 +6,9 @@ namespace ProjectCE.Features.Inventory
 {
     /// <summary>
     /// 보관 상자 창. 상자 가까이서 E를 짧게 누르면 가방 창과 함께 열려, 가방 오른쪽에 상자 16칸이 붙는다.
-    /// - 가방 칸 좌클릭: 그 칸을 통째로 상자에 넣기
-    /// - 상자 칸 좌클릭: 통째로 가방에 꺼내기, 우클릭: 1개만 꺼내기
+    /// - 가방 칸 좌클릭: 그 칸을 통째로 상자에 넣기 (또는 상자 창으로 드래그, Shift는 절반)
+    /// - 상자 칸 좌클릭: 통째로 가방에 꺼내기, 우클릭: 1개만 꺼내기 (또는 가방·퀵슬롯으로 드래그)
+    ///   드래그를 놓는 판정은 InventoryWindow가 한다(ItemDrag).
     /// - 가방 창을 닫거나 상자에서 멀어지면 닫힌다.
     /// E는 사냥(줍기·손질·모닥불)과 건설도 쓰므로, 그쪽이 E를 쓰려는 중(IConstructionWorker.IsBusy)이면 상자를 열지 않는다.
     /// </summary>
@@ -33,6 +34,8 @@ namespace ProjectCE.Features.Inventory
         private GUIStyle _title, _count, _name, _footer, _prompt;
 
         public StorageChest Current => _chest;
+        /// <summary>마지막으로 그린 상자 창 자리. 열려 있지 않으면 크기 0.</summary>
+        public static Rect PanelRect { get; private set; }
 
         private float Scale => Mathf.Clamp(Screen.height / 720f, .7f, 1.6f);
 
@@ -89,9 +92,22 @@ namespace ProjectCE.Features.Inventory
             return true;
         }
 
+        /// <summary>드래그로 가방 칸의 amount개(0이면 통째로)를 상자에 넣는다.</summary>
+        public void PutDragged(int index, int amount)
+        {
+            if (_chest != null) _chest.PutFromBag(_bag, index, amount);
+        }
+
+        /// <summary>드래그로 상자 칸에서 amount개를 가방에 꺼낸다(가방의 자리는 정하지 않음: 같은 칸 → 퀵슬롯 → 가방 순서).</summary>
+        public void TakeDragged(int index, int amount)
+        {
+            if (_chest != null) _chest.TakeToBag(_bag, index, amount);
+        }
+
         private void OnGUI()
         {
             // 상자 가까이 있으면 화면 아래에 알려 준다(창이 닫혀 있을 때).
+            if (_chest == null || !_window.IsOpen) PanelRect = default;
             if (_chest == null)
             {
                 if (!ReferenceEquals(_chest, null)) return;
@@ -125,6 +141,7 @@ namespace ProjectCE.Features.Inventory
             var bagPanel = InventoryWindow.LastPanel;
             float height = pad * 2 + header + rows * cell + (rows - 1) * gap + 50 * s;
             var panel = new Rect(bagPanel.xMax + between, bagPanel.y > 0 ? bagPanel.y : (Screen.height - height) * .5f, width, height);
+            PanelRect = panel;
             Draw(panel, PanelColor);
 
             var head = new Rect(panel.x + pad, panel.y + pad, gridWidth, header - 6 * s);
@@ -143,17 +160,20 @@ namespace ProjectCE.Features.Inventory
                 var slot = _chest.GetSlot(i);
                 Draw(rect, over ? SlotHover : SlotColor);
                 if (slot.Empty) continue;
-                ItemIcons.Draw(new Rect(rect.x + 8 * s, rect.y + 8 * s, rect.width - 16 * s, rect.height - 30 * s), slot.Type);
+                ItemIcons.Draw(new Rect(rect.x + 8 * s, rect.y + 8 * s, rect.width - 16 * s, rect.height - 30 * s), slot.Type,
+                    ItemDrag.IsDragging(ItemDrag.Source.Chest, i) ? .3f : 1f);
                 GUI.Label(new Rect(rect.x, rect.yMax - 22 * s, rect.width - 5 * s, 20 * s), slot.Count.ToString(), _count);
                 GUI.Label(new Rect(rect.x + 5 * s, rect.yMax - 22 * s, rect.width, 20 * s), ResourceTypeNames.Korean(slot.Type), _name);
                 if (!over) continue;
-                hover = ResourceTypeNames.Korean(slot.Type) + " " + slot.Count + "   ·   좌클릭: 모두 꺼내기   ·   우클릭: 1개 꺼내기";
+                hover = ResourceTypeNames.Korean(slot.Type) + " " + slot.Count + "   ·   좌클릭: 모두 꺼내기   ·   우클릭: 1개 꺼내기   ·   드래그: 가방으로";
                 if (e.type != EventType.MouseDown || (e.button != 0 && e.button != 1)) continue;
-                _chest.TakeToBag(_bag, i, e.button == 0 ? slot.Count : 1);
+                // 좌클릭은 눌러 두고 뗄 때 판정한다(그냥 떼면 모두 꺼내기, 끌면 드래그). 우클릭은 바로 1개.
+                if (e.button == 0) ItemDrag.Press(ItemDrag.Source.Chest, i, slot.Type, slot.Count, e.shift, e.mousePosition);
+                else _chest.TakeToBag(_bag, i, 1);
                 e.Use();
             }
             GUI.Label(new Rect(panel.x, panel.yMax - pad - 34 * s, width, 40 * s),
-                hover ?? "가방 칸 좌클릭: 상자에 넣기\n상자에서 멀어지거나 Tab: 닫기", _footer);
+                hover ?? "가방 칸 좌클릭·드래그: 상자에 넣기\n상자에서 멀어지거나 Tab: 닫기", _footer);
         }
 
         private void MakeStyles()
