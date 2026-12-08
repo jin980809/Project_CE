@@ -1,0 +1,8 @@
+{
+  "table": "SurvivalStat",
+  "rows": [
+    { "ID": 2001, "StatKey": "Fullness", "TextID": 30001, "MaxValue": 10000, "StartValue": 8000, "ChangePerMin": 500, "WarmPerMin": null, "LowThreshold": 2000, "HighThreshold": null, "HPLossPerSec": 100, "LowTempHPLossPerDegree": null, "HPLossDelay": null },
+    { "ID": 2002, "StatKey": "Hydration", "TextID": 30002, "MaxValue": 10000, "StartValue": 8000, "ChangePerMin": 500, "WarmPerMin": null, "LowThreshold": 2000, "HighThreshold": null, "HPLossPerSec": 100, "LowTempHPLossPerDegree": null, "HPLossDelay": null },
+    { "ID": 2003, "StatKey": "BodyTemp", "TextID": 30003, "MaxValue": null, "StartValue": 3650, "ChangePerMin": 60, "WarmPerMin": 100, "LowThreshold": 3550, "HighThreshold": 3800, "HPLossPerSec": 100, "LowTempHPLossPerDegree": 60, "HPLossDelay": 30000 }
+  ]
+}

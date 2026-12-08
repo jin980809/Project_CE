@@ -1,0 +1,9 @@
+{
+  "table": "StatusCure",
+  "rows": [
+    { "ID": 4101, "Source": "Item", "ItemID": 6301, "TargetEffectID": 4001, "CureType": "Remove", "Value": 0 },
+    { "ID": 4102, "Source": "Item", "ItemID": 6302, "TargetEffectID": 4001, "CureType": "RemainRate", "Value": 5000 },
+    { "ID": 4103, "Source": "RestSit", "ItemID": 0, "TargetEffectID": 0, "CureType": "DecayRate", "Value": 20000 },
+    { "ID": 4104, "Source": "RestLie", "ItemID": 0, "TargetEffectID": 0, "CureType": "DecayRate", "Value": 30000 }
+  ]
+}

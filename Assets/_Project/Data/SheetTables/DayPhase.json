@@ -1,0 +1,7 @@
+{
+  "table": "DayPhase",
+  "rows": [
+    { "ID": 7001, "PhaseKey": "Day", "Duration": 600000, "EnemyActivityRate": 10000, "TargetTempAdd": 0 },
+    { "ID": 7002, "PhaseKey": "Night", "Duration": 420000, "EnemyActivityRate": 20000, "TargetTempAdd": -180 }
+  ]
+}
