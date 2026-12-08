@@ -27,6 +27,7 @@ Unity Hub > Add > 이 폴더 선택 > 위 버전으로 열기
 | [docs/GDD.md](docs/GDD.md) | 게임 기획서 |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | 마일스톤, 일정 |
 | [docs/GITHUB_SETUP.md](docs/GITHUB_SETUP.md) | 저장소 설정, 라벨, 보드, (선택) Smart Merge |
+| [docs/ui-ux-spec.md](docs/ui-ux-spec.md) | UI/UX 기획서 |
 
 ## 기술 스택
 
