@@ -93,10 +93,10 @@ powershell -ExecutionPolicy Bypass -File Server/deploy/deploy.ps1 -HostName <탄
 | POST 🔒 | `/api/v1/rooms/{roomId}/join` | 참가. 비밀번호가 맞으면 방장 주소·포트를 받음 → `StartClient` |
 | POST 🔒 | `/api/v1/rooms/{roomId}/heartbeat` | 방장이 주기적으로 인원·버틴 일수·출발 여부 갱신. 끊기면 목록에서 빠짐 |
 | POST 🔒 | `/api/v1/rooms/{roomId}/close` | 방 닫기 (방장) |
-| GET 🔒 | `/api/v1/worlds` | 내 월드 목록 (최대 3개). 칸별 저장 번호·크기·SHA-256·버틴 일수 |
-| POST 🔒 | `/api/v1/worlds` | 월드 만들기 |
+| GET 🔒 | `/api/v1/worlds` | 내 월드 목록 (최대 3개). 섬 시드·생성기 버전, 칸별 저장 번호·크기·SHA-256·버틴 일수 |
+| POST 🔒 | `/api/v1/worlds` | 월드 만들기 (섬 시드는 서버가 정함) |
 | DELETE 🔒 | `/api/v1/worlds/{worldId}` | 월드 삭제 (클라우드 저장본도 삭제, 열린 방은 닫힘) |
-| PUT 🔒 | `/api/v1/worlds/{worldId}/saves/{slot}` | 저장본 올리기 (`slot` = `latest` 또는 `morning`). 본문 = gzip 파일, 헤더 `X-Save-Index`, `X-Days-Survived` |
+| PUT 🔒 | `/api/v1/worlds/{worldId}/saves/{slot}` | 저장본 올리기 (`slot` = `latest` 또는 `morning`). 본문 = gzip 파일, 헤더 `X-Save-Index`, `X-Days-Survived`, `X-Gen-Version`(섬 생성기 버전) |
 | GET 🔒 | `/api/v1/worlds/{worldId}/saves/{slot}` | 저장본 받기. 헤더 `X-Save-Index`, `X-Days-Survived`, `X-Save-Sha256` |
 
 방 설정(최대 인원 4, 하트비트 주기 10초, 끊김 판단 30초 등)은 `appsettings.json`의 `"Room"` 구역에서 바꿉니다 (`Rooms/RoomOptions.cs`).

@@ -10,12 +10,16 @@ public sealed record CreateWorldRequest(string? Name);
 /// <param name="DaysSurvived">이 저장본 기준 버틴 일수.</param>
 public sealed record SaveInfo(long SaveIndex, long SizeBytes, string Sha256, int DaysSurvived, DateTimeOffset SavedAt);
 
+/// <param name="Seed">섬 시드. 월드를 만들 때 서버가 정한다. 방장·참가자 모두 이 시드로 기본 섬을 만든다.</param>
+/// <param name="GenVersion">마지막 저장본을 만든 섬 생성기 버전. 0이면 저장본 없음. 내 생성기 버전과 다르면 열지 않는다.</param>
 /// <param name="DaysSurvived">클라우드에 올린 마지막 저장본 기준 버틴 일수.</param>
 /// <param name="Latest">가장 최근 저장본. 아직 올린 적 없으면 null.</param>
 /// <param name="Morning">그날 아침 저장본 (전원 기절 시 롤백용). 아직 없으면 null.</param>
 public sealed record WorldSummary(
     long WorldId,
     string Name,
+    long Seed,
+    int GenVersion,
     int DaysSurvived,
     DateTimeOffset CreatedAt,
     SaveInfo? Latest,
