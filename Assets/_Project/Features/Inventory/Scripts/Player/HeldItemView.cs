@@ -10,7 +10,7 @@ namespace ProjectCE.Features.Inventory
     /// - 모델·애니메이션은 곧 통째로 바뀌므로 Humanoid 뼈(손·가슴·엉덩이)를 찾아 붙이고, 뼈가 사라지면 다시 찾는다.
     ///   가져온 뼈대가 100배 크기일 수 있어 뼈의 자식으로 두지 않고 매 프레임 자리만 옮긴다(사냥 쪽 횃불·칼과 같은 방식).
     ///   자리와 회전은 몸 방향 기준이라 뼈 축이 모델마다 달라도 같게 보인다. 애니메이션은 건드리지 않는다.
-    /// - 활·횃불·돌칼(손)은 사냥 쪽이 따로 그리므로 여기서는 그리지 않는다.
+    /// - 활·횃불·돌 창(손)은 사냥 쪽이 따로 그리므로 여기서는 그리지 않는다.
     /// 다른 사람 화면에 보이게 하는 것(멀티 동기화)은 다른 담당이 한다.
     /// </summary>
     [DisallowMultipleComponent]
@@ -108,7 +108,7 @@ namespace ProjectCE.Features.Inventory
 
         // 사냥 쪽(IslandField)이 이미 손에 그리는 것.
         private static bool DrawnElsewhereInHand(ResourceType type) =>
-            type == ResourceType.Bow || type == ResourceType.Torch || type == ResourceType.Sword;
+            type == ResourceType.Bow || type == ResourceType.Torch || type == ResourceType.Spear || type == ResourceType.FishingRod;
 
         // ---- 기본 자리 (ItemHeldModels에 없는 아이템). 몸 방향 기준: 앞 +z, 위 +y, 오른쪽 +x.
 
@@ -124,7 +124,10 @@ namespace ProjectCE.Features.Inventory
                 case ResourceType.StoneAxe: return ItemHeldModels.StowPlace.BackRight;
                 case ResourceType.StonePickaxe: return ItemHeldModels.StowPlace.BackLeft;
                 case ResourceType.StoneHammer: return ItemHeldModels.StowPlace.HipRight;
-                case ResourceType.Sword: return ItemHeldModels.StowPlace.HipLeft;
+                // 돌 창은 길어서 등에 비스듬히 멘다.
+                case ResourceType.Spear: return ItemHeldModels.StowPlace.BackLeft;
+                // 낚시대도 길어서 창과 반대쪽 등에 비스듬히 멘다.
+                case ResourceType.FishingRod: return ItemHeldModels.StowPlace.BackRight;
                 default: return ItemHeldModels.StowPlace.None;
             }
         }
@@ -159,7 +162,7 @@ namespace ProjectCE.Features.Inventory
 
         private static bool IsTool(ResourceType type) =>
             type == ResourceType.StoneAxe || type == ResourceType.StonePickaxe || type == ResourceType.StoneHammer
-            || type == ResourceType.Sword;
+            || type == ResourceType.Spear || type == ResourceType.FishingRod;
 
         // ---- 뼈 찾기
 
@@ -231,9 +234,14 @@ namespace ProjectCE.Features.Inventory
                     Part(root, PrimitiveType.Cylinder, new Vector3(0, .1f, 0), new Vector3(.035f, .18f, .035f), Handle);
                     Part(root, PrimitiveType.Cube, new Vector3(0, .27f, 0), new Vector3(.12f, .08f, .08f), color);
                     break;
-                case ResourceType.Sword:
-                    Part(root, PrimitiveType.Cylinder, new Vector3(0, 0, 0), new Vector3(.03f, .08f, .03f), Handle);
-                    Part(root, PrimitiveType.Cube, new Vector3(0, .36f, 0), new Vector3(.05f, .56f, .015f), color);
+                case ResourceType.Spear:
+                    // 1.5m 나무 자루 끝에 돌 촉. 가운데쯤을 쥔다.
+                    Part(root, PrimitiveType.Cylinder, new Vector3(0, .1f, 0), new Vector3(.03f, .75f, .03f), Handle);
+                    Part(root, PrimitiveType.Cube, new Vector3(0, .92f, 0), new Vector3(.05f, .14f, .02f), color);
+                    break;
+                case ResourceType.FishingRod:
+                    // 2m 남짓한 가는 나무 대. 손잡이 끝 가까이를 쥔다.
+                    Part(root, PrimitiveType.Cylinder, new Vector3(0, .85f, 0), new Vector3(.025f, 1.05f, .025f), Handle);
                     break;
                 default:
                     Part(root, PrimitiveType.Cube, new Vector3(0, .04f, 0), Vector3.one * .12f, color);

@@ -24,6 +24,21 @@ namespace ProjectCE.Features.Inventory
         public string Message => Time.unscaledTime < _messageUntil ? _message : null;
         public bool NearWorkbench => Workbench.Near(transform.position);
 
+        // 가장 가까운 작업대 자리. 없으면 바로 앞.
+        private Vector3 NearestBench()
+        {
+            Vector3 best = transform.position + transform.forward;
+            float bestGap = float.MaxValue;
+            foreach (var bench in Workbench.All)
+            {
+                float gap = bench.DistanceTo(transform.position);
+                if (gap >= bestGap) continue;
+                bestGap = gap;
+                best = bench.Position;
+            }
+            return best;
+        }
+
         private void Awake()
         {
             _store = GetComponent<IResourceStore>();
@@ -60,7 +75,9 @@ namespace ProjectCE.Features.Inventory
             }
             Current = recipe;
             _elapsed = 0;
-            _worker?.BeginCraft(transform.position + transform.forward);
+            // 작업대 제작은 가장 가까운 작업대 쪽을 보고 서서 한다.
+            bool atBench = recipe.Where == CraftingRecipe.Place.Workbench;
+            _worker?.BeginCraft(atBench ? NearestBench() : transform.position + transform.forward, atBench);
             return true;
         }
 

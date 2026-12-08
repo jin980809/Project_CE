@@ -29,7 +29,10 @@ namespace ProjectCE.Features.Inventory
                 case ResourceType.SmallRoastMeat: return new Color(.62f, .4f, .2f);
                 case ResourceType.BurntMeat: return new Color(.15f, .11f, .09f);
                 case ResourceType.CampfireKit: return new Color(.8f, .38f, .15f);
-                case ResourceType.Sword: return new Color(.68f, .72f, .76f);
+                case ResourceType.Spear: return new Color(.6f, .52f, .4f);
+                case ResourceType.FishingRod: return new Color(.66f, .5f, .3f);
+                case ResourceType.Fish: return new Color(.55f, .66f, .74f);
+                case ResourceType.RoastFish: return new Color(.72f, .5f, .28f);
                 case ResourceType.Bowl: return new Color(.48f, .33f, .2f);
                 case ResourceType.SeaWater: return new Color(.16f, .42f, .5f);
                 case ResourceType.PondWater: return new Color(.36f, .55f, .42f);

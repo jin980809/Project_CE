@@ -20,7 +20,8 @@
     { "id": "small_roast_meat", "name": "구운 작은 고기", "category": "food", "stack": 10, "hold": false, "legacy": "SmallRoastMeat" },
     { "id": "burnt_meat", "name": "탄 고기", "category": "food", "stack": 10, "hold": false, "legacy": "BurntMeat" },
     { "id": "campfire_kit", "name": "모닥불 세트", "category": "placeable", "stack": 5, "hold": false, "legacy": "CampfireKit" },
-    { "id": "sword", "name": "돌칼", "category": "equipment", "stack": 1, "hold": true, "legacy": "Sword" },
+    { "id": "stone_spear", "name": "돌 창", "category": "equipment", "stack": 1, "hold": true, "legacy": "Spear" },
+    { "id": "fishing_rod", "name": "나무 낚시대", "category": "equipment", "stack": 1, "hold": true, "legacy": "FishingRod" },
     { "id": "bowl", "name": "빈 그릇", "category": "misc", "stack": 0, "hold": false, "legacy": "Bowl" },
     { "id": "sea_water", "name": "바닷물", "category": "drink", "stack": 10, "hold": false, "legacy": "SeaWater" },
     { "id": "pond_water", "name": "연못 물", "category": "drink", "stack": 10, "hold": false, "legacy": "PondWater" },
@@ -36,6 +37,8 @@
     { "id": "storage_chest_kit", "name": "보관 상자 세트", "category": "placeable", "stack": 5, "hold": false, "legacy": "StorageChestKit" },
     { "id": "tent_kit", "name": "텐트 세트", "category": "placeable", "stack": 5, "hold": false, "legacy": "TentKit" },
     { "id": "fence_post_kit", "name": "목책 세트", "category": "placeable", "stack": 5, "hold": false, "legacy": "FencePostKit" },
-    { "id": "fence_panel_kit", "name": "울타리 판자 세트", "category": "placeable", "stack": 5, "hold": false, "legacy": "FencePanelKit" }
+    { "id": "fence_panel_kit", "name": "울타리 판자 세트", "category": "placeable", "stack": 5, "hold": false, "legacy": "FencePanelKit" },
+    { "id": "fish", "name": "날생선", "category": "food", "stack": 10, "hold": false, "legacy": "Fish" },
+    { "id": "roast_fish", "name": "구운 생선", "category": "food", "stack": 10, "hold": false, "legacy": "RoastFish" }
   ]
 }

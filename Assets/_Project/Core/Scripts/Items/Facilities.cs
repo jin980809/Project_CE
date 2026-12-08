@@ -41,6 +41,17 @@ namespace ProjectCE.Core
     }
 
     /// <summary>
+    /// 설치하는 동안 사람이 할 일을 시설 쪽이 정할 때 IFacilityBuilder와 함께 붙입니다.
+    /// 예: 모닥불은 놓은 자리 앞에 쪼그려 앉아 나무를 비벼 불을 피웁니다. 없으면 제작 동작을 합니다.
+    /// 놓기 화면이 설치를 시작할 때 InstallStarted, 끝나거나 그만둘 때 InstallEnded를 부릅니다.
+    /// </summary>
+    public interface IFacilityInstallWork
+    {
+        void InstallStarted(Vector3 position);
+        void InstallEnded();
+    }
+
+    /// <summary>
     /// 시설을 짓는 기능과 놓을 자리를 고르는 기능(가방·제작)을 잇는 곳. 기능끼리 직접 참조하지 않으려고 Core에 둡니다.
     /// 예: 작업대는 인벤토리가, 모닥불은 사냥(모닥불·요리를 가진 쪽)이 등록하고, 놓기 화면은 종류만 보고 찾아 씁니다.
     /// </summary>

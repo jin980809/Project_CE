@@ -81,15 +81,18 @@
 | 짐승 줍기 | `IP_idle_crouched` (쪼그린 정도만큼 섞음) | 오른손은 Archer가 짐승에 맞춤 |
 | 손질(도축) | `IP_butcher_start` → `IP_butcher_loop` → `IP_butcher_end` | |
 | 출혈 치료 (H) | `IP_healing_torso` | |
-| 벌목 / 건설 / 제작 | `IP_Chop_Loop_01`만 / `IP_Build_Standing_*` / `IP_Build_Ground_*` | HuntingWorker가 작업 종류를 알려 줌. 벌목 시작·끝 클립은 골반이 60~70° 돌아간 자세라 넘어갈 때 몸이 홱 돌아서 빼고 반복 클립만 씀. 벌목은 줄기 표면에서 (찍는 손까지 거리 + 도끼날 0.3m, 0.6~1.3m) 떨어져 서고, 옆으로 찍는 클립이라 찍는 손이 줄기를 향하게 몸을 돌린 뒤 시작(손 위치는 클립에서 잼, 줄기는 손 높이로 쏴서 찾음) |
-| 손으로 물 마시기 (물가 E, 그릇 없을 때) | `IP_drink_floor` | 가장 가까운 물가(2.5m 안)를 찾아, 엎드렸을 때 땅을 짚은 두 손이 물가 끝에 오는 자리로 걸어가 물 쪽을 본 뒤 클립을 한 번 틂(1.1~11.6초 구간을 1.6배, 약 6.5초). 수분은 엎드리기 시작할 때 오름. 도는 동안은 이동 불가 |
+| 벌목 / 건설 / 제작 | `IP_Chop_Loop_01`만 / `IP_Build_Standing_*` / 맨손 제작·시설 설치 `IP_Build_Ground_*`, 작업대 제작 `IP_Build_Standing_*`(작업대 쪽을 보고 서서) | HuntingWorker가 작업 종류를 알려 줌. 벌목 시작·끝 클립은 골반이 60~70° 돌아간 자세라 넘어갈 때 몸이 홱 돌아서 빼고 반복 클립만 씀. 벌목은 줄기 표면에서 (찍는 손까지 거리 + 도끼날 0.3m, 0.6~1.3m) 떨어져 서고, 옆으로 찍는 클립이라 찍는 손이 줄기를 향하게 몸을 돌린 뒤 시작(손 위치는 클립에서 잼, 줄기는 손 높이로 쏴서 찾음) |
+| 손으로 물 마시기 (물가 E, 그릇 없을 때) | `IP_drink_floor` / 물속이면 `IP_Standing_Harvest_Down` → `IP_drink_bottle` | 연못 안에 서 있으면 엎드리지 않고 선 채로 떠 마심. 물가면 가장 가까운 물가(2.5m 안)를 찾아, 엎드렸을 때 땅을 짚은 두 손이 물가 끝에 오는 자리로 걸어가 물 쪽을 본 뒤 클립을 한 번 틂(1.1~11.6초 구간을 1.6배, 약 6.5초). 수분은 엎드리기 시작할 때 오름. 도는 동안은 이동 불가 |
 | 채집·나무 줍기 | `IP_Pick_Up_Wood` | 0.8~3.6초를 2.2배로 (허리 굽혀 줍는 구간만) |
 | 덤불 열매 따기 (맨손 E) | `IP_Standing_Harvest_Mid` | 덤불(지형 나무 Bush1~3) 가장자리로 걸어가 1.2배로 한 번. 열매 2~4개, 25%는 독 열매, 5분 뒤 다시 열림 (모두 임시값) |
 | 먹기 / 물(그릇) 마시기 | `IP_eat_standing_01` / `IP_drink_bottle` | 가방·퀵슬롯에서 먹을 때. 효과는 바로, 동작만 한 번(먹기 0.8~8.2초 2배, 물 0.5~4.9초 1.4배) |
 | 그릇에 물 뜨기 | `IP_fill_bottle` | 물가 끝에 오른손이 닿는 자리로 걸어가 1.2~10.5초를 1.6배로 |
 | 토하기 | `IP_vomit` | 바닷물·식중독으로 토할 때. 마시는 동작이 끝난 다음에 이어서 |
 | 모닥불 장작 넣기 / 꼬챙이 올리기 / 꺼내기 | `IP_standed_crouched_fire`(쪼그려 앉기) → `IP_Fire_Add_Wood` / `IP_cook_ground_put_food_on_stick` / `IP_cook_ground_remove_food_from_stick` | 효과는 바로. 불 앞 0.3m에 오른손이 오는 자리로 걸어가서 |
-| 나무 비벼 불 피우기 | `IP_Fire_Stick_Start` → `_Loop` → `_End` (**아직 변환 안 함**) | 꺼진 모닥불(본진 제외) 옆에서 나무를 들고 좌클릭 → 6초 비비면 나무 1개를 써서 불이 붙음. 이동 키·맞으면 멈춤. 클립을 변환하기 전에는 서서 시간만 감 |
+| 모닥불 세트 설치 = 나무 비벼 불 피우기 | `IP_Fire_Stick_Start` → `_Loop` → `_End` (**아직 변환 안 함**) | 모닥불 세트(나무 2개, 맨손 제작)를 놓으면 그 자리 앞에 쪼그려 앉아 6초 비비고, 끝나면 불 붙은 모닥불이 생김. 이동 키를 누르면 그만두고 세트를 돌려받음. 클립을 변환하기 전에는 가만히 서 있음 |
+| 창 낚시 (돌 창, 물가 우클릭 → 좌클릭) | `IP_fishing_spear_start` → `IP_fishing_spear_aim_loop` / `IP_fishing_spear_throw` → `IP_fishing_spear_collect_loaded`(잡음) 또는 `_collect_empty`(빗나감) | 찌르는 순간은 던지기 클립에서 오른손이 가장 앞으로 나간 때(클립에서 잼). 변환 전에는 창만 움직임 |
+| 낚시대 낚시 (서서) | `IP_fishing_cane_start`(던지기) → `IP_fishing_cane_loop`(기다리기) → `IP_fishing_cane_end_01`(감아 거두기) | 던지기 1.8~4.6초, 거두기 0.5초~ 구간만 1.4배로. 찌를 놓는 때 3.80초, 낚아채기 0.73~1.2초(소품 뼈 weapon_r로 분석). `IP_fishing_cane_end_02`(16.9초)는 쓰지 않음 |
+| 낚시대 낚시 (Z로 앉아서) | `IP_fishing_sit_cane_start` → `IP_fishing_sit_cane_loop` → `IP_fishing_sit_cane_end` | 원래 의자에 걸터앉는 동작이라 엉덩이·몸통·다리는 `IP_idle_sit_ground`로 덮고 팔·머리만 씀. 던지기 1.6~5.6초, 거두기 0.7초~ 구간, 찌를 놓는 때 3.97초, 낚아채기 0.95~1.4초. 앉은 자세를 거쳐 들어가고 끝나면 앉은 자세로 돌아감 |
 | 횃불 켜기 / 들고 있기 | `IP_turn_on_torch_01` / `IP_Idle_torch_01`(오른팔만, 아바타 마스크 레이어) | 퀵슬롯에서 횃불을 들면 켜는 동작(0.4~5.5초 1.5배) 뒤 오른팔을 들고 다님. 횃불은 오른손에 붙음 |
 | 기절 | `IP_loot_body_looted_death_pose_01` | |
 | 맞았을 때 | `IP_hit` | 잠깐 섞었다가 빠짐 |
@@ -111,7 +114,7 @@
 | 작업대 제작 | `IP_Repair_on_workbench_start`, `IP_Repair_on_workbench_loop`, `IP_Repair_on_workbench_end` |
 | 텐트·오두막 | `IP_enter_tent`, `IP_exit_tent`, `IP_sleep_bed_start`, `IP_sleep_bed_loop`, `IP_sleep_bed_end` |
 | 지도(M)·관찰 | `IP_idle_read_map_start`, `IP_idle_read_map_loop`, `IP_idle_read_map_end`, `IP_look_through_binoculors_start`, `IP_look_through_binoculors_loop`, `IP_look_through_binoculors_end` |
-| 작살 낚시 | `IP_fishing_spear_start`, `IP_fishing_spear_aim_loop`, `IP_fishing_spear_throw`, `IP_fishing_spear_collect_loaded`, `IP_fishing_spear_collect_empty` |
+| (1차로 옮김) 작살 낚시 | 아래 "게임에 연결된 클립" 참고 |
 | 채광·땅파기 | `IP_Pick_axe_hit_01`, `IP_Dig` |
 | 대기 변형 | `IP_idle_standing_01` ~ `IP_idle_standing_05`, `IP_Cold_Idle_Part_01` ~ `03` |
 | 제자리 회전 | `IP_Turn_In_Place_Left_180`, `IP_Turn_In_Place_Right_180` |

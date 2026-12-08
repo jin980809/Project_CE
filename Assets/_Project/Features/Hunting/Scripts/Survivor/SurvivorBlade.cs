@@ -2,32 +2,43 @@ using UnityEngine;
 
 namespace ProjectCE.Features.Hunting
 {
-    // 손에 드는 돌칼(기획서 6장 장비, R&D 10번 전투 기본). 모양만 맡고, 휘두르기 판정은 IslandField가 한다.
-    // - 칼은 오른손. 휘두를 때는 팔 동작이 없어서 칼만 몸 앞을 오른쪽에서 왼쪽으로 크게 쓸고 지나간다.
-    // - 나무 방패는 12-08 삭제.
+    // 손에 드는 돌 창(12-08, 돌칼·나무 방패 대신). 모양만 맡고, 찌르기·낚시 판정은 IslandField가 한다.
+    // - 평소(Tick): 오른손에 자루 가운데쯤을 쥐고 촉을 위로 비스듬히 세워 든다. 땅에서 찌를 때는 몸 앞으로 내질렀다 돌아온다(팔 동작 클립이 없어 창만 움직임).
+    // - 낚시 클립이 도는 동안(Hold): 두 손을 잇는 선을 따라 쥔다(클립의 손 동작에 붙어 움직임). 촉은 겨누는 물속 쪽.
+    // - 던진 뒤(Plant): 손을 떠나 겨눈 곳 물속에 꽂혀 있다가, 거두는 클립에서 다시 손으로 돌아온다.
     // 가져온 뼈대가 100배 크기라 손의 자식으로 두지 않고, 매 프레임 손 위치로 옮긴다(횃불과 같은 방식).
     public sealed class SurvivorBlade : System.IDisposable
     {
-        public const float BladeLength = .62f;
-        // 휘두르는 각도(몸 앞 기준, 오른쪽 + → 왼쪽 -).
-        const float SwingFrom = 80, SwingTo = -85;
+        // 창 길이, 쥐는 곳(자루 끝에서), 땅에서 내지르는 거리(m).
+        public const float Length = 1.5f;
+        const float Grip = .65f, MeleeThrust = .5f;
+        // 평소 촉을 세우는 각도(수평에서 위로, 도).
+        const float CarryRaise = 60;
+        // 두 손이 이보다 가까우면(m) 두 손 선으로 방향을 정하지 못한다.
+        const float HandsApart = .1f;
 
-        readonly Transform sword;
-        readonly Mesh swordMesh;
+        readonly Transform spear, fishOnTip;
+        readonly Mesh spearMesh, fishMesh;
 
         public SurvivorBlade(Transform parent, Material paint)
         {
             var s = new TreeCritters.Sculpt();
-            var grip = new Color(.32f, .22f, .13f);
-            var stone = new Color(.56f, .58f, .6f);
-            // 손잡이(손 아래로 조금) → 가로 막이 → 날(끝으로 갈수록 가늘어짐). 칼은 로컬 +z로 뻗는다.
-            s.Cone(new Vector3(0, 0, -.1f), new Vector3(0, 0, .06f), .018f, grip, 5);
-            s.Blob(new Vector3(0, 0, .07f), new Vector3(.07f, .02f, .02f), grip, 6, 3);
-            s.Cone(new Vector3(0, 0, .08f), new Vector3(0, 0, BladeLength), .035f, stone, 4);
-            swordMesh = s.Build("Sword");
-            sword = Part("Sword", swordMesh, parent, paint);
+            var wood = new Color(.45f, .32f, .18f);
+            var stone = new Color(.52f, .54f, .56f);
+            var lashing = new Color(.7f, .62f, .45f);
+            // 자루(로컬 +z로 뻗음) → 끈으로 묶은 자리 → 돌 촉.
+            s.Cone(Vector3.zero, new Vector3(0, 0, Length - .14f), .018f, wood, 5);
+            s.Blob(new Vector3(0, 0, Length - .16f), new Vector3(.026f, .026f, .05f), lashing, 5, 3);
+            s.Cone(new Vector3(0, 0, Length - .16f), new Vector3(0, 0, Length), .035f, stone, 4);
+            spearMesh = s.Build("Spear");
+            spear = Part("Spear", spearMesh, parent, paint);
 
-            sword.gameObject.SetActive(false);
+            fishMesh = FishSchool.BuildMesh(1);
+            fishOnTip = Part("Speared fish", fishMesh, spear, paint);
+            fishOnTip.localPosition = new Vector3(0, 0, Length - .22f);
+            fishOnTip.localRotation = Quaternion.Euler(0, 90, 0);
+
+            spear.gameObject.SetActive(false);
         }
 
         static Transform Part(string name, Mesh mesh, Transform parent, Material material)
@@ -39,45 +50,83 @@ namespace ProjectCE.Features.Hunting
             return part;
         }
 
-        // swing: 휘두르는 중이면 0→1 진행도, 아니면 음수.
-        public void Tick(bool showSword, Vector3 rightHand, Vector3 chest, Vector3 forward, float swing)
+        /// <summary>
+        /// 평소 들기와 땅에서 찌르기. stab: 찌르는 중이면 0→1 진행도(나갔다 돌아옴), 아니면 음수.
+        /// target: 걸으며 물속을 겨누는 중이면 그 지점(촉이 그쪽을 향함), 아니면 null.
+        /// </summary>
+        public void Tick(bool show, Vector3 rightHand, Vector3 forward, float stab, Vector3? target)
         {
-            sword.gameObject.SetActive(showSword);
-            var flat = forward;
-            flat.y = 0;
-            if (flat.sqrMagnitude < 1e-6f) flat = Vector3.forward;
-            flat.Normalize();
+            if (!Show(show, false)) return;
+            var flat = Flat(forward);
             var side = Vector3.Cross(Vector3.up, flat);
-            if (showSword)
+            // 처음엔 빠르게 나가고 천천히 돌아온다.
+            float reach = stab >= 0 ? Mathf.Sin(Mathf.PI * Mathf.Pow(Mathf.Clamp01(stab), .6f)) : 0;
+            Vector3 dir;
+            float push = 0;
+            if (target.HasValue) dir = Toward(target.Value - rightHand, flat);
+            else if (stab >= 0)
             {
-                if (swing >= 0)
-                {
-                    // 처음엔 빠르게, 끝에서 느려지게(휘두른 뒤 멈추는 느낌).
-                    float t = 1 - (1 - swing) * (1 - swing);
-                    float angle = Mathf.Lerp(SwingFrom, SwingTo, t);
-                    var way = Quaternion.AngleAxis(angle, Vector3.up) * flat;
-                    // 가슴 높이 앞쪽에서 수평으로 쓸고 지나간다.
-                    sword.position = chest + way * .25f - Vector3.up * .1f;
-                    sword.rotation = Quaternion.LookRotation(way, Vector3.up) * Quaternion.Euler(-8, 0, 90);
-                }
-                else
-                {
-                    // 평소: 오른손에 쥐고 앞으로 비스듬히 세운다.
-                    sword.position = rightHand;
-                    sword.rotation = Quaternion.LookRotation(Quaternion.AngleAxis(-35, side) * flat, Vector3.up);
-                }
+                dir = Quaternion.AngleAxis(5, side) * flat;
+                push = MeleeThrust * reach;
             }
+            else dir = Quaternion.AngleAxis(-CarryRaise, side) * flat;
+            Place(rightHand - dir * Grip + dir * push, dir);
         }
 
-        public void Hide()
+        /// <summary>
+        /// 낚시 클립(겨누기·던지기·거두기) 동안: 두 손을 잇는 선을 따라 오른손에 쥔다. 촉은 toward 쪽 끝.
+        /// caught면 촉에 물고기를 꽂아 보인다.
+        /// </summary>
+        public void Hold(Vector3 rightHand, Vector3 leftHand, Vector3 toward, bool caught)
         {
-            sword.gameObject.SetActive(false);
+            if (!Show(true, caught)) return;
+            var along = leftHand - rightHand;
+            var dir = along.sqrMagnitude > HandsApart * HandsApart ? along.normalized : Toward(toward, Vector3.forward);
+            if (Vector3.Dot(dir, toward) < 0) dir = -dir;
+            Place(rightHand - dir * Grip, dir);
         }
+
+        /// <summary>던진 창: 촉이 tip(물속)에 꽂혀 from(던진 사람 머리) 쪽으로 자루가 기운다.</summary>
+        public void Plant(Vector3 tip, Vector3 from)
+        {
+            if (!Show(true, false)) return;
+            var dir = Toward(tip - from, Vector3.down);
+            Place(tip - dir * Length, dir);
+        }
+
+        bool Show(bool show, bool caught)
+        {
+            spear.gameObject.SetActive(show);
+            if (show) fishOnTip.gameObject.SetActive(caught);
+            return show;
+        }
+
+        void Place(Vector3 position, Vector3 dir)
+        {
+            // 손 위치가 잘못 들어와도(NaN) 창이 사라지거나 오류가 쌓이지 않게 그 프레임은 그대로 둔다.
+            if (float.IsNaN(position.x + position.y + position.z) || float.IsNaN(dir.x + dir.y + dir.z)) return;
+            spear.position = position;
+            spear.rotation = Quaternion.LookRotation(dir, Mathf.Abs(dir.y) > .99f ? Vector3.forward : Vector3.up);
+        }
+
+        static Vector3 Flat(Vector3 v)
+        {
+            v.y = 0;
+            return v.sqrMagnitude < 1e-6f ? Vector3.forward : v.normalized;
+        }
+
+        static Vector3 Toward(Vector3 v, Vector3 fallback) => v.sqrMagnitude > 1e-4f ? v.normalized : fallback;
+
+        /// <summary>창끝이 닿는 곳(지금 위치).</summary>
+        public Vector3 Tip => spear.position + spear.forward * Length;
+
+        public void Hide() => spear.gameObject.SetActive(false);
 
         public void Dispose()
         {
-            if (sword) Object.Destroy(sword.gameObject);
-            Object.Destroy(swordMesh);
+            if (spear) Object.Destroy(spear.gameObject);
+            Object.Destroy(spearMesh);
+            Object.Destroy(fishMesh);
         }
     }
 }

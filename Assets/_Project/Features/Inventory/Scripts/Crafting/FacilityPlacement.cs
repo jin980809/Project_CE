@@ -160,6 +160,7 @@ namespace ProjectCE.Features.Inventory
             SetFillingHeight(0f);
 
             _worker?.BeginCraft(_installSpot);
+            (_installBuilder as IFacilityInstallWork)?.InstallStarted(_installSpot);
         }
 
         private void UpdateInstall()
@@ -211,6 +212,7 @@ namespace ProjectCE.Features.Inventory
         private void EndInstall()
         {
             if (!Installing) return;
+            (_installBuilder as IFacilityInstallWork)?.InstallEnded();
             _installBuilder = null;
             _installElapsed = 0f;
             if (_outline != null) Destroy(_outline);

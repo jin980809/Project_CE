@@ -11,13 +11,15 @@ namespace ProjectCE.Features.Hunting
     // 가방(Store)이 있으면 고기·가죽 등은 가방에 넣고, 없는 씬(HuntingTest)에서는 예전처럼 여기서 센다.
     public sealed class Camp : System.IDisposable
     {
-        public enum Item { Meat, SmallMeat, Hide, Feather, Roast, SmallRoast, Burnt }
-        static readonly string[] Names = { "고기", "작은 고기", "가죽", "깃털", "구운 고기", "구운 작은 고기", "탄 고기" };
+        public enum Item { Meat, SmallMeat, Hide, Feather, Roast, SmallRoast, Burnt, Fish, RoastFish }
+        static readonly string[] Names = { "고기", "작은 고기", "가죽", "깃털", "구운 고기", "구운 작은 고기", "탄 고기", "날생선", "구운 생선" };
 
         // How close the player must stand to use the fire, and how close it may walk to the flames.
         public const float FireReach = 1.8f, FireBlock = .5f;
         // Seconds on the spit until done, for a big and a small piece, and how long after that until it is burnt.
         const float CookSeconds = 14, SmallCookSeconds = 9, BurnSeconds = 12;
+        // 생선이 다 굽히는 시간(초, 임시값).
+        const float FishCookSeconds = 11;
         // The spit: height of the bar above the ground, and where the pieces sit along it.
         const float SpitHeight = .42f;
         static readonly float[] SpitPlaces = { -.16f, 0, .16f };
@@ -29,8 +31,10 @@ namespace ProjectCE.Features.Hunting
             public Transform body;
             public Mesh mesh;
             public Color[] colors;
-            public bool small;
+            public bool small, fish;
             public float heat;
+            // 날것일 때 색(고기는 붉고 생선은 은회색). 구울수록 갈색 → 검정으로 바뀐다.
+            public Color raw;
         }
 
         // 물 끓이기·증류(docs/SURVIVAL_BALANCE.md 1·8장). 모닥불 가운데 그릇 하나를 올려 둔다.
@@ -46,7 +50,7 @@ namespace ProjectCE.Features.Hunting
         readonly Transform root, flames;
         readonly Light glow;
         readonly Material paint, flameMaterial;
-        readonly Mesh meatMesh, smallMeatMesh;
+        readonly Mesh meatMesh, smallMeatMesh, fishMesh;
         readonly System.Collections.Generic.List<Mesh> meshes = new System.Collections.Generic.List<Mesh>();
         float clock, noticeTime;
         string notice;
@@ -126,6 +130,7 @@ namespace ProjectCE.Features.Hunting
             var sm = new TreeCritters.Sculpt();
             sm.Blob(Vector3.zero, new Vector3(.03f, .027f, .04f), Raw, 6, 4);
             smallMeatMesh = Keep(sm.Build("Small meat"));
+            fishMesh = Keep(FishSchool.BuildMesh(.75f));
 
             // 잿불 위에 얹은 그릇과 그 안의 물.
             var b = new TreeCritters.Sculpt();
@@ -162,6 +167,8 @@ namespace ProjectCE.Features.Hunting
                 case Item.Feather: return ResourceType.Feather;
                 case Item.Roast: return ResourceType.RoastMeat;
                 case Item.SmallRoast: return ResourceType.SmallRoastMeat;
+                case Item.Fish: return ResourceType.Fish;
+                case Item.RoastFish: return ResourceType.RoastFish;
                 default: return ResourceType.BurntMeat;
             }
         }
@@ -211,7 +218,9 @@ namespace ProjectCE.Features.Hunting
             return gap.sqrMagnitude < FireBlock * FireBlock;
         }
 
-        static bool Ready(Piece p) => p != null && p.heat >= (p.small ? SmallCookSeconds : CookSeconds);
+        static float CookTime(Piece p) => p.fish ? FishCookSeconds : p.small ? SmallCookSeconds : CookSeconds;
+
+        static bool Ready(Piece p) => p != null && p.heat >= CookTime(p);
 
         int FreeSlot()
         {
@@ -300,6 +309,7 @@ namespace ProjectCE.Features.Hunting
                     return true;
                 case ResourceType.Meat:
                 case ResourceType.SmallMeat:
+                case ResourceType.Fish:
                     if (!fire.Burning || FreeSlot() < 0) return false;
                     hint = "[좌클릭] 꼬챙이에 " + ResourceTypeNames.Korean(held) + " 올리기";
                     return true;
@@ -328,7 +338,8 @@ namespace ProjectCE.Features.Hunting
                     return true;
                 case ResourceType.Meat:
                 case ResourceType.SmallMeat:
-                    return PutOnSpit(held == ResourceType.SmallMeat);
+                case ResourceType.Fish:
+                    return PutOnSpit(held == ResourceType.Fish ? Item.Fish : held == ResourceType.SmallMeat ? Item.SmallMeat : Item.Meat);
                 case ResourceType.PondWater:
                     if (!Store.TrySpend(new[] { new ResourceCost(ResourceType.PondWater, 1) }, null)) return false;
                     StartPot(Pot.Boil);
@@ -420,8 +431,8 @@ namespace ProjectCE.Features.Hunting
             {
                 var p = spit[i];
                 if (!Ready(p)) continue;
-                bool burnt = p.heat >= (p.small ? SmallCookSeconds : CookSeconds) + BurnSeconds;
-                var item = burnt ? Item.Burnt : p.small ? Item.SmallRoast : Item.Roast;
+                bool burnt = p.heat >= CookTime(p) + BurnSeconds;
+                var item = burnt ? Item.Burnt : p.fish ? Item.RoastFish : p.small ? Item.SmallRoast : Item.Roast;
                 Add(item, 1);
                 Notify("+" + Names[(int)item] + " 1");
                 Object.Destroy(p.body.gameObject);
@@ -429,20 +440,20 @@ namespace ProjectCE.Features.Hunting
                 spit[i] = null;
                 return;
             }
-            PutOnSpit(Count(Item.Meat) == 0);
+            PutOnSpit(Count(Item.Meat) > 0 ? Item.Meat : Item.SmallMeat);
         }
 
-        // 날고기 한 점을 꼬챙이 빈자리에 올린다. 올렸으면 true.
-        bool PutOnSpit(bool small)
+        // 날고기·날생선(from) 한 점을 꼬챙이 빈자리에 올린다. 올렸으면 true.
+        bool PutOnSpit(Item from)
         {
             int slot = FreeSlot();
             if (slot < 0 || !fire.Burning) return false;
-            var from = small ? Item.SmallMeat : Item.Meat;
             if (Count(from) == 0) return false;
             Take(from);
-            var mesh = Object.Instantiate(small ? smallMeatMesh : meatMesh);
-            var piece = new Piece { mesh = mesh, colors = mesh.colors, small = small };
-            piece.body = Part(small ? "Small meat" : "Meat", mesh, root, paint);
+            bool small = from == Item.SmallMeat, fish = from == Item.Fish;
+            var mesh = Object.Instantiate(fish ? fishMesh : small ? smallMeatMesh : meatMesh);
+            var piece = new Piece { mesh = mesh, colors = mesh.colors, small = small, fish = fish, raw = fish ? FishSchool.Scales : Raw };
+            piece.body = Part(fish ? "Fish" : small ? "Small meat" : "Meat", mesh, root, paint);
             piece.body.localPosition = new Vector3(SpitPlaces[slot], SpitHeight, 0);
             piece.body.localRotation = Quaternion.Euler(0, 90, 0);
             spit[slot] = piece;
@@ -472,8 +483,8 @@ namespace ProjectCE.Features.Hunting
             {
                 if (p == null) continue;
                 if (fire.Burning) p.heat += dt;
-                float cook = p.small ? SmallCookSeconds : CookSeconds;
-                var color = p.heat < cook ? Color.Lerp(Raw, Done, p.heat / cook) : Color.Lerp(Done, Black, (p.heat - cook) / BurnSeconds);
+                float cook = CookTime(p);
+                var color = p.heat < cook ? Color.Lerp(p.raw, Done, p.heat / cook) : Color.Lerp(Done, Black, (p.heat - cook) / BurnSeconds);
                 for (int i = 0; i < p.colors.Length; i++) p.colors[i] = color;
                 p.mesh.colors = p.colors;
                 // The spit is turned now and then.

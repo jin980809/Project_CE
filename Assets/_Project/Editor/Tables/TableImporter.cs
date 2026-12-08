@@ -159,8 +159,9 @@ namespace ProjectCE.Editor
                 if (!types.Add(type)) { errors.Add($"{where}: legacy '{row.legacy}'가 다른 줄과 겹칩니다."); ok = false; }
                 if (ok) result.Add(new ItemDef(row.id, type, row.name.Trim(), category, row.stack, row.hold));
             }
+            // 삭제한 아이템(번호 자리만 남긴 것, [Obsolete])은 줄이 없어도 된다.
             foreach (ResourceType type in Enum.GetValues(typeof(ResourceType)))
-                if (!types.Contains(type)) errors.Add($"items.json에 ResourceType.{type} 줄(legacy \"{type}\")이 없습니다.");
+                if (!types.Contains(type) && !typeof(ResourceType).GetField(type.ToString()).IsDefined(typeof(ObsoleteAttribute), false)) errors.Add($"items.json에 ResourceType.{type} 줄(legacy \"{type}\")이 없습니다.");
             return result;
         }
 

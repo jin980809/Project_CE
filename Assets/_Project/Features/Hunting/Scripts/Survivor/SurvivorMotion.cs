@@ -25,7 +25,9 @@ namespace ProjectCE.Features.Hunting
         public enum Activity : byte
         {
             None, Sit, Sleep, Swim, Treat, Butcher, Chop, Build, Craft, Gather, Faint, Drink,
-            Eat, DrinkBottle, FillBowl, Vomit, PickBerry, LightTorch, AddWood, CookPut, CookTake, FireStick,
+            Eat, DrinkBottle, FillBowl, Vomit, PickBerry, LightTorch, AddWood, CookPut, CookTake, FireStick, DrinkScoop,
+            SpearAim, SpearThrow, SpearCatch, SpearMiss,
+            RodCast, RodSit,
         }
         public enum Style : byte { Normal, Cold, Hurt }
 
@@ -74,6 +76,8 @@ namespace ProjectCE.Features.Hunting
         const float StageBlend = .35f;
         // 물 마시기 클립 빠르기.
         const float DrinkRate = 1.6f;
+        // 낚시대 던지기·거두기 클립 빠르기(원본이 6~7초로 길어서).
+        const float RodRate = 1.4f;
 
         // 서기·앞으로 걷기·앞으로 달리기, 상태마다 하나씩(Normal, Cold, Hurt 순서).
         // 게임 걷기(2.6m/s)는 걷기 클립(0.94m/s)보다 훨씬 빠르다. 조깅 클립은 목이 앞으로 나와 뛰는 것처럼 보여서(사용자 확인 2026-12-08)
@@ -101,6 +105,11 @@ namespace ProjectCE.Features.Hunting
         readonly AnimationClipPlayable torchArm;
         float torchClock, torchWeight;
         const string TorchArmClip = "IP_Idle_torch_01", CrouchToFire = "IP_standed_crouched_fire";
+        // 앉아서 낚시할 때 하체를 덮는 땅바닥 앉기 클립과 그 시계·덮는 정도, 넘어가는 시간(초).
+        const string SitGroundClip = "IP_idle_sit_ground";
+        readonly AnimationClipPlayable sitBody;
+        float sitBodyClock, sitBodyWeight;
+        const float SitBodyBlend = .25f, StandUpBlend = .1f;
         const float TorchArmBlend = .3f;
         readonly Dictionary<Activity, Vector3> reaches = new Dictionary<Activity, Vector3>();
         readonly List<AnimationClipPlayable> playables = new List<AnimationClipPlayable>();
@@ -238,6 +247,8 @@ namespace ProjectCE.Features.Hunting
             // 한 번 동작들. 구간은 팔 근육 곡선·골반 높이로 잰 움직이는 부분(2026-12-08), 빠르기는 3~6초 안에 끝나게.
             Once(Activity.Eat, "IP_eat_standing_01", .8f, 8.2f, 2f);
             Once(Activity.DrinkBottle, "IP_drink_bottle", .5f, 4.9f, 1.4f);
+            // 물속에 서서 손으로 떠 마시기: 허리 굽혀 손을 물에 넣었다가(낮은 곳 채집) 손을 입으로 가져간다(물병 마시기). 맞는 클립이 없어 둘을 잇는다.
+            Once(Activity.DrinkScoop, "IP_drink_bottle", .5f, 4.9f, 1.4f, "IP_Standing_Harvest_Down", 0, 0, .35f);
             Once(Activity.FillBowl, "IP_fill_bottle", 1.2f, 10.5f, 1.6f);
             Once(Activity.Vomit, "IP_vomit", .3f, 5.2f, 1.2f);
             Once(Activity.PickBerry, "IP_Standing_Harvest_Mid", 0, 0, 1.2f);
@@ -248,6 +259,31 @@ namespace ProjectCE.Features.Hunting
             Once(Activity.CookTake, "IP_cook_ground_remove_food_from_stick", 0, 0, 1.2f, CrouchToFire, 1.2f, 3.4f, .45f);
             // 나무 비벼 불 피우기: 시작 → 반복(불이 붙을 때까지) → 끝. 클립을 아직 변환하지 않았으면 빠진다(호출하는 쪽은 시간만 센다).
             Define(Activity.FireStick, "IP_Fire_Stick_Start", "IP_Fire_Stick_Loop", "IP_Fire_Stick_End", .35f);
+            // 창 낚시: 물속을 겨누고 찌른 뒤, 잡았으면 물고기를 빼 들고 아니면 빈 창을 거둔다.
+            // 겨누다 걸으면 바로 걷기로 넘어가야 해서 시작 클립 없이 반복 클립만 쓴다.
+            Define(Activity.SpearAim, null, "IP_fishing_spear_aim_loop", null, .3f);
+            Once(Activity.SpearThrow, "IP_fishing_spear_throw", 0, 0, 1.2f);
+            Once(Activity.SpearCatch, "IP_fishing_spear_collect_loaded", 0, 0, 1.2f);
+            Once(Activity.SpearMiss, "IP_fishing_spear_collect_empty", 0, 0, 1.2f);
+            // 낚시대: 던지기(시작) → 찌를 보며 기다리기(반복) → 줄 감아 거두기(끝). 앉아서 낚는 것은 앉은 자세를 거친다(via, 끝나면 다시 앉은 자세).
+            var rod = Define(Activity.RodCast, "IP_fishing_cane_start", "IP_fishing_cane_loop", "IP_fishing_cane_end_01", .35f);
+            // 구간·순간은 원본 클립의 소품 뼈(weapon_r)로 대 끝 궤적을 잰 값(12-08, 원본 1배속 초):
+            // 서서 던지기는 0~2.2초 가만히 → 2.3~3.45초 뒤로 넘김 → 3.5~3.83초 앞으로 휘두름(3.80초에 대가 앞 72°) → 4.25초부터 멈춤.
+            // 거두기는 0~0.7초 가만히 → 0.73~1.2초 대를 홱 들어 낚아챔 → 내림.
+            if (rod != null)
+            {
+                Trim(rod, 1.8f, 4.6f, .5f, 0, RodRate);
+                SetRodTimes(Activity.RodCast, rod, 3.80f, .73f, 1.2f);
+            }
+            var rodSit = Define(Activity.RodSit, "IP_fishing_sit_cane_start", "IP_fishing_sit_cane_loop", "IP_fishing_sit_cane_end", .35f);
+            if (rodSit != null)
+            {
+                // 앉아서 던지기는 0~1.9초 가만히 → 2.8~3.4초 뒤로 넘김 → 3.5~4.0초 앞으로 휘두름(3.97초에 대가 수직을 지나 앞으로) → 약 5초에 멈춤.
+                // 거두기는 0~0.9초 가만히 → 0.95~1.4초 낚아챔 → 내림.
+                Trim(rodSit, 1.6f, 5.6f, .7f, 0, RodRate);
+                SetRodTimes(Activity.RodSit, rodSit, 3.97f, .95f, 1.4f);
+                if (sit != null) rodSit.via = Activity.Sit;
+            }
             // 물가에서 무릎 꿇고 엎드려 물 마시기(14초 클립). 골반 높이로 잰 움직임: 1.2초에 앉기 시작, 4.2~8초 엎드려 마심, 11.4초에 다 일어섬.
             // 앞뒤 가만히 있는 부분을 잘라 1.6배로 튼다(약 6.5초).
             var drink = Define(Activity.Drink, null, "IP_drink_floor", null, .3f);
@@ -267,7 +303,7 @@ namespace ProjectCE.Features.Hunting
             weights = new float[playables.Count];
             times = new float[playables.Count];
             // 횃불을 든 오른팔: 온몸 자세(mixer) 위에 오른팔만 횃불 든 클립으로 덮는다(걸으면서도 횃불을 들고 있게).
-            layers = AnimationLayerMixerPlayable.Create(graph, 2);
+            layers = AnimationLayerMixerPlayable.Create(graph, 3);
             graph.Connect(mixer, 0, layers, 0);
             layers.SetInputWeight(0, 1);
             if (library.TryGetValue(TorchArmClip, out var torchClip))
@@ -280,6 +316,18 @@ namespace ProjectCE.Features.Hunting
                 layers.SetLayerMaskFromAvatarMask(1, RightArmMask());
             }
             layers.SetInputWeight(1, 0);
+            // 앉아서 낚시: 낚시 클립(IP_fishing_sit_cane_*)은 의자에 걸터앉은 동작(엉덩이 0.5m, 무릎 세움)이라
+            // 엉덩이·몸통·다리는 땅바닥 앉기 클립으로 덮고, 팔·손가락·머리만 낚시 클립을 쓴다(사용자 선택 12-08).
+            if (library.TryGetValue(SitGroundClip, out var groundClip))
+            {
+                sitBody = AnimationClipPlayable.Create(graph, groundClip);
+                sitBody.SetApplyFootIK(false);
+                sitBody.SetApplyPlayableIK(false);
+                sitBody.Pause();
+                graph.Connect(sitBody, 0, layers, 2);
+                layers.SetLayerMaskFromAvatarMask(2, LowerBodyMask());
+            }
+            layers.SetInputWeight(2, 0);
             AnimationPlayableOutput.Create(graph, "Pose", animator).SetSourcePlayable(layers);
             graph.Play();
             // 작업 자리를 정하려고 클립 속 손·머리 위치를 한 번 잰다(클립을 바꿔도 자리가 저절로 맞게).
@@ -307,12 +355,32 @@ namespace ProjectCE.Features.Hunting
                 var r = Measure(stick.loop, 0, lengths[stick.loop], HumanBodyBones.RightHand, p => -p.y, out _);
                 if (r.HasValue) reaches[Activity.FireStick] = r.Value;
             }
+            // 창이 손을 떠나는 순간: 던지기 클립에서 오른손이 가장 빠르게 앞으로 나가는 때(그때 물고기를 맞혔는지 본다).
+            // 가장 앞에 있는 때로 재면 겨누는 자세(클립 처음)가 가장 앞이라 0초가 나왔다.
+            var thrust = acts[(int)Activity.SpearThrow];
+            if (thrust != null)
+            {
+                float to = thrust.exitTo > 0 ? thrust.exitTo : lengths[thrust.exit];
+                Vector3? before = null;
+                var r = Measure(thrust.exit, thrust.exitFrom, to, HumanBodyBones.RightHand, p =>
+                {
+                    float speed = before.HasValue ? p.z - before.Value.z : float.NegativeInfinity;
+                    before = p;
+                    return speed;
+                }, out float at);
+                if (r.HasValue)
+                {
+                    reaches[Activity.SpearThrow] = r.Value;
+                    SpearStrike = Mathf.Max(.1f, (at - thrust.exitFrom) / thrust.rate);
+                }
+            }
             if (!measuredOnce)
             {
                 measuredOnce = true;
                 var text = new System.Text.StringBuilder("SurvivorMotion: 클립에서 잰 위치(모델 기준 m) 찍는 손 ")
                     .Append(ChopHand).Append(", 마시는 머리 ").Append(DrinkHead).Append(", 마실 때 손 ").Append(DrinkHands);
                 foreach (var pair in reaches) text.Append(", ").Append(pair.Key).Append(' ').Append(pair.Value);
+                foreach (var pair in castTimes) text.Append(", 던지는 순간 ").Append(pair.Key).Append(' ').Append(pair.Value.ToString("0.00")).Append("초");
                 Debug.Log(text.ToString());
             }
         }
@@ -333,8 +401,39 @@ namespace ProjectCE.Features.Hunting
         /// </summary>
         public bool TryReach(Activity activity, out Vector3 reach) => reaches.TryGetValue(activity, out reach);
 
+        readonly Dictionary<Activity, float> castTimes = new Dictionary<Activity, float>();
+        readonly Dictionary<Activity, Vector2> reelTimes = new Dictionary<Activity, Vector2>();
+
+        // 원본 클립 시간(초)으로 적은 찌를 놓는 순간과 낚아채는 구간을, 잘라 낸 구간·빠르기를 반영해 동작을 튼 뒤 시간으로 바꿔 둔다.
+        void SetRodTimes(Activity activity, Act act, float release, float liftFrom, float liftTo)
+        {
+            castTimes[activity] = Mathf.Max(0, release - act.enterFrom) / act.rate;
+            reelTimes[activity] = new Vector2(Mathf.Max(0, liftFrom - act.exitFrom) / act.rate, Mathf.Max(0, liftTo - act.exitFrom) / act.rate);
+        }
+
+        /// <summary>낚시대 끝 클립을 튼 뒤 대를 들어 낚아채기 시작하는 때(x)와 다 들어 올린 때(y, 초). 클립이 없으면 false.</summary>
+        public bool TryReelTimes(Activity activity, out Vector2 seconds) => reelTimes.TryGetValue(activity, out seconds);
+
+        /// <summary>낚시대 시작 클립을 튼 뒤 찌가 손을 떠나는 때(초). 클립이 없으면 false.</summary>
+        public bool TryCastTime(Activity activity, out float seconds) => castTimes.TryGetValue(activity, out seconds);
+
+        /// <summary>창 찌르기 클립을 튼 뒤 창이 가장 앞으로 나가는 때(초). 클립이 없으면 null.</summary>
+        public float? SpearStrike { get; private set; }
+
         /// <summary>횃불을 든 오른팔 자세를 얼마나 덮을지(0~1). 횃불을 들면 1.</summary>
         public float TorchArm { get; set; }
+
+        // 엉덩이·몸통(Body)과 두 다리만 켠 휴머노이드 마스크. 팔·손가락·머리는 아래 층(온몸 클립)을 그대로 쓴다.
+        static AvatarMask LowerBodyMask()
+        {
+            var mask = new AvatarMask();
+            for (var part = (AvatarMaskBodyPart)0; part < AvatarMaskBodyPart.LastBodyPart; part++) mask.SetHumanoidBodyPartActive(part, false);
+            mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.Root, true);
+            mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.Body, true);
+            mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.LeftLeg, true);
+            mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.RightLeg, true);
+            return mask;
+        }
 
         // 오른팔(어깨~손가락)만 켠 휴머노이드 마스크.
         static AvatarMask RightArmMask()
@@ -486,6 +585,20 @@ namespace ProjectCE.Features.Hunting
                 torchClock += dt;
                 torchArm.SetTime(Mathf.Repeat(torchClock, torchArm.GetAnimationClip().length));
                 layers.SetInputWeight(1, torchWeight);
+            }
+            // 앉아서 낚시하는 동안만 하체를 땅바닥 앉기로 덮는다(앞뒤 앉기 자세와 같은 클립이라 넘어갈 때 튀지 않음).
+            // 앉아 있는(앉기 반복) 동안에도 덮어 둔다. 앉은 낚시로 들어가고 나올 때마다 덮기를 켜고 끄면, 그사이 낚시 클립의
+            // 의자에 앉은 엉덩이(0.5m)가 잠깐 섞여 던질 때·거둘 때 엉덩이가 들썩였다(12-08). 앉기 반복 클립과 같은 클립이라 덮어도 모습은 같다.
+            bool sitLoop = current == Activity.Sit && stage == Stage.Loop;
+            // 일어나는 클립(앉기 끝)이 시작되면 엉덩이가 바로 올라가야 해서 빨리 뺀다.
+            sitBodyWeight = current == Activity.RodSit || sitLoop ? 1
+                : Mathf.MoveTowards(sitBodyWeight, 0, dt / (current == Activity.Sit ? StandUpBlend : SitBodyBlend));
+            if (sitBody.IsValid())
+            {
+                // 앉기 반복 클립과 같은 시간으로 맞춰 숨쉬기가 어긋나지 않게 한다.
+                sitBodyClock = sitLoop ? ShownTime() : sitBodyClock + dt;
+                sitBody.SetTime(Mathf.Repeat(sitBodyClock, sitBody.GetAnimationClip().length));
+                layers.SetInputWeight(2, sitBodyWeight);
             }
             graph.Evaluate(0);
             // 걷기·달리기 클립은 고개를 숙여 땅을 보고 걸어서, 움직이는 만큼 시선을 수평으로 들어 준다.
