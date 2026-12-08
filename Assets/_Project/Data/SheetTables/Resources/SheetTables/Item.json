@@ -1,0 +1,24 @@
+{
+  "table": "Item",
+  "rows": [
+    { "ID": 6001, "TextID": 30004, "ItemType": "Clothing", "Slot": "Shoes", "MaxStack": 1, "Durability": null, "MoveSpeedRate": 10000, "StartEquipped": true },
+    { "ID": 6002, "TextID": 30005, "ItemType": "Material", "Slot": "None", "MaxStack": 10, "Durability": null, "MoveSpeedRate": 10000, "StartEquipped": false },
+    { "ID": 6003, "TextID": 30006, "ItemType": "Clothing", "Slot": "Bottom", "MaxStack": 1, "Durability": null, "MoveSpeedRate": 10000, "StartEquipped": false },
+    { "ID": 6101, "TextID": 30007, "ItemType": "KeyItem", "Slot": "Hand", "MaxStack": 1, "Durability": null, "MoveSpeedRate": 9000, "StartEquipped": false },
+    { "ID": 6201, "TextID": 30008, "ItemType": "Tool", "Slot": "None", "MaxStack": 1, "Durability": null, "MoveSpeedRate": 10000, "StartEquipped": false },
+    { "ID": 6202, "TextID": 30009, "ItemType": "Tool", "Slot": "None", "MaxStack": 1, "Durability": null, "MoveSpeedRate": 10000, "StartEquipped": false },
+    { "ID": 6203, "TextID": 30010, "ItemType": "Tool", "Slot": null, "MaxStack": 1, "Durability": null, "MoveSpeedRate": 10000, "StartEquipped": false },
+    { "ID": 6204, "TextID": 30011, "ItemType": "Tool", "Slot": "Hand", "MaxStack": 1, "Durability": null, "MoveSpeedRate": 10000, "StartEquipped": false },
+    { "ID": 6301, "TextID": 30012, "ItemType": "Consumable", "Slot": "None", "MaxStack": null, "Durability": null, "MoveSpeedRate": 10000, "StartEquipped": false },
+    { "ID": 6302, "TextID": 30013, "ItemType": "Consumable", "Slot": "None", "MaxStack": null, "Durability": null, "MoveSpeedRate": 10000, "StartEquipped": false },
+    { "ID": 6401, "TextID": 30014, "ItemType": "Food", "Slot": "None", "MaxStack": 10, "Durability": null, "MoveSpeedRate": 10000, "StartEquipped": false },
+    { "ID": 6402, "TextID": 30015, "ItemType": "Food", "Slot": "None", "MaxStack": 10, "Durability": null, "MoveSpeedRate": 10000, "StartEquipped": false },
+    { "ID": 6403, "TextID": 30016, "ItemType": "Food", "Slot": "None", "MaxStack": 10, "Durability": null, "MoveSpeedRate": 10000, "StartEquipped": false },
+    { "ID": 6404, "TextID": 30017, "ItemType": "Food", "Slot": "None", "MaxStack": 10, "Durability": null, "MoveSpeedRate": 10000, "StartEquipped": false },
+    { "ID": 6405, "TextID": 30018, "ItemType": "Food", "Slot": "None", "MaxStack": 10, "Durability": null, "MoveSpeedRate": 10000, "StartEquipped": false },
+    { "ID": 6406, "TextID": 30019, "ItemType": "Food", "Slot": "None", "MaxStack": 10, "Durability": null, "MoveSpeedRate": 10000, "StartEquipped": false },
+    { "ID": 6501, "TextID": 30020, "ItemType": "Material", "Slot": "None", "MaxStack": 10, "Durability": null, "MoveSpeedRate": 10000, "StartEquipped": false },
+    { "ID": 6502, "TextID": 30021, "ItemType": "Material", "Slot": "None", "MaxStack": 10, "Durability": null, "MoveSpeedRate": 10000, "StartEquipped": false },
+    { "ID": 6503, "TextID": 30022, "ItemType": "Material", "Slot": "None", "MaxStack": 10, "Durability": null, "MoveSpeedRate": 10000, "StartEquipped": false }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "table": "Workbench",
+  "rows": [
+    { "ID": 8101, "Level": 1 },
+    { "ID": 8102, "Level": 2 },
+    { "ID": 8103, "Level": 3 }
+  ]
+}

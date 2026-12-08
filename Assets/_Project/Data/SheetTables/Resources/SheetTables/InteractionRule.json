@@ -1,0 +1,11 @@
+{
+  "table": "InteractionRule",
+  "rows": [
+    { "ID": 5001, "RuleCode": "I-01", "Target": "Food", "Trigger": "Eat", "ConditionKey": "Spoiled", "ConditionValue": null, "Chance": null, "HPDamage": null, "EffectID": 4003, "ExtraEffectID": 0, "ExtraChance": null, "Scope": "MVP", "ContentEnabled": true },
+    { "ID": 5002, "RuleCode": "I-02", "Target": "Meat", "Trigger": "Eat", "ConditionKey": "Raw", "ConditionValue": null, "Chance": null, "HPDamage": null, "EffectID": 4003, "ExtraEffectID": 0, "ExtraChance": null, "Scope": "MVP", "ContentEnabled": true },
+    { "ID": 5003, "RuleCode": "I-03", "Target": "ShellStone", "Trigger": "StepOn", "ConditionKey": "Barefoot", "ConditionValue": null, "Chance": null, "HPDamage": null, "EffectID": 0, "ExtraEffectID": 4001, "ExtraChance": null, "Scope": "MVP", "ContentEnabled": true },
+    { "ID": 5004, "RuleCode": "I-04", "Target": "VenomSnake", "Trigger": "Bite", "ConditionKey": "BarefootShorts", "ConditionValue": null, "Chance": null, "HPDamage": null, "EffectID": 4002, "ExtraEffectID": 0, "ExtraChance": null, "Scope": "EXT", "ContentEnabled": false },
+    { "ID": 5005, "RuleCode": "I-05", "Target": "Snake", "Trigger": "Bite", "ConditionKey": "None", "ConditionValue": null, "Chance": null, "HPDamage": null, "EffectID": 0, "ExtraEffectID": 0, "ExtraChance": null, "Scope": "EXT", "ContentEnabled": false },
+    { "ID": 5006, "RuleCode": "I-06", "Target": "BerryMushroom", "Trigger": "Eat", "ConditionKey": "Poisonous", "ConditionValue": null, "Chance": 10000, "HPDamage": null, "EffectID": 4002, "ExtraEffectID": 0, "ExtraChance": null, "Scope": "MVP", "ContentEnabled": true }
+  ]
+}
