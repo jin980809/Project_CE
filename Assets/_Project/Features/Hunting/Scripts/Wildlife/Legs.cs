@@ -31,19 +31,16 @@ namespace ProjectCE.Features.Hunting
         public Legs(Transform player)
         {
             this.player = player;
-            var bones = new Dictionary<string, Transform>();
-            foreach (var t in player.GetComponentsInChildren<Transform>()) bones[t.name] = t;
-            Transform Bone(string name)
-            {
-                if (!bones.TryGetValue(name, out var bone)) throw new System.InvalidOperationException("Missing survivor bone: " + name);
-                return bone;
-            }
+            // 휴머노이드 이름으로 찾는다(새 모델은 Mixamo 이름이라 Animator의 휴머노이드 매핑으로 찾음).
+            Transform Bone(string name) => SurvivorBody.RequiredBone(player, name);
             Leg Limb(string side)
             {
+                var foot = Bone(side + "Foot");
                 var leg = new Leg
                 {
                     upper = Bone(side + "UpperLeg"), lower = Bone(side + "LowerLeg"),
-                    foot = Bone(side + "Foot"), toes = Bone(side + "Toes")
+                    // 발가락 뼈가 휴머노이드에 연결되지 않은 모델이면 발로 대신한다.
+                    foot = foot, toes = SurvivorBody.Bone(player, side + "Toes") ?? foot
                 };
                 Vector3 first = leg.lower.position - leg.upper.position, second = leg.foot.position - leg.lower.position;
                 Bones.AddRange(new[] { leg.upper, leg.lower, leg.foot, leg.toes });

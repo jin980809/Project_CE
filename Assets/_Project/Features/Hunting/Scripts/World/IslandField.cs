@@ -33,7 +33,16 @@ namespace ProjectCE.Features.Hunting
         // 장면에 토끼가 하나도 없을 때(서식지 모드) 새 토끼의 크기. 사냥 테스트 씬의 토끼와 같다.
         const float DefaultHareScale = 1.4f;
         HuntWorld world;
-        FieldMotion playerMotion;
+        // 생존자 클립 재생(휴머노이드). 이동·활동 클립 위에 Archer가 활·손 자세를 얹는다.
+        SurvivorMotion playerMotion;
+        SurvivorMotion.Activity motionActivity;
+        SurvivorMotion.Style motionMood;
+        // 줍기 중 쪼그린 정도(0~1). PosePickUp이 정하고 다음 프레임 클립에 쓴다.
+        float motionCrouch;
+        // 시작·끝 클립(앉기·일어나기 등)이 도는 중이라 움직일 수 없으면 true.
+        bool motionHold;
+        // 손으로 물을 떠 마시는 중(무릎 꿇고 엎드려 마시는 클립). 클립이 한 번 돌고 끝나면 꺼진다.
+        bool handDrinking, drinkShown;
         readonly List<FieldRat> rats = new List<FieldRat>();
         // 멧돼지(적대 동물)와 생존자 체력. 체력은 팀 시스템이 생기기 전까지 쓰는 최소 구현(SurvivorHealth).
         readonly List<FieldBoar> boars = new List<FieldBoar>();
@@ -70,8 +79,10 @@ namespace ProjectCE.Features.Hunting
         bool swimming, underwater;
         // 수면에서 발까지의 목표 깊이(m). Ctrl로 늘리고, 떼면 서서히(Space면 빨리) 줄어든다.
         float swimDepth;
-        float swimSurface, swimWeight, swimStroke, swimDrive;
-        float diveBlend, driftBlend;
+        float swimSurface, swimWeight, swimDrive;
+        float diveBlend;
+        // 잠수할 때 몸을 앞으로 숙이는 각도(도).
+        const float DiveLean = 70f;
         WaterKind waterHere;
         // 물가에서 이만큼 안이면 뜰 수 있다(m). 손으로 떠 마시면 그릇 반 잔만큼.
         const float WaterReach = 1.2f, HandSip = .5f;
@@ -88,9 +99,10 @@ namespace ProjectCE.Features.Hunting
         SurvivorBlade blade;
         // 3인칭 조작으로 고정한다(쿼터뷰 안 씀). 이때 V는 탑뷰 ↔ 3인칭 백뷰 전환이다.
         static readonly bool ThirdPersonOnly = true;
-        // 12/4 기획 변경: 3인칭 대신 탑뷰로 시작한다(ThirdPersonOnly일 때). false면 예전 3인칭.
+        // 12/4 기획 변경으로 탑뷰로 시작했었다(true면 탑뷰, false면 3인칭 백뷰로 시작).
         // 탑뷰에서 A/D는 옆걸음 대신 몸을 그쪽으로 돌린 뒤 몸 앞쪽으로 걷는다.
-        static readonly bool TopViewStart = true;
+        // 12/8: 기본 시점을 다시 3인칭 백뷰로(V로 탑뷰 전환은 그대로).
+        static readonly bool TopViewStart = false;
         // 휘두르는 중이면 지난 시간(초), 아니면 음수.
         float swingTime = -1, swingCool;
         bool swingHit, blocking;
@@ -106,8 +118,6 @@ namespace ProjectCE.Features.Hunting
         float stunned;
         // 기절·치료·경직은 기존 무릎 꿇기 자세를 쓴다.
         float injuryKneel;
-        // 전환 중 다시 Z를 누르거나 움직이면 현재 자세에서 이어 간다 (서기 0, 앉기 1, 눕기 2).
-        float restPhase;
 
         // ---- 출혈 치료 (H 길게, 통합기획서 6-4)
         // 붕대: 출혈이 즉시 멈춘다. 붕대가 없으면 바닷물(소금물) 한 그릇으로 씻어 남은 시간을 절반으로(출혈마다 한 번).
@@ -322,18 +332,19 @@ namespace ProjectCE.Features.Hunting
         readonly List<Arrow> arrows = new List<Arrow>();
         bool aiming, cursorLocked;
         Camera view;
-        Material paint, skin;
+        Material paint;
         // Third-person camera; swap it for another that gives a heading (Yaw), a Camera (View) and a Reach.
         FollowCamera cam;
-        // 걸음 한 주기에 나아가는 거리. survivor_model.py의 한 주기(걷기 1.32m, 달리기 2.4m)보다 조금 길게 잡아
-        // 박자를 늦췄다. 그만큼 발이 살짝 미끄러지지만, 모델을 키워(예전 2.4배) 텐트·나무와 크기가 어긋나는 것보다 낫다.
-        const float PlayerWalkStride = 1.5f, PlayerRunStride = 2.8f;
         float runBlend;
-        float gait, blend, shotWanted;
+        float blend, shotWanted;
         // 점프: 위로 가는 속도(아래로 떨어지면 음수). 생존자 몸(CharacterController)이 Move로 실제로 오르내린다.
         // 높이 1m, 체공 약 .7초. 떨어질 때는 같은 중력으로 점점 빨라지고, 아주 높은 데서는 MaxFallSpeed에서 더 빨라지지 않는다.
         const float JumpHeight = 1f, JumpGravity = 16, MaxFallSpeed = 18;
         float liftSpeed;
+        // 뛰어오른 자리의 발 높이(카메라가 점프 동안 이 높이를 기준으로 봄). 땅에 있으면 null.
+        float? jumpBase;
+        // 이보다 느리게 내려와 닿으면(계단·비탈) 무릎을 굽히지 않는다(m/s).
+        const float LandSoftSpeed = 2.5f;
         bool bodyGrounded = true;
         CharacterController body;
         bool Airborne => !bodyGrounded || liftSpeed > 0;
@@ -348,7 +359,8 @@ namespace ProjectCE.Features.Hunting
         {
             // landscape is the island; another level leaves it empty and brings its own colliders on the hunting layers.
             if (_landscape) EnsureModel(_landscape, "Island");
-            EnsureModel(_player, "Survivor");
+            // 생존자 모델은 플레이어 기능의 휴머노이드 모델(Resources/Player/Survivor_Male)을 쓴다. 다른 사람 아바타도 같은 모델.
+            if (_player.childCount == 0) SurvivorBody.Create(_player);
             var playerModel = _player.GetChild(0);
             foreach (var rabbit in _rabbits) EnsureModel(rabbit, "FieldRabbit");
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
@@ -356,12 +368,8 @@ namespace ProjectCE.Features.Hunting
             paint = new Material(Resources.Load<Shader>("Hunting/Shaders/IslandPaint"));
             foreach (var renderer in GetComponentsInChildren<Renderer>())
                 renderer.sharedMaterial = paint;
-            skin = new Material(Resources.Load<Shader>("Hunting/Shaders/SurvivorSkin"));
-            skin.SetTexture("_MainTex", Resources.Load<Texture2D>("Hunting/Textures/Survivor_Color"));
-            skin.SetTexture("_BumpMap", Resources.Load<Texture2D>("Hunting/Textures/Survivor_Normal"));
-            skin.SetTexture("_OrmMap", Resources.Load<Texture2D>("Hunting/Textures/Survivor_ORM"));
-            foreach (var renderer in _player.GetComponentsInChildren<Renderer>())
-                renderer.sharedMaterial = skin;
+            // 위에서 칠한 섬 재질 대신 생존자 재질(URP Lit)을 다시 입힌다.
+            SurvivorBody.Dress(playerModel.gameObject);
             // Island only: colliders for its shore and for its trees and rocks (without the grass), on the hunting layers.
             if (_landscape)
                 foreach (var part in _landscape.GetComponentsInChildren<MeshFilter>())
@@ -398,8 +406,8 @@ namespace ProjectCE.Features.Hunting
             Ground(_player);
             Settle(_player);
             SetUpBody();
-            playerMotion = new FieldMotion(playerModel.gameObject, "Survivor", "Idle", "Walk", "Run");
-            playerMotion.Pose(0, 0, 0);
+            playerMotion = new SurvivorMotion(playerModel.gameObject);
+            playerMotion.Tick(0, Vector3.zero, 0, 0, true);
             archer = new Archer(_player, paint);
             belt = new Belt(_player, paint);
             fur = new PhysicsMaterial("Fur") { dynamicFriction = .45f, staticFriction = .6f, bounciness = 0 };
@@ -727,9 +735,10 @@ namespace ProjectCE.Features.Hunting
             cam?.Close(Picking, pickFacing, dt);
             stunned -= dt;
             injuryKneel = Mathf.MoveTowards(injuryKneel, Health.Fainted || treating || Effects.Stiff ? 1 : 0, dt / ButcherKneelSeconds);
-            float targetRestPhase = rest == RestPose.Lie ? 2f : rest == RestPose.Sit ? 1f : 0f;
-            restPhase = Mathf.MoveTowards(restPhase, targetRestPhase, dt / (Resting ? .7f : .3f));
-            if (Picking || butchering || treating || MovementLocked || Stunned || Resting || Effects.Stiff) input = Vector3.zero;
+            // 앉기·눕기 같은 시작·끝 클립이 도는 동안은 움직이지 않는다(일어나는 클립이 끝나야 걸을 수 있음).
+            // 작업 자리로 걸어가는 중에도 마찬가지(자리에 닿을 때까지 조작을 막음).
+            motionHold = spotActive || playerMotion != null && playerMotion.Holds(MotionActivity());
+            if (Picking || butchering || treating || MovementLocked || Stunned || Resting || Effects.Stiff || motionHold) input = Vector3.zero;
             if (aiming && HuntInput.FirePressed) shotWanted = ShotMemory;
             // 쿼터뷰: WASD는 화면 기준(W = 화면 위쪽). 3인칭은 카메라 방향 기준(W = 화면 안쪽), 조준 중에는 조준 방향 기준(A/D 옆걸음, S 뒷걸음).
             float moveYaw = cam == null ? _player.eulerAngles.y : aiming ? cam.AimYaw : cam.Yaw;
@@ -744,10 +753,10 @@ namespace ProjectCE.Features.Hunting
             bool turnToWalk = (swimming || cam != null && cam.ThirdPerson) && !aiming && !blocking && input.sqrMagnitude > .01f;
             if (turnToWalk) yaw = Quaternion.LookRotation(direction).eulerAngles.y;
             Vector3 beforeMove = _player.position;
-            bool walking = Approach(dt) || butcherWalked;
+            bool walking = Approach(dt) || butcherWalked || StepToSpot(dt);
             // 몸은 커서 쪽(조준 중에는 조준 방향, 달릴 때는 가는 쪽)을 본다. 그래서 걸을 때는 옆걸음·뒷걸음도 된다.
             // 줍기·손질·건설·나무베기·치료 중에는 그쪽 코드가 몸을 돌리거나 멈춰 있으므로 건드리지 않는다.
-            if (!Picking && !butchering && !treating && !MovementLocked && !Health.Fainted && !Resting && !Effects.Stiff)
+            if (!Picking && !butchering && !treating && !MovementLocked && !Health.Fainted && !Resting && !Effects.Stiff && !motionHold)
                 _player.rotation = Quaternion.RotateTowards(_player.rotation, Quaternion.Euler(0, yaw, 0), dt * 720);
             if (turnToWalk)
             {
@@ -776,6 +785,7 @@ namespace ProjectCE.Features.Hunting
             if (swimming)
             {
                 liftSpeed = 0f;
+                jumpBase = null;
                 bodyGrounded = false;
                 float floorDepth = Mathf.Max(0f, depth - DiveFloorClearance);
                 // 물에 막 들어왔으면 지금 발 깊이에서 시작한다(수면으로 튀어 오르지 않게).
@@ -794,24 +804,34 @@ namespace ProjectCE.Features.Hunting
                 underwater = false;
                 Jump(dt);
             }
-            float stride = Mathf.Lerp(PlayerWalkStride, PlayerRunStride, runBlend);
-            float sign = Vector3.Dot(travel, _player.forward) < -.1f * travel.magnitude ? -1f : 1f;
-            if (!wasAirborne) gait = Mathf.Repeat(gait + sign * travel.magnitude / stride, 1f);
             blend = Mathf.MoveTowards(blend, walking && !swimming ? 1 : 0, dt * 8);
             swimWeight = Mathf.MoveTowards(swimWeight, swimming ? 1f : 0f, dt * 3f);
             float progress = dt > 0f ? Mathf.Clamp01(travel.magnitude / (SwimSpeed * dt)) : 0f;
             swimDrive = Mathf.MoveTowards(swimDrive, swimming ? progress : 0f, 3f * dt);
-            swimStroke = Mathf.Repeat(swimStroke + dt * Mathf.Lerp(.6f, 1f, swimDrive), 1f);
             archer.Tick(dt, aiming, walking, runBlend);
             archer.Reset();
-            playerMotion.Pose(Time.time, gait, blend * (1 - runBlend), blend * runBlend);
-            archer.ApplyRest(restPhase);
-            // Ctrl을 누르면 잠수 자세. 떼고 물속에서 떠오르는 동안은 둥둥 뜬 자세인데, 헤엄쳐 움직이면 그만큼 잠수 자세로 섞는다.
-            float diveTarget = diveHeld ? 1f : underwater ? swimDrive : 0f;
-            float driftTarget = underwater && !diveHeld ? 1f - swimDrive : 0f;
-            diveBlend = Mathf.MoveTowards(diveBlend, diveTarget, dt * 2.5f);
-            driftBlend = Mathf.MoveTowards(driftBlend, driftTarget, dt * 2f);
-            archer.Swim(swimWeight, swimDrive, swimStroke, Mathf.SmoothStep(0f, 1f, diveBlend), Mathf.SmoothStep(0f, 1f, driftBlend));
+            // 클립(서기·걷기·달리기·활동)을 먼저 틀고, 그 위에 활·손 자세(Archer)를 LateUpdate에서 얹는다.
+            // 걸음 박자는 SurvivorMotion이 움직인 거리로 센다. 공중에서는 박자를 멈춰 뛰어오른 순간의 보폭 자세를 유지한다.
+            motionActivity = MotionActivity();
+            motionMood = MotionMood();
+            playerMotion.Want = motionActivity;
+            playerMotion.Mood = motionMood;
+            // 활을 겨누는 동안은 서기 클립의 숨쉬기·두리번거림을 멈춰 몸이 흔들리지 않게 한다.
+            playerMotion.Steady = aiming || archer.Aim > 0;
+            playerMotion.Crouch = motionCrouch;
+            playerMotion.ActivityRate = swimming ? Mathf.Lerp(.6f, 1f, swimDrive) : 1f;
+            playerMotion.Tick(dt, _player.InverseTransformDirection(travel), blend, runBlend, wasAirborne);
+            // 마시는 클립이 보였다가 끝나면(또는 물에 빠지거나 기절해 끊기면) 마시기를 끝낸다.
+            if (handDrinking)
+            {
+                if (playerMotion.Shown == SurvivorMotion.Activity.Drink) drinkShown = true;
+                else if (drinkShown || swimming || Health.Fainted) handDrinking = false;
+            }
+            archer.SetSwimming(swimWeight);
+            // Ctrl을 누르면 잠수: 헤엄 클립 위에서 몸을 앞으로 숙여 물속으로 들어가는 자세. 물속에서 헤엄쳐 움직여도 조금 숙인다.
+            float diveTarget = diveHeld ? 1f : underwater ? swimDrive * .6f : 0f;
+            diveBlend = Mathf.MoveTowards(diveBlend, swimming ? diveTarget : 0f, dt * 2.5f);
+            archer.Dive(DiveLean * Mathf.SmoothStep(0f, 1f, diveBlend));
             // 로컬 멀티 참가자: 살아 있는 동물은 방장이 보낸 위치를 따라가기만 한다(생각은 방장 PC에서).
             // 방장·혼자: 가장 가까운 사람(나 또는 다른 참가자)을 보고 움직인다.
             foreach (var h in hares)
@@ -865,8 +885,11 @@ namespace ProjectCE.Features.Hunting
         {
             float down = 0;
             if (!Airborne && HuntInput.JumpPressed && Application.isFocused
-                && !aiming && !Picking && !butchering && !treating && !MovementLocked && !Stunned && !Resting && !Effects.Stiff)
+                && !aiming && !Picking && !butchering && !treating && !MovementLocked && !Stunned && !Resting && !Effects.Stiff && !motionHold)
+            {
                 liftSpeed = Mathf.Sqrt(2 * JumpGravity * JumpHeight);
+                jumpBase = _player.position.y;
+            }
             else if (bodyGrounded && liftSpeed <= 0)
             {
                 // 땅에 붙인다. 이번 프레임 수평으로 간 만큼 비탈 한도(SlopeLimit)로 내려갈 수 있는 높이까지 더 내린다.
@@ -876,7 +899,13 @@ namespace ProjectCE.Features.Hunting
             else liftSpeed = Mathf.Max(-MaxFallSpeed, liftSpeed - JumpGravity * dt);
             var flags = body.Move(Vector3.up * (liftSpeed * dt - down));
             bodyGrounded = (flags & CollisionFlags.Below) != 0;
-            if (bodyGrounded && liftSpeed < 0) liftSpeed = 0;
+            if (bodyGrounded && liftSpeed < 0)
+            {
+                // 내려오다 땅에 닿은 순간: 그 속도만큼 무릎을 굽혀 받는다(SurvivorMotion.Land).
+                if (liftSpeed < -LandSoftSpeed) playerMotion?.Land(-liftSpeed);
+                liftSpeed = 0;
+            }
+            if (bodyGrounded) jumpBase = null;
             if ((flags & CollisionFlags.Above) != 0 && liftSpeed > 0) liftSpeed = 0;
         }
 
@@ -1389,7 +1418,7 @@ namespace ProjectCE.Features.Hunting
                 {
                     // 물가: E로 빈 그릇에 물을 뜨거나, 그릇이 없으면 손으로 떠 마신다.
                     waterHere = waterMap != null && !Airborne ? waterMap.WaterNear(_player.position, WaterReach) : WaterKind.None;
-                    if (waterHere != WaterKind.None && HuntInput.InteractTapped) ScoopWater(waterHere);
+                    if (waterHere != WaterKind.None && !handDrinking && !spotActive && HuntInput.InteractTapped) ScoopWater(waterHere);
                 }
                 return;
             }
@@ -1456,7 +1485,10 @@ namespace ProjectCE.Features.Hunting
                 kneelNow = low;
                 var cut = butcherPoint + _player.right * (butchering ? .06f * Mathf.Sin(Time.time * 15) : 0);
                 cut.y = Mathf.Max(cut.y, _player.position.y + HandClearance);
-                archer.PickUp(low, butcherKneel, 0, cut);
+                // 손질·기절·치료 자세는 이제 클립(SurvivorMotion의 활동)이 하므로 절차 무릎 꿇기·손 뻗기는 끈다.
+                // kneelNow는 카메라가 낮아지는 정도로 계속 쓴다.
+                motionCrouch = 0;
+                archer.PickUp(0, 0, 0, cut);
                 return;
             }
             float rise = Mathf.SmoothStep(0, 1, (pickTime - KneelSeconds - GripSeconds) / RiseSeconds);
@@ -1469,7 +1501,9 @@ namespace ProjectCE.Features.Hunting
             hand = Vector3.Lerp(hand, _player.TransformPoint(CarryAt), rise);
             hand = Vector3.Lerp(hand, _player.TransformPoint(TieAt), tie);
             kneelNow = kneel;
-            archer.PickUp(kneel, reachOut, rise, hand);
+            // 쪼그려 앉는 몸은 클립(Crouch)이, 짐승을 집는 오른손만 Archer가 맞춘다.
+            motionCrouch = kneel;
+            archer.PickUp(0, reachOut, rise, hand);
         }
 
         // A rat in the hand hangs by its tail from the fingers and is carried to its place on the belt while the hand ties it on.
@@ -1728,7 +1762,7 @@ namespace ProjectCE.Features.Hunting
             else if (Effects.Stiff)
                 line = "몸이 굳어 움직일 수 없어요… " + Mathf.CeilToInt(Effects.Left(SurvivorStatusEffects.Effect.Stiff)) + "초";
             else if (Resting)
-                line = (rest == RestPose.Sit ? "앉아서 쉬는 중   [Z] 눕기" : "누워서 쉬는 중   [Z] 일어나기") + "   이동 키: 일어나기   " + RestPlaceText();
+                line = (rest == RestPose.Sit ? "앉아서 쉬는 중   [Z] 일어나기" : "누워서 쉬는 중   [Z] 일어나기") + "   이동 키: 일어나기   " + RestPlaceText();
             else if (treating)
                 line = (treatByWash ? "바닷물로 상처를 씻는 중 " : "붕대로 상처를 감는 중 ")
                     + Mathf.RoundToInt(100 * Mathf.Clamp01(treatTime / (treatByWash ? WashSeconds : BandageSeconds))) + "%";
@@ -2408,8 +2442,50 @@ namespace ProjectCE.Features.Hunting
         /// <summary>기절해서 깨어나기를 기다리는 중이면 true.</summary>
         internal bool IsFainted => Health.Fainted;
 
+        // ---- 생존자 클립(SurvivorMotion) 고르기. 로컬 멀티에서 다른 사람 화면에도 같은 동작을 보이려고 공개한다.
+
+        /// <summary>지금 하고 있는 활동(앉기·잠·수영·치료·손질·작업·기절).</summary>
+        public SurvivorMotion.Activity MotionState => motionActivity;
+        /// <summary>지금 걸음 종류(보통·추위·부상).</summary>
+        public SurvivorMotion.Style MotionMoodState => motionMood;
+        /// <summary>줍기 중 쪼그린 정도(0~1).</summary>
+        public float MotionCrouch => motionCrouch;
+        /// <summary>피를 흘리는 중인지(바닥에 핏자국이 떨어지는지). 수영·공중이면 떨어지지 않는다.</summary>
+        public bool DrippingBlood => Vitals.Bleeding && !swimming && !Airborne;
+
+        /// <summary>작업 기능(HuntingWorker)이 알려 주는 지금 작업 동작(벌목·건설·제작·채집). 없으면 None.</summary>
+        internal SurvivorMotion.Activity WorkMotion { get; set; }
+
+        // 여러 상태가 겹치면 앞의 것을 보인다: 기절 > 수영 > 물 마시기 > 휴식 > 치료 > 손질 > 작업.
+        SurvivorMotion.Activity MotionActivity()
+        {
+            if (Health.Fainted) return SurvivorMotion.Activity.Faint;
+            if (swimming) return SurvivorMotion.Activity.Swim;
+            if (handDrinking) return SurvivorMotion.Activity.Drink;
+            if (rest == RestPose.Lie) return SurvivorMotion.Activity.Sleep;
+            if (rest == RestPose.Sit) return SurvivorMotion.Activity.Sit;
+            if (treating) return SurvivorMotion.Activity.Treat;
+            if (butchering && butcherKneel > 0) return SurvivorMotion.Activity.Butcher;
+            // 작업 자리로 걸어가는 동안은 작업 클립 대신 걷는다.
+            return MovementLocked && !spotActive ? WorkMotion : SurvivorMotion.Activity.None;
+        }
+
+        // 몸이 굳었거나 체력이 바닥에 가까우면 다친 걸음, 저체온이면 추운 걸음.
+        SurvivorMotion.Style MotionMood()
+        {
+            if (Effects.Stiff || Health.Current <= HurtWalkHealth) return SurvivorMotion.Style.Hurt;
+            if (Warmth.Condition == SurvivorTemperature.State.Hypothermia) return SurvivorMotion.Style.Cold;
+            return SurvivorMotion.Style.Normal;
+        }
+
+        // 이 체력 이하이면 다친 걸음으로 걷는다(임시값, 기획 확정 전).
+        const float HurtWalkHealth = 30f;
+
         /// <summary>기절해 쓰러져 있는지. 로컬 멀티에서 다른 사람 화면에 쓰러진 모습을 보이려고 읽는다.</summary>
         public bool Fainted => Health.Fainted;
+
+        /// <summary>생존자가 딛고 서는 레이어(지면·장애물·건축물). 다른 사람 핏자국을 바닥에 붙일 때 같은 판정을 쓴다.</summary>
+        public int StandMask => standMask;
 
         // HP 0이 되는 순간 하던 일을 멈추고, 기절 화면이 끝나면 거점에서 깨운다(통합기획서 6-3).
         // 수영·잠수는 스태미나를 쓴다. 수면에 가만히 떠 있으면 소모가 없어 Stamina.Tick이 회복시킨다.
@@ -2740,6 +2816,8 @@ namespace ProjectCE.Features.Hunting
             bool wasBleeding = Vitals.Bleeding;
             // 방패로 막은 공격은 상처가 나지 않는다(출혈 없음).
             if (!Vitals.TakeDamage(damage, from, canBleed: !blocked)) return false;
+            // 맞으면 움찔한다(쓰러졌으면 기절 자세가 이어지므로 생략).
+            if (!Health.Fainted) playerMotion?.Flinch();
             if (!wasBleeding && Vitals.Bleeding) camp.Notify("피를 흘리고 있어요! " + TreatHint().Trim());
             if (blocked)
             {
@@ -2921,10 +2999,142 @@ namespace ProjectCE.Features.Hunting
                 camp.Notify("목이 마르지 않아요");
                 return;
             }
-            Consume(item, HandSip, "손으로 " + ResourceTypeNames.Korean(item) + "을 떠 마셨어요");
+            if (playerMotion == null || !playerMotion.Has(SurvivorMotion.Activity.Drink))
+            {
+                Consume(item, HandSip, "손으로 " + ResourceTypeNames.Korean(item) + "을 떠 마셨어요");
+                return;
+            }
+            // 물가에 엎드렸을 때 땅을 짚은 두 손이 물가 끝에 오는 자리로 걸어가 물 쪽을 본 다음 마신다. 물가를 못 찾으면 그 자리에서.
+            if (waterMap != null && waterMap.TryFindShore(_player.position, ShoreSearch, out var edge, out var toWater))
+            {
+                var hands = playerMotion.DrinkHands ?? DefaultDrinkHands;
+                var facing = Quaternion.LookRotation(toWater);
+                var at = edge + toWater * HandsOverEdge;
+                GoToSpot(at - facing * new Vector3(hands.x, 0, hands.z), toWater, false, () => StartHandDrink(item));
+            }
+            else StartHandDrink(item);
         }
 
-        // ---- 휴식 (Z: 앉기 → 눕기 → 일어나기, 이동 키로도 일어남. 통합기획서 9-1 조작)
+        // 무릎 꿇고 엎드려 마시는 동작을 한 번 튼다(그동안 움직이지 못함). 수분은 이때 오른다.
+        void StartHandDrink(ResourceType item)
+        {
+            Consume(item, HandSip, "손으로 " + ResourceTypeNames.Korean(item) + "을 떠 마셨어요");
+            handDrinking = true;
+            drinkShown = false;
+        }
+
+        // ---- 작업 자리: 나무 앞·물가처럼 클립이 물체에 닿아야 하는 동작은 먼저 그 자리로 걸어가 그쪽을 본다.
+        // 자리는 클립에서 잰 손·머리 위치(SurvivorMotion.ChopHand·DrinkHead)로 정해서, 클립을 바꿔도 저절로 맞는다.
+        // 위치를 옮기는 것뿐이라 로컬 멀티에서는 NetworkSurvivor가 위치를 보내 다른 사람 화면에서도 같은 자리에서 한다.
+
+        // 걸어가는 빠르기(m/s)·도는 빠르기(도/초), 이 시간이 지나면 다 못 가도 그 자리에서 시작(초), 이보다 멀면 계산이 어긋난 것으로 보고 제자리.
+        const float SpotSpeed = 1.6f, SpotTurn = 540f, SpotLimit = 1.5f, SpotTooFar = 2.5f;
+        // 물가 찾는 거리(m), 두 손을 물가 끝에서 물 쪽으로 이만큼 둔다(m, 음수면 뭍 쪽), 클립을 못 잴 때의 손 위치(모델 기준).
+        const float ShoreSearch = 2.5f, HandsOverEdge = 0f;
+        static readonly Vector3 DefaultDrinkHands = new Vector3(0f, .05f, .55f);
+        // 도끼날이 오른손보다 더 나간 거리(m), 줄기를 못 찾을 때의 줄기 반지름(m), 줄기 표면에서 서는 거리 범위(m), 클립을 못 잴 때의 손 위치.
+        const float AxeHeadReach = .3f, DefaultTrunkRadius = .25f, ChopGapMin = .6f, ChopGapMax = 1.3f;
+        static readonly Vector3 DefaultChopHand = new Vector3(.15f, 1.1f, .55f);
+
+        bool spotActive, spotNeedsLock;
+        Vector3 spotAt;
+        Quaternion spotFacing;
+        float spotTime;
+        System.Action spotArrived;
+
+        /// <summary>작업 자리로 걸어가는 중이면 true(그동안 작업 동작 클립은 틀지 않고 걷는다).</summary>
+        internal bool GoingToSpot => spotActive;
+
+        // needsLock이면 작업(MovementLocked)이 끝나는 순간 가던 것을 멈춘다(나무 베기를 그만둠).
+        void GoToSpot(Vector3 at, Vector3 facing, bool needsLock, System.Action arrived)
+        {
+            facing.y = 0;
+            if (facing.sqrMagnitude < 1e-4f) facing = _player.forward;
+            var gap = at - _player.position;
+            gap.y = 0;
+            spotAt = gap.magnitude > SpotTooFar ? _player.position : at;
+            spotFacing = Quaternion.LookRotation(facing.normalized);
+            spotTime = 0;
+            spotNeedsLock = needsLock;
+            spotArrived = arrived;
+            spotActive = true;
+        }
+
+        void CancelSpot()
+        {
+            spotActive = false;
+            spotArrived = null;
+        }
+
+        // 작업 자리로 한 걸음. 걸었으면 true(걷기 클립). 다 오면(막혀서 못 가도, 오래 걸려도) arrived를 부른다.
+        bool StepToSpot(float dt)
+        {
+            if (!spotActive) return false;
+            if (Health.Fainted || swimming || Stunned || spotNeedsLock && !MovementLocked)
+            {
+                CancelSpot();
+                return false;
+            }
+            spotTime += dt;
+            _player.rotation = Quaternion.RotateTowards(_player.rotation, spotFacing, dt * SpotTurn);
+            var gap = spotAt - _player.position;
+            gap.y = 0;
+            float left = gap.magnitude, step = Mathf.Min(left, SpotSpeed * dt);
+            bool moved = left > .02f && MovePlayer(gap / left * step) > step * .5f;
+            bool turned = Quaternion.Angle(_player.rotation, spotFacing) < 2;
+            if (turned && !moved || spotTime > SpotLimit)
+            {
+                spotActive = false;
+                var arrived = spotArrived;
+                spotArrived = null;
+                arrived?.Invoke();
+            }
+            return moved;
+        }
+
+        /// <summary>나무 베기를 시작할 때(HuntingWorker): 찍는 순간 도끼날이 줄기 표면에 닿는 자리로 걸어가 줄기 쪽을 본다.</summary>
+        internal void WalkToChop(Vector3 tree)
+        {
+            var dir = tree - _player.position;
+            dir.y = 0;
+            if (dir.sqrMagnitude < 1e-4f) return;
+            dir.Normalize();
+            var hand = playerMotion?.ChopHand ?? DefaultChopHand;
+            var surface = TrunkSurface(tree, dir, hand.y);
+            // 도끼질 클립은 몸 옆으로 찍는다. 옆으로 비켜 서면 줄기 안으로 들어가 버려서(2026-12-08 확인),
+            // 줄기에서 (손까지 거리 + 도끼날) 만큼 떨어져 서고, 찍는 손이 줄기 쪽을 향하도록 몸만 그만큼 돌린다.
+            float reach = Mathf.Clamp(new Vector2(hand.x, hand.z).magnitude + AxeHeadReach, ChopGapMin, ChopGapMax);
+            float aside = Mathf.Atan2(hand.x, hand.z) * Mathf.Rad2Deg;
+            GoToSpot(surface - dir * reach, Quaternion.Euler(0, -aside, 0) * dir, true, null);
+        }
+
+        // 손 높이에서 나무 쪽으로 쏴서 줄기 표면을 찾는다(기운 야자수도 그 높이의 줄기를 맞춘다). 못 찾으면 밑동에서 반지름만큼 앞.
+        // 땅(위를 보는 면)과 내 몸은 건너뛰고, 밑동에서 너무 먼 것(옆 나무·바위)도 건너뛴다.
+        Vector3 TrunkSurface(Vector3 tree, Vector3 dir, float height)
+        {
+            var from = _player.position + Vector3.up * height;
+            var to = new Vector3(tree.x, from.y, tree.z);
+            float distance = Vector3.Distance(from, to);
+            var fallback = tree - dir * DefaultTrunkRadius;
+            fallback.y = _player.position.y;
+            if (distance < 1e-3f) return fallback;
+            var hits = Physics.RaycastAll(from, (to - from) / distance, distance + 1f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+            foreach (var hit in hits)
+            {
+                if (hit.transform.IsChildOf(_player) || hit.normal.y > .6f) continue;
+                var flat = hit.point - tree;
+                flat.y = 0;
+                if (flat.sqrMagnitude > TrunkSearch * TrunkSearch) continue;
+                return new Vector3(hit.point.x, _player.position.y, hit.point.z);
+            }
+            return fallback;
+        }
+
+        // 줄기 표면이 밑동에서 이만큼(m) 안에 있어야 그 나무로 본다(기운 야자수 포함).
+        const float TrunkSearch = 1.5f;
+
+        // ---- 휴식 (Z: 앉기 ↔ 일어나기, 이동 키로도 일어남. 통합기획서 9-1 조작. 눕기는 나중에 침대 상호작용으로)
 
         void UpdateRest()
         {
@@ -2944,7 +3154,8 @@ namespace ProjectCE.Features.Hunting
             if (!HuntInput.RestPressed || PlayerFocus.CursorWanted) return;
             if (Resting)
             {
-                rest = rest == RestPose.Sit ? RestPose.Lie : RestPose.None;
+                // 12/8: Z는 앉기 전용(앉기 ↔ 일어나기). 눕기(RestPose.Lie)는 정착지에 침대 같은 물체가 생기면 그 상호작용으로 넣는다.
+                rest = RestPose.None;
                 return;
             }
             if (Health.Fainted || Effects.Stiff || Picking || butchering || treating || MovementLocked || Stunned || Airborne) return;
@@ -3274,7 +3485,8 @@ namespace ProjectCE.Features.Hunting
             if (!view || archer == null) return;
             float dt = Time.deltaTime;
             // 다시 시작한 직후에는 섬을 가로질러 날아가지 않게 카메라를 바로 옮긴다.
-            cam.Follow(snapCamera ? 1 : 1 - Mathf.Exp(-6 * dt), archer.Aim, kneelNow, pickFacing);
+            cam.JumpBase = jumpBase;
+            cam.Follow(snapCamera ? 1 : 1 - Mathf.Exp(-6 * dt), archer.Aim, kneelNow, pickFacing, archer.Draw);
             snapCamera = false;
             var target = AimPoint(out bool solid);
             PosePickUp();
@@ -3333,7 +3545,6 @@ namespace ProjectCE.Features.Hunting
             foreach (var h in hares) h.motion.Dispose();
             foreach (var h in carried) h.motion.Dispose();
             if (paint) Destroy(paint);
-            if (skin) Destroy(skin);
             if (solidScenery) Destroy(solidScenery);
         }
     }

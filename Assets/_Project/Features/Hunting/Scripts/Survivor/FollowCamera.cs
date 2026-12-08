@@ -5,12 +5,12 @@ using UnityEngine.Rendering;
 namespace ProjectCE.Features.Hunting
 {
     // 생존자 카메라. 우클릭 조준은 모든 시점에서 어깨 너머 시점으로 들어간다.
-    // 지금 쓰는 것: 탑뷰(기본)와 3인칭 백뷰, V로 바꾼다(통합기획서 9-2). 쿼터뷰는 코드만 남아 있다(IslandField.ThirdPersonOnly).
+    // 지금 쓰는 것: 3인칭 백뷰(12/8부터 기본)와 탑뷰, V로 바꾼다(통합기획서 9-2). 쿼터뷰는 코드만 남아 있다(IslandField.ThirdPersonOnly).
     // 쿼터뷰(기획서 7-2·7-5, 기본): 50° 내려다보기, 시야각 35°, 휠로 8/12/16m 3단계. 커서가 보인다.
     //   Alt 누른 채 마우스 좌우로 돌리고, 떼면 가장 가까운 45° 방향에 맞춘다. Alt 누른 채 휠 클릭은 기본값(12m, 북쪽이 화면 위).
     // 3인칭(탑뷰·백뷰): 마우스는 시점만 상하좌우로 돌린다(커서 잠금, Alt 필요 없음). 몸은 WASD로 가는 쪽을 보고, 멈추면 그 방향을 유지한다.
     //   휠로 거리 3.5~12m.
-    // 탑뷰(12/4 기획 변경, 기본): 3인칭과 같은 조작(마우스 좌우 = 시점·몸 방향, 커서 잠금)에서 카메라만 높이 올려 내려다본다.
+    // 탑뷰(12/4 기획 변경으로 기본이었다가 12/8에 백뷰가 기본으로 돌아옴): 3인칭과 같은 조작(마우스 좌우 = 시점·몸 방향, 커서 잠금)에서 카메라만 높이 올려 내려다본다.
     //   위아래 각도는 고정, 휠로 거리 10~22m. 나무가 가려도 카메라를 당기지 않는다(쿼터뷰와 같은 이유).
     // 조준 방식은 아직 확정 전이라 예전 백뷰 조준을 그대로 둔다.
     // IslandField는 ThirdPerson, TopView, Yaw(이동 기준 방향), AimYaw·AimRay(조준), CursorGround(커서가 가리키는 땅)만 쓴다.
@@ -35,6 +35,8 @@ namespace ProjectCE.Features.Hunting
         const float SwitchSeconds = .4f;
         // 우클릭 조준: 오른쪽 어깨 바로 뒤.
         const float AimFov = 45, AimDistance = 2.2f, AimSpeed = 1.6f, AimStartPitch = 11;
+        // 활시위를 당기는 만큼 살짝 줌(시야각을 DrawZoomFov까지 좁힘). 당기거나 놓을 때 화면이 튀지 않게 DrawZoomSeconds에 걸쳐 따라간다.
+        const float DrawZoomFov = 36, DrawZoomSeconds = .35f;
         static readonly Vector3 AimShoulder = new Vector3(.68f, 1.6f, 0);
         // 줍는 동안 오른쪽 어깨 뒤로 들어가는 시점. 지금은 꺼 둠(CloseView). 무릎 꿇으면 CloseDrop만큼 낮춘다.
         static readonly Vector3 CloseShoulder = new Vector3(.40f, 1.50f, 0);
@@ -58,7 +60,7 @@ namespace ProjectCE.Features.Hunting
         float top;
         // 0 = 쿼터뷰, 1 = 3인칭. 바꾸는 동안 사이 값.
         float third;
-        float aimYaw, aimPitch = AimStartPitch, reach, close;
+        float aimYaw, aimPitch = AimStartPitch, reach, close, drawZoom;
         Vector3 focus, aimPivot;
 
         public Camera View { get; }
@@ -194,8 +196,12 @@ namespace ProjectCE.Features.Hunting
             close = Mathf.MoveTowards(close, CloseView && picking ? 1 : 0, dt / Mathf.Lerp(CloseSeconds, CloseSwingSeconds, swing));
         }
 
+        /// <summary>공중에 떠 있는 동안 뛰어오른 자리의 발 높이. 땅에 있으면 null.</summary>
+        public float? JumpBase { get; set; }
+
         // aimRaised는 활을 든 정도(0~1), kneel은 무릎 꿇은 정도(조준 어깨도 그만큼 낮춘다), facing은 Close와 같다.
-        public void Follow(float factor, float aimRaised, float kneel, Vector3 facing)
+        // draw는 활시위를 당긴 정도(0~1). 조준 중 당길수록 살짝 줌이 들어간다.
+        public void Follow(float factor, float aimRaised, float kneel, Vector3 facing, float draw = 0)
         {
             float aim = Mathf.SmoothStep(0, 1, aimRaised), mode = Mathf.SmoothStep(0, 1, third);
             // 평소 시점: 쿼터뷰와 3인칭을 전환 정도만큼 섞는다.
@@ -203,12 +209,18 @@ namespace ProjectCE.Features.Hunting
             float height = Mathf.Lerp(QuarterHeight, Mathf.Lerp(ThirdHeight, TopHeight, topMix), mode);
             float basePitch = Mathf.Lerp(QuarterPitch, ThirdPitchNow, mode), baseYaw = Mathf.LerpAngle(quarterYaw, thirdYaw, mode);
             float baseDistance = Mathf.Lerp(quarterDistance, ThirdDistanceNow, mode), baseFov = Mathf.Lerp(QuarterFov, Mathf.Lerp(ThirdFov, TopFov, topMix), mode);
-            focus = Vector3.Lerp(focus, player.position + Vector3.up * height, factor);
+            // 점프하는 동안은 뛰어오른 자리 높이를 기준으로 본다. 카메라가 몸을 따라 오르내리면 화면에서 포물선이 뭉개져
+            // 일정한 속도로 떠 있는 것처럼 보이기 때문. 그보다 아래로 떨어지면(턱에서 떨어짐) 따라 내려간다.
+            var followAt = player.position;
+            if (JumpBase.HasValue) followAt.y = Mathf.Min(followAt.y, JumpBase.Value);
+            focus = Vector3.Lerp(focus, followAt + Vector3.up * height, factor);
             aimPivot = player.position + Quaternion.Euler(0, aimYaw, 0) * AimShoulder + Vector3.down * (CloseDrop * kneel);
             // 평소 시점과 어깨 시점 사이를 활을 드는 정도만큼 섞는다. 몸 주위를 돌아 들어가는 움직임이 된다.
             var from = Vector3.Lerp(focus, aimPivot, aim);
             float lookPitch = Mathf.Lerp(basePitch, aimPitch, aim), lookYaw = Mathf.LerpAngle(baseYaw, aimYaw, aim);
             float clear = Mathf.Lerp(baseDistance, AimDistance, aim), fov = Mathf.Lerp(baseFov, AimFov, aim);
+            drawZoom = Mathf.MoveTowards(drawZoom, Mathf.Clamp01(draw) * aim, Time.deltaTime / DrawZoomSeconds);
+            fov = Mathf.Lerp(fov, DrawZoomFov, Mathf.SmoothStep(0, 1, drawZoom));
             if (close > 0)
             {
                 float near = Mathf.SmoothStep(0, 1, close);
