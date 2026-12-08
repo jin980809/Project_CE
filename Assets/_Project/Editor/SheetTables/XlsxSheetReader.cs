@@ -18,8 +18,11 @@ namespace ProjectCE.Editor
         private static readonly XNamespace RelNs = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
         private static readonly XNamespace PackageRel = "http://schemas.openxmlformats.org/package/2006/relationships";
 
-        /// <summary>시트 이름 → cells[행][열](0부터). 시트 순서는 통합 문서 순서 그대로.</summary>
-        public static List<KeyValuePair<string, string[][]>> Read(string path)
+        /// <summary>
+        /// 시트 이름 → cells[행][열](0부터). 시트 순서는 통합 문서 순서 그대로.
+        /// 빈 칸과 "읽지 못한 칸"(오류 값, 계산 결과 없는 수식, 깨진 글자 번호)을 구분하려고, 읽지 못한 것은 problems에 "시트 칸주소: 이유"로 넣습니다.
+        /// </summary>
+        public static List<KeyValuePair<string, string[][]>> Read(string path, List<string> problems)
         {
             // 엑셀이 파일을 열고 있어도 읽을 수 있게 공유 모드로 엽니다.
             using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
@@ -34,10 +37,14 @@ namespace ProjectCE.Editor
                 {
                     var name = (string)sheet.Attribute("name");
                     var relId = (string)sheet.Attribute(RelNs + "id");
-                    if (name == null || relId == null || !targets.TryGetValue(relId, out var target)) continue;
-                    var xml = Load(zip, target);
-                    if (xml == null) continue;
-                    result.Add(new KeyValuePair<string, string[][]>(name, ReadCells(xml, shared)));
+                    // 시트 목록에는 있는데 내용을 못 찾으면 조용히 빠지지 않게 알립니다.
+                    var xml = relId != null && targets.TryGetValue(relId, out var target) ? Load(zip, target) : null;
+                    if (name == null || xml == null)
+                    {
+                        problems.Add($"시트 '{name ?? "(이름 없음)"}'의 내용을 찾지 못했습니다.");
+                        continue;
+                    }
+                    result.Add(new KeyValuePair<string, string[][]>(name, ReadCells(name, xml, shared, problems)));
                 }
                 return result;
             }
@@ -77,14 +84,15 @@ namespace ProjectCE.Editor
             return map;
         }
 
-        private static string[][] ReadCells(XDocument sheet, List<string> shared)
+        private static string[][] ReadCells(string sheetName, XDocument sheet, List<string> shared, List<string> problems)
         {
             var rows = new SortedDictionary<int, SortedDictionary<int, string>>();
             foreach (var c in sheet.Descendants(Main + "c"))
             {
                 var reference = (string)c.Attribute("r");
                 if (reference == null || !TryParseReference(reference, out var row, out var column)) continue;
-                var value = CellValue(c, shared);
+                var value = CellValue(c, shared, out var problem);
+                if (problem != null) problems.Add($"시트 '{sheetName}' {reference}: {problem}");
                 if (string.IsNullOrEmpty(value)) continue;
                 if (!rows.TryGetValue(row, out var line)) rows[row] = line = new SortedDictionary<int, string>();
                 line[column] = value;
@@ -106,8 +114,9 @@ namespace ProjectCE.Editor
             return cells;
         }
 
-        private static string CellValue(XElement c, List<string> shared)
+        private static string CellValue(XElement c, List<string> shared, out string problem)
         {
+            problem = null;
             var type = (string)c.Attribute("t");
             if (type == "inlineStr")
             {
@@ -115,10 +124,26 @@ namespace ProjectCE.Editor
                 return inline == null ? null : TextOf(inline);
             }
             var v = c.Element(Main + "v")?.Value;
-            if (v == null) return null;
-            if (type == "s") return int.TryParse(v, out var index) && index >= 0 && index < shared.Count ? shared[index] : null;
-            if (type == "b") return v == "1" ? "TRUE" : "FALSE";
-            return v; // 숫자(n), 수식 문자열(str), 오류(e)
+            if (v == null)
+            {
+                // 수식은 있는데 저장된 결과가 없으면 빈 칸으로 읽혀 표가 거기서 끝날 수 있어 알립니다.
+                if (c.Element(Main + "f") != null) problem = "수식 결과가 파일에 저장돼 있지 않습니다. 시트를 다시 계산·저장한 뒤 받아 주세요.";
+                return null;
+            }
+            switch (type)
+            {
+                case "s":
+                    if (int.TryParse(v, out var index) && index >= 0 && index < shared.Count) return shared[index];
+                    problem = $"글자 번호 {v}를 찾지 못했습니다(파일이 깨졌을 수 있음).";
+                    return null;
+                case "b":
+                    return v == "1" ? "TRUE" : "FALSE";
+                case "e":
+                    problem = $"수식 오류 값({v})입니다.";
+                    return null;
+                default:
+                    return v; // 숫자(n), 수식 문자열(str)
+            }
         }
 
         // "AB12" → 행 11, 열 27 (0부터)

@@ -28,7 +28,12 @@ namespace ProjectCE.Core
         private static GameTableSet _current;
 
         /// <summary>지금 쓰는 표 묶음. 처음 부를 때 기본 표를 읽습니다.</summary>
-        public static GameTableSet Current => _current ?? (_current = LoadBuiltin());
+        public static GameTableSet Current => _current ?? (_current = LoadBuiltinCached());
+
+        private static GameTableSet _builtin;
+
+        // 빌드 기본본은 바뀌지 않으므로 한 번 읽어 두고, Use에서 "빠진 표가 없는지" 비교할 때도 씁니다.
+        private static GameTableSet LoadBuiltinCached() => _builtin ?? (_builtin = LoadBuiltin());
 
         /// <summary>지금 쓰는 표의 버전. 빌드 기본본이면 "builtin". 세이브의 tableVersion에 넣을 값.</summary>
         public static string Version => Current.Version;
@@ -54,10 +59,15 @@ namespace ProjectCE.Core
         /// <summary>
         /// 다른 표 묶음으로 바꿉니다(서버가 내려준 버전 등). 받은 JSON을 버전별로 저장해 두는 일은 받는 쪽에서 하고,
         /// 여기서는 메모리 표만 교체합니다. 빌드에 들어 있는 기본 표 파일은 건드리지 않습니다.
+        /// 받은 묶음이 깨졌거나 빌드 기본본에 있는 표가 빠져 있으면 오류를 내고, 지금 표를 그대로 둡니다.
         /// </summary>
         public static void Use(string version, IEnumerable<string> jsonTexts)
         {
-            _current = new GameTableSet(version, jsonTexts);
+            var next = new GameTableSet(version, jsonTexts);
+            var missing = LoadBuiltinCached().TableNames.Where(name => !next.HasTable(name)).ToArray();
+            if (missing.Length > 0)
+                throw new InvalidOperationException($"[수치표] 표 버전 {version}에 {string.Join(", ", missing)} 표가 없어 쓰지 않습니다.");
+            _current = next;
             Changed?.Invoke();
         }
 
@@ -66,6 +76,7 @@ namespace ProjectCE.Core
         {
             var hadTables = _current != null;
             _current = null;
+            _builtin = null; // 에디터에서 JSON을 다시 가져온 경우 새 파일을 읽게
             if (hadTables) Changed?.Invoke();
         }
 
@@ -83,6 +94,7 @@ namespace ProjectCE.Core
         private static void ResetOnPlay()
         {
             _current = null;
+            _builtin = null;
             Changed = null;
         }
     }

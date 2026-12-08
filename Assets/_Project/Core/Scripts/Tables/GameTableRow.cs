@@ -12,12 +12,16 @@ namespace ProjectCE.Core
     {
         private readonly Dictionary<string, object> _values;
 
-        internal GameTableRow(string table, long id, Dictionary<string, object> values)
+        internal GameTableRow(GameTableSet set, string table, long id, Dictionary<string, object> values)
         {
+            Set = set;
             Table = table;
             Id = id;
             _values = values;
         }
+
+        /// <summary>이 행이 들어 있는 표 묶음. 자동 생성 코드가 참조 칸(SurvivalStatID 등)을 같은 버전 안에서 찾을 때 씁니다.</summary>
+        internal GameTableSet Set { get; }
 
         /// <summary>이 행이 들어 있는 표 이름(예: "SurvivalStat").</summary>
         public string Table { get; }
@@ -36,7 +40,12 @@ namespace ProjectCE.Core
         {
             var value = Get(column);
             if (value == null) return null;
-            if (value is long n) return checked((int)n);
+            if (value is long n)
+            {
+                if (n < int.MinValue || n > int.MaxValue)
+                    throw new OverflowException($"[수치표] {Table} {Id}의 {column} 값 {n}이 int 범위를 넘습니다.");
+                return (int)n;
+            }
             throw WrongType(column, "정수", value);
         }
 

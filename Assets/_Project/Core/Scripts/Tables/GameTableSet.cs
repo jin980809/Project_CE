@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
 namespace ProjectCE.Core
@@ -42,6 +44,14 @@ namespace ProjectCE.Core
 
         public bool TryRow(long id, out GameTableRow row) => _byId.TryGetValue(id, out row);
 
+        /// <summary>정해진 표에서 ID로 찾습니다. 다른 표의 ID면 오류(참조 칸이 엉뚱한 표를 가리키지 않게).</summary>
+        public GameTableRow Row(string table, long id)
+        {
+            var row = Row(id);
+            if (row.Table != table) throw new KeyNotFoundException($"[수치표] ID {id}는 {table}가 아니라 {row.Table} 표에 있습니다. (표 버전: {Version})");
+            return row;
+        }
+
         public IReadOnlyList<GameTableRow> Rows(string table) =>
             _byTable.TryGetValue(table, out var rows)
                 ? rows
@@ -62,16 +72,19 @@ namespace ProjectCE.Core
 
         private void Add(string json)
         {
-            var root = JObject.Parse(json);
-            var table = (string)root["table"] ?? throw new FormatException("[수치표] JSON에 table 이름이 없습니다.");
+            // 날짜처럼 생긴 글자("2026-12-08T00:00:00Z")를 날짜로 바꾸지 않고 글자 그대로 둡니다.
+            JObject root;
+            using (var reader = new JsonTextReader(new StringReader(json)) { DateParseHandling = DateParseHandling.None })
+                root = JObject.Load(reader);
+            var table = (string)root["table"] ?? throw new FormatException($"[수치표] JSON에 table 이름이 없습니다. (표 버전: {Version})");
             if (_byTable.ContainsKey(table)) throw new FormatException($"[수치표] '{table}' 표가 두 번 들어왔습니다.");
             var list = new List<GameTableRow>();
             _byTable.Add(table, list);
 
-            if (!(root["rows"] is JArray rows)) return;
-            foreach (var token in rows)
+            if (!(root["rows"] is JArray rows)) throw new FormatException($"[수치표] {table} 표에 rows 배열이 없습니다. (표 버전: {Version})");
+            for (var i = 0; i < rows.Count; i++)
             {
-                if (!(token is JObject obj)) continue;
+                if (!(rows[i] is JObject obj)) throw new FormatException($"[수치표] {table} 표의 {i + 1}번째 행이 객체가 아닙니다. (표 버전: {Version})");
                 var values = new Dictionary<string, object>(StringComparer.Ordinal);
                 foreach (var property in obj.Properties()) values[property.Name] = ToValue(property.Value, table);
                 if (!(values.TryGetValue("ID", out var idValue) && idValue is long id))
@@ -79,7 +92,7 @@ namespace ProjectCE.Core
                 if (_byId.TryGetValue(id, out var other))
                     throw new FormatException($"[수치표] ID {id}가 {other.Table}와 {table}에 함께 있습니다. ID는 모든 표를 통틀어 하나여야 합니다.");
 
-                var row = new GameTableRow(table, id, values);
+                var row = new GameTableRow(this, table, id, values);
                 _byId.Add(id, row);
                 list.Add(row);
             }

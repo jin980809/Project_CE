@@ -265,4 +265,91 @@ public class SheetTableParserTests
         var error = Assert.Single(issues, i => i.IsError);
         Assert.Equal((7, "OtherID"), (error.Row, error.Column));
     }
+
+    // ---- Codex 검토(12-08) 반영 ----
+
+    [Fact]
+    public void ID가_A6이_아니거나_머리글_없는_열에_값이_있으면_오류()
+    {
+        const string rules = """
+            [추출 지정 규칙]
+            @column Name=Key;Type=Text
+            """;
+        var (_, moved) = Parse("T", Sheet(rules, ["", "ID", "Key", ""], [["99", "1", "Item", "extra"]], excluded: ""));
+        Assert.Contains(moved, i => i.IsError && i.Column == "ID" && i.Message.Contains("A6"));
+
+        var (_, blank) = Parse("T", Sheet(rules, ["ID", "Key", ""], [["1", "Item", "extra"]], excluded: ""));
+        Assert.Contains(blank, i => i.IsError && i.Row == 7 && i.Message.Contains("C7") && i.Message.Contains("C6"));
+    }
+
+    [Theory]
+    [InlineData("2147483648")]
+    [InlineData("-2147483649")]
+    public void int_범위를_넘는_정수는_오류(string value)
+    {
+        var (_, issues) = Parse("SurvivalStat", Stat(["2001", "a", "Fullness", value]));
+        Assert.Contains(issues, i => i.IsError && i.Column == "TextID" && i.Message.Contains("범위"));
+    }
+
+    [Theory]
+    [InlineData("1E-40")]
+    [InlineData("2001.00000000000000000000000000001")]
+    [InlineData("1E+4")]
+    [InlineData("12a")]
+    public void 정확한_정수가_아니면_반올림하지_않고_오류(string value)
+    {
+        var (_, issues) = Parse("SurvivalStat", Stat(["2001", "a", "Fullness", value]));
+        Assert.Contains(issues, i => i.IsError && i.Column == "TextID" && i.Message.Contains("정수가 아닙니다"));
+    }
+
+    [Fact]
+    public void 한_줄에_같은_규칙_키가_두_번이면_오류이고_참조는_정수_열에만()
+    {
+        const string rules = """
+            [추출 지정 규칙]
+            @column Name=A;Type=Integer;Maximum=100;Maximum=1000
+            @column Name=B;Type=Text;ReferenceTable=Item
+            """;
+        var (_, issues) = Parse("T", Sheet(rules, ["ID", "A", "B"], [["1", "1", "x"]]));
+        Assert.Contains(issues, i => i.IsError && i.Message.Contains("Maximum가 한 줄에 두 번"));
+        Assert.Contains(issues, i => i.IsError && i.Message.Contains("Type=Integer 열에만"));
+    }
+
+    [Fact]
+    public void Flag도_AllowedValues를_지킨다()
+    {
+        const string rules = """
+            [추출 지정 규칙]
+            @column Name=OnlyYes;Type=Flag;AllowedValues=Y
+            """;
+        var (_, ok) = Parse("T", Sheet(rules, ["ID", "OnlyYes"], [["1", "true"]]));
+        Assert.DoesNotContain(ok, i => i.IsError);
+        var (_, bad) = Parse("T", Sheet(rules, ["ID", "OnlyYes"], [["1", "N"]]));
+        Assert.Contains(bad, i => i.IsError && i.Column == "OnlyYes");
+    }
+
+    [Fact]
+    public void 대소문자만_다른_표_이름과_오타_난_참조_표()
+    {
+        const string rules = """
+            [추출 지정 규칙]
+            @column Name=Key;Type=Text
+            """;
+        const string refRules = """
+            [추출 지정 규칙]
+            @column Name=ItemID;Type=Integer;ReferenceTable=Itme
+            """;
+        var upper = Parse("Loot", Sheet(rules, ["ID", "Key"], [["1", "A"]])).Table!;
+        var lower = Parse("loot", Sheet(rules, ["ID", "Key"], [["2", "B"]])).Table!;
+        var typo = Parse("Food", Sheet(refRules, ["ID", "ItemID"], [["3", "1"]])).Table!;
+
+        var issues = new List<TableIssue>();
+        SheetTableValidator.Validate([upper, lower, typo], issues);
+        Assert.Contains(issues, i => i.IsError && i.Table == "loot" && i.Message.Contains("대소문자"));
+        Assert.Contains(issues, i => !i.IsError && i.Column == "ItemID" && i.Message.Contains("Itme"));
+
+        var strictIssues = new List<TableIssue>();
+        SheetTableValidator.Validate([typo], strictIssues, strict: true);
+        Assert.Contains(strictIssues, i => i.IsError && i.Column == "ItemID");
+    }
 }

@@ -43,6 +43,7 @@ namespace ProjectCE.Shared.Tables
 
             var format = Cell(cells, FormatRow, 1);
             var comma = format.IndexOf(',');
+            var description = comma >= 0 ? format.Substring(comma + 1).Trim() : "";
             format = (comma >= 0 ? format.Substring(0, comma) : format).Trim();
             if (!string.Equals(format, ExportFormat, StringComparison.OrdinalIgnoreCase))
             {
@@ -90,6 +91,7 @@ namespace ProjectCE.Shared.Tables
                 columnIndex.Add(c);
             }
             if (idIndex < 0) Error(HeaderRow, "ID", "머리글에 ID 열이 없습니다.");
+            else if (idIndex != 0) Error(HeaderRow, "ID", $"ID 열은 A6에 있어야 합니다. (지금 {ColumnLetter(idIndex)}6)");
             foreach (var name in rules.Keys)
             {
                 if (!headerSeen.Contains(name)) Error(RulesRow, name, "규칙은 있는데 머리글에 이 열이 없습니다.");
@@ -100,6 +102,12 @@ namespace ProjectCE.Shared.Tables
             columns.Insert(0, TableColumnRule.Id());
             columnIndex.Insert(0, idIndex);
 
+            // 머리글이 빈 열에 값이 있으면 병합 머리글이나 이름 빠진 열일 수 있어 막습니다(조용히 빠지면 못 알아챔).
+            var namedColumns = new HashSet<int>();
+            for (var c = 0; c < header.Count; c++)
+                if ((header[c] ?? "").Trim().Length > 0) namedColumns.Add(c);
+            var reportedBlankHeader = new HashSet<int>();
+
             var rows = new List<SheetTableRow>();
             var missing = new Dictionary<string, List<int>>(StringComparer.Ordinal);
             var r = FirstDataRow;
@@ -108,6 +116,12 @@ namespace ProjectCE.Shared.Tables
                 var line = RowAt(cells, r);
                 var idText = Cell(line, idIndex);
                 if (idText.Length == 0) break; // ID 열이 처음 비는 행 = 표의 끝
+
+                for (var c = 0; c < line.Count; c++)
+                {
+                    if (namedColumns.Contains(c) || Cell(line, c).Length == 0 || !reportedBlankHeader.Add(c)) continue;
+                    Error(r, null, $"{ColumnLetter(c)}{r}에 값이 있는데 {ColumnLetter(c)}6 머리글이 비어 있습니다. 열 이름을 적거나(내보내지 않으려면 5행 비고에도) 값을 지워 주세요.");
+                }
 
                 var values = new Dictionary<string, object>(StringComparer.Ordinal);
                 var rowOk = true;
@@ -151,7 +165,7 @@ namespace ProjectCE.Shared.Tables
 
             if (CountErrors(issues) > errorsBefore) return null;
             if (rows.Count == 0) Warn(FirstDataRow, null, "데이터 행이 하나도 없습니다.");
-            return new SheetTable(sheetName, ExportFormat, columns, rows);
+            return new SheetTable(sheetName, ExportFormat, columns, rows, description);
         }
 
         /// <summary>B1 칸에서 "[추출 지정 규칙]" 아래의 @column 줄들을 열 이름 → 규칙으로 읽습니다.</summary>
@@ -204,6 +218,12 @@ namespace ProjectCE.Shared.Tables
                     problem = $"'{text}'는 정수가 아닙니다.";
                     return false;
                 }
+                // 게임 코드는 int로 읽으므로 그 범위를 넘으면 여기서 막습니다(읽을 때 터지지 않게).
+                if (n < int.MinValue || n > int.MaxValue)
+                {
+                    problem = $"{n}은 정수 범위(-2147483648 ~ 2147483647)를 넘습니다.";
+                    return false;
+                }
                 if (rule.Minimum.HasValue && n < rule.Minimum.Value)
                 {
                     problem = $"{n}은 최소값 {rule.Minimum.Value}보다 작습니다.";
@@ -222,13 +242,16 @@ namespace ProjectCE.Shared.Tables
             if (rule.Type == TableColumnType.Flag)
             {
                 var upper = text.ToUpperInvariant();
-                if (upper == "Y" || upper == "TRUE") value = true;
-                else if (upper == "N" || upper == "FALSE") value = false;
+                string flag;
+                if (upper == "Y" || upper == "TRUE") flag = "Y";
+                else if (upper == "N" || upper == "FALSE") flag = "N";
                 else
                 {
                     problem = $"'{text}'는 Y/N이 아닙니다.";
                     return false;
                 }
+                if (!IsAllowed(rule, flag, out problem)) return false;
+                value = flag == "Y";
                 return true;
             }
 
@@ -249,18 +272,28 @@ namespace ProjectCE.Shared.Tables
             return false;
         }
 
-        // 엑셀은 정수도 "2001.0"이나 "1E+4"처럼 줄 때가 있어서, 소수점 아래가 0이면 정수로 받습니다.
+        // 드라이브에서 저장하면 정수가 "2001.0"처럼 올 때가 있어서, 소수점 아래가 모두 0일 때만 정수로 받습니다.
+        // 반올림하는 숫자 변환을 거치지 않고 글자 그대로 판단해, 1E-40 같은 값이 0으로 바뀌어 통과하지 않게 합니다.
         private static bool TryParseInteger(string text, out long value)
         {
-            if (long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out value)) return true;
-            if (decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) && d == decimal.Truncate(d)
-                && d >= long.MinValue && d <= long.MaxValue)
-            {
-                value = (long)d;
-                return true;
-            }
             value = 0;
-            return false;
+            var dot = text.IndexOf('.');
+            var whole = dot >= 0 ? text.Substring(0, dot) : text;
+            if (dot >= 0)
+                for (var i = dot + 1; i < text.Length; i++)
+                    if (text[i] != '0') return false;
+            if (whole.Length == 0 || whole == "+" || whole == "-") return false;
+            for (var i = 0; i < whole.Length; i++)
+                if (!(char.IsDigit(whole[i]) && whole[i] < 128) && !(i == 0 && (whole[i] == '+' || whole[i] == '-'))) return false;
+            return long.TryParse(whole, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out value);
+        }
+
+        /// <summary>0부터 센 열 번호를 엑셀 열 글자로(0 → A, 26 → AA).</summary>
+        public static string ColumnLetter(int index)
+        {
+            var s = "";
+            for (var n = index + 1; n > 0; n = (n - 1) / 26) s = (char)('A' + (n - 1) % 26) + s;
+            return s;
         }
 
         private static bool IsAllowed(TableColumnRule rule, string text, out string problem)

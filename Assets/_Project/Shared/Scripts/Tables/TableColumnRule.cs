@@ -44,6 +44,7 @@ namespace ProjectCE.Shared.Tables
             var rule = new TableColumnRule();
             var hasType = false;
             var badType = false;
+            var seenKeys = new HashSet<string>(StringComparer.Ordinal);
             foreach (var part in body.Split(';'))
             {
                 var pair = part.Trim();
@@ -56,6 +57,11 @@ namespace ProjectCE.Shared.Tables
                 }
                 var key = pair.Substring(0, eq).Trim();
                 var value = pair.Substring(eq + 1).Trim();
+                if (!seenKeys.Add(key))
+                {
+                    problems.Add($"{key}가 한 줄에 두 번 있습니다.");
+                    continue;
+                }
                 switch (key)
                 {
                     case "Name":
@@ -105,6 +111,8 @@ namespace ProjectCE.Shared.Tables
 
             if (string.IsNullOrEmpty(rule.Name)) problems.Add("Name이 없습니다.");
             if (!hasType && !badType) problems.Add("Type이 없습니다.");
+            if (!string.IsNullOrEmpty(rule.ReferenceTable) && hasType && rule.Type != TableColumnType.Integer)
+                problems.Add("ReferenceTable은 Type=Integer 열에만 쓸 수 있습니다(ID를 가리키므로).");
             if (rule.Minimum.HasValue && rule.Maximum.HasValue && rule.Minimum > rule.Maximum)
                 problems.Add($"Minimum({rule.Minimum})이 Maximum({rule.Maximum})보다 큽니다.");
             return string.IsNullOrEmpty(rule.Name) || !hasType ? null : rule;

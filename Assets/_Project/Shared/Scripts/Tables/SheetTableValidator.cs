@@ -11,12 +11,17 @@ namespace ProjectCE.Shared.Tables
     /// </summary>
     public static class SheetTableValidator
     {
-        public static void Validate(IReadOnlyList<SheetTable> tables, List<TableIssue> issues)
+        /// <param name="strict">true면(시연·제출용) 아직 없는 표를 가리키는 ReferenceTable도 오류로 막습니다.</param>
+        public static void Validate(IReadOnlyList<SheetTable> tables, List<TableIssue> issues, bool strict = false)
         {
-            var byName = new Dictionary<string, SheetTable>(StringComparer.Ordinal);
+            // 표 이름은 파일 이름(Loot.json, LootRow.cs)이 되는데 Windows는 대소문자를 구분하지 않아서, 대소문자만 다른 이름도 같은 이름으로 봅니다.
+            var byName = new Dictionary<string, SheetTable>(StringComparer.OrdinalIgnoreCase);
             foreach (var table in tables)
             {
-                if (byName.ContainsKey(table.Name)) issues.Add(new TableIssue(true, table.Name, 0, null, "같은 이름의 표(시트)가 두 개 있습니다."));
+                if (byName.TryGetValue(table.Name, out var same))
+                    issues.Add(new TableIssue(true, table.Name, 0, null, same.Name == table.Name
+                        ? "같은 이름의 표(시트)가 두 개 있습니다."
+                        : $"'{same.Name}' 표와 대소문자만 다릅니다. 파일 이름이 겹치므로 이름을 바꿔 주세요."));
                 else byName.Add(table.Name, table);
             }
 
@@ -36,10 +41,10 @@ namespace ProjectCE.Shared.Tables
                 foreach (var column in table.Columns)
                 {
                     if (string.IsNullOrEmpty(column.ReferenceTable)) continue;
-                    if (!byName.TryGetValue(column.ReferenceTable, out var target))
+                    if (!byName.TryGetValue(column.ReferenceTable, out var target) || target.Name != column.ReferenceTable)
                     {
-                        // 아직 만들지 않은 표(예: Language)를 가리킬 수 있어서 막지는 않습니다.
-                        issues.Add(new TableIssue(false, table.Name, 0, column.Name, $"참조하는 표 '{column.ReferenceTable}'가 없어 값을 확인하지 못했습니다."));
+                        // 기획이 아직 만들지 않은 표를 가리킬 수 있어서 평소엔 경고만 하고, 제출용 추출에서는 막습니다.
+                        issues.Add(new TableIssue(strict, table.Name, 0, column.Name, $"참조하는 표 '{column.ReferenceTable}'가 없어 값을 확인하지 못했습니다. 표 이름 오타인지 확인해 주세요."));
                         continue;
                     }
 

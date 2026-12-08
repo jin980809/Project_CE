@@ -7,8 +7,9 @@ namespace ProjectCE.Shared.Tables
     /// </summary>
     public sealed class SheetTable
     {
-        public SheetTable(string name, string format, IReadOnlyList<TableColumnRule> columns, IReadOnlyList<SheetTableRow> rows)
+        public SheetTable(string name, string format, IReadOnlyList<TableColumnRule> columns, IReadOnlyList<SheetTableRow> rows, string description = "")
         {
+            Description = description ?? "";
             Name = name;
             Format = format;
             Columns = columns;
@@ -16,6 +17,9 @@ namespace ProjectCE.Shared.Tables
         }
 
         public string Name { get; }
+
+        /// <summary>B2 "기능" 칸의 첫 쉼표 뒤 설명 문장. 자동 생성 클래스의 주석에 씁니다.</summary>
+        public string Description { get; }
 
         /// <summary>B2 "기능" 칸의 첫 쉼표 앞(예: JSON).</summary>
         public string Format { get; }
