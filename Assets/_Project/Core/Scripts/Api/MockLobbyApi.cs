@@ -240,7 +240,8 @@ namespace ProjectCE.Core.Api
             var world = new MockWorld
             {
                 OwnerId = _session.Profile.AccountId,
-                Summary = new WorldSummary { WorldId = NextId(), Name = name, CreatedAt = DateTimeOffset.UtcNow },
+                // 서버 기본값과 같은 고정 시드(본 게임 씬 Island.unity와 같은 섬).
+                Summary = new WorldSummary { WorldId = NextId(), Name = name, Seed = 12345, CreatedAt = DateTimeOffset.UtcNow },
             };
             _worlds.Add(world.Summary.WorldId, world);
             return world.Summary;
@@ -252,12 +253,12 @@ namespace ProjectCE.Core.Api
             RemoveWorld(OwnedWorld(worldId));
         }
 
-        public async Task<SaveInfo> UploadSaveAsync(long worldId, SaveSlot slot, byte[] gzip, long saveIndex, int daysSurvived, CancellationToken ct = default)
+        public async Task<SaveInfo> UploadSaveAsync(long worldId, SaveSlot slot, byte[] gzip, long saveIndex, int daysSurvived, int genVersion, CancellationToken ct = default)
         {
             await Begin(ct);
             var world = OwnedWorld(worldId);
             // 서버와 같은 검사: gzip 파일인지(앞 2바이트), 저장 번호가 latest보다 큰지
-            if (gzip == null || gzip.Length < 2 || gzip[0] != 0x1f || gzip[1] != 0x8b || saveIndex <= 0)
+            if (gzip == null || gzip.Length < 2 || gzip[0] != 0x1f || gzip[1] != 0x8b || saveIndex <= 0 || daysSurvived < 0 || genVersion < 1)
             {
                 throw Error(400, ApiErrorCodes.SaveInvalid);
             }
@@ -283,6 +284,7 @@ namespace ProjectCE.Core.Api
             }
 
             world.Summary.DaysSurvived = daysSurvived;
+            world.Summary.GenVersion = genVersion;
             return info;
         }
 

@@ -91,8 +91,9 @@ namespace ProjectCE.Core.Api
         /// <summary>
         /// 저장본 올리기. gzip은 압축된 저장 파일 그대로.
         /// saveIndex는 서버에 있는 latest 칸보다 커야 한다 (아니면 SAVE_INDEX_STALE). Morning에 올리면 Latest도 같이 바뀐다.
+        /// genVersion은 이 저장본의 섬을 만든 생성기 버전. 서버가 월드 정보에 남겨 두고, 버전이 다른 클라이언트는 그 월드를 열지 않는다.
         /// </summary>
-        Task<SaveInfo> UploadSaveAsync(long worldId, SaveSlot slot, byte[] gzip, long saveIndex, int daysSurvived, CancellationToken ct = default);
+        Task<SaveInfo> UploadSaveAsync(long worldId, SaveSlot slot, byte[] gzip, long saveIndex, int daysSurvived, int genVersion, CancellationToken ct = default);
 
         /// <summary>저장본 받기. 올린 적 없는 칸이면 SAVE_NOT_FOUND.</summary>
         Task<SaveDownload> DownloadSaveAsync(long worldId, SaveSlot slot, CancellationToken ct = default);
