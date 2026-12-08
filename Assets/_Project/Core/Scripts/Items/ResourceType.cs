@@ -26,9 +26,12 @@ namespace ProjectCE.Core
         BurntMeat,
         // 작업대에서 만들어 들고 가서 피우는 새 모닥불 재료 묶음(기획서 5-3)
         CampfireKit,
-        // 근접 무기(기획서 6장 장비).
+        // 돌칼(근접 무기): 12-08 돌 창으로 바꾸며 삭제. 번호 자리만 남긴다.
+        [System.Obsolete("게임에서 삭제한 아이템. 번호 자리만 남겨 둔 것이라 쓰지 않습니다.")]
         Sword,
         // 나무 방패: 12-08 게임에서 삭제(수치표·제작법 없음). 뒤 번호가 밀리면 저장된 데이터가 깨지므로 자리만 남겨 둔다.
+        // [Obsolete]면 수치표 가져오기가 items.json에 줄이 없어도 넘어간다.
+        [System.Obsolete("게임에서 삭제한 아이템. 번호 자리만 남겨 둔 것이라 쓰지 않습니다.")]
         Shield,
         // 물(docs/SURVIVAL_BALANCE.md 1장). 물은 그릇 1잔 단위로 들고 다니고, 마시면 빈 그릇이 남는다.
         Bowl,
@@ -51,5 +54,12 @@ namespace ProjectCE.Core
         TentKit,
         FencePostKit,
         FencePanelKit,
+        // 돌 창(12-08): 물가에서 물고기를 찌르고, 땅에서는 근접 무기(돌칼 대신).
+        Spear,
+        // 창 낚시로 잡는 물고기. 날것은 모닥불 꼬챙이에 구워 먹는다.
+        Fish,
+        RoastFish,
+        // 나무 낚시대(12-08): 물가에서 던져 찌가 흔들릴 때 당겨 물고기를 낚는다.
+        FishingRod,
     }
 }

@@ -36,6 +36,14 @@ namespace ProjectCE.Editor
             // 모닥불(E)
             "IP_Fire_Light_Flint_All_In", "IP_Fire_Add_Wood", "IP_standed_crouched_fire",
             "IP_cook_ground_put_food_on_stick", "IP_cook_ground_cook_on_stick", "IP_cook_ground_remove_food_from_stick",
+            // 나무 비벼 불 피우기(모닥불 세트 설치). 설치 시간만큼 반복해야 해서 All_In 대신 시작·반복·끝을 쓴다.
+            "IP_Fire_Stick_Start", "IP_Fire_Stick_Loop", "IP_Fire_Stick_End",
+            // 창 낚시(돌 창)
+            "IP_fishing_spear_start", "IP_fishing_spear_aim_loop", "IP_fishing_spear_throw",
+            "IP_fishing_spear_collect_loaded", "IP_fishing_spear_collect_empty",
+            // 낚시대(서서·앉아서)
+            "IP_fishing_cane_start", "IP_fishing_cane_loop", "IP_fishing_cane_end_01",
+            "IP_fishing_sit_cane_start", "IP_fishing_sit_cane_loop", "IP_fishing_sit_cane_end",
             // 먹기·마시기
             "IP_eat_standing_01", "IP_drink_bottle", "IP_drink_floor", "IP_fill_bottle",
             // 치료(H)·상태이상

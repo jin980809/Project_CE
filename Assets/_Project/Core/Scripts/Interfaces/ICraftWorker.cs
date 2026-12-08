@@ -11,7 +11,8 @@ namespace ProjectCE.Core
         /// <summary>쓰러지거나 죽어서 하던 제작을 이어 갈 수 없음.</summary>
         bool IsDown { get; }
 
-        void BeginCraft(Vector3 lookAt);
+        /// <summary>atBench: 작업대에서 만드는 제작이면 true(서서 망치질), 맨손 제작·시설 설치는 false(바닥에서).</summary>
+        void BeginCraft(Vector3 lookAt, bool atBench = false);
         void EndCraft();
     }
 }

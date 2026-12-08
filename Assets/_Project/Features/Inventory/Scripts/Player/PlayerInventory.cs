@@ -244,7 +244,8 @@ namespace ProjectCE.Features.Inventory
         {
             new ResourceCost(ResourceType.Bow, 1),
             new ResourceCost(ResourceType.Arrow, 20),
-            new ResourceCost(ResourceType.Sword, 1),
+            new ResourceCost(ResourceType.Spear, 1),
+            new ResourceCost(ResourceType.FishingRod, 1),
             new ResourceCost(ResourceType.Torch, 1),
             new ResourceCost(ResourceType.Bandage, 5),
             new ResourceCost(ResourceType.Herb, 10),

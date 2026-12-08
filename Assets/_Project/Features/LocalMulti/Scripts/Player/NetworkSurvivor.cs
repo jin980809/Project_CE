@@ -15,6 +15,8 @@ namespace ProjectCE.Features.LocalMulti
     ///   하고 있는 동작(앉기·잠·수영·치료·손질·작업·기절, 걸음 종류)과 출혈 여부도 바뀔 때만 방장에게 보낸다.
     /// - 남의 아바타: 생존자 모델(SurvivorBody)을 만들고, 움직인 거리로 걷기·달리기를, 받은 동작으로 활동 클립을 튼다(SurvivorMotion).
     ///   출혈 중이면 내 화면에서도 그 발밑에 핏자국을 떨어뜨린다(방울 위치는 PC마다 조금씩 다르지만 자국이 남는 모습은 같다).
+    /// - 손에 든 것(12-08): 활(등에 메기·꺼내기·겨누는 방향), 돌 창(낚시 겨누는 곳·찌르기·잡은 물고기), 횃불을 보내고,
+    ///   남의 아바타는 SurvivorGear로 같은 모양을 그린다. 쏜 화살은 방장을 거쳐 다른 사람 화면에 보이기만 하는 화살로 날아간다.
     /// 섬 상태(시계·채집·건축·모닥불)는 LocalWorldSync·LocalBuildSync가 맞춘다.
     /// 기절하면 _down을 켜서 다른 사람 화면에서는 아바타가 쓰러진 자세로 보인다(소생은 아직 없음, 각자 거점에서 깨어남).
     /// </summary>
@@ -30,6 +32,11 @@ namespace ProjectCE.Features.LocalMulti
         private const float NameHeight = 2.15f;
         // 쪼그린 정도(0~1)를 이만큼 잘게 나눠 보낸다(조금 바뀔 때마다 보내지 않도록).
         private const int CrouchSteps = 20;
+        // 겨누는 방향은 바뀔 때마다가 아니라 이 간격(초)으로 보낸다. 받는 쪽은 SurvivorGear가 부드럽게 따라간다.
+        private const float AimInterval = .1f, AimDegrees = 1f;
+        // _gearBits 비트: 활이 보임, 활을 꺼냄, 활 겨눔, 창 겨눔, 창에 물고기, 찌가 물 위, 입질, 낚싯줄에 물고기.
+        private const byte BowShownBit = 1, BowOutBit = 2, AimingBit = 4, SpearAimingBit = 8, SpearCaughtBit = 16,
+            RodLineBit = 32, RodBiteBit = 64, RodHookedBit = 128;
 
         [SyncVar] private string _nickname = "";
         [SyncVar] private int _slot;
@@ -39,6 +46,13 @@ namespace ProjectCE.Features.LocalMulti
         [SyncVar] private byte _mood;
         [SyncVar] private byte _crouch;
         [SyncVar] private bool _bleeding;
+        // 손에 든 것(SurvivorGear.Hand), 활·창 상태 비트(GearBits), 창으로 휘두른 횟수.
+        [SyncVar] private byte _held;
+        [SyncVar] private byte _gearBits;
+        [SyncVar] private int _swings;
+        // 겨누는 방향(피치, 요)과 창으로 겨누는 물속 지점. 겨누는 동안만 AimInterval마다 보낸다.
+        [SyncVar] private Vector2 _aim;
+        [SyncVar] private Vector3 _spearTarget;
 
         public string Nickname => _nickname;
         public int Slot => _slot;
@@ -54,6 +68,13 @@ namespace ProjectCE.Features.LocalMulti
         private bool _sentDown;
         private byte _sentActivity, _sentMood, _sentCrouch;
         private bool _sentBleeding;
+        private SurvivorGear _gear;
+        private byte _sentHeld, _sentGearBits;
+        private int _sentSwings;
+        private Vector2 _sentAim;
+        private Vector3 _sentSpearTarget;
+        private float _nextAim;
+        private IslandField _shotSource;
         private Vector3 _lastPosition;
         private float _speed, _blend, _runBlend;
         private GUIStyle _nameStyle, _shadowStyle;
@@ -88,6 +109,8 @@ namespace ProjectCE.Features.LocalMulti
                 FollowLocalSurvivor();
                 ReportDown();
                 ReportMotion();
+                ReportGear();
+                WatchShots();
                 return;
             }
             Animate(Time.deltaTime);
@@ -148,6 +171,90 @@ namespace ProjectCE.Features.LocalMulti
             _bleeding = bleeding;
         }
 
+        // 손에 든 것·활·창 상태가 바뀌면 바로, 겨누는 방향은 겨누는 동안 AimInterval마다 방장에게 알린다.
+        private void ReportGear()
+        {
+            var field = Field;
+            if (field == null) return;
+            var gear = field.GearState;
+            byte held = (byte)gear.Held;
+            byte bits = (byte)((gear.BowShown ? BowShownBit : 0) | (gear.BowOut ? BowOutBit : 0) | (gear.Aiming ? AimingBit : 0)
+                | (gear.SpearAiming ? SpearAimingBit : 0) | (gear.SpearCaught ? SpearCaughtBit : 0)
+                | (gear.RodLine ? RodLineBit : 0) | (gear.RodBite ? RodBiteBit : 0) | (gear.RodHooked ? RodHookedBit : 0));
+            if (held != _sentHeld || bits != _sentGearBits || gear.Swings != _sentSwings)
+            {
+                _sentHeld = held;
+                _sentGearBits = bits;
+                _sentSwings = gear.Swings;
+                CmdSetGear(held, bits, gear.Swings);
+            }
+            // 창 낚시는 겨누기가 끝난 뒤(던지기·거두기)에도 그 지점이 필요하므로 창을 든 동안은 계속 맞춘다(낚시대는 찌 자리).
+            bool aimingNow = gear.Aiming || gear.Held == SurvivorGear.Hand.Spear || gear.Held == SurvivorGear.Hand.Rod;
+            if (!aimingNow || Time.time < _nextAim) return;
+            var aim = new Vector2(gear.AimPitch, gear.AimYaw);
+            if (Mathf.Abs(Mathf.DeltaAngle(aim.x, _sentAim.x)) < AimDegrees && Mathf.Abs(Mathf.DeltaAngle(aim.y, _sentAim.y)) < AimDegrees
+                && (gear.SpearTarget - _sentSpearTarget).sqrMagnitude < .01f) return;
+            _nextAim = Time.time + AimInterval;
+            _sentAim = aim;
+            _sentSpearTarget = gear.SpearTarget;
+            CmdSetAim(aim, gear.SpearTarget);
+        }
+
+        [Command]
+        private void CmdSetGear(byte held, byte bits, int swings)
+        {
+            _held = held;
+            _gearBits = bits;
+            _swings = swings;
+        }
+
+        [Command]
+        private void CmdSetAim(Vector2 aim, Vector3 spearTarget)
+        {
+            _aim = aim;
+            _spearTarget = spearTarget;
+        }
+
+        // 내 생존자가 쏜 화살을 방장에게 알리고, 방장이 나 말고 모두에게 퍼뜨린다(받은 PC는 보이기만 하는 화살을 날림).
+        private void WatchShots()
+        {
+            var field = Field;
+            if (field == _shotSource) return;
+            if (_shotSource != null) _shotSource.ArrowShot -= OnArrowShot;
+            _shotSource = field;
+            if (field != null) field.ArrowShot += OnArrowShot;
+        }
+
+        private void OnArrowShot(Vector3 tip, Vector3 velocity) => CmdShoot(tip, velocity);
+
+        [Command]
+        private void CmdShoot(Vector3 tip, Vector3 velocity) => RpcShoot(tip, velocity);
+
+        [ClientRpc(includeOwner = false)]
+        private void RpcShoot(Vector3 tip, Vector3 velocity)
+        {
+            _gear?.Released();
+            var field = Field;
+            if (field != null) field.ShootRemote(tip, velocity);
+        }
+
+        private SurvivorGear.State ReceivedGear => new SurvivorGear.State
+        {
+            Held = (SurvivorGear.Hand)_held,
+            BowShown = (_gearBits & BowShownBit) != 0,
+            BowOut = (_gearBits & BowOutBit) != 0,
+            Aiming = (_gearBits & AimingBit) != 0,
+            SpearAiming = (_gearBits & SpearAimingBit) != 0,
+            SpearCaught = (_gearBits & SpearCaughtBit) != 0,
+            RodLine = (_gearBits & RodLineBit) != 0,
+            RodBite = (_gearBits & RodBiteBit) != 0,
+            RodHooked = (_gearBits & RodHookedBit) != 0,
+            AimPitch = _aim.x,
+            AimYaw = _aim.y,
+            SpearTarget = _spearTarget,
+            Swings = _swings,
+        };
+
         // ---- 남의 아바타
 
         private void BuildModel()
@@ -163,6 +270,15 @@ namespace ProjectCE.Features.LocalMulti
             try
             {
                 _motion = new SurvivorMotion(model);
+                // 내 생존자(IslandField)와 같은 순서: 동작을 만든 뒤, 첫 클립을 틀기 전에 활·창·횃불을 붙인다(Archer가 이때 뼈 축을 잼).
+                try
+                {
+                    _gear = new SurvivorGear(transform);
+                }
+                catch (System.Exception e)
+                {
+                    Debug.LogWarning("[LocalMulti] 다른 사람 손에 든 것(활·창·횃불)을 붙이지 못했습니다: " + e.Message, this);
+                }
                 _motion.Tick(0f, Vector3.zero, 0f, 0f, true);
             }
             catch (System.Exception e)
@@ -199,7 +315,13 @@ namespace ProjectCE.Features.LocalMulti
             _motion.Crouch = _crouch / (float)CrouchSteps;
             // 헤엄은 움직이는 만큼 힘껏 젓는다(내 화면의 IslandField와 같은 규칙).
             _motion.ActivityRate = activity == SurvivorMotion.Activity.Swim ? Mathf.Lerp(.6f, 1f, Mathf.Clamp01(_speed / 1.5f)) : 1f;
+            // 손에 든 것: 클립 전에 지난 자세를 되돌리고, 클립 뒤에 활 자세와 창·횃불을 얹는다(내 화면의 IslandField와 같은 순서).
+            bool swimming = activity == SurvivorMotion.Activity.Swim;
+            var gear = ReceivedGear;
+            if (_down) gear.Held = SurvivorGear.Hand.None;
+            _gear?.BeforeMotion(dt, _motion, gear, walking, _runBlend, swimming);
             _motion.Tick(dt, transform.InverseTransformDirection(delta), _blend, _runBlend, false);
+            _gear?.AfterMotion(dt, _motion, gear, swimming);
         }
 
         // 출혈 중인 사람의 발밑에 내 화면에서도 핏자국을 남긴다. 자국은 그 사람이 멈춰도 내 화면에서 서서히 흐려진다.
@@ -244,6 +366,8 @@ namespace ProjectCE.Features.LocalMulti
         private void OnDestroy()
         {
             All.Remove(this);
+            if (_shotSource != null) _shotSource.ArrowShot -= OnArrowShot;
+            _gear?.Dispose();
             _motion?.Dispose();
             _blood?.Dispose();
         }

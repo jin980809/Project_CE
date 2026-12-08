@@ -23,6 +23,9 @@ namespace ProjectCE.Core
                 case ResourceType.BurntMeat: return 10;
                 case ResourceType.Meat: return 15;
                 case ResourceType.SmallMeat: return 8;
+                // 생선은 작은 고기와 큰 고기 사이(임시 값).
+                case ResourceType.RoastFish: return 25;
+                case ResourceType.Fish: return 10;
                 // 열매·버섯은 구하기 어렵고 고기보다 적게 찬다(기획서에 수치가 없어 임시 값).
                 case ResourceType.Berry:
                 case ResourceType.PoisonBerry: return 6;
@@ -45,6 +48,8 @@ namespace ProjectCE.Core
                 case ResourceType.Meat: return 5;
                 case ResourceType.SmallRoastMeat:
                 case ResourceType.SmallMeat: return 3;
+                case ResourceType.RoastFish:
+                case ResourceType.Fish: return 4;
                 case ResourceType.Berry:
                 case ResourceType.PoisonBerry: return 4;
                 default: return 0;
@@ -57,6 +62,7 @@ namespace ProjectCE.Core
             switch (type)
             {
                 case ResourceType.Meat:
+                case ResourceType.Fish: return .2f;
                 case ResourceType.SmallMeat: return .25f;
                 // 연못 물은 기획의 "강물"과 같은 값으로 둔다(섬에 강이 아직 없음).
                 case ResourceType.PondWater: return .1f;
@@ -68,7 +74,7 @@ namespace ProjectCE.Core
         public static float VenomChance(ResourceType type) =>
             type == ResourceType.PoisonBerry || type == ResourceType.PoisonMushroom ? 1 : 0;
 
-        public static bool IsRaw(ResourceType type) => type == ResourceType.Meat || type == ResourceType.SmallMeat;
+        public static bool IsRaw(ResourceType type) => type == ResourceType.Meat || type == ResourceType.SmallMeat || type == ResourceType.Fish;
 
         /// <summary>가방 메뉴에 쓰는 한 줄 설명. 예: "포만감 +15 · 수분 +5 · 식중독 25%".</summary>
         public static string Describe(ResourceType type)

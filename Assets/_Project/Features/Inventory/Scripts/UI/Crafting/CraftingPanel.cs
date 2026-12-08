@@ -65,7 +65,8 @@ namespace ProjectCE.Features.Inventory
                     return Category.Tool;
                 case ResourceType.Bow:
                 case ResourceType.Arrow:
-                case ResourceType.Sword:
+                case ResourceType.Spear:
+                case ResourceType.FishingRod:
                     return Category.Weapon;
                 case ResourceType.CampfireKit:
                 case ResourceType.DistillKit:

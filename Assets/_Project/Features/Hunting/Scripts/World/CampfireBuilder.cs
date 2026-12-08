@@ -5,7 +5,8 @@ namespace ProjectCE.Features.Hunting
 {
     // 모닥불 세트를 놓는 방법(Core의 Facilities에 등록). 가방 창에서 "모닥불 피우기"를 고르면 놓기 화면이 이것을 찾아 쓴다.
     // 모닥불(굽기·연료)은 사냥 쪽 Camp라서, 자리 검사와 짓기는 IslandField에 맡긴다.
-    sealed class CampfireBuilder : IFacilityBuilder
+    // 설치하는 동안에는 나무를 비벼 불을 피우고(IFacilityInstallWork), 다 비비면 불 붙은 모닥불이 생긴다.
+    sealed class CampfireBuilder : IFacilityBuilder, IFacilityBuildTime, IFacilityInstallWork
     {
         static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         static readonly int ColorId = Shader.PropertyToID("_Color");
@@ -64,6 +65,12 @@ namespace ProjectCE.Features.Hunting
             field.CheckCampfireSpot(at, person, out floor, out reason);
 
         public void Build(Vector3 position, Quaternion rotation) => field.AddCampfire(position);
+
+        public float BuildSeconds => IslandField.KindlingSeconds;
+
+        public void InstallStarted(Vector3 position) => field.BeginKindling(position);
+
+        public void InstallEnded() => field.EndKindling();
 
         // 기본 도형의 URP Lit 재질을 복사해 반투명으로 바꾼다(셰이더를 이름으로 찾지 않아 빌드에서도 같은 셰이더를 쓴다).
         static Material MakeTransparent(Material source)

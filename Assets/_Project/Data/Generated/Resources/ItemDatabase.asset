@@ -127,18 +127,18 @@ MonoBehaviour:
     _category: 6
     _stack: 5
     _hold: 0
-  - _id: sword
-    _type: 19
-    _name: "\uB3CC\uCE7C"
+  - _id: stone_spear
+    _type: 37
+    _name: "\uB3CC \uCC3D"
     _category: 3
     _stack: 1
     _hold: 1
-  - _id: shield
-    _type: 20
-    _name: "\uB098\uBB34 \uBC29\uD328"
+  - _id: fishing_rod
+    _type: 40
+    _name: "\uB098\uBB34 \uB09A\uC2DC\uB300"
     _category: 3
     _stack: 1
-    _hold: 0
+    _hold: 1
   - _id: bowl
     _type: 21
     _name: "\uBE48 \uADF8\uB987"
@@ -234,4 +234,16 @@ MonoBehaviour:
     _name: "\uC6B8\uD0C0\uB9AC \uD310\uC790 \uC138\uD2B8"
     _category: 6
     _stack: 5
+    _hold: 0
+  - _id: fish
+    _type: 38
+    _name: "\uB0A0\uC0DD\uC120"
+    _category: 4
+    _stack: 10
+    _hold: 0
+  - _id: roast_fish
+    _type: 39
+    _name: "\uAD6C\uC6B4 \uC0DD\uC120"
+    _category: 4
+    _stack: 10
     _hold: 0

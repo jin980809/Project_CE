@@ -228,6 +228,11 @@ namespace ProjectCE.Features.Hunting
             head = Bone("Head");
             left = Limb("Left", 1);
             right = Limb("Right", -1);
+            // 오른 주먹에 쥔 막대가 나오는 쪽: 새끼손가락 뿌리 → 검지 뿌리(손 뼈 기준으로 기억해 두고, 클립이 손을 돌리면 같이 돈다).
+            Transform Root(string part) => right.fingers.Find(t => t.name.Contains(part));
+            Transform indexRoot = Root("Index"), littleRoot = Root("Pinky") ?? Root("Little") ?? Root("Ring");
+            var knuckles = indexRoot != null && littleRoot != null ? indexRoot.position - littleRoot.position : Vector3.zero;
+            rightGrip = knuckles.sqrMagnitude > 1e-6f ? Quaternion.Inverse(right.hand.rotation) * knuckles.normalized : Vector3.zero;
             posed.AddRange(legs.Bones);
             posed.Add(hips);
             posed.AddRange(spine);
@@ -335,6 +340,10 @@ namespace ProjectCE.Features.Hunting
 
         // Where the right hand holds things by the fingers.
         public Vector3 RightFist => right.hand.position + right.Up * PinchReach + right.Right * (right.palm * PinchDepth);
+
+        /// <summary>오른 주먹에 쥔 막대(낚시대)가 엄지·검지 쪽으로 나오는 방향. 손가락 뼈를 못 찾았으면 영벡터.</summary>
+        public Vector3 RightGripAxis => right.hand.rotation * rightGrip;
+        readonly Vector3 rightGrip;
 
         // Where the left hand holds a torch.
         public Vector3 LeftFist => left.hand.position + left.Up * PinchReach * .7f + left.Right * (left.palm * PinchDepth);

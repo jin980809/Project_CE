@@ -347,6 +347,59 @@ namespace ProjectCE.Features.Hunting
             Animate(h, dt);
         }
 
+        // ---- 손에 든 것·화살 (다른 사람 아바타에 보이기, 12-08)
+        // 아바타(LocalMulti의 NetworkSurvivor)는 GearState를 보내고, 받은 쪽은 SurvivorGear로 그 사람 손에 활·창·횃불을 그린다.
+        // 화살은 쏜 순간(ArrowShot)만 보내고, 받은 PC는 같은 자리·속도로 보이기만 하는 화살(ShootRemote)을 날린다.
+
+        /// <summary>내가 화살을 쐈다(촉 위치, 속도).</summary>
+        public event Action<Vector3, Vector3> ArrowShot;
+
+        // 창으로 휘두른 횟수(받은 쪽은 바뀔 때마다 한 번 찌르는 모양을 보인다).
+        int spearSwings;
+
+        /// <summary>지금 손에 든 것과 활·창 상태(다른 사람에게 보낼 값).</summary>
+        public SurvivorGear.State GearState
+        {
+            get
+            {
+                var look = cam != null ? cam.AimRotation.eulerAngles : _player.eulerAngles;
+                bool fainted = Health.Fainted;
+                return new SurvivorGear.State
+                {
+                    Held = torch != null && torch.Held ? SurvivorGear.Hand.Torch
+                        : SpearHeld && !swimming && !fainted ? SurvivorGear.Hand.Spear
+                        : RodHeld && !swimming && !fainted ? SurvivorGear.Hand.Rod : SurvivorGear.Hand.None,
+                    BowShown = heldItem == null || BowOwned,
+                    BowOut = heldItem == null ? archer != null && !archer.Stowed : BowHeld,
+                    Aiming = aiming,
+                    SpearAiming = spearAiming,
+                    SpearCaught = spearCaught,
+                    AimPitch = Mathf.DeltaAngle(0, look.x),
+                    AimYaw = look.y,
+                    // 낚시대를 들었으면 찌 자리.
+                    SpearTarget = RodHeld ? bobberAt : spearTarget,
+                    RodLine = RodLineOut && BobberOnWater,
+                    RodBite = RodBiting,
+                    RodHooked = RodReeling && rodHooked,
+                    Swings = spearSwings,
+                };
+            }
+        }
+
+        /// <summary>다른 사람이 쏜 화살을 보이기만 한다(동물을 맞히지 않음).</summary>
+        public void ShootRemote(Vector3 tip, Vector3 velocity)
+        {
+            if (archer == null || velocity.sqrMagnitude < 1e-4f) return;
+            var arrow = new Arrow { body = archer.CreateArrow(), tip = tip, velocity = velocity, ghost = true };
+            arrows.Add(arrow);
+            if (arrows.Count > MaxArrows)
+            {
+                if (arrows[0].body) Destroy(arrows[0].body.gameObject);
+                arrows.RemoveAt(0);
+            }
+            Place(arrow);
+        }
+
         // ---- 쓰러진 몸 줍기·손질
 
         // 줍기 전에 묻는다. 내 것이 됐으면 true(바로 줍기), 아니면 방장에게 묻고 false(답이 오면 TakeGranted).

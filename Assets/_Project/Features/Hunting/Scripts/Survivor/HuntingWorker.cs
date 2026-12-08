@@ -17,6 +17,8 @@ namespace ProjectCE.Features.Hunting
         private bool _building;
         private bool _chopping;
         private bool _crafting;
+        // 작업대 제작이면 서서 망치질(건설 클립), 맨손 제작·시설 설치면 바닥에서(제작 클립).
+        private bool _atBench;
         private float _pickupUntil;
         // 작업을 시작할 때 대상 쪽으로 도는 목표 방향. 한 번에 홱 돌리면 순간이동한 것처럼 보여서 Update에서 천천히 돌린다.
         private Quaternion? _faceGoal;
@@ -50,10 +52,11 @@ namespace ProjectCE.Features.Hunting
 
         bool IHeldItemUse.UseHeld(ResourceType type) => _field != null && !_crafting && _field.UseHeld(type);
 
-        public void BeginCraft(Vector3 lookAt)
+        public void BeginCraft(Vector3 lookAt, bool atBench = false)
         {
             Face(lookAt);
             _crafting = true;
+            _atBench = atBench;
             RefreshLock();
         }
 
@@ -138,7 +141,7 @@ namespace ProjectCE.Features.Hunting
             _field.MovementLocked = _building || _chopping || _crafting || PickingUp;
             // 어떤 작업인지도 알려 생존자가 그 동작 클립을 튼다(벌목 > 건설 > 제작 > 채집).
             _field.WorkMotion = _chopping ? SurvivorMotion.Activity.Chop : _building ? SurvivorMotion.Activity.Build
-                : _crafting ? SurvivorMotion.Activity.Craft : PickingUp ? SurvivorMotion.Activity.Gather : SurvivorMotion.Activity.None;
+                : _crafting ? (_atBench ? SurvivorMotion.Activity.Build : SurvivorMotion.Activity.Craft) : PickingUp ? SurvivorMotion.Activity.Gather : SurvivorMotion.Activity.None;
         }
 
         private void OnDisable()
