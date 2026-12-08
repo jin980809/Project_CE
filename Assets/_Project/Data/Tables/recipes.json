@@ -1,0 +1,141 @@
+{
+  "table": "recipes",
+  "rows": [
+    {
+      "id": "stone_axe",
+      "name": "돌도끼",
+      "place": "hand",
+      "seconds": 2.5,
+      "output": { "id": "stone_axe", "count": 1 },
+      "costs": [ { "id": "stone", "count": 2 }, { "id": "wood", "count": 1 }, { "id": "herb", "count": 1 } ]
+    },
+    {
+      "id": "stone_pickaxe",
+      "name": "돌곡괭이",
+      "place": "hand",
+      "seconds": 2.5,
+      "output": { "id": "stone_pickaxe", "count": 1 },
+      "costs": [ { "id": "stone", "count": 3 }, { "id": "wood", "count": 1 }, { "id": "herb", "count": 1 } ]
+    },
+    {
+      "id": "stone_hammer",
+      "name": "돌망치",
+      "place": "hand",
+      "seconds": 2.5,
+      "output": { "id": "stone_hammer", "count": 1 },
+      "costs": [ { "id": "stone", "count": 2 }, { "id": "wood", "count": 2 }, { "id": "herb", "count": 1 } ]
+    },
+    {
+      "id": "bowl",
+      "name": "그릇 (임시)",
+      "place": "hand",
+      "seconds": 2.5,
+      "output": { "id": "bowl", "count": 1 },
+      "costs": [ { "id": "wood", "count": 1 } ]
+    },
+    {
+      "id": "distill_kit",
+      "name": "증류 장치",
+      "place": "hand",
+      "seconds": 5,
+      "output": { "id": "distill_kit", "count": 1 },
+      "costs": [ { "id": "bowl", "count": 2 }, { "id": "wood", "count": 2 }, { "id": "herb", "count": 1 } ]
+    },
+    {
+      "id": "workbench",
+      "name": "작업대",
+      "place": "hand",
+      "seconds": 10,
+      "output": { "id": "workbench_kit", "count": 1 },
+      "costs": [ { "id": "wood", "count": 8 }, { "id": "stone", "count": 4 } ]
+    },
+    {
+      "id": "bandage",
+      "name": "붕대",
+      "place": "workbench",
+      "seconds": 2.5,
+      "output": { "id": "bandage", "count": 1 },
+      "costs": [ { "id": "cloth", "count": 1 }, { "id": "herb", "count": 2 } ]
+    },
+    {
+      "id": "torch",
+      "name": "횃불",
+      "place": "workbench",
+      "seconds": 2.5,
+      "output": { "id": "torch", "count": 1 },
+      "costs": [ { "id": "wood", "count": 1 }, { "id": "herb", "count": 1 } ]
+    },
+    {
+      "id": "bow",
+      "name": "활",
+      "place": "workbench",
+      "seconds": 10,
+      "output": { "id": "bow", "count": 1 },
+      "costs": [ { "id": "wood", "count": 3 }, { "id": "herb", "count": 2 } ]
+    },
+    {
+      "id": "arrow",
+      "name": "화살 10개",
+      "place": "workbench",
+      "seconds": 3,
+      "output": { "id": "arrow", "count": 10 },
+      "costs": [ { "id": "wood", "count": 2 }, { "id": "stone", "count": 1 } ]
+    },
+    {
+      "id": "campfire_kit",
+      "name": "모닥불 세트",
+      "place": "workbench",
+      "seconds": 10,
+      "output": { "id": "campfire_kit", "count": 1 },
+      "costs": [ { "id": "wood", "count": 6 }, { "id": "stone", "count": 6 } ]
+    },
+    {
+      "id": "sword",
+      "name": "돌칼",
+      "place": "workbench",
+      "seconds": 10,
+      "output": { "id": "sword", "count": 1 },
+      "costs": [ { "id": "stone", "count": 3 }, { "id": "wood", "count": 2 }, { "id": "herb", "count": 1 } ]
+    },
+    {
+      "id": "shield",
+      "name": "나무 방패",
+      "place": "workbench",
+      "seconds": 10,
+      "output": { "id": "shield", "count": 1 },
+      "costs": [ { "id": "wood", "count": 5 }, { "id": "hide", "count": 1 } ]
+    },
+    {
+      "id": "storage_chest",
+      "name": "보관 상자",
+      "place": "workbench",
+      "seconds": 8,
+      "output": { "id": "storage_chest_kit", "count": 1 },
+      "costs": [ { "id": "wood", "count": 10 } ]
+    },
+    {
+      "id": "tent",
+      "name": "텐트",
+      "place": "hand",
+      "seconds": 8,
+      "output": { "id": "tent_kit", "count": 1 },
+      "costs": [ { "id": "wood", "count": 3 }, { "id": "cloth", "count": 3 } ]
+    },
+    {
+      "id": "fence_post",
+      "name": "목책",
+      "place": "hand",
+      "seconds": 3,
+      "output": { "id": "fence_post_kit", "count": 1 },
+      "costs": [ { "id": "wood", "count": 1 } ]
+    },
+    {
+      "id": "fence_panel",
+      "name": "울타리 판자",
+      "place": "hand",
+      "seconds": 3,
+      "output": { "id": "fence_panel_kit", "count": 1 },
+      "costs": [ { "id": "wood", "count": 2 } ]
+    }
+  ]
+}
