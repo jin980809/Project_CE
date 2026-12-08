@@ -12,5 +12,10 @@ namespace ProjectCE.Core
         WaterKind WaterNear(Vector3 position, float reach);
         /// <summary>해당 지점의 수면 높이와 바닥까지의 수심을 월드 단위로 반환한다.</summary>
         bool TryGetWaterColumn(Vector3 position, out float surfaceY, out float depth);
+        /// <summary>
+        /// position에서 reach(m) 안의 가장 가까운 물가. edge는 물이 시작되는 곳(땅 높이), toWater는 그 물 쪽 수평 방향.
+        /// 생존자가 물가에 엎드려 마실 자리를 정할 때 씁니다. 물이 없으면 false.
+        /// </summary>
+        bool TryFindShore(Vector3 position, float reach, out Vector3 edge, out Vector3 toWater);
     }
 }

@@ -53,8 +53,7 @@ namespace ProjectCE.Features.Hunting
         public Belt(Transform player, Material paint)
         {
             this.player = player;
-            foreach (var t in player.GetComponentsInChildren<Transform>()) if (t.name == "Hips") hips = t;
-            if (!hips) throw new System.InvalidOperationException("Missing survivor bone: Hips");
+            hips = SurvivorBody.RequiredBone(player, "Hips");
             facing = Quaternion.Inverse(hips.rotation) * player.rotation;
             for (int i = 0; i < 32; i++) Physics.IgnoreLayerCollision(Layer, i, i != Layer);
 

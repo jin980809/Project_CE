@@ -155,10 +155,20 @@ namespace ProjectCE.Features.Hunting
         sealed class Arm
         {
             // twist is a helper bone that turns half as far as the upper arm, so the shoulder keeps its shape.
+            // 새 모델(Mixamo 뼈대)에는 이 보조 뼈가 없어서 null일 수 있다.
             public Transform collar, upper, twist, lower, hand;
             public readonly List<Transform> fingers = new List<Transform>(), thumb = new List<Transform>();
-            // The bone's x axis points out of the left palm and into the right one.
+            // The hand frame's x axis points out of the left palm and into the right one.
             public float palm;
+            // 손 뼈의 축은 모델마다 다르다. 이 보정을 곱한 "손 틀"은 y가 손가락 쪽, x가 위 palm 규칙을 따른다.
+            // 손가락 뿌리 위치로 한 번 재서 정하므로 손 뼈 축이 어떻게 생겼든 같은 자세가 나온다.
+            public Quaternion handFix = Quaternion.identity;
+            // 아래팔 비틀림을 손과 견줄 때 쓰는 보정(처음 자세에서 아래팔 틀 = 손 틀).
+            public Quaternion lowerFix = Quaternion.identity;
+            public Quaternion Frame => hand.rotation * handFix;
+            public Vector3 Up => Frame * Vector3.up;
+            public Vector3 Right => Frame * Vector3.right;
+            public Vector3 Forward => Frame * Vector3.forward;
             // Rest frames that line each bone up with its direction and the elbow's hinge, and the upper arm's rest rotation.
             public Quaternion upperFrame, lowerFrame, upperRest;
             // The planes the fingers and the thumb curl in at rest, in the hand's and the thumb root's space.
@@ -169,32 +179,35 @@ namespace ProjectCE.Features.Hunting
         {
             this.player = player;
             this.paint = paint;
-            var bones = new Dictionary<string, Transform>();
-            foreach (var t in player.GetComponentsInChildren<Transform>()) bones[t.name] = t;
-            Transform Bone(string name)
-            {
-                if (!bones.TryGetValue(name, out var bone)) throw new System.InvalidOperationException("Missing survivor bone: " + name);
-                return bone;
-            }
+            // 휴머노이드 이름으로 찾는다(새 모델은 Mixamo 이름이라 Animator의 휴머노이드 매핑으로 찾음). SurvivorBody 참고.
+            Transform Bone(string name) => SurvivorBody.RequiredBone(player, name);
             Arm Limb(string side, float palm)
             {
                 var arm = new Arm
                 {
-                    collar = Bone(side + "Shoulder"), upper = Bone(side + "UpperArm"), twist = Bone(side + "UpperArmTwist"),
+                    collar = Bone(side + "Shoulder"), upper = Bone(side + "UpperArm"), twist = SurvivorBody.Bone(player, side + "UpperArmTwist"),
                     lower = Bone(side + "LowerArm"), hand = Bone(side + "Hand"), palm = palm
                 };
                 foreach (var t in arm.hand.GetComponentsInChildren<Transform>())
                     if (t != arm.hand) (t.name.Contains("Thumb") ? arm.thumb : arm.fingers).Add(t);
-                if (arm.fingers.Count > 1)
-                    arm.fingerAxis = Quaternion.Inverse(arm.hand.rotation) * Vector3.Cross(arm.fingers[0].up, arm.fingers[1].up).normalized;
-                if (arm.thumb.Count > 1)
-                    arm.thumbAxis = Quaternion.Inverse(arm.thumb[0].rotation) * Vector3.Cross(arm.thumb[0].up, arm.thumb[1].up).normalized;
+                arm.handFix = HandFix(arm, side);
+                arm.lowerFix = Quaternion.Inverse(arm.lower.rotation) * arm.Frame;
+                // 손가락이 굽는 축. 기본 자세에서 손가락이 곧게 펴져 있으면 두 마디로 잴 수 없으므로 손 틀로 정한다.
+                var curl = Vector3.Cross(arm.Up, arm.Right * arm.palm);
+                var fingerCurl = arm.fingers.Count > 1 ? Vector3.Cross(arm.fingers[0].up, arm.fingers[1].up) : Vector3.zero;
+                // 마디가 살짝 뒤로 젖혀져 있으면 축이 거꾸로 나오므로, 손바닥 쪽으로 굽는 방향에 맞춘다.
+                if (Vector3.Dot(fingerCurl, curl) < 0) fingerCurl = -fingerCurl;
+                arm.fingerAxis = Quaternion.Inverse(arm.hand.rotation) * (fingerCurl.sqrMagnitude > 1e-4f ? fingerCurl : curl).normalized;
+                var thumbCurl = arm.thumb.Count > 1 ? Vector3.Cross(arm.thumb[0].up, arm.thumb[1].up) : Vector3.zero;
+                if (Vector3.Dot(thumbCurl, curl) < 0) thumbCurl = -thumbCurl;
+                if (arm.thumb.Count > 0)
+                    arm.thumbAxis = Quaternion.Inverse(arm.thumb[0].rotation) * (thumbCurl.sqrMagnitude > 1e-4f ? thumbCurl : curl).normalized;
                 Vector3 first = arm.lower.position - arm.upper.position, second = arm.hand.position - arm.lower.position;
                 var hinge = Vector3.Cross(first, second);
                 arm.upperFrame = Quaternion.Inverse(arm.upper.rotation) * Quaternion.LookRotation(first, hinge);
                 arm.lowerFrame = Quaternion.Inverse(arm.lower.rotation) * Quaternion.LookRotation(second, hinge);
                 // The helper has the same rest rotation as the upper arm and is never moved by the clips.
-                arm.upperRest = arm.twist.localRotation;
+                if (arm.twist != null) arm.upperRest = arm.twist.localRotation;
                 posed.Add(arm.collar); posed.Add(arm.upper); posed.Add(arm.lower); posed.Add(arm.hand);
                 posed.AddRange(arm.fingers);
                 posed.AddRange(arm.thumb);
@@ -202,8 +215,15 @@ namespace ProjectCE.Features.Hunting
             }
             hips = Bone("Hips");
             legs = new Legs(player);
-            spine = new[] { Bone("Spine"), Bone("Chest"), Bone("UpperChest") };
-            upperChest = spine[2];
+            // 등뼈가 둘뿐인 모델은 UpperChest가 없다. 있는 것만 쓰고, 활을 메는 자리는 가장 위 등뼈로 한다.
+            var spineBones = new List<Transform> { Bone("Spine") };
+            foreach (var name in new[] { "Chest", "UpperChest" })
+            {
+                var bone = SurvivorBody.Bone(player, name);
+                if (bone != null && !spineBones.Contains(bone)) spineBones.Add(bone);
+            }
+            spine = spineBones.ToArray();
+            upperChest = spine[spine.Length - 1];
             neck = Bone("Neck");
             head = Bone("Head");
             left = Limb("Left", 1);
@@ -314,10 +334,10 @@ namespace ProjectCE.Features.Hunting
         }
 
         // Where the right hand holds things by the fingers.
-        public Vector3 RightFist => right.hand.position + right.hand.up * PinchReach + right.hand.right * (right.palm * PinchDepth);
+        public Vector3 RightFist => right.hand.position + right.Up * PinchReach + right.Right * (right.palm * PinchDepth);
 
         // Where the left hand holds a torch.
-        public Vector3 LeftFist => left.hand.position + left.hand.up * PinchReach * .7f + left.hand.right * (left.palm * PinchDepth);
+        public Vector3 LeftFist => left.hand.position + left.Up * PinchReach * .7f + left.Right * (left.palm * PinchDepth);
 
         // For the next Pose: how far down on one knee, how far the right hand has reached for a point, and how far it has
         // turned from picking something up off the ground to carrying it.
@@ -330,6 +350,15 @@ namespace ProjectCE.Features.Hunting
         }
 
         // 수영 중(절반 이상)에는 Pose에서 활을 등에 멘다(손이 물을 젓고 있으므로).
+        // 헤엄 동작은 이제 수영 클립(SurvivorMotion)이 하므로, 활을 멜지 정하는 이 값만 알려 준다.
+        public void SetSwimming(float weight) => swimBlend = weight;
+
+        // 잠수할 때 헤엄 클립 위에서 골반째 몸을 앞으로 숙인다(도). Reset이 다음 프레임에 되돌린다.
+        public void Dive(float degrees)
+        {
+            if (degrees > 0) hips.rotation = Quaternion.AngleAxis(degrees, player.right) * hips.rotation;
+        }
+
         float swimBlend;
 
         // drift: 물속에서 Ctrl을 떼고 떠오를 때의 둥둥 뜬 자세(0~1). 몸을 세워 살짝 뒤로 젖히고,
@@ -600,9 +629,9 @@ namespace ProjectCE.Features.Hunting
         void HoldBow(Quaternion aim, float weight, float reach = FistReach, float depth = FistDepth)
         {
             var hand = left.hand;
-            var held = Quaternion.LookRotation(hand.up, -hand.forward) * Quaternion.AngleAxis(HeldSpin, Vector3.up);
+            var held = Quaternion.LookRotation(left.Up, -left.Forward) * Quaternion.AngleAxis(HeldSpin, Vector3.up);
             var turn = Quaternion.Slerp(held, aim, weight);
-            bow.SetPositionAndRotation(hand.position + hand.up * reach + hand.right * (left.palm * depth) - turn * Grip, turn);
+            bow.SetPositionAndRotation(hand.position + left.Up * reach + left.Right * (left.palm * depth) - turn * Grip, turn);
         }
 
         // A collarbone turned forward and lifted, in degrees.
@@ -624,17 +653,33 @@ namespace ProjectCE.Features.Hunting
 
             var upperGoal = Quaternion.LookRotation(joint - arm.upper.position, hinge) * Quaternion.Inverse(arm.upperFrame);
             var lowerGoal = Quaternion.LookRotation(end - joint, hinge) * Quaternion.Inverse(arm.lowerFrame);
+            // 손 틀(Arm.Frame)의 목표. 실제 손 뼈 회전은 보정(handFix)을 되돌려 얻는다.
             var handGoal = Quaternion.LookRotation(Vector3.Cross(palm * arm.palm, fingers), fingers);
             // The forearm takes half of the hand's roll, as real forearms do.
             var axis = (end - joint).normalized;
-            lowerGoal = Quaternion.AngleAxis(Roll(lowerGoal, handGoal, axis) * .5f, axis) * lowerGoal;
+            lowerGoal = Quaternion.AngleAxis(Roll(lowerGoal * arm.lowerFix, handGoal, axis) * .5f, axis) * lowerGoal;
 
             // Halfway up, the elbows swing outward so the arms go around the body.
             float outward = arm == right ? 1 : -1;
             var clear = Quaternion.AngleAxis(outward * RaiseSwing * 4 * weight * (1 - weight), player.forward);
             arm.upper.rotation = clear * Quaternion.Slerp(upper, upperGoal, weight);
             arm.lower.rotation = Quaternion.Slerp(lower, lowerGoal, weight);
-            arm.hand.rotation = Quaternion.Slerp(hand, handGoal, weight);
+            arm.hand.rotation = Quaternion.Slerp(hand, handGoal * Quaternion.Inverse(arm.handFix), weight);
+        }
+
+        // 손 틀 보정: 손가락 뿌리 위치로 손가락 방향과 손바닥 방향을 재서, 손 틀의 y가 손가락 쪽, x가 palm 규칙
+        // (왼손은 손바닥 밖으로, 오른손은 손바닥 안으로)을 따르게 하는 회전. 손가락을 못 찾으면 손 뼈 축을 그대로 쓴다.
+        static Quaternion HandFix(Arm arm, string side)
+        {
+            Transform First(string part) => arm.fingers.Find(t => t.name.Contains(part));
+            Transform middle = First("Middle"), index = First("Index"), little = First("Pinky") ?? First("Little") ?? First("Ring");
+            if (middle == null || index == null || little == null) return Quaternion.identity;
+            var along = (middle.position - arm.hand.position).normalized;
+            // 오른손은 (손가락 방향 × 새끼→검지)가 손바닥이 보는 쪽, 왼손은 그 반대.
+            var facing = Vector3.Cross(along, index.position - little.position).normalized * (side == "Right" ? 1 : -1);
+            var x = facing * arm.palm;
+            if (x.sqrMagnitude < .5f) return Quaternion.identity;
+            return Quaternion.Inverse(arm.hand.rotation) * Quaternion.LookRotation(Vector3.Cross(x, along), along);
         }
 
         // Signed angle between two bones' rolls around an axis. Both bones have their x axis across the arm.
@@ -666,7 +711,7 @@ namespace ProjectCE.Features.Hunting
         {
             if (weight <= 0) return;
             // Turning about this axis swings the fingers toward the palm.
-            var axis = Vector3.Cross(arm.hand.up, arm.hand.right * arm.palm);
+            var axis = Vector3.Cross(arm.Up, arm.Right * arm.palm);
             for (int i = 0; i < bones.Count; i++)
                 bones[i].rotation = Quaternion.AngleAxis(joints[Mathf.Min(i, joints.Length - 1)] * weight, axis) * bones[i].rotation;
         }
@@ -693,7 +738,7 @@ namespace ProjectCE.Features.Hunting
 
         static void Soften(Arm arm)
         {
-            arm.twist.localRotation = Quaternion.Slerp(arm.upperRest, arm.upper.localRotation, .5f);
+            if (arm.twist != null) arm.twist.localRotation = Quaternion.Slerp(arm.upperRest, arm.upper.localRotation, .5f);
         }
 
         // ---- Shapes

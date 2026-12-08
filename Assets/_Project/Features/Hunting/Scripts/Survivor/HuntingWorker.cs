@@ -18,6 +18,9 @@ namespace ProjectCE.Features.Hunting
         private bool _chopping;
         private bool _crafting;
         private float _pickupUntil;
+        // 작업을 시작할 때 대상 쪽으로 도는 목표 방향. 한 번에 홱 돌리면 순간이동한 것처럼 보여서 Update에서 천천히 돌린다.
+        private Quaternion? _faceGoal;
+        private const float FaceTurnSpeed = 540f;
 
         public Transform WorkerTransform => transform;
         private bool PickingUp => Time.time < _pickupUntil;
@@ -68,6 +71,17 @@ namespace ProjectCE.Features.Hunting
 
         private void Update()
         {
+            // 작업 중(이동 잠금)에만 돈다. 잠금이 풀리면 이동 코드가 몸 방향을 맡는다.
+            if (_faceGoal.HasValue)
+            {
+                if (_field == null || !_field.MovementLocked) _faceGoal = null;
+                else
+                {
+                    transform.rotation = Quaternion.RotateTowards(transform.rotation, _faceGoal.Value, FaceTurnSpeed * Time.deltaTime);
+                    if (Quaternion.Angle(transform.rotation, _faceGoal.Value) < .5f) _faceGoal = null;
+                }
+            }
+
             // 줍기가 끝나면 다시 움직일 수 있게 풉니다.
             if (_pickupUntil > 0f && !PickingUp)
             {
@@ -91,9 +105,11 @@ namespace ProjectCE.Features.Hunting
 
         public void BeginChop(Vector3 lookAt)
         {
-            Face(lookAt);
             _chopping = true;
             RefreshLock();
+            // 도끼날이 줄기에 닿는 자리로 걸어가 줄기 쪽을 본다(생존자가 클립에서 잰 손 위치로 자리를 정함).
+            if (_field != null) _field.WalkToChop(lookAt);
+            else Face(lookAt);
         }
 
         public void StopChop()
@@ -113,12 +129,16 @@ namespace ProjectCE.Features.Hunting
         private void Face(Vector3 lookAt)
         {
             Vector3 direction = Vector3.ProjectOnPlane(lookAt - transform.position, Vector3.up);
-            if (direction.sqrMagnitude > .001f) transform.rotation = Quaternion.LookRotation(direction);
+            if (direction.sqrMagnitude > .001f) _faceGoal = Quaternion.LookRotation(direction);
         }
 
         private void RefreshLock()
         {
-            if (_field != null) _field.MovementLocked = _building || _chopping || _crafting || PickingUp;
+            if (_field == null) return;
+            _field.MovementLocked = _building || _chopping || _crafting || PickingUp;
+            // 어떤 작업인지도 알려 생존자가 그 동작 클립을 튼다(벌목 > 건설 > 제작 > 채집).
+            _field.WorkMotion = _chopping ? SurvivorMotion.Activity.Chop : _building ? SurvivorMotion.Activity.Build
+                : _crafting ? SurvivorMotion.Activity.Craft : PickingUp ? SurvivorMotion.Activity.Gather : SurvivorMotion.Activity.None;
         }
 
         private void OnDisable()

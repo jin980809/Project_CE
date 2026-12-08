@@ -41,6 +41,51 @@ namespace ProjectCE.Features.WorldGen
             return depth > 0f;
         }
 
+        // 물가 찾기: 둘레를 ShoreRays 방향으로 나눠 ShoreStep 간격으로 걸어 나가며, 처음 물이 나오는 곳 중 가장 가까운 것을 고른다.
+        private const int ShoreRays = 32;
+        private const float ShoreStep = 0.1f;
+
+        public bool TryFindShore(Vector3 position, float reach, out Vector3 edge, out Vector3 toWater)
+        {
+            edge = position;
+            toWater = Vector3.forward;
+            if (Map == null) return false;
+            float best = float.MaxValue;
+            for (int i = 0; i < ShoreRays; i++)
+            {
+                float a = i * 2f * Mathf.PI / ShoreRays;
+                var dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                for (float r = ShoreStep; r <= reach && r < best; r += ShoreStep)
+                {
+                    if (!WaterAt(position.x + dir.x * r, position.z + dir.z * r, position.y)) continue;
+                    best = r;
+                    toWater = dir;
+                    break;
+                }
+            }
+            if (best == float.MaxValue) return false;
+            edge = position + toWater * best;
+            edge.y = Map.Field.SampleHeight(edge.x, edge.z);
+            return true;
+        }
+
+        // (x, z)가 물 위인지. 연못은 수면보다 땅이 낮은 곳(BuildPondSurface가 물을 그리는 곳), 바다는 해수면보다 ScoopDepth 넘게 낮은 곳.
+        // 연못은 높이 차가 큰 다른 연못을 잘못 잡지 않게 서 있는 높이(nearY) 근처의 연못만 본다.
+        private bool WaterAt(float x, float z, float nearY)
+        {
+            var f = Map.Field;
+            if (!f.Contains(x, z)) return false;
+            float ground = f.SampleHeight(x, z);
+            if (ground < -ScoopDepth) return true;
+            foreach (var l in Map.Landmarks)
+            {
+                if (l.Kind != IslandLandmarkKind.Pond || Mathf.Abs(nearY - l.Position.y) > 2f) continue;
+                float dx = x - l.Position.x, dz = z - l.Position.z, r = l.Radius * 2f + 6f;
+                if (dx * dx + dz * dz <= r * r && ground < l.Position.y - ScoopDepth) return true;
+            }
+            return false;
+        }
+
         /// <summary>섬 지도 그림. 섬을 새로 만들면 다음에 읽을 때 다시 그립니다.</summary>
         public Texture2D MapTexture
         {

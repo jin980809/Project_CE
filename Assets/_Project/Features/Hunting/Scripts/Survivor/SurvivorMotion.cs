@@ -1,0 +1,846 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Animations;
+using UnityEngine.Playables;
+
+namespace ProjectCE.Features.Hunting
+{
+    /// <summary>
+    /// 생존자 모델(휴머노이드, Resources/Player/Survivor_Male)의 클립 재생.
+    /// 클립은 505 Survival Mocap(Manny)을 휴머노이드로 변환한 것(Resources/Player/Animations)과 모델 FBX에 든 Swim을 쓴다.
+    ///
+    /// Animator Controller 없이 PlayableGraph 하나에 모든 클립을 연결하고, 매 프레임 가중치를 직접 정해 수동으로 평가한다.
+    /// 그래서 FieldMotion처럼 "클립 평가 → 그 위에 Archer의 활·손 자세"라는 순서를 호출하는 쪽이 정할 수 있다.
+    /// - 이동: 걸음 클립은 원래 걷는 속도(ClipTravel)와 실제 이동 속도를 견줘 빠르기를 정한다(너무 빠르면 MaxCadence에서 멈춤).
+    ///   조준·방패 중 옆걸음·뒷걸음은 몸 기준 이동 방향으로 앞·뒤·옆 클립을 나눠 섞는다. Steady면 서기 자세를 고정한다(조준).
+    /// - 상태(Style): 저체온이면 추운 걸음, 크게 다쳤거나 몸이 굳으면 다친 걸음으로 바꾼다.
+    /// - 활동(Activity): 앉기·잠·수영·치료·손질·작업·기절. 시작·반복·끝 클립이 있으면 차례로 틀고, 없으면 부드럽게 넘어간다.
+    /// - Crouch: 줍기처럼 무릎 꿇는 정도(0~1)를 호출하는 쪽이 정하면 그만큼 쪼그린 자세를 섞는다.
+    /// 클립이 하나라도 없으면 경고만 남기고 서 있는 클립으로 대신한다(게임은 멈추지 않음).
+    /// </summary>
+    public sealed class SurvivorMotion : IDisposable
+    {
+        // 값은 네트워크로 보내므로(NetworkSurvivor) 새 활동은 끝에 붙인다.
+        public enum Activity : byte
+        {
+            None, Sit, Sleep, Swim, Treat, Butcher, Chop, Build, Craft, Gather, Faint, Drink,
+            Eat, DrinkBottle, FillBowl, Vomit, PickBerry, LightTorch, AddWood, CookPut, CookTake, FireStick,
+        }
+        public enum Style : byte { Normal, Cold, Hurt }
+
+        public const string ModelResource = "Player/Survivor_Male";
+        const string ClipResource = "Player/Animations";
+
+        // 걸음 클립이 클립 한 바퀴 동안 실제로 나아가는 거리(m). 변환한 클립은 제자리(IP) 클립이라 이동량이 없어서,
+        // 같은 동작의 루트 모션 원본(RM_)에서 잰 값을 적어 둔다(2026-12-08). 클립 속도 = 거리 / 클립 길이.
+        static readonly Dictionary<string, float> ClipTravel = new Dictionary<string, float>
+        {
+            { "IP_Walk_Front_Loop", 3.67f }, { "IP_Jog_Front", 5.85f }, { "IP_Sprint", 8.79f },
+            { "IP_Walk_Back_Loop", 3.67f }, { "IP_Walk_Strafe_Left", 2.88f }, { "IP_Walk_Strafe_Right", 2.88f },
+            { "IP_Jog_Back", 5.85f }, { "IP_Jog_Strafe_Left", 4.76f }, { "IP_Jog_Strafe_Right", 3.54f },
+            { "IP_Cold_Walk_Loop_Front", 2.58f }, { "IP_Cold_Jog_Front_Loop", 3.77f },
+            { "IP_Walk_Hurt_Front_Loop", 1.96f }, { "IP_Jog_Hurt_Front_Loop", 3.97f },
+        };
+        // 게임 속도가 클립 속도보다 빠르면 클립을 빨리 튼다. 하지만 너무 빨리 틀면 발이 바동거리므로 이 배수에서 멈추고,
+        // 나머지는 발이 조금 미끄러지는 것으로 둔다. 느릴 때도 이 아래로는 늦추지 않는다.
+        const float MaxCadence = 1.35f, MinCadence = .6f;
+        // 보통 걷기 클립만 이만큼까지 빨리 튼다(게임 걷기 속도가 클립의 2.8배라).
+        const float WalkMaxCadence = 1.7f;
+        // 방향 전환과 상태 바꿈이 몇 초 만에 넘어가는지. 조준할 때 서기 자세를 고정하는 데 걸리는 시간.
+        const float DirectionBlend = .2f, StyleBlend = .5f, SteadyBlend = .25f;
+        // 맞았을 때 움찔하는 클립: 들어가고 빠지는 시간(초).
+        const float FlinchIn = .08f, FlinchOut = .3f;
+
+        enum Stage { Enter, Loop, Exit, Fade }
+
+        sealed class Act
+        {
+            public int enter = -1, loop, exit = -1;
+            public float fade;
+            // 시작·끝 클립에서 실제로 쓰는 구간(초, To가 0 이하면 클립 끝까지)과 재생 빠르기.
+            // 원본은 앞뒤로 가만히 있는 시간이 1~2초씩 있어서 그 부분을 잘라 낸다.
+            public float enterFrom, enterTo, exitFrom, exitTo, rate = 1;
+            // 이 활동은 다른 활동의 자세에서 시작하고 그 자세로 끝난다(눕기는 앉은 자세에서 눕고, 일어나면 앉은 자세).
+            public Activity via;
+            // 한 번만 하는 동작(물 마시기): 클립 하나(exit 구간)를 끝까지 틀고 끝난다. 그동안 원하는 활동이 바뀌어도 끊지 않는다.
+            public bool once;
+        }
+
+        // 앉기·눕기 시작·끝 클립의 빠르기(잘라 낸 뒤 조금 더 빠르게).
+        const float RestRate = 1.2f;
+        // 같은 활동 안에서 시작 → 반복 → 끝 클립으로 바뀔 때 겹쳐 넘기는 시간(초).
+        // 클립끼리 첫·끝 자세가 조금씩 달라서(앉은 채 → 눕기 시작 등) 바로 바꾸면 툭 끊긴다.
+        const float StageBlend = .35f;
+        // 물 마시기 클립 빠르기.
+        const float DrinkRate = 1.6f;
+
+        // 서기·앞으로 걷기·앞으로 달리기, 상태마다 하나씩(Normal, Cold, Hurt 순서).
+        // 게임 걷기(2.6m/s)는 걷기 클립(0.94m/s)보다 훨씬 빠르다. 조깅 클립은 목이 앞으로 나와 뛰는 것처럼 보여서(사용자 확인 2026-12-08)
+        // 걷기 클립을 쓰고, 이 클립만 WalkMaxCadence까지 빨리 튼다(빠른 걸음). 나머지 속도 차이는 발이 조금 미끄러진다.
+        // 추위·부상 걷기 클립은 더 느려서(0.4m/s) 걷기·달리기 모두 그 상태의 조깅 클립을 쓴다.
+        // 조준 중 옆걸음(1.1m/s)은 걷기 클립과 속도가 맞아 SideWalks는 걷기 그대로.
+        static readonly string[,] Gaits =
+        {
+            { "IP_idle_normal", "IP_Walk_Front_Loop", "IP_Sprint" },
+            { "IP_Cold_Idle", "IP_Cold_Jog_Front_Loop", "IP_Cold_Jog_Front_Loop" },
+            { "IP_Hurt_Idle", "IP_Jog_Hurt_Front_Loop", "IP_Jog_Hurt_Front_Loop" },
+        };
+        // 옆걸음·뒷걸음(걷기, 달리기): 뒤, 왼쪽, 오른쪽.
+        static readonly string[] SideWalks = { "IP_Walk_Back_Loop", "IP_Walk_Strafe_Left", "IP_Walk_Strafe_Right" };
+        static readonly string[] SideRuns = { "IP_Jog_Back", "IP_Jog_Strafe_Left", "IP_Jog_Strafe_Right" };
+        const string CrouchClip = "IP_idle_crouched", FlinchClip = "IP_hit";
+
+        static Dictionary<string, AnimationClip> library;
+
+        readonly PlayableGraph graph;
+        readonly Animator animator;
+        readonly AnimationMixerPlayable mixer;
+        readonly AnimationLayerMixerPlayable layers;
+        // 횃불 든 오른팔 클립(없으면 비어 있음)과 그 시계, 덮는 정도.
+        readonly AnimationClipPlayable torchArm;
+        float torchClock, torchWeight;
+        const string TorchArmClip = "IP_Idle_torch_01", CrouchToFire = "IP_standed_crouched_fire";
+        const float TorchArmBlend = .3f;
+        readonly Dictionary<Activity, Vector3> reaches = new Dictionary<Activity, Vector3>();
+        readonly List<AnimationClipPlayable> playables = new List<AnimationClipPlayable>();
+        readonly List<float> lengths = new List<float>();
+        readonly Dictionary<string, int> index = new Dictionary<string, int>();
+        readonly float[] weights;
+        readonly float[] times;
+
+        readonly int[,] gait = new int[3, 3];
+        readonly int[] sideWalk = new int[3], sideRun = new int[3];
+        // 서기 클립의 첫 프레임만 보여 주는 복사본(상태마다). 조준 중 몸이 흔들리지 않게 한다.
+        readonly int[] still = new int[3];
+        // 걸음 클립마다 자기 시간으로 돈다(클립마다 들어 있는 걸음 수가 달라서 박자를 함께 쓸 수 없음).
+        readonly List<int> gaitClips = new List<int>();
+        float[] clocks, clipSpeeds;
+        readonly int crouch, flinch;
+        readonly Act[] acts;
+
+        float idleClock, crouchClock, speed, steady;
+        // 점프: 공중에 있은 시간, 공중에서 무릎을 당긴 정도, 착지에서 굽힌 깊이와 지난 시간.
+        float airTime, airTuck, landDepth, landTime = 1;
+        // 시선 맞추기: 머리 뼈 기준의 얼굴 앞쪽(처음 서기 자세에서 잼), 목·머리 뼈.
+        Vector3 faceLocal;
+        bool faceKnown;
+        Transform chestBone, neckBone, headBone;
+        Vector2 heading = Vector2.up;
+        readonly float[] styleWeights = { 1, 0, 0 };
+        float flinchTime = -1;
+
+        Activity current;
+        Stage stage;
+        float actTime, actWeight;
+        int shown;
+        // 바로 넘어갈 때(Direct) 앞 활동의 자세: 클립 번호, 멈춘 시간, 남은 몫(1 → 0).
+        int from = -1;
+        float fromTime, fromBlend, fromSeconds = DirectBlend;
+        // 방금 끝난 한 번 동작. Want가 다른 것으로 바뀌기 전에는 다시 시작하지 않는다(끝나자마자 또 마시지 않게).
+        Activity finishedOnce;
+        const float DirectBlend = .7f;
+
+        /// <summary>지금 보여 주는 상태(걸음 종류). 매 프레임 정해도 된다.</summary>
+        public Style Mood { get; set; }
+        /// <summary>하고 싶은 활동. 바뀌면 지금 활동의 끝 클립을 튼 뒤 넘어간다.</summary>
+        public Activity Want { get; set; }
+        /// <summary>무릎 꿇은 정도(0~1). 줍기에서 쓴다.</summary>
+        public float Crouch { get; set; }
+        /// <summary>활동 반복 클립의 재생 빠르기(수영할 때 얼마나 힘껏 젓는지 등).</summary>
+        public float ActivityRate { get; set; } = 1;
+        /// <summary>지금 화면에 보이는 활동(끝 클립을 트는 동안은 아직 그 활동).</summary>
+        public Activity Shown => current;
+        /// <summary>true면 서 있을 때 숨쉬기·두리번거림 없이 고정된 자세로 선다(활 조준 중).</summary>
+        public bool Steady { get; set; }
+
+        /// <summary>
+        /// 도끼질 클립에서 오른손이 가장 앞으로 나간 순간(찍는 순간)의 손 위치(모델 기준, m). 클립·뼈가 없으면 null.
+        /// 나무 앞에 설 자리를 정할 때 쓴다(이 점이 줄기 표면에 오도록 선다).
+        /// </summary>
+        public Vector3? ChopHand { get; }
+        /// <summary>물 마시기 클립에서 머리가 가장 낮게 내려간 순간의 머리 위치(모델 기준, m). 물가에 엎드릴 자리를 정할 때 쓴다.</summary>
+        public Vector3? DrinkHead { get; }
+        /// <summary>그 순간 땅을 짚은 두 손의 가운데(모델 기준, m). 이 점이 물가 끝에 오도록 엎드린다.</summary>
+        public Vector3? DrinkHands { get; }
+        static bool measuredOnce;
+
+        /// <summary>
+        /// 앉기·눕기처럼 시작·끝 클립이 도는 중이면(또는 want로 바꾸면 끝 클립이 돌게 되면) true.
+        /// 그동안 몸을 움직이면 클립과 위치가 어긋나므로, 호출하는 쪽이 이동·회전·점프를 막는다.
+        /// </summary>
+        /// <summary>이 활동의 클립이 있는지(없으면 그 활동을 원해도 아무것도 틀지 않음).</summary>
+        public bool Has(Activity activity) => activity != Activity.None && acts[(int)activity] != null;
+
+        public bool Holds(Activity want)
+        {
+            if (current == Activity.None) return false;
+            if (stage == Stage.Enter || stage == Stage.Exit) return true;
+            if (stage != Stage.Loop || want == current) return false;
+            var act = acts[(int)current];
+            bool direct = want != Activity.None && acts[(int)want] != null && Direct(current, want);
+            return act.exit >= 0 && !direct;
+        }
+
+        public SurvivorMotion(GameObject model)
+        {
+            LoadLibrary();
+            animator = model.GetComponentInChildren<Animator>();
+            if (!animator) animator = model.AddComponent<Animator>();
+            animator.applyRootMotion = false;
+            if (!animator.isHuman) Debug.LogWarning("SurvivorMotion: 모델이 휴머노이드가 아니라 변환 클립이 맞지 않습니다: " + model.name, model);
+
+            graph = PlayableGraph.Create("Survivor");
+            graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
+
+            int idle = Add(Gaits[0, 0], -1);
+            if (idle < 0)
+            {
+                graph.Destroy();
+                throw new InvalidOperationException("SurvivorMotion: 기본 서기 클립(" + Gaits[0, 0] + ")이 없어 생존자를 움직일 수 없습니다.");
+            }
+            for (int s = 0; s < 3; s++)
+            for (int g = 0; g < 3; g++)
+                gait[s, g] = Add(Gaits[s, g], g == 0 ? idle : g == 1 ? Add(Gaits[0, 1], idle) : Add(Gaits[0, 2], idle));
+            for (int i = 0; i < 3; i++)
+            {
+                sideWalk[i] = Add(SideWalks[i], gait[0, 1]);
+                sideRun[i] = Add(SideRuns[i], gait[0, 2]);
+            }
+            for (int s = 0; s < 3; s++) still[s] = Copy(gait[s, 0]);
+            for (int s = 0; s < 3; s++) { GaitClip(gait[s, 1]); GaitClip(gait[s, 2]); }
+            for (int i = 0; i < 3; i++) { GaitClip(sideWalk[i]); GaitClip(sideRun[i]); }
+            crouch = Add(CrouchClip, idle);
+            flinch = Add(FlinchClip, -1);
+
+            acts = new Act[Enum.GetValues(typeof(Activity)).Length];
+            // 구간은 골반 높이로 잰 실제 움직임(2026-12-08): 앉기 1.2~3.4초, 일어나기 1.8~3.9초, 눕기 1.2~3.0초, 앉은 채 일어나기 3.6~5.4초.
+            // sleep_start·end는 앉은 자세에서 시작·끝나므로 눕기는 앉기를 거친다(via).
+            var sit = Define(Activity.Sit, "IP_standing_to_sitting_on_floor", "IP_idle_sit_ground", "IP_sitting_on_floor_to_standing", .3f);
+            if (sit != null) Trim(sit, 1.0f, 3.7f, 1.6f, 4.2f, RestRate);
+            var sleep = Define(Activity.Sleep, "IP_sleep_ground_start_01", "IP_sleep_ground_loop", "IP_sleep_ground_end_01", .3f);
+            if (sleep != null)
+            {
+                Trim(sleep, 1.0f, 3.3f, 3.4f, 5.6f, RestRate);
+                if (sit != null) sleep.via = Activity.Sit;
+            }
+            Define(Activity.Swim, null, "Swim", null, .4f);
+            Define(Activity.Treat, null, "IP_healing_torso", null, .3f);
+            Define(Activity.Butcher, "IP_butcher_start", "IP_butcher_loop", "IP_butcher_end", .25f);
+            // 도끼질은 반복 클립만 쓴다. 시작·끝 클립은 골반이 60~70° 돌아간 자세에서 끝나·시작해서(반복 클립은 10° 안팎)
+            // 넘어갈 때 몸이 홱 돌아 순간이동한 것처럼 보였다(2026-12-08 확인).
+            Define(Activity.Chop, null, "IP_Chop_Loop_01", null, .35f);
+            Define(Activity.Build, "IP_Build_Standing_Start", "IP_Build_Standing_Loop", "IP_Build_Standing_End", .25f);
+            Define(Activity.Craft, "IP_Build_Ground_Start", "IP_Build_Ground_Loop", "IP_Build_Ground_End", .25f);
+            // 재료 줍기: 허리 숙여 줍는 클립(나무 줍기)을 한 번. 골반으로 잰 움직임 1.0~3.5초.
+            Once(Activity.Gather, "IP_Pick_Up_Wood", .8f, 3.6f, 2.2f);
+            Define(Activity.Faint, null, "IP_loot_body_looted_death_pose_01", null, .6f);
+            // 한 번 동작들. 구간은 팔 근육 곡선·골반 높이로 잰 움직이는 부분(2026-12-08), 빠르기는 3~6초 안에 끝나게.
+            Once(Activity.Eat, "IP_eat_standing_01", .8f, 8.2f, 2f);
+            Once(Activity.DrinkBottle, "IP_drink_bottle", .5f, 4.9f, 1.4f);
+            Once(Activity.FillBowl, "IP_fill_bottle", 1.2f, 10.5f, 1.6f);
+            Once(Activity.Vomit, "IP_vomit", .3f, 5.2f, 1.2f);
+            Once(Activity.PickBerry, "IP_Standing_Harvest_Mid", 0, 0, 1.2f);
+            Once(Activity.LightTorch, "IP_turn_on_torch_01", .4f, 5.5f, 1.5f);
+            // 모닥불 앞 동작은 쪼그려 앉는 데까지(standed_crouched_fire 1.2~3.4초)를 먼저 틀고 본 동작을 튼다. 끝나면 서기로 섞여 빠진다.
+            Once(Activity.AddWood, "IP_Fire_Add_Wood", 0, 0, 1.3f, CrouchToFire, 1.2f, 3.4f, .45f);
+            Once(Activity.CookPut, "IP_cook_ground_put_food_on_stick", 0, 0, 1.2f, CrouchToFire, 1.2f, 3.4f, .45f);
+            Once(Activity.CookTake, "IP_cook_ground_remove_food_from_stick", 0, 0, 1.2f, CrouchToFire, 1.2f, 3.4f, .45f);
+            // 나무 비벼 불 피우기: 시작 → 반복(불이 붙을 때까지) → 끝. 클립을 아직 변환하지 않았으면 빠진다(호출하는 쪽은 시간만 센다).
+            Define(Activity.FireStick, "IP_Fire_Stick_Start", "IP_Fire_Stick_Loop", "IP_Fire_Stick_End", .35f);
+            // 물가에서 무릎 꿇고 엎드려 물 마시기(14초 클립). 골반 높이로 잰 움직임: 1.2초에 앉기 시작, 4.2~8초 엎드려 마심, 11.4초에 다 일어섬.
+            // 앞뒤 가만히 있는 부분을 잘라 1.6배로 튼다(약 6.5초).
+            var drink = Define(Activity.Drink, null, "IP_drink_floor", null, .3f);
+            if (drink != null)
+            {
+                drink.once = true;
+                drink.exit = drink.loop;
+                Trim(drink, 0, 0, 1.1f, 11.6f, DrinkRate);
+            }
+
+            clocks = new float[playables.Count];
+            clipSpeeds = new float[playables.Count];
+            foreach (int i in gaitClips) clipSpeeds[i] = ClipSpeed(i);
+
+            mixer = AnimationMixerPlayable.Create(graph, playables.Count);
+            for (int i = 0; i < playables.Count; i++) graph.Connect(playables[i], 0, mixer, i);
+            weights = new float[playables.Count];
+            times = new float[playables.Count];
+            // 횃불을 든 오른팔: 온몸 자세(mixer) 위에 오른팔만 횃불 든 클립으로 덮는다(걸으면서도 횃불을 들고 있게).
+            layers = AnimationLayerMixerPlayable.Create(graph, 2);
+            graph.Connect(mixer, 0, layers, 0);
+            layers.SetInputWeight(0, 1);
+            if (library.TryGetValue(TorchArmClip, out var torchClip))
+            {
+                torchArm = AnimationClipPlayable.Create(graph, torchClip);
+                torchArm.SetApplyFootIK(false);
+                torchArm.SetApplyPlayableIK(false);
+                torchArm.Pause();
+                graph.Connect(torchArm, 0, layers, 1);
+                layers.SetLayerMaskFromAvatarMask(1, RightArmMask());
+            }
+            layers.SetInputWeight(1, 0);
+            AnimationPlayableOutput.Create(graph, "Pose", animator).SetSourcePlayable(layers);
+            graph.Play();
+            // 작업 자리를 정하려고 클립 속 손·머리 위치를 한 번 잰다(클립을 바꿔도 자리가 저절로 맞게).
+            var chopAct = acts[(int)Activity.Chop];
+            // 찍는 순간 = 도끼를 쥔 오른손이 몸에서 가로로 가장 멀리 뻗은 때(머리 위로 치켜든 순간은 빼려고 가슴 높이 아래만 본다).
+            if (chopAct != null) ChopHand = Measure(chopAct.loop, 0, lengths[chopAct.loop], HumanBodyBones.RightHand, p => p.y < ChopHandMaxHeight ? p.x * p.x + p.z * p.z : float.MinValue, out _);
+            var drinkAct = acts[(int)Activity.Drink];
+            if (drinkAct != null)
+            {
+                DrinkHead = Measure(drinkAct.loop, DrinkLowFrom, DrinkLowTo, HumanBodyBones.Head, p => -p.y, out float low);
+                // 그 순간 두 손(땅을 짚은 손)의 가운데.
+                var left = Measure(drinkAct.loop, low, low, HumanBodyBones.LeftHand, p => 0, out _);
+                var right = Measure(drinkAct.loop, low, low, HumanBodyBones.RightHand, p => 0, out _);
+                if (left.HasValue && right.HasValue) DrinkHands = (left.Value + right.Value) * .5f;
+            }
+            // 한 번 동작에서 오른손이 가장 낮게 내려간 곳(물 뜨기·장작 넣기·꼬치) 또는 가장 앞으로 뻗은 곳(열매 따기).
+            MeasureReach(Activity.FillBowl, p => -p.y);
+            MeasureReach(Activity.AddWood, p => -p.y);
+            MeasureReach(Activity.CookPut, p => -p.y);
+            MeasureReach(Activity.CookTake, p => -p.y);
+            MeasureReach(Activity.PickBerry, p => p.z);
+            var stick = acts[(int)Activity.FireStick];
+            if (stick != null)
+            {
+                var r = Measure(stick.loop, 0, lengths[stick.loop], HumanBodyBones.RightHand, p => -p.y, out _);
+                if (r.HasValue) reaches[Activity.FireStick] = r.Value;
+            }
+            if (!measuredOnce)
+            {
+                measuredOnce = true;
+                var text = new System.Text.StringBuilder("SurvivorMotion: 클립에서 잰 위치(모델 기준 m) 찍는 손 ")
+                    .Append(ChopHand).Append(", 마시는 머리 ").Append(DrinkHead).Append(", 마실 때 손 ").Append(DrinkHands);
+                foreach (var pair in reaches) text.Append(", ").Append(pair.Key).Append(' ').Append(pair.Value);
+                Debug.Log(text.ToString());
+            }
+        }
+
+        // 한 번 동작(once)의 본 클립 구간에서 오른손 위치 중 score가 가장 큰 것을 reaches에 넣는다.
+        void MeasureReach(Activity activity, Func<Vector3, float> score)
+        {
+            var act = acts[(int)activity];
+            if (act == null) return;
+            float to = act.exitTo > 0 ? act.exitTo : lengths[act.exit];
+            var r = Measure(act.exit, act.exitFrom, to, HumanBodyBones.RightHand, score, out _);
+            if (r.HasValue) reaches[activity] = r.Value;
+        }
+
+        /// <summary>
+        /// 이 동작을 할 때 오른손이 물체에 닿는 곳(모델 기준, m). 클립에서 잰 값이 없으면 false.
+        /// 모닥불·물가·덤불 앞에 설 자리를 정할 때 쓴다(이 점이 물체에 오도록 선다).
+        /// </summary>
+        public bool TryReach(Activity activity, out Vector3 reach) => reaches.TryGetValue(activity, out reach);
+
+        /// <summary>횃불을 든 오른팔 자세를 얼마나 덮을지(0~1). 횃불을 들면 1.</summary>
+        public float TorchArm { get; set; }
+
+        // 오른팔(어깨~손가락)만 켠 휴머노이드 마스크.
+        static AvatarMask RightArmMask()
+        {
+            var mask = new AvatarMask();
+            for (var part = (AvatarMaskBodyPart)0; part < AvatarMaskBodyPart.LastBodyPart; part++) mask.SetHumanoidBodyPartActive(part, false);
+            mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.RightArm, true);
+            mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.RightFingers, true);
+            return mask;
+        }
+
+        // 한 번만 하는 동작을 정의한다. clip의 from~to초(to가 0이면 끝까지)를 rate배로 튼다.
+        // enter가 있으면 그 클립의 enterFrom~enterTo초를 먼저 튼다(쪼그려 앉기 등).
+        void Once(Activity activity, string clip, float from, float to, float rate, string enter = null, float enterFrom = 0, float enterTo = 0, float fade = .3f)
+        {
+            var act = Define(activity, enter, clip, null, fade);
+            if (act == null) return;
+            act.once = true;
+            act.exit = act.loop;
+            Trim(act, enterFrom, enterTo, from, to, rate);
+        }
+
+        /// <summary>땅에 내려앉았다. speed는 닿을 때 내려오던 속도(m/s)로, 빠를수록 무릎을 깊이 굽힌다.</summary>
+        public void Land(float speed)
+        {
+            landDepth = Mathf.Clamp(speed / 30f, .06f, .2f);
+            landTime = 0;
+        }
+
+        /// <summary>맞았을 때 한 번 움찔한다(이동·활동 위에 잠깐 섞음).</summary>
+        public void Flinch()
+        {
+            if (flinch >= 0) flinchTime = 0;
+        }
+
+        /// <summary>
+        /// 이번 프레임 자세를 계산해 뼈에 쓴다.
+        /// travel은 이번 프레임에 움직인 거리(모델 기준 방향, y는 무시), move·run은 걷기·달리기 섞는 정도(0~1),
+        /// frozen이면(공중 등) 걸음 박자를 멈춰 지금 보폭 자세를 유지한다.
+        /// </summary>
+        public void Tick(float dt, Vector3 travel, float move, float run, bool frozen)
+        {
+            travel.y = 0;
+            float distance = travel.magnitude;
+            // 이번 프레임 속도(m/s). 프레임마다 들쭉날쭉하므로 살짝 고른다.
+            if (dt > 0) speed = Mathf.Lerp(speed, distance / dt, 1 - Mathf.Exp(-dt * 10));
+            if (!frozen)
+                foreach (int i in gaitClips)
+                {
+                    // 클립 속도에 맞춰 빠르기를 정한다(MinCadence~MaxCadence). 클립 속도를 모르면 시계대로.
+                    float most = i == gait[0, 1] ? WalkMaxCadence : MaxCadence;
+                    float cadence = clipSpeeds[i] > 0 ? Mathf.Clamp(speed / clipSpeeds[i], MinCadence, most) : 1;
+                    clocks[i] = Mathf.Repeat(clocks[i] + dt * cadence, lengths[i]);
+                }
+            steady = Mathf.MoveTowards(steady, Steady ? 1 : 0, dt / SteadyBlend);
+            if (!frozen && distance > 1e-5f)
+            {
+                var to = new Vector2(travel.x, travel.z) / distance;
+                heading = Vector2.MoveTowards(heading, to, dt / DirectionBlend * 2);
+                if (heading.sqrMagnitude < 1e-4f) heading = to;
+            }
+            idleClock += dt;
+            crouchClock += dt;
+            int mood = (int)Mood;
+            for (int s = 0; s < 3; s++)
+                styleWeights[s] = Mathf.MoveTowards(styleWeights[s], s == mood ? 1 : 0, dt / StyleBlend);
+            TickActivity(dt);
+
+            Array.Clear(weights, 0, weights.Length);
+            float act = actWeight;
+            // 쪼그림: 줍기(Crouch)와 점프(공중에서 무릎을 당김, 착지에서 무릎을 굽혀 받음) 중 큰 쪽.
+            float bend = Mathf.Clamp01(Mathf.Max(Crouch, JumpBend(dt, frozen)));
+            float low = bend * (1 - act);
+            float stand = (1 - act) * (1 - bend);
+            float idleWeight = stand * (1 - Mathf.Clamp01(move)), moveWeight = stand * Mathf.Clamp01(move);
+            run = Mathf.Clamp01(run);
+
+            // 앞·뒤·왼쪽·오른쪽 몫. 앞으로 걸을 때는 상태(추위·부상) 걸음을 쓰고, 옆·뒤는 보통 걸음만 있다.
+            var h = heading.sqrMagnitude > 1e-4f ? heading.normalized : Vector2.up;
+            float front = Mathf.Max(0, h.y), back = Mathf.Max(0, -h.y), left = Mathf.Max(0, -h.x), right = Mathf.Max(0, h.x);
+            float sum = front + back + left + right;
+            if (sum < 1e-4f) { front = 1; sum = 1; }
+            front /= sum; back /= sum; left /= sum; right /= sum;
+
+            for (int s = 0; s < 3; s++)
+            {
+                float w = styleWeights[s];
+                if (w <= 0) continue;
+                weights[gait[s, 0]] += idleWeight * w * (1 - steady);
+                weights[still[s]] += idleWeight * w * steady;
+                weights[gait[s, 1]] += moveWeight * front * (1 - run) * w;
+                weights[gait[s, 2]] += moveWeight * front * run * w;
+            }
+            float[] sides = { back, left, right };
+            for (int i = 0; i < 3; i++)
+            {
+                weights[sideWalk[i]] += moveWeight * sides[i] * (1 - run);
+                weights[sideRun[i]] += moveWeight * sides[i] * run;
+            }
+            weights[crouch] += low;
+            if (from >= 0)
+            {
+                fromBlend = Mathf.MoveTowards(fromBlend, 0, dt / fromSeconds);
+                // 같은 클립을 두 시간으로 틀 수는 없으므로, 남겨 둔 클립이 다시 보이는 클립이 되면 겹치기를 그만둔다.
+                if (fromBlend <= 0 || current == Activity.None || from == shown) from = -1;
+            }
+            if (act > 0)
+            {
+                float keep = from >= 0 ? fromBlend : 0;
+                weights[shown] += act * (1 - keep);
+                if (from >= 0) weights[from] += act * keep;
+            }
+
+            // 움찔: 들어갈 때 빠르게, 끝날 때 천천히 빠진다.
+            if (flinchTime >= 0)
+            {
+                flinchTime += dt;
+                float length = lengths[flinch];
+                float f = Mathf.Min(Mathf.Clamp01(flinchTime / FlinchIn), Mathf.Clamp01((length - flinchTime) / FlinchOut));
+                if (flinchTime >= length) flinchTime = -1;
+                else
+                {
+                    for (int i = 0; i < weights.Length; i++) weights[i] *= 1 - f;
+                    weights[flinch] += f;
+                }
+            }
+
+            // 시간: 서기·쪼그리기는 시계대로(고정 서기는 첫 프레임), 걸음은 클립마다 자기 시간으로, 활동은 지금 단계의 시간으로.
+            for (int s = 0; s < 3; s++)
+            {
+                times[gait[s, 0]] = Mathf.Repeat(idleClock, lengths[gait[s, 0]]);
+                times[still[s]] = 0;
+            }
+            foreach (int i in gaitClips) times[i] = clocks[i];
+            times[crouch] = Mathf.Repeat(crouchClock, lengths[crouch]);
+            if (from >= 0) times[from] = fromTime;
+            if (current != Activity.None) times[shown] = ShownTime();
+            if (flinchTime >= 0) times[flinch] = flinchTime;
+
+            for (int i = 0; i < playables.Count; i++)
+            {
+                mixer.SetInputWeight(i, weights[i]);
+                if (weights[i] > 0) playables[i].SetTime(times[i]);
+            }
+            // 횃불 든 오른팔: 활동(앉기·마시기 등) 중에는 그 클립의 팔을 그대로 둔다.
+            torchWeight = Mathf.MoveTowards(torchWeight, Mathf.Clamp01(TorchArm) * (1 - act), dt / TorchArmBlend);
+            if (torchArm.IsValid())
+            {
+                torchClock += dt;
+                torchArm.SetTime(Mathf.Repeat(torchClock, torchArm.GetAnimationClip().length));
+                layers.SetInputWeight(1, torchWeight);
+            }
+            graph.Evaluate(0);
+            // 걷기·달리기 클립은 고개를 숙여 땅을 보고 걸어서, 움직이는 만큼 시선을 수평으로 들어 준다.
+            LevelHead(moveWeight);
+        }
+
+        public void Dispose()
+        {
+            if (graph.IsValid()) graph.Destroy();
+        }
+
+        // ---- 점프·시선
+
+        // 공중에서 무릎을 당기는 정도와 착지에서 굽히는 정도(쪼그린 클립을 섞는 몫). 점프 클립이 없어 쪼그린 클립으로 대신한다.
+        // 비탈을 내려가다 잠깐 뜨는 것까지 움츠리지 않게, 공중에 AirDelay초 넘게 있어야 당기기 시작한다.
+        // 점프 클립이 없어 쪼그리기 클립을 살짝 섞어 흉내 낸다. 많이 섞으면 무릎만 접힌 어색한 자세가 되어 아주 약하게만 쓴다.
+        const float AirTuck = .1f, AirDelay = .15f, TuckSeconds = .2f, LandSeconds = .25f, LandIn = .06f;
+
+        float JumpBend(float dt, bool airborne)
+        {
+            airTime = airborne ? airTime + dt : 0;
+            airTuck = Mathf.MoveTowards(airTuck, airTime > AirDelay ? AirTuck : 0, dt / TuckSeconds);
+            landTime += dt;
+            float land = landTime < LandSeconds
+                ? landDepth * Mathf.Min(landTime / LandIn, 1) * (1 - Mathf.SmoothStep(0, 1, landTime / LandSeconds))
+                : 0;
+            return Mathf.Max(airTuck, land);
+        }
+
+        // 걷기·달리기 클립은 등을 구부리고 목을 앞으로 빼 땅을 보고 걷는다(거북목). 움직이는 만큼 아래 순서로 편다.
+        // 1) 윗가슴: 가슴→목 방향이 몸 앞쪽으로 ChestMaxLean보다 기울면 그 넘는 만큼 뒤로 젖힌다.
+        // 2) 목: 목→머리 방향이 NeckMaxLean보다 앞으로 기울면 그만큼 뒤로 세운다(목을 뒤로 빼는 효과).
+        // 3) 머리: 얼굴 앞쪽이 수평이 되게 든다(MaxHeadLift까지).
+        // 얼굴 앞쪽은 처음 서기 자세(서기 클립 첫 프레임, 시선이 수평)에서 머리 뼈 기준으로 잰다.
+        const float ChestMaxLean = 12f, NeckMaxLean = 5f, MaxHeadLift = 35f;
+
+        void LevelHead(float weight)
+        {
+            if (!faceKnown)
+            {
+                if (!animator.isHuman) return;
+                chestBone = animator.GetBoneTransform(HumanBodyBones.UpperChest);
+                if (chestBone == null) chestBone = animator.GetBoneTransform(HumanBodyBones.Chest);
+                neckBone = animator.GetBoneTransform(HumanBodyBones.Neck);
+                headBone = animator.GetBoneTransform(HumanBodyBones.Head);
+                if (headBone == null) return;
+                var ahead = Vector3.ProjectOnPlane(animator.transform.forward, Vector3.up).normalized;
+                faceLocal = Quaternion.Inverse(headBone.rotation) * ahead;
+                faceKnown = true;
+                return;
+            }
+            weight = Mathf.Clamp01(weight);
+            if (weight <= 0 || headBone == null) return;
+            var body = animator.transform;
+            if (chestBone != null && neckBone != null) Straighten(chestBone, neckBone.position, ChestMaxLean, weight, body);
+            if (neckBone != null) Straighten(neckBone, headBone.position, NeckMaxLean, weight, body);
+
+            var face = headBone.rotation * faceLocal;
+            var flat = Vector3.ProjectOnPlane(face, Vector3.up);
+            if (flat.sqrMagnitude < 1e-4f) return;
+            Quaternion.FromToRotation(face, flat.normalized).ToAngleAxis(out float angle, out var axis);
+            if (angle > 180) angle -= 360;
+            angle = Mathf.Clamp(angle, -MaxHeadLift, MaxHeadLift) * weight;
+            if (Mathf.Abs(angle) < .1f || axis.sqrMagnitude < .5f) return;
+            headBone.rotation = Quaternion.AngleAxis(angle, axis) * headBone.rotation;
+        }
+
+        // bone에서 tip까지가 몸 앞쪽으로 maxLean(도)보다 기울어 있으면, 넘는 만큼 몸 오른쪽 축으로 뒤로 젖힌다.
+        static void Straighten(Transform bone, Vector3 tip, float maxLean, float weight, Transform body)
+        {
+            var up = tip - bone.position;
+            if (up.sqrMagnitude < 1e-6f) return;
+            // 몸 앞뒤 평면에서 위쪽과 이루는 각도(+면 앞으로 숙임).
+            var side = body.right;
+            var inPlane = Vector3.ProjectOnPlane(up, side);
+            float lean = Vector3.SignedAngle(Vector3.up, inPlane, side);
+            float excess = lean - maxLean;
+            if (excess <= 0) return;
+            bone.rotation = Quaternion.AngleAxis(-excess * weight, side) * bone.rotation;
+        }
+
+        // ---- 활동
+
+        void TickActivity(float dt)
+        {
+            var want = Want;
+            if (want != Activity.None && acts[(int)want] == null) want = Activity.None;
+            // 방금 끝낸 한 번 동작을 아직 원하고 있으면(호출하는 쪽이 끝난 걸 늦게 알아챔) 없는 것으로 본다.
+            if (want != finishedOnce) finishedOnce = Activity.None;
+            else want = Activity.None;
+            if (current == Activity.None)
+            {
+                actWeight = 0;
+                if (want != Activity.None)
+                {
+                    // 다른 자세를 거쳐야 하면(눕기 → 먼저 앉기) 그 활동부터 시작한다.
+                    var via = acts[(int)want].via;
+                    Begin(via != Activity.None ? via : want);
+                }
+                if (current == Activity.None) return;
+            }
+            else if (want != current && want != Activity.None && Direct(current, want))
+            {
+                // 하던 것을 끝내지 않고 바로 넘어간다(무엇을 하든 기절·수영): 지금 자세에서 새 반복 클립으로 겹쳐 넘긴다.
+                CrossTo(want, DirectBlend);
+                stage = Stage.Loop;
+                shown = acts[(int)want].loop;
+            }
+            // 한 번 동작(물 마시기)은 끝까지 튼다.
+            else if (acts[(int)current].once) { }
+            else if (want == current && stage == Stage.Exit)
+            {
+                // 일어나는 중에 다시 원하면 반복으로 돌아간다.
+                Show(acts[(int)current].loop);
+                stage = Stage.Loop;
+                actTime = 0;
+            }
+            // 시작 클립(앉는 중 등)은 끝까지 튼 뒤에 다음으로 넘어간다(중간에 끊으면 자세가 튄다).
+            else if (want != current && stage == Stage.Loop)
+            {
+                var next = want != Activity.None ? acts[(int)want] : null;
+                if (next != null && next.via == current)
+                {
+                    // 앉은 채로 눕기: 앉아 있던 자세에서 누워 가는 클립으로 겹쳐 넘긴다.
+                    CrossTo(want, StageBlend);
+                    stage = next.enter >= 0 ? Stage.Enter : Stage.Loop;
+                    shown = next.enter >= 0 ? next.enter : next.loop;
+                }
+                else
+                {
+                    var a = acts[(int)current];
+                    if (a.exit >= 0) Show(a.exit);
+                    stage = a.exit >= 0 ? Stage.Exit : Stage.Fade;
+                    actTime = 0;
+                }
+            }
+
+            var act = acts[(int)current];
+            float rate = stage == Stage.Loop ? Mathf.Max(0, ActivityRate) : act.rate;
+            actTime += dt * rate;
+            float target = 1;
+            switch (stage)
+            {
+                case Stage.Enter:
+                    float span = Span(act.enter, act.enterFrom, act.enterTo);
+                    if (actTime >= span)
+                    {
+                        // 시작 클립의 끝 자세(지금 ShownTime)를 남겨 두고 반복 클립으로 겹쳐 넘긴다.
+                        Show(act.loop);
+                        actTime -= span;
+                        // 한 번 동작은 시작(쪼그려 앉기) 다음에 본 클립을 끝까지 튼다.
+                        stage = act.once ? Stage.Exit : Stage.Loop;
+                    }
+                    break;
+                case Stage.Exit:
+                    float left = Span(act.exit, act.exitFrom, act.exitTo) - actTime;
+                    // 다른 자세로 돌아가는 끝 클립(누웠다 앉기)은 끝까지 다 보이고, 서는 끝 클립은 끝에서 걷기·서기로 섞여 빠진다.
+                    if (act.via == Activity.None) target = Mathf.Clamp01(left / act.fade);
+                    if (left <= 0)
+                    {
+                        if (act.via != Activity.None)
+                        {
+                            // 누웠다 앉은 끝 자세를 남겨 두고 앉아 있는 반복 클립으로 겹쳐 넘긴다.
+                            Show(acts[(int)act.via].loop);
+                            current = act.via;
+                            stage = Stage.Loop;
+                            actTime = 0;
+                            return;
+                        }
+                        if (act.once) finishedOnce = current;
+                        End();
+                        return;
+                    }
+                    break;
+                case Stage.Fade:
+                    target = 0;
+                    break;
+            }
+            if (stage == Stage.Fade)
+            {
+                actWeight = Mathf.MoveTowards(actWeight, 0, dt / act.fade);
+                if (actWeight <= 0) End();
+            }
+            else actWeight = Mathf.Min(Mathf.MoveTowards(actWeight, 1, dt / act.fade), target);
+        }
+
+        static bool Direct(Activity now, Activity next) => next == Activity.Faint || next == Activity.Swim;
+
+        // 지금 보이는 자세를 seconds초 동안 남겨 두고(from) 다른 활동으로 바꾼다.
+        void CrossTo(Activity next, float seconds)
+        {
+            Keep(seconds);
+            current = next;
+            actTime = 0;
+            actWeight = Mathf.Max(actWeight, .01f);
+        }
+
+        // 같은 활동 안에서 보여 줄 클립을 바꾼다. 지금 자세를 StageBlend초 동안 겹쳐 두어 툭 끊기지 않게 한다.
+        // stage·actTime을 바꾸기 전에 불러야 지금 자세(ShownTime)를 제대로 남긴다.
+        void Show(int clip)
+        {
+            if (clip == shown) return;
+            if (actWeight > 0) Keep(StageBlend);
+            shown = clip;
+        }
+
+        void Keep(float seconds)
+        {
+            from = shown;
+            fromTime = ShownTime();
+            fromBlend = 1;
+            fromSeconds = seconds;
+        }
+
+        void Begin(Activity activity)
+        {
+            var act = acts[(int)activity];
+            current = activity;
+            actTime = 0;
+            // 한 번 동작은 클립 하나(exit 구간)만 튼다.
+            stage = act.enter >= 0 ? Stage.Enter : act.once ? Stage.Exit : Stage.Loop;
+            shown = act.enter >= 0 ? act.enter : act.once ? act.exit : act.loop;
+            // 시작 클립이 있으면 그 첫 자세가 서 있는 자세라 금방 넘겨도 된다.
+            actWeight = 0;
+        }
+
+        void End()
+        {
+            current = Activity.None;
+            actWeight = 0;
+        }
+
+        // 시작·끝 클립에서 쓰는 구간의 길이(초).
+        float Span(int clip, float start, float end) => Mathf.Max(.01f, (end > 0 ? Mathf.Min(end, lengths[clip]) : lengths[clip]) - start);
+
+        float ShownTime()
+        {
+            var act = current != Activity.None ? acts[(int)current] : null;
+            if (act != null && stage == Stage.Enter && shown == act.enter)
+                return act.enterFrom + Mathf.Min(actTime, Span(act.enter, act.enterFrom, act.enterTo));
+            if (act != null && stage == Stage.Exit && shown == act.exit)
+                return act.exitFrom + Mathf.Min(actTime, Span(act.exit, act.exitFrom, act.exitTo));
+            float length = lengths[shown];
+            return stage == Stage.Loop || stage == Stage.Fade ? Mathf.Repeat(actTime, length) : Mathf.Min(actTime, length);
+        }
+
+        Act Define(Activity activity, string enter, string loop, string exit, float fade)
+        {
+            int loopIndex = Add(loop, -1);
+            if (loopIndex < 0) return null;
+            return acts[(int)activity] = new Act
+            {
+                enter = enter == null ? -1 : Add(enter, -1),
+                loop = loopIndex,
+                exit = exit == null ? -1 : Add(exit, -1),
+                fade = fade,
+            };
+        }
+
+        static void Trim(Act act, float enterFrom, float enterTo, float exitFrom, float exitTo, float rate)
+        {
+            act.enterFrom = enterFrom;
+            act.enterTo = enterTo;
+            act.exitFrom = exitFrom;
+            act.exitTo = exitTo;
+            act.rate = rate;
+        }
+
+        // 물 마시기 클립에서 엎드려 마시는 구간(초, 골반 높이로 잼).
+        const float DrinkLowFrom = 4.2f, DrinkLowTo = 8f;
+        // 도끼를 찍는 손 높이 한계(m). 이보다 높으면 치켜든 순간으로 본다.
+        const float ChopHandMaxHeight = 1.5f;
+        const int MeasureSamples = 40;
+
+        // clip을 from~to초 사이에서 MeasureSamples번 평가해, bone 위치(모델 기준) 중 score가 가장 큰 것을 돌려준다.
+        // 생성자에서 첫 Tick 전에 부르므로 뼈를 움직여도 다음 Tick이 다시 덮어쓴다.
+        Vector3? Measure(int clip, float from, float to, HumanBodyBones bone, Func<Vector3, float> score, out float bestTime)
+        {
+            bestTime = from;
+            if (clip < 0 || !animator.isHuman) return null;
+            var t = animator.GetBoneTransform(bone);
+            if (t == null) return null;
+            for (int i = 0; i < playables.Count; i++) mixer.SetInputWeight(i, i == clip ? 1 : 0);
+            to = Mathf.Min(to, lengths[clip]);
+            Vector3 best = default;
+            float bestScore = float.NegativeInfinity;
+            for (int k = 0; k <= MeasureSamples; k++)
+            {
+                float time = Mathf.Lerp(from, to, k / (float)MeasureSamples);
+                playables[clip].SetTime(time);
+                graph.Evaluate(0);
+                var p = animator.transform.InverseTransformPoint(t.position);
+                float s = score(p);
+                if (s > bestScore) { bestScore = s; best = p; bestTime = time; }
+            }
+            mixer.SetInputWeight(clip, 0);
+            return best;
+        }
+
+        // ---- 클립
+
+        // 클립을 그래프에 넣고 번호를 돌려준다. 없으면 fallback 번호(-1이면 그 동작을 뺀다).
+        int Add(string name, int fallback)
+        {
+            if (index.TryGetValue(name, out int found)) return found;
+            if (!library.TryGetValue(name, out var clip))
+            {
+                Debug.LogWarning("SurvivorMotion: 클립 '" + name + "'이(가) Resources/" + ClipResource + "에 없습니다."
+                    + (fallback >= 0 ? " 대신 다른 클립을 씁니다." : " 이 동작은 빠집니다."));
+                return fallback;
+            }
+            var playable = AnimationClipPlayable.Create(graph, clip);
+            // 변환한 클립에는 발 IK 목표가 없어서, 켜 두면 발이 엉뚱한 곳으로 끌려간다.
+            playable.SetApplyFootIK(false);
+            playable.SetApplyPlayableIK(false);
+            playable.Pause();
+            playables.Add(playable);
+            lengths.Add(Mathf.Max(.01f, clip.length));
+            index[name] = playables.Count - 1;
+            return playables.Count - 1;
+        }
+
+        // 한 주기에 몸이 가는 거리. 클립에 루트 이동이 없으면(제자리 클립) 기본값.
+        // 클립이 원래 걷는 속도(m/s). 표에 없으면(대신 쓴 클립 등) 0 = 시계대로 튼다.
+        float ClipSpeed(int clip)
+        {
+            var source = playables[clip].GetAnimationClip();
+            return ClipTravel.TryGetValue(source.name, out float travel) ? travel / lengths[clip] : 0f;
+        }
+
+        void GaitClip(int clip)
+        {
+            if (clip >= 0 && !gaitClips.Contains(clip)) gaitClips.Add(clip);
+        }
+
+        // 같은 클립을 다른 시간으로 쓰려고 그래프에 한 번 더 넣는다(이름 사전에는 넣지 않음).
+        int Copy(int clip)
+        {
+            var playable = AnimationClipPlayable.Create(graph, playables[clip].GetAnimationClip());
+            playable.SetApplyFootIK(false);
+            playable.SetApplyPlayableIK(false);
+            playable.Pause();
+            playables.Add(playable);
+            lengths.Add(lengths[clip]);
+            return playables.Count - 1;
+        }
+
+        static void LoadLibrary()
+        {
+            if (library != null) return;
+            library = new Dictionary<string, AnimationClip>(StringComparer.OrdinalIgnoreCase);
+            foreach (var clip in Resources.LoadAll<AnimationClip>(ClipResource)) library[clip.name] = clip;
+            // 모델 FBX에 같이 든 클립(Idle, Walk, Run, Swim). 이름이 겹치지 않아 그대로 넣는다.
+            foreach (var clip in Resources.LoadAll<AnimationClip>(ModelResource))
+                if (!clip.name.StartsWith("__")) library[clip.name] = clip;
+        }
+    }
+}
