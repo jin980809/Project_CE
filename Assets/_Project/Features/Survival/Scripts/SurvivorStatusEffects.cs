@@ -81,11 +81,11 @@ namespace ProjectCE.Features.Survival
 
         public void Clear(Effect effect) => left[(int)effect] = 0;
 
-        // 남은 시간을 절반으로(소금물로 상처 씻기). 걸릴 때마다 한 번만 된다. 줄였으면 true.
+        // 남은 시간을 줄인다(소금물로 상처 씻기, 비율은 시트 StatusCure 4102 → 지금 절반). 걸릴 때마다 한 번만 된다. 줄였으면 true.
         public bool TryHalve(Effect effect)
         {
             if (!Has(effect) || halved[(int)effect]) return false;
-            left[(int)effect] *= .5f;
+            left[(int)effect] *= tuning.SeaWashRemain;
             halved[(int)effect] = true;
             return true;
         }

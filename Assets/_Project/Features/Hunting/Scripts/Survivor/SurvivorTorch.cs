@@ -1,4 +1,5 @@
 using ProjectCE.Core;
+using ProjectCE.Features.Inventory;
 using UnityEngine;
 
 namespace ProjectCE.Features.Hunting
@@ -13,7 +14,8 @@ namespace ProjectCE.Features.Hunting
         public const float BurnSeconds = 300, LightRadius = 6;
         const float LightIntensity = 2.2f;
 
-        readonly Transform root, flame;
+        readonly Transform root, flame, owner;
+        Animator animator;
         readonly Light glow;
         readonly Material flameMaterial;
         readonly Mesh stickMesh, flameMesh;
@@ -26,6 +28,7 @@ namespace ProjectCE.Features.Hunting
 
         public SurvivorTorch(Transform parent, Material paint)
         {
+            owner = parent;
             root = new GameObject("Torch").transform;
             // 손의 자식으로 두지 않는다(가져온 뼈대가 100배 크기라서). 매 프레임 손 위치로 옮긴다.
             root.SetParent(parent, false);
@@ -34,8 +37,14 @@ namespace ProjectCE.Features.Hunting
             s.Cone(new Vector3(0, -.14f, 0), new Vector3(0, .26f, 0), .022f, bark, 5);
             // 끝에 감은 풀(타는 부분)
             s.Blob(new Vector3(0, .27f, 0), new Vector3(.04f, .055f, .04f), new Color(.25f, .18f, .1f), 6, 3);
-            stickMesh = s.Build("Torch stick");
-            Part("Stick", stickMesh, root, paint);
+            var visual = ItemHeldModels.CreateVisual(ResourceType.Torch, root);
+            // 모델 축이 어떻든 "원점 = 손잡이, 머리(타는 쪽) = +y"로 세운다.
+            if (visual != null) visual.localRotation = ItemHeldModels.UprightFix(visual) * visual.localRotation;
+            if (visual == null)
+            {
+                stickMesh = s.Build("Torch stick");
+                Part("Stick", stickMesh, root, paint);
+            }
 
             var shader = Resources.Load<Shader>("Hunting/Shaders/CampFlame");
             flameMaterial = shader ? new Material(shader) : null;
@@ -48,7 +57,7 @@ namespace ProjectCE.Features.Hunting
             }
             flameMesh = f.Build("Torch flame");
             flame = Part("Flame", flameMesh, root, flameMaterial ? flameMaterial : paint);
-            flame.localPosition = new Vector3(0, .28f, 0);
+            flame.localPosition = new Vector3(0, visual != null ? .33f : .28f, 0);
             flame.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
             glow = new GameObject("Torch light").AddComponent<Light>();
@@ -106,14 +115,24 @@ namespace ProjectCE.Features.Hunting
                 Stow();
                 return true;
             }
-            root.position = hand;
-            // 손에서 위로 세우고 조금 앞으로 기울인다.
-            root.rotation = Quaternion.LookRotation(forward, Vector3.up) * Quaternion.Euler(12, 0, 0);
+            if (animator == null) animator = owner.GetComponentInChildren<Animator>();
+            if (HandGrip.TryGet(animator, true, out var grip, out _))
+            {
+                // 손가락 뼈로 잰 주먹을 따라가 횃불 애니메이션에서도 손에 쥔 채로 움직인다(타는 쪽이 검지 쪽).
+                root.SetPositionAndRotation(grip, Quaternion.LookRotation(forward, Vector3.up) * Quaternion.Euler(12, 0, 0));
+            }
+            else
+            {
+                root.position = hand;
+                // 손에서 위로 세우고 조금 앞으로 기울인다.
+                root.rotation = Quaternion.LookRotation(forward, Vector3.up) * Quaternion.Euler(12, 0, 0);
+            }
             fire.Position = root.position;
             float strength = fire.Strength;
             float flicker = .85f + .1f * Mathf.Sin(clock * 13) + .07f * Mathf.Sin(clock * 29.3f + .7f);
             flame.localScale = new Vector3(1 + .1f * Mathf.Sin(clock * 10.3f), flicker * 1.1f, 1 + .1f * Mathf.Cos(clock * 8.1f)) * Mathf.Lerp(.35f, 1, strength);
-            flame.localRotation = Quaternion.Euler(0, clock * 60, 0);
+            // 횃불이 손을 따라 기울어도 불꽃은 늘 위로 선다.
+            flame.rotation = Quaternion.Euler(0, clock * 60, 0);
             glow.intensity = LightIntensity * flicker * strength;
             glow.range = Mathf.Max(1.5f, fire.Radius);
             return false;

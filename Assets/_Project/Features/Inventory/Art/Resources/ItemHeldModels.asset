@@ -1,0 +1,339 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: eff39f6a0d488264fb7e1de930e9ed8c, type: 3}
+  m_Name: ItemHeldModels
+  m_EditorClassIdentifier: ProjectCE.Features::ProjectCE.Features.Inventory.ItemHeldModels
+  _entries:
+  - Item: 0
+    Prefab: {fileID: 6715167447925694491, guid: d5b1dd55e01a59e47bfe17c3f1b586cc, type: 3}
+    Scale: 1
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 0, y: 0, z: 0}
+    Stow: 0
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}
+  - Item: 1
+    Prefab: {fileID: 7719667387500763003, guid: 160c8a5f243a2494486637568f3c4fe7, type: 3}
+    Scale: 1
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 0, y: 0, z: 0}
+    Stow: 0
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}
+  - Item: 2
+    Prefab: {fileID: 6385192855894597958, guid: fe3f24a67ff6e9e41982cd913bcab0d4, type: 3}
+    Scale: 1
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 0, y: 0, z: 0}
+    Stow: 0
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}
+  - Item: 3
+    Prefab: {fileID: 4664425326800119957, guid: d9f2ebdd6ed3fc14eaeae1528f624e5b, type: 3}
+    Scale: 1
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 0, y: 0, z: 0}
+    Stow: 0
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}
+  - Item: 4
+    Prefab: {fileID: 540713498803631880, guid: 1da6c01168041d3489cbd4eb08d536ca, type: 3}
+    Scale: 1
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 30, y: 0, z: 0}
+    Stow: 1
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}
+  - Item: 5
+    Prefab: {fileID: 6577180168066787200, guid: ae53724127bf78044a25e6302c921cfb, type: 3}
+    Scale: 1
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 30, y: 0, z: 0}
+    Stow: 2
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}
+  - Item: 6
+    Prefab: {fileID: 1591304859343334454, guid: 3b76c2eb3e1b23b429a32654bf8d3354, type: 3}
+    Scale: 1
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 30, y: 0, z: 0}
+    Stow: 4
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}
+  - Item: 7
+    Prefab: {fileID: 2225632418927086783, guid: 60d02790fbbff384c8b4f0ce554c75af, type: 3}
+    Scale: 1
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 0, y: 0, z: 0}
+    Stow: 0
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}
+  - Item: 8
+    Prefab: {fileID: 1583270202805859193, guid: cd86a2fbaede4b04aa90587d46506412, type: 3}
+    Scale: 1
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 0, y: 0, z: 0}
+    Stow: 0
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}
+  - Item: 9
+    Prefab: {fileID: 6701765499155840493, guid: f403db7c84b79ea41868dfa3078dde6a, type: 3}
+    Scale: 1
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 0, y: 0, z: 0}
+    Stow: 0
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}
+  - Item: 10
+    Prefab: {fileID: 1303910636757763373, guid: b378058e293eaac40a7da137588d8e8f, type: 3}
+    Scale: 1
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 0, y: 0, z: 0}
+    Stow: 0
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}
+  - Item: 11
+    Prefab: {fileID: 4459456042331697652, guid: 74abbb5557dd49b43a040a5bb0a0b8bb, type: 3}
+    Scale: 1
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 0, y: 0, z: 0}
+    Stow: 0
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}
+  - Item: 12
+    Prefab: {fileID: 6183239115809694082, guid: 9fb67bd689af72142ba1bb3a69b680bb, type: 3}
+    Scale: 1
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 0, y: 0, z: 0}
+    Stow: 0
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}
+  - Item: 13
+    Prefab: {fileID: 2311164143858062723, guid: 41860f627d4d16247807c4e88254432f, type: 3}
+    Scale: 1
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 0, y: 0, z: 0}
+    Stow: 0
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}
+  - Item: 14
+    Prefab: {fileID: 1653325316966099822, guid: 39547f4078c71444d87a653daa624444, type: 3}
+    Scale: 1
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 0, y: 0, z: 0}
+    Stow: 0
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}
+  - Item: 15
+    Prefab: {fileID: 2236598819461952122, guid: ed47289bf72c28e4a935492419e3b008, type: 3}
+    Scale: 1
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 0, y: 0, z: 0}
+    Stow: 0
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}
+  - Item: 16
+    Prefab: {fileID: 2864781880673947936, guid: d0972980d40cc5c4c8788b3b9c61c194, type: 3}
+    Scale: 1
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 0, y: 0, z: 0}
+    Stow: 0
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}
+  - Item: 17
+    Prefab: {fileID: 5272938374835572822, guid: 2fbb95436d88c7e448ab22b1635183a7, type: 3}
+    Scale: 1
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 0, y: 0, z: 0}
+    Stow: 0
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}
+  - Item: 18
+    Prefab: {fileID: 2887432995602944696, guid: 867684530df8bf847b1a24c9300215e2, type: 3}
+    Scale: 1
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 0, y: 0, z: 0}
+    Stow: 0
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}
+  - Item: 19
+    Prefab: {fileID: 6418718418942430644, guid: 115696756089aa047852f6a1d041e014, type: 3}
+    Scale: 1
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 30, y: 0, z: 0}
+    Stow: 5
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}
+  - Item: 21
+    Prefab: {fileID: 7555213537350634139, guid: 558043d6601911548a99ecdcb95de369, type: 3}
+    Scale: 1
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 0, y: 0, z: 0}
+    Stow: 0
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}
+  - Item: 22
+    Prefab: {fileID: 7124578344385257401, guid: 890fa7ea4d2c522459d97177bec046ae, type: 3}
+    Scale: 1
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 0, y: 0, z: 0}
+    Stow: 0
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}
+  - Item: 23
+    Prefab: {fileID: 4427740054967466821, guid: be540dc9bef057147801348f2af1f0c3, type: 3}
+    Scale: 1
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 0, y: 0, z: 0}
+    Stow: 0
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}
+  - Item: 24
+    Prefab: {fileID: 2739344909495569197, guid: 160f1cd4333d5444abdc0bbad86a6ca0, type: 3}
+    Scale: 1
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 0, y: 0, z: 0}
+    Stow: 0
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}
+  - Item: 25
+    Prefab: {fileID: 4743023623573844729, guid: de81ec0f8bcea1647886dfbf3feb173b, type: 3}
+    Scale: 1
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 0, y: 0, z: 0}
+    Stow: 0
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}
+  - Item: 26
+    Prefab: {fileID: 6232553823044289611, guid: 88c96138bf2e6784086b227e1ea216d5, type: 3}
+    Scale: 1
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 0, y: 0, z: 0}
+    Stow: 0
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}
+  - Item: 27
+    Prefab: {fileID: 7169107290846406077, guid: de6cf672f03de004f9952051f68f341b, type: 3}
+    Scale: 1
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 0, y: 0, z: 0}
+    Stow: 0
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}
+  - Item: 28
+    Prefab: {fileID: 1384898398457058638, guid: b31532386e633d34b8be97a4904b27cd, type: 3}
+    Scale: 1
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 0, y: 0, z: 0}
+    Stow: 0
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}
+  - Item: 29
+    Prefab: {fileID: 4595575653174828702, guid: 5a17db572712c614daa97e4a9bc8e888, type: 3}
+    Scale: 1
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 0, y: 0, z: 0}
+    Stow: 0
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}
+  - Item: 30
+    Prefab: {fileID: 7859578720264813985, guid: ee554b5c1c66ef046bf450fbad056ef4, type: 3}
+    Scale: 1
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 0, y: 0, z: 0}
+    Stow: 0
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}
+  - Item: 31
+    Prefab: {fileID: 1235563082034041414, guid: 376fbc4763c4a5842968cc73ff15dcc7, type: 3}
+    Scale: 1
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 0, y: 0, z: 0}
+    Stow: 0
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}
+  - Item: 32
+    Prefab: {fileID: 8923473301409674146, guid: eb5fd8ed56e4dd242aa920ff27c9708f, type: 3}
+    Scale: 1
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 0, y: 0, z: 0}
+    Stow: 0
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}
+  - Item: 33
+    Prefab: {fileID: 8888518707608494326, guid: f1f26d22b5086de49b90f98ad336487f, type: 3}
+    Scale: 1
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 0, y: 0, z: 0}
+    Stow: 0
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}
+  - Item: 34
+    Prefab: {fileID: 6042679280384918478, guid: 3ad8b5c5848517f4d95d59512cdb7d40, type: 3}
+    Scale: 1
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 0, y: 0, z: 0}
+    Stow: 0
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}
+  - Item: 35
+    Prefab: {fileID: 2459863244972448266, guid: 42d9ad4b80e5f1c45874646ffb8006d7, type: 3}
+    Scale: 1
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 0, y: 0, z: 0}
+    Stow: 0
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}
+  - Item: 36
+    Prefab: {fileID: 1799322853612723749, guid: 58bfe0599c0585443aa6461fbdec4229, type: 3}
+    Scale: 1
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 0, y: 0, z: 0}
+    Stow: 0
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}

@@ -14,6 +14,11 @@ namespace ProjectCE.Features.Inventory
         [SerializeField] private ResourceType _type;
         [SerializeField, Min(1)] private int _amount = 1;
         [SerializeField, Min(0)] private float _chopSeconds;
+        // 12-08: 작은 나무는 빨리, 큰 나무는 오래 벤다. 같은 종류(나무끼리) 중 키가 가장 작은 것은 _chopSeconds × 최소 배율,
+        // 가장 큰 것은 × 최대 배율이고 그 사이는 키에 비례한다. 섬에 놓인 크기(배율 포함)로 재므로 나무 모양·크기 종류가 늘어도 저절로 맞는다.
+        [SerializeField] private bool _chopBySize = true;
+        [SerializeField, Min(.1f)] private float _smallestChopScale = .5f;
+        [SerializeField, Min(.1f)] private float _largestChopScale = 2f;
         [SerializeField, Min(0)] private float _respawnSeconds = 10f;
         // 나무를 베면 남는 그루터기. 없으면 아무것도 남기지 않습니다.
         [SerializeField] private GameObject _depletedVisual;
@@ -21,6 +26,9 @@ namespace ProjectCE.Features.Inventory
         private Renderer[] _renderers;
         private Collider[] _colliders;
         private float _chopProgress;
+        // 키에 맞춘 베는 시간. 섬에 놓인 뒤 크기가 정해지므로 처음 벨 때 잰다(0 = 아직 안 잼).
+        private float _sizedChopSeconds;
+        private float _height = -1f;
         private float _respawnAt = -1f;
 
         public static IReadOnlyList<ResourceNode> All => Nodes;
@@ -33,7 +41,8 @@ namespace ProjectCE.Features.Inventory
         public ResourceType Type => _type;
         public int Amount => _amount;
         public bool RequiresChop => _chopSeconds > 0f;
-        public float ChopSeconds => _chopSeconds;
+        /// <summary>이 나무를 다 베는 데 걸리는 시간(초). 크기에 따라 다르다.</summary>
+        public float ChopSeconds => RequiresChop ? SizedChopSeconds() : 0f;
         public float ChopProgress => _chopProgress;
         public bool Available => _respawnAt < 0f;
         /// <summary>다시 나타날 때까지 남은 시간(초). 있으면 0.</summary>
@@ -74,8 +83,40 @@ namespace ProjectCE.Features.Inventory
         public bool AdvanceChop(float seconds)
         {
             if (!Available || !RequiresChop) return false;
-            _chopProgress = Mathf.Min(1f, _chopProgress + seconds / _chopSeconds);
+            _chopProgress = Mathf.Min(1f, _chopProgress + seconds / SizedChopSeconds());
             return _chopProgress >= 1f;
+        }
+
+        private float SizedChopSeconds()
+        {
+            if (!_chopBySize) return _chopSeconds;
+            if (_sizedChopSeconds > 0f) return _sizedChopSeconds;
+            // 같은 종류의 베는 채집물 중 가장 작은 키·가장 큰 키 사이에서 이 나무가 어디쯤인지.
+            float min = float.PositiveInfinity, max = float.NegativeInfinity;
+            foreach (var node in Nodes)
+            {
+                if (node._type != _type || !node.RequiresChop || !node._chopBySize) continue;
+                float h = node.Height();
+                if (h <= 0f) continue;
+                min = Mathf.Min(min, h);
+                max = Mathf.Max(max, h);
+            }
+            float mine = Height();
+            // 크기가 다 같거나 잴 수 없으면 가운데 값.
+            float t = mine > 0f && max - min > .1f ? Mathf.InverseLerp(min, max, mine) : .5f;
+            _sizedChopSeconds = _chopSeconds * Mathf.Lerp(_smallestChopScale, _largestChopScale, t);
+            return _sizedChopSeconds;
+        }
+
+        // 그루터기를 뺀 모양 전체의 키(m). 숨겨 둔 동안에도 렌더러 크기는 그대로라 잴 수 있다.
+        private float Height()
+        {
+            if (_height >= 0f) return _height;
+            if (_renderers == null || _renderers.Length == 0) return 0f;
+            var bounds = _renderers[0].bounds;
+            for (int i = 1; i < _renderers.Length; i++) bounds.Encapsulate(_renderers[i].bounds);
+            _height = bounds.size.y;
+            return _height;
         }
 
         /// <summary>재료를 내주고 사라집니다. 얻은 개수를 돌려줍니다.</summary>
@@ -95,6 +136,27 @@ namespace ProjectCE.Features.Inventory
         {
             if (Available) SetAvailable(false);
             if (respawnSeconds >= 0f) _respawnAt = Time.time + respawnSeconds;
+        }
+
+        public Vector3 ChopTarget(Vector3 playerPosition)
+        {
+            Vector3 probe = playerPosition + Vector3.up * 1.1f;
+            Vector3 target = transform.position;
+            float nearest = float.PositiveInfinity;
+            foreach (var collider in _colliders)
+            {
+                if (!collider.enabled || collider.isTrigger) continue;
+                // ClosestPoint supports primitive colliders and convex meshes.
+                Vector3 point = collider is BoxCollider || collider is CapsuleCollider || collider is SphereCollider
+                    || collider is MeshCollider mesh && mesh.convex
+                    ? collider.ClosestPoint(probe) : collider.bounds.ClosestPoint(probe);
+                float distance = (point - probe).sqrMagnitude;
+                if (distance >= nearest) continue;
+                nearest = distance;
+                var horizontal = Vector3.ProjectOnPlane(point - probe, Vector3.up);
+                target = horizontal.sqrMagnitude > .001f ? point : collider.bounds.center;
+            }
+            return target;
         }
 
         public float DistanceTo(Vector3 position)

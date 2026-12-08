@@ -16,6 +16,7 @@ namespace ProjectCE.Features.Hunting
         [SerializeField, Min(.1f)] private float _pickupDuration = .8f;
         private bool _building;
         private bool _chopping;
+        internal bool IsPlayingChop => _field != null && _field.IsPlayingChop;
         private bool _crafting;
         // 작업대 제작이면 서서 망치질(건설 클립), 맨손 제작·시설 설치면 바닥에서(제작 클립).
         private bool _atBench;

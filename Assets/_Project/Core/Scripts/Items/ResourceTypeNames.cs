@@ -3,11 +3,27 @@ using System.Text;
 
 namespace ProjectCE.Core
 {
-    /// <summary>재료 이름과 "나무 2, 돌 4" 같은 표시 문자열을 만듭니다. 이름·겹침 같은 값은 items.json(ItemDatabase)에서 읽습니다.</summary>
+    /// <summary>
+    /// 재료 이름과 "나무 2, 돌 4" 같은 표시 문자열을 만듭니다.
+    /// 기획 시트 Item 표에 있는 아이템(items.json의 sheet 칸)은 이름·겹침을 Tables.Item에서 읽고, 시트에 없는 아이템만 items.json(ItemDatabase) 값을 씁니다.
+    /// </summary>
     public static class ResourceTypeNames
     {
-        /// <summary>표시 이름. items.json의 name 칸을 읽습니다.</summary>
-        public static string Korean(ResourceType type) => ItemDatabase.Find(type)?.Name ?? type.ToString();
+        /// <summary>기획 시트 Item 표의 줄. 시트에 없는 아이템이면 null.</summary>
+        public static ItemRow Sheet(ResourceType type)
+        {
+            var def = ItemDatabase.Find(type);
+            return def != null && def.Sheet > 0 && Tables.Item.TryGet(def.Sheet, out var row) ? row : null;
+        }
+
+        /// <summary>표시 이름. 시트 아이템은 Language 글자, 아니면 items.json의 name 칸.</summary>
+        public static string Korean(ResourceType type)
+        {
+            string sheetName = Sheet(type)?.Text;
+            if (!string.IsNullOrEmpty(sheetName)) return sheetName;
+            var def = ItemDatabase.Find(type);
+            return !string.IsNullOrEmpty(def?.Name) ? def.Name : type.ToString();
+        }
 
         /// <summary>채집으로 얻는 기본 재료인지(나무·돌·천·풀잎). 왼쪽 위 재료 표시에 씁니다.</summary>
         public static bool IsMaterial(ResourceType type) => type <= ResourceType.Herb;
@@ -19,11 +35,17 @@ namespace ProjectCE.Core
             return def != null && (def.Category == ItemCategory.Tool || def.Category == ItemCategory.Equipment);
         }
 
-        /// <summary>한 칸에 몇 개까지 쌓이는지. items.json의 stack 칸이고, 0이면 가방·상자 기본값(normal)을 씁니다.</summary>
+        /// <summary>
+        /// 한 칸에 몇 개까지 쌓이는지. 순서: 시트 Item MaxStack → items.json stack → 재료면 GlobalConfig MaterialMaxStack → 가방·상자 기본값(normal).
+        /// </summary>
         public static int StackLimit(ResourceType type, int normal)
         {
+            int? sheetStack = Sheet(type)?.MaxStack;
+            if (sheetStack.HasValue && sheetStack.Value > 0) return sheetStack.Value;
             var def = ItemDatabase.Find(type);
-            return def != null && def.Stack > 0 ? def.Stack : normal;
+            if (def != null && def.Stack > 0) return def.Stack;
+            if (def != null && def.Category == ItemCategory.Material) return Tables.Config.MaterialMaxStack ?? normal;
+            return normal;
         }
 
         /// <summary>도구·무기로 손에 드는 것(items.json의 hold 칸). 12-08부터 퀵슬롯에는 모든 아이템을 넣고 들 수 있습니다.</summary>

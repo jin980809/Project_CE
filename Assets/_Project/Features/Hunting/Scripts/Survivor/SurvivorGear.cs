@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace ProjectCE.Features.Hunting
@@ -9,6 +10,7 @@ namespace ProjectCE.Features.Hunting
     /// - 활: 등에 메기·꺼내기·겨누기(당기기는 Archer가 겨누는 시간으로 스스로 계산), 쏘면 Released로 시위가 풀린다.
     /// - 창: 낚시 클립(겨누기·던지기·거두기) 동안 두 손에, 던진 뒤에는 겨눈 물속에 꽂힌 모양. 땅에서 찌르면 내지르기.
     /// - 횃불: 오른손에 들고 불빛(FireSource)도 켠다.
+    /// - 허리에 맨 토끼·쥐: 물리 없이 고정된 모양으로 매단다(다른 사람 화면에서는 흔들림이 안 보여도 된다고 봄).
     /// 클립은 아바타의 SurvivorMotion이 튼다. 순서: BeforeMotion → SurvivorMotion.Tick → AfterMotion.
     /// 네트워크는 모른다(보내고 받는 것은 LocalMulti의 NetworkSurvivor).
     /// </summary>
@@ -30,10 +32,29 @@ namespace ProjectCE.Features.Hunting
             public Vector3 SpearTarget;
             // 창으로 휘두른 횟수. 바뀌면 한 번 찌른다.
             public int Swings;
+            // 허리에 맨 토끼·쥐 수.
+            public int Hares, Rats;
         }
 
         // 받은 겨누는 방향을 따라가는 빠르기, 클립에서 재지 못했을 때 창이 손을 떠나는 순간(초).
         const float LookSharpness = 12, DefaultStrike = .45f;
+
+        const float HareScale = 1.4f, RatScale = 1.4f;
+        // 허리 자리(골반 기준, 오른쪽 x·위 y·앞 z). Belt·IslandField의 자리와 같은 값.
+        static readonly Vector3[] HarePlaces =
+        {
+            new Vector3(.12f, .05f, -.20f), new Vector3(-.12f, .05f, -.20f),
+            new Vector3(.24f, .05f, .02f), new Vector3(-.24f, .05f, .02f),
+        };
+        static readonly Vector3[] RatPlaces =
+        {
+            new Vector3(.27f, .05f, -.08f), new Vector3(-.27f, .05f, -.08f),
+            new Vector3(.25f, .05f, .12f), new Vector3(-.25f, .05f, .12f),
+        };
+
+        readonly Transform hips;
+        readonly Quaternion facing;
+        readonly List<Transform> hares = new List<Transform>(), rats = new List<Transform>();
 
         readonly Transform body;
         readonly Material paint;
@@ -57,6 +78,8 @@ namespace ProjectCE.Features.Hunting
             spear = new SurvivorBlade(body, paint);
             torch = new SurvivorTorch(body, paint);
             rod = new SurvivorRod(body, paint);
+            hips = SurvivorBody.RequiredBone(body, "Hips");
+            facing = Quaternion.Inverse(hips.rotation) * body.rotation;
         }
 
         /// <summary>클립을 틀기 전에: 활 상태를 진행하고 지난 프레임에 얹은 자세를 되돌린다.</summary>
@@ -95,6 +118,42 @@ namespace ProjectCE.Features.Hunting
             bool rodClip = shown == SurvivorMotion.Activity.RodCast || shown == SurvivorMotion.Activity.RodSit;
             rod.Tick(dt, state.Held == Hand.Rod && !swimming, archer.RightFist, archer.RightGripAxis, rodClip, body.forward,
                 state.RodLine ? state.SpearTarget : (Vector3?)null, state.RodBite, state.RodHooked);
+
+            Hang(hares, state.Hares, "FieldRabbit", HareScale, HarePlaces, true);
+            Hang(rats, state.Rats, "FieldRat", RatScale, RatPlaces, false);
+        }
+
+        // count마리를 허리 자리에 매단다. 토끼는 귀를 묶어 머리가 위, 쥐는 꼬리를 묶어 머리가 아래.
+        void Hang(List<Transform> list, int count, string model, float scale, Vector3[] places, bool headUp)
+        {
+            count = Mathf.Clamp(count, 0, places.Length);
+            while (list.Count < count)
+            {
+                var prefab = Resources.Load<GameObject>("Hunting/Models/" + model);
+                if (prefab == null) return;
+                var animal = Object.Instantiate(prefab, body, false).transform;
+                animal.name = "Belt " + model;
+                animal.localScale = Vector3.one * scale;
+                foreach (var r in animal.GetComponentsInChildren<Renderer>()) r.sharedMaterial = paint;
+                foreach (var c in animal.GetComponentsInChildren<Collider>()) c.enabled = false;
+                foreach (var a in animal.GetComponentsInChildren<Animator>()) a.enabled = false;
+                list.Add(animal);
+            }
+            var pelvis = hips.rotation * facing;
+            for (int i = 0; i < list.Count; i++)
+            {
+                var animal = list[i];
+                bool show = i < count;
+                if (animal.gameObject.activeSelf != show) animal.gameObject.SetActive(show);
+                if (!show) continue;
+                var hook = hips.position + pelvis * places[i];
+                var outward = pelvis * new Vector3(places[i].x, 0, places[i].z);
+                if (outward.sqrMagnitude < 1e-4f) outward = pelvis * Vector3.back;
+                var along = headUp ? Vector3.up : Vector3.down;
+                animal.rotation = Quaternion.LookRotation(along, outward.normalized);
+                // 묶은 곳(머리 또는 꼬리 끝)이 허리 고리에 오도록 몸길이만큼 아래로.
+                animal.position = hook - Vector3.up * (headUp ? .22f : .12f) * scale;
+            }
         }
 
         void TickSpear(float dt, SurvivorMotion motion, State state, bool swimming)
@@ -140,6 +199,8 @@ namespace ProjectCE.Features.Hunting
             spear.Dispose();
             torch.Dispose();
             rod.Dispose();
+            foreach (var t in hares) if (t) Object.Destroy(t.gameObject);
+            foreach (var t in rats) if (t) Object.Destroy(t.gameObject);
             if (paint) Object.Destroy(paint);
         }
     }

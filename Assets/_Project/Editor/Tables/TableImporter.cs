@@ -27,7 +27,8 @@ namespace ProjectCE.Editor
         // ---------------- JSON 모양 (JsonUtility는 필드 이름이 JSON 키와 같아야 함) ----------------
 
         [Serializable] private class ItemTable { public ItemRow[] rows; }
-        [Serializable] private class ItemRow { public string id; public string name; public string category; public int stack; public bool hold; public string legacy; }
+        // sheet: 기획 시트 Item 표 ID(6001~). 있으면 name·stack은 시트에서 읽으므로 비워 둡니다.
+        [Serializable] private class ItemRow { public string id; public int sheet; public string name; public string category; public int stack; public bool hold; public string legacy; }
 
         [Serializable] private class RecipeTable { public RecipeRow[] rows; }
         [Serializable] private class RecipeRow { public string id; public string name; public string place; public float seconds; public CostRow output; public CostRow[] costs; }
@@ -143,7 +144,11 @@ namespace ProjectCE.Editor
                 var row = rows[i];
                 string where = $"items.json {i + 1}번째 줄('{row.id}')";
                 bool ok = CheckId(row.id, where, ids, errors);
-                if (string.IsNullOrWhiteSpace(row.name)) { errors.Add($"{where}: name이 비었습니다."); ok = false; }
+                if (row.sheet > 0)
+                {
+                    if (!Tables.Item.TryGet(row.sheet, out _)) { errors.Add($"{where}: sheet {row.sheet}가 기획 시트 Item 표에 없습니다."); ok = false; }
+                }
+                else if (string.IsNullOrWhiteSpace(row.name)) { errors.Add($"{where}: name이 비었습니다(기획 시트에 있는 아이템이면 sheet 칸에 Item ID를 적습니다)."); ok = false; }
                 if (row.stack < 0) { errors.Add($"{where}: stack은 0(가방 기본값) 이상이어야 합니다."); ok = false; }
                 if (!TryParseEnum(row.category, out ItemCategory category))
                 {
@@ -157,7 +162,7 @@ namespace ProjectCE.Editor
                     continue;
                 }
                 if (!types.Add(type)) { errors.Add($"{where}: legacy '{row.legacy}'가 다른 줄과 겹칩니다."); ok = false; }
-                if (ok) result.Add(new ItemDef(row.id, type, row.name.Trim(), category, row.stack, row.hold));
+                if (ok) result.Add(new ItemDef(row.id, type, row.name?.Trim() ?? "", category, row.stack, row.hold, row.sheet));
             }
             // 삭제한 아이템(번호 자리만 남긴 것, [Obsolete])은 줄이 없어도 된다.
             foreach (ResourceType type in Enum.GetValues(typeof(ResourceType)))

@@ -260,8 +260,9 @@ namespace ProjectCE.Features.Hunting
             public Transform body;
             public Vector3 tip, velocity;
             public bool stuck;
-            // 다른 사람이 쏜 화살(로컬 멀티): 보이기만 하고 동물을 맞히지 않는다.
+            // 로컬 멀티: 다른 사람이 쏜 화살(보이기만, 맞혀도 판정하지 않음). 박히면 life초 뒤 사라진다.
             public bool ghost;
+            public float life;
             public Hare hare;
             public FieldRat rat;
             public FieldBoar boar;
@@ -767,6 +768,8 @@ namespace ProjectCE.Features.Hunting
             if (turnToWalk) yaw = Quaternion.LookRotation(direction).eulerAngles.y;
             Vector3 beforeMove = _player.position;
             bool walking = Approach(dt) || butcherWalked || StepToSpot(dt);
+            if (MovementLocked && WorkMotion == SurvivorMotion.Activity.Chop)
+                _player.rotation = Quaternion.RotateTowards(_player.rotation, ChopFacing(), dt * SpotTurn);
             // 몸은 커서 쪽(조준 중에는 조준 방향, 달릴 때는 가는 쪽)을 본다. 그래서 걸을 때는 옆걸음·뒷걸음도 된다.
             // 줍기·손질·건설·나무베기·치료 중에는 그쪽 코드가 몸을 돌리거나 멈춰 있으므로 건드리지 않는다.
             if (!Picking && !butchering && !treating && !MovementLocked && !Health.Fainted && !Resting && !Effects.Stiff && !motionHold)
@@ -1440,12 +1443,12 @@ namespace ProjectCE.Features.Hunting
                     // 맨손이면 덤불이 물보다 먼저(덤불 옆 물가에서는 덤불에서 비켜서 마신다).
                     if (BareHanded && !Airborne)
                     {
-                        bushes ??= new BerryBushes();
+                        bushes ??= NewBushes();
                         nearBush = bushes.Find(_player.position, BushReach);
                     }
                     if (nearBush >= 0)
                     {
-                        if (!ActionBusy && HuntInput.InteractTapped && bushes.Ready(nearBush)) PickBerries(nearBush);
+                        if (!ActionBusy && HuntInput.InteractTapped && bushes.Ready(nearBush)) TryPickBerries(nearBush);
                         return;
                     }
                     waterHere = waterMap != null && !Airborne ? waterMap.WaterNear(_player.position, WaterReach) : WaterKind.None;
@@ -2241,7 +2244,7 @@ namespace ProjectCE.Features.Hunting
                 arrows.RemoveAt(0);
             }
             archer.Release();
-            ArrowShot?.Invoke(tip, velocity);
+            if (wildlifeRole != WildlifeRole.Solo) ArrowShot?.Invoke(tip, velocity);
             // Something closer than the arrow is long is hit at once.
             if (!Strike(arrow, archer.Shoulders, tip)) Place(arrow);
         }
@@ -2259,7 +2262,13 @@ namespace ProjectCE.Features.Hunting
             for (int i = arrows.Count - 1; i >= 0; i--)
             {
                 var arrow = arrows[i];
-                if (arrow.stuck) continue;
+                if (arrow.stuck)
+                {
+                    if (!arrow.ghost || (arrow.life -= dt) > 0) continue;
+                    if (arrow.body) Destroy(arrow.body.gameObject);
+                    arrows.RemoveAt(i);
+                    continue;
+                }
                 var next = arrow.tip;
                 StepArrow(ref next, ref arrow.velocity, dt);
                 if (Strike(arrow, arrow.tip, next)) continue;
@@ -2651,6 +2660,7 @@ namespace ProjectCE.Features.Hunting
 
         /// <summary>작업 기능(HuntingWorker)이 알려 주는 지금 작업 동작(벌목·건설·제작·채집). 없으면 None.</summary>
         internal SurvivorMotion.Activity WorkMotion { get; set; }
+        internal bool IsPlayingChop => playerMotion?.Shown == SurvivorMotion.Activity.Chop;
 
         // 여러 상태가 겹치면 앞의 것을 보인다: 기절 > 수영 > 한 번 동작(마시기·먹기 등) > 휴식 > 치료 > 손질 > 작업.
         SurvivorMotion.Activity MotionActivity()
@@ -3355,6 +3365,14 @@ namespace ProjectCE.Features.Hunting
         const float BushReach = 1.2f;
         BerryBushes bushes;
         int nearBush = -1;
+        // 기획 수치표에 없는 값이라 인스펙터에 둔다(12-08 우선 60%·5분).
+        [Header("덤불 열매")]
+        [Tooltip("열매가 열리는 덤불 비율(0~1). 어느 덤불인지는 덤불 위치로 정해서 멀티에서도 모두 같다.")]
+        [SerializeField, Range(0f, 1f)] float _berryFruitChance = .6f;
+        [Tooltip("딴 덤불이 다시 열리는 시간(초).")]
+        [SerializeField, Min(1f)] float _berryRegrowSeconds = 300f;
+
+        BerryBushes NewBushes() => new BerryBushes(_berryFruitChance, _berryRegrowSeconds);
 
         bool BareHanded => HeldType == null;
 
@@ -3377,6 +3395,7 @@ namespace ProjectCE.Features.Hunting
 
         string BushHint(int bush) => bushes.Ready(bush)
             ? "[E] 덤불에서 열매 따기"
+            : !bushes.Bears(bush) ? "열매가 열리지 않는 덤불이에요"
             : "덤불에 열매가 없어요 (" + Mathf.CeilToInt(bushes.RegrowLeft(bush) / 60f) + "분 뒤 다시 열려요)";
 
         // ---- 작업 자리: 나무 앞·물가처럼 클립이 물체에 닿아야 하는 동작은 먼저 그 자리로 걸어가 그쪽을 본다.
@@ -3393,7 +3412,11 @@ namespace ProjectCE.Features.Hunting
         // 도끼날이 오른손보다 더 나간 거리(m), 줄기를 못 찾을 때의 줄기 반지름(m), 줄기 표면에서 서는 거리 범위(m), 클립을 못 잴 때의 손 위치.
         const float AxeHeadReach = .3f, DefaultTrunkRadius = .25f, ChopGapMin = .6f, ChopGapMax = 1.3f;
         static readonly Vector3 DefaultChopHand = new Vector3(.15f, 1.1f, .55f);
+        // 줄기 표면이 밑동에서 이만큼(m) 안에 있어야 그 나무로 본다(기운 야자수 포함).
+        const float TrunkSearch = 1.5f;
 
+        // 나무를 베는 동안 유지할 몸 방향. 줄기 한가운데가 아니라 "찍는 도끼날"이 줄기를 향하도록 돌린 방향이다.
+        Quaternion chopFacing = Quaternion.identity;
         bool spotActive, spotNeedsLock;
         Vector3 spotAt;
         Quaternion spotFacing;
@@ -3450,21 +3473,33 @@ namespace ProjectCE.Features.Hunting
             return moved;
         }
 
-        /// <summary>나무 베기를 시작할 때(HuntingWorker): 찍는 순간 도끼날이 줄기 표면에 닿는 자리로 걸어가 줄기 쪽을 본다.</summary>
+        /// <summary>나무 베기를 시작할 때(HuntingWorker): 찍는 순간 도끼날이 줄기 표면에 닿는 자리로 걸어가 그 방향으로 돈다.</summary>
         internal void WalkToChop(Vector3 tree)
         {
             var dir = tree - _player.position;
             dir.y = 0;
-            if (dir.sqrMagnitude < 1e-4f) return;
+            if (dir.sqrMagnitude < 1e-4f)
+            {
+                chopFacing = _player.rotation;
+                return;
+            }
             dir.Normalize();
+            // 도끼질 클립은 몸 정면이 아니라 오른쪽 앞으로 찍는다. 줄기 한가운데를 보면 도끼가 줄기 옆 허공을 찍으므로(12-08),
+            // 클립에서 잰 오른손 위치에 도끼날 길이를 더한 "날 끝"이 줄기 쪽을 향하도록 몸을 그 각도만큼 돌린다(12-08 플레이 확인: 처음 부호가 반대였음).
             var hand = playerMotion?.ChopHand ?? DefaultChopHand;
+            var flatHand = new Vector2(hand.x, hand.z);
+            if (flatHand.sqrMagnitude < 1e-4f) flatHand = new Vector2(DefaultChopHand.x, DefaultChopHand.z);
+            var blade = flatHand + flatHand.normalized * AxeHeadReach;
+            float aside = Mathf.Atan2(blade.x, blade.y) * Mathf.Rad2Deg;
+            var facing = Quaternion.Euler(0, aside, 0) * dir;
+            chopFacing = Quaternion.LookRotation(facing);
+            // 날 끝이 줄기 표면에 닿도록 줄기에서 (날 끝까지 거리)만큼 떨어진 자리로 옮긴다. 너무 멀면 GoToSpot이 제자리에서 돌기만 한다.
             var surface = TrunkSurface(tree, dir, hand.y);
-            // 도끼질 클립은 몸 옆으로 찍는다. 옆으로 비켜 서면 줄기 안으로 들어가 버려서(2026-12-08 확인),
-            // 줄기에서 (손까지 거리 + 도끼날) 만큼 떨어져 서고, 찍는 손이 줄기 쪽을 향하도록 몸만 그만큼 돌린다.
-            float reach = Mathf.Clamp(new Vector2(hand.x, hand.z).magnitude + AxeHeadReach, ChopGapMin, ChopGapMax);
-            float aside = Mathf.Atan2(hand.x, hand.z) * Mathf.Rad2Deg;
-            GoToSpot(surface - dir * reach, Quaternion.Euler(0, -aside, 0) * dir, true, null);
+            float reach = Mathf.Clamp(blade.magnitude, ChopGapMin, ChopGapMax);
+            GoToSpot(surface - dir * reach, facing, true, null);
         }
+
+        Quaternion ChopFacing() => chopFacing;
 
         // 손 높이에서 나무 쪽으로 쏴서 줄기 표면을 찾는다(기운 야자수도 그 높이의 줄기를 맞춘다). 못 찾으면 밑동에서 반지름만큼 앞.
         // 땅(위를 보는 면)과 내 몸은 건너뛰고, 밑동에서 너무 먼 것(옆 나무·바위)도 건너뛴다.
@@ -3488,10 +3523,6 @@ namespace ProjectCE.Features.Hunting
             }
             return fallback;
         }
-
-        // 줄기 표면이 밑동에서 이만큼(m) 안에 있어야 그 나무로 본다(기운 야자수 포함).
-        const float TrunkSearch = 1.5f;
-
         // ---- 휴식 (Z: 앉기 ↔ 일어나기, 이동 키로도 일어남. 통합기획서 9-1 조작. 눕기는 나중에 침대 상호작용으로)
 
         void UpdateRest()
@@ -3911,6 +3942,7 @@ namespace ProjectCE.Features.Hunting
         {
             if (!view || archer == null) return;
             float dt = Time.deltaTime;
+            TickBerries();
             // 다시 시작한 직후에는 섬을 가로질러 날아가지 않게 카메라를 바로 옮긴다.
             cam.JumpBase = jumpBase;
             cam.Follow(snapCamera ? 1 : 1 - Mathf.Exp(-6 * dt), archer.Aim, kneelNow, pickFacing, archer.Draw);
@@ -3970,6 +4002,7 @@ namespace ProjectCE.Features.Hunting
             foreach (var rat in rats) rat.Dispose();
             foreach (var boar in boars) boar.Dispose();
             critters?.Dispose();
+            bushes?.Dispose();
             foreach (var c in camps) c.Dispose();
             torch?.Dispose();
             blade?.Dispose();

@@ -113,7 +113,7 @@ namespace ProjectCE.Features.Inventory
                     return;
                 }
                 _chopping = _nearby;
-                _worker.BeginChop(_nearby.transform.position);
+                _worker.BeginChop(_nearby.ChopTarget(transform.position));
             }
             else
             {

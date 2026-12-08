@@ -11,9 +11,14 @@ namespace ProjectCE.Features.Survival
 
         readonly SurvivalTuning tuning;
 
-        public SurvivorThirst(SurvivalTuning tuning) => this.tuning = tuning;
+        public SurvivorThirst(SurvivalTuning tuning)
+        {
+            this.tuning = tuning;
+            // 시작 수분은 기획 시트(SurvivalStat 2002 StartValue)를 따른다.
+            Current = Mathf.Clamp(tuning.StartThirst, 0, Max);
+        }
 
-        public float Current { get; private set; } = Max;
+        public float Current { get; private set; }
         public bool Parched => Current <= 0;
         // 초당 줄어드는 체력.
         public float HealthDrain => Parched ? tuning.ParchDamage : 0;

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using ProjectCE.Core;
+using ProjectCE.Features.Hunting;
 using UnityEngine;
 
 namespace ProjectCE.Features.Inventory
@@ -10,8 +11,10 @@ namespace ProjectCE.Features.Inventory
     /// - 모델·애니메이션은 곧 통째로 바뀌므로 Humanoid 뼈(손·가슴·엉덩이)를 찾아 붙이고, 뼈가 사라지면 다시 찾는다.
     ///   가져온 뼈대가 100배 크기일 수 있어 뼈의 자식으로 두지 않고 매 프레임 자리만 옮긴다(사냥 쪽 횃불·칼과 같은 방식).
     ///   자리와 회전은 몸 방향 기준이라 뼈 축이 모델마다 달라도 같게 보인다. 애니메이션은 건드리지 않는다.
-    /// - 활·횃불·돌 창(손)은 사냥 쪽이 따로 그리므로 여기서는 그리지 않는다.
-    /// 다른 사람 화면에 보이게 하는 것(멀티 동기화)은 다른 담당이 한다.
+    /// - 활·횃불·돌 창·낚시대(손)는 사냥 쪽(SurvivorGear)이 따로 그리므로 여기서는 그리지 않는다(횃불·화살은 사냥 쪽도 ItemHeldModels 모델을 쓴다).
+    /// - 새 모델(Inventory/Art/HeldItems)은 원점이 손잡이, 위가 +y, 1단위 = 1m라 손에는 원점을 그대로 붙이고 등에는 한가운데를 맞춘다.
+    /// - 로컬 멀티(12-08): 다른 사람 아바타에도 이 컴포넌트를 붙이고 <see cref="SetRemote"/>로 받은 값(든 것, 퀵슬롯 도구)을 넣는다.
+    ///   그때는 퀵슬롯·가방 없이 그 값으로 같은 모델·자리를 그린다.
     /// </summary>
     [DisallowMultipleComponent]
     public class HeldItemView : MonoBehaviour
@@ -23,12 +26,47 @@ namespace ProjectCE.Features.Inventory
         private Quickbar _quickbar;
         private PlayerInventory _inventory;
         private Transform _rightHand, _leftHand, _chest, _hips;
+        private Animator _animator;
         private float _nextFind;
         private readonly Dictionary<ResourceType, Transform> _heldModels = new Dictionary<ResourceType, Transform>();
         private readonly Dictionary<ResourceType, Transform> _stowModels = new Dictionary<ResourceType, Transform>();
+        // 모델 원점에서 모양 한가운데까지(모델 회전 0 기준). 등에 멜 때 한가운데를 등에 맞추려고 둔다.
+        private readonly Dictionary<Transform, Vector3> _centers = new Dictionary<Transform, Vector3>();
         private readonly HashSet<ResourceType> _shownStow = new HashSet<ResourceType>();
         private readonly List<ResourceType> _keys = new List<ResourceType>();
         private Transform _shownHeld;
+
+        // 다른 사람 아바타: 받은 값으로 그린다.
+        private bool _remote;
+        private bool _remoteHas;
+        private ResourceType _remoteHeld;
+        private ulong _remoteStow;
+        private bool _remoteChop;
+        private HuntingWorker _worker;
+
+        /// <summary>다른 사람 아바타용: 손에 든 것(없으면 null)과 퀵슬롯에 넣어 둔 종류(ResourceType 번호 비트).</summary>
+        public void SetRemote(ResourceType? held, ulong stowMask, bool chopping = false)
+        {
+            _remote = true;
+            _remoteHas = held.HasValue;
+            _remoteHeld = held ?? default;
+            _remoteStow = stowMask;
+            _remoteChop = chopping;
+        }
+
+        /// <summary>내 퀵슬롯 상태를 보낼 값으로 바꾼다(손에 든 칸은 빼고 퀵슬롯에 있는 종류 비트).</summary>
+        public static ulong StowMaskOf(Quickbar quickbar, PlayerInventory inventory)
+        {
+            ulong mask = 0;
+            if (quickbar == null || inventory == null) return mask;
+            for (int i = 0; i < Quickbar.Count; i++)
+            {
+                var slot = inventory.GetSlot(i);
+                if (slot.Empty || i == quickbar.Selected || (int)slot.Type >= 64) continue;
+                mask |= 1UL << (int)slot.Type;
+            }
+            return mask;
+        }
 
         private void Awake()
         {
@@ -48,29 +86,65 @@ namespace ProjectCE.Features.Inventory
         {
             foreach (var model in _heldModels.Values) if (model) Destroy(model.gameObject);
             foreach (var model in _stowModels.Values) if (model) Destroy(model.gameObject);
+            _centers.Clear();
         }
 
         private void LateUpdate()
         {
-            if (_quickbar == null || _inventory == null) return;
+            if (!_remote) Refresh();
+        }
+
+        /// <summary>든 것·도구를 지금 뼈 자리에 붙인다. 다른 사람 아바타는 자세를 정한 뒤 NetworkSurvivor가 부른다(한 프레임 늦지 않게).</summary>
+        public void Refresh()
+        {
+            if (!_remote && (_quickbar == null || _inventory == null)) return;
             if ((_rightHand == null || _chest == null) && Time.time >= _nextFind) FindBones();
             var body = Quaternion.Euler(0, transform.eulerAngles.y, 0);
             var data = ItemHeldModels.Load();
 
             // 손에 든 것
             Transform held = null;
-            if (_quickbar.TryGetHeld(out var type))
+            ResourceType type = _remoteHeld;
+            if (_remote ? _remoteHas : _quickbar.TryGetHeld(out type))
             {
                 if (!DrawnElsewhereInHand(type))
                 {
                     held = Model(_heldModels, type, data);
                     ItemHeldModels.Entry entry = null;
                     data?.TryGet(type, out entry);
-                    var hand = (entry != null ? entry.HeldHand : ItemHeldModels.Hand.Right) == ItemHeldModels.Hand.Left ? _leftHand : _rightHand;
-                    var anchor = hand != null ? hand.position : transform.position + body * new Vector3(.25f, 1f, .2f);
-                    Vector3 offset = entry != null ? entry.HeldPosition : DefaultHeldPosition;
-                    Vector3 euler = entry != null ? entry.HeldRotation : DefaultHeldRotation(type);
-                    held.SetPositionAndRotation(anchor + body * offset, body * Quaternion.Euler(euler));
+                    bool left = (entry != null ? entry.HeldHand : ItemHeldModels.Hand.Right) == ItemHeldModels.Hand.Left;
+                    bool handle = HeldByHandle(type);
+                    bool axe = type == ResourceType.StoneAxe;
+                    Vector3 grip;
+                    Quaternion fist;
+                    if (axe && !_remote && _worker == null) _worker = GetComponentInParent<HuntingWorker>();
+                    bool chopping = axe && (_remote ? _remoteChop : _worker != null && _worker.IsPlayingChop);
+                    bool found = handle && !chopping
+                        ? HandGrip.TryGetHandle(_animator, !left, body * Vector3.forward, out grip, out fist, stabilize: axe)
+                        : HandGrip.TryGet(_animator, !left, out grip, out fist);
+                    if (found)
+                    {
+                        // 자리는 손가락 뼈로 잰 주먹 안을 매 프레임 따라간다(어떤 애니메이션에서도 손에 쥔 채로 움직임).
+                        // 도구는 손잡이 축을 손가락에 맞추고, 나머지도 손 회전을 따른다.
+                        Vector3 handOffset = entry != null ? entry.HandOffset : Vector3.zero;
+                        var tune = Quaternion.Euler(entry != null ? entry.HandRotation : Vector3.zero);
+                        var rotation = handle
+                            ? fist * tune
+                            : fist * Quaternion.Euler(entry != null ? entry.HeldRotation : Vector3.zero) * tune;
+                        var position = grip + rotation * handOffset;
+                        // 손잡이가 없는 것(고기·나무·붕대 등)은 원점이 모양 끝이라 그대로 두면 손에서 떨어져 보인다. 모양 한가운데를 주먹에 맞춘다.
+                        if (!handle && _centers.TryGetValue(held, out var middle)) position -= rotation * middle;
+                        held.SetPositionAndRotation(position, rotation);
+                    }
+                    else
+                    {
+                        // 손가락 뼈가 없는 모델: 예전처럼 손 뼈 위치 + 몸 방향.
+                        var hand = left ? _leftHand : _rightHand;
+                        var anchor = hand != null ? hand.position : transform.position + body * new Vector3(.25f, 1f, .2f);
+                        Vector3 offset = entry != null ? entry.HeldPosition : DefaultHeldPosition;
+                        Vector3 euler = entry != null ? entry.HeldRotation : DefaultHeldRotation(type);
+                        held.SetPositionAndRotation(anchor + body * offset, body * Quaternion.Euler(euler));
+                    }
                 }
             }
             if (_shownHeld != held)
@@ -82,19 +156,19 @@ namespace ProjectCE.Features.Inventory
 
             // 퀵슬롯에 넣어 둔 도구(손에 든 칸은 빼고)
             _keys.Clear();
-            for (int i = 0; i < Quickbar.Count; i++)
+            if (_remote)
             {
-                var slot = _inventory.GetSlot(i);
-                if (slot.Empty || i == _quickbar.Selected || _keys.Contains(slot.Type)) continue;
-                ItemHeldModels.Entry entry = null;
-                data?.TryGet(slot.Type, out entry);
-                var place = entry != null ? entry.Stow : DefaultStow(slot.Type);
-                if (place == ItemHeldModels.StowPlace.None || slot.Type == ResourceType.Bow) continue;
-                var model = Model(_stowModels, slot.Type, data);
-                Vector3 offset = entry != null ? entry.StowPosition : Vector3.zero;
-                Vector3 euler = entry != null && entry.StowRotation != Vector3.zero ? entry.StowRotation : DefaultStowRotation(place);
-                model.SetPositionAndRotation(StowAnchor(place, body) + body * offset, body * Quaternion.Euler(euler));
-                _keys.Add(slot.Type);
+                for (int t = 0; t < 64; t++)
+                    if ((_remoteStow & (1UL << t)) != 0) Stow((ResourceType)t, data, body);
+            }
+            else
+            {
+                for (int i = 0; i < Quickbar.Count; i++)
+                {
+                    var slot = _inventory.GetSlot(i);
+                    if (slot.Empty || i == _quickbar.Selected) continue;
+                    Stow(slot.Type, data, body);
+                }
             }
             foreach (var shown in _shownStow)
                 if (!_keys.Contains(shown) && _stowModels.TryGetValue(shown, out var hide) && hide) hide.gameObject.SetActive(false);
@@ -104,6 +178,26 @@ namespace ProjectCE.Features.Inventory
                 _stowModels[key].gameObject.SetActive(true);
                 _shownStow.Add(key);
             }
+        }
+
+        // 퀵슬롯에 넣어 둔 도구 하나를 몸에 붙인다(같은 종류는 한 번만).
+        private void Stow(ResourceType type, ItemHeldModels data, Quaternion body)
+        {
+            if (_keys.Contains(type)) return;
+            ItemHeldModels.Entry entry = null;
+            data?.TryGet(type, out entry);
+            var place = entry != null ? entry.Stow : DefaultStow(type);
+            if (place == ItemHeldModels.StowPlace.None || type == ResourceType.Bow) return;
+            var model = Model(_stowModels, type, data);
+            Vector3 offset = entry != null ? entry.StowPosition : Vector3.zero;
+            Vector3 euler = entry != null && entry.StowRotation != Vector3.zero ? entry.StowRotation : DefaultStowRotation(place);
+            var rotation = body * Quaternion.Euler(euler) * StowTwist(place);
+            var position = StowAnchor(place, body) + body * offset;
+            // 새 모델은 원점이 손잡이(쥐는 곳)라 길이가 제각각이다. 등에 멜 때는 모양 한가운데를 등에 맞춰
+            // 긴 도구가 머리 위로 솟거나 엉덩이 밑으로 처지지 않게 한다. 허리는 손잡이를 허리띠에 거는 모양이라 그대로.
+            if (IsBack(place) && _centers.TryGetValue(model, out var center)) position -= rotation * center;
+            model.SetPositionAndRotation(position, rotation);
+            _keys.Add(type);
         }
 
         // 사냥 쪽(IslandField)이 이미 손에 그리는 것.
@@ -145,6 +239,19 @@ namespace ProjectCE.Features.Inventory
             }
         }
 
+        // 손잡이 모델은 날이 +x(옆)라, 그대로 매면 등 오른쪽 도끼날이 어깨 밖으로, 허리 도구 머리가 허벅지 안팎으로 튀어나온다.
+        // 등 오른쪽은 날이 몸 가운데를 보게 돌리고, 허리는 날·머리가 다리 옆면을 따라 뒤를 보게 돌린다(넓은 면이 다리에 붙음).
+        private static Quaternion StowTwist(ItemHeldModels.StowPlace place)
+        {
+            switch (place)
+            {
+                case ItemHeldModels.StowPlace.BackRight: return Quaternion.Euler(0, 180, 0);
+                case ItemHeldModels.StowPlace.HipRight:
+                case ItemHeldModels.StowPlace.HipLeft: return Quaternion.Euler(0, 90, 0);
+                default: return Quaternion.identity;
+            }
+        }
+
         private Vector3 StowAnchor(ItemHeldModels.StowPlace place, Quaternion body)
         {
             var root = transform.position;
@@ -152,13 +259,21 @@ namespace ProjectCE.Features.Inventory
             var hips = _hips != null ? _hips.position : root + Vector3.up * .95f;
             switch (place)
             {
-                case ItemHeldModels.StowPlace.BackRight: return chest + body * new Vector3(.07f, -.05f, -.2f);
-                case ItemHeldModels.StowPlace.BackLeft: return chest + body * new Vector3(-.07f, -.05f, -.2f);
+                // 등은 모양 한가운데를 맞추므로 어깨뼈 아래쪽(가슴 뼈보다 조금 아래)에 둬야 머리가 어깨 위로 솟지 않는다.
+                case ItemHeldModels.StowPlace.BackRight: return chest + body * new Vector3(.07f, -.16f, -.2f);
+                case ItemHeldModels.StowPlace.BackLeft: return chest + body * new Vector3(-.07f, -.16f, -.2f);
                 case ItemHeldModels.StowPlace.BackCenter: return chest + body * new Vector3(0, -.08f, -.24f);
                 case ItemHeldModels.StowPlace.HipRight: return hips + body * new Vector3(.2f, .05f, 0);
                 default: return hips + body * new Vector3(-.2f, .05f, 0);
             }
         }
+
+        private static bool IsBack(ItemHeldModels.StowPlace place) =>
+            place == ItemHeldModels.StowPlace.BackRight || place == ItemHeldModels.StowPlace.BackLeft
+            || place == ItemHeldModels.StowPlace.BackCenter;
+
+        // 손잡이를 쥐는 것: HandGrip.TryGetHandle로 방향을 정한다.
+        private static bool HeldByHandle(ResourceType type) => IsTool(type) || type == ResourceType.Torch;
 
         private static bool IsTool(ResourceType type) =>
             type == ResourceType.StoneAxe || type == ResourceType.StonePickaxe || type == ResourceType.StoneHammer
@@ -170,6 +285,7 @@ namespace ProjectCE.Features.Inventory
         {
             _nextFind = Time.time + RefindSeconds;
             var animator = GetComponentInChildren<Animator>();
+            _animator = animator;
             if (animator != null && animator.isHuman)
             {
                 _rightHand = animator.GetBoneTransform(HumanBodyBones.RightHand);
@@ -202,17 +318,37 @@ namespace ProjectCE.Features.Inventory
             Transform model;
             if (entry != null && entry.Prefab != null)
             {
-                model = Instantiate(entry.Prefab).transform;
+                var visual = Instantiate(entry.Prefab).transform;
                 // 손에 드는 모양일 뿐이라 부딪힘은 끈다.
-                foreach (var collider in model.GetComponentsInChildren<Collider>()) collider.enabled = false;
+                foreach (var collider in visual.GetComponentsInChildren<Collider>()) collider.enabled = false;
+                if (HeldByHandle(type))
+                {
+                    // 손잡이로 쥐는 것은 빈 부모로 감싸 "원점 = 손잡이, 머리 = +y"로 세운다(손·등·허리 자리가 모두 이 규칙을 따름).
+                    model = new GameObject().transform;
+                    visual.SetParent(model, false);
+                    visual.localRotation = ItemHeldModels.UprightFix(visual) * visual.localRotation;
+                }
+                else model = visual;
             }
             else model = Placeholder(type);
             model.name = "Held " + type;
             model.SetParent(transform, true);
             model.localScale = Vector3.one * (entry != null && entry.Scale > 0 ? entry.Scale : 1f);
+            _centers[model] = Center(model);
             model.gameObject.SetActive(false);
             cache[type] = model;
             return model;
+        }
+
+        // 회전 0일 때 모델 원점에서 모든 렌더러를 합친 상자 한가운데까지(크기 배율 포함). 켜져 있을 때 재야 한다.
+        private static Vector3 Center(Transform model)
+        {
+            var renderers = model.GetComponentsInChildren<Renderer>();
+            if (renderers.Length == 0) return Vector3.zero;
+            model.rotation = Quaternion.identity;
+            var bounds = renderers[0].bounds;
+            for (int i = 1; i < renderers.Length; i++) bounds.Encapsulate(renderers[i].bounds);
+            return bounds.center - model.position;
         }
 
         // 임시 도형: 도구는 막대(손잡이) + 머리, 그 밖에는 그 아이템 색의 작은 상자. 손에 쥐는 곳이 원점, 위가 +y.

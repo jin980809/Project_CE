@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using ProjectCE.Core;
+using ProjectCE.Features.Inventory;
 using UnityEngine;
 
 namespace ProjectCE.Features.Hunting
@@ -244,7 +246,7 @@ namespace ProjectCE.Features.Hunting
             // Not a child of the hand: the imported skeleton is scaled by 100.
             bow.SetParent(player, false);
             arrowMesh = ArrowShape();
-            nocked = Build("Nocked arrow", arrowMesh);
+            nocked = BuildArrow("Nocked arrow");
             nocked.SetParent(bow, false);
             nocked.gameObject.SetActive(false);
             ShapeBow();
@@ -286,7 +288,28 @@ namespace ProjectCE.Features.Hunting
             return part.transform;
         }
 
-        public Transform CreateArrow() => Build("Arrow", arrowMesh);
+        public Transform CreateArrow() => BuildArrow("Arrow");
+
+        private Transform BuildArrow(string name)
+        {
+            var root = new GameObject(name).transform;
+            var visual = ItemHeldModels.CreateVisual(ResourceType.Arrow, root);
+            if (visual == null)
+            {
+                Build("Arrow fallback", arrowMesh).SetParent(root, false);
+            }
+            else
+            {
+                // The art is centered on its grip, while the archer positions the arrow from the nock.
+                const float modelLength = .705f;
+                const float modelTail = .31f;
+                float scale = ArrowLength / modelLength;
+                visual.localRotation = Quaternion.Euler(90, 0, 0);
+                visual.localScale = Vector3.one * scale;
+                visual.localPosition = Vector3.forward * (modelTail * scale);
+            }
+            return root;
+        }
 
         // run is how far the survivor has gone from walking into running (0 to 1).
         public void Tick(float dt, bool aiming, bool walking, float run)

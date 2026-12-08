@@ -1,5 +1,7 @@
 using Mirror;
+using ProjectCE.Core;
 using ProjectCE.Features.Hunting;
+using ProjectCE.Features.Inventory;
 using ProjectCE.Features.Survival;
 using UnityEngine;
 
@@ -19,6 +21,9 @@ namespace ProjectCE.Features.LocalMulti
     ///   남의 아바타는 SurvivorGear로 같은 모양을 그린다. 쏜 화살은 방장을 거쳐 다른 사람 화면에 보이기만 하는 화살로 날아간다.
     /// 섬 상태(시계·채집·건축·모닥불)는 LocalWorldSync·LocalBuildSync가 맞춘다.
     /// 기절하면 _down을 켜서 다른 사람 화면에서는 아바타가 쓰러진 자세로 보인다(소생은 아직 없음, 각자 거점에서 깨어남).
+    ///
+    /// 그 밖의 모습(12-08): 손에 든 아이템과 퀵슬롯 도구(HeldItemView), 허리에 맨 토끼·쥐(SurvivorGear),
+    /// 시설 설치 중 윤곽(FacilityInstallView)도 바뀔 때만 보내고 남의 아바타에 같은 모습으로 그린다.
     /// </summary>
     [RequireComponent(typeof(NetworkIdentity))]
     public sealed class NetworkSurvivor : NetworkBehaviour
@@ -53,6 +58,17 @@ namespace ProjectCE.Features.LocalMulti
         // 겨누는 방향(피치, 요)과 창으로 겨누는 물속 지점. 겨누는 동안만 AimInterval마다 보낸다.
         [SyncVar] private Vector2 _aim;
         [SyncVar] private Vector3 _spearTarget;
+        // 퀵슬롯에서 든 아이템(ResourceType 번호, -1 맨손)과 퀵슬롯 도구(종류 비트): HeldItemView가 손·등·허리에 그린다.
+        [SyncVar] private short _heldItem = -1;
+        [SyncVar] private ulong _stow;
+        // 허리에 맨 토끼·쥐 수.
+        [SyncVar] private byte _hares;
+        [SyncVar] private byte _rats;
+        // 시설 설치 중(FacilityKind 번호, 0이면 안 함)과 그 자리·방향·걸리는 시간.
+        [SyncVar] private byte _installKind;
+        [SyncVar] private Vector3 _installSpot;
+        [SyncVar] private Quaternion _installRotation;
+        [SyncVar] private float _installSeconds;
 
         public string Nickname => _nickname;
         public int Slot => _slot;
@@ -78,6 +94,20 @@ namespace ProjectCE.Features.LocalMulti
         private Vector3 _lastPosition;
         private float _speed, _blend, _runBlend;
         private GUIStyle _nameStyle, _shadowStyle;
+
+        // 내 아바타: 보낸 값과 내 생존자 쪽 컴포넌트.
+        private Quickbar _quickbar;
+        private PlayerInventory _inventory;
+        private FacilityPlacement _placement;
+        private short _sentHeldItem = -1;
+        private ulong _sentStow;
+        private byte _sentHares, _sentRats, _sentInstall;
+
+        // 남의 아바타: 손에 든 아이템·퀵슬롯 도구 모습과 설치 중 모습.
+        private HeldItemView _heldView;
+        private FacilityInstallView _installView;
+        private byte _shownInstall;
+        private float _installElapsed;
 
         public override void OnStartServer()
         {
@@ -110,11 +140,14 @@ namespace ProjectCE.Features.LocalMulti
                 ReportDown();
                 ReportMotion();
                 ReportGear();
+                ReportItems();
                 WatchShots();
+                ReportInstall();
                 return;
             }
             Animate(Time.deltaTime);
             Bleed(Time.deltaTime);
+            ShowInstall(Time.deltaTime);
         }
 
         private void FollowLocalSurvivor()
@@ -177,6 +210,13 @@ namespace ProjectCE.Features.LocalMulti
             var field = Field;
             if (field == null) return;
             var gear = field.GearState;
+            byte hares = (byte)Mathf.Clamp(gear.Hares, 0, 255), rats = (byte)Mathf.Clamp(gear.Rats, 0, 255);
+            if (hares != _sentHares || rats != _sentRats)
+            {
+                _sentHares = hares;
+                _sentRats = rats;
+                CmdSetBelt(hares, rats);
+            }
             byte held = (byte)gear.Held;
             byte bits = (byte)((gear.BowShown ? BowShownBit : 0) | (gear.BowOut ? BowOutBit : 0) | (gear.Aiming ? AimingBit : 0)
                 | (gear.SpearAiming ? SpearAimingBit : 0) | (gear.SpearCaught ? SpearCaughtBit : 0)
@@ -225,11 +265,47 @@ namespace ProjectCE.Features.LocalMulti
             if (field != null) field.ArrowShot += OnArrowShot;
         }
 
-        private void OnArrowShot(Vector3 tip, Vector3 velocity) => CmdShoot(tip, velocity);
+        private void OnArrowShot(Vector3 tip, Vector3 velocity)
+        {
+            if (isLocalPlayer) CmdShoot(tip, velocity);
+        }
+
+        [Command]
+        private void CmdSetBelt(byte hares, byte rats)
+        {
+            _hares = hares;
+            _rats = rats;
+        }
+
+        // 퀵슬롯에서 든 아이템과 퀵슬롯 도구(등·허리에 메는 것)가 바뀔 때만 방장에게 알린다.
+        private void ReportItems()
+        {
+            var survivor = LocalIslandBootstrap.LocalSurvivor;
+            if (survivor != null && _quickbar == null)
+            {
+                _quickbar = survivor.GetComponent<Quickbar>();
+                _inventory = survivor.GetComponent<PlayerInventory>();
+                _placement = survivor.GetComponent<FacilityPlacement>();
+            }
+            short held = _quickbar != null && _quickbar.TryGetHeld(out var type) ? (short)type : (short)-1;
+            ulong stow = HeldItemView.StowMaskOf(_quickbar, _inventory);
+            if (held == _sentHeldItem && stow == _sentStow) return;
+            _sentHeldItem = held;
+            _sentStow = stow;
+            CmdSetItems(held, stow);
+        }
+
+        [Command]
+        private void CmdSetItems(short held, ulong stow)
+        {
+            _heldItem = held;
+            _stow = stow;
+        }
 
         [Command]
         private void CmdShoot(Vector3 tip, Vector3 velocity) => RpcShoot(tip, velocity);
 
+        // 쏜 사람 화면에는 이미 날아가고 있다.
         [ClientRpc(includeOwner = false)]
         private void RpcShoot(Vector3 tip, Vector3 velocity)
         {
@@ -253,7 +329,28 @@ namespace ProjectCE.Features.LocalMulti
             AimYaw = _aim.y,
             SpearTarget = _spearTarget,
             Swings = _swings,
+            Hares = _hares,
+            Rats = _rats,
         };
+
+        // 시설 설치를 시작·끝낼 때만 알린다. 진행은 받는 쪽이 같은 시간으로 센다.
+        private void ReportInstall()
+        {
+            if (_placement == null) return;
+            byte kind = (byte)_placement.InstallKind;
+            if (kind == _sentInstall) return;
+            _sentInstall = kind;
+            CmdSetInstall(kind, _placement.InstallSpot, _placement.InstallRotation, _placement.InstallSeconds);
+        }
+
+        [Command]
+        private void CmdSetInstall(byte kind, Vector3 spot, Quaternion rotation, float seconds)
+        {
+            _installSpot = spot;
+            _installRotation = rotation;
+            _installSeconds = seconds;
+            _installKind = kind;
+        }
 
         // ---- 남의 아바타
 
@@ -279,6 +376,8 @@ namespace ProjectCE.Features.LocalMulti
                 {
                     Debug.LogWarning("[LocalMulti] 다른 사람 손에 든 것(활·창·횃불)을 붙이지 못했습니다: " + e.Message, this);
                 }
+                // 손에 든 아이템·퀵슬롯 도구(활·횃불·창·낚시대 말고)는 HeldItemView가 받은 값으로 그린다.
+                _heldView = gameObject.AddComponent<HeldItemView>();
                 _motion.Tick(0f, Vector3.zero, 0f, 0f, true);
             }
             catch (System.Exception e)
@@ -322,7 +421,32 @@ namespace ProjectCE.Features.LocalMulti
             _gear?.BeforeMotion(dt, _motion, gear, walking, _runBlend, swimming);
             _motion.Tick(dt, transform.InverseTransformDirection(delta), _blend, _runBlend, false);
             _gear?.AfterMotion(dt, _motion, gear, swimming);
+
+            // 손에 든 아이템·퀵슬롯 도구는 자세가 정해진 뒤에 붙인다.
+            if (_heldView != null)
+            {
+                _heldView.SetRemote(_heldItem >= 0 && !_down ? (ResourceType)_heldItem : (ResourceType?)null, _stow, _motion.Shown == SurvivorMotion.Activity.Chop);
+                _heldView.Refresh();
+            }
         }
+
+        // 다른 사람이 시설을 설치하는 동안 그 자리에 윤곽과 차오르는 모습을 보인다. 다 지은 시설은 LocalBuildSync가 세운다.
+        private void ShowInstall(float dt)
+        {
+            if (_installKind != _shownInstall)
+            {
+                _installView?.Dispose();
+                _installView = null;
+                _shownInstall = _installKind;
+                _installElapsed = 0f;
+                if (_installKind != 0 && Facilities.TryGet((FacilityKind)_installKind, out var builder))
+                    _installView = new FacilityInstallView(builder, _installSpot, _installRotation);
+            }
+            if (_installView == null) return;
+            _installElapsed += dt;
+            _installView.SetProgress(_installSeconds > 0f ? _installElapsed / _installSeconds : 1f);
+        }
+
 
         // 출혈 중인 사람의 발밑에 내 화면에서도 핏자국을 남긴다. 자국은 그 사람이 멈춰도 내 화면에서 서서히 흐려진다.
         private void Bleed(float dt)
@@ -368,6 +492,7 @@ namespace ProjectCE.Features.LocalMulti
             All.Remove(this);
             if (_shotSource != null) _shotSource.ArrowShot -= OnArrowShot;
             _gear?.Dispose();
+            _installView?.Dispose();
             _motion?.Dispose();
             _blood?.Dispose();
         }

@@ -285,6 +285,56 @@ namespace ProjectCE.Features.LocalMulti
             public int By;
         }
 
+        // ---- 12-08: 화살은 NetworkSurvivor의 Command/ClientRpc. 덤불 열매·모닥불 요리는 아래.
+
+        /// <summary>참가자 → 방장: 이 덤불의 열매를 따겠다.</summary>
+        public struct BerryClaim : NetworkMessage
+        {
+            public UnityEngine.Vector3Int Key;
+        }
+
+        /// <summary>방장 → 모두: 덤불이 비었다(Left초 뒤 다시 열림). By 자리가 땄다(-1 = 늦게 들어온 사람에게 보내는 목록).</summary>
+        public struct BerryPicked : NetworkMessage
+        {
+            public UnityEngine.Vector3Int Key;
+            public float Left;
+            public int By;
+        }
+
+        /// <summary>방장 → 그 참가자: 다른 사람이 먼저 땄다.</summary>
+        public struct BerryDenied : NetworkMessage
+        {
+            public UnityEngine.Vector3Int Key;
+        }
+
+        /// <summary>방장 → 모두: 모닥불 꼬치 3칸(0 빔, 1 고기, 2 작은 고기)과 익은 시간, 그릇(0 없음, 1 끓이기, 2 증류)과 진행 시간.</summary>
+        public struct CampCook : NetworkMessage
+        {
+            public long Id;
+            public byte Kind0, Kind1, Kind2;
+            public float Heat0, Heat1, Heat2;
+            public byte Pot;
+            public float PotHeat;
+        }
+
+        /// <summary>→ 방장: 모닥불에 부탁(Action: 0 고기 올리기, 1 그릇 올리기, 2 고기 꺼내기, 3 그릇 꺼내기). Arg는 작은 고기·증류 여부 또는 꼬치 칸.</summary>
+        public struct CampRequest : NetworkMessage
+        {
+            public long Id;
+            public byte Action;
+            public byte Arg;
+        }
+
+        /// <summary>방장 → 부탁한 사람: 꺼낸 것(Action 2 고기 Type, 3 그릇 Arg) 또는 못 올려서 돌려주는 재료(Action 0·1, Type·Amount).</summary>
+        public struct CampGive : NetworkMessage
+        {
+            public long Id;
+            public byte Action;
+            public byte Arg;
+            public int Type;
+            public int Amount;
+        }
+
         /// <summary>방장 → 그 참가자: 멧돼지에게 들이받혔다.</summary>
         public struct PeerGore : NetworkMessage
         {

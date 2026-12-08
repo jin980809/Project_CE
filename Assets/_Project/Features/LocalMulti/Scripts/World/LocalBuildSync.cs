@@ -251,6 +251,11 @@ namespace ProjectCE.Features.LocalMulti
         /// <summary>번호로 상자 찾기(LocalStorageSync).</summary>
         public StorageChest FindChest(long id) => id != 0 && _chests.TryGetValue(id, out var chest) ? chest : null;
 
+        /// <summary>모닥불 번호(모든 PC에서 같음). 아직 번호가 없으면 0. 요리 동기화(LocalCampSync)가 쓴다.</summary>
+        public long FireId(FireSource fire) => fire != null && _fireIds.TryGetValue(fire, out long id) ? id : 0;
+
+        public FireSource FindFire(long id) => id != 0 && _fires.TryGetValue(id, out var fire) ? fire : null;
+
         // ================= 모닥불 =================
 
         // 본진 모닥불(불씨로 남는 것)은 모든 PC가 같은 자리에 처음부터 만든다 → 자리로 번호를 정한다.

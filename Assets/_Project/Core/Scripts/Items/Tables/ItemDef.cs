@@ -13,9 +13,11 @@ namespace ProjectCE.Core
         [SerializeField] private ItemCategory _category;
         [SerializeField, Min(0)] private int _stack;
         [SerializeField] private bool _hold;
+        [SerializeField] private int _sheet;
 
-        public ItemDef(string id, ResourceType type, string name, ItemCategory category, int stack, bool hold)
+        public ItemDef(string id, ResourceType type, string name, ItemCategory category, int stack, bool hold, int sheet)
         {
+            _sheet = sheet;
             _id = id;
             _type = type;
             _name = name;
@@ -30,6 +32,7 @@ namespace ProjectCE.Core
         /// <summary>옮기는 동안 코드가 쓰는 옛 enum 값(표의 legacy 칸).</summary>
         public ResourceType Type => _type;
 
+        /// <summary>items.json의 name 칸. 기획 시트에 있는 아이템(Sheet &gt; 0)은 비어 있고 ResourceTypeNames가 시트 이름을 씁니다.</summary>
         public string Name => _name;
         public ItemCategory Category => _category;
 
@@ -38,5 +41,8 @@ namespace ProjectCE.Core
 
         /// <summary>퀵슬롯에 넣어 손에 들 수 있는지.</summary>
         public bool Hold => _hold;
+
+        /// <summary>기획 시트 Item 표의 ID(6001~). 0이면 시트에 없는 아이템(이름·겹침을 items.json에서 읽음).</summary>
+        public int Sheet => _sheet;
     }
 }

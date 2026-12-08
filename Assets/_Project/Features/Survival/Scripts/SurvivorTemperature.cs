@@ -20,18 +20,21 @@ namespace ProjectCE.Features.Survival
         // 날씨. 날씨 시스템(S-03)이 생기기 전에는 늘 맑음.
         public enum Weather { Clear, Rain, Storm }
 
-        public const float Normal = 36.5f;
-
         readonly SurvivalTuning tuning;
         // 저체온·고체온이 이어진 시간. 정상으로 돌아오면 0.
         float abnormalTime;
 
-        public SurvivorTemperature(SurvivalTuning tuning) => this.tuning = tuning;
+        public SurvivorTemperature(SurvivalTuning tuning)
+        {
+            this.tuning = tuning;
+            Reset();
+        }
 
-        public float Current { get; private set; } = Normal;
+        // 시작 체온은 기획 시트(SurvivalStat 2003 StartValue)를 따른다.
+        public float Current { get; private set; }
 
         // 이번 프레임의 목표 체온(HUD·저체온 피해 계산용).
-        public float Target { get; private set; } = Normal;
+        public float Target { get; private set; }
 
         public State Condition => Current <= tuning.HypothermiaAt ? State.Hypothermia
             : Current >= tuning.HyperthermiaAt ? State.Hyperthermia : State.Normal;
@@ -69,7 +72,7 @@ namespace ProjectCE.Features.Survival
             float target;
             switch (rest)
             {
-                case Rest.Normal: target = Normal; break;
+                case Rest.Normal: target = tuning.BaseTarget; break;
                 case Rest.Sunny: target = tuning.SunnyRestTarget; break;
                 case Rest.Cold: target = outside + tuning.ColdRestOffset; break;
                 default:
@@ -88,8 +91,8 @@ namespace ProjectCE.Features.Survival
 
         public void Reset()
         {
-            Current = Normal;
-            Target = Normal;
+            Current = tuning.StartTemperature;
+            Target = tuning.StartTemperature;
             abnormalTime = 0;
         }
     }

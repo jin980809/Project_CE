@@ -67,6 +67,9 @@ namespace ProjectCE.Features.Hunting
         // 고기·가죽을 넣을 가방. 없으면 counts에 센다.
         public IResourceStore Store { get; set; }
 
+        /// <summary>로컬 멀티: 꼬치·그릇은 방장이 정한다(LocalCampSync). 혼자 플레이면 null이라 예전과 같다.</summary>
+        public static ICampCookingNet Net;
+
         public Camp(Transform parent, Vector3 at, Vector3 normal, Material paint, bool home = true)
         {
             this.paint = paint;
@@ -342,13 +345,24 @@ namespace ProjectCE.Features.Hunting
                     return PutOnSpit(held == ResourceType.Fish ? Item.Fish : held == ResourceType.SmallMeat ? Item.SmallMeat : Item.Meat);
                 case ResourceType.PondWater:
                     if (!Store.TrySpend(new[] { new ResourceCost(ResourceType.PondWater, 1) }, null)) return false;
-                    StartPot(Pot.Boil);
+                    BeginPot(Pot.Boil);
                     return true;
                 default:
                     if (!Store.TrySpend(new[] { new ResourceCost(ResourceType.SeaWater, 2) }, null)) return false;
-                    StartPot(Pot.Distill);
+                    BeginPot(Pot.Distill);
                     return true;
             }
+        }
+
+        // 재료는 이미 뺐다. 멀티면 방장에게 부탁하고(못 올리면 돌려받음), 아니면 바로 올린다.
+        void BeginPot(Pot kind)
+        {
+            if (Net != null)
+            {
+                Net.RequestPot(this, kind == Pot.Distill);
+                return;
+            }
+            StartPot(kind);
         }
 
         void StartPot(Pot kind)
@@ -374,6 +388,11 @@ namespace ProjectCE.Features.Hunting
         bool UsePot()
         {
             if (Store == null) return false;
+            if (PotReady && Net != null)
+            {
+                Net.RequestTakePot(this);
+                return true;
+            }
             if (PotReady)
             {
                 if (pot == Pot.Boil)
@@ -396,7 +415,9 @@ namespace ProjectCE.Features.Hunting
             if (Store.TrySpend(new[] { new ResourceCost(ResourceType.PondWater, 1) }, null)) pot = Pot.Boil;
             else if (Has(ResourceType.DistillKit, 1) && Store.TrySpend(new[] { new ResourceCost(ResourceType.SeaWater, 2) }, null)) pot = Pot.Distill;
             else return false;
-            StartPot(pot);
+            var kind = pot;
+            pot = Pot.None;
+            BeginPot(kind);
             return true;
         }
 
@@ -431,8 +452,12 @@ namespace ProjectCE.Features.Hunting
             {
                 var p = spit[i];
                 if (!Ready(p)) continue;
-                bool burnt = p.heat >= CookTime(p) + BurnSeconds;
-                var item = burnt ? Item.Burnt : p.fish ? Item.RoastFish : p.small ? Item.SmallRoast : Item.Roast;
+                if (Net != null)
+                {
+                    Net.RequestTakeMeat(this, i);
+                    return;
+                }
+                var item = Cooked(p);
                 Add(item, 1);
                 Notify("+" + Names[(int)item] + " 1");
                 Object.Destroy(p.body.gameObject);
@@ -450,14 +475,157 @@ namespace ProjectCE.Features.Hunting
             if (slot < 0 || !fire.Burning) return false;
             if (Count(from) == 0) return false;
             Take(from);
+            if (Net != null)
+            {
+                Net.RequestPut(this, from);
+                return true;
+            }
+            PlacePiece(slot, from, 0);
+            return true;
+        }
+
+        // 다 구운(또는 탄) 것이 무엇이 되는지.
+        static Item Cooked(Piece p)
+        {
+            bool burnt = p.heat >= CookTime(p) + BurnSeconds;
+            return burnt ? Item.Burnt : p.fish ? Item.RoastFish : p.small ? Item.SmallRoast : Item.Roast;
+        }
+
+        // from: 날고기(Meat)·작은 고기(SmallMeat)·날생선(Fish).
+        void PlacePiece(int slot, Item from, float heat)
+        {
             bool small = from == Item.SmallMeat, fish = from == Item.Fish;
             var mesh = Object.Instantiate(fish ? fishMesh : small ? smallMeatMesh : meatMesh);
-            var piece = new Piece { mesh = mesh, colors = mesh.colors, small = small, fish = fish, raw = fish ? FishSchool.Scales : Raw };
+            var piece = new Piece { mesh = mesh, colors = mesh.colors, small = small, fish = fish, raw = fish ? FishSchool.Scales : Raw, heat = heat };
             piece.body = Part(fish ? "Fish" : small ? "Small meat" : "Meat", mesh, root, paint);
             piece.body.localPosition = new Vector3(SpitPlaces[slot], SpitHeight, 0);
             piece.body.localRotation = Quaternion.Euler(0, 90, 0);
             spit[slot] = piece;
+        }
+
+        void RemovePiece(int slot)
+        {
+            var p = spit[slot];
+            if (p == null) return;
+            Object.Destroy(p.body.gameObject);
+            Object.Destroy(p.mesh);
+            spit[slot] = null;
+        }
+
+        // ---- 로컬 멀티(LocalCampSync). 방장만 Host…를 부르고, 모두가 방장이 보낸 상태를 Apply…로 받는다.
+
+        public const int SpitSlots = 3;
+
+        /// <summary>꼬치 칸: 0 비었음, 1 고기, 2 작은 고기, 3 생선.</summary>
+        public byte SpitKind(int slot) => spit[slot] == null ? (byte)0 : spit[slot].fish ? (byte)3 : spit[slot].small ? (byte)2 : (byte)1;
+        public float SpitHeat(int slot) => spit[slot] != null ? spit[slot].heat : 0;
+        /// <summary>그릇: 0 없음, 1 끓이기, 2 증류.</summary>
+        public byte PotKind => (byte)pot;
+        public float PotHeat => potHeat;
+
+        /// <summary>방장: 꼬치에 날고기를 올린다. 자리가 없거나 불이 약하면 false(재료는 부탁한 사람에게 돌려줌).</summary>
+        public bool HostPut(Item from)
+        {
+            int slot = FreeSlot();
+            if (slot < 0 || !fire.Burning) return false;
+            PlacePiece(slot, from, 0);
             return true;
+        }
+
+        /// <summary>방장: 꼬치 slot의 다 구운 고기를 뺀다. 덜 익었거나 이미 누가 가져갔으면 false.</summary>
+        public bool HostTakeMeat(int slot, out ResourceType got)
+        {
+            got = ResourceType.RoastMeat;
+            if (slot < 0 || slot >= spit.Length || !Ready(spit[slot])) return false;
+            var p = spit[slot];
+            got = TypeOf(Cooked(p));
+            RemovePiece(slot);
+            return true;
+        }
+
+        /// <summary>방장: 그릇을 올린다. 이미 있거나 불이 약하면 false.</summary>
+        public bool HostStartPot(bool distill)
+        {
+            if (pot != Pot.None || !fire.Burning) return false;
+            StartPot(distill ? Pot.Distill : Pot.Boil);
+            return true;
+        }
+
+        /// <summary>방장: 다 된 그릇을 내린다. 무엇이었는지(1 끓이기, 2 증류) 돌려준다. 아직이면 0.</summary>
+        public byte HostTakePot()
+        {
+            if (!PotReady) return 0;
+            byte kind = (byte)pot;
+            pot = Pot.None;
+            potBody.gameObject.SetActive(false);
+            return kind;
+        }
+
+        /// <summary>모두: 방장이 보낸 꼬치 칸 상태로 맞춘다.</summary>
+        public void ApplySpit(int slot, byte kind, float heat)
+        {
+            if (slot < 0 || slot >= spit.Length) return;
+            var p = spit[slot];
+            if (kind == 0)
+            {
+                RemovePiece(slot);
+                return;
+            }
+            Item from = kind == 3 ? Item.Fish : kind == 2 ? Item.SmallMeat : Item.Meat;
+            if (p == null || SpitKind(slot) != kind)
+            {
+                RemovePiece(slot);
+                PlacePiece(slot, from, heat);
+            }
+            else p.heat = heat;
+        }
+
+        /// <summary>모두: 방장이 보낸 그릇 상태로 맞춘다.</summary>
+        public void ApplyPot(byte kind, float heat)
+        {
+            var want = (Pot)kind;
+            if (want == Pot.None)
+            {
+                pot = Pot.None;
+                potBody.gameObject.SetActive(false);
+                return;
+            }
+            if (pot != want) StartPot(want);
+            potHeat = heat;
+        }
+
+        /// <summary>방장이 허락해 꺼낸 고기·그릇 결과를 내 가방에 넣는다.</summary>
+        public void GiveMeat(ResourceType type)
+        {
+            if (Store == null) return;
+            PutInBag(type, 1);
+            Notify("+" + ResourceTypeNames.Korean(type) + " 1");
+        }
+
+        public void GivePot(byte kind)
+        {
+            if (Store == null) return;
+            if ((Pot)kind == Pot.Boil)
+            {
+                PutInBag(ResourceType.BoiledWater, 1);
+                Notify("+끓인 물 1");
+            }
+            else
+            {
+                PutInBag(ResourceType.PureWater, 1);
+                PutInBag(ResourceType.Bowl, 1);
+                PutInBag(ResourceType.Salt, 1);
+                Notify("+정제수 1, 소금 1, 빈 그릇 1");
+            }
+        }
+
+        /// <summary>방장이 올리지 못한 재료를 돌려받는다.</summary>
+        public void Refund(ResourceType type, int amount)
+        {
+            if (Store != null) PutInBag(type, amount);
+            else if (type == ResourceType.Meat) counts[(int)Item.Meat] += amount;
+            else if (type == ResourceType.SmallMeat) counts[(int)Item.SmallMeat] += amount;
+            Notify("모닥불에 올리지 못했어요");
         }
 
         // 이번 프레임에 연료가 다 떨어졌으면 true(알림용).

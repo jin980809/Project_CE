@@ -37,6 +37,12 @@ namespace ProjectCE.Features.Inventory
             [Tooltip("몸 방향 기준 회전(도)")]
             public Vector3 HeldRotation;
 
+            [Header("손가락 뼈가 있을 때 (주먹 기준 미세 조정)")]
+            [Tooltip("주먹 틀 기준 위치(m). x 손가락 끝 쪽, y 검지(엄지) 쪽, z 손바닥에 수직")]
+            public Vector3 HandOffset;
+            [Tooltip("주먹 틀 기준 회전(도)")]
+            public Vector3 HandRotation;
+
             [Header("퀵슬롯에 넣어 두었을 때 (도구만)")]
             public StowPlace Stow = StowPlace.None;
             [Tooltip("자리 기준 위치(m). 몸 방향 기준")]
@@ -59,6 +65,54 @@ namespace ProjectCE.Features.Inventory
             return false;
         }
 
+        /// <summary>
+        /// 손잡이로 쥐는 것은 "원점 = 손잡이, 머리 = +y"로 세우는 회전(모델 자신의 축 기준).
+        /// 가져오기 축 변환이 어떻든 같게 나오도록, 모양의 가장 긴 축에서 원점(작가가 정한 손잡이)보다 더 먼 끝을 머리로 본다.
+        /// 쓰는 법: visual.localRotation = UprightFix(visual) * visual.localRotation (visual이 부모 기준 회전 0일 때).
+        /// </summary>
+        internal static Quaternion UprightFix(Transform visual)
+        {
+            bool any = false;
+            var box = new Bounds();
+            foreach (var filter in visual.GetComponentsInChildren<MeshFilter>())
+            {
+                var mesh = filter.sharedMesh;
+                if (mesh == null) continue;
+                var b = mesh.bounds;
+                for (int i = 0; i < 8; i++)
+                {
+                    var corner = new Vector3((i & 1) == 0 ? b.min.x : b.max.x, (i & 2) == 0 ? b.min.y : b.max.y, (i & 4) == 0 ? b.min.z : b.max.z);
+                    var p = visual.InverseTransformPoint(filter.transform.TransformPoint(corner));
+                    if (!any) box = new Bounds(p, Vector3.zero);
+                    else box.Encapsulate(p);
+                    any = true;
+                }
+            }
+            if (!any) return Quaternion.identity;
+            var size = box.size;
+            int axis = size.x >= size.y && size.x >= size.z ? 0 : size.y >= size.z ? 1 : 2;
+            var head = Vector3.zero;
+            head[axis] = Mathf.Abs(box.max[axis]) >= Mathf.Abs(box.min[axis]) ? 1 : -1;
+            // 날 쪽: 나머지 두 축 중 원점(손잡이)에서 한쪽으로 더 튀어나온 축. 도끼는 날이 등보다 길게 나온다.
+            // 거의 대칭(곡괭이·망치)이면 더 넓은 축을 쓴다. 모델 +x로 보내 손에서 몸 바깥을 보게 한다.
+            int a1 = (axis + 1) % 3, a2 = (axis + 2) % 3;
+            float bias1 = box.max[a1] + box.min[a1], bias2 = box.max[a2] + box.min[a2];
+            int side = Mathf.Abs(bias1) >= Mathf.Abs(bias2) ? a1 : a2;
+            float bias = side == a1 ? bias1 : bias2;
+            if (Mathf.Abs(bias) < .02f) { side = size[a1] >= size[a2] ? a1 : a2; bias = 1; }
+            var blade = Vector3.zero;
+            blade[side] = bias >= 0 ? 1 : -1;
+            return Quaternion.Inverse(Quaternion.LookRotation(Vector3.Cross(blade, head), head));
+        }
+
+        internal static Transform CreateVisual(ResourceType item, Transform parent)
+        {
+            var data = Load();
+            if (data == null || !data.TryGet(item, out var entry) || entry.Prefab == null)
+                return null;
+
+            return Instantiate(entry.Prefab, parent, false).transform;
+        }
         private static ItemHeldModels _loaded;
         private static bool _tried;
 

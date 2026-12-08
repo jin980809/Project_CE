@@ -168,7 +168,7 @@ namespace ProjectCE.Features.Hunting
         /// 나무 앞에 설 자리를 정할 때 쓴다(이 점이 줄기 표면에 오도록 선다).
         /// </summary>
         public Vector3? ChopHand { get; }
-        /// <summary>물 마시기 클립에서 머리가 가장 낮게 내려간 순간의 머리 위치(모델 기준, m). 물가에 엎드릴 자리를 정할 때 쓴다.</summary>
+
         public Vector3? DrinkHead { get; }
         /// <summary>그 순간 땅을 짚은 두 손의 가운데(모델 기준, m). 이 점이 물가 끝에 오도록 엎드린다.</summary>
         public Vector3? DrinkHands { get; }
@@ -332,8 +332,12 @@ namespace ProjectCE.Features.Hunting
             graph.Play();
             // 작업 자리를 정하려고 클립 속 손·머리 위치를 한 번 잰다(클립을 바꿔도 자리가 저절로 맞게).
             var chopAct = acts[(int)Activity.Chop];
-            // 찍는 순간 = 도끼를 쥔 오른손이 몸에서 가로로 가장 멀리 뻗은 때(머리 위로 치켜든 순간은 빼려고 가슴 높이 아래만 본다).
-            if (chopAct != null) ChopHand = Measure(chopAct.loop, 0, lengths[chopAct.loop], HumanBodyBones.RightHand, p => p.y < ChopHandMaxHeight ? p.x * p.x + p.z * p.z : float.MinValue, out _);
+            // 가슴 아래에서 오른손이 몸 앞쪽으로 가장 멀리 나오는 순간을 쓴다.
+            if (chopAct != null)
+            {
+                ChopHand = Measure(chopAct.loop, 0, lengths[chopAct.loop], HumanBodyBones.RightHand,
+                    p => p.y < ChopHandMaxHeight && p.z > 0f ? p.z : float.MinValue, out _);
+            }
             var drinkAct = acts[(int)Activity.Drink];
             if (drinkAct != null)
             {
@@ -895,7 +899,7 @@ namespace ProjectCE.Features.Hunting
                 if (s > bestScore) { bestScore = s; best = p; bestTime = time; }
             }
             mixer.SetInputWeight(clip, 0);
-            return best;
+            return float.IsNegativeInfinity(bestScore) ? (Vector3?)null : best;
         }
 
         // ---- 클립

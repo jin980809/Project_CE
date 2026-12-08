@@ -16,8 +16,6 @@ namespace ProjectCE.Features.Inventory
     /// </summary>
     public class FacilityPlacement : MonoBehaviour
     {
-        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
-        private static readonly int ColorId = Shader.PropertyToID("_Color");
 
         // 사람에서 이 거리(m) 안에만 놓는다. 제작하는 동안 움직이지 않으므로 손 닿는 곳이어야 한다.
         [SerializeField, Min(1f)] private float _reach = 3f;
@@ -29,9 +27,6 @@ namespace ProjectCE.Features.Inventory
         [SerializeField, Min(.1f)] private float _defaultSeconds = 3f;
         private static readonly Color Valid = new Color(.35f, 1f, .45f, .45f);
         private static readonly Color Invalid = new Color(1f, .3f, .25f, .45f);
-        // 설치 중 남는 윤곽(옅게)과 차오르는 부분(나무색). 윤곽은 초록 계열이어야 건설 쪽 미리보기도 초록 재질을 고른다.
-        private static readonly Color Outline = new Color(.8f, 1f, .9f, .22f);
-        private static readonly Color Filling = new Color(.86f, .7f, .48f, .9f);
         private ICraftWorker _worker;
         private IResourceStore _store;
         private Camera _camera;
@@ -57,15 +52,20 @@ namespace ProjectCE.Features.Inventory
         private float _installSeconds;
         private float _installElapsed;
         private float _installTop;
-        private GameObject _outline;
-        private GameObject _filling;
-        private readonly List<Material> _fillingMaterials = new List<Material>();
+        private FacilityKind _installKind;
+        // 윤곽 + 차오르는 부분(다른 사람 화면도 같은 모습을 FacilityInstallView로 그림).
+        private FacilityInstallView _view;
         private string _message;
         private float _messageUntil;
 
         public bool Active => _builder != null;
         public bool Installing => _installBuilder != null;
         public float InstallProgress => Installing ? Mathf.Clamp01(_installElapsed / _installSeconds) : 0f;
+        // 로컬 멀티: 다른 사람 화면에 설치 중 모습을 보이려고 NetworkSurvivor가 읽는다.
+        public FacilityKind InstallKind => Installing ? _installKind : FacilityKind.None;
+        public Vector3 InstallSpot => _installSpot;
+        public Quaternion InstallRotation => _installRotation;
+        public float InstallSeconds => _installSeconds;
 
         private void Awake()
         {
@@ -141,23 +141,16 @@ namespace ProjectCE.Features.Inventory
             _installSpot = _spot;
             _installRotation = _rotation;
             _installSeconds = SecondsFor(_builder, _kind);
+            _installKind = _kind;
             _installElapsed = 0f;
 
-            // 놓기 미리보기를 그대로 옅은 윤곽으로 남긴다.
-            _outline = _ghost;
+            // 놓기 미리보기를 그대로 옅은 윤곽으로 남기고, 같은 모양이 바닥에서 위로 차오른다.
+            var outline = _ghost;
             _ghost = null;
             _builder = null;
             PlayerFocus.Placing = false;
-            _outline.SetActive(true);
-            _outline.transform.SetPositionAndRotation(_installSpot, _installRotation);
-            _installBuilder.SetGhostColor(_outline, Outline);
-            _installTop = TopOf(_outline, _installSpot.y);
-
-            // 차오르는 부분: 같은 모양을 하나 더 만들어 나무색으로 칠하고, 바닥에서 위로 늘인다.
-            _filling = _installBuilder.BuildGhost();
-            _filling.transform.SetPositionAndRotation(_installSpot, _installRotation);
-            PaintFilling(_filling);
-            SetFillingHeight(0f);
+            _view = new FacilityInstallView(_installBuilder, _installSpot, _installRotation, outline);
+            _installTop = TopOf(outline, _installSpot.y);
 
             _worker?.BeginCraft(_installSpot);
             (_installBuilder as IFacilityInstallWork)?.InstallStarted(_installSpot);
@@ -177,7 +170,7 @@ namespace ProjectCE.Features.Inventory
                 return;
             }
             _installElapsed += Time.deltaTime;
-            SetFillingHeight(InstallProgress);
+            _view?.SetProgress(InstallProgress);
             if (_installElapsed < _installSeconds) return;
             FinishInstall();
         }
@@ -215,12 +208,8 @@ namespace ProjectCE.Features.Inventory
             (_installBuilder as IFacilityInstallWork)?.InstallEnded();
             _installBuilder = null;
             _installElapsed = 0f;
-            if (_outline != null) Destroy(_outline);
-            if (_filling != null) Destroy(_filling);
-            _outline = null;
-            _filling = null;
-            foreach (var material in _fillingMaterials) if (material != null) Destroy(material);
-            _fillingMaterials.Clear();
+            _view?.Dispose();
+            _view = null;
             if (_worker is Object worker && worker != null) _worker.EndCraft();
         }
 
@@ -234,43 +223,6 @@ namespace ProjectCE.Features.Inventory
                 FacilityKind.Campfire => _campfireSeconds,
                 _ => _defaultSeconds,
             };
-        }
-
-        // 차오르는 부분은 시설마다 미리보기 재질이 달라서(공유 재질도 있음) 복사해 나무색으로 칠한다.
-        // 모닥불의 빛 반경 원판(재질 이름 Faint)은 윤곽에만 남기고 차오르는 쪽에서는 끈다.
-        private void PaintFilling(GameObject root)
-        {
-            var copies = new Dictionary<Material, Material>();
-            foreach (var renderer in root.GetComponentsInChildren<Renderer>(true))
-            {
-                var source = renderer.sharedMaterial;
-                if (source == null) continue;
-                if (source.name == "Faint")
-                {
-                    renderer.enabled = false;
-                    continue;
-                }
-                if (!copies.TryGetValue(source, out var copy))
-                {
-                    copy = new Material(source);
-                    if (copy.HasProperty(BaseColorId)) copy.SetColor(BaseColorId, Filling);
-                    if (copy.HasProperty(ColorId)) copy.SetColor(ColorId, Filling);
-                    copies.Add(source, copy);
-                    _fillingMaterials.Add(copy);
-                }
-                var materials = renderer.sharedMaterials;
-                for (int i = 0; i < materials.Length; i++) materials[i] = copy;
-                renderer.sharedMaterials = materials;
-            }
-        }
-
-        // 미리보기는 바닥 자리를 원점으로 만들어져 있어서, 세로로만 늘이면 바닥에서 위로 차오른다.
-        private void SetFillingHeight(float progress)
-        {
-            if (_filling == null) return;
-            float height = Mathf.SmoothStep(0f, 1f, progress);
-            _filling.SetActive(height > .01f);
-            _filling.transform.localScale = new Vector3(1f, Mathf.Max(.01f, height), 1f);
         }
 
         private static float TopOf(GameObject root, float floor)

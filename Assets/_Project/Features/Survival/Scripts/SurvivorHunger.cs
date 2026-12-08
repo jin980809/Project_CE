@@ -12,9 +12,14 @@ namespace ProjectCE.Features.Survival
 
         readonly SurvivalTuning tuning;
 
-        public SurvivorHunger(SurvivalTuning tuning) => this.tuning = tuning;
+        public SurvivorHunger(SurvivalTuning tuning)
+        {
+            this.tuning = tuning;
+            // 시작 포만감은 기획 시트(SurvivalStat 2001 StartValue)를 따른다.
+            Current = Mathf.Clamp(tuning.StartHunger, 0, Max);
+        }
 
-        public float Current { get; private set; } = Max;
+        public float Current { get; private set; }
         public bool Starving => Current <= 0;
         public bool Low => Current < tuning.HungerLow;
 

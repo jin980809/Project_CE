@@ -382,15 +382,20 @@ namespace ProjectCE.Features.Hunting
                     RodBite = RodBiting,
                     RodHooked = RodReeling && rodHooked,
                     Swings = spearSwings,
+                    Hares = belt != null ? belt.Count : 0,
+                    Rats = carriedRats.Count,
                 };
             }
         }
+
+        // 다른 사람 화살은 박힌 뒤 이 시간(초)만 남는다.
+        const float GhostArrowSeconds = 6;
 
         /// <summary>다른 사람이 쏜 화살을 보이기만 한다(동물을 맞히지 않음).</summary>
         public void ShootRemote(Vector3 tip, Vector3 velocity)
         {
             if (archer == null || velocity.sqrMagnitude < 1e-4f) return;
-            var arrow = new Arrow { body = archer.CreateArrow(), tip = tip, velocity = velocity, ghost = true };
+            var arrow = new Arrow { body = archer.CreateArrow(), tip = tip, velocity = velocity, ghost = true, life = GhostArrowSeconds };
             arrows.Add(arrow);
             if (arrows.Count > MaxArrows)
             {
@@ -450,6 +455,87 @@ namespace ProjectCE.Features.Hunting
             float reach = PickRange * 1.5f;
             if (body is Hare h && !belt.Full && Gap(h.ragdoll.Center) < reach * reach) PickUp(h);
             else if (body is FieldRat r && carriedRats.Count < RatCapacity && Gap(r.TailTip) < reach * reach) PickUp(r);
+        }
+
+        // ================= 모닥불 =================
+
+        /// <summary>섬의 모닥불 전부(본진 포함). 요리 동기화가 찾는다.</summary>
+        public IReadOnlyList<Camp> Camps => camps;
+
+        // ================= 덤불 열매 =================
+        // 방장·혼자: 바로 딴다(방장은 BerryPicked로 모두에게 알림).
+        // 참가자: BerryClaimRequested로 방장에게 묻고, 방장이 허락하면(ApplyBerryPicked의 mine) 그때 딴다.
+
+        /// <summary>참가자: 이 덤불을 따도 되는지 방장에게 묻는다.</summary>
+        public event Action<Vector3Int> BerryClaimRequested;
+        /// <summary>방장: 덤불이 비었다(덤불 이름, 다시 열리기까지 초).</summary>
+        public event Action<Vector3Int, float> BerryPicked;
+
+        Vector3Int pendingBush = new Vector3Int(int.MinValue, 0, 0);
+
+        /// <summary>딴 덤불이 다시 열리는 시간(초, 인스펙터 값).</summary>
+        public float BerryRegrowSeconds => _berryRegrowSeconds;
+
+        void TickBerries()
+        {
+            bushes ??= NewBushes();
+            bushes.Tick(transform, paint);
+        }
+
+        void TryPickBerries(int bush)
+        {
+            if (RemoteWildlife)
+            {
+                var key = bushes.KeyOf(bush);
+                if (key == pendingBush) return;
+                pendingBush = key;
+                BerryClaimRequested?.Invoke(key);
+                return;
+            }
+            PickBerries(bush);
+            if (wildlifeRole == WildlifeRole.Host) BerryPicked?.Invoke(bushes.KeyOf(bush), bushes.RegrowSeconds);
+        }
+
+        /// <summary>방장: 참가자가 이 덤불을 따겠다고 했다. 아직 열려 있으면 비우고 true(그 사람이 딴다).</summary>
+        public bool ApplyBerryClaim(Vector3Int key)
+        {
+            bushes ??= NewBushes();
+            int bush = bushes.IndexOf(key);
+            if (bush < 0 || !bushes.Ready(bush)) return false;
+            bushes.Pick(bush);
+            return true;
+        }
+
+        /// <summary>모두: 덤불이 비었다. mine이면 내가 따도 된다는 허락이라 따는 동작과 열매를 준다.</summary>
+        public void ApplyBerryPicked(Vector3Int key, float left, bool mine)
+        {
+            bushes ??= NewBushes();
+            if (mine && key == pendingBush)
+            {
+                pendingBush = new Vector3Int(int.MinValue, 0, 0);
+                int bush = bushes.IndexOf(key);
+                if (bush >= 0 && !ActionBusy && !Health.Fainted)
+                {
+                    PickBerries(bush);
+                    return;
+                }
+            }
+            bushes.PickKey(key, left);
+        }
+
+        /// <summary>참가자: 방장이 거절했다(다른 사람이 먼저 땄음).</summary>
+        public void ApplyBerryDenied(Vector3Int key)
+        {
+            if (key != pendingBush) return;
+            pendingBush = new Vector3Int(int.MinValue, 0, 0);
+            camp?.Notify("다른 사람이 먼저 열매를 땄어요");
+        }
+
+        /// <summary>방장: 늦게 들어온 사람에게 보낼 빈 덤불 목록.</summary>
+        public void CollectPickedBushes(List<Vector3Int> keys, List<float> lefts)
+        {
+            bushes ??= NewBushes();
+            bushes.CollectPicked(keys, lefts);
         }
     }
 }

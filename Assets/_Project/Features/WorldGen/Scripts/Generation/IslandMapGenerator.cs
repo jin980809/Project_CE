@@ -11,7 +11,7 @@ namespace ProjectCE.Features.WorldGen
     public static class IslandMapGenerator
     {
         /// <summary>생성 규칙이 바뀌어 같은 시드에서 다른 섬이 나오면 올립니다. 저장된 섬과 맞지 않을 때 경고에 씁니다.</summary>
-        public const int GenVersion = 11;
+        public const int GenVersion = 12;
 
         public static IslandMap Generate(ulong seed, IslandShapeParams p, IslandRules rules)
         {
@@ -52,7 +52,11 @@ namespace ProjectCE.Features.WorldGen
                         var w = f.CellToWorld(x, z);
                         if (w.y < 0.4f || w.y > 6f) continue;
                         if (f.SampleSlope(w.x, w.z) > maxSlope) continue;
-                        float score = w.z + Math.Abs(w.x) * 0.25f;
+                        // 텐트 자리만 평평하고 주변이 언덕이면 텐트가 언덕 위에 올라앉은 것처럼 보입니다.
+                        // 주변이 낮고 고른 곳을 고르도록 둘레 기복을 점수에 넣고, 1차에서는 너무 높은 둔덕은 뺍니다.
+                        float rise = RiseAround(f, w.x, w.z, w.y, StartZoneProbe);
+                        if (pass == 0 && rise > 4f) continue;
+                        float score = w.z + Math.Abs(w.x) * 0.25f + rise * 12f + w.y * 6f;
                         if (score >= bestScore) continue;
                         bestScore = score;
                         bx = x;
@@ -77,12 +81,82 @@ namespace ProjectCE.Features.WorldGen
             toSea.Normalize();
 
             float campY = Math.Max(camp.y, 0.9f);
+            LevelStartZone(map, camp.x, camp.z, campY, toSea);
             Flatten(f, camp.x, camp.z, campY, 9f, 16f);
             map.CampPosition = new Vector3(camp.x, campY, camp.z);
             map.CampYaw = (float)(Math.Atan2(toSea.x, toSea.y) * (180.0 / Math.PI));
             var spawn = new Vector3(camp.x + toSea.x * 4f, 0f, camp.z + toSea.y * 4f);
             spawn.y = f.SampleHeight(spawn.x, spawn.z);
             map.SpawnPosition = spawn;
+        }
+
+        /// <summary>시작 구역 둘레 기복을 볼 반지름, m. 캠프 자리 고를 때 씁니다.</summary>
+        private const float StartZoneProbe = 24f;
+        /// <summary>언덕을 깎는 시작 구역 반지름, m(노이즈로 흔들림). 거점 터(캠프 안쪽 18m, 반지름 20m)까지 덮습니다.</summary>
+        private const float StartZoneLevelRadius = 34f;
+        /// <summary>깎은 구역이 원래 지면으로 돌아가는 폭, m. 넓을수록 산자락처럼 완만하게 이어집니다.</summary>
+        private const float StartZoneLevelEdge = 26f;
+        /// <summary>시작 구역 안에서 허용하는 오르막, m/m(약 2.3도). 완전히 평면이 되지 않고 섬 안쪽으로 아주 조금씩 높아집니다.</summary>
+        private const float StartZoneRiseRate = 0.04f;
+
+        /// <summary>둘레(반지름 radius, 그 절반) 중 가장 높은 곳이 y보다 얼마나 높은지.</summary>
+        private static float RiseAround(IslandHeightField f, float x, float z, float y, float radius)
+        {
+            float high = y;
+            for (int k = 0; k < 12; k++)
+            {
+                float a = k * 0.5236f, c = (float)Math.Cos(a), s = (float)Math.Sin(a);
+                high = Math.Max(high, f.SampleHeight(x + c * radius, z + s * radius));
+                high = Math.Max(high, f.SampleHeight(x + c * radius * 0.5f, z + s * radius * 0.5f));
+            }
+            return high - y;
+        }
+
+        /// <summary>
+        /// 시작 구역(텐트·스폰·거점 터 주변)의 언덕을 깎아 낮고 완만하게 만듭니다. 메우지는 않고 깎기만 해서 해변·물가는 그대로 둡니다.
+        /// 깎는 범위는 노이즈로 흔든 타원이고, 가장자리는 넓게 S자로 섞어 원래 언덕이 산자락처럼 이어지게 합니다.
+        /// 안쪽도 칼로 자른 평면이 되지 않게 섬 안쪽으로 아주 약하게 오르고 작은 기복을 남깁니다.
+        /// </summary>
+        private static void LevelStartZone(IslandMap map, float campX, float campZ, float campY, Vector2 toSea)
+        {
+            var f = map.Field;
+            ulong shapeSeed = SeedHash.Combine(map.Seed, SeedHash.Id("start-level"));
+            ulong bumpSeed = SeedHash.Combine(map.Seed, SeedHash.Id("start-level-bump"));
+            // 가운데를 섬 안쪽으로 조금 옮겨 거점 터까지 덮고, 바다 쪽은 해변이라 깎을 것이 거의 없습니다.
+            float cx = campX - toSea.x * 8f, cz = campZ - toSea.y * 8f;
+            float turn = (float)Math.Atan2(toSea.y, toSea.x);
+            float reach = StartZoneLevelRadius * 1.3f + StartZoneLevelEdge;
+            int n = f.Resolution;
+            int r = (int)Math.Ceiling(reach / f.Cell) + 1;
+            int ix = (int)Math.Round((cx - f.Origin) / f.Cell), iz = (int)Math.Round((cz - f.Origin) / f.Cell);
+            for (int z = Math.Max(0, iz - r); z <= Math.Min(n - 1, iz + r); z++)
+                for (int x = Math.Max(0, ix - r); x <= Math.Min(n - 1, ix + r); x++)
+                {
+                    int i = f.Index(x, z);
+                    if (f.Coast[i] <= 0f) continue;
+                    float wx = f.Origin + x * f.Cell, wz = f.Origin + z * f.Cell;
+                    float dx = wx - cx, dz = wz - cz;
+                    float d = (float)Math.Sqrt(dx * dx + dz * dz);
+                    if (d >= reach) continue;
+                    // 방향마다 반지름을 흔들고 해안과 나란한 쪽으로 조금 늘여 둥근 원이 보이지 않게 합니다.
+                    float radius = StartZoneLevelRadius;
+                    if (d > 1e-3f)
+                    {
+                        float u = dx / d, v = dz / d;
+                        float along = Math.Abs(u * (float)Math.Cos(turn) + v * (float)Math.Sin(turn));
+                        float wobble = ValueNoise.Fbm(shapeSeed, u * 1.7f + 10f, v * 1.7f + 10f, 3);
+                        radius *= (1.15f - 0.25f * along) * (1f + 0.25f * wobble);
+                    }
+                    float m = 1f - IslandShapeBuilder.Smooth(IslandShapeBuilder.Saturate((d - radius) / StartZoneLevelEdge));
+                    if (m <= 0f) continue;
+                    // 캠프에서 멀어질수록 아주 조금 높아지는 완만한 바닥 + 작은 기복(±0.4m).
+                    float cd = (float)Math.Sqrt((wx - campX) * (wx - campX) + (wz - campZ) * (wz - campZ));
+                    float floor = campY + Math.Max(0f, cd - 10f) * StartZoneRiseRate
+                                  + 0.4f * ValueNoise.Fbm(bumpSeed, wx / 25f, wz / 25f, 2);
+                    float h = f.Heights[i];
+                    if (h <= floor) continue;
+                    f.Heights[i] = h + (floor - h) * m;
+                }
         }
 
         internal static void Flatten(IslandHeightField f, float cx, float cz, float y, float inner, float outer)

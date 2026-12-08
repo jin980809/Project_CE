@@ -15,7 +15,10 @@ namespace ProjectCE.Features.LocalMulti
     /// 쓰러진 몸은 먼저 "줍겠다/손질하겠다"고 한 사람 것. 그 사람 화면에만 남고(허리에 매달기·손질·고기는 그 사람 가방),
     /// 다른 사람 화면에서는 사라진다. 멧돼지가 참가자를 들이받으면 그 참가자 PC에 피해를 보낸다.
     ///
-    /// 맞추지 않는 것: 날아가는 화살(각자 화면에만 보임), 허리에 매단 몸·다시 내려놓은 몸(가져간 사람 화면에만), 나무 위 다람쥐·새.
+    /// 덤불 열매(12-08)도 여기서 맞춘다: 먼저 따겠다고 한 사람이 따고, 모두 화면에서 같이 비었다가 같이 다시 열린다.
+    ///
+    /// 맞추지 않는 것: 다시 내려놓은 몸(가져간 사람 화면에만), 나무 위 다람쥐·새(섬에 아직 없음).
+    /// 날아가는 화살과 허리에 매단 몸은 NetworkSurvivor가 보이게만 한다.
     /// </summary>
     [DefaultExecutionOrder(-50)]
     public sealed class LocalWildlifeSync : MonoBehaviour
@@ -58,6 +61,8 @@ namespace ProjectCE.Features.LocalMulti
             _field.HitRequested += OnHitRequested;
             _field.StartleRequested += OnStartleRequested;
             _field.ClaimRequested += OnClaimRequested;
+            _field.BerryClaimRequested += OnBerryClaimRequested;
+            _field.BerryPicked += OnBerryPicked;
         }
 
         private void OnDestroy()
@@ -71,6 +76,8 @@ namespace ProjectCE.Features.LocalMulti
             _field.HitRequested -= OnHitRequested;
             _field.StartleRequested -= OnStartleRequested;
             _field.ClaimRequested -= OnClaimRequested;
+            _field.BerryClaimRequested -= OnBerryClaimRequested;
+            _field.BerryPicked -= OnBerryPicked;
         }
 
         private void Update()
@@ -163,6 +170,17 @@ namespace ProjectCE.Features.LocalMulti
             if (NetworkClient.isConnected) NetworkClient.Send(new Msg.AnimalClaim { Id = id });
         }
 
+        // 덤불 열매(12-08): 참가자는 방장에게 묻고, 방장이 딴 것은 모두에게 알린다.
+        private void OnBerryClaimRequested(Vector3Int key)
+        {
+            if (NetworkClient.isConnected) NetworkClient.Send(new Msg.BerryClaim { Key = key });
+        }
+
+        private void OnBerryPicked(Vector3Int key, float left)
+        {
+            if (NetworkServer.active) NetworkServer.SendToReady(new Msg.BerryPicked { Key = key, Left = left, By = LocalSession.Slot });
+        }
+
         // ================= 늦게 들어온 사람 =================
 
         /// <summary>방장: 지금 있는 동물(살아 있는 것과 아무도 가져가지 않은 쓰러진 몸)을 보낸다.</summary>
@@ -171,7 +189,13 @@ namespace ProjectCE.Features.LocalMulti
             if (_field == null || !_field.WildlifeReady) return;
             _field.CollectAnimals(_animals);
             foreach (var a in _animals) conn.Send(SpawnMessage(a));
+            // 비어 있는 덤불.
+            _field.CollectPickedBushes(_bushKeys, _bushLefts);
+            for (int i = 0; i < _bushKeys.Count; i++) conn.Send(new Msg.BerryPicked { Key = _bushKeys[i], Left = _bushLefts[i], By = -1 });
         }
+
+        private readonly List<Vector3Int> _bushKeys = new List<Vector3Int>();
+        private readonly List<float> _bushLefts = new List<float>();
 
         // ================= 메시지 처리기 =================
 
@@ -189,6 +213,20 @@ namespace ProjectCE.Features.LocalMulti
                 Instance?._field?.ApplyStartle(msg.Point);
             });
             NetworkServer.ReplaceHandler<Msg.AnimalClaim>(OnServerClaim);
+            NetworkServer.ReplaceHandler<Msg.BerryClaim>(OnServerBerryClaim);
+        }
+
+        // 먼저 말한 사람이 딴다. 방장 덤불은 여기서 비우고, 모두에게 알린다(딴 사람은 그 소식을 받고 따는 동작·열매를 얻음).
+        private static void OnServerBerryClaim(NetworkConnectionToClient conn, Msg.BerryClaim msg)
+        {
+            var field = Instance?._field;
+            if (field == null) return;
+            if (!field.ApplyBerryClaim(msg.Key))
+            {
+                conn.Send(new Msg.BerryDenied { Key = msg.Key });
+                return;
+            }
+            NetworkServer.SendToReady(new Msg.BerryPicked { Key = msg.Key, Left = field.BerryRegrowSeconds, By = LocalWorldSync.SlotOf(conn) });
         }
 
         // 먼저 말한 사람이 가져간다. 방장 화면은 여기서 바로 적용하고, 모두에게 알린다.
@@ -232,6 +270,17 @@ namespace ProjectCE.Features.LocalMulti
                 if (NetworkServer.active) return;
                 bool mine = msg.By == LocalSession.Slot;
                 Instance?.Apply(f => f.ApplyTaken(msg.Id, mine));
+            });
+            NetworkClient.ReplaceHandler<Msg.BerryPicked>(msg =>
+            {
+                if (NetworkServer.active) return;
+                bool mine = msg.By == LocalSession.Slot;
+                Instance?.Apply(f => f.ApplyBerryPicked(msg.Key, msg.Left, mine));
+            });
+            NetworkClient.ReplaceHandler<Msg.BerryDenied>(msg =>
+            {
+                if (NetworkServer.active) return;
+                Instance?.Apply(f => f.ApplyBerryDenied(msg.Key));
             });
             NetworkClient.ReplaceHandler<Msg.PeerGore>(msg =>
             {
