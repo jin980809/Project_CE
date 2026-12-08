@@ -6,8 +6,8 @@ namespace ProjectCE.Features.Inventory
 {
     /// <summary>
     /// 채집과 줍기(기획서 5장, 12/1 확정).
-    /// - 좌클릭으로 가까운 채집물을 캔다. 나무는 돌도끼, 바위는 돌곡괭이가 가방에 있어야 하고 좌클릭을 누르고 있는 동안 캔다.
-    ///   돌무더기·풀·천처럼 손으로 집는 것은 한 번 눌러 줍는 동작을 한다.
+    /// - 나무는 돌도끼, 바위는 돌곡괭이를 손에 들고(퀵슬롯) 좌클릭을 누르고 있는 동안 캔다(아이템 상호작용 = 들고 좌클릭).
+    /// - 돌무더기·풀·천처럼 손으로 집는 것은 E로 줍는다(환경 상호작용 = E, 12-08). 보관 상자가 가까우면 E는 상자에 양보한다.
     /// - 캔 재료는 바로 가방에 들어가지 않고 바닥에 떨어진다(GroundItem).
     /// - 반경 2m 안의 바닥 재료는 자동으로 주워 가방에 넣는다. 가방이 가득 차면 바닥에 남는다.
     ///   내가 가방에서 버린 것은 3초 동안 나에게만 자동 줍기가 안 된다.
@@ -48,8 +48,8 @@ namespace ProjectCE.Features.Inventory
                 if (Time.unscaledTime < _messageUntil) return _message;
                 if (_chopping != null) return ChopVerb(_chopping) + " 중  ·  좌클릭에서 손을 떼면 멈춥니다";
                 if (_pickingUp != null || _nearby == null) return null;
-                if (_nearby.RequiresChop) return HasTool(_nearby) ? "좌클릭 길게 " + ChopVerb(_nearby) : NeedTool(_nearby);
-                return "좌클릭 " + ResourceTypeNames.Korean(_nearby.Type) + " 줍기";
+                if (_nearby.RequiresChop) return HasTool(_nearby) ? "[좌클릭 길게] " + ChopVerb(_nearby) : NeedTool(_nearby);
+                return "[E] " + ResourceTypeNames.Korean(_nearby.Type) + " 줍기";
             }
         }
 
@@ -74,6 +74,7 @@ namespace ProjectCE.Features.Inventory
             // 죽어 있는 동안은 줍지 않는다(죽은 자리에 쏟은 가방을 그 자리에서 바로 다시 줍지 않게).
             if (!(_worker is ICraftWorker crafter && crafter.IsDown)) AutoPickup();
             var mouse = Mouse.current;
+            var keyboard = Keyboard.current;
             if (mouse == null) return;
 
             if (_pickingUp != null)
@@ -101,12 +102,14 @@ namespace ProjectCE.Features.Inventory
             // 건설 모드이거나 가방 창이 열려 있으면 좌클릭은 그쪽 것입니다.
             bool clickFree = !PlayerFocus.LeftClickTaken && !PlayerFocus.CursorWanted;
             _nearby = clickFree && !_worker.IsBusy ? FindNearby() : null;
-            if (_nearby == null || !mouse.leftButton.wasPressedThisFrame) return;
+            if (_nearby == null) return;
             if (_nearby.RequiresChop)
             {
+                if (!mouse.leftButton.wasPressedThisFrame) return;
                 if (!HasTool(_nearby))
                 {
-                    ShowMessage(NeedTool(_nearby));
+                    // 음식·붕대 같은 다른 것을 들고 좌클릭한 것은 그쪽 일이라 알리지 않는다.
+                    if (HandsFreeOrTool()) ShowMessage(NeedTool(_nearby));
                     return;
                 }
                 _chopping = _nearby;
@@ -114,17 +117,23 @@ namespace ProjectCE.Features.Inventory
             }
             else
             {
+                if (keyboard == null || !keyboard.eKey.wasPressedThisFrame || StorageChest.Nearest(transform.position) != null) return;
+                // 사냥감 줍기·손질·모닥불이 E를 쓰려는 중이면 양보한다(IConstructionWorker.IsBusy에 들어 있음).
+                if (GetComponent<IConstructionWorker>() is IConstructionWorker user && user.IsBusy) return;
                 _pickingUp = _nearby;
                 _pickupAt = Time.time + _worker.PlayPickup(_nearby.transform.position) * _pickupMoment;
             }
             _nearby = null;
         }
 
-        /// <summary>가방의 한 칸을 통째로 앞쪽 바닥에 버립니다. 3초 동안은 내가 다시 줍지 않습니다.</summary>
-        public void DropSlot(PlayerInventory inventory, int index)
+        /// <summary>가방의 한 칸을 앞쪽 바닥에 버립니다(amount가 0 이하이면 통째로). 3초 동안은 내가 다시 줍지 않습니다.</summary>
+        public void DropSlot(PlayerInventory inventory, int index, int amount = 0)
         {
-            var slot = inventory.TakeSlot(index);
+            var slot = inventory.GetSlot(index);
             if (slot.Empty) return;
+            if (amount <= 0 || amount >= slot.Count) slot = inventory.TakeSlot(index);
+            else slot.Count = inventory.TakeFrom(index, amount);
+            if (slot.Count <= 0) return;
             var forward = transform.forward;
             GroundItem.Spawn(slot.Type, slot.Count, transform.position + forward * .5f + Vector3.up,
                 forward * 2.2f + Vector3.up * 2, this, _dropBlockSeconds);
@@ -207,13 +216,23 @@ namespace ProjectCE.Features.Inventory
             return _quickbar.TryGetHeld(out var held) && held == tool;
         }
 
-        // "1번 키로 돌도끼를 들어야 …" / "돌도끼가 있어야 …"
+        // 맨손이거나 도구를 들고 있음(좌클릭이 채집 몫인지).
+        private bool HandsFreeOrTool()
+        {
+            if (_quickbar == null) _quickbar = GetComponent<Quickbar>();
+            return _quickbar == null || !_quickbar.TryGetHeld(out var held) || Quickbar.UsedByOthers(held);
+        }
+
+        // "1번 키로 돌도끼를 들어야 …" / "돌도끼를 퀵슬롯에 넣어 들어야 …" / "돌도끼가 있어야 …"
         private string NeedTool(ResourceNode node)
         {
             var tool = ToolFor(node);
             if (_inventory.Get(tool) > 0 && _quickbar != null)
+            {
                 for (int i = 0; i < Quickbar.Count; i++)
                     if (_quickbar.SlotType(i) == tool) return (i + 1) + "번 키로 " + ToolName(node) + "를 들어야 " + ChopVerb(node) + "를 할 수 있어요";
+                return ToolName(node) + "를 퀵슬롯으로 옮겨 들어야 " + ChopVerb(node) + "를 할 수 있어요 (Tab 가방에서 드래그)";
+            }
             return ToolName(node) + "가 있어야 " + ChopVerb(node) + "를 할 수 있어요 (맨손 제작)";
         }
         private static string ToolName(ResourceNode node) => node.Type == ResourceType.Wood ? "돌도끼" : "돌곡괭이";
