@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using ProjectCE.Core;
 
 namespace ProjectCE.Features.HostAuthority
@@ -6,12 +7,29 @@ namespace ProjectCE.Features.HostAuthority
     /// <summary>
     /// 방장이 들고 있는 참가자 한 명의 상태. 지금은 가방(B4)만, 체력 등(B2)은 이후 추가한다.
     ///
-    /// 전환 기간 메모: 줍기·채집·제작 같은 "가방에 들어오는 일"이 아직 참가자 PC에서 일어난다.
+    /// 전환 기간 메모: 줍기·제작·물 뜨기 같은 "가방에 들어오는 일"이 아직 참가자 PC에서 일어난다.
     /// 그래서 당분간은 참가자가 가방이 바뀔 때마다 통째로 보고하고(<see cref="AcceptReport"/>), 방장은 그걸 사본으로 받는다.
-    /// 들어오는 일을 하나씩 방장 판정으로 바꾸면 그만큼 보고를 믿지 않아도 되고, 다 바꾸면 보고를 없앤다.
+    ///
+    /// 들어온 것 장부: 방장이 허락해서 준 것(줍기·상자에서 꺼내기 등)을 <see cref="Grant"/>로 적어 두고,
+    /// 보고에서 늘어난 만큼을 장부와 맞춰 본다. 장부로 설명이 안 되는 증가 = 방장이 모르는 길로 들어온 것(아직 안 바꾼 기능 또는 조작).
+    /// 지금은 관찰만 한다(받아들이고 기록). 들어오는 길을 다 장부에 올린 뒤 막는다.
     /// </summary>
     public sealed class HostPlayer
     {
+        /// <summary>장부에 적은 것이 보고에 나타나기를 기다리는 시간(초). 넘으면 지운다(가방이 차서 못 받은 것 등).</summary>
+        public const float CreditSeconds = 15f;
+
+        private struct Credit
+        {
+            public ResourceType Type;
+            public int Amount;
+            public float Until;
+        }
+
+        private readonly List<Credit> _credits = new List<Credit>();
+        private readonly Dictionary<ResourceType, int> _before = new Dictionary<ResourceType, int>();
+        private readonly Dictionary<ResourceType, int> _after = new Dictionary<ResourceType, int>();
+
         public HostPlayer(int connectionId, int slotCount, Func<ResourceType, int> stackFor)
         {
             ConnectionId = connectionId;
@@ -35,17 +53,63 @@ namespace ProjectCE.Features.HostAuthority
             return true;
         }
 
+        /// <summary>방장이 이 사람에게 준 것을 장부에 적는다(줍기 허락, 상자에서 꺼내 줌 등).</summary>
+        public void Grant(ResourceType type, int amount, float now)
+        {
+            if (amount <= 0) return;
+            _credits.Add(new Credit { Type = type, Amount = amount, Until = now + CreditSeconds });
+        }
+
         /// <summary>
         /// 참가자의 가방 보고를 받는다. 방장이 답한 결과를 아직 적용하지 않은 보고(appliedRequest &lt; LastAnswered)는 버린다.
         /// 예: 철 3개 버리기를 허락해 사본에서 뺐는데, 참가자가 빼기 전에 보낸 보고로 다시 3개가 생기면 또 버릴 수 있다(복사).
-        /// 받아들였으면 true.
+        /// 받아들였으면 true. 장부로 설명이 안 되는 증가는 unexplained에 (종류, 개수)로 담는다(첫 보고는 기준이라 보지 않음).
         /// </summary>
-        public bool AcceptReport(int appliedRequest, int[] types, int[] counts)
+        public bool AcceptReport(int appliedRequest, int[] types, int[] counts, float now = 0f, List<(ResourceType Type, int Amount)> unexplained = null)
         {
             if (appliedRequest < LastAnswered) return false;
+            bool first = !BagKnown;
+            Totals(_before);
             if (!Bag.Load(types, counts)) return false;
             BagKnown = true;
+            if (!first) Explain(now, unexplained);
             return true;
+        }
+
+        // 늘어난 종류마다 장부에서 지운다. 장부보다 많이 늘었으면 그 차이가 설명 안 되는 증가.
+        private void Explain(float now, List<(ResourceType Type, int Amount)> unexplained)
+        {
+            _credits.RemoveAll(c => c.Until < now);
+            Totals(_after);
+            foreach (var pair in _after)
+            {
+                _before.TryGetValue(pair.Key, out int was);
+                int gained = pair.Value - was;
+                if (gained <= 0) continue;
+                for (int i = 0; i < _credits.Count && gained > 0; i++)
+                {
+                    if (_credits[i].Type != pair.Key) continue;
+                    var credit = _credits[i];
+                    int use = Math.Min(gained, credit.Amount);
+                    credit.Amount -= use;
+                    gained -= use;
+                    _credits[i] = credit;
+                }
+                if (gained > 0) unexplained?.Add((pair.Key, gained));
+            }
+            _credits.RemoveAll(c => c.Amount <= 0);
+        }
+
+        private void Totals(Dictionary<ResourceType, int> into)
+        {
+            into.Clear();
+            for (int i = 0; i < Bag.SlotCount; i++)
+            {
+                if (Bag.IsEmpty(i)) continue;
+                var type = Bag.TypeAt(i);
+                into.TryGetValue(type, out int n);
+                into[type] = n + Bag.CountAt(i);
+            }
         }
     }
 }

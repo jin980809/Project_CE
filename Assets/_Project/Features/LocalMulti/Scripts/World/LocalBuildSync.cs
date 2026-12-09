@@ -458,6 +458,8 @@ namespace ProjectCE.Features.LocalMulti
             if (conn is LocalConnectionToClient) return;
             var sync = Instance;
             if (sync == null || !sync._fires.TryGetValue(msg.Id, out var fire) || fire == null) return;
+            // 방장 판정(C5): 불에 손이 닿는지. 멀면 넣지 않는다(방장 연료 알림이 그 사람 불을 되돌린다). 최대치는 SetFuel이 막는다.
+            if (!HostAuthority.HostAuthorityServer.InReach(conn, fire.Position, HostAuthority.ReachRule.Fire, "장작 넣기")) return;
             fire.SetFuel(fire.Fuel + Mathf.Max(0f, msg.Seconds));
             sync._fireFuel[fire] = fire.Fuel;
         }

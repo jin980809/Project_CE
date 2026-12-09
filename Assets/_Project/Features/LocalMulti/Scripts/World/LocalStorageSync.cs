@@ -61,18 +61,26 @@ namespace ProjectCE.Features.LocalMulti
         private static void OnServerPut(NetworkConnectionToClient conn, Msg.ChestPut msg)
         {
             var chest = Find(msg.Id);
-            int put = chest != null && msg.Amount > 0 ? chest.Put((ResourceType)msg.Type, msg.Amount) : 0;
+            // 방장 판정(C6): 상자에 손이 닿는지. 멀면 하나도 넣지 않고 전부 돌려보낸다.
+            bool near = chest != null && HostAuthority.HostAuthorityServer.InReach(conn, chest.transform.position, HostAuthority.ReachRule.Chest, "상자 넣기");
+            int put = near && msg.Amount > 0 ? chest.Put((ResourceType)msg.Type, msg.Amount) : 0;
             if (put > 0) NetworkServer.SendToReady(ContentsMessage(chest));
-            if (put < msg.Amount) conn.Send(new Msg.ChestReturn { Type = msg.Type, Amount = msg.Amount - put });
+            if (put < msg.Amount)
+            {
+                HostAuthority.HostAuthorityServer.Granted(conn, (ResourceType)msg.Type, msg.Amount - put);
+                conn.Send(new Msg.ChestReturn { Type = msg.Type, Amount = msg.Amount - put });
+            }
         }
 
         private static void OnServerTake(NetworkConnectionToClient conn, Msg.ChestTake msg)
         {
             var chest = Find(msg.Id);
             if (chest == null || msg.Amount <= 0) return;
+            if (!HostAuthority.HostAuthorityServer.InReach(conn, chest.transform.position, HostAuthority.ReachRule.Chest, "상자 꺼내기")) return;
             int taken = chest.Take(msg.Slot, (ResourceType)msg.Type, msg.Amount);
             if (taken <= 0) return;
             NetworkServer.SendToReady(ContentsMessage(chest));
+            HostAuthority.HostAuthorityServer.Granted(conn, (ResourceType)msg.Type, taken);
             conn.Send(new Msg.ChestReturn { Type = msg.Type, Amount = taken });
         }
 

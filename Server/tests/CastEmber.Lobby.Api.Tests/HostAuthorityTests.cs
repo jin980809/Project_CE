@@ -166,4 +166,69 @@ public class HostAuthorityTests
         counts[0] = 0;
         Assert.True(player.AcceptReport(1, types, counts));
     }
+
+    // ---- 손 닿는 거리 ----
+
+    [Theory]
+    [InlineData(0f, true)]
+    [InlineData(4f, true)]
+    [InlineData(4.01f, false)]
+    [InlineData(float.NaN, false)]
+    [InlineData(float.PositiveInfinity, false)]
+    public void Reach_allows_within_limit_only(float distance, bool ok)
+    {
+        var verdict = ReachRule.Check(distance, ReachRule.Chest);
+        Assert.Equal(ok, verdict.Ok);
+    }
+
+    // ---- 들어온 것 장부 ----
+
+    private static (int[] Types, int[] Counts) Bag(params (int Slot, ResourceType Type, int Count)[] items)
+    {
+        var types = new int[Slots];
+        var counts = new int[Slots];
+        foreach (var (slot, type, count) in items)
+        {
+            types[slot] = (int)type;
+            counts[slot] = count;
+        }
+        return (types, counts);
+    }
+
+    [Fact]
+    public void Granted_gain_is_explained_and_extra_is_flagged()
+    {
+        var player = PlayerWith((0, ResourceType.Wood, 2));
+        player.Grant(ResourceType.Wood, 3, 0f); // 방장이 줍기를 허락함
+
+        var unexplained = new List<(ResourceType Type, int Amount)>();
+        var (types, counts) = Bag((0, ResourceType.Wood, 5));
+        Assert.True(player.AcceptReport(0, types, counts, 1f, unexplained));
+        Assert.Empty(unexplained);
+
+        // 허락 없이 돌 4개가 생기면 설명 안 되는 증가로 잡는다(관찰만, 보고는 받아들임).
+        (types, counts) = Bag((0, ResourceType.Wood, 5), (1, ResourceType.Stone, 4));
+        Assert.True(player.AcceptReport(0, types, counts, 2f, unexplained));
+        Assert.Equal(new[] { (ResourceType.Stone, 4) }, unexplained);
+    }
+
+    [Fact]
+    public void Grant_is_used_once_and_expires()
+    {
+        var player = PlayerWith();
+        player.Grant(ResourceType.Wood, 3, 0f);
+        var unexplained = new List<(ResourceType Type, int Amount)>();
+
+        // 장부의 3개보다 2개 더 늘었다.
+        var (types, counts) = Bag((0, ResourceType.Wood, 5));
+        player.AcceptReport(0, types, counts, 1f, unexplained);
+        Assert.Equal(new[] { (ResourceType.Wood, 2) }, unexplained);
+
+        // 기다리는 시간이 지난 장부는 지운다.
+        unexplained.Clear();
+        player.Grant(ResourceType.Wood, 3, 2f);
+        (types, counts) = Bag((0, ResourceType.Wood, 8));
+        player.AcceptReport(0, types, counts, 2f + HostPlayer.CreditSeconds + 1f, unexplained);
+        Assert.Equal(new[] { (ResourceType.Wood, 3) }, unexplained);
+    }
 }

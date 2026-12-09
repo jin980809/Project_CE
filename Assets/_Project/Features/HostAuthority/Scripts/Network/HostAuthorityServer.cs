@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Mirror;
 using ProjectCE.Core;
 using ProjectCE.Features.Inventory;
@@ -25,8 +26,38 @@ namespace ProjectCE.Features.HostAuthority
         {
             var player = HostPlayers.GetOrCreate(conn.connectionId);
             if (player == null) return; // 섬이 아직 안 열려 가방 규칙을 모른다. 참가자가 다음 변화 때 다시 보낸다.
-            if (!player.AcceptReport(msg.AppliedRequest, msg.Types, msg.Counts))
+            Unexplained.Clear();
+            if (!player.AcceptReport(msg.AppliedRequest, msg.Types, msg.Counts, Time.unscaledTime, Unexplained))
+            {
                 Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 가방 보고를 받지 않음 (적용한 요청 {msg.AppliedRequest} < 방장이 답한 요청 {player.LastAnswered}, 또는 칸 수·개수가 맞지 않음)");
+                return;
+            }
+            // 지금은 관찰만: 아직 방장 허락으로 안 바꾼 길(채집·제작·물 뜨기 등)도 여기 잡힌다. 막는 건 길을 다 바꾼 뒤.
+            foreach (var (type, amount) in Unexplained)
+                Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 방장이 모르는 증가: {type} +{amount}");
+        }
+
+        private static readonly List<(ResourceType Type, int Amount)> Unexplained = new List<(ResourceType Type, int Amount)>();
+
+        /// <summary>
+        /// 다른 동기화(줍기·상자·장작 등)가 쓰는 거리 판정. 그 접속의 아바타와 target 사이가 reach 안이면 true.
+        /// 아바타가 아직 없으면(접속 직후) 보지 않고 허락한다. 거절이면 이유를 남긴다.
+        /// </summary>
+        public static bool InReach(NetworkConnectionToClient conn, Vector3 target, float reach, string what)
+        {
+            if (conn == null || conn.identity == null) return true;
+            float distance = Vector3.Distance(conn.identity.transform.position, target);
+            var verdict = ReachRule.Check(distance, reach);
+            if (!verdict.Ok)
+                Debug.Log($"[HostAuthority] 접속 {conn.connectionId} {what} 거절: {verdict.Reason} ({distance:0.0}m > {reach}m)");
+            return verdict.Ok;
+        }
+
+        /// <summary>방장이 허락해서 그 사람 가방에 들어갈 것을 장부에 적는다. 다음 가방 보고에서 이만큼의 증가는 정상으로 본다.</summary>
+        public static void Granted(NetworkConnectionToClient conn, ResourceType type, int amount)
+        {
+            if (conn == null || amount <= 0) return;
+            HostPlayers.GetOrCreate(conn.connectionId)?.Grant(type, amount, Time.unscaledTime);
         }
 
         private static void OnDropRequest(NetworkConnectionToClient conn, Msg.DropRequest msg)
