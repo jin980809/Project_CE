@@ -16,7 +16,7 @@ namespace ProjectCE.Features.HostAuthority
         /// <summary>보관 상자 넣기·꺼내기. 사용 거리 1.4m + 여유.</summary>
         public const float Chest = 4f;
 
-        /// <summary>건축물·시설 철거·회수.</summary>
+        /// <summary>건축물·시설 철거·회수, 건축 현장 망치질(작업 거리 1.6m + 여유).</summary>
         public const float Remove = 6f;
 
         /// <summary>모닥불에 장작 넣기.</summary>
@@ -36,6 +36,9 @@ namespace ProjectCE.Features.HostAuthority
 
         /// <summary>물고기 잡기. 낚싯대 최대 던지기 6m + 미끼로 오는 동안 + 여유(창은 3m).</summary>
         public const float Fish = 12f;
+
+        /// <summary>건축 현장·시설 놓기. 놓는 거리 14m(ConstructionController) + 여유.</summary>
+        public const float Place = 20f;
 
         /// <summary>작업대 레시피 제작. 작업대 사용 거리 1.5m(가장자리 기준) + 작업대 크기 + 여유.</summary>
         public const float Workbench = 5f;

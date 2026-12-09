@@ -312,6 +312,25 @@ namespace ProjectCE.Features.HostAuthority
             return InReach(conn, fire, ReachRule.Camp, "모닥불 요리");
         }
 
+        // ================= 놓기·망치질 =================
+
+        /// <summary>방장: 참가자가 건축 현장·시설을 닿는 곳에 놓았는지. 방장 자신은 늘 true.</summary>
+        public static bool AllowPlace(NetworkConnectionToClient conn, Vector3 at, string what)
+        {
+            if (conn == null || conn is LocalConnectionToClient) return true;
+            if (!Finite(at)) return false;
+            return InReach(conn, at, ReachRule.Place, what);
+        }
+
+        /// <summary>방장: 참가자가 건축 현장에 손이 닿는 곳에서 망치질했는지. 방장 자신은 늘 true.</summary>
+        public static bool AllowSiteWork(NetworkConnectionToClient conn, ConstructionSite site)
+        {
+            if (conn == null || conn is LocalConnectionToClient || site == null) return true;
+            if (Reach(conn, site.DistanceToWorker, ReachRule.Remove)) return true;
+            Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 망치질 거절: {RejectReasons.TooFar} (현장 {site.NetId})");
+            return false;
+        }
+
         // ================= 연료통 =================
 
         /// <summary>방장: 참가자가 연료통(들기), 내려놓을 자리, 기장(붓기)에 손이 닿는지. 방장 자신은 늘 true.</summary>
