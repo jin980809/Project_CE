@@ -336,4 +336,42 @@ public class HostAuthorityTests
         Assert.Equal(.5f, player.SinceHit(7, 1.5f), 3);
         Assert.True(float.IsPositiveInfinity(player.SinceHit(8, 1.5f)));
     }
+
+    // ---- 위치 (B1) ----
+
+    [Fact]
+    public void Trusted_position_follows_normal_running()
+    {
+        var p = new TrustedPosition();
+        p.Follow(0, 0, 0, 0);
+        // 0.1초에 0.56m(달리기) → 그대로 따라감
+        Assert.False(p.Follow(0.56f, 1, 0, 0.1f));
+        Assert.Equal(0.56f, p.X, 3);
+        Assert.Equal(1f, p.Y, 3); // 높이는 그대로
+        Assert.Equal(0f, p.Lag, 3);
+    }
+
+    [Fact]
+    public void Trusted_position_lags_behind_teleport_then_catches_up()
+    {
+        var p = new TrustedPosition();
+        p.Follow(0, 0, 0, 0);
+        // 한 프레임에 50m: 9m/s × 0.1초 = 0.9m만 따라가고 한 번만 알린다.
+        Assert.True(p.Follow(50, 0, 0, 0.1f));
+        Assert.Equal(0.9f, p.X, 3);
+        Assert.False(p.Follow(50, 0, 0, 0.1f));
+        // 몇 초 뒤에는 따라잡는다(게임 안의 짧은 이동은 저절로 풀림).
+        for (int i = 0; i < 60; i++) p.Follow(50, 0, 0, 0.1f);
+        Assert.Equal(50f, p.X, 3);
+        Assert.Equal(0f, p.Lag, 3);
+    }
+
+    [Fact]
+    public void Trusted_position_ignores_nan()
+    {
+        var p = new TrustedPosition();
+        p.Follow(1, 2, 3, 0);
+        Assert.False(p.Follow(float.NaN, 0, 0, 0.1f));
+        Assert.Equal(1f, p.X, 3);
+    }
 }

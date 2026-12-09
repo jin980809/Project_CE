@@ -42,14 +42,50 @@ namespace ProjectCE.Features.HostAuthority
 
         private static readonly List<(ResourceType Type, int Amount)> Unexplained = new List<(ResourceType Type, int Amount)>();
 
+        // ================= 위치 (B1) =================
+        // 참가자 위치는 그 사람 PC가 보내므로, 방장은 최대 속도로만 따라간 위치(TrustedPosition)로 거리를 잰다.
+
+        private static readonly Dictionary<int, TrustedPosition> Positions = new Dictionary<int, TrustedPosition>();
+        private static readonly List<int> GonePositions = new List<int>();
+
+        /// <summary>매 프레임(방장): 참가자 아바타 위치를 받아 믿는 위치를 따라가게 한다.</summary>
+        internal static void TickPositions(float dt)
+        {
+            foreach (var conn in NetworkServer.connections.Values)
+            {
+                if (conn == null || conn is LocalConnectionToClient || conn.identity == null) continue;
+                if (!Positions.TryGetValue(conn.connectionId, out var trusted))
+                    Positions[conn.connectionId] = trusted = new TrustedPosition();
+                var p = conn.identity.transform.position;
+                if (trusted.Follow(p.x, p.y, p.z, dt))
+                    Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 위치가 너무 빨리 바뀜: 보고 위치가 {trusted.Lag:0}m 앞섬. 따라잡을 때까지 거리 판정은 방장이 믿는 위치로 한다.");
+            }
+            GonePositions.Clear();
+            foreach (int id in Positions.Keys)
+                if (!NetworkServer.connections.ContainsKey(id)) GonePositions.Add(id);
+            foreach (int id in GonePositions) Positions.Remove(id);
+        }
+
+        internal static void ClearPositions() => Positions.Clear();
+
+        /// <summary>방장이 믿는 그 사람 위치. 아바타가 없으면(접속 직후) null.</summary>
+        public static Vector3? PositionOf(NetworkConnectionToClient conn)
+        {
+            if (conn == null || conn.identity == null) return null;
+            if (!(conn is LocalConnectionToClient) && Positions.TryGetValue(conn.connectionId, out var trusted) && trusted.Known)
+                return new Vector3(trusted.X, trusted.Y, trusted.Z);
+            return conn.identity.transform.position;
+        }
+
         /// <summary>
         /// 다른 동기화(줍기·상자·장작 등)가 쓰는 거리 판정. 그 접속의 아바타와 target 사이가 reach 안이면 true.
         /// 아바타가 아직 없으면(접속 직후) 보지 않고 허락한다. 거절이면 이유를 남긴다.
         /// </summary>
         public static bool InReach(NetworkConnectionToClient conn, Vector3 target, float reach, string what)
         {
-            if (conn == null || conn.identity == null) return true;
-            float distance = Vector3.Distance(conn.identity.transform.position, target);
+            var at = PositionOf(conn);
+            if (at == null) return true;
+            float distance = Vector3.Distance(at.Value, target);
             var verdict = ReachRule.Check(distance, reach);
             if (!verdict.Ok)
                 Debug.Log($"[HostAuthority] 접속 {conn.connectionId} {what} 거절: {verdict.Reason} ({distance:0.0}m > {reach}m)");
@@ -92,7 +128,8 @@ namespace ProjectCE.Features.HostAuthority
             if (!Finite(msg.Position) || !Finite(msg.Velocity) || msg.Velocity.magnitude > MaxDropSpeed)
                 return Verdict.Deny(RejectReasons.BadValue);
             // 방장이 아는 그 사람 위치 = 그 접속의 아바타. 아바타가 없으면(접속 직후) 거리는 보지 않는다.
-            float distance = conn.identity != null ? Vector3.Distance(msg.Position, conn.identity.transform.position) : 0f;
+            var at = PositionOf(conn);
+            float distance = at != null ? Vector3.Distance(msg.Position, at.Value) : 0f;
             return DropRule.Check(player, msg.Slot, msg.Amount, distance);
         }
 
@@ -179,8 +216,9 @@ namespace ProjectCE.Features.HostAuthority
         // 대상이 정한 거리 재기(가장자리까지)로 그 사람 아바타와의 거리를 본다. 아바타가 없으면(접속 직후) 보지 않는다.
         private static bool Reach(NetworkConnectionToClient conn, System.Func<Vector3, float> distanceFrom, float reach)
         {
-            if (conn.identity == null) return true;
-            return ReachRule.Check(distanceFrom(conn.identity.transform.position), reach).Ok;
+            var at = PositionOf(conn);
+            if (at == null) return true;
+            return ReachRule.Check(distanceFrom(at.Value), reach).Ok;
         }
 
         // ================= 제작 (C8) =================
@@ -217,8 +255,9 @@ namespace ProjectCE.Features.HostAuthority
 
         private static float NearestBench(NetworkConnectionToClient conn)
         {
-            if (conn.identity == null) return 0f;
-            var position = conn.identity.transform.position;
+            var at = PositionOf(conn);
+            if (at == null) return 0f;
+            var position = at.Value;
             float best = float.PositiveInfinity;
             foreach (var bench in Workbench.All)
                 if (bench != null && bench.isActiveAndEnabled) best = Mathf.Min(best, bench.DistanceTo(position));
@@ -275,7 +314,8 @@ namespace ProjectCE.Features.HostAuthority
             var at = animalPosition.Value;
             var player = HostPlayers.GetOrCreate(conn.connectionId);
             float now = Time.unscaledTime;
-            float distance = conn.identity != null ? Vector3.Distance(conn.identity.transform.position, at) : 0f;
+            var from = PositionOf(conn);
+            float distance = from != null ? Vector3.Distance(from.Value, at) : 0f;
             // 가방을 아직 모르면 무기는 보지 않는다(접속 직후).
             bool bagKnown = player != null && player.BagKnown;
             var verdict = HuntRule.Check(distance, blow.magnitude, Vector3.Distance(point, at),
@@ -367,7 +407,8 @@ namespace ProjectCE.Features.HostAuthority
             if (conn == null || conn is LocalConnectionToClient) return true;
             if (bushCenter == null) return false;
             // 덤불은 크기가 제각각이라 가장자리까지 잰다.
-            float distance = conn.identity != null ? Mathf.Max(0f, Vector3.Distance(conn.identity.transform.position, bushCenter.Value) - bushRadius) : 0f;
+            var from = PositionOf(conn);
+            float distance = from != null ? Mathf.Max(0f, Vector3.Distance(from.Value, bushCenter.Value) - bushRadius) : 0f;
             var verdict = ReachRule.Check(distance, ReachRule.Berry);
             if (!verdict.Ok)
             {
