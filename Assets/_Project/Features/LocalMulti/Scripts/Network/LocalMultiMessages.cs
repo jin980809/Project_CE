@@ -298,6 +298,12 @@ namespace ProjectCE.Features.LocalMulti
             public long Id;
         }
 
+        /// <summary>방장 → 그 참가자: 이 몸은 가져갈 수 없다(너무 멂 등 방장 판정 C7). 가까이 가서 다시 물을 수 있다.</summary>
+        public struct AnimalClaimDenied : NetworkMessage
+        {
+            public long Id;
+        }
+
         /// <summary>방장 → 모두: 쓰러진 몸을 By 자리가 가져갔다(먼저 말한 사람).</summary>
         public struct AnimalTaken : NetworkMessage
         {

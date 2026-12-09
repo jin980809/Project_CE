@@ -189,6 +189,32 @@ namespace ProjectCE.Features.Hunting
             if (died && id != 0 && wildlifeRole == WildlifeRole.Host) AnimalKilled?.Invoke(id, blow, point);
         }
 
+        /// <summary>방장 판정용: 번호로 동물(살아 있거나 쓰러진 몸)의 지금 자리. 없으면 false.</summary>
+        public bool TryGetAnimalPosition(long id, out Vector3 position)
+        {
+            position = default;
+            if (!netAnimals.TryGetValue(id, out var animal)) return false;
+            Transform body = animal is Hare h ? h.body : animal is FieldRat r ? r.Body : animal is FieldBoar b ? b.Body
+                : animal is FieldWolf w ? w.Body : animal is FieldDeer d ? d.Body : null;
+            if (body == null) return false;
+            position = body.position;
+            return true;
+        }
+
+        /// <summary>방장 판정용: 이 동물이 이미 죽었는지(쓰러진 몸). 모르는 번호면 false.</summary>
+        public bool IsAnimalDead(long id) =>
+            netAnimals.TryGetValue(id, out var animal) && (animal is Hare h ? h.state == HareState.Dead : animal is FieldRat r ? r.Dead
+                : animal is FieldBoar b ? b.Dead : animal is FieldWolf w ? w.Dead : animal is FieldDeer d && d.Dead);
+
+        /// <summary>
+        /// 참가자: 방장이 이 몸을 가져가지 못하게 했다(너무 멂 등). 다시 물을 수 있게 기다리던 것을 지운다.
+        /// </summary>
+        public void ApplyClaimDenied(long id)
+        {
+            claimedIds.Remove(id);
+            if (pendingTake != null && IdOf(pendingTake) == id) pendingTake = null;
+        }
+
         /// <summary>방장: 참가자가 동물을 맞혔다.</summary>
         public void ApplyHit(long id, Vector3 blow, Vector3 point)
         {

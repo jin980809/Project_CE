@@ -63,6 +63,27 @@ namespace ProjectCE.Features.HostAuthority
             _credits.Add(new Credit { Type = type, Amount = amount, Until = now + Math.Max(0f, seconds) });
         }
 
+        // ---- 동물 공격 간격 (B7) ----
+
+        private readonly Dictionary<long, float> _lastHit = new Dictionary<long, float>();
+
+        /// <summary>이 사람이 그 동물을 마지막으로 맞힌 뒤 지난 시간(초). 처음이면 무한대.</summary>
+        public float SinceHit(long animalId, float now) =>
+            _lastHit.TryGetValue(animalId, out float at) ? now - at : float.PositiveInfinity;
+
+        /// <summary>허락한 공격을 적는다. 오래된 기록은 가끔 지운다(동물 번호는 계속 늘어나므로).</summary>
+        public void NoteHit(long animalId, float now)
+        {
+            if (_lastHit.Count > 64)
+            {
+                var old = new List<long>();
+                foreach (var pair in _lastHit)
+                    if (now - pair.Value > 10f) old.Add(pair.Key);
+                foreach (long id in old) _lastHit.Remove(id);
+            }
+            _lastHit[animalId] = now;
+        }
+
         // ---- 바닥에 생기는 것 (C1 채집) ----
         // 참가자 PC가 바닥 아이템을 만들면(채집물이 튀어나옴, 가방이 차서 발밑에 떨굼 등) 방장에게 알려 온다.
         // 방장이 허락한 채집은 "생겨도 됨"으로, 거절한 채집은 "생기면 안 됨"으로 적어 두고 맞춰 본다.

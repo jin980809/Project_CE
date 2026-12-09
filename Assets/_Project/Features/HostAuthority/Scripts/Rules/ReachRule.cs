@@ -22,6 +22,9 @@ namespace ProjectCE.Features.HostAuthority
         /// <summary>모닥불에 장작 넣기.</summary>
         public const float Fire = 5f;
 
+        /// <summary>쓰러진 동물 몸 줍기·손질. 줍기·손질 거리 + 큰 짐승 몸 + 여유.</summary>
+        public const float Corpse = 5f;
+
         /// <summary>작업대 레시피 제작. 작업대 사용 거리 1.5m(가장자리 기준) + 작업대 크기 + 여유.</summary>
         public const float Workbench = 5f;
 

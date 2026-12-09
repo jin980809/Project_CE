@@ -290,4 +290,32 @@ public class HostAuthorityTests
         player.ExpectSpawn(ResourceType.Stone, 1, 10f, allowed: false);
         Assert.Equal(HostPlayer.SpawnVerdict.Unknown, player.CheckSpawn(ResourceType.Stone, 1, 10f + HostPlayer.SpawnSeconds + 1f));
     }
+    // ---- 동물 공격 (B7) ----
+
+    [Theory]
+    [InlineData(2f, 6.3f, 1f, 99f, true, false, null)]                    // 창으로 바로 앞
+    [InlineData(20f, 6.3f, 1f, 99f, true, false, RejectReasons.TooFar)]   // 창인데 20m
+    [InlineData(2f, 6.3f, 1f, 99f, false, true, RejectReasons.NoWeapon)]  // 창 힘인데 창이 없음
+    [InlineData(100f, 50f, 1f, 99f, false, true, null)]                   // 활로 100m
+    [InlineData(200f, 50f, 1f, 99f, false, true, RejectReasons.TooFar)]   // 활로 200m
+    [InlineData(100f, 50f, 1f, 99f, true, false, RejectReasons.NoWeapon)] // 화살 힘인데 활이 없음
+    [InlineData(100f, 500f, 1f, 99f, true, true, RejectReasons.BadValue)] // 말도 안 되는 힘
+    [InlineData(2f, 6.3f, 30f, 99f, true, true, RejectReasons.BadValue)]  // 맞은 자리가 동물과 멂
+    [InlineData(2f, 6.3f, 1f, .1f, true, true, RejectReasons.TooFast)]    // 너무 빨리 또 맞힘
+    public void Animal_hit_checks_range_weapon_point_and_interval(float distance, float blow, float gap, float since, bool spear, bool bow, string? reason)
+    {
+        var verdict = HuntRule.Check(distance, blow, gap, since, spear, bow);
+        Assert.Equal(reason == null, verdict.Ok);
+        if (reason != null) Assert.Equal(reason, verdict.Reason);
+    }
+
+    [Fact]
+    public void Hit_interval_is_per_animal()
+    {
+        var player = PlayerWith();
+        Assert.True(float.IsPositiveInfinity(player.SinceHit(7, 0f)));
+        player.NoteHit(7, 1f);
+        Assert.Equal(.5f, player.SinceHit(7, 1.5f), 3);
+        Assert.True(float.IsPositiveInfinity(player.SinceHit(8, 1.5f)));
+    }
 }

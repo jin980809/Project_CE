@@ -262,6 +262,47 @@ namespace ProjectCE.Features.HostAuthority
             }
         }
 
+        // ================= 동물 (B7 공격, C7 쓰러진 몸) =================
+        // 동물은 방장 PC에서만 산다. 참가자가 "맞혔다", "이 몸 가져갈게"라고 하면 방장이 거리 등을 본다.
+        // 위치는 사냥 기능(IslandField)이 알려 준다(LocalWildlifeSync가 넘김).
+
+        /// <summary>방장: 참가자의 동물 공격을 받아들일지. 방장 자신은 늘 true.</summary>
+        /// <param name="animalPosition">방장 섬의 그 동물 자리. 모르는 동물이면 null(거절).</param>
+        public static bool AllowAnimalHit(NetworkConnectionToClient conn, long animalId, Vector3? animalPosition, Vector3 blow, Vector3 point)
+        {
+            if (conn == null || conn is LocalConnectionToClient) return true;
+            if (animalPosition == null || !Finite(blow) || !Finite(point)) return false;
+            var at = animalPosition.Value;
+            var player = HostPlayers.GetOrCreate(conn.connectionId);
+            float now = Time.unscaledTime;
+            float distance = conn.identity != null ? Vector3.Distance(conn.identity.transform.position, at) : 0f;
+            // 가방을 아직 모르면 무기는 보지 않는다(접속 직후).
+            bool bagKnown = player != null && player.BagKnown;
+            var verdict = HuntRule.Check(distance, blow.magnitude, Vector3.Distance(point, at),
+                player != null ? player.SinceHit(animalId, now) : float.PositiveInfinity,
+                !bagKnown || player.Bag.Count(ResourceType.Spear) > 0,
+                !bagKnown || player.Bag.Count(ResourceType.Bow) > 0);
+            if (!verdict.Ok)
+            {
+                Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 동물 공격 거절: {verdict.Reason} (거리 {distance:0.0}m, 힘 {blow.magnitude:0.0})");
+                return false;
+            }
+            player?.NoteHit(animalId, now);
+            return true;
+        }
+
+        /// <summary>방장: 참가자가 쓰러진 몸을 줍거나 손질하려 할 때 손이 닿는지. 방장 자신은 늘 true.</summary>
+        public static bool AllowCorpseTake(NetworkConnectionToClient conn, Vector3? corpsePosition)
+        {
+            if (conn == null || conn is LocalConnectionToClient) return true;
+            if (corpsePosition == null)
+            {
+                Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 쓰러진 몸 가져가기 거절: 방장이 모르는 몸");
+                return false;
+            }
+            return InReach(conn, corpsePosition.Value, ReachRule.Corpse, "쓰러진 몸 가져가기");
+        }
+
         private static bool Finite(Vector3 v) =>
             !(float.IsNaN(v.x) || float.IsNaN(v.y) || float.IsNaN(v.z) || float.IsInfinity(v.x) || float.IsInfinity(v.y) || float.IsInfinity(v.z));
     }

@@ -328,7 +328,12 @@ namespace ProjectCE.Features.LocalMulti
             NetworkServer.ReplaceHandler<Msg.AnimalHit>((conn, msg) =>
             {
                 if (conn is LocalConnectionToClient) return; // 방장 자신은 이미 판정했다
-                Instance?._field?.ApplyHit(msg.Id, msg.Blow, msg.Point);
+                var field = Instance?._field;
+                if (field == null) return;
+                // 방장 판정(B7): 거리·무기·맞은 자리·공격 간격. 거절하면 맞지 않은 것으로 둔다(맞힌 사람 화면은 깜빡이기만 했음).
+                Vector3? at = field.TryGetAnimalPosition(msg.Id, out var position) ? position : (Vector3?)null;
+                if (!HostAuthority.HostAuthorityServer.AllowAnimalHit(conn, msg.Id, at, msg.Blow, msg.Point)) return;
+                field.ApplyHit(msg.Id, msg.Blow, msg.Point);
             });
             NetworkServer.ReplaceHandler<Msg.AnimalStartle>((conn, msg) =>
             {
@@ -384,7 +389,16 @@ namespace ProjectCE.Features.LocalMulti
         // 먼저 말한 사람이 가져간다. 방장 화면은 여기서 바로 적용하고, 모두에게 알린다.
         private static void OnServerClaim(NetworkConnectionToClient conn, Msg.AnimalClaim msg)
         {
-            if (!ServerTaken.Add(msg.Id)) return;
+            if (ServerTaken.Contains(msg.Id)) return;
+            // 방장 판정(C7): 쓰러진 몸이 손 닿는 곳에 있는지. 아니면 그 사람에게만 알려 가까이 가서 다시 묻게 한다.
+            var field = Instance?._field;
+            Vector3? at = field != null && field.IsAnimalDead(msg.Id) && field.TryGetAnimalPosition(msg.Id, out var position) ? position : (Vector3?)null;
+            if (!HostAuthority.HostAuthorityServer.AllowCorpseTake(conn, at))
+            {
+                conn.Send(new Msg.AnimalClaimDenied { Id = msg.Id });
+                return;
+            }
+            ServerTaken.Add(msg.Id);
             int by = LocalWorldSync.SlotOf(conn);
             Instance?._field?.ApplyTaken(msg.Id, by == LocalSession.Slot);
             NetworkServer.SendToReady(new Msg.AnimalTaken { Id = msg.Id, By = by });
@@ -418,6 +432,7 @@ namespace ProjectCE.Features.LocalMulti
                 if (NetworkServer.active) return;
                 Instance?.Apply(f => f.RemoveRemote(msg.Id));
             });
+            NetworkClient.ReplaceHandler<Msg.AnimalClaimDenied>(msg => Instance?._field?.ApplyClaimDenied(msg.Id));
             NetworkClient.ReplaceHandler<Msg.AnimalTaken>(msg =>
             {
                 if (NetworkServer.active) return;

@@ -42,6 +42,12 @@ namespace ProjectCE.Features.HostAuthority
         /// <summary>이미 다 캔 채집물.</summary>
         public const string Depleted = "DEPLETED";
 
+        /// <summary>같은 일을 너무 빨리 반복했다(공격 간격 등).</summary>
+        public const string TooFast = "TOO_FAST";
+
+        /// <summary>그 공격에 맞는 무기(창·활)가 가방에 없다.</summary>
+        public const string NoWeapon = "NO_WEAPON";
+
         /// <summary>화면 안내용 짧은 문구.</summary>
         public static string Korean(string reason)
         {
