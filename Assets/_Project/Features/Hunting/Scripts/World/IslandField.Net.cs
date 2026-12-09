@@ -124,7 +124,7 @@ namespace ProjectCE.Features.Hunting
         public void ApplyGore(Vector3 from, Vector3 push, float damage) => Gore(from, push, damage);
 
         static long IdOf(object animal) =>
-            animal is Hare h ? h.netId : animal is FieldRat r ? r.NetId : animal is FieldBoar b ? b.NetId : 0;
+            animal is Hare h ? h.netId : animal is FieldRat r ? r.NetId : animal is FieldBoar b ? b.NetId : animal is FieldWolf w ? w.NetId : animal is FieldDeer d ? d.NetId : 0;
 
         // 방장: 새로 만든 동물에 번호를 붙여 알린다. 그 밖에는 0(번호 없음, 참가자는 SpawnRemote에서 받은 번호를 씀).
         long Announce(WildlifeKind kind, object animal, Transform body)
@@ -148,6 +148,10 @@ namespace ProjectCE.Features.Hunting
         // 화살·칼이 동물에 닿았다. 참가자는 방장에게 알리기만 하고, 방장·혼자는 바로 판정한다.
         void HitAnimal(object animal, Vector3 blow, Vector3 point)
         {
+            // 맞힌 사람 화면에서 바로 깜빡인다(참가자도 방장 판정을 기다리지 않음).
+            if (animal is FieldBoar fb && !fb.Dead) fb.Flash();
+            else if (animal is FieldWolf fw && !fw.Dead) fw.Flash();
+            else if (animal is FieldDeer fd && !fd.Dead) fd.Flash();
             if (RemoteWildlife)
             {
                 long id = IdOf(animal);
@@ -177,6 +181,8 @@ namespace ProjectCE.Features.Hunting
                 }
             }
             else if (animal is FieldBoar b) died = b.Hit(blow, point);
+            else if (animal is FieldWolf w) died = w.Hit(blow, point);
+            else if (animal is FieldDeer d) died = d.Hit(blow, point);
             long id = IdOf(animal);
             if (died && id != 0 && wildlifeRole == WildlifeRole.Host) AnimalKilled?.Invoke(id, blow, point);
         }
@@ -196,24 +202,31 @@ namespace ProjectCE.Features.Hunting
         // ---- 방장 → 참가자
 
         /// <summary>방장: 살아 있는 동물의 번호·위치·방향.</summary>
-        public void CollectPoses(List<long> ids, List<Vector3> positions, List<Quaternion> rotations)
+        // acts: 동물마다 지금 동작(늑대·사슴은 상태 번호, 나머지는 0). 참가자 화면이 같은 동작을 하게 한다.
+        public void CollectPoses(List<long> ids, List<Vector3> positions, List<Quaternion> rotations, List<byte> acts)
         {
             ids.Clear();
             positions.Clear();
             rotations.Clear();
+            acts.Clear();
             foreach (var h in hares)
-                if (h.netId != 0 && h.state != HareState.Dead) AddPose(h.netId, h.body, ids, positions, rotations);
+                if (h.netId != 0 && h.state != HareState.Dead) AddPose(h.netId, h.body, 0, ids, positions, rotations, acts);
             foreach (var r in rats)
-                if (r.NetId != 0 && !r.Dead) AddPose(r.NetId, r.Body, ids, positions, rotations);
+                if (r.NetId != 0 && !r.Dead) AddPose(r.NetId, r.Body, 0, ids, positions, rotations, acts);
             foreach (var b in boars)
-                if (b.NetId != 0 && !b.Dead) AddPose(b.NetId, b.Body, ids, positions, rotations);
+                if (b.NetId != 0 && !b.Dead) AddPose(b.NetId, b.Body, 0, ids, positions, rotations, acts);
+            foreach (var w in wolves)
+                if (w.NetId != 0 && !w.Dead) AddPose(w.NetId, w.Body, w.Act, ids, positions, rotations, acts);
+            foreach (var d in deer)
+                if (d.NetId != 0 && !d.Dead) AddPose(d.NetId, d.Body, d.Act, ids, positions, rotations, acts);
         }
 
-        static void AddPose(long id, Transform body, List<long> ids, List<Vector3> positions, List<Quaternion> rotations)
+        static void AddPose(long id, Transform body, byte act, List<long> ids, List<Vector3> positions, List<Quaternion> rotations, List<byte> acts)
         {
             ids.Add(id);
             positions.Add(body.position);
             rotations.Add(body.rotation);
+            acts.Add(act);
         }
 
         /// <summary>방장: 늦게 들어온 사람에게 보낼 동물 전부(살아 있는 것과 아직 아무도 가져가지 않은 쓰러진 몸).</summary>
@@ -238,6 +251,18 @@ namespace ProjectCE.Features.Hunting
                 if (b.NetId == 0 || takenIds.Contains(b.NetId)) continue;
                 list.Add(new WildlifeAnimal { Id = b.NetId, Kind = WildlifeKind.Boar, Dead = b.Dead,
                     Position = b.Dead ? b.Center : b.Body.position, Rotation = b.Body.rotation });
+            }
+            foreach (var w in wolves)
+            {
+                if (w.NetId == 0 || takenIds.Contains(w.NetId)) continue;
+                list.Add(new WildlifeAnimal { Id = w.NetId, Kind = WildlifeKind.Wolf, Dead = w.Dead,
+                    Position = w.Dead ? w.Center : w.Body.position, Rotation = w.Body.rotation });
+            }
+            foreach (var d in deer)
+            {
+                if (d.NetId == 0 || takenIds.Contains(d.NetId)) continue;
+                list.Add(new WildlifeAnimal { Id = d.NetId, Kind = WildlifeKind.Deer, Dead = d.Dead,
+                    Position = d.Dead ? d.Center : d.Body.position, Rotation = d.Body.rotation });
             }
         }
 
@@ -264,6 +289,18 @@ namespace ProjectCE.Features.Hunting
                     r.SetTarget(a.Position, a.Rotation);
                     animal = r;
                     break;
+                case WildlifeKind.Wolf:
+                    var w = AddWolfAt(a.Position, a.Rotation);
+                    w.NetId = a.Id;
+                    w.SetTarget(a.Position, a.Rotation);
+                    animal = w;
+                    break;
+                case WildlifeKind.Deer:
+                    var d = AddDeerAt(a.Position, a.Rotation);
+                    d.NetId = a.Id;
+                    d.SetTarget(a.Position, a.Rotation);
+                    animal = d;
+                    break;
                 default:
                     var b = AddBoarAt(a.Position, a.Rotation);
                     b.NetId = a.Id;
@@ -277,7 +314,7 @@ namespace ProjectCE.Features.Hunting
         }
 
         /// <summary>참가자: 방장 쪽 위치·방향.</summary>
-        public void SetAnimalPose(long id, Vector3 position, Quaternion rotation)
+        public void SetAnimalPose(long id, Vector3 position, Quaternion rotation, byte act = 0)
         {
             if (!netAnimals.TryGetValue(id, out var animal)) return;
             if (animal is Hare h)
@@ -288,6 +325,16 @@ namespace ProjectCE.Features.Hunting
             }
             else if (animal is FieldRat r) r.SetTarget(position, rotation);
             else if (animal is FieldBoar b) b.SetTarget(position, rotation);
+            else if (animal is FieldWolf w)
+            {
+                w.SetTarget(position, rotation);
+                w.SetAct(act);
+            }
+            else if (animal is FieldDeer d)
+            {
+                d.SetTarget(position, rotation);
+                d.SetAct(act);
+            }
         }
 
         /// <summary>참가자: 방장이 이 동물이 죽었다고 알렸다.</summary>
@@ -300,6 +347,8 @@ namespace ProjectCE.Features.Hunting
             }
             else if (animal is FieldRat r) r.Kill(blow, point);
             else if (animal is FieldBoar b) b.KillNow(blow, point);
+            else if (animal is FieldWolf w) w.KillNow(blow, point);
+            else if (animal is FieldDeer d) d.KillNow(blow, point);
         }
 
         /// <summary>참가자: 방장이 이 동물을 치웠다(멀어졌거나 오래된 몸).</summary>
@@ -322,6 +371,8 @@ namespace ProjectCE.Features.Hunting
                 else if (rats.Contains(r)) RemoveCarcass(r);
             }
             else if (animal is FieldBoar b && boars.Contains(b)) RemoveBoar(b);
+            else if (animal is FieldWolf w && wolves.Contains(w)) RemoveWolf(w);
+            else if (animal is FieldDeer d && deer.Contains(d)) RemoveDeer(d);
         }
 
         // 살아 있는 토끼(참가자 화면): 방장 위치로 부드럽게 옮기고, 움직인 거리만큼 걷기·뛰기 애니메이션을 넘긴다.

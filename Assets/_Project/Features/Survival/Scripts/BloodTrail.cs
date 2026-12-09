@@ -77,6 +77,28 @@ namespace ProjectCE.Features.Survival
         public int Count => drops.Count;
 
         /// <summary>
+        /// around에서 평면 거리 range 안, 떨어진 지 youngerThan초보다 덜 된 방울 중 가장 새로운 방울(짐승이 냄새로 따라올 때).
+        /// 방울은 떨어진 순서대로 쌓이므로 뒤에서부터 본다.
+        /// </summary>
+        public bool Freshest(Vector3 around, float range, float youngerThan, out Vector3 position, out float age)
+        {
+            float range2 = range * range;
+            for (int i = drops.Count - 1; i >= 0; i--)
+            {
+                var d = drops[i];
+                if (d.Age >= youngerThan) continue;
+                float dx = d.Position.x - around.x, dz = d.Position.z - around.z;
+                if (dx * dx + dz * dz > range2) continue;
+                position = d.Position;
+                age = d.Age;
+                return true;
+            }
+            position = default;
+            age = 0;
+            return false;
+        }
+
+        /// <summary>
         /// 매 프레임 부른다. feet는 발 위치, canDrop이 false면(헤엄·잠수 중 등) 떨어뜨리지 않고 있는 자국만 흐려진다.
         /// </summary>
         public void Tick(float dt, Vector3 feet, bool bleeding, bool canDrop)

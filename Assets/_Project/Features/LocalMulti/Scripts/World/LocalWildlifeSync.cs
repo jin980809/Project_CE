@@ -37,6 +37,9 @@ namespace ProjectCE.Features.LocalMulti
         private readonly List<long> _ids = new List<long>();
         private readonly List<Vector3> _positions = new List<Vector3>();
         private readonly List<Quaternion> _rotations = new List<Quaternion>();
+        private readonly List<byte> _acts = new List<byte>();
+        // 방장: 참가자 아바타마다 머리·엉덩이 뼈(늑대가 깔 때 누운 방향을 본다). 모델이 늦게 만들어지면 다시 찾는다.
+        private readonly Dictionary<NetworkSurvivor, (Transform head, Transform hips)> _bones = new Dictionary<NetworkSurvivor, (Transform, Transform)>();
         private readonly List<WildlifeAnimal> _animals = new List<WildlifeAnimal>();
         // 방장: 이미 누가 가져간 몸.
         private static readonly HashSet<long> ServerTaken = new HashSet<long>();
@@ -58,6 +61,8 @@ namespace ProjectCE.Features.LocalMulti
             _field.AnimalKilled += OnAnimalKilled;
             _field.AnimalRemoved += OnAnimalRemoved;
             _field.PeerGored += OnPeerGored;
+            _field.PeerPinChanged += OnPeerPinChanged;
+            _field.PinEscapeRequested += OnPinEscapeRequested;
             _field.HitRequested += OnHitRequested;
             _field.StartleRequested += OnStartleRequested;
             _field.ClaimRequested += OnClaimRequested;
@@ -73,6 +78,8 @@ namespace ProjectCE.Features.LocalMulti
             _field.AnimalKilled -= OnAnimalKilled;
             _field.AnimalRemoved -= OnAnimalRemoved;
             _field.PeerGored -= OnPeerGored;
+            _field.PeerPinChanged -= OnPeerPinChanged;
+            _field.PinEscapeRequested -= OnPinEscapeRequested;
             _field.HitRequested -= OnHitRequested;
             _field.StartleRequested -= OnStartleRequested;
             _field.ClaimRequested -= OnClaimRequested;
@@ -95,13 +102,18 @@ namespace ProjectCE.Features.LocalMulti
             foreach (var avatar in NetworkSurvivor.All)
             {
                 if (avatar == null || avatar.isLocalPlayer) continue;
-                _peers.Add(new WildlifePeer { Slot = avatar.Slot, Position = avatar.transform.position, Down = avatar.Down });
+                var (head, hips) = BonesOf(avatar);
+                _peers.Add(new WildlifePeer
+                {
+                    Slot = avatar.Slot, Position = avatar.transform.position, Down = avatar.Down,
+                    Head = head ? head.position : Vector3.zero, Hips = hips ? hips.position : Vector3.zero,
+                });
             }
             _field.SetPeers(_peers);
 
             if (Time.unscaledTime < _nextPose || !NetworkServer.active) return;
             _nextPose = Time.unscaledTime + PoseInterval;
-            _field.CollectPoses(_ids, _positions, _rotations);
+            _field.CollectPoses(_ids, _positions, _rotations, _acts);
             // 순서 보장 없는 채널은 한 번에 보낼 수 있는 크기가 작아서 나눠 보낸다(한 마리 36바이트).
             for (int start = 0; start < _ids.Count; start += PosesPerMessage)
             {
@@ -111,8 +123,17 @@ namespace ProjectCE.Features.LocalMulti
                     Ids = _ids.GetRange(start, count).ToArray(),
                     Positions = _positions.GetRange(start, count).ToArray(),
                     Rotations = _rotations.GetRange(start, count).ToArray(),
+                    Acts = _acts.GetRange(start, count).ToArray(),
                 }, Channels.Unreliable);
             }
+        }
+
+        private (Transform head, Transform hips) BonesOf(NetworkSurvivor avatar)
+        {
+            if (_bones.TryGetValue(avatar, out var found) && found.head && found.hips) return found;
+            found = (SurvivorBody.Bone(avatar.transform, "Head"), SurvivorBody.Bone(avatar.transform, "Hips"));
+            _bones[avatar] = found;
+            return found;
         }
 
         // 참가자: 섬이 준비됐으면 바로, 아니면 준비된 뒤에.
@@ -153,6 +174,21 @@ namespace ProjectCE.Features.LocalMulti
                     conn.Send(new Msg.PeerGore { From = from, Push = push, Damage = damage });
                     return;
                 }
+        }
+
+        private void OnPeerPinChanged(int slot, long wolfId, bool on)
+        {
+            foreach (var conn in NetworkServer.connections.Values)
+                if (LocalWorldSync.SlotOf(conn) == slot && !(conn is LocalConnectionToClient))
+                {
+                    conn.Send(new Msg.PeerPin { WolfId = wolfId, On = on });
+                    return;
+                }
+        }
+
+        private void OnPinEscapeRequested(long wolfId)
+        {
+            if (NetworkClient.isConnected && !NetworkServer.active) NetworkClient.Send(new Msg.PinEscape { WolfId = wolfId });
         }
 
         private void OnHitRequested(long id, Vector3 blow, Vector3 point)
@@ -213,6 +249,11 @@ namespace ProjectCE.Features.LocalMulti
                 Instance?._field?.ApplyStartle(msg.Point);
             });
             NetworkServer.ReplaceHandler<Msg.AnimalClaim>(OnServerClaim);
+            NetworkServer.ReplaceHandler<Msg.PinEscape>((conn, msg) =>
+            {
+                if (conn is LocalConnectionToClient) return;
+                Instance?._field?.ApplyPinEscape(LocalWorldSync.SlotOf(conn), msg.WolfId);
+            });
             NetworkServer.ReplaceHandler<Msg.BerryClaim>(OnServerBerryClaim);
         }
 
@@ -253,7 +294,8 @@ namespace ProjectCE.Features.LocalMulti
                 var sync = Instance;
                 if (sync == null || sync._field == null || !sync._field.WildlifeReady) return; // 위치는 다음 것이 곧 온다
                 int count = Mathf.Min(msg.Ids.Length, Mathf.Min(msg.Positions?.Length ?? 0, msg.Rotations?.Length ?? 0));
-                for (int i = 0; i < count; i++) sync._field.SetAnimalPose(msg.Ids[i], msg.Positions[i], msg.Rotations[i]);
+                for (int i = 0; i < count; i++)
+                    sync._field.SetAnimalPose(msg.Ids[i], msg.Positions[i], msg.Rotations[i], msg.Acts != null && i < msg.Acts.Length ? msg.Acts[i] : (byte)0);
             });
             NetworkClient.ReplaceHandler<Msg.AnimalKill>(msg =>
             {
@@ -286,6 +328,11 @@ namespace ProjectCE.Features.LocalMulti
             {
                 if (NetworkServer.active) return;
                 Instance?.Apply(f => f.ApplyGore(msg.From, msg.Push, msg.Damage));
+            });
+            NetworkClient.ReplaceHandler<Msg.PeerPin>(msg =>
+            {
+                if (NetworkServer.active) return;
+                Instance?.Apply(f => f.ApplyPeerPin(msg.WolfId, msg.On));
             });
         }
     }

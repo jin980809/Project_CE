@@ -260,6 +260,8 @@ namespace ProjectCE.Features.LocalMulti
             public long[] Ids;
             public UnityEngine.Vector3[] Positions;
             public UnityEngine.Quaternion[] Rotations;
+            // 동물마다 지금 동작(늑대의 으르렁·물기·올라타기 등). 나머지 동물은 0.
+            public byte[] Acts;
         }
 
         /// <summary>방장 → 모두: 동물이 죽었다(맞은 방향·자리로 같은 쪽으로 쓰러짐).</summary>
@@ -392,6 +394,19 @@ namespace ProjectCE.Features.LocalMulti
             public UnityEngine.Vector3[] Grounds;
             public float[] Yaws;
             public float Liters;
+        }
+
+        /// <summary>방장 → 깔린 참가자 한 명: 늑대(WolfId)가 나를 깔았다(On) / 풀었다.</summary>
+        public struct PeerPin : NetworkMessage
+        {
+            public long WolfId;
+            public bool On;
+        }
+
+        /// <summary>참가자 → 방장: 나를 깔고 있던 늑대(WolfId)를 연타로 밀쳐냈다.</summary>
+        public struct PinEscape : NetworkMessage
+        {
+            public long WolfId;
         }
     }
 }

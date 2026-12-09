@@ -22,6 +22,8 @@ namespace ProjectCE.Features.UI
         // 아래 가운데 퀵슬롯(5칸, 58 간격 6 → 314)의 반폭과 띄울 거리. 좁은 화면에서는 왼쪽 상자를 줄여 겹치지 않게 한다.
         const float QuickbarHalf = 157, QuickbarGap = 12;
         const float HpBar = 13, StaminaBar = 8, BarGap = 7, IconSize = 13, IconGap = 6;
+        // 맞았을 때 체력바 깜빡임 횟수와 붉은 테두리 두께.
+        const float HitBlinks = 3, HitRing = 2.5f;
         const float TagHeight = 19, TagPad = 7, TagGap = 5, TagFont = 10, TagRows = 2, TagsGap = 8;
 
         static readonly Color PanelShadow = new Color(0, 0, 0, .35f);
@@ -132,8 +134,18 @@ namespace ProjectCE.Features.UI
             // 체력
             var hpRow = new Rect(barLeft, top, barWidth, HpBar * s);
             Icon(art.Heart, SurvivalHudArt.HeartColor, new Rect(left, hpRow.center.y - IconSize * s * .5f, IconSize * s, IconSize * s));
+            // 맞으면 체력바가 세 번 깜빡인다: 바 둘레의 붉은 테두리와 남은 체력 위의 흰빛. 깜빡임마다 바로 밝아졌다가 사그라진다.
+            float hit = 0;
+            if (status.HitFlash > 0)
+            {
+                float blink = Mathf.Repeat((1 - status.HitFlash) * HitBlinks, 1);
+                hit = (1 - blink) * (1 - blink) * Mathf.Lerp(.5f, 1, status.HitFlash);
+                float ring = HitRing * s;
+                var outer = new Rect(hpRow.x - ring, hpRow.y - ring, hpRow.width + ring * 2, hpRow.height + ring * 2);
+                Rounded(outer, Texture2D.whiteTexture, new Color(1, .22f, .16f, .9f * hit), outer.height * .5f);
+            }
             Bar(hpRow, art.HpTrack, art.HpFill, status.Health01, Color.white, s);
-            if (status.HitFlash > 0) Rounded(new Rect(hpRow.x, hpRow.y, hpRow.width * Mathf.Clamp01(status.Health01), hpRow.height), Texture2D.whiteTexture, new Color(1, 1, 1, .6f * status.HitFlash), hpRow.height * .5f);
+            if (hit > 0) Rounded(new Rect(hpRow.x, hpRow.y, hpRow.width * Mathf.Clamp01(status.Health01), hpRow.height), Texture2D.whiteTexture, new Color(1, 1, 1, .75f * hit), hpRow.height * .5f);
             if (status.HealthFalling)
             {
                 drainStyle.normal.textColor = new Color(0, 0, 0, .7f);

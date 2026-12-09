@@ -1,0 +1,763 @@
+using UnityEngine;
+
+namespace ProjectCE.Features.Hunting
+{
+    // 늑대(적대 동물). 습성은 기획이 정해지기 전의 임시 행동이다: 숲을 돌아다니며 가끔 울부짖고, 생존자를 발견하면
+    // 으르렁거리며 노려보다가 질주해 달려들어 문다. 문 뒤에는 잠깐 물러났다가 다시 으르렁거리고 덤빈다(치고 빠지기).
+    // 화살·창을 맞으면 움찔한 뒤 바로 달려들고, 체력이 다하면 WolfRagdoll로 쓰러진다. 손질은 쓰러진 자리에서만 한다.
+    // 모델·모션은 CastEmber 늑대 R4(Resources/Hunting/Models/FieldWolf.fbx). 걸음 속도는 R4 설명서와 Blender 측정값.
+    public sealed class FieldWolf : System.IDisposable
+    {
+        // Dead는 맨 끝이어야 한다(SetAct가 Dead 이상은 받지 않음).
+        enum State { Wander, Howl, Growl, Chase, Bite, Retreat, Flinch, Pin, Thrown, Track, Circle, Dead }
+
+        // 클립 순서(FieldMotion 입력). 0 IDLE, 1~3 걸음(같은 박자로 섞음), 4~ 한 번 하는 동작.
+        const int AttackClip = 4, HitClip = 5, HowlClip = 6, GrowlClip = 7;
+        // 클립 길이(초)와 한 주기에 나가는 거리(m). WALK 1.0초·0.5m, RUN 0.5초·0.99m, GALLOP 0.4초·3.4m.
+        const float AttackSeconds = .8f, HitSeconds = .367f, HowlSeconds = 3, GrowlSeconds = 1.8f;
+        const float WalkStride = .5f, RunStride = .99f, GallopStride = 3.4f;
+        // 발이 미끄러지지 않는 기준 속도(m/s, 모델 크기 1 기준). 실제 속도는 몸 크기(Scale)를 곱한다:
+        // 크기를 키우면 보폭도 커지므로 같은 속도로 움직이면 다리가 느리게 움직여 허공을 걷는 것처럼 보인다.
+        const float WalkSpeed = .5f, TrotSpeed = 1.97f;
+        // 질주 클립은 한 주기(0.4초)에 3.4m를 날아가는 큰 도약이라, 추격 속도(7m/s)에 보폭을 맞추면 다리가 반 속도로 느려져
+        // 공중에 떠 있는 것처럼 보인다. 질주는 적어도 이 빠르기(주기/초)로 돌린다(땅에 닿는 순간이 짧아 발 밀림은 거의 안 보임).
+        const float GallopMinRate = 2.2f;
+
+        // 체력: 몸통 화살 1, 머리 화살 2.
+        public const int MaxHealth = 3;
+        // 발견: 앞쪽 SightAngle(좌우 합 140°) 안 SightRange, 또는 HearRange 안에서 뛰고 있으면 알아챈다. GiveUp보다 멀어지면 포기.
+        const float SightRange = 20, SightAngle = 70, HearRange = 12, GiveUp = 30;
+        // 으르렁거리며 노려보는 시간(처음 발견, 물러난 뒤), 그동안 생존자 쪽으로 도는 속도(도/초).
+        const float GrowlFirst = 1.6f, GrowlAgain = .9f, GrowlTurn = 240;
+        // 추격: 최고 속도(질주 8.5보다 조금 느려 생존자가 버틸 틈), 가속 시간, 꺾는 속도(도/초), 최대 추격 시간.
+        const float ChaseSpeed = 7, ChaseRamp = .6f, ChaseTurn = 220, ChaseSeconds = 8;
+        // 주둥이가 생존자에게 이만큼 다가오면 달려들어 문다. 달려드는 동안(턱이 닫힐 때까지) LungeSpeed로 앞으로 나간다.
+        const float BiteStart = 1.7f, LungeSpeed = 3.2f;
+        // ATTACK(수정판: 앞발 들고 고개를 흔든 뒤 문다) 18프레임(0.6초)에 턱이 닫힌다. 그때 주둥이에서 생존자까지 평면 거리와 높이 차로 판정한다.
+        const float BiteMoment = .6f, BiteReach = .9f, BiteHeight = 1.2f;
+        public const float BiteDamage = 15;
+        // 물린 생존자가 밀려나는 비율(IslandField.Gore의 push 길이, 1 = 4m). 0.25 = 1m.
+        const float BitePush = .25f;
+        // 추격 중 나무·바위에 막히면 생존자 반대쪽으로 RetreatSeconds 동안 속보로 물러났다가 다시 노린다.
+        const float RetreatSeconds = 1.3f;
+        // 올라타기(제압): 이 PC 생존자를 물면 덮쳐 깔고 PinBiteEvery초마다 물어뜯는다(ATTACK 뒤 남는 시간은 으르렁).
+        // 늑대는 누운 생존자 몸 위에 서서 머리 쪽을 보고, 주둥이가 얼굴에서 PinFaceGap(모델 크기 1 기준 m) 앞에 오게 한다.
+        // 생존자 뼈를 모르면 덮친 방향 그대로 발에서 PinStand 뒤에 선다.
+        const float PinBiteEvery = 1.0f, PinBiteDamage = 8, PinStand = .3f, PinFaceGap = .05f;
+        // 밀쳐지면 ThrowDistance(m) 날아가고 ThrownSeconds 동안 휘청인 뒤 다시 으르렁거리며 달려든다.
+        // 그 뒤 PinCooldown초 동안은 덮치지 않고 보통 물기(짧은 넉백)만 한다(계속 깔리지 않게).
+        const float ThrowDistance = 2.5f, ThrownSeconds = 1.0f, PinCooldown = 6;
+        // 올라타기(제압)는 지금 끈다(12/9): 무리에게 둘러싸였을 때 깔리면 빠져나올 틈이 없어서, 물기(넉백·번쩍임)만 한다.
+        static readonly bool PinAttacks = false;
+        // 무리: 따라다니는 늑대가 우두머리에게서 이만큼 멀어지면 다가간다(m). 우두머리 둘레 FollowGap 거리에 자리를 나눠 선다.
+        const float FollowGap = 4, FollowFar = 12;
+        // 무리의 다른 늑대가 막 물었으면, 그동안 생존자 둘레 CircleRadius(m)를 속보로 돌며 기회를 본다(CircleMin~Max초).
+        const float CircleRadius = 3.5f, CircleMin = .8f, CircleMax = 1.8f;
+        // 핏자국 냄새: 돌아다니다 SmellRange(m) 안의 핏방울을 맡으면 더 새로운 방울 쪽으로 따라간다. SmellEvery초마다 확인.
+        // 방울에 SniffReach(m)까지 다가가면 다음(더 새로운) 방울을 찾는다. 없으면 그만둔다.
+        const float SmellRange = 25, SmellEvery = 1, SniffReach = 1.5f, TrackSpeed = 1.6f;
+        // 생존자가 불·텐트 곁(늑대가 들어가지 않는 곳)에 있으면 가장자리에서 으르렁거리며 BesiegeSeconds초 기다리다 포기한다.
+        const float BesiegeSeconds = 12;
+        // 돌아다니다 멈출 때 울부짖을 확률.
+        const float HowlChance = .15f;
+        // 생존자가 쓰러져 있으면 이 시간 동안 관심을 끄고 돌아다닌다.
+        const float CalmSeconds = 6;
+        // 모델 기준(크기 1, 미터) 화살 판정 캡슐: 엉덩이~주둥이와 두께. 머리 판정은 주둥이에서 HeadReach 안.
+        static readonly Vector3 Rump = new Vector3(0, .42f, -.22f), Snout = new Vector3(0, .50f, .46f);
+        const float BodyRadius = .14f, HeadReach = .22f;
+        // 죽을 때 랙돌에 더하는 것: 달리던 속도 유지 비율, 화살 방향 밀기, 구르기(라디안/초), 충격.
+        const float KeptSpeed = .6f, KnockSpeed = .8f, RollSpin = 3f, KnockImpulse = 12;
+        const float StuckSeconds = 2;
+        // 맞고 살아남으면 맞은 방향으로 HitPush(m)만큼 HitPushSeconds 동안 밀려난다(처음이 가장 빠르고 줄어듦).
+        const float HitPush = .9f, HitPushSeconds = .2f;
+
+        readonly IslandField island;
+        readonly Transform body;
+        readonly FieldMotion motion;
+        readonly HitFlash flash;
+        readonly WolfRagdoll ragdoll;
+        State state = State.Wander;
+        Vector3 heading, velocity, push;
+        float timer, clock, phase, speed, travelSpeed, calm, stuck;
+        // 물기를 시작하고 지난 시간. timer는 Tick마다 줄어들어서 따로 센다.
+        float biteTime;
+        // 올라탄 뒤 지난 시간과 덮친 방향, 다시 덮칠 수 있을 때까지 남은 시간.
+        float pinTime, pinWait;
+        Vector3 pinDir;
+        int pinBites;
+        float walk, trot, gallop;
+        int actClip = GrowlClip;
+        float actTime, actWeight;
+        bool moving, bitten, settled;
+
+        public int Health { get; private set; } = MaxHealth;
+        public bool Dead => state == State.Dead;
+        // 땅에 쓰러진 몸(손질할 수 있음). 늑대는 허리에 매달지 않는다.
+        public bool Lying => Dead;
+        public bool Hostile => state == State.Growl || state == State.Chase || state == State.Bite || state == State.Flinch;
+        public Transform Body => body;
+        public Vector3 Tail => body.TransformPoint(Rump);
+        public Vector3 Nose => body.TransformPoint(Snout);
+        public float Radius => BodyRadius * body.lossyScale.z;
+        float Scale => body.lossyScale.z;
+        public Vector3 Center => ragdoll.Center;
+        public Transform Nearest(Vector3 point) => ragdoll.Nearest(point);
+
+        /// <summary>속한 무리(혼자면 null). 방장 PC에서만 쓴다.</summary>
+        public WolfPack Pack { get; set; }
+        Vector3 trackPoint;
+        float trackAge, smellWait, besiege, circleSide = 1;
+
+        // ---- 로컬 멀티: 참가자 화면에서는 방장이 보낸 위치를 따라가기만 한다(IslandField.Net.cs).
+        // 으르렁·물기·올라타기 같은 동작은 Act(지금 상태)로 함께 보내고, 참가자 화면은 SetAct로 같은 동작을 한다.
+        public long NetId { get; set; }
+
+        /// <summary>방장: 참가자 화면에 보낼 지금 동작(상태 번호).</summary>
+        public byte Act => (byte)state;
+
+        /// <summary>참가자: 방장 늑대의 동작. 바뀌면 그 동작을 처음부터 한다. 죽음은 KillNow로만 받는다.</summary>
+        public void SetAct(byte act)
+        {
+            if (Dead || act >= (byte)State.Dead) return;
+            var next = (State)act;
+            if (next == state) return;
+            state = next;
+            biteTime = pinTime = 0;
+            timer = next == State.Flinch ? HitSeconds : next == State.Howl ? HowlSeconds : next == State.Thrown ? ThrownSeconds : 0;
+            if (next == State.Thrown) flash.Trigger(.22f);
+        }
+        Vector3 netPos;
+        Quaternion netRot;
+        bool netSet;
+        const float FollowSharpness = 12, SnapDistance = 6;
+
+        /// <summary>방장 쪽 위치·방향. 다음 Follow부터 그쪽으로 부드럽게 옮긴다.</summary>
+        public void SetTarget(Vector3 position, Quaternion rotation)
+        {
+            netPos = position;
+            netRot = rotation;
+            if (!netSet) body.SetPositionAndRotation(position, rotation);
+            netSet = true;
+        }
+
+        /// <summary>살아 있는 동안 Tick 대신 부른다. 움직인 속도로 걸음 애니메이션을 고른다.</summary>
+        public void Follow(float dt)
+        {
+            flash.Tick(dt);
+            if (Dead || dt <= 0) return;
+            clock += dt;
+            // 동작 시간은 방장과 같은 방식으로 흐른다(SetAct에서 0으로 맞춤).
+            timer -= dt;
+            biteTime += dt;
+            pinTime += dt;
+            var before = body.position;
+            if (netSet)
+            {
+                float k = 1 - Mathf.Exp(-FollowSharpness * dt);
+                body.position = (netPos - before).sqrMagnitude > SnapDistance * SnapDistance ? netPos : Vector3.Lerp(before, netPos, k);
+                body.rotation = Quaternion.Slerp(body.rotation, netRot, k);
+            }
+            var moved = body.position - before;
+            velocity = moved / dt;
+            moved.y = 0;
+            float travel = moved.magnitude;
+            speed = Mathf.Lerp(speed, travel / dt, 1 - Mathf.Exp(-10 * dt));
+            travelSpeed = speed;
+            Advance(travel);
+            Animate(dt);
+        }
+
+        /// <summary>방장이 "죽었다"고 알려 왔을 때(참가자 화면). 체력과 상관없이 쓰러진다.</summary>
+        public void KillNow(Vector3 blow, Vector3 point)
+        {
+            if (Dead) return;
+            Health = 0;
+            Kill(blow, point);
+        }
+
+        public FieldWolf(IslandField island, Transform body, GameObject model, PhysicsMaterial surface)
+        {
+            this.island = island;
+            this.body = body;
+            FaceForward(body, model.transform);
+            // 첫 클립이 뼈를 움직이기 전에 만들어야 관절 한계가 기본 자세에 맞는다.
+            ragdoll = new WolfRagdoll(body, surface);
+            heading = Flat(body.forward);
+            clock = Random.Range(0f, 3f);
+            timer = Random.Range(.5f, 2f);
+            motion = new FieldMotion(model, "FieldWolf", 3, "IDLE", "WALK", "RUN", "GALLOP", "ATTACK", "HIT", "HOWL", "GROWL");
+            flash = new HitFlash(model, new Color(1, 1, 1, .85f));
+        }
+
+        // 모델이 몸(body)의 +Z를 보게 돌린다. FBX의 축 변환 설정과 상관없이 골반 → 머리 방향을 앞으로 맞춘다.
+        static void FaceForward(Transform body, Transform model)
+        {
+            Transform pelvis = null, head = null;
+            foreach (var t in model.GetComponentsInChildren<Transform>())
+            {
+                if (t.name == "Pelvis") pelvis = t;
+                else if (t.name == "Head") head = t;
+            }
+            if (!pelvis || !head) throw new System.InvalidOperationException("Missing wolf bone: Pelvis/Head");
+            var ahead = body.InverseTransformDirection(head.position - pelvis.position);
+            ahead.y = 0;
+            if (ahead.sqrMagnitude < 1e-6f) return;
+            model.localRotation = Quaternion.AngleAxis(Vector3.SignedAngle(ahead, Vector3.forward, Vector3.up), Vector3.up) * model.localRotation;
+        }
+
+        static Vector3 Flat(Vector3 v)
+        {
+            v.y = 0;
+            return v.sqrMagnitude > 1e-6f ? v.normalized : Vector3.forward;
+        }
+
+        // 화살·창에 맞음. 머리면 2, 몸통이면 1. 체력이 남으면 움찔한 뒤 쏜 쪽으로 달려든다. 죽었으면 true.
+        public bool Hit(Vector3 blow, Vector3 point)
+        {
+            if (Dead) return false;
+            bool headShot = (point - Nose).sqrMagnitude < HeadReach * HeadReach * body.lossyScale.z * body.lossyScale.z;
+            Health -= headShot ? 2 : 1;
+            if (Health <= 0)
+            {
+                Kill(blow, point);
+                return true;
+            }
+            calm = 0;
+            Pack?.Alarm(this);
+            if (state == State.Pin) return false;
+            push = Flat(blow) * (2 * HitPush / HitPushSeconds);
+            if (state != State.Bite && state != State.Thrown)
+            {
+                state = State.Flinch;
+                timer = HitSeconds;
+                moving = false;
+                speed = 0;
+            }
+            return false;
+        }
+
+        void Kill(Vector3 blow, Vector3 point)
+        {
+            state = State.Dead;
+            settled = false;
+            motion.Stop();
+            var way = blow.normalized;
+            float across = Vector3.Dot(way, body.right);
+            float side = Mathf.Abs(across) > .3f ? -Mathf.Sign(across) : Random.value < .5f ? -1 : 1;
+            ragdoll.Drop(velocity * KeptSpeed + Flat(way) * KnockSpeed, body.forward * (side * RollSpin), point, way * KnockImpulse);
+        }
+
+        // 근처에 화살이 떨어짐. 늑대는 도망가지 않고 그쪽을 경계한다.
+        public void Scare()
+        {
+            if ((state == State.Wander || state == State.Howl || state == State.Track) && calm <= 0) BeginGrowl(GrowlFirst);
+        }
+
+        /// <summary>무리의 다른 늑대가 생존자를 알아챘다. 돌아다니던 중이면 조금 늦게 따라 으르렁거린다.</summary>
+        public void Alert()
+        {
+            if ((state == State.Wander || state == State.Howl || state == State.Track) && calm <= 0)
+                BeginGrowl(GrowlFirst + Random.Range(.1f, .5f));
+        }
+
+        // 생존자를 알아챔: 으르렁거리고 무리에게 알린다.
+        void Spotted()
+        {
+            BeginGrowl(GrowlFirst);
+            Pack?.Alarm(this);
+        }
+
+        void BeginCircle()
+        {
+            state = State.Circle;
+            timer = Random.Range(CircleMin, CircleMax);
+            circleSide = Random.value < .5f ? -1 : 1;
+        }
+
+        void BeginGrowl(float seconds)
+        {
+            state = State.Growl;
+            timer = seconds;
+            moving = false;
+            speed = 0;
+        }
+
+        void BeginChase()
+        {
+            state = State.Chase;
+            timer = ChaseSeconds;
+            speed = Mathf.Max(speed, TrotSpeed * Scale);
+        }
+
+        void BeginBite(Vector3 player)
+        {
+            state = State.Bite;
+            biteTime = 0;
+            bitten = false;
+            heading = Flat(player - body.position);
+        }
+
+        void BeginWander()
+        {
+            state = State.Wander;
+            timer = 0;
+            moving = true;
+        }
+
+        // player: 생존자 발 위치. running: 뛰는 중(소리로 알아챔). targetable: 생존자를 때릴 수 있는 상태(쓰러져 있지 않음).
+        // 물리면 IslandField.Gore가 체력과 넉백을 처리한다.
+        public void Tick(float dt, Vector3 player, bool running, bool targetable)
+        {
+            flash.Tick(dt);
+            if (Dead)
+            {
+                // 멈춘 몸은 얼려서 물리 비용을 없앤다.
+                if (!settled && ragdoll.AtRest(dt))
+                {
+                    settled = true;
+                    ragdoll.Freeze();
+                }
+                return;
+            }
+            clock += dt;
+            timer -= dt;
+            calm -= dt;
+            pinWait -= dt;
+            smellWait -= dt;
+            Pushed(dt);
+            if (!targetable && state != State.Wander && state != State.Howl && calm <= 0)
+            {
+                // 쓰러진 생존자는 더 공격하지 않고 잠시 관심을 끈다.
+                calm = CalmSeconds;
+                BeginWander();
+            }
+            var toPlayer = player - body.position; toPlayer.y = 0;
+            float distance = toPlayer.magnitude;
+            // 생존자가 불·텐트 곁이면 그 안으로 쫓아 들어가지 않는다.
+            bool sheltered = island.Repels(player);
+            if (!sheltered) besiege = 0;
+            travelSpeed = 0;
+            switch (state)
+            {
+                case State.Wander:
+                    if (calm <= 0 && targetable && Notices(player, distance, running)) { Spotted(); break; }
+                    if (Smell()) break;
+                    Wander(dt);
+                    break;
+                case State.Track:
+                    if (calm <= 0 && targetable && Notices(player, distance, running)) { Spotted(); break; }
+                    Track(dt);
+                    break;
+                case State.Howl:
+                    if (calm <= 0 && targetable && Notices(player, distance, running)) { Spotted(); break; }
+                    if (timer <= 0) BeginWander();
+                    break;
+                case State.Growl:
+                    Face(toPlayer, GrowlTurn * dt);
+                    if (distance > GiveUp) { BeginWander(); break; }
+                    if (timer > 0) break;
+                    if (!sheltered) { BeginChase(); break; }
+                    // 불 곁의 생존자: 가장자리에서 노려보다가 오래 기다리면 포기하고 돌아간다.
+                    besiege += GrowlAgain;
+                    if (besiege >= BesiegeSeconds)
+                    {
+                        calm = CalmSeconds;
+                        BeginWander();
+                    }
+                    else timer = GrowlAgain;
+                    break;
+                case State.Circle:
+                    Circle(dt, player, toPlayer, distance, sheltered);
+                    break;
+                case State.Flinch:
+                    Face(toPlayer, GrowlTurn * dt);
+                    if (timer <= 0) BeginChase();
+                    break;
+                case State.Chase:
+                    Chase(dt, player, distance);
+                    break;
+                case State.Bite:
+                    Bite(dt, player);
+                    break;
+                case State.Pin:
+                    Pin(dt, player);
+                    break;
+                case State.Thrown:
+                    // 밀쳐져 날아간 뒤 휘청인다. 생존자 쪽을 다시 본다.
+                    Face(toPlayer, 120 * dt);
+                    if (timer <= 0) BeginGrowl(GrowlAgain);
+                    break;
+                case State.Retreat:
+                    // 생존자 반대쪽(조금 비스듬히)으로 속보.
+                    var away = Quaternion.Euler(0, 30, 0) * -Flat(toPlayer);
+                    Face(away, 360 * dt);
+                    speed = TrotSpeed * Scale;
+                    if (!Move(Flat(body.forward), speed * dt)) timer = 0;
+                    if (timer > 0) break;
+                    if (calm <= 0 && targetable && distance < GiveUp) BeginGrowl(GrowlAgain);
+                    else BeginWander();
+                    break;
+            }
+            Animate(dt);
+        }
+
+        bool Notices(Vector3 player, float distance, bool running)
+        {
+            if (distance < HearRange && running) return true;
+            if (distance > SightRange) return false;
+            var toPlayer = player - body.position; toPlayer.y = 0;
+            if (Vector3.Angle(Flat(body.forward), toPlayer) > SightAngle) return false;
+            // 나무·바위 너머는 보지 못한다.
+            return island.ClearLine(body.position + Vector3.up * .5f, player + Vector3.up * 1.2f);
+        }
+
+        float wanderSpeed = WalkSpeed;
+
+        void Wander(float dt)
+        {
+            var leader = Pack?.Leader;
+            if (leader != null && leader != this)
+            {
+                // 따라다니는 늑대: 우두머리 둘레 자기 자리에서 멀어지면 다가간다. 가까우면 그 자리에서 가볍게 서성인다.
+                float angle = 140 + 80 * (Pack.IndexOf(this) % 2) * (Pack.IndexOf(this) > 1 ? -1 : 1);
+                var spot = leader.Body.position + Quaternion.Euler(0, angle, 0) * Flat(leader.Body.forward) * (FollowGap * Scale / 1.5f);
+                var toSpot = spot - body.position; toSpot.y = 0;
+                float gap = toSpot.magnitude;
+                if (gap > FollowGap * .6f)
+                {
+                    moving = true;
+                    heading = toSpot;
+                    wanderSpeed = (gap > FollowFar ? TrotSpeed : WalkSpeed * 1.3f) * Scale;
+                    timer = Mathf.Max(timer, .5f);
+                }
+                else if (moving && timer > 1) timer = 1;
+            }
+            if (timer <= 0)
+            {
+                moving = !moving;
+                if (moving)
+                {
+                    heading = Quaternion.Euler(0, Random.Range(-70f, 70f), 0) * heading;
+                    // 우두머리는 영역 밖으로 나가면 영역 가운데 쪽으로 돌아온다.
+                    if (Pack != null && leader == this)
+                    {
+                        var home = Pack.Home - body.position; home.y = 0;
+                        if (home.magnitude > Pack.Radius * .7f)
+                            heading = Quaternion.Euler(0, Random.Range(-30f, 30f), 0) * home;
+                    }
+                    // 대부분 천천히 걷고, 가끔 속보로 이동한다.
+                    wanderSpeed = (Random.value < .35f ? TrotSpeed : WalkSpeed * 1.1f) * Scale;
+                    timer = Random.Range(3f, 7f);
+                }
+                else if (Random.value < HowlChance)
+                {
+                    state = State.Howl;
+                    timer = HowlSeconds;
+                    speed = 0;
+                    return;
+                }
+                else timer = Random.Range(2f, 5f);
+            }
+            speed = moving ? wanderSpeed : 0;
+            if (!moving) return;
+            Face(heading, 90 * dt);
+            if (Move(Flat(body.forward), wanderSpeed * dt)) return;
+            // 막히면 다른 방향을 고른다.
+            heading = Quaternion.Euler(0, Random.Range(90f, 270f), 0) * heading;
+            timer = Mathf.Min(timer, .3f);
+            moving = false;
+        }
+
+        // 바람결에 핏자국 냄새를 맡으면 따라가기 시작한다(무리면 우두머리만, 나머지는 우두머리를 따라간다).
+        bool Smell()
+        {
+            if (smellWait > 0 || Pack != null && Pack.Leader != this) return false;
+            smellWait = SmellEvery;
+            if (!island.BloodScent(body.position, SmellRange, float.MaxValue, out trackPoint, out trackAge)) return false;
+            state = State.Track;
+            moving = true;
+            return true;
+        }
+
+        // 핏방울을 하나씩 더 새로운 쪽으로 따라간다. 코를 낮추고 속보보다 느리게.
+        void Track(float dt)
+        {
+            var to = trackPoint - body.position; to.y = 0;
+            if (to.magnitude < SniffReach * Scale)
+            {
+                if (!island.BloodScent(body.position, SmellRange, trackAge - .01f, out trackPoint, out trackAge))
+                {
+                    // 자국이 끊겼다.
+                    BeginWander();
+                    smellWait = SmellEvery * 5;
+                    return;
+                }
+                to = trackPoint - body.position; to.y = 0;
+            }
+            speed = TrackSpeed * Scale;
+            Face(to, 180 * dt);
+            if (!Move(Flat(body.forward), speed * dt))
+            {
+                BeginWander();
+                smellWait = SmellEvery * 5;
+            }
+        }
+
+        // 무리의 다른 늑대가 막 물었다: 생존자 둘레를 돌며 기다렸다가 다시 달려든다.
+        void Circle(float dt, Vector3 player, Vector3 toPlayer, float distance, bool sheltered)
+        {
+            if (sheltered) { BeginGrowl(GrowlAgain); return; }
+            if (distance > GiveUp) { BeginWander(); return; }
+            var round = Vector3.Cross(Vector3.up, Flat(toPlayer)) * circleSide;
+            // 반지름을 유지하도록 안쪽·바깥쪽으로 조금 기운다.
+            var way = round + Flat(toPlayer) * Mathf.Clamp((distance - CircleRadius * Scale / 1.5f) * .5f, -.7f, .7f);
+            speed = TrotSpeed * Scale;
+            Face(way, 360 * dt);
+            if (!Move(Flat(body.forward), speed * dt)) circleSide = -circleSide;
+            if (timer <= 0) BeginChase();
+        }
+
+        void Chase(float dt, Vector3 player, float distance)
+        {
+            if (distance > GiveUp || timer <= 0) { BeginWander(); return; }
+            if (island.Repels(player)) { BeginGrowl(GrowlAgain); return; }
+            speed = Mathf.MoveTowards(speed, ChaseSpeed, ChaseSpeed / ChaseRamp * dt);
+            var want = Flat(player - body.position);
+            heading = Vector3.RotateTowards(Flat(body.forward), want, ChaseTurn * Mathf.Deg2Rad * dt, 0);
+            Face(heading, 720 * dt);
+            if (!Move(heading, speed * dt))
+            {
+                // 나무·바위에 막히면 잠깐 물러났다 다시 노린다.
+                state = State.Retreat;
+                timer = RetreatSeconds * .6f;
+                return;
+            }
+            var gap = player - Nose; gap.y = 0;
+            if (gap.magnitude >= BiteStart) return;
+            // 무리면 한 번에 한 마리만 문다. 다른 늑대가 막 물었으면 둘레를 돈다.
+            if (Pack != null && !Pack.CanBite) { BeginCircle(); return; }
+            if (Pack != null) Pack.LastBite = Time.time;
+            BeginBite(player);
+        }
+
+        void Bite(float dt, Vector3 player)
+        {
+            biteTime += dt;
+            if (biteTime < BiteMoment)
+            {
+                // 턱이 닫힐 때까지 앞으로 몸을 날린다. 주둥이가 이미 닿을 만큼 가까우면 더 나가지 않는다.
+                var gap = player - Nose; gap.y = 0;
+                float step = gap.magnitude > BiteReach * .5f ? LungeSpeed * dt : 0;
+                speed = step > 0 ? LungeSpeed : 0;
+                Face(Flat(player - body.position), 180 * dt);
+                if (step > 0) Move(Flat(body.forward), step);
+            }
+            else
+            {
+                speed = Mathf.MoveTowards(speed, 0, 12 * dt);
+                if (!bitten)
+                {
+                    bitten = true;
+                    var nose = Nose;
+                    var gap = player - nose; float up = gap.y; gap.y = 0;
+                    if (gap.magnitude < BiteReach && Mathf.Abs(up) < BiteHeight)
+                    {
+                        if (PinAttacks && pinWait <= 0 && island.TryPin(this, player))
+                        {
+                            BeginPin(player);
+                            return;
+                        }
+                        island.Gore(body.position, Flat(body.forward) * BitePush, BiteDamage, player);
+                    }
+                }
+            }
+            if (biteTime < AttackSeconds) return;
+            // 등을 돌리지 않고 그 자리에서 노려보며 으르렁거리다 다시 달려든다.
+            BeginGrowl(GrowlAgain);
+        }
+
+        void BeginPin(Vector3 player)
+        {
+            state = State.Pin;
+            pinTime = 0;
+            pinBites = 0;
+            speed = 0;
+            push = Vector3.zero;
+            pinDir = Flat(player - body.position);
+        }
+
+        // 생존자 위에 올라탄 채 물어뜯는다. 제압이 풀렸으면(IslandField가 정함) 다시 노린다.
+        void Pin(float dt, Vector3 player)
+        {
+            if (!island.PinnedBy(this))
+            {
+                BeginGrowl(GrowlAgain);
+                return;
+            }
+            pinTime += dt;
+            // 생존자 몸 위로 올라선다(지면 판정 없이 생존자 발 높이에 맞춤).
+            float scale = body.lossyScale.z;
+            Vector3 stand, forward;
+            if (island.PinTarget(this, out var feet, out var face, out var axis))
+            {
+                forward = axis;
+                stand = face + axis * ((PinFaceGap - Snout.z) * scale);
+                stand.y = feet.y;
+            }
+            else
+            {
+                forward = pinDir;
+                stand = player - pinDir * (PinStand * scale);
+            }
+            body.position = Vector3.Lerp(body.position, stand, 1 - Mathf.Exp(-6 * dt));
+            body.rotation = Quaternion.Slerp(body.rotation, Quaternion.LookRotation(forward), 1 - Mathf.Exp(-6 * dt));
+            velocity = Vector3.zero;
+            // 매 주기 턱이 닫히는 순간 한 번 문다.
+            int bites = Mathf.FloorToInt((pinTime - BiteMoment) / PinBiteEvery) + 1;
+            if (bites > pinBites)
+            {
+                pinBites = bites;
+                island.PinBite(this, PinBiteDamage);
+            }
+        }
+
+        /// <summary>제압이 끝남. thrown이면 생존자가 밀쳐냈다: away(생존자 → 늑대) 쪽으로 날아가 휘청인다.</summary>
+        public void ReleasePin(bool thrown, Vector3 away)
+        {
+            if (Dead || state != State.Pin) return;
+            pinWait = PinCooldown;
+            if (!thrown)
+            {
+                BeginGrowl(GrowlAgain);
+                return;
+            }
+            state = State.Thrown;
+            timer = ThrownSeconds;
+            speed = 0;
+            // Pushed와 같은 감속으로 ThrowDistance만큼 가는 처음 속도.
+            float slow = 2 * HitPush / (HitPushSeconds * HitPushSeconds);
+            push = Flat(away) * Mathf.Sqrt(2 * slow * ThrowDistance);
+            flash.Trigger(.22f);
+        }
+
+        // 맞아서 밀려나는 중이면 한 프레임만큼 옮긴다. 나무·바위에 막히면 멈춘다.
+        void Pushed(float dt)
+        {
+            if (push.sqrMagnitude < 1e-4f) return;
+            if (!Move(push.normalized, push.magnitude * dt)) push = Vector3.zero;
+            push = Vector3.MoveTowards(push, Vector3.zero, 2 * HitPush / (HitPushSeconds * HitPushSeconds) * dt);
+        }
+
+        void Face(Vector3 way, float maxDegrees)
+        {
+            way.y = 0;
+            if (way.sqrMagnitude < 1e-4f) return;
+            var up = body.up;
+            var flat = Flat(body.forward);
+            var turned = Vector3.RotateTowards(flat, way.normalized, maxDegrees * Mathf.Deg2Rad, 0);
+            body.rotation = Quaternion.LookRotation(Vector3.ProjectOnPlane(turned, up), up);
+        }
+
+        // 지면을 따라 way로 distance만큼 옮긴다. 막히면 false. 멧돼지와 같은 지형 판정(BoarStep)을 쓴다.
+        bool Move(Vector3 way, float distance)
+        {
+            if (distance <= 0) { velocity = Vector3.zero; return true; }
+            bool stepped = island.BoarStep(body.position, way, distance, out var next, out var normal);
+            // 불·텐트 곁으로는 들어가지 않는다(이미 안에 있으면 빠져나갈 수 있게 막지 않음). 끼인 것이 아니므로 빼내기 시간은 세지 않는다.
+            if (stepped && island.Repels(next) && !island.Repels(body.position))
+            {
+                velocity = Vector3.zero;
+                return false;
+            }
+            if (!stepped)
+            {
+                velocity = Vector3.zero;
+                stuck += Time.deltaTime;
+                if (stuck > StuckSeconds && island.Unwedge(body.position, out var free, out var n))
+                {
+                    stuck = 0;
+                    body.position = free;
+                    normal = n;
+                }
+                return false;
+            }
+            stuck = 0;
+            float dt = Time.deltaTime;
+            velocity = dt > 0 ? (next - body.position) / dt : Vector3.zero;
+            float travel = Vector3.Distance(next, body.position);
+            travelSpeed = dt > 0 ? travel / dt : 0;
+            Advance(travel);
+            body.position = next;
+            // 경사를 절반만 따라 기운다(몸이 길어서 지면 법선을 그대로 쓰면 너무 기울어 보인다).
+            var up = Vector3.Slerp(Vector3.up, normal, .5f);
+            body.rotation = Quaternion.LookRotation(Vector3.ProjectOnPlane(Flat(body.forward), up), up);
+            return true;
+        }
+
+        // 걸음 박자를 움직인 거리만큼 넘긴다. 한 주기 거리는 지금 섞인 걸음들의 가중 평균.
+        void Advance(float travel)
+        {
+            float total = walk + trot + gallop;
+            float stride = total > .01f ? (walk * WalkStride + trot * RunStride + gallop * GallopStride) / total : WalkStride;
+            float step = travel / (stride * Scale);
+            if (travel > 0 && total > .01f) step = Mathf.Max(step, gallop / total * GallopMinRate * Time.deltaTime);
+            phase = Mathf.Repeat(phase + step, 1);
+        }
+
+        void Animate(float dt)
+        {
+            // 속도(모델 크기 1 기준으로 나눔)로 걸음을 고른다: 0.8m/s까지 걷기, 1.8m/s부터 속보, 2.4~3.8m/s 사이에서 질주로 넘어간다.
+            // 추격 최고 속도(7m/s ÷ 1.5 ≈ 4.7)에서는 질주만 보이게 한다. 속보와 질주는 발 박자가 달라 섞이면 발이 미끄러진다.
+            float moved = speed > .05f && travelSpeed > .05f ? 1 : 0;
+            float pace = speed / Scale;
+            float toTrot = Mathf.InverseLerp(.8f, 1.8f, pace), toGallop = Mathf.InverseLerp(2.4f, 3.8f, pace);
+            float blend = dt * 6;
+            walk = Mathf.MoveTowards(walk, moved * (1 - toTrot), blend);
+            trot = Mathf.MoveTowards(trot, moved * toTrot * (1 - toGallop), blend);
+            gallop = Mathf.MoveTowards(gallop, moved * toGallop, blend);
+
+            // 한 번 하는 동작. 바뀔 때는 이전 동작을 잠깐 빼고 새 동작을 넣는다.
+            int clip = -1;
+            float time = 0;
+            switch (state)
+            {
+                case State.Growl: clip = GrowlClip; time = Mathf.Repeat(clock / GrowlSeconds, 1); break;
+                case State.Bite: clip = AttackClip; time = biteTime / AttackSeconds; break;
+                case State.Flinch: clip = HitClip; time = 1 - Mathf.Clamp01(timer / HitSeconds); break;
+                case State.Howl: clip = HowlClip; time = 1 - Mathf.Clamp01(timer / HowlSeconds); break;
+                case State.Thrown: clip = HitClip; time = Mathf.Clamp01((ThrownSeconds - timer) / HitSeconds); break;
+                case State.Pin:
+                    // 한 주기: ATTACK 한 번, 남는 시간은 으르렁.
+                    float cycle = Mathf.Repeat(pinTime, PinBiteEvery);
+                    if (cycle < AttackSeconds) { clip = AttackClip; time = cycle / AttackSeconds; }
+                    else { clip = GrowlClip; time = Mathf.Repeat(clock / GrowlSeconds, 1); }
+                    break;
+            }
+            float fade = dt * (state == State.Flinch || state == State.Bite || state == State.Thrown || state == State.Pin ? 20 : 8);
+            if (clip < 0 || clip != actClip && actWeight > 0)
+            {
+                // 동작이 없거나 다른 동작으로 바뀌는 중: 먼저 지금 것을 뺀다.
+                actWeight = Mathf.MoveTowards(actWeight, 0, fade * 1.5f);
+                if (actClip == GrowlClip) actTime = Mathf.Repeat(clock / GrowlSeconds, 1);
+                if (clip >= 0 && actWeight <= 0) actClip = clip;
+            }
+            else
+            {
+                actClip = clip;
+                actTime = time;
+                actWeight = Mathf.MoveTowards(actWeight, 1, fade);
+            }
+            motion.Act(actClip, actTime, actWeight);
+            motion.Pose(clock, phase, walk, trot, gallop);
+        }
+
+        /// <summary>맞은 몸을 잠깐 하얗게 깜빡인다. 맞힌 사람 화면에서 부른다(IslandField.HitAnimal).</summary>
+        public void Flash() => flash.Trigger(.22f);
+
+        public void Dispose()
+        {
+            motion.Dispose();
+            flash.Dispose();
+        }
+    }
+}

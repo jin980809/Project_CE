@@ -6,5 +6,8 @@ namespace ProjectCE.Features.Hunting
         Rabbit,
         Rat,
         Boar,
+        // 뒤에 붙였다(이미 쓰는 번호가 바뀌지 않게).
+        Wolf,
+        Deer,
     }
 }

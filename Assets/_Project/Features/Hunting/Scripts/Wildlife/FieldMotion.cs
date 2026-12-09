@@ -6,7 +6,7 @@ using UnityEngine.Playables;
 namespace ProjectCE.Features.Hunting
 {
     // All clips share the FBX skeleton. Input 0 is the idle clip and runs on the clock.
-    // Inputs 1 and 2 are gaits that share one movement phase (0..1), so they stay in step while blending.
+    // Inputs 1..gaits (two by default) are gaits that share one movement phase (0..1), so they stay in step while blending.
     // Any further clip is a one-shot action that Act lays over the rest.
     public sealed class FieldMotion : IDisposable
     {
@@ -15,11 +15,21 @@ namespace ProjectCE.Features.Hunting
         readonly AnimationMixerPlayable mixer;
         readonly AnimationClipPlayable[] clips;
         readonly double[] durations;
+        readonly int gaits = 2;
+        readonly float[] gaitWeights;
         int action;
         float actionTime, actionWeight;
 
+        // 늑대처럼 걸음 클립이 둘보다 많을 때(걷기·속보·질주). 걸음 가중치는 Pose(clock, phase, weights)로 준다.
+        public FieldMotion(GameObject model, string resource, int gaits, string idle, params string[] others)
+            : this(model, resource, idle, others)
+        {
+            this.gaits = Mathf.Clamp(gaits, 0, others.Length);
+        }
+
         public FieldMotion(GameObject model, string resource, string idle, params string[] others)
         {
+            gaitWeights = new float[others.Length + 1];
             var loaded = Resources.LoadAll<AnimationClip>("Hunting/Models/" + resource);
             AnimationClip Find(string name)
             {
@@ -62,15 +72,33 @@ namespace ProjectCE.Features.Hunting
         // first and second are the weights of the first and second gait clip; idle takes the remainder.
         public void Pose(float clock, float stepPhase, float first, float second = 0)
         {
+            Array.Clear(gaitWeights, 0, gaitWeights.Length);
+            if (gaitWeights.Length > 1) gaitWeights[1] = first;
+            if (gaitWeights.Length > 2) gaitWeights[2] = second;
+            Evaluate(clock, stepPhase);
+        }
+
+        // weights[k]는 k번째 걸음 클립(입력 k+1)의 가중치. 나머지는 idle이 채운다.
+        public void Pose(float clock, float stepPhase, params float[] weights)
+        {
+            Array.Clear(gaitWeights, 0, gaitWeights.Length);
+            for (int k = 0; k < weights.Length && k + 1 < gaitWeights.Length; k++) gaitWeights[k + 1] = weights[k];
+            Evaluate(clock, stepPhase);
+        }
+
+        void Evaluate(float clock, float stepPhase)
+        {
             clips[0].SetTime(clock % durations[0]);
-            float rest = 1 - actionWeight;
-            mixer.SetInputWeight(0, Mathf.Clamp01(1 - first - second) * rest);
+            float rest = 1 - actionWeight, moving = 0;
+            for (int i = 1; i <= gaits && i < clips.Length; i++) moving += gaitWeights[i];
+            mixer.SetInputWeight(0, Mathf.Clamp01(1 - moving) * rest);
             float phase = Mathf.Repeat(stepPhase, 1);
             for (int i = 1; i < clips.Length; i++)
             {
-                bool acting = i > 2 && i == action && actionWeight > 0;
+                bool gait = i <= gaits;
+                bool acting = !gait && i == action && actionWeight > 0;
                 clips[i].SetTime((acting ? actionTime : phase) * durations[i]);
-                mixer.SetInputWeight(i, i == 1 ? first * rest : i == 2 ? second * rest : acting ? actionWeight : 0);
+                mixer.SetInputWeight(i, gait ? gaitWeights[i] * rest : acting ? actionWeight : 0);
             }
             graph.Evaluate(0);
         }

@@ -36,13 +36,16 @@ namespace ProjectCE.Features.Hunting
         // 죽을 때 랙돌에 더하는 것: 달리던 속도 유지 비율, 화살 방향 밀기, 구르기(라디안/초), 충격.
         const float KeptSpeed = .6f, KnockSpeed = .6f, RollSpin = 2.5f, KnockImpulse = 25;
         const float StuckSeconds = 2;
+        // 맞고 살아남으면 맞은 방향으로 HitPush(m)만큼 HitPushSeconds 동안 밀려난다(처음이 가장 빠르고 줄어듦).
+        const float HitPush = .5f, HitPushSeconds = .2f;
 
         readonly IslandField island;
         readonly Transform body;
         readonly FieldMotion motion;
+        readonly HitFlash flash;
         readonly BoarRagdoll ragdoll;
         State state = State.Wander;
-        Vector3 heading, velocity;
+        Vector3 heading, velocity, push;
         float timer, clock, phase, speed, walk, gallop, travelled, calm, stuck;
         bool moving, settled;
 
@@ -77,6 +80,7 @@ namespace ProjectCE.Features.Hunting
         /// <summary>살아 있는 동안 Tick 대신 부른다. 움직인 속도로 걷기·질주 애니메이션을 고른다.</summary>
         public void Follow(float dt)
         {
+            flash.Tick(dt);
             if (Dead || dt <= 0) return;
             clock += dt;
             var before = body.position;
@@ -113,6 +117,7 @@ namespace ProjectCE.Features.Hunting
             clock = Random.Range(0f, 2f);
             timer = Random.Range(.5f, 2f);
             motion = new FieldMotion(model, "FieldBoar", "Idle", "Walk", "Gallop", "Paw");
+            flash = new HitFlash(model, new Color(1, 1, 1, .85f));
         }
 
         static Vector3 Flat(Vector3 v)
@@ -133,6 +138,7 @@ namespace ProjectCE.Features.Hunting
                 return true;
             }
             calm = 0;
+            push = Flat(blow) * (2 * HitPush / HitPushSeconds);
             if (state != State.Charge)
             {
                 state = State.Flinch;
@@ -187,6 +193,7 @@ namespace ProjectCE.Features.Hunting
         // 들이받으면 IslandField.Gore가 체력과 넉백을 처리한다.
         public void Tick(float dt, Vector3 player, bool running, bool targetable)
         {
+            flash.Tick(dt);
             if (Dead)
             {
                 // 멈춘 몸은 얼려서 물리 비용을 없앤다.
@@ -200,6 +207,7 @@ namespace ProjectCE.Features.Hunting
             clock += dt;
             timer -= dt;
             calm -= dt;
+            Pushed(dt);
             if (!targetable && state != State.Charge && state != State.Skid && calm <= 0)
             {
                 // 쓰러진 생존자는 더 공격하지 않고 잠시 관심을 끈다.
@@ -301,6 +309,14 @@ namespace ProjectCE.Features.Hunting
             if (Vector3.Dot(player - body.position, heading) < -Overshoot || travelled > ChargeReach) EndCharge(false);
         }
 
+        // 맞아서 밀려나는 중이면 한 프레임만큼 옮긴다. 나무·바위에 막히면 멈춘다.
+        void Pushed(float dt)
+        {
+            if (push.sqrMagnitude < 1e-4f) return;
+            if (!Move(push.normalized, push.magnitude * dt)) push = Vector3.zero;
+            push = Vector3.MoveTowards(push, Vector3.zero, 2 * HitPush / (HitPushSeconds * HitPushSeconds) * dt);
+        }
+
         void Face(Vector3 way, float maxDegrees)
         {
             way.y = 0;
@@ -349,6 +365,13 @@ namespace ProjectCE.Features.Hunting
             motion.Pose(clock, phase, walk, gallop);
         }
 
-        public void Dispose() => motion.Dispose();
+        /// <summary>맞은 몸을 잠깐 하얗게 깜빡인다. 맞힌 사람 화면에서 부른다(IslandField.HitAnimal).</summary>
+        public void Flash() => flash.Trigger(.22f);
+
+        public void Dispose()
+        {
+            motion.Dispose();
+            flash.Dispose();
+        }
     }
 }

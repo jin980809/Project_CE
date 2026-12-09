@@ -118,6 +118,11 @@ namespace ProjectCE.Features.Hunting
         // 들이받혔을 때: 밀려나는 속도(줄어듦)와 조작이 안 되는 남은 시간. KnockDistance를 KnockSeconds 동안 밀려난다.
         const float KnockDistance = 4, KnockSeconds = .6f, GoreHop = 3.5f;
         Vector3 knock;
+        // 이번에 밀려나는 거리(m). 멧돼지 돌진은 KnockDistance, 늑대 물기는 더 짧다(Gore의 push 길이로 정함).
+        float knockDistance = KnockDistance;
+        // 맞았을 때 생존자 몸을 붉게 깜빡인다. 체력의 Flash(맞은 직후 1 → 0)가 올라가면 시작한다.
+        HitFlash playerFlash;
+        float lastHitFlash;
         float stunned;
         // 기절·치료·경직은 기존 무릎 꿇기 자세를 쓴다.
         float injuryKneel;
@@ -225,6 +230,8 @@ namespace ProjectCE.Features.Hunting
         };
         // An arrow that lands within ScareRadius of a living animal sends it running; rabbits keep running at least this long.
         const float ScareRadius = 3.5f, HareScareSeconds = 2.5f;
+        // 사슴은 겁이 많아 화살·창이 더 멀리 떨어져도 달아난다.
+        const float DeerScareRadius = 10;
 
         sealed class Hare
         {
@@ -266,6 +273,8 @@ namespace ProjectCE.Features.Hunting
             public Hare hare;
             public FieldRat rat;
             public FieldBoar boar;
+            public FieldWolf wolf;
+            public FieldDeer deer;
         }
 
         // 걷기·달리기 속도와 조준하며 걷는 속도. 카메라 값은 FollowCamera에 있다.
@@ -417,6 +426,7 @@ namespace ProjectCE.Features.Hunting
             SetUpBody();
             playerMotion = new SurvivorMotion(playerModel.gameObject);
             playerMotion.Tick(0, Vector3.zero, 0, 0, true);
+            playerFlash = new HitFlash(playerModel.gameObject, new Color(1, .18f, .12f, .9f));
             archer = new Archer(_player, paint);
             belt = new Belt(_player, paint);
             fur = new PhysicsMaterial("Fur") { dynamicFriction = .45f, staticFriction = .6f, bounciness = 0 };
@@ -449,6 +459,8 @@ namespace ProjectCE.Features.Hunting
             }
             SpawnRats();
             SpawnBoars();
+            SpawnWolves();
+            SpawnDeer();
             // Island only: its bare trees are marked in the model; another level places CritterTree components instead.
             if (_landscape) CritterTree.FromMarkers(_landscape);
             critters = new TreeCritters(this, transform, paint, fur);
@@ -727,9 +739,13 @@ namespace ProjectCE.Features.Hunting
                 spawnKnown = true;
             }
             Health.Tick(dt);
+            if (Health.Flash > lastHitFlash + .01f) playerFlash.Trigger(.45f, 2);
+            lastHitFlash = Health.Flash;
+            playerFlash.Tick(dt);
 #if UNITY_EDITOR
             DebugHurt();
             DebugWeather();
+            DebugSummonWolf();
 #endif
             UpdateFaint();
             // 수심과 발 높이를 함께 검사해 다리 위와 공중에서는 걷기 상태를 유지한다.
@@ -752,6 +768,7 @@ namespace ProjectCE.Features.Hunting
             UpdateTreat(dt);
             cam?.Close(Picking, pickFacing, dt);
             stunned -= dt;
+            UpdatePin(dt);
             injuryKneel = Mathf.MoveTowards(injuryKneel, Health.Fainted || treating || Effects.Stiff ? 1 : 0, dt / ButcherKneelSeconds);
             // 앉기·눕기 같은 시작·끝 클립이 도는 동안은 움직이지 않는다(일어나는 클립이 끝나야 걸을 수 있음).
             // 작업 자리로 걸어가는 중에도 마찬가지(자리에 닿을 때까지 조작을 막음).
@@ -777,7 +794,7 @@ namespace ProjectCE.Features.Hunting
                 _player.rotation = Quaternion.RotateTowards(_player.rotation, ChopFacing(), dt * SpotTurn);
             // 몸은 커서 쪽(조준 중에는 조준 방향, 달릴 때는 가는 쪽)을 본다. 그래서 걸을 때는 옆걸음·뒷걸음도 된다.
             // 줍기·손질·건설·나무베기·치료 중에는 그쪽 코드가 몸을 돌리거나 멈춰 있으므로 건드리지 않는다.
-            if (!Picking && !butchering && !treating && !MovementLocked && !Health.Fainted && !Resting && !Effects.Stiff && !motionHold && !Climbing)
+            if (!Picking && !butchering && !treating && !MovementLocked && !Health.Fainted && !Pinned && !Resting && !Effects.Stiff && !motionHold && !Climbing)
                 _player.rotation = Quaternion.RotateTowards(_player.rotation, Quaternion.Euler(0, yaw, 0), dt * 720);
             if (turnToWalk)
             {
@@ -870,6 +887,8 @@ namespace ProjectCE.Features.Hunting
                 var target = BoarTarget(boar.Body.position, out bool targetRunning, out bool targetable);
                 boar.Tick(dt, target, targetRunning, targetable);
             }
+            TickWolves(dt);
+            TickDeer(dt);
             critters.Tick(dt, _player.position);
             foreach (var c in camps)
                 if (c.Tick(dt)) camp.Notify(c.Home ? "본진 모닥불이 불씨만 남았어요. 장작을 넣어 주세요" : "모닥불이 꺼졌어요");
@@ -1669,7 +1688,7 @@ namespace ProjectCE.Features.Hunting
             carcass = null;
         }
 
-        static float ButcherDuration(object body) => body is FieldBoar ? BoarButcherSeconds : ButcherSeconds;
+        static float ButcherDuration(object body) => body is FieldBoar || body is FieldWolf || body is FieldDeer ? BoarButcherSeconds : ButcherSeconds;
 
         // E held with no body on the ground in reach: butcher the last one on the belt. At the fire, E is for the spit instead.
         bool BeltButcher => _butcherFromBelt && !aiming && hungOrder.Count > 0 && NearCamp == null;
@@ -1710,23 +1729,27 @@ namespace ProjectCE.Features.Hunting
                 bestGap = gap;
                 best = b;
             }
+            NearestWolfCarcass(ref best, ref bestGap);
+            NearestDeerCarcass(ref best, ref bestGap);
             return best;
         }
 
         const float BoarReachBonus = .5f;
 
         Vector3 CarcassPoint(object body) =>
-            body is Hare h ? h.ragdoll.Center : body is FieldRat r ? r.Center : body is FieldBoar b ? b.Center
+            body is Hare h ? h.ragdoll.Center : body is FieldRat r ? r.Center : body is FieldBoar b ? b.Center : body is FieldWolf w ? w.Center : body is FieldDeer d ? d.Center
             : TreeCritters.Center((TreeCritters.Critter)body);
 
         bool Present(object body) =>
             body is Hare h ? h.state == HareState.Dead && hares.Contains(h)
             : body is FieldRat r ? r.Lying && rats.Contains(r)
             : body is FieldBoar b ? b.Lying && boars.Contains(b)
+            : body is FieldWolf w ? w.Lying && wolves.Contains(w)
+            : body is FieldDeer d ? d.Lying && deer.Contains(d)
             : body is TreeCritters.Critter c && !c.carried && critters.Has(c);
 
         static string CarcassName(object body) =>
-            body is Hare ? "토끼" : body is FieldRat ? "쥐" : body is FieldBoar ? "멧돼지" : ((TreeCritters.Critter)body).bird ? "새" : "다람쥐";
+            body is Hare ? "토끼" : body is FieldRat ? "쥐" : body is FieldBoar ? "멧돼지" : body is FieldWolf ? "늑대" : body is FieldDeer ? "사슴" : ((TreeCritters.Critter)body).bird ? "새" : "다람쥐";
 
         // The body is taken away, with the arrows in it, and what it gives goes into the pack.
         void Butcher(object body)
@@ -1745,6 +1768,20 @@ namespace ProjectCE.Features.Hunting
             }
             else if (body is FieldBoar)
             {
+                camp.Add(Camp.Item.Meat, 4);
+                camp.Add(Camp.Item.Hide, 2);
+                gained = "고기 4, 가죽 2";
+            }
+            else if (body is FieldWolf)
+            {
+                // 임시 값. 기획 표(Animal)가 정해지면 바꾼다.
+                camp.Add(Camp.Item.Meat, 2);
+                camp.Add(Camp.Item.Hide, 2);
+                gained = "고기 2, 가죽 2";
+            }
+            else if (body is FieldDeer)
+            {
+                // 임시 값. 기획 표(Animal 3102)가 정해지면 바꾼다.
                 camp.Add(Camp.Item.Meat, 4);
                 camp.Add(Camp.Item.Hide, 2);
                 gained = "고기 4, 가죽 2";
@@ -1777,6 +1814,8 @@ namespace ProjectCE.Features.Hunting
                 Destroy(r.Body.gameObject);
             }
             else if (body is FieldBoar b) RemoveBoar(b);
+            else if (body is FieldWolf w) RemoveWolf(w);
+            else if (body is FieldDeer d) RemoveDeer(d);
             else
             {
                 var c = (TreeCritters.Critter)body;
@@ -1802,6 +1841,7 @@ namespace ProjectCE.Features.Hunting
             DrawSightLimit();
             DrawThirstBlur();
             DrawInjuryOverlay();
+            DrawPinOverlay(unit);
             if (Health.Fainted)
                 line = "기절했어요… " + Mathf.CeilToInt(Health.FaintLeft) + "초 뒤 " + WakePlaceName + "에서 깨어납니다 (재료·음식을 잃고 장비는 남아요)";
             else if (Effects.Stiff)
@@ -1980,6 +2020,8 @@ namespace ProjectCE.Features.Hunting
                 HitAnimal(b, blow, struck);
                 any = true;
             }
+            if (MeleeHitWolves(origin, ahead, blow, ref struck)) any = true;
+            if (MeleeHitDeer(origin, ahead, blow, ref struck)) any = true;
             if (any) Startle(struck);
         }
 
@@ -2182,7 +2224,7 @@ namespace ProjectCE.Features.Hunting
             var eye = cam.AimRay;
             var from = eye.origin;
             var to = eye.GetPoint(AimRange);
-            solid = HitAlong(from, to, out var point, out _, out _, out _, out _);
+            solid = HitAlong(from, to, out var point, out _, out _, out _, out _, out _, out _);
             return solid ? point : to;
         }
 
@@ -2297,9 +2339,9 @@ namespace ProjectCE.Features.Hunting
 
         bool Strike(Arrow arrow, Vector3 from, Vector3 to)
         {
-            if (!HitAlong(from, to, out var point, out var hare, out var rat, out var critter, out var boar)) return false;
+            if (!HitAlong(from, to, out var point, out var hare, out var rat, out var critter, out var boar, out var wolf, out var deerHit)) return false;
             arrow.stuck = true;
-            arrow.tip = point + arrow.velocity.normalized * (hare != null || boar != null ? .16f : rat != null || critter != null ? RatPierce : .07f);
+            arrow.tip = point + arrow.velocity.normalized * (hare != null || boar != null || wolf != null || deerHit != null ? .16f : rat != null || critter != null ? RatPierce : .07f);
             Place(arrow);
             if (hare != null)
             {
@@ -2325,6 +2367,18 @@ namespace ProjectCE.Features.Hunting
                 arrow.body.SetParent(boar.Nearest(point), true);
                 arrow.boar = boar;
                 if (!arrow.ghost) HitAnimal(boar, arrow.velocity, point);
+            }
+            else if (wolf != null)
+            {
+                arrow.body.SetParent(wolf.Nearest(point), true);
+                arrow.wolf = wolf;
+                if (!arrow.ghost) HitAnimal(wolf, arrow.velocity, point);
+            }
+            else if (deerHit != null)
+            {
+                arrow.body.SetParent(deerHit.Nearest(point), true);
+                arrow.deer = deerHit;
+                if (!arrow.ghost) HitAnimal(deerHit, arrow.velocity, point);
             }
             // 다른 사람이 쏜 화살(ghost)은 보이기만 한다. 맞히기·놀라게 하기는 쏜 사람 PC가 이미 했다.
             if (!arrow.ghost) Startle(point);
@@ -2352,6 +2406,10 @@ namespace ProjectCE.Features.Hunting
             }
             foreach (var b in boars)
                 if (FlatGap(b.Body.position, point) <= ScareRadius * ScareRadius) b.Scare();
+            foreach (var w in wolves)
+                if (FlatGap(w.Body.position, point) <= ScareRadius * ScareRadius) w.Scare();
+            foreach (var d in deer)
+                if (FlatGap(d.Body.position, point) <= DeerScareRadius * DeerScareRadius) d.Scare(point);
             critters.Startle(point);
         }
 
@@ -2376,9 +2434,11 @@ namespace ProjectCE.Features.Hunting
 
         // Nearest tree, rock, ground, rabbit or living rat on the way from one point to another.
         bool HitAlong(Vector3 from, Vector3 to, out Vector3 point, out Hare struck, out FieldRat struckRat, out TreeCritters.Critter struckCritter,
-            out FieldBoar struckBoar)
+            out FieldBoar struckBoar, out FieldWolf struckWolf, out FieldDeer struckDeer)
         {
             struckBoar = null;
+            struckWolf = null;
+            struckDeer = null;
             var way = to - from;
             float nearest = way.magnitude;
             var ray = new Ray(from, way);
@@ -2432,6 +2492,33 @@ namespace ProjectCE.Features.Hunting
                 struckRat = null;
                 struckCritter = null;
                 struckBoar = b;
+            }
+            // 살아 있는 늑대. 죽은 몸은 화살을 막지 않는다.
+            foreach (var w in wolves)
+            {
+                if (w.Dead || !CapsuleHit(ray, w.Tail, w.Nose, w.Radius, nearest, out float at)) continue;
+                found = true;
+                nearest = at;
+                point = ray.GetPoint(at);
+                struck = null;
+                struckRat = null;
+                struckCritter = null;
+                struckBoar = null;
+                struckWolf = w;
+            }
+            // 살아 있는 사슴. 죽은 몸은 화살을 막지 않는다.
+            foreach (var d in deer)
+            {
+                if (d.Dead || !CapsuleHit(ray, d.Tail, d.Nose, d.Radius, nearest, out float at)) continue;
+                found = true;
+                nearest = at;
+                point = ray.GetPoint(at);
+                struck = null;
+                struckRat = null;
+                struckCritter = null;
+                struckBoar = null;
+                struckWolf = null;
+                struckDeer = d;
             }
             return found;
         }
@@ -2648,7 +2735,7 @@ namespace ProjectCE.Features.Hunting
 #endif
 
         // 맞아서 밀려나는 중이거나 기절해 있으면 걷기·조준·점프·줍기·손질을 하지 않는다.
-        bool Stunned => stunned > 0 || Health.Fainted;
+        bool Stunned => stunned > 0 || Health.Fainted || Pinned;
 
         /// <summary>H로 출혈을 치료하는 중이면 true. 그동안 재료 줍기·건설을 하지 않는다.</summary>
         internal bool Treating => treating;
@@ -2674,7 +2761,8 @@ namespace ProjectCE.Features.Hunting
         // 여러 상태가 겹치면 앞의 것을 보인다: 기절 > 수영 > 한 번 동작(마시기·먹기 등) > 휴식 > 치료 > 손질 > 작업.
         SurvivorMotion.Activity MotionActivity()
         {
-            if (Health.Fainted) return SurvivorMotion.Activity.Faint;
+            // 늑대에게 깔려 있을 때도 쓰러진 자세(누움)를 쓴다.
+            if (Health.Fainted || Pinned) return SurvivorMotion.Activity.Faint;
             if (swimming) return SurvivorMotion.Activity.Swim;
             if (oneShot != SurvivorMotion.Activity.None) return oneShot;
             var rodMotion = RodMotion();
@@ -2766,6 +2854,7 @@ namespace ProjectCE.Features.Hunting
             rest = RestPose.None;
             knock = Vector3.zero;
             stunned = 0;
+            ClearPin();
             TeleportPlayer(WakePoint());
             // HP는 SoloWakeHealth 비율, 포만감·수분은 조금 비운 채로, 체온·상태이상은 처음으로.
             Vitals.WakeUp();
@@ -3011,7 +3100,8 @@ namespace ProjectCE.Features.Hunting
         // 두 점 사이를 나무·바위가 가리지 않으면 true. 멧돼지가 생존자를 보는지 판단한다.
         internal bool ClearLine(Vector3 a, Vector3 b) => !Crosses(a, b);
 
-        // 멧돼지에게 들이받힘: 체력이 깎이고 push 방향으로 밀려나며 잠깐 조작이 안 된다.
+        // 멧돼지에게 들이받힘·늑대에게 물림: 체력이 깎이고 push 방향으로 밀려나며 잠깐 조작이 안 된다.
+        // push의 길이는 밀려나는 비율이다(1 = KnockDistance 4m, 0.25 = 1m). 멀티 메시지가 push를 그대로 보내므로 참가자에게도 같다.
         // 줍는 중이면 허리띠 상태가 꼬이지 않게 밀지는 않고 피해만 받는다. 피해가 들어갔으면 true(무적 시간이면 false).
         internal bool Gore(Vector3 from, Vector3 push, float damage)
         {
@@ -3022,11 +3112,17 @@ namespace ProjectCE.Features.Hunting
             if (!wasBleeding && Vitals.Bleeding) camp.Notify("피를 흘리고 있어요! " + TreatHint().Trim());
             if (aiming) SetAiming(false);
             butchering = false;
-            if (Picking) return true;
+            // 줍는 중이거나 늑대에게 깔려 있으면 밀지 않는다(깔려 있으면 화면만 흔들림: 참가자가 방장 늑대에게 물릴 때).
+            if (Pinned) pinShake = 1;
+            if (Picking || Pinned) return true;
+            push.y = 0;
+            float share = push.sqrMagnitude > 1e-6f ? Mathf.Clamp01(push.magnitude) : 1;
+            knockDistance = KnockDistance * share;
             var way = Flat(Flat(push) + Flat(_player.position - from) * .5f);
-            knock = way * (2 * KnockDistance / KnockSeconds);
-            stunned = KnockSeconds;
-            if (!Airborne) liftSpeed = GoreHop;
+            knock = way * (2 * knockDistance / KnockSeconds);
+            // 짧게 밀릴수록 덜 뜨고, 조작이 안 되는 시간도 짧다.
+            stunned = KnockSeconds * Mathf.Lerp(.5f, 1, share);
+            if (!Airborne) liftSpeed = GoreHop * share;
             return true;
         }
 
@@ -3036,8 +3132,8 @@ namespace ProjectCE.Features.Hunting
             if (knock.sqrMagnitude < 1e-4f) return false;
             float want = knock.magnitude * dt;
             if (MovePlayer(knock * dt) < want * .5f) knock = Vector3.zero;
-            // 처음 속도에서 KnockSeconds 동안 일정하게 줄어 KnockDistance만큼 간다.
-            knock = Vector3.MoveTowards(knock, Vector3.zero, 2 * KnockDistance / (KnockSeconds * KnockSeconds) * dt);
+            // 처음 속도에서 KnockSeconds 동안 일정하게 줄어 knockDistance만큼 간다.
+            knock = Vector3.MoveTowards(knock, Vector3.zero, 2 * knockDistance / (KnockSeconds * KnockSeconds) * dt);
             return true;
         }
 
@@ -3570,7 +3666,7 @@ namespace ProjectCE.Features.Hunting
             bool covered = night ? NearWarmFire()
                 : InTent || Physics.CheckSphere(_player.position + Vector3.up, ShadeRadius, _obstacleLayers, QueryTriggerInteraction.Ignore);
             if (!covered) return night ? SurvivorTemperature.Rest.Cold : SurvivorTemperature.Rest.Sunny;
-            return BoarNear() ? SurvivorTemperature.Rest.None : SurvivorTemperature.Rest.Normal;
+            return BoarNear() || WolfNear() ? SurvivorTemperature.Rest.None : SurvivorTemperature.Rest.Normal;
         }
 
         bool BoarNear()
@@ -3821,7 +3917,7 @@ namespace ProjectCE.Features.Hunting
         internal bool LivingAnimalNear(Vector3 point, float radius)
         {
             CountLiving(point, radius, out int rabbitCount, out int ratTotal);
-            return rabbitCount + ratTotal + CountBoars(point, radius) > 0;
+            return rabbitCount + ratTotal + CountBoars(point, radius) + CountWolves(point, radius) > 0;
         }
 
         /// <summary>point 근처의 탁 트인 땅에 토끼를 내보낸다. 자리가 없으면 false.</summary>
@@ -3865,6 +3961,8 @@ namespace ProjectCE.Features.Hunting
                 var b = boars[i];
                 if (!b.Dead && FarFromAll(b.Body.position, from, r2) && !InView(b.Body.position)) RemoveBoar(b);
             }
+            DespawnWolvesBeyond(from, r2);
+            DespawnDeerBeyond(from, r2);
         }
 
         /// <summary>살아 있는 멧돼지 수 (평면 거리 radius 안).</summary>
@@ -3956,6 +4054,7 @@ namespace ProjectCE.Features.Hunting
             // 다시 시작한 직후에는 섬을 가로질러 날아가지 않게 카메라를 바로 옮긴다.
             cam.JumpBase = jumpBase;
             cam.Follow(snapCamera ? 1 : 1 - Mathf.Exp(-6 * dt), archer.Aim, kneelNow, pickFacing, archer.Draw);
+            ApplyPinView(dt);
             snapCamera = false;
             var target = AimPoint(out bool solid);
             PosePickUp();
@@ -4011,6 +4110,9 @@ namespace ProjectCE.Features.Hunting
             cam?.Dispose();
             foreach (var rat in rats) rat.Dispose();
             foreach (var boar in boars) boar.Dispose();
+            foreach (var wolf in wolves) wolf.Dispose();
+            foreach (var d in deer) d.Dispose();
+            playerFlash?.Dispose();
             critters?.Dispose();
             bushes?.Dispose();
             foreach (var c in camps) c.Dispose();
