@@ -116,6 +116,19 @@ namespace ProjectCE.Features.Inventory
         private static ItemHeldModels _loaded;
         private static bool _tried;
 
+        // 사냥 쪽(헤엄치는 물고기, 창 등)도 같은 모델을 쓰게 Core에 알려 준다.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void RegisterModels()
+        {
+            _tried = false;
+            _loaded = null;
+            ItemModels.SetSource(item =>
+            {
+                var data = Load();
+                return data != null && data.TryGet(item, out var entry) ? entry.Prefab : null;
+            });
+        }
+
         /// <summary>Resources의 ItemHeldModels. 없으면 null.</summary>
         public static ItemHeldModels Load()
         {

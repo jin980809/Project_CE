@@ -20,8 +20,9 @@ namespace ProjectCE.Features.Hunting
         // 한 번에 있는 물고기 수, 생존자에게서 만드는 거리(m), 이보다 멀면 없앰, 생존자가 물에서 이만큼 안이어야 만듦(모두 임시값).
         const int MaxFish = 5;
         const float SpawnNear = 2f, SpawnFar = 8f, DespawnRange = 25f, WaterSearch = 8f;
+        // 수면 바로 아래(.1m)에 있으면 바다 셰이더의 물가 거품(_FoamDistance)에 덮여 하얗게 보여서(12-09) 조금 깊이 헤엄친다.
         // 헤엄 빠르기·놀라 달아나는 빠르기(m/s), 달아나는 시간(초), 수면 아래 깊이(m).
-        const float SwimSpeed = .5f, FleeSpeed = 3f, FleeSeconds = 2.5f, SwimDepth = .1f, MinSeaDepth = .25f;
+        const float SwimSpeed = .5f, FleeSpeed = 3f, FleeSeconds = 2.5f, SwimDepth = .35f, MinSeaDepth = .55f;
         // 다음 목표까지 거리(m), 낚시 중 겨누는 곳으로 가는 비율, 그 둘레(m).
         const float WanderRange = 2.5f, LureChance = .5f, LureRange = .8f;
         // 이 지점과 앞뒤·좌우 InWaterProbe(m) 모두 바로 옆이 물이어야 물 안으로 본다(물가 땅에 걸치지 않게).
@@ -86,17 +87,29 @@ namespace ProjectCE.Features.Hunting
                 float a = Random.value * Mathf.PI * 2, r = Random.Range(SpawnNear, SpawnFar);
                 var at = player + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * r;
                 if (!SwimPoint(at, player.y, out var point)) continue;
-                var body = new GameObject("Fish", typeof(MeshFilter), typeof(MeshRenderer)).transform;
-                body.SetParent(parent, false);
-                body.GetComponent<MeshFilter>().sharedMesh = mesh;
-                var renderer = body.GetComponent<MeshRenderer>();
-                renderer.sharedMaterial = paint;
-                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                var body = Body(parent);
                 body.position = point;
                 body.rotation = Quaternion.Euler(0, Random.value * 360, 0);
                 fish.Add(new Fish { body = body, goal = point, speed = SwimSpeed, wiggle = Random.value * 10 });
                 return;
             }
+        }
+
+        // 인벤토리의 물고기 모델(fish.fbx)이 있으면 그것을, 없으면 예전 코드 모양을 쓴다.
+        Transform Body(Transform under)
+        {
+            var model = ItemModelShape.Fish(ResourceType.Fish, "Fish", under);
+            if (model != null)
+            {
+                return model;
+            }
+            var body = new GameObject("Fish", typeof(MeshFilter), typeof(MeshRenderer)).transform;
+            body.SetParent(under, false);
+            body.GetComponent<MeshFilter>().sharedMesh = mesh;
+            var renderer = body.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = paint;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            return body;
         }
 
         void Swim(Fish f, float dt, Vector3? lure)
