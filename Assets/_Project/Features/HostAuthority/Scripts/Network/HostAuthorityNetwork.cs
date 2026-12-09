@@ -1,4 +1,6 @@
+using System.Collections;
 using System.Collections.Generic;
+using System.Reflection;
 using Mirror;
 using ProjectCE.Features.Inventory;
 using UnityEngine;
@@ -44,6 +46,19 @@ namespace ProjectCE.Features.HostAuthority
 
         private void Update()
         {
+            // 껐다 켠 것을 못 본 경우(같은 프레임 사이에 끄고 다시 켬. 예: 아웃게임 대기실 → 섬 방)도 잡는다.
+            // Mirror가 끌 때 처리기를 지웠으므로, 내 처리기가 없어졌으면 다시 켜진 것으로 본다.
+            if (_serverUp && NetworkServer.active && !HasHandler(ServerHandlers, BagReportId))
+            {
+                HostPlayers.Clear();
+                HostAuthorityServer.Register();
+            }
+            if (_clientUp && NetworkClient.active && !HasHandler(ClientHandlers, DropResultId))
+            {
+                HostAuthorityClient.OnStopped();
+                HostAuthorityClient.EnsureRegistered();
+            }
+
             if (NetworkServer.active != _serverUp)
             {
                 _serverUp = NetworkServer.active;
@@ -69,6 +84,17 @@ namespace ProjectCE.Features.HostAuthority
             }
             HostAuthorityClient.Tick();
         }
+
+        // Mirror의 처리기 목록(internal). 못 읽으면(Mirror 버전이 바뀜) null이고, 그때는 켜짐·꺼짐 변화로만 등록한다.
+        private static readonly FieldInfo ServerHandlers = typeof(NetworkServer).GetField("handlers", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
+        private static readonly FieldInfo ClientHandlers = typeof(NetworkClient).GetField("handlers", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
+
+        // 매 프레임 확인하므로 메시지 번호를 미리 상자에 담아 둔다(할당 없음).
+        private static readonly object BagReportId = NetworkMessageId<HostAuthorityMessages.BagReport>.Id;
+        private static readonly object DropResultId = NetworkMessageId<HostAuthorityMessages.DropResult>.Id;
+
+        private static bool HasHandler(FieldInfo field, object id) =>
+            field == null || !(field.GetValue(null) is IDictionary handlers) || handlers.Contains(id);
 
         // 접속 중 섬이 열리면 내 가방을 붙인다. 섬에서 가방(PlayerInventory)은 내 생존자에게만 있다.
         // 혼자 플레이(접속 안 함)에는 붙이지 않아 원래대로 직접 버린다.
