@@ -57,13 +57,26 @@ namespace ProjectCE.Features.HostAuthority
                 else HostAuthorityClient.OnStopped();
             }
 
-            if (_serverUp && Time.unscaledTime >= _housekeepAt)
+            if ((_serverUp || _clientUp) && Time.unscaledTime >= _housekeepAt)
             {
                 _housekeepAt = Time.unscaledTime + HousekeepInterval;
-                FindBagRules();
-                DropLeftPlayers();
+                if (_serverUp)
+                {
+                    FindBagRules();
+                    DropLeftPlayers();
+                }
+                if (NetworkClient.isConnected) AttachLocalBag();
             }
             HostAuthorityClient.Tick();
+        }
+
+        // 접속 중 섬이 열리면 내 가방을 붙인다. 섬에서 가방(PlayerInventory)은 내 생존자에게만 있다.
+        // 혼자 플레이(접속 안 함)에는 붙이지 않아 원래대로 직접 버린다.
+        private static void AttachLocalBag()
+        {
+            if (HostAuthorityClient.Bag != null) return;
+            var bag = FindFirstObjectByType<PlayerInventory>();
+            if (bag != null) HostAuthorityClient.Attach(bag);
         }
 
         // 가방 칸 수·쌓이는 개수는 방장 PC의 가방 설정을 따른다(같은 빌드라 모두 같음). 섬 씬이 열려야 가방이 있다.

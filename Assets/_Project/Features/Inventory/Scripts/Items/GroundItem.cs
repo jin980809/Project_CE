@@ -125,6 +125,16 @@ namespace ProjectCE.Features.Inventory
 
         public bool BlockedFor(object picker) => picker == _blockedFor && Time.time < _blockedUntil;
 
+        /// <summary>
+        /// picker가 seconds 동안 줍지 못하게 한다. 멀티에서 내가 버린 것을 방장이 대신 만들어 보내 주면(방장 판정)
+        /// 내 PC의 사본에는 Spawn의 blockedFor가 없어서, 받은 뒤 이걸로 막는다.
+        /// </summary>
+        public void BlockFor(object picker, float seconds)
+        {
+            _blockedFor = picker;
+            _blockedUntil = Time.time + seconds;
+        }
+
         /// <summary>target 쪽으로 날아가기 시작합니다. 도착하면 Arrived가 true.</summary>
         public void FlyTo(Transform target)
         {

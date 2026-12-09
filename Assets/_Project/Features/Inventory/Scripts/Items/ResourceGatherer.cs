@@ -134,12 +134,19 @@ namespace ProjectCE.Features.Inventory
         {
             var slot = inventory.GetSlot(index);
             if (slot.Empty) return;
+            var forward = transform.forward;
+            var at = transform.position + forward * .5f + Vector3.up;
+            var velocity = forward * 2.2f + Vector3.up * 2;
+            // 멀티: 방장에게 허락을 받는다(B6). 방장이 아이템을 만들어 모두에게 보내고, 허락되면 그때 내 가방에서 빠진다.
+            int wanted = amount <= 0 || amount >= slot.Count ? slot.Count : amount;
+            if (HostAuthority.HostAuthorityClient.RequestDrop(index, wanted, at, velocity, this, _dropBlockSeconds,
+                    (type, count) => ShowMessage(ResourceTypeNames.Korean(type) + " " + count + "개를 버렸어요")))
+                return;
+
             if (amount <= 0 || amount >= slot.Count) slot = inventory.TakeSlot(index);
             else slot.Count = inventory.TakeFrom(index, amount);
             if (slot.Count <= 0) return;
-            var forward = transform.forward;
-            GroundItem.Spawn(slot.Type, slot.Count, transform.position + forward * .5f + Vector3.up,
-                forward * 2.2f + Vector3.up * 2, this, _dropBlockSeconds);
+            GroundItem.Spawn(slot.Type, slot.Count, at, velocity, this, _dropBlockSeconds);
             ShowMessage(ResourceTypeNames.Korean(slot.Type) + " " + slot.Count + "개를 버렸어요");
         }
 
