@@ -88,6 +88,12 @@ namespace ProjectCE.Features.Outgame
                 throw new OutgameException(OutgameErrors.WorldCannotOpen, "섬 생성기 버전을 알 수 없습니다.");
             }
 
+            if (world.Seed <= 0)
+            {
+                // 서버가 월드에 seed를 주기 전(DB 0005 이전)에 만든 월드. 어느 섬인지 몰라 저장본을 맞출 수 없다.
+                throw new OutgameException(OutgameErrors.WorldCannotOpen, $"월드 {world.WorldId}({world.Name})에 seed가 없습니다. 예전에 만든 월드라 새로 만들어야 합니다.");
+            }
+
             var store = new LocalSaveStore(WorldSaveRunner.DirectoryFor(_flow.Me.AccountId, world.WorldId));
             var session = new WorldSaveSession(_flow.Api, world, store, WorldLaunch.GenVersion);
             WorldSaveData save;
