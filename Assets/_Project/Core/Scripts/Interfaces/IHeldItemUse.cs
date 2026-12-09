@@ -12,5 +12,11 @@ namespace ProjectCE.Core
 
         /// <summary>좌클릭을 누른 순간. 했으면 true(그 클릭은 다른 곳에서 쓰지 않는다).</summary>
         bool UseHeld(ResourceType type);
+
+        /// <summary>
+        /// 가방 창 메뉴에서 바로 쓸 때(12-09). 기본은 든 채 좌클릭과 같다.
+        /// 좌클릭을 누르고 있어야 이어지는 일(붕대 감기 등)은 손을 떼도 끝까지 하도록 구현 쪽에서 따로 처리한다.
+        /// </summary>
+        bool UseFromBag(ResourceType type) => UseHeld(type);
     }
 }

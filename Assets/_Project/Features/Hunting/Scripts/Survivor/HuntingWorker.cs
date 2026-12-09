@@ -53,6 +53,9 @@ namespace ProjectCE.Features.Hunting
 
         bool IHeldItemUse.UseHeld(ResourceType type) => _field != null && !_crafting && _field.UseHeld(type);
 
+        // 가방 창에서 바로 쓰기: 붕대·바닷물 치료는 좌클릭을 누르고 있지 않아도 끝까지 한다.
+        bool IHeldItemUse.UseFromBag(ResourceType type) => _field != null && !_crafting && _field.UseFromBag(type);
+
         public void BeginCraft(Vector3 lookAt, bool atBench = false)
         {
             Face(lookAt);
