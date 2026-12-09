@@ -30,11 +30,19 @@ public static class RoomEndpoints
         rooms.MapPost("/{roomId:long}/join", async (long roomId, JoinRoomRequest request, HttpContext http, RoomService service, CancellationToken ct) =>
                 Results.Ok(await service.JoinAsync(AccountEndpoints.AccountId(http), roomId, request, ct)))
             .RequireRateLimiting(AccountEndpoints.AuthRateLimitPolicy)
-            .WithSummary("방 참가. 비밀번호가 맞으면 방장 주소를 돌려준다. 그 주소로 Mirror StartClient.")
+            .WithSummary("방 참가. 비밀번호가 맞으면 방장 주소와 참가표를 돌려준다. 그 주소로 Mirror StartClient, 접속할 때 참가표를 방장에게 내민다.")
             .Produces<JoinRoomResponse>()
             .Produces<ApiError>(StatusCodes.Status403Forbidden)
             .Produces<ApiError>(StatusCodes.Status404NotFound)
             .Produces<ApiError>(StatusCodes.Status409Conflict);
+
+        rooms.MapPost("/{roomId:long}/tickets/verify", async (long roomId, VerifyTicketRequest request, HttpContext http, RoomService service, CancellationToken ct) =>
+                Results.Ok(await service.VerifyTicketAsync(AccountEndpoints.AccountId(http), roomId, request, ct)))
+            .WithSummary("참가표 확인 (방장). 접속해 온 사람이 내민 참가표의 주인(계정 번호, 닉네임)을 돌려주고 월드 참여 기록을 남긴다.")
+            .Produces<VerifyTicketResponse>()
+            .Produces<ApiError>(StatusCodes.Status400BadRequest)
+            .Produces<ApiError>(StatusCodes.Status403Forbidden)
+            .Produces<ApiError>(StatusCodes.Status404NotFound);
 
         rooms.MapPost("/{roomId:long}/heartbeat", async (long roomId, RoomHeartbeatRequest request, HttpContext http, RoomService service, CancellationToken ct) =>
             {
