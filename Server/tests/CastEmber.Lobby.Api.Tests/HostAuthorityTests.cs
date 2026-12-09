@@ -401,4 +401,21 @@ public class HostAuthorityTests
         Assert.Equal(reason == null, verdict.Ok);
         if (reason != null) Assert.Equal(reason, verdict.Reason);
     }
+
+    [Fact]
+    public void Spent_items_are_remembered_briefly_and_used_once()
+    {
+        var player = PlayerWith((0, ResourceType.Meat, 3));
+        // 참가자가 고기 1개를 빼고 보고한 뒤 모닥불에 올려 달라고 함
+        var (types, counts) = Bag((0, ResourceType.Meat, 2));
+        Assert.True(player.AcceptReport(0, types, counts, 1f));
+        Assert.True(player.UseSpent(ResourceType.Meat, 1, 1.1f));
+        Assert.False(player.UseSpent(ResourceType.Meat, 1, 1.2f)); // 한 번만
+        Assert.False(player.UseSpent(ResourceType.Fish, 1, 1.2f)); // 빠지지 않은 재료
+
+        // 오래된 기록은 못 쓴다
+        (types, counts) = Bag((0, ResourceType.Meat, 1));
+        Assert.True(player.AcceptReport(0, types, counts, 2f));
+        Assert.False(player.UseSpent(ResourceType.Meat, 1, 2f + HostPlayer.SpentSeconds + 1f));
+    }
 }

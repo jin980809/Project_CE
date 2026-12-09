@@ -85,6 +85,8 @@ namespace ProjectCE.Features.LocalMulti
                 undo?.Invoke();
                 return;
             }
+            // 재료를 뺀 가방을 부탁보다 먼저 보고한다(방장이 재료가 진짜 빠졌는지 본다).
+            HostAuthority.HostAuthorityClient.FlushReport();
             NetworkClient.Send(new Msg.CampRequest { Id = id, Action = action, Arg = arg });
         }
 
@@ -127,10 +129,13 @@ namespace ProjectCE.Features.LocalMulti
                 case Put:
                     if (msg.Arg > 2) break;
                     var raw = msg.Arg == 2 ? Camp.Item.Fish : msg.Arg == 1 ? Camp.Item.SmallMeat : Camp.Item.Meat;
+                    // 없는 재료로 부탁했으면(조작) 올리지도 돌려주지도 않는다.
+                    if (!HostAuthority.HostAuthorityServer.AllowSpend(conn, msg.Arg == 2 ? ResourceType.Fish : msg.Arg == 1 ? ResourceType.SmallMeat : ResourceType.Meat, 1, "모닥불에 올리기")) return;
                     if (near && camp != null && camp.HostPut(raw)) break;
                     Give(conn, new Msg.CampGive { Id = msg.Id, Action = Put, Type = (int)(msg.Arg == 2 ? ResourceType.Fish : msg.Arg == 1 ? ResourceType.SmallMeat : ResourceType.Meat), Amount = 1 });
                     return;
                 case StartPot:
+                    if (!HostAuthority.HostAuthorityServer.AllowSpend(conn, msg.Arg == 1 ? ResourceType.SeaWater : ResourceType.PondWater, msg.Arg == 1 ? 2 : 1, "그릇 올리기")) return;
                     if (near && camp != null && camp.HostStartPot(msg.Arg == 1)) break;
                     Give(conn, new Msg.CampGive { Id = msg.Id, Action = StartPot,
                         Type = (int)(msg.Arg == 1 ? ResourceType.SeaWater : ResourceType.PondWater), Amount = msg.Arg == 1 ? 2 : 1 });

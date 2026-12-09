@@ -223,6 +223,21 @@ namespace ProjectCE.Features.HostAuthority
             ApplyBlocks();
 
             if (!_dirty || Bag == null || !NetworkClient.isConnected || Time.unscaledTime < _reportAt) return;
+            SendReport();
+        }
+
+        /// <summary>
+        /// 가방이 바뀌었으면 간격을 기다리지 않고 지금 보고한다. 가방에서 재료를 빼고 바로 방장에게 부탁하는 기능(모닥불 등)이
+        /// 부탁보다 먼저 부른다: 같은 순서로 도착하므로 방장은 "방금 빠진 재료"를 보고 판정할 수 있다.
+        /// </summary>
+        public static void FlushReport()
+        {
+            if (!_dirty || Bag == null || !NetworkClient.isConnected) return;
+            SendReport();
+        }
+
+        private static void SendReport()
+        {
             _dirty = false;
             _reportAt = Time.unscaledTime + ReportInterval;
             var types = new int[Bag.SlotCount];

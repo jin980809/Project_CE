@@ -440,6 +440,19 @@ namespace ProjectCE.Features.HostAuthority
             return true;
         }
 
+        /// <summary>
+        /// 방장: 참가자가 모닥불에 올리려는 재료가 방금 그 사람 가방에서 빠졌는지. 방장 자신이거나 가방을 아직 모르면 true.
+        /// 참가자는 부탁 바로 전에 가방을 보고한다(HostAuthorityClient.FlushReport).
+        /// </summary>
+        public static bool AllowSpend(NetworkConnectionToClient conn, ResourceType type, int amount, string what)
+        {
+            if (conn == null || conn is LocalConnectionToClient) return true;
+            if (!HostPlayers.TryGet(conn.connectionId, out var player) || !player.BagKnown) return true;
+            if (player.UseSpent(type, amount, Time.unscaledTime)) return true;
+            Debug.Log($"[HostAuthority] 접속 {conn.connectionId} {what} 거절: 가방에서 {type} {amount}개가 빠지지 않았다");
+            return false;
+        }
+
         // ================= 열매 =================
 
         /// <summary>방장: 참가자가 덤불 열매를 따도 되는지(손 닿는 거리). 허락하면 나올 수 있는 열매를 장부에 적는다. 방장 자신은 늘 true.</summary>

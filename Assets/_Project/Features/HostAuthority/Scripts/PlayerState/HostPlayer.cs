@@ -159,11 +159,28 @@ namespace ProjectCE.Features.HostAuthority
             return true;
         }
 
+        // ---- 방금 가방에서 빠진 것 (모닥불에 올리기 등) ----
+        // 참가자 PC가 재료를 먼저 빼고 부탁하는 기능은, 부탁 바로 전에 가방을 보고한다(같은 순서로 도착).
+        // 방장은 보고에서 줄어든 만큼을 잠시 적어 두고, 부탁이 오면 그만큼 빠졌는지 본다(없는 재료로 부탁하는 조작 대비).
+
+        private readonly List<Credit> _spent = new List<Credit>();
+
+        /// <summary>줄어든 것을 적어 두는 시간(초).</summary>
+        public const float SpentSeconds = 5f;
+
+        /// <summary>최근 보고에서 type이 amount만큼 줄었으면 그 기록을 쓰고 true.</summary>
+        public bool UseSpent(ResourceType type, int amount, float now) => Use(_spent, type, amount, now);
+
         // 늘어난 종류마다 장부에서 지운다. 장부보다 많이 늘었으면 그 차이가 설명 안 되는 증가.
         private void Explain(float now, List<(ResourceType Type, int Amount)> unexplained)
         {
             _credits.RemoveAll(c => c.Until < now);
             Totals(_after);
+            foreach (var pair in _before)
+            {
+                _after.TryGetValue(pair.Key, out int left);
+                if (left < pair.Value) _spent.Add(new Credit { Type = pair.Key, Amount = pair.Value - left, Until = now + SpentSeconds });
+            }
             int bowlsSpent = Lost(ResourceType.Bowl);
             foreach (var pair in _after)
             {
