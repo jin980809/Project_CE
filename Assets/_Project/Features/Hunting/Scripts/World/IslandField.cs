@@ -896,7 +896,8 @@ namespace ProjectCE.Features.Hunting
         void Jump(float dt)
         {
             float down = 0;
-            if (!Airborne && HuntInput.JumpPressed && Application.isFocused
+            // 연료통을 들고는 뛰지 않는다(12-09 결정, 탈출 기능이 PlayerFocus.FuelCanHeld로 알림).
+            if (!Airborne && HuntInput.JumpPressed && Application.isFocused && !PlayerFocus.FuelCanHeld
                 && !aiming && !Picking && !butchering && !treating && !MovementLocked && !Stunned && !Resting && !Effects.Stiff && !motionHold)
             {
                 liftSpeed = Mathf.Sqrt(2 * JumpGravity * JumpHeight);
