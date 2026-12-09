@@ -303,7 +303,12 @@ namespace ProjectCE.Features.LocalMulti
         }
 
         [Command]
-        private void CmdShoot(Vector3 tip, Vector3 velocity) => RpcShoot(tip, velocity);
+        private void CmdShoot(Vector3 tip, Vector3 velocity)
+        {
+            // 방장 판정: 쏜 사람 근처에서, 활로 낼 수 있는 세기로 쐈는지. 아니면 다른 사람에게 보여 주지 않는다.
+            if (!HostAuthority.HostAuthorityServer.AllowShot(connectionToClient, tip, velocity)) return;
+            RpcShoot(tip, velocity);
+        }
 
         // 쏜 사람 화면에는 이미 날아가고 있다.
         [ClientRpc(includeOwner = false)]

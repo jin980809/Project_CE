@@ -47,6 +47,23 @@ namespace ProjectCE.Features.HostAuthority
             return Verdict.Allow;
         }
 
+        /// <summary>화살 시작점(활 끝)과 쏜 사람 위치 사이 최대 거리(m). 팔 길이 + 접속 지연 여유.</summary>
+        public const float ShotTipReach = 4f;
+
+        /// <summary>
+        /// 활 쏘기 판정. 다른 사람 화면에 날아가는 화살은 보이기만 하지만, 아무 데서나 아무 세기로 쏜 것처럼 보이면 안 된다.
+        /// </summary>
+        /// <param name="tipDistance">화살 시작점과 그 사람 위치 사이 거리(m). 모르면 0.</param>
+        /// <param name="speed">화살 속도(m/s).</param>
+        /// <param name="hasBow">가방에 활이 있는지. 가방을 모르면 true를 넘긴다.</param>
+        public static Verdict CheckShot(float tipDistance, float speed, bool hasBow)
+        {
+            if (!Finite(tipDistance) || !Finite(speed) || speed > ArrowBlowMax) return Verdict.Deny(RejectReasons.BadValue);
+            if (!hasBow) return Verdict.Deny(RejectReasons.NoWeapon);
+            if (tipDistance > ShotTipReach) return Verdict.Deny(RejectReasons.TooFar);
+            return Verdict.Allow;
+        }
+
         private static bool Finite(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
     }
 }

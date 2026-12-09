@@ -374,4 +374,16 @@ public class HostAuthorityTests
         Assert.False(p.Follow(float.NaN, 0, 0, 0.1f));
         Assert.Equal(1f, p.X, 3);
     }
+
+    [Theory]
+    [InlineData(1f, 55f, true, null)]
+    [InlineData(10f, 55f, true, RejectReasons.TooFar)]
+    [InlineData(1f, 200f, true, RejectReasons.BadValue)]
+    [InlineData(1f, 55f, false, RejectReasons.NoWeapon)]
+    public void Shot_checks_tip_speed_and_bow(float tip, float speed, bool bow, string? reason)
+    {
+        var verdict = HuntRule.CheckShot(tip, speed, bow);
+        Assert.Equal(reason == null, verdict.Ok);
+        if (reason != null) Assert.Equal(reason, verdict.Reason);
+    }
 }
