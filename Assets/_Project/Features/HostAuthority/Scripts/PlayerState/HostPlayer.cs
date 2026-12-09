@@ -54,10 +54,62 @@ namespace ProjectCE.Features.HostAuthority
         }
 
         /// <summary>방장이 이 사람에게 준 것을 장부에 적는다(줍기 허락, 상자에서 꺼내 줌 등).</summary>
-        public void Grant(ResourceType type, int amount, float now)
+        public void Grant(ResourceType type, int amount, float now) => Grant(type, amount, now, CreditSeconds);
+
+        /// <summary>오래 걸려 들어오는 것(제작 결과 등)은 기다리는 시간을 따로 준다.</summary>
+        public void Grant(ResourceType type, int amount, float now, float seconds)
         {
             if (amount <= 0) return;
-            _credits.Add(new Credit { Type = type, Amount = amount, Until = now + CreditSeconds });
+            _credits.Add(new Credit { Type = type, Amount = amount, Until = now + Math.Max(0f, seconds) });
+        }
+
+        // ---- 바닥에 생기는 것 (C1 채집) ----
+        // 참가자 PC가 바닥 아이템을 만들면(채집물이 튀어나옴, 가방이 차서 발밑에 떨굼 등) 방장에게 알려 온다.
+        // 방장이 허락한 채집은 "생겨도 됨"으로, 거절한 채집은 "생기면 안 됨"으로 적어 두고 맞춰 본다.
+
+        public enum SpawnVerdict
+        {
+            /// <summary>방장이 허락한 채집에서 나온 것.</summary>
+            Explained,
+            /// <summary>방장이 거절한 채집에서 나온 것. 만들지 않는다.</summary>
+            Blocked,
+            /// <summary>모르는 길(가방이 차서 떨굼, 제작 취소 등 아직 장부에 없는 길, 또는 조작). 지금은 기록만.</summary>
+            Unknown,
+        }
+
+        private readonly List<Credit> _spawnAllowed = new List<Credit>();
+        private readonly List<Credit> _spawnBlocked = new List<Credit>();
+
+        /// <summary>바닥에 생길 것을 장부에 적는다. allowed=false면 생기면 안 되는 것.</summary>
+        public void ExpectSpawn(ResourceType type, int amount, float now, bool allowed)
+        {
+            if (amount <= 0) return;
+            (allowed ? _spawnAllowed : _spawnBlocked).Add(new Credit { Type = type, Amount = amount, Until = now + SpawnSeconds });
+        }
+
+        /// <summary>참가자가 바닥에 만든 것을 장부와 맞춘다. 막는 장부를 먼저 본다.</summary>
+        public SpawnVerdict CheckSpawn(ResourceType type, int amount, float now)
+        {
+            if (Use(_spawnBlocked, type, amount, now)) return SpawnVerdict.Blocked;
+            return Use(_spawnAllowed, type, amount, now) ? SpawnVerdict.Explained : SpawnVerdict.Unknown;
+        }
+
+        /// <summary>채집하고 재료가 바닥에 튀어나오기까지 기다리는 시간(초). 같은 프레임에 오지만 접속이 느릴 때를 둔다.</summary>
+        public const float SpawnSeconds = 5f;
+
+        // type을 amount만큼 덮는 장부가 있으면 그만큼 지우고 true. (채집은 1개씩 여러 번 생긴다)
+        private static bool Use(List<Credit> list, ResourceType type, int amount, float now)
+        {
+            list.RemoveAll(c => c.Until < now || c.Amount <= 0);
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i].Type != type || list[i].Amount < amount) continue;
+                var credit = list[i];
+                credit.Amount -= amount;
+                list[i] = credit;
+                return true;
+            }
+            return false;
         }
 
         /// <summary>

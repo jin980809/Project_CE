@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Mirror;
 using ProjectCE.Core;
+using ProjectCE.Features.Construction;
 using ProjectCE.Features.Inventory;
 using UnityEngine;
 using Msg = ProjectCE.Features.HostAuthority.HostAuthorityMessages;
@@ -20,6 +21,8 @@ namespace ProjectCE.Features.HostAuthority
         {
             NetworkServer.ReplaceHandler<Msg.BagReport>(OnBagReport);
             NetworkServer.ReplaceHandler<Msg.DropRequest>(OnDropRequest);
+            NetworkServer.ReplaceHandler<Msg.RemoveRequest>(OnRemoveRequest);
+            NetworkServer.ReplaceHandler<Msg.CraftRequest>(OnCraftRequest);
         }
 
         private static void OnBagReport(NetworkConnectionToClient conn, Msg.BagReport msg)
@@ -91,6 +94,172 @@ namespace ProjectCE.Features.HostAuthority
             // 방장이 아는 그 사람 위치 = 그 접속의 아바타. 아바타가 없으면(접속 직후) 거리는 보지 않는다.
             float distance = conn.identity != null ? Vector3.Distance(msg.Position, conn.identity.transform.position) : 0f;
             return DropRule.Check(player, msg.Slot, msg.Amount, distance);
+        }
+
+        // ================= 회수 (C3·C4) =================
+        // 참가자는 직접 지우지 않고 묻는다. 방장이 자기 섬에서 지우면 팀장님 동기화(LocalBuildSync)가 모두에게 철거를 알리고,
+        // 돌려받을 재료는 방장이 정해 그 사람에게 보낸다(장부에도 적음). 상자는 방장 사본의 물건을 쏟는다.
+        // 사다리는 아직 이 길을 타지 않는다(T08에서 사다리 회수를 바꾸는 중).
+
+        private static void OnRemoveRequest(NetworkConnectionToClient conn, Msg.RemoveRequest msg)
+        {
+            var refund = new List<ResourceCost>();
+            string reason = Remove(conn, msg, refund);
+            var result = new Msg.RemoveResult { TargetId = msg.TargetId, Accepted = reason == null, Reason = reason };
+            if (reason == null)
+            {
+                result.Types = new int[refund.Count];
+                result.Counts = new int[refund.Count];
+                for (int i = 0; i < refund.Count; i++)
+                {
+                    result.Types[i] = (int)refund[i].Type;
+                    result.Counts[i] = refund[i].Amount;
+                    Granted(conn, refund[i].Type, refund[i].Amount);
+                }
+            }
+            else
+            {
+                Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 회수 거절: {reason} ({(Msg.RemoveKind)msg.Kind} {msg.TargetId})");
+            }
+            conn.Send(result);
+        }
+
+        private static string Remove(NetworkConnectionToClient conn, Msg.RemoveRequest msg, List<ResourceCost> refund)
+        {
+            switch ((Msg.RemoveKind)msg.Kind)
+            {
+                case Msg.RemoveKind.Site:
+                {
+                    var site = Find(ConstructionSite.All, msg.TargetId);
+                    if (site == null || site.IsDemolishing) return RejectReasons.NotFound;
+                    if (site.HasDependents) return RejectReasons.HasDependents;
+                    if (!Reach(conn, site.DistanceToWorker, ReachRule.Remove)) return RejectReasons.TooFar;
+                    var controller = Object.FindFirstObjectByType<ConstructionController>();
+                    if (controller == null) return RejectReasons.NotFound;
+                    controller.RemoveForPeer(site, refund);
+                    return null;
+                }
+                case Msg.RemoveKind.Workbench:
+                {
+                    var bench = Find(Workbench.All, msg.TargetId);
+                    if (bench == null) return RejectReasons.NotFound;
+                    if (!Reach(conn, bench.DistanceTo, ReachRule.Remove)) return RejectReasons.TooFar;
+                    refund.AddRange(bench.Demolish());
+                    return null;
+                }
+                case Msg.RemoveKind.Chest:
+                {
+                    var chest = Find(StorageChest.All, msg.TargetId);
+                    if (chest == null) return RejectReasons.NotFound;
+                    if (!Reach(conn, chest.DistanceTo, ReachRule.Remove)) return RejectReasons.TooFar;
+                    refund.AddRange(chest.Demolish()); // 방장 사본의 물건을 바닥에 쏟는다(진짜 내용)
+                    return null;
+                }
+                default:
+                    return RejectReasons.BadValue;
+            }
+        }
+
+        private static T Find<T>(IReadOnlyList<T> all, long id) where T : MonoBehaviour
+        {
+            if (id == 0) return null;
+            foreach (var item in all)
+                if (item != null && item.isActiveAndEnabled && NetIdOf(item) == id) return item;
+            return null;
+        }
+
+        private static long NetIdOf(MonoBehaviour item) => item switch
+        {
+            ConstructionSite site => site.NetId,
+            Workbench bench => bench.NetId,
+            StorageChest chest => chest.NetId,
+            _ => 0,
+        };
+
+        // 대상이 정한 거리 재기(가장자리까지)로 그 사람 아바타와의 거리를 본다. 아바타가 없으면(접속 직후) 보지 않는다.
+        private static bool Reach(NetworkConnectionToClient conn, System.Func<Vector3, float> distanceFrom, float reach)
+        {
+            if (conn.identity == null) return true;
+            return ReachRule.Check(distanceFrom(conn.identity.transform.position), reach).Ok;
+        }
+
+        // ================= 제작 (C8) =================
+        // 참가자는 만들기 전에 묻는다. 방장 사본에 재료가 있으면 사본에서 빼고 허락한다.
+        // 만든 결과(또는 그만두고 돌려받는 재료)는 나중에 참가자 가방에 들어오므로 장부에 길게 적어 둔다.
+
+        /// <summary>제작 시간에 더해 결과가 가방 보고에 나타나기를 기다리는 시간(초).</summary>
+        private const float CraftExtraSeconds = 60f;
+
+        private static void OnCraftRequest(NetworkConnectionToClient conn, Msg.CraftRequest msg)
+        {
+            var player = HostPlayers.GetOrCreate(conn.connectionId);
+            if (player != null && !player.TryBegin(msg.RequestId)) return;
+
+            var recipe = string.IsNullOrEmpty(msg.RecipeId) ? null : RecipeDatabase.Get(msg.RecipeId);
+            var verdict = recipe == null
+                ? Verdict.Deny(RejectReasons.BadRecipe)
+                : CraftRule.Check(player, recipe.Costs, recipe.Where == CraftingRecipe.Place.Workbench, NearestBench(conn));
+            if (verdict.Ok)
+            {
+                CraftRule.Apply(player, recipe.Costs);
+                float now = Time.unscaledTime;
+                float wait = recipe.Seconds + CraftExtraSeconds;
+                // 다 만들면 결과가, 그만두면 재료가 돌아온다. 둘 중 하나만 오는 게 정상이지만 지금 장부는 둘 다 적어 둔다.
+                player.Grant(recipe.Output, recipe.OutputAmount, now, wait);
+                foreach (var cost in recipe.Costs) player.Grant(cost.Type, cost.Amount, now, wait);
+            }
+            else
+            {
+                Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 제작 거절: {verdict.Reason} ({msg.RecipeId})");
+            }
+            conn.Send(new Msg.CraftResult { RequestId = msg.RequestId, Accepted = verdict.Ok, Reason = verdict.Reason });
+        }
+
+        private static float NearestBench(NetworkConnectionToClient conn)
+        {
+            if (conn.identity == null) return 0f;
+            var position = conn.identity.transform.position;
+            float best = float.PositiveInfinity;
+            foreach (var bench in Workbench.All)
+                if (bench != null && bench.isActiveAndEnabled) best = Mathf.Min(best, bench.DistanceTo(position));
+            return best;
+        }
+
+        // ================= 채집 (C1) =================
+        // 참가자가 캤다고 알리면(LocalWorldSync) 방장 섬에서 그 채집물이 남아 있고 손이 닿는지 본다.
+        // 캔 재료는 참가자 PC에서 바닥으로 튀어나오므로, 허락한 채집은 "생겨도 됨", 거절한 채집은 "생기면 안 됨"으로 적는다.
+
+        /// <summary>방장: 참가자의 채집을 받아들일지. 방장 자신의 채집은 늘 true.</summary>
+        public static bool AllowHarvest(NetworkConnectionToClient conn, ResourceNode node)
+        {
+            if (conn == null || conn is LocalConnectionToClient) return true;
+            string reason = null;
+            if (node == null) reason = RejectReasons.NotFound;
+            else if (!node.Available) reason = RejectReasons.Depleted;
+            else if (!InReach(conn, node.transform.position, ReachRule.Harvest, "채집")) reason = RejectReasons.TooFar;
+            if (node != null) HostPlayers.GetOrCreate(conn.connectionId)?.ExpectSpawn(node.Type, node.Amount, Time.unscaledTime, reason == null);
+            if (reason != null && reason != RejectReasons.TooFar)
+                Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 채집 거절: {reason}");
+            return reason == null;
+        }
+
+        /// <summary>방장: 참가자가 바닥에 만든 아이템을 모두에게 퍼뜨릴지. 거절한 채집에서 나온 것만 막고, 모르는 길은 기록만 한다.</summary>
+        public static bool AllowSpawn(NetworkConnectionToClient conn, ResourceType type, int amount)
+        {
+            if (conn == null || conn is LocalConnectionToClient) return true;
+            var player = HostPlayers.GetOrCreate(conn.connectionId);
+            if (player == null) return true;
+            switch (player.CheckSpawn(type, amount, Time.unscaledTime))
+            {
+                case HostPlayer.SpawnVerdict.Blocked:
+                    Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 바닥 아이템 막음(거절한 채집): {type} {amount}");
+                    return false;
+                case HostPlayer.SpawnVerdict.Unknown:
+                    Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 방장이 모르는 바닥 아이템: {type} {amount}");
+                    return true;
+                default:
+                    return true;
+            }
         }
 
         private static bool Finite(Vector3 v) =>

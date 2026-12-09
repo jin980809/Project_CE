@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Mirror;
 using ProjectCE.Core;
+using ProjectCE.Features.Construction;
 using ProjectCE.Features.Inventory;
 using UnityEngine;
 using Msg = ProjectCE.Features.HostAuthority.HostAuthorityMessages;
@@ -13,6 +14,8 @@ namespace ProjectCE.Features.HostAuthority
     ///
     /// - 내 가방은 접속 중 섬이 열리면 <see cref="HostAuthorityNetwork"/>가 찾아 붙인다(<see cref="Attach"/>).
     /// - 바닥에 버리기(ResourceGatherer.DropSlot)는 접속 중이면 직접 버리지 않고 <see cref="RequestDrop"/>로 허락을 받는다.
+    /// - 건축물·시설 회수(ConstructionController)는 참가자면 <see cref="RequestRemove"/>로 방장이 지우고 재료를 정한다.
+    /// - 제작(Crafter.TryStart)은 <see cref="RequestCraft"/>로 방장 사본에 재료가 있는지 먼저 확인받는다.
     /// </summary>
     public static class HostAuthorityClient
     {
@@ -92,10 +95,111 @@ namespace ProjectCE.Features.HostAuthority
             return true;
         }
 
+        // ---- 회수 (C3·C4) ----
+
+        private sealed class PendingRemove
+        {
+            public Action<IReadOnlyList<ResourceCost>> OnRemoved;
+            public Action<string> OnDenied;
+        }
+
+        private static readonly Dictionary<long, PendingRemove> Removes = new Dictionary<long, PendingRemove>();
+
+        /// <summary>
+        /// 회수 요청. 참가자(방장 아님)가 접속 중이고 대상에 번호가 있으면 true: 그러면 직접 지우지 말고 결과를 기다린다.
+        /// 허락이면 방장이 지운 소식이 따로 오고, onRemoved에 돌려받을 재료를 준다(가방에 넣는 것은 부른 쪽).
+        /// 방장 자신, 혼자 플레이, 아직 번호가 없는 것, 사다리(T08)는 false(원래대로 직접 회수).
+        /// </summary>
+        public static bool RequestRemove(MonoBehaviour target, Action<IReadOnlyList<ResourceCost>> onRemoved, Action<string> onDenied)
+        {
+            if (!NetworkClient.isConnected || NetworkServer.active || target == null) return false;
+            Msg.RemoveKind kind;
+            long id;
+            switch (target)
+            {
+                case ConstructionSite site: kind = Msg.RemoveKind.Site; id = site.NetId; break;
+                case Workbench bench: kind = Msg.RemoveKind.Workbench; id = bench.NetId; break;
+                case StorageChest chest: kind = Msg.RemoveKind.Chest; id = chest.NetId; break;
+                default: return false;
+            }
+            if (id == 0) return false;
+            EnsureRegistered();
+            // 결과를 기다리는 동안 다시 눌러도 한 번만 묻는다.
+            if (Removes.ContainsKey(id)) return true;
+            Removes[id] = new PendingRemove { OnRemoved = onRemoved, OnDenied = onDenied };
+            NetworkClient.Send(new Msg.RemoveRequest { TargetId = id, Kind = (int)kind });
+            return true;
+        }
+
+        private static void OnRemoveResult(Msg.RemoveResult msg)
+        {
+            Removes.TryGetValue(msg.TargetId, out var pending);
+            Removes.Remove(msg.TargetId);
+            if (!msg.Accepted)
+            {
+                Debug.Log($"[HostAuthority] 회수 거절: {msg.Reason} ({msg.TargetId})");
+                pending?.OnDenied?.Invoke(msg.Reason);
+                return;
+            }
+            var refund = new List<ResourceCost>();
+            int n = Math.Min(msg.Types?.Length ?? 0, msg.Counts?.Length ?? 0);
+            for (int i = 0; i < n; i++)
+                if (msg.Counts[i] > 0 && Enum.IsDefined(typeof(ResourceType), msg.Types[i]))
+                    refund.Add(new ResourceCost((ResourceType)msg.Types[i], msg.Counts[i]));
+            pending?.OnRemoved?.Invoke(refund);
+        }
+
+        // ---- 제작 (C8) ----
+
+        private sealed class PendingCraft
+        {
+            public Action OnAccepted;
+            public Action<string> OnDenied;
+        }
+
+        private static readonly Dictionary<int, PendingCraft> Crafts = new Dictionary<int, PendingCraft>();
+
+        /// <summary>제작 허락을 기다리는 중. 그동안 다른 제작을 시작하지 않는다.</summary>
+        public static bool CraftPending => Crafts.Count > 0;
+
+        /// <summary>
+        /// 제작 요청. 참가자(방장 아님)가 접속 중이고 가방이 붙었으면 true: 그러면 재료를 빼지 말고 결과를 기다린다.
+        /// 허락이면 onAccepted에서 원래대로 재료를 빼고 만들기 시작한다(방장 사본에서는 이미 뺌).
+        /// </summary>
+        public static bool RequestCraft(string recipeId, Action onAccepted, Action<string> onDenied)
+        {
+            if (!NetworkClient.isConnected || NetworkServer.active || Bag == null || string.IsNullOrEmpty(recipeId)) return false;
+            EnsureRegistered();
+            if (CraftPending) return true;
+            int id = ++_nextRequest;
+            Crafts[id] = new PendingCraft { OnAccepted = onAccepted, OnDenied = onDenied };
+            NetworkClient.Send(new Msg.CraftRequest { RequestId = id, RecipeId = recipeId });
+            return true;
+        }
+
+        private static void OnCraftResult(Msg.CraftResult msg)
+        {
+            _applied = Math.Max(_applied, msg.RequestId);
+            Crafts.TryGetValue(msg.RequestId, out var pending);
+            Crafts.Remove(msg.RequestId);
+            // 허락이면 재료를 뺀 뒤, 거절이면 방장 사본과 어긋났을 수 있으니 다시 보고한다.
+            _dirty = Bag != null;
+            if (!msg.Accepted)
+            {
+                Debug.Log($"[HostAuthority] 제작 거절: {msg.Reason}");
+                Rejected?.Invoke(msg.RequestId, msg.Reason);
+                pending?.OnDenied?.Invoke(msg.Reason);
+                return;
+            }
+            pending?.OnAccepted?.Invoke();
+        }
+
         internal static void EnsureRegistered()
         {
             if (_registered) return;
             NetworkClient.ReplaceHandler<Msg.DropResult>(OnDropResult);
+            NetworkClient.ReplaceHandler<Msg.RemoveResult>(OnRemoveResult);
+            NetworkClient.ReplaceHandler<Msg.CraftResult>(OnCraftResult);
             _registered = true;
         }
 
@@ -107,6 +211,8 @@ namespace ProjectCE.Features.HostAuthority
             _applied = 0;
             Pending.Clear();
             Blocks.Clear();
+            Removes.Clear();
+            Crafts.Clear();
             Detach();
         }
 

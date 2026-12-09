@@ -26,5 +26,35 @@ namespace ProjectCE.Features.HostAuthority
 
         /// <summary>값이 숫자가 아니거나(NaN 등) 말이 안 된다.</summary>
         public const string BadValue = "BAD_VALUE";
+
+        /// <summary>방장 섬에 그 대상이 없다(이미 누가 회수·채집함, 또는 번호가 틀림).</summary>
+        public const string NotFound = "NOT_FOUND";
+
+        /// <summary>위에 다른 부품이 올라가 있어 먼저 그것부터 회수해야 한다.</summary>
+        public const string HasDependents = "HAS_DEPENDENTS";
+
+        /// <summary>없는 레시피.</summary>
+        public const string BadRecipe = "BAD_RECIPE";
+
+        /// <summary>작업대 레시피인데 가까이에 작업대가 없다.</summary>
+        public const string NoWorkbench = "NO_WORKBENCH";
+
+        /// <summary>이미 다 캔 채집물.</summary>
+        public const string Depleted = "DEPLETED";
+
+        /// <summary>화면 안내용 짧은 문구.</summary>
+        public static string Korean(string reason)
+        {
+            switch (reason)
+            {
+                case TooFar: return "너무 멀어요";
+                case NotFound: return "이미 없어요";
+                case HasDependents: return "위에 연결된 부품을 먼저 회수하세요";
+                case NotEnough: return "재료가 모자라요";
+                case NoWorkbench: return "작업대 가까이에서 만들 수 있어요";
+                case BagUnknown: return "방장이 아직 가방을 확인하는 중이에요. 잠시 뒤 다시 해 보세요";
+                default: return "방장이 허락하지 않았어요";
+            }
+        }
     }
 }

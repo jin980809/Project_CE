@@ -423,12 +423,12 @@ namespace ProjectCE.Features.LocalMulti
         {
             NetworkServer.ReplaceHandler<Msg.SitePlaced>((conn, msg) => { msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
             NetworkServer.ReplaceHandler<Msg.SiteState>((conn, msg) => { msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
-            NetworkServer.ReplaceHandler<Msg.SiteRemoved>((conn, msg) => { msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
+            NetworkServer.ReplaceHandler<Msg.SiteRemoved>(OnServerSiteRemoved);
             NetworkServer.ReplaceHandler<Msg.BenchBuilt>((conn, msg) => { msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
-            NetworkServer.ReplaceHandler<Msg.BenchRemoved>((conn, msg) => { msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
+            NetworkServer.ReplaceHandler<Msg.BenchRemoved>(OnServerBenchRemoved);
             NetworkServer.ReplaceHandler<Msg.FireBuilt>((conn, msg) => { msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
             NetworkServer.ReplaceHandler<Msg.ChestBuilt>((conn, msg) => { msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
-            NetworkServer.ReplaceHandler<Msg.ChestRemoved>((conn, msg) => { msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
+            NetworkServer.ReplaceHandler<Msg.ChestRemoved>(OnServerChestRemoved);
             NetworkServer.ReplaceHandler<Msg.LadderBuilt>((conn, msg) => { msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
             NetworkServer.ReplaceHandler<Msg.LadderRemoved>((conn, msg) => { msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
             NetworkServer.ReplaceHandler<Msg.FireFed>(OnServerFireFed);
@@ -451,6 +451,61 @@ namespace ProjectCE.Features.LocalMulti
 
         // 스냅숏은 방장이 From을 비워(0) 보내는데, 0은 방장 자리라 참가자 쪽에서는 "내 것 아님"으로 처리된다.
         private static bool Mine(int from) => from == LocalSession.Slot;
+
+        // ---- 방장 판정(C3·C4): 철거·회수는 방장이 한다 ----
+        // 참가자는 회수를 방장에게 묻고(HostAuthorityClient.RequestRemove), 방장이 지운 것만 철거 소식으로 퍼진다.
+        // 그래서 참가자가 직접 보낸 철거 소식은 예전 길이거나 조작이다. 퍼뜨리지 않고, 그 사람 화면에 다시 세운다.
+        // 예외: 재료를 하나도 안 낸 착공 자리(그냥 취소)와, 방장 섬에 이미 없는 것(같이 지워진 판자 등)은 그대로 둔다.
+
+        private static void OnServerSiteRemoved(NetworkConnectionToClient conn, Msg.SiteRemoved msg)
+        {
+            var sync = Instance;
+            var site = sync != null ? sync.FindSite(msg.Id) : null;
+            bool fromPeer = !(conn is LocalConnectionToClient);
+            if (fromPeer && site != null && (site.IsComplete || site.StageIndex > 0 || site.StagePaid))
+            {
+                Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 직접 철거 거절: 구조물 {msg.Id} (방장에게 회수를 물어야 함)");
+                int index = sync.Controller != null ? System.Array.IndexOf(sync.Controller.Blueprints, site.Blueprint) : -1;
+                if (index >= 0) conn.Send(PlacedMessage(site, index));
+                return;
+            }
+            if (fromPeer && site == null) return;
+            msg.From = LocalWorldSync.SlotOf(conn);
+            NetworkServer.SendToReady(msg);
+        }
+
+        private static void OnServerBenchRemoved(NetworkConnectionToClient conn, Msg.BenchRemoved msg)
+        {
+            var sync = Instance;
+            if (!(conn is LocalConnectionToClient))
+            {
+                if (sync != null && sync._benches.TryGetValue(msg.Id, out var bench) && bench != null)
+                {
+                    Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 직접 철거 거절: 작업대 {msg.Id}");
+                    conn.Send(new Msg.BenchBuilt { Id = msg.Id, Position = bench.transform.position, Rotation = bench.transform.rotation });
+                }
+                return;
+            }
+            msg.From = LocalWorldSync.SlotOf(conn);
+            NetworkServer.SendToReady(msg);
+        }
+
+        private static void OnServerChestRemoved(NetworkConnectionToClient conn, Msg.ChestRemoved msg)
+        {
+            var sync = Instance;
+            if (!(conn is LocalConnectionToClient))
+            {
+                if (sync != null && sync._chests.TryGetValue(msg.Id, out var chest) && chest != null)
+                {
+                    Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 직접 철거 거절: 보관 상자 {msg.Id}");
+                    conn.Send(new Msg.ChestBuilt { Id = msg.Id, Position = chest.transform.position, Rotation = chest.transform.rotation });
+                    conn.Send(LocalStorageSync.ContentsMessage(chest));
+                }
+                return;
+            }
+            msg.From = LocalWorldSync.SlotOf(conn);
+            NetworkServer.SendToReady(msg);
+        }
 
         private static void OnServerFireFed(NetworkConnectionToClient conn, Msg.FireFed msg)
         {

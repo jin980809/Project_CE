@@ -231,4 +231,63 @@ public class HostAuthorityTests
         player.AcceptReport(0, types, counts, 2f + HostPlayer.CreditSeconds + 1f, unexplained);
         Assert.Equal(new[] { (ResourceType.Wood, 3) }, unexplained);
     }
+    // ---- 제작 (C8) ----
+
+    [Fact]
+    public void Craft_needs_materials_in_host_copy()
+    {
+        var costs = new[] { new ResourceCost(ResourceType.Wood, 4), new ResourceCost(ResourceType.Stone, 2) };
+        var player = PlayerWith((0, ResourceType.Wood, 3), (1, ResourceType.Stone, 5));
+        Assert.Equal(RejectReasons.NotEnough, CraftRule.Check(player, costs, false, float.PositiveInfinity).Reason);
+
+        player = PlayerWith((0, ResourceType.Wood, 2), (3, ResourceType.Wood, 2), (1, ResourceType.Stone, 5));
+        Assert.True(CraftRule.Check(player, costs, false, float.PositiveInfinity).Ok);
+        CraftRule.Apply(player, costs);
+        Assert.Equal(0, player.Bag.Count(ResourceType.Wood));
+        Assert.Equal(3, player.Bag.Count(ResourceType.Stone));
+    }
+
+    [Fact]
+    public void Workbench_recipe_needs_bench_in_reach()
+    {
+        var costs = new[] { new ResourceCost(ResourceType.Wood, 1) };
+        var player = PlayerWith((0, ResourceType.Wood, 1));
+        Assert.Equal(RejectReasons.NoWorkbench, CraftRule.Check(player, costs, true, float.PositiveInfinity).Reason);
+        Assert.Equal(RejectReasons.NoWorkbench, CraftRule.Check(player, costs, true, ReachRule.Workbench + 1f).Reason);
+        Assert.True(CraftRule.Check(player, costs, true, 1f).Ok);
+        Assert.Equal(RejectReasons.BagUnknown, CraftRule.Check(new HostPlayer(1, Slots, Stack), costs, false, 0f).Reason);
+    }
+
+    [Fact]
+    public void Long_grant_waits_for_craft_result()
+    {
+        var player = PlayerWith();
+        player.Grant(ResourceType.Wood, 1, 0f, 100f);
+        var unexplained = new List<(ResourceType Type, int Amount)>();
+        var (types, counts) = Bag((0, ResourceType.Wood, 1));
+        player.AcceptReport(0, types, counts, 90f, unexplained);
+        Assert.Empty(unexplained);
+    }
+
+    // ---- 채집 (C1) ----
+
+    [Fact]
+    public void Spawn_from_denied_harvest_is_blocked_and_allowed_one_is_explained()
+    {
+        var player = PlayerWith();
+        player.ExpectSpawn(ResourceType.Wood, 3, 0f, allowed: true);
+        player.ExpectSpawn(ResourceType.Stone, 2, 0f, allowed: false);
+
+        // 채집물은 1개씩 튀어나온다.
+        Assert.Equal(HostPlayer.SpawnVerdict.Explained, player.CheckSpawn(ResourceType.Wood, 1, 1f));
+        Assert.Equal(HostPlayer.SpawnVerdict.Explained, player.CheckSpawn(ResourceType.Wood, 2, 1f));
+        Assert.Equal(HostPlayer.SpawnVerdict.Unknown, player.CheckSpawn(ResourceType.Wood, 1, 1f));
+        Assert.Equal(HostPlayer.SpawnVerdict.Blocked, player.CheckSpawn(ResourceType.Stone, 1, 1f));
+        Assert.Equal(HostPlayer.SpawnVerdict.Blocked, player.CheckSpawn(ResourceType.Stone, 1, 1f));
+        Assert.Equal(HostPlayer.SpawnVerdict.Unknown, player.CheckSpawn(ResourceType.Stone, 1, 1f));
+
+        // 시간이 지난 장부는 지운다.
+        player.ExpectSpawn(ResourceType.Stone, 1, 10f, allowed: false);
+        Assert.Equal(HostPlayer.SpawnVerdict.Unknown, player.CheckSpawn(ResourceType.Stone, 1, 10f + HostPlayer.SpawnSeconds + 1f));
+    }
 }

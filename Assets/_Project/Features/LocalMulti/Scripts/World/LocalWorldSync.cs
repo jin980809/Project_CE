@@ -197,12 +197,22 @@ namespace ProjectCE.Features.LocalMulti
 
         private static void OnServerHarvest(NetworkConnectionToClient conn, Msg.NodeHarvested msg)
         {
+            // 방장 판정(C1): 방장 섬에 그 채집물이 남아 있고 손이 닿는지. 아니면 퍼뜨리지 않고,
+            // 그 채집에서 튀어나올 바닥 아이템도 막는다(아래 OnServerItemSpawned).
+            if (!HostAuthority.HostAuthorityServer.AllowHarvest(conn, Instance?.FindNode(msg.NodeId))) return;
             msg.From = SlotOf(conn);
             NetworkServer.SendToReady(msg);
         }
 
         private static void OnServerItemSpawned(NetworkConnectionToClient conn, Msg.ItemSpawned msg)
         {
+            // 방장 판정: 거절한 채집에서 나온 것은 만들지 않고, 만든 사람 화면에서도 지운다.
+            if (msg.Amount <= 0 || !System.Enum.IsDefined(typeof(ResourceType), msg.Type)
+                || !HostAuthority.HostAuthorityServer.AllowSpawn(conn, (ResourceType)msg.Type, msg.Amount))
+            {
+                conn.Send(new Msg.ItemTaken { Id = msg.Id, By = -1 });
+                return;
+            }
             msg.From = SlotOf(conn);
             NetworkServer.SendToReady(msg);
         }
@@ -212,11 +222,16 @@ namespace ProjectCE.Features.LocalMulti
             var sync = Instance;
             if (sync == null || sync._claimed.Contains(msg.Id)) return; // 이미 누가 가져감
             // 방장 판정(B5): 손 닿는 거리인지 보고, 허락한 만큼 그 사람 장부에 적는다.
-            sync._items.TryGetValue(msg.Id, out var item);
-            if (item != null && !HostAuthority.HostAuthorityServer.InReach(conn, item.transform.position, HostAuthority.ReachRule.Pickup, "줍기"))
+            // 방장이 모르는 아이템(막은 것, 번호 조작)은 주지 않는다.
+            if (!sync._items.TryGetValue(msg.Id, out var item) || item == null)
+            {
+                Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 줍기 거절: 방장이 모르는 아이템 {msg.Id}");
+                return;
+            }
+            if (!HostAuthority.HostAuthorityServer.InReach(conn, item.transform.position, HostAuthority.ReachRule.Pickup, "줍기"))
                 return;
             sync._claimed.Add(msg.Id);
-            if (item != null) HostAuthority.HostAuthorityServer.Granted(conn, item.Type, item.Amount);
+            HostAuthority.HostAuthorityServer.Granted(conn, item.Type, item.Amount);
             NetworkServer.SendToReady(new Msg.ItemTaken { Id = msg.Id, By = SlotOf(conn) });
         }
 
