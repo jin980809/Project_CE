@@ -303,6 +303,37 @@ namespace ProjectCE.Features.HostAuthority
             return InReach(conn, corpsePosition.Value, ReachRule.Corpse, "쓰러진 몸 가져가기");
         }
 
+        // ================= 열매 =================
+
+        /// <summary>방장: 참가자가 덤불 열매를 따도 되는지(손 닿는 거리). 허락하면 나올 수 있는 열매를 장부에 적는다. 방장 자신은 늘 true.</summary>
+        /// <param name="bushCenter">방장 섬의 그 덤불 가운데. 모르는 덤불이면 null(거절).</param>
+        public static bool AllowBerry(NetworkConnectionToClient conn, Vector3? bushCenter, float bushRadius, int maxBerries)
+        {
+            if (conn == null || conn is LocalConnectionToClient) return true;
+            if (bushCenter == null) return false;
+            // 덤불은 크기가 제각각이라 가장자리까지 잰다.
+            float distance = conn.identity != null ? Mathf.Max(0f, Vector3.Distance(conn.identity.transform.position, bushCenter.Value) - bushRadius) : 0f;
+            var verdict = ReachRule.Check(distance, ReachRule.Berry);
+            if (!verdict.Ok)
+            {
+                Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 열매 따기 거절: {verdict.Reason} ({distance:0.0}m)");
+                return false;
+            }
+            // 열매인지 독열매인지는 따는 사람 PC가 정하므로 둘 다 적어 둔다. 따는 동작이 끝난 뒤 들어오므로 조금 길게.
+            Granted(conn, ResourceType.Berry, maxBerries, BerrySeconds);
+            Granted(conn, ResourceType.PoisonBerry, maxBerries, BerrySeconds);
+            return true;
+        }
+
+        private const float BerrySeconds = 20f;
+
+        /// <summary>기다리는 시간을 따로 주는 장부 기록.</summary>
+        public static void Granted(NetworkConnectionToClient conn, ResourceType type, int amount, float seconds)
+        {
+            if (conn == null || amount <= 0) return;
+            HostPlayers.GetOrCreate(conn.connectionId)?.Grant(type, amount, Time.unscaledTime, seconds);
+        }
+
         private static bool Finite(Vector3 v) =>
             !(float.IsNaN(v.x) || float.IsNaN(v.y) || float.IsNaN(v.z) || float.IsInfinity(v.x) || float.IsInfinity(v.y) || float.IsInfinity(v.z));
     }

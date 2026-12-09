@@ -589,6 +589,19 @@ namespace ProjectCE.Features.Hunting
             return true;
         }
 
+        /// <summary>방장 판정용: 그 이름의 덤불 가운데와 반지름. 없는 덤불이면 false.</summary>
+        public bool TryGetBush(Vector3Int key, out Vector3 center, out float radius)
+        {
+            bushes ??= NewBushes();
+            int bush = bushes.IndexOf(key);
+            center = bush >= 0 ? bushes.Center(bush) : default;
+            radius = bush >= 0 ? bushes.Radius(bush) : 0f;
+            return bush >= 0;
+        }
+
+        /// <summary>한 번 딸 때 나오는 열매 최대 개수. 방장이 장부에 적을 양.</summary>
+        public static int BerriesPerPickMax => BerryMax;
+
         // ---- 손질한 자리에 남는 뼈·피 웅덩이(CarcassRemains)
 
         // 내 화면에 남기고, 멀티면 다른 사람에게도 알린다. 시드를 같이 보내 모든 화면에서 같은 모양이 나온다.

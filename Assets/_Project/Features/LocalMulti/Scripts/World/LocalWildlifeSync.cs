@@ -378,6 +378,13 @@ namespace ProjectCE.Features.LocalMulti
         {
             var field = Instance?._field;
             if (field == null) return;
+            // 방장 판정: 덤불에 손이 닿는지. 멀면 다른 사람이 딴 것처럼 거절한다(덤불은 그대로).
+            Vector3? center = field.TryGetBush(msg.Key, out var at, out float radius) ? at : (Vector3?)null;
+            if (!HostAuthority.HostAuthorityServer.AllowBerry(conn, center, radius, IslandField.BerriesPerPickMax))
+            {
+                conn.Send(new Msg.BerryDenied { Key = msg.Key });
+                return;
+            }
             if (!field.ApplyBerryClaim(msg.Key))
             {
                 conn.Send(new Msg.BerryDenied { Key = msg.Key });

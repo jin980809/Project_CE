@@ -1,7 +1,7 @@
 namespace ProjectCE.Features.HostAuthority
 {
     /// <summary>
-    /// 손이 닿는 거리 판정(B5 줍기, C1 채집, C3·C4 철거·회수, C5 장작, C6 상자, C8 작업대 제작). 방장이 아는 그 사람 위치와 대상 사이 거리를 본다.
+    /// 손이 닿는 거리 판정(B5 줍기, C1 채집, C3·C4 철거·회수, C5 장작, C6 상자, C8 작업대 제작, 열매·요리·연료통). 방장이 아는 그 사람 위치와 대상 사이 거리를 본다.
     /// 값은 실제 사용 거리보다 넉넉하다: 걷는 중이거나 접속이 느리면 방장이 보는 위치가 조금 늦기 때문.
     /// 조작 대비가 목적이라 정상 플레이에서 거절되면 안 된다. 거절이 보이면 값을 늘린다.
     /// </summary>
@@ -24,6 +24,15 @@ namespace ProjectCE.Features.HostAuthority
 
         /// <summary>쓰러진 동물 몸 줍기·손질. 줍기·손질 거리 + 큰 짐승 몸 + 여유.</summary>
         public const float Corpse = 5f;
+
+        /// <summary>덤불 열매 따기. 덤불 가장자리까지 1.2m + 여유.</summary>
+        public const float Berry = 4f;
+
+        /// <summary>모닥불 꼬치·그릇에 넣고 꺼내기.</summary>
+        public const float Camp = 5f;
+
+        /// <summary>연료통 들기·내려놓기·붓기.</summary>
+        public const float FuelCan = 5f;
 
         /// <summary>작업대 레시피 제작. 작업대 사용 거리 1.5m(가장자리 기준) + 작업대 크기 + 여유.</summary>
         public const float Workbench = 5f;
