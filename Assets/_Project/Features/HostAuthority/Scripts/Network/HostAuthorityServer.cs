@@ -36,7 +36,9 @@ namespace ProjectCE.Features.HostAuthority
                 Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 가방 보고를 받지 않음 (적용한 요청 {msg.AppliedRequest} < 방장이 답한 요청 {player.LastAnswered}, 또는 칸 수·개수가 맞지 않음)");
                 return;
             }
-            // 지금은 관찰만: 아직 방장 허락으로 안 바꾼 길(채집·제작·물 뜨기 등)도 여기 잡힌다. 막는 건 길을 다 바꾼 뒤.
+            // 방장 자신(접속 0)은 판정을 거치지 않고 자기 PC에서 바로 받으므로 장부에 적히지 않는다. 그래서 기록하지 않는다.
+            if (conn is LocalConnectionToClient) return;
+            // 지금은 관찰만: 장부에 안 적힌 증가를 기록한다. 막는 건 정상 플레이에서 이 로그가 안 찍히는 걸 확인한 뒤.
             foreach (var (type, amount) in Unexplained)
                 Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 방장이 모르는 증가: {type} +{amount}");
         }
