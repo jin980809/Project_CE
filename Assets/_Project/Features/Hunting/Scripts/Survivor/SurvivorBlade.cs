@@ -22,6 +22,18 @@ namespace ProjectCE.Features.Hunting
 
         public SurvivorBlade(Transform parent, Material paint)
         {
+            // 인벤토리의 창·물고기 모델(stone_spear.fbx, fish.fbx)이 있으면 그것을 쓰고, 없으면 아래 코드 모양을 쓴다.
+            spear = ItemModelShape.Spear("Spear", parent, Length);
+            if (spear != null)
+            {
+                fishOnTip = ItemModelShape.Fish(ProjectCE.Core.ResourceType.Fish, "Speared fish", spear)
+                            ?? Part("Speared fish", fishMesh = FishSchool.BuildMesh(1), spear, paint);
+                fishOnTip.localPosition = new Vector3(0, 0, Length - .22f);
+                fishOnTip.localRotation = Quaternion.Euler(0, 90, 0);
+                spear.gameObject.SetActive(false);
+                return;
+            }
+
             var s = new TreeCritters.Sculpt();
             var wood = new Color(.45f, .32f, .18f);
             var stone = new Color(.52f, .54f, .56f);
@@ -125,8 +137,8 @@ namespace ProjectCE.Features.Hunting
         public void Dispose()
         {
             if (spear) Object.Destroy(spear.gameObject);
-            Object.Destroy(spearMesh);
-            Object.Destroy(fishMesh);
+            if (spearMesh) Object.Destroy(spearMesh);
+            if (fishMesh) Object.Destroy(fishMesh);
         }
     }
 }

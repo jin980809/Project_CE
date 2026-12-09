@@ -307,6 +307,19 @@ namespace ProjectCE.Features.LocalMulti
 
         // ---- 12-08: 화살은 NetworkSurvivor의 Command/ClientRpc. 덤불 열매·모닥불 요리는 아래.
 
+        /// <summary>
+        /// 손질한 자리에 남은 뼈·피 웅덩이. 참가자 → 방장(손질을 끝냄), 방장 → 모두(By 자리가 남김, -1 = 늦게 들어온 사람에게 보내는 목록).
+        /// Seed가 같으면 모든 화면에서 같은 모양이 나온다. Age는 남은 지 몇 초 됐는지.
+        /// </summary>
+        public struct RemainsLeft : NetworkMessage
+        {
+            public UnityEngine.Vector3 Point;
+            public float Size;
+            public int Seed;
+            public float Age;
+            public int By;
+        }
+
         /// <summary>참가자 → 방장: 이 덤불의 열매를 따겠다.</summary>
         public struct BerryClaim : NetworkMessage
         {
@@ -407,6 +420,49 @@ namespace ProjectCE.Features.LocalMulti
         public struct PinEscape : NetworkMessage
         {
             public long WolfId;
+        }
+
+        // ---- 헤엄치는 물고기(12-09, 방장 PC에서만 만들고 움직인다)
+
+        /// <summary>방장 → 모두: 물고기가 생겼다.</summary>
+        public struct FishSpawn : NetworkMessage
+        {
+            public long Id;
+            public UnityEngine.Vector3 Position;
+            public UnityEngine.Quaternion Rotation;
+        }
+
+        /// <summary>방장 → 모두: 물고기 위치·방향. 0.1초마다(순서 보장 없음).</summary>
+        public struct FishPoses : NetworkMessage
+        {
+            public long[] Ids;
+            public UnityEngine.Vector3[] Positions;
+            public UnityEngine.Quaternion[] Rotations;
+        }
+
+        /// <summary>방장 → 모두: 물고기를 없앴다(멀어짐·잡힘).</summary>
+        public struct FishRemove : NetworkMessage
+        {
+            public long Id;
+        }
+
+        /// <summary>참가자 → 방장: 내가 이 물고기를 잡았다(내 화면에서는 이미 없앰).</summary>
+        public struct FishCatch : NetworkMessage
+        {
+            public long Id;
+        }
+
+        /// <summary>참가자 → 방장: 빗나간 창이 이 둘레 물고기를 놀라게 했다.</summary>
+        public struct FishScare : NetworkMessage
+        {
+            public UnityEngine.Vector3 Point;
+            public float Radius;
+        }
+
+        /// <summary>참가자 → 방장: 내가 낚시 중인 자리(창으로 겨누는 곳, 찌). 하는 동안 0.25초마다.</summary>
+        public struct FishLure : NetworkMessage
+        {
+            public UnityEngine.Vector3 Point;
         }
     }
 }

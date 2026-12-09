@@ -44,8 +44,10 @@ namespace ProjectCE.Features.Hunting
             bobberMesh = b.Build("Bobber");
             bobber = Part("Bobber", bobberMesh, parent, paint);
 
-            fishMesh = FishSchool.BuildMesh(1);
-            fish = Part("Hooked fish", fishMesh, bobber, paint);
+            // 걸린 물고기는 인벤토리의 물고기 모델(fish.fbx)이 있으면 그것을 쓴다.
+            // 대 자체는 바꾸지 않는다: 새 낚시대 모델에는 줄·찌가 붙어 있어 여기서 그리는 줄과 겹친다.
+            fish = ItemModelShape.Fish(ProjectCE.Core.ResourceType.Fish, "Hooked fish", bobber)
+                   ?? Part("Hooked fish", fishMesh = FishSchool.BuildMesh(1), bobber, paint);
             // 찌 아래 줄 끝에 머리를 위로 매단다.
             fish.localPosition = new Vector3(0, -.28f, 0);
             fish.localRotation = Quaternion.Euler(-90, 0, 0);
@@ -145,7 +147,7 @@ namespace ProjectCE.Features.Hunting
             if (line) Object.Destroy(line.gameObject);
             Object.Destroy(rodMesh);
             Object.Destroy(bobberMesh);
-            Object.Destroy(fishMesh);
+            if (fishMesh) Object.Destroy(fishMesh);
         }
     }
 }

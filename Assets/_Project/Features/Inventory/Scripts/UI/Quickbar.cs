@@ -78,6 +78,22 @@ namespace ProjectCE.Features.Inventory
 
         public void PutAway() => _selected = -1;
 
+        /// <summary>
+        /// 가방의 index 칸을 손에 든다(가방 창 "손에 들기"). 퀵슬롯 칸이면 그 칸을 고르고, 가방 칸이면
+        /// 빈 퀵슬롯(없으면 지금 든 칸, 그것도 없으면 1번)과 자리를 바꾼 뒤 그 칸을 고른다. 고른 퀵슬롯 번호(0~4)를 돌려준다.
+        /// </summary>
+        public int Hold(int index)
+        {
+            if (_inventory == null || _inventory.GetSlot(index).Empty) return -1;
+            int quick = index < Count ? index : -1;
+            for (int i = 0; i < Count && quick < 0; i++)
+                if (_inventory.GetSlot(i).Empty) quick = i;
+            if (quick < 0) quick = _selected >= 0 ? _selected : 0;
+            if (quick != index) _inventory.Move(index, quick);
+            _selected = quick;
+            return quick;
+        }
+
         /// <summary>가방의 index 칸을 퀵슬롯 quick 칸(0~4)으로 옮긴다. 원래 있던 것은 그 자리와 바꾼다.</summary>
         public void Assign(int quick, int index)
         {

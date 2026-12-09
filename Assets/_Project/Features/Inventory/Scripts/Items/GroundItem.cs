@@ -184,6 +184,9 @@ namespace ProjectCE.Features.Inventory
 
         private void BuildVisual(int amount)
         {
+            // 버린 묶음(여러 개)은 조금 크게 보인다.
+            float grow = amount > 1 ? 1 + Mathf.Min(1, amount / 20f) * .6f : 1f;
+            if (BuildModel(grow)) return;
             PrimitiveType shape;
             Vector3 size;
             Color color = ItemColors.Of(Type);
@@ -199,8 +202,7 @@ namespace ProjectCE.Features.Inventory
                 case ResourceType.PoisonMushroom: shape = PrimitiveType.Sphere; size = new Vector3(.14f, .07f, .14f); break;
                 default: shape = PrimitiveType.Cube; size = Vector3.one * .15f; break;
             }
-            // 버린 묶음(여러 개)은 조금 크게 보인다.
-            if (amount > 1) size *= 1 + Mathf.Min(1, amount / 20f) * .6f;
+            size *= grow;
             var body = GameObject.CreatePrimitive(shape);
             Destroy(body.GetComponent<Collider>());
             body.transform.SetParent(transform, false);
@@ -209,6 +211,65 @@ namespace ProjectCE.Features.Inventory
             body.transform.localRotation = shape == PrimitiveType.Cylinder ? Quaternion.Euler(90, Random.Range(0f, 180f), 0) : Quaternion.Euler(0, Random.Range(0f, 360f), 0);
             if (shape == PrimitiveType.Cylinder) body.transform.localPosition = Vector3.up * size.x * .5f;
             body.GetComponent<Renderer>().material.color = color;
+        }
+
+        // 손에 드는 모델(ItemHeldModels)이 있으면 그것을 바닥에 눕혀 놓는다. 없으면 false(위의 임시 도형).
+        // 모델마다 가져오기 축이 달라서, 가장 얇은 축을 위로 세우고(눕힘) 가장 긴 축을 앞으로 둔 뒤 바닥에 붙인다.
+        private bool BuildModel(float grow)
+        {
+            var data = ItemHeldModels.Load();
+            if (data == null || !data.TryGet(Type, out var entry) || entry.Prefab == null) return false;
+
+            var holder = new GameObject("Model").transform;
+            holder.SetParent(transform, false);
+            var visual = Instantiate(entry.Prefab, holder, false).transform;
+            visual.localPosition = Vector3.zero;
+            visual.localRotation = Quaternion.identity;
+            // 줍기는 거리로 판정하므로 모델의 부딪힘은 끈다(플레이어가 걸려 넘어지지 않게).
+            foreach (var collider in visual.GetComponentsInChildren<Collider>()) Destroy(collider);
+
+            if (!TryLocalBox(holder, out var box))
+            {
+                Destroy(holder.gameObject);
+                return false;
+            }
+            var size = box.size;
+            int thin = size.x <= size.y && size.x <= size.z ? 0 : size.y <= size.z ? 1 : 2;
+            int a1 = (thin + 1) % 3, a2 = (thin + 2) % 3;
+            int length = size[a1] >= size[a2] ? a1 : a2;
+            Vector3 up = Vector3.zero, forward = Vector3.zero;
+            up[thin] = 1;
+            forward[length] = 1;
+            visual.localRotation = Quaternion.Inverse(Quaternion.LookRotation(forward, up));
+
+            // 돌린 뒤 다시 재서, 한가운데를 원점 위에 두고 바닥면을 땅(y 0)에 붙인다.
+            TryLocalBox(holder, out box);
+            visual.localPosition = new Vector3(-box.center.x, -box.min.y, -box.center.z);
+            holder.localScale = Vector3.one * grow;
+            holder.localRotation = Quaternion.Euler(0, Random.Range(0f, 360f), 0);
+            return true;
+        }
+
+        // root 기준 모든 메시를 감싸는 상자(메시 bounds 여덟 모서리로 어림).
+        private static bool TryLocalBox(Transform root, out Bounds box)
+        {
+            bool any = false;
+            box = new Bounds();
+            foreach (var filter in root.GetComponentsInChildren<MeshFilter>())
+            {
+                var mesh = filter.sharedMesh;
+                if (mesh == null) continue;
+                var b = mesh.bounds;
+                for (int i = 0; i < 8; i++)
+                {
+                    var corner = new Vector3((i & 1) == 0 ? b.min.x : b.max.x, (i & 2) == 0 ? b.min.y : b.max.y, (i & 4) == 0 ? b.min.z : b.max.z);
+                    var p = root.InverseTransformPoint(filter.transform.TransformPoint(corner));
+                    if (!any) box = new Bounds(p, Vector3.zero);
+                    else box.Encapsulate(p);
+                    any = true;
+                }
+            }
+            return any;
         }
     }
 }

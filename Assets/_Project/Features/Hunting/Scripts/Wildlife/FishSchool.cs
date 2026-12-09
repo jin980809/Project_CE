@@ -6,10 +6,12 @@ namespace ProjectCE.Features.Hunting
 {
     /// <summary>
     /// 생존자 근처 얕은 물(바다·연못)에서 헤엄치는 물고기. 돌 창으로 찔러 잡는다(IslandField의 창 낚시).
-    /// - 생존자가 물가에 있을 때만 주변 물에 몇 마리를 만들고, 멀어지면 없앤다(섬 전체에 두지 않음).
+    /// - 생존자가 물가에 있을 때만 주변 물에 몇 마리를 만들고, 모두에게서 멀어지면 없앤다(섬 전체에 두지 않음).
     /// - 천천히 물속을 돌아다니다가, 낚시 중이면 겨누는 곳 근처로 자주 지나간다. 빗나가면 놀라서 흩어진다.
     /// - 물인지는 IWaterMap(섬 생성)에 묻는다. 연못 수면 높이는 모르므로 가까운 물가 땅 높이를 수면으로 본다.
-    /// 로컬 멀티에서는 PC마다 자기 물고기를 따로 본다(동기화하지 않음).
+    /// 로컬 멀티(12-09): 방장 PC만 물고기를 만들고 움직인다(모든 생존자 둘레에). 참가자 PC(Remote)는 방장이 보낸
+    /// 물고기만 두고 위치를 따라간다. 참가자가 잡으면 자기 화면에서 바로 없애고 방장에게 알리고(Caught),
+    /// 빗나가 놀라게 한 것도 방장에게 알린다(ScareRequested). 방장이 없앤 물고기는 Removed로 모두에게 알린다.
     /// </summary>
     public sealed class FishSchool : System.IDisposable
     {
@@ -17,22 +19,30 @@ namespace ProjectCE.Features.Hunting
         public static readonly Color Scales = new Color(.58f, .64f, .68f);
         static readonly Color Back = new Color(.28f, .36f, .4f);
 
-        // 한 번에 있는 물고기 수, 생존자에게서 만드는 거리(m), 이보다 멀면 없앰, 생존자가 물에서 이만큼 안이어야 만듦(모두 임시값).
+        // 생존자 한 명 둘레에 있는 물고기 수, 생존자에게서 만드는 거리(m), 모두에게서 이보다 멀면 없앰,
+        // 생존자가 물에서 이만큼 안이어야 만듦(모두 임시값).
         const int MaxFish = 5;
         const float SpawnNear = 2f, SpawnFar = 8f, DespawnRange = 25f, WaterSearch = 8f;
+        // 수면 바로 아래(.1m)에 있으면 바다 셰이더의 물가 거품(_FoamDistance)에 덮여 하얗게 보여서(12-09) 조금 깊이 헤엄친다.
         // 헤엄 빠르기·놀라 달아나는 빠르기(m/s), 달아나는 시간(초), 수면 아래 깊이(m).
-        const float SwimSpeed = .5f, FleeSpeed = 3f, FleeSeconds = 2.5f, SwimDepth = .1f, MinSeaDepth = .25f;
-        // 다음 목표까지 거리(m), 낚시 중 겨누는 곳으로 가는 비율, 그 둘레(m).
-        const float WanderRange = 2.5f, LureChance = .5f, LureRange = .8f;
+        const float SwimSpeed = .5f, FleeSpeed = 3f, FleeSeconds = 2.5f, SwimDepth = .35f, MinSeaDepth = .55f;
+        // 다음 목표까지 거리(m), 낚시 중 겨누는 곳으로 가는 비율, 그 둘레(m), 이보다 먼 낚시 자리에는 끌리지 않음.
+        const float WanderRange = 2.5f, LureChance = .5f, LureRange = .8f, LurePull = 12f;
         // 이 지점과 앞뒤·좌우 InWaterProbe(m) 모두 바로 옆이 물이어야 물 안으로 본다(물가 땅에 걸치지 않게).
         const float InWaterProbe = .3f, SpawnEvery = .5f;
+        // 참가자 PC에서 방장이 보낸 위치를 따라가는 빠르기(클수록 바로).
+        const float Follow = 12f;
         static readonly Vector3[] Probes = { Vector3.zero, Vector3.forward, Vector3.back, Vector3.left, Vector3.right };
 
         sealed class Fish
         {
+            public long id;
             public Transform body;
             public Vector3 goal;
             public float speed, flee, wiggle;
+            // 참가자: 방장이 보낸 위치·방향.
+            public Vector3 shownAt;
+            public Quaternion shownFacing;
         }
 
         readonly IWaterMap water;
@@ -40,7 +50,24 @@ namespace ProjectCE.Features.Hunting
         readonly Material paint;
         readonly Mesh mesh;
         readonly List<Fish> fish = new List<Fish>();
+        readonly List<Vector3> onePlayer = new List<Vector3>(1);
+        readonly List<Vector3> oneLure = new List<Vector3>(1);
         float spawnClock;
+        long nextId = 1;
+        // 참가자: 잡았거나 방장이 없앤 물고기 번호. 늦게 도착한 위치 소식(순서 보장 없음)으로 다시 생기지 않게 막는다.
+        readonly HashSet<long> gone = new HashSet<long>();
+
+        /// <summary>참가자 PC면 true: 물고기를 만들거나 움직이지 않고 방장이 보낸 것만 보인다.</summary>
+        public bool Remote { get; set; }
+
+        /// <summary>방장·혼자: 물고기를 만들었다(id, 위치, 방향).</summary>
+        public event System.Action<long, Vector3, Quaternion> Spawned;
+        /// <summary>방장·혼자: 물고기를 없앴다(멀어짐·잡힘).</summary>
+        public event System.Action<long> Removed;
+        /// <summary>참가자: 내가 이 물고기를 잡았다(방장이 없애야 함).</summary>
+        public event System.Action<long> Caught;
+        /// <summary>참가자: 빗나간 창으로 point 둘레 radius 물고기를 놀라게 했다(방장이 흩어지게 해야 함).</summary>
+        public event System.Action<Vector3, float> ScareRequested;
 
         public FishSchool(IWaterMap water, Transform parent, Material paint)
         {
@@ -50,7 +77,7 @@ namespace ProjectCE.Features.Hunting
             mesh = BuildMesh(1);
         }
 
-        /// <summary>물고기 모양(길이 약 .3m × scale, 로컬 +z가 머리). 모닥불 꼬챙이·창끝에도 같은 모양을 쓴다.</summary>
+        /// <summary>물고기 모양(길이 약 .3m × scale, 로컬 +z가 머리). 모델이 없을 때 쓴다.</summary>
         public static Mesh BuildMesh(float scale)
         {
             var s = new TreeCritters.Sculpt();
@@ -62,21 +89,67 @@ namespace ProjectCE.Features.Hunting
             return s.Build("Fish");
         }
 
-        /// <summary>lure: 낚시 중 겨누는 곳(물고기가 자주 지나감). 낚시 중이 아니면 null.</summary>
+        /// <summary>혼자 할 때: 생존자 한 명. lure: 낚시 중 겨누는 곳(물고기가 자주 지나감). 낚시 중이 아니면 null.</summary>
         public void Tick(float dt, Vector3 player, Vector3? lure)
         {
+            onePlayer.Clear();
+            onePlayer.Add(player);
+            oneLure.Clear();
+            if (lure.HasValue) oneLure.Add(lure.Value);
+            Tick(dt, onePlayer, oneLure);
+        }
+
+        /// <summary>players: 물고기를 둘 생존자 위치(방장은 참가자까지). lures: 지금 낚시 중인 자리들.</summary>
+        public void Tick(float dt, List<Vector3> players, List<Vector3> lures)
+        {
             if (water == null) return;
+            if (Remote)
+            {
+                // 방장이 0.1초마다 보내는 위치를 부드럽게 따라간다.
+                float t = 1 - Mathf.Exp(-Follow * dt);
+                foreach (var f in fish)
+                {
+                    if (!f.body) continue;
+                    f.body.position = Vector3.Lerp(f.body.position, f.shownAt, t);
+                    f.body.rotation = Quaternion.Slerp(f.body.rotation, f.shownFacing, t);
+                }
+                return;
+            }
             for (int i = fish.Count - 1; i >= 0; i--)
             {
                 var f = fish[i];
-                var gap = f.body.position - player;
-                gap.y = 0;
-                if (gap.sqrMagnitude > DespawnRange * DespawnRange) Remove(i);
-                else Swim(f, dt, lure);
+                if (!NearAny(f.body.position, players, DespawnRange)) Remove(i);
+                else Swim(f, dt, lures);
             }
             if ((spawnClock -= dt) > 0) return;
             spawnClock = SpawnEvery;
-            if (fish.Count < MaxFish && water.WaterNear(player, WaterSearch) != WaterKind.None) TrySpawn(player);
+            // 생존자마다 둘레 물고기가 모자라면 한 마리씩 만든다(같이 있으면 둘레 물고기를 함께 센다).
+            foreach (var player in players)
+                if (CountNear(player, SpawnFar + WanderRange) < MaxFish && water.WaterNear(player, WaterSearch) != WaterKind.None)
+                    TrySpawn(player);
+        }
+
+        static bool NearAny(Vector3 at, List<Vector3> players, float range)
+        {
+            foreach (var p in players)
+            {
+                var gap = at - p;
+                gap.y = 0;
+                if (gap.sqrMagnitude <= range * range) return true;
+            }
+            return false;
+        }
+
+        int CountNear(Vector3 at, float range)
+        {
+            int count = 0;
+            foreach (var f in fish)
+            {
+                var gap = f.body.position - at;
+                gap.y = 0;
+                if (gap.sqrMagnitude <= range * range) count++;
+            }
+            return count;
         }
 
         void TrySpawn(Vector3 player)
@@ -86,20 +159,40 @@ namespace ProjectCE.Features.Hunting
                 float a = Random.value * Mathf.PI * 2, r = Random.Range(SpawnNear, SpawnFar);
                 var at = player + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * r;
                 if (!SwimPoint(at, player.y, out var point)) continue;
-                var body = new GameObject("Fish", typeof(MeshFilter), typeof(MeshRenderer)).transform;
-                body.SetParent(parent, false);
-                body.GetComponent<MeshFilter>().sharedMesh = mesh;
-                var renderer = body.GetComponent<MeshRenderer>();
-                renderer.sharedMaterial = paint;
-                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                body.position = point;
-                body.rotation = Quaternion.Euler(0, Random.value * 360, 0);
-                fish.Add(new Fish { body = body, goal = point, speed = SwimSpeed, wiggle = Random.value * 10 });
+                var f = Add(nextId++, point, Quaternion.Euler(0, Random.value * 360, 0));
+                f.goal = point;
+                f.speed = SwimSpeed;
+                f.wiggle = Random.value * 10;
+                Spawned?.Invoke(f.id, point, f.body.rotation);
                 return;
             }
         }
 
-        void Swim(Fish f, float dt, Vector3? lure)
+        Fish Add(long id, Vector3 position, Quaternion rotation)
+        {
+            var body = Body(parent);
+            body.position = position;
+            body.rotation = rotation;
+            var f = new Fish { id = id, body = body, shownAt = position, shownFacing = rotation };
+            fish.Add(f);
+            return f;
+        }
+
+        // 인벤토리의 물고기 모델(fish.fbx)이 있으면 그것을, 없으면 예전 코드 모양을 쓴다.
+        Transform Body(Transform under)
+        {
+            var model = ItemModelShape.Fish(ResourceType.Fish, "Fish", under);
+            if (model != null) return model;
+            var body = new GameObject("Fish", typeof(MeshFilter), typeof(MeshRenderer)).transform;
+            body.SetParent(under, false);
+            body.GetComponent<MeshFilter>().sharedMesh = mesh;
+            var renderer = body.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = paint;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            return body;
+        }
+
+        void Swim(Fish f, float dt, List<Vector3> lures)
         {
             f.flee -= dt;
             f.wiggle += dt * (f.flee > 0 ? 14 : 6);
@@ -107,7 +200,7 @@ namespace ProjectCE.Features.Hunting
             gap.y = 0;
             if (gap.sqrMagnitude < .05f)
             {
-                PickGoal(f, lure);
+                PickGoal(f, lures);
                 return;
             }
             float speed = f.flee > 0 ? FleeSpeed : f.speed;
@@ -121,9 +214,20 @@ namespace ProjectCE.Features.Hunting
             f.body.rotation = Quaternion.RotateTowards(f.body.rotation, face, 360 * dt);
         }
 
-        void PickGoal(Fish f, Vector3? lure)
+        void PickGoal(Fish f, List<Vector3> lures)
         {
             var from = f.body.position;
+            // 가까운 낚시 자리 하나에만 끌린다.
+            Vector3? lure = null;
+            float best = LurePull * LurePull;
+            foreach (var l in lures)
+            {
+                var gap = l - from;
+                gap.y = 0;
+                if (gap.sqrMagnitude > best) continue;
+                best = gap.sqrMagnitude;
+                lure = l;
+            }
             for (int tries = 0; tries < 4; tries++)
             {
                 Vector3 at;
@@ -138,9 +242,14 @@ namespace ProjectCE.Features.Hunting
             }
         }
 
-        /// <summary>point 둘레 radius(m) 안의 물고기가 놀라 반대쪽으로 달아난다(빗나간 창).</summary>
+        /// <summary>point 둘레 radius(m) 안의 물고기가 놀라 반대쪽으로 달아난다(빗나간 창). 참가자는 방장에게 알린다.</summary>
         public void Scare(Vector3 point, float radius)
         {
+            if (Remote)
+            {
+                ScareRequested?.Invoke(point, radius);
+                return;
+            }
             foreach (var f in fish)
             {
                 var away = f.body.position - point;
@@ -168,6 +277,8 @@ namespace ProjectCE.Features.Hunting
                 best = i;
             }
             if (best < 0) return false;
+            // 참가자는 자기 화면에서 바로 없애고(잡은 느낌이 늦지 않게) 방장에게 알린다.
+            if (Remote) Caught?.Invoke(fish[best].id);
             Remove(best);
             return true;
         }
@@ -182,6 +293,58 @@ namespace ProjectCE.Features.Hunting
                 if (gap.sqrMagnitude <= radius * radius) return true;
             }
             return false;
+        }
+
+        // ---- 로컬 멀티
+
+        /// <summary>방장: 지금 있는 물고기의 위치·방향(0.1초마다 보내기, 늦게 들어온 사람에게 보내기).</summary>
+        public void Collect(List<long> ids, List<Vector3> positions, List<Quaternion> rotations)
+        {
+            ids.Clear();
+            positions.Clear();
+            rotations.Clear();
+            foreach (var f in fish)
+            {
+                if (!f.body) continue;
+                ids.Add(f.id);
+                positions.Add(f.body.position);
+                rotations.Add(f.body.rotation);
+            }
+        }
+
+        /// <summary>참가자: 방장이 만든 물고기를 이 PC에도 둔다.</summary>
+        public void SpawnRemote(long id, Vector3 position, Quaternion rotation)
+        {
+            if (gone.Contains(id) || Find(id) >= 0) return;
+            Add(id, position, rotation);
+        }
+
+        /// <summary>참가자: 방장이 보낸 위치. 모르는 물고기면(만들기 소식을 놓침) 새로 둔다.</summary>
+        public void SetPose(long id, Vector3 position, Quaternion rotation)
+        {
+            if (gone.Contains(id)) return;
+            int i = Find(id);
+            if (i < 0)
+            {
+                Add(id, position, rotation);
+                return;
+            }
+            fish[i].shownAt = position;
+            fish[i].shownFacing = rotation;
+        }
+
+        /// <summary>방장이 없앤 물고기(참가자), 참가자가 잡은 물고기(방장).</summary>
+        public void RemoveById(long id)
+        {
+            int i = Find(id);
+            if (i >= 0) Remove(i);
+        }
+
+        int Find(long id)
+        {
+            for (int i = 0; i < fish.Count; i++)
+                if (fish[i].id == id) return i;
+            return -1;
         }
 
         /// <summary>at이 물고기가 헤엄칠 수 있는 물 안이면 그 수면 바로 아래 점.</summary>
@@ -208,16 +371,21 @@ namespace ProjectCE.Features.Hunting
 
         static Vector3 Flat(Vector2 v) => new Vector3(v.x, 0, v.y);
 
+        // 방장·혼자가 없애면 모두에게 알린다(참가자는 방장 소식으로만 없앤다).
         void Remove(int i)
         {
-            if (fish[i].body) Object.Destroy(fish[i].body.gameObject);
+            var f = fish[i];
+            if (f.body) Object.Destroy(f.body.gameObject);
             fish.RemoveAt(i);
+            if (Remote) gone.Add(f.id);
+            else Removed?.Invoke(f.id);
         }
 
         public void Dispose()
         {
             foreach (var f in fish) if (f.body) Object.Destroy(f.body.gameObject);
             fish.Clear();
+            gone.Clear();
             Object.Destroy(mesh);
         }
     }

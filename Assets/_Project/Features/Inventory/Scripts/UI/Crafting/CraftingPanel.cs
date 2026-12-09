@@ -521,8 +521,8 @@ namespace ProjectCE.Features.Inventory
 
         private static void DrawIcon(Rect rect, CraftingRecipe recipe, float brightness)
         {
-            if (Facilities.KindFor(recipe.Output) != FacilityKind.None) Fill(rect, new Color(.5f * brightness, .34f * brightness, .2f * brightness));
-            else ItemIcons.Draw(rect, recipe.Output, brightness);
+            // 시설 키트(모닥불·작업대 등)도 이제 아이콘 이미지가 있어서 다른 아이템과 같이 그린다.
+            ItemIcons.Draw(rect, recipe.Output, brightness);
         }
 
         private GUIStyle _right;

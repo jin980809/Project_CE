@@ -38,6 +38,15 @@ namespace ProjectCE.Features.Survival
         [SerializeField, Min(0f)] private float _staminaRegenDelay = 1;
         [Tooltip("지친 뒤 이만큼 차야 다시 달릴 수 있다.")]
         [SerializeField, Min(0f)] private float _exhaustRecover = 30;
+        // 12-09 결정: 조작 정리·테스트 동안은 스태미나가 줄지 않게 둔다. 밸런스를 다시 볼 때 끈다.
+        [Tooltip("켜면 달리기·공격·수영·잠수·낚시대 던지기 등 모든 스태미나 소모를 막는다(당분간 켜 둠).")]
+        [SerializeField] private bool _staminaDrainOff = true;
+
+        [Header("낙하 데미지")]
+        [Tooltip("이 높이(m)까지는 떨어져도 다치지 않는다. 제자리 점프는 1m.")]
+        [SerializeField, Min(0f)] private float _safeFallHeight = 3.5f;
+        [Tooltip("안전 높이를 넘은 1m마다 잃는 HP.")]
+        [SerializeField, Min(0f)] private float _fallDamagePerMeter = 12;
 
         [Header("수영 · 잠수 · 익사")]
         [Tooltip("수면에서 헤엄쳐 움직일 때 초당 스태미나 소모. 기본 수영은 거의 지치지 않게 아주 작게(100이 0이 되기까지 약 3분 20초). 수면에 가만히 떠 있으면 소모 없이 회복한다.")]
@@ -105,6 +114,9 @@ namespace ProjectCE.Features.Survival
         public float StaminaRegen => _staminaRegen;
         public float StaminaRegenDelay => _staminaRegenDelay;
         public float ExhaustRecover => _exhaustRecover;
+        public bool StaminaDrainOff => _staminaDrainOff;
+        public float SafeFallHeight => _safeFallHeight;
+        public float FallDamagePerMeter => _fallDamagePerMeter;
         public float SwimCost => _swimCost;
         public float DiveCost => _diveCost;
         public float DrownDamage => _drownDamage;

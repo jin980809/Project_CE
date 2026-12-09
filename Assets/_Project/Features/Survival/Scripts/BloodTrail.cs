@@ -13,7 +13,7 @@ namespace ProjectCE.Features.Survival
     {
         // 수치는 아직 기획 확정 전이라 임시값. 확정되면 SurvivalTuning으로 옮긴다.
         const int MaxDrops = 160;
-        const float LifeSeconds = 120f;
+        const float DefaultLifeSeconds = 120f;
         const float FadeSeconds = 30f;
         const float WalkSpacing = .7f;
         const float IdleInterval = 2.2f;
@@ -35,6 +35,8 @@ namespace ProjectCE.Features.Survival
         readonly List<Color> colors = new List<Color>(MaxDrops * 4);
         readonly int[] triangles = new int[MaxDrops * 6];
         readonly int groundMask;
+        // 방울이 남아 있는 시간(초). 손질한 자리 피 웅덩이(CarcassRemains)처럼 더 오래 남길 때 생성자에서 바꾼다.
+        readonly float lifeSeconds;
         readonly GameObject holder;
         readonly Mesh mesh;
         readonly Material material;
@@ -46,9 +48,10 @@ namespace ProjectCE.Features.Survival
         float refresh;
         bool dirty;
 
-        public BloodTrail(int groundMask)
+        public BloodTrail(int groundMask, float lifeSeconds = DefaultLifeSeconds)
         {
             this.groundMask = groundMask;
+            this.lifeSeconds = Mathf.Max(FadeSeconds, lifeSeconds);
             for (int i = 0; i < MaxDrops; i++)
             {
                 int v = i * 4, t = i * 6;
@@ -133,6 +136,12 @@ namespace ProjectCE.Features.Survival
             }
         }
 
+        /// <summary>
+        /// point 둘레 spread(m) 안 바닥에 크기 size(m)인 방울 하나를 바로 떨어뜨린다(걸음과 상관없이).
+        /// 손질한 자리에 피 웅덩이를 남길 때 쓴다. 바닥이 없거나 너무 가파르면 떨어뜨리지 않는다.
+        /// </summary>
+        public void Splash(Vector3 point, float spread, float size) => Spill(point, spread, size);
+
         /// <summary>핏자국을 모두 지운다(다시 시작할 때 등).</summary>
         public void Clear()
         {
@@ -175,7 +184,7 @@ namespace ProjectCE.Features.Survival
             {
                 var d = drops[i];
                 d.Age += dt;
-                if (d.Age >= LifeSeconds)
+                if (d.Age >= lifeSeconds)
                 {
                     // 오래된 것이 앞에 있으므로 여기서부터 앞쪽은 모두 지운다.
                     drops.RemoveRange(0, i + 1);
@@ -202,7 +211,7 @@ namespace ProjectCE.Features.Survival
                 var right = rotation * Vector3.right * d.Size;
                 var forward = rotation * Vector3.forward * d.Size;
                 var center = d.Position + d.Normal * .015f;
-                float alpha = Mathf.Clamp01((LifeSeconds - d.Age) / FadeSeconds);
+                float alpha = Mathf.Clamp01((lifeSeconds - d.Age) / FadeSeconds);
                 var color = new Color(0, 0, d.Seed, alpha);
                 vertices.Add(center - right - forward);
                 vertices.Add(center - right + forward);

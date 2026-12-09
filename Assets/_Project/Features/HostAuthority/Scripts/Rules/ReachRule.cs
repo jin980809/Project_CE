@@ -7,7 +7,7 @@ namespace ProjectCE.Features.HostAuthority
     /// </summary>
     public static class ReachRule
     {
-        /// <summary>바닥 아이템 줍기. 자동 줍기 반경 2m + 날아오는 동안 + 여유.</summary>
+        /// <summary>바닥 아이템 줍기. E 줍기 반경 2m + 날아오는 동안 + 여유.</summary>
         public const float Pickup = 5f;
 
         /// <summary>채집물(나무·돌) 캐기.</summary>

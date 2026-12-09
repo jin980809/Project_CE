@@ -53,9 +53,13 @@ namespace ProjectCE.Features.Inventory
         private Rect _menuSlotRect, _menuRect;
         private bool _menuNeedsBench;
         private readonly List<CraftingRecipe> _menuRecipes = new List<CraftingRecipe>();
-        // 제작법 말고 그 물건으로 바로 하는 일(먹기·장작 넣기·모닥불 피우기).
-        private enum ItemAction { Eat, Feed, Light }
+        // 제작법 말고 그 물건으로 바로 하는 일(12-09: 모든 아이템에 적용).
+        // Use: 든 채 좌클릭으로 하던 일(치료·물 뜨기·모닥불에 올리기 등, IHeldItemUse), Eat: 먹기·마시기, Feed: 장작 넣기,
+        // Light: 시설 놓기, Hold: 퀵슬롯으로 옮겨 손에 들기(도구·무기·횃불을 포함한 모든 아이템).
+        private enum ItemAction { Use, Eat, Feed, Light, Hold }
         private readonly List<ItemAction> _menuActions = new List<ItemAction>();
+        private readonly List<IHeldItemUse> _uses = new List<IHeldItemUse>();
+        private string _useHint;
         private IEater _eater;
         // 모닥불에 장작을 넣을 수 있는 거리(m).
         private const float FeedReach = 2.5f;
@@ -378,11 +382,9 @@ namespace ProjectCE.Features.Inventory
                 GUI.Label(new Rect(rect.x, rect.yMax - 22 * s, rect.width - 5 * s, 20 * s), slot.Count.ToString(), _count);
                 GUI.Label(new Rect(rect.x + 5 * s, rect.yMax - 22 * s, rect.width, 20 * s), ResourceTypeNames.Korean(slot.Type), _slotName);
                 if (!over || ItemDrag.Active) continue;
-                if (HasMenu(slot.Type))
-                {
-                    materialSlot = i;
-                    materialRect = rect;
-                }
+                // 모든 아이템에 메뉴를 띄운다(적어도 "손에 들기"는 있음).
+                materialSlot = i;
+                materialRect = rect;
                 hover = SlotInfo(i, slot);
                 HandleSlotInput(e, i, slot);
             }
@@ -549,25 +551,23 @@ namespace ProjectCE.Features.Inventory
             else CollectMenu(_menuType);
         }
 
-        // 메뉴를 띄울 물건: 제작 재료, 음식, 모닥불 세트.
-        private static bool HasMenu(ResourceType type)
-        {
-            if (ResourceTypeNames.IsMaterial(type) || Food.IsFood(type) || Facilities.KindFor(type) != FacilityKind.None) return true;
-            foreach (var recipe in RecipeDatabase.All)
-                foreach (var cost in recipe.Costs)
-                    if (cost.Type == type) return true;
-            return false;
-        }
-
-        // 위치가 바뀌면(모닥불·작업대에 다가감) 메뉴도 바뀌므로 열려 있는 동안 매번 다시 모은다.
-        // 바로 하는 일: 음식은 먹기, 나무는 모닥불 가까이에서 장작 넣기, 모닥불 세트는 피우기.
+        // 위치가 바뀌면(모닥불·작업대·물가에 다가감) 메뉴도 바뀌므로 열려 있는 동안 매번 다시 모은다.
+        // 바로 하는 일: 든 채 좌클릭으로 하던 일(퀵슬롯과 같은 순서로 먼저), 먹기·마시기, 장작 넣기, 시설 놓기, 손에 들기.
         // 제작법: 맨손 제작은 늘, 작업대 제작은 작업대 가까이에 있을 때만.
         private void CollectMenu(ResourceType material)
         {
             _menuActions.Clear();
+            // 사냥 쪽 작업자(HuntingWorker)가 늦게 붙는 씬도 있어 비어 있으면 다시 모은다.
+            if (_uses.Count == 0) GetComponents(_uses);
+            _useHint = null;
+            bool canUse = !Quickbar.UsedByOthers(material) && UseHint(material, out _useHint);
+            // 붕대·바닷물은 피가 나지 않아도 줄을 보여 주고 왜 못 쓰는지 알려 준다.
+            if (canUse || material == ResourceType.Bandage) _menuActions.Add(ItemAction.Use);
             if (Food.IsFood(material)) _menuActions.Add(ItemAction.Eat);
-            if (material == ResourceType.Wood && FireSource.NearestFeedable(transform.position, FeedReach) != null) _menuActions.Add(ItemAction.Feed);
+            // 모닥불 곁의 장작 넣기는 Use(불 앞에 앉아 넣는 동작)가 하면 그쪽만 보인다.
+            if (!canUse && material == ResourceType.Wood && FireSource.NearestFeedable(transform.position, FeedReach) != null) _menuActions.Add(ItemAction.Feed);
             if (Facilities.KindFor(material) != FacilityKind.None) _menuActions.Add(ItemAction.Light);
+            if (_quickbar != null) _menuActions.Add(ItemAction.Hold);
             _menuRecipes.Clear();
             _menuNeedsBench = false;
             foreach (var recipe in RecipeDatabase.All)
@@ -623,10 +623,7 @@ namespace ProjectCE.Features.Inventory
                 float brightness = can || making ? 1f : .45f;
                 float icon = rect.height - 10 * s;
                 var iconRect = new Rect(rect.x + 5 * s, rect.y + 5 * s, icon, icon);
-                if (Facilities.KindFor(recipe.Output) != FacilityKind.None)
-                    Draw(iconRect, new Color(.5f * brightness, .34f * brightness, .2f * brightness));
-                else
-                    ItemIcons.Draw(iconRect, recipe.Output, brightness);
+                ItemIcons.Draw(iconRect, recipe.Output, brightness);
                 string label = recipe.Where == CraftingRecipe.Place.Workbench ? recipe.Name + "  (작업대)" : recipe.Name;
                 _name.normal.textColor = can || making ? Color.white : Muted;
                 GUI.Label(new Rect(rect.x + icon + 12 * s, rect.y, rect.width - icon - 14 * s, 20 * s), label, _name);
@@ -655,6 +652,17 @@ namespace ProjectCE.Features.Inventory
             FireSource fire = null;
             switch (action)
             {
+                case ItemAction.Use:
+                    can = _useHint != null;
+                    name = can ? StripKey(_useHint) : "상처 감기";
+                    detail = can ? "들고 좌클릭한 것과 같아요" : "";
+                    reason = "피가 날 때 쓸 수 있어요";
+                    break;
+                case ItemAction.Hold:
+                    can = true;
+                    name = "손에 들기";
+                    detail = "퀵슬롯으로 옮겨 들고 창 닫기";
+                    break;
                 case ItemAction.Eat:
                     name = Food.IsDrink(_menuType) ? "마시기" : "먹기";
                     detail = Food.Describe(_menuType);
@@ -689,6 +697,14 @@ namespace ProjectCE.Features.Inventory
                 var one = new[] { new ResourceCost(_menuType, 1) };
                 switch (action)
                 {
+                    case ItemAction.Use:
+                        // 재료는 쓰는 쪽(IHeldItemUse)이 가방에서 뺀다(퀵슬롯 좌클릭과 같음).
+                        foreach (var use in _uses)
+                            if (use != null && use.CanUseHeld(_menuType, out _) && use.UseFromBag(_menuType)) break;
+                        break;
+                    case ItemAction.Hold:
+                        if (_quickbar.Hold(_menuSlot) >= 0) SetOpen(false);
+                        break;
                     case ItemAction.Eat:
                         if (_inventory.TrySpend(one, null)) _eater.Eat(_menuType);
                         break;
@@ -702,6 +718,23 @@ namespace ProjectCE.Features.Inventory
                 e.Use();
             }
             return can ? "좌클릭: " + name : reason;
+        }
+
+        // 든 채 좌클릭으로 지금 할 수 있는 일의 안내(퀵슬롯과 같은 순서로 처음 것). 없으면 false.
+        private bool UseHint(ResourceType type, out string hint)
+        {
+            hint = null;
+            foreach (var use in _uses)
+                if (use != null && use.CanUseHeld(type, out hint) && hint != null) return true;
+            hint = null;
+            return false;
+        }
+
+        // "[좌클릭 길게] 붕대로 상처 감기" → "붕대로 상처 감기"
+        private static string StripKey(string hint)
+        {
+            int end = hint.StartsWith("[") ? hint.IndexOf(']') : -1;
+            return end >= 0 ? hint.Substring(end + 1).Trim() : hint;
         }
 
         // "돌 2 · 나무 1 · 풀잎 1 · 2.5초"

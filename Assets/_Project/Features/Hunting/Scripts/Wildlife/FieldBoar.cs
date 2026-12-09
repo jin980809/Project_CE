@@ -49,7 +49,10 @@ namespace ProjectCE.Features.Hunting
         float timer, clock, phase, speed, walk, gallop, travelled, calm, stuck;
         bool moving, settled;
 
-        public int Health { get; private set; } = MaxHealth;
+        // 체력과 출혈(AnimalWound). 출혈로 줄었다가 저절로 차므로 소수다.
+        readonly AnimalWound wound;
+        public float Health => wound.Health;
+        public bool Bleeding => wound.Bleeding;
         public bool Dead => state == State.Dead;
         // 땅에 쓰러진 몸(손질할 수 있음). 멧돼지는 허리에 매달지 않는다.
         public bool Lying => Dead;
@@ -63,6 +66,12 @@ namespace ProjectCE.Features.Hunting
 
         // ---- 로컬 멀티: 참가자 화면에서는 방장이 보낸 위치를 따라가기만 한다(IslandField.Net.cs).
         public long NetId { get; set; }
+
+        /// <summary>방장: 참가자 화면에 보낼 동작 번호. 멧돼지는 출혈 여부만 싣는다.</summary>
+        public byte Act => wound.WriteAct(0);
+
+        /// <summary>참가자: 방장 멧돼지의 출혈 여부(핏자국).</summary>
+        public void SetAct(byte act) => wound.ReadAct(act);
         Vector3 netPos;
         Quaternion netRot;
         bool netSet;
@@ -81,6 +90,7 @@ namespace ProjectCE.Features.Hunting
         public void Follow(float dt)
         {
             flash.Tick(dt);
+            wound.Tick(dt, body.position, !Dead);
             if (Dead || dt <= 0) return;
             clock += dt;
             var before = body.position;
@@ -103,7 +113,6 @@ namespace ProjectCE.Features.Hunting
         public void KillNow(Vector3 blow, Vector3 point)
         {
             if (Dead) return;
-            Health = 0;
             Kill(blow, point);
         }
 
@@ -118,6 +127,7 @@ namespace ProjectCE.Features.Hunting
             timer = Random.Range(.5f, 2f);
             motion = new FieldMotion(model, "FieldBoar", "Idle", "Walk", "Gallop", "Paw");
             flash = new HitFlash(model, new Color(1, 1, 1, .85f));
+            wound = new AnimalWound(island, MaxHealth);
         }
 
         static Vector3 Flat(Vector3 v)
@@ -131,8 +141,7 @@ namespace ProjectCE.Features.Hunting
         {
             if (Dead) return false;
             bool headShot = (point - Nose).sqrMagnitude < HeadReach * HeadReach * body.lossyScale.z * body.lossyScale.z;
-            Health -= headShot ? 2 : 1;
-            if (Health <= 0)
+            if (wound.Hurt(headShot ? 2 : 1))
             {
                 Kill(blow, point);
                 return true;
@@ -152,6 +161,7 @@ namespace ProjectCE.Features.Hunting
         void Kill(Vector3 blow, Vector3 point)
         {
             state = State.Dead;
+            wound.Kill();
             settled = false;
             motion.Stop();
             var way = blow.normalized;
@@ -194,6 +204,7 @@ namespace ProjectCE.Features.Hunting
         public void Tick(float dt, Vector3 player, bool running, bool targetable)
         {
             flash.Tick(dt);
+            wound.Tick(dt, body.position, !Dead);
             if (Dead)
             {
                 // 멈춘 몸은 얼려서 물리 비용을 없앤다.
@@ -372,6 +383,7 @@ namespace ProjectCE.Features.Hunting
         {
             motion.Dispose();
             flash.Dispose();
+            wound.Dispose();
         }
     }
 }

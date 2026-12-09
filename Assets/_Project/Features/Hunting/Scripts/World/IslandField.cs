@@ -65,6 +65,8 @@ namespace ProjectCE.Features.Hunting
         SurvivorStatusEffects Effects => Vitals.Effects;
         // 출혈 중 바닥에 남는 핏자국(A-07). 딛고 설 수 있는 면(standMask)에만 묻는다.
         BloodTrail bloodTrail;
+        // 손질한 자리에 남는 뼈와 피 웅덩이.
+        CarcassRemains remains;
         // 지금 날씨. 날씨 시스템(S-03)이 생기기 전에는 맑음(에디터에서 F12로 바꿔 볼 수 있음).
         SurvivorTemperature.Weather weather = SurvivorTemperature.Weather.Clear;
         // 이 거리 안에 타고 있는 모닥불이 있으면 몸이 데워진다(m, 임시).
@@ -139,6 +141,8 @@ namespace ProjectCE.Features.Hunting
         IHeldItem heldItem;
         static readonly ResourceCost[] ArrowCost = { new ResourceCost(ResourceType.Arrow, 1) };
         bool treating, treatByWash;
+        // 가방 창에서 시작한 치료: 좌클릭을 누르고 있지 않아도, 손에 들지 않아도 이어진다(이동 키·피격으로 그만둠).
+        bool treatFromBag;
         float treatTime;
         // 처음 선 자리. 본진 모닥불이 없는 씬에서는 기절 뒤 여기서 깨어난다.
         Vector3 spawnPoint;
@@ -366,6 +370,8 @@ namespace ProjectCE.Features.Hunting
         bool bodyGrounded = true;
         CharacterController body;
         bool Airborne => !bodyGrounded || liftSpeed > 0;
+        // 공중에서 가장 높았던 발 높이(낙하 데미지). 땅·물·사다리에서는 null.
+        float? fallTop;
 
         static void EnsureModel(Transform holder, string model)
         {
@@ -421,6 +427,7 @@ namespace ProjectCE.Features.Hunting
             // 생존자가 딛고 설 수 있는 것: 지면, 바위·나무 같은 장애물, 기본(0) 레이어의 건축물.
             standMask = _groundLayers | _obstacleLayers | 1;
             bloodTrail = new BloodTrail(standMask);
+            remains = new CarcassRemains(standMask);
             Ground(_player);
             Settle(_player);
             SetUpBody();
@@ -485,6 +492,7 @@ namespace ProjectCE.Features.Hunting
             blade = new SurvivorBlade(transform, paint);
             rodView = new SurvivorRod(transform, paint);
             if (waterMap != null) fishSchool = new FishSchool(waterMap, transform, paint);
+            HookFishSchool();
             campfireBuilder = new CampfireBuilder(this);
             Facilities.Register(FacilityKind.Campfire, campfireBuilder);
             RegisterLadder();
@@ -704,6 +712,8 @@ namespace ProjectCE.Features.Hunting
             body.enabled = true;
             liftSpeed = 0;
             bodyGrounded = true;
+            // 옮겨진 자리에서 예전 낙하 높이를 이어 쓰지 않는다.
+            fallTop = null;
         }
 
         bool CanMove(Vector3 from, Vector3 to, out Vector3 ground)
@@ -812,6 +822,7 @@ namespace ProjectCE.Features.Hunting
             UpdateNeeds(dt, walking);
             // 물속·공중에서는 바닥에 떨어지지 않는다. 기절해 누워 있어도 출혈이면 그 자리에 고인다.
             bloodTrail?.Tick(dt, _player.position, Vitals.Bleeding, !swimming && !Airborne);
+            remains?.Tick(dt);
             runBlend = Mathf.MoveTowards(runBlend, walking && runRequested ? 1f : 0f, dt * 6f);
             Vector3 travel = _player.position - beforeMove;
             travel.y = 0;
@@ -825,6 +836,8 @@ namespace ProjectCE.Features.Hunting
                 liftSpeed = 0f;
                 jumpBase = null;
                 bodyGrounded = false;
+                // 물에 빠지면 낙하 데미지가 없다.
+                fallTop = null;
                 float floorDepth = Mathf.Max(0f, depth - DiveFloorClearance);
                 // 물에 막 들어왔으면 지금 발 깊이에서 시작한다(수면으로 튀어 오르지 않게).
                 if (!wasSwimming) swimDepth = swimSurface - _player.position.y;
@@ -841,6 +854,8 @@ namespace ProjectCE.Features.Hunting
             {
                 underwater = false;
                 if (!Climbing) Jump(dt);
+                // 사다리에 매달린 높이는 낙하로 치지 않는다(놓으면 그 높이부터 잰다).
+                else fallTop = null;
             }
             blend = Mathf.MoveTowards(blend, walking && !swimming ? 1 : 0, dt * 8);
             swimWeight = Mathf.MoveTowards(swimWeight, swimming ? 1f : 0f, dt * 3f);
@@ -944,6 +959,25 @@ namespace ProjectCE.Features.Hunting
             }
             if (bodyGrounded) jumpBase = null;
             if ((flags & CollisionFlags.Above) != 0 && liftSpeed > 0) liftSpeed = 0;
+            // 낙하 데미지: 공중에서 가장 높았던 발 높이에서 내려앉은 높이만큼.
+            float footY = _player.position.y;
+            if (Airborne) fallTop = fallTop.HasValue ? Mathf.Max(fallTop.Value, footY) : footY;
+            else if (fallTop.HasValue)
+            {
+                LandFrom(fallTop.Value - footY);
+                fallTop = null;
+            }
+        }
+
+        // 안전 높이(SurvivalTuning)를 넘은 만큼 HP를 잃는다. 출혈은 걸지 않는다(맞은 것이 아니므로).
+        void LandFrom(float height)
+        {
+            var t = Vitals.Tuning;
+            float over = height - t.SafeFallHeight;
+            if (over <= 0 || Health.Fainted) return;
+            float damage = over * t.FallDamagePerMeter;
+            if (Health.TakeDamage(damage, _player.position))
+                camp?.Notify("높은 곳에서 떨어져 다쳤어요 (HP -" + Mathf.CeilToInt(damage) + ")");
         }
 
         void Advance(Hare h, float dt)
@@ -1795,9 +1829,14 @@ namespace ProjectCE.Features.Hunting
                 gained = c.bird ? "고기 1, 깃털 2" : "고기 1, 가죽 1";
             }
             string bodyName = CarcassName(body);
+            LeaveRemains(CarcassPoint(body), RemainsSize(body));
             RemoveCarcass(body);
             camp.Notify(bodyName + " 손질: " + gained);
         }
+
+        // 남는 뼈 무더기 크기(늑대 = 1).
+        static float RemainsSize(object body) =>
+            body is Hare ? .5f : body is FieldRat ? .3f : body is FieldBoar ? 1.1f : body is FieldWolf ? 1f : body is FieldDeer ? 1.15f : .3f;
 
         // 사체를 박힌 화살과 함께 장면에서 없앤다(손질했거나, 기절해서 허리에 매단 것을 잃었을 때).
         void RemoveCarcass(object body)
@@ -2892,7 +2931,8 @@ namespace ProjectCE.Features.Hunting
             if (treating)
             {
                 // 좌클릭을 떼거나, 든 것을 바꾸거나, 맞아서 밀려나거나, 그새 출혈이 멎었으면 그만둔다(재료는 끝까지 해야 쓴다).
-                if (!HuntInput.FireHeld || !Holding(treatByWash ? ResourceType.SeaWater : ResourceType.Bandage) || Stunned || !Vitals.Bleeding)
+                bool released = !treatFromBag && (!HuntInput.FireHeld || !Holding(treatByWash ? ResourceType.SeaWater : ResourceType.Bandage));
+                if (released || Stunned || !Vitals.Bleeding)
                 {
                     treating = false;
                     return;
@@ -3854,10 +3894,19 @@ namespace ProjectCE.Features.Hunting
             return true;
         }
 
+        /// <summary>가방 창 메뉴에서 바로 쓰기. 치료는 손을 떼도 끝까지 하고, 나머지는 든 채 좌클릭과 같다.</summary>
+        internal bool UseFromBag(ResourceType type)
+        {
+            if (!UseHeld(type)) return false;
+            if (treating) treatFromBag = true;
+            return true;
+        }
+
         void StartTreat(bool byWash)
         {
             treating = true;
             treatByWash = byWash;
+            treatFromBag = false;
             treatTime = 0;
         }
 
@@ -4071,7 +4120,7 @@ namespace ProjectCE.Features.Hunting
             bool fishing = spearAiming || spearThrow >= 0;
             TickSpear(armed);
             TickRod(dt);
-            fishSchool?.Tick(dt, _player.position, spearAiming ? spearTarget : RodLure);
+            TickFish(dt);
             UpdateSpearMarker(fishing);
             if (torch != null && torch.Tick(dt, archer.RightFist, _player.forward))
             {
@@ -4124,6 +4173,7 @@ namespace ProjectCE.Features.Hunting
             if (markerIdle) Destroy(markerIdle);
             if (markerFish) Destroy(markerFish);
             bloodTrail?.Dispose();
+            remains?.Dispose();
             if (campfireBuilder != null) Facilities.Unregister(FacilityKind.Campfire, campfireBuilder);
             UnregisterLadder();
             playerMotion?.Dispose();
