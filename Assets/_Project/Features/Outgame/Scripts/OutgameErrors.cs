@@ -14,6 +14,11 @@ namespace ProjectCE.Features.Outgame
         /// <summary>입력값이 비어 있다. (서버에 보내기 전에 막음)</summary>
         public const string InputRequired = "INPUT_REQUIRED";
 
+        /// <summary>
+        /// 이 월드를 열 수 없다. (섬 생성기 버전이 다름, 저장본이 깨짐 등) 자세한 이유는 Console에 남는다.
+        /// </summary>
+        public const string WorldCannotOpen = "WORLD_CANNOT_OPEN";
+
         /// <summary>예상하지 못한 오류. Console에 자세한 내용이 남는다.</summary>
         public const string Unknown = "UNKNOWN";
     }
