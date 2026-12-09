@@ -61,6 +61,14 @@ namespace ProjectCE.Features.LocalMulti
         // 퀵슬롯에서 든 아이템(ResourceType 번호, -1 맨손)과 퀵슬롯 도구(종류 비트): HeldItemView가 손·등·허리에 그린다.
         [SyncVar] private short _heldItem = -1;
         [SyncVar] private ulong _stow;
+
+        // 방장: 참가자가 보낸 손에 든 것·메는 것. 사본 가방에 있는 것만 SyncVar로 퍼뜨리고,
+        // 가방 보고가 조금 늦게 와도 저절로 맞도록 가끔 다시 맞춘다.
+        private const float ItemRecheckInterval = .5f;
+        private short _askedHeldItem = -1;
+        private ulong _askedStow;
+        private byte _askedHand, _askedBits;
+        private float _itemRecheckAt;
         // 허리에 맨 토끼·쥐 수.
         [SyncVar] private byte _hares;
         [SyncVar] private byte _rats;
@@ -144,6 +152,11 @@ namespace ProjectCE.Features.LocalMulti
                 WatchShots();
                 ReportInstall();
                 return;
+            }
+            if (isServer && Time.unscaledTime >= _itemRecheckAt)
+            {
+                _itemRecheckAt = Time.unscaledTime + ItemRecheckInterval;
+                ApplyAskedItems();
             }
             Animate(Time.deltaTime);
             Bleed(Time.deltaTime);
@@ -243,9 +256,10 @@ namespace ProjectCE.Features.LocalMulti
         [Command]
         private void CmdSetGear(byte held, byte bits, int swings)
         {
-            _held = held;
-            _gearBits = bits;
+            _askedHand = held;
+            _askedBits = bits;
             _swings = swings;
+            ApplyAskedItems();
         }
 
         [Command]
@@ -298,8 +312,34 @@ namespace ProjectCE.Features.LocalMulti
         [Command]
         private void CmdSetItems(short held, ulong stow)
         {
-            _heldItem = held;
+            _askedHeldItem = held;
+            _askedStow = stow;
+            ApplyAskedItems();
+        }
+
+        // 방장 판정: 가방 사본에 없는 물건은 든 것·멘 것으로 보여 주지 않는다(방장 자신과 가방을 아직 모를 때는 그대로).
+        [Server]
+        private void ApplyAskedItems()
+        {
+            var conn = connectionToClient;
+            bool Has(ResourceType type) => HostAuthority.HostAuthorityServer.HasItem(conn, type);
+
+            _heldItem = _askedHeldItem >= 0 && !Has((ResourceType)_askedHeldItem) ? (short)-1 : _askedHeldItem;
+            ulong stow = _askedStow;
+            for (int i = 0; i < 64; i++)
+                if ((stow & (1UL << i)) != 0 && !Has((ResourceType)i)) stow &= ~(1UL << i);
             _stow = stow;
+
+            var hand = (SurvivorGear.Hand)_askedHand;
+            if ((hand == SurvivorGear.Hand.Spear && !Has(ResourceType.Spear)) || (hand == SurvivorGear.Hand.Torch && !Has(ResourceType.Torch))
+                || (hand == SurvivorGear.Hand.Rod && !Has(ResourceType.FishingRod)))
+                hand = SurvivorGear.Hand.None;
+            byte bits = _askedBits;
+            if (!Has(ResourceType.Bow)) bits &= unchecked((byte)~(BowShownBit | BowOutBit | AimingBit));
+            if (!Has(ResourceType.Spear)) bits &= unchecked((byte)~(SpearAimingBit | SpearCaughtBit));
+            if (!Has(ResourceType.FishingRod)) bits &= unchecked((byte)~(RodLineBit | RodBiteBit | RodHookedBit));
+            _held = (byte)hand;
+            _gearBits = bits;
         }
 
         [Command]

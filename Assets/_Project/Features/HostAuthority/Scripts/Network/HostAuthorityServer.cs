@@ -92,6 +92,14 @@ namespace ProjectCE.Features.HostAuthority
             return verdict.Ok;
         }
 
+        /// <summary>방장: 그 사람 가방 사본에 이 물건이 있는지. 방장 자신이거나 가방을 아직 모르면 true.</summary>
+        public static bool HasItem(NetworkConnectionToClient conn, ResourceType type)
+        {
+            if (conn == null || conn is LocalConnectionToClient) return true;
+            if (!HostPlayers.TryGet(conn.connectionId, out var player) || !player.BagKnown) return true;
+            return player.Bag.Count(type) > 0;
+        }
+
         /// <summary>InReach와 같지만 기록을 남기지 않는다(자주 오는 메시지용).</summary>
         public static bool Near(NetworkConnectionToClient conn, Vector3 target, float reach)
         {
