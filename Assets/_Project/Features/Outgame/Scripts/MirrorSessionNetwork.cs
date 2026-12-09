@@ -22,6 +22,7 @@ namespace ProjectCE.Features.Outgame
         private const int MaxConnections = 4;
 
         private NetworkManager _manager;
+        private bool _created; // _manager를 여기서 만들었는지 (Release 때 없앨지)
         private string _nickname = "";
         private bool _clientExpected;
         private bool _helloSent;
@@ -107,6 +108,19 @@ namespace ProjectCE.Features.Outgame
             }
 
             ResetState(_nickname);
+        }
+
+        public void Release()
+        {
+            Stop();
+            // 씬에 원래 있던 NetworkManager는 그 씬의 것이라 두고, 내가 만든 것만 없앤다.
+            if (_manager != null && _created)
+            {
+                UnityEngine.Object.Destroy(_manager.gameObject);
+            }
+
+            _manager = null;
+            _created = false;
         }
 
         public void Tick()
@@ -222,6 +236,7 @@ namespace ProjectCE.Features.Outgame
             _manager.autoCreatePlayer = false; // 플레이어 프리팹은 인게임이 정해지면 붙인다
             _manager.maxConnections = MaxConnections;
             go.SetActive(true);
+            _created = true;
             return _manager;
         }
 

@@ -2,6 +2,7 @@ using System;
 using System.Threading.Tasks;
 using ProjectCE.Core.Api;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace ProjectCE.Features.Outgame
 {
@@ -18,6 +19,9 @@ namespace ProjectCE.Features.Outgame
     {
         [Tooltip("방장이 Mirror 호스트를 여는 포트 (KCP, UDP)")]
         [SerializeField] private ushort _hostPort = 7777;
+
+        [Tooltip("START 뒤에 여는 씬. 섬 접속(LocalNetworkManager)이 있는 로비 씬. Build Settings에 들어 있어야 한다")]
+        [SerializeField] private string _islandLobbyScene = "LocalLobby";
 
         public ILobbyApi Api { get; private set; }
         public ISessionNetwork Network { get; private set; }
@@ -140,7 +144,16 @@ namespace ProjectCE.Features.Outgame
             Application.Quit();
         }
 
-        internal void NotifyChanged() => Changed?.Invoke();
+        internal void NotifyChanged()
+        {
+            // 섬으로 넘어가 이 씬이 닫힌 뒤에도 방장 하트비트(RoomStep)가 계속 돌며 부른다. 화면이 없으니 알리지 않는다.
+            if (this == null)
+            {
+                return;
+            }
+
+            Changed?.Invoke();
+        }
 
         // ================= 단계 순서 (UX 기획에 따라 바뀌는 곳은 여기뿐) =================
 
@@ -197,12 +210,33 @@ namespace ProjectCE.Features.Outgame
             Room.OnRoomStateChanged();
             if (Current == OutgameStep.WaitingRoom && Room.GameStarted && (Room.IsHost || Room.IsReady))
             {
-                // TODO(인게임): 인게임 씬 전환은 RoomStep.StartGame에서 붙인다. 지금은 단계만 바꾼다.
                 Current = OutgameStep.InGame;
+                StartCoroutine(LaunchIsland());
             }
 
             NotifyChanged();
         }
+
+        // 대기실 → 섬 (T01). 대기실 접속을 닫고 로비 씬을 연다. 로비 씬의 섬 접속(LocalMulti)이 SessionLaunch를 읽어
+        // 방장은 같은 월드로 방을 다시 열고, 참가자는 같은 방장에게 다시 접속한다. 그 뒤 섬 씬으로 가는 건 지금 로컬 멀티와 같다.
+        private System.Collections.IEnumerator LaunchIsland()
+        {
+            // 방장은 "출발" 상태가 참가자들에게 도착할 시간을 준 뒤 닫는다. 바로 닫으면 참가자는 끊김으로 받는다.
+            if (Room.IsHost)
+            {
+                yield return new WaitForSecondsRealtime(HostLaunchDelay);
+            }
+
+            if (Current != OutgameStep.InGame)
+            {
+                yield break; // 기다리는 동안 나감
+            }
+
+            Room.LaunchIsland();
+            SceneManager.LoadScene(_islandLobbyScene);
+        }
+
+        private const float HostLaunchDelay = 1f;
 
         // ================= 끊김 처리 =================
 

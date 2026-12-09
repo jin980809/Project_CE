@@ -443,7 +443,7 @@ namespace ProjectCE.Features.Outgame
             GUILayout.Label($"인게임 (자리만) — {room.RoomName}");
             DrawRoomInfo(room);
             GUILayout.Label($"함께하는 사람 {room.Members.Count}명");
-            GUILayout.Label("인게임 씬 연결은 아직 없습니다. (인게임 네트워크 구조가 정해지면 붙임)");
+            GUILayout.Label("섬으로 넘어가는 중...");
             if (GUILayout.Button(room.IsHost ? "방 닫기" : "나가기"))
             {
                 _flow.Run(room.LeaveAsync);
