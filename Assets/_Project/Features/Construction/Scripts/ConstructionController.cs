@@ -7,9 +7,10 @@ namespace ProjectCE.Features.Construction
 {
     /// <summary>
     /// 건설 모드(B)에서 설계도 클릭 선택·배치, E 이어 짓기, X 철거 모드, C 중단을 처리합니다.
+    /// (12-07부터 건설 모드 키 처리는 빠져 있고, 시설 세트 놓기와 근처 건축물 회수[B, ConstructionController.Reclaim.cs]만 씁니다.)
     /// 건설은 단계마다 재료를 내고 진행하며, 재료가 모자라면 멈춥니다.
     /// </summary>
-    public class ConstructionController : MonoBehaviour
+    public partial class ConstructionController : MonoBehaviour
     {
         private int _campStart;
         [SerializeField] private ConstructionBlueprint[] _blueprints;
