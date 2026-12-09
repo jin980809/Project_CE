@@ -13,6 +13,7 @@ namespace ProjectCE.Core
         Tent,
         FencePost,
         FencePanel,
+        Ladder,
     }
 
     /// <summary>시설 하나를 미리보기·검사·짓는 방법. 그 시설을 가진 기능이 만들어 Facilities에 등록합니다.</summary>
@@ -67,6 +68,7 @@ namespace ProjectCE.Core
             ResourceType.TentKit => FacilityKind.Tent,
             ResourceType.FencePostKit => FacilityKind.FencePost,
             ResourceType.FencePanelKit => FacilityKind.FencePanel,
+            ResourceType.LadderKit => FacilityKind.Ladder,
             _ => FacilityKind.None,
         };
 

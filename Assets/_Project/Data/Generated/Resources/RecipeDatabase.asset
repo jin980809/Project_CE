@@ -198,3 +198,14 @@ MonoBehaviour:
     _costs:
     - _type: 0
       _amount: 2
+  - _id: ladder
+    _name: "\uC0AC\uB2E4\uB9AC"
+    _where: 1
+    _seconds: 6
+    _output: 41
+    _outputAmount: 1
+    _costs:
+    - _type: 0
+      _amount: 6
+    - _type: 3
+      _amount: 3

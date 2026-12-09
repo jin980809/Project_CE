@@ -39,6 +39,7 @@
     { "id": "fence_post_kit", "name": "목책 세트", "category": "placeable", "stack": 5, "hold": false, "legacy": "FencePostKit" },
     { "id": "fence_panel_kit", "name": "울타리 판자 세트", "category": "placeable", "stack": 5, "hold": false, "legacy": "FencePanelKit" },
     { "id": "fish", "name": "날생선", "category": "food", "stack": 10, "hold": false, "legacy": "Fish" },
-    { "id": "roast_fish", "name": "구운 생선", "category": "food", "stack": 10, "hold": false, "legacy": "RoastFish" }
+    { "id": "roast_fish", "name": "구운 생선", "category": "food", "stack": 10, "hold": false, "legacy": "RoastFish" },
+    { "id": "ladder_kit", "name": "사다리", "category": "placeable", "stack": 5, "hold": false, "legacy": "LadderKit" }
   ]
 }

@@ -7,6 +7,7 @@ namespace ProjectCE.Features.Construction
     public class ConstructionHud : MonoBehaviour
     {
         [SerializeField] private Font _font;
+        internal Font Font => _font;
 
         private const float SlotWidth = 124f;
         private const float SlotStep = 130f;

@@ -61,5 +61,7 @@ namespace ProjectCE.Core
         RoastFish,
         // 나무 낚시대(12-08): 물가에서 던져 찌가 흔들릴 때 당겨 물고기를 낚는다.
         FishingRod,
+        // 사다리(12-09): 작업대에서 만들어 벽·절벽 앞에 세우고, E로 잡고 W·S로 오르내린다.
+        LadderKit,
     }
 }

@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Mirror;
 using ProjectCE.Core;
 using ProjectCE.Features.Construction;
+using ProjectCE.Features.Hunting;
 using ProjectCE.Features.Inventory;
 using UnityEngine;
 using Msg = ProjectCE.Features.LocalMulti.LocalMultiMessages;
@@ -9,7 +10,7 @@ using Msg = ProjectCE.Features.LocalMulti.LocalMultiMessages;
 namespace ProjectCE.Features.LocalMulti
 {
     /// <summary>
-    /// 섬 상태 동기화 2단계: 건축 현장, 작업대, 모닥불.
+    /// 섬 상태 동기화 2단계: 건축 현장, 작업대, 모닥불, 사다리.
     ///
     /// 건축·작업대·모닥불 기능은 네트워크를 모른다. 이 컴포넌트가 0.2초마다 목록(ConstructionSite.All, Workbench.All, FireSource.All)을 훑어서
     /// - 번호 없는 새것 = 이 PC에서 지은 것 → 번호를 붙여 알림
@@ -43,6 +44,8 @@ namespace ProjectCE.Features.LocalMulti
         private readonly Dictionary<long, FireSource> _fires = new Dictionary<long, FireSource>();
         private readonly Dictionary<FireSource, long> _fireIds = new Dictionary<FireSource, long>();
         private readonly Dictionary<FireSource, float> _fireFuel = new Dictionary<FireSource, float>();
+        private readonly Dictionary<long, FieldLadder> _ladders = new Dictionary<long, FieldLadder>();
+        private readonly HashSet<long> _laddersRemovedRemotely = new HashSet<long>();
         private readonly List<long> _gone = new List<long>();
         private ConstructionController _controller;
         private long _nextId;
@@ -74,6 +77,7 @@ namespace ProjectCE.Features.LocalMulti
                 PollBenches();
                 PollChests();
                 PollFires();
+                PollLadders();
             }
             if (NetworkServer.active && Time.unscaledTime >= _nextFuel)
             {
@@ -331,6 +335,54 @@ namespace ProjectCE.Features.LocalMulti
             }
         }
 
+        // ================= 사다리 =================
+        // 작업대와 같다. 새로 생긴(번호 없는) 사다리를 알리고, 다른 PC 소식은 같은 길이·기울기·꼭대기 자리로 세운다.
+        // 철거(건설 모드 X)로 없어지면 알리고, 다른 PC가 철거하면 재료 없이 치운다.
+
+        private void PollLadders()
+        {
+            foreach (var ladder in FieldLadder.All)
+            {
+                if (ladder == null || ladder.NetId != 0) continue;
+                ladder.NetId = NewId();
+                _ladders[ladder.NetId] = ladder;
+                if (Online) NetworkClient.Send(LadderMessage(ladder.NetId, ladder));
+            }
+            _gone.Clear();
+            foreach (var pair in _ladders)
+                if (pair.Value == null) _gone.Add(pair.Key);
+            foreach (var id in _gone)
+            {
+                _ladders.Remove(id);
+                if (!_laddersRemovedRemotely.Remove(id) && Online) NetworkClient.Send(new Msg.LadderRemoved { Id = id });
+            }
+        }
+
+        private static Msg.LadderBuilt LadderMessage(long id, FieldLadder ladder) => new Msg.LadderBuilt
+        {
+            Id = id,
+            Position = ladder.transform.position,
+            Rotation = ladder.transform.rotation,
+            Length = ladder.Length,
+            Lean = ladder.Lean,
+            Landing = ladder.Landing,
+        };
+
+        private void ApplyLadderBuilt(Msg.LadderBuilt msg)
+        {
+            if (_ladders.ContainsKey(msg.Id)) return;
+            var ladder = FieldLadder.Build(msg.Position, msg.Rotation, msg.Length, msg.Lean, msg.Landing);
+            ladder.NetId = msg.Id;
+            _ladders[msg.Id] = ladder;
+        }
+
+        private void ApplyLadderRemoved(long id)
+        {
+            if (!_ladders.TryGetValue(id, out var ladder) || ladder == null) return;
+            _laddersRemovedRemotely.Add(id);
+            ladder.Demolish(); // 재료는 철거한 PC가 받는다
+        }
+
         // ================= 늦게 들어온 사람 =================
 
         /// <summary>방장: 지금 있는 현장(생긴 순서대로)·작업대·모닥불·연료를 보낸다.</summary>
@@ -340,6 +392,7 @@ namespace ProjectCE.Features.LocalMulti
             PollBenches();
             PollChests();
             PollFires();
+            PollLadders();
             var controller = Controller;
             foreach (var site in ConstructionSite.All)
             {
@@ -359,6 +412,8 @@ namespace ProjectCE.Features.LocalMulti
             foreach (var pair in _fires)
                 if (pair.Value != null && !pair.Value.KeepsEmber)
                     conn.Send(new Msg.FireBuilt { Id = pair.Key, Position = pair.Value.Position, Rotation = Quaternion.identity });
+            foreach (var pair in _ladders)
+                if (pair.Value != null) conn.Send(LadderMessage(pair.Key, pair.Value));
             conn.Send(FuelMessage());
         }
 
@@ -374,6 +429,8 @@ namespace ProjectCE.Features.LocalMulti
             NetworkServer.ReplaceHandler<Msg.FireBuilt>((conn, msg) => { msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
             NetworkServer.ReplaceHandler<Msg.ChestBuilt>((conn, msg) => { msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
             NetworkServer.ReplaceHandler<Msg.ChestRemoved>((conn, msg) => { msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
+            NetworkServer.ReplaceHandler<Msg.LadderBuilt>((conn, msg) => { msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
+            NetworkServer.ReplaceHandler<Msg.LadderRemoved>((conn, msg) => { msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
             NetworkServer.ReplaceHandler<Msg.FireFed>(OnServerFireFed);
         }
 
@@ -387,6 +444,8 @@ namespace ProjectCE.Features.LocalMulti
             NetworkClient.ReplaceHandler<Msg.FireBuilt>(msg => { if (Mine(msg.From)) return; Instance?.ApplyFireBuilt(msg); });
             NetworkClient.ReplaceHandler<Msg.ChestBuilt>(msg => { if (Mine(msg.From)) return; Instance?.ApplyChestBuilt(msg); });
             NetworkClient.ReplaceHandler<Msg.ChestRemoved>(msg => { if (Mine(msg.From)) return; Instance?.ApplyChestRemoved(msg.Id); });
+            NetworkClient.ReplaceHandler<Msg.LadderBuilt>(msg => { if (Mine(msg.From)) return; Instance?.ApplyLadderBuilt(msg); });
+            NetworkClient.ReplaceHandler<Msg.LadderRemoved>(msg => { if (Mine(msg.From)) return; Instance?.ApplyLadderRemoved(msg.Id); });
             NetworkClient.ReplaceHandler<Msg.FireFuel>(msg => { if (NetworkServer.active) return; Instance?.ApplyFuel(msg); });
         }
 

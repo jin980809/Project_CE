@@ -57,7 +57,7 @@ namespace ProjectCE.Features.Hunting
                 return;
             }
             if (!held) return;
-            bool free = Application.isFocused && !Picking && !butchering && !treating && !MovementLocked && !Stunned && !spotActive;
+            bool free = Application.isFocused && !Picking && !butchering && !treating && !MovementLocked && !Stunned && !spotActive && !Climbing;
             bool click = free && !PlayerFocus.CursorWanted && !PlayerFocus.LeftClickTaken && HuntInput.FirePressed;
             rodClock += dt;
             switch (rodState)
