@@ -1,0 +1,43 @@
+using System.Collections.Generic;
+using ProjectCE.Core.Api;
+
+namespace ProjectCE.Features.Outgame
+{
+    /// <summary>
+    /// 아웃게임 화면 문구. 실패 코드 → 사용자에게 보일 문구. 진짜 문구는 UX 기획이 정하면 여기만 바꾼다.
+    /// 진짜 화면(uGUI)과 개발용 화면(IMGUI)이 같이 쓴다.
+    /// </summary>
+    public static class OutgameTexts
+    {
+        private static readonly Dictionary<string, string> ErrorTexts = new Dictionary<string, string>
+        {
+            [ApiErrorCodes.NetworkError] = "서버에 연결할 수 없습니다.",
+            [ApiErrorCodes.RateLimited] = "요청이 너무 많습니다. 잠시 뒤 다시 시도하세요.",
+            [ApiErrorCodes.LoginFailed] = "아이디 또는 비밀번호가 틀렸습니다.",
+            [ApiErrorCodes.LoginIdInvalid] = "쓸 수 없는 아이디 형식입니다.",
+            [ApiErrorCodes.LoginIdTaken] = "이미 있는 아이디입니다.",
+            [ApiErrorCodes.PasswordInvalid] = "쓸 수 없는 비밀번호 형식입니다.",
+            [ApiErrorCodes.RecoveryFailed] = "아이디 또는 복구 코드가 틀렸습니다.",
+            [ApiErrorCodes.SessionReplaced] = "다른 곳에서 같은 계정으로 로그인했습니다.",
+            [ApiErrorCodes.SessionExpired] = "로그인이 만료됐습니다. 다시 로그인하세요.",
+            [ApiErrorCodes.Unauthorized] = "다시 로그인하세요.",
+            [ApiErrorCodes.NicknameInvalid] = "닉네임은 2글자 이상, 한글 8자(영문 16자) 이하입니다.",
+            [ApiErrorCodes.NicknameTaken] = "이미 쓰는 닉네임입니다.",
+            [ApiErrorCodes.NicknameProfanity] = "쓸 수 없는 단어가 들어 있습니다.",
+            [ApiErrorCodes.RoomNameInvalid] = "쓸 수 없는 방 이름입니다.",
+            [ApiErrorCodes.RoomPasswordInvalid] = "쓸 수 없는 방 비밀번호입니다.",
+            [ApiErrorCodes.RoomNotFound] = "방이 닫혔거나 없습니다.",
+            [ApiErrorCodes.RoomPasswordWrong] = "방 비밀번호가 틀렸습니다.",
+            [ApiErrorCodes.RoomFull] = "방이 가득 찼습니다.",
+            [ApiErrorCodes.WorldLimitReached] = "월드는 3개까지 만들 수 있습니다.",
+            [ApiErrorCodes.WorldNameInvalid] = "쓸 수 없는 월드 이름입니다.",
+            [OutgameErrors.HostStartFailed] = "방을 열지 못했습니다. (포트가 이미 쓰이는 중일 수 있음)",
+            [OutgameErrors.Disconnected] = "방장과 연결이 끊겼습니다.",
+            [OutgameErrors.InputRequired] = "입력칸을 채워 주세요.",
+            [OutgameErrors.WorldCannotOpen] = "이 월드는 지금 게임 버전에서 열 수 없습니다. (자세한 이유는 Console)",
+        };
+
+        public static string Error(string code) =>
+            code != null && ErrorTexts.TryGetValue(code, out var text) ? text : "문제가 생겼습니다.";
+    }
+}

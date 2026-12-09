@@ -45,6 +45,12 @@ namespace ProjectCE.Features.Outgame
         /// <summary>방장이든 참가자든 끈다.</summary>
         void Stop();
 
+        /// <summary>
+        /// 섬으로 넘어가기 전: 끄고, 대기실용으로 만든 NetworkManager도 없앤다.
+        /// 남아 있으면 로비 씬의 섬용 NetworkManager가 "중복"으로 지워진다(Mirror는 하나만 둔다).
+        /// </summary>
+        void Release();
+
         /// <summary>매 프레임 부른다. 접속·끊김을 확인하고, 방장이면 나간 사람을 명단에서 뺀다.</summary>
         void Tick();
     }

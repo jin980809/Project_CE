@@ -5,7 +5,8 @@ using UnityEngine;
 namespace ProjectCE.Features.Outgame
 {
     /// <summary>
-    /// [임시 화면] 아웃게임 흐름이 도는지 확인하는 개발용 화면 (IMGUI). UX 화면이 나오면 진짜 화면으로 바꾸고 이 컴포넌트는 지운다.
+    /// [개발용 화면] 아웃게임 흐름이 도는지 확인하는 화면 (IMGUI). 진짜 화면은 OutgameView(uGUI, Outgame/UI)이고,
+    /// 이건 그 위에 F1로 켜서 계정·주소·하트비트 같은 속사정을 볼 때 쓴다.
     ///
     /// 진짜 화면을 만들 때도 같은 방식으로 한다:
     /// - 그릴 내용은 <see cref="OutgameFlow"/>와 각 Step의 값만 읽는다. (Current, Busy, ErrorCode, Join.Rooms, Room.Members 등)
@@ -15,34 +16,8 @@ namespace ProjectCE.Features.Outgame
     [RequireComponent(typeof(OutgameFlow))]
     public sealed class OutgameDebugView : MonoBehaviour
     {
-        // 실패 코드 → 임시 문구. 진짜 문구는 UX 기획이 정한다.
-        private static readonly Dictionary<string, string> ErrorTexts = new Dictionary<string, string>
-        {
-            [ApiErrorCodes.NetworkError] = "서버에 연결할 수 없습니다.",
-            [ApiErrorCodes.RateLimited] = "요청이 너무 많습니다. 잠시 뒤 다시 시도하세요.",
-            [ApiErrorCodes.LoginFailed] = "아이디 또는 비밀번호가 틀렸습니다.",
-            [ApiErrorCodes.LoginIdInvalid] = "쓸 수 없는 아이디 형식입니다.",
-            [ApiErrorCodes.LoginIdTaken] = "이미 있는 아이디입니다.",
-            [ApiErrorCodes.PasswordInvalid] = "쓸 수 없는 비밀번호 형식입니다.",
-            [ApiErrorCodes.RecoveryFailed] = "아이디 또는 복구 코드가 틀렸습니다.",
-            [ApiErrorCodes.SessionReplaced] = "다른 곳에서 같은 계정으로 로그인했습니다.",
-            [ApiErrorCodes.SessionExpired] = "로그인이 만료됐습니다. 다시 로그인하세요.",
-            [ApiErrorCodes.Unauthorized] = "다시 로그인하세요.",
-            [ApiErrorCodes.NicknameInvalid] = "닉네임은 2글자 이상, 한글 8자(영문 16자) 이하입니다.",
-            [ApiErrorCodes.NicknameTaken] = "이미 쓰는 닉네임입니다.",
-            [ApiErrorCodes.NicknameProfanity] = "쓸 수 없는 단어가 들어 있습니다.",
-            [ApiErrorCodes.RoomNameInvalid] = "쓸 수 없는 방 이름입니다.",
-            [ApiErrorCodes.RoomPasswordInvalid] = "쓸 수 없는 방 비밀번호입니다.",
-            [ApiErrorCodes.RoomNotFound] = "방이 닫혔거나 없습니다.",
-            [ApiErrorCodes.RoomPasswordWrong] = "방 비밀번호가 틀렸습니다.",
-            [ApiErrorCodes.RoomFull] = "방이 가득 찼습니다.",
-            [ApiErrorCodes.WorldLimitReached] = "월드는 3개까지 만들 수 있습니다.",
-            [ApiErrorCodes.WorldNameInvalid] = "쓸 수 없는 월드 이름입니다.",
-            [OutgameErrors.HostStartFailed] = "방을 열지 못했습니다. (포트가 이미 쓰이는 중일 수 있음)",
-            [OutgameErrors.Disconnected] = "방장과 연결이 끊겼습니다.",
-            [OutgameErrors.InputRequired] = "입력칸을 채워 주세요.",
-            [OutgameErrors.WorldCannotOpen] = "이 월드는 지금 게임 버전에서 열 수 없습니다. (자세한 이유는 Console)",
-        };
+        [Tooltip("처음부터 보일지. 진짜 화면이 있는 씬에서는 끄고 F1로 켠다(에디터·개발 빌드만)")]
+        [SerializeField] private bool _visible = true;
 
         private OutgameFlow _flow;
 
@@ -68,9 +43,18 @@ namespace ProjectCE.Features.Outgame
             _loginId = _flow.Login.LastLoginId;
         }
 
+        private void Update()
+        {
+            // 진짜 화면(uGUI)이 생긴 뒤에는 개발용으로만 쓴다. 에디터·개발 빌드에서 F1로 켜고 끈다.
+            if (Debug.isDebugBuild && UnityEngine.InputSystem.Keyboard.current != null && UnityEngine.InputSystem.Keyboard.current.f1Key.wasPressedThisFrame)
+            {
+                _visible = !_visible;
+            }
+        }
+
         private void OnGUI()
         {
-            if (_flow == null)
+            if (_flow == null || !_visible)
             {
                 return;
             }
@@ -97,6 +81,7 @@ namespace ProjectCE.Features.Outgame
                 case OutgameStep.PasswordReset: DrawPasswordReset(); break;
                 case OutgameStep.Nickname: DrawNickname(); break;
                 case OutgameStep.MainMenu: DrawMainMenu(); break;
+                case OutgameStep.Settings: DrawSettings(); break;
                 case OutgameStep.Multiplayer: DrawMultiplayer(); break;
                 case OutgameStep.Join: DrawJoin(); break;
                 case OutgameStep.CreateRoom: DrawCreateRoom(); break;
@@ -121,7 +106,7 @@ namespace ProjectCE.Features.Outgame
                 return;
             }
 
-            var text = ErrorTexts.TryGetValue(_flow.ErrorCode, out var t) ? t : "문제가 생겼습니다.";
+            var text = OutgameTexts.Error(_flow.ErrorCode);
             GUILayout.BeginHorizontal(GUI.skin.box);
             GUILayout.Label($"⚠ {text}  ({_flow.ErrorCode})");
             if (GUILayout.Button("닫기", GUILayout.Width(50)))
@@ -237,14 +222,18 @@ namespace ProjectCE.Features.Outgame
         private void DrawMainMenu()
         {
             GUILayout.Label("메인화면");
+            GUI.enabled = false;
+            GUILayout.Button("싱글플레이 (나중에)");
+            GUI.enabled = !_flow.Busy;
             if (GUILayout.Button("멀티플레이"))
             {
                 _flow.OpenMultiplayer();
             }
 
-            GUI.enabled = false;
-            GUILayout.Button("설정 (나중에)");
-            GUI.enabled = !_flow.Busy;
+            if (GUILayout.Button("설정"))
+            {
+                _flow.OpenSettings();
+            }
             if (GUILayout.Button("로그아웃"))
             {
                 _flow.Run(_flow.Login.LogoutAsync);
@@ -253,6 +242,46 @@ namespace ProjectCE.Features.Outgame
             if (GUILayout.Button("종료"))
             {
                 _flow.Quit();
+            }
+        }
+
+        private void DrawSettings()
+        {
+            var settings = _flow.Settings;
+            GUILayout.Label("설정");
+            _nickname = Field("새 닉네임", _nickname);
+            if (settings.LastCheck != null && settings.LastCheck.Nickname == _nickname.Trim())
+            {
+                GUILayout.Label(settings.LastCheck.Available ? "쓸 수 있는 닉네임입니다." : $"쓸 수 없습니다 ({settings.LastCheck.Reason})");
+            }
+
+            if (settings.Renamed)
+            {
+                GUILayout.Label($"닉네임을 바꿨습니다: {_flow.Me?.Nickname}");
+            }
+
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("확인"))
+            {
+                _flow.Run(() => settings.CheckNicknameAsync(_nickname));
+            }
+
+            if (GUILayout.Button("닉네임 바꾸기"))
+            {
+                _flow.Run(() => settings.RenameAsync(_nickname));
+            }
+
+            GUILayout.EndHorizontal();
+            GUILayout.Space(8);
+            _password = PasswordField("비밀번호", _password);
+            if (GUILayout.Button("계정 삭제 (되돌릴 수 없음)"))
+            {
+                _flow.Run(() => settings.DeleteAccountAsync(_password));
+            }
+
+            if (GUILayout.Button("← 메인화면"))
+            {
+                _flow.BackToMainMenu();
             }
         }
 
@@ -443,7 +472,7 @@ namespace ProjectCE.Features.Outgame
             GUILayout.Label($"인게임 (자리만) — {room.RoomName}");
             DrawRoomInfo(room);
             GUILayout.Label($"함께하는 사람 {room.Members.Count}명");
-            GUILayout.Label("인게임 씬 연결은 아직 없습니다. (인게임 네트워크 구조가 정해지면 붙임)");
+            GUILayout.Label("섬으로 넘어가는 중...");
             if (GUILayout.Button(room.IsHost ? "방 닫기" : "나가기"))
             {
                 _flow.Run(room.LeaveAsync);
