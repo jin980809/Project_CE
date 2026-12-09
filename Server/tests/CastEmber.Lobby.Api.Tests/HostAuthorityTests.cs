@@ -231,4 +231,191 @@ public class HostAuthorityTests
         player.AcceptReport(0, types, counts, 2f + HostPlayer.CreditSeconds + 1f, unexplained);
         Assert.Equal(new[] { (ResourceType.Wood, 3) }, unexplained);
     }
+
+    [Fact]
+    public void Water_scoop_is_explained_only_by_spent_bowls()
+    {
+        var player = PlayerWith((0, ResourceType.Bowl, 2));
+        var unexplained = new List<(ResourceType Type, int Amount)>();
+
+        // 그릇 1개 → 바닷물 1잔: 물 뜨기.
+        var (types, counts) = Bag((0, ResourceType.Bowl, 1), (1, ResourceType.SeaWater, 1));
+        Assert.True(player.AcceptReport(0, types, counts, 1f, unexplained));
+        Assert.Empty(unexplained);
+
+        // 그릇은 그대로인데 연못 물 2잔이 늘면 설명 안 되는 증가.
+        (types, counts) = Bag((0, ResourceType.Bowl, 1), (1, ResourceType.SeaWater, 1), (2, ResourceType.PondWater, 2));
+        Assert.True(player.AcceptReport(0, types, counts, 2f, unexplained));
+        Assert.Equal(new[] { (ResourceType.PondWater, 2) }, unexplained);
+    }
+
+    // ---- 제작 (C8) ----
+
+    [Fact]
+    public void Craft_needs_materials_in_host_copy()
+    {
+        var costs = new[] { new ResourceCost(ResourceType.Wood, 4), new ResourceCost(ResourceType.Stone, 2) };
+        var player = PlayerWith((0, ResourceType.Wood, 3), (1, ResourceType.Stone, 5));
+        Assert.Equal(RejectReasons.NotEnough, CraftRule.Check(player, costs, false, float.PositiveInfinity).Reason);
+
+        player = PlayerWith((0, ResourceType.Wood, 2), (3, ResourceType.Wood, 2), (1, ResourceType.Stone, 5));
+        Assert.True(CraftRule.Check(player, costs, false, float.PositiveInfinity).Ok);
+        CraftRule.Apply(player, costs);
+        Assert.Equal(0, player.Bag.Count(ResourceType.Wood));
+        Assert.Equal(3, player.Bag.Count(ResourceType.Stone));
+    }
+
+    [Fact]
+    public void Workbench_recipe_needs_bench_in_reach()
+    {
+        var costs = new[] { new ResourceCost(ResourceType.Wood, 1) };
+        var player = PlayerWith((0, ResourceType.Wood, 1));
+        Assert.Equal(RejectReasons.NoWorkbench, CraftRule.Check(player, costs, true, float.PositiveInfinity).Reason);
+        Assert.Equal(RejectReasons.NoWorkbench, CraftRule.Check(player, costs, true, ReachRule.Workbench + 1f).Reason);
+        Assert.True(CraftRule.Check(player, costs, true, 1f).Ok);
+        Assert.Equal(RejectReasons.BagUnknown, CraftRule.Check(new HostPlayer(1, Slots, Stack), costs, false, 0f).Reason);
+    }
+
+    [Fact]
+    public void Long_grant_waits_for_craft_result()
+    {
+        var player = PlayerWith();
+        player.Grant(ResourceType.Wood, 1, 0f, 100f);
+        var unexplained = new List<(ResourceType Type, int Amount)>();
+        var (types, counts) = Bag((0, ResourceType.Wood, 1));
+        player.AcceptReport(0, types, counts, 90f, unexplained);
+        Assert.Empty(unexplained);
+    }
+
+    // ---- 채집 (C1) ----
+
+    [Fact]
+    public void Spawn_from_denied_harvest_is_blocked_and_allowed_one_is_explained()
+    {
+        var player = PlayerWith();
+        player.ExpectSpawn(ResourceType.Wood, 3, 0f, allowed: true);
+        player.ExpectSpawn(ResourceType.Stone, 2, 0f, allowed: false);
+
+        // 채집물은 1개씩 튀어나온다.
+        Assert.Equal(HostPlayer.SpawnVerdict.Explained, player.CheckSpawn(ResourceType.Wood, 1, 1f));
+        Assert.Equal(HostPlayer.SpawnVerdict.Explained, player.CheckSpawn(ResourceType.Wood, 2, 1f));
+        Assert.Equal(HostPlayer.SpawnVerdict.Unknown, player.CheckSpawn(ResourceType.Wood, 1, 1f));
+        Assert.Equal(HostPlayer.SpawnVerdict.Blocked, player.CheckSpawn(ResourceType.Stone, 1, 1f));
+        Assert.Equal(HostPlayer.SpawnVerdict.Blocked, player.CheckSpawn(ResourceType.Stone, 1, 1f));
+        Assert.Equal(HostPlayer.SpawnVerdict.Unknown, player.CheckSpawn(ResourceType.Stone, 1, 1f));
+
+        // 시간이 지난 장부는 지운다.
+        player.ExpectSpawn(ResourceType.Stone, 1, 10f, allowed: false);
+        Assert.Equal(HostPlayer.SpawnVerdict.Unknown, player.CheckSpawn(ResourceType.Stone, 1, 10f + HostPlayer.SpawnSeconds + 1f));
+    }
+    // ---- 동물 공격 (B7) ----
+
+    [Theory]
+    [InlineData(2f, 6.3f, 1f, 99f, true, false, null)]                    // 창으로 바로 앞
+    [InlineData(20f, 6.3f, 1f, 99f, true, false, RejectReasons.TooFar)]   // 창인데 20m
+    [InlineData(2f, 6.3f, 1f, 99f, false, true, RejectReasons.NoWeapon)]  // 창 힘인데 창이 없음
+    [InlineData(100f, 50f, 1f, 99f, false, true, null)]                   // 활로 100m
+    [InlineData(200f, 50f, 1f, 99f, false, true, RejectReasons.TooFar)]   // 활로 200m
+    [InlineData(100f, 50f, 1f, 99f, true, false, RejectReasons.NoWeapon)] // 화살 힘인데 활이 없음
+    [InlineData(100f, 500f, 1f, 99f, true, true, RejectReasons.BadValue)] // 말도 안 되는 힘
+    [InlineData(2f, 6.3f, 30f, 99f, true, true, RejectReasons.BadValue)]  // 맞은 자리가 동물과 멂
+    [InlineData(2f, 6.3f, 1f, .1f, true, true, RejectReasons.TooFast)]    // 너무 빨리 또 맞힘
+    public void Animal_hit_checks_range_weapon_point_and_interval(float distance, float blow, float gap, float since, bool spear, bool bow, string? reason)
+    {
+        var verdict = HuntRule.Check(distance, blow, gap, since, spear, bow);
+        Assert.Equal(reason == null, verdict.Ok);
+        if (reason != null) Assert.Equal(reason, verdict.Reason);
+    }
+
+    [Fact]
+    public void Hit_interval_is_per_animal()
+    {
+        var player = PlayerWith();
+        Assert.True(float.IsPositiveInfinity(player.SinceHit(7, 0f)));
+        player.NoteHit(7, 1f);
+        Assert.Equal(.5f, player.SinceHit(7, 1.5f), 3);
+        Assert.True(float.IsPositiveInfinity(player.SinceHit(8, 1.5f)));
+    }
+
+    // ---- 위치 (B1) ----
+
+    [Fact]
+    public void Trusted_position_follows_normal_running()
+    {
+        var p = new TrustedPosition();
+        p.Follow(0, 0, 0, 0);
+        // 0.1초에 0.56m(달리기) → 그대로 따라감
+        Assert.False(p.Follow(0.56f, 1, 0, 0.1f));
+        Assert.Equal(0.56f, p.X, 3);
+        Assert.Equal(1f, p.Y, 3); // 높이는 그대로
+        Assert.Equal(0f, p.Lag, 3);
+    }
+
+    [Fact]
+    public void Trusted_position_lags_behind_teleport_then_catches_up()
+    {
+        var p = new TrustedPosition();
+        p.Follow(0, 0, 0, 0);
+        // 한 프레임에 50m: 9m/s × 0.1초 = 0.9m만 따라가고 한 번만 알린다.
+        Assert.True(p.Follow(50, 0, 0, 0.1f));
+        Assert.Equal(0.9f, p.X, 3);
+        Assert.False(p.Follow(50, 0, 0, 0.1f));
+        // 몇 초 뒤에는 따라잡는다(게임 안의 짧은 이동은 저절로 풀림).
+        for (int i = 0; i < 60; i++) p.Follow(50, 0, 0, 0.1f);
+        Assert.Equal(50f, p.X, 3);
+        Assert.Equal(0f, p.Lag, 3);
+    }
+
+    [Fact]
+    public void Trusted_position_ignores_nan()
+    {
+        var p = new TrustedPosition();
+        p.Follow(1, 2, 3, 0);
+        Assert.False(p.Follow(float.NaN, 0, 0, 0.1f));
+        Assert.Equal(1f, p.X, 3);
+    }
+
+    [Theory]
+    [InlineData(1f, 55f, true, null)]
+    [InlineData(10f, 55f, true, RejectReasons.TooFar)]
+    [InlineData(1f, 200f, true, RejectReasons.BadValue)]
+    [InlineData(1f, 55f, false, RejectReasons.NoWeapon)]
+    public void Shot_checks_tip_speed_and_bow(float tip, float speed, bool bow, string? reason)
+    {
+        var verdict = HuntRule.CheckShot(tip, speed, bow);
+        Assert.Equal(reason == null, verdict.Ok);
+        if (reason != null) Assert.Equal(reason, verdict.Reason);
+    }
+
+    [Theory]
+    [InlineData(false, true, 2f, 1f, true, 100f, null)]
+    [InlineData(false, false, 2f, 0f, true, 100f, RejectReasons.NotFound)] // 창은 물고기를 맞혀야 함
+    [InlineData(true, false, 5f, 0f, true, 100f, null)]                   // 낚싯대는 입질로도 잡힘
+    [InlineData(true, false, 5f, 0f, true, 1f, RejectReasons.TooFast)]
+    [InlineData(true, false, 30f, 0f, true, 100f, RejectReasons.TooFar)]
+    [InlineData(false, true, 2f, 9f, true, 100f, RejectReasons.TooFar)]    // 엉뚱한 물고기 번호
+    [InlineData(true, false, 5f, 0f, false, 100f, RejectReasons.NoWeapon)]
+    public void Fish_catch_checks_fish_reach_tool_and_rod_interval(bool rod, bool known, float distance, float gap, bool tool, float since, string? reason)
+    {
+        var verdict = HuntRule.CheckFish(rod, known, distance, gap, tool, since);
+        Assert.Equal(reason == null, verdict.Ok);
+        if (reason != null) Assert.Equal(reason, verdict.Reason);
+    }
+
+    [Fact]
+    public void Spent_items_are_remembered_briefly_and_used_once()
+    {
+        var player = PlayerWith((0, ResourceType.Meat, 3));
+        // 참가자가 고기 1개를 빼고 보고한 뒤 모닥불에 올려 달라고 함
+        var (types, counts) = Bag((0, ResourceType.Meat, 2));
+        Assert.True(player.AcceptReport(0, types, counts, 1f));
+        Assert.True(player.UseSpent(ResourceType.Meat, 1, 1.1f));
+        Assert.False(player.UseSpent(ResourceType.Meat, 1, 1.2f)); // 한 번만
+        Assert.False(player.UseSpent(ResourceType.Fish, 1, 1.2f)); // 빠지지 않은 재료
+
+        // 오래된 기록은 못 쓴다
+        (types, counts) = Bag((0, ResourceType.Meat, 1));
+        Assert.True(player.AcceptReport(0, types, counts, 2f));
+        Assert.False(player.UseSpent(ResourceType.Meat, 1, 2f + HostPlayer.SpentSeconds + 1f));
+    }
 }

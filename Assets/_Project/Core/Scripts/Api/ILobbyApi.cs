@@ -65,8 +65,11 @@ namespace ProjectCE.Core.Api
         /// </summary>
         Task<CreateRoomResult> CreateRoomAsync(string name, string password, string address, int port, long? worldId = null, CancellationToken ct = default);
 
-        /// <summary>참가 허락을 받고 방장 주소를 받는다. 받은 주소로 Mirror StartClient.</summary>
+        /// <summary>참가 허락을 받고 방장 주소와 참가표를 받는다. 받은 주소로 Mirror StartClient, 접속할 때 참가표를 방장에게 낸다.</summary>
         Task<JoinRoomResult> JoinRoomAsync(long roomId, string password = null, CancellationToken ct = default);
+
+        /// <summary>방장: 접속해 온 사람이 낸 참가표를 확인하고 주인(계정 번호, 닉네임)을 받는다. 틀리거나 만료됐으면 ROOM_TICKET_INVALID.</summary>
+        Task<JoinTicketOwner> VerifyJoinTicketAsync(long roomId, string ticket, CancellationToken ct = default);
 
         /// <summary>
         /// 방장이 주기적으로 보낸다. 끊기면 방 목록에서 빠진다.

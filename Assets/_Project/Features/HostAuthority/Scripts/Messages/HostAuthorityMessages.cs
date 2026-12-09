@@ -48,5 +48,53 @@ namespace ProjectCE.Features.HostAuthority
             public int Type;
             public int Amount;
         }
+
+        // ---- 건축물·시설 회수 (C3·C4) ----
+
+        /// <summary>회수할 것의 종류. 번호(TargetId)는 LocalBuildSync가 붙인 것(모든 PC에서 같음).</summary>
+        public enum RemoveKind
+        {
+            Site = 0,
+            Workbench = 1,
+            Chest = 2,
+            Ladder = 3,
+        }
+
+        /// <summary>참가자 → 방장: 이걸 회수하고 싶다. 참가자는 결과가 올 때까지 아무것도 지우지 않는다.</summary>
+        public struct RemoveRequest : NetworkMessage
+        {
+            public long TargetId;
+            public int Kind;
+        }
+
+        /// <summary>
+        /// 방장 → 그 참가자: 회수 결과. 허락이면 방장이 자기 섬에서 지웠고(모두에게 철거 소식이 감),
+        /// 돌려받을 재료(Types·Counts)를 참가자가 가방에 넣는다. 상자 안 물건은 방장이 자기 사본을 바닥에 쏟는다.
+        /// </summary>
+        public struct RemoveResult : NetworkMessage
+        {
+            public long TargetId;
+            public bool Accepted;
+            public string Reason;
+            public int[] Types;
+            public int[] Counts;
+        }
+
+        // ---- 제작 (C8) ----
+
+        /// <summary>참가자 → 방장: 이 레시피를 만들기 시작하고 싶다. 재료는 결과가 온 뒤에 뺀다.</summary>
+        public struct CraftRequest : NetworkMessage
+        {
+            public int RequestId;
+            public string RecipeId;
+        }
+
+        /// <summary>방장 → 그 참가자: 제작 결과. 허락이면 방장 사본에서 재료를 이미 뺐고, 참가자는 재료를 빼고 만들기 시작한다.</summary>
+        public struct CraftResult : NetworkMessage
+        {
+            public int RequestId;
+            public bool Accepted;
+            public string Reason;
+        }
     }
 }

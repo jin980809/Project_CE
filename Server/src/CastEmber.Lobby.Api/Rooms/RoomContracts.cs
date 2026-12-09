@@ -31,7 +31,13 @@ public sealed record RoomSummary(
 public sealed record JoinRoomRequest(string? Password);
 
 /// <param name="Address">Mirror NetworkManager.networkAddress에 넣을 값.</param>
-public sealed record JoinRoomResponse(string Address, int Port);
+/// <param name="Ticket">참가표. 방장 PC에 접속할 때 내밀면 방장이 로비 API로 확인한다(RoomOptions.TicketSeconds 동안).</param>
+public sealed record JoinRoomResponse(string Address, int Port, string Ticket);
+
+public sealed record VerifyTicketRequest(string? Ticket);
+
+/// <summary>방장이 확인한 참가표의 주인.</summary>
+public sealed record VerifyTicketResponse(long AccountId, string Nickname);
 
 /// <param name="CurrentPlayers">방장 포함 현재 인원.</param>
 /// <param name="DaysSurvived">버틴 일수. 방 목록에 표시된다.</param>

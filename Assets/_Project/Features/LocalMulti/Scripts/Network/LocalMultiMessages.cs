@@ -32,6 +32,8 @@ namespace ProjectCE.Features.LocalMulti
             public string Nickname;
             public int Protocol;
             public int GenVersion;
+            /// <summary>로비에서 받은 참가표(A1). 같은 공유기 방이면 빈 문자열.</summary>
+            public string Ticket;
         }
 
         /// <summary>방장 → 참가자: 받아 줬는지, 섬 시드와 자리 번호. 거절이면 Reason에 문구.</summary>
@@ -298,6 +300,12 @@ namespace ProjectCE.Features.LocalMulti
             public long Id;
         }
 
+        /// <summary>방장 → 그 참가자: 이 몸은 가져갈 수 없다(너무 멂 등 방장 판정 C7). 가까이 가서 다시 물을 수 있다.</summary>
+        public struct AnimalClaimDenied : NetworkMessage
+        {
+            public long Id;
+        }
+
         /// <summary>방장 → 모두: 쓰러진 몸을 By 자리가 가져갔다(먼저 말한 사람).</summary>
         public struct AnimalTaken : NetworkMessage
         {
@@ -446,10 +454,20 @@ namespace ProjectCE.Features.LocalMulti
             public long Id;
         }
 
-        /// <summary>참가자 → 방장: 내가 이 물고기를 잡았다(내 화면에서는 이미 없앰).</summary>
+        /// <summary>참가자 → 방장: 물고기를 잡았다(내 화면에서는 이미 없앰). 가방에 넣어도 되는지 묻는다.
+        /// 낚싯대는 물고기 무리와 상관없이 입질로 잡히기도 해서 Id가 0일 수 있다.</summary>
         public struct FishCatch : NetworkMessage
         {
             public long Id;
+            public UnityEngine.Vector3 Point;
+            public bool Rod;
+        }
+
+        /// <summary>방장 → 그 참가자: 잡은 물고기를 가방에 넣어도 되는지(방장 판정).</summary>
+        public struct FishLanded : NetworkMessage
+        {
+            public bool Ok;
+            public bool Rod;
         }
 
         /// <summary>참가자 → 방장: 빗나간 창이 이 둘레 물고기를 놀라게 했다.</summary>

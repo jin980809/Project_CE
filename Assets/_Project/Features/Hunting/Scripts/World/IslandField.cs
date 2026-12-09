@@ -2140,11 +2140,11 @@ namespace ProjectCE.Features.Hunting
         void StrikeFish()
         {
             spearStruck = true;
+            caughtFishId = 0;
             if (spearOnWater && fishSchool != null && fishSchool.TryCatch(spearTarget, SpearCatchRadius))
             {
                 spearCaught = true;
-                int added = supplies != null ? supplies.Add(ResourceType.Fish, 1) : 0;
-                camp.Notify(added > 0 ? "+날생선 1" : "가방이 가득 차 물고기를 놓쳤어요");
+                LandFish(spearTarget, false);
                 PlayOnce(SurvivorMotion.Activity.SpearCatch);
                 return;
             }

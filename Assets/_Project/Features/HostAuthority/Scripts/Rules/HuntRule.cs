@@ -1,0 +1,95 @@
+namespace ProjectCE.Features.HostAuthority
+{
+    /// <summary>
+    /// B7 동물 공격 판정. 참가자가 "이 동물을 맞혔어"라고 하면 방장이 말이 되는지 본다.
+    /// 메시지에는 무기가 없어서 맞힌 힘(blow)의 크기로 구분한다: 창 찌르기는 약 6m/s, 화살은 날아가던 속도(약 33~55m/s).
+    /// - 창: 그 사람 바로 앞이어야 한다(거리 MeleeReach). 가방에 창이 있어야 한다.
+    /// - 화살: 활이 닿는 거리 안(ArrowReach). 가방에 활이 있어야 한다.
+    /// - 맞은 자리(point)는 그 동물 몸 근처여야 한다(머리 맞히기 조작 대비).
+    /// - 같은 동물을 너무 빨리 또 맞힐 수 없다(MinHitGap).
+    /// 값은 넉넉하다: 정상 플레이에서 거절되면 안 된다. 거절이 보이면 늘린다.
+    /// </summary>
+    public static class HuntRule
+    {
+        /// <summary>이보다 약한 힘은 창 찌르기로 본다(창 6.3m/s, 가장 약한 화살 33m/s).</summary>
+        public const float MeleeBlowMax = 15f;
+
+        /// <summary>창으로 맞힐 수 있는 거리(m). 찌르기 부채꼴 + 큰 짐승 몸 + 접속 지연 여유.</summary>
+        public const float MeleeReach = 6f;
+
+        /// <summary>화살로 맞힐 수 있는 거리(m). 조준 거리 130m + 여유.</summary>
+        public const float ArrowReach = 160f;
+
+        /// <summary>화살 최고 속도 55m/s + 여유. 이보다 세면 조작.</summary>
+        public const float ArrowBlowMax = 70f;
+
+        /// <summary>맞은 자리와 동물 몸 사이 최대 거리(m). 가장 큰 짐승 크기 + 움직이는 중 여유.</summary>
+        public const float PointGap = 4f;
+
+        /// <summary>같은 사람이 같은 동물을 다시 맞히기까지 최소 시간(초). 창 휘두르기·활 당기기보다 짧게.</summary>
+        public const float MinHitGap = .3f;
+
+        /// <param name="shooterDistance">그 사람 위치와 동물 사이 거리(m). 모르면 0.</param>
+        /// <param name="blowSpeed">맞힌 힘의 크기(m/s).</param>
+        /// <param name="pointGap">맞은 자리와 동물 몸 사이 거리(m).</param>
+        /// <param name="sinceLastHit">그 사람이 이 동물을 마지막으로 맞힌 뒤 지난 시간(초). 처음이면 무한대.</param>
+        /// <param name="hasSpear">가방에 창이 있는지. 가방을 모르면 true를 넘긴다.</param>
+        /// <param name="hasBow">가방에 활이 있는지. 가방을 모르면 true를 넘긴다.</param>
+        public static Verdict Check(float shooterDistance, float blowSpeed, float pointGap, float sinceLastHit, bool hasSpear, bool hasBow)
+        {
+            if (!Finite(shooterDistance) || !Finite(blowSpeed) || !Finite(pointGap) || float.IsNaN(sinceLastHit)) return Verdict.Deny(RejectReasons.BadValue);
+            if (blowSpeed > ArrowBlowMax) return Verdict.Deny(RejectReasons.BadValue);
+            if (pointGap > PointGap) return Verdict.Deny(RejectReasons.BadValue);
+            if (sinceLastHit < MinHitGap) return Verdict.Deny(RejectReasons.TooFast);
+            bool melee = blowSpeed <= MeleeBlowMax;
+            if (melee ? !hasSpear : !hasBow) return Verdict.Deny(RejectReasons.NoWeapon);
+            if (shooterDistance > (melee ? MeleeReach : ArrowReach)) return Verdict.Deny(RejectReasons.TooFar);
+            return Verdict.Allow;
+        }
+
+        /// <summary>화살 시작점(활 끝)과 쏜 사람 위치 사이 최대 거리(m). 팔 길이 + 접속 지연 여유.</summary>
+        public const float ShotTipReach = 4f;
+
+        /// <summary>
+        /// 활 쏘기 판정. 다른 사람 화면에 날아가는 화살은 보이기만 하지만, 아무 데서나 아무 세기로 쏜 것처럼 보이면 안 된다.
+        /// </summary>
+        /// <param name="tipDistance">화살 시작점과 그 사람 위치 사이 거리(m). 모르면 0.</param>
+        /// <param name="speed">화살 속도(m/s).</param>
+        /// <param name="hasBow">가방에 활이 있는지. 가방을 모르면 true를 넘긴다.</param>
+        public static Verdict CheckShot(float tipDistance, float speed, bool hasBow)
+        {
+            if (!Finite(tipDistance) || !Finite(speed) || speed > ArrowBlowMax) return Verdict.Deny(RejectReasons.BadValue);
+            if (!hasBow) return Verdict.Deny(RejectReasons.NoWeapon);
+            if (tipDistance > ShotTipReach) return Verdict.Deny(RejectReasons.TooFar);
+            return Verdict.Allow;
+        }
+
+        /// <summary>잡은 자리와 방장 물속 그 물고기 사이 최대 거리(m). 잡는 반경 2m + 헤엄치는 중 여유.</summary>
+        public const float FishGap = 4f;
+
+        /// <summary>낚싯대로 다시 잡기까지 최소 시간(초). 입질은 빨라도 4초 뒤에 온다.</summary>
+        public const float RodMinGap = 3f;
+
+        /// <summary>
+        /// 물고기 잡기 판정. 창은 방장 물속의 물고기를 맞혀야 하고, 낚싯대는 물고기 무리와 상관없이 입질로도 잡힌다.
+        /// </summary>
+        /// <param name="rod">낚싯대로 잡았는지(아니면 창).</param>
+        /// <param name="fishKnown">방장 물속에 그 물고기가 있는지.</param>
+        /// <param name="pointDistance">잡은 자리(찌·겨눈 곳)와 그 사람 위치 사이 거리(m). 모르면 0.</param>
+        /// <param name="fishGap">잡은 자리와 그 물고기 사이 거리(m). 물고기를 모르면 0.</param>
+        /// <param name="hasTool">가방에 낚싯대(또는 창)가 있는지. 가방을 모르면 true.</param>
+        /// <param name="sinceRodCatch">그 사람이 낚싯대로 마지막으로 잡은 뒤 지난 시간(초). 처음이면 무한대.</param>
+        public static Verdict CheckFish(bool rod, bool fishKnown, float pointDistance, float fishGap, bool hasTool, float sinceRodCatch)
+        {
+            if (!Finite(pointDistance) || !Finite(fishGap) || float.IsNaN(sinceRodCatch)) return Verdict.Deny(RejectReasons.BadValue);
+            if (!hasTool) return Verdict.Deny(RejectReasons.NoWeapon);
+            if (!rod && !fishKnown) return Verdict.Deny(RejectReasons.NotFound);
+            if (pointDistance > ReachRule.Fish) return Verdict.Deny(RejectReasons.TooFar);
+            if (fishKnown && fishGap > FishGap) return Verdict.Deny(RejectReasons.TooFar);
+            if (rod && sinceRodCatch < RodMinGap) return Verdict.Deny(RejectReasons.TooFast);
+            return Verdict.Allow;
+        }
+
+        private static bool Finite(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
+    }
+}

@@ -22,6 +22,9 @@ public sealed class RoomOptions
     /// <summary>마지막 하트비트 뒤 이 시간이 지나면 방장이 꺼진 것으로 보고 목록에서 뺀다.</summary>
     public int HeartbeatTimeoutSeconds { get; set; } = 30;
 
+    /// <summary>참가표가 살아 있는 시간(초). 대기실에서 기다리다 섬으로 넘어갈 때까지 쓸 수 있을 만큼.</summary>
+    public int TicketSeconds { get; set; } = 1800;
+
     /// <summary>방 목록 한 번에 돌려줄 최대 개수.</summary>
     public int ListLimit { get; set; } = 100;
 }

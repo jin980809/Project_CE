@@ -68,9 +68,24 @@ namespace ProjectCE.Features.Inventory
 
         public bool TryStart(CraftingRecipe recipe)
         {
-            if (!CanCraft(recipe, out var reason) || !_store.TrySpend(recipe.Costs, null))
+            if (!CanCraft(recipe, out var reason))
             {
                 ShowMessage(reason ?? "재료가 모자라요");
+                return false;
+            }
+            // 로컬 멀티 참가자: 방장 사본에 재료가 있는지 먼저 묻는다(방장 판정 C8). 허락이 오면 그때 재료를 빼고 시작한다.
+            if (HostAuthority.HostAuthorityClient.RequestCraft(recipe.Id,
+                    () => { if (this != null && Current == null && CanCraft(recipe, out _)) Begin(recipe); },
+                    denied => { if (this != null) ShowMessage(HostAuthority.RejectReasons.Korean(denied)); }))
+                return true;
+            return Begin(recipe);
+        }
+
+        private bool Begin(CraftingRecipe recipe)
+        {
+            if (!_store.TrySpend(recipe.Costs, null))
+            {
+                ShowMessage("재료가 모자라요");
                 return false;
             }
             Current = recipe;

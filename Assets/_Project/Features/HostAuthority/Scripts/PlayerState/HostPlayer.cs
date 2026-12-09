@@ -12,6 +12,7 @@ namespace ProjectCE.Features.HostAuthority
     ///
     /// 들어온 것 장부: 방장이 허락해서 준 것(줍기·상자에서 꺼내기 등)을 <see cref="Grant"/>로 적어 두고,
     /// 보고에서 늘어난 만큼을 장부와 맞춰 본다. 장부로 설명이 안 되는 증가 = 방장이 모르는 길로 들어온 것(아직 안 바꾼 기능 또는 조작).
+    /// 장부 없이 설명되는 바꾸기: 빈 그릇이 줄고 같은 수만큼 물이 늘면 물 뜨기로 본다.
     /// 지금은 관찰만 한다(받아들이고 기록). 들어오는 길을 다 장부에 올린 뒤 막는다.
     /// </summary>
     public sealed class HostPlayer
@@ -54,10 +55,92 @@ namespace ProjectCE.Features.HostAuthority
         }
 
         /// <summary>방장이 이 사람에게 준 것을 장부에 적는다(줍기 허락, 상자에서 꺼내 줌 등).</summary>
-        public void Grant(ResourceType type, int amount, float now)
+        public void Grant(ResourceType type, int amount, float now) => Grant(type, amount, now, CreditSeconds);
+
+        /// <summary>오래 걸려 들어오는 것(제작 결과 등)은 기다리는 시간을 따로 준다.</summary>
+        public void Grant(ResourceType type, int amount, float now, float seconds)
         {
             if (amount <= 0) return;
-            _credits.Add(new Credit { Type = type, Amount = amount, Until = now + CreditSeconds });
+            _credits.Add(new Credit { Type = type, Amount = amount, Until = now + Math.Max(0f, seconds) });
+        }
+
+        // ---- 동물 공격 간격 (B7) ----
+
+        private readonly Dictionary<long, float> _lastHit = new Dictionary<long, float>();
+
+        /// <summary>이 사람이 그 동물을 마지막으로 맞힌 뒤 지난 시간(초). 처음이면 무한대.</summary>
+        public float SinceHit(long animalId, float now) =>
+            _lastHit.TryGetValue(animalId, out float at) ? now - at : float.PositiveInfinity;
+
+        /// <summary>허락한 공격을 적는다. 오래된 기록은 가끔 지운다(동물 번호는 계속 늘어나므로).</summary>
+        public void NoteHit(long animalId, float now)
+        {
+            if (_lastHit.Count > 64)
+            {
+                var old = new List<long>();
+                foreach (var pair in _lastHit)
+                    if (now - pair.Value > 10f) old.Add(pair.Key);
+                foreach (long id in old) _lastHit.Remove(id);
+            }
+            _lastHit[animalId] = now;
+        }
+
+        // ---- 낚싯대로 잡은 간격 ----
+
+        private float _lastRodCatch = float.NegativeInfinity;
+
+        /// <summary>낚싯대로 마지막으로 잡은 뒤 지난 시간(초). 처음이면 무한대.</summary>
+        public float SinceRodCatch(float now) => now - _lastRodCatch;
+
+        public void NoteRodCatch(float now) => _lastRodCatch = now;
+
+        // ---- 바닥에 생기는 것 (C1 채집) ----
+        // 참가자 PC가 바닥 아이템을 만들면(채집물이 튀어나옴, 가방이 차서 발밑에 떨굼 등) 방장에게 알려 온다.
+        // 방장이 허락한 채집은 "생겨도 됨"으로, 거절한 채집은 "생기면 안 됨"으로 적어 두고 맞춰 본다.
+
+        public enum SpawnVerdict
+        {
+            /// <summary>방장이 허락한 채집에서 나온 것.</summary>
+            Explained,
+            /// <summary>방장이 거절한 채집에서 나온 것. 만들지 않는다.</summary>
+            Blocked,
+            /// <summary>모르는 길(가방이 차서 떨굼, 제작 취소 등 아직 장부에 없는 길, 또는 조작). 지금은 기록만.</summary>
+            Unknown,
+        }
+
+        private readonly List<Credit> _spawnAllowed = new List<Credit>();
+        private readonly List<Credit> _spawnBlocked = new List<Credit>();
+
+        /// <summary>바닥에 생길 것을 장부에 적는다. allowed=false면 생기면 안 되는 것.</summary>
+        public void ExpectSpawn(ResourceType type, int amount, float now, bool allowed)
+        {
+            if (amount <= 0) return;
+            (allowed ? _spawnAllowed : _spawnBlocked).Add(new Credit { Type = type, Amount = amount, Until = now + SpawnSeconds });
+        }
+
+        /// <summary>참가자가 바닥에 만든 것을 장부와 맞춘다. 막는 장부를 먼저 본다.</summary>
+        public SpawnVerdict CheckSpawn(ResourceType type, int amount, float now)
+        {
+            if (Use(_spawnBlocked, type, amount, now)) return SpawnVerdict.Blocked;
+            return Use(_spawnAllowed, type, amount, now) ? SpawnVerdict.Explained : SpawnVerdict.Unknown;
+        }
+
+        /// <summary>채집하고 재료가 바닥에 튀어나오기까지 기다리는 시간(초). 같은 프레임에 오지만 접속이 느릴 때를 둔다.</summary>
+        public const float SpawnSeconds = 5f;
+
+        // type을 amount만큼 덮는 장부가 있으면 그만큼 지우고 true. (채집은 1개씩 여러 번 생긴다)
+        private static bool Use(List<Credit> list, ResourceType type, int amount, float now)
+        {
+            list.RemoveAll(c => c.Until < now || c.Amount <= 0);
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i].Type != type || list[i].Amount < amount) continue;
+                var credit = list[i];
+                credit.Amount -= amount;
+                list[i] = credit;
+                return true;
+            }
+            return false;
         }
 
         /// <summary>
@@ -76,16 +159,41 @@ namespace ProjectCE.Features.HostAuthority
             return true;
         }
 
+        // ---- 방금 가방에서 빠진 것 (모닥불에 올리기 등) ----
+        // 참가자 PC가 재료를 먼저 빼고 부탁하는 기능은, 부탁 바로 전에 가방을 보고한다(같은 순서로 도착).
+        // 방장은 보고에서 줄어든 만큼을 잠시 적어 두고, 부탁이 오면 그만큼 빠졌는지 본다(없는 재료로 부탁하는 조작 대비).
+
+        private readonly List<Credit> _spent = new List<Credit>();
+
+        /// <summary>줄어든 것을 적어 두는 시간(초).</summary>
+        public const float SpentSeconds = 5f;
+
+        /// <summary>최근 보고에서 type이 amount만큼 줄었으면 그 기록을 쓰고 true.</summary>
+        public bool UseSpent(ResourceType type, int amount, float now) => Use(_spent, type, amount, now);
+
         // 늘어난 종류마다 장부에서 지운다. 장부보다 많이 늘었으면 그 차이가 설명 안 되는 증가.
         private void Explain(float now, List<(ResourceType Type, int Amount)> unexplained)
         {
             _credits.RemoveAll(c => c.Until < now);
             Totals(_after);
+            foreach (var pair in _before)
+            {
+                _after.TryGetValue(pair.Key, out int left);
+                if (left < pair.Value) _spent.Add(new Credit { Type = pair.Key, Amount = pair.Value - left, Until = now + SpentSeconds });
+            }
+            int bowlsSpent = Lost(ResourceType.Bowl);
             foreach (var pair in _after)
             {
                 _before.TryGetValue(pair.Key, out int was);
                 int gained = pair.Value - was;
                 if (gained <= 0) continue;
+                // 물 뜨기: 빈 그릇 1개가 같은 보고 안에서 물 1잔으로 바뀐다(참가자 PC에서 한 프레임에 일어남).
+                if (pair.Key == ResourceType.SeaWater || pair.Key == ResourceType.PondWater)
+                {
+                    int use = Math.Min(gained, bowlsSpent);
+                    gained -= use;
+                    bowlsSpent -= use;
+                }
                 for (int i = 0; i < _credits.Count && gained > 0; i++)
                 {
                     if (_credits[i].Type != pair.Key) continue;
@@ -98,6 +206,14 @@ namespace ProjectCE.Features.HostAuthority
                 if (gained > 0) unexplained?.Add((pair.Key, gained));
             }
             _credits.RemoveAll(c => c.Amount <= 0);
+        }
+
+        // 이번 보고에서 줄어든 개수.
+        private int Lost(ResourceType type)
+        {
+            _before.TryGetValue(type, out int was);
+            _after.TryGetValue(type, out int now);
+            return Math.Max(0, was - now);
         }
 
         private void Totals(Dictionary<ResourceType, int> into)

@@ -189,6 +189,32 @@ namespace ProjectCE.Features.Hunting
             if (died && id != 0 && wildlifeRole == WildlifeRole.Host) AnimalKilled?.Invoke(id, blow, point);
         }
 
+        /// <summary>방장 판정용: 번호로 동물(살아 있거나 쓰러진 몸)의 지금 자리. 없으면 false.</summary>
+        public bool TryGetAnimalPosition(long id, out Vector3 position)
+        {
+            position = default;
+            if (!netAnimals.TryGetValue(id, out var animal)) return false;
+            Transform body = animal is Hare h ? h.body : animal is FieldRat r ? r.Body : animal is FieldBoar b ? b.Body
+                : animal is FieldWolf w ? w.Body : animal is FieldDeer d ? d.Body : null;
+            if (body == null) return false;
+            position = body.position;
+            return true;
+        }
+
+        /// <summary>방장 판정용: 이 동물이 이미 죽었는지(쓰러진 몸). 모르는 번호면 false.</summary>
+        public bool IsAnimalDead(long id) =>
+            netAnimals.TryGetValue(id, out var animal) && (animal is Hare h ? h.state == HareState.Dead : animal is FieldRat r ? r.Dead
+                : animal is FieldBoar b ? b.Dead : animal is FieldWolf w ? w.Dead : animal is FieldDeer d && d.Dead);
+
+        /// <summary>
+        /// 참가자: 방장이 이 몸을 가져가지 못하게 했다(너무 멂 등). 다시 물을 수 있게 기다리던 것을 지운다.
+        /// </summary>
+        public void ApplyClaimDenied(long id)
+        {
+            claimedIds.Remove(id);
+            if (pendingTake != null && IdOf(pendingTake) == id) pendingTake = null;
+        }
+
         /// <summary>방장: 참가자가 동물을 맞혔다.</summary>
         public void ApplyHit(long id, Vector3 blow, Vector3 point)
         {
@@ -562,6 +588,19 @@ namespace ProjectCE.Features.Hunting
             bushes.Pick(bush);
             return true;
         }
+
+        /// <summary>방장 판정용: 그 이름의 덤불 가운데와 반지름. 없는 덤불이면 false.</summary>
+        public bool TryGetBush(Vector3Int key, out Vector3 center, out float radius)
+        {
+            bushes ??= NewBushes();
+            int bush = bushes.IndexOf(key);
+            center = bush >= 0 ? bushes.Center(bush) : default;
+            radius = bush >= 0 ? bushes.Radius(bush) : 0f;
+            return bush >= 0;
+        }
+
+        /// <summary>한 번 딸 때 나오는 열매 최대 개수. 방장이 장부에 적을 양.</summary>
+        public static int BerriesPerPickMax => BerryMax;
 
         // ---- 손질한 자리에 남는 뼈·피 웅덩이(CarcassRemains)
 

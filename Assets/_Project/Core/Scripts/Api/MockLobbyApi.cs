@@ -198,7 +198,24 @@ namespace ProjectCE.Core.Api
 
             room.Summary.Joined = true;
             room.Summary.LastPlayedAt = DateTimeOffset.UtcNow;
-            return new JoinRoomResult { Address = "127.0.0.1", Port = 7777 };
+            return new JoinRoomResult { Address = "127.0.0.1", Port = 7777, Ticket = MockTicketPrefix + _session.Profile.AccountId + ":" + _session.Profile.Nickname };
+        }
+
+        // 목업은 PC마다 따로라 방장 쪽 목업이 참가자 쪽 목업의 표를 모른다. 그래서 표 안에 계정 번호·닉네임을 그대로 담는다.
+        private const string MockTicketPrefix = "mock:";
+
+        public async Task<JoinTicketOwner> VerifyJoinTicketAsync(long roomId, string ticket, CancellationToken ct = default)
+        {
+            await Begin(ct);
+            var parts = ticket != null && ticket.StartsWith(MockTicketPrefix, StringComparison.Ordinal)
+                ? ticket.Substring(MockTicketPrefix.Length).Split(new[] { ':' }, 2)
+                : null;
+            if (parts == null || parts.Length != 2 || !long.TryParse(parts[0], out var accountId))
+            {
+                throw Error(400, ApiErrorCodes.RoomTicketInvalid);
+            }
+
+            return new JoinTicketOwner { AccountId = accountId, Nickname = parts[1] };
         }
 
         public async Task HeartbeatAsync(long roomId, int currentPlayers, int daysSurvived, bool started, CancellationToken ct = default)

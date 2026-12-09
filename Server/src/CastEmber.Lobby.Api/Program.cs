@@ -25,6 +25,7 @@ builder.Services.AddSingleton<MigrationRunner>();
 builder.Services.AddSingleton<ProfanityFilter>();
 builder.Services.AddSingleton<AccountService>();
 builder.Services.Configure<RoomOptions>(builder.Configuration.GetSection(RoomOptions.SectionName));
+builder.Services.AddSingleton<JoinTickets>();
 builder.Services.AddSingleton<RoomService>();
 builder.Services.Configure<WorldOptions>(builder.Configuration.GetSection(WorldOptions.SectionName));
 builder.Services.AddSingleton<ISaveStorage, FileSaveStorage>();

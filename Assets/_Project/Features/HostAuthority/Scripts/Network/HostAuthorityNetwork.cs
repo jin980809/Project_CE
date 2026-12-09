@@ -51,6 +51,7 @@ namespace ProjectCE.Features.HostAuthority
             if (_serverUp && NetworkServer.active && !HasHandler(ServerHandlers, BagReportId))
             {
                 HostPlayers.Clear();
+                HostAuthorityServer.ClearPositions();
                 HostAuthorityServer.Register();
             }
             if (_clientUp && NetworkClient.active && !HasHandler(ClientHandlers, DropResultId))
@@ -62,6 +63,7 @@ namespace ProjectCE.Features.HostAuthority
             if (NetworkServer.active != _serverUp)
             {
                 _serverUp = NetworkServer.active;
+                HostAuthorityServer.ClearPositions();
                 if (_serverUp) HostAuthorityServer.Register();
                 else HostPlayers.Clear();
             }
@@ -82,6 +84,7 @@ namespace ProjectCE.Features.HostAuthority
                 }
                 if (NetworkClient.isConnected) AttachLocalBag();
             }
+            if (_serverUp) HostAuthorityServer.TickPositions(Time.unscaledDeltaTime);
             HostAuthorityClient.Tick();
         }
 

@@ -117,15 +117,37 @@ namespace ProjectCE.Features.Construction
                     return;
                 }
                 SetReclaimTarget(null, null);
+                if (AskHost(site, site.Blueprint.DisplayName)) return;
                 ShowReclaimMessage(site.Blueprint.DisplayName + " 회수" + RemoveWithRefund(site));
                 return;
             }
             if (_reclaimOther == null) return;
             var other = (IDemolishable)_reclaimOther;
+            var target = _reclaimOther;
             SetReclaimTarget(null, null);
+            if (AskHost(target, other.DisplayName)) return;
             var refund = other.Demolish();
             foreach (var cost in refund) _resources.Add(cost.Type, cost.Amount);
             ShowReclaimMessage(other.DisplayName + " 회수" + (refund.Count > 0 ? "  ·  돌려받음: " + ResourceTypeNames.Format(refund) : string.Empty));
+        }
+
+        // 로컬 멀티 참가자: 직접 지우지 않고 방장에게 묻는다(방장 판정 C3·C4). 방장이 지우면 철거 소식이 따로 오고,
+        // 돌려받을 재료는 방장이 정해 보내 준다. 방장 자신·혼자 플레이는 false(원래대로 회수).
+        private bool AskHost(MonoBehaviour target, string name)
+        {
+            bool asked = HostAuthority.HostAuthorityClient.RequestRemove(target,
+                refund =>
+                {
+                    if (this == null || _resources == null) return;
+                    foreach (var cost in refund) _resources.Add(cost.Type, cost.Amount);
+                    ShowReclaimMessage(name + " 회수" + RefundText(refund));
+                },
+                reason =>
+                {
+                    if (this != null) ShowReclaimMessage(name + " 회수 실패: " + HostAuthority.RejectReasons.Korean(reason));
+                });
+            if (asked) ShowReclaimMessage(name + " 회수하는 중…");
+            return asked;
         }
 
         private void ShowReclaimMessage(string message)

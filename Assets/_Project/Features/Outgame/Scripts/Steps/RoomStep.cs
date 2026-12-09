@@ -30,6 +30,9 @@ namespace ProjectCE.Features.Outgame
         /// <summary>방 번호. 방에 없으면 0.</summary>
         public long RoomId { get; private set; }
 
+        // 참가자: 로비에서 받은 참가표. 섬으로 넘어갈 때 방장에게 낸다.
+        private string _ticket;
+
         public string RoomName { get; private set; }
 
         /// <summary>방장일 때 플레이할 내 월드. 참가자면 null.</summary>
@@ -104,6 +107,7 @@ namespace ProjectCE.Features.Outgame
             World = null;
             Address = target.Address;
             Port = (ushort)target.Port;
+            _ticket = target.Ticket;
             await _flow.AfterEnterRoom();
         }
 
@@ -154,11 +158,11 @@ namespace ProjectCE.Features.Outgame
             var nickname = _flow.Me?.Nickname;
             if (IsHost)
             {
-                SessionLaunch.SetHost(RoomName, nickname);
+                SessionLaunch.SetHost(RoomName, nickname, RoomId);
             }
             else
             {
-                SessionLaunch.SetGuest(Address, nickname);
+                SessionLaunch.SetGuest(Address, nickname, _ticket);
             }
 
             _flow.Network.Release();

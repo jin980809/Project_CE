@@ -1,3 +1,4 @@
+using kcp2k;
 using Mirror;
 using UnityEngine;
 
@@ -15,8 +16,14 @@ namespace ProjectCE.Features.LocalMulti
     /// 화면 코드는 씬 참조 대신 <see cref="Instance"/>로 찾는다.
     /// </summary>
     [RequireComponent(typeof(LocalAuthenticator), typeof(LocalRoomDiscovery))]
+    // KcpTransport.Awake보다 먼저 돌아야 아래 끊김 시간이 적용된다(전송기는 Awake에서 설정을 굳힌다).
+    [DefaultExecutionOrder(-1000)]
     public sealed class LocalNetworkManager : NetworkManager
     {
+        // 섬 씬을 열면 섬 생성(약 6초) 동안 게임이 멈춰 접속 신호를 못 보낸다. 기본 10초면 느린 PC에서 그 사이 끊긴다.
+        // 그래서 섬 접속은 30초 동안 아무 신호가 없을 때만 끊는다(진짜 끊김은 그만큼 늦게 알아챈다).
+        private const int ConnectionTimeoutMs = 30000;
+
         public static LocalNetworkManager Instance => singleton as LocalNetworkManager;
 
         public LocalRoomDiscovery Discovery { get; private set; }
@@ -29,6 +36,7 @@ namespace ProjectCE.Features.LocalMulti
 
         public override void Awake()
         {
+            if (GetComponent<KcpTransport>() is KcpTransport kcp && kcp.Timeout < ConnectionTimeoutMs) kcp.Timeout = ConnectionTimeoutMs;
             base.Awake();
             Discovery = GetComponent<LocalRoomDiscovery>();
             if (authenticator == null) authenticator = GetComponent<LocalAuthenticator>();

@@ -31,22 +31,32 @@ namespace ProjectCE.Core
         /// <summary>방 이름(방장).</summary>
         public static string RoomName { get; private set; } = "";
 
+        /// <summary>방장: 로비 서버의 방 번호. 섬에서 참가자의 참가표를 확인할 때 쓴다.</summary>
+        public static long LobbyRoomId { get; private set; }
+
+        /// <summary>참가자: 로비에서 받은 참가표. 섬 방장에게 접속할 때 낸다.</summary>
+        public static string Ticket { get; private set; } = "";
+
         public static bool Pending => Role != Kind.None;
 
-        public static void SetHost(string roomName, string nickname)
+        public static void SetHost(string roomName, string nickname, long lobbyRoomId = 0)
         {
             Role = Kind.Host;
             Address = "";
             RoomName = roomName ?? "";
             Nickname = nickname ?? "";
+            LobbyRoomId = lobbyRoomId;
+            Ticket = "";
         }
 
-        public static void SetGuest(string address, string nickname)
+        public static void SetGuest(string address, string nickname, string ticket = null)
         {
             Role = Kind.Guest;
             Address = address ?? "";
             RoomName = "";
             Nickname = nickname ?? "";
+            LobbyRoomId = 0;
+            Ticket = ticket ?? "";
         }
 
         public static void Clear()
@@ -55,6 +65,8 @@ namespace ProjectCE.Core
             Address = "";
             RoomName = "";
             Nickname = "";
+            LobbyRoomId = 0;
+            Ticket = "";
         }
 
 #if UNITY_5_3_OR_NEWER
