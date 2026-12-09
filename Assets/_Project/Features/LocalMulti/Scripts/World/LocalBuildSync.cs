@@ -430,7 +430,7 @@ namespace ProjectCE.Features.LocalMulti
             NetworkServer.ReplaceHandler<Msg.ChestBuilt>((conn, msg) => { if (!CanPlace(conn, msg.Position, "상자 놓기")) return; msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
             NetworkServer.ReplaceHandler<Msg.ChestRemoved>(OnServerChestRemoved);
             NetworkServer.ReplaceHandler<Msg.LadderBuilt>((conn, msg) => { if (!CanPlace(conn, msg.Position, "사다리 놓기")) return; msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
-            NetworkServer.ReplaceHandler<Msg.LadderRemoved>((conn, msg) => { msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
+            NetworkServer.ReplaceHandler<Msg.LadderRemoved>(OnServerLadderRemoved);
             NetworkServer.ReplaceHandler<Msg.FireFed>(OnServerFireFed);
         }
 
@@ -498,6 +498,23 @@ namespace ProjectCE.Features.LocalMulti
                 {
                     Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 직접 철거 거절: 작업대 {msg.Id}");
                     conn.Send(new Msg.BenchBuilt { Id = msg.Id, Position = bench.transform.position, Rotation = bench.transform.rotation });
+                }
+                return;
+            }
+            msg.From = LocalWorldSync.SlotOf(conn);
+            NetworkServer.SendToReady(msg);
+        }
+
+        // 사다리도 작업대처럼 방장이 회수한다(RemoveRequest). 참가자가 직접 지웠다고 하면 그 사람 화면에 다시 세운다.
+        private static void OnServerLadderRemoved(NetworkConnectionToClient conn, Msg.LadderRemoved msg)
+        {
+            var sync = Instance;
+            if (!(conn is LocalConnectionToClient))
+            {
+                if (sync != null && sync._ladders.TryGetValue(msg.Id, out var ladder) && ladder != null)
+                {
+                    Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 직접 철거 거절: 사다리 {msg.Id}");
+                    conn.Send(LadderMessage(msg.Id, ladder));
                 }
                 return;
             }
