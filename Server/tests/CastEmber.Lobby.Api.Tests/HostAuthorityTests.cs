@@ -418,4 +418,161 @@ public class HostAuthorityTests
         Assert.True(player.AcceptReport(0, types, counts, 2f));
         Assert.False(player.UseSpent(ResourceType.Meat, 1, 2f + HostPlayer.SpentSeconds + 1f));
     }
+
+    // ---- 생존 수치 (B2) ----
+
+    private static readonly VitalsLimits Limits = new()
+    {
+        HealthRegen = 1f,
+        StaminaRegen = 10f,
+        TemperatureRate = .1f,
+        EffectDecay = 2f,
+        HandDrinkPerSecond = 12.5f,
+        WakeHealth = 30f,
+        WakeHunger = 50f,
+        WakeThirst = 50f,
+        FaintSeconds = 8f,
+    };
+
+    private static PlayerVitals V(float health = 80, float hunger = 50, float thirst = 50, float temperature = 36.5f, float bleeding = 0) =>
+        new() { Health = health, Stamina = 100, Hunger = hunger, Thirst = thirst, Temperature = temperature, Bleeding = bleeding };
+
+    [Fact]
+    public void Vitals_follow_natural_regen_but_not_faster()
+    {
+        var v = new TrustedVitals();
+        Assert.True(v.Accept(V(health: 50), 0f, Limits, false));
+        var log = new List<string>();
+        Assert.True(v.Accept(V(health: 51), 1f, Limits, false, log)); // 초당 1 회복
+        Assert.Empty(log);
+        Assert.True(v.Accept(V(health: 100), 2f, Limits, false, log)); // 1초 만에 가득
+        Assert.Single(log);
+        Assert.True(v.Value.Health < 55f);
+        // 다치는 쪽은 그대로 믿는다
+        Assert.True(v.Accept(V(health: 10), 3f, Limits, false));
+        Assert.Equal(10f, v.Value.Health);
+    }
+
+    [Fact]
+    public void Hunger_rises_only_by_food_that_left_the_bag()
+    {
+        var v = new TrustedVitals();
+        v.Accept(V(hunger: 20), 0f, Limits, false);
+        var log = new List<string>();
+        v.Accept(V(hunger: 60), 1f, Limits, false, log);
+        Assert.Single(log);
+        Assert.True(v.Value.Hunger <= 21f);
+
+        v.AddFood(35f, 5f, 2f); // 구운 고기를 먹음
+        log.Clear();
+        v.Accept(V(hunger: v.Value.Hunger + 35f), 2.5f, Limits, false, log);
+        Assert.Empty(log);
+        // 한 번 쓴 음식은 다시 못 쓴다
+        float was = v.Value.Hunger;
+        v.Accept(V(hunger: was + 35f), 3f, Limits, false, log);
+        Assert.Single(log);
+    }
+
+    [Fact]
+    public void Thirst_by_hand_needs_water_nearby()
+    {
+        var v = new TrustedVitals();
+        v.Accept(V(thirst: 20), 0f, Limits, false);
+        var log = new List<string>();
+        v.Accept(V(thirst: 32), 1f, Limits, nearWater: false, log);
+        Assert.Single(log);
+        log.Clear();
+        v.Accept(V(thirst: v.Value.Thirst + 12f), 2f, Limits, nearWater: true, log);
+        Assert.Empty(log);
+    }
+
+    [Fact]
+    public void Bleeding_stops_at_once_only_after_bandage()
+    {
+        var v = new TrustedVitals();
+        v.Accept(V(bleeding: 30), 0f, Limits, false);
+        var log = new List<string>();
+        v.Accept(V(bleeding: 0), 1f, Limits, false, log);
+        Assert.Single(log);
+        Assert.True(v.Value.Bleeding > 20f);
+
+        v.AddCure(2f);
+        log.Clear();
+        v.Accept(V(bleeding: 0), 2.5f, Limits, false, log);
+        Assert.Empty(log);
+        Assert.Equal(0f, v.Value.Bleeding);
+    }
+
+    [Fact]
+    public void Waking_from_faint_allows_wake_values_after_faint_time()
+    {
+        var v = new TrustedVitals();
+        v.Accept(V(health: 5, hunger: 10, thirst: 10), 0f, Limits, false);
+        v.Accept(V(health: 0, hunger: 10, thirst: 10), 1f, Limits, false);
+        var log = new List<string>();
+        v.Accept(V(health: 30, hunger: 50, thirst: 50), 10f, Limits, false, log);
+        Assert.Empty(log);
+        Assert.Equal(30f, v.Value.Health);
+
+        // 깨어날 때 값보다 많이 가지고 깨어나면 기록
+        v.Accept(V(health: 0, hunger: 10, thirst: 10), 11f, Limits, false);
+        log.Clear();
+        v.Accept(V(health: 100, hunger: 50, thirst: 50), 20f, Limits, false, log);
+        Assert.Single(log);
+    }
+
+    [Fact]
+    public void Broken_vitals_report_is_ignored()
+    {
+        var v = new TrustedVitals();
+        v.Accept(V(), 0f, Limits, false);
+        var bad = V();
+        bad.Health = float.NaN;
+        Assert.False(v.Accept(bad, 1f, Limits, false));
+        Assert.Equal(80f, v.Value.Health);
+    }
+
+    [Fact]
+    public void Eating_from_bag_gives_vitals_budget_and_drinking_returns_bowl()
+    {
+        HostPlayers.HungerOf = t => t == ResourceType.RoastMeat ? 35f : 0f;
+        HostPlayers.ThirstOf = t => t == ResourceType.PondWater ? 25f : 0f;
+        try
+        {
+            var player = PlayerWith((0, ResourceType.RoastMeat, 1), (1, ResourceType.PondWater, 1));
+            player.Vitals.Accept(V(hunger: 20, thirst: 20), 0f, Limits, false);
+            // 고기를 먹고, 물을 마셔 빈 그릇이 돌아옴
+            var (types, counts) = Bag((1, ResourceType.Bowl, 1));
+            var unexplained = new List<(ResourceType Type, int Amount)>();
+            Assert.True(player.AcceptReport(0, types, counts, 1f, unexplained));
+            Assert.Empty(unexplained);
+
+            var log = new List<string>();
+            player.Vitals.Accept(V(hunger: 55, thirst: 45), 1.5f, Limits, false, log);
+            Assert.Empty(log);
+        }
+        finally
+        {
+            HostPlayers.HungerOf = null;
+            HostPlayers.ThirstOf = null;
+        }
+    }
+
+    [Fact]
+    public void Restored_bag_becomes_the_copy_and_bumps_restore_number()
+    {
+        var player = PlayerWith((0, ResourceType.Wood, 3));
+        var (types, counts) = Bag((0, ResourceType.StoneAxe, 1), (1, ResourceType.Meat, 4));
+        int seq = player.Restored(types, counts, V(health: 40), 1f);
+        Assert.Equal(1, seq);
+        Assert.Equal(seq, player.RestoreSeq);
+        Assert.Equal(4, player.Bag.Count(ResourceType.Meat));
+        Assert.Equal(0, player.Bag.Count(ResourceType.Wood));
+        Assert.Equal(40f, player.Vitals.Value.Health);
+
+        // 되돌린 뒤 같은 가방 보고는 설명할 것이 없다
+        var unexplained = new List<(ResourceType Type, int Amount)>();
+        Assert.True(player.AcceptReport(0, types, counts, 2f, unexplained));
+        Assert.Empty(unexplained);
+    }
 }

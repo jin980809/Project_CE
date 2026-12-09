@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using Mirror;
 using ProjectCE.Core.Api;
+using ProjectCE.Features.HostAuthority;
 using ProjectCE.Features.WorldGen;
 using UnityEngine;
 using Msg = ProjectCE.Features.LocalMulti.LocalMultiMessages;
@@ -143,6 +144,8 @@ namespace ProjectCE.Features.LocalMulti
         {
             var info = new LocalPlayerInfo { Nickname = UniqueNickname(nickname), Slot = FreeSlot(), AccountId = accountId };
             conn.authenticationData = info;
+            // 섬 세이브의 플레이어 칸 이름. 월드는 방장 계정 것이라 방장은 늘 "owner", 참가자는 참가표로 확인한 계정. 손님은 저장하지 않는다.
+            HostPlayers.SetSaveKey(conn.connectionId, conn is LocalConnectionToClient ? HostPlayers.OwnerKey : HostPlayers.AccountKey(accountId));
             conn.Send(new Msg.JoinReply
             {
                 Accepted = true,

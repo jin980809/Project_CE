@@ -40,6 +40,7 @@ namespace ProjectCE.Features.HostAuthority
         {
             _instance = null;
             HostPlayers.Clear();
+            HostVitalsServer.Clear();
             HostAuthorityClient.Detach();
             HostAuthorityClient.OnStopped();
         }
@@ -51,6 +52,8 @@ namespace ProjectCE.Features.HostAuthority
             if (_serverUp && NetworkServer.active && !HasHandler(ServerHandlers, BagReportId))
             {
                 HostPlayers.Clear();
+                HostVitalsServer.Clear();
+                PlayerSaveSection.Forget();
                 HostAuthorityServer.ClearPositions();
                 HostAuthorityServer.Register();
             }
@@ -64,8 +67,18 @@ namespace ProjectCE.Features.HostAuthority
             {
                 _serverUp = NetworkServer.active;
                 HostAuthorityServer.ClearPositions();
-                if (_serverUp) HostAuthorityServer.Register();
-                else HostPlayers.Clear();
+                HostVitalsServer.Clear();
+                if (_serverUp)
+                {
+                    PlayerSaveSection.Forget();
+                    HostAuthorityServer.Register();
+                }
+                else
+                {
+                    // 방을 닫아도 종료 저장이 뒤따를 수 있으니, 있던 사람들의 마지막 상태를 남겨 둔다.
+                    foreach (var player in HostPlayers.All) PlayerSaveSection.Keep(player);
+                    HostPlayers.Clear();
+                }
             }
             if (NetworkClient.active != _clientUp)
             {
@@ -80,6 +93,7 @@ namespace ProjectCE.Features.HostAuthority
                 if (_serverUp)
                 {
                     FindBagRules();
+                    HostVitalsServer.FindRules();
                     DropLeftPlayers();
                 }
                 if (NetworkClient.isConnected) AttachLocalBag();
@@ -118,12 +132,16 @@ namespace ProjectCE.Features.HostAuthority
             HostPlayers.StackFor = bag.StackFor;
         }
 
-        // TODO(세이브): 나간 참가자의 가방도 섬 저장본에 남겨야 한다. 참가표(A1)로 계정 번호를 알게 되면 계정별로 보관하도록 바꾼다.
+        // 나간 사람은 마지막 상태를 섬 저장본용으로 남기고(PlayerSaveSection.Keep) 사본을 지운다. 다시 들어오면 되돌려 준다.
         private void DropLeftPlayers()
         {
             _gone.Clear();
             foreach (var player in HostPlayers.All)
-                if (!NetworkServer.connections.ContainsKey(player.ConnectionId)) _gone.Add(player.ConnectionId);
+            {
+                if (NetworkServer.connections.ContainsKey(player.ConnectionId)) continue;
+                PlayerSaveSection.Keep(player);
+                _gone.Add(player.ConnectionId);
+            }
             foreach (int id in _gone) HostPlayers.Remove(id);
         }
     }

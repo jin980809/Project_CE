@@ -48,6 +48,14 @@ namespace ProjectCE.Features.Survival
             if (Current <= 0) Exhausted = true;
         }
 
+        // 저장본·방장이 보낸 값으로 맞춘다(섬 세이브).
+        public void Restore(float value)
+        {
+            Current = Mathf.Clamp(value, 0, Max);
+            Exhausted = Current <= 0;
+            sinceRun = tuning.StaminaRegenDelay;
+        }
+
         public void Refill()
         {
             Current = Max;

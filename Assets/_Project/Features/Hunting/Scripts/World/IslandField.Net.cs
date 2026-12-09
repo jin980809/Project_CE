@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using ProjectCE.Core;
+using ProjectCE.Features.Survival;
 using UnityEngine;
 
 namespace ProjectCE.Features.Hunting
@@ -646,6 +648,30 @@ namespace ProjectCE.Features.Hunting
             pendingBush = new Vector3Int(int.MinValue, 0, 0);
             camp?.Notify("다른 사람이 먼저 열매를 땄어요");
         }
+
+        // ---- 생존 수치 보고·섬 세이브 (방장 판정 B2) ----
+
+        /// <summary>내 생존 수치 한 장. 방장에게 보고하고, 방장이면 섬 저장본에 남긴다.</summary>
+        public PlayerVitals CaptureVitals() => Vitals.Capture();
+
+        /// <summary>방장이 보낸(저장본의) 수치로 맞춘다. 기절 값(체력 0)이면 기절 흐름을 처음부터 탄다.</summary>
+        public bool RestoreVitals(PlayerVitals vitals)
+        {
+            if (!Vitals.Restore(vitals)) return false;
+            hungerStage = Vitals.HungerStage;
+            wasFainted = false;
+            return true;
+        }
+
+        /// <summary>생존 수치 규칙(방장이 보고를 검사할 때 최대 변화량을 여기서 읽는다).</summary>
+        public SurvivalTuning SurvivalRules => Vitals.Tuning;
+
+        /// <summary>섬의 물 지도. 방장이 손으로 떠 마시기(아이템 없이 수분이 오름)를 물가에서만 인정할 때 쓴다. 없으면 null.</summary>
+        public IWaterMap WaterMap => waterMap;
+
+        /// <summary>손으로 떠 마실 수 있는 거리(m)와 한 번에 오르는 비율(그릇 한 잔 대비).</summary>
+        public const float HandDrinkReach = WaterReach;
+        public const float HandDrinkShare = HandSip;
 
         /// <summary>방장: 늦게 들어온 사람에게 보낼 빈 덤불 목록.</summary>
         public void CollectPickedBushes(List<Vector3Int> keys, List<float> lefts)

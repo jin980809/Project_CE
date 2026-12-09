@@ -24,18 +24,24 @@ namespace ProjectCE.Features.HostAuthority
             NetworkServer.ReplaceHandler<Msg.DropRequest>(OnDropRequest);
             NetworkServer.ReplaceHandler<Msg.RemoveRequest>(OnRemoveRequest);
             NetworkServer.ReplaceHandler<Msg.CraftRequest>(OnCraftRequest);
+            NetworkServer.ReplaceHandler<Msg.VitalsReport>(HostVitalsServer.OnVitalsReport);
         }
 
         private static void OnBagReport(NetworkConnectionToClient conn, Msg.BagReport msg)
         {
             var player = HostPlayers.GetOrCreate(conn.connectionId);
             if (player == null) return; // 섬이 아직 안 열려 가방 규칙을 모른다. 참가자가 다음 변화 때 다시 보낸다.
+            // 저장본의 가방을 보냈는데 그걸 적용하기 전에 보낸 보고(옛 가방)다. 사본을 되돌리지 않게 버린다.
+            if (msg.Restored < player.RestoreSeq) return;
+            bool first = !player.BagKnown;
             Unexplained.Clear();
             if (!player.AcceptReport(msg.AppliedRequest, msg.Types, msg.Counts, Time.unscaledTime, Unexplained))
             {
                 Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 가방 보고를 받지 않음 (적용한 요청 {msg.AppliedRequest} < 방장이 답한 요청 {player.LastAnswered}, 또는 칸 수·개수가 맞지 않음)");
                 return;
             }
+            // 섬에 막 들어온 사람: 섬 저장본에 그 사람 가방·수치가 남아 있으면 되돌려 보낸다.
+            if (first) PlayerSaveSection.OnJoined(conn, player);
             // 방장 자신(접속 0)은 판정을 거치지 않고 자기 PC에서 바로 받으므로 장부에 적히지 않는다. 그래서 기록하지 않는다.
             if (conn is LocalConnectionToClient) return;
             // 지금은 관찰만: 장부에 안 적힌 증가를 기록한다. 막는 건 정상 플레이에서 이 로그가 안 찍히는 걸 확인한 뒤.
