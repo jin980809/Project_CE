@@ -1,0 +1,13 @@
+{
+    "name": "ProjectCE.Features.Outgame.UI",
+    "rootNamespace": "ProjectCE.Features.Outgame",
+    "references": [
+        "ProjectCE.Core",
+        "ProjectCE.Shared",
+        "ProjectCE.Features",
+        "Mirror",
+        "Unity.InputSystem",
+        "UnityEngine.UI"
+    ],
+    "autoReferenced": true
+}
