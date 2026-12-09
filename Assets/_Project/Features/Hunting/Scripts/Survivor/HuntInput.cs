@@ -1,3 +1,4 @@
+using ProjectCE.Core;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -27,7 +28,8 @@ namespace ProjectCE.Features.Hunting
             }
         }
 
-        public static bool Run => Keys != null && Keys.leftShiftKey.isPressed;
+        // 연료통을 두 손으로 들고 있으면 달리지 않는다(12-09).
+        public static bool Run => Keys != null && Keys.leftShiftKey.isPressed && !PlayerFocus.FuelCanHeld;
 
 #if UNITY_EDITOR
         // 테스트용(에디터에서만): F11 = HP 깎기. F9 물건 묶음, F10 시간 빨리 감기와 나란히 둔다.
@@ -82,10 +84,12 @@ namespace ProjectCE.Features.Hunting
             eWasDown = down;
         }
 
-        public static bool InteractTapped { get; private set; }
-        public static bool InteractHoldStarted { get; private set; }
-        public static bool InteractHeld => Keys != null && Keys.eKey.isPressed;
-        public static bool InteractPressed => Keys != null && Keys.eKey.wasPressedThisFrame;
+        // 연료통을 줍거나 들고 있을 때는 탈출 기능이 E를 가져간다(PlayerFocus.InteractTaken). 그동안 사냥 줍기·모닥불은 E를 못 받는다.
+        static bool tapped, holdStarted;
+        public static bool InteractTapped { get => tapped && !PlayerFocus.InteractTaken; private set => tapped = value; }
+        public static bool InteractHoldStarted { get => holdStarted && !PlayerFocus.InteractTaken; private set => holdStarted = value; }
+        public static bool InteractHeld => Keys != null && Keys.eKey.isPressed && !PlayerFocus.InteractTaken;
+        public static bool InteractPressed => Keys != null && Keys.eKey.wasPressedThisFrame && !PlayerFocus.InteractTaken;
         public static bool DropPressed => Keys != null && Keys.gKey.wasPressedThisFrame;
         public static bool DropHeld => Keys != null && Keys.gKey.isPressed;
         // Z: 휴식(앉기 ↔ 일어나기). 눕기는 나중에 침대 같은 물체 상호작용으로 넣는다(12/8).
@@ -94,8 +98,9 @@ namespace ProjectCE.Features.Hunting
         public static bool FirePressed => Pointer != null && Pointer.leftButton.wasPressedThisFrame;
         // 좌클릭을 누르고 있음(붕대·바닷물 치료는 누르고 있는 동안 이어진다).
         public static bool FireHeld => Pointer != null && Pointer.leftButton.isPressed;
-        public static bool AimPressed => Pointer != null && Pointer.rightButton.wasPressedThisFrame;
-        public static bool AimHeld => Pointer != null && Pointer.rightButton.isPressed;
+        // 연료통을 두 손으로 들고 있으면 활·창을 겨누지 않는다.
+        public static bool AimPressed => Pointer != null && Pointer.rightButton.wasPressedThisFrame && !PlayerFocus.FuelCanHeld;
+        public static bool AimHeld => Pointer != null && Pointer.rightButton.isPressed && !PlayerFocus.FuelCanHeld;
 
         // 마우스 이동량. 예전 GetAxis("Mouse X"/"Mouse Y")와 같은 방향과 크기.
         public static Vector2 Look => Pointer != null ? Pointer.delta.ReadValue() * MouseSensitivity : Vector2.zero;

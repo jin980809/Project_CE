@@ -1,0 +1,248 @@
+using System.Collections.Generic;
+using Mirror;
+using ProjectCE.Features.Escape;
+using UnityEngine;
+using Msg = ProjectCE.Features.LocalMulti.LocalMultiMessages;
+
+namespace ProjectCE.Features.LocalMulti
+{
+    /// <summary>
+    /// 연료통 들기·내려놓기·기장 급유 동기화(12-09). 방장이 판정한다.
+    /// - 연료통 번호는 섬 생성 순서라 같은 시드면 모든 PC에서 같다(EscapeSites).
+    /// - 들기: 먼저 부탁한 한 사람만 든다. 내려놓기·붓기: 들고 있는 사람만 할 수 있다. 붓기는 방장이 새 합계를 정해 보낸다.
+    /// - 남이 든 통은 그 사람 아바타의 오른손에 매달아 보인다.
+    /// - 든 채로 나가면 방장이 그 사람이 마지막으로 있던 자리에 내려놓는다.
+    /// 저장은 하지 않는다(12-09 결정).
+    /// </summary>
+    // 남의 손에 통을 매다는 일은 아바타 자세를 다 만든 뒤(모든 LateUpdate 뒤)에 한다.
+    [DefaultExecutionOrder(32000)]
+    public sealed class LocalEscapeSync : MonoBehaviour, IEscapeFuelNet
+    {
+        private const byte PickUp = 0, PutDown = 1, Pour = 2;
+        private const float OrphanCheckInterval = 1f;
+
+        public static LocalEscapeSync Instance { get; private set; }
+
+        // 남의 아바타 손(자리 번호 → 아바타·오른손).
+        private readonly Dictionary<int, NetworkSurvivor> _avatars = new Dictionary<int, NetworkSurvivor>();
+        private readonly Dictionary<NetworkSurvivor, Animator> _animators = new Dictionary<NetworkSurvivor, Animator>();
+        private readonly Dictionary<NetworkSurvivor, float> _nextHandFind = new Dictionary<NetworkSurvivor, float>();
+        // 방장만 씀: 자리별 마지막 위치(든 채로 나간 사람의 통을 내려놓을 곳).
+        private readonly Dictionary<int, Vector3> _lastSeen = new Dictionary<int, Vector3>();
+        private readonly HashSet<int> _present = new HashSet<int>();
+        private float _nextOrphanCheck;
+
+        private void Awake()
+        {
+            Instance = this;
+            EscapeFuel.LocalSlot = LocalSession.Slot;
+            EscapeFuel.Net = this;
+        }
+
+        private void OnDestroy()
+        {
+            if (ReferenceEquals(EscapeFuel.Net, this)) EscapeFuel.Net = null;
+            EscapeFuel.LocalSlot = 0;
+            if (Instance == this) Instance = null;
+        }
+
+        private void Update()
+        {
+            if (!NetworkServer.active) return;
+            foreach (var avatar in NetworkSurvivor.All)
+                if (avatar != null) _lastSeen[avatar.Slot] = avatar.transform.position;
+            if (Time.unscaledTime >= _nextOrphanCheck)
+            {
+                _nextOrphanCheck = Time.unscaledTime + OrphanCheckInterval;
+                DropOrphans();
+            }
+        }
+
+        private void LateUpdate()
+        {
+            // 남이 든 통을 그 사람 손에 매단다(아바타 애니메이션 뒤).
+            foreach (var can in FuelCan.All)
+            {
+                if (can == null || can.State != FuelCanState.Carried || can.CarrierSlot == EscapeFuel.LocalSlot) continue;
+                var avatar = FindAvatar(can.CarrierSlot);
+                if (avatar == null) continue;
+                can.HoldAt(AnimatorOf(avatar), avatar.transform);
+            }
+        }
+
+        private NetworkSurvivor FindAvatar(int slot)
+        {
+            if (_avatars.TryGetValue(slot, out var cached) && cached != null) return cached;
+            foreach (var avatar in NetworkSurvivor.All)
+            {
+                if (avatar == null || avatar.Slot != slot || avatar.isLocalPlayer) continue;
+                _avatars[slot] = avatar;
+                return avatar;
+            }
+            return null;
+        }
+
+        // 아바타 모델은 접속 뒤에 만들어지므로 못 찾았으면 가끔 다시 찾는다.
+        private Animator AnimatorOf(NetworkSurvivor avatar)
+        {
+            if (_animators.TryGetValue(avatar, out var animator) && animator != null) return animator;
+            if (_nextHandFind.TryGetValue(avatar, out float next) && Time.time < next) return null;
+            _nextHandFind[avatar] = Time.time + 1f;
+            animator = avatar.GetComponentInChildren<Animator>();
+            _animators[avatar] = animator;
+            return animator;
+        }
+
+        // ---- IEscapeFuelNet: 내 부탁 → 방장 ----
+
+        public void RequestPickUp(int index) => Send(index, PickUp, Vector3.zero, 0f);
+        public void RequestPutDown(int index, Vector3 ground, float yaw) => Send(index, PutDown, ground, yaw);
+        public void RequestPour(int index) => Send(index, Pour, Vector3.zero, 0f);
+
+        private static void Send(int index, byte action, Vector3 ground, float yaw)
+        {
+            if (!NetworkClient.isConnected) return;
+            NetworkClient.Send(new Msg.FuelCanRequest { Index = index, Action = action, Ground = ground, Yaw = yaw });
+        }
+
+        // ---- 방장 ----
+
+        // 든 사람이 방에 없으면 마지막 자리에 내려놓는다.
+        private void DropOrphans()
+        {
+            _present.Clear();
+            foreach (var avatar in NetworkSurvivor.All)
+                if (avatar != null) _present.Add(avatar.Slot);
+            foreach (var can in FuelCan.All)
+            {
+                if (can == null || can.State != FuelCanState.Carried || _present.Contains(can.CarrierSlot)) continue;
+                var at = _lastSeen.TryGetValue(can.CarrierSlot, out var p) ? p : can.Bottom;
+                EscapeFuel.ApplyRest(can.Index, at, can.transform.eulerAngles.y);
+                Broadcast(can, 0f);
+            }
+        }
+
+        private static void Broadcast(FuelCan can, float yaw)
+        {
+            NetworkServer.SendToReady(new Msg.FuelCanUpdate
+            {
+                Index = can.Index,
+                State = (byte)can.State,
+                Slot = can.CarrierSlot,
+                Ground = can.Bottom,
+                Yaw = can.State == FuelCanState.Resting ? can.transform.eulerAngles.y : yaw,
+                Liters = EscapeFuel.Liters,
+            });
+        }
+
+        /// <summary>방장: 막 들어온 참가자에게 옮겨진 통과 연료 합계를 보낸다.</summary>
+        public void SendSnapshot(NetworkConnectionToClient conn)
+        {
+            var indices = new List<int>();
+            var states = new List<byte>();
+            var slots = new List<int>();
+            var grounds = new List<Vector3>();
+            var yaws = new List<float>();
+            foreach (var can in FuelCan.All)
+            {
+                if (can == null || !can.Moved) continue;
+                indices.Add(can.Index);
+                states.Add((byte)can.State);
+                slots.Add(can.CarrierSlot);
+                grounds.Add(can.Bottom);
+                yaws.Add(can.transform.eulerAngles.y);
+            }
+            conn.Send(new Msg.FuelSnapshot
+            {
+                Indices = indices.ToArray(), States = states.ToArray(), Slots = slots.ToArray(),
+                Grounds = grounds.ToArray(), Yaws = yaws.ToArray(), Liters = EscapeFuel.Liters,
+            });
+        }
+
+        // ================= 메시지 처리기 =================
+
+        public static void RegisterServerHandlers()
+        {
+            NetworkServer.ReplaceHandler<Msg.FuelCanRequest>(OnServerRequest);
+        }
+
+        public static void RegisterClientHandlers()
+        {
+            NetworkClient.ReplaceHandler<Msg.FuelCanUpdate>(OnUpdate);
+            NetworkClient.ReplaceHandler<Msg.FuelSnapshot>(OnSnapshot);
+        }
+
+        // 방장은 판정하면서 바로 적용하고 모두에게 보낸다(방장 화면은 OnUpdate에서 다시 적용하지 않음).
+        private static void OnServerRequest(NetworkConnectionToClient conn, Msg.FuelCanRequest msg)
+        {
+            if (Instance == null) return;
+            var can = EscapeFuel.Find(msg.Index);
+            if (can == null) return;
+            int slot = LocalWorldSync.SlotOf(conn);
+            switch (msg.Action)
+            {
+                case PickUp:
+                    if (can.State != FuelCanState.Resting) return; // 이미 누가 듦
+                    EscapeFuel.ApplyPickUp(can.Index, slot);
+                    break;
+                case PutDown:
+                    if (can.State != FuelCanState.Carried || can.CarrierSlot != slot) return;
+                    EscapeFuel.ApplyRest(can.Index, msg.Ground, msg.Yaw);
+                    break;
+                case Pour:
+                    if (can.State != FuelCanState.Carried || can.CarrierSlot != slot || EscapeFuel.Full) return;
+                    EscapeFuel.ApplyPour(can.Index, EscapeFuel.LitersAfterPour(can), slot);
+                    NetworkServer.SendToReady(new Msg.FuelCanUpdate
+                    {
+                        Index = can.Index, State = (byte)FuelCanState.Used, Slot = slot, Liters = EscapeFuel.Liters,
+                    });
+                    return;
+                default:
+                    return;
+            }
+            Broadcast(can, msg.Yaw);
+        }
+
+        private static void OnUpdate(Msg.FuelCanUpdate msg)
+        {
+            if (NetworkServer.active || Instance == null) return;
+            switch ((FuelCanState)msg.State)
+            {
+                case FuelCanState.Carried:
+                    EscapeFuel.ApplyPickUp(msg.Index, msg.Slot);
+                    break;
+                case FuelCanState.Resting:
+                    EscapeFuel.ApplyRest(msg.Index, msg.Ground, msg.Yaw);
+                    break;
+                case FuelCanState.Used:
+                    EscapeFuel.ApplyPour(msg.Index, msg.Liters, msg.Slot);
+                    break;
+            }
+        }
+
+        private static void OnSnapshot(Msg.FuelSnapshot msg)
+        {
+            if (NetworkServer.active || Instance == null) return;
+            EscapeFuel.ApplyLiters(msg.Liters);
+            if (msg.Indices == null) return;
+            for (int i = 0; i < msg.Indices.Length; i++)
+            {
+                var can = EscapeFuel.Find(msg.Indices[i]);
+                if (can == null) continue;
+                switch ((FuelCanState)msg.States[i])
+                {
+                    case FuelCanState.Carried:
+                        EscapeFuel.ApplyPickUp(msg.Indices[i], msg.Slots[i]);
+                        break;
+                    case FuelCanState.Resting:
+                        EscapeFuel.ApplyRest(msg.Indices[i], msg.Grounds[i], msg.Yaws[i]);
+                        break;
+                    case FuelCanState.Used:
+                        // 이미 쓰인 통: 기장이 다시 말하지 않게 상태만 바꾼다.
+                        EscapeFuel.ApplyUsedSilently(msg.Indices[i]);
+                        break;
+                }
+            }
+        }
+    }
+}

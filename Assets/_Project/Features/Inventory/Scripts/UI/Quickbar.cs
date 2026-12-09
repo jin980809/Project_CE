@@ -90,7 +90,8 @@ namespace ProjectCE.Features.Inventory
             var keyboard = Keyboard.current;
             var mouse = Mouse.current;
             // 가방 창이 열려 있으면 숫자키는 가방 창이 칸 옮기기에 쓴다. 건설·설치 중에는 바꾸지 않는다.
-            bool free = !PlayerFocus.CursorWanted;
+            // 연료통을 두 손으로 들고 있는 동안은 퀵슬롯 아이템을 들 수 없다(시트 Item 6101 Slot Hand).
+            bool free = !PlayerFocus.CursorWanted && !PlayerFocus.FuelCanHeld;
             if (keyboard != null && free)
                 for (int i = 0; i < Count; i++)
                 {

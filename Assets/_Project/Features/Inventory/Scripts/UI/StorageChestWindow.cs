@@ -65,7 +65,8 @@ namespace ProjectCE.Features.Inventory
             if (!keyboard.eKey.wasReleasedThisFrame || _pressedAt < 0) return;
             bool tap = Time.unscaledTime - _pressedAt <= TapSeconds;
             _pressedAt = -1;
-            if (!tap || PlayerFocus.CursorWanted || (_worker != null && _worker.IsBusy)) return;
+            // 연료통을 줍거나 들고 있는 중이면 E는 그쪽 것이다.
+            if (!tap || PlayerFocus.CursorWanted || PlayerFocus.InteractTaken || (_worker != null && _worker.IsBusy)) return;
             var chest = StorageChest.Nearest(transform.position);
             if (chest != null) Open(chest);
         }

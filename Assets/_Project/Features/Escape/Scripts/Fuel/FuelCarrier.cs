@@ -1,0 +1,224 @@
+using ProjectCE.Core;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace ProjectCE.Features.Escape
+{
+    /// <summary>
+    /// 내 생존자가 연료통을 두 손으로 들고 기장에게 가져가는 조작(G-01, 기장 급유). <see cref="EscapeWorld"/>가 생존자에 붙인다.
+    /// - 연료통 가까이에서 E: 줍는 동작 뒤 손에 든다. 들고 있던 퀵슬롯 아이템은 넣는다.
+    /// - 들고 있을 때 E: 기장 옆이면 연료를 붓고(통은 없어짐), 아니면 앞에 내려놓는다.
+    /// - 빈손으로 기장 옆에서 E: 지금 연료가 얼마나 찼는지 묻는다.
+    /// 들고 있는 동안은 PlayerFocus.FuelCanHeld(이동 -10%, 퀵슬롯·활 겨누기 막힘)와 InteractTaken(다른 E 막힘)을 켠다.
+    /// 연료통은 가방 아이템이 아니라 세계에 있는 물건이다(시트 Item 6101 KeyItem, Slot Hand, 1개).
+    /// </summary>
+    [DefaultExecutionOrder(-100)]
+    public sealed class FuelCarrier : MonoBehaviour
+    {
+        // 줍는 동작에서 손이 통에 닿는 시점(동작 길이 대비). 채집 줍기와 같은 값.
+        private const float PickupMoment = .45f;
+        private const float PutDownDistance = .65f;
+
+        public static FuelCarrier Local { get; private set; }
+
+        private IGatherWorker _worker;
+        private ICraftWorker _crafter;
+        private IHeldItem _held;
+        private Animator _animator;
+        private float _nextFind;
+
+        private FuelCan _carried;
+        private FuelCan _nearCan;
+        private bool _nearCaptain;
+        private FuelCan _pickingUp;
+        private float _pickupAt;
+        private GUIStyle _label;
+
+        private static EscapeTuning T => EscapeTuning.Current;
+
+        private void Awake()
+        {
+            Local = this;
+            FindParts();
+            // 손에 매다는 것은 모든 LateUpdate(몸·팔 자세를 다듬는 코드) 뒤에 해야 손을 정확히 따라간다.
+            if (GetComponent<FuelCanHoldLate>() == null) gameObject.AddComponent<FuelCanHoldLate>();
+        }
+
+        private void OnDestroy()
+        {
+            if (Local == this) Local = null;
+            PlayerFocus.FuelCanHeld = false;
+            PlayerFocus.InteractTaken = false;
+        }
+
+        private void OnDisable()
+        {
+            PlayerFocus.FuelCanHeld = false;
+            PlayerFocus.InteractTaken = false;
+        }
+
+        private void FindParts()
+        {
+            // 사냥 쪽 작업자는 시작 뒤에 붙는 씬도 있어 비어 있으면 다시 찾는다.
+            if (_worker == null) _worker = GetComponent<IGatherWorker>();
+            if (_crafter == null) _crafter = GetComponent<ICraftWorker>();
+            if (_held == null) _held = GetComponent<IHeldItem>();
+        }
+
+        private void Update()
+        {
+            FindParts();
+            _carried = EscapeFuel.CarriedByMe();
+            PlayerFocus.FuelCanHeld = _carried != null;
+            var captain = CaptainNpc.Current;
+            var position = transform.position;
+
+            // 기절하면 그 자리에 떨어뜨린다.
+            if (_carried != null && _crafter != null && _crafter.IsDown)
+            {
+                PutDown(_carried, position);
+                _carried = null;
+                PlayerFocus.FuelCanHeld = false;
+            }
+
+            // 줍는 동작 중: 손이 닿는 순간 든다. 그사이 다른 사람이 가져갔으면 그냥 끝난다.
+            if (_pickingUp != null)
+            {
+                PlayerFocus.InteractTaken = true;
+                if (Time.time < _pickupAt) return;
+                if (_pickingUp != null && _pickingUp.State == FuelCanState.Resting)
+                {
+                    _held?.PutAway();
+                    EscapeFuel.RequestPickUp(_pickingUp);
+                }
+                _pickingUp = null;
+                return;
+            }
+
+            bool busy = _worker != null && _worker.IsBusy;
+            bool free = !PlayerFocus.CursorWanted && (_crafter == null || !_crafter.IsDown);
+            _nearCaptain = free && captain != null && captain.InRange(position);
+            _nearCan = free && !busy && _carried == null ? NearestCan(position) : null;
+            // 들고 있으면 E는 항상 이쪽 것(내려놓기·붓기). 빈손이면 통이나 기장이 가까울 때만.
+            PlayerFocus.InteractTaken = free && (_carried != null || _nearCan != null || (_nearCaptain && !busy));
+            if (!PlayerFocus.InteractTaken) return;
+
+            var keyboard = Keyboard.current;
+            if (keyboard == null || !keyboard.eKey.wasPressedThisFrame) return;
+
+            if (_carried != null)
+            {
+                if (_nearCaptain)
+                {
+                    captain.FaceTowards(position);
+                    if (EscapeFuel.Full) captain.SayFull();
+                    else EscapeFuel.RequestPour(_carried); // 기장은 Poured 소식을 받고 말한다
+                }
+                else PutDown(_carried, position + transform.forward * PutDownDistance);
+                return;
+            }
+            if (_nearCan != null)
+            {
+                _pickingUp = _nearCan;
+                float seconds = _worker != null ? _worker.PlayPickup(_nearCan.Bottom) : 0f;
+                _pickupAt = Time.time + seconds * PickupMoment;
+                return;
+            }
+            if (_nearCaptain)
+            {
+                captain.FaceTowards(position);
+                captain.SayStatus();
+            }
+        }
+
+        /// <summary>내가 든 통을 손에 맞춘다. <see cref="FuelCanHoldLate"/>가 모든 LateUpdate 뒤에 부른다.</summary>
+        internal void HoldCarried()
+        {
+            if (_carried == null || _carried.State != FuelCanState.Carried) return;
+            if (_animator == null && Time.time >= _nextFind)
+            {
+                _nextFind = Time.time + 1f;
+                _animator = GetComponentInChildren<Animator>();
+            }
+            _carried.HoldAt(_animator, transform);
+        }
+
+        private FuelCan NearestCan(Vector3 position)
+        {
+            FuelCan best = null;
+            float bestDistance = float.MaxValue;
+            float range = T.PickupRange;
+            foreach (var can in FuelCan.All)
+            {
+                if (can == null || can.State != FuelCanState.Resting || !can.Reachable(position, range)) continue;
+                var d = can.Bottom - position;
+                d.y = 0f;
+                if (d.sqrMagnitude < bestDistance)
+                {
+                    bestDistance = d.sqrMagnitude;
+                    best = can;
+                }
+            }
+            return best;
+        }
+
+        private void PutDown(FuelCan can, Vector3 at)
+        {
+            EscapeFuel.RequestPutDown(can, GroundAt(at), transform.eulerAngles.y);
+        }
+
+        // 내려놓을 자리의 땅(또는 바위·건물 윗면). 나 자신과 다른 연료통은 건너뛴다.
+        private Vector3 GroundAt(Vector3 at)
+        {
+            var hits = Physics.RaycastAll(at + Vector3.up * 1.5f, Vector3.down, 4f, ~(1 << WorldLayers.Carried), QueryTriggerInteraction.Ignore);
+            float best = float.MaxValue;
+            var ground = new Vector3(at.x, transform.position.y, at.z);
+            foreach (var hit in hits)
+            {
+                if (hit.transform.IsChildOf(transform) || hit.collider.GetComponentInParent<FuelCan>() != null) continue;
+                if (hit.distance < best)
+                {
+                    best = hit.distance;
+                    ground = hit.point;
+                }
+            }
+            return ground;
+        }
+
+        // ---- 안내 ----
+
+        private string Prompt()
+        {
+            if (_pickingUp != null) return null;
+            if (_carried != null)
+            {
+                if (_nearCaptain) return EscapeFuel.Full ? "[E] 기장에게 말 걸기 (탱크가 가득 찼어요)" : "[E] 기장에게 연료 넣기 (" + _carried.Liters.ToString("0.#") + "L)";
+                return "[E] 연료통 내려놓기";
+            }
+            if (_nearCan != null) return "[E] 연료통 들기 (" + _nearCan.Liters.ToString("0.#") + "L)";
+            if (_nearCaptain && PlayerFocus.InteractTaken) return "[E] 기장에게 연료 물어보기";
+            return null;
+        }
+
+        private void OnGUI()
+        {
+            if (Event.current.type != EventType.Repaint || PlayerFocus.CursorWanted) return;
+            string prompt = Prompt();
+            if (string.IsNullOrEmpty(prompt)) return;
+            if (_label == null)
+            {
+                _label = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter };
+                _label.normal.textColor = Color.white;
+            }
+            float s = Mathf.Clamp(Screen.width / 1280f, .6f, 1.5f);
+            _label.fontSize = Mathf.RoundToInt(16 * s);
+            // 채집 안내(가운데 아래 +90)와 겹치지 않게 그 아래에 둔다.
+            var box = new Rect(Screen.width * .5f - 170 * s, Screen.height * .5f + 130 * s, 340 * s, 30 * s);
+            var old = GUI.color;
+            GUI.color = new Color(.03f, .04f, .04f, .75f);
+            GUI.DrawTexture(box, Texture2D.whiteTexture);
+            GUI.color = old;
+            GUI.Label(box, prompt, _label);
+        }
+    }
+}

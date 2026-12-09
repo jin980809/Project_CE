@@ -759,7 +759,7 @@ namespace ProjectCE.Features.Hunting
             var direction = Quaternion.Euler(0, moveYaw, 0) * input;
             bool runRequested = !swimming && !aiming && !spearAiming && input.sqrMagnitude > .01f && HuntInput.Run && Stamina.CanRun;
             // 저체온·고체온·연료통 같은 감소 요인은 곱해서 적용하고, 기본값의 50% 아래로는 내려가지 않는다(통합기획서 6-5).
-            float speed = (swimming ? SwimSpeed * (Stamina.Exhausted ? ExhaustedSwimScale : 1f) : aiming || spearAiming ? AimWalkSpeed : runRequested ? RunSpeed : WalkSpeed) * Vitals.MoveSpeedScale();
+            float speed = (swimming ? SwimSpeed * (Stamina.Exhausted ? ExhaustedSwimScale : 1f) : aiming || spearAiming ? AimWalkSpeed : runRequested ? RunSpeed : WalkSpeed) * Vitals.MoveSpeedScale(PlayerFocus.FuelCanHeld);
             float yaw = FaceYaw(direction, runRequested);
             // 3인칭(탑뷰·백뷰): 어느 방향이든 옆걸음·뒷걸음하지 않고 몸을 가려는 쪽으로 돌린 뒤 몸 앞쪽으로 걷는다.
             // 마우스로 시점만 돌려 몸과 카메라 방향이 달라도 W는 화면 안쪽으로 몸을 돌려 걷는다.

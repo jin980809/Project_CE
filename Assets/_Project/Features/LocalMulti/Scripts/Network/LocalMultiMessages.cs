@@ -342,5 +342,38 @@ namespace ProjectCE.Features.LocalMulti
             public UnityEngine.Vector3 Push;
             public float Damage;
         }
+
+        // ---- 연료통·기장 급유 (LocalEscapeSync) ----
+
+        /// <summary>→ 방장: 연료통 부탁(Action: 0 들기, 1 내려놓기, 2 기장에게 붓기). 내려놓기는 Ground(바닥 점)·Yaw를 쓴다.</summary>
+        public struct FuelCanRequest : NetworkMessage
+        {
+            public int Index;
+            public byte Action;
+            public UnityEngine.Vector3 Ground;
+            public float Yaw;
+        }
+
+        /// <summary>방장 → 모두: 연료통 하나의 새 상태(State = Escape.FuelCanState 번호)와 연료 합계(L).</summary>
+        public struct FuelCanUpdate : NetworkMessage
+        {
+            public int Index;
+            public byte State;
+            public int Slot;
+            public UnityEngine.Vector3 Ground;
+            public float Yaw;
+            public float Liters;
+        }
+
+        /// <summary>방장 → 늦게 들어온 참가자: 옮겨진 연료통들의 상태와 연료 합계.</summary>
+        public struct FuelSnapshot : NetworkMessage
+        {
+            public int[] Indices;
+            public byte[] States;
+            public int[] Slots;
+            public UnityEngine.Vector3[] Grounds;
+            public float[] Yaws;
+            public float Liters;
+        }
     }
 }

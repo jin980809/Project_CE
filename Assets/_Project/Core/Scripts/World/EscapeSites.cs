@@ -1,0 +1,64 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace ProjectCE.Core
+{
+    /// <summary>
+    /// 섬 생성(WorldGen)이 놓은 연료통과 기장 자리를 탈출 기능(Escape)에 알리는 곳.
+    /// 기능끼리 직접 참조하지 않으려고 Core에 둔다. 섬 생성은 모델을 놓고 여기에 적기만 하고,
+    /// 연료통 들기·기장 대화는 탈출 기능이 <see cref="Built"/>를 받아 붙인다.
+    /// 연료통 번호는 놓은 순서다. 같은 시드면 모든 PC에서 순서가 같아 멀티에서 번호로 맞출 수 있다.
+    /// </summary>
+    public static class EscapeSites
+    {
+        public struct FuelCanSite
+        {
+            public GameObject Prop;
+            /// <summary>연료가 미량인 금 간 통(시작 위치, 작은 섬).</summary>
+            public bool Small;
+        }
+
+        private static readonly List<FuelCanSite> _fuelCans = new List<FuelCanSite>();
+
+        public static IReadOnlyList<FuelCanSite> FuelCans => _fuelCans;
+        public static bool HasCaptain { get; private set; }
+        public static Vector3 CaptainPosition { get; private set; }
+        public static float CaptainYaw { get; private set; }
+        /// <summary>기장을 넣을 부모(섬을 다시 만들면 같이 지워짐).</summary>
+        public static Transform Root { get; private set; }
+
+        /// <summary>섬 구조물을 다 놓은 순간. 탈출 기능이 연료통·기장을 붙인다.</summary>
+        public static event Action Built;
+
+        /// <summary>섬을 새로 만들기 시작할 때 지난 섬의 자리를 지운다.</summary>
+        public static void Begin(Transform root)
+        {
+            _fuelCans.Clear();
+            HasCaptain = false;
+            Root = root;
+        }
+
+        public static void AddFuelCan(GameObject prop, bool small)
+        {
+            if (prop != null) _fuelCans.Add(new FuelCanSite { Prop = prop, Small = small });
+        }
+
+        public static void SetCaptain(Vector3 position, float yaw)
+        {
+            HasCaptain = true;
+            CaptainPosition = position;
+            CaptainYaw = yaw;
+        }
+
+        public static void Finish() => Built?.Invoke();
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void Reset()
+        {
+            _fuelCans.Clear();
+            HasCaptain = false;
+            Root = null;
+        }
+    }
+}

@@ -37,11 +37,24 @@ namespace ProjectCE.Core
         /// <summary>손에 횃불을 들고 있음(사냥 쪽이 적음). 그동안 퀵슬롯 도구는 들 수 없습니다.</summary>
         public static bool TorchHeld { get; set; }
 
+        /// <summary>
+        /// 연료통을 두 손으로 들고 있음(탈출 기능이 적음). 그동안 퀵슬롯 아이템을 들 수 없고, 활을 겨눌 수 없고, 이동이 느려진다(시트 Item 6101).
+        /// </summary>
+        public static bool FuelCanHeld { get; set; }
+
+        /// <summary>
+        /// 이번 프레임의 E(상호작용)를 다른 기능이 가져감(연료통 줍기·내려놓기·기장에게 붓기).
+        /// 사냥 줍기·모닥불·채집 줍기·보관 상자는 이때 E를 쓰지 않는다.
+        /// </summary>
+        public static bool InteractTaken { get; set; }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Reset()
         {
             _cancelFrame = -10;
             TorchHeld = false;
+            FuelCanHeld = false;
+            InteractTaken = false;
             CursorNeeded = false;
             LeftClickTaken = false;
             BuildMenuOpen = false;

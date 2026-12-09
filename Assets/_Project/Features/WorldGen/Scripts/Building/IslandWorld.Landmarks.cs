@@ -8,7 +8,7 @@ namespace ProjectCE.Features.WorldGen
     /// <summary>
     /// 레벨 요청서 L01: 필수 구조물을 프랍으로 놓고, 검증된 시드 목록에서 시드를 고릅니다.
     /// 지형(고원·동굴 골·연못 바닥)은 생성 단계에서 이미 다듬어져 있으므로 여기서는 모델만 얹습니다.
-    /// 인위적인 도형·벽은 쓰지 않습니다. 모델이 없는 기장·사다리는 자리 데이터만 있습니다.
+    /// 인위적인 도형·벽은 쓰지 않습니다. 모델이 없는 사다리는 자리 데이터만 있고, 기장은 탈출 기능이 자리를 받아 세웁니다.
     /// </summary>
     public sealed partial class IslandWorld
     {
@@ -58,6 +58,8 @@ namespace ProjectCE.Features.WorldGen
             Physics.SyncTransforms();
             var root = new GameObject("Landmarks").transform;
             root.SetParent(_generated, false);
+            // 연료통·기장 자리는 탈출 기능이 받아 쓴다(들기·급유·말풍선). 지난 섬의 자리를 먼저 지운다.
+            EscapeSites.Begin(root);
             // 모양 선택만 시드에 묶습니다(배치 위치는 생성 데이터가 정함).
             var rng = new DeterministicRandom(SeedHash.Combine(Map.Seed, SeedHash.Id("landmark-props")));
             foreach (var l in Map.Landmarks)
@@ -138,11 +140,20 @@ namespace ProjectCE.Features.WorldGen
                     case IslandLandmarkKind.Pond:
                         BuildPondSurface(root, l);
                         break;
-                    // 기장·사다리는 모델이 없어 아직 그리지 않습니다(자리 데이터만 있음).
+                    case IslandLandmarkKind.Pilot:
+                    {
+                        // 기장 모델은 탈출 기능이 놓습니다(대화·말풍선이 그쪽에 있음). 여기서는 땅 높이와 방향만 알립니다.
+                        var p = l.Position;
+                        p.y = Map.Field.SampleHeight(p.x, p.z);
+                        EscapeSites.SetCaptain(p, l.Yaw);
+                        break;
+                    }
+                    // 사다리는 모델이 없어 아직 그리지 않습니다(자리 데이터만 있음).
                     // 거점 터·고원·절벽 위는 지형·돌산 자체가 구조물입니다.
                 }
             }
             Physics.SyncTransforms();
+            EscapeSites.Finish();
         }
 
         private void BuildFuelCan(Transform root, in IslandLandmark l, DeterministicRandom rng)
@@ -166,7 +177,9 @@ namespace ProjectCE.Features.WorldGen
             {
                 go = OnGround(prefab, root, l.Position, yaw, 0f);
             }
-            if (go != null) go.name = "FuelCan_" + l.Site + (l.Small ? "_Small" : "");
+            if (go == null) return;
+            go.name = "FuelCan_" + l.Site + (l.Small ? "_Small" : "");
+            EscapeSites.AddFuelCan(go, l.Small);
         }
 
         /// <summary>돌산 중심 근처에서 가장 높은 바위 윗면을 찾습니다.</summary>

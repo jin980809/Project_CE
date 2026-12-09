@@ -101,7 +101,8 @@ namespace ProjectCE.Features.Inventory
 
             // 건설 모드이거나 가방 창이 열려 있으면 좌클릭은 그쪽 것입니다.
             bool clickFree = !PlayerFocus.LeftClickTaken && !PlayerFocus.CursorWanted;
-            _nearby = clickFree && !_worker.IsBusy ? FindNearby() : null;
+            // 연료통을 두 손으로 들고 있으면 캐거나 줍지 않는다(안내도 띄우지 않음).
+            _nearby = clickFree && !_worker.IsBusy && !PlayerFocus.FuelCanHeld ? FindNearby() : null;
             if (_nearby == null) return;
             if (_nearby.RequiresChop)
             {
@@ -118,6 +119,8 @@ namespace ProjectCE.Features.Inventory
             else
             {
                 if (keyboard == null || !keyboard.eKey.wasPressedThisFrame || StorageChest.Nearest(transform.position) != null) return;
+                // 연료통을 줍거나 들고 있는 중이면 E는 그쪽 것이다(두 손이 차 있음).
+                if (PlayerFocus.InteractTaken) return;
                 // 사냥감 줍기·손질·모닥불이 E를 쓰려는 중이면 양보한다(IConstructionWorker.IsBusy에 들어 있음).
                 if (GetComponent<IConstructionWorker>() is IConstructionWorker user && user.IsBusy) return;
                 _pickingUp = _nearby;
