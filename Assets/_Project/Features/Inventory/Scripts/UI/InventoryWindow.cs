@@ -623,10 +623,7 @@ namespace ProjectCE.Features.Inventory
                 float brightness = can || making ? 1f : .45f;
                 float icon = rect.height - 10 * s;
                 var iconRect = new Rect(rect.x + 5 * s, rect.y + 5 * s, icon, icon);
-                if (Facilities.KindFor(recipe.Output) != FacilityKind.None)
-                    Draw(iconRect, new Color(.5f * brightness, .34f * brightness, .2f * brightness));
-                else
-                    ItemIcons.Draw(iconRect, recipe.Output, brightness);
+                ItemIcons.Draw(iconRect, recipe.Output, brightness);
                 string label = recipe.Where == CraftingRecipe.Place.Workbench ? recipe.Name + "  (작업대)" : recipe.Name;
                 _name.normal.textColor = can || making ? Color.white : Muted;
                 GUI.Label(new Rect(rect.x + icon + 12 * s, rect.y, rect.width - icon - 14 * s, 20 * s), label, _name);
