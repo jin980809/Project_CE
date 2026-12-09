@@ -92,6 +92,14 @@ namespace ProjectCE.Features.HostAuthority
             return verdict.Ok;
         }
 
+        /// <summary>InReach와 같지만 기록을 남기지 않는다(자주 오는 메시지용).</summary>
+        public static bool Near(NetworkConnectionToClient conn, Vector3 target, float reach)
+        {
+            if (!Finite(target)) return false;
+            var at = PositionOf(conn);
+            return at == null || ReachRule.Check(Vector3.Distance(at.Value, target), reach).Ok;
+        }
+
         /// <summary>방장이 허락해서 그 사람 가방에 들어갈 것을 장부에 적는다. 다음 가방 보고에서 이만큼의 증가는 정상으로 본다.</summary>
         public static void Granted(NetworkConnectionToClient conn, ResourceType type, int amount)
         {

@@ -40,6 +40,12 @@ namespace ProjectCE.Features.HostAuthority
         /// <summary>건축 현장·시설 놓기. 놓는 거리 14m(ConstructionController) + 여유.</summary>
         public const float Place = 20f;
 
+        /// <summary>동물 놀라게 하기(화살이 떨어진 자리). 화살 사거리와 같다.</summary>
+        public const float Startle = HuntRule.ArrowReach;
+
+        /// <summary>빗나간 창으로 물고기 겁주기. 창 낚시 거리 3m + 겁주는 반지름 + 여유.</summary>
+        public const float FishScare = 8f;
+
         /// <summary>작업대 레시피 제작. 작업대 사용 거리 1.5m(가장자리 기준) + 작업대 크기 + 여유.</summary>
         public const float Workbench = 5f;
 

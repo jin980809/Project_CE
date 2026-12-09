@@ -338,6 +338,8 @@ namespace ProjectCE.Features.LocalMulti
             NetworkServer.ReplaceHandler<Msg.AnimalStartle>((conn, msg) =>
             {
                 if (conn is LocalConnectionToClient) return;
+                // 방장 판정: 화살이 떨어질 수 있는 거리인지. 늑대에게서 빠져나오기(PinEscape)는 깔린 사람 번호를 이미 본다.
+                if (!HostAuthority.HostAuthorityServer.InReach(conn, msg.Point, HostAuthority.ReachRule.Startle, "동물 놀라게 하기")) return;
                 Instance?._field?.ApplyStartle(msg.Point);
             });
             NetworkServer.ReplaceHandler<Msg.AnimalClaim>(OnServerClaim);
@@ -362,16 +364,20 @@ namespace ProjectCE.Features.LocalMulti
             NetworkServer.ReplaceHandler<Msg.FishScare>((conn, msg) =>
             {
                 if (conn is LocalConnectionToClient) return;
+                if (!HostAuthority.HostAuthorityServer.InReach(conn, msg.Point, HostAuthority.ReachRule.FishScare, "물고기 겁주기")) return;
                 Instance?._field?.ApplyFishScare(msg.Point, msg.Radius);
             });
             NetworkServer.ReplaceHandler<Msg.FishLure>((conn, msg) =>
             {
                 if (conn is LocalConnectionToClient) return;
+                // 자주 오므로 기록 없이 거른다: 낚싯대·창이 닿지 않는 곳으로 물고기를 끌어모으지 못하게.
+                if (!HostAuthority.HostAuthorityServer.Near(conn, msg.Point, HostAuthority.ReachRule.Fish)) return;
                 Instance?._field?.SetPeerLure(LocalWorldSync.SlotOf(conn), msg.Point);
             });
             NetworkServer.ReplaceHandler<Msg.RemainsLeft>((conn, msg) =>
             {
                 if (conn is LocalConnectionToClient) return; // 방장 자신은 이미 남기고 모두에게 보냈다
+                if (!HostAuthority.HostAuthorityServer.InReach(conn, msg.Point, HostAuthority.ReachRule.Corpse, "손질 자국")) return;
                 // 크기는 동물 중 가장 큰 것 근처로 막는다(잘못 온 값으로 거대한 뼈가 생기지 않게).
                 float size = Mathf.Clamp(msg.Size, .1f, 2f);
                 Instance?._field?.ApplyRemains(msg.Point, size, msg.Seed);
