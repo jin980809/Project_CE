@@ -90,7 +90,10 @@ namespace ProjectCE.Features.Hunting
         float actTime, actWeight;
         bool moving, bitten, settled;
 
-        public int Health { get; private set; } = MaxHealth;
+        // 체력과 출혈(AnimalWound). 출혈로 줄었다가 저절로 차므로 소수다.
+        readonly AnimalWound wound;
+        public float Health => wound.Health;
+        public bool Bleeding => wound.Bleeding;
         public bool Dead => state == State.Dead;
         // 땅에 쓰러진 몸(손질할 수 있음). 늑대는 허리에 매달지 않는다.
         public bool Lying => Dead;
@@ -113,11 +116,12 @@ namespace ProjectCE.Features.Hunting
         public long NetId { get; set; }
 
         /// <summary>방장: 참가자 화면에 보낼 지금 동작(상태 번호).</summary>
-        public byte Act => (byte)state;
+        public byte Act => wound.WriteAct((byte)state);
 
         /// <summary>참가자: 방장 늑대의 동작. 바뀌면 그 동작을 처음부터 한다. 죽음은 KillNow로만 받는다.</summary>
         public void SetAct(byte act)
         {
+            act = wound.ReadAct(act);
             if (Dead || act >= (byte)State.Dead) return;
             var next = (State)act;
             if (next == state) return;
@@ -144,6 +148,7 @@ namespace ProjectCE.Features.Hunting
         public void Follow(float dt)
         {
             flash.Tick(dt);
+            wound.Tick(dt, body.position, !Dead);
             if (Dead || dt <= 0) return;
             clock += dt;
             // 동작 시간은 방장과 같은 방식으로 흐른다(SetAct에서 0으로 맞춤).
@@ -171,7 +176,6 @@ namespace ProjectCE.Features.Hunting
         public void KillNow(Vector3 blow, Vector3 point)
         {
             if (Dead) return;
-            Health = 0;
             Kill(blow, point);
         }
 
@@ -187,6 +191,7 @@ namespace ProjectCE.Features.Hunting
             timer = Random.Range(.5f, 2f);
             motion = new FieldMotion(model, "FieldWolf", 3, "IDLE", "WALK", "RUN", "GALLOP", "ATTACK", "HIT", "HOWL", "GROWL");
             flash = new HitFlash(model, new Color(1, 1, 1, .85f));
+            wound = new AnimalWound(island, MaxHealth);
         }
 
         // 모델이 몸(body)의 +Z를 보게 돌린다. FBX의 축 변환 설정과 상관없이 골반 → 머리 방향을 앞으로 맞춘다.
@@ -216,8 +221,7 @@ namespace ProjectCE.Features.Hunting
         {
             if (Dead) return false;
             bool headShot = (point - Nose).sqrMagnitude < HeadReach * HeadReach * body.lossyScale.z * body.lossyScale.z;
-            Health -= headShot ? 2 : 1;
-            if (Health <= 0)
+            if (wound.Hurt(headShot ? 2 : 1))
             {
                 Kill(blow, point);
                 return true;
@@ -239,6 +243,7 @@ namespace ProjectCE.Features.Hunting
         void Kill(Vector3 blow, Vector3 point)
         {
             state = State.Dead;
+            wound.Kill();
             settled = false;
             motion.Stop();
             var way = blow.normalized;
@@ -309,6 +314,7 @@ namespace ProjectCE.Features.Hunting
         public void Tick(float dt, Vector3 player, bool running, bool targetable)
         {
             flash.Tick(dt);
+            wound.Tick(dt, body.position, !Dead);
             if (Dead)
             {
                 // 멈춘 몸은 얼려서 물리 비용을 없앤다.
@@ -758,6 +764,7 @@ namespace ProjectCE.Features.Hunting
         {
             motion.Dispose();
             flash.Dispose();
+            wound.Dispose();
         }
     }
 }
