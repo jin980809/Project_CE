@@ -26,7 +26,7 @@ namespace ProjectCE.Features.Survival
         // regenScale: 쉬면 크게, 배탈처럼 회복이 느려질 때 작게.
         public void Tick(float dt, bool running, float regenScale = 1)
         {
-            if (running)
+            if (running && !tuning.StaminaDrainOff)
             {
                 Current = Mathf.Max(0, Current - tuning.RunCost * dt);
                 sinceRun = 0;
@@ -41,6 +41,8 @@ namespace ProjectCE.Features.Survival
         // 칼 휘두르기·방패로 막기처럼 한 번에 쓰는 양. 남은 만큼만 빠지고, 0이 되면 지친다. 회복은 달리기를 멈춘 것처럼 잠시 뒤부터.
         public void Spend(float amount)
         {
+            // 소모를 꺼 두었으면(SurvivalTuning, 당분간) 아무것도 빼지 않는다. 회복도 멈추지 않는다.
+            if (tuning.StaminaDrainOff) return;
             Current = Mathf.Max(0, Current - amount);
             sinceRun = 0;
             if (Current <= 0) Exhausted = true;

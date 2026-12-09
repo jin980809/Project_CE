@@ -1,0 +1,52 @@
+using Mirror;
+using UnityEngine;
+
+namespace ProjectCE.Features.HostAuthority
+{
+    /// <summary>
+    /// 방장 판정용 메시지. 팀장님 동기화 메시지(LocalMultiMessages)와 따로 둔다.
+    /// 요청(참가자 → 방장)과 결과(방장 → 참가자)를 짝으로 만들고, 요청 번호(RequestId)로 짝을 맞춘다.
+    /// 받는 쪽이 등록하지 않은 메시지를 받으면 Mirror가 접속을 끊으므로, 등록은 <see cref="HostAuthorityNetwork"/>가 먼저 한다.
+    /// </summary>
+    public static class HostAuthorityMessages
+    {
+        // ---- 가방 (B4) ----
+
+        /// <summary>
+        /// 참가자 → 방장: 내 가방 전체. 전환 기간에만 쓴다(가방에 들어오는 일이 아직 참가자 PC에서 일어나서).
+        /// AppliedRequest = 내가 마지막으로 적용한 방장 결과의 요청 번호. 방장은 그보다 오래된 보고를 버린다.
+        /// </summary>
+        public struct BagReport : NetworkMessage
+        {
+            public int AppliedRequest;
+            public int[] Types;
+            public int[] Counts;
+        }
+
+        // ---- 바닥에 버리기 (B6) ----
+
+        /// <summary>참가자 → 방장: Slot 칸에서 Amount개를 Position에서 Velocity로 던져 버리고 싶다.</summary>
+        public struct DropRequest : NetworkMessage
+        {
+            public int RequestId;
+            public int Slot;
+            public int Amount;
+            public Vector3 Position;
+            public Vector3 Velocity;
+        }
+
+        /// <summary>
+        /// 방장 → 그 참가자: 버리기 결과. 허락이면 참가자는 자기 가방 Slot에서 Amount개를 빼고(물건은 방장이 만들어 모두에게 보냄),
+        /// 거절이면 아무것도 바꾸지 않는다. Reason은 <see cref="RejectReasons"/>.
+        /// </summary>
+        public struct DropResult : NetworkMessage
+        {
+            public int RequestId;
+            public bool Accepted;
+            public string Reason;
+            public int Slot;
+            public int Type;
+            public int Amount;
+        }
+    }
+}

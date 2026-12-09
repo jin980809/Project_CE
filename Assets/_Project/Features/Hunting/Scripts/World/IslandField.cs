@@ -141,6 +141,8 @@ namespace ProjectCE.Features.Hunting
         IHeldItem heldItem;
         static readonly ResourceCost[] ArrowCost = { new ResourceCost(ResourceType.Arrow, 1) };
         bool treating, treatByWash;
+        // 가방 창에서 시작한 치료: 좌클릭을 누르고 있지 않아도, 손에 들지 않아도 이어진다(이동 키·피격으로 그만둠).
+        bool treatFromBag;
         float treatTime;
         // 처음 선 자리. 본진 모닥불이 없는 씬에서는 기절 뒤 여기서 깨어난다.
         Vector3 spawnPoint;
@@ -368,6 +370,8 @@ namespace ProjectCE.Features.Hunting
         bool bodyGrounded = true;
         CharacterController body;
         bool Airborne => !bodyGrounded || liftSpeed > 0;
+        // 공중에서 가장 높았던 발 높이(낙하 데미지). 땅·물·사다리에서는 null.
+        float? fallTop;
 
         static void EnsureModel(Transform holder, string model)
         {
@@ -707,6 +711,8 @@ namespace ProjectCE.Features.Hunting
             body.enabled = true;
             liftSpeed = 0;
             bodyGrounded = true;
+            // 옮겨진 자리에서 예전 낙하 높이를 이어 쓰지 않는다.
+            fallTop = null;
         }
 
         bool CanMove(Vector3 from, Vector3 to, out Vector3 ground)
@@ -829,6 +835,8 @@ namespace ProjectCE.Features.Hunting
                 liftSpeed = 0f;
                 jumpBase = null;
                 bodyGrounded = false;
+                // 물에 빠지면 낙하 데미지가 없다.
+                fallTop = null;
                 float floorDepth = Mathf.Max(0f, depth - DiveFloorClearance);
                 // 물에 막 들어왔으면 지금 발 깊이에서 시작한다(수면으로 튀어 오르지 않게).
                 if (!wasSwimming) swimDepth = swimSurface - _player.position.y;
@@ -845,6 +853,8 @@ namespace ProjectCE.Features.Hunting
             {
                 underwater = false;
                 if (!Climbing) Jump(dt);
+                // 사다리에 매달린 높이는 낙하로 치지 않는다(놓으면 그 높이부터 잰다).
+                else fallTop = null;
             }
             blend = Mathf.MoveTowards(blend, walking && !swimming ? 1 : 0, dt * 8);
             swimWeight = Mathf.MoveTowards(swimWeight, swimming ? 1f : 0f, dt * 3f);
@@ -948,6 +958,25 @@ namespace ProjectCE.Features.Hunting
             }
             if (bodyGrounded) jumpBase = null;
             if ((flags & CollisionFlags.Above) != 0 && liftSpeed > 0) liftSpeed = 0;
+            // 낙하 데미지: 공중에서 가장 높았던 발 높이에서 내려앉은 높이만큼.
+            float footY = _player.position.y;
+            if (Airborne) fallTop = fallTop.HasValue ? Mathf.Max(fallTop.Value, footY) : footY;
+            else if (fallTop.HasValue)
+            {
+                LandFrom(fallTop.Value - footY);
+                fallTop = null;
+            }
+        }
+
+        // 안전 높이(SurvivalTuning)를 넘은 만큼 HP를 잃는다. 출혈은 걸지 않는다(맞은 것이 아니므로).
+        void LandFrom(float height)
+        {
+            var t = Vitals.Tuning;
+            float over = height - t.SafeFallHeight;
+            if (over <= 0 || Health.Fainted) return;
+            float damage = over * t.FallDamagePerMeter;
+            if (Health.TakeDamage(damage, _player.position))
+                camp?.Notify("높은 곳에서 떨어져 다쳤어요 (HP -" + Mathf.CeilToInt(damage) + ")");
         }
 
         void Advance(Hare h, float dt)
@@ -2901,7 +2930,8 @@ namespace ProjectCE.Features.Hunting
             if (treating)
             {
                 // 좌클릭을 떼거나, 든 것을 바꾸거나, 맞아서 밀려나거나, 그새 출혈이 멎었으면 그만둔다(재료는 끝까지 해야 쓴다).
-                if (!HuntInput.FireHeld || !Holding(treatByWash ? ResourceType.SeaWater : ResourceType.Bandage) || Stunned || !Vitals.Bleeding)
+                bool released = !treatFromBag && (!HuntInput.FireHeld || !Holding(treatByWash ? ResourceType.SeaWater : ResourceType.Bandage));
+                if (released || Stunned || !Vitals.Bleeding)
                 {
                     treating = false;
                     return;
@@ -3863,10 +3893,19 @@ namespace ProjectCE.Features.Hunting
             return true;
         }
 
+        /// <summary>가방 창 메뉴에서 바로 쓰기. 치료는 손을 떼도 끝까지 하고, 나머지는 든 채 좌클릭과 같다.</summary>
+        internal bool UseFromBag(ResourceType type)
+        {
+            if (!UseHeld(type)) return false;
+            if (treating) treatFromBag = true;
+            return true;
+        }
+
         void StartTreat(bool byWash)
         {
             treating = true;
             treatByWash = byWash;
+            treatFromBag = false;
             treatTime = 0;
         }
 

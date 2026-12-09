@@ -203,7 +203,7 @@ namespace ProjectCE.Features.Inventory
             Changed?.Invoke();
         }
 
-        // 죽은 자리에 칸마다 한 묶음씩 둘레로 쏟는다. 자동 줍기(2m)로 다시 주울 수 있다.
+        // 죽은 자리에 칸마다 한 묶음씩 둘레로 쏟는다. E 줍기(2m)로 다시 주울 수 있다.
         public int DropAll(Vector3 at, float seconds)
         {
             var slots = Slots;
