@@ -32,6 +32,8 @@ namespace ProjectCE.Features.LocalMulti
             public string Nickname;
             public int Protocol;
             public int GenVersion;
+            /// <summary>로비에서 받은 참가표(A1). 같은 공유기 방이면 빈 문자열.</summary>
+            public string Ticket;
         }
 
         /// <summary>방장 → 참가자: 받아 줬는지, 섬 시드와 자리 번호. 거절이면 Reason에 문구.</summary>

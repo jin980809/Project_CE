@@ -53,6 +53,8 @@ namespace ProjectCE.Core.Api
         public const string RoomFull = "ROOM_FULL";
         /// <summary>방장만 할 수 있는 요청(하트비트, 닫기)을 다른 사람이 보냈다.</summary>
         public const string RoomNotHost = "ROOM_NOT_HOST";
+        /// <summary>참가표가 없거나, 만료됐거나, 다른 방의 것이다. 방 목록에서 다시 참가해야 한다.</summary>
+        public const string RoomTicketInvalid = "ROOM_TICKET_INVALID";
 
         // ---- 월드·저장본 ----
         public const string WorldNameInvalid = "WORLD_NAME_INVALID";

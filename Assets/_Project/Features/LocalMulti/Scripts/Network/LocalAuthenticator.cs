@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using Mirror;
+using ProjectCE.Core.Api;
 using ProjectCE.Features.WorldGen;
 using UnityEngine;
 using Msg = ProjectCE.Features.LocalMulti.LocalMultiMessages;
@@ -20,6 +21,9 @@ namespace ProjectCE.Features.LocalMulti
         // 거절 답장이 도착할 시간을 주고 끊는다.
         private const float RejectDelay = 1f;
 
+        // 참가표를 로비 API에 물어보는 중인 접속. 같은 요청을 두 번 보내도 한 번만 확인한다.
+        private readonly HashSet<int> _verifying = new HashSet<int>();
+
         // ---- 방장 ----
 
         public override void OnStartServer()
@@ -34,25 +38,110 @@ namespace ProjectCE.Features.LocalMulti
 
         private void OnJoinRequest(NetworkConnectionToClient conn, Msg.JoinRequest msg)
         {
-            if (conn.isAuthenticated) return;
+            if (conn.isAuthenticated || _verifying.Contains(conn.connectionId)) return;
 
-            string reason = null;
-            if (msg.Protocol != LocalSession.ProtocolVersion || msg.GenVersion != IslandMapGenerator.GenVersion)
-                reason = "게임 버전이 달라요. 같은 빌드로 접속해 주세요.";
-            else if (LocalSession.Seed == 0)
-                reason = "방이 아직 준비 중이에요. 잠시 뒤 다시 참가해 주세요.";
-            else if (CountPlayers() >= LocalSession.MaxPlayers)
-                reason = "방이 가득 찼어요.";
-
+            string reason = BasicReason(msg);
             if (reason != null)
             {
-                conn.Send(new Msg.JoinReply { Accepted = false, Reason = reason });
-                conn.isAuthenticated = false;
-                StartCoroutine(DisconnectLater(conn));
+                Reject(conn, reason);
                 return;
             }
 
-            var info = new LocalPlayerInfo { Nickname = UniqueNickname(msg.Nickname), Slot = FreeSlot() };
+            // 로비 서버를 거쳐 연 방이면 참가자는 참가표를 내야 한다. 방장 자신의 접속은 확인할 필요가 없다.
+            // 같은 공유기 방(LobbyRoomId 0)은 로비를 거치지 않아서 손님(계정 0)으로 받는다.
+            if (LocalSession.LobbyRoomId != 0 && !(conn is LocalConnectionToClient))
+            {
+                VerifyThenAccept(conn, msg);
+                return;
+            }
+
+            Accept(conn, msg.Nickname, 0);
+        }
+
+        private static string BasicReason(Msg.JoinRequest msg)
+        {
+            if (msg.Protocol != LocalSession.ProtocolVersion || msg.GenVersion != IslandMapGenerator.GenVersion)
+                return "게임 버전이 달라요. 같은 빌드로 접속해 주세요.";
+            if (LocalSession.Seed == 0)
+                return "방이 아직 준비 중이에요. 잠시 뒤 다시 참가해 주세요.";
+            if (CountPlayers() >= LocalSession.MaxPlayers)
+                return "방이 가득 찼어요.";
+            return null;
+        }
+
+        // 참가표가 이 방, 이 계정 것인지 로비 API에 묻는다. 닉네임도 참가자가 보낸 값 대신 서버가 아는 값을 쓴다.
+        private async void VerifyThenAccept(NetworkConnectionToClient conn, Msg.JoinRequest msg)
+        {
+            if (string.IsNullOrEmpty(msg.Ticket))
+            {
+                Reject(conn, "로비에서 방에 참가한 뒤 접속해 주세요.");
+                return;
+            }
+
+            int id = conn.connectionId;
+            long roomId = LocalSession.LobbyRoomId;
+            _verifying.Add(id);
+            JoinTicketOwner owner = null;
+            string reason = null;
+            try
+            {
+                owner = await LobbyApi.Current.VerifyJoinTicketAsync(roomId, msg.Ticket);
+            }
+            catch (ApiException e)
+            {
+                reason = e.Code == ApiErrorCodes.RoomTicketInvalid
+                    ? "참가표가 맞지 않아요. 로비에서 다시 참가해 주세요."
+                    : "로비 서버에 확인하지 못했어요. 잠시 뒤 다시 참가해 주세요.";
+                Debug.LogWarning($"[LocalAuthenticator] 참가표 확인 실패 ({e.Code}): 접속 {id}");
+            }
+            catch (System.Exception e)
+            {
+                reason = "로비 서버에 확인하지 못했어요. 잠시 뒤 다시 참가해 주세요.";
+                Debug.LogException(e);
+            }
+            finally
+            {
+                _verifying.Remove(id);
+            }
+
+            // 기다리는 동안 나갔거나 방이 닫혔으면 아무것도 하지 않는다.
+            if (this == null || !NetworkServer.active || !NetworkServer.connections.TryGetValue(id, out var current) || current != conn)
+                return;
+            if (LocalSession.LobbyRoomId != roomId) return;
+
+            // 기다리는 사이에 다른 사람이 들어왔을 수 있어서 인원 등을 다시 본다.
+            reason ??= BasicReason(msg);
+            if (reason == null && owner == null)
+                reason = "참가표가 맞지 않아요. 로비에서 다시 참가해 주세요.";
+            if (reason == null && IsAccountConnected(owner.AccountId))
+                reason = "이 계정은 이미 섬에 접속해 있어요.";
+            if (reason != null)
+            {
+                Reject(conn, reason);
+                return;
+            }
+
+            Accept(conn, owner.Nickname, owner.AccountId);
+        }
+
+        private static bool IsAccountConnected(long accountId)
+        {
+            if (accountId == 0) return false;
+            foreach (var p in Players())
+                if (p.AccountId == accountId) return true;
+            return false;
+        }
+
+        private void Reject(NetworkConnectionToClient conn, string reason)
+        {
+            conn.Send(new Msg.JoinReply { Accepted = false, Reason = reason });
+            conn.isAuthenticated = false;
+            StartCoroutine(DisconnectLater(conn));
+        }
+
+        private void Accept(NetworkConnectionToClient conn, string nickname, long accountId)
+        {
+            var info = new LocalPlayerInfo { Nickname = UniqueNickname(nickname), Slot = FreeSlot(), AccountId = accountId };
             conn.authenticationData = info;
             conn.Send(new Msg.JoinReply
             {
@@ -130,6 +219,7 @@ namespace ProjectCE.Features.LocalMulti
                 Nickname = LocalSession.Nickname,
                 Protocol = LocalSession.ProtocolVersion,
                 GenVersion = IslandMapGenerator.GenVersion,
+                Ticket = LocalSession.JoinTicket,
             });
         }
 

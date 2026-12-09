@@ -52,6 +52,7 @@ namespace ProjectCE.Features.LocalMulti
             var roomName = SessionLaunch.RoomName;
             // 계정 닉네임을 섬 이름표로 쓴다(2자 미만이면 저장된 닉네임 그대로).
             LocalSession.Nickname = SessionLaunch.Nickname;
+            LocalSession.SetLobby(SessionLaunch.LobbyRoomId, SessionLaunch.Ticket);
             SessionLaunch.Clear();
 
             var manager = LocalNetworkManager.Instance;

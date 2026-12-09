@@ -34,6 +34,23 @@ namespace ProjectCE.Features.LocalMulti
         /// <summary>방장이 정해 준 최종 닉네임(같은 이름이 있으면 뒤에 (2)가 붙음).</summary>
         public static string ConfirmedNickname { get; set; } = "";
 
+        /// <summary>
+        /// 방장: 로비 서버의 방 번호. 0이 아니면 참가자는 참가표를 내야 하고, 방장이 로비 API로 확인해 계정을 안다(A1).
+        /// 0이면 같은 공유기 방(로비를 거치지 않음)이라 참가표 없이 손님으로 받는다.
+        /// 접속을 다시 시도해도(ResetGame) 남아야 해서 따로 둔다.
+        /// </summary>
+        public static long LobbyRoomId { get; private set; }
+
+        /// <summary>참가자: 로비에서 받은 참가표. 없으면 빈 문자열.</summary>
+        public static string JoinTicket { get; private set; } = "";
+
+        /// <summary>아웃게임(로비 서버)을 거쳐 왔을 때 채운다. 같은 공유기 방 화면에서 열거나 참가하면 비운다.</summary>
+        public static void SetLobby(long roomId, string ticket)
+        {
+            LobbyRoomId = roomId;
+            JoinTicket = ticket ?? "";
+        }
+
         /// <summary>로비로 돌아왔을 때 보여 줄 안내(접속 실패, 방장 종료 등). 보여 주고 나면 비운다.</summary>
         public static string LastMessage { get; set; }
 
@@ -82,6 +99,7 @@ namespace ProjectCE.Features.LocalMulti
         private static void ResetOnPlay()
         {
             ResetGame();
+            SetLobby(0, null);
             LastMessage = null;
         }
     }
