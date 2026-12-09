@@ -36,6 +36,7 @@
     <!-- 방장 판정(가방 사본·판정 규칙)도 Unity 없이 검사한다. 네트워크·메시지 부분(Network/, Messages/)은 Mirror가 필요해서 뺀다. -->
     <Compile Include="..\..\..\Assets\_Project\Core\Scripts\Items\ResourceType.cs" Link="CoreItems\ResourceType.cs" />
     <Compile Include="..\..\..\Assets\_Project\Core\Scripts\Items\ResourceCost.cs" Link="CoreItems\ResourceCost.cs" />
+    <Compile Include="..\..\..\Assets\_Project\Core\Scripts\Survival\PlayerVitals.cs" Link="CoreSurvival\PlayerVitals.cs" />
     <Compile Include="..\..\..\Assets\_Project\Features\HostAuthority\Scripts\Rules\*.cs" Link="HostAuthority\%(Filename)%(Extension)" />
     <Compile Include="..\..\..\Assets\_Project\Features\HostAuthority\Scripts\PlayerState\*.cs" Link="HostAuthority\%(Filename)%(Extension)" />
   </ItemGroup>

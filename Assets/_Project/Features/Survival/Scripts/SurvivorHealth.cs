@@ -71,6 +71,16 @@ namespace ProjectCE.Features.Survival
             flash = 0;
         }
 
+        // 저장본·방장이 보낸 값으로 맞춘다(섬 세이브). 0이면 기절한 채로 기절 시간을 처음부터 센다.
+        public void Restore(float value)
+        {
+            Current = Mathf.Clamp(value, 0, Max);
+            sinceHit = tuning.RegenDelay;
+            invulnerable = 0;
+            flash = 0;
+            faintTime = Fainted ? tuning.FaintSeconds : 0;
+        }
+
         public void Tick(float dt)
         {
             invulnerable -= dt;

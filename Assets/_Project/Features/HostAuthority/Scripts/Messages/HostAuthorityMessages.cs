@@ -1,3 +1,4 @@
+using ProjectCE.Core;
 using Mirror;
 using UnityEngine;
 
@@ -19,8 +20,37 @@ namespace ProjectCE.Features.HostAuthority
         public struct BagReport : NetworkMessage
         {
             public int AppliedRequest;
+            /// <summary>적용한 저장본 되돌리기(PlayerRestore) 번호. 방장은 이보다 새 번호를 보냈으면 이 보고를 버린다.</summary>
+            public int Restored;
             public int[] Types;
             public int[] Counts;
+        }
+
+        // ---- 생존 수치·장비 보고 (B2) ----
+
+        /// <summary>참가자 → 방장: 지금 생존 수치와 입은 장비(1초마다, 장비가 바뀌면 바로). 방장은 좋아질 수 있는 만큼만 믿는다.</summary>
+        public struct VitalsReport : NetworkMessage
+        {
+            public int Restored;
+            public PlayerVitals Vitals;
+            /// <summary>PlayerEquipment 칸 순서, 빈 칸은 -1.</summary>
+            public int[] Worn;
+        }
+
+        // ---- 섬 세이브 되돌리기 ----
+
+        /// <summary>
+        /// 방장 → 그 사람(방장 자신 포함): 섬 저장본에 남아 있던 내 가방·장비·생존 수치. 받으면 그대로 맞추고,
+        /// 이후 보고에 Seq를 실어 보낸다. 섬에 처음 들어왔을 때와 아침으로 되감았을 때 온다.
+        /// </summary>
+        public struct PlayerRestore : NetworkMessage
+        {
+            public int Seq;
+            public int[] Types;
+            public int[] Counts;
+            public int[] Worn;
+            public bool HasVitals;
+            public PlayerVitals Vitals;
         }
 
         // ---- 바닥에 버리기 (B6) ----

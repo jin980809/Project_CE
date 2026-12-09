@@ -53,11 +53,20 @@ namespace ProjectCE.Features.HostAuthority
 
         private static int _nextRequest;
         private static int _applied;
+        // 적용한 저장본 되돌리기 번호. 보고마다 실어 보낸다.
+        private static int _restored;
         private static bool _dirty;
         private static float _reportAt;
         private static bool _registered;
 
         public static PlayerInventory Bag { get; private set; }
+
+        // 생존 수치·장비 보고(B2). 내 생존자의 수치는 사냥 기능(IslandField)이, 장비는 가방과 같은 오브젝트의 PlayerEquipment가 들고 있다.
+        private const float VitalsInterval = 1f;
+        private static IslandField _island;
+        private static PlayerEquipment _equipment;
+        private static float _vitalsAt;
+        private static bool _wornDirty;
 
         /// <summary>방장이 거절했다. (요청 번호, 이유 코드) 화면 안내에 쓴다.</summary>
         public static event Action<int, string> Rejected;
@@ -70,14 +79,22 @@ namespace ProjectCE.Features.HostAuthority
             if (bag == null) return;
             bag.Changed += MarkDirty;
             _dirty = true;
+            _equipment = bag.GetComponent<PlayerEquipment>();
+            if (_equipment != null) _equipment.Changed += MarkWornDirty;
+            _island = UnityEngine.Object.FindFirstObjectByType<IslandField>();
+            _vitalsAt = 0f;
         }
 
         public static void Detach()
         {
             // 씬이 바뀌어 가방이 이미 지워졌어도 구독 해제는 C# 객체라 안전하다.
             if (!ReferenceEquals(Bag, null)) Bag.Changed -= MarkDirty;
+            if (!ReferenceEquals(_equipment, null)) _equipment.Changed -= MarkWornDirty;
             Bag = null;
+            _equipment = null;
+            _island = null;
             _dirty = false;
+            _wornDirty = false;
         }
 
         /// <summary>
@@ -202,6 +219,7 @@ namespace ProjectCE.Features.HostAuthority
             NetworkClient.ReplaceHandler<Msg.DropResult>(OnDropResult);
             NetworkClient.ReplaceHandler<Msg.RemoveResult>(OnRemoveResult);
             NetworkClient.ReplaceHandler<Msg.CraftResult>(OnCraftResult);
+            NetworkClient.ReplaceHandler<Msg.PlayerRestore>(OnPlayerRestore);
             _registered = true;
         }
 
@@ -211,6 +229,7 @@ namespace ProjectCE.Features.HostAuthority
             _registered = false;
             _nextRequest = 0;
             _applied = 0;
+            _restored = 0;
             Pending.Clear();
             Blocks.Clear();
             Removes.Clear();
@@ -223,9 +242,59 @@ namespace ProjectCE.Features.HostAuthority
             // 섬 씬이 내려가 가방이 지워졌다.
             if (!ReferenceEquals(Bag, null) && Bag == null) Detach();
             ApplyBlocks();
+            if (Bag == null || !NetworkClient.isConnected) return;
 
-            if (!_dirty || Bag == null || !NetworkClient.isConnected || Time.unscaledTime < _reportAt) return;
+            // 장비가 바뀌면 바로 보낸다: 벗은 옷이 가방에 들어온 보고보다 먼저 도착해야 방장이 그 증가를 설명할 수 있다.
+            if (_wornDirty || Time.unscaledTime >= _vitalsAt) SendVitals();
+            if (!_dirty || Time.unscaledTime < _reportAt) return;
             SendReport();
+        }
+
+        private static void MarkWornDirty() => _wornDirty = true;
+
+        private static void SendVitals()
+        {
+            _wornDirty = false;
+            _vitalsAt = Time.unscaledTime + VitalsInterval;
+            if (_island == null) _island = UnityEngine.Object.FindFirstObjectByType<IslandField>();
+            if (_island == null) return;
+            NetworkClient.Send(new Msg.VitalsReport
+            {
+                Restored = _restored,
+                Vitals = _island.CaptureVitals(),
+                Worn = _equipment != null ? _equipment.CaptureWorn() : null,
+            });
+        }
+
+        // 방장이 섬 저장본의 내 가방·장비·수치를 보냈다(섬에 들어왔거나 아침으로 되감음). 그대로 맞추고 바로 다시 보고한다.
+        private static void OnPlayerRestore(Msg.PlayerRestore msg)
+        {
+            if (msg.Seq <= _restored) return;
+            _restored = msg.Seq;
+            if (Bag != null && msg.Types != null && msg.Counts != null)
+            {
+                Bag.Clear();
+                int n = Math.Min(Bag.SlotCount, Math.Min(msg.Types.Length, msg.Counts.Length));
+                for (int i = 0; i < n; i++)
+                {
+                    if (msg.Counts[i] <= 0 || !Enum.IsDefined(typeof(ResourceType), msg.Types[i])) continue;
+                    Bag.PutInto(i, (ResourceType)msg.Types[i], msg.Counts[i]);
+                }
+            }
+            if (_equipment != null) _equipment.RestoreWorn(msg.Worn);
+            if (msg.HasVitals)
+            {
+                if (_island == null) _island = UnityEngine.Object.FindFirstObjectByType<IslandField>();
+                if (_island == null || !_island.RestoreVitals(msg.Vitals))
+                    Debug.LogWarning("[HostAuthority] 저장된 생존 수치를 맞추지 못했어요(섬이 아직 없거나 값이 이상함).");
+            }
+            Debug.Log($"[HostAuthority] 섬 저장본의 내 가방·수치를 받았어요 (되돌리기 {msg.Seq})");
+            _dirty = Bag != null;
+            if (Bag != null && NetworkClient.isConnected)
+            {
+                SendReport();
+                SendVitals();
+            }
         }
 
         /// <summary>
@@ -251,7 +320,7 @@ namespace ProjectCE.Features.HostAuthority
                 types[i] = (int)slot.Type;
                 counts[i] = slot.Count;
             }
-            NetworkClient.Send(new Msg.BagReport { AppliedRequest = _applied, Types = types, Counts = counts });
+            NetworkClient.Send(new Msg.BagReport { AppliedRequest = _applied, Restored = _restored, Types = types, Counts = counts });
         }
 
         private static void MarkDirty() => _dirty = true;

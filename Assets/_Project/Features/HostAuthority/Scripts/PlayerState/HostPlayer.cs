@@ -5,14 +5,15 @@ using ProjectCE.Core;
 namespace ProjectCE.Features.HostAuthority
 {
     /// <summary>
-    /// 방장이 들고 있는 참가자 한 명의 상태. 지금은 가방(B4)만, 체력 등(B2)은 이후 추가한다.
+    /// 방장이 들고 있는 참가자 한 명의 상태. 가방(B4), 입은 장비, 생존 수치(B2, <see cref="Vitals"/>).
     ///
     /// 전환 기간 메모: 줍기·제작·물 뜨기 같은 "가방에 들어오는 일"이 아직 참가자 PC에서 일어난다.
     /// 그래서 당분간은 참가자가 가방이 바뀔 때마다 통째로 보고하고(<see cref="AcceptReport"/>), 방장은 그걸 사본으로 받는다.
     ///
     /// 들어온 것 장부: 방장이 허락해서 준 것(줍기·상자에서 꺼내기 등)을 <see cref="Grant"/>로 적어 두고,
     /// 보고에서 늘어난 만큼을 장부와 맞춰 본다. 장부로 설명이 안 되는 증가 = 방장이 모르는 길로 들어온 것(아직 안 바꾼 기능 또는 조작).
-    /// 장부 없이 설명되는 바꾸기: 빈 그릇이 줄고 같은 수만큼 물이 늘면 물 뜨기로 본다.
+    /// 장부 없이 설명되는 바꾸기: 빈 그릇이 줄고 같은 수만큼 물이 늘면 물 뜨기로 보고, 그릇에 든 물이 줄고 같은 수만큼 빈 그릇이 늘면 마시기로 본다.
+    /// 가방에서 음식·물이 빠지면 생존 수치(<see cref="Vitals"/>)가 그만큼 좋아져도 되는 것으로 적는다.
     /// 지금은 관찰만 한다(받아들이고 기록). 들어오는 길을 다 장부에 올린 뒤 막는다.
     /// </summary>
     public sealed class HostPlayer
@@ -39,6 +40,28 @@ namespace ProjectCE.Features.HostAuthority
 
         public int ConnectionId { get; }
         public HostBag Bag { get; }
+
+        /// <summary>방장이 믿는 생존 수치(B2).</summary>
+        public TrustedVitals Vitals { get; } = new TrustedVitals();
+
+        /// <summary>입은 장비(PlayerEquipment 칸 순서, 빈 칸은 -1). 수치 보고와 같이 온다. 아직 보고가 없으면 null.</summary>
+        public int[] Worn { get; set; }
+
+        /// <summary>
+        /// 방장이 저장본의 가방·수치를 보낸 횟수. 참가자는 적용한 뒤 이 번호를 보고에 실어 보낸다.
+        /// 적용하기 전에 보낸 보고(옛 가방)로 사본이 되돌아가지 않게, 이 번호보다 작은 보고는 버린다.
+        /// </summary>
+        public int RestoreSeq { get; private set; }
+
+        /// <summary>저장본의 가방·수치를 이 사람에게 보냈다. 사본도 그 상태로 맞춘다. 보낼 번호를 돌려준다.</summary>
+        public int Restored(int[] types, int[] counts, PlayerVitals? vitals, float now)
+        {
+            if (Bag.Load(types, counts)) BagKnown = true;
+            if (vitals.HasValue) Vitals.Set(vitals.Value, now);
+            _credits.Clear();
+            _spent.Clear();
+            return ++RestoreSeq;
+        }
 
         /// <summary>참가자에게서 가방 보고를 한 번이라도 받았다. 그 전에는 가방 판정을 모두 거절한다.</summary>
         public bool BagKnown { get; private set; }
@@ -182,6 +205,18 @@ namespace ProjectCE.Features.HostAuthority
                 if (left < pair.Value) _spent.Add(new Credit { Type = pair.Key, Amount = pair.Value - left, Until = now + SpentSeconds });
             }
             int bowlsSpent = Lost(ResourceType.Bowl);
+            // 마시기·상처 씻기: 그릇에 든 물 1잔이 같은 보고 안에서 빈 그릇 1개로 바뀐다.
+            int drunk = Lost(ResourceType.SeaWater) + Lost(ResourceType.PondWater) + Lost(ResourceType.BoiledWater) + Lost(ResourceType.PureWater);
+            foreach (var pair in _before)
+            {
+                _after.TryGetValue(pair.Key, out int left);
+                int lost = pair.Value - left;
+                if (lost <= 0) continue;
+                float hunger = HostPlayers.HungerOf?.Invoke(pair.Key) ?? 0f;
+                float thirst = HostPlayers.ThirstOf?.Invoke(pair.Key) ?? 0f;
+                if (hunger > 0 || thirst > 0) Vitals.AddFood(hunger * lost, thirst * lost, now);
+                if (pair.Key == ResourceType.Bandage || pair.Key == ResourceType.SeaWater) Vitals.AddCure(now);
+            }
             foreach (var pair in _after)
             {
                 _before.TryGetValue(pair.Key, out int was);
@@ -193,6 +228,12 @@ namespace ProjectCE.Features.HostAuthority
                     int use = Math.Min(gained, bowlsSpent);
                     gained -= use;
                     bowlsSpent -= use;
+                }
+                if (pair.Key == ResourceType.Bowl)
+                {
+                    int use = Math.Min(gained, drunk);
+                    gained -= use;
+                    drunk -= use;
                 }
                 for (int i = 0; i < _credits.Count && gained > 0; i++)
                 {

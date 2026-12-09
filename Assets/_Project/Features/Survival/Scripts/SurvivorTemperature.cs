@@ -89,6 +89,14 @@ namespace ProjectCE.Features.Survival
 
         float WeatherOffset(Weather weather) => weather == Weather.Storm ? tuning.StormOffset : weather == Weather.Rain ? tuning.RainOffset : 0;
 
+        // 저장본·방장이 보낸 체온으로 맞춘다(섬 세이브). 목표 체온은 다음 Tick에서 다시 정해진다.
+        public void Restore(float current)
+        {
+            Current = current;
+            Target = current;
+            abnormalTime = 0;
+        }
+
         public void Reset()
         {
             Current = tuning.StartTemperature;
