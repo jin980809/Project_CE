@@ -85,6 +85,15 @@ namespace ProjectCE.Features.HostAuthority
             _lastHit[animalId] = now;
         }
 
+        // ---- 낚싯대로 잡은 간격 ----
+
+        private float _lastRodCatch = float.NegativeInfinity;
+
+        /// <summary>낚싯대로 마지막으로 잡은 뒤 지난 시간(초). 처음이면 무한대.</summary>
+        public float SinceRodCatch(float now) => now - _lastRodCatch;
+
+        public void NoteRodCatch(float now) => _lastRodCatch = now;
+
         // ---- 바닥에 생기는 것 (C1 채집) ----
         // 참가자 PC가 바닥 아이템을 만들면(채집물이 튀어나옴, 가방이 차서 발밑에 떨굼 등) 방장에게 알려 온다.
         // 방장이 허락한 채집은 "생겨도 됨"으로, 거절한 채집은 "생기면 안 됨"으로 적어 두고 맞춰 본다.

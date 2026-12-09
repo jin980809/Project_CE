@@ -188,9 +188,10 @@ namespace ProjectCE.Features.LocalMulti
             if (NetworkServer.active) NetworkServer.SendToReady(new Msg.FishRemove { Id = id });
         }
 
-        private void OnFishCaught(long id)
+        private void OnFishCaught(long id, Vector3 at, bool rod)
         {
-            if (NetworkClient.isConnected && !NetworkServer.active) NetworkClient.Send(new Msg.FishCatch { Id = id });
+            if (!NetworkClient.isConnected || NetworkServer.active) return;
+            NetworkClient.Send(new Msg.FishCatch { Id = id, Point = at, Rod = rod });
         }
 
         private void OnFishScareRequested(Vector3 point, float radius)
@@ -354,12 +355,12 @@ namespace ProjectCE.Features.LocalMulti
             {
                 if (conn is LocalConnectionToClient) return;
                 var field = Instance?._field;
-                if (field == null) return;
-                // 방장 판정: 방장 물속에 그 물고기가 있고 낚싯대·창이 닿는 거리인지. 아니면 물고기는 그대로 두고,
-                // 잡은 사람 가방의 물고기는 장부에 없어 '방장이 모르는 증가'로 남는다(잡는 건 참가자 PC가 먼저 하므로 되돌리지는 못함).
-                Vector3? at = field.TryGetFishPosition(msg.Id, out var position) ? position : (Vector3?)null;
-                if (!HostAuthority.HostAuthorityServer.AllowFishCatch(conn, at)) return;
-                field.RemoveFish(msg.Id);
+                // 방장 판정: 물고기 번호가 있으면 방장 물속에 있는지, 잡은 자리가 닿는 거리인지, 창·낚싯대가 있는지,
+                // 낚싯대는 너무 자주 잡지 않는지. 허락하면 그 사람이 가방에 넣고, 아니면 놓친 것으로 한다.
+                Vector3? fish = msg.Id != 0 && field != null && field.TryGetFishPosition(msg.Id, out var position) ? position : (Vector3?)null;
+                bool ok = HostAuthority.HostAuthorityServer.AllowFishCatch(conn, msg.Id, fish, msg.Point, msg.Rod);
+                if (ok && msg.Id != 0) field?.RemoveFish(msg.Id);
+                conn.Send(new Msg.FishLanded { Ok = ok, Rod = msg.Rod });
             });
             NetworkServer.ReplaceHandler<Msg.FishScare>((conn, msg) =>
             {
@@ -463,6 +464,11 @@ namespace ProjectCE.Features.LocalMulti
                 if (NetworkServer.active) return;
                 bool mine = msg.By == LocalSession.Slot;
                 Instance?.Apply(f => f.ApplyBerryPicked(msg.Key, msg.Left, mine));
+            });
+            NetworkClient.ReplaceHandler<Msg.FishLanded>(msg =>
+            {
+                if (NetworkServer.active) return;
+                Instance?.Apply(f => f.ApplyFishLanded(msg.Ok, msg.Rod));
             });
             NetworkClient.ReplaceHandler<Msg.BerryDenied>(msg =>
             {

@@ -160,9 +160,9 @@ namespace ProjectCE.Features.Hunting
             if (caught)
             {
                 // 찌 근처 물고기 한 마리는 화면에서 없앤다(걸려 올라온 것).
+                caughtFishId = 0;
                 fishSchool?.TryCatch(bobberAt, 2f);
-                int added = supplies != null ? supplies.Add(ResourceType.Fish, 1) : 0;
-                camp.Notify(added > 0 ? "+날생선 1 (낚시)" : "가방이 가득 차 물고기를 놓아줬어요");
+                LandFish(bobberAt, true);
             }
             else if (message != null) camp.Notify(message);
         }

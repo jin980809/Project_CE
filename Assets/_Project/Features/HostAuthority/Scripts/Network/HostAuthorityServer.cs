@@ -414,17 +414,28 @@ namespace ProjectCE.Features.HostAuthority
 
         // ================= 물고기 =================
 
-        /// <summary>방장: 참가자가 잡았다는 물고기가 방장 물속에 있고 닿는 거리인지. 허락하면 물고기 1마리를 장부에 적는다. 방장 자신은 늘 true.</summary>
-        /// <param name="fishPosition">방장 물속의 그 물고기 자리. 모르는 물고기면 null(거절).</param>
-        public static bool AllowFishCatch(NetworkConnectionToClient conn, Vector3? fishPosition)
+        /// <summary>방장: 참가자가 잡은 물고기를 가방에 넣어도 되는지. 허락하면 물고기 1마리를 장부에 적는다. 방장 자신은 늘 true.</summary>
+        /// <param name="fishId">잡은 물고기 번호. 낚싯대가 입질로 잡았으면 0.</param>
+        /// <param name="fishPosition">방장 물속의 그 물고기 자리. 모르는 물고기면 null.</param>
+        /// <param name="point">잡은 자리(찌, 창으로 겨눈 곳).</param>
+        public static bool AllowFishCatch(NetworkConnectionToClient conn, long fishId, Vector3? fishPosition, Vector3 point, bool rod)
         {
             if (conn == null || conn is LocalConnectionToClient) return true;
-            if (fishPosition == null)
+            if (!Finite(point)) return false;
+            var from = PositionOf(conn);
+            float distance = from != null ? Vector3.Distance(from.Value, point) : 0f;
+            float gap = fishPosition != null ? Vector3.Distance(fishPosition.Value, point) : 0f;
+            var player = HostPlayers.GetOrCreate(conn.connectionId);
+            float now = Time.unscaledTime;
+            var verdict = HuntRule.CheckFish(rod, fishPosition != null, distance, gap,
+                HasItem(conn, rod ? ResourceType.FishingRod : ResourceType.Spear),
+                player != null ? player.SinceRodCatch(now) : float.PositiveInfinity);
+            if (!verdict.Ok)
             {
-                Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 물고기 잡기 거절: 방장이 모르는 물고기");
+                Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 물고기 잡기 거절: {verdict.Reason} ({(rod ? "낚싯대" : "창")}, 번호 {fishId}, 거리 {distance:0.0}m)");
                 return false;
             }
-            if (!InReach(conn, fishPosition.Value, ReachRule.Fish, "물고기 잡기")) return false;
+            if (rod) player?.NoteRodCatch(now);
             Granted(conn, ResourceType.Fish, 1);
             return true;
         }

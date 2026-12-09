@@ -452,10 +452,20 @@ namespace ProjectCE.Features.LocalMulti
             public long Id;
         }
 
-        /// <summary>참가자 → 방장: 내가 이 물고기를 잡았다(내 화면에서는 이미 없앰).</summary>
+        /// <summary>참가자 → 방장: 물고기를 잡았다(내 화면에서는 이미 없앰). 가방에 넣어도 되는지 묻는다.
+        /// 낚싯대는 물고기 무리와 상관없이 입질로 잡히기도 해서 Id가 0일 수 있다.</summary>
         public struct FishCatch : NetworkMessage
         {
             public long Id;
+            public UnityEngine.Vector3 Point;
+            public bool Rod;
+        }
+
+        /// <summary>방장 → 그 참가자: 잡은 물고기를 가방에 넣어도 되는지(방장 판정).</summary>
+        public struct FishLanded : NetworkMessage
+        {
+            public bool Ok;
+            public bool Rod;
         }
 
         /// <summary>참가자 → 방장: 빗나간 창이 이 둘레 물고기를 놀라게 했다.</summary>

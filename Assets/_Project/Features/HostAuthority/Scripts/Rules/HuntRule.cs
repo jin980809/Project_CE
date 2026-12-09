@@ -64,6 +64,32 @@ namespace ProjectCE.Features.HostAuthority
             return Verdict.Allow;
         }
 
+        /// <summary>잡은 자리와 방장 물속 그 물고기 사이 최대 거리(m). 잡는 반경 2m + 헤엄치는 중 여유.</summary>
+        public const float FishGap = 4f;
+
+        /// <summary>낚싯대로 다시 잡기까지 최소 시간(초). 입질은 빨라도 4초 뒤에 온다.</summary>
+        public const float RodMinGap = 3f;
+
+        /// <summary>
+        /// 물고기 잡기 판정. 창은 방장 물속의 물고기를 맞혀야 하고, 낚싯대는 물고기 무리와 상관없이 입질로도 잡힌다.
+        /// </summary>
+        /// <param name="rod">낚싯대로 잡았는지(아니면 창).</param>
+        /// <param name="fishKnown">방장 물속에 그 물고기가 있는지.</param>
+        /// <param name="pointDistance">잡은 자리(찌·겨눈 곳)와 그 사람 위치 사이 거리(m). 모르면 0.</param>
+        /// <param name="fishGap">잡은 자리와 그 물고기 사이 거리(m). 물고기를 모르면 0.</param>
+        /// <param name="hasTool">가방에 낚싯대(또는 창)가 있는지. 가방을 모르면 true.</param>
+        /// <param name="sinceRodCatch">그 사람이 낚싯대로 마지막으로 잡은 뒤 지난 시간(초). 처음이면 무한대.</param>
+        public static Verdict CheckFish(bool rod, bool fishKnown, float pointDistance, float fishGap, bool hasTool, float sinceRodCatch)
+        {
+            if (!Finite(pointDistance) || !Finite(fishGap) || float.IsNaN(sinceRodCatch)) return Verdict.Deny(RejectReasons.BadValue);
+            if (!hasTool) return Verdict.Deny(RejectReasons.NoWeapon);
+            if (!rod && !fishKnown) return Verdict.Deny(RejectReasons.NotFound);
+            if (pointDistance > ReachRule.Fish) return Verdict.Deny(RejectReasons.TooFar);
+            if (fishKnown && fishGap > FishGap) return Verdict.Deny(RejectReasons.TooFar);
+            if (rod && sinceRodCatch < RodMinGap) return Verdict.Deny(RejectReasons.TooFast);
+            return Verdict.Allow;
+        }
+
         private static bool Finite(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
     }
 }

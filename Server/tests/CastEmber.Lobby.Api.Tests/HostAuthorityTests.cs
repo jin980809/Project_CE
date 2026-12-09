@@ -386,4 +386,19 @@ public class HostAuthorityTests
         Assert.Equal(reason == null, verdict.Ok);
         if (reason != null) Assert.Equal(reason, verdict.Reason);
     }
+
+    [Theory]
+    [InlineData(false, true, 2f, 1f, true, 100f, null)]
+    [InlineData(false, false, 2f, 0f, true, 100f, RejectReasons.NotFound)] // 창은 물고기를 맞혀야 함
+    [InlineData(true, false, 5f, 0f, true, 100f, null)]                   // 낚싯대는 입질로도 잡힘
+    [InlineData(true, false, 5f, 0f, true, 1f, RejectReasons.TooFast)]
+    [InlineData(true, false, 30f, 0f, true, 100f, RejectReasons.TooFar)]
+    [InlineData(false, true, 2f, 9f, true, 100f, RejectReasons.TooFar)]    // 엉뚱한 물고기 번호
+    [InlineData(true, false, 5f, 0f, false, 100f, RejectReasons.NoWeapon)]
+    public void Fish_catch_checks_fish_reach_tool_and_rod_interval(bool rod, bool known, float distance, float gap, bool tool, float since, string? reason)
+    {
+        var verdict = HuntRule.CheckFish(rod, known, distance, gap, tool, since);
+        Assert.Equal(reason == null, verdict.Ok);
+        if (reason != null) Assert.Equal(reason, verdict.Reason);
+    }
 }
