@@ -192,6 +192,24 @@ namespace ProjectCE.Features.LocalMulti
             public int From;
         }
 
+        /// <summary>사다리를 세웠다(발 위치·수평 방향·길이·기울기·꼭대기 자리는 세운 PC가 잰 값 그대로).</summary>
+        public struct LadderBuilt : NetworkMessage
+        {
+            public long Id;
+            public int From;
+            public UnityEngine.Vector3 Position;
+            public UnityEngine.Quaternion Rotation;
+            public float Length;
+            public float Lean;
+            public UnityEngine.Vector3 Landing;
+        }
+
+        public struct LadderRemoved : NetworkMessage
+        {
+            public long Id;
+            public int From;
+        }
+
         /// <summary>방장 → 모두: 상자 안 물건 전부(칸 순서대로 종류 번호와 개수).</summary>
         public struct ChestContents : NetworkMessage
         {

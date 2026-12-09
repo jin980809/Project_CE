@@ -475,6 +475,7 @@ namespace ProjectCE.Features.Hunting
             if (waterMap != null) fishSchool = new FishSchool(waterMap, transform, paint);
             campfireBuilder = new CampfireBuilder(this);
             Facilities.Register(FacilityKind.Campfire, campfireBuilder);
+            RegisterLadder();
             if (heldItem != null) archer.StowNow();
             view = Camera.main;
             if (view)
@@ -740,6 +741,8 @@ namespace ProjectCE.Features.Hunting
             UpdateRest();
             // 텐트 E(눕기)는 모닥불·줍기보다 먼저 본다(쓰면 그 프레임 E를 넘기지 않음).
             UpdateTent(dt);
+            // 사다리 E(잡기·놓기)도 줍기보다 먼저 본다. 매달린 동안은 W·S로 오르내리고 걷기·점프는 하지 않는다.
+            UpdateLadder(dt);
             Look();
             UpdateSpearFishing(dt);
             UpdateRodFishing(dt);
@@ -754,7 +757,7 @@ namespace ProjectCE.Features.Hunting
             // 작업 자리로 걸어가는 중에도 마찬가지(자리에 닿을 때까지 조작을 막음).
             // 창 낚시로 찌르는 동안은 걷지 않는다(겨누는 동안은 활 조준처럼 천천히 걸을 수 있음).
             motionHold = spotActive || spearThrow >= 0 || RodLineOut || playerMotion != null && playerMotion.Holds(MotionActivity());
-            if (Picking || butchering || treating || MovementLocked || Stunned || Resting || Effects.Stiff || motionHold) input = Vector3.zero;
+            if (Picking || butchering || treating || MovementLocked || Stunned || Resting || Effects.Stiff || motionHold || Climbing) input = Vector3.zero;
             if (aiming && HuntInput.FirePressed) shotWanted = ShotMemory;
             // 쿼터뷰: WASD는 화면 기준(W = 화면 위쪽). 3인칭은 카메라 방향 기준(W = 화면 안쪽), 조준 중에는 조준 방향 기준(A/D 옆걸음, S 뒷걸음).
             float moveYaw = cam == null ? _player.eulerAngles.y : aiming ? cam.AimYaw : cam.Yaw;
@@ -774,7 +777,7 @@ namespace ProjectCE.Features.Hunting
                 _player.rotation = Quaternion.RotateTowards(_player.rotation, ChopFacing(), dt * SpotTurn);
             // 몸은 커서 쪽(조준 중에는 조준 방향, 달릴 때는 가는 쪽)을 본다. 그래서 걸을 때는 옆걸음·뒷걸음도 된다.
             // 줍기·손질·건설·나무베기·치료 중에는 그쪽 코드가 몸을 돌리거나 멈춰 있으므로 건드리지 않는다.
-            if (!Picking && !butchering && !treating && !MovementLocked && !Health.Fainted && !Resting && !Effects.Stiff && !motionHold)
+            if (!Picking && !butchering && !treating && !MovementLocked && !Health.Fainted && !Resting && !Effects.Stiff && !motionHold && !Climbing)
                 _player.rotation = Quaternion.RotateTowards(_player.rotation, Quaternion.Euler(0, yaw, 0), dt * 720);
             if (turnToWalk)
             {
@@ -820,7 +823,7 @@ namespace ProjectCE.Features.Hunting
             else
             {
                 underwater = false;
-                Jump(dt);
+                if (!Climbing) Jump(dt);
             }
             blend = Mathf.MoveTowards(blend, walking && !swimming ? 1 : 0, dt * 8);
             swimWeight = Mathf.MoveTowards(swimWeight, swimming ? 1f : 0f, dt * 3f);
@@ -1385,7 +1388,7 @@ namespace ProjectCE.Features.Hunting
             // 치료·휴식·경직 중에도 짐승을 줍거나 손질하지 않는다(무릎을 이미 꿇고 있다).
             waterHere = WaterKind.None;
             nearBush = -1;
-            if (!Picking && !butchering && (swimming || MovementLocked || Stunned || treating || Resting || Effects.Stiff))
+            if (!Picking && !butchering && (swimming || MovementLocked || Stunned || treating || Resting || Effects.Stiff || Climbing))
             {
                 nearby = null;
                 nearbyRat = null;
@@ -1828,6 +1831,7 @@ namespace ProjectCE.Features.Hunting
                 else if (line == null && waterHere != WaterKind.None) line = WaterHint();
                 // 텐트는 E를 먼저 쓰므로(UpdateTent) 안내도 앞에 둔다.
                 line = TentHint() ?? line;
+                line = LadderHint() ?? line;
             }
             if (line == null && !PlayerFocus.CursorWanted && !MovementLocked && !Stunned && !Picking && !swimming && !archer.Switching)
             {
@@ -1867,7 +1871,7 @@ namespace ProjectCE.Features.Hunting
             bool held = HuntInput.AimHeld;
             if (!held) aimBlocked = false;
             // 퀵슬롯이 없는 테스트 씬에서는 우클릭으로 활을 먼저 꺼냅니다.
-            bool free = Application.isFocused && !Picking && !butchering && !treating && !MovementLocked && !Stunned;
+            bool free = Application.isFocused && !Picking && !butchering && !treating && !MovementLocked && !Stunned && !Climbing;
             if (heldItem == null)
             {
                 if (free && !aiming && archer.Stowed && HuntInput.AimPressed) archer.Toggle();
@@ -1913,7 +1917,7 @@ namespace ProjectCE.Features.Hunting
                 swingTime = -1;
                 return;
             }
-            bool free = Application.isFocused && !Picking && !butchering && !treating && !MovementLocked && !Stunned;
+            bool free = Application.isFocused && !Picking && !butchering && !treating && !MovementLocked && !Stunned && !Climbing;
             bool windowOpen = PlayerFocus.CursorWanted;
             if (swingTime >= 0)
             {
@@ -2010,7 +2014,7 @@ namespace ProjectCE.Features.Hunting
 
         void UpdateSpearFishing(float dt)
         {
-            bool free = Application.isFocused && !Picking && !butchering && !treating && !MovementLocked && !Stunned && !Resting && !spotActive;
+            bool free = Application.isFocused && !Picking && !butchering && !treating && !MovementLocked && !Stunned && !Resting && !spotActive && !Climbing;
             bool canAim = SpearHeld && !swimming && !Health.Fainted && free && !PlayerFocus.CursorWanted
                 && waterMap != null && waterMap.WaterNear(_player.position, SpearWaterReach) != WaterKind.None;
             if (spearThrow >= 0)
@@ -3552,7 +3556,7 @@ namespace ProjectCE.Features.Hunting
                 rest = RestPose.None;
                 return;
             }
-            if (Health.Fainted || Effects.Stiff || Picking || butchering || treating || MovementLocked || Stunned || Airborne) return;
+            if (Health.Fainted || Effects.Stiff || Picking || butchering || treating || MovementLocked || Stunned || Airborne || Climbing) return;
             if (aiming) SetAiming(false);
             rest = RestPose.Sit;
             restHits = Health.Hits;
@@ -3769,16 +3773,16 @@ namespace ProjectCE.Features.Hunting
         /// <summary>E를 사냥이 쓰려는 중(줍거나 손질할 짐승이 손 닿는 곳에 있거나 모닥불 옆). 그동안 건설은 E(이어 짓기)를 양보한다.</summary>
         internal bool WantsUseKey => archer != null && camp != null && (Picking || butchering || carcass != null
             || (NearCamp != null && (heldItem == null || NearCamp.TakeOutAction() != null))
-            || nearby != null || nearbyRat != null || nearbyCritter != null || nearBush >= 0 || nearTent != null);
+            || nearby != null || nearbyRat != null || nearbyCritter != null || nearBush >= 0 || nearTent != null || nearLadder != null || Climbing);
 
         /// <summary>E를 사냥이 쓰려는 중(주울 짐승이 손 닿는 곳에 있음). 그동안 재료 줍기는 E를 양보한다.</summary>
         /// <summary>조준 중이면 true. 그동안 좌클릭은 활 쏘기라 채집하지 않는다.</summary>
         internal bool Aiming => aiming;
 
         /// <summary>사냥감을 줍거나 손질하는 중이면 true. 그동안 채집하지 않는다.</summary>
-        internal bool HandsBusy => Picking || butchering;
+        internal bool HandsBusy => Picking || butchering || Climbing;
 
-        internal bool WantsPickUpKey => archer != null && (Picking || butchering || nearby != null || nearbyRat != null || nearbyCritter != null || nearTent != null);
+        internal bool WantsPickUpKey => archer != null && (Picking || butchering || nearby != null || nearbyRat != null || nearbyCritter != null || nearTent != null || nearLadder != null || Climbing);
 
         internal Vector3 PlayerPosition => _player.position;
 
@@ -4019,6 +4023,7 @@ namespace ProjectCE.Features.Hunting
             if (markerFish) Destroy(markerFish);
             bloodTrail?.Dispose();
             if (campfireBuilder != null) Facilities.Unregister(FacilityKind.Campfire, campfireBuilder);
+            UnregisterLadder();
             playerMotion?.Dispose();
             archer?.Dispose();
             foreach (var h in hares) h.motion.Dispose();

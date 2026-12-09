@@ -136,6 +136,14 @@
       "seconds": 3,
       "output": { "id": "fence_panel_kit", "count": 1 },
       "costs": [ { "id": "wood", "count": 2 } ]
+    },
+    {
+      "id": "ladder",
+      "name": "사다리",
+      "place": "workbench",
+      "seconds": 6,
+      "output": { "id": "ladder_kit", "count": 1 },
+      "costs": [ { "id": "wood", "count": 6 }, { "id": "herb", "count": 3 } ]
     }
   ]
 }
