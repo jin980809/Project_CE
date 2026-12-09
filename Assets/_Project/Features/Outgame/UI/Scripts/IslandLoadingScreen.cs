@@ -13,8 +13,9 @@ namespace ProjectCE.Features.Outgame
     /// 아웃게임 → 임시 로비 → 섬 순서로 씬을 거친다. 임시 로비 화면이 보이지 않게, 씬이 바뀌어도 남는(DontDestroyOnLoad) 화면으로 덮는다.
     /// 씬·프리팹 없이 코드로 만든다(임시 로비 씬을 고치지 않으려고).
     ///
-    /// 다 됐다고 보는 때: 아웃게임·임시 로비가 아닌 씬에서 내 생존자(Mirror localPlayer)가 생긴 뒤 잠깐.
-    /// 섬(WorldGen)을 직접 참조하지 않으려고 생존자 생성으로 판단한다(섬은 씬 Awake에서 먼저 만들어진다).
+    /// 다 됐다고 보는 때: 아웃게임·임시 로비가 아닌 씬(섬)이 열리고 Mirror 접속이 준비(ready)된 뒤 잠깐.
+    /// 섬은 씬 Awake에서 바로 만들어지고 내 생존자는 씬에 처음부터 있어서, 씬이 열리고 준비되면 놀 수 있다.
+    /// (Mirror localPlayer는 쓰지 않는다: 로컬 멀티는 씬의 생존자를 쓰고 네트워크 아바타는 따로 따라간다.)
     /// </summary>
     public sealed class IslandLoadingScreen : MonoBehaviour
     {
@@ -73,7 +74,7 @@ namespace ProjectCE.Features.Outgame
             var onIsland = scene != LobbyScene && scene != OutgameScene;
             var elapsed = Time.unscaledTime - _startedAt;
 
-            if (onIsland && NetworkClient.localPlayer != null)
+            if (onIsland && (NetworkClient.ready || !NetworkClient.active))
             {
                 if (_readyAt < 0f)
                 {
