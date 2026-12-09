@@ -303,6 +303,15 @@ namespace ProjectCE.Features.HostAuthority
             return InReach(conn, corpsePosition.Value, ReachRule.Corpse, "쓰러진 몸 가져가기");
         }
 
+        // ================= 모닥불 요리 =================
+
+        /// <summary>방장: 참가자가 모닥불 꼬치·그릇에 손이 닿는지. 방장 자신은 늘 true.</summary>
+        public static bool AllowCamp(NetworkConnectionToClient conn, Vector3 fire)
+        {
+            if (conn == null || conn is LocalConnectionToClient) return true;
+            return InReach(conn, fire, ReachRule.Camp, "모닥불 요리");
+        }
+
         // ================= 열매 =================
 
         /// <summary>방장: 참가자가 덤불 열매를 따도 되는지(손 닿는 거리). 허락하면 나올 수 있는 열매를 장부에 적는다. 방장 자신은 늘 true.</summary>

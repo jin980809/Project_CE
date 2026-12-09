@@ -120,33 +120,52 @@ namespace ProjectCE.Features.LocalMulti
         private static void OnServerRequest(NetworkConnectionToClient conn, Msg.CampRequest msg)
         {
             var camp = Find(msg.Id);
+            // 방장 판정: 모닥불에 손이 닿는지. 멀면 올리려던 재료는 돌려보내고, 꺼내기는 하지 않는다.
+            bool near = camp == null || HostAuthority.HostAuthorityServer.AllowCamp(conn, camp.Fire);
             switch (msg.Action)
             {
                 case Put:
                     if (msg.Arg > 2) break;
                     var raw = msg.Arg == 2 ? Camp.Item.Fish : msg.Arg == 1 ? Camp.Item.SmallMeat : Camp.Item.Meat;
-                    if (camp != null && camp.HostPut(raw)) break;
-                    conn.Send(new Msg.CampGive { Id = msg.Id, Action = Put, Type = (int)(msg.Arg == 2 ? ResourceType.Fish : msg.Arg == 1 ? ResourceType.SmallMeat : ResourceType.Meat), Amount = 1 });
+                    if (near && camp != null && camp.HostPut(raw)) break;
+                    Give(conn, new Msg.CampGive { Id = msg.Id, Action = Put, Type = (int)(msg.Arg == 2 ? ResourceType.Fish : msg.Arg == 1 ? ResourceType.SmallMeat : ResourceType.Meat), Amount = 1 });
                     return;
                 case StartPot:
-                    if (camp != null && camp.HostStartPot(msg.Arg == 1)) break;
-                    conn.Send(new Msg.CampGive { Id = msg.Id, Action = StartPot,
+                    if (near && camp != null && camp.HostStartPot(msg.Arg == 1)) break;
+                    Give(conn, new Msg.CampGive { Id = msg.Id, Action = StartPot,
                         Type = (int)(msg.Arg == 1 ? ResourceType.SeaWater : ResourceType.PondWater), Amount = msg.Arg == 1 ? 2 : 1 });
                     return;
                 case TakeMeat:
-                    if (camp == null || !camp.HostTakeMeat(msg.Arg, out var got)) return;
-                    conn.Send(new Msg.CampGive { Id = msg.Id, Action = TakeMeat, Type = (int)got, Amount = 1 });
+                    if (!near || camp == null || !camp.HostTakeMeat(msg.Arg, out var got)) return;
+                    Give(conn, new Msg.CampGive { Id = msg.Id, Action = TakeMeat, Type = (int)got, Amount = 1 });
                     break;
                 case TakePot:
-                    byte kind = camp != null ? camp.HostTakePot() : (byte)0;
+                    byte kind = near && camp != null ? camp.HostTakePot() : (byte)0;
                     if (kind == 0) return;
-                    conn.Send(new Msg.CampGive { Id = msg.Id, Action = TakePot, Arg = kind });
+                    Give(conn, new Msg.CampGive { Id = msg.Id, Action = TakePot, Arg = kind });
                     break;
                 default:
                     return;
             }
             // 바뀐 꼬치·그릇을 바로 모두에게.
             NetworkServer.SendToReady(StateMessage(msg.Id, camp));
+        }
+
+        // 그 사람에게 보내고, 가방에 들어갈 것을 방장 장부에 적는다(방장이 모르는 증가로 찍히지 않게).
+        private static void Give(NetworkConnectionToClient conn, Msg.CampGive give)
+        {
+            if (give.Action == TakePot)
+            {
+                if (give.Arg == 1) HostAuthority.HostAuthorityServer.Granted(conn, ResourceType.BoiledWater, 1);
+                else
+                {
+                    HostAuthority.HostAuthorityServer.Granted(conn, ResourceType.PureWater, 1);
+                    HostAuthority.HostAuthorityServer.Granted(conn, ResourceType.Bowl, 1);
+                    HostAuthority.HostAuthorityServer.Granted(conn, ResourceType.Salt, 1);
+                }
+            }
+            else HostAuthority.HostAuthorityServer.Granted(conn, (ResourceType)give.Type, give.Amount);
+            conn.Send(give);
         }
 
         // ================= 모두 =================
