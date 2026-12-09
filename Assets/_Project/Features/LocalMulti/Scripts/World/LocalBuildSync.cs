@@ -421,15 +421,15 @@ namespace ProjectCE.Features.LocalMulti
 
         public static void RegisterServerHandlers()
         {
-            NetworkServer.ReplaceHandler<Msg.SitePlaced>((conn, msg) => { if (!CanPlace(conn, msg.Position, "건축 현장 놓기")) return; msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
-            NetworkServer.ReplaceHandler<Msg.SiteState>((conn, msg) => { if (!CanWork(conn, msg.Id)) return; msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
+            NetworkServer.ReplaceHandler<Msg.SitePlaced>((conn, msg) => { if (!CanPlace(conn, msg.Position, "건축 현장 놓기")) { conn.Send(new Msg.SiteRemoved { Id = msg.Id, From = -1 }); return; } msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
+            NetworkServer.ReplaceHandler<Msg.SiteState>((conn, msg) => { if (!CanWork(conn, msg.Id)) { SendHostState(conn, msg.Id); return; } msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
             NetworkServer.ReplaceHandler<Msg.SiteRemoved>(OnServerSiteRemoved);
-            NetworkServer.ReplaceHandler<Msg.BenchBuilt>((conn, msg) => { if (!CanPlace(conn, msg.Position, "작업대 놓기")) return; msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
+            NetworkServer.ReplaceHandler<Msg.BenchBuilt>((conn, msg) => { if (!CanPlace(conn, msg.Position, "작업대 놓기")) { conn.Send(new Msg.BenchRemoved { Id = msg.Id, From = -1 }); return; } msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
             NetworkServer.ReplaceHandler<Msg.BenchRemoved>(OnServerBenchRemoved);
             NetworkServer.ReplaceHandler<Msg.FireBuilt>((conn, msg) => { if (!CanPlace(conn, msg.Position, "모닥불 놓기")) return; msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
-            NetworkServer.ReplaceHandler<Msg.ChestBuilt>((conn, msg) => { if (!CanPlace(conn, msg.Position, "상자 놓기")) return; msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
+            NetworkServer.ReplaceHandler<Msg.ChestBuilt>((conn, msg) => { if (!CanPlace(conn, msg.Position, "상자 놓기")) { conn.Send(new Msg.ChestRemoved { Id = msg.Id, From = -1 }); return; } msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
             NetworkServer.ReplaceHandler<Msg.ChestRemoved>(OnServerChestRemoved);
-            NetworkServer.ReplaceHandler<Msg.LadderBuilt>((conn, msg) => { if (!CanPlace(conn, msg.Position, "사다리 놓기")) return; msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
+            NetworkServer.ReplaceHandler<Msg.LadderBuilt>((conn, msg) => { if (!CanPlace(conn, msg.Position, "사다리 놓기")) { conn.Send(new Msg.LadderRemoved { Id = msg.Id, From = -1 }); return; } msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
             NetworkServer.ReplaceHandler<Msg.LadderRemoved>(OnServerLadderRemoved);
             NetworkServer.ReplaceHandler<Msg.FireFed>(OnServerFireFed);
         }
@@ -459,7 +459,17 @@ namespace ProjectCE.Features.LocalMulti
 
         // ---- 방장 판정: 놓기·망치질 ----
         // 놓는 것은 각자 PC가 먼저 하고 알려 온다(이 동기화의 방식). 방장은 그 사람이 닿을 수 없는 곳에 놓았거나
-        // 멀리서 망치질했다고 하면 다른 사람에게 퍼뜨리지 않는다. 정상 플레이에서는 걸리지 않는 거리라 되돌리기는 하지 않는다.
+        // 멀리서 망치질했다고 하면 다른 사람에게 퍼뜨리지 않고, 그 사람 화면도 되돌린다(놓은 것은 재료 없이 치우고, 망치질은 방장 상태로).
+        // 모닥불은 치우는 메시지가 없어 퍼뜨리지만 않는다.
+
+        private static void SendHostState(NetworkConnectionToClient conn, long id)
+        {
+            var site = Instance != null ? Instance.FindSite(id) : null;
+            if (site == null) return;
+            var state = StateMessage(id, site);
+            state.From = -1;
+            conn.Send(state);
+        }
 
         private static bool CanPlace(NetworkConnectionToClient conn, Vector3 at, string what) =>
             HostAuthority.HostAuthorityServer.AllowPlace(conn, at, what);
