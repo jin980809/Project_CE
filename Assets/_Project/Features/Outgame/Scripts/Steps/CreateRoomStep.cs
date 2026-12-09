@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using ProjectCE.Core;
 using ProjectCE.Core.Api;
+using UnityEngine;
 
 namespace ProjectCE.Features.Outgame
 {
@@ -64,9 +66,47 @@ namespace ProjectCE.Features.Outgame
 
             var name = string.IsNullOrWhiteSpace(roomName) ? world.Name : roomName.Trim();
 
-            // TODO(저장 시스템): 여기서 이 월드의 로컬 저장 번호와 클라우드(world.Latest) 저장 번호를 비교하고,
-            // 클라우드가 더 최신이면 받아 온 뒤 방을 연다.
-            await _flow.Room.EnterAsHostAsync(world, name, isPrivate ? password : null);
+            // 방을 열기 전에 저장본을 준비한다. 못 여는 월드면 방을 열지 않는다.
+            await PrepareSaveAsync(world);
+            try
+            {
+                await _flow.Room.EnterAsHostAsync(world, name, isPrivate ? password : null);
+            }
+            catch
+            {
+                WorldLaunch.Clear();
+                throw;
+            }
+        }
+
+        // 로컬과 클라우드 저장 번호를 비교해 클라우드가 새것이면 받아 오고, 섬으로 넘길 상자(WorldLaunch)에 담는다.
+        private async Task PrepareSaveAsync(WorldSummary world)
+        {
+            if (WorldLaunch.GenVersion < 1)
+            {
+                // 섬 생성기가 버전을 알려 주지 않았다. 비교할 수 없으니 열지 않는다(다른 섬에 저장본을 덮어쓰지 않게).
+                throw new OutgameException(OutgameErrors.WorldCannotOpen, "섬 생성기 버전을 알 수 없습니다.");
+            }
+
+            var store = new LocalSaveStore(WorldSaveRunner.DirectoryFor(_flow.Me.AccountId, world.WorldId));
+            var session = new WorldSaveSession(_flow.Api, world, store, WorldLaunch.GenVersion);
+            WorldSaveData save;
+            try
+            {
+                save = await session.OpenAsync();
+            }
+            catch (SaveFileException e)
+            {
+                throw new OutgameException(OutgameErrors.WorldCannotOpen, e.Message);
+            }
+
+            foreach (var problem in session.Problems)
+            {
+                Debug.LogWarning($"[Outgame] 저장: {problem}");
+            }
+
+            Debug.Log($"[Outgame] 월드 {world.WorldId} 열기: {session.Plan.Source}, 저장 번호 {save?.SaveIndex ?? 0}, seed {world.Seed}");
+            WorldLaunch.SetHost(world, session, save);
         }
     }
 }

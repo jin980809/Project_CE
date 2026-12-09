@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using ProjectCE.Core;
 using ProjectCE.Core.Api;
 using UnityEngine;
 
@@ -173,6 +174,8 @@ namespace ProjectCE.Features.Outgame
             _heartbeat?.Cancel();
             _heartbeat = null;
             _flow.Network.Stop();
+            // 방에서 나왔으니 섬으로 넘길 월드도 비운다.
+            WorldLaunch.Clear();
             IsHost = false;
             IsReady = false;
             RoomId = 0;

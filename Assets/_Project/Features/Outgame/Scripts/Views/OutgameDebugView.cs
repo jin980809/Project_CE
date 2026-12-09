@@ -41,6 +41,7 @@ namespace ProjectCE.Features.Outgame
             [OutgameErrors.HostStartFailed] = "방을 열지 못했습니다. (포트가 이미 쓰이는 중일 수 있음)",
             [OutgameErrors.Disconnected] = "방장과 연결이 끊겼습니다.",
             [OutgameErrors.InputRequired] = "입력칸을 채워 주세요.",
+            [OutgameErrors.WorldCannotOpen] = "이 월드는 지금 게임 버전에서 열 수 없습니다. (자세한 이유는 Console)",
         };
 
         private OutgameFlow _flow;
