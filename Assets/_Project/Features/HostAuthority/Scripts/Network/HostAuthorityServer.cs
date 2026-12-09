@@ -312,6 +312,16 @@ namespace ProjectCE.Features.HostAuthority
             return InReach(conn, fire, ReachRule.Camp, "모닥불 요리");
         }
 
+        // ================= 연료통 =================
+
+        /// <summary>방장: 참가자가 연료통(들기), 내려놓을 자리, 기장(붓기)에 손이 닿는지. 방장 자신은 늘 true.</summary>
+        public static bool AllowFuelCan(NetworkConnectionToClient conn, Vector3 target, string what)
+        {
+            if (conn == null || conn is LocalConnectionToClient) return true;
+            if (!Finite(target)) return false;
+            return InReach(conn, target, ReachRule.FuelCan, what);
+        }
+
         // ================= 물고기 =================
 
         /// <summary>방장: 참가자가 잡았다는 물고기가 방장 물속에 있고 닿는 거리인지. 허락하면 물고기 1마리를 장부에 적는다. 방장 자신은 늘 true.</summary>
