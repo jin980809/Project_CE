@@ -115,7 +115,7 @@ namespace ProjectCE.Features.Inventory
                 if (Event.current.type != EventType.Repaint || PlayerFocus.CursorWanted || (_worker != null && _worker.IsBusy)) return;
                 bool nearChest = StorageChest.Nearest(transform.position) != null;
                 string prompt = nearChest ? "[E 짧게] 보관 상자 열기"
-                    : Workbench.Near(transform.position) ? "[Tab → 제작] 작업대 제작" : null;
+                    : Workbench.Near(transform.position) ? "[E 짧게] 작업대 쓰기" : null;
                 if (prompt == null) return;
                 MakeStyles();
                 float u = Scale;
