@@ -32,6 +32,7 @@ namespace ProjectCE.Features.Outgame
         public JoinStep Join { get; private set; }
         public CreateRoomStep CreateRoom { get; private set; }
         public RoomStep Room { get; private set; }
+        public SettingsStep Settings { get; private set; }
 
         /// <summary>지금 단계.</summary>
         public OutgameStep Current { get; private set; } = OutgameStep.Login;
@@ -61,6 +62,7 @@ namespace ProjectCE.Features.Outgame
             Join = new JoinStep(this);
             CreateRoom = new CreateRoomStep(this);
             Room = new RoomStep(this);
+            Settings = new SettingsStep(this);
 
             Api.SessionLost += OnSessionLost;
             Network.Disconnected += OnNetworkDisconnected;
@@ -173,6 +175,13 @@ namespace ProjectCE.Features.Outgame
         public void OpenMultiplayer() => Run(() => GoToAsync(OutgameStep.Multiplayer));
 
         public void BackToMainMenu() => Run(() => GoToAsync(OutgameStep.MainMenu));
+
+        // 메인화면 → 설정
+        public void OpenSettings()
+        {
+            Settings.Reset();
+            Run(() => GoToAsync(OutgameStep.Settings));
+        }
 
         public void OpenJoin() => Run(() => GoToAsync(OutgameStep.Join));
 
