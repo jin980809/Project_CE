@@ -90,9 +90,12 @@ namespace ProjectCE.Features.Hunting
         public static bool InteractHoldStarted { get => holdStarted && !PlayerFocus.InteractTaken; private set => holdStarted = value; }
         public static bool InteractHeld => Keys != null && Keys.eKey.isPressed && !PlayerFocus.InteractTaken;
         public static bool InteractPressed => Keys != null && Keys.eKey.wasPressedThisFrame && !PlayerFocus.InteractTaken;
+        /// <summary>이번 프레임의 E 짧게 누르기를 한 곳이 썼다(텐트에 눕기). 같은 프레임에 모닥불·줍기가 또 쓰지 않게 한다.</summary>
+        public static void ConsumeInteract() => tapped = false;
+
         public static bool DropPressed => Keys != null && Keys.gKey.wasPressedThisFrame;
         public static bool DropHeld => Keys != null && Keys.gKey.isPressed;
-        // Z: 휴식(앉기 ↔ 일어나기). 눕기는 나중에 침대 같은 물체 상호작용으로 넣는다(12/8).
+        // Z: 휴식(앉기 ↔ 일어나기). 눕기는 텐트(LieSpot)에서 E로 한다(IslandField.Tent).
         public static bool RestPressed => Keys != null && Keys.zKey.wasPressedThisFrame;
 
         public static bool FirePressed => Pointer != null && Pointer.leftButton.wasPressedThisFrame;

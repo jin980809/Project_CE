@@ -738,6 +738,8 @@ namespace ProjectCE.Features.Hunting
             swimming = waterMap != null && waterMap.TryGetWaterColumn(_player.position, out swimSurface, out depth)
                 && depth >= minDepth && swimSurface - _player.position.y >= (swimming ? .75f : 1.1f);
             UpdateRest();
+            // 텐트 E(눕기)는 모닥불·줍기보다 먼저 본다(쓰면 그 프레임 E를 넘기지 않음).
+            UpdateTent(dt);
             Look();
             UpdateSpearFishing(dt);
             UpdateRodFishing(dt);
@@ -1824,6 +1826,8 @@ namespace ProjectCE.Features.Hunting
                 else if (line == null && NearCamp != null) line = heldItem == null ? NearCamp.FireHint() : NearCamp.FireHint(true, HeldType);
                 else if (line == null && nearBush >= 0) line = BushHint(nearBush);
                 else if (line == null && waterHere != WaterKind.None) line = WaterHint();
+                // 텐트는 E를 먼저 쓰므로(UpdateTent) 안내도 앞에 둔다.
+                line = TentHint() ?? line;
             }
             if (line == null && !PlayerFocus.CursorWanted && !MovementLocked && !Stunned && !Picking && !swimming && !archer.Switching)
             {
@@ -3524,7 +3528,7 @@ namespace ProjectCE.Features.Hunting
             }
             return fallback;
         }
-        // ---- 휴식 (Z: 앉기 ↔ 일어나기, 이동 키로도 일어남. 통합기획서 9-1 조작. 눕기는 나중에 침대 상호작용으로)
+        // ---- 휴식 (Z: 앉기 ↔ 일어나기, 이동 키로도 일어남. 통합기획서 9-1 조작. 눕기는 텐트에서 E, IslandField.Tent)
 
         void UpdateRest()
         {
@@ -3544,7 +3548,7 @@ namespace ProjectCE.Features.Hunting
             if (!HuntInput.RestPressed || PlayerFocus.CursorWanted) return;
             if (Resting)
             {
-                // 12/8: Z는 앉기 전용(앉기 ↔ 일어나기). 눕기(RestPose.Lie)는 정착지에 침대 같은 물체가 생기면 그 상호작용으로 넣는다.
+                // 12/8: Z는 앉기 전용(앉기 ↔ 일어나기). 눕기(RestPose.Lie)는 텐트(LieSpot)에서 E로 한다(IslandField.Tent). 누운 채 Z면 일어나 텐트 밖으로 나온다.
                 rest = RestPose.None;
                 return;
             }
@@ -3558,8 +3562,9 @@ namespace ProjectCE.Features.Hunting
         SurvivorTemperature.Rest RestPlace()
         {
             bool night = WorldClock.Running && WorldClock.IsNight;
+            // 텐트 안은 낮에 그늘. 밤에는 텐트 안이어도 따뜻한 불 곁이어야 한다(통합기획서 7-1).
             bool covered = night ? NearWarmFire()
-                : Physics.CheckSphere(_player.position + Vector3.up, ShadeRadius, _obstacleLayers, QueryTriggerInteraction.Ignore);
+                : InTent || Physics.CheckSphere(_player.position + Vector3.up, ShadeRadius, _obstacleLayers, QueryTriggerInteraction.Ignore);
             if (!covered) return night ? SurvivorTemperature.Rest.Cold : SurvivorTemperature.Rest.Sunny;
             return BoarNear() ? SurvivorTemperature.Rest.None : SurvivorTemperature.Rest.Normal;
         }
@@ -3764,7 +3769,7 @@ namespace ProjectCE.Features.Hunting
         /// <summary>E를 사냥이 쓰려는 중(줍거나 손질할 짐승이 손 닿는 곳에 있거나 모닥불 옆). 그동안 건설은 E(이어 짓기)를 양보한다.</summary>
         internal bool WantsUseKey => archer != null && camp != null && (Picking || butchering || carcass != null
             || (NearCamp != null && (heldItem == null || NearCamp.TakeOutAction() != null))
-            || nearby != null || nearbyRat != null || nearbyCritter != null || nearBush >= 0);
+            || nearby != null || nearbyRat != null || nearbyCritter != null || nearBush >= 0 || nearTent != null);
 
         /// <summary>E를 사냥이 쓰려는 중(주울 짐승이 손 닿는 곳에 있음). 그동안 재료 줍기는 E를 양보한다.</summary>
         /// <summary>조준 중이면 true. 그동안 좌클릭은 활 쏘기라 채집하지 않는다.</summary>
@@ -3773,7 +3778,7 @@ namespace ProjectCE.Features.Hunting
         /// <summary>사냥감을 줍거나 손질하는 중이면 true. 그동안 채집하지 않는다.</summary>
         internal bool HandsBusy => Picking || butchering;
 
-        internal bool WantsPickUpKey => archer != null && (Picking || butchering || nearby != null || nearbyRat != null || nearbyCritter != null);
+        internal bool WantsPickUpKey => archer != null && (Picking || butchering || nearby != null || nearbyRat != null || nearbyCritter != null || nearTent != null);
 
         internal Vector3 PlayerPosition => _player.position;
 

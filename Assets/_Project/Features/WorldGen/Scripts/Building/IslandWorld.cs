@@ -430,6 +430,9 @@ namespace ProjectCE.Features.WorldGen
                 p.y = Map.Field.SampleHeight(p.x, p.z);
                 child.position = p;
             }
+            // 시작 캠프 텐트에 들어가 누울 수 있게 합니다(생존자 쪽이 E로 씀).
+            var tent = camp.transform.Find("Tent");
+            if (tent != null && tent.GetComponent<LieSpot>() == null) tent.gameObject.AddComponent<LieSpot>();
         }
 
         private void MoveSpawnTarget()
