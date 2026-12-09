@@ -1,0 +1,169 @@
+using ProjectCE.Core;
+using ProjectCE.Features.HostAuthority;
+
+namespace CastEmber.Lobby.Api.Tests;
+
+/// <summary>방장 판정(Unity 쪽 Features/HostAuthority)의 가방 사본과 버리기 판정을 Unity 없이 검사한다.</summary>
+public class HostAuthorityTests
+{
+    private const int Slots = 25; // 퀵슬롯 5 + 가방 20 (PlayerInventory 기본)
+
+    // 재료는 20개, 도구(돌도끼)는 1개씩 쌓인다고 가정.
+    private static int Stack(ResourceType type) => type == ResourceType.StoneAxe ? 1 : 20;
+
+    private static HostPlayer PlayerWith(params (int Slot, ResourceType Type, int Count)[] items)
+    {
+        var player = new HostPlayer(1, Slots, Stack);
+        var types = new int[Slots];
+        var counts = new int[Slots];
+        foreach (var (slot, type, count) in items)
+        {
+            types[slot] = (int)type;
+            counts[slot] = count;
+        }
+        Assert.True(player.AcceptReport(0, types, counts));
+        return player;
+    }
+
+    // ---- 가방 사본 ----
+
+    [Fact]
+    public void Bag_add_fills_same_type_then_first_empty_like_player_inventory()
+    {
+        var bag = new HostBag(Slots, Stack);
+        Assert.Equal(15, bag.Add(ResourceType.Wood, 15));
+        Assert.Equal(10, bag.Add(ResourceType.Wood, 10)); // 0번 칸 20까지 채우고 남은 5는 1번 칸
+        Assert.Equal(20, bag.CountAt(0));
+        Assert.Equal(5, bag.CountAt(1));
+        Assert.Equal(1, bag.Add(ResourceType.StoneAxe, 1));
+        Assert.Equal(ResourceType.StoneAxe, bag.TypeAt(2));
+        Assert.Equal(25, bag.Count(ResourceType.Wood));
+    }
+
+    [Fact]
+    public void Bag_add_stops_when_full()
+    {
+        var bag = new HostBag(2, Stack);
+        Assert.Equal(40, bag.Add(ResourceType.Stone, 100));
+        Assert.Equal(0, bag.Add(ResourceType.Wood, 1));
+    }
+
+    [Fact]
+    public void Bag_load_rejects_wrong_size_negative_overstack_and_unknown_type()
+    {
+        var bag = new HostBag(Slots, Stack);
+        Assert.False(bag.Load(new int[Slots - 1], new int[Slots - 1]));
+
+        var types = new int[Slots];
+        var counts = new int[Slots];
+        counts[0] = -1;
+        Assert.False(bag.Load(types, counts));
+
+        counts[0] = 21; // 재료 한 칸 최대 20
+        Assert.False(bag.Load(types, counts));
+
+        types[0] = 9999; // 없는 종류
+        counts[0] = 1;
+        Assert.False(bag.Load(types, counts));
+
+        Assert.Equal(0, bag.Revision); // 실패한 덮어쓰기는 아무것도 바꾸지 않는다
+    }
+
+    [Fact]
+    public void Bag_snapshot_roundtrips_through_load()
+    {
+        var bag = new HostBag(Slots, Stack);
+        bag.Add(ResourceType.Wood, 7);
+        bag.Add(ResourceType.StoneAxe, 1);
+        bag.Snapshot(out var types, out var counts);
+
+        var copy = new HostBag(Slots, Stack);
+        Assert.True(copy.Load(types, counts));
+        Assert.Equal(7, copy.Count(ResourceType.Wood));
+        Assert.Equal(1, copy.Count(ResourceType.StoneAxe));
+    }
+
+    // ---- 버리기 판정 (B6) ----
+
+    [Fact]
+    public void Drop_allowed_when_slot_has_enough()
+    {
+        var player = PlayerWith((0, ResourceType.Stone, 3));
+        Assert.True(DropRule.Check(player, 0, 3, 1f).Ok);
+        Assert.Equal(3, DropRule.Apply(player, 0, 3));
+        Assert.True(player.Bag.IsEmpty(0));
+    }
+
+    [Fact]
+    public void Drop_more_than_owned_is_rejected()
+    {
+        var player = PlayerWith((0, ResourceType.Stone, 3));
+        var verdict = DropRule.Check(player, 0, 999, 1f);
+        Assert.False(verdict.Ok);
+        Assert.Equal(RejectReasons.NotEnough, verdict.Reason);
+    }
+
+    [Theory]
+    [InlineData(-1, 1, RejectReasons.BadSlot)]
+    [InlineData(Slots, 1, RejectReasons.BadSlot)]
+    [InlineData(0, 0, RejectReasons.BadAmount)]
+    [InlineData(0, -5, RejectReasons.BadAmount)]
+    [InlineData(1, 1, RejectReasons.SlotEmpty)]
+    public void Drop_bad_input_is_rejected(int slot, int amount, string reason)
+    {
+        var player = PlayerWith((0, ResourceType.Stone, 3));
+        Assert.Equal(reason, DropRule.Check(player, slot, amount, 1f).Reason);
+    }
+
+    [Theory]
+    [InlineData(DropRule.MaxDistance + .1f, RejectReasons.TooFar)]
+    [InlineData(float.NaN, RejectReasons.BadValue)]
+    [InlineData(float.PositiveInfinity, RejectReasons.BadValue)]
+    public void Drop_far_or_bad_position_is_rejected(float distance, string reason)
+    {
+        var player = PlayerWith((0, ResourceType.Stone, 3));
+        Assert.Equal(reason, DropRule.Check(player, 0, 1, distance).Reason);
+    }
+
+    [Fact]
+    public void Drop_before_bag_is_known_is_rejected()
+    {
+        var player = new HostPlayer(1, Slots, Stack);
+        Assert.Equal(RejectReasons.BagUnknown, DropRule.Check(player, 0, 1, 0f).Reason);
+        Assert.Equal(RejectReasons.BagUnknown, DropRule.Check(null, 0, 1, 0f).Reason);
+    }
+
+    // ---- 복사 막기: 요청 번호와 보고 순서 ----
+
+    [Fact]
+    public void Same_request_id_is_handled_once()
+    {
+        var player = PlayerWith((0, ResourceType.Stone, 3));
+        Assert.True(player.TryBegin(1));
+        Assert.False(player.TryBegin(1)); // 재전송
+        Assert.False(player.TryBegin(0)); // 더 오래된 번호
+        Assert.True(player.TryBegin(2));
+    }
+
+    [Fact]
+    public void Stale_report_cannot_refill_a_dropped_slot()
+    {
+        // 철 대신 돌 3개. 방장이 1번 요청(3개 버리기)을 허락해 사본에서 뺐다.
+        var player = PlayerWith((0, ResourceType.Stone, 3));
+        Assert.True(player.TryBegin(1));
+        DropRule.Apply(player, 0, 3);
+
+        // 참가자가 결과를 적용하기 전에 보낸 보고(적용한 요청 0)에는 아직 돌 3개가 있다. 받으면 또 버릴 수 있다(복사).
+        var types = new int[Slots];
+        var counts = new int[Slots];
+        types[0] = (int)ResourceType.Stone;
+        counts[0] = 3;
+        Assert.False(player.AcceptReport(0, types, counts));
+        Assert.True(player.Bag.IsEmpty(0));
+        Assert.Equal(RejectReasons.SlotEmpty, DropRule.Check(player, 0, 3, 1f).Reason);
+
+        // 결과를 적용한 뒤 보고(적용한 요청 1)는 받는다.
+        counts[0] = 0;
+        Assert.True(player.AcceptReport(1, types, counts));
+    }
+}
