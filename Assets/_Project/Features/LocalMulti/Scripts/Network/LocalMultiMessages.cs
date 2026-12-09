@@ -421,5 +421,48 @@ namespace ProjectCE.Features.LocalMulti
         {
             public long WolfId;
         }
+
+        // ---- 헤엄치는 물고기(12-09, 방장 PC에서만 만들고 움직인다)
+
+        /// <summary>방장 → 모두: 물고기가 생겼다.</summary>
+        public struct FishSpawn : NetworkMessage
+        {
+            public long Id;
+            public UnityEngine.Vector3 Position;
+            public UnityEngine.Quaternion Rotation;
+        }
+
+        /// <summary>방장 → 모두: 물고기 위치·방향. 0.1초마다(순서 보장 없음).</summary>
+        public struct FishPoses : NetworkMessage
+        {
+            public long[] Ids;
+            public UnityEngine.Vector3[] Positions;
+            public UnityEngine.Quaternion[] Rotations;
+        }
+
+        /// <summary>방장 → 모두: 물고기를 없앴다(멀어짐·잡힘).</summary>
+        public struct FishRemove : NetworkMessage
+        {
+            public long Id;
+        }
+
+        /// <summary>참가자 → 방장: 내가 이 물고기를 잡았다(내 화면에서는 이미 없앰).</summary>
+        public struct FishCatch : NetworkMessage
+        {
+            public long Id;
+        }
+
+        /// <summary>참가자 → 방장: 빗나간 창이 이 둘레 물고기를 놀라게 했다.</summary>
+        public struct FishScare : NetworkMessage
+        {
+            public UnityEngine.Vector3 Point;
+            public float Radius;
+        }
+
+        /// <summary>참가자 → 방장: 내가 낚시 중인 자리(창으로 겨누는 곳, 찌). 하는 동안 0.25초마다.</summary>
+        public struct FishLure : NetworkMessage
+        {
+            public UnityEngine.Vector3 Point;
+        }
     }
 }

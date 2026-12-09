@@ -492,6 +492,7 @@ namespace ProjectCE.Features.Hunting
             blade = new SurvivorBlade(transform, paint);
             rodView = new SurvivorRod(transform, paint);
             if (waterMap != null) fishSchool = new FishSchool(waterMap, transform, paint);
+            HookFishSchool();
             campfireBuilder = new CampfireBuilder(this);
             Facilities.Register(FacilityKind.Campfire, campfireBuilder);
             RegisterLadder();
@@ -4119,7 +4120,7 @@ namespace ProjectCE.Features.Hunting
             bool fishing = spearAiming || spearThrow >= 0;
             TickSpear(armed);
             TickRod(dt);
-            fishSchool?.Tick(dt, _player.position, spearAiming ? spearTarget : RodLure);
+            TickFish(dt);
             UpdateSpearMarker(fishing);
             if (torch != null && torch.Tick(dt, archer.RightFist, _player.forward))
             {

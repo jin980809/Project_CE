@@ -70,6 +70,10 @@ namespace ProjectCE.Features.LocalMulti
             _field.BerryClaimRequested += OnBerryClaimRequested;
             _field.BerryPicked += OnBerryPicked;
             _field.RemainsLeft += OnRemainsLeft;
+            _field.FishSpawned += OnFishSpawned;
+            _field.FishRemoved += OnFishRemoved;
+            _field.FishCaught += OnFishCaught;
+            _field.FishScareRequested += OnFishScareRequested;
         }
 
         private void OnDestroy()
@@ -88,6 +92,10 @@ namespace ProjectCE.Features.LocalMulti
             _field.BerryClaimRequested -= OnBerryClaimRequested;
             _field.BerryPicked -= OnBerryPicked;
             _field.RemainsLeft -= OnRemainsLeft;
+            _field.FishSpawned -= OnFishSpawned;
+            _field.FishRemoved -= OnFishRemoved;
+            _field.FishCaught -= OnFishCaught;
+            _field.FishScareRequested -= OnFishScareRequested;
         }
 
         private void Update()
@@ -98,7 +106,11 @@ namespace ProjectCE.Features.LocalMulti
                 foreach (var action in _pending) action(_field);
                 _pending.Clear();
             }
-            if (!_host) return;
+            if (!_host)
+            {
+                SendLure();
+                return;
+            }
 
             // 동물이 함께 볼 다른 참가자(IslandField.Update보다 먼저: 실행 순서 -50).
             _peers.Clear();
@@ -129,6 +141,61 @@ namespace ProjectCE.Features.LocalMulti
                     Acts = _acts.GetRange(start, count).ToArray(),
                 }, Channels.Unreliable);
             }
+            SendFishPoses();
+        }
+
+        // ================= 헤엄치는 물고기(12-09) =================
+        // 방장이 모든 생존자 둘레에 물고기를 만들고 움직인다. 참가자는 받은 물고기만 두고, 잡으면 자기 화면에서 바로 없앤 뒤 알린다.
+
+        private const float LureInterval = .25f;
+        private float _nextLure;
+        private readonly List<long> _fishIds = new List<long>();
+        private readonly List<Vector3> _fishPositions = new List<Vector3>();
+        private readonly List<Quaternion> _fishRotations = new List<Quaternion>();
+
+        private void SendFishPoses()
+        {
+            _field.CollectFish(_fishIds, _fishPositions, _fishRotations);
+            for (int start = 0; start < _fishIds.Count; start += PosesPerMessage)
+            {
+                int count = Mathf.Min(PosesPerMessage, _fishIds.Count - start);
+                NetworkServer.SendToReady(new Msg.FishPoses
+                {
+                    Ids = _fishIds.GetRange(start, count).ToArray(),
+                    Positions = _fishPositions.GetRange(start, count).ToArray(),
+                    Rotations = _fishRotations.GetRange(start, count).ToArray(),
+                }, Channels.Unreliable);
+            }
+        }
+
+        // 참가자: 낚시 중인 동안 그 자리를 방장에게 알린다(방장 물고기가 그쪽으로 모여들게). 끊기면 방장이 잠시 뒤 잊는다.
+        private void SendLure()
+        {
+            if (!NetworkClient.isConnected || !_field.WildlifeReady || Time.unscaledTime < _nextLure) return;
+            var lure = _field.FishLure;
+            if (!lure.HasValue) return;
+            _nextLure = Time.unscaledTime + LureInterval;
+            NetworkClient.Send(new Msg.FishLure { Point = lure.Value }, Channels.Unreliable);
+        }
+
+        private void OnFishSpawned(long id, Vector3 at, Quaternion facing)
+        {
+            if (NetworkServer.active) NetworkServer.SendToReady(new Msg.FishSpawn { Id = id, Position = at, Rotation = facing });
+        }
+
+        private void OnFishRemoved(long id)
+        {
+            if (NetworkServer.active) NetworkServer.SendToReady(new Msg.FishRemove { Id = id });
+        }
+
+        private void OnFishCaught(long id)
+        {
+            if (NetworkClient.isConnected && !NetworkServer.active) NetworkClient.Send(new Msg.FishCatch { Id = id });
+        }
+
+        private void OnFishScareRequested(Vector3 point, float radius)
+        {
+            if (NetworkClient.isConnected && !NetworkServer.active) NetworkClient.Send(new Msg.FishScare { Point = point, Radius = radius });
         }
 
         private (Transform head, Transform hips) BonesOf(NetworkSurvivor avatar)
@@ -242,6 +309,10 @@ namespace ProjectCE.Features.LocalMulti
             // 손질한 자리에 남아 있는 뼈.
             _field.CollectRemains(_remains);
             foreach (var r in _remains) conn.Send(new Msg.RemainsLeft { Point = r.Point, Size = r.Size, Seed = r.Seed, Age = r.Age, By = -1 });
+            // 헤엄치는 물고기.
+            _field.CollectFish(_fishIds, _fishPositions, _fishRotations);
+            for (int i = 0; i < _fishIds.Count; i++)
+                conn.Send(new Msg.FishSpawn { Id = _fishIds[i], Position = _fishPositions[i], Rotation = _fishRotations[i] });
         }
 
         private readonly List<CarcassRemains.Entry> _remains = new List<CarcassRemains.Entry>();
@@ -271,6 +342,22 @@ namespace ProjectCE.Features.LocalMulti
                 Instance?._field?.ApplyPinEscape(LocalWorldSync.SlotOf(conn), msg.WolfId);
             });
             NetworkServer.ReplaceHandler<Msg.BerryClaim>(OnServerBerryClaim);
+            // 물고기: 참가자가 잡은 것은 방장 화면에서 없애고(FishRemoved로 모두에게 알려짐), 놀라게 한 것은 흩어지게 한다.
+            NetworkServer.ReplaceHandler<Msg.FishCatch>((conn, msg) =>
+            {
+                if (conn is LocalConnectionToClient) return;
+                Instance?._field?.RemoveFish(msg.Id);
+            });
+            NetworkServer.ReplaceHandler<Msg.FishScare>((conn, msg) =>
+            {
+                if (conn is LocalConnectionToClient) return;
+                Instance?._field?.ApplyFishScare(msg.Point, msg.Radius);
+            });
+            NetworkServer.ReplaceHandler<Msg.FishLure>((conn, msg) =>
+            {
+                if (conn is LocalConnectionToClient) return;
+                Instance?._field?.SetPeerLure(LocalWorldSync.SlotOf(conn), msg.Point);
+            });
             NetworkServer.ReplaceHandler<Msg.RemainsLeft>((conn, msg) =>
             {
                 if (conn is LocalConnectionToClient) return; // 방장 자신은 이미 남기고 모두에게 보냈다
@@ -358,6 +445,24 @@ namespace ProjectCE.Features.LocalMulti
             {
                 if (NetworkServer.active) return;
                 Instance?.Apply(f => f.ApplyGore(msg.From, msg.Push, msg.Damage));
+            });
+            NetworkClient.ReplaceHandler<Msg.FishSpawn>(msg =>
+            {
+                if (NetworkServer.active) return;
+                Instance?.Apply(f => f.SpawnFishRemote(msg.Id, msg.Position, msg.Rotation));
+            });
+            NetworkClient.ReplaceHandler<Msg.FishPoses>(msg =>
+            {
+                if (NetworkServer.active || msg.Ids == null) return;
+                var sync = Instance;
+                if (sync == null || sync._field == null || !sync._field.WildlifeReady) return; // 위치는 다음 것이 곧 온다
+                int count = Mathf.Min(msg.Ids.Length, Mathf.Min(msg.Positions?.Length ?? 0, msg.Rotations?.Length ?? 0));
+                for (int i = 0; i < count; i++) sync._field.SetFishPose(msg.Ids[i], msg.Positions[i], msg.Rotations[i]);
+            });
+            NetworkClient.ReplaceHandler<Msg.FishRemove>(msg =>
+            {
+                if (NetworkServer.active) return;
+                Instance?.Apply(f => f.RemoveFish(msg.Id));
             });
             NetworkClient.ReplaceHandler<Msg.PeerPin>(msg =>
             {
