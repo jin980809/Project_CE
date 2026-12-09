@@ -351,7 +351,13 @@ namespace ProjectCE.Features.LocalMulti
             NetworkServer.ReplaceHandler<Msg.FishCatch>((conn, msg) =>
             {
                 if (conn is LocalConnectionToClient) return;
-                Instance?._field?.RemoveFish(msg.Id);
+                var field = Instance?._field;
+                if (field == null) return;
+                // 방장 판정: 방장 물속에 그 물고기가 있고 낚싯대·창이 닿는 거리인지. 아니면 물고기는 그대로 두고,
+                // 잡은 사람 가방의 물고기는 장부에 없어 '방장이 모르는 증가'로 남는다(잡는 건 참가자 PC가 먼저 하므로 되돌리지는 못함).
+                Vector3? at = field.TryGetFishPosition(msg.Id, out var position) ? position : (Vector3?)null;
+                if (!HostAuthority.HostAuthorityServer.AllowFishCatch(conn, at)) return;
+                field.RemoveFish(msg.Id);
             });
             NetworkServer.ReplaceHandler<Msg.FishScare>((conn, msg) =>
             {

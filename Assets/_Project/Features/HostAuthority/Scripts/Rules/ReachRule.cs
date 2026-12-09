@@ -34,6 +34,9 @@ namespace ProjectCE.Features.HostAuthority
         /// <summary>연료통 들기·내려놓기·붓기.</summary>
         public const float FuelCan = 5f;
 
+        /// <summary>물고기 잡기. 낚싯대 최대 던지기 6m + 미끼로 오는 동안 + 여유(창은 3m).</summary>
+        public const float Fish = 12f;
+
         /// <summary>작업대 레시피 제작. 작업대 사용 거리 1.5m(가장자리 기준) + 작업대 크기 + 여유.</summary>
         public const float Workbench = 5f;
 

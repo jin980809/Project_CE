@@ -312,6 +312,23 @@ namespace ProjectCE.Features.HostAuthority
             return InReach(conn, fire, ReachRule.Camp, "모닥불 요리");
         }
 
+        // ================= 물고기 =================
+
+        /// <summary>방장: 참가자가 잡았다는 물고기가 방장 물속에 있고 닿는 거리인지. 허락하면 물고기 1마리를 장부에 적는다. 방장 자신은 늘 true.</summary>
+        /// <param name="fishPosition">방장 물속의 그 물고기 자리. 모르는 물고기면 null(거절).</param>
+        public static bool AllowFishCatch(NetworkConnectionToClient conn, Vector3? fishPosition)
+        {
+            if (conn == null || conn is LocalConnectionToClient) return true;
+            if (fishPosition == null)
+            {
+                Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 물고기 잡기 거절: 방장이 모르는 물고기");
+                return false;
+            }
+            if (!InReach(conn, fishPosition.Value, ReachRule.Fish, "물고기 잡기")) return false;
+            Granted(conn, ResourceType.Fish, 1);
+            return true;
+        }
+
         // ================= 열매 =================
 
         /// <summary>방장: 참가자가 덤불 열매를 따도 되는지(손 닿는 거리). 허락하면 나올 수 있는 열매를 장부에 적는다. 방장 자신은 늘 true.</summary>

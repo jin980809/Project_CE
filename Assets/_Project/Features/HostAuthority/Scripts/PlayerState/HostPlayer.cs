@@ -12,6 +12,7 @@ namespace ProjectCE.Features.HostAuthority
     ///
     /// 들어온 것 장부: 방장이 허락해서 준 것(줍기·상자에서 꺼내기 등)을 <see cref="Grant"/>로 적어 두고,
     /// 보고에서 늘어난 만큼을 장부와 맞춰 본다. 장부로 설명이 안 되는 증가 = 방장이 모르는 길로 들어온 것(아직 안 바꾼 기능 또는 조작).
+    /// 장부 없이 설명되는 바꾸기: 빈 그릇이 줄고 같은 수만큼 물이 늘면 물 뜨기로 본다.
     /// 지금은 관찰만 한다(받아들이고 기록). 들어오는 길을 다 장부에 올린 뒤 막는다.
     /// </summary>
     public sealed class HostPlayer
@@ -154,11 +155,19 @@ namespace ProjectCE.Features.HostAuthority
         {
             _credits.RemoveAll(c => c.Until < now);
             Totals(_after);
+            int bowlsSpent = Lost(ResourceType.Bowl);
             foreach (var pair in _after)
             {
                 _before.TryGetValue(pair.Key, out int was);
                 int gained = pair.Value - was;
                 if (gained <= 0) continue;
+                // 물 뜨기: 빈 그릇 1개가 같은 보고 안에서 물 1잔으로 바뀐다(참가자 PC에서 한 프레임에 일어남).
+                if (pair.Key == ResourceType.SeaWater || pair.Key == ResourceType.PondWater)
+                {
+                    int use = Math.Min(gained, bowlsSpent);
+                    gained -= use;
+                    bowlsSpent -= use;
+                }
                 for (int i = 0; i < _credits.Count && gained > 0; i++)
                 {
                     if (_credits[i].Type != pair.Key) continue;
@@ -171,6 +180,14 @@ namespace ProjectCE.Features.HostAuthority
                 if (gained > 0) unexplained?.Add((pair.Key, gained));
             }
             _credits.RemoveAll(c => c.Amount <= 0);
+        }
+
+        // 이번 보고에서 줄어든 개수.
+        private int Lost(ResourceType type)
+        {
+            _before.TryGetValue(type, out int was);
+            _after.TryGetValue(type, out int now);
+            return Math.Max(0, was - now);
         }
 
         private void Totals(Dictionary<ResourceType, int> into)

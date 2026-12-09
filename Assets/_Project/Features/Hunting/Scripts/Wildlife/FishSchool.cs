@@ -340,6 +340,14 @@ namespace ProjectCE.Features.Hunting
             if (i >= 0) Remove(i);
         }
 
+        /// <summary>방장 판정용: 그 번호 물고기의 지금 자리. 없으면 false.</summary>
+        public bool TryGetPosition(long id, out Vector3 position)
+        {
+            int i = Find(id);
+            position = i >= 0 && fish[i].body != null ? fish[i].body.position : default;
+            return i >= 0 && fish[i].body != null;
+        }
+
         int Find(long id)
         {
             for (int i = 0; i < fish.Count; i++)

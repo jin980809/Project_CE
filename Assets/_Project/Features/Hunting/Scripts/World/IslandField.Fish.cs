@@ -83,6 +83,13 @@ namespace ProjectCE.Features.Hunting
         /// <summary>방장이 없앤 물고기(참가자) 또는 참가자가 잡은 물고기(방장, 없애고 FishRemoved로 모두에게 알림).</summary>
         public void RemoveFish(long id) => fishSchool?.RemoveById(id);
 
+        /// <summary>방장 판정용: 그 번호 물고기의 지금 자리. 모르는 물고기면 false.</summary>
+        public bool TryGetFishPosition(long id, out Vector3 position)
+        {
+            position = default;
+            return fishSchool != null && fishSchool.TryGetPosition(id, out position);
+        }
+
         /// <summary>방장: 참가자의 빗나간 창.</summary>
         public void ApplyFishScare(Vector3 point, float radius) => fishSchool?.Scare(point, Mathf.Clamp(radius, 0, 5));
     }

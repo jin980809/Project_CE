@@ -231,6 +231,24 @@ public class HostAuthorityTests
         player.AcceptReport(0, types, counts, 2f + HostPlayer.CreditSeconds + 1f, unexplained);
         Assert.Equal(new[] { (ResourceType.Wood, 3) }, unexplained);
     }
+
+    [Fact]
+    public void Water_scoop_is_explained_only_by_spent_bowls()
+    {
+        var player = PlayerWith((0, ResourceType.Bowl, 2));
+        var unexplained = new List<(ResourceType Type, int Amount)>();
+
+        // 그릇 1개 → 바닷물 1잔: 물 뜨기.
+        var (types, counts) = Bag((0, ResourceType.Bowl, 1), (1, ResourceType.SeaWater, 1));
+        Assert.True(player.AcceptReport(0, types, counts, 1f, unexplained));
+        Assert.Empty(unexplained);
+
+        // 그릇은 그대로인데 연못 물 2잔이 늘면 설명 안 되는 증가.
+        (types, counts) = Bag((0, ResourceType.Bowl, 1), (1, ResourceType.SeaWater, 1), (2, ResourceType.PondWater, 2));
+        Assert.True(player.AcceptReport(0, types, counts, 2f, unexplained));
+        Assert.Equal(new[] { (ResourceType.PondWater, 2) }, unexplained);
+    }
+
     // ---- 제작 (C8) ----
 
     [Fact]
