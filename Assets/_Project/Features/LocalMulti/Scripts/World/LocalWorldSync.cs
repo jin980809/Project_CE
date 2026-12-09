@@ -210,7 +210,13 @@ namespace ProjectCE.Features.LocalMulti
         private static void OnServerItemClaim(NetworkConnectionToClient conn, Msg.ItemClaim msg)
         {
             var sync = Instance;
-            if (sync == null || !sync._claimed.Add(msg.Id)) return; // 이미 누가 가져감
+            if (sync == null || sync._claimed.Contains(msg.Id)) return; // 이미 누가 가져감
+            // 방장 판정(B5): 손 닿는 거리인지 보고, 허락한 만큼 그 사람 장부에 적는다.
+            sync._items.TryGetValue(msg.Id, out var item);
+            if (item != null && !HostAuthority.HostAuthorityServer.InReach(conn, item.transform.position, HostAuthority.ReachRule.Pickup, "줍기"))
+                return;
+            sync._claimed.Add(msg.Id);
+            if (item != null) HostAuthority.HostAuthorityServer.Granted(conn, item.Type, item.Amount);
             NetworkServer.SendToReady(new Msg.ItemTaken { Id = msg.Id, By = SlotOf(conn) });
         }
 
