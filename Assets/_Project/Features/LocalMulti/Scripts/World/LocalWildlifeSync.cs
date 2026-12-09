@@ -16,6 +16,7 @@ namespace ProjectCE.Features.LocalMulti
     /// 다른 사람 화면에서는 사라진다. 멧돼지가 참가자를 들이받으면 그 참가자 PC에 피해를 보낸다.
     ///
     /// 덤불 열매(12-08)도 여기서 맞춘다: 먼저 따겠다고 한 사람이 따고, 모두 화면에서 같이 비었다가 같이 다시 열린다.
+    /// 손질한 자리의 뼈·피 웅덩이(12-09)도 모두 화면에 같은 모양으로 남긴다(늦게 들어온 사람에게도).
     ///
     /// 맞추지 않는 것: 다시 내려놓은 몸(가져간 사람 화면에만), 나무 위 다람쥐·새(섬에 아직 없음).
     /// 날아가는 화살과 허리에 매단 몸은 NetworkSurvivor가 보이게만 한다.
@@ -68,6 +69,7 @@ namespace ProjectCE.Features.LocalMulti
             _field.ClaimRequested += OnClaimRequested;
             _field.BerryClaimRequested += OnBerryClaimRequested;
             _field.BerryPicked += OnBerryPicked;
+            _field.RemainsLeft += OnRemainsLeft;
         }
 
         private void OnDestroy()
@@ -85,6 +87,7 @@ namespace ProjectCE.Features.LocalMulti
             _field.ClaimRequested -= OnClaimRequested;
             _field.BerryClaimRequested -= OnBerryClaimRequested;
             _field.BerryPicked -= OnBerryPicked;
+            _field.RemainsLeft -= OnRemainsLeft;
         }
 
         private void Update()
@@ -217,6 +220,14 @@ namespace ProjectCE.Features.LocalMulti
             if (NetworkServer.active) NetworkServer.SendToReady(new Msg.BerryPicked { Key = key, Left = left, By = LocalSession.Slot });
         }
 
+        // 손질한 자리의 뼈(12-09): 방장은 바로 모두에게, 참가자는 방장에게 보내 방장이 모두에게 전한다.
+        private void OnRemainsLeft(Vector3 point, float size, int seed)
+        {
+            var msg = new Msg.RemainsLeft { Point = point, Size = size, Seed = seed, By = LocalSession.Slot };
+            if (NetworkServer.active) NetworkServer.SendToReady(msg);
+            else if (NetworkClient.isConnected) NetworkClient.Send(msg);
+        }
+
         // ================= 늦게 들어온 사람 =================
 
         /// <summary>방장: 지금 있는 동물(살아 있는 것과 아무도 가져가지 않은 쓰러진 몸)을 보낸다.</summary>
@@ -228,7 +239,12 @@ namespace ProjectCE.Features.LocalMulti
             // 비어 있는 덤불.
             _field.CollectPickedBushes(_bushKeys, _bushLefts);
             for (int i = 0; i < _bushKeys.Count; i++) conn.Send(new Msg.BerryPicked { Key = _bushKeys[i], Left = _bushLefts[i], By = -1 });
+            // 손질한 자리에 남아 있는 뼈.
+            _field.CollectRemains(_remains);
+            foreach (var r in _remains) conn.Send(new Msg.RemainsLeft { Point = r.Point, Size = r.Size, Seed = r.Seed, Age = r.Age, By = -1 });
         }
+
+        private readonly List<CarcassRemains.Entry> _remains = new List<CarcassRemains.Entry>();
 
         private readonly List<Vector3Int> _bushKeys = new List<Vector3Int>();
         private readonly List<float> _bushLefts = new List<float>();
@@ -255,6 +271,14 @@ namespace ProjectCE.Features.LocalMulti
                 Instance?._field?.ApplyPinEscape(LocalWorldSync.SlotOf(conn), msg.WolfId);
             });
             NetworkServer.ReplaceHandler<Msg.BerryClaim>(OnServerBerryClaim);
+            NetworkServer.ReplaceHandler<Msg.RemainsLeft>((conn, msg) =>
+            {
+                if (conn is LocalConnectionToClient) return; // 방장 자신은 이미 남기고 모두에게 보냈다
+                // 크기는 동물 중 가장 큰 것 근처로 막는다(잘못 온 값으로 거대한 뼈가 생기지 않게).
+                float size = Mathf.Clamp(msg.Size, .1f, 2f);
+                Instance?._field?.ApplyRemains(msg.Point, size, msg.Seed);
+                NetworkServer.SendToReady(new Msg.RemainsLeft { Point = msg.Point, Size = size, Seed = msg.Seed, By = LocalWorldSync.SlotOf(conn) });
+            });
         }
 
         // 먼저 말한 사람이 딴다. 방장 덤불은 여기서 비우고, 모두에게 알린다(딴 사람은 그 소식을 받고 따는 동작·열매를 얻음).
@@ -323,6 +347,12 @@ namespace ProjectCE.Features.LocalMulti
             {
                 if (NetworkServer.active) return;
                 Instance?.Apply(f => f.ApplyBerryDenied(msg.Key));
+            });
+            NetworkClient.ReplaceHandler<Msg.RemainsLeft>(msg =>
+            {
+                // 방장은 이미 남겼고, 손질한 본인도 자기 화면에 이미 남겼다.
+                if (NetworkServer.active || msg.By == LocalSession.Slot) return;
+                Instance?.Apply(f => f.ApplyRemains(msg.Point, msg.Size, msg.Seed, msg.Age));
             });
             NetworkClient.ReplaceHandler<Msg.PeerGore>(msg =>
             {

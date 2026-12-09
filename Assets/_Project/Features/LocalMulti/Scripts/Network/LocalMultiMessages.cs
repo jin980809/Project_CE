@@ -307,6 +307,19 @@ namespace ProjectCE.Features.LocalMulti
 
         // ---- 12-08: 화살은 NetworkSurvivor의 Command/ClientRpc. 덤불 열매·모닥불 요리는 아래.
 
+        /// <summary>
+        /// 손질한 자리에 남은 뼈·피 웅덩이. 참가자 → 방장(손질을 끝냄), 방장 → 모두(By 자리가 남김, -1 = 늦게 들어온 사람에게 보내는 목록).
+        /// Seed가 같으면 모든 화면에서 같은 모양이 나온다. Age는 남은 지 몇 초 됐는지.
+        /// </summary>
+        public struct RemainsLeft : NetworkMessage
+        {
+            public UnityEngine.Vector3 Point;
+            public float Size;
+            public int Seed;
+            public float Age;
+            public int By;
+        }
+
         /// <summary>참가자 → 방장: 이 덤불의 열매를 따겠다.</summary>
         public struct BerryClaim : NetworkMessage
         {

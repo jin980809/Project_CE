@@ -65,6 +65,8 @@ namespace ProjectCE.Features.Hunting
         SurvivorStatusEffects Effects => Vitals.Effects;
         // 출혈 중 바닥에 남는 핏자국(A-07). 딛고 설 수 있는 면(standMask)에만 묻는다.
         BloodTrail bloodTrail;
+        // 손질한 자리에 남는 뼈와 피 웅덩이.
+        CarcassRemains remains;
         // 지금 날씨. 날씨 시스템(S-03)이 생기기 전에는 맑음(에디터에서 F12로 바꿔 볼 수 있음).
         SurvivorTemperature.Weather weather = SurvivorTemperature.Weather.Clear;
         // 이 거리 안에 타고 있는 모닥불이 있으면 몸이 데워진다(m, 임시).
@@ -421,6 +423,7 @@ namespace ProjectCE.Features.Hunting
             // 생존자가 딛고 설 수 있는 것: 지면, 바위·나무 같은 장애물, 기본(0) 레이어의 건축물.
             standMask = _groundLayers | _obstacleLayers | 1;
             bloodTrail = new BloodTrail(standMask);
+            remains = new CarcassRemains(standMask);
             Ground(_player);
             Settle(_player);
             SetUpBody();
@@ -812,6 +815,7 @@ namespace ProjectCE.Features.Hunting
             UpdateNeeds(dt, walking);
             // 물속·공중에서는 바닥에 떨어지지 않는다. 기절해 누워 있어도 출혈이면 그 자리에 고인다.
             bloodTrail?.Tick(dt, _player.position, Vitals.Bleeding, !swimming && !Airborne);
+            remains?.Tick(dt);
             runBlend = Mathf.MoveTowards(runBlend, walking && runRequested ? 1f : 0f, dt * 6f);
             Vector3 travel = _player.position - beforeMove;
             travel.y = 0;
@@ -1795,9 +1799,14 @@ namespace ProjectCE.Features.Hunting
                 gained = c.bird ? "고기 1, 깃털 2" : "고기 1, 가죽 1";
             }
             string bodyName = CarcassName(body);
+            LeaveRemains(CarcassPoint(body), RemainsSize(body));
             RemoveCarcass(body);
             camp.Notify(bodyName + " 손질: " + gained);
         }
+
+        // 남는 뼈 무더기 크기(늑대 = 1).
+        static float RemainsSize(object body) =>
+            body is Hare ? .5f : body is FieldRat ? .3f : body is FieldBoar ? 1.1f : body is FieldWolf ? 1f : body is FieldDeer ? 1.15f : .3f;
 
         // 사체를 박힌 화살과 함께 장면에서 없앤다(손질했거나, 기절해서 허리에 매단 것을 잃었을 때).
         void RemoveCarcass(object body)
@@ -4124,6 +4133,7 @@ namespace ProjectCE.Features.Hunting
             if (markerIdle) Destroy(markerIdle);
             if (markerFish) Destroy(markerFish);
             bloodTrail?.Dispose();
+            remains?.Dispose();
             if (campfireBuilder != null) Facilities.Unregister(FacilityKind.Campfire, campfireBuilder);
             UnregisterLadder();
             playerMotion?.Dispose();
