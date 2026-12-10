@@ -69,8 +69,6 @@ namespace ProjectCE.Features.Inventory
             }
         }
 
-        private void OnDisable() => PlayerFocus.ChopTargeted = false;
-
         private void Awake()
         {
             _inventory = _inventoryBehaviour as IResourceStore;
@@ -355,6 +353,7 @@ namespace ProjectCE.Features.Inventory
         private void OnDisable()
         {
             if (_chopping != null) StopChop();
+            PlayerFocus.ChopTargeted = false;
             _pickingUp = null;
             _pickingItems.Clear();
         }
