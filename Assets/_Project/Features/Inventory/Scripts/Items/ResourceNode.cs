@@ -11,6 +11,12 @@ namespace ProjectCE.Features.Inventory
     public class ResourceNode : MonoBehaviour
     {
         private static readonly List<ResourceNode> Nodes = new List<ResourceNode>();
+        // 섬 전체 채집물을 매 프레임 다 훑으면 무거워서, 가까운 칸만 찾도록 4m 격자로 나눠 둔다.
+        // 채집물은 섬에 놓인 뒤 수평으로 움직이지 않으므로(시작 캠프는 높이만 맞춤) 켜질 때(OnEnable) 한 번만 칸을 정한다.
+        private const float CellSize = 4f;
+        private static readonly Dictionary<Vector2Int, List<ResourceNode>> Grid = new Dictionary<Vector2Int, List<ResourceNode>>();
+        // 격자 검색 반경에 더해 줄 가장 큰 _interactRadius(DistanceTo가 반경을 빼므로).
+        private static float LargestRadius;
         [SerializeField] private ResourceType _type;
         [SerializeField, Min(1)] private int _amount = 1;
         [SerializeField, Min(0)] private float _chopSeconds;
@@ -30,6 +36,7 @@ namespace ProjectCE.Features.Inventory
         private float _sizedChopSeconds;
         private float _height = -1f;
         private float _respawnAt = -1f;
+        private Vector2Int _cell;
 
         public static IReadOnlyList<ResourceNode> All => Nodes;
 
@@ -53,6 +60,8 @@ namespace ProjectCE.Features.Inventory
         private static void ResetRegistry()
         {
             Nodes.Clear();
+            Grid.Clear();
+            LargestRadius = 0f;
             Harvested = null;
         }
 
@@ -71,8 +80,38 @@ namespace ProjectCE.Features.Inventory
 
         private bool IsDepletedPart(Transform t) => _depletedVisual != null && t.IsChildOf(_depletedVisual.transform);
 
-        private void OnEnable() => Nodes.Add(this);
-        private void OnDisable() => Nodes.Remove(this);
+        private void OnEnable()
+        {
+            Nodes.Add(this);
+            _cell = CellOf(transform.position);
+            if (!Grid.TryGetValue(_cell, out var cell)) Grid[_cell] = cell = new List<ResourceNode>();
+            cell.Add(this);
+            LargestRadius = Mathf.Max(LargestRadius, _interactRadius);
+        }
+
+        private void OnDisable()
+        {
+            Nodes.Remove(this);
+            if (Grid.TryGetValue(_cell, out var cell)) cell.Remove(this);
+        }
+
+        private static Vector2Int CellOf(Vector3 position) =>
+            new Vector2Int(Mathf.FloorToInt(position.x / CellSize), Mathf.FloorToInt(position.z / CellSize));
+
+        /// <summary>
+        /// position에서 가장자리까지 수평 거리(<see cref="DistanceTo"/>)가 reach 안일 수 있는 채집물을 results에 담는다(먼저 비움).
+        /// 격자의 가까운 칸만 보므로 섬 전체를 훑지 않는다. 정확한 거리 판정은 부르는 쪽에서 한다.
+        /// </summary>
+        public static void Near(Vector3 position, float reach, List<ResourceNode> results)
+        {
+            results.Clear();
+            float r = reach + LargestRadius;
+            var min = CellOf(new Vector3(position.x - r, 0f, position.z - r));
+            var max = CellOf(new Vector3(position.x + r, 0f, position.z + r));
+            for (int x = min.x; x <= max.x; x++)
+                for (int y = min.y; y <= max.y; y++)
+                    if (Grid.TryGetValue(new Vector2Int(x, y), out var cell)) results.AddRange(cell);
+        }
 
         private void Update()
         {

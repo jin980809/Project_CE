@@ -37,6 +37,8 @@ namespace ProjectCE.Features.Inventory
         private float _pickupAt;
         // E로 집기 시작한 바닥 재료. 손이 바닥에 닿는 순간(_pickupAt) 가방 쪽으로 날아오기 시작한다.
         private readonly List<GroundItem> _pickingItems = new List<GroundItem>();
+        // FindNearby가 매 프레임 새 리스트를 만들지 않도록 재사용한다.
+        private readonly List<ResourceNode> _nearbyNodes = new List<ResourceNode>();
         // 손 닿는 곳의 바닥 재료(안내 문구용): 개수, 대표 재료, 여러 종류인지, 가방에 들어갈 것이 있는지.
         private int _groundCount;
         private ResourceType _groundType;
@@ -326,7 +328,9 @@ namespace ProjectCE.Features.Inventory
             ResourceNode closest = null;
             float best = _range;
             Vector3 position = transform.position;
-            foreach (var node in ResourceNode.All)
+            // 섬 전체가 아니라 근처 격자 칸의 채집물만 본다(프로파일러: 전체를 훑을 때 매 프레임 1~1.5ms).
+            ResourceNode.Near(position, _range, _nearbyNodes);
+            foreach (var node in _nearbyNodes)
             {
                 if (!node.Available || Mathf.Abs(node.transform.position.y - position.y) > 2f) continue;
                 float distance = node.DistanceTo(position);
