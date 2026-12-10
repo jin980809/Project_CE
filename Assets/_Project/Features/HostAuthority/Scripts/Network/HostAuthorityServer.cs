@@ -224,6 +224,14 @@ namespace ProjectCE.Features.HostAuthority
                     refund.AddRange(ladder.Demolish());
                     return null;
                 }
+                case Msg.RemoveKind.Board:
+                {
+                    var board = Find(PlacedBoard.All, msg.TargetId);
+                    if (board == null) return RejectReasons.NotFound;
+                    if (!Reach(conn, board.DistanceTo, ReachRule.Remove)) return RejectReasons.TooFar;
+                    refund.AddRange(board.Demolish());
+                    return null;
+                }
                 default:
                     return RejectReasons.BadValue;
             }
@@ -243,6 +251,7 @@ namespace ProjectCE.Features.HostAuthority
             Workbench bench => bench.NetId,
             StorageChest chest => chest.NetId,
             FieldLadder ladder => ladder.NetId,
+            PlacedBoard board => board.NetId,
             _ => 0,
         };
 
@@ -398,6 +407,32 @@ namespace ProjectCE.Features.HostAuthority
         {
             if (conn == null || conn is LocalConnectionToClient) return true;
             return InReach(conn, fire, ReachRule.Camp, "모닥불 요리");
+        }
+
+        // ================= 땅 파기 (12-10) =================
+
+        /// <summary>
+        /// 방장: 이 땅 파기를 받아들일지. 방장 섬에서 거기를 팔 수 있어야 하고(물가·깊이·건물, 방장 자신도),
+        /// 참가자는 삽을 가졌고 손이 닿아야 한다. 허락한 순서대로 모두가 판다.
+        /// </summary>
+        public static bool AllowDig(NetworkConnectionToClient conn, Vector3 center)
+        {
+            if (!Finite(center)) return false;
+            if (!TerrainDig.CanDig(center, out var why))
+            {
+                Debug.Log($"[HostAuthority] 접속 {conn?.connectionId} 땅 파기 거절: {why}");
+                return false;
+            }
+            if (conn == null || conn is LocalConnectionToClient) return true;
+            if (!HasItem(conn, ResourceType.Shovel))
+            {
+                Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 땅 파기 거절: 삽이 없음");
+                return false;
+            }
+            // 판 자리는 x, z만 오므로 높이는 그 사람 높이로 맞춰 평면 거리로 본다.
+            var at = PositionOf(conn);
+            if (at != null) center.y = at.Value.y;
+            return InReach(conn, center, ReachRule.Dig, "땅 파기");
         }
 
         // ================= 놓기·망치질 =================

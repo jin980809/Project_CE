@@ -16,6 +16,8 @@ namespace ProjectCE.Features.Hunting
         [SerializeField, Min(.1f)] private float _pickupDuration = .8f;
         private bool _building;
         private bool _chopping;
+        // 삽으로 땅 파는 중(12-10, ShovelDigger).
+        private bool _digging;
         internal bool IsPlayingChop => _field != null && _field.IsPlayingChop;
         private bool _crafting;
         // 작업대 제작이면 서서 망치질(건설 클립), 맨손 제작·시설 설치면 바닥에서(제작 클립).
@@ -28,11 +30,11 @@ namespace ProjectCE.Features.Hunting
         public Transform WorkerTransform => transform;
         private bool PickingUp => Time.time < _pickupUntil;
         // 출혈 치료 중이거나 기절해 있으면 건설하지 않습니다.
-        bool IConstructionWorker.IsBusy => _chopping || _crafting || PickingUp || (_field != null && (_field.WantsUseKey || _field.Treating || _field.IsFainted));
-        bool IGatherWorker.IsBusy => _building || _chopping || _crafting || PickingUp || (_field != null && (_field.Aiming || _field.HandsBusy || _field.Treating || _field.IsFainted));
+        bool IConstructionWorker.IsBusy => _chopping || _digging || _crafting || PickingUp || (_field != null && (_field.WantsUseKey || _field.Treating || _field.IsFainted));
+        bool IGatherWorker.IsBusy => _building || _chopping || _digging || _crafting || PickingUp || (_field != null && (_field.Aiming || _field.HandsBusy || _field.Treating || _field.IsFainted));
 
         // 제작은 다른 일을 하지 않을 때만 시작한다. 죽으면 끊긴다.
-        bool ICraftWorker.IsBusy => _building || _chopping || _crafting || PickingUp || (_field != null && (_field.Aiming || _field.HandsBusy || _field.Treating));
+        bool ICraftWorker.IsBusy => _building || _chopping || _digging || _crafting || PickingUp || (_field != null && (_field.Aiming || _field.HandsBusy || _field.Treating));
         bool ICraftWorker.IsDown => _field != null && _field.IsFainted;
 
         // 먹기는 가방 창·퀵슬롯에서 부르고, 허기는 생존자(IslandField)가 관리한다.
@@ -125,6 +127,20 @@ namespace ProjectCE.Features.Hunting
             RefreshLock();
         }
 
+        // 삽질은 제자리에서 파는 땅 쪽만 본다(벌목처럼 걸어가 자리를 맞추지 않음: 파는 자리가 원래 몸 앞이라).
+        public void BeginDig(Vector3 lookAt)
+        {
+            Face(lookAt);
+            _digging = true;
+            RefreshLock();
+        }
+
+        public void StopDig()
+        {
+            _digging = false;
+            RefreshLock();
+        }
+
         public float PlayPickup(Vector3 lookAt)
         {
             Face(lookAt);
@@ -142,16 +158,16 @@ namespace ProjectCE.Features.Hunting
         private void RefreshLock()
         {
             if (_field == null) return;
-            _field.MovementLocked = _building || _chopping || _crafting || PickingUp;
-            // 어떤 작업인지도 알려 생존자가 그 동작 클립을 튼다(벌목 > 건설 > 제작 > 채집).
-            _field.WorkMotion = _chopping ? SurvivorMotion.Activity.Chop : _building ? SurvivorMotion.Activity.Build
+            _field.MovementLocked = _building || _chopping || _digging || _crafting || PickingUp;
+            // 어떤 작업인지도 알려 생존자가 그 동작 클립을 튼다(벌목 > 삽질 > 건설 > 제작 > 채집).
+            _field.WorkMotion = _chopping ? SurvivorMotion.Activity.Chop : _digging ? SurvivorMotion.Activity.Dig : _building ? SurvivorMotion.Activity.Build
                 : _crafting ? (_atBench ? SurvivorMotion.Activity.Build : SurvivorMotion.Activity.Craft) : PickingUp ? SurvivorMotion.Activity.Gather : SurvivorMotion.Activity.None;
         }
 
         private void OnDisable()
         {
             _pickupUntil = 0f;
-            _building = _chopping = _crafting = false;
+            _building = _chopping = _digging = _crafting = false;
             RefreshLock();
         }
     }

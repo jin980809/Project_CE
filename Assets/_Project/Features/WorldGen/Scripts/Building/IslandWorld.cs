@@ -55,6 +55,8 @@ namespace ProjectCE.Features.WorldGen
         private void Awake()
         {
             Current = this;
+            // 삽으로 땅 파기(12-10). Build보다 먼저 붙여야 Built 소식을 받는다.
+            if (GetComponent<IslandTerrainDigger>() == null) gameObject.AddComponent<IslandTerrainDigger>();
             if (!_buildOnAwake) return;
             Build(_randomSeedOnPlay ? NewSeed() : (ulong)_seed);
         }

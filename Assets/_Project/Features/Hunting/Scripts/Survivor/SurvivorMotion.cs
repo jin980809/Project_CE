@@ -28,6 +28,7 @@ namespace ProjectCE.Features.Hunting
             Eat, DrinkBottle, FillBowl, Vomit, PickBerry, LightTorch, AddWood, CookPut, CookTake, FireStick, DrinkScoop,
             SpearAim, SpearThrow, SpearCatch, SpearMiss,
             RodCast, RodSit,
+            Dig,
         }
         public enum Style : byte { Normal, Cold, Hurt }
 
@@ -241,6 +242,9 @@ namespace ProjectCE.Features.Hunting
             Define(Activity.Chop, null, "IP_Chop_Loop_01", null, .35f);
             Define(Activity.Build, "IP_Build_Standing_Start", "IP_Build_Standing_Loop", "IP_Build_Standing_End", .25f);
             Define(Activity.Craft, "IP_Build_Ground_Start", "IP_Build_Ground_Loop", "IP_Build_Ground_End", .25f);
+            // 삽질(12-10): IP_Dig를 반복. 아직 휴머노이드로 변환하지 않았으면 서서 망치질(건설) 클립으로 대신한다.
+            if (Define(Activity.Dig, null, "IP_Dig", null, .3f) == null)
+                Define(Activity.Dig, "IP_Build_Standing_Start", "IP_Build_Standing_Loop", "IP_Build_Standing_End", .25f);
             // 재료 줍기: 허리 숙여 줍는 클립(나무 줍기)을 한 번. 골반으로 잰 움직임 1.0~3.5초.
             Once(Activity.Gather, "IP_Pick_Up_Wood", .8f, 3.6f, 2.2f);
             Define(Activity.Faint, null, "IP_loot_body_looted_death_pose_01", null, .6f);

@@ -46,6 +46,10 @@ namespace ProjectCE.Features.LocalMulti
         private readonly Dictionary<FireSource, float> _fireFuel = new Dictionary<FireSource, float>();
         private readonly Dictionary<long, FieldLadder> _ladders = new Dictionary<long, FieldLadder>();
         private readonly HashSet<long> _laddersRemovedRemotely = new HashSet<long>();
+        private readonly Dictionary<long, PlacedBoard> _boards = new Dictionary<long, PlacedBoard>();
+        private readonly HashSet<long> _boardsRemovedRemotely = new HashSet<long>();
+        // 문(12-10): 마지막으로 알거나 받은 여닫힘 상태. 달라지면 내가 여닫은 것이라 알린다.
+        private readonly Dictionary<long, int> _doorStates = new Dictionary<long, int>();
         private readonly List<long> _gone = new List<long>();
         private ConstructionController _controller;
         private long _nextId;
@@ -78,6 +82,7 @@ namespace ProjectCE.Features.LocalMulti
                 PollChests();
                 PollFires();
                 PollLadders();
+                PollBoards();
             }
             if (NetworkServer.active && Time.unscaledTime >= _nextFuel)
             {
@@ -383,6 +388,74 @@ namespace ProjectCE.Features.LocalMulti
             ladder.Demolish(); // 재료는 철거한 PC가 받는다
         }
 
+        // ---- 판자(12-10): 사다리와 같은 방식. 자리·회전만 보낸다(회전에 눕힘·세움이 들어 있음).
+
+        private void PollBoards()
+        {
+            foreach (var board in PlacedBoard.All)
+            {
+                if (board == null || board.NetId != 0) continue;
+                board.NetId = NewId();
+                _boards[board.NetId] = board;
+                if (Online) NetworkClient.Send(BoardMessage(board.NetId, board));
+            }
+            _gone.Clear();
+            foreach (var pair in _boards)
+                if (pair.Value == null) _gone.Add(pair.Key);
+            foreach (var id in _gone)
+            {
+                _boards.Remove(id);
+                _doorStates.Remove(id);
+                if (!_boardsRemovedRemotely.Remove(id) && Online) NetworkClient.Send(new Msg.BoardRemoved { Id = id });
+            }
+            foreach (var pair in _boards)
+            {
+                var door = pair.Value != null ? pair.Value.Door : null;
+                if (door == null) continue;
+                if (_doorStates.TryGetValue(pair.Key, out int last) && last == door.State) continue;
+                bool known = _doorStates.ContainsKey(pair.Key);
+                _doorStates[pair.Key] = door.State;
+                // 새로 생긴 문은 BoardBuilt에 상태가 들어가므로 따로 보내지 않는다.
+                if (known && Online) NetworkClient.Send(new Msg.BoardDoorChanged { Id = pair.Key, State = door.State });
+            }
+        }
+
+        private static Msg.BoardBuilt BoardMessage(long id, PlacedBoard board) => new Msg.BoardBuilt
+        {
+            Id = id,
+            Position = board.transform.position,
+            Rotation = board.transform.rotation,
+            Door = board.IsDoor,
+            DoorState = board.IsDoor ? board.Door.State : 0,
+        };
+
+        private void ApplyBoardBuilt(Msg.BoardBuilt msg)
+        {
+            if (_boards.ContainsKey(msg.Id)) return;
+            var board = PlacedBoard.Build(msg.Position, msg.Rotation, msg.Door);
+            board.NetId = msg.Id;
+            _boards[msg.Id] = board;
+            if (board.IsDoor)
+            {
+                board.Door.SnapState(msg.DoorState);
+                _doorStates[msg.Id] = board.Door.State;
+            }
+        }
+
+        private void ApplyDoorChanged(Msg.BoardDoorChanged msg)
+        {
+            if (!_boards.TryGetValue(msg.Id, out var board) || board == null || !board.IsDoor) return;
+            board.Door.SetState(msg.State);
+            _doorStates[msg.Id] = board.Door.State;
+        }
+
+        private void ApplyBoardRemoved(long id)
+        {
+            if (!_boards.TryGetValue(id, out var board) || board == null) return;
+            _boardsRemovedRemotely.Add(id);
+            board.Demolish(); // 판자는 회수한 PC가 받는다
+        }
+
         // ================= 늦게 들어온 사람 =================
 
         /// <summary>방장: 지금 있는 현장(생긴 순서대로)·작업대·모닥불·연료를 보낸다.</summary>
@@ -393,6 +466,7 @@ namespace ProjectCE.Features.LocalMulti
             PollChests();
             PollFires();
             PollLadders();
+            PollBoards();
             var controller = Controller;
             foreach (var site in ConstructionSite.All)
             {
@@ -414,6 +488,8 @@ namespace ProjectCE.Features.LocalMulti
                     conn.Send(new Msg.FireBuilt { Id = pair.Key, Position = pair.Value.Position, Rotation = Quaternion.identity });
             foreach (var pair in _ladders)
                 if (pair.Value != null) conn.Send(LadderMessage(pair.Key, pair.Value));
+            foreach (var pair in _boards)
+                if (pair.Value != null) conn.Send(BoardMessage(pair.Key, pair.Value));
             conn.Send(FuelMessage());
         }
 
@@ -431,6 +507,9 @@ namespace ProjectCE.Features.LocalMulti
             NetworkServer.ReplaceHandler<Msg.ChestRemoved>(OnServerChestRemoved);
             NetworkServer.ReplaceHandler<Msg.LadderBuilt>((conn, msg) => { if (!CanPlace(conn, msg.Position, "사다리 놓기")) { conn.Send(new Msg.LadderRemoved { Id = msg.Id, From = -1 }); return; } msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
             NetworkServer.ReplaceHandler<Msg.LadderRemoved>(OnServerLadderRemoved);
+            NetworkServer.ReplaceHandler<Msg.BoardBuilt>((conn, msg) => { if (!CanPlace(conn, msg.Position, "판자 놓기")) { conn.Send(new Msg.BoardRemoved { Id = msg.Id, From = -1 }); return; } msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
+            NetworkServer.ReplaceHandler<Msg.BoardRemoved>(OnServerBoardRemoved);
+            NetworkServer.ReplaceHandler<Msg.BoardDoorChanged>((conn, msg) => { msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
             NetworkServer.ReplaceHandler<Msg.FireFed>(OnServerFireFed);
         }
 
@@ -446,6 +525,9 @@ namespace ProjectCE.Features.LocalMulti
             NetworkClient.ReplaceHandler<Msg.ChestRemoved>(msg => { if (Mine(msg.From)) return; Instance?.ApplyChestRemoved(msg.Id); });
             NetworkClient.ReplaceHandler<Msg.LadderBuilt>(msg => { if (Mine(msg.From)) return; Instance?.ApplyLadderBuilt(msg); });
             NetworkClient.ReplaceHandler<Msg.LadderRemoved>(msg => { if (Mine(msg.From)) return; Instance?.ApplyLadderRemoved(msg.Id); });
+            NetworkClient.ReplaceHandler<Msg.BoardBuilt>(msg => { if (Mine(msg.From)) return; Instance?.ApplyBoardBuilt(msg); });
+            NetworkClient.ReplaceHandler<Msg.BoardRemoved>(msg => { if (Mine(msg.From)) return; Instance?.ApplyBoardRemoved(msg.Id); });
+            NetworkClient.ReplaceHandler<Msg.BoardDoorChanged>(msg => { if (Mine(msg.From)) return; Instance?.ApplyDoorChanged(msg); });
             NetworkClient.ReplaceHandler<Msg.FireFuel>(msg => { if (NetworkServer.active) return; Instance?.ApplyFuel(msg); });
         }
 
@@ -525,6 +607,23 @@ namespace ProjectCE.Features.LocalMulti
                 {
                     Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 직접 철거 거절: 사다리 {msg.Id}");
                     conn.Send(LadderMessage(msg.Id, ladder));
+                }
+                return;
+            }
+            msg.From = LocalWorldSync.SlotOf(conn);
+            NetworkServer.SendToReady(msg);
+        }
+
+        // 판자도 방장이 회수한다(RemoveRequest). 참가자가 직접 지웠다고 하면 그 사람 화면에 다시 놓는다.
+        private static void OnServerBoardRemoved(NetworkConnectionToClient conn, Msg.BoardRemoved msg)
+        {
+            var sync = Instance;
+            if (!(conn is LocalConnectionToClient))
+            {
+                if (sync != null && sync._boards.TryGetValue(msg.Id, out var board) && board != null)
+                {
+                    Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 직접 철거 거절: 판자 {msg.Id}");
+                    conn.Send(BoardMessage(msg.Id, board));
                 }
                 return;
             }

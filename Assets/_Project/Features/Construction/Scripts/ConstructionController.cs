@@ -140,6 +140,13 @@ namespace ProjectCE.Features.Construction
             _camera = Camera.main;
             _hud = GetComponent<ConstructionHud>();
             if (_hud != null) _hud.enabled = false;
+            // 통나무 묶음·문·집 설계도(12-10)는 설계도 없이 코드로 그려서 설계도 목록과 상관없이 등록한다.
+            _boardBuilder = new BoardBuilder(_validPreviewMaterial, _invalidPreviewMaterial);
+            Facilities.Register(FacilityKind.Board, _boardBuilder);
+            _doorBuilder = new BoardBuilder(_validPreviewMaterial, _invalidPreviewMaterial, door: true);
+            Facilities.Register(FacilityKind.Door, _doorBuilder);
+            _houseBuilder = new HouseBuilder(_validPreviewMaterial, _invalidPreviewMaterial);
+            Facilities.Register(FacilityKind.House, _houseBuilder);
             if (_blueprints == null) return;
 
             for (int i = 0; i < _blueprints.Length; i++)
@@ -152,9 +159,15 @@ namespace ProjectCE.Features.Construction
             }
         }
 
+        private BoardBuilder _boardBuilder, _doorBuilder;
+        private HouseBuilder _houseBuilder;
+
         private void OnDestroy()
         {
             foreach (var facility in _campFacilities) Facilities.Unregister(facility.Key, facility.Value);
+            if (_boardBuilder != null) Facilities.Unregister(FacilityKind.Board, _boardBuilder);
+            if (_doorBuilder != null) Facilities.Unregister(FacilityKind.Door, _doorBuilder);
+            if (_houseBuilder != null) Facilities.Unregister(FacilityKind.House, _houseBuilder);
         }
 
         private static FacilityKind CampFacilityKind(ConstructionBlueprint blueprint)
@@ -744,8 +757,9 @@ namespace ProjectCE.Features.Construction
             && Mathf.Abs(site.transform.position.y - _worker.WorkerTransform.position.y)
                 < (site.Blueprint.Piece == ConstructionPiece.Floor || site.Blueprint.Piece == ConstructionPiece.Roof ? 3.25f : 1.5f);
 
+        // 통나무 묶음·문(12-10)은 가운데가 발보다 1.5m 넘게 높아도(세운 벽) 닿는다. 높이는 묶음의 DistanceTo가 위아래 끝으로 따로 본다.
         private bool InWorkRange(IDemolishable other) => other.DistanceTo(_worker.WorkerTransform.position) <= _workRange
-            && Mathf.Abs(other.Position.y - _worker.WorkerTransform.position.y) < 1.5f;
+            && (other is PlacedBoard || Mathf.Abs(other.Position.y - _worker.WorkerTransform.position.y) < 1.5f);
 
         private ConstructionSite FindNearbySite()
         {

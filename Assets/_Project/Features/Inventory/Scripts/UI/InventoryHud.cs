@@ -11,6 +11,7 @@ namespace ProjectCE.Features.Inventory
         [SerializeField] private Font _font;
         private static readonly Color Accent = new Color(.93f, .76f, .42f, 1);
         private Crafter _crafter;
+        private ShovelDigger _digger;
         private GUIStyle _label;
 
         private float Scale => Mathf.Clamp(Screen.width / 1280f, .6f, 1.5f);
@@ -42,8 +43,12 @@ namespace ProjectCE.Features.Inventory
                 return;
             }
             if (PlayerFocus.CursorWanted) return;
-            string prompt = _gatherer != null ? _gatherer.Prompt : null;
+            if (_digger == null) _digger = _gatherer != null ? _gatherer.GetComponent<ShovelDigger>() : GetComponent<ShovelDigger>();
+            bool digging = _digger != null && _digger.Digging;
+            // 땅을 파는 중이면 삽 안내가 먼저, 아니면 채집 → 제작 → 삽(들고 있을 때) 순서.
+            string prompt = digging ? _digger.Prompt : _gatherer != null ? _gatherer.Prompt : null;
             if (string.IsNullOrEmpty(prompt) && _crafter != null) prompt = _crafter.Message;
+            if (string.IsNullOrEmpty(prompt) && _digger != null) prompt = _digger.Prompt;
             if (!string.IsNullOrEmpty(prompt))
             {
                 Rect box = new Rect(Screen.width * .5f - 170 * s, centerY, 340 * s, 30 * s);
@@ -51,10 +56,11 @@ namespace ProjectCE.Features.Inventory
                 GUI.Label(box, prompt, _label);
             }
             var tree = _gatherer != null ? _gatherer.Chopping : null;
-            if (tree == null) return;
+            if (tree == null && !digging) return;
+            float progress = digging ? _digger.Progress : tree.ChopProgress;
             Rect bar = new Rect(Screen.width * .5f - 120 * s, centerY + 36 * s, 240 * s, 10 * s);
             Draw(bar, new Color(.17f, .21f, .2f, 1));
-            Draw(new Rect(bar.x, bar.y, bar.width * tree.ChopProgress, bar.height), Accent);
+            Draw(new Rect(bar.x, bar.y, bar.width * progress, bar.height), Accent);
         }
 
         private static void Draw(Rect rect, Color color)

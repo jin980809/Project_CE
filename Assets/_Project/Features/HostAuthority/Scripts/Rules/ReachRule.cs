@@ -49,6 +49,9 @@ namespace ProjectCE.Features.HostAuthority
         /// <summary>작업대 레시피 제작. 작업대 사용 거리 1.5m(가장자리 기준) + 작업대 크기 + 여유.</summary>
         public const float Workbench = 5f;
 
+        /// <summary>삽으로 땅 파기. 몸 앞 1.5m를 파므로(TerrainDig.FrontDistance) + 위치 오차 여유.</summary>
+        public const float Dig = 5f;
+
         /// <param name="distance">방장이 아는 그 사람 위치와 대상 사이 거리(m). 위치를 모르면 0을 넘겨 판단하지 않는다.</param>
         public static Verdict Check(float distance, float maxReach)
         {

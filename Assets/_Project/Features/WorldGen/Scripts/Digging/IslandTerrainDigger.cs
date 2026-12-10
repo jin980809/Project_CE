@@ -1,0 +1,420 @@
+using System.Collections.Generic;
+using ProjectCE.Core;
+using UnityEngine;
+
+namespace ProjectCE.Features.WorldGen
+{
+    /// <summary>
+    /// 섬 땅을 삽으로 파는 곳(12-10). IslandWorld가 Play 때 붙이고 <see cref="TerrainDig.Current"/>로 알린다.
+    /// 판 자리 가운데 높이를 가장 가까운 아래 정수로 내리고(6.2 → 6, 이미 정수면 1m 더), 반지름 1m 안을 그 높이로 평평하게 한다.
+    /// 이미 그보다 낮은 곳은 그대로 둔다. 윗면은 흙으로 칠하고 풀은 없앤다. 건물을 올릴 토대를 만드는 용도.
+    ///
+    /// 결과가 그때 땅 높이에 따라 달라지므로 판 자리를 순서대로 적어 두고, 저장·늦게 들어온 사람에게는 이 목록을 보낸다.
+    /// 되돌릴 때(아침 되감기·저장본 되살리기)는 처음 땅으로 돌린 뒤 같은 순서로 다시 판다.
+    /// </summary>
+    [DisallowMultipleComponent]
+    public sealed class IslandTerrainDigger : MonoBehaviour, ITerrainDigger
+    {
+        // 이 높이(m) 아래로는 파지 않는다(해수면 0 + 여유). 정수로 내리므로 바닥은 1m 이상.
+        private const float MinBottom = 1f;
+        // 높이가 정수에서 이만큼(m) 안이면 이미 정수로 본다. 높이맵이 16비트라 6.0으로 넣어도 6.0005처럼 읽힌다.
+        private const float IntegerEpsilon = .01f;
+        // 파는 곳 둘레 이 거리(m) 안에 물(바다·연못)이 있으면 못 판다.
+        private const float WaterMargin = 1.5f;
+        // 파는 범위 둘레 이 거리(m) 안에 건물·나무·바위가 있으면 못 판다(가장자리에 걸친 것이 뜨지 않게).
+        private const float ObjectMargin = .3f;
+        // 덤불(Terrain 나무)은 몸통이 없어 점으로 보므로 조금 더 넓게 본다.
+        private const float TreeMargin = .6f;
+        private const float TreeCell = 8f;
+
+        /// <summary>한 번 판 것을 되돌리는 데 필요한 것: 바꾸기 전에 잘라 둔 높이·텍스처·풀 조각.</summary>
+        private sealed class DigUndo
+        {
+            public int HeightX, HeightZ;
+            public float[,] Heights;
+            public int AlphaX, AlphaZ;
+            public float[,,] Alpha;
+            public int DetailX, DetailZ;
+            public int[][,] Details;
+        }
+
+        private readonly List<Vector2> _digs = new List<Vector2>();
+        private readonly List<DigUndo> _undo = new List<DigUndo>();
+        // 섬이 만들어지기 전에 온 판 자리. 섬이 생기면 순서대로 판다.
+        private readonly List<Vector2> _queued = new List<Vector2>();
+        private readonly Collider[] _hits = new Collider[64];
+        private Dictionary<long, List<Vector2>> _treeCells;
+        private int _treeCount = -1;
+        private IslandWorld _world;
+        private Terrain _terrain;
+        private TerrainData _ownedCopy;
+
+        public static IslandTerrainDigger Instance { get; private set; }
+
+        /// <summary>저장본을 되살릴 때 아직 이 컴포넌트가 없으면 여기 두었다가 생길 때 맞춘다.</summary>
+        internal static List<Vector2> PendingRestore { get; set; }
+
+        public bool Ready => _world != null && _world.Map != null && _world.Terrain != null && _world.Terrain.terrainData != null;
+
+        public IReadOnlyList<Vector2> Digs => _digs;
+
+        private void Awake()
+        {
+            Instance = this;
+            _world = GetComponent<IslandWorld>();
+            if (_world != null) _world.Built += OnBuilt;
+            if (PendingRestore != null)
+            {
+                _queued.AddRange(PendingRestore);
+                PendingRestore = null;
+            }
+            TerrainDig.Register(this);
+        }
+
+        private void OnDestroy()
+        {
+            if (_world != null) _world.Built -= OnBuilt;
+            TerrainDig.Unregister(this);
+            if (Instance == this) Instance = null;
+            if (_ownedCopy != null) Destroy(_ownedCopy);
+        }
+
+        // 섬을 새로 만들면 이전 섬에서 판 것은 의미가 없다(지형이 새것). 기다리던 판 자리만 새 섬에 판다.
+        private void OnBuilt(IslandWorld world)
+        {
+            _digs.Clear();
+            _undo.Clear();
+            _treeCells = null;
+            _treeCount = -1;
+            if (_terrain != null && _terrain != world.Terrain && _ownedCopy != null)
+            {
+                Destroy(_ownedCopy);
+                _ownedCopy = null;
+            }
+            _terrain = null;
+            FlushQueued();
+        }
+
+        private void FlushQueued()
+        {
+            if (!Ready || _queued.Count == 0) return;
+            var queued = _queued.ToArray();
+            _queued.Clear();
+            foreach (var center in queued) DigNow(center);
+        }
+
+        // ================= ITerrainDigger =================
+
+        public bool CanDig(Vector3 center, out string reason)
+        {
+            reason = null;
+            if (!Ready)
+            {
+                reason = "섬이 아직 준비되지 않았어요";
+                return false;
+            }
+            if (!Finite(center))
+            {
+                reason = "여기서는 땅을 팔 수 없어요";
+                return false;
+            }
+            var field = _world.Map.Field;
+            float x = center.x, z = center.z;
+            float r = TerrainDig.Radius;
+            if (!field.Contains(x - r, z - r) || !field.Contains(x + r, z + r))
+            {
+                reason = "여기서는 땅을 팔 수 없어요";
+                return false;
+            }
+            float surface = SurfaceAt(x, z);
+            float target = TargetHeight(surface);
+            if (target < MinBottom || _world.WaterNear(new Vector3(x, surface, z), r + WaterMargin) != WaterKind.None)
+            {
+                reason = "물가에서는 땅을 팔 수 없어요";
+                return false;
+            }
+            // 섬이 처음 만들어졌을 때 높이(생성 데이터)보다 MaxDepth 넘게 못 내려간다.
+            if (field.SampleHeight(x, z) - target > TerrainDig.MaxDepth + IntegerEpsilon)
+            {
+                reason = "더 깊이 팔 수 없어요";
+                return false;
+            }
+            if (BlockedByObject(x, z, r + ObjectMargin, target - .5f, surface + 2.5f))
+            {
+                reason = "건물·나무·바위가 있어서 팔 수 없어요";
+                return false;
+            }
+            if (BushNear(x, z, r + TreeMargin))
+            {
+                reason = "덤불이 있어서 팔 수 없어요";
+                return false;
+            }
+            return true;
+        }
+
+        public void Dig(Vector2 center)
+        {
+            if (!Ready)
+            {
+                _queued.Add(center);
+                return;
+            }
+            DigNow(center);
+        }
+
+        public void ReplaceAll(IReadOnlyList<Vector2> digs)
+        {
+            if (!Ready)
+            {
+                // 아직 판 것이 없다(섬이 생기면 OnBuilt가 지운다). 기다리는 목록만 바꾼다.
+                _queued.Clear();
+                if (digs != null) _queued.AddRange(digs);
+                return;
+            }
+            UndoAll();
+            if (digs == null) return;
+            foreach (var center in digs) DigNow(center);
+        }
+
+        // ================= 파기 =================
+
+        private void DigNow(Vector2 center)
+        {
+            PrepareTerrain();
+            var td = _terrain.terrainData;
+            var origin = _terrain.transform.position;
+            float target = TargetHeight(SurfaceAt(center.x, center.y));
+            var undo = new DigUndo();
+            LowerHeights(td, origin, center.x, center.y, target, undo);
+            PaintSoil(td, origin, center.x, center.y, undo);
+            ClearGrass(td, origin, center.x, center.y, undo);
+            _undo.Add(undo);
+            _digs.Add(center);
+        }
+
+        private float SurfaceAt(float x, float z) => _world.Terrain.SampleHeight(new Vector3(x, 0f, z)) + _world.Terrain.transform.position.y;
+
+        private static float TargetHeight(float surface)
+        {
+            float floor = Mathf.Floor(surface);
+            if (surface - floor < IntegerEpsilon) floor -= 1f;
+            return floor;
+        }
+
+        // 원 안의 격자 점 중 목표보다 높은 것을 목표 높이로.
+        private static void LowerHeights(TerrainData td, Vector3 origin, float x, float z, float target, DigUndo undo)
+        {
+            var size = td.size;
+            float r = TerrainDig.Radius;
+            int res = td.heightmapResolution;
+            float cellX = size.x / (res - 1), cellZ = size.z / (res - 1);
+            int x0 = Mathf.Clamp(Mathf.FloorToInt((x - r - origin.x) / cellX), 0, res - 1);
+            int x1 = Mathf.Clamp(Mathf.CeilToInt((x + r - origin.x) / cellX), 0, res - 1);
+            int z0 = Mathf.Clamp(Mathf.FloorToInt((z - r - origin.z) / cellZ), 0, res - 1);
+            int z1 = Mathf.Clamp(Mathf.CeilToInt((z + r - origin.z) / cellZ), 0, res - 1);
+            var heights = td.GetHeights(x0, z0, x1 - x0 + 1, z1 - z0 + 1);
+            undo.HeightX = x0;
+            undo.HeightZ = z0;
+            undo.Heights = (float[,])heights.Clone();
+            float level = Mathf.Clamp01((target - origin.y) / size.y);
+            float r2 = r * r;
+            for (int j = 0; j <= z1 - z0; j++)
+            {
+                float dz = origin.z + (z0 + j) * cellZ - z;
+                for (int i = 0; i <= x1 - x0; i++)
+                {
+                    float dx = origin.x + (x0 + i) * cellX - x;
+                    if (dx * dx + dz * dz > r2 || heights[j, i] <= level) continue;
+                    heights[j, i] = level;
+                }
+            }
+            td.SetHeights(x0, z0, heights);
+        }
+
+        // 지면 텍스처: 원 안 텍셀을 흙(Mud 역할) 하나로. 텍스처 격자가 약 2.3m라 가장자리 텍셀은 덮인 만큼만 섞는다.
+        private void PaintSoil(TerrainData td, Vector3 origin, float x, float z, DigUndo undo)
+        {
+            int layers = td.alphamapLayers;
+            int soil = SoilLayer(td);
+            if (soil < 0) return;
+            int res = td.alphamapResolution;
+            float texel = td.size.x / res;
+            float r = TerrainDig.Radius;
+            float reach = r + texel;
+            int x0 = Mathf.Clamp(Mathf.FloorToInt((x - reach - origin.x) / texel), 0, res - 1);
+            int x1 = Mathf.Clamp(Mathf.FloorToInt((x + reach - origin.x) / texel), 0, res - 1);
+            int z0 = Mathf.Clamp(Mathf.FloorToInt((z - reach - origin.z) / texel), 0, res - 1);
+            int z1 = Mathf.Clamp(Mathf.FloorToInt((z + reach - origin.z) / texel), 0, res - 1);
+            var alpha = td.GetAlphamaps(x0, z0, x1 - x0 + 1, z1 - z0 + 1);
+            undo.AlphaX = x0;
+            undo.AlphaZ = z0;
+            undo.Alpha = (float[,,])alpha.Clone();
+            for (int j = 0; j <= z1 - z0; j++)
+            {
+                float dz = origin.z + (z0 + j + .5f) * texel - z;
+                for (int i = 0; i <= x1 - x0; i++)
+                {
+                    float dx = origin.x + (x0 + i + .5f) * texel - x;
+                    float cover = Mathf.Clamp01((r + texel * .5f - Mathf.Sqrt(dx * dx + dz * dz)) / texel);
+                    if (cover <= 0f) continue;
+                    for (int l = 0; l < layers; l++) alpha[j, i, l] *= 1f - cover;
+                    alpha[j, i, soil] += cover;
+                }
+            }
+            td.SetAlphamaps(x0, z0, alpha);
+        }
+
+        // 흙 레이어 번호(Mud 역할, 없으면 Rock). 없으면 -1.
+        private int SoilLayer(TerrainData td)
+        {
+            int layers = td.alphamapLayers;
+            int soil = _world.Map.Rules.Surface.Mud;
+            if (soil < 0 || soil >= layers) soil = _world.Map.Rules.Surface.Rock;
+            return soil >= 0 && soil < layers ? soil : -1;
+        }
+
+        // 풀·해초(디테일): 원에 걸친 칸은 모두 비운다.
+        private static void ClearGrass(TerrainData td, Vector3 origin, float x, float z, DigUndo undo)
+        {
+            int layers = td.detailPrototypes.Length;
+            if (layers == 0) return;
+            int res = td.detailResolution;
+            float cell = td.size.x / res;
+            float reach = TerrainDig.Radius + cell * .5f;
+            int x0 = Mathf.Clamp(Mathf.FloorToInt((x - reach - origin.x) / cell), 0, res - 1);
+            int x1 = Mathf.Clamp(Mathf.FloorToInt((x + reach - origin.x) / cell), 0, res - 1);
+            int z0 = Mathf.Clamp(Mathf.FloorToInt((z - reach - origin.z) / cell), 0, res - 1);
+            int z1 = Mathf.Clamp(Mathf.FloorToInt((z + reach - origin.z) / cell), 0, res - 1);
+            int w = x1 - x0 + 1, h = z1 - z0 + 1;
+            undo.DetailX = x0;
+            undo.DetailZ = z0;
+            undo.Details = new int[layers][,];
+            for (int l = 0; l < layers; l++)
+            {
+                var detail = td.GetDetailLayer(x0, z0, w, h, l);
+                undo.Details[l] = (int[,])detail.Clone();
+                for (int j = 0; j < h; j++)
+                {
+                    float dz = origin.z + (z0 + j + .5f) * cell - z;
+                    for (int i = 0; i < w; i++)
+                    {
+                        float dx = origin.x + (x0 + i + .5f) * cell - x;
+                        if (dx * dx + dz * dz <= reach * reach) detail[j, i] = 0;
+                    }
+                }
+                td.SetDetailLayer(x0, z0, l, detail);
+            }
+        }
+
+        // 처음 땅으로: 판 순서의 반대로 잘라 둔 조각을 붙인다.
+        private void UndoAll()
+        {
+            if (_undo.Count > 0 && _terrain != null && _terrain.terrainData != null)
+            {
+                var td = _terrain.terrainData;
+                for (int k = _undo.Count - 1; k >= 0; k--)
+                {
+                    var undo = _undo[k];
+                    td.SetHeights(undo.HeightX, undo.HeightZ, undo.Heights);
+                    if (undo.Alpha != null) td.SetAlphamaps(undo.AlphaX, undo.AlphaZ, undo.Alpha);
+                    if (undo.Details != null)
+                        for (int l = 0; l < undo.Details.Length && l < td.detailPrototypes.Length; l++)
+                            td.SetDetailLayer(undo.DetailX, undo.DetailZ, l, undo.Details[l]);
+                }
+            }
+            _undo.Clear();
+            _digs.Clear();
+        }
+
+        // 에디터에서는 씬에 배치된 섬(Build WorldGen Test Scene)의 TerrainData가 에셋이라, 그대로 고치면 Play를 끝내도 판 땅이 남는다.
+        // 처음 팔 때 복사본으로 바꿔 끼운다. 게임 중에 만든 섬(에셋 아님)이나 빌드에서는 그대로 쓴다.
+        private void PrepareTerrain()
+        {
+            if (_terrain == _world.Terrain) return;
+            _terrain = _world.Terrain;
+#if UNITY_EDITOR
+            var data = _terrain.terrainData;
+            if (!UnityEditor.AssetDatabase.Contains(data)) return;
+            var copy = Instantiate(data);
+            copy.name = data.name + " (Play 중 판 땅)";
+            _terrain.terrainData = copy;
+            var collider = _terrain.GetComponent<TerrainCollider>();
+            if (collider != null) collider.terrainData = copy;
+            if (_ownedCopy != null) Destroy(_ownedCopy);
+            _ownedCopy = copy;
+#endif
+        }
+
+        // ================= 막는 것 =================
+
+        // 원기둥(bottom ~ top, 반지름 radius) 안에 걸친 고정된 물체(건물·시설·채집 나무·바위·비행기 등)가 있는지.
+        private bool BlockedByObject(float x, float z, float radius, float bottom, float top)
+        {
+            var low = new Vector3(x, bottom + radius, z);
+            var high = new Vector3(x, Mathf.Max(top - radius, low.y), z);
+            int count = Physics.OverlapCapsuleNonAlloc(low, high, radius, _hits, ObjectMask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                var hit = _hits[i];
+                if (!Blocks(hit)) continue;
+                // 원기둥 위아래 둥근 끝에만 걸친 것은 빼고, 원 안(평면 거리)에 걸쳤는지 한 번 더 본다.
+                // 바위·건물은 오목한 MeshCollider라 Collider.ClosestPoint를 못 쓰므로 바운딩 박스로 넉넉하게 본다.
+                var bounds = hit.bounds;
+                var closest = bounds.ClosestPoint(new Vector3(x, Mathf.Clamp(bounds.center.y, bottom, top), z));
+                float dx = closest.x - x, dz = closest.z - z;
+                if (dx * dx + dz * dz <= radius * radius) return true;
+            }
+            return false;
+        }
+
+        // 땅(지형)과 허리 끈은 빼고 본다.
+        private static int ObjectMask => ~((1 << WorldLayers.Ground) | (1 << WorldLayers.Carried));
+
+        // 사람·동물은 CharacterController·Rigidbody·Animator가 있어 건너뛴다(파면 구덩이로 떨어질 뿐). 땅에 떨어진 물건(Rigidbody)도.
+        private static bool Blocks(Collider hit)
+        {
+            if (hit == null || hit is TerrainCollider || hit is CharacterController || hit.attachedRigidbody != null) return false;
+            return hit.GetComponentInParent<Animator>() == null && hit.GetComponentInParent<CharacterController>() == null;
+        }
+
+        // 덤불 같은 비채집 식생은 Terrain 나무(콜라이더 없음)라 따로 본다. 위치는 칸으로 나눠 한 번만 모아 둔다.
+        private bool BushNear(float x, float z, float reach)
+        {
+            var td = _world.Terrain.terrainData;
+            if (_treeCells == null || _treeCount != td.treeInstanceCount) IndexTrees(td);
+            int cx0 = Mathf.FloorToInt((x - reach) / TreeCell), cx1 = Mathf.FloorToInt((x + reach) / TreeCell);
+            int cz0 = Mathf.FloorToInt((z - reach) / TreeCell), cz1 = Mathf.FloorToInt((z + reach) / TreeCell);
+            for (int cz = cz0; cz <= cz1; cz++)
+                for (int cx = cx0; cx <= cx1; cx++)
+                {
+                    if (!_treeCells.TryGetValue(CellKey(cx, cz), out var list)) continue;
+                    foreach (var p in list)
+                    {
+                        float dx = p.x - x, dz = p.y - z;
+                        if (dx * dx + dz * dz <= reach * reach) return true;
+                    }
+                }
+            return false;
+        }
+
+        private void IndexTrees(TerrainData td)
+        {
+            _treeCells = new Dictionary<long, List<Vector2>>();
+            _treeCount = td.treeInstanceCount;
+            var origin = _world.Terrain.transform.position;
+            foreach (var tree in td.treeInstances)
+            {
+                float x = origin.x + tree.position.x * td.size.x;
+                float z = origin.z + tree.position.z * td.size.z;
+                long key = CellKey(Mathf.FloorToInt(x / TreeCell), Mathf.FloorToInt(z / TreeCell));
+                if (!_treeCells.TryGetValue(key, out var list)) _treeCells[key] = list = new List<Vector2>();
+                list.Add(new Vector2(x, z));
+            }
+        }
+
+        private static long CellKey(int x, int z) => ((long)x << 32) ^ (uint)z;
+
+        private static bool Finite(Vector3 v) =>
+            !float.IsNaN(v.x) && !float.IsNaN(v.y) && !float.IsNaN(v.z) && !float.IsInfinity(v.x) && !float.IsInfinity(v.y) && !float.IsInfinity(v.z);
+    }
+}

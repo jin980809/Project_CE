@@ -71,6 +71,27 @@ namespace ProjectCE.Features.LocalMulti
             public float[] Remaining;
         }
 
+        /// <summary>삽으로 여기(x, z)를 파고 싶다. 참가자 → 방장. 방장이 허락하면 <see cref="DigApplied"/>로 모두에게.</summary>
+        public struct DigRequest : NetworkMessage
+        {
+            public float X;
+            public float Z;
+        }
+
+        /// <summary>방장 → 모두: 여기를 판다. 판 결과가 땅 높이에 따라 달라지므로 모두 방장이 보낸 순서대로 판다.</summary>
+        public struct DigApplied : NetworkMessage
+        {
+            public float X;
+            public float Z;
+        }
+
+        /// <summary>방장 → 늦게 들어온 사람: 지금까지 판 자리 전체(판 순서대로).</summary>
+        public struct DigSnapshot : NetworkMessage
+        {
+            public float[] Xs;
+            public float[] Zs;
+        }
+
         /// <summary>바닥 아이템이 생겼다. 만든 PC → 방장 → 모두.</summary>
         public struct ItemSpawned : NetworkMessage
         {
@@ -210,6 +231,32 @@ namespace ProjectCE.Features.LocalMulti
         {
             public long Id;
             public int From;
+        }
+
+        /// <summary>판자를 놓았다(12-10). 가운데 위치와 회전(눕힘·세움이 회전에 들어 있음).</summary>
+        public struct BoardBuilt : NetworkMessage
+        {
+            public long Id;
+            public int From;
+            public UnityEngine.Vector3 Position;
+            public UnityEngine.Quaternion Rotation;
+            // 문(12-10)이면 true, 그때 여닫힌 상태(0 닫힘, ±1 열린 쪽).
+            public bool Door;
+            public int DoorState;
+        }
+
+        public struct BoardRemoved : NetworkMessage
+        {
+            public long Id;
+            public int From;
+        }
+
+        /// <summary>문을 열거나 닫았다(12-10). State 0 닫힘, ±1 열린 쪽.</summary>
+        public struct BoardDoorChanged : NetworkMessage
+        {
+            public long Id;
+            public int From;
+            public int State;
         }
 
         /// <summary>방장 → 모두: 상자 안 물건 전부(칸 순서대로 종류 번호와 개수).</summary>

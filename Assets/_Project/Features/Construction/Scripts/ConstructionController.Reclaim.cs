@@ -5,91 +5,109 @@ using UnityEngine.InputSystem;
 
 namespace ProjectCE.Features.Construction
 {
-    // 근처 건축물 회수(12-09). 건설 모드가 빠져(12-07) 철거할 길이 없어서, 건축물 가까이에 서면 "[B 길게] 회수"를 띄운다.
-    // - 대상: 다 지은 구조물(텐트·목책·울타리 판자 등 ConstructionSite)과 다른 기능이 만든 시설(작업대·보관 상자·사다리 등 IDemolishable).
-    // - B를 HoldSeconds 동안 누르고 있으면 회수한다(실수로 지우지 않게). 떼거나 멀어지면 처음부터.
+    // 건축물 회수(12-09, 12-10 바뀜). 도끼를 들고 건축물을 바라본 채 우클릭을 누르고 있으면 회수한다.
+    // (처음엔 가까이 서서 B 길게였는데, 집처럼 부품이 빽빽하면 어느 것이 잡힐지 몰라 불편해서 바라보는 것으로 바꿨다)
+    // - 대상: 다 지은 구조물(텐트·목책·울타리 판자 등 ConstructionSite)과 다른 기능이 만든 시설(작업대·보관 상자·사다리·통나무 묶음·문 등 IDemolishable).
+    //   화면 가운데(커서가 보이면 커서)가 가리키는 첫 물체의 부모에서 찾고, 손이 닿는 거리(InWorkRange)여야 한다. 노리는 것은 붉게 강조한다.
+    // - 우클릭을 HoldSeconds 동안 누르고 있으면 회수한다(실수로 지우지 않게). 떼거나 다른 곳을 보면 처음부터.
     // - 돌려받는 재료는 철거 모드와 같다: 구조물은 DemolitionRefund(다 지은 것은 절반), 시설은 그 시설이 정한 값.
     //   목책을 회수하면 붙은 판자도 같이 회수한다. 위에 다른 부품이 올라간 구조물은 그것부터 회수해야 한다.
     // - 로컬 멀티: 없어진 것을 LocalBuildSync가 훑어서 다른 PC에 알린다.
     public partial class ConstructionController
     {
-        private const float HoldSeconds = .8f;
+        private const float HoldSeconds = .5f;
+        // 카메라에서 이만큼(m)까지 본다(3인칭 카메라 거리 + 손 닿는 거리 넉넉히).
+        private const float LookDistance = 25f;
         private ICraftWorker _reclaimer;
+        private IHeldItem _held;
         private ConstructionSite _reclaimSite;
         private MonoBehaviour _reclaimOther;
         private float _reclaimHeld;
+        private bool _reclaimFar;
         private string _reclaimMessage;
         private float _reclaimMessageUntil;
         private GUIStyle _reclaimStyle;
+        private readonly RaycastHit[] _lookHits = new RaycastHit[16];
 
         private void Update()
         {
             if (_worker == null || _resources == null) return;
             if (_reclaimer == null) _reclaimer = _workerBehaviour as ICraftWorker;
+            if (_held == null) _held = FindHeld();
             var keyboard = Keyboard.current;
+            var mouse = Mouse.current;
             bool free = keyboard != null && Application.isFocused && !PlayerFocus.CursorWanted && !PlayerFocus.Placing
                 && _activeSite == null && (_reclaimer == null || !_reclaimer.IsBusy && !_reclaimer.IsDown);
+            if (keyboard != null) UpdateDoor(keyboard, free);
             ConstructionSite site = null;
             MonoBehaviour other = null;
-            if (free) FindReclaimTarget(out site, out other);
+            _reclaimFar = false;
+            if (free && mouse != null && AxeHeld()) FindLookTarget(mouse, out site, out other);
             if (site != _reclaimSite || other != _reclaimOther) SetReclaimTarget(site, other);
-            if (_reclaimSite == null && _reclaimOther == null || !keyboard.bKey.isPressed)
+            if (_reclaimSite == null && _reclaimOther == null || _reclaimFar || !mouse.rightButton.isPressed)
             {
-                if (_reclaimHeld > 0) SetReclaimHighlight(false);
                 _reclaimHeld = 0;
                 return;
             }
-            if (_reclaimHeld <= 0) SetReclaimHighlight(true);
             _reclaimHeld += Time.deltaTime;
             if (_reclaimHeld < HoldSeconds) return;
             _reclaimHeld = 0;
             Reclaim();
         }
 
-        // 가장 가까운(손 닿는) 건축물 하나. 구조물과 시설 중 더 가까운 쪽.
-        private void FindReclaimTarget(out ConstructionSite site, out MonoBehaviour other)
+        private IHeldItem FindHeld()
+        {
+            var held = GetComponent<IHeldItem>();
+            if (held is Object found && found != null) return held;
+            held = _worker.WorkerTransform.GetComponent<IHeldItem>();
+            return held is Object other && other != null ? held : null;
+        }
+
+        private bool Passes(Collider hit, Transform me) =>
+            hit.transform.IsChildOf(me) || hit.transform.IsChildOf(transform) || me.IsChildOf(hit.transform) || hit is CharacterController
+            || (hit.attachedRigidbody != null && !hit.attachedRigidbody.isKinematic) || hit.GetComponentInParent<Animator>() != null;
+
+        private bool AxeHeld() => _held != null && _held.TryGetHeld(out var type) && type == ResourceType.StoneAxe;
+
+        // 화면 가운데(3인칭은 커서가 잠겨 조준점이 가운데)가 가리키는 건축물. 손이 닿지 않으면 _reclaimFar.
+        private void FindLookTarget(Mouse mouse, out ConstructionSite site, out MonoBehaviour other)
         {
             site = null;
             other = null;
-            var position = _worker.WorkerTransform.position;
+            if (_camera == null) _camera = Camera.main;
+            if (_camera == null) return;
+            var pointer = Cursor.lockState == CursorLockMode.Locked
+                ? new Vector2(Screen.width * .5f, Screen.height * .5f)
+                : mouse.position.ReadValue();
+            var ray = _camera.ScreenPointToRay(pointer);
+            int count = Physics.RaycastNonAlloc(ray, _lookHits, LookDistance, ~(1 << 2), QueryTriggerInteraction.Ignore);
+            var me = _worker.WorkerTransform;
             float best = float.MaxValue;
-            foreach (var candidate in ConstructionSite.All)
+            Collider first = null;
+            for (int i = 0; i < count; i++)
             {
-                if (candidate == null || !candidate.isActiveAndEnabled || !candidate.IsComplete || candidate.IsDemolishing || !InWorkRange(candidate)) continue;
-                float gap = candidate.DistanceToWorker(position);
-                if (gap >= best) continue;
-                best = gap;
-                site = candidate;
+                var hit = _lookHits[i];
+                // 내 몸(조준선이 몸을 지나갈 때가 많음)·사람·동물·떨어진 물건은 건너뛰고 그 뒤를 본다.
+                if (hit.distance >= best || Passes(hit.collider, me)) continue;
+                best = hit.distance;
+                first = hit.collider;
             }
-            foreach (var behaviour in FindDemolishables())
+            if (first == null) return;
+            var found = first.GetComponentInParent<ConstructionSite>();
+            if (found != null)
             {
-                var demolishable = (IDemolishable)behaviour;
-                if (!InWorkRange(demolishable)) continue;
-                float gap = demolishable.DistanceTo(position);
-                if (gap >= best) continue;
-                best = gap;
-                site = null;
+                if (!found.isActiveAndEnabled || !found.IsComplete || found.IsDemolishing) return;
+                site = found;
+                _reclaimFar = !InWorkRange(found);
+                return;
+            }
+            foreach (var behaviour in first.GetComponentsInParent<MonoBehaviour>())
+            {
+                if (!(behaviour is IDemolishable demolishable) || !behaviour.isActiveAndEnabled) continue;
                 other = behaviour;
+                _reclaimFar = !InWorkRange(demolishable);
+                return;
             }
-        }
-
-        // 시설은 기능마다 목록이 따로라 1초마다 씬에서 다시 모은다(시설 수가 적어서 충분).
-        private readonly List<MonoBehaviour> _demolishables = new List<MonoBehaviour>();
-        private float _demolishablesAt = -10f;
-
-        private List<MonoBehaviour> FindDemolishables()
-        {
-            if (Time.unscaledTime - _demolishablesAt < 1f)
-            {
-                _demolishables.RemoveAll(item => item == null || !item.isActiveAndEnabled);
-                return _demolishables;
-            }
-            _demolishablesAt = Time.unscaledTime;
-            _demolishables.Clear();
-            foreach (var behaviour in FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None))
-                if (behaviour is IDemolishable && behaviour.isActiveAndEnabled && behaviour.GetComponent<ConstructionSite>() == null)
-                    _demolishables.Add(behaviour);
-            return _demolishables;
         }
 
         private void SetReclaimTarget(ConstructionSite site, MonoBehaviour other)
@@ -98,6 +116,8 @@ namespace ProjectCE.Features.Construction
             _reclaimSite = site;
             _reclaimOther = other;
             _reclaimHeld = 0;
+            // 도끼로 노리는 동안 붉게 강조해 무엇이 회수될지 보이게.
+            SetReclaimHighlight(true);
         }
 
         private void SetReclaimHighlight(bool on)
@@ -165,9 +185,11 @@ namespace ProjectCE.Features.Construction
             if (Event.current.type != EventType.Repaint) return;
             string text;
             if (Time.unscaledTime < _reclaimMessageUntil) text = _reclaimMessage;
-            else if (ReclaimName == null) return;
+            else if (ReclaimName == null) text = DoorHint;
             else if (_reclaimHeld > 0) text = ReclaimName + " 회수 중  " + Mathf.RoundToInt(100 * Mathf.Clamp01(_reclaimHeld / HoldSeconds)) + "%";
-            else text = "[B 길게] " + ReclaimName + " 회수";
+            else if (_reclaimFar) text = (DoorHint != null ? DoorHint + "  ·  " : string.Empty) + "더 가까이 가면 " + ReclaimName + " 회수";
+            else text = (DoorHint != null ? DoorHint + "  ·  " : string.Empty) + "[우클릭 길게] " + ReclaimName + " 회수";
+            if (text == null) return;
             float unit = Mathf.Max(1, Screen.height / 720f);
             if (_reclaimStyle == null)
             {
