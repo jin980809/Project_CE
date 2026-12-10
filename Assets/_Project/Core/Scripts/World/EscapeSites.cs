@@ -25,6 +25,10 @@ namespace ProjectCE.Core
         public static bool HasCaptain { get; private set; }
         public static Vector3 CaptainPosition { get; private set; }
         public static float CaptainYaw { get; private set; }
+        /// <summary>비행기 모델 세 가지(부서짐·고치는 중·고침). 섬 생성이 같은 자리에 놓고 앞의 것만 켜 둔다. 없으면 null.</summary>
+        public static GameObject PlaneDamaged { get; private set; }
+        public static GameObject PlaneRepairing { get; private set; }
+        public static GameObject PlaneRepaired { get; private set; }
         /// <summary>기장을 넣을 부모(섬을 다시 만들면 같이 지워짐).</summary>
         public static Transform Root { get; private set; }
 
@@ -37,6 +41,7 @@ namespace ProjectCE.Core
             _fuelCans.Clear();
             HasCaptain = false;
             Root = root;
+            ClearPlane();
         }
 
         public static void AddFuelCan(GameObject prop, bool small)
@@ -51,6 +56,16 @@ namespace ProjectCE.Core
             CaptainYaw = yaw;
         }
 
+        /// <summary>비행기 모델을 알린다. 탈출 기능이 수리 단계에 따라 하나만 켠다.</summary>
+        public static void SetPlane(GameObject damaged, GameObject repairing, GameObject repaired)
+        {
+            PlaneDamaged = damaged;
+            PlaneRepairing = repairing;
+            PlaneRepaired = repaired;
+        }
+
+        private static void ClearPlane() => SetPlane(null, null, null);
+
         public static void Finish() => Built?.Invoke();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -59,6 +74,7 @@ namespace ProjectCE.Core
             _fuelCans.Clear();
             HasCaptain = false;
             Root = null;
+            ClearPlane();
         }
     }
 }
