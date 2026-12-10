@@ -29,6 +29,8 @@ namespace ProjectCE.Features.Hunting
         // 3인칭: 낮게 비스듬히 보는 시점.
         const float ThirdPitch = 24, ThirdFov = 50, ThirdHeight = 1.25f, ThirdDistance = 6, ThirdMin = 3.5f, ThirdMax = 12;
         const float OrbitSpeed = 3;
+        // 마우스로 올려다볼 수 있는 한계(음수 = 수평보다 위).
+        const float MinPitch = -40;
         // 탑뷰: 위에서 내려다보는 시점. 12/4: 62°에서 20° 더 눕혀 42°(앞쪽이 더 멀리 보이게).
         const float TopPitch = 42, TopFov = 45, TopHeight = 1, TopDistance = 15, TopMin = 10, TopMax = 22;
         // 시점을 바꿀 때 걸리는 시간(초).
@@ -46,6 +48,13 @@ namespace ProjectCE.Features.Hunting
 
         // 가림 처리: 생존자 가슴 높이를 본다.
         const float OccludeTargetHeight = 1.2f;
+        // 지붕 아래(12-10): 머리 위 CoverHeight m 안에 건축물(기본 레이어)이나 땅이 덮여 있으면 가까운 3인칭으로 들어간다.
+        // 나무·바위(장애물 레이어)는 덮개로 치지 않는다(나무 밑에 설 때마다 시점이 바뀌지 않게).
+        const float CoverHeight = 7, CoverFrom = 1.6f, IndoorSeconds = .5f;
+        const float IndoorDistance = 2.8f, IndoorPitch = 16, IndoorHeight = 1.45f, IndoorFov = 55;
+        static readonly int CoverMask = 1 | (1 << ProjectCE.Core.WorldLayers.Ground);
+        readonly RaycastHit[] coverHits = new RaycastHit[8];
+        float indoor;
 
         readonly Transform player;
         readonly HuntWorld world;
@@ -67,6 +76,8 @@ namespace ProjectCE.Features.Hunting
         public bool ThirdPerson { get; private set; }
         // 탑뷰. 조작은 3인칭과 같아서 ThirdPerson도 true다.
         public bool TopView { get; private set; }
+        // 지붕 아래라 가까운 3인칭으로 들어가 있음(0~1 사이면 들어가는 중).
+        public bool Indoor => indoor > .5f;
         // WASD 이동의 기준 방향(도). 쿼터뷰는 화면 위쪽, 3인칭은 카메라가 보는 방향(W = 화면 안쪽).
         public float Yaw => ThirdPerson ? thirdYaw : quarterYaw;
         // 쿼터뷰에서 Alt를 누르고 있어 마우스가 카메라를 돌리는 중.
@@ -172,8 +183,9 @@ namespace ProjectCE.Features.Hunting
             Rotating = false;
             // 휠은 퀵슬롯 바꾸기에 쓴다(12-08). 거리는 기본값 고정.
             thirdYaw += look.x * OrbitSpeed;
-            // 탑뷰는 내려다보는 각도를 고정한다(마우스 위아래는 쓰지 않음).
-            if (!TopView) backPitch = Mathf.Clamp(backPitch - look.y * OrbitSpeed, 10, 55);
+            // 탑뷰는 내려다보는 각도를 고정한다(마우스 위아래는 쓰지 않음). 지붕 아래에서는 탑뷰여도 위아래로 돌린다(천장 부품을 보려고).
+            // 아래 한계 -40: 수평보다 40° 위까지 올려다본다(12-10, 지붕을 회수하려고). 카메라가 땅에 박히면 Follow가 당겨 온다.
+            if (!TopView || Indoor) backPitch = Mathf.Clamp(backPitch - look.y * OrbitSpeed, MinPitch, 55);
         }
 
         // 마우스 커서가 가리키는 곳을 height 높이의 평평한 바닥으로 보고 구한다. 커서가 하늘을 가리키면 false.
@@ -206,6 +218,13 @@ namespace ProjectCE.Features.Hunting
             float height = Mathf.Lerp(QuarterHeight, Mathf.Lerp(ThirdHeight, TopHeight, topMix), mode);
             float basePitch = Mathf.Lerp(QuarterPitch, ThirdPitchNow, mode), baseYaw = Mathf.LerpAngle(quarterYaw, thirdYaw, mode);
             float baseDistance = Mathf.Lerp(quarterDistance, ThirdDistanceNow, mode), baseFov = Mathf.Lerp(QuarterFov, Mathf.Lerp(ThirdFov, TopFov, topMix), mode);
+            // 지붕 아래면 가까운 3인칭(탑뷰여도 낮게 백뷰처럼). 천장·벽에 카메라가 박히지 않게 건축물에도 당겨진다.
+            indoor = Mathf.MoveTowards(indoor, Covered() ? 1 : 0, Time.deltaTime / IndoorSeconds);
+            float inMix = Mathf.SmoothStep(0, 1, indoor) * mode;
+            height = Mathf.Lerp(height, IndoorHeight, inMix);
+            basePitch = Mathf.Lerp(basePitch, Mathf.Min(backPitch, IndoorPitch), inMix);
+            baseDistance = Mathf.Lerp(baseDistance, Mathf.Min(baseDistance, IndoorDistance), inMix);
+            baseFov = Mathf.Lerp(baseFov, IndoorFov, inMix);
             // 점프하는 동안은 뛰어오른 자리 높이를 기준으로 본다. 카메라가 몸을 따라 오르내리면 화면에서 포물선이 뭉개져
             // 일정한 속도로 떠 있는 것처럼 보이기 때문. 그보다 아래로 떨어지면(턱에서 떨어짐) 따라 내려간다.
             var followAt = player.position;
@@ -234,8 +253,9 @@ namespace ProjectCE.Features.Hunting
             // 비탈·언덕이 가리면 바로 당겨 온다. 나무·바위는 3인칭과 어깨 시점에서만 당긴다
             // (쿼터뷰에서는 나무가 자주 걸려 카메라가 튀므로, 기획서대로 나중에 가리는 나무를 반투명으로 처리한다).
             // 탑뷰는 위에서 보므로 나무에 걸려 당겨지면 화면이 튄다. 조준(어깨 시점)할 때만 당긴다.
-            float pull = Mathf.Max(aim, mode * (1 - topMix));
+            float pull = Mathf.Max(Mathf.Max(aim, mode * (1 - topMix)), inMix);
             if (pull > 0 && world.Obstacle(back, out var block, clear)) clear = Mathf.Lerp(clear, Mathf.Max(.6f, block.distance - .25f), pull);
+            if (pull > 0 && Building(back, clear, out float wall)) clear = Mathf.Lerp(clear, Mathf.Max(.6f, wall - .25f), pull);
             if (world.Ground(back, out block, clear)) clear = Mathf.Max(.6f, block.distance - .25f);
             reach = clear < reach ? clear : Mathf.Lerp(reach, clear, factor);
             View.fieldOfView = fov;
@@ -245,6 +265,35 @@ namespace ProjectCE.Features.Hunting
             occluders.Update(eye, target, player);
             seeThrough.Update(View, target, aim);
         }
+
+        // 머리 위가 덮였는지: 건축물(기본 레이어의 움직이지 않는 것)이나 땅. 사람·동물·들고 있는 물건은 빼고.
+        bool Covered()
+        {
+            var from = player.position + Vector3.up * CoverFrom;
+            int count = Physics.RaycastNonAlloc(from, Vector3.up, coverHits, CoverHeight, CoverMask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+                if (Solid(coverHits[i].collider)) return true;
+            return false;
+        }
+
+        // 카메라 쪽 선에 걸리는 가장 가까운 건축물(기본 레이어의 움직이지 않는 것) 거리.
+        bool Building(Ray ray, float distance, out float hitDistance)
+        {
+            hitDistance = distance;
+            bool any = false;
+            int count = Physics.RaycastNonAlloc(ray, coverHits, distance, 1, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                if (!Solid(coverHits[i].collider) || coverHits[i].distance >= hitDistance) continue;
+                hitDistance = coverHits[i].distance;
+                any = true;
+            }
+            return any;
+        }
+
+        bool Solid(Collider hit) =>
+            hit != null && !hit.transform.IsChildOf(player) && hit.attachedRigidbody == null && !(hit is CharacterController)
+            && hit.GetComponentInParent<CharacterController>() == null && hit.GetComponentInParent<Animator>() == null;
 
         // 원형 투시를 끈다(IslandField가 없어질 때).
         public void Dispose() => SeeThroughHole.Off();

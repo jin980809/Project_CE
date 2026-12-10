@@ -138,6 +138,7 @@ namespace ProjectCE.Features.HostAuthority
                 case ConstructionSite site: kind = Msg.RemoveKind.Site; id = site.NetId; break;
                 case Workbench bench: kind = Msg.RemoveKind.Workbench; id = bench.NetId; break;
                 case StorageChest chest: kind = Msg.RemoveKind.Chest; id = chest.NetId; break;
+                case PlacedBoard board: kind = Msg.RemoveKind.Board; id = board.NetId; break;
                 default: return false;
             }
             if (id == 0) return false;

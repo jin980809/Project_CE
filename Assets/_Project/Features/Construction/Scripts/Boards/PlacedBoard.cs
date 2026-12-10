@@ -1,0 +1,234 @@
+using System.Collections.Generic;
+using ProjectCE.Core;
+using UnityEngine;
+
+namespace ProjectCE.Features.Construction
+{
+    /// <summary>
+    /// 놓은 통나무 묶음 한 개(12-10). 길이 <see cref="Length"/>m × 폭 <see cref="Width"/>m, 두께는 통나무 지름(<see cref="Thickness"/>m).
+    /// 처음엔 1m 판자 → 3m×3m 묶음 → 사용자 결정으로 3m×1m 묶음(통나무 3개)이 됐다. 놓는 격자는 1m.
+    /// - 눕힌 것(바닥): 1m 칸 세 개를 길게 덮는다. 생존자가 올라설 수 있다(기본 레이어 = 딛고 서는 건축물).
+    /// - 세운 것(벽): 통나무가 세로로 서서 칸 경계선 위에 폭 1m·높이 3m로 선다(울타리처럼). 옆으로 이어 세워 벽을 만든다.
+    /// 모양의 로컬 축: x = 폭, y = 두께, z = 길이(통나무 방향).
+    /// 눕힌 것은 y축으로만 돌고(길이가 x 또는 z), 세운 것은 x축으로 -90° 세워 길이가 위를 본 뒤 y축으로 돈다.
+    /// 그래서 회전만 보면 눕혔는지 세웠는지 알 수 있다(멀티에 따로 담지 않음).
+    /// 아래가 받쳐지지 않은 덩어리(맞닿은 묶음들)는 떨어진다(BoardSupport).
+    /// 모델이 없어 원기둥 통나무 세 개와 묶는 띠 두 줄로 그린다. 충돌은 상자 하나(뿌리).
+    /// 문(12-10)도 같은 클래스로 놓는다: 세운 묶음과 같은 자리·크기, 문짝이 경첩 둘레로 열린다(BoardDoor). 회수하면 문을 돌려받는다.
+    /// 도끼를 들고 바라보며 우클릭 길게(회수)로 치우면 통나무 묶음을 그대로 돌려받는다(IDemolishable).
+    /// 로컬 멀티는 LocalBuildSync가 All을 훑어 새 묶음·없어진 묶음을 다른 PC에 알린다.
+    /// </summary>
+    public sealed class PlacedBoard : MonoBehaviour, IDemolishable
+    {
+        public const float Length = 3f;
+        public const float Width = 1f;
+        public const float Thickness = .33f;
+        // 통나무 개수(지름 = Width / LogCount = Thickness).
+        private const int LogCount = 3;
+
+        private static readonly List<PlacedBoard> AllBoards = new List<PlacedBoard>();
+        public static IReadOnlyList<PlacedBoard> All => AllBoards;
+
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        private static readonly int ColorId = Shader.PropertyToID("_Color");
+        internal static readonly Color Wood = new Color(.5f, .35f, .21f);
+        private static readonly Color Band = new Color(.3f, .24f, .15f);
+        private static Material _woodMaterial, _bandMaterial, _baseMaterial;
+        // 회수하면 통나무 묶음 아이템을 그대로 돌려준다.
+        private static readonly ResourceCost[] Refund = { new ResourceCost(ResourceType.BoardKit, 1) };
+        private static readonly ResourceCost[] DoorRefund = { new ResourceCost(ResourceType.DoorKit, 1) };
+
+        private Renderer[] _renderers;
+        private MaterialPropertyBlock _block;
+
+        /// <summary>로컬 멀티 번호. 0이면 아직 알리지 않은 새 묶음.</summary>
+        public long NetId { get; set; }
+
+        public bool Upright => IsUpright(transform.rotation);
+
+        /// <summary>위아래 반 높이: 눕힌 것은 두께의 반, 세운 것은 길이의 반.</summary>
+        public float HalfHeight => Upright ? Length * .5f : Thickness * .5f;
+
+        /// <summary>윗면(눕힌 것) 또는 윗변(세운 것)의 높이.</summary>
+        public float Top => transform.position.y + HalfHeight;
+
+        /// <summary>아랫면·아랫변 높이.</summary>
+        public float Bottom => transform.position.y - HalfHeight;
+
+        /// <summary>문으로 놓은 것(늘 세운 모양, BoardDoor가 붙어 있음).</summary>
+        public BoardDoor Door { get; private set; }
+
+        public bool IsDoor => Door != null;
+
+        public string DisplayName => IsDoor ? "문" : "통나무 묶음";
+
+        public Vector3 Position => transform.position;
+
+        // 생기거나 없어지면 받침을 다시 본다(받침 없는 덩어리는 떨어짐, BoardSupport).
+        private void OnEnable()
+        {
+            AllBoards.Add(this);
+            BoardSupport.BoardAdded();
+        }
+
+        private void OnDisable()
+        {
+            AllBoards.Remove(this);
+            BoardSupport.BoardRemoved();
+        }
+
+        /// <summary>두께 방향(로컬 y)이 수평이면 세운 것.</summary>
+        public static bool IsUpright(Quaternion rotation) => Mathf.Abs(Vector3.Dot(rotation * Vector3.up, Vector3.up)) < .5f;
+
+        /// <summary>묶음(또는 문)을 놓는다(자리·방향은 BoardBuilder가 격자에 맞춘 것, 또는 다른 PC가 보낸 것).</summary>
+        public static PlacedBoard Build(Vector3 position, Quaternion rotation, bool door = false)
+        {
+            Transform hinge = null;
+            var go = door ? DoorShape(WoodMaterial(), BandMaterial(), true, out hinge) : Shape(WoodMaterial(), BandMaterial(), true);
+            go.name = door ? "Log Door" : "Log Bundle";
+            go.transform.SetPositionAndRotation(position, rotation);
+            var board = go.AddComponent<PlacedBoard>();
+            board._renderers = go.GetComponentsInChildren<Renderer>();
+            if (door)
+            {
+                board.Door = go.AddComponent<BoardDoor>();
+                board.Door.Setup(board, hinge);
+            }
+            return board;
+        }
+
+        /// <summary>
+        /// 문 모양: 묶음과 같은 크기(폭 W, 두께 T, 길이 L = 세우면 높이)인데, 문짝(통나무·띠·손잡이·충돌체)을 경첩 밑에 둔다.
+        /// 경첩은 로컬 x = -W/2 변(세우면 왼쪽 세로 변)에 있고 로컬 z 둘레로 돈다(BoardDoor).
+        /// </summary>
+        internal static GameObject DoorShape(Material log, Material band, bool collider, out Transform hinge)
+        {
+            var root = new GameObject("Log Door") { layer = 0 };
+            hinge = new GameObject("Hinge") { layer = 0 }.transform;
+            hinge.SetParent(root.transform, false);
+            hinge.localPosition = new Vector3(-Width * .5f, 0f, 0f);
+            var leaf = Shape(log, band, collider);
+            leaf.name = "Leaf";
+            leaf.transform.SetParent(hinge, false);
+            leaf.transform.localPosition = new Vector3(Width * .5f, 0f, 0f);
+            // 가운데 띠와 양면 손잡이(세우면 아래에서 1.1m쯤, 경첩 반대쪽).
+            AddBox(leaf.transform, "Band", band, Vector3.zero, new Vector3(Width * 1.02f, Thickness * 1.04f, .08f));
+            for (int s = -1; s <= 1; s += 2)
+                AddBox(leaf.transform, "Handle", band, new Vector3(Width * .33f, s * (Thickness * .5f + .04f), -.4f), new Vector3(.07f, .08f, .28f));
+            return root;
+        }
+
+        private static void AddBox(Transform parent, string name, Material material, Vector3 position, Vector3 scale)
+        {
+            var box = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            Object.DestroyImmediate(box.GetComponent<Collider>());
+            box.name = name;
+            box.transform.SetParent(parent, false);
+            box.transform.localPosition = position;
+            box.transform.localScale = scale;
+            box.GetComponent<Renderer>().sharedMaterial = material;
+            box.layer = parent.gameObject.layer;
+        }
+
+        /// <summary>
+        /// 묶음 모양(가운데 기준). 통나무는 로컬 z 방향(길이)으로 눕혀 x 방향(폭)으로 나란히 놓는다.
+        /// collider면 뿌리에 상자 충돌체 하나를 붙인다(미리보기는 없이).
+        /// </summary>
+        internal static GameObject Shape(Material log, Material band, bool collider)
+        {
+            var root = new GameObject("Log Bundle");
+            // 기본 레이어(0): 생존자가 딛고 서는 건축물. 놓기 레이캐스트에도 걸린다.
+            root.layer = 0;
+            if (collider)
+            {
+                var box = root.AddComponent<BoxCollider>();
+                box.size = new Vector3(Width, Thickness, Length);
+            }
+            float diameter = Width / LogCount;
+            for (int i = 0; i < LogCount; i++)
+            {
+                var piece = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                // 미리보기도 같은 프레임에 레이캐스트를 막지 않게 바로 지운다.
+                Object.DestroyImmediate(piece.GetComponent<Collider>());
+                piece.name = "Log";
+                piece.transform.SetParent(root.transform, false);
+                // 원기둥은 로컬 y로 높이 2(반지름 .5)라 x축으로 눕혀 z 방향 길이로.
+                piece.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                piece.transform.localPosition = new Vector3(-Width * .5f + diameter * (i + .5f), 0f, 0f);
+                // 가운데 통나무만 조금 짧게 해 묶음처럼 보이게.
+                float length = Length * (i == 1 ? .97f : 1f);
+                piece.transform.localScale = new Vector3(diameter * .98f, length * .5f, diameter * .98f);
+                piece.GetComponent<Renderer>().sharedMaterial = log;
+                piece.layer = root.layer;
+            }
+            // 묶는 띠: 양쪽 끝에서 안쪽으로 들어온 자리에 통나무를 가로지르는 납작한 띠.
+            for (int s = -1; s <= 1; s += 2)
+            {
+                var strap = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                Object.DestroyImmediate(strap.GetComponent<Collider>());
+                strap.name = "Band";
+                strap.transform.SetParent(root.transform, false);
+                strap.transform.localPosition = new Vector3(0f, 0f, s * Length * .32f);
+                strap.transform.localScale = new Vector3(Width * 1.02f, Thickness * 1.04f, .08f);
+                strap.GetComponent<Renderer>().sharedMaterial = band;
+                strap.layer = root.layer;
+            }
+            return root;
+        }
+
+        // 철거 거리: 묶음 가장자리까지 평면 거리. 높이 차가 크면(위층·아래) 닿지 않는다. 위로는 놓을 수 있는 높이까지 손이 닿는다.
+        public float DistanceTo(Vector3 position)
+        {
+            var local = transform.InverseTransformPoint(position);
+            var clamped = new Vector3(
+                Mathf.Clamp(local.x, -Width * .5f, Width * .5f),
+                Mathf.Clamp(local.y, -Thickness * .5f, Thickness * .5f),
+                Mathf.Clamp(local.z, -Length * .5f, Length * .5f));
+            var near = transform.TransformPoint(clamped);
+            if (position.y - Top > 2.5f || Bottom - position.y > 3.7f) return float.MaxValue;
+            return Vector2.Distance(new Vector2(near.x, near.z), new Vector2(position.x, position.z));
+        }
+
+        public void SetHighlight(bool highlighted)
+        {
+            if (_renderers == null) return;
+            if (_block == null) _block = new MaterialPropertyBlock();
+            var color = Color.Lerp(Wood, new Color(1, .25f, .2f), .6f);
+            _block.SetColor(BaseColorId, color);
+            _block.SetColor(ColorId, color);
+            foreach (var renderer in _renderers)
+            {
+                if (renderer == null) continue;
+                renderer.SetPropertyBlock(highlighted ? _block : null);
+            }
+        }
+
+        public IReadOnlyList<ResourceCost> Demolish()
+        {
+            gameObject.SetActive(false);
+            Destroy(gameObject);
+            return IsDoor ? DoorRefund : Refund;
+        }
+
+        // ---- 재질
+
+        internal static Material WoodMaterial() => _woodMaterial != null ? _woodMaterial : _woodMaterial = PrimitiveMaterial(Wood);
+
+        internal static Material BandMaterial() => _bandMaterial != null ? _bandMaterial : _bandMaterial = PrimitiveMaterial(Band);
+
+        // 기본 도형의 URP Lit 재질을 복사해 색만 바꾼다(셰이더를 이름으로 찾지 않아 빌드에서도 같은 셰이더).
+        private static Material PrimitiveMaterial(Color color)
+        {
+            if (_baseMaterial == null)
+            {
+                var probe = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                _baseMaterial = probe.GetComponent<Renderer>().sharedMaterial;
+                Destroy(probe);
+            }
+            var material = new Material(_baseMaterial);
+            if (material.HasProperty(BaseColorId)) material.SetColor(BaseColorId, color);
+            if (material.HasProperty(ColorId)) material.SetColor(ColorId, color);
+            return material;
+        }
+    }
+}

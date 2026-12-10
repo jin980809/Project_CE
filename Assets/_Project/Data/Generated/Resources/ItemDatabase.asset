@@ -293,3 +293,31 @@ MonoBehaviour:
     _stack: 5
     _hold: 0
     _sheet: 0
+  - _id: shovel
+    _type: 42
+    _name: "\uC0BD"
+    _category: 2
+    _stack: 1
+    _hold: 1
+    _sheet: 0
+  - _id: board_kit
+    _type: 43
+    _name: "\uD1B5\uB098\uBB34 \uBB36\uC74C"
+    _category: 6
+    _stack: 10
+    _hold: 0
+    _sheet: 0
+  - _id: door_kit
+    _type: 44
+    _name: "\uBB38"
+    _category: 6
+    _stack: 5
+    _hold: 0
+    _sheet: 0
+  - _id: house_plan
+    _type: 45
+    _name: "\uC9D1 \uC124\uACC4\uB3C4"
+    _category: 6
+    _stack: 1
+    _hold: 0
+    _sheet: 0

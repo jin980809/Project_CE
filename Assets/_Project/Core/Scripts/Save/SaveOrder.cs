@@ -9,6 +9,9 @@ namespace ProjectCE.Core
         /// <summary>날짜·시각·날씨.</summary>
         public const int Clock = 100;
 
+        /// <summary>판 땅(지형 높이). 건물·바닥 아이템보다 먼저 땅 모양을 맞춰야 뜨거나 묻히지 않는다.</summary>
+        public const int Terrain = 150;
+
         /// <summary>집·작업대·상자·모닥불.</summary>
         public const int Build = 200;
 

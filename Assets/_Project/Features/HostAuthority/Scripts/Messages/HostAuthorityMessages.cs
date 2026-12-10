@@ -87,6 +87,8 @@ namespace ProjectCE.Features.HostAuthority
             Site = 0,
             Workbench = 1,
             Chest = 2,
+            // 3은 사다리였다(#44에서 사다리 회수를 각자 PC로 되돌림). 번호가 겹치지 않게 비워 둔다.
+            Board = 4,
         }
 
         /// <summary>참가자 → 방장: 이걸 회수하고 싶다. 참가자는 결과가 올 때까지 아무것도 지우지 않는다.</summary>

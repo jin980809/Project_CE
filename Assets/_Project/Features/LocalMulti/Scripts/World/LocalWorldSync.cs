@@ -44,6 +44,7 @@ namespace ProjectCE.Features.LocalMulti
             ResourceNode.Harvested += OnLocalHarvest;
             GroundItem.Spawned += OnLocalSpawn;
             GroundItem.PickupGate = AllowPickup;
+            TerrainDig.RequestGate = RequestDig;
         }
 
         private void Start()
@@ -56,6 +57,7 @@ namespace ProjectCE.Features.LocalMulti
             ResourceNode.Harvested -= OnLocalHarvest;
             GroundItem.Spawned -= OnLocalSpawn;
             if (GroundItem.PickupGate == (System.Func<GroundItem, bool>)AllowPickup) GroundItem.PickupGate = null;
+            if (TerrainDig.RequestGate == (System.Func<Vector3, bool>)RequestDig) TerrainDig.RequestGate = null;
             if (Instance == this) Instance = null;
         }
 
@@ -118,6 +120,14 @@ namespace ProjectCE.Features.LocalMulti
             });
         }
 
+        // 땅 파기(12-10): 접속 중이면 내 화면에서 먼저 파지 않고 방장에게 묻는다(방장 포함). 허락되면 DigApplied로 모두 같이 판다.
+        private static bool RequestDig(Vector3 center)
+        {
+            if (!NetworkClient.isConnected) return false;
+            NetworkClient.Send(new Msg.DigRequest { X = center.x, Z = center.z });
+            return true;
+        }
+
         private bool AllowPickup(GroundItem item)
         {
             // 번호가 없는 것(이 PC에만 있음)이나 접속이 끊긴 상태면 바로 줍는다.
@@ -162,6 +172,20 @@ namespace ProjectCE.Features.LocalMulti
                 Ids = ids.ToArray(), Types = types.ToArray(), Amounts = amounts.ToArray(), Positions = positions.ToArray(),
                 Remaining = remainingLife.ToArray(),
             });
+
+            // 판 땅: 처음 섬에 판 순서대로 다시 파면 같은 땅이 된다.
+            var digs = TerrainDig.Current?.Digs;
+            if (digs != null && digs.Count > 0)
+            {
+                var xs = new float[digs.Count];
+                var zs = new float[digs.Count];
+                for (int i = 0; i < digs.Count; i++)
+                {
+                    xs[i] = digs[i].x;
+                    zs[i] = digs[i].y;
+                }
+                conn.Send(new Msg.DigSnapshot { Xs = xs, Zs = zs });
+            }
         }
 
         private void Prune()
@@ -184,6 +208,7 @@ namespace ProjectCE.Features.LocalMulti
             NetworkServer.ReplaceHandler<Msg.NodeHarvested>(OnServerHarvest);
             NetworkServer.ReplaceHandler<Msg.ItemSpawned>(OnServerItemSpawned);
             NetworkServer.ReplaceHandler<Msg.ItemClaim>(OnServerItemClaim);
+            NetworkServer.ReplaceHandler<Msg.DigRequest>(OnServerDig);
         }
 
         /// <summary>모두(방장 포함): 방장이 보내는 메시지 처리기. 클라이언트가 켜질 때 부른다.</summary>
@@ -195,6 +220,8 @@ namespace ProjectCE.Features.LocalMulti
             NetworkClient.ReplaceHandler<Msg.ItemSpawned>(OnItemSpawned);
             NetworkClient.ReplaceHandler<Msg.ItemTaken>(OnItemTaken);
             NetworkClient.ReplaceHandler<Msg.ItemSnapshot>(OnItemSnapshot);
+            NetworkClient.ReplaceHandler<Msg.DigApplied>(OnDigApplied);
+            NetworkClient.ReplaceHandler<Msg.DigSnapshot>(OnDigSnapshot);
         }
 
         internal static int SlotOf(NetworkConnectionToClient conn) => conn?.authenticationData is LocalPlayerInfo info ? info.Slot : -1;
@@ -244,7 +271,24 @@ namespace ProjectCE.Features.LocalMulti
             NetworkServer.SendToReady(new Msg.ItemTaken { Id = msg.Id, By = SlotOf(conn) });
         }
 
+        private static void OnServerDig(NetworkConnectionToClient conn, Msg.DigRequest msg)
+        {
+            // 방장 판정: 삽을 가졌고 손이 닿는지, 방장 섬에서 거기를 팔 수 있는지(물가·깊이·건물). 허락한 순서가 곧 모두가 파는 순서.
+            if (!HostAuthority.HostAuthorityServer.AllowDig(conn, new Vector3(msg.X, 0f, msg.Z))) return;
+            NetworkServer.SendToReady(new Msg.DigApplied { X = msg.X, Z = msg.Z });
+        }
+
         // ---- 모두 ----
+
+        private static void OnDigApplied(Msg.DigApplied msg) => TerrainDig.ApplyRemote(new Vector2(msg.X, msg.Z));
+
+        private static void OnDigSnapshot(Msg.DigSnapshot msg)
+        {
+            if (NetworkServer.active || msg.Xs == null || msg.Zs == null) return; // 방장 땅이 기준
+            var digs = new Vector2[Mathf.Min(msg.Xs.Length, msg.Zs.Length)];
+            for (int i = 0; i < digs.Length; i++) digs[i] = new Vector2(msg.Xs[i], msg.Zs[i]);
+            TerrainDig.ReplaceAllRemote(digs);
+        }
 
         private static void OnClock(Msg.ClockSync msg)
         {

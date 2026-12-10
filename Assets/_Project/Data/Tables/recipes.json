@@ -144,6 +144,38 @@
       "seconds": 6,
       "output": { "id": "ladder_kit", "count": 1 },
       "costs": [ { "id": "wood", "count": 6 }, { "id": "herb", "count": 3 } ]
+    },
+    {
+      "id": "shovel",
+      "name": "삽",
+      "place": "workbench",
+      "seconds": 3,
+      "output": { "id": "shovel", "count": 1 },
+      "costs": [ { "id": "wood", "count": 2 }, { "id": "stone", "count": 2 } ]
+    },
+    {
+      "id": "board",
+      "name": "통나무 묶음",
+      "place": "workbench",
+      "seconds": 4,
+      "output": { "id": "board_kit", "count": 1 },
+      "costs": [ { "id": "wood", "count": 3 } ]
+    },
+    {
+      "id": "door",
+      "name": "문",
+      "place": "workbench",
+      "seconds": 5,
+      "output": { "id": "door_kit", "count": 1 },
+      "costs": [ { "id": "wood", "count": 4 } ]
+    },
+    {
+      "id": "house_plan",
+      "name": "집 설계도",
+      "place": "workbench",
+      "seconds": 10,
+      "output": { "id": "house_plan", "count": 1 },
+      "costs": [ { "id": "wood", "count": 120 } ]
     }
   ]
 }

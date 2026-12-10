@@ -228,7 +228,8 @@ namespace ProjectCE.Features.Inventory
             floor = at;
             reason = null;
             int mask = 1 | (1 << WorldLayers.Ground) | (1 << WorldLayers.Obstacle);
-            if (!Physics.Raycast(at + Vector3.up * 3, Vector3.down, out var hit, 6, mask, QueryTriggerInteraction.Ignore))
+            // 1.5m 위에서 쏜다: 집 안에서 놓을 때 3m 위 지붕에 먼저 걸리지 않게(12-10).
+            if (!Physics.Raycast(at + Vector3.up * 1.5f, Vector3.down, out var hit, 4.5f, mask, QueryTriggerInteraction.Ignore))
             {
                 reason = "놓을 바닥이 없어요";
                 return false;

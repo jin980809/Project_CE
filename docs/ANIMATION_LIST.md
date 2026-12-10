@@ -33,6 +33,7 @@
 | 도축 | E 길게 누르기 | `IP_butcher_start`, `IP_butcher_loop`, `IP_butcher_end` |
 | 벌목 | 나무 베기 → 나무 줍기 | `IP_Chop_Start_01`, `IP_Chop_Loop_01`, `IP_Chop_End_01`, `IP_Pick_Up_Wood` |
 | 채집 | 열매(서서) / 버섯·풀(앉아서) | `IP_Standing_Harvest_Mid`, `IP_Standing_Harvest_Down`, `IP_Crouch_Harvest_Down` |
+| 땅 파기 (12-10) | 삽 들고 좌클릭 길게 | `IP_Dig` |
 | 건설 | B 건축·E 이어서 짓기 (서서 / 바닥) | `IP_Build_Standing_Start`, `IP_Build_Standing_Loop`, `IP_Build_Standing_End`, `IP_Build_Ground_Start`, `IP_Build_Ground_Loop`, `IP_Build_Ground_End` |
 | 피격 | 동물에게 맞음 | `IP_hit` |
 | 기절 | HP 0 누운 자세 (확인 필요: 쓰러진 사람 자세인지) | `IP_loot_body_looted_death_pose_01` |
@@ -82,6 +83,7 @@
 | 손질(도축) | `IP_butcher_start` → `IP_butcher_loop` → `IP_butcher_end` | |
 | 출혈 치료 (H) | `IP_healing_torso` | |
 | 벌목 / 건설 / 제작 | `IP_Chop_Loop_01`만 / `IP_Build_Standing_*` / 맨손 제작·시설 설치 `IP_Build_Ground_*`, 작업대 제작 `IP_Build_Standing_*`(작업대 쪽을 보고 서서) | HuntingWorker가 작업 종류를 알려 줌. 벌목 시작·끝 클립은 골반이 60~70° 돌아간 자세라 넘어갈 때 몸이 홱 돌아서 빼고 반복 클립만 씀. 벌목은 줄기 표면에서 (찍는 손까지 거리 + 도끼날 0.3m, 0.6~1.3m) 떨어져 서고, 옆으로 찍는 클립이라 찍는 손이 줄기를 향하게 몸을 돌린 뒤 시작(손 위치는 클립에서 잼, 줄기는 손 높이로 쏴서 찾음) |
+| 땅 파기 | `IP_Dig` 반복 (변환 전이면 `IP_Build_Standing_*`로 대신) | 삽을 들고 좌클릭을 누르는 2초 동안 제자리에서 몸 앞 1.5m 땅 쪽을 보고 반복 |
 | 손으로 물 마시기 (물가 E, 그릇 없을 때) | `IP_drink_floor` / 물속이면 `IP_Standing_Harvest_Down` → `IP_drink_bottle` | 연못 안에 서 있으면 엎드리지 않고 선 채로 떠 마심. 물가면 가장 가까운 물가(2.5m 안)를 찾아, 엎드렸을 때 땅을 짚은 두 손이 물가 끝에 오는 자리로 걸어가 물 쪽을 본 뒤 클립을 한 번 틂(1.1~11.6초 구간을 1.6배, 약 6.5초). 수분은 엎드리기 시작할 때 오름. 도는 동안은 이동 불가 |
 | 채집·나무 줍기 | `IP_Pick_Up_Wood` | 0.8~3.6초를 2.2배로 (허리 굽혀 줍는 구간만) |
 | 덤불 열매 따기 (맨손 E) | `IP_Standing_Harvest_Mid` | 덤불(지형 나무 Bush1~3) 가장자리로 걸어가 1.2배로 한 번. 열매 2~4개, 25%는 독 열매, 5분 뒤 다시 열림 (모두 임시값) |
