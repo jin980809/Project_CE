@@ -11,6 +11,7 @@ namespace ProjectCE.Core
     /// - 1분마다 로컬 최신 칸 저장
     /// - 날짜가 바뀌면(아침) 아침+최신 칸 저장 후 클라우드에 올림
     /// - 수동 저장(<see cref="SaveManualAsync"/>), 종료 때 저장 후 올림
+    /// - 방장이 방을 나갈 때 저장 후 올림(<see cref="SaveOnLeave"/>), 에디터에서 플레이를 멈출 때 로컬 저장
     /// - 전원 기절 때 <see cref="RollbackToMorning"/> (기절 판정하는 쪽이 부른다)
     ///
     /// 쓰는 법(방장, 섬을 seed로 만들고 저장본을 되살린 뒤):
@@ -33,6 +34,7 @@ namespace ProjectCE.Core
         private float _sinceSave;
         private int _lastDay;
         private bool _quitting;
+        private bool _left;
 
         // 날짜가 바뀌었는데 아침 저장을 아직 못 함(파일 잠김 등). 성공할 때까지 자동 저장 간격마다 다시 시도한다.
         private bool _morningPending;
@@ -75,6 +77,18 @@ namespace ProjectCE.Core
         /// <summary>지금 상태를 로컬 최신 칸에 저장. 성공하면 true.</summary>
         public bool SaveNow() => Save(morning: false);
 
+        /// <summary>
+        /// 방장이 방을 나간다(나가기 버튼·탈출·로그인 끊김): 섬이 닫히기 전에 저장하고 클라우드 올리기를 시작한다.
+        /// 올리기는 기다리지 않는다. 실패하거나 끊기면 다음에 이 월드를 열 때 올린다(<see cref="Begin"/>).
+        /// 한 번만 한다. 그 뒤 섬이 닫히는 동안 자동 저장이 반쯤 치워진 섬을 저장하지 않게 멈춘다.
+        /// </summary>
+        public void SaveOnLeave()
+        {
+            if (Session == null || _left) return;
+            _left = true;
+            if (Save(morning: false)) Run(Session.UploadPendingAsync(), "나갈 때 올리기");
+        }
+
         /// <summary>수동 저장 버튼: 로컬 저장 후 클라우드에 올린다.</summary>
         public async Task SaveManualAsync()
         {
@@ -112,6 +126,16 @@ namespace ProjectCE.Core
 
         private void OnDisable() => Application.wantsToQuit -= OnWantsToQuit;
 
+#if UNITY_EDITOR
+        // 에디터에서 플레이를 멈추면 wantsToQuit이 오지 않는다. 테스트 중 마지막 1분을 잃지 않게 로컬에만 저장한다(올리기는 다음에 열 때).
+        private void OnApplicationQuit()
+        {
+            if (Session == null || _left || _quitting) return;
+            _left = true;
+            Save(morning: false);
+        }
+#endif
+
         private void OnDestroy()
         {
             if (Current == this) Current = null;
@@ -119,7 +143,7 @@ namespace ProjectCE.Core
 
         private void Update()
         {
-            if (Session == null) return;
+            if (Session == null || _left) return;
 
             if (WorldClock.Day > _lastDay)
             {
@@ -148,6 +172,7 @@ namespace ProjectCE.Core
             try
             {
                 Session.SaveLocal(morning, DaysSurvived);
+                Debug.Log($"[Save] {(morning ? "아침·최신" : "최신")} 칸 저장 (저장본 {Session.Store.Index.Latest})");
             }
             catch (Exception e)
             {

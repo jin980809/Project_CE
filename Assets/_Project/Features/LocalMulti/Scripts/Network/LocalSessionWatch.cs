@@ -99,9 +99,7 @@ namespace ProjectCE.Features.LocalMulti
             Debug.Log($"[LocalMulti] 로그인이 끊겨({code}) 섬에서 나와 로그인 화면으로 갑니다.");
             SessionLaunch.SetLoggedOut(code);
 
-            // 방장이면 섬이 닫히므로 지금까지를 저장해 둔다(클라우드 올리기는 로그인이 끊겨 실패해도 다음 로그인 때 올라간다).
-            if (NetworkServer.active) WorldSaveRunner.Current?.SaveNow();
-
+            // 방장이면 Leave가 섬을 닫기 전에 저장한다(클라우드 올리기는 로그인이 끊겨 실패해도 다음 로그인 때 올라간다).
             var manager = LocalNetworkManager.Instance;
             if (manager != null) manager.Leave();
 

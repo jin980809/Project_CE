@@ -84,6 +84,8 @@ namespace ProjectCE.Features.LocalMulti
         public void Leave()
         {
             _leaving = true;
+            // 방장이 나가면 섬이 닫히므로 닫기 전에 저장한다(월드로 연 방만, 아니면 저장기가 없음).
+            if (NetworkServer.active) ProjectCE.Core.WorldSaveRunner.Current?.SaveOnLeave();
             if (NetworkServer.active && NetworkClient.isConnected) StopHost();
             else if (NetworkClient.active) StopClient();
             else if (NetworkServer.active) StopServer();
