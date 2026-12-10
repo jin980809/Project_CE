@@ -14,6 +14,7 @@ namespace ProjectCE.Features.HostAuthority
     /// 보고에서 늘어난 만큼을 장부와 맞춰 본다. 장부로 설명이 안 되는 증가 = 방장이 모르는 길로 들어온 것(아직 안 바꾼 기능 또는 조작).
     /// 장부 없이 설명되는 바꾸기: 빈 그릇이 줄고 같은 수만큼 물이 늘면 물 뜨기로 보고, 그릇에 든 물이 줄고 같은 수만큼 빈 그릇이 늘면 마시기로 본다.
     /// 가방에서 음식·물이 빠지면 생존 수치(<see cref="Vitals"/>)가 그만큼 좋아져도 되는 것으로 적는다.
+    /// 창·화살·시설 세트가 빠지면 잠시 기억해 두고, 돌아오면(회수·설치 취소) 정상으로 본다(<see cref="ReturnRule"/>).
     /// 지금은 관찰만 한다(받아들이고 기록). 들어오는 길을 다 장부에 올린 뒤 막는다.
     /// </summary>
     public sealed class HostPlayer
@@ -29,6 +30,8 @@ namespace ProjectCE.Features.HostAuthority
         }
 
         private readonly List<Credit> _credits = new List<Credit>();
+        // 빠졌다가 돌아올 수 있는 것(ReturnRule). 가방으로 돌아오든 바닥 아이템으로 나오든 한 번만 쓴다.
+        private readonly List<Credit> _away = new List<Credit>();
         private readonly Dictionary<ResourceType, int> _before = new Dictionary<ResourceType, int>();
         private readonly Dictionary<ResourceType, int> _after = new Dictionary<ResourceType, int>();
 
@@ -145,7 +148,8 @@ namespace ProjectCE.Features.HostAuthority
         public SpawnVerdict CheckSpawn(ResourceType type, int amount, float now)
         {
             if (Use(_spawnBlocked, type, amount, now)) return SpawnVerdict.Blocked;
-            return Use(_spawnAllowed, type, amount, now) ? SpawnVerdict.Explained : SpawnVerdict.Unknown;
+            // 설치를 그만뒀는데 가방이 차서 시설 세트가 발밑에 떨어진 것도 정상.
+            return Use(_spawnAllowed, type, amount, now) || Use(_away, type, amount, now) ? SpawnVerdict.Explained : SpawnVerdict.Unknown;
         }
 
         /// <summary>채집하고 재료가 바닥에 튀어나오기까지 기다리는 시간(초). 같은 프레임에 오지만 접속이 느릴 때를 둔다.</summary>
@@ -198,11 +202,13 @@ namespace ProjectCE.Features.HostAuthority
         private void Explain(float now, List<(ResourceType Type, int Amount)> unexplained)
         {
             _credits.RemoveAll(c => c.Until < now);
+            _away.RemoveAll(c => c.Until < now || c.Amount <= 0);
             Totals(_after);
             foreach (var pair in _before)
             {
                 _after.TryGetValue(pair.Key, out int left);
                 if (left < pair.Value) _spent.Add(new Credit { Type = pair.Key, Amount = pair.Value - left, Until = now + SpentSeconds });
+                if (left < pair.Value && ReturnRule.Returns(pair.Key)) _away.Add(new Credit { Type = pair.Key, Amount = pair.Value - left, Until = now + ReturnRule.Seconds });
             }
             int bowlsSpent = Lost(ResourceType.Bowl);
             // 마시기·상처 씻기: 그릇에 든 물 1잔이 같은 보고 안에서 빈 그릇 1개로 바뀐다.
@@ -243,6 +249,15 @@ namespace ProjectCE.Features.HostAuthority
                     credit.Amount -= use;
                     gained -= use;
                     _credits[i] = credit;
+                }
+                for (int i = 0; i < _away.Count && gained > 0; i++)
+                {
+                    if (_away[i].Type != pair.Key) continue;
+                    var away = _away[i];
+                    int use = Math.Min(gained, away.Amount);
+                    away.Amount -= use;
+                    gained -= use;
+                    _away[i] = away;
                 }
                 if (gained > 0) unexplained?.Add((pair.Key, gained));
             }

@@ -233,6 +233,56 @@ public class HostAuthorityTests
     }
 
     [Fact]
+    public void Thrown_arrows_coming_back_are_explained_but_not_more_than_left()
+    {
+        var player = PlayerWith((0, ResourceType.Arrow, 10));
+        var unexplained = new List<(ResourceType Type, int Amount)>();
+
+        // 9발 쏘고(빠짐), 나중에 박힌 화살 9개를 주웠다(돌아옴).
+        var (types, counts) = Bag((0, ResourceType.Arrow, 1));
+        player.AcceptReport(0, types, counts, 1f, unexplained);
+        (types, counts) = Bag((0, ResourceType.Arrow, 10));
+        player.AcceptReport(0, types, counts, 600f, unexplained);
+        Assert.Empty(unexplained);
+
+        // 빠진 것보다 많이 돌아오면 그 차이는 모르는 증가.
+        (types, counts) = Bag((0, ResourceType.Arrow, 12));
+        player.AcceptReport(0, types, counts, 601f, unexplained);
+        Assert.Equal(new[] { (ResourceType.Arrow, 2) }, unexplained);
+    }
+
+    [Fact]
+    public void Returned_items_expire_and_other_items_never_return()
+    {
+        var player = PlayerWith((0, ResourceType.Spear, 1), (1, ResourceType.Wood, 5));
+        var unexplained = new List<(ResourceType Type, int Amount)>();
+
+        var (types, counts) = Bag();
+        player.AcceptReport(0, types, counts, 1f, unexplained);
+        // 나무는 되돌아오는 물건이 아니다(태우기·넣기 등으로 빠진 것).
+        (types, counts) = Bag((1, ResourceType.Wood, 5));
+        player.AcceptReport(0, types, counts, 2f, unexplained);
+        Assert.Equal(new[] { (ResourceType.Wood, 5) }, unexplained);
+
+        unexplained.Clear();
+        (types, counts) = Bag((0, ResourceType.Spear, 1), (1, ResourceType.Wood, 5));
+        player.AcceptReport(0, types, counts, 2f + ReturnRule.Seconds + 1f, unexplained);
+        Assert.Equal(new[] { (ResourceType.Spear, 1) }, unexplained);
+    }
+
+    [Fact]
+    public void Cancelled_kit_dropped_on_ground_is_explained_once()
+    {
+        var player = PlayerWith((0, ResourceType.CampfireKit, 1));
+        var (types, counts) = Bag();
+        player.AcceptReport(0, types, counts, 1f);
+
+        // 설치를 그만뒀는데 가방이 차서 발밑에 떨어졌다.
+        Assert.Equal(HostPlayer.SpawnVerdict.Explained, player.CheckSpawn(ResourceType.CampfireKit, 1, 2f));
+        Assert.Equal(HostPlayer.SpawnVerdict.Unknown, player.CheckSpawn(ResourceType.CampfireKit, 1, 3f));
+    }
+
+    [Fact]
     public void Water_scoop_is_explained_only_by_spent_bowls()
     {
         var player = PlayerWith((0, ResourceType.Bowl, 2));

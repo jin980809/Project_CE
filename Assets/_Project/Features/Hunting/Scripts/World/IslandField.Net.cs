@@ -203,6 +203,15 @@ namespace ProjectCE.Features.Hunting
             return true;
         }
 
+        /// <summary>방장 장부용: 이 동물을 손질하면 가방에 들어오는 것. 모르는 번호면 false.</summary>
+        public bool TryGetButcherYield(long id, List<(ResourceType Type, int Amount)> into)
+        {
+            into.Clear();
+            if (!netAnimals.TryGetValue(id, out var animal)) return false;
+            foreach (var (item, amount) in ButcherYield(animal)) into.Add((Camp.TypeOf(item), amount));
+            return true;
+        }
+
         /// <summary>방장 판정용: 이 동물이 이미 죽었는지(쓰러진 몸). 모르는 번호면 false.</summary>
         public bool IsAnimalDead(long id) =>
             netAnimals.TryGetValue(id, out var animal) && (animal is Hare h ? h.state == HareState.Dead : animal is FieldRat r ? r.Dead
