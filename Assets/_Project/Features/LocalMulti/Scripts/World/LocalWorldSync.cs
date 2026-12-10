@@ -147,6 +147,7 @@ namespace ProjectCE.Features.LocalMulti
             var types = new List<int>();
             var amounts = new List<int>();
             var positions = new List<Vector3>();
+            var remainingLife = new List<float>();
             foreach (var item in GroundItem.All)
             {
                 if (item == null || item.NetId == 0 || item.Flying || _claimed.Contains(item.NetId)) continue;
@@ -154,8 +155,13 @@ namespace ProjectCE.Features.LocalMulti
                 types.Add((int)item.Type);
                 amounts.Add(item.Amount);
                 positions.Add(item.transform.position);
+                remainingLife.Add(item.RemainingLife);
             }
-            conn.Send(new Msg.ItemSnapshot { Ids = ids.ToArray(), Types = types.ToArray(), Amounts = amounts.ToArray(), Positions = positions.ToArray() });
+            conn.Send(new Msg.ItemSnapshot
+            {
+                Ids = ids.ToArray(), Types = types.ToArray(), Amounts = amounts.ToArray(), Positions = positions.ToArray(),
+                Remaining = remainingLife.ToArray(),
+            });
         }
 
         private void Prune()
@@ -225,7 +231,10 @@ namespace ProjectCE.Features.LocalMulti
             // 방장이 모르는 아이템(막은 것, 번호 조작)은 주지 않는다.
             if (!sync._items.TryGetValue(msg.Id, out var item) || item == null)
             {
+                // 방장 PC에서 이미 사라진 것이 대부분이다. 답을 안 하면 참가자는 1.5초마다 계속 다시 줍으려 해서,
+                // 그 사람 화면에서도 지우라고 알려 준다(By -1 = 아무도 안 가져감).
                 Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 줍기 거절: 방장이 모르는 아이템 {msg.Id}");
+                conn.Send(new Msg.ItemTaken { Id = msg.Id, By = -1 });
                 return;
             }
             if (!HostAuthority.HostAuthorityServer.InReach(conn, item.transform.position, HostAuthority.ReachRule.Pickup, "줍기"))
@@ -287,7 +296,8 @@ namespace ProjectCE.Features.LocalMulti
             {
                 if (sync._items.ContainsKey(msg.Ids[i])) continue;
                 // 이미 땅에 있는 것이라 속도 없이 그 자리에 둔다(살짝 떨어져 바닥에 닿음).
-                sync._items[msg.Ids[i]] = GroundItem.SpawnRemote(msg.Ids[i], (ResourceType)msg.Types[i], msg.Amounts[i], msg.Positions[i] + Vector3.up * .05f, Vector3.zero);
+                float life = msg.Remaining != null && i < msg.Remaining.Length ? msg.Remaining[i] : 0;
+                sync._items[msg.Ids[i]] = GroundItem.SpawnRemote(msg.Ids[i], (ResourceType)msg.Types[i], msg.Amounts[i], msg.Positions[i] + Vector3.up * .05f, Vector3.zero, life);
             }
         }
     }
