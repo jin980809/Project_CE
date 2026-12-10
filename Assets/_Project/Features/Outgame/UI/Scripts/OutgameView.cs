@@ -112,6 +112,11 @@ namespace ProjectCE.Features.Outgame
             {
                 _selected = selected;
                 _passwordField = selected != null && selected.TryGetComponent(out InputField field) && IsPassword(field) ? field : null;
+                if (_passwordField != null)
+                {
+                    // 입력기를 끄기 전 틈이나 PC 환경 때문에 한글이 들어와도 영어로 바꾸거나 막는다(아래 EnglishOnly).
+                    _passwordField.onValidateInput = EnglishOnly;
+                }
             }
 
             if (_passwordField == null || !_passwordField.isFocused)
@@ -124,6 +129,29 @@ namespace ProjectCE.Features.Outgame
             {
                 input.imeCompositionMode = IMECompositionMode.Off;
             }
+        }
+
+        // 두벌식 자판에서 한글 자모가 있는 키의 영어 글자. ㄱ(U+3131)부터 ㅣ(U+3163)까지 순서대로. 키 하나로 치지 않는 겹자음·겹모음(ㄳ, ㅘ 등)은 0(버림).
+        private const string JamoKeys = "rR0s00eEf0000000aqQ0tTdwWczxvgkoiOjpuPh000yn000bm0l";
+
+        // 비밀번호 칸 글자 검사: 영문·숫자·기호(공백 없는 ASCII)만 받는다. 한글 자모는 같은 자리의 영어 키로 바꾼다
+        // (한/영이 한글인 채로 "ㅅㄷㄴㅅ"를 쳐도 "test"가 들어가게). 완성된 한글(가~힣)이나 그 밖의 글자는 버린다(0).
+        // 서버도 같은 규칙으로 가입·재설정을 막는다(AccountRules.IsValidPassword).
+        private static char EnglishOnly(string text, int charIndex, char addedChar)
+        {
+            if (addedChar >= '!' && addedChar <= '~')
+            {
+                return addedChar;
+            }
+
+            int jamo = addedChar - '\u3131';
+            if (jamo >= 0 && jamo < JamoKeys.Length)
+            {
+                char key = JamoKeys[jamo];
+                return key == '0' ? '\0' : key;
+            }
+
+            return '\0';
         }
 
         private static bool IsPassword(InputField field) =>
