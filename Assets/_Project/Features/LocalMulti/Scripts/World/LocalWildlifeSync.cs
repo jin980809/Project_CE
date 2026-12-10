@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Mirror;
+using ProjectCE.Core;
 using ProjectCE.Features.Hunting;
 using UnityEngine;
 using Msg = ProjectCE.Features.LocalMulti.LocalMultiMessages;
@@ -406,6 +407,8 @@ namespace ProjectCE.Features.LocalMulti
             NetworkServer.SendToReady(new Msg.BerryPicked { Key = msg.Key, Left = field.BerryRegrowSeconds, By = LocalWorldSync.SlotOf(conn) });
         }
 
+        private static readonly List<(ResourceType Type, int Amount)> ButcherYield = new List<(ResourceType Type, int Amount)>();
+
         // 먼저 말한 사람이 가져간다. 방장 화면은 여기서 바로 적용하고, 모두에게 알린다.
         private static void OnServerClaim(NetworkConnectionToClient conn, Msg.AnimalClaim msg)
         {
@@ -419,6 +422,10 @@ namespace ProjectCE.Features.LocalMulti
                 return;
             }
             ServerTaken.Add(msg.Id);
+            // 장부: 이 몸을 손질하면 가방에 들어올 고기·가죽. 들고 가서 나중에 손질할 수 있어 오래 기다린다.
+            if (field != null && field.TryGetButcherYield(msg.Id, ButcherYield))
+                foreach (var (type, amount) in ButcherYield)
+                    HostAuthority.HostAuthorityServer.Granted(conn, type, amount, HostAuthority.HostAuthorityServer.CorpseSeconds);
             int by = LocalWorldSync.SlotOf(conn);
             Instance?._field?.ApplyTaken(msg.Id, by == LocalSession.Slot);
             NetworkServer.SendToReady(new Msg.AnimalTaken { Id = msg.Id, By = by });

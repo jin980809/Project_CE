@@ -1794,53 +1794,34 @@ namespace ProjectCE.Features.Hunting
         // The body is taken away, with the arrows in it, and what it gives goes into the pack.
         void Butcher(object body)
         {
-            string gained;
-            if (body is Hare)
+            var gained = new System.Text.StringBuilder();
+            foreach (var (item, amount) in ButcherYield(body))
             {
-                camp.Add(Camp.Item.Meat, 2);
-                camp.Add(Camp.Item.Hide, 1);
-                gained = "고기 2, 가죽 1";
-            }
-            else if (body is FieldRat)
-            {
-                camp.Add(Camp.Item.SmallMeat, 1);
-                gained = "작은 고기 1";
-            }
-            else if (body is FieldBoar)
-            {
-                camp.Add(Camp.Item.Meat, 4);
-                camp.Add(Camp.Item.Hide, 2);
-                gained = "고기 4, 가죽 2";
-            }
-            else if (body is FieldWolf)
-            {
-                // 임시 값. 기획 표(Animal)가 정해지면 바꾼다.
-                camp.Add(Camp.Item.Meat, 2);
-                camp.Add(Camp.Item.Hide, 2);
-                gained = "고기 2, 가죽 2";
-            }
-            else if (body is FieldDeer)
-            {
-                // 임시 값. 기획 표(Animal 3102)가 정해지면 바꾼다.
-                camp.Add(Camp.Item.Meat, 4);
-                camp.Add(Camp.Item.Hide, 2);
-                gained = "고기 4, 가죽 2";
-            }
-            else
-            {
-                var c = (TreeCritters.Critter)body;
-                camp.Add(Camp.Item.Meat, 1);
-                if (c.bird) camp.Add(Camp.Item.Feather, 2);
-                else camp.Add(Camp.Item.Hide, 1);
-                gained = c.bird ? "고기 1, 깃털 2" : "고기 1, 가죽 1";
+                camp.Add(item, amount);
+                gained.Append(gained.Length > 0 ? ", " : "").Append(Camp.Name(item)).Append(' ').Append(amount);
             }
             // 몸에 박혀 있던 내 화살은 뽑아 가방에 넣는다.
             int arrowsBack = ReturnArrows(a => InBody(a, body));
-            if (arrowsBack > 0) gained += ", 화살 " + arrowsBack;
+            if (arrowsBack > 0) gained.Append(", 화살 ").Append(arrowsBack);
             string bodyName = CarcassName(body);
             LeaveRemains(CarcassPoint(body), RemainsSize(body));
             RemoveCarcass(body);
             camp.Notify(bodyName + " 손질: " + gained);
+        }
+
+        // 손질해서 나오는 것. 방장 장부(IslandField.Net TryGetButcherYield)도 같은 표를 쓴다.
+        static (Camp.Item Item, int Amount)[] ButcherYield(object body)
+        {
+            if (body is Hare) return new[] { (Camp.Item.Meat, 2), (Camp.Item.Hide, 1) };
+            if (body is FieldRat) return new[] { (Camp.Item.SmallMeat, 1) };
+            if (body is FieldBoar) return new[] { (Camp.Item.Meat, 4), (Camp.Item.Hide, 2) };
+            // 임시 값. 기획 표(Animal)가 정해지면 바꾼다.
+            if (body is FieldWolf) return new[] { (Camp.Item.Meat, 2), (Camp.Item.Hide, 2) };
+            // 임시 값. 기획 표(Animal 3102)가 정해지면 바꾼다.
+            if (body is FieldDeer) return new[] { (Camp.Item.Meat, 4), (Camp.Item.Hide, 2) };
+            return body is TreeCritters.Critter c && c.bird
+                ? new[] { (Camp.Item.Meat, 1), (Camp.Item.Feather, 2) }
+                : new[] { (Camp.Item.Meat, 1), (Camp.Item.Hide, 1) };
         }
 
         static bool InBody(Arrow a, object body) =>
