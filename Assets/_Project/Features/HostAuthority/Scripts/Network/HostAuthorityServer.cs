@@ -64,7 +64,11 @@ namespace ProjectCE.Features.HostAuthority
             {
                 if (conn == null || conn is LocalConnectionToClient || conn.identity == null) continue;
                 if (!Positions.TryGetValue(conn.connectionId, out var trusted))
+                {
                     Positions[conn.connectionId] = trusted = new TrustedPosition();
+                    // 방장 쪽 아바타는 생성 자리에서 시작해 참가자 위치를 받으면 옮겨 간다. 그 첫 이동은 바로 믿는다.
+                    trusted.Release(TrustedPosition.JoinSeconds);
+                }
                 var p = conn.identity.transform.position;
                 if (trusted.Follow(p.x, p.y, p.z, dt))
                     Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 위치가 너무 빨리 바뀜: 보고 위치가 {trusted.Lag:0}m 앞섬. 따라잡을 때까지 거리 판정은 방장이 믿는 위치로 한다.");
@@ -76,6 +80,13 @@ namespace ProjectCE.Features.HostAuthority
         }
 
         internal static void ClearPositions() => Positions.Clear();
+
+        /// <summary>방장: 그 사람이 쓰러졌다 깨어났다(거점으로 옮겨짐). 잠깐 보고 위치를 바로 믿는다.</summary>
+        public static void NoteWoke(NetworkConnectionToClient conn)
+        {
+            if (conn == null || conn is LocalConnectionToClient) return;
+            if (Positions.TryGetValue(conn.connectionId, out var trusted)) trusted.Release(TrustedPosition.WakeSeconds);
+        }
 
         /// <summary>방장이 믿는 그 사람 위치. 아바타가 없으면(접속 직후) null.</summary>
         public static Vector3? PositionOf(NetworkConnectionToClient conn)
