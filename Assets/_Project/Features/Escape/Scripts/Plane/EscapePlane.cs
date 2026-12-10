@@ -78,6 +78,8 @@ namespace ProjectCE.Features.Escape
             Set(EscapeSites.PlaneDamaged, show);
             Set(repairing, show);
             Set(repaired, show);
+            Debug.Log("[Escape] 비행기 단계: " + stage + " (연료통 " + EscapeFuel.CansPoured + "개) → 켠 모델: " + (show != null ? show.name : "없음")
+                + (repairing == null && stage == PlaneStage.Repairing ? " / 고치는 중 모델이 섬에 없음(프로필 RepairingPlanePrefab 확인)" : ""));
         }
 
         private static void Set(GameObject model, GameObject show)

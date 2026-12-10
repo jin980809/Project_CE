@@ -45,7 +45,6 @@ namespace ProjectCE.Features.Escape
 
         private PlayableGraph _graph;
         private AnimationMixerPlayable _mixer;
-        private AnimationClipPlayable _walk;
         private readonly float[] _weights = { 1f, 0f, 0f };
 
         private static EscapeTuning T => EscapeTuning.Current;
@@ -271,14 +270,23 @@ namespace ProjectCE.Features.Escape
             _graph = PlayableGraph.Create("Captain");
             _graph.SetTimeUpdateMode(DirectorUpdateMode.GameTime);
             _mixer = AnimationMixerPlayable.Create(_graph, 3);
-            _graph.Connect(AnimationClipPlayable.Create(_graph, idle), 0, _mixer, (int)Pose.Idle);
-            _walk = AnimationClipPlayable.Create(_graph, walk);
-            _walk.SetSpeed(T.CaptainWalkSpeed * walk.length / WalkClipTravel);
-            _graph.Connect(_walk, 0, _mixer, (int)Pose.Walk);
-            _graph.Connect(AnimationClipPlayable.Create(_graph, repair), 0, _mixer, (int)Pose.Repair);
+            _graph.Connect(Clip(idle), 0, _mixer, (int)Pose.Idle);
+            var walking = Clip(walk);
+            walking.SetSpeed(T.CaptainWalkSpeed * walk.length / WalkClipTravel);
+            _graph.Connect(walking, 0, _mixer, (int)Pose.Walk);
+            _graph.Connect(Clip(repair), 0, _mixer, (int)Pose.Repair);
             for (int i = 0; i < _weights.Length; i++) _mixer.SetInputWeight(i, _weights[i]);
             AnimationPlayableOutput.Create(_graph, "Captain", animator).SetSourcePlayable(_mixer);
             _graph.Play();
+        }
+
+        // 변환 클립은 Foot IK를 켜 두면 발이 원본 자리로 끌려가 무릎이 굽는다(12-10). 생존자(SurvivorMotion)처럼 끈다.
+        private AnimationClipPlayable Clip(AnimationClip clip)
+        {
+            var playable = AnimationClipPlayable.Create(_graph, clip);
+            playable.SetApplyFootIK(false);
+            playable.SetApplyPlayableIK(false);
+            return playable;
         }
 
         private void Animate(Pose pose)
