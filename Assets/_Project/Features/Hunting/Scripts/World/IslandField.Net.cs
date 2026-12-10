@@ -458,7 +458,7 @@ namespace ProjectCE.Features.Hunting
                     BowOut = heldItem == null ? archer != null && !archer.Stowed : BowHeld,
                     Aiming = aiming,
                     SpearAiming = spearAiming,
-                    SpearCaught = spearCaught,
+                    SpearCaught = false,
                     AimPitch = Mathf.DeltaAngle(0, look.x),
                     AimYaw = look.y,
                     // 낚시대를 들었으면 찌 자리.

@@ -98,6 +98,31 @@ namespace ProjectCE.Features.Hunting
             Place(rightHand - dir * Grip, dir);
         }
 
+        /// <summary>던지려고 젖혀 든 창(12-10): 주먹(grip)에 쥐고 촉은 dir(겨누는 곳) 쪽.</summary>
+        public void Aim(Vector3 grip, Vector3 dir)
+        {
+            if (!Show(true, false)) return;
+            dir = Toward(dir, Vector3.forward);
+            Place(grip - dir * Grip, dir);
+        }
+
+        /// <summary>날아가는·꽂힌 창 모양(손에 든 창의 복사본). 자루 끝이 원점, 촉이 +z. 촉의 물고기는 숨겨져 있다.</summary>
+        public Transform CreateThrown()
+        {
+            var copy = Object.Instantiate(spear.gameObject).transform;
+            copy.name = "Thrown spear";
+            copy.gameObject.SetActive(true);
+            ShowFish(copy, false);
+            return copy;
+        }
+
+        /// <summary>CreateThrown으로 만든 창 끝에 잡은 물고기를 보이거나 숨긴다.</summary>
+        public static void ShowFish(Transform thrown, bool show)
+        {
+            var fish = thrown ? thrown.Find("Speared fish") : null;
+            if (fish) fish.gameObject.SetActive(show);
+        }
+
         /// <summary>던진 창: 촉이 tip(물속)에 꽂혀 from(던진 사람 머리) 쪽으로 자루가 기운다.</summary>
         public void Plant(Vector3 tip, Vector3 from)
         {

@@ -769,8 +769,11 @@ namespace ProjectCE.Features.Hunting
             UpdateTent(dt);
             // 사다리 E(잡기·놓기)도 줍기보다 먼저 본다. 매달린 동안은 W·S로 오르내리고 걷기·점프는 하지 않는다.
             UpdateLadder(dt);
+            // 박힌 창·화살 회수(E)도 줍기보다 먼저 본다.
+            UpdateRetrieve();
+            // 창 조준은 Look 앞에서 정한다(UpdateSpearThrow 설명).
+            UpdateSpearThrow(dt);
             Look();
-            UpdateSpearFishing(dt);
             UpdateRodFishing(dt);
             UpdateMelee(dt);
             UpdateTorch();
@@ -782,21 +785,21 @@ namespace ProjectCE.Features.Hunting
             injuryKneel = Mathf.MoveTowards(injuryKneel, Health.Fainted || treating || Effects.Stiff ? 1 : 0, dt / ButcherKneelSeconds);
             // 앉기·눕기 같은 시작·끝 클립이 도는 동안은 움직이지 않는다(일어나는 클립이 끝나야 걸을 수 있음).
             // 작업 자리로 걸어가는 중에도 마찬가지(자리에 닿을 때까지 조작을 막음).
-            // 창 낚시로 찌르는 동안은 걷지 않는다(겨누는 동안은 활 조준처럼 천천히 걸을 수 있음).
-            motionHold = spotActive || spearThrow >= 0 || RodLineOut || playerMotion != null && playerMotion.Holds(MotionActivity());
+            // 창을 겨누거나 던지는 동안은 활 조준처럼 천천히 걸을 수 있다.
+            motionHold = spotActive || RodLineOut || playerMotion != null && playerMotion.Holds(MotionActivity());
             if (Picking || butchering || treating || MovementLocked || Stunned || Resting || Effects.Stiff || motionHold || Climbing) input = Vector3.zero;
             if (aiming && HuntInput.FirePressed) shotWanted = ShotMemory;
             // 쿼터뷰: WASD는 화면 기준(W = 화면 위쪽). 3인칭은 카메라 방향 기준(W = 화면 안쪽), 조준 중에는 조준 방향 기준(A/D 옆걸음, S 뒷걸음).
             float moveYaw = cam == null ? _player.eulerAngles.y : aiming ? cam.AimYaw : cam.Yaw;
             var direction = Quaternion.Euler(0, moveYaw, 0) * input;
-            bool runRequested = !swimming && !aiming && !spearAiming && input.sqrMagnitude > .01f && HuntInput.Run && Stamina.CanRun;
+            bool runRequested = !swimming && !aiming && !SpearAimView && input.sqrMagnitude > .01f && HuntInput.Run && Stamina.CanRun;
             // 저체온·고체온·연료통 같은 감소 요인은 곱해서 적용하고, 기본값의 50% 아래로는 내려가지 않는다(통합기획서 6-5).
-            float speed = (swimming ? SwimSpeed * (Stamina.Exhausted ? ExhaustedSwimScale : 1f) : aiming || spearAiming ? AimWalkSpeed : runRequested ? RunSpeed : WalkSpeed) * Vitals.MoveSpeedScale(PlayerFocus.FuelCanHeld);
+            float speed = (swimming ? SwimSpeed * (Stamina.Exhausted ? ExhaustedSwimScale : 1f) : aiming || SpearAimView ? AimWalkSpeed : runRequested ? RunSpeed : WalkSpeed) * Vitals.MoveSpeedScale(PlayerFocus.FuelCanHeld);
             float yaw = FaceYaw(direction, runRequested);
             // 3인칭(탑뷰·백뷰): 어느 방향이든 옆걸음·뒷걸음하지 않고 몸을 가려는 쪽으로 돌린 뒤 몸 앞쪽으로 걷는다.
             // 마우스로 시점만 돌려 몸과 카메라 방향이 달라도 W는 화면 안쪽으로 몸을 돌려 걷는다.
             // 조준 중에는 예전처럼 옆걸음·뒷걸음(시선을 유지해야 하므로).
-            bool turnToWalk = (swimming || cam != null && cam.ThirdPerson) && !aiming && !spearAiming && input.sqrMagnitude > .01f;
+            bool turnToWalk = (swimming || cam != null && cam.ThirdPerson) && !aiming && !SpearAimView && input.sqrMagnitude > .01f;
             if (turnToWalk) yaw = Quaternion.LookRotation(direction).eulerAngles.y;
             Vector3 beforeMove = _player.position;
             bool walking = Approach(dt) || butcherWalked || StepToSpot(dt);
@@ -919,8 +922,8 @@ namespace ProjectCE.Features.Hunting
             float now = _player.eulerAngles.y;
             if (cam == null) return now;
             if (aiming) return cam.AimYaw;
-            // 창으로 물속을 겨누는 중(3인칭): 시점 쪽을 보고 옆걸음·뒷걸음한다. 탑뷰는 아래처럼 커서 쪽.
-            if (spearAiming && cam.ThirdPerson) return cam.Yaw;
+            // 창을 겨누거나 던지는 중: 활 조준처럼 조준 방향을 보고 옆걸음·뒷걸음한다.
+            if (SpearAimView) return cam.AimYaw;
             // 3인칭: 시점(마우스)과 몸 방향은 따로 논다. 움직이면 가는 쪽을 보고, 멈추면 마지막으로 가던 쪽을 그대로 본다.
             if (cam.ThirdPerson) return direction.sqrMagnitude > .01f ? Quaternion.LookRotation(direction).eulerAngles.y : now;
             if (running && direction.sqrMagnitude > .01f) return Quaternion.LookRotation(direction).eulerAngles.y;
@@ -1397,6 +1400,7 @@ namespace ProjectCE.Features.Hunting
         {
             pickedRat = r;
             BeginPick(r.TailTip);
+            ArrowsBack(ReturnArrows(a => a.rat == r));
             for (int i = arrows.Count - 1; i >= 0; i--)
             {
                 if (arrows[i].rat != r) continue;
@@ -1410,6 +1414,7 @@ namespace ProjectCE.Features.Hunting
         {
             pickedCritter = c;
             BeginPick(TreeCritters.Grip(c));
+            ArrowsBack(ReturnArrows(a => a.body && a.body.IsChildOf(c.Root)));
             for (int i = arrows.Count - 1; i >= 0; i--)
             {
                 if (!arrows[i].body || !arrows[i].body.IsChildOf(c.Root)) continue;
@@ -1423,6 +1428,7 @@ namespace ProjectCE.Features.Hunting
             picked = h;
             BeginPick(h.ragdoll.Ears);
             // The arrows are pulled out first.
+            ArrowsBack(ReturnArrows(a => a.hare == h));
             for (int i = arrows.Count - 1; i >= 0; i--)
             {
                 if (arrows[i].hare != h) continue;
@@ -1828,10 +1834,22 @@ namespace ProjectCE.Features.Hunting
                 else camp.Add(Camp.Item.Hide, 1);
                 gained = c.bird ? "고기 1, 깃털 2" : "고기 1, 가죽 1";
             }
+            // 몸에 박혀 있던 내 화살은 뽑아 가방에 넣는다.
+            int arrowsBack = ReturnArrows(a => InBody(a, body));
+            if (arrowsBack > 0) gained += ", 화살 " + arrowsBack;
             string bodyName = CarcassName(body);
             LeaveRemains(CarcassPoint(body), RemainsSize(body));
             RemoveCarcass(body);
             camp.Notify(bodyName + " 손질: " + gained);
+        }
+
+        static bool InBody(Arrow a, object body) =>
+            a.hare == body || a.rat == body || a.boar == body || a.wolf == body || a.deer == body
+            || body is TreeCritters.Critter c && a.body && a.body.IsChildOf(c.Root);
+
+        void ArrowsBack(int count)
+        {
+            if (count > 0) camp.Notify("박힌 화살 " + count + "개를 뽑아 챙겼어요");
         }
 
         // 남는 뼈 무더기 크기(늑대 = 1).
@@ -1908,10 +1926,13 @@ namespace ProjectCE.Features.Hunting
                 else if (line == null && NearCamp != null) line = heldItem == null ? NearCamp.FireHint() : NearCamp.FireHint(true, HeldType);
                 else if (line == null && nearBush >= 0) line = BushHint(nearBush);
                 else if (line == null && waterHere != WaterKind.None) line = WaterHint();
-                // 텐트는 E를 먼저 쓰므로(UpdateTent) 안내도 앞에 둔다.
+                // 텐트·사다리·창과 화살 회수는 E를 먼저 쓰므로(UpdateTent, UpdateLadder, UpdateRetrieve) 안내도 앞에 둔다.
+                line = GearHint() ?? line;
                 line = TentHint() ?? line;
                 line = LadderHint() ?? line;
             }
+            // 물에 떨어진 창은 헤엄치면서도 줍는다.
+            if (swimming && !PlayerFocus.CursorWanted) line = GearHint() ?? line;
             if (line == null && !PlayerFocus.CursorWanted && !MovementLocked && !Stunned && !Picking && !swimming && !archer.Switching)
             {
                 if (aimBlocked && HuntInput.AimHeld) line = "막혀서 조준이 풀렸어요. [우클릭] 다시 조준";
@@ -1980,18 +2001,18 @@ namespace ProjectCE.Features.Hunting
             bool buildLook = thirdPerson && PlayerFocus.BuildMenuOpen && !PlayerFocus.CursorNeeded && !PlayerFocus.Placing && !HuntInput.RotateHeld;
             // 그 밖에 커서를 쓰는 UI(가방 창 등)가 열려 있으면 Alt를 누르는 동안만 커서를 잠그고 시점을 돌린다.
             bool altTurn = windowOpen && !buildLook && HuntInput.RotateHeld && !(thirdPerson && PlayerFocus.BuildMenuOpen);
-            LockCursor(Application.isFocused && (buildLook || altTurn || !windowOpen && (thirdPerson || aiming || HuntInput.RotateHeld)));
-            if (Application.isFocused) cam?.Turn(aiming, Time.deltaTime, !windowOpen || buildLook || altTurn);
+            LockCursor(Application.isFocused && (buildLook || altTurn || !windowOpen && (thirdPerson || aiming || SpearAimView || HuntInput.RotateHeld)));
+            if (Application.isFocused) cam?.Turn(aiming || SpearAimView, Time.deltaTime, !windowOpen || buildLook || altTurn);
         }
 
         bool BowHeld => heldItem != null && heldItem.TryGetHeld(out var type) && type == ResourceType.Bow;
         bool SpearHeld => heldItem != null && heldItem.TryGetHeld(out var type) && type == ResourceType.Spear;
 
-        // ---- 근접 전투: 돌 창을 들고 좌클릭 = 앞으로 찌르기(물속을 겨누는 중에는 낚시 찌르기, UpdateSpearFishing).
+        // ---- 근접 전투: 돌 창을 들고 좌클릭 = 앞으로 찌르기(우클릭으로 겨누는 중에는 던지기, UpdateSpearThrow).
         void UpdateMelee(float dt)
         {
             swingCool -= dt;
-            if (swimming || !SpearHeld || Health.Fainted || spearAiming || spearThrow >= 0)
+            if (swimming || !SpearHeld || Health.Fainted || SpearAimView || SpearFlying)
             {
                 swingTime = -1;
                 return;
@@ -2073,164 +2094,385 @@ namespace ProjectCE.Features.Hunting
             if (distance > SpearReach) return false;
             return distance < SpearClose || Vector3.Angle(ahead, gap) <= SpearArc;
         }
-        // ---- 창 낚시: 돌 창을 들고 물가에서 우클릭을 누르고 있으면 물속을 겨누고, 좌클릭으로 찌른다.
-        // 겨누는 곳은 몸 앞 SpearAimReach(m)의 물속(바닥에 표시). 그 둘레 SpearCatchRadius 안에 물고기가 있으면 잡는다.
-        // 겨누는 동안은 활 조준처럼 천천히 걸을 수 있고, 몸은 시점(3인칭) 또는 커서(탑뷰) 쪽을 본다(FaceYaw).
+        // ---- 창 던지기 (12-10, 물가에서만 찌르던 창 낚시를 대신함)
+        // 돌 창을 들고 우클릭을 누르고 있으면 활처럼 어깨 너머로 조준하고(십자선), 창을 오른 어깨 위로 젖혀 든다(Archer.Javelin).
+        // 좌클릭으로 내던지면 창이 손을 떠나 날아가 짐승·나무·땅에 박힌다. 물에 들어가면 그 둘레 물고기를 잡는다. 어디서든 던질 수 있다.
+        // 던진 창은 박히는 순간 가방에서 빠지고(날아가는 동안은 다시 들 수 없음), 박힌 곳 가까이 가서 E로 회수한다(가방에 다시 들어감).
+        // 짐승을 맞힌 창은 몸에 박혀 따라가지 않고 그 자리 아래로 떨어진다(짐승이 달아나거나 치워져도 창을 잃지 않게).
 
-        // 물이 이 거리(m) 안에 있어야 겨눌 수 있다, 겨누는 곳까지 거리, 잡히는 둘레, 빗나가면 놀라는 둘레(모두 임시값).
-        const float SpearWaterReach = 3f, SpearAimReach = 1.8f, SpearCatchRadius = .45f, SpearScareRadius = 2.5f;
-        // 찌르기 한 번에 드는 기력, 클립이 없을 때 찌르는 순간(초).
-        const float SpearStamina = 5, DefaultSpearStrike = .45f;
-        bool spearAiming, spearCaught, spearStruck;
-        // 겨누는 중 이동 키를 안 누르고 서 있으면 true(겨누기 클립). 걸으면 걷기 클립 위에 창만 겨눈다.
-        bool spearStill;
-        // 낚시로 찌르는 중이면 지난 시간(초), 아니면 음수.
-        float spearThrow = -1;
+        // 창이 나가는 빠르기(m/s), 젖혀 드는 시간, 던지는 동작 시간(초), 한 번 던지는 데 드는 기력(모두 임시값).
+        const float SpearSpeed = 24, SpearRaiseSeconds = .3f, SpearThrowSeconds = .55f, SpearThrowStamina = 10;
+        // 십자선이 이보다 먼 곳(또는 하늘)을 가리키면 이 거리의 십자선 위 점에 영점을 맞춰 던진다(그 너머는 떨어짐).
+        const float SpearZero = 12;
+        // 짐승에게 주는 힘(m/s). 방장 판정(HuntRule)은 15 이하를 창으로 본다.
+        const float SpearBlow = 9;
+        // 물에 들어가면 이만큼으로 느려진다. 물에 들어간 자리 둘레 이 안의 물고기를 잡고, 빗나가면 이 둘레가 놀란다.
+        const float SpearWaterSlow = .3f, SpearFishRadius = .6f, SpearScareRadius = 2.5f;
+        // 땅·나무에 박히는 깊이, 짐승에게 맞고 떨어진 창이 땅 위에 뜨는 높이(m).
+        const float SpearDepth = .22f, SpearLieHeight = .04f;
+        // 이 높이 아래로 떨어지면(섬 밖 깊은 바다) 잃어버린 것으로 본다.
+        const float SpearLostHeight = -40;
+        // 박힌 창·화살을 E로 회수할 수 있는 거리(수평, 높이 차, m).
+        const float GearReach = 1.6f, GearHeight = 1.6f;
+        static readonly ResourceCost[] SpearCost = { new ResourceCost(ResourceType.Spear, 1) };
+
+        sealed class ThrownSpear
+        {
+            public Transform body;
+            public Vector3 tip, velocity;
+            public bool stuck, wet;
+            // 짐승에게 맞고 떨어지는 중(다시 짐승을 맞히지 않고, 땅에 닿으면 눕는다).
+            public bool spent;
+            // 가방에서 창을 뺐는지. 날아가는 동안은 아직 가방에 있다(방장이 물고기·짐승 맞히기를 "가방에 창이 있는지"로 판정하므로).
+            public bool paid;
+        }
+        readonly List<ThrownSpear> spears = new List<ThrownSpear>();
+
+        // 아직 박히지 않고 날아가는 창이 있다. 그동안은 가방에 창이 남아 있어도 다시 들거나 던지지 않는다.
+        bool SpearFlying
+        {
+            get
+            {
+                foreach (var s in spears)
+                    if (!s.paid) return true;
+                return false;
+            }
+        }
+
+        // 날아간 창이 멈췄다(박힘·떨어짐·잃어버림): 이제 가방에서 뺀다. 그사이 창을 버리거나 넘겨 가방에 없으면 false.
+        bool PaySpear(ThrownSpear s)
+        {
+            if (s.paid) return true;
+            s.paid = true;
+            return supplies == null || supplies.TrySpend(SpearCost, null);
+        }
+
+        // 박힌 창을 가방에서 뺀다. 가방에 창이 없으면(날아가는 사이 버림) 박힌 창도 없앤다(창이 둘이 되지 않게).
+        void Settle(ThrownSpear s)
+        {
+            s.stuck = true;
+            if (!PaySpear(s) && s.body) Destroy(s.body.gameObject);
+        }
+
+        bool spearAiming;
+        // 창을 젖혀 든 정도(0~1), 던지는 중이면 지난 시간(초, 아니면 음수), 창이 손을 떠났는지.
+        float spearRaise, spearThrow = -1;
+        bool spearReleased;
+        // 조준점. 다른 사람 화면에서 창 끝이 이쪽을 향한다(SurvivorGear).
         Vector3 spearTarget;
-        bool spearOnWater;
-        // 찌르는 순간(클립에서 잰 값)과, 창 모양이 나갔다 돌아오는 데 걸리는 시간(찌르는 순간이 가장 멀리 나간 때가 되게).
-        float SpearStrikeAt => playerMotion != null && playerMotion.SpearStrike.HasValue ? playerMotion.SpearStrike.Value : DefaultSpearStrike;
-        // 클립에서 잰 값이 0이면(촉이 처음부터 가장 앞) 0으로 나눠 창 위치가 NaN이 되므로 최소값을 둔다.
-        float SpearStabSeconds => Mathf.Max(SpearStrikeAt, .15f) / .315f;
+        // E로 회수할 수 있는 가장 가까운 창, 화살.
+        ThrownSpear nearSpear;
+        Arrow nearArrow;
 
-        void UpdateSpearFishing(float dt)
+        // 창을 겨누거나 던지는 중: 어깨 너머 조준 시점을 쓴다.
+        bool SpearAimView => spearAiming || spearThrow >= 0;
+
+        // Look보다 먼저 부른다(조준을 시작하는 프레임에 카메라 조준 방향을 먼저 맞춰야 시점이 튀지 않음).
+        void UpdateSpearThrow(float dt)
         {
             bool free = Application.isFocused && !Picking && !butchering && !treating && !MovementLocked && !Stunned && !Resting && !spotActive && !Climbing;
-            bool canAim = SpearHeld && !swimming && !Health.Fainted && free && !PlayerFocus.CursorWanted
-                && waterMap != null && waterMap.WaterNear(_player.position, SpearWaterReach) != WaterKind.None;
             if (spearThrow >= 0)
             {
                 spearThrow += dt;
-                if (!spearStruck && spearThrow >= SpearStrikeAt) StrikeFish();
-                // 클립(찌르기 → 거두기)이 다 끝나야 다시 겨눌 수 있다.
-                if (spearThrow >= SpearStabSeconds && oneShot == SurvivorMotion.Activity.None)
+                if (spearThrow >= SpearThrowSeconds || swimming || Health.Fainted)
                 {
                     spearThrow = -1;
-                    spearCaught = false;
+                    spearReleased = false;
                 }
-                if (swimming || Health.Fainted)
-                {
-                    spearThrow = -1;
-                    spearCaught = false;
-                }
-                return;
             }
-            spearAiming = canAim && HuntInput.AimHeld;
-            if (!spearAiming) return;
-            spearStill = HuntInput.Move.sqrMagnitude < .01f;
-            var ahead = Flat(_player.forward);
-            var at = _player.position + ahead * SpearAimReach;
-            var point = at + Vector3.up * .05f;
-            spearOnWater = fishSchool != null && fishSchool.SwimPoint(at, _player.position.y, out point);
-            spearTarget = point;
-            if (!HuntInput.FirePressed || PlayerFocus.LeftClickTaken) return;
+            bool canAim = SpearHeld && !swimming && !Health.Fainted && free && !PlayerFocus.CursorWanted && !ActionBusy && !SpearFlying;
+            bool wasAiming = spearAiming;
+            spearAiming = spearThrow < 0 && canAim && HuntInput.AimHeld;
+            if (spearAiming && !wasAiming) cam?.StartAim(_player.eulerAngles.y);
+            spearRaise = Mathf.MoveTowards(spearRaise, SpearAimView ? 1 : 0, dt / SpearRaiseSeconds);
+            // 다 젖혀 든 뒤에만 던진다(누르자마자 던지면 팔이 젖혀지지 않은 채 나간다).
+            if (!spearAiming || spearRaise < 1 || !HuntInput.FirePressed || PlayerFocus.LeftClickTaken) return;
             if (Stamina.Exhausted)
             {
-                camp.Notify("지쳐서 찌를 수 없어요");
+                camp.Notify("지쳐서 던질 수 없어요");
                 return;
             }
-            Stamina.Spend(SpearStamina);
+            Stamina.Spend(SpearThrowStamina);
             spearThrow = 0;
-            spearStruck = false;
+            spearReleased = false;
             spearAiming = false;
-            PlayOnce(SurvivorMotion.Activity.SpearThrow);
         }
 
-        // 겨눈 곳에 물고기가 있으면 잡아 가방에 넣고, 없으면 둘레 물고기가 놀라 달아난다.
-        void StrikeFish()
-        {
-            spearStruck = true;
-            caughtFishId = 0;
-            if (spearOnWater && fishSchool != null && fishSchool.TryCatch(spearTarget, SpearCatchRadius))
-            {
-                spearCaught = true;
-                LandFish(spearTarget, false);
-                PlayOnce(SurvivorMotion.Activity.SpearCatch);
-                return;
-            }
-            if (spearOnWater) fishSchool?.Scare(spearTarget, SpearScareRadius);
-            camp.Notify(spearOnWater ? "빗나갔어요" : "물이 아닌 곳을 찔렀어요");
-            PlayOnce(SurvivorMotion.Activity.SpearMiss);
-        }
-
-        // 창 모양을 지금 동작에 맞춰 놓는다.
-        // 낚시 클립(겨누기·던지기·거두기)이 보이는 동안은 두 손에 붙이고, 던진 뒤 거두기 전까지는 겨눈 곳 물속에 꽂아 둔다.
-        // 잡은 물고기는 거두기 클립(촉을 물에서 꺼냄)이 시작돼야 촉에 보인다. 클립이 없으면 예전처럼 창만 움직인다.
-        void TickSpear(bool armed)
+        // 창 모양을 지금 동작에 맞춰 놓고, 던지는 동작이 놓는 순간에 오면 창을 날린다. archer.Pose 뒤에 부른다.
+        void TickSpear(bool armed, Vector3 target, bool solid)
         {
             if (blade == null) return;
-            var shown = playerMotion != null ? playerMotion.Shown : SurvivorMotion.Activity.None;
-            bool collecting = shown == SurvivorMotion.Activity.SpearCatch || shown == SurvivorMotion.Activity.SpearMiss;
-            bool clipHands = collecting || shown == SurvivorMotion.Activity.SpearAim || shown == SurvivorMotion.Activity.SpearThrow;
-            bool fishing = spearAiming || spearThrow >= 0;
-            if (!armed)
+            spearTarget = target;
+            if (spearThrow >= 0 && !spearReleased && spearThrow / SpearThrowSeconds >= Archer.JavelinReleaseAt)
+            {
+                spearReleased = true;
+                if (armed) ReleaseSpear(target, solid);
+            }
+            if (!armed || spearReleased || SpearFlying)
             {
                 blade.Hide();
                 return;
             }
-            if (spearThrow >= 0 && spearStruck && !collecting && playerMotion != null && playerMotion.Has(SurvivorMotion.Activity.SpearThrow))
+            if (spearRaise > 0)
             {
-                blade.Plant(spearTarget + Vector3.down * .15f, _player.position + Vector3.up * 1.6f);
+                // 평소 들기(촉을 위로 세움)에서 겨누는 쪽으로 돌린다.
+                var flat = Flat(_player.forward);
+                var carry = Quaternion.AngleAxis(-60, Vector3.Cross(Vector3.up, flat)) * flat;
+                float raise = Mathf.SmoothStep(0, 1, spearRaise);
+                var grip = Vector3.Lerp(archer.RightFist, archer.RightGrip, raise);
+                var toward = Ahead(target) - grip;
+                blade.Aim(grip, Vector3.Slerp(carry, toward.normalized, raise));
                 return;
             }
-            if (fishing && clipHands)
+            float stab = swingTime >= 0 ? swingTime / SwingSeconds : -1;
+            blade.Tick(true, archer.RightFist, _player.forward, stab, null);
+        }
+
+        // 창이 손을 떠나 십자선 쪽으로 날아간다(활처럼 SpearZero m에 영점). 가방에서는 멈출 때 뺀다(Settle).
+        void ReleaseSpear(Vector3 target, bool solid)
+        {
+            if (supplies != null && supplies.Get(ResourceType.Spear) <= 0) return;
+            var tip = blade.Tip;
+            var eye = cam.AimRay;
+            if (!solid || Vector3.Dot(target - eye.origin, eye.direction) > SpearZero) target = eye.GetPoint(SpearZero);
+            var delta = target - tip;
+            Vector3 velocity;
+            if (Vector3.Dot(delta, eye.direction) < ShotNear) velocity = eye.direction * SpearSpeed;
+            else
             {
-                var toward = collecting ? Flat(_player.forward) + Vector3.up * .3f : spearTarget - archer.RightFist;
-                blade.Hold(archer.RightFist, archer.LeftFist, toward, spearCaught && collecting);
+                float time = delta.magnitude / SpearSpeed;
+                velocity = delta / time - Physics.gravity * (time * .5f);
+            }
+            var spear = new ThrownSpear { body = blade.CreateThrown(), tip = tip, velocity = velocity };
+            spears.Add(spear);
+            blade.Hide();
+            // 어깨에서 창끝 사이에 있는 것은 바로 맞힌다.
+            if (!StrikeSpear(spear, archer.Shoulders, tip)) PlaceSpear(spear);
+        }
+
+        void FlySpears(float dt)
+        {
+            for (int i = spears.Count - 1; i >= 0; i--)
+            {
+                var s = spears[i];
+                if (!s.body)
+                {
+                    spears.RemoveAt(i);
+                    continue;
+                }
+                if (s.stuck) continue;
+                var next = s.tip;
+                StepArrow(ref next, ref s.velocity, dt);
+                SpearInWater(s, s.tip, next);
+                if (StrikeSpear(s, s.tip, next)) continue;
+                s.tip = next;
+                PlaceSpear(s);
+                if (next.y > SpearLostHeight) continue;
+                PaySpear(s);
+                Destroy(s.body.gameObject);
+                spears.RemoveAt(i);
+                camp.Notify("창이 깊은 물속으로 사라졌어요");
+            }
+        }
+
+        static void PlaceSpear(ThrownSpear s)
+        {
+            if (s.velocity.sqrMagnitude < 1e-6f) return;
+            var way = s.velocity.normalized;
+            s.body.SetPositionAndRotation(s.tip - way * SurvivorBlade.Length, Quaternion.LookRotation(way));
+        }
+
+        // 창끝이 물에 들어가는 순간: 느려지고, 둘레 물고기를 잡거나 놀라게 한다. 잡은 물고기는 바로 가방에 넣고 창끝에 보인다.
+        void SpearInWater(ThrownSpear s, Vector3 from, Vector3 to)
+        {
+            if (s.wet || waterMap == null || !waterMap.TryGetWaterColumn(to, out float surface, out _) || to.y > surface) return;
+            s.wet = true;
+            float t = from.y - to.y > 1e-4f ? Mathf.Clamp01((from.y - surface) / (from.y - to.y)) : 1;
+            var at = Vector3.Lerp(from, to, t);
+            s.velocity *= SpearWaterSlow;
+            if (s.spent || fishSchool == null) return;
+            caughtFishId = 0;
+            if (fishSchool.TryCatch(at, SpearFishRadius))
+            {
+                SurvivorBlade.ShowFish(s.body, true);
+                LandFish(at, false);
+            }
+            else fishSchool.Scare(at, SpearScareRadius);
+        }
+
+        // 창이 무언가에 닿았으면 true. 짐승이면 상처를 주고 떨어지기 시작하고, 땅·나무면 박힌다.
+        bool StrikeSpear(ThrownSpear s, Vector3 from, Vector3 to)
+        {
+            Vector3 point;
+            if (s.spent)
+            {
+                if (!SolidAlong(from, to, out point)) return false;
+                // 맞고 떨어진 창은 땅 위에 눕는다.
+                var flat = Flat(s.velocity);
+                if (flat.sqrMagnitude < .5f) flat = Flat(s.body.forward);
+                if (flat.sqrMagnitude < .5f) flat = Flat(_player.forward);
+                s.body.SetPositionAndRotation(point + Vector3.up * SpearLieHeight - flat * (SurvivorBlade.Length * .5f), Quaternion.LookRotation(flat));
+                s.tip = s.body.position + flat * SurvivorBlade.Length;
+                Settle(s);
+                return true;
+            }
+            if (!HitAlong(from, to, out point, out var hare, out var rat, out var critter, out var boar, out var wolf, out var deerHit)) return false;
+            var way = s.velocity.normalized;
+            object animal = null;
+            if (hare != null) animal = hare;
+            else if (rat != null) animal = rat;
+            else if (boar != null) animal = boar;
+            else if (wolf != null) animal = wolf;
+            else if (deerHit != null) animal = deerHit;
+            if (animal != null || critter != null)
+            {
+                if (hare == null || hare.state != HareState.Dead)
+                {
+                    if (critter != null) critters.Kill(critter, s.velocity);
+                    else HitAnimal(animal, way * SpearBlow, point);
+                }
+                // 맞힌 자리에서 힘을 잃고 아래로 떨어진다.
+                s.spent = true;
+                s.tip = point;
+                s.velocity = s.velocity * .1f + Vector3.up;
+                PlaceSpear(s);
+                Startle(point);
+                return true;
+            }
+            s.tip = point + way * SpearDepth;
+            PlaceSpear(s);
+            Startle(point);
+            Settle(s);
+            return true;
+        }
+
+        // 나무·바위·땅 중 가장 가까운 것(짐승은 빼고).
+        bool SolidAlong(Vector3 from, Vector3 to, out Vector3 point)
+        {
+            point = to;
+            var way = to - from;
+            float length = way.magnitude;
+            if (length < 1e-4f) return false;
+            var ray = new Ray(from, way);
+            bool found = false;
+            if (world.Obstacle(ray, out var hit, length))
+            {
+                found = true;
+                length = hit.distance;
+                point = hit.point;
+            }
+            if (world.Ground(ray, out hit, length))
+            {
+                found = true;
+                point = hit.point;
+            }
+            return found;
+        }
+
+        // ---- 박힌 창·화살 회수 (12-10)
+        // 땅·나무에 박힌 내 창과 화살 가까이에서 E를 누르면 줍는 동작을 하고 가방에 넣는다. 화살은 손 닿는 것을 한 번에 모두 줍는다.
+        // 짐승 몸에 박힌 화살은 그 짐승을 줍거나 손질할 때 같이 돌려받는다(ReturnArrows). 다른 사람이 쏜 화살(ghost)은 줍지 않는다.
+        // 줍기·텐트·사다리처럼 E를 쓰므로 UpdatePickUp보다 먼저 보고, 회수하면 그 프레임 E를 넘기지 않는다. 헤엄치면서도 줍는다.
+        void UpdateRetrieve()
+        {
+            nearSpear = null;
+            nearArrow = null;
+            if (Picking || butchering || treating || MovementLocked || Stunned || Resting || Effects.Stiff || Climbing
+                || aiming || SpearAimView || Health.Fainted || PlayerFocus.CursorWanted) return;
+            float best = float.MaxValue;
+            foreach (var s in spears)
+            {
+                if (!s.stuck || !s.body) continue;
+                float gap = GearGap(s.body.position + s.body.forward * (SurvivorBlade.Length * .5f));
+                if (gap >= best) continue;
+                best = gap;
+                nearSpear = s;
+            }
+            // 퀵슬롯이 없는 씬(HuntingTest)은 화살이 끝없으므로 줍지 않는다.
+            if (supplies != null)
+                foreach (var a in arrows)
+                {
+                    if (!FreeArrow(a)) continue;
+                    float gap = GearGap(a.body.position);
+                    if (gap >= best) continue;
+                    best = gap;
+                    nearSpear = null;
+                    nearArrow = a;
+                }
+            if ((nearSpear == null && nearArrow == null) || ActionBusy || !HuntInput.InteractTapped) return;
+            HuntInput.ConsumeInteract();
+            if (nearSpear != null) RetrieveSpear(nearSpear);
+            else RetrieveArrows();
+            PlayOnce(SurvivorMotion.Activity.Gather);
+        }
+
+        // 땅·나무에 박힌 내 화살(짐승 몸에 박힌 것은 뼈의 자식이라 빠짐).
+        static bool FreeArrow(Arrow a) => a.stuck && !a.ghost && a.body && a.body.parent == null;
+
+        // 손이 닿으면 수평 거리의 제곱, 아니면 MaxValue.
+        float GearGap(Vector3 point)
+        {
+            var gap = point - _player.position;
+            if (gap.y < -GearHeight * .5f || gap.y > GearHeight) return float.MaxValue;
+            gap.y = 0;
+            float distance = gap.sqrMagnitude;
+            return distance <= GearReach * GearReach ? distance : float.MaxValue;
+        }
+
+        void RetrieveSpear(ThrownSpear s)
+        {
+            int added = supplies != null ? supplies.Add(ResourceType.Spear, 1) : 1;
+            if (added <= 0)
+            {
+                camp.Notify("가방이 가득 차 창을 회수할 수 없어요");
                 return;
             }
-            float stab = spearThrow >= 0 ? spearThrow / SpearStabSeconds : swingTime >= 0 ? swingTime / SwingSeconds : -1;
-            blade.Tick(true, archer.RightFist, _player.forward, stab, fishing ? spearTarget : (Vector3?)null);
+            Destroy(s.body.gameObject);
+            spears.Remove(s);
+            camp.Notify("창을 회수했어요");
+        }
+
+        // 손 닿는 곳의 내 화살을 가방에 들어가는 만큼 모두 줍는다.
+        void RetrieveArrows()
+        {
+            int got = 0;
+            for (int i = arrows.Count - 1; i >= 0; i--)
+            {
+                var a = arrows[i];
+                if (!FreeArrow(a) || GearGap(a.body.position) == float.MaxValue) continue;
+                if (supplies.Add(ResourceType.Arrow, 1) <= 0) break;
+                Destroy(a.body.gameObject);
+                arrows.RemoveAt(i);
+                got++;
+            }
+            camp.Notify(got > 0 ? "화살 " + got + "개를 회수했어요" : "가방이 가득 차 화살을 회수할 수 없어요");
+        }
+
+        // 짐승 몸에 박혀 있던 내 화살을 가방에 돌려준다(줍거나 손질할 때). 돌려준 개수.
+        int ReturnArrows(System.Predicate<Arrow> inBody)
+        {
+            if (supplies == null) return 0;
+            int count = 0;
+            foreach (var a in arrows)
+                if (!a.ghost && inBody(a)) count++;
+            return count > 0 ? supplies.Add(ResourceType.Arrow, count) : 0;
+        }
+
+        string GearHint()
+        {
+            if (nearSpear != null) return "[E] 창 회수";
+            if (nearArrow == null) return null;
+            int count = 0;
+            foreach (var a in arrows)
+                if (FreeArrow(a) && GearGap(a.body.position) != float.MaxValue) count++;
+            return count > 1 ? "[E] 화살 " + count + "개 회수" : "[E] 화살 회수";
         }
 
         string SpearHint()
         {
-            if (spearAiming)
-                return !spearOnWater ? "물 위를 겨눠야 해요   우클릭 떼기: 그만"
-                    : fishSchool != null && fishSchool.Any(spearTarget, SpearCatchRadius) ? "[좌클릭] 지금 찌르기!   우클릭 떼기: 그만" : "[좌클릭] 창 찌르기   우클릭 떼기: 그만";
-            bool nearWater = waterMap != null && !swimming && waterMap.WaterNear(_player.position, SpearWaterReach) != WaterKind.None;
-            return nearWater ? "[우클릭 길게] 물속 겨누기 (창 낚시)   [좌클릭] 창 찌르기" : "[좌클릭] 창 찌르기";
-        }
-
-        // 겨누는 곳 표시: 물 위에 얇은 원. 물고기가 그 안에 있으면 초록.
-        Transform spearMarker;
-        Mesh markerIdle, markerFish;
-
-        void UpdateSpearMarker(bool fishing)
-        {
-            bool show = spearAiming;
-            if (!show)
-            {
-                if (spearMarker) spearMarker.gameObject.SetActive(false);
-                return;
-            }
-            if (!spearMarker)
-            {
-                markerIdle = MarkerMesh(new Color(1, 1, 1));
-                markerFish = MarkerMesh(new Color(.35f, 1, .45f));
-                spearMarker = new GameObject("Spear aim", typeof(MeshFilter), typeof(MeshRenderer)).transform;
-                spearMarker.SetParent(transform, false);
-                var renderer = spearMarker.GetComponent<MeshRenderer>();
-                renderer.sharedMaterial = paint;
-                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            }
-            spearMarker.gameObject.SetActive(true);
-            bool fish = spearOnWater && fishSchool != null && fishSchool.Any(spearTarget, SpearCatchRadius);
-            spearMarker.GetComponent<MeshFilter>().sharedMesh = fish ? markerFish : markerIdle;
-            // 물고기보다 조금 위(수면 근처)에 띄운다.
-            spearMarker.position = spearTarget + Vector3.up * .08f;
-        }
-
-        // 둘레 SpearCatchRadius의 얇은 고리(작은 덩어리 12개).
-        static Mesh MarkerMesh(Color color)
-        {
-            var s = new TreeCritters.Sculpt();
-            for (int i = 0; i < 12; i++)
-            {
-                float a = i * Mathf.PI * 2 / 12;
-                s.Blob(new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * SpearCatchRadius, new Vector3(.05f, .01f, .05f), color, 4, 2);
-            }
-            return s.Build("Spear aim");
+            if (spearAiming) return spearRaise < 1 ? "창을 드는 중" : "[좌클릭] 창 던지기   우클릭 떼기: 그만";
+            if (spearThrow >= 0) return null;
+            return "[우클릭 길게] 창 조준   [좌클릭] 창 찌르기";
         }
 
         bool BowOwned => supplies == null || supplies.Get(ResourceType.Bow) > 0;
@@ -2806,7 +3048,6 @@ namespace ProjectCE.Features.Hunting
             if (oneShot != SurvivorMotion.Activity.None) return oneShot;
             var rodMotion = RodMotion();
             if (rodMotion.HasValue) return rodMotion.Value;
-            if (spearAiming && spearStill) return SurvivorMotion.Activity.SpearAim;
             if (rest == RestPose.Lie) return SurvivorMotion.Activity.Sleep;
             if (rest == RestPose.Sit) return SurvivorMotion.Activity.Sit;
             if (treating) return SurvivorMotion.Activity.Treat;
@@ -4055,7 +4296,11 @@ namespace ProjectCE.Features.Hunting
             // 시야 제한·흐림 같은 화면 덮개가 HUD·가방 창을 덮지 않게 다른 OnGUI(기본 0)보다 뒤에 그린다.
             GUI.depth = 10;
             DrawHints();
-            if (archer.Aim < .5f) return;
+            if (archer.Aim < .5f)
+            {
+                DrawSpearCross();
+                return;
+            }
             float unit = Mathf.Max(1, Screen.height / 720f);
             // The gap shows the real spread: shots leave inside the circle between the four marks.
             float circle = Mathf.Tan(archer.Spread * Mathf.Deg2Rad) / Mathf.Tan(view.fieldOfView * .5f * Mathf.Deg2Rad) * Screen.height * .5f;
@@ -4085,6 +4330,21 @@ namespace ProjectCE.Features.Hunting
             }
         }
 
+        // 창 조준 십자선: 창을 반 넘게 젖혀 들면 보이고, 다 들어 던질 수 있으면 진해진다. 던지는 동안은 남겨 둔다.
+        void DrawSpearCross()
+        {
+            if (spearRaise < .5f || !SpearAimView) return;
+            float unit = Mathf.Max(1, Screen.height / 720f);
+            float gap = 6 * unit, length = 12 * unit, thick = 3 * unit;
+            var c = new Vector2(Screen.width * .5f, Screen.height * .5f);
+            var color = new Color(1, 1, 1, spearRaise >= 1 ? 1 : .6f);
+            Mark(new Rect(c.x - thick / 2, c.y - thick / 2, thick, thick), color, unit);
+            Mark(new Rect(c.x - gap - length, c.y - thick / 2, length, thick), color, unit);
+            Mark(new Rect(c.x + gap, c.y - thick / 2, length, thick), color, unit);
+            Mark(new Rect(c.x - thick / 2, c.y - gap - length, thick, length), color, unit);
+            Mark(new Rect(c.x - thick / 2, c.y + gap, thick, length), color, unit);
+        }
+
         static void Mark(Rect rect, Color color, float outline)
         {
             var before = GUI.color;
@@ -4102,11 +4362,12 @@ namespace ProjectCE.Features.Hunting
             TickBerries();
             // 다시 시작한 직후에는 섬을 가로질러 날아가지 않게 카메라를 바로 옮긴다.
             cam.JumpBase = jumpBase;
-            cam.Follow(snapCamera ? 1 : 1 - Mathf.Exp(-6 * dt), archer.Aim, kneelNow, pickFacing, archer.Draw);
+            cam.Follow(snapCamera ? 1 : 1 - Mathf.Exp(-6 * dt), Mathf.Max(archer.Aim, spearRaise), kneelNow, pickFacing, archer.Draw);
             ApplyPinView(dt);
             snapCamera = false;
             var target = AimPoint(out bool solid);
             PosePickUp();
+            archer.Javelin(spearRaise, spearThrow >= 0 ? spearThrow / SpearThrowSeconds : -1, cam.AimRotation);
             archer.Pose(cam.AimRotation, Ahead(target));
             UpdateDropMarks();
             // Touching a tree or rock lowers the bow until the right button is pressed again.
@@ -4117,11 +4378,9 @@ namespace ProjectCE.Features.Hunting
             }
             belt.Follow(archer.RightFist);
             bool armed = !swimming && SpearHeld && !Health.Fainted;
-            bool fishing = spearAiming || spearThrow >= 0;
-            TickSpear(armed);
+            TickSpear(armed, target, solid);
             TickRod(dt);
             TickFish(dt);
-            UpdateSpearMarker(fishing);
             if (torch != null && torch.Tick(dt, archer.RightFist, _player.forward))
             {
                 // 다 탄 횃불 1개를 가방에서 뺀다. 남아 있고 계속 들고 있으면 다음 프레임에 새 횃불에 불이 붙는다.
@@ -4132,6 +4391,7 @@ namespace ProjectCE.Features.Hunting
             HangRats();
             shotWanted -= dt;
             FlyArrows(dt);
+            FlySpears(dt);
             if (aiming && shotWanted > 0 && archer.Aim >= 1 && archer.Ready)
             {
                 shotWanted = 0;
@@ -4169,9 +4429,6 @@ namespace ProjectCE.Features.Hunting
             blade?.Dispose();
             rodView?.Dispose();
             fishSchool?.Dispose();
-            if (spearMarker) Destroy(spearMarker.gameObject);
-            if (markerIdle) Destroy(markerIdle);
-            if (markerFish) Destroy(markerFish);
             bloodTrail?.Dispose();
             remains?.Dispose();
             if (campfireBuilder != null) Facilities.Unregister(FacilityKind.Campfire, campfireBuilder);

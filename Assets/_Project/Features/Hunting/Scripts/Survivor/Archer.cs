@@ -464,6 +464,7 @@ namespace ProjectCE.Features.Hunting
         {
             float weight = Mathf.SmoothStep(0, 1, Aim);
             carried = 0;
+            javelinWeight = 0;
             if (weight > 0)
             {
                 Stand(Mathf.DeltaAngle(0, look.eulerAngles.x), weight);
@@ -513,6 +514,9 @@ namespace ProjectCE.Features.Hunting
                     var elbow = player.right - player.forward * Mathf.Lerp(.2f, 1, carry);
                     Reach(right, grabPoint, fingers, inward, elbow, PinchReach, PinchDepth, Collar(right, PickCollar, -PickDrop * kneel), grab);
                 }
+                // 줍는 중에는 창을 들지 않는다(IslandField가 조준을 막음).
+                javelinWeight = Mathf.SmoothStep(0, 1, javelinRaise) * (1 - Mathf.Max(grab, kneel));
+                if (javelinWeight > 0) JavelinPose(javelinWeight);
                 float hand = Mathf.Max(grab, kneel);
                 if (swimBlend > .5f) OnBack();
                 else if (Switching) Switch();
@@ -524,6 +528,7 @@ namespace ProjectCE.Features.Hunting
             Curl(left, Fist, Stowed && !Switching ? .35f : 1);
             if (carried > 0) GripFist(left, carried);
             if (weight > 0) Curl(right, Hook, weight);
+            else if (javelinWeight > 0) Curl(right, Fist, Mathf.Max(grab, javelinWeight));
             else if (running > 0 && grab <= 0) Curl(right, Fist, Mathf.SmoothStep(0, 1, running));
             else Curl(right, Fist, grab);
             Soften(left);
@@ -548,6 +553,73 @@ namespace ProjectCE.Features.Hunting
             neck.rotation = Quaternion.Slerp(neck.rotation, look * neckFacing, .5f);
             head.rotation = look * headFacing;
             Reach(left, player.TransformPoint(KneelBow), Vector3.down, side, -forward - side, FistReach, FistDepth, Quaternion.identity, kneel);
+        }
+
+        // ---- 창 던지기 (12-10)
+        // 우클릭으로 창을 오른 어깨 위로 젖혀 들고(raise), 좌클릭으로 앞으로 내던진다(swing 0 → 1).
+        // 손 자리는 오른 어깨에서 조준 방향 기준(오른쪽, 위, 앞)으로 잰 값: 젖힌 자리 → 앞 위(창이 손을 떠나는 곳) → 앞 아래(따라 나가기).
+        // 팔 동작 클립(IP_throw_01)은 돌을 던지는 손이라 창 조준선과 맞지 않아, 활처럼 팔을 직접 놓는다.
+        static readonly Vector3 JavelinCocked = new Vector3(.08f, .20f, -.30f), JavelinRelease = new Vector3(.02f, .16f, .48f),
+            JavelinFollow = new Vector3(-.14f, -.28f, .36f);
+        // 왼손은 겨누는 쪽으로 뻗어 몸의 균형을 잡는다.
+        static readonly Vector3 JavelinLeftHand = new Vector3(-.05f, .02f, .46f);
+        /// <summary>창이 손을 떠나는 때(swing 비율). IslandField가 이때 창을 날린다.</summary>
+        public const float JavelinReleaseAt = .35f;
+        // 몸통이 도는 각도(도, +는 오른 어깨가 뒤로): 젖혔을 때, 놓을 때, 따라 나갈 때. 따라 나가며 앞으로 숙이는 각도.
+        const float JavelinTwistCocked = 32, JavelinTwistRelease = -8, JavelinTwistFollow = -22, JavelinLean = 14;
+        float javelinRaise, javelinSwing = -1, javelinWeight;
+        Quaternion javelinAim = Quaternion.identity;
+
+        /// <summary>다음 Pose의 창 자세. raise: 창을 젖혀 든 정도(0~1), swing: 던지는 중이면 0→1 진행도(아니면 음수), aim: 조준 방향.</summary>
+        public void Javelin(float raise, float swing, Quaternion aim)
+        {
+            javelinRaise = Mathf.Clamp01(raise);
+            javelinSwing = swing;
+            javelinAim = aim;
+        }
+
+        /// <summary>오른 주먹 한가운데(창 자루가 지나는 곳).</summary>
+        public Vector3 RightGrip => right.hand.position + right.Up * FistReach + right.Right * (right.palm * FistDepth);
+
+        void JavelinPose(float weight)
+        {
+            // 위아래 조준은 반만 따른다(크게 올려다보거나 내려다볼 때 팔이 꺾이지 않게).
+            var euler = javelinAim.eulerAngles;
+            var aim = Quaternion.Euler(Mathf.DeltaAngle(0, euler.x) * .5f, euler.y, 0);
+            Vector3 side = aim * Vector3.right, up = aim * Vector3.up, ahead = aim * Vector3.forward;
+            float s = javelinSwing, toRelease = 0, follow = 0;
+            if (s >= 0)
+            {
+                // 놓기까지는 점점 빠르게, 놓은 뒤에는 점점 느리게.
+                toRelease = Mathf.Clamp01(s / JavelinReleaseAt);
+                toRelease *= toRelease;
+                follow = Mathf.Clamp01((s - JavelinReleaseAt) / (1 - JavelinReleaseAt));
+                follow = 1 - (1 - follow) * (1 - follow);
+            }
+            // 몸통: 젖힐 때 오른 어깨를 뒤로, 던지며 앞으로 돌리고 숙인다. 목·머리는 보던 쪽을 그대로 본다(활 조준 Stand와 같음).
+            Quaternion neckFacing = neck.rotation, headFacing = head.rotation;
+            float twist = Mathf.Lerp(Mathf.Lerp(JavelinTwistCocked, JavelinTwistRelease, toRelease), JavelinTwistFollow, follow) * weight;
+            float lean = JavelinLean * follow * weight;
+            foreach (var bone in spine)
+                bone.rotation = Quaternion.AngleAxis(twist / spine.Length, Vector3.up)
+                    * Quaternion.AngleAxis(lean / spine.Length, player.right) * bone.rotation;
+            neck.rotation = Quaternion.Slerp(neck.rotation, neckFacing, .5f);
+            head.rotation = headFacing;
+
+            // 오른손: 젖힌 자리에서 위로 살짝 돌아 앞으로 내던진다.
+            var offset = s < 0 ? JavelinCocked
+                : s < JavelinReleaseAt ? Vector3.Lerp(JavelinCocked, JavelinRelease, toRelease) + Vector3.up * (.10f * Mathf.Sin(Mathf.PI * toRelease))
+                : Vector3.Lerp(JavelinRelease, JavelinFollow, follow);
+            var point = right.upper.position + aim * offset;
+            // 손바닥: 젖혔을 때는 위(창이 손바닥에 얹힘), 놓을 때는 앞, 따라 나갈 때는 아래.
+            var palm = Vector3.Slerp(Vector3.Slerp(up, ahead, toRelease), -up, follow).normalized;
+            var fingers = Vector3.ProjectOnPlane(-side + ahead * .3f, palm).normalized;
+            var elbow = Vector3.Slerp(Vector3.Slerp(side - ahead * .6f - up * .3f, side * .6f - up * .6f, toRelease), side * .3f - up, follow);
+            Reach(right, point, fingers, palm, elbow, FistReach, FistDepth, Quaternion.identity, weight);
+
+            // 왼손: 겨누는 쪽으로 뻗었다가 던지면 내린다.
+            var leftPoint = left.upper.position + aim * JavelinLeftHand - up * (.25f * follow);
+            Reach(left, leftPoint, ahead, -up, -side - up * .5f, FistReach, FistDepth, Quaternion.identity, weight * (1 - .6f * follow));
         }
 
         // ---- Carrying the bow

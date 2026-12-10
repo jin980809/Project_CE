@@ -33,8 +33,8 @@ namespace ProjectCE.Features.Hunting
         readonly List<Vector3> fishPlayers = new List<Vector3>();
         readonly List<Vector3> fishLures = new List<Vector3>();
 
-        /// <summary>지금 내가 낚시 중인 자리(창으로 겨누는 곳, 물 위의 찌). 아니면 null.</summary>
-        public Vector3? FishLure => spearAiming ? spearTarget : RodLure;
+        /// <summary>지금 내가 낚시 중인 자리(물 위의 찌). 아니면 null. 던지는 창은 물고기를 꾀지 않는다.</summary>
+        public Vector3? FishLure => RodLure;
 
         // Start에서 물고기 무리를 만든 뒤 부른다.
         void HookFishSchool()
