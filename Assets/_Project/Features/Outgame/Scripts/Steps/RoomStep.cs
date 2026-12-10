@@ -99,7 +99,6 @@ namespace ProjectCE.Features.Outgame
 
         internal async Task EnterAsGuestAsync(RoomSummary room, JoinRoomResult target)
         {
-            _flow.Network.StartClient(target.Address, (ushort)target.Port, _flow.Me?.Nickname);
             IsHost = false;
             IsReady = false;
             RoomId = room.RoomId;
@@ -108,6 +107,17 @@ namespace ProjectCE.Features.Outgame
             Address = target.Address;
             Port = (ushort)target.Port;
             _ticket = target.Ticket;
+
+            // 이미 출발한 방: 방장 PC는 대기실을 닫고 같은 포트로 섬 방을 열어 두었다. 대기실로 접속하면 섬 쪽이
+            // 알아듣지 못해 바로 끊으므로, 대기실을 건너뛰고 참가표를 들고 섬 접속으로 바로 간다.
+            if (room.InProgress)
+            {
+                IsReady = true;
+                _flow.JoinRunningIsland();
+                return;
+            }
+
+            _flow.Network.StartClient(target.Address, (ushort)target.Port, _flow.Me?.Nickname);
             await _flow.AfterEnterRoom();
         }
 
