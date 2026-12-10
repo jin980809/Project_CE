@@ -14,6 +14,12 @@ namespace ProjectCE.Core
         /// <summary>건설 배치·철거처럼 좌클릭을 다른 기능이 쓰는 중. 채집은 좌클릭을 쓰지 않습니다.</summary>
         public static bool LeftClickTaken { get; set; }
 
+        /// <summary>
+        /// 들고 있는 도끼·곡괭이로 벨 나무·바위가 손 닿는 곳에 있거나 베는 중(채집 기능이 적음). 그동안 좌클릭은 채집 몫이라
+        /// 사냥 쪽은 도끼·곡괭이로 휘둘러 공격하지 않는다(12-10).
+        /// </summary>
+        public static bool ChopTargeted { get; set; }
+
         /// <summary>건설 모드(B)라 화면 아래에 설계도 칸이 떠 있음. 퀵슬롯은 그동안 숨습니다.</summary>
         public static bool BuildMenuOpen { get; set; }
 
@@ -57,6 +63,7 @@ namespace ProjectCE.Core
             InteractTaken = false;
             CursorNeeded = false;
             LeftClickTaken = false;
+            ChopTargeted = false;
             BuildMenuOpen = false;
             Placing = false;
         }

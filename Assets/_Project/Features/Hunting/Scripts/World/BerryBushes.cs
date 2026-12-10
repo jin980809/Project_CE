@@ -4,7 +4,8 @@ using UnityEngine;
 namespace ProjectCE.Features.Hunting
 {
     /// <summary>
-    /// 섬의 덤불(지형 나무로 심은 Bush 프로토타입)에서 열매를 딴 기록. 맨손으로 E를 누르면 IslandField가 묻는다.
+    /// 섬의 덤불(지형 나무로 심은 Bush 프로토타입)에서 열매를 딴 기록과 가지·풀을 꺾은 기록(12-10).
+    /// 맨손으로 좌클릭하면 IslandField가 조준점이 열매 송이(AimsAtBerries)·덤불 몸통(AimsAtBush) 중 무엇을 가리키는지 묻는다.
     /// 덤불은 지형 나무라 콜라이더도 오브젝트도 없어서, 지형 데이터에서 위치를 읽어 둔다.
     /// 딴 덤불은 RegrowSeconds 뒤에 다시 열린다. 저장하지 않으므로 씬을 다시 열면 모두 열려 있다.
     ///
@@ -132,9 +133,7 @@ namespace ProjectCE.Features.Hunting
             var s = new TreeCritters.Sculpt();
             for (int i = 0; i < 9; i++)
             {
-                float a = i * 2.39996f, h = .35f + .45f * ((i * 37) % 9) / 8f;
-                float r = Mathf.Sqrt(Mathf.Max(0, 1 - h * h * .6f)) * .9f;
-                var at = new Vector3(Mathf.Cos(a) * r, h, Mathf.Sin(a) * r);
+                var at = BerryPoint(i);
                 s.Blob(at, Vector3.one * .07f, i % 3 == 0 ? BerryShine : BerryColor, 5, 3);
                 s.Blob(at + new Vector3(.05f, -.03f, .02f), Vector3.one * .055f, BerryColor, 5, 3);
             }
@@ -189,6 +188,91 @@ namespace ProjectCE.Features.Hunting
                 h *= 0x5bd1e995u;
                 h ^= h >> 15;
                 return (h & 0xFFFFFF) / 16777216f;
+            }
+        }
+
+        // ---- 조준 (12-10): 맨손 좌클릭은 열매 송이를 가리키면 열매 따기, 덤불 몸통을 가리키면 가지·풀 꺾기.
+
+        // 열매 송이 하나를 가리킨 것으로 보는 거리(덤불 반지름 비율, 최소 m). 송이 공 크기(.07)보다 넉넉하게.
+        const float BerryAimShare = .2f, BerryAimMin = .12f;
+        // 덤불 몸통 공: 가운데는 지형 위 반지름 × 이 비율 높이, 크기는 반지름 × 이 비율.
+        const float BodyRise = .45f, BodyShare = 1.05f;
+
+        /// <summary>ray가 이 덤불의 열매 송이를 가리키는지(열매가 보일 때만). 가리키면 그 거리(m)를 돌려준다.</summary>
+        public bool AimsAtBerries(int bush, Ray ray, float range, out float distance)
+        {
+            distance = float.MaxValue;
+            if (!Ready(bush)) return false;
+            var center = centers[bush];
+            float radius = radii[bush];
+            var turn = Quaternion.Euler(0, (bush * 47) % 360, 0);
+            float slack = Mathf.Max(BerryAimMin, BerryAimShare * radius);
+            for (int i = 0; i < 9; i++)
+            {
+                var at = center + turn * (BerryPoint(i) * radius);
+                float along = Vector3.Dot(at - ray.origin, ray.direction);
+                if (along < 0 || along > range) continue;
+                if ((ray.GetPoint(along) - at).sqrMagnitude > slack * slack) continue;
+                distance = Mathf.Min(distance, along);
+            }
+            return distance < float.MaxValue;
+        }
+
+        /// <summary>ray가 이 덤불 몸통(공으로 봄)을 지나는지. 지나면 들어가는 거리(m).</summary>
+        public bool AimsAtBush(int bush, Ray ray, float range, out float distance)
+        {
+            distance = float.MaxValue;
+            float radius = radii[bush] * BodyShare;
+            var center = centers[bush] + Vector3.up * (radii[bush] * BodyRise);
+            float along = Vector3.Dot(center - ray.origin, ray.direction);
+            float gap2 = (ray.GetPoint(along) - center).sqrMagnitude;
+            if (gap2 > radius * radius) return false;
+            float enter = along - Mathf.Sqrt(radius * radius - gap2);
+            if (enter > range || along + radius < 0) return false;
+            distance = Mathf.Max(0, enter);
+            return true;
+        }
+
+        // BerryMesh의 송이 자리(덤불 반지름 1m 기준, 덤불이 돌기 전).
+        static Vector3 BerryPoint(int i)
+        {
+            float a = i * 2.39996f, h = .35f + .45f * ((i * 37) % 9) / 8f;
+            float r = Mathf.Sqrt(Mathf.Max(0, 1 - h * h * .6f)) * .9f;
+            return new Vector3(Mathf.Cos(a) * r, h, Mathf.Sin(a) * r);
+        }
+
+        // ---- 가지·풀 꺾기 (12-10)
+        // 덤불마다 StripsPerBush번 꺾으면 다 꺾인 것으로 보고, RegrowSeconds 뒤에 다시 꺾을 수 있다.
+        // PC마다 따로 센다(열매처럼 방장에게 묻지 않음: 같은 덤불을 여럿이 꺾어도 큰일이 아니라서).
+        public const int StripsPerBush = 3;
+        readonly Dictionary<Vector3Int, int> strips = new Dictionary<Vector3Int, int>();
+        readonly Dictionary<Vector3Int, float> strippedUntil = new Dictionary<Vector3Int, float>();
+
+        /// <summary>지금 이 덤불에서 가지·풀을 꺾을 수 있는지.</summary>
+        public bool CanStrip(int bush) => StripLeft(bush) <= 0;
+
+        /// <summary>다 꺾인 덤불이 다시 자라기까지 남은 시간(초). 꺾을 수 있으면 0.</summary>
+        public float StripLeft(int bush)
+        {
+            var key = Key(bush);
+            if (!strippedUntil.TryGetValue(key, out var until)) return 0;
+            if (until > Time.time) return until - Time.time;
+            strippedUntil.Remove(key);
+            strips.Remove(key);
+            return 0;
+        }
+
+        /// <summary>한 번 꺾는다. StripsPerBush번째면 다 꺾여 RegrowSeconds 동안 쉰다.</summary>
+        public void Strip(int bush)
+        {
+            var key = Key(bush);
+            strips.TryGetValue(key, out int done);
+            done++;
+            if (done < StripsPerBush) strips[key] = done;
+            else
+            {
+                strips.Remove(key);
+                strippedUntil[key] = Time.time + RegrowSeconds;
             }
         }
 

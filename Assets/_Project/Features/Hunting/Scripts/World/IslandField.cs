@@ -115,8 +115,7 @@ namespace ProjectCE.Features.Hunting
         bool swingHit;
         // 한 번 휘두르는 시간과 맞는 순간(그 비율), 다음 휘두르기까지 쉬는 시간. 수치는 임시.
         internal const float SwingSeconds = .42f, SwingHitAt = .35f, SwingRest = .2f, SwingStamina = 12;
-        // 창이 닿는 거리와 앞쪽 각도(한쪽). 찌르기라 칼보다 멀고 좁다. 몸 바로 앞(.5m 안)은 각도와 상관없이 맞는다.
-        const float SpearReach = 2.3f, SpearArc = 30, SpearClose = .5f;
+        // 창 찌르기 수치는 SpearMelee, 도끼·곡괭이는 AxeMelee·PickaxeMelee(근접 전투 아래).
         // 들이받혔을 때: 밀려나는 속도(줄어듦)와 조작이 안 되는 남은 시간. KnockDistance를 KnockSeconds 동안 밀려난다.
         const float KnockDistance = 4, KnockSeconds = .6f, GoreHop = 3.5f;
         Vector3 knock;
@@ -1447,6 +1446,7 @@ namespace ProjectCE.Features.Hunting
             // 치료·휴식·경직 중에도 짐승을 줍거나 손질하지 않는다(무릎을 이미 꿇고 있다).
             waterHere = WaterKind.None;
             nearBush = -1;
+            bushAim = BushAim.None;
             if (!Picking && !butchering && (swimming || MovementLocked || Stunned || treating || Resting || Effects.Stiff || Climbing))
             {
                 nearby = null;
@@ -1511,9 +1511,13 @@ namespace ProjectCE.Features.Hunting
                         bushes ??= NewBushes();
                         nearBush = bushes.Find(_player.position, BushReach);
                     }
-                    if (nearBush >= 0)
+                    // 맨손 좌클릭(12-10): 열매 송이를 가리키면 열매 따기, 덤불을 가리키면 가지·풀 꺾기. 덤불을 가리키지 않으면 E는 물 마시기 몫.
+                    bushAim = nearBush >= 0 ? AimAtBush(nearBush) : BushAim.None;
+                    if (bushAim != BushAim.None)
                     {
-                        if (!ActionBusy && HuntInput.InteractTapped && bushes.Ready(nearBush)) TryPickBerries(nearBush);
+                        bool click = !ActionBusy && HuntInput.FirePressed && !PlayerFocus.LeftClickTaken && !PlayerFocus.CursorWanted;
+                        if (click && bushAim == BushAim.Berries) TryPickBerries(nearBush);
+                        else if (click && bushes.CanStrip(nearBush)) StripBush(nearBush);
                         return;
                     }
                     waterHere = waterMap != null && !Airborne ? waterMap.WaterNear(_player.position, WaterReach) : WaterKind.None;
@@ -1924,7 +1928,7 @@ namespace ProjectCE.Features.Hunting
                 if (carcass != null) line = (line != null ? line + "   " : "") + "[E 길게] " + CarcassName(carcass) + " 손질";
                 else if (line == null && BeltButcher) line = "[E 길게] 허리의 " + CarcassName(hungOrder[hungOrder.Count - 1]) + " 내려서 손질";
                 else if (line == null && NearCamp != null) line = heldItem == null ? NearCamp.FireHint() : NearCamp.FireHint(true, HeldType);
-                else if (line == null && nearBush >= 0) line = BushHint(nearBush);
+                else if (line == null && bushAim != BushAim.None) line = BushHint(nearBush);
                 else if (line == null && waterHere != WaterKind.None) line = WaterHint();
                 // 텐트·사다리·창과 화살 회수는 E를 먼저 쓰므로(UpdateTent, UpdateLadder, UpdateRetrieve) 안내도 앞에 둔다.
                 line = GearHint() ?? line;
@@ -2008,11 +2012,66 @@ namespace ProjectCE.Features.Hunting
         bool BowHeld => heldItem != null && heldItem.TryGetHeld(out var type) && type == ResourceType.Bow;
         bool SpearHeld => heldItem != null && heldItem.TryGetHeld(out var type) && type == ResourceType.Spear;
 
-        // ---- 근접 전투: 돌 창을 들고 좌클릭 = 앞으로 찌르기(우클릭으로 겨누는 중에는 던지기, UpdateSpearThrow).
+        // ---- 근접 전투 (12-10: 도끼·곡괭이 추가)
+        // 돌 창: 좌클릭 = 앞으로 찌르기(우클릭으로 겨누는 중에는 던지기, UpdateSpearThrow).
+        // 돌도끼·돌곡괭이: 좌클릭 = 위에서 내려찍기(Archer.ToolSwing). 벨 나무·바위가 손 닿는 곳에 있으면 좌클릭은 채집 몫이다
+        // (PlayerFocus.ChopTargeted, 채집 기능이 적음).
+        // 무기는 짐승에게 주는 힘의 크기로 구분된다: 방장 판정(HostAuthority HuntRule)이 이 크기로 무기를 알아보고 가방에 그 무기가 있는지 본다.
+        // 찌르기 15m/s 이하 안에서 창 6.3, 도끼 9, 곡괭이 11. 받은 쪽(ApplyHitLocal)도 이 크기로 데미지를 정한다(MeleeDamage).
+        enum MeleeWeapon { None, Spear, Axe, Pickaxe }
+
+        sealed class MeleeStats
+        {
+            // 휘두르는 시간(초), 맞는 순간(그 비율), 기력, 닿는 거리(m), 앞쪽 각도(한쪽, 도), 데미지(멧돼지·늑대·사슴 체력 3 기준).
+            public float seconds, hitAt, stamina, reach, arc, damage;
+            // 짐승에게 주는 힘: 앞으로(m/s), 위로(m/s).
+            public float push, lift;
+        }
+
+        // 창은 칼보다 멀고 좁게 찌른다. 도끼는 넓게 베고, 곡괭이는 느리지만 세게 찍는다(모두 임시값).
+        static readonly MeleeStats SpearMelee = new MeleeStats { seconds = SwingSeconds, hitAt = SwingHitAt, stamina = SwingStamina, reach = 2.3f, arc = 30, damage = 1, push = 6, lift = 2 };
+        static readonly MeleeStats AxeMelee = new MeleeStats { seconds = ToolSwingSeconds, hitAt = ToolSwingHitAt, stamina = 14, reach = 2.0f, arc = 50, damage = 1.5f, push = 8.5f, lift = 3 };
+        static readonly MeleeStats PickaxeMelee = new MeleeStats { seconds = ToolSwingSeconds, hitAt = ToolSwingHitAt, stamina = 16, reach = 1.8f, arc = 40, damage = 2, push = 10.4f, lift = 3.6f };
+        // 도끼·곡괭이 내려찍기 시간과 맞는 순간(비율). 다른 사람 아바타(SurvivorGear)도 같은 값으로 보인다.
+        internal const float ToolSwingSeconds = .6f, ToolSwingHitAt = .55f;
+        // 몸 바로 앞(이 거리 안)은 각도와 상관없이 맞는다.
+        const float MeleeClose = .5f;
+        // 힘의 크기 → 무기 경계(m/s). HuntRule과 같은 값.
+        const float SpearBlowTop = 7.5f, AxeBlowTop = 10f, MeleeBlowTop = 15f;
+
+        MeleeWeapon HeldMelee
+        {
+            get
+            {
+                if (heldItem == null || !heldItem.TryGetHeld(out var type)) return MeleeWeapon.None;
+                return type == ResourceType.Spear ? MeleeWeapon.Spear : type == ResourceType.StoneAxe ? MeleeWeapon.Axe
+                    : type == ResourceType.StonePickaxe ? MeleeWeapon.Pickaxe : MeleeWeapon.None;
+            }
+        }
+
+        static MeleeStats StatsOf(MeleeWeapon weapon) => weapon == MeleeWeapon.Axe ? AxeMelee : weapon == MeleeWeapon.Pickaxe ? PickaxeMelee : SpearMelee;
+
+        /// <summary>맞힌 힘의 크기로 정하는 데미지. 근접 무기는 무기마다, 화살·던진 창은 1(머리면 짐승 쪽에서 두 배).</summary>
+        static float MeleeDamage(Vector3 blow)
+        {
+            float speed = blow.magnitude;
+            if (speed > MeleeBlowTop) return 1;
+            return speed <= SpearBlowTop ? SpearMelee.damage : speed <= AxeBlowTop ? AxeMelee.damage : PickaxeMelee.damage;
+        }
+
+        // 지금 휘두르는 무기(휘두르기 시작할 때 정함).
+        MeleeWeapon swingWeapon;
+        MeleeStats swingStats = SpearMelee;
+
+        // 도끼·곡괭이를 내려찍는 진행도(0→1). 아니면 음수. Archer.ToolSwing에 넘긴다.
+        float ToolSwingPhase => swingTime >= 0 && swingWeapon != MeleeWeapon.Spear && swingWeapon != MeleeWeapon.None ? swingTime / swingStats.seconds : -1;
+
         void UpdateMelee(float dt)
         {
             swingCool -= dt;
-            if (swimming || !SpearHeld || Health.Fainted || SpearAimView || SpearFlying)
+            var weapon = HeldMelee;
+            if (swimming || weapon == MeleeWeapon.None || weapon != swingWeapon && swingTime >= 0 || Health.Fainted
+                || weapon == MeleeWeapon.Spear && (SpearAimView || SpearFlying))
             {
                 swingTime = -1;
                 return;
@@ -2022,35 +2081,39 @@ namespace ProjectCE.Features.Hunting
             if (swingTime >= 0)
             {
                 swingTime += dt;
-                if (!swingHit && swingTime >= SwingSeconds * SwingHitAt)
+                if (!swingHit && swingTime >= swingStats.seconds * swingStats.hitAt)
                 {
                     swingHit = true;
                     MeleeHit();
                 }
-                if (swingTime >= SwingSeconds)
+                if (swingTime >= swingStats.seconds)
                 {
                     swingTime = -1;
                     swingCool = SwingRest;
                 }
             }
             if (swingTime >= 0 || swingCool > 0 || !free || windowOpen || PlayerFocus.LeftClickTaken || !HuntInput.FirePressed) return;
+            // 도끼·곡괭이로 벨 나무·바위 앞에서는 좌클릭이 베기다.
+            if (weapon != MeleeWeapon.Spear && (PlayerFocus.ChopTargeted || ActionBusy)) return;
             if (Stamina.Exhausted)
             {
                 camp.Notify("지쳐서 휘두를 수 없어요");
                 return;
             }
-            Stamina.Spend(SwingStamina);
+            swingWeapon = weapon;
+            swingStats = StatsOf(weapon);
+            Stamina.Spend(swingStats.stamina);
             swingTime = 0;
             spearSwings++;
             swingHit = false;
         }
 
-        // 찌른 창이 닿는 순간: 앞쪽 좁은 부채꼴 안의 짐승을 모두 맞힌다. 토끼·쥐는 한 번에 죽고, 멧돼지는 몸통 화살처럼 1씩 깎인다.
+        // 휘두른 무기가 닿는 순간: 앞쪽 부채꼴 안의 짐승을 모두 맞힌다. 토끼·쥐는 한 번에 죽고, 멧돼지·늑대·사슴은 무기 데미지만큼 깎인다.
         void MeleeHit()
         {
             var origin = _player.position;
             var ahead = Flat(_player.forward);
-            var blow = ahead * 6 + Vector3.up * 2;
+            var blow = ahead * swingStats.push + Vector3.up * swingStats.lift;
             bool any = false;
             Vector3 struck = origin + ahead;
             foreach (var h in hares)
@@ -2075,7 +2138,7 @@ namespace ProjectCE.Features.Hunting
                 // 몸통 가운데와 코 중 가까운 쪽으로 잰다(큰 짐승이라 코끝만 닿아도 맞음).
                 var at = (b.Nose - origin).sqrMagnitude < (b.Body.position - origin).sqrMagnitude ? b.Nose : b.Body.position;
                 if (!InSwing(at, origin, ahead)) continue;
-                // 머리 판정에 걸리지 않게 몸통 쪽 점으로 맞힌다(창은 몸통 1).
+                // 머리 판정에 걸리지 않게 몸통 쪽 점으로 맞힌다(근접은 무기 데미지 그대로).
                 struck = b.Body.position + Vector3.up * .45f;
                 HitAnimal(b, blow, struck);
                 any = true;
@@ -2085,15 +2148,16 @@ namespace ProjectCE.Features.Hunting
             if (any) Startle(struck);
         }
 
-        static bool InSwing(Vector3 target, Vector3 origin, Vector3 ahead)
+        bool InSwing(Vector3 target, Vector3 origin, Vector3 ahead)
         {
             var gap = target - origin;
             if (Mathf.Abs(gap.y) > 1.5f) return false;
             gap.y = 0;
             float distance = gap.magnitude;
-            if (distance > SpearReach) return false;
-            return distance < SpearClose || Vector3.Angle(ahead, gap) <= SpearArc;
+            if (distance > swingStats.reach) return false;
+            return distance < MeleeClose || Vector3.Angle(ahead, gap) <= swingStats.arc;
         }
+
         // ---- 창 던지기 (12-10, 물가에서만 찌르던 창 낚시를 대신함)
         // 돌 창을 들고 우클릭을 누르고 있으면 활처럼 어깨 너머로 조준하고(십자선), 창을 오른 어깨 위로 젖혀 든다(Archer.Javelin).
         // 좌클릭으로 내던지면 창이 손을 떠나 날아가 짐승·나무·땅에 박힌다. 물에 들어가면 그 둘레 물고기를 잡는다. 어디서든 던질 수 있다.
@@ -2239,7 +2303,7 @@ namespace ProjectCE.Features.Hunting
                 blade.Aim(grip, Vector3.Slerp(carry, toward.normalized, raise));
                 return;
             }
-            float stab = swingTime >= 0 ? swingTime / SwingSeconds : -1;
+            float stab = swingTime >= 0 && swingWeapon == MeleeWeapon.Spear ? swingTime / SwingSeconds : -1;
             blade.Tick(true, archer.RightFist, _player.forward, stab, null);
         }
 
@@ -3772,7 +3836,7 @@ namespace ProjectCE.Features.Hunting
         // 이 PC에서 나무 비비기를 마친 프레임. 그 프레임에 생긴 모닥불만 내가 피운 것(다른 사람이 피운 불이 동기화로 생기면 몸을 빼거나 알리지 않음).
         int kindledFrame = -1;
 
-        // ---- 덤불 열매 (맨손으로 E)
+        // ---- 덤불 열매 (12-10부터 맨손 좌클릭으로 열매 송이를 가리켜 딴다)
 
         // 한 번 딸 때 열매 수, 독 열매가 섞일 확률(임시값).
         const int BerryMin = 2, BerryMax = 4;
@@ -3809,10 +3873,68 @@ namespace ProjectCE.Features.Hunting
             });
         }
 
-        string BushHint(int bush) => bushes.Ready(bush)
-            ? "[E] 덤불에서 열매 따기"
-            : !bushes.Bears(bush) ? "열매가 열리지 않는 덤불이에요"
-            : "덤불에 열매가 없어요 (" + Mathf.CeilToInt(bushes.RegrowLeft(bush) / 60f) + "분 뒤 다시 열려요)";
+        string BushHint(int bush)
+        {
+            if (bushAim == BushAim.Berries) return "[좌클릭] 열매 따기";
+            if (bushes.CanStrip(bush))
+                return "[좌클릭] 덤불 가지·풀 꺾기" + (bushes.Ready(bush) ? "  ·  빨간 열매를 가리키면 열매 따기" : "");
+            return "가지를 다 꺾은 덤불이에요 (" + Mathf.CeilToInt(bushes.StripLeft(bush) / 60f) + "분 뒤 다시 자라요)";
+        }
+
+        // ---- 덤불 가지·풀 꺾기 (12-10): 맨손으로 덤불을 좌클릭하면 덤불 가지와 풀잎을 얻는다(줄의 재료).
+        // 열매 송이를 가리키면 열매 따기가 먼저다. 화면 가운데(조준점)가 가리키는 것으로 고른다.
+
+        enum BushAim { None, Branches, Berries }
+        BushAim bushAim;
+        // 조준점에서 덤불을 찾는 거리(m, 어깨 너머 시점의 조준 기준점에서).
+        const float BushAimRange = 6;
+        // 한 번 꺾을 때 얻는 덤불 가지, 풀잎 수(임시값).
+        const int TwigMin = 1, TwigMax = 2, GrassMin = 1, GrassMax = 2;
+
+        BushAim AimAtBush(int bush)
+        {
+            if (cam == null) return BushAim.None;
+            var ray = cam.AimRay;
+            // 열매가 덤불 몸통보다 앞(또는 거의 같은 거리)이면 열매를 가리킨 것으로 본다.
+            bool body = bushes.AimsAtBush(bush, ray, BushAimRange, out float bodyAt);
+            if (bushes.AimsAtBerries(bush, ray, BushAimRange, out float berryAt) && (!body || berryAt <= bodyAt + bushes.Radius(bush)))
+                return BushAim.Berries;
+            return body ? BushAim.Branches : BushAim.None;
+        }
+
+        void StripBush(int bush)
+        {
+            var center = bushes.Center(bush);
+            var toBush = center - _player.position;
+            toBush.y = 0;
+            var dir = toBush.sqrMagnitude > 1e-4f ? toBush.normalized : _player.forward;
+            bushes.Strip(bush);
+            ActAt(center - dir * bushes.Radius(bush), dir, SurvivorMotion.Activity.PickBerry, () =>
+            {
+                PlayOnce(SurvivorMotion.Activity.PickBerry);
+                int twigs = supplies.Add(ResourceType.Twig, Random.Range(TwigMin, TwigMax + 1));
+                int grass = supplies.Add(ResourceType.Herb, Random.Range(GrassMin, GrassMax + 1));
+                if (twigs <= 0 && grass <= 0)
+                {
+                    camp.Notify("가방이 가득 찼어요");
+                    return;
+                }
+                var got = new System.Text.StringBuilder();
+                if (twigs > 0) got.Append('+').Append(ResourceTypeNames.Korean(ResourceType.Twig)).Append(' ').Append(twigs);
+                if (grass > 0) got.Append(got.Length > 0 ? "  " : "").Append('+').Append(ResourceTypeNames.Korean(ResourceType.Herb)).Append(' ').Append(grass);
+                camp.Notify(got.ToString());
+            });
+        }
+
+        // 맨손으로 덤불 곁에 서면 화면 가운데에 작은 점을 띄운다(열매를 가리키면 빨갛게).
+        void DrawBushDot()
+        {
+            if (nearBush < 0 || SpearAimView) return;
+            float unit = Mathf.Max(1, Screen.height / 720f), size = 4 * unit;
+            var c = new Vector2(Screen.width * .5f, Screen.height * .5f);
+            var color = bushAim == BushAim.Berries ? new Color(1, .35f, .35f, 1) : new Color(1, 1, 1, bushAim == BushAim.Branches ? 1 : .55f);
+            Mark(new Rect(c.x - size / 2, c.y - size / 2, size, size), color, unit);
+        }
 
         // ---- 작업 자리: 나무 앞·물가처럼 클립이 물체에 닿아야 하는 동작은 먼저 그 자리로 걸어가 그쪽을 본다.
         // 자리는 클립에서 잰 손·머리 위치(SurvivorMotion.ChopHand·DrinkHead)로 정해서, 클립을 바꿔도 저절로 맞는다.
@@ -4329,6 +4451,7 @@ namespace ProjectCE.Features.Hunting
             if (archer.Aim < .5f)
             {
                 DrawSpearCross();
+                DrawBushDot();
                 return;
             }
             float unit = Mathf.Max(1, Screen.height / 720f);
@@ -4398,6 +4521,7 @@ namespace ProjectCE.Features.Hunting
             var target = AimPoint(out bool solid);
             PosePickUp();
             archer.Javelin(spearRaise, spearThrow >= 0 ? spearThrow / SpearThrowSeconds : -1, cam.AimRotation);
+            archer.ToolSwing(ToolSwingPhase);
             archer.Pose(cam.AimRotation, Ahead(target));
             UpdateDropMarks();
             // Touching a tree or rock lowers the bow until the right button is pressed again.

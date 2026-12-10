@@ -35,6 +35,8 @@ namespace ProjectCE.Features.Inventory
                 case ResourceType.BoardKit: return new Color(.66f, .5f, .32f);
                 case ResourceType.DoorKit: return new Color(.56f, .4f, .25f);
                 case ResourceType.HousePlan: return new Color(.86f, .8f, .62f);
+                case ResourceType.Twig: return new Color(.5f, .38f, .22f);
+                case ResourceType.Rope: return new Color(.74f, .64f, .42f);
                 case ResourceType.Fish: return new Color(.55f, .66f, .74f);
                 case ResourceType.RoastFish: return new Color(.72f, .5f, .28f);
                 case ResourceType.Bowl: return new Color(.48f, .33f, .2f);

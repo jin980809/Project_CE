@@ -26,6 +26,14 @@
       "costs": [ { "id": "stone", "count": 2 }, { "id": "wood", "count": 2 }, { "id": "herb", "count": 1 } ]
     },
     {
+      "id": "rope",
+      "name": "줄",
+      "place": "hand",
+      "seconds": 2,
+      "output": { "id": "rope", "count": 1 },
+      "costs": [ { "id": "twig", "count": 2 }, { "id": "herb", "count": 2 } ]
+    },
+    {
       "id": "bowl",
       "name": "그릇 (임시)",
       "place": "hand",

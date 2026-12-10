@@ -137,11 +137,11 @@ namespace ProjectCE.Features.Hunting
         }
 
         // 화살에 맞음. 머리면 2, 몸통이면 1. 체력이 남으면 멈칫한 뒤 쏜 쪽으로 돌진한다. 죽었으면 true.
-        public bool Hit(Vector3 blow, Vector3 point)
+        public bool Hit(Vector3 blow, Vector3 point, float damage = 1)
         {
             if (Dead) return false;
             bool headShot = (point - Nose).sqrMagnitude < HeadReach * HeadReach * body.lossyScale.z * body.lossyScale.z;
-            if (wound.Hurt(headShot ? 2 : 1))
+            if (wound.Hurt((headShot ? 2 : 1) * damage))
             {
                 Kill(blow, point);
                 return true;

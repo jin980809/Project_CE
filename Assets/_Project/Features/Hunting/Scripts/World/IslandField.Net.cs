@@ -184,9 +184,9 @@ namespace ProjectCE.Features.Hunting
                     died = true;
                 }
             }
-            else if (animal is FieldBoar b) died = b.Hit(blow, point);
-            else if (animal is FieldWolf w) died = w.Hit(blow, point);
-            else if (animal is FieldDeer d) died = d.Hit(blow, point);
+            else if (animal is FieldBoar b) died = b.Hit(blow, point, MeleeDamage(blow));
+            else if (animal is FieldWolf w) died = w.Hit(blow, point, MeleeDamage(blow));
+            else if (animal is FieldDeer d) died = d.Hit(blow, point, MeleeDamage(blow));
             long id = IdOf(animal);
             if (died && id != 0 && wildlifeRole == WildlifeRole.Host) AnimalKilled?.Invoke(id, blow, point);
         }
@@ -467,6 +467,7 @@ namespace ProjectCE.Features.Hunting
                     RodBite = RodBiting,
                     RodHooked = RodReeling && rodHooked,
                     Swings = spearSwings,
+                    ToolHeld = HeldMelee == MeleeWeapon.Axe || HeldMelee == MeleeWeapon.Pickaxe,
                     Hares = belt != null ? belt.Count : 0,
                     Rats = carriedRats.Count,
                 };

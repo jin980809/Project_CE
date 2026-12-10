@@ -517,6 +517,7 @@ namespace ProjectCE.Features.Hunting
                 // 줍는 중에는 창을 들지 않는다(IslandField가 조준을 막음).
                 javelinWeight = Mathf.SmoothStep(0, 1, javelinRaise) * (1 - Mathf.Max(grab, kneel));
                 if (javelinWeight > 0) JavelinPose(javelinWeight);
+                else if (toolSwing >= 0) ToolSwingPose(1 - Mathf.Max(grab, kneel));
                 float hand = Mathf.Max(grab, kneel);
                 if (swimBlend > .5f) OnBack();
                 else if (Switching) Switch();
@@ -529,6 +530,7 @@ namespace ProjectCE.Features.Hunting
             if (carried > 0) GripFist(left, carried);
             if (weight > 0) Curl(right, Hook, weight);
             else if (javelinWeight > 0) Curl(right, Fist, Mathf.Max(grab, javelinWeight));
+            else if (toolSwing >= 0) Curl(right, Fist, 1);
             else if (running > 0 && grab <= 0) Curl(right, Fist, Mathf.SmoothStep(0, 1, running));
             else Curl(right, Fist, grab);
             Soften(left);
@@ -620,6 +622,51 @@ namespace ProjectCE.Features.Hunting
             // 왼손: 겨누는 쪽으로 뻗었다가 던지면 내린다.
             var leftPoint = left.upper.position + aim * JavelinLeftHand - up * (.25f * follow);
             Reach(left, leftPoint, ahead, -up, -side - up * .5f, FistReach, FistDepth, Quaternion.identity, weight * (1 - .6f * follow));
+        }
+
+        // ---- 도끼·곡괭이 내려찍기 (12-10)
+        // 오른손을 머리 위 뒤로 들어 올렸다가 앞 아래로 내려찍고 제자리로 돌아온다. 손에 든 도구는 HeldItemView가 주먹을 따라 붙인다.
+        // 손 자리는 오른 어깨에서 몸 기준(오른쪽, 위, 앞)으로 잰 값. 도끼질 클립(IP_Chop_Loop)은 다리까지 움직여 걸으며 쓸 수 없어 팔만 놓는다.
+        static readonly Vector3 ToolRaised = new Vector3(.05f, .42f, -.08f), ToolStruck = new Vector3(-.06f, -.30f, .52f);
+        // 들어 올리기가 끝나는 때, 내려찍기가 끝나는 때(진행도 비율). 그 뒤는 제자리로.
+        const float ToolRaiseEnd = .45f, ToolStrikeEnd = .62f;
+        // 내려찍으며 앞으로 숙이는 각도, 들어 올릴 때 오른 어깨가 뒤로 도는 각도(도).
+        const float ToolLean = 16, ToolTwist = 14;
+        float toolSwing = -1;
+
+        /// <summary>다음 Pose의 도끼·곡괭이 내려찍기. swing: 0→1 진행도, 아니면 음수.</summary>
+        public void ToolSwing(float swing) => toolSwing = swing;
+
+        void ToolSwingPose(float weight)
+        {
+            float s = Mathf.Clamp01(toolSwing);
+            // 들고(천천히) → 내려찍고(빠르게) → 돌아오며 사라진다.
+            float raise = Mathf.SmoothStep(0, 1, s / ToolRaiseEnd);
+            float strike = Mathf.Clamp01((s - ToolRaiseEnd) / (ToolStrikeEnd - ToolRaiseEnd));
+            strike *= strike;
+            float back = Mathf.Clamp01((s - ToolStrikeEnd) / (1 - ToolStrikeEnd));
+            weight *= Mathf.Min(1, s / .12f) * (1 - Mathf.SmoothStep(0, 1, back));
+            if (weight <= 0) return;
+
+            var body = player.rotation;
+            Vector3 side = player.right, up = player.up, ahead = player.forward;
+            Quaternion neckFacing = neck.rotation, headFacing = head.rotation;
+            float twist = ToolTwist * (raise - strike * 1.6f) * weight, lean = ToolLean * strike * weight;
+            foreach (var bone in spine)
+                bone.rotation = Quaternion.AngleAxis(twist / spine.Length, Vector3.up)
+                    * Quaternion.AngleAxis(lean / spine.Length, side) * bone.rotation;
+            neck.rotation = Quaternion.Slerp(neck.rotation, neckFacing, .5f);
+            head.rotation = headFacing;
+
+            var rest = player.InverseTransformDirection(right.hand.position - right.upper.position);
+            var offset = strike > 0 ? Vector3.Lerp(ToolRaised, ToolStruck, strike) : Vector3.Lerp(rest, ToolRaised, raise);
+            var point = right.upper.position + body * offset;
+            // 주먹: 들었을 때는 손등이 뒤 위(도구 머리가 등 쪽), 내려찍으면 앞 아래. 손바닥은 몸 안쪽.
+            var fingers = Vector3.Slerp(up - ahead * .5f, ahead - up * .4f, strike).normalized;
+            var palm = -side;
+            fingers = Vector3.ProjectOnPlane(fingers, palm).normalized;
+            var elbow = Vector3.Slerp(side + up * .4f - ahead * .3f, side * .4f - up, strike);
+            Reach(right, point, fingers, palm, elbow, FistReach, FistDepth, Quaternion.identity, weight);
         }
 
         // ---- Carrying the bow

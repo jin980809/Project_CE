@@ -44,6 +44,8 @@
     { "id": "shovel", "name": "삽", "category": "tool", "stack": 1, "hold": true, "legacy": "Shovel" },
     { "id": "board_kit", "name": "통나무 묶음", "category": "placeable", "stack": 10, "hold": false, "legacy": "BoardKit" },
     { "id": "door_kit", "name": "문", "category": "placeable", "stack": 5, "hold": false, "legacy": "DoorKit" },
-    { "id": "house_plan", "name": "집 설계도", "category": "placeable", "stack": 1, "hold": false, "legacy": "HousePlan" }
+    { "id": "house_plan", "name": "집 설계도", "category": "placeable", "stack": 1, "hold": false, "legacy": "HousePlan" },
+    { "id": "twig", "name": "덤불 가지", "category": "material", "stack": 0, "hold": false, "legacy": "Twig" },
+    { "id": "rope", "name": "줄", "category": "material", "stack": 0, "hold": false, "legacy": "Rope" }
   ]
 }

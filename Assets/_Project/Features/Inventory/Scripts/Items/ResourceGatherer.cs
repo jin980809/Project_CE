@@ -69,6 +69,8 @@ namespace ProjectCE.Features.Inventory
             }
         }
 
+        private void OnDisable() => PlayerFocus.ChopTargeted = false;
+
         private void Awake()
         {
             _inventory = _inventoryBehaviour as IResourceStore;
@@ -89,6 +91,9 @@ namespace ProjectCE.Features.Inventory
         {
             // 죽어 있는 동안은 줍지 않는다(죽은 자리에 쏟은 가방을 그 자리에서 바로 다시 줍지 않게).
             if (!(_worker is ICraftWorker crafter && crafter.IsDown)) CollectArrived();
+            // 도끼·곡괭이 좌클릭이 채집 몫인지 사냥(휘둘러 공격)에 알린다. 지난 프레임에 찾은 대상으로 정해서
+            // 두 기능의 Update 순서와 상관없이 같은 클릭으로 베기와 공격이 함께 일어나지 않는다.
+            PlayerFocus.ChopTargeted = _chopping != null || (_nearby != null && _nearby.RequiresChop && HasTool(_nearby));
             var mouse = Mouse.current;
             var keyboard = Keyboard.current;
             if (mouse == null) return;

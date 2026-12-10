@@ -30,8 +30,10 @@ namespace ProjectCE.Features.Hunting
             public float AimPitch, AimYaw;
             // 창으로 겨누는 물속 지점. 낚시대를 들었으면 찌 자리.
             public Vector3 SpearTarget;
-            // 창으로 휘두른 횟수. 바뀌면 한 번 찌른다.
+            // 근접 무기로 휘두른 횟수. 바뀌면 한 번 찌른다(도끼·곡괭이를 들었으면 내려찍는다).
             public int Swings;
+            // 돌도끼·돌곡괭이를 들고 있다(12-10).
+            public bool ToolHeld;
             // 허리에 맨 토끼·쥐 수.
             public int Hares, Rats;
         }
@@ -68,6 +70,8 @@ namespace ProjectCE.Features.Hunting
         float swing = -1;
         // 창을 젖혀 든 정도(0~1)와 던지는 동작 진행도(0→1, 아니면 음수). 던지는 동작은 Hurled로 시작한다.
         float spearRaise, hurl = -1;
+        // 도끼·곡괭이 내려찍기 진행도(0→1, 아니면 음수).
+        float chop = -1;
 
         /// <summary>body: 아바타(자식에 생존자 모델이 있어야 한다). 뼈를 못 찾으면 예외.</summary>
         public SurvivorGear(Transform body)
@@ -110,7 +114,20 @@ namespace ProjectCE.Features.Hunting
             if (hurl >= 0 && (hurl += dt / IslandField.SpearThrowSeconds) > 1) hurl = -1;
             bool spearUp = state.Held == Hand.Spear && state.SpearAiming && !swimming;
             spearRaise = Mathf.MoveTowards(spearRaise, spearUp || hurl >= 0 ? 1 : 0, dt / IslandField.SpearRaiseSeconds);
+            // 휘두른 횟수가 바뀌면 한 번 휘두른다. 처음 받은 값은 지난 일이라 휘두르지 않는다.
+            if (state.Swings != swings)
+            {
+                if (swings != int.MinValue)
+                {
+                    if (state.ToolHeld && !swimming) chop = 0;
+                    else swing = 0;
+                }
+                swings = state.Swings;
+            }
+            if (swing >= 0 && (swing += dt) > IslandField.SwingSeconds) swing = -1;
+            if (chop >= 0 && (chop += dt / IslandField.ToolSwingSeconds) > 1) chop = -1;
             archer.Javelin(spearRaise, hurl, look);
+            archer.ToolSwing(chop);
             archer.Pose(look, archer.Shoulders + look * Vector3.forward * 30);
 
             bool torchHeld = state.Held == Hand.Torch && !swimming;
@@ -165,13 +182,6 @@ namespace ProjectCE.Features.Hunting
 
         void TickSpear(float dt, SurvivorMotion motion, State state, bool swimming)
         {
-            if (state.Swings != swings)
-            {
-                // 처음 받은 값은 지난 일이라 찌르지 않는다.
-                if (swings != int.MinValue) swing = 0;
-                swings = state.Swings;
-            }
-            if (swing >= 0 && (swing += dt) > IslandField.SwingSeconds) swing = -1;
             // 던진 창이 손을 떠난 뒤에는 손에 그리지 않는다(날아가는 창은 IslandField.ThrowRemote).
             if (state.Held != Hand.Spear || swimming || hurl >= Archer.JavelinReleaseAt)
             {
