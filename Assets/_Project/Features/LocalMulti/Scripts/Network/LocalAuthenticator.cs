@@ -41,16 +41,20 @@ namespace ProjectCE.Features.LocalMulti
         {
             if (conn.isAuthenticated || _verifying.Contains(conn.connectionId)) return;
 
-            string reason = BasicReason(msg);
+            // 로비 서버를 거쳐 연 방이면 참가자는 참가표를 내야 한다. 방장 자신의 접속은 확인할 필요가 없다.
+            // 같은 공유기 방(LobbyRoomId 0)은 로비를 거치지 않아서 손님(계정 0)으로 받는다.
+            bool needsTicket = LocalSession.LobbyRoomId != 0 && !(conn is LocalConnectionToClient);
+
+            // 참가표를 내는 사람은 인원을 여기서 보지 않는다. 방이 가득 차 있어도 같은 계정의 옛 접속일 수 있어서,
+            // 참가표로 계정을 확인하고 옛 접속을 끊은 뒤에 인원을 본다(VerifyThenAccept).
+            string reason = BasicReason(msg, checkFull: !needsTicket);
             if (reason != null)
             {
                 Reject(conn, reason);
                 return;
             }
 
-            // 로비 서버를 거쳐 연 방이면 참가자는 참가표를 내야 한다. 방장 자신의 접속은 확인할 필요가 없다.
-            // 같은 공유기 방(LobbyRoomId 0)은 로비를 거치지 않아서 손님(계정 0)으로 받는다.
-            if (LocalSession.LobbyRoomId != 0 && !(conn is LocalConnectionToClient))
+            if (needsTicket)
             {
                 VerifyThenAccept(conn, msg);
                 return;
@@ -59,13 +63,13 @@ namespace ProjectCE.Features.LocalMulti
             Accept(conn, msg.Nickname, 0);
         }
 
-        private static string BasicReason(Msg.JoinRequest msg)
+        private static string BasicReason(Msg.JoinRequest msg, bool checkFull = true)
         {
             if (msg.Protocol != LocalSession.ProtocolVersion || msg.GenVersion != IslandMapGenerator.GenVersion)
                 return "게임 버전이 달라요. 같은 빌드로 접속해 주세요.";
             if (LocalSession.Seed == 0)
                 return "방이 아직 준비 중이에요. 잠시 뒤 다시 참가해 주세요.";
-            if (CountPlayers() >= LocalSession.MaxPlayers)
+            if (checkFull && CountPlayers() >= LocalSession.MaxPlayers)
                 return "방이 가득 찼어요.";
             return null;
         }
@@ -150,6 +154,8 @@ namespace ProjectCE.Features.LocalMulti
 
         private void Reject(NetworkConnectionToClient conn, string reason)
         {
+            // 참가자 화면에만 뜨던 거절 이유를 방장 로그에도 남긴다(테스트 때 왜 못 들어왔는지 알 수 있게).
+            Debug.Log($"[LocalMulti] 접속 {conn.connectionId} 거절: {reason}");
             conn.Send(new Msg.JoinReply { Accepted = false, Reason = reason });
             conn.isAuthenticated = false;
             StartCoroutine(DisconnectLater(conn));

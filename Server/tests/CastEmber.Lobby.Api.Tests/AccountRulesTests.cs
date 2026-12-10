@@ -7,6 +7,28 @@ public class AccountRulesTests
     private static readonly AccountOptions Defaults = new();
 
     [Theory]
+    [InlineData("testpass1234", true)]
+    [InlineData("Pa$$w0rd!~{}", true)]          // 기호
+    [InlineData("12345678", true)]              // 8자
+    [InlineData("ㅅㄷㄴ셈ㄴㄴ1234", false)]      // 한/영이 한글인 채로 친 testpass1234
+    [InlineData("비밀번호12345678", false)]
+    [InlineData("pass word123", false)]         // 공백
+    [InlineData("pässword123", false)]          // ASCII 밖 문자
+    [InlineData("short1!", false)]              // 7자
+    public void 비밀번호는_영문숫자기호_8자이상(string password, bool expected)
+    {
+        Assert.Equal(expected, AccountRules.IsValidPassword(password));
+    }
+
+    [Fact]
+    public void 비밀번호는_64자까지()
+    {
+        Assert.True(AccountRules.IsValidPassword(new string('a', 64)));
+        Assert.False(AccountRules.IsValidPassword(new string('a', 65)));
+        Assert.False(AccountRules.IsValidPassword(null));
+    }
+
+    [Theory]
     [InlineData("가나다", 6)]
     [InlineData("ab12", 4)]
     [InlineData("가a", 3)]

@@ -60,6 +60,8 @@ namespace ProjectCE.Features.LocalMulti
             LocalSession.Nickname = SessionLaunch.Nickname;
             LocalSession.SetLobby(SessionLaunch.LobbyRoomId, SessionLaunch.Ticket);
             SessionLaunch.Clear();
+            // 섬에 있는 동안 같은 계정이 다른 곳에서 로그인하면 이 PC를 로그아웃시킨다(뒤에 로그인한 PC가 남음).
+            LocalSessionWatch.Begin();
 
             var manager = LocalNetworkManager.Instance;
             if (manager == null)
