@@ -126,7 +126,7 @@ namespace ProjectCE.Features.HostAuthority
         /// <summary>
         /// 회수 요청. 참가자(방장 아님)가 접속 중이고 대상에 번호가 있으면 true: 그러면 직접 지우지 말고 결과를 기다린다.
         /// 허락이면 방장이 지운 소식이 따로 오고, onRemoved에 돌려받을 재료를 준다(가방에 넣는 것은 부른 쪽).
-        /// 방장 자신, 혼자 플레이, 아직 번호가 없는 것은 false(원래대로 직접 회수).
+        /// 방장 자신, 혼자 플레이, 아직 번호가 없는 것, 사다리(T08)는 false(원래대로 직접 회수).
         /// </summary>
         public static bool RequestRemove(MonoBehaviour target, Action<IReadOnlyList<ResourceCost>> onRemoved, Action<string> onDenied)
         {
@@ -138,7 +138,6 @@ namespace ProjectCE.Features.HostAuthority
                 case ConstructionSite site: kind = Msg.RemoveKind.Site; id = site.NetId; break;
                 case Workbench bench: kind = Msg.RemoveKind.Workbench; id = bench.NetId; break;
                 case StorageChest chest: kind = Msg.RemoveKind.Chest; id = chest.NetId; break;
-                case FieldLadder ladder: kind = Msg.RemoveKind.Ladder; id = ladder.NetId; break;
                 default: return false;
             }
             if (id == 0) return false;

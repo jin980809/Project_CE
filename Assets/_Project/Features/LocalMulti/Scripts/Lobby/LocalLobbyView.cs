@@ -150,7 +150,6 @@ namespace ProjectCE.Features.LocalMulti
             }
             ShowMessage(null);
             SetLoading("섬을 만드는 중…");
-            LocalSession.SetLobby(0, null); // 같은 공유기 방: 참가표 없이 받는다
             if (!_network.HostRoom(LocalSession.Nickname + "의 섬", seed))
             {
                 SetLoading(null);
@@ -260,7 +259,6 @@ namespace ProjectCE.Features.LocalMulti
             SetLoading("접속하는 중…");
             _waiting = true;
             _listDirty = true;
-            LocalSession.SetLobby(0, null);
             _network.JoinRoom(address, port);
         }
 
