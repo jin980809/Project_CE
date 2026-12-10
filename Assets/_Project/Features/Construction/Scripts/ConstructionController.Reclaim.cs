@@ -152,7 +152,7 @@ namespace ProjectCE.Features.Construction
         }
 
         // 로컬 멀티 참가자: 직접 지우지 않고 방장에게 묻는다(방장 판정 C3·C4). 방장이 지우면 철거 소식이 따로 오고,
-        // 돌려받을 재료는 방장이 정해 보내 준다. 방장 자신·혼자 플레이는 false(원래대로 회수).
+        // 돌려받을 재료는 방장이 정해 보내 준다. 방장 자신·혼자 플레이·사다리는 false(원래대로 회수).
         private bool AskHost(MonoBehaviour target, string name)
         {
             bool asked = HostAuthority.HostAuthorityClient.RequestRemove(target,

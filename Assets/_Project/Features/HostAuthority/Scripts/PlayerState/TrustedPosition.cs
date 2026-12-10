@@ -8,7 +8,8 @@ namespace ProjectCE.Features.HostAuthority
     ///
     /// 그래서 방장은 보고된 위치를 바로 따르지 않고, 수평으로는 한 프레임에 <see cref="MaxSpeed"/>만큼만 따라간다.
     /// 높이는 그대로 따른다(떨어지기·사다리·물에 들어가기). 거리 판정은 이 위치로 한다.
-    /// 게임 안의 짧은 이동(텐트 드나들기, 쓰러졌다 깨기)은 몇 초 안에 따라잡으므로 따로 알려 줄 필요가 없다.
+    /// 게임이 순간이동시키는 때(섬에 들어온 직후, 쓰러졌다 거점에서 깨어남)는 방장이 <see cref="Release"/>로 잠깐 바로 따르게 한다.
+    /// 그러지 않으면 먼 거리를 9m/s로 따라가는 수십 초 동안 줍기·채집·놓기가 모두 거절된다(놓기는 재료를 잃음).
     ///
     /// Unity 없이 도는 순수 코드다(서버 테스트 프로젝트에서 자동 테스트).
     /// </summary>
@@ -20,6 +21,12 @@ namespace ProjectCE.Features.HostAuthority
         /// <summary>보고 위치가 믿는 위치보다 이만큼(m) 넘게 앞서면 순간이동으로 보고 한 번 기록한다.</summary>
         public const float JumpWarn = 15f;
 
+        /// <summary>섬에 들어온 직후 바로 따르는 시간(초). 방장 쪽 아바타는 처음에 생성 자리에 있다가 참가자 위치를 받는다.</summary>
+        public const float JoinSeconds = 5f;
+
+        /// <summary>쓰러졌다 깨어난 뒤 바로 따르는 시간(초). 깨어나며 거점으로 옮겨진다.</summary>
+        public const float WakeSeconds = 3f;
+
         public bool Known { get; private set; }
         public float X { get; private set; }
         public float Y { get; private set; }
@@ -30,6 +37,15 @@ namespace ProjectCE.Features.HostAuthority
 
         private bool _warned;
 
+        // 남은 "바로 따르기" 시간(초).
+        private float _free;
+
+        /// <summary>앞으로 seconds초 동안은 보고 위치를 바로 믿는다(게임이 옮긴 순간이동).</summary>
+        public void Release(float seconds)
+        {
+            if (seconds > _free) _free = seconds;
+        }
+
         /// <summary>
         /// 새 보고 위치를 받는다. 처음이면 그 자리를 믿는다(섬에 들어온 자리).
         /// 순간이동으로 보이는 순간(앞서기 시작함)에만 true를 돌려준다(로그를 한 번만 남기려고).
@@ -38,8 +54,9 @@ namespace ProjectCE.Features.HostAuthority
         {
             if (float.IsNaN(x) || float.IsNaN(y) || float.IsNaN(z) || float.IsInfinity(x) || float.IsInfinity(y) || float.IsInfinity(z))
                 return false;
-            if (!Known)
+            if (!Known || _free > 0f)
             {
+                _free = Math.Max(0f, _free - Math.Max(0f, dt));
                 Set(x, y, z);
                 return false;
             }

@@ -18,7 +18,7 @@ namespace ProjectCE.Features.LocalMulti
         /// 접속 규칙이 바뀌면 올린다. 버전이 다른 빌드끼리는 방 목록에 보이지 않고 참가도 거절된다.
         /// 섬 생성 규칙(IslandMapGenerator.GenVersion)이 다르면 같은 시드라도 섬이 달라지므로 그것도 함께 비교한다.
         /// </summary>
-        public const int ProtocolVersion = 1;
+        public const int ProtocolVersion = 2; // 2: 방장 판정 메시지(참가표, 물고기 잡기 등) 추가
 
         private const string NicknameKey = "ProjectCE.LocalMulti.Nickname";
 

@@ -226,6 +226,14 @@ namespace ProjectCE.Features.Outgame
             NotifyChanged();
         }
 
+        // 진행 중인 방에 참가: 대기실 없이 바로 섬으로 (참가자만).
+        internal void JoinRunningIsland()
+        {
+            Current = OutgameStep.InGame;
+            NotifyChanged();
+            StartCoroutine(LaunchIsland());
+        }
+
         // 대기실 → 섬 (T01). 대기실 접속을 닫고 로비 씬을 연다. 로비 씬의 섬 접속(LocalMulti)이 SessionLaunch를 읽어
         // 방장은 같은 월드로 방을 다시 열고, 참가자는 같은 방장에게 다시 접속한다. 그 뒤 섬 씬으로 가는 건 지금 로컬 멀티와 같다.
         private System.Collections.IEnumerator LaunchIsland()

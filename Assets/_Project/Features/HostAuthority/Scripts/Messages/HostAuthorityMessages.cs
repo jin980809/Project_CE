@@ -87,7 +87,7 @@ namespace ProjectCE.Features.HostAuthority
             Site = 0,
             Workbench = 1,
             Chest = 2,
-            Ladder = 3,
+            // 3은 사다리였다(#44에서 사다리 회수를 각자 PC로 되돌림). 번호가 겹치지 않게 비워 둔다.
             Board = 4,
         }
 

@@ -367,6 +367,25 @@ public class HostAuthorityTests
     }
 
     [Fact]
+    public void Trusted_position_jumps_right_away_while_released()
+    {
+        // 섬에 들어온 직후: 생성 자리(0)에서 참가자 위치(300m)로 바로 옮긴다.
+        var p = new TrustedPosition();
+        p.Release(TrustedPosition.JoinSeconds);
+        p.Follow(0, 0, 0, 0);
+        Assert.False(p.Follow(300, 0, 0, 0.1f));
+        Assert.Equal(300f, p.X, 3);
+        // 시간이 지나면 다시 최대 속도로만 따라간다.
+        for (int i = 0; i < 60; i++) p.Follow(300, 0, 0, 0.1f);
+        Assert.True(p.Follow(400, 0, 0, 0.1f));
+        Assert.Equal(300.9f, p.X, 3);
+        // 깨어나 거점으로 옮겨짐: 다시 바로 따른다.
+        p.Release(TrustedPosition.WakeSeconds);
+        Assert.False(p.Follow(0, 0, 0, 0.1f));
+        Assert.Equal(0f, p.X, 3);
+    }
+
+    [Fact]
     public void Trusted_position_ignores_nan()
     {
         var p = new TrustedPosition();

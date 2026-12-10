@@ -189,7 +189,12 @@ namespace ProjectCE.Features.LocalMulti
         }
 
         [Command]
-        private void CmdSetDown(bool down) => _down = down;
+        private void CmdSetDown(bool down)
+        {
+            // 깨어나면 거점으로 옮겨진다. 방장이 믿는 위치(B1)가 그 순간이동을 바로 따르게 한다.
+            if (_down && !down) HostAuthority.HostAuthorityServer.NoteWoke(connectionToClient);
+            _down = down;
+        }
 
         // 내 생존자의 동작·걸음 종류·쪼그린 정도·출혈이 바뀔 때만 방장에게 알린다(방장이 SyncVar로 모두에게 퍼뜨림).
         private void ReportMotion()

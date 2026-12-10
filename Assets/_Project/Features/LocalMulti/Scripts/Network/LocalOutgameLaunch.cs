@@ -39,7 +39,13 @@ namespace ProjectCE.Features.LocalMulti
 
         private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
-            if (!SessionLaunch.Pending) return;
+            if (!SessionLaunch.Pending)
+            {
+                // 아웃게임 섬에서 나와 로비 씬으로 돌아왔으면 로비 서버 방 정보(참가표 등)를 지운다.
+                // 그 뒤 임시 로비 화면에서 여는 방은 같은 공유기 방이라 참가표 없이 받아야 한다. (임시 로비 파일은 고치지 않으려고 여기서 지운다)
+                if (!NetworkServer.active && !NetworkClient.active) LocalSession.SetLobby(0, null);
+                return;
+            }
             // 섬용 NetworkManager는 로비 씬에 있다. Awake가 끝난 뒤라 Instance로 찾을 수 있다.
             if (LocalNetworkManager.Instance == null) return;
             new GameObject(nameof(LocalOutgameLaunch)).AddComponent<LocalOutgameLaunch>();
