@@ -109,7 +109,7 @@ namespace ProjectCE.Features.LocalMulti
             public long Id;
         }
 
-        /// <summary>방장 → 모두: By가 이 아이템을 가져갔다. By 본인은 줍고, 나머지는 지운다.</summary>
+        /// <summary>방장 → 모두: By가 이 아이템을 가져갔다. By 본인은 줍고, 나머지는 지운다. By -1: 아무도 못 가져감(그냥 지움).</summary>
         public struct ItemTaken : NetworkMessage
         {
             public long Id;
@@ -123,6 +123,7 @@ namespace ProjectCE.Features.LocalMulti
             public int[] Types;
             public int[] Amounts;
             public UnityEngine.Vector3[] Positions;
+            public float[] Remaining; // 방장 PC에서 사라질 때까지 남은 초
         }
     
         // ---- 건축·작업대·모닥불 (LocalBuildSync) ----

@@ -51,6 +51,9 @@ namespace ProjectCE.Features.Inventory
         // 날아가는 중이 아니고, 땅에 닿은 뒤에만 줍는다(튀어나오는 중에 바로 빨려 들지 않게).
         public bool Ready => _landed && !Flying;
 
+        /// <summary>사라질 때까지 남은 시간(초). 늦게 들어온 사람에게 같은 시각에 사라지도록 넘겨준다.</summary>
+        public float RemainingLife => Mathf.Max(0, _dieAt - Time.time);
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetRegistry()
         {
@@ -77,14 +80,18 @@ namespace ProjectCE.Features.Inventory
             return item;
         }
 
-        /// <summary>다른 PC에서 생긴 아이템을 이 PC에도 만든다(Spawned는 부르지 않음).</summary>
-        public static GroundItem SpawnRemote(long netId, ResourceType type, int amount, Vector3 at, Vector3 velocity)
+        /// <summary>
+        /// 다른 PC에서 생긴 아이템을 이 PC에도 만든다(Spawned는 부르지 않음).
+        /// lifeSeconds: 원래 PC에서 남은 시간. 늦게 들어온 사람에게 새로 3분을 주면 방장 PC에서는 이미 사라진 것을
+        /// 계속 주우려 하게 되어서, 남은 시간을 받아 같은 때 사라지게 한다. 0 이하면 기본 시간.
+        /// </summary>
+        public static GroundItem SpawnRemote(long netId, ResourceType type, int amount, Vector3 at, Vector3 velocity, float lifeSeconds = 0)
         {
             var handler = Spawned;
             Spawned = null;
             try
             {
-                var item = Spawn(type, amount, at, velocity);
+                var item = Spawn(type, amount, at, velocity, lifeSeconds: lifeSeconds > 0 ? lifeSeconds : LifeSeconds);
                 item.NetId = netId;
                 return item;
             }

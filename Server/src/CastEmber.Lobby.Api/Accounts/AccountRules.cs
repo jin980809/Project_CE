@@ -19,8 +19,16 @@ public static partial class AccountRules
 
     public static bool IsValidLoginId(string normalizedLoginId) => LoginIdPattern().IsMatch(normalizedLoginId);
 
+    /// <summary>
+    /// 비밀번호: 8~64자, 영문·숫자·기호(공백 없는 ASCII '!'~'~')만.
+    /// 왜: 한/영이 한글인 채로 치면 "testpass"가 "ㅅㄷㄴ셈ㄴㄴ"로 들어가는데 별표라 보이지 않아서, 본인도 모르는 비밀번호로 가입됐다.
+    /// 로그인은 이 규칙을 보지 않는다(이미 한글로 가입된 계정도 그대로 로그인할 수 있게).
+    /// </summary>
     public static bool IsValidPassword(string? password) =>
-        password is { Length: >= PasswordMinLength and <= PasswordMaxLength };
+        password is { Length: >= PasswordMinLength and <= PasswordMaxLength } && password.All(ch => ch is >= '!' and <= '~');
+
+    /// <summary>비밀번호 규칙을 어겼을 때 보내는 문구.</summary>
+    public static string PasswordRuleMessage => $"비밀번호는 영문·숫자·기호 {PasswordMinLength}~{PasswordMaxLength}자여야 합니다. (한글·공백 불가)";
 
     // 한글 자모를 조합형으로 맞춘다. 맥 등에서 "가"가 "ㄱ+ㅏ" 두 글자로 들어오는 경우가 있다.
     public static string NormalizeNickname(string? nickname) =>

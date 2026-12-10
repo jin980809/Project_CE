@@ -50,7 +50,7 @@ public sealed class AccountService(
 
         if (!AccountRules.IsValidPassword(request.Password))
         {
-            throw new ApiException(400, ErrorCodes.PasswordInvalid, $"비밀번호는 {AccountRules.PasswordMinLength}~{AccountRules.PasswordMaxLength}자여야 합니다.");
+            throw new ApiException(400, ErrorCodes.PasswordInvalid, AccountRules.PasswordRuleMessage);
         }
 
         var recoveryCode = SecretTokens.CreateRecoveryCode();
@@ -262,7 +262,7 @@ public sealed class AccountService(
     {
         if (!AccountRules.IsValidPassword(request.NewPassword))
         {
-            throw new ApiException(400, ErrorCodes.PasswordInvalid, $"비밀번호는 {AccountRules.PasswordMinLength}~{AccountRules.PasswordMaxLength}자여야 합니다.");
+            throw new ApiException(400, ErrorCodes.PasswordInvalid, AccountRules.PasswordRuleMessage);
         }
 
         var loginId = AccountRules.NormalizeLoginId(request.LoginId);

@@ -40,6 +40,9 @@ public class AccountApiTests(LobbyApiFactory factory)
         await AssertError(
             await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterRequest(NewLoginId(), "short")),
             HttpStatusCode.BadRequest, ErrorCodes.PasswordInvalid);
+        await AssertError(
+            await _client.PostAsJsonAsync("/api/v1/auth/register", new RegisterRequest(NewLoginId(), "ㅅㄷㄴ셈ㄴㄴ1234")),
+            HttpStatusCode.BadRequest, ErrorCodes.PasswordInvalid);
     }
 
     [Fact]
