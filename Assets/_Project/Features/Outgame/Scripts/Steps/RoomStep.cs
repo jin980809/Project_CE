@@ -30,6 +30,9 @@ namespace ProjectCE.Features.Outgame
         /// <summary>방 번호. 방에 없으면 0.</summary>
         public long RoomId { get; private set; }
 
+        // 참가자: 로비에서 받은 참가표. 섬으로 넘어갈 때 방장에게 낸다.
+        private string _ticket;
+
         public string RoomName { get; private set; }
 
         /// <summary>방장일 때 플레이할 내 월드. 참가자면 null.</summary>
@@ -96,7 +99,6 @@ namespace ProjectCE.Features.Outgame
 
         internal async Task EnterAsGuestAsync(RoomSummary room, JoinRoomResult target)
         {
-            _flow.Network.StartClient(target.Address, (ushort)target.Port, _flow.Me?.Nickname);
             IsHost = false;
             IsReady = false;
             RoomId = room.RoomId;
@@ -104,6 +106,18 @@ namespace ProjectCE.Features.Outgame
             World = null;
             Address = target.Address;
             Port = (ushort)target.Port;
+            _ticket = target.Ticket;
+
+            // 이미 출발한 방: 방장 PC는 대기실을 닫고 같은 포트로 섬 방을 열어 두었다. 대기실로 접속하면 섬 쪽이
+            // 알아듣지 못해 바로 끊으므로, 대기실을 건너뛰고 참가표를 들고 섬 접속으로 바로 간다.
+            if (room.InProgress)
+            {
+                IsReady = true;
+                _flow.JoinRunningIsland();
+                return;
+            }
+
+            _flow.Network.StartClient(target.Address, (ushort)target.Port, _flow.Me?.Nickname);
             await _flow.AfterEnterRoom();
         }
 
@@ -130,8 +144,38 @@ namespace ProjectCE.Features.Outgame
                 return;
             }
 
-            // TODO(인게임): 여기서 인게임 씬을 불러오고, 참가자에게도 씬 전환을 알린다. (Mirror ServerChangeScene 등)
+            // 모두에게 "출발"을 알린다. 섬으로 넘어가는 건 출발 상태를 받은 OutgameFlow가 LaunchIsland로 한다.
             _flow.Network.StartGame();
+        }
+
+        /// <summary>섬으로 넘어갔는지. 넘어간 뒤에는 대기실 접속이 꺼져 있다.</summary>
+        public bool Launched { get; private set; }
+
+        /// <summary>
+        /// 대기실 접속을 닫고 섬 접속에 넘긴다(T01·T02). 방장은 같은 월드로 방을 다시 열고, 참가자는 같은 방장 주소로 다시 접속한다.
+        /// 로비 서버 방은 그대로 두고 하트비트도 계속 보낸다(진행 중인 방으로 목록에 보임).
+        /// </summary>
+        internal void LaunchIsland()
+        {
+            if (Launched || RoomId == 0)
+            {
+                return;
+            }
+
+            Launched = true;
+            _launchServerSeen = false;
+            _launchedAt = DateTime.UtcNow;
+            var nickname = _flow.Me?.Nickname;
+            if (IsHost)
+            {
+                SessionLaunch.SetHost(RoomName, nickname, RoomId);
+            }
+            else
+            {
+                SessionLaunch.SetGuest(Address, nickname, _ticket);
+            }
+
+            _flow.Network.Release();
         }
 
         // ---- 나가기 ----
@@ -178,6 +222,7 @@ namespace ProjectCE.Features.Outgame
             WorldLaunch.Clear();
             IsHost = false;
             IsReady = false;
+            Launched = false;
             RoomId = 0;
             World = null;
             LastHeartbeatError = null;
@@ -211,6 +256,24 @@ namespace ProjectCE.Features.Outgame
 
         private int CurrentPlayers => Math.Max(1, _flow.Network.PlayerCount);
 
+        // 넘어간 직후에는 섬 서버가 켜지기 전이라 잠깐 꺼져 있다. 그래서 한 번 켜진 걸 본 뒤에 꺼지면 "나감"으로 본다.
+        private bool _launchServerSeen;
+        private DateTime _launchedAt;
+
+        // 섬 서버가 30초 안에 한 번도 안 켜지면(방 다시 열기 실패) 그것도 나감으로 본다.
+        private const int LaunchTimeoutSeconds = 30;
+
+        private bool LaunchServerGone()
+        {
+            if (Mirror.NetworkServer.active)
+            {
+                _launchServerSeen = true;
+                return false;
+            }
+
+            return _launchServerSeen || (DateTime.UtcNow - _launchedAt).TotalSeconds > LaunchTimeoutSeconds;
+        }
+
         private static TaskCompletionSource<bool> NewWake() =>
             new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -228,8 +291,20 @@ namespace ProjectCE.Features.Outgame
                         _heartbeatWake = NewWake();
                     }
 
+                    // 섬으로 넘어간 뒤: 섬 서버가 꺼졌으면(방장이 섬에서 나감) 방을 닫고 멈춘다.
+                    if (Launched && LaunchServerGone())
+                    {
+                        Debug.Log("[Outgame] 섬 방을 닫아 로비 서버의 방도 닫습니다.");
+                        _ = _flow.Api.CloseRoomAsync(roomId);
+                        _heartbeat = null;
+                        Launched = false;
+                        RoomId = 0;
+                        WorldLaunch.Clear();
+                        return;
+                    }
+
                     var players = CurrentPlayers;
-                    var started = GameStarted;
+                    var started = GameStarted || Launched;
                     // TODO(인게임): 버틴 일수는 인게임 시계에서 받는다. 지금은 월드에 저장된 값을 그대로 보낸다.
                     await _flow.Api.HeartbeatAsync(roomId, players, World?.DaysSurvived ?? 0, started, ct);
                     _sentPlayers = players;

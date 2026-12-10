@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using ProjectCE.Core;
 using UnityEngine;
 
 namespace ProjectCE.Features.Hunting
@@ -7,7 +8,8 @@ namespace ProjectCE.Features.Hunting
     // 로컬 멀티에서 헤엄치는 물고기(FishSchool)를 방장 기준으로 맞추는 부분(12-09). 동물과 같은 역할(WildlifeRole)을 따른다.
     // 방장(Host): 나와 다른 참가자 둘레에 물고기를 만들고 움직인다. 만들면 FishSpawned, 없애면 FishRemoved.
     //             참가자가 낚시 중인 자리(SetPeerLure)로도 물고기가 모여든다.
-    // 참가자(Remote): 물고기를 만들지 않고 받은 것만 둔다. 잡으면 내 화면에서 바로 없애고 FishCaught로 방장에게,
+    // 참가자(Remote): 물고기를 만들지 않고 받은 것만 둔다. 잡으면 내 화면에서 바로 없애고 FishCaught로 방장에게 묻는다.
+    //             방장이 허락하면(ApplyFishLanded) 그때 가방에 넣는다(방장 판정).
     //             빗나간 창은 FishScareRequested로 방장에게 알린다. 내 낚시 자리(FishLure)는 바깥이 방장에게 보낸다.
     public sealed partial class IslandField
     {
@@ -18,8 +20,12 @@ namespace ProjectCE.Features.Hunting
         public event Action<long, Vector3, Quaternion> FishSpawned;
         /// <summary>방장: 물고기를 없앴다(번호).</summary>
         public event Action<long> FishRemoved;
-        /// <summary>참가자: 내가 이 물고기를 잡았다(번호).</summary>
-        public event Action<long> FishCaught;
+        /// <summary>참가자: 물고기를 잡았으니 가방에 넣어도 되는지 묻는다(물고기 번호, 잡은 자리, 낚싯대인지).
+        /// 낚싯대는 물고기 무리와 상관없이 입질로도 잡히므로 번호가 0일 수 있다.</summary>
+        public event Action<long, Vector3, bool> FishCaught;
+
+        // TryCatch가 방금 잡은 물고기 번호(참가자). 잡지 못했으면 0.
+        long caughtFishId;
         /// <summary>참가자: 빗나간 창이 놀라게 한 자리와 둘레(m).</summary>
         public event Action<Vector3, float> FishScareRequested;
 
@@ -37,7 +43,7 @@ namespace ProjectCE.Features.Hunting
             fishSchool.Remote = RemoteWildlife;
             fishSchool.Spawned += (id, at, facing) => FishSpawned?.Invoke(id, at, facing);
             fishSchool.Removed += id => FishRemoved?.Invoke(id);
-            fishSchool.Caught += id => FishCaught?.Invoke(id);
+            fishSchool.Caught += id => caughtFishId = id;
             fishSchool.ScareRequested += (at, radius) => FishScareRequested?.Invoke(at, radius);
         }
 
@@ -82,6 +88,39 @@ namespace ProjectCE.Features.Hunting
 
         /// <summary>방장이 없앤 물고기(참가자) 또는 참가자가 잡은 물고기(방장, 없애고 FishRemoved로 모두에게 알림).</summary>
         public void RemoveFish(long id) => fishSchool?.RemoveById(id);
+
+        /// <summary>방장 판정용: 그 번호 물고기의 지금 자리. 모르는 물고기면 false.</summary>
+        public bool TryGetFishPosition(long id, out Vector3 position)
+        {
+            position = default;
+            return fishSchool != null && fishSchool.TryGetPosition(id, out position);
+        }
+
+        // 물고기를 잡았다. 혼자·방장은 바로 가방에 넣고, 참가자는 방장에게 묻는다.
+        void LandFish(Vector3 at, bool rod)
+        {
+            if (RemoteWildlife)
+            {
+                FishCaught?.Invoke(caughtFishId, at, rod);
+                caughtFishId = 0;
+                return;
+            }
+            AddCaughtFish(rod);
+        }
+
+        void AddCaughtFish(bool rod)
+        {
+            int added = supplies != null ? supplies.Add(ResourceType.Fish, 1) : 0;
+            if (rod) camp.Notify(added > 0 ? "+날생선 1 (낚시)" : "가방이 가득 차 물고기를 놓아줬어요");
+            else camp.Notify(added > 0 ? "+날생선 1" : "가방이 가득 차 물고기를 놓쳤어요");
+        }
+
+        /// <summary>참가자: 방장이 잡은 물고기를 가방에 넣어도 된다고(ok) 또는 안 된다고 답했다.</summary>
+        public void ApplyFishLanded(bool ok, bool rod)
+        {
+            if (ok) AddCaughtFish(rod);
+            else camp.Notify("물고기를 놓쳤어요");
+        }
 
         /// <summary>방장: 참가자의 빗나간 창.</summary>
         public void ApplyFishScare(Vector3 point, float radius) => fishSchool?.Scare(point, Mathf.Clamp(radius, 0, 5));

@@ -32,6 +32,8 @@ namespace ProjectCE.Features.LocalMulti
             public string Nickname;
             public int Protocol;
             public int GenVersion;
+            /// <summary>로비에서 받은 참가표(A1). 같은 공유기 방이면 빈 문자열.</summary>
+            public string Ticket;
         }
 
         /// <summary>방장 → 참가자: 받아 줬는지, 섬 시드와 자리 번호. 거절이면 Reason에 문구.</summary>
@@ -67,6 +69,27 @@ namespace ProjectCE.Features.LocalMulti
         {
             public int[] NodeIds;
             public float[] Remaining;
+        }
+
+        /// <summary>삽으로 여기(x, z)를 파고 싶다. 참가자 → 방장. 방장이 허락하면 <see cref="DigApplied"/>로 모두에게.</summary>
+        public struct DigRequest : NetworkMessage
+        {
+            public float X;
+            public float Z;
+        }
+
+        /// <summary>방장 → 모두: 여기를 판다. 판 결과가 땅 높이에 따라 달라지므로 모두 방장이 보낸 순서대로 판다.</summary>
+        public struct DigApplied : NetworkMessage
+        {
+            public float X;
+            public float Z;
+        }
+
+        /// <summary>방장 → 늦게 들어온 사람: 지금까지 판 자리 전체(판 순서대로).</summary>
+        public struct DigSnapshot : NetworkMessage
+        {
+            public float[] Xs;
+            public float[] Zs;
         }
 
         /// <summary>바닥 아이템이 생겼다. 만든 PC → 방장 → 모두.</summary>
@@ -210,6 +233,32 @@ namespace ProjectCE.Features.LocalMulti
             public int From;
         }
 
+        /// <summary>판자를 놓았다(12-10). 가운데 위치와 회전(눕힘·세움이 회전에 들어 있음).</summary>
+        public struct BoardBuilt : NetworkMessage
+        {
+            public long Id;
+            public int From;
+            public UnityEngine.Vector3 Position;
+            public UnityEngine.Quaternion Rotation;
+            // 문(12-10)이면 true, 그때 여닫힌 상태(0 닫힘, ±1 열린 쪽).
+            public bool Door;
+            public int DoorState;
+        }
+
+        public struct BoardRemoved : NetworkMessage
+        {
+            public long Id;
+            public int From;
+        }
+
+        /// <summary>문을 열거나 닫았다(12-10). State 0 닫힘, ±1 열린 쪽.</summary>
+        public struct BoardDoorChanged : NetworkMessage
+        {
+            public long Id;
+            public int From;
+            public int State;
+        }
+
         /// <summary>방장 → 모두: 상자 안 물건 전부(칸 순서대로 종류 번호와 개수).</summary>
         public struct ChestContents : NetworkMessage
         {
@@ -294,6 +343,12 @@ namespace ProjectCE.Features.LocalMulti
 
         /// <summary>→ 방장: 이 쓰러진 몸을 줍거나 손질하겠다.</summary>
         public struct AnimalClaim : NetworkMessage
+        {
+            public long Id;
+        }
+
+        /// <summary>방장 → 그 참가자: 이 몸은 가져갈 수 없다(너무 멂 등 방장 판정 C7). 가까이 가서 다시 물을 수 있다.</summary>
+        public struct AnimalClaimDenied : NetworkMessage
         {
             public long Id;
         }
@@ -398,6 +453,12 @@ namespace ProjectCE.Features.LocalMulti
             public float Liters;
         }
 
+        /// <summary>방장 → 모두: 방장이 기장에게 떠나기를 골랐다(Success = 연료통이 충분해 탈출 성공). 12-10 엔딩.</summary>
+        public struct EscapeDeparted : NetworkMessage
+        {
+            public bool Success;
+        }
+
         /// <summary>방장 → 늦게 들어온 참가자: 옮겨진 연료통들의 상태와 연료 합계.</summary>
         public struct FuelSnapshot : NetworkMessage
         {
@@ -446,10 +507,20 @@ namespace ProjectCE.Features.LocalMulti
             public long Id;
         }
 
-        /// <summary>참가자 → 방장: 내가 이 물고기를 잡았다(내 화면에서는 이미 없앰).</summary>
+        /// <summary>참가자 → 방장: 물고기를 잡았다(내 화면에서는 이미 없앰). 가방에 넣어도 되는지 묻는다.
+        /// 낚싯대는 물고기 무리와 상관없이 입질로 잡히기도 해서 Id가 0일 수 있다.</summary>
         public struct FishCatch : NetworkMessage
         {
             public long Id;
+            public UnityEngine.Vector3 Point;
+            public bool Rod;
+        }
+
+        /// <summary>방장 → 그 참가자: 잡은 물고기를 가방에 넣어도 되는지(방장 판정).</summary>
+        public struct FishLanded : NetworkMessage
+        {
+            public bool Ok;
+            public bool Rod;
         }
 
         /// <summary>참가자 → 방장: 빗나간 창이 이 둘레 물고기를 놀라게 했다.</summary>

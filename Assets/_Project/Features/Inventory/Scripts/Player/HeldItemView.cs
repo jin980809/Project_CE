@@ -222,6 +222,8 @@ namespace ProjectCE.Features.Inventory
                 case ResourceType.Spear: return ItemHeldModels.StowPlace.BackLeft;
                 // 낚시대도 길어서 창과 반대쪽 등에 비스듬히 멘다.
                 case ResourceType.FishingRod: return ItemHeldModels.StowPlace.BackRight;
+                // 삽도 길어서 등에 비스듬히 멘다(곡괭이·창과 같은 쪽. 모델이 생기면 자리를 다시 본다).
+                case ResourceType.Shovel: return ItemHeldModels.StowPlace.BackLeft;
                 default: return ItemHeldModels.StowPlace.None;
             }
         }
@@ -277,7 +279,7 @@ namespace ProjectCE.Features.Inventory
 
         private static bool IsTool(ResourceType type) =>
             type == ResourceType.StoneAxe || type == ResourceType.StonePickaxe || type == ResourceType.StoneHammer
-            || type == ResourceType.Spear || type == ResourceType.FishingRod;
+            || type == ResourceType.Spear || type == ResourceType.FishingRod || type == ResourceType.Shovel;
 
         // ---- 뼈 찾기
 
@@ -378,6 +380,11 @@ namespace ProjectCE.Features.Inventory
                 case ResourceType.FishingRod:
                     // 2m 남짓한 가는 나무 대. 손잡이 끝 가까이를 쥔다.
                     Part(root, PrimitiveType.Cylinder, new Vector3(0, .85f, 0), new Vector3(.025f, 1.05f, .025f), Handle);
+                    break;
+                case ResourceType.Shovel:
+                    // 1.1m 나무 자루 끝에 넓적한 돌 날(모델이 생기기 전 임시 모양). 자루 가운데쯤을 쥔다.
+                    Part(root, PrimitiveType.Cylinder, new Vector3(0, .35f, 0), new Vector3(.035f, .55f, .035f), Handle);
+                    Part(root, PrimitiveType.Cube, new Vector3(0, 1.0f, 0), new Vector3(.2f, .26f, .025f), color);
                     break;
                 default:
                     Part(root, PrimitiveType.Cube, new Vector3(0, .04f, 0), Vector3.one * .12f, color);

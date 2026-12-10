@@ -37,13 +37,48 @@ public class RoomApiTests(LobbyApiFactory factory)
 
         var join = await Send(HttpMethod.Post, $"/api/v1/rooms/{created.RoomId}/join", guest.Token, new JoinRoomRequest(null));
         Assert.Equal(HttpStatusCode.OK, join.StatusCode);
-        Assert.Equal(new JoinRoomResponse(HostAddress, 7777), await join.Content.ReadFromJsonAsync<JoinRoomResponse>());
+        var joined = (await join.Content.ReadFromJsonAsync<JoinRoomResponse>())!;
+        Assert.Equal(HostAddress, joined.Address);
+        Assert.Equal(7777, joined.Port);
+        Assert.False(string.IsNullOrEmpty(joined.Ticket));
 
         Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Post, $"/api/v1/rooms/{created.RoomId}/close", host.Token)).StatusCode);
         Assert.Null(await FindInList(guest.Token, created.RoomId));
         await AssertError(
             await Send(HttpMethod.Post, $"/api/v1/rooms/{created.RoomId}/join", guest.Token, new JoinRoomRequest(null)),
             HttpStatusCode.NotFound, ErrorCodes.RoomNotFound);
+    }
+
+    [Fact]
+    public async Task 방장은_참가표로_들어온_사람의_계정을_확인한다()
+    {
+        var host = await NewPlayer();
+        var guest = await NewPlayer();
+        var other = await NewPlayer();
+        var created = await CreateRoom(host.Token, "참가표 방");
+        var otherRoom = await CreateRoom(other.Token, "다른 방");
+
+        var join = await Send(HttpMethod.Post, $"/api/v1/rooms/{created.RoomId}/join", guest.Token, new JoinRoomRequest(null));
+        var ticket = (await join.Content.ReadFromJsonAsync<JoinRoomResponse>())!.Ticket;
+        var verifyPath = $"/api/v1/rooms/{created.RoomId}/tickets/verify";
+
+        // 방장이 확인하면 참가자의 계정과 닉네임이 나온다. 섬으로 넘어가며 다시 접속해도 같은 참가표로 확인된다.
+        for (int i = 0; i < 2; i++)
+        {
+            var verify = await Send(HttpMethod.Post, verifyPath, host.Token, new VerifyTicketRequest(ticket));
+            Assert.Equal(HttpStatusCode.OK, verify.StatusCode);
+            var owner = (await verify.Content.ReadFromJsonAsync<VerifyTicketResponse>())!;
+            Assert.Equal(guest.Nickname, owner.Nickname);
+            Assert.True(owner.AccountId > 0);
+        }
+
+        // 방장이 아니면 확인할 수 없고, 틀린 표·다른 방의 표는 거절한다.
+        await AssertError(await Send(HttpMethod.Post, verifyPath, guest.Token, new VerifyTicketRequest(ticket)), HttpStatusCode.Forbidden, ErrorCodes.RoomNotHost);
+        await AssertError(await Send(HttpMethod.Post, verifyPath, host.Token, new VerifyTicketRequest("wrong")), HttpStatusCode.BadRequest, ErrorCodes.RoomTicketInvalid);
+        await AssertError(await Send(HttpMethod.Post, verifyPath, host.Token, new VerifyTicketRequest(null)), HttpStatusCode.BadRequest, ErrorCodes.RoomTicketInvalid);
+        await AssertError(
+            await Send(HttpMethod.Post, $"/api/v1/rooms/{otherRoom.RoomId}/tickets/verify", other.Token, new VerifyTicketRequest(ticket)),
+            HttpStatusCode.BadRequest, ErrorCodes.RoomTicketInvalid);
     }
 
     [Fact]

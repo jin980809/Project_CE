@@ -49,7 +49,8 @@ namespace ProjectCE.Features.Inventory
         // 좌클릭을 채집·사냥 쪽이 직접 쓰는 도구(여기서는 들기만).
         public static bool UsedByOthers(ResourceType type) =>
             type == ResourceType.StoneAxe || type == ResourceType.StonePickaxe || type == ResourceType.StoneHammer
-            || type == ResourceType.Bow || type == ResourceType.Spear || type == ResourceType.FishingRod;
+            || type == ResourceType.Bow || type == ResourceType.Spear || type == ResourceType.FishingRod
+            || type == ResourceType.Shovel;
 
         private void Awake()
         {
@@ -57,6 +58,8 @@ namespace ProjectCE.Features.Inventory
             _eater = GetComponent<IEater>();
             _placement = GetComponent<FacilityPlacement>();
             if (GetComponent<HeldItemView>() == null) gameObject.AddComponent<HeldItemView>();
+            // 삽 들고 좌클릭 = 땅 파기(12-10).
+            if (GetComponent<ShovelDigger>() == null) gameObject.AddComponent<ShovelDigger>();
         }
 
         private void Start()

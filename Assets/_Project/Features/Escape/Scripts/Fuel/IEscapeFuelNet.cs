@@ -8,11 +8,20 @@ namespace ProjectCE.Features.Escape
     /// </summary>
     public interface IEscapeFuelNet
     {
+        /// <summary>이 PC가 방장인지. 떠나기는 방장만 고른다.</summary>
+        bool IsHost { get; }
+
         void RequestPickUp(int index);
 
         /// <summary>ground는 통 바닥이 닿을 땅 위 점, yaw는 통이 볼 방향(도).</summary>
         void RequestPutDown(int index, Vector3 ground, float yaw);
 
         void RequestPour(int index);
+
+        /// <summary>방장: 떠나기 결과를 참가자 모두에게 알린다(방장 자신은 EscapeFuel이 바로 적용).</summary>
+        void BroadcastDepart(bool success);
+
+        /// <summary>탈출 성공 뒤 방에서 나와 로비 씬(LocalLobby)으로 간다.</summary>
+        void LeaveToLobby();
     }
 }

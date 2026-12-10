@@ -1,3 +1,4 @@
+using ProjectCE.Core;
 using Mirror;
 using UnityEngine;
 
@@ -19,8 +20,37 @@ namespace ProjectCE.Features.HostAuthority
         public struct BagReport : NetworkMessage
         {
             public int AppliedRequest;
+            /// <summary>적용한 저장본 되돌리기(PlayerRestore) 번호. 방장은 이보다 새 번호를 보냈으면 이 보고를 버린다.</summary>
+            public int Restored;
             public int[] Types;
             public int[] Counts;
+        }
+
+        // ---- 생존 수치·장비 보고 (B2) ----
+
+        /// <summary>참가자 → 방장: 지금 생존 수치와 입은 장비(1초마다, 장비가 바뀌면 바로). 방장은 좋아질 수 있는 만큼만 믿는다.</summary>
+        public struct VitalsReport : NetworkMessage
+        {
+            public int Restored;
+            public PlayerVitals Vitals;
+            /// <summary>PlayerEquipment 칸 순서, 빈 칸은 -1.</summary>
+            public int[] Worn;
+        }
+
+        // ---- 섬 세이브 되돌리기 ----
+
+        /// <summary>
+        /// 방장 → 그 사람(방장 자신 포함): 섬 저장본에 남아 있던 내 가방·장비·생존 수치. 받으면 그대로 맞추고,
+        /// 이후 보고에 Seq를 실어 보낸다. 섬에 처음 들어왔을 때와 아침으로 되감았을 때 온다.
+        /// </summary>
+        public struct PlayerRestore : NetworkMessage
+        {
+            public int Seq;
+            public int[] Types;
+            public int[] Counts;
+            public int[] Worn;
+            public bool HasVitals;
+            public PlayerVitals Vitals;
         }
 
         // ---- 바닥에 버리기 (B6) ----
@@ -47,6 +77,55 @@ namespace ProjectCE.Features.HostAuthority
             public int Slot;
             public int Type;
             public int Amount;
+        }
+
+        // ---- 건축물·시설 회수 (C3·C4) ----
+
+        /// <summary>회수할 것의 종류. 번호(TargetId)는 LocalBuildSync가 붙인 것(모든 PC에서 같음).</summary>
+        public enum RemoveKind
+        {
+            Site = 0,
+            Workbench = 1,
+            Chest = 2,
+            // 3은 사다리였다(#44에서 사다리 회수를 각자 PC로 되돌림). 번호가 겹치지 않게 비워 둔다.
+            Board = 4,
+        }
+
+        /// <summary>참가자 → 방장: 이걸 회수하고 싶다. 참가자는 결과가 올 때까지 아무것도 지우지 않는다.</summary>
+        public struct RemoveRequest : NetworkMessage
+        {
+            public long TargetId;
+            public int Kind;
+        }
+
+        /// <summary>
+        /// 방장 → 그 참가자: 회수 결과. 허락이면 방장이 자기 섬에서 지웠고(모두에게 철거 소식이 감),
+        /// 돌려받을 재료(Types·Counts)를 참가자가 가방에 넣는다. 상자 안 물건은 방장이 자기 사본을 바닥에 쏟는다.
+        /// </summary>
+        public struct RemoveResult : NetworkMessage
+        {
+            public long TargetId;
+            public bool Accepted;
+            public string Reason;
+            public int[] Types;
+            public int[] Counts;
+        }
+
+        // ---- 제작 (C8) ----
+
+        /// <summary>참가자 → 방장: 이 레시피를 만들기 시작하고 싶다. 재료는 결과가 온 뒤에 뺀다.</summary>
+        public struct CraftRequest : NetworkMessage
+        {
+            public int RequestId;
+            public string RecipeId;
+        }
+
+        /// <summary>방장 → 그 참가자: 제작 결과. 허락이면 방장 사본에서 재료를 이미 뺐고, 참가자는 재료를 빼고 만들기 시작한다.</summary>
+        public struct CraftResult : NetworkMessage
+        {
+            public int RequestId;
+            public bool Accepted;
+            public string Reason;
         }
     }
 }

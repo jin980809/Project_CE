@@ -84,6 +84,15 @@ namespace ProjectCE.Features.WorldGen
                         var go = Place(plane != null ? plane : _profile.PlaneStandInPrefab, root, l.Position,
                             Quaternion.Euler(0f, yaw, 0f), plane != null ? 1f : _profile.PlaneStandInScale);
                         if (go != null) go.name = plane != null ? "CE_CoastalFloatplane_Damaged" : "Plane (임시: 동체 조각)";
+                        // 엔딩: 연료통을 받으면 고치는 중·고친 모델로 바꾼다(탈출 기능). 같은 자리에 미리 꺼 두고 알린다.
+                        // 에디터 메뉴로 섬을 만들 때는 씬에 모델이 늘지 않게 실행 중에만 놓는다.
+                        GameObject repairing = null, repaired = null;
+                        if (plane != null && Application.isPlaying)
+                        {
+                            repairing = PlaceHidden(_profile.RepairingPlanePrefab, root, l.Position, yaw, "CE_CoastalFloatplane_Repairing");
+                            repaired = PlaceHidden(_profile.RepairedPlanePrefab, root, l.Position, yaw, "CE_CoastalFloatplane_Repaired");
+                        }
+                        EscapeSites.SetPlane(go, repairing, repaired);
                         break;
                     }
                     case IslandLandmarkKind.Cargo:
@@ -215,6 +224,15 @@ namespace ProjectCE.Features.WorldGen
             var pt = prefab.transform;
             var go = Spawn(prefab, position, rotation * pt.localRotation, parent);
             go.transform.localScale = pt.localScale * scale;
+            return go;
+        }
+
+        private static GameObject PlaceHidden(GameObject prefab, Transform parent, Vector3 position, float yaw, string name)
+        {
+            var go = Place(prefab, parent, position, Quaternion.Euler(0f, yaw, 0f), 1f);
+            if (go == null) return null;
+            go.name = name;
+            go.SetActive(false);
             return go;
         }
 

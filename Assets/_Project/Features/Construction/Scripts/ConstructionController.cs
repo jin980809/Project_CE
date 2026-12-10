@@ -140,6 +140,13 @@ namespace ProjectCE.Features.Construction
             _camera = Camera.main;
             _hud = GetComponent<ConstructionHud>();
             if (_hud != null) _hud.enabled = false;
+            // 통나무 묶음·문·집 설계도(12-10)는 설계도 없이 코드로 그려서 설계도 목록과 상관없이 등록한다.
+            _boardBuilder = new BoardBuilder(_validPreviewMaterial, _invalidPreviewMaterial);
+            Facilities.Register(FacilityKind.Board, _boardBuilder);
+            _doorBuilder = new BoardBuilder(_validPreviewMaterial, _invalidPreviewMaterial, door: true);
+            Facilities.Register(FacilityKind.Door, _doorBuilder);
+            _houseBuilder = new HouseBuilder(_validPreviewMaterial, _invalidPreviewMaterial);
+            Facilities.Register(FacilityKind.House, _houseBuilder);
             if (_blueprints == null) return;
 
             for (int i = 0; i < _blueprints.Length; i++)
@@ -152,9 +159,15 @@ namespace ProjectCE.Features.Construction
             }
         }
 
+        private BoardBuilder _boardBuilder, _doorBuilder;
+        private HouseBuilder _houseBuilder;
+
         private void OnDestroy()
         {
             foreach (var facility in _campFacilities) Facilities.Unregister(facility.Key, facility.Value);
+            if (_boardBuilder != null) Facilities.Unregister(FacilityKind.Board, _boardBuilder);
+            if (_doorBuilder != null) Facilities.Unregister(FacilityKind.Door, _doorBuilder);
+            if (_houseBuilder != null) Facilities.Unregister(FacilityKind.House, _houseBuilder);
         }
 
         private static FacilityKind CampFacilityKind(ConstructionBlueprint blueprint)
@@ -615,6 +628,24 @@ namespace ProjectCE.Features.Construction
         // 구조물(목책이면 붙은 판자까지)을 없애고 재료를 돌려준 뒤, 돌려받은 내용을 문구로 돌려줍니다.
         private string RemoveWithRefund(ConstructionSite site)
         {
+            var costs = RemoveAndCollect(site, out int planks);
+            foreach (var cost in costs) _resources.Add(cost.Type, cost.Amount);
+            return (planks > 0 ? "  ·  판자 " + planks + "개 함께 철거" : string.Empty) + RefundText(costs);
+        }
+
+        /// <summary>
+        /// 방장 PC: 참가자가 회수를 요청한 구조물을 이 섬에서 없애고, 그 사람이 돌려받을 재료를 refund에 담는다(방장 가방에는 넣지 않음).
+        /// 판정(거리·위 부품)은 부른 쪽(HostAuthority)이 했다. 없어진 것은 LocalBuildSync가 모두에게 알린다.
+        /// </summary>
+        public void RemoveForPeer(ConstructionSite site, List<ResourceCost> refund)
+        {
+            if (site == null) return;
+            refund.AddRange(RemoveAndCollect(site, out _));
+        }
+
+        // 구조물(목책이면 붙은 판자까지)을 없애고 돌려줄 재료를 모은다.
+        private List<ResourceCost> RemoveAndCollect(ConstructionSite site, out int planks)
+        {
             var refund = new Dictionary<ResourceType, int>();
             _attachedPlanks.Clear();
             if (site.Blueprint.IsFencePost) _fences?.CollectPlanks(site, _attachedPlanks);
@@ -622,17 +653,16 @@ namespace ProjectCE.Features.Construction
             AddRefund(site, refund);
             foreach (var plank in _attachedPlanks) Remove(plank);
             Remove(site);
+            planks = _attachedPlanks.Count;
 
             var costs = new List<ResourceCost>();
-            foreach (var pair in refund)
-            {
-                _resources.Add(pair.Key, pair.Value);
-                costs.Add(new ResourceCost(pair.Key, pair.Value));
-            }
+            foreach (var pair in refund) costs.Add(new ResourceCost(pair.Key, pair.Value));
             costs.Sort((a, b) => a.Type.CompareTo(b.Type));
-            string planks = _attachedPlanks.Count > 0 ? "  ·  판자 " + _attachedPlanks.Count + "개 함께 철거" : string.Empty;
-            return planks + (costs.Count > 0 ? "  ·  돌려받음: " + ResourceTypeNames.Format(costs) : string.Empty);
+            return costs;
         }
+
+        private static string RefundText(IReadOnlyList<ResourceCost> costs) =>
+            costs.Count > 0 ? "  ·  돌려받음: " + ResourceTypeNames.Format(costs) : string.Empty;
 
         private static void AddRefund(ConstructionSite site, Dictionary<ResourceType, int> refund)
         {
@@ -727,8 +757,9 @@ namespace ProjectCE.Features.Construction
             && Mathf.Abs(site.transform.position.y - _worker.WorkerTransform.position.y)
                 < (site.Blueprint.Piece == ConstructionPiece.Floor || site.Blueprint.Piece == ConstructionPiece.Roof ? 3.25f : 1.5f);
 
+        // 통나무 묶음·문(12-10)은 가운데가 발보다 1.5m 넘게 높아도(세운 벽) 닿는다. 높이는 묶음의 DistanceTo가 위아래 끝으로 따로 본다.
         private bool InWorkRange(IDemolishable other) => other.DistanceTo(_worker.WorkerTransform.position) <= _workRange
-            && Mathf.Abs(other.Position.y - _worker.WorkerTransform.position.y) < 1.5f;
+            && (other is PlacedBoard || Mathf.Abs(other.Position.y - _worker.WorkerTransform.position.y) < 1.5f);
 
         private ConstructionSite FindNearbySite()
         {

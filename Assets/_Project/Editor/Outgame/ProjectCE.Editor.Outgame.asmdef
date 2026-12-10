@@ -1,0 +1,15 @@
+{
+    "name": "ProjectCE.Editor.Outgame",
+    "rootNamespace": "ProjectCE.Editor",
+    "references": [
+        "ProjectCE.Core",
+        "ProjectCE.Shared",
+        "ProjectCE.Features",
+        "ProjectCE.Features.Outgame.UI",
+        "UnityEngine.UI"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "autoReferenced": false
+}

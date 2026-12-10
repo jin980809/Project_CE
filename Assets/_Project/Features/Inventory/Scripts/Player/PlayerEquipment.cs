@@ -64,6 +64,28 @@ namespace ProjectCE.Features.Inventory
             return true;
         }
 
+        /// <summary>입은 것을 칸 순서대로(빈 칸은 -1). 방장 보고·섬 세이브에 씁니다.</summary>
+        public int[] CaptureWorn()
+        {
+            var worn = new int[All.Length];
+            for (int i = 0; i < worn.Length; i++) worn[i] = _filled[i] ? (int)_worn[i] : -1;
+            return worn;
+        }
+
+        /// <summary>저장본·방장이 보낸 장비로 맞춥니다(가방은 건드리지 않음). 입을 수 없는 종류나 모르는 번호는 비웁니다.</summary>
+        public void RestoreWorn(int[] worn)
+        {
+            for (int i = 0; i < All.Length; i++)
+            {
+                int type = worn != null && i < worn.Length ? worn[i] : -1;
+                bool ok = type >= 0 && Enum.IsDefined(typeof(ResourceType), type)
+                    && SlotOf((ResourceType)type, out var slot) && (int)slot == i;
+                _filled[i] = ok;
+                _worn[i] = ok ? (ResourceType)type : default;
+            }
+            Changed?.Invoke();
+        }
+
         /// <summary>벗어서 가방에 넣습니다. 가방에 자리가 없으면 false.</summary>
         public bool TryUnequip(PlayerInventory inventory, Slot slot)
         {

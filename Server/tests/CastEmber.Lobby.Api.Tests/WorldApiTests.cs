@@ -193,7 +193,7 @@ public class WorldApiTests(LobbyApiFactory factory)
     }
 
     [Fact]
-    public async Task 월드로_연_방에_참가하면_참여_기록이_남고_월드를_지우면_방과_파일이_사라진다()
+    public async Task 월드로_연_방에_접속하면_참여_기록이_남고_월드를_지우면_방과_파일이_사라진다()
     {
         var host = await NewPlayer();
         var guest = await NewPlayer();
@@ -211,7 +211,13 @@ public class WorldApiTests(LobbyApiFactory factory)
         Assert.Null(before.LastPlayedAt);
         Assert.Equal(7, before.DaysSurvived);
 
-        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, $"/api/v1/rooms/{roomId}/join", guest.Token, new JoinRoomRequest(null))).StatusCode);
+        var join = await Send(HttpMethod.Post, $"/api/v1/rooms/{roomId}/join", guest.Token, new JoinRoomRequest(null));
+        Assert.Equal(HttpStatusCode.OK, join.StatusCode);
+        // 방을 고르기만 해서는 참여 기록이 남지 않는다. 방장이 참가표를 확인해야(실제로 섬에 접속해야) 남는다.
+        Assert.False((await FindRoom(guest.Token, roomId))!.Joined);
+        var ticket = (await join.Content.ReadFromJsonAsync<JoinRoomResponse>())!.Ticket;
+        Assert.Equal(HttpStatusCode.OK,
+            (await Send(HttpMethod.Post, $"/api/v1/rooms/{roomId}/tickets/verify", host.Token, new VerifyTicketRequest(ticket))).StatusCode);
         var after = (await FindRoom(guest.Token, roomId))!;
         Assert.True(after.Joined);
         Assert.NotNull(after.LastPlayedAt);

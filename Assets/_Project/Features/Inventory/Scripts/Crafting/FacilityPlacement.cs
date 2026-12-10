@@ -120,6 +120,8 @@ namespace ProjectCE.Features.Inventory
                 return;
             }
             if (keyboard.rKey.wasPressedThisFrame) _turn = Mathf.Repeat(_turn + 90, 360);
+            // T: 놓는 모양 바꾸기(판자 눕히기 ↔ 세우기). 모양을 고를 수 있는 시설만.
+            if (keyboard.tKey.wasPressedThisFrame && _builder is IFacilityPose shaped) shaped.Toggle();
             UpdateSpot(mouse.position.ReadValue());
             if (Time.frameCount == _startFrame || !mouse.leftButton.wasPressedThisFrame || !_valid) return;
 
@@ -187,9 +189,12 @@ namespace ProjectCE.Features.Inventory
                 StopInstall(label + " 설치 실패: " + reason + " (아이템을 돌려받음)");
                 return;
             }
+            var item = _installItem;
             EndInstall();
             builder.Build(spot, rotation);
             ShowMessage(label + " 설치 완료");
+            // 격자에 맞춰 여러 장 이어 놓는 부품(판자)은 남아 있으면 바로 다음 자리를 고른다.
+            if (builder is IFacilityPose && _store.Get(item) > 0) BeginItem(item);
         }
 
         // 설치를 그만두고 시작할 때 뺀 아이템을 돌려준다(가방이 가득 차면 발밑에).
@@ -256,15 +261,38 @@ namespace ProjectCE.Features.Inventory
             toPerson.y = 0;
             var facing = toPerson.sqrMagnitude > .01f ? Quaternion.LookRotation(toPerson) : transform.rotation;
             _rotation = facing * Quaternion.Euler(0, _turn, 0);
-            _valid = _builder.CheckSpot(hit.point, _rotation, transform, out _spot, out _reason);
-            if (_valid && Vector2.Distance(new Vector2(_spot.x, _spot.z), new Vector2(transform.position.x, transform.position.z)) > _reach)
+            // 격자에 맞추는 시설(판자)은 자리와 방향을 시설이 정한다.
+            if (_builder is IFacilityPose posed)
+            {
+                _valid = posed.CheckPose(hit, _rotation, transform, out var pose, out _reason);
+                _spot = pose.position;
+                _rotation = pose.rotation;
+            }
+            else if (OnGrid(_item))
+            {
+                // 작업대·상자·모닥불·텐트(12-10): 1m 칸 가운데에 90° 단위로 놓는다(통나무 집 안에 반듯하게 들이도록).
+                var at = new Vector3(Mathf.Floor(hit.point.x) + .5f, hit.point.y, Mathf.Floor(hit.point.z) + .5f);
+                _rotation = Quaternion.Euler(0f, Mathf.Round(_rotation.eulerAngles.y / 90f) * 90f, 0f);
+                _valid = _builder.CheckSpot(at, _rotation, transform, out _spot, out _reason);
+            }
+            else _valid = _builder.CheckSpot(hit.point, _rotation, transform, out _spot, out _reason);
+            // 격자 부품(3m 통나무 묶음)은 가운데가 멀어도 가장자리가 손에 닿으면 되므로 1.5m 더 봐주고, 집처럼 큰 것은 시설이 정한 거리.
+            float reach = _builder is IFacilityReach far ? far.Reach : _builder is IFacilityPose ? _reach + 1.5f : _reach;
+            if (_valid && Vector2.Distance(new Vector2(_spot.x, _spot.z), new Vector2(transform.position.x, transform.position.z)) > reach)
             {
                 _valid = false;
-                _reason = "너무 멀어요 (" + _reach.ToString("0") + "m 안에 놓기)";
+                _reason = "너무 멀어요 (" + reach.ToString("0.#") + "m 안에 놓기)";
             }
             _ghost.SetActive(true);
             _ghost.transform.SetPositionAndRotation(_spot, _rotation);
             _builder.SetGhostColor(_ghost, _valid ? Valid : Invalid);
+        }
+
+        // 격자에 맞춰 놓는 시설. 사다리는 벽·절벽에 붙여야 해서, 울타리는 기둥끼리 이어 붙여서 빼 둔다.
+        private static bool OnGrid(ResourceType item)
+        {
+            var kind = Facilities.KindFor(item);
+            return kind == FacilityKind.Workbench || kind == FacilityKind.StorageChest || kind == FacilityKind.Campfire || kind == FacilityKind.Tent;
         }
 
         private void ClearGhost()
@@ -291,9 +319,11 @@ namespace ProjectCE.Features.Inventory
             }
             if (_builder != null)
             {
+                string toggle = (_builder as IFacilityPose)?.ToggleHint;
+                string keys = "R 돌리기" + (toggle != null ? "  ·  " + toggle : string.Empty) + "  ·  우클릭/Esc 취소";
                 string text = _valid
-                    ? _label + " 놓기  ·  좌클릭 여기에 설치  ·  R 돌리기  ·  우클릭/Esc 취소"
-                    : _reason + "  ·  R 돌리기  ·  우클릭/Esc 취소";
+                    ? _label + " 놓기  ·  좌클릭 여기에 설치  ·  " + keys
+                    : _reason + "  ·  " + keys;
                 DrawBottomLine(s, text, _valid ? Color.white : new Color(1, .7f, .65f));
                 return;
             }

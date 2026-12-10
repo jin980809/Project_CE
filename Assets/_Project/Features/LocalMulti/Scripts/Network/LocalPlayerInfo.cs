@@ -5,5 +5,8 @@ namespace ProjectCE.Features.LocalMulti
     {
         public string Nickname;
         public int Slot;
+
+        /// <summary>참가표로 확인한 로비 계정 번호(A1). 방장 자신이거나 같은 공유기 방 손님이면 0.</summary>
+        public long AccountId;
     }
 }

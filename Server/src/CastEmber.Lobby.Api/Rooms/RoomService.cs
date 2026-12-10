@@ -20,6 +20,7 @@ public sealed class RoomService(
     DbConnectionFactory db,
     IOptions<RoomOptions> options,
     ProfanityFilter profanity,
+    JoinTickets tickets,
     TimeProvider time)
 {
     private static readonly PasswordHasher<object> Hasher = new();
@@ -161,14 +162,36 @@ public sealed class RoomService(
             throw new ApiException(409, ErrorCodes.RoomFull, "방이 가득 찼습니다.");
         }
 
-        // 주소를 받은 시점을 "이 월드에서 플레이함"으로 본다. 실제 Mirror 접속 성공은 서버가 알 수 없다.
-        // TODO(입장권): 방장이 입장권을 확인할 때 기록하도록 옮기면 더 정확해진다.
-        if (room.WorldId is { } worldId && room.HostAccountId != accountId)
+        // 참가표에 닉네임을 담아 두면 방장이 확인할 때 다시 DB를 보지 않아도 된다.
+        var nickname = await connection.ExecuteScalarAsync<string?>(
+            "SELECT nickname FROM account WHERE account_id = @AccountId",
+            new { AccountId = accountId });
+        if (nickname is null)
         {
-            await WorldService.RecordParticipationAsync(connection, worldId, accountId, UtcNow);
+            throw new ApiException(400, ErrorCodes.NicknameRequired, "닉네임을 먼저 정해야 방에 참가할 수 있습니다.");
         }
 
-        return new JoinRoomResponse(room.Address, room.Port);
+        // 참여 기록("이 월드에서 플레이함")은 방장이 참가표를 확인할 때 남긴다(실제로 방장 PC에 접속한 사람만).
+        return new JoinRoomResponse(room.Address, room.Port, tickets.Issue(roomId, accountId, nickname));
+    }
+
+    /// <summary>
+    /// 방장: 접속해 온 사람이 내민 참가표를 확인한다. 이 방의 살아 있는 참가표면 주인(계정 번호, 닉네임)을 돌려주고 참여 기록을 남긴다.
+    /// 하트비트가 잠깐 늦은 방도 방장 본인이면 확인할 수 있다.
+    /// </summary>
+    public async Task<VerifyTicketResponse> VerifyTicketAsync(long hostAccountId, long roomId, VerifyTicketRequest request, CancellationToken ct)
+    {
+        await using var connection = await db.OpenAsync(ct);
+        var room = await FindHostedAsync(connection, hostAccountId, roomId);
+        var owner = tickets.Find(roomId, request.Ticket)
+            ?? throw new ApiException(400, ErrorCodes.RoomTicketInvalid, "참가표가 없거나 만료됐습니다. 방 목록에서 다시 참가해 주세요.");
+
+        if (room.WorldId is { } worldId && owner.AccountId != hostAccountId)
+        {
+            await WorldService.RecordParticipationAsync(connection, worldId, owner.AccountId, UtcNow);
+        }
+
+        return new VerifyTicketResponse(owner.AccountId, owner.Nickname);
     }
 
     public async Task HeartbeatAsync(long accountId, long roomId, RoomHeartbeatRequest request, CancellationToken ct)

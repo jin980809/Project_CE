@@ -188,9 +188,10 @@ namespace ProjectCE.Features.LocalMulti
             if (NetworkServer.active) NetworkServer.SendToReady(new Msg.FishRemove { Id = id });
         }
 
-        private void OnFishCaught(long id)
+        private void OnFishCaught(long id, Vector3 at, bool rod)
         {
-            if (NetworkClient.isConnected && !NetworkServer.active) NetworkClient.Send(new Msg.FishCatch { Id = id });
+            if (!NetworkClient.isConnected || NetworkServer.active) return;
+            NetworkClient.Send(new Msg.FishCatch { Id = id, Point = at, Rod = rod });
         }
 
         private void OnFishScareRequested(Vector3 point, float radius)
@@ -328,11 +329,18 @@ namespace ProjectCE.Features.LocalMulti
             NetworkServer.ReplaceHandler<Msg.AnimalHit>((conn, msg) =>
             {
                 if (conn is LocalConnectionToClient) return; // 방장 자신은 이미 판정했다
-                Instance?._field?.ApplyHit(msg.Id, msg.Blow, msg.Point);
+                var field = Instance?._field;
+                if (field == null) return;
+                // 방장 판정(B7): 거리·무기·맞은 자리·공격 간격. 거절하면 맞지 않은 것으로 둔다(맞힌 사람 화면은 깜빡이기만 했음).
+                Vector3? at = field.TryGetAnimalPosition(msg.Id, out var position) ? position : (Vector3?)null;
+                if (!HostAuthority.HostAuthorityServer.AllowAnimalHit(conn, msg.Id, at, msg.Blow, msg.Point)) return;
+                field.ApplyHit(msg.Id, msg.Blow, msg.Point);
             });
             NetworkServer.ReplaceHandler<Msg.AnimalStartle>((conn, msg) =>
             {
                 if (conn is LocalConnectionToClient) return;
+                // 방장 판정: 화살이 떨어질 수 있는 거리인지. 늑대에게서 빠져나오기(PinEscape)는 깔린 사람 번호를 이미 본다.
+                if (!HostAuthority.HostAuthorityServer.InReach(conn, msg.Point, HostAuthority.ReachRule.Startle, "동물 놀라게 하기")) return;
                 Instance?._field?.ApplyStartle(msg.Point);
             });
             NetworkServer.ReplaceHandler<Msg.AnimalClaim>(OnServerClaim);
@@ -346,21 +354,31 @@ namespace ProjectCE.Features.LocalMulti
             NetworkServer.ReplaceHandler<Msg.FishCatch>((conn, msg) =>
             {
                 if (conn is LocalConnectionToClient) return;
-                Instance?._field?.RemoveFish(msg.Id);
+                var field = Instance?._field;
+                // 방장 판정: 물고기 번호가 있으면 방장 물속에 있는지, 잡은 자리가 닿는 거리인지, 창·낚싯대가 있는지,
+                // 낚싯대는 너무 자주 잡지 않는지. 허락하면 그 사람이 가방에 넣고, 아니면 놓친 것으로 한다.
+                Vector3? fish = msg.Id != 0 && field != null && field.TryGetFishPosition(msg.Id, out var position) ? position : (Vector3?)null;
+                bool ok = HostAuthority.HostAuthorityServer.AllowFishCatch(conn, msg.Id, fish, msg.Point, msg.Rod);
+                if (ok && msg.Id != 0) field?.RemoveFish(msg.Id);
+                conn.Send(new Msg.FishLanded { Ok = ok, Rod = msg.Rod });
             });
             NetworkServer.ReplaceHandler<Msg.FishScare>((conn, msg) =>
             {
                 if (conn is LocalConnectionToClient) return;
+                if (!HostAuthority.HostAuthorityServer.InReach(conn, msg.Point, HostAuthority.ReachRule.FishScare, "물고기 겁주기")) return;
                 Instance?._field?.ApplyFishScare(msg.Point, msg.Radius);
             });
             NetworkServer.ReplaceHandler<Msg.FishLure>((conn, msg) =>
             {
                 if (conn is LocalConnectionToClient) return;
+                // 자주 오므로 기록 없이 거른다: 낚싯대·창이 닿지 않는 곳으로 물고기를 끌어모으지 못하게.
+                if (!HostAuthority.HostAuthorityServer.Near(conn, msg.Point, HostAuthority.ReachRule.Fish)) return;
                 Instance?._field?.SetPeerLure(LocalWorldSync.SlotOf(conn), msg.Point);
             });
             NetworkServer.ReplaceHandler<Msg.RemainsLeft>((conn, msg) =>
             {
                 if (conn is LocalConnectionToClient) return; // 방장 자신은 이미 남기고 모두에게 보냈다
+                if (!HostAuthority.HostAuthorityServer.InReach(conn, msg.Point, HostAuthority.ReachRule.Corpse, "손질 자국")) return;
                 // 크기는 동물 중 가장 큰 것 근처로 막는다(잘못 온 값으로 거대한 뼈가 생기지 않게).
                 float size = Mathf.Clamp(msg.Size, .1f, 2f);
                 Instance?._field?.ApplyRemains(msg.Point, size, msg.Seed);
@@ -373,6 +391,13 @@ namespace ProjectCE.Features.LocalMulti
         {
             var field = Instance?._field;
             if (field == null) return;
+            // 방장 판정: 덤불에 손이 닿는지. 멀면 다른 사람이 딴 것처럼 거절한다(덤불은 그대로).
+            Vector3? center = field.TryGetBush(msg.Key, out var at, out float radius) ? at : (Vector3?)null;
+            if (!HostAuthority.HostAuthorityServer.AllowBerry(conn, center, radius, IslandField.BerriesPerPickMax))
+            {
+                conn.Send(new Msg.BerryDenied { Key = msg.Key });
+                return;
+            }
             if (!field.ApplyBerryClaim(msg.Key))
             {
                 conn.Send(new Msg.BerryDenied { Key = msg.Key });
@@ -384,7 +409,16 @@ namespace ProjectCE.Features.LocalMulti
         // 먼저 말한 사람이 가져간다. 방장 화면은 여기서 바로 적용하고, 모두에게 알린다.
         private static void OnServerClaim(NetworkConnectionToClient conn, Msg.AnimalClaim msg)
         {
-            if (!ServerTaken.Add(msg.Id)) return;
+            if (ServerTaken.Contains(msg.Id)) return;
+            // 방장 판정(C7): 쓰러진 몸이 손 닿는 곳에 있는지. 아니면 그 사람에게만 알려 가까이 가서 다시 묻게 한다.
+            var field = Instance?._field;
+            Vector3? at = field != null && field.IsAnimalDead(msg.Id) && field.TryGetAnimalPosition(msg.Id, out var position) ? position : (Vector3?)null;
+            if (!HostAuthority.HostAuthorityServer.AllowCorpseTake(conn, at))
+            {
+                conn.Send(new Msg.AnimalClaimDenied { Id = msg.Id });
+                return;
+            }
+            ServerTaken.Add(msg.Id);
             int by = LocalWorldSync.SlotOf(conn);
             Instance?._field?.ApplyTaken(msg.Id, by == LocalSession.Slot);
             NetworkServer.SendToReady(new Msg.AnimalTaken { Id = msg.Id, By = by });
@@ -418,6 +452,7 @@ namespace ProjectCE.Features.LocalMulti
                 if (NetworkServer.active) return;
                 Instance?.Apply(f => f.RemoveRemote(msg.Id));
             });
+            NetworkClient.ReplaceHandler<Msg.AnimalClaimDenied>(msg => Instance?._field?.ApplyClaimDenied(msg.Id));
             NetworkClient.ReplaceHandler<Msg.AnimalTaken>(msg =>
             {
                 if (NetworkServer.active) return;
@@ -429,6 +464,11 @@ namespace ProjectCE.Features.LocalMulti
                 if (NetworkServer.active) return;
                 bool mine = msg.By == LocalSession.Slot;
                 Instance?.Apply(f => f.ApplyBerryPicked(msg.Key, msg.Left, mine));
+            });
+            NetworkClient.ReplaceHandler<Msg.FishLanded>(msg =>
+            {
+                if (NetworkServer.active) return;
+                Instance?.Apply(f => f.ApplyFishLanded(msg.Ok, msg.Rod));
             });
             NetworkClient.ReplaceHandler<Msg.BerryDenied>(msg =>
             {

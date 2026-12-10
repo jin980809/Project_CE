@@ -12,6 +12,7 @@ namespace ProjectCE.Features.LocalMulti
     /// - 들기: 먼저 부탁한 한 사람만 든다. 내려놓기·붓기: 들고 있는 사람만 할 수 있다. 붓기는 방장이 새 합계를 정해 보낸다.
     /// - 남이 든 통은 그 사람 아바타의 오른손에 매달아 보인다.
     /// - 든 채로 나가면 방장이 그 사람이 마지막으로 있던 자리에 내려놓는다.
+    /// - 떠나기(12-10 엔딩): 방장만 고르고 결과를 모두에게 알린다. 성공이면 각자 방에서 나와 로비로 간다.
     /// 저장은 하지 않는다(12-09 결정).
     /// </summary>
     // 남의 손에 통을 매다는 일은 아바타 자세를 다 만든 뒤(모든 LateUpdate 뒤)에 한다.
@@ -20,6 +21,8 @@ namespace ProjectCE.Features.LocalMulti
     {
         private const byte PickUp = 0, PutDown = 1, Pour = 2;
         private const float OrphanCheckInterval = 1f;
+        // 탈출 성공 뒤 방장은 참가자들이 먼저 나가도록 조금 기다렸다 방을 닫는다("방장이 방을 닫았어요" 안내가 뜨지 않게).
+        private const float HostLeaveDelay = 1.5f;
 
         public static LocalEscapeSync Instance { get; private set; }
 
@@ -99,6 +102,28 @@ namespace ProjectCE.Features.LocalMulti
         public void RequestPutDown(int index, Vector3 ground, float yaw) => Send(index, PutDown, ground, yaw);
         public void RequestPour(int index) => Send(index, Pour, Vector3.zero, 0f);
 
+        public bool IsHost => NetworkServer.active;
+
+        public void BroadcastDepart(bool success)
+        {
+            if (!NetworkServer.active) return;
+            NetworkServer.SendToReady(new Msg.EscapeDeparted { Success = success });
+        }
+
+        public void LeaveToLobby()
+        {
+            var manager = LocalNetworkManager.Instance;
+            if (manager == null) return;
+            if (NetworkServer.active) manager.StartCoroutine(LeaveLater(manager));
+            else manager.Leave();
+        }
+
+        private static System.Collections.IEnumerator LeaveLater(LocalNetworkManager manager)
+        {
+            yield return new WaitForSecondsRealtime(HostLeaveDelay);
+            if (manager != null) manager.Leave();
+        }
+
         private static void Send(int index, byte action, Vector3 ground, float yaw)
         {
             if (!NetworkClient.isConnected) return;
@@ -170,6 +195,7 @@ namespace ProjectCE.Features.LocalMulti
         {
             NetworkClient.ReplaceHandler<Msg.FuelCanUpdate>(OnUpdate);
             NetworkClient.ReplaceHandler<Msg.FuelSnapshot>(OnSnapshot);
+            NetworkClient.ReplaceHandler<Msg.EscapeDeparted>(OnDeparted);
         }
 
         // 방장은 판정하면서 바로 적용하고 모두에게 보낸다(방장 화면은 OnUpdate에서 다시 적용하지 않음).
@@ -179,18 +205,23 @@ namespace ProjectCE.Features.LocalMulti
             var can = EscapeFuel.Find(msg.Index);
             if (can == null) return;
             int slot = LocalWorldSync.SlotOf(conn);
+            // 방장 판정: 들 때는 통에, 내려놓을 때는 그 자리에, 부을 때는 기장에게 손이 닿는지.
+            // 멀면 아무것도 하지 않는다(부탁한 사람 화면은 방장 소식이 올 때까지 그대로라 되돌릴 것이 없음).
             switch (msg.Action)
             {
                 case PickUp:
                     if (can.State != FuelCanState.Resting) return; // 이미 누가 듦
+                    if (!HostAuthority.HostAuthorityServer.AllowFuelCan(conn, can.Bottom, "연료통 들기")) return;
                     EscapeFuel.ApplyPickUp(can.Index, slot);
                     break;
                 case PutDown:
                     if (can.State != FuelCanState.Carried || can.CarrierSlot != slot) return;
+                    if (!HostAuthority.HostAuthorityServer.AllowFuelCan(conn, msg.Ground, "연료통 내려놓기")) return;
                     EscapeFuel.ApplyRest(can.Index, msg.Ground, msg.Yaw);
                     break;
                 case Pour:
                     if (can.State != FuelCanState.Carried || can.CarrierSlot != slot || EscapeFuel.Full) return;
+                    if (ProjectCE.Core.EscapeSites.HasCaptain && !HostAuthority.HostAuthorityServer.AllowFuelCan(conn, ProjectCE.Core.EscapeSites.CaptainPosition, "연료 붓기")) return;
                     EscapeFuel.ApplyPour(can.Index, EscapeFuel.LitersAfterPour(can), slot);
                     NetworkServer.SendToReady(new Msg.FuelCanUpdate
                     {
@@ -218,6 +249,13 @@ namespace ProjectCE.Features.LocalMulti
                     EscapeFuel.ApplyPour(msg.Index, msg.Liters, msg.Slot);
                     break;
             }
+        }
+
+        // 방장 화면은 EscapeFuel.RequestDepart에서 이미 적용했다.
+        private static void OnDeparted(Msg.EscapeDeparted msg)
+        {
+            if (NetworkServer.active || Instance == null) return;
+            EscapeFuel.ApplyDepart(msg.Success);
         }
 
         private static void OnSnapshot(Msg.FuelSnapshot msg)

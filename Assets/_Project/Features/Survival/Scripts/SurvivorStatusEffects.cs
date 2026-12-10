@@ -126,6 +126,13 @@ namespace ProjectCE.Features.Survival
             return Random.value < tuning.VomitChance;
         }
 
+        // 저장본·방장이 보낸 남은 시간으로 맞춘다(섬 세이브). 바닷물·구토 기록은 처음으로.
+        public void Restore(Effect effect, float seconds)
+        {
+            left[(int)effect] = Mathf.Max(0, seconds);
+            halved[(int)effect] = false;
+        }
+
         public void Reset()
         {
             for (int i = 0; i < Count; i++)

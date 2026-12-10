@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using ProjectCE.Core;
+using ProjectCE.Features.Survival;
 using UnityEngine;
 
 namespace ProjectCE.Features.Hunting
@@ -187,6 +189,32 @@ namespace ProjectCE.Features.Hunting
             else if (animal is FieldDeer d) died = d.Hit(blow, point);
             long id = IdOf(animal);
             if (died && id != 0 && wildlifeRole == WildlifeRole.Host) AnimalKilled?.Invoke(id, blow, point);
+        }
+
+        /// <summary>방장 판정용: 번호로 동물(살아 있거나 쓰러진 몸)의 지금 자리. 없으면 false.</summary>
+        public bool TryGetAnimalPosition(long id, out Vector3 position)
+        {
+            position = default;
+            if (!netAnimals.TryGetValue(id, out var animal)) return false;
+            Transform body = animal is Hare h ? h.body : animal is FieldRat r ? r.Body : animal is FieldBoar b ? b.Body
+                : animal is FieldWolf w ? w.Body : animal is FieldDeer d ? d.Body : null;
+            if (body == null) return false;
+            position = body.position;
+            return true;
+        }
+
+        /// <summary>방장 판정용: 이 동물이 이미 죽었는지(쓰러진 몸). 모르는 번호면 false.</summary>
+        public bool IsAnimalDead(long id) =>
+            netAnimals.TryGetValue(id, out var animal) && (animal is Hare h ? h.state == HareState.Dead : animal is FieldRat r ? r.Dead
+                : animal is FieldBoar b ? b.Dead : animal is FieldWolf w ? w.Dead : animal is FieldDeer d && d.Dead);
+
+        /// <summary>
+        /// 참가자: 방장이 이 몸을 가져가지 못하게 했다(너무 멂 등). 다시 물을 수 있게 기다리던 것을 지운다.
+        /// </summary>
+        public void ApplyClaimDenied(long id)
+        {
+            claimedIds.Remove(id);
+            if (pendingTake != null && IdOf(pendingTake) == id) pendingTake = null;
         }
 
         /// <summary>방장: 참가자가 동물을 맞혔다.</summary>
@@ -563,6 +591,19 @@ namespace ProjectCE.Features.Hunting
             return true;
         }
 
+        /// <summary>방장 판정용: 그 이름의 덤불 가운데와 반지름. 없는 덤불이면 false.</summary>
+        public bool TryGetBush(Vector3Int key, out Vector3 center, out float radius)
+        {
+            bushes ??= NewBushes();
+            int bush = bushes.IndexOf(key);
+            center = bush >= 0 ? bushes.Center(bush) : default;
+            radius = bush >= 0 ? bushes.Radius(bush) : 0f;
+            return bush >= 0;
+        }
+
+        /// <summary>한 번 딸 때 나오는 열매 최대 개수. 방장이 장부에 적을 양.</summary>
+        public static int BerriesPerPickMax => BerryMax;
+
         // ---- 손질한 자리에 남는 뼈·피 웅덩이(CarcassRemains)
 
         // 내 화면에 남기고, 멀티면 다른 사람에게도 알린다. 시드를 같이 보내 모든 화면에서 같은 모양이 나온다.
@@ -607,6 +648,30 @@ namespace ProjectCE.Features.Hunting
             pendingBush = new Vector3Int(int.MinValue, 0, 0);
             camp?.Notify("다른 사람이 먼저 열매를 땄어요");
         }
+
+        // ---- 생존 수치 보고·섬 세이브 (방장 판정 B2) ----
+
+        /// <summary>내 생존 수치 한 장. 방장에게 보고하고, 방장이면 섬 저장본에 남긴다.</summary>
+        public PlayerVitals CaptureVitals() => Vitals.Capture();
+
+        /// <summary>방장이 보낸(저장본의) 수치로 맞춘다. 기절 값(체력 0)이면 기절 흐름을 처음부터 탄다.</summary>
+        public bool RestoreVitals(PlayerVitals vitals)
+        {
+            if (!Vitals.Restore(vitals)) return false;
+            hungerStage = Vitals.HungerStage;
+            wasFainted = false;
+            return true;
+        }
+
+        /// <summary>생존 수치 규칙(방장이 보고를 검사할 때 최대 변화량을 여기서 읽는다).</summary>
+        public SurvivalTuning SurvivalRules => Vitals.Tuning;
+
+        /// <summary>섬의 물 지도. 방장이 손으로 떠 마시기(아이템 없이 수분이 오름)를 물가에서만 인정할 때 쓴다. 없으면 null.</summary>
+        public IWaterMap WaterMap => waterMap;
+
+        /// <summary>손으로 떠 마실 수 있는 거리(m)와 한 번에 오르는 비율(그릇 한 잔 대비).</summary>
+        public const float HandDrinkReach = WaterReach;
+        public const float HandDrinkShare = HandSip;
 
         /// <summary>방장: 늦게 들어온 사람에게 보낼 빈 덤불 목록.</summary>
         public void CollectPickedBushes(List<Vector3Int> keys, List<float> lefts)

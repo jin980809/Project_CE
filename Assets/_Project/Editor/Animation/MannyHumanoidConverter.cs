@@ -53,6 +53,8 @@ namespace ProjectCE.Editor
             // 벌목·채집
             "IP_Chop_Start_01", "IP_Chop_Loop_01", "IP_Chop_End_01", "IP_Pick_Up_Wood",
             "IP_Standing_Harvest_Mid", "IP_Standing_Harvest_Down", "IP_Crouch_Harvest_Down",
+            // 삽으로 땅 파기(12-10)
+            "IP_Dig",
             // 건설
             "IP_Build_Standing_Start", "IP_Build_Standing_Loop", "IP_Build_Standing_End",
             "IP_Build_Ground_Start", "IP_Build_Ground_Loop", "IP_Build_Ground_End",

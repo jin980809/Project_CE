@@ -1,3 +1,4 @@
+using ProjectCE.Core;
 using UnityEngine;
 
 namespace ProjectCE.Features.Survival
@@ -122,6 +123,37 @@ namespace ProjectCE.Features.Survival
             Health.NoRegen = Hunger.Starving || Thirst.Parched || Effects.BlocksRegen;
             Health.RegenScale = Tuning.RestHealthRegen(pose);
             return vomited;
+        }
+
+        /// <summary>지금 수치 한 장(방장 보고·섬 세이브).</summary>
+        public PlayerVitals Capture() => new PlayerVitals
+        {
+            Health = Health.Current,
+            Stamina = Stamina.Current,
+            Hunger = Hunger.Current,
+            Thirst = Thirst.Current,
+            Temperature = Warmth.Current,
+            Bleeding = Effects.Left(SurvivorStatusEffects.Effect.Bleeding),
+            Venom = Effects.Left(SurvivorStatusEffects.Effect.Venom),
+            FoodPoisoning = Effects.Left(SurvivorStatusEffects.Effect.FoodPoisoning),
+            Stiff = Effects.Left(SurvivorStatusEffects.Effect.Stiff),
+        };
+
+        /// <summary>저장본·방장이 보낸 수치로 맞춘다. 숫자가 아닌 값이 있으면 아무것도 바꾸지 않고 false.</summary>
+        public bool Restore(PlayerVitals vitals)
+        {
+            if (!vitals.IsFinite) return false;
+            Effects.Reset();
+            Effects.Restore(SurvivorStatusEffects.Effect.Bleeding, vitals.Bleeding);
+            Effects.Restore(SurvivorStatusEffects.Effect.Venom, vitals.Venom);
+            Effects.Restore(SurvivorStatusEffects.Effect.FoodPoisoning, vitals.FoodPoisoning);
+            Effects.Restore(SurvivorStatusEffects.Effect.Stiff, vitals.Stiff);
+            Hunger.Reset(Mathf.Min(vitals.Hunger, SurvivorHunger.Max - Effects.HungerCap));
+            Thirst.Reset(vitals.Thirst);
+            Warmth.Restore(vitals.Temperature);
+            Stamina.Restore(vitals.Stamina);
+            Health.Restore(vitals.Health);
+            return true;
         }
 
         /// <summary>구토: 수분과 포만감이 준다.</summary>

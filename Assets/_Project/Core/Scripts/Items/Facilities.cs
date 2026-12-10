@@ -14,6 +14,12 @@ namespace ProjectCE.Core
         FencePost,
         FencePanel,
         Ladder,
+        // 통나무 묶음(12-10): 3m×1m 묶음을 눕히거나 세운다. 건설(Construction)이 등록한다.
+        Board,
+        // 문(12-10): 폭 1m·높이 3m, 통나무 벽과 같은 자리에 세우고 E로 여닫는다. 건설(Construction)이 등록한다.
+        Door,
+        // 집 설계도(12-10): 6m×6m 통나무 집(바닥·벽·문·지붕)을 통나무 묶음·문 부품으로 한 번에 짓는다. 건설(Construction)이 등록한다.
+        House,
     }
 
     /// <summary>시설 하나를 미리보기·검사·짓는 방법. 그 시설을 가진 기능이 만들어 Facilities에 등록합니다.</summary>
@@ -53,6 +59,31 @@ namespace ProjectCE.Core
     }
 
     /// <summary>
+    /// 놓을 자리와 방향을 시설 쪽이 격자·다른 부품에 맞춰 정할 때 IFacilityBuilder와 함께 붙입니다(12-10 판자).
+    /// 놓기 화면은 커서가 가리킨 곳(hit)과 기본 방향을 넘기고, 돌려받은 pose로 미리보기를 놓고 짓습니다.
+    /// 다 지을 때 다시 볼 때는 IFacilityBuilder.CheckSpot(pose 그대로)을 씁니다.
+    /// T 키(Toggle)로 놓는 모양(예: 눕히기 ↔ 세우기)을 바꿉니다.
+    /// </summary>
+    public interface IFacilityPose
+    {
+        bool CheckPose(RaycastHit hit, Quaternion rotation, Transform person, out Pose pose, out string reason);
+
+        /// <summary>T를 눌렀을 때 바뀔 모양 안내(예: "T 세우기"). 없으면 null.</summary>
+        string ToggleHint { get; }
+
+        void Toggle();
+    }
+
+    /// <summary>
+    /// 놓는 자리(가운데)까지 손이 닿는 거리(m)를 시설 쪽이 정할 때 IFacilityBuilder와 함께 붙입니다(12-10 집 설계도).
+    /// 큰 시설은 가운데가 멀어도 가장자리가 가까우면 되므로 놓기 화면의 기본 거리보다 길게 줍니다.
+    /// </summary>
+    public interface IFacilityReach
+    {
+        float Reach { get; }
+    }
+
+    /// <summary>
     /// 시설을 짓는 기능과 놓을 자리를 고르는 기능(가방·제작)을 잇는 곳. 기능끼리 직접 참조하지 않으려고 Core에 둡니다.
     /// 예: 작업대는 인벤토리가, 모닥불은 사냥(모닥불·요리를 가진 쪽)이 등록하고, 놓기 화면은 종류만 보고 찾아 씁니다.
     /// </summary>
@@ -69,6 +100,9 @@ namespace ProjectCE.Core
             ResourceType.FencePostKit => FacilityKind.FencePost,
             ResourceType.FencePanelKit => FacilityKind.FencePanel,
             ResourceType.LadderKit => FacilityKind.Ladder,
+            ResourceType.BoardKit => FacilityKind.Board,
+            ResourceType.DoorKit => FacilityKind.Door,
+            ResourceType.HousePlan => FacilityKind.House,
             _ => FacilityKind.None,
         };
 

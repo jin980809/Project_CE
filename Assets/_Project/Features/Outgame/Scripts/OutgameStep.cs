@@ -18,8 +18,11 @@ namespace ProjectCE.Features.Outgame
         /// <summary>닉네임이 없는 계정만 거친다.</summary>
         Nickname,
 
-        /// <summary>메인화면: 멀티플레이, 설정, 종료.</summary>
+        /// <summary>메인화면: 싱글플레이(나중에), 멀티플레이, 설정, 로그아웃, 게임 종료.</summary>
         MainMenu,
+
+        /// <summary>설정: 닉네임 바꾸기, 계정 삭제. (소리·화면은 나중에)</summary>
+        Settings,
 
         /// <summary>멀티플레이: 참여하기, 방 생성하기.</summary>
         Multiplayer,

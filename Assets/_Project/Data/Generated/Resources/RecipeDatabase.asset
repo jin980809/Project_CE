@@ -209,3 +209,41 @@ MonoBehaviour:
       _amount: 6
     - _type: 3
       _amount: 3
+  - _id: shovel
+    _name: "\uC0BD"
+    _where: 1
+    _seconds: 3
+    _output: 42
+    _outputAmount: 1
+    _costs:
+    - _type: 0
+      _amount: 2
+    - _type: 1
+      _amount: 2
+  - _id: board
+    _name: "\uD1B5\uB098\uBB34 \uBB36\uC74C"
+    _where: 1
+    _seconds: 4
+    _output: 43
+    _outputAmount: 1
+    _costs:
+    - _type: 0
+      _amount: 3
+  - _id: door
+    _name: "\uBB38"
+    _where: 1
+    _seconds: 5
+    _output: 44
+    _outputAmount: 1
+    _costs:
+    - _type: 0
+      _amount: 4
+  - _id: house_plan
+    _name: "\uC9D1 \uC124\uACC4\uB3C4"
+    _where: 1
+    _seconds: 10
+    _output: 45
+    _outputAmount: 1
+    _costs:
+    - _type: 0
+      _amount: 120
