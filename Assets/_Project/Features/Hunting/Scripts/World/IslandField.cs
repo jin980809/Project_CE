@@ -777,6 +777,7 @@ namespace ProjectCE.Features.Hunting
             UpdateMelee(dt);
             UpdateTorch();
             UpdatePickUp(dt);
+            HighlightBush();
             UpdateTreat(dt);
             cam?.Close(Picking, pickFacing, dt);
             stunned -= dt;
@@ -3842,7 +3843,8 @@ namespace ProjectCE.Features.Hunting
         const int BerryMin = 2, BerryMax = 4;
         const float PoisonBerryChance = .25f;
         // 덤불 가장자리에서 이만큼(m) 안이면 딸 수 있다.
-        const float BushReach = 1.2f;
+        // 12-10: 덤불 크기를 모델에서 재면서 넉넉하게 늘림(덤불 바로 앞인데 안 되던 문제).
+        const float BushReach = 2f;
         BerryBushes bushes;
         int nearBush = -1;
         // 기획 수치표에 없는 값이라 인스펙터에 둔다(12-08 우선 60%·5분).
@@ -3887,7 +3889,7 @@ namespace ProjectCE.Features.Hunting
         enum BushAim { None, Branches, Berries }
         BushAim bushAim;
         // 조준점에서 덤불을 찾는 거리(m, 어깨 너머 시점의 조준 기준점에서).
-        const float BushAimRange = 6;
+        const float BushAimRange = 8;
         // 한 번 꺾을 때 얻는 덤불 가지, 풀잎 수(임시값).
         const int TwigMin = 1, TwigMax = 2, GrassMin = 1, GrassMax = 2;
 
@@ -3900,6 +3902,15 @@ namespace ProjectCE.Features.Hunting
             if (bushes.AimsAtBerries(bush, ray, BushAimRange, out float berryAt) && (!body || berryAt <= bodyAt + bushes.Radius(bush)))
                 return BushAim.Berries;
             return body ? BushAim.Branches : BushAim.None;
+        }
+
+        // 가리킨 덤불(꺾을 수 있을 때)·열매에 흰 아웃라인을 그린다. 다른 일을 하는 중이면 끈다.
+        void HighlightBush()
+        {
+            if (bushes == null) return;
+            bool show = nearBush >= 0 && !ActionBusy && !SpearAimView && !PlayerFocus.CursorWanted
+                && (bushAim == BushAim.Berries || bushAim == BushAim.Branches && bushes.CanStrip(nearBush));
+            bushes.Highlight(show ? nearBush : -1, bushAim == BushAim.Berries);
         }
 
         void StripBush(int bush)
