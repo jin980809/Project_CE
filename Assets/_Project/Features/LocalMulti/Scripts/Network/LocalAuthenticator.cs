@@ -110,12 +110,26 @@ namespace ProjectCE.Features.LocalMulti
                 return;
             if (LocalSession.LobbyRoomId != roomId) return;
 
+            // 같은 계정이 이미 들어와 있으면: 튕긴 뒤 다시 들어오는 경우가 대부분이다(옛 접속은 30초 동안 신호가 없어야 끊긴다).
+            // 옛 접속을 끊고 이번 요청은 거절한다. 참가자는 잠시 뒤 다시 시도해 들어온다(LocalOutgameLaunch).
+            // 바로 받지 않는 이유: 옛 접속이 정리되며 마지막 상태를 남긴 뒤에 들어와야 가방·수치를 그대로 돌려받는다.
+            // 방장 자신의 계정은 끊지 않는다(방장이 나가면 섬이 닫힘).
+            if (reason == null && owner != null && FindAccount(owner.AccountId) is { } old)
+            {
+                if (old is LocalConnectionToClient)
+                    reason = "이 계정은 이미 섬에 접속해 있어요.";
+                else
+                {
+                    Debug.Log($"[LocalMulti] 계정 {owner.AccountId}이(가) 다시 접속해 옛 접속 {old.connectionId}을 끊습니다.");
+                    old.Disconnect();
+                    reason = "이전 접속을 정리하고 있어요. 잠시 뒤 다시 들어가요.";
+                }
+            }
+
             // 기다리는 사이에 다른 사람이 들어왔을 수 있어서 인원 등을 다시 본다.
             reason ??= BasicReason(msg);
             if (reason == null && owner == null)
                 reason = "참가표가 맞지 않아요. 로비에서 다시 참가해 주세요.";
-            if (reason == null && IsAccountConnected(owner.AccountId))
-                reason = "이 계정은 이미 섬에 접속해 있어요.";
             if (reason != null)
             {
                 Reject(conn, reason);
@@ -125,12 +139,13 @@ namespace ProjectCE.Features.LocalMulti
             Accept(conn, owner.Nickname, owner.AccountId);
         }
 
-        private static bool IsAccountConnected(long accountId)
+        // 이 계정으로 이미 인증을 마친 접속. 손님(계정 0)은 찾지 않는다.
+        private static NetworkConnectionToClient FindAccount(long accountId)
         {
-            if (accountId == 0) return false;
-            foreach (var p in Players())
-                if (p.AccountId == accountId) return true;
-            return false;
+            if (accountId == 0) return null;
+            foreach (var conn in NetworkServer.connections.Values)
+                if (conn.authenticationData is LocalPlayerInfo info && info.AccountId == accountId) return conn;
+            return null;
         }
 
         private void Reject(NetworkConnectionToClient conn, string reason)
