@@ -31,6 +31,10 @@ namespace ProjectCE.Features.Outgame
         private OutgameStep? _shown;
         private float _busySince = -1f;
 
+        // 지금 선택된 칸과, 그게 비밀번호 칸이면 그 칸(선택이 바뀔 때만 다시 찾는다).
+        private GameObject _selected;
+        private InputField _passwordField;
+
         // OutgameFlow.Awake에서 Step들이 만들어진 뒤에 붙어야 해서 Start에서 연결한다.
         private void Start()
         {
@@ -77,6 +81,8 @@ namespace ProjectCE.Features.Outgame
 
         private void Update()
         {
+            KeepPasswordEnglish();
+
             if (_busyOverlay == null)
             {
                 return;
@@ -88,6 +94,40 @@ namespace ProjectCE.Features.Outgame
                 _busyOverlay.SetActive(show);
             }
         }
+
+        // 비밀번호 칸에서는 한글 입력(IME)을 끈다.
+        // 왜: 한/영이 한글인 채로 치면 "testpass"가 "ㅅㄷㄴ셈ㄴㄴ"로 들어가는데, 별표라 보이지 않아서 가입·로그인 비밀번호가 몰래 달라졌다.
+        // 또 uGUI InputField는 비밀번호 칸에서 한글 조합 중에 글자 위치가 어긋나 ArgumentOutOfRangeException(InputField.Append)을 낸다.
+        // InputField가 선택될 때 IME를 On으로 켜므로, 선택된 뒤에 Off로 바꾼다. 칸을 떠나면 InputField가 Auto로 되돌린다.
+        private void KeepPasswordEnglish()
+        {
+            var eventSystem = EventSystem.current;
+            if (eventSystem == null)
+            {
+                return;
+            }
+
+            var selected = eventSystem.currentSelectedGameObject;
+            if (selected != _selected)
+            {
+                _selected = selected;
+                _passwordField = selected != null && selected.TryGetComponent(out InputField field) && IsPassword(field) ? field : null;
+            }
+
+            if (_passwordField == null || !_passwordField.isFocused)
+            {
+                return;
+            }
+
+            var input = eventSystem.currentInputModule != null ? eventSystem.currentInputModule.input : null;
+            if (input != null && input.imeCompositionMode != IMECompositionMode.Off)
+            {
+                input.imeCompositionMode = IMECompositionMode.Off;
+            }
+        }
+
+        private static bool IsPassword(InputField field) =>
+            field.contentType == InputField.ContentType.Password || field.inputType == InputField.InputType.Password;
 
         private void Redraw()
         {
