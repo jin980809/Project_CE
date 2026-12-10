@@ -7,7 +7,7 @@ namespace ProjectCE.Features.Escape
     /// 비행기에 넣은 연료 합계와 연료통 부탁의 창구(G-01 연료통, 기장 급유).
     /// 내 생존자(<see cref="FuelCarrier"/>)는 Request로 부탁만 한다. 혼자면 바로 적용하고, 멀티면 <see cref="Net"/>이 방장에게 보내
     /// 방장이 판정한 결과를 모든 PC가 Apply로 적용한다. 그래서 이 기능은 네트워크를 모른다.
-    /// 저장은 아직 하지 않는다(12-09 결정: 섬을 다시 열면 0L부터).
+    /// 저장(12-10): 넣은 연료와 옮겨진 통 상태를 월드 저장본에 담는다(<see cref="EscapeSaveSection"/>). 단계는 통 상태로 다시 계산된다.
     /// 엔딩(12-10): 탈출·수리 단계는 리터가 아니라 기장에게 넣은(Used) 통 개수로 정한다. 통 상태는 이미 모든 PC가 맞추므로
     /// 늦게 들어온 사람도 같은 단계가 된다. 떠나기는 방장만 고를 수 있고, 결과(성공·실패)를 모든 PC에 알린다.
     /// </summary>
@@ -58,6 +58,11 @@ namespace ProjectCE.Features.Escape
 
         /// <summary>멀티일 때만 있음(LocalMulti가 넣음).</summary>
         public static IEscapeFuelNet Net { get; set; }
+
+        /// <summary>방장: 저장본으로 통·연료를 통째로 바꿨다. 멀티는 참가자 모두에게 다시 알린다(LocalMulti).</summary>
+        public static event Action Restored;
+
+        internal static void RaiseRestored() => Restored?.Invoke();
 
         /// <summary>누가 기장에게 연료를 부었다(넣은 양, 새 합계, 부은 사람 자리). 모든 PC에서 불린다.</summary>
         public static event Action<float, float, int> Poured;
@@ -145,6 +150,9 @@ namespace ProjectCE.Features.Escape
         /// <summary>늦게 들어온 사람: 이미 쓰인 통을 기장 대사 없이 없앤다.</summary>
         public static void ApplyUsedSilently(int index) => Find(index)?.SetUsed();
 
+        /// <summary>통을 섬 생성이 놓은 처음 자리로 돌린다(저장본 되살리기).</summary>
+        public static void ApplyHome(int index) => Find(index)?.ResetHome();
+
         /// <summary>늦게 들어온 사람이 방장의 합계를 받을 때.</summary>
         public static void ApplyLiters(float liters) => Liters = liters;
 
@@ -155,6 +163,7 @@ namespace ProjectCE.Features.Escape
             LocalSlot = 0;
             Net = null;
             Poured = null;
+            Restored = null;
             Departing = false;
         }
     }
