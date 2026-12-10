@@ -8,15 +8,49 @@ namespace ProjectCE.Features.Escape
     /// 내 생존자(<see cref="FuelCarrier"/>)는 Request로 부탁만 한다. 혼자면 바로 적용하고, 멀티면 <see cref="Net"/>이 방장에게 보내
     /// 방장이 판정한 결과를 모든 PC가 Apply로 적용한다. 그래서 이 기능은 네트워크를 모른다.
     /// 저장은 아직 하지 않는다(12-09 결정: 섬을 다시 열면 0L부터).
+    /// 엔딩(12-10): 탈출·수리 단계는 리터가 아니라 기장에게 넣은(Used) 통 개수로 정한다. 통 상태는 이미 모든 PC가 맞추므로
+    /// 늦게 들어온 사람도 같은 단계가 된다. 떠나기는 방장만 고를 수 있고, 결과(성공·실패)를 모든 PC에 알린다.
     /// </summary>
     public static class EscapeFuel
     {
         /// <summary>비행기에 넣은 연료(L).</summary>
         public static float Liters { get; private set; }
 
-        public static float Goal => EscapeTuning.Current.Goal;
         public static float Max => EscapeTuning.Current.Max;
-        public static bool Ready => Liters >= Goal - .001f;
+
+        /// <summary>기장에게 넣은 연료통 개수.</summary>
+        public static int CansPoured
+        {
+            get
+            {
+                int count = 0;
+                foreach (var can in FuelCan.All)
+                    if (can != null && can.State == FuelCanState.Used) count++;
+                return count;
+            }
+        }
+
+        /// <summary>탈출할 만큼 넣었음(필요 개수 이상).</summary>
+        public static bool Ready => CansPoured >= EscapeTuning.Current.RequiredCans;
+
+        /// <summary>비행기 수리 단계(넣은 통 개수로 정함).</summary>
+        public static PlaneStage Stage
+        {
+            get
+            {
+                var t = EscapeTuning.Current;
+                int cans = CansPoured;
+                if (cans >= t.RepairedCans) return PlaneStage.Repaired;
+                return cans >= t.RepairStartCans ? PlaneStage.Repairing : PlaneStage.Damaged;
+            }
+        }
+
+        /// <summary>떠나기를 고를 수 있는 사람(혼자면 나, 멀티면 방장).</summary>
+        public static bool IsHost => Net == null || Net.IsHost;
+
+        /// <summary>떠나는 중(페이드·결과 문구). 그동안 다시 떠날 수 없다.</summary>
+        public static bool Departing { get; internal set; }
+
         public static bool Full => Liters >= Max - .001f;
 
         /// <summary>내 자리 번호. 혼자면 0, 멀티면 LocalMulti가 정한다.</summary>
@@ -44,7 +78,11 @@ namespace ProjectCE.Features.Escape
         }
 
         /// <summary>새 섬을 열었을 때.</summary>
-        internal static void ResetIsland() => Liters = 0f;
+        internal static void ResetIsland()
+        {
+            Liters = 0f;
+            Departing = false;
+        }
 
         // ---- 부탁 (내 생존자) ----
 
@@ -87,6 +125,23 @@ namespace ProjectCE.Features.Escape
             Poured?.Invoke(added, liters, slot);
         }
 
+        /// <summary>방장: 떠나기. 지금 넣은 통이 필요 개수 이상이면 성공. 방장이 아니면 아무것도 하지 않는다.</summary>
+        public static void RequestDepart()
+        {
+            if (!IsHost || Departing) return;
+            bool success = Ready;
+            if (Net != null) Net.BroadcastDepart(success);
+            ApplyDepart(success);
+        }
+
+        /// <summary>떠나기 결과를 적용(모든 PC). 페이드와 결과 문구는 <see cref="EscapeEnding"/>이 맡는다.</summary>
+        public static void ApplyDepart(bool success)
+        {
+            if (Departing) return;
+            Departing = true;
+            EscapeEnding.Play(success);
+        }
+
         /// <summary>늦게 들어온 사람: 이미 쓰인 통을 기장 대사 없이 없앤다.</summary>
         public static void ApplyUsedSilently(int index) => Find(index)?.SetUsed();
 
@@ -100,6 +155,7 @@ namespace ProjectCE.Features.Escape
             LocalSlot = 0;
             Net = null;
             Poured = null;
+            Departing = false;
         }
     }
 }

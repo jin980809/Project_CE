@@ -4,8 +4,8 @@ using UnityEngine;
 namespace ProjectCE.Features.Escape
 {
     /// <summary>
-    /// 연료·기장 수치와 기장 대사. 탈출 목표(60L)·최대(100L)는 기획 시트(GlobalConfig)에서 읽고,
-    /// 시트에 없는 값(통 하나의 양, 거리, 대사)만 여기에 둔다(12-08 수치표 규칙).
+    /// 연료·기장·엔딩 수치와 기장 대사. 최대 급유량(100L)은 기획 시트(GlobalConfig)에서 읽고,
+    /// 시트에 없는 값(통 하나의 양, 필요한 통 개수, 거리, 대사)만 여기에 둔다(12-08 수치표 규칙).
     /// 기획이 바꾸려면 메뉴 Create > ProjectCE > Escape > Escape Tuning으로 에셋을 만들어
     /// Assets/_Project/Features/Escape/Resources/Escape/EscapeTuning.asset에 두면 된다. 없으면 아래 기본값을 쓴다.
     /// </summary>
@@ -24,6 +24,24 @@ namespace ProjectCE.Features.Escape
         [Tooltip("기장과 이야기할 수 있는 거리(m, 수평).")]
         [Min(.5f)] public float CaptainRange = 2.6f;
 
+        [Header("엔딩 (12-10 임시 엔딩: 리터 대신 넣은 통 개수로 판정)")]
+        [Tooltip("탈출에 성공하려면 기장에게 넣어야 하는 연료통 개수.")]
+        [Min(1)] public int RequiredCans = 4;
+        [Tooltip("이 개수를 넣으면 기장이 부러진 날개로 가서 고치기 시작한다(비행기: 고치는 중 모델).")]
+        [Min(1)] public int RepairStartCans = 1;
+        [Tooltip("이 개수를 넣으면 수리가 끝난다(비행기: 고친 모델). 이때부터 방장이 기장에게 '떠난다'를 고를 수 있다.")]
+        [Min(1)] public int RepairedCans = 2;
+        [Tooltip("기장이 걷는 속도(m/s).")]
+        [Min(.2f)] public float CaptainWalkSpeed = 1.4f;
+        [Tooltip("기장이 날개를 고치러 물에 들어가는 최대 깊이(m).")]
+        [Min(0)] public float CaptainMaxWadeDepth = .8f;
+        [Tooltip("화면이 어두워지는/밝아지는 시간(초).")]
+        [Min(.1f)] public float FadeSeconds = 1.5f;
+        [Tooltip("검은 화면에 결과 문구를 보여 주는 시간(초).")]
+        [Min(.5f)] public float ResultSeconds = 3f;
+        [TextArea] public string EscapeSuccessText = "탈출에 성공했다!";
+        [TextArea] public string EscapeFailText = "연료가 모자라 탈출에 실패했다…\n섬으로 돌아왔다.";
+
         [Header("기장")]
         [Tooltip("기장 키를 내 생존자 키의 몇 배로 맞출지(1 = 같은 키). 생존자를 못 찾으면 CaptainHeight(m)를 쓴다.")]
         [Min(.1f)] public float CaptainHeightScale = 1f;
@@ -31,7 +49,6 @@ namespace ProjectCE.Features.Escape
         [Min(.3f)] public float CaptainHeight = 1.8f;
 
         [Header("시트 값이 비어 있을 때")]
-        [Min(0)] public float FallbackGoal = 60f;
         [Min(0)] public float FallbackMax = 100f;
 
         [Header("말풍선")]
@@ -39,16 +56,17 @@ namespace ProjectCE.Features.Escape
         [Tooltip("말풍선이 보이는 최대 거리(m).")]
         [Min(1f)] public float BubbleDistance = 40f;
 
-        [Header("기장 대사  {0} 넣은 양, {1} 지금 합계, {2} 탈출 목표, {3} 남은 양, {4} 목표 대비 %")]
-        [TextArea] public string PourLine = "좋아, {0}L 넣었어. 지금 {1}L야. 뜨려면 {2}L는 있어야 해.";
-        [TextArea] public string PourReadyLine = "{1}L! 이제 뜰 수 있겠어!";
-        [TextArea] public string StatusLine = "지금 연료는 {1}L야. {3}L만 더 모아 줘.";
+        [Header("기장 대사  {0} 넣은 통 개수, {1} 필요한 통 개수, {2} 남은 통 개수")]
+        [TextArea] public string PourLine = "좋아, 연료통 {0}개째야. 뜨려면 {1}개는 있어야 해.";
+        [TextArea] public string RepairStartLine = "고마워! 연료가 왔으니 부러진 날개부터 고쳐 볼게. ({0}/{1})";
+        [TextArea] public string RepairedLine = "날개 수리 끝! 연료통 {2}개만 더 있으면 안전하게 뜰 수 있어. ({0}/{1})";
+        [TextArea] public string PourReadyLine = "연료통 {0}개! 이제 뜰 수 있겠어!";
+        [TextArea] public string StatusLine = "지금 연료통 {0}개야. {2}개만 더 모아 줘.";
         [TextArea] public string StatusEmptyLine = "아직 연료가 한 방울도 없어. 연료통을 찾아 줘.";
-        [TextArea] public string StatusReadyLine = "{1}L 있어. 이제 언제든 뜰 수 있어.";
+        [TextArea] public string StatusRepairingLine = "날개를 고치는 중이야. 연료통은 계속 가져다줘. ({0}/{1})";
+        [TextArea] public string StatusReadyLine = "연료통 {0}개 있어. 이제 언제든 뜰 수 있어.";
+        [TextArea] public string StatusWaitHostLine = "비행기는 고쳤어. 떠날지는 방장이 정해 줘. ({0}/{1})";
         [TextArea] public string FullLine = "탱크가 꽉 찼어. 더는 못 넣어.";
-
-        /// <summary>탈출에 필요한 연료(L). 시트 EscapeSuccessFuel(6000 = 60L).</summary>
-        public float Goal => Tables.Config.EscapeSuccessFuel is int v ? v / 100f : FallbackGoal;
 
         /// <summary>최대 급유량(L). 시트 FuelMax(10000 = 100L).</summary>
         public float Max => Tables.Config.FuelMax is int v ? v / 100f : FallbackMax;
@@ -68,15 +86,11 @@ namespace ProjectCE.Features.Escape
             }
         }
 
-        /// <summary>대사 틀에 숫자를 넣는다. 0.5L 단위라 소수 한 자리까지만 보인다.</summary>
-        public string Format(string line, float added, float liters)
+        /// <summary>대사 틀에 넣은 통 개수를 넣는다.</summary>
+        public string Format(string line, int cans)
         {
-            float goal = Goal;
-            float left = Mathf.Max(0f, goal - liters);
-            float percent = goal > 0f ? Mathf.Min(100f, liters / goal * 100f) : 100f;
-            return string.Format(line, L(added), L(liters), L(goal), L(left), Mathf.FloorToInt(percent));
+            int left = Mathf.Max(0, RequiredCans - cans);
+            return string.Format(line, cans, RequiredCans, left);
         }
-
-        private static string L(float liters) => liters.ToString("0.#");
     }
 }

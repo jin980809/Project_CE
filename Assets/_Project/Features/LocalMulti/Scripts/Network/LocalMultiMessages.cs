@@ -406,6 +406,12 @@ namespace ProjectCE.Features.LocalMulti
             public float Liters;
         }
 
+        /// <summary>방장 → 모두: 방장이 기장에게 떠나기를 골랐다(Success = 연료통이 충분해 탈출 성공). 12-10 엔딩.</summary>
+        public struct EscapeDeparted : NetworkMessage
+        {
+            public bool Success;
+        }
+
         /// <summary>방장 → 늦게 들어온 참가자: 옮겨진 연료통들의 상태와 연료 합계.</summary>
         public struct FuelSnapshot : NetworkMessage
         {

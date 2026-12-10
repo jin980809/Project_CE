@@ -8,7 +8,7 @@ namespace ProjectCE.Features.Escape
     /// 내 생존자가 연료통을 두 손으로 들고 기장에게 가져가는 조작(G-01, 기장 급유). <see cref="EscapeWorld"/>가 생존자에 붙인다.
     /// - 연료통 가까이에서 E: 줍는 동작 뒤 손에 든다. 들고 있던 퀵슬롯 아이템은 넣는다.
     /// - 들고 있을 때 E: 기장 옆이면 연료를 붓고(통은 없어짐), 아니면 앞에 내려놓는다.
-    /// - 빈손으로 기장 옆에서 E: 지금 연료가 얼마나 찼는지 묻는다.
+    /// - 빈손으로 기장 옆에서 E: 지금 연료가 얼마나 찼는지 묻는다. 비행기를 고친 뒤(통 2개)에는 방장에게 떠나기 선택지를 연다(12-10 엔딩).
     /// 들고 있는 동안은 PlayerFocus.FuelCanHeld(이동 -10%, 퀵슬롯·활 겨누기 막힘)와 InteractTaken(다른 E 막힘)을 켠다.
     /// 연료통은 가방 아이템이 아니라 세계에 있는 물건이다(시트 Item 6101 KeyItem, Slot Hand, 1개).
     /// </summary>
@@ -68,6 +68,10 @@ namespace ProjectCE.Features.Escape
         private void Update()
         {
             FindParts();
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            // 테스트(혼자 플레이만): F6 = 남은 연료통 하나를 기장에게 바로 넣는다. 엔딩 단계를 빨리 보려고 둔다.
+            if (EscapeFuel.Net == null && Keyboard.current != null && Keyboard.current.f6Key.wasPressedThisFrame) PourAnyForTest();
+#endif
             _carried = EscapeFuel.CarriedByMe();
             PlayerFocus.FuelCanHeld = _carried != null;
             var captain = CaptainNpc.Current;
@@ -96,7 +100,7 @@ namespace ProjectCE.Features.Escape
             }
 
             bool busy = _worker != null && _worker.IsBusy;
-            bool free = !PlayerFocus.CursorWanted && (_crafter == null || !_crafter.IsDown);
+            bool free = !PlayerFocus.CursorWanted && !EscapeFuel.Departing && (_crafter == null || !_crafter.IsDown);
             _nearCaptain = free && captain != null && captain.InRange(position);
             _nearCan = free && !busy && _carried == null ? NearestCan(position) : null;
             // 들고 있으면 E는 항상 이쪽 것(내려놓기·붓기). 빈손이면 통이나 기장이 가까울 때만.
@@ -127,9 +131,26 @@ namespace ProjectCE.Features.Escape
             if (_nearCaptain)
             {
                 captain.FaceTowards(position);
-                captain.SayStatus();
+                if (!CanDepartHere(captain)) captain.SayStatus();
+                else if (EscapeFuel.IsHost) DepartMenu.Open(gameObject);
+                else captain.SayWaitForHost();
             }
         }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        private static void PourAnyForTest()
+        {
+            foreach (var can in FuelCan.All)
+            {
+                if (can == null || can.State != FuelCanState.Resting) continue;
+                EscapeFuel.ApplyPour(can.Index, EscapeFuel.LitersAfterPour(can), EscapeFuel.LocalSlot);
+                return;
+            }
+        }
+#endif
+
+        // 비행기를 다 고쳤고 기장이 제자리에 돌아와 있을 때만 떠나기를 묻는다.
+        private static bool CanDepartHere(CaptainNpc captain) => EscapeFuel.Stage == PlaneStage.Repaired && captain.AtHome;
 
         /// <summary>내가 든 통을 손에 맞춘다. <see cref="FuelCanHoldLate"/>가 모든 LateUpdate 뒤에 부른다.</summary>
         internal void HoldCarried()
@@ -192,11 +213,16 @@ namespace ProjectCE.Features.Escape
             if (_pickingUp != null) return null;
             if (_carried != null)
             {
-                if (_nearCaptain) return EscapeFuel.Full ? "[E] 기장에게 말 걸기 (탱크가 가득 찼어요)" : "[E] 기장에게 연료 넣기 (" + _carried.Liters.ToString("0.#") + "L)";
+                if (_nearCaptain) return EscapeFuel.Full ? "[E] 기장에게 말 걸기 (탱크가 가득 찼어요)" : "[E] 기장에게 연료통 주기 (" + EscapeFuel.CansPoured + "/" + T.RequiredCans + ")";
                 return "[E] 연료통 내려놓기";
             }
-            if (_nearCan != null) return "[E] 연료통 들기 (" + _nearCan.Liters.ToString("0.#") + "L)";
-            if (_nearCaptain && PlayerFocus.InteractTaken) return "[E] 기장에게 연료 물어보기";
+            if (_nearCan != null) return "[E] 연료통 들기";
+            if (_nearCaptain && PlayerFocus.InteractTaken)
+            {
+                var captain = CaptainNpc.Current;
+                if (captain != null && CanDepartHere(captain)) return EscapeFuel.IsHost ? "[E] 기장에게 떠나자고 하기" : "[E] 기장에게 말 걸기";
+                return "[E] 기장에게 연료 물어보기";
+            }
             return null;
         }
 
