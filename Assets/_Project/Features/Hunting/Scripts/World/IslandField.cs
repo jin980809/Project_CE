@@ -2101,11 +2101,13 @@ namespace ProjectCE.Features.Hunting
         // 짐승을 맞힌 창은 몸에 박혀 따라가지 않고 그 자리 아래로 떨어진다(짐승이 달아나거나 치워져도 창을 잃지 않게).
 
         // 창이 나가는 빠르기(m/s), 젖혀 드는 시간, 던지는 동작 시간(초), 한 번 던지는 데 드는 기력(모두 임시값).
-        const float SpearSpeed = 24, SpearRaiseSeconds = .3f, SpearThrowSeconds = .55f, SpearThrowStamina = 10;
+        // 젖혀 드는 시간과 던지는 동작 시간은 다른 사람 아바타(SurvivorGear)도 같은 값으로 보인다.
+        const float SpearSpeed = 24, SpearThrowStamina = 10;
+        internal const float SpearRaiseSeconds = .3f, SpearThrowSeconds = .55f;
         // 십자선이 이보다 먼 곳(또는 하늘)을 가리키면 이 거리의 십자선 위 점에 영점을 맞춰 던진다(그 너머는 떨어짐).
         const float SpearZero = 12;
-        // 짐승에게 주는 힘(m/s). 방장 판정(HuntRule)은 15 이하를 창으로 본다.
-        const float SpearBlow = 9;
+        // 짐승에게 주는 힘(m/s). 방장 판정(HostAuthority HuntRule.ThrownBlow)이 이 힘(찌르기 15 초과, 화살 33 미만)으로 던진 창을 알아본다.
+        const float SpearBlow = 20;
         // 물에 들어가면 이만큼으로 느려진다. 물에 들어간 자리 둘레 이 안의 물고기를 잡고, 빗나가면 이 둘레가 놀란다.
         const float SpearWaterSlow = .3f, SpearFishRadius = .6f, SpearScareRadius = 2.5f;
         // 땅·나무에 박히는 깊이, 짐승에게 맞고 떨어진 창이 땅 위에 뜨는 높이(m).
@@ -2125,6 +2127,12 @@ namespace ProjectCE.Features.Hunting
             public bool spent;
             // 가방에서 창을 뺐는지. 날아가는 동안은 아직 가방에 있다(방장이 물고기·짐승 맞히기를 "가방에 창이 있는지"로 판정하므로).
             public bool paid;
+            // 내 창 번호(다른 사람에게 박힌 자리·회수를 알릴 때). 다른 사람 창(ghost)은 보이기만 하고 key로 찾는다.
+            public int id;
+            public bool ghost;
+            public long key;
+            // 물에 들어가며 물고기를 잡아 창끝에 꽂혀 있다.
+            public bool fish;
         }
         readonly List<ThrownSpear> spears = new List<ThrownSpear>();
 
@@ -2151,7 +2159,14 @@ namespace ProjectCE.Features.Hunting
         void Settle(ThrownSpear s)
         {
             s.stuck = true;
-            if (!PaySpear(s) && s.body) Destroy(s.body.gameObject);
+            if (s.ghost) return;
+            if (!PaySpear(s))
+            {
+                if (s.body) Destroy(s.body.gameObject);
+                NotifySpearGone(s);
+                return;
+            }
+            NotifySpearSettled(s);
         }
 
         bool spearAiming;
@@ -2243,9 +2258,10 @@ namespace ProjectCE.Features.Hunting
                 float time = delta.magnitude / SpearSpeed;
                 velocity = delta / time - Physics.gravity * (time * .5f);
             }
-            var spear = new ThrownSpear { body = blade.CreateThrown(), tip = tip, velocity = velocity };
+            var spear = new ThrownSpear { body = blade.CreateThrown(), tip = tip, velocity = velocity, id = ++nextSpearId };
             spears.Add(spear);
             blade.Hide();
+            NotifySpearThrown(spear);
             // 어깨에서 창끝 사이에 있는 것은 바로 맞힌다.
             if (!StrikeSpear(spear, archer.Shoulders, tip)) PlaceSpear(spear);
         }
@@ -2268,9 +2284,11 @@ namespace ProjectCE.Features.Hunting
                 s.tip = next;
                 PlaceSpear(s);
                 if (next.y > SpearLostHeight) continue;
-                PaySpear(s);
                 Destroy(s.body.gameObject);
                 spears.RemoveAt(i);
+                if (s.ghost) continue;
+                PaySpear(s);
+                NotifySpearGone(s);
                 camp.Notify("창이 깊은 물속으로 사라졌어요");
             }
         }
@@ -2290,10 +2308,12 @@ namespace ProjectCE.Features.Hunting
             float t = from.y - to.y > 1e-4f ? Mathf.Clamp01((from.y - surface) / (from.y - to.y)) : 1;
             var at = Vector3.Lerp(from, to, t);
             s.velocity *= SpearWaterSlow;
-            if (s.spent || fishSchool == null) return;
+            // 다른 사람 창은 보이기만 한다(물고기는 던진 사람 PC가 잡고, 박힌 자리 소식에 물고기가 같이 온다).
+            if (s.spent || s.ghost || fishSchool == null) return;
             caughtFishId = 0;
             if (fishSchool.TryCatch(at, SpearFishRadius))
             {
+                s.fish = true;
                 SurvivorBlade.ShowFish(s.body, true);
                 LandFish(at, false);
             }
@@ -2304,6 +2324,15 @@ namespace ProjectCE.Features.Hunting
         bool StrikeSpear(ThrownSpear s, Vector3 from, Vector3 to)
         {
             Vector3 point;
+            // 다른 사람 창은 짐승을 맞히지 않고 나무·땅에만 꽂힌다(맞힌 것은 던진 사람 PC가 정하고, 박힌 자리는 SettleRemote로 맞춤).
+            if (s.ghost)
+            {
+                if (!SolidAlong(from, to, out point)) return false;
+                s.tip = point + s.velocity.normalized * SpearDepth;
+                PlaceSpear(s);
+                s.stuck = true;
+                return true;
+            }
             if (s.spent)
             {
                 if (!SolidAlong(from, to, out point)) return false;
@@ -2382,7 +2411,7 @@ namespace ProjectCE.Features.Hunting
             float best = float.MaxValue;
             foreach (var s in spears)
             {
-                if (!s.stuck || !s.body) continue;
+                if (!s.stuck || s.ghost || !s.body) continue;
                 float gap = GearGap(s.body.position + s.body.forward * (SurvivorBlade.Length * .5f));
                 if (gap >= best) continue;
                 best = gap;
@@ -2429,6 +2458,7 @@ namespace ProjectCE.Features.Hunting
             }
             Destroy(s.body.gameObject);
             spears.Remove(s);
+            NotifySpearGone(s);
             camp.Notify("창을 회수했어요");
         }
 

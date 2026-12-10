@@ -8,7 +8,7 @@ namespace ProjectCE.Features.Hunting
     /// 내 생존자는 IslandField가 Archer·SurvivorBlade·SurvivorTorch로 그리는데, 다른 사람 아바타에는 그게 없어서
     /// 활을 겨누거나 창을 들어도 맨손으로 보였다. 같은 부품을 아바타 모델에 붙이고, 받은 <see cref="State"/>대로 움직인다.
     /// - 활: 등에 메기·꺼내기·겨누기(당기기는 Archer가 겨누는 시간으로 스스로 계산), 쏘면 Released로 시위가 풀린다.
-    /// - 창: 낚시 클립(겨누기·던지기·거두기) 동안 두 손에, 던진 뒤에는 겨눈 물속에 꽂힌 모양. 땅에서 찌르면 내지르기.
+    /// - 창: 겨누면 어깨 위로 젖혀 들고, 던지면(Hurled) 팔을 휘두른 뒤 손에서 사라진다. 땅에서 찌르면 내지르기.
     /// - 횃불: 오른손에 들고 불빛(FireSource)도 켠다.
     /// - 허리에 맨 토끼·쥐: 물리 없이 고정된 모양으로 매단다(다른 사람 화면에서는 흔들림이 안 보여도 된다고 봄).
     /// 클립은 아바타의 SurvivorMotion이 튼다. 순서: BeforeMotion → SurvivorMotion.Tick → AfterMotion.
@@ -37,7 +37,7 @@ namespace ProjectCE.Features.Hunting
         }
 
         // 받은 겨누는 방향을 따라가는 빠르기, 클립에서 재지 못했을 때 창이 손을 떠나는 순간(초).
-        const float LookSharpness = 12, DefaultStrike = .45f;
+        const float LookSharpness = 12;
 
         const float HareScale = 1.4f, RatScale = 1.4f;
         // 허리 자리(골반 기준, 오른쪽 x·위 y·앞 z). Belt·IslandField의 자리와 같은 값.
@@ -65,7 +65,9 @@ namespace ProjectCE.Features.Hunting
         Quaternion look;
         bool lookSet;
         int swings = int.MinValue;
-        float swing = -1, thrown = -1;
+        float swing = -1;
+        // 창을 젖혀 든 정도(0~1)와 던지는 동작 진행도(0→1, 아니면 음수). 던지는 동작은 Hurled로 시작한다.
+        float spearRaise, hurl = -1;
 
         /// <summary>body: 아바타(자식에 생존자 모델이 있어야 한다). 뼈를 못 찾으면 예외.</summary>
         public SurvivorGear(Transform body)
@@ -104,6 +106,11 @@ namespace ProjectCE.Features.Hunting
             var want = Quaternion.Euler(state.AimPitch, state.AimYaw, 0);
             look = lookSet ? Quaternion.Slerp(look, want, 1 - Mathf.Exp(-LookSharpness * dt)) : want;
             lookSet = true;
+            // 창 던지기(12-10): 겨누는 동안 창을 어깨 위로 젖혀 들고, 던지면 팔을 휘두른다(내 생존자와 같은 Archer.Javelin).
+            if (hurl >= 0 && (hurl += dt / IslandField.SpearThrowSeconds) > 1) hurl = -1;
+            bool spearUp = state.Held == Hand.Spear && state.SpearAiming && !swimming;
+            spearRaise = Mathf.MoveTowards(spearRaise, spearUp || hurl >= 0 ? 1 : 0, dt / IslandField.SpearRaiseSeconds);
+            archer.Javelin(spearRaise, hurl, look);
             archer.Pose(look, archer.Shoulders + look * Vector3.forward * 30);
 
             bool torchHeld = state.Held == Hand.Torch && !swimming;
@@ -165,31 +172,36 @@ namespace ProjectCE.Features.Hunting
                 swings = state.Swings;
             }
             if (swing >= 0 && (swing += dt) > IslandField.SwingSeconds) swing = -1;
-            if (state.Held != Hand.Spear || swimming)
+            // 던진 창이 손을 떠난 뒤에는 손에 그리지 않는다(날아가는 창은 IslandField.ThrowRemote).
+            if (state.Held != Hand.Spear || swimming || hurl >= Archer.JavelinReleaseAt)
             {
                 spear.Hide();
-                thrown = -1;
                 return;
             }
-            var shown = motion != null ? motion.Shown : SurvivorMotion.Activity.None;
-            bool collecting = shown == SurvivorMotion.Activity.SpearCatch || shown == SurvivorMotion.Activity.SpearMiss;
-            if (shown == SurvivorMotion.Activity.SpearThrow) thrown = thrown < 0 ? 0 : thrown + dt;
-            else thrown = -1;
             var hand = archer.RightFist;
-            float strike = motion != null && motion.SpearStrike.HasValue ? motion.SpearStrike.Value : DefaultStrike;
-            if (thrown >= strike)
-                spear.Plant(state.SpearTarget + Vector3.down * .15f, body.position + Vector3.up * 1.6f);
-            else if (collecting || shown == SurvivorMotion.Activity.SpearAim || shown == SurvivorMotion.Activity.SpearThrow)
+            if (spearRaise > 0)
             {
-                var forward = body.forward;
-                forward.y = 0;
-                var toward = collecting ? forward.normalized + Vector3.up * .3f : state.SpearTarget - hand;
-                spear.Hold(hand, archer.LeftFist, toward, state.SpearCaught && collecting);
+                // 평소 들기(촉을 위로 세움)에서 겨누는 쪽으로 돌린다(IslandField.TickSpear와 같음).
+                var flat = body.forward;
+                flat.y = 0;
+                flat = flat.sqrMagnitude > 1e-6f ? flat.normalized : Vector3.forward;
+                var carry = Quaternion.AngleAxis(-60, Vector3.Cross(Vector3.up, flat)) * flat;
+                float raise = Mathf.SmoothStep(0, 1, spearRaise);
+                var grip = Vector3.Lerp(hand, archer.RightGrip, raise);
+                var toward = state.SpearTarget - grip;
+                if (toward.sqrMagnitude < 1) toward = look * Vector3.forward;
+                spear.Aim(grip, Vector3.Slerp(carry, toward.normalized, raise));
+                return;
             }
-            else
-                spear.Tick(true, hand, body.forward, swing >= 0 ? swing / IslandField.SwingSeconds : -1, state.SpearAiming ? state.SpearTarget : (Vector3?)null);
+            spear.Tick(true, hand, body.forward, swing >= 0 ? swing / IslandField.SwingSeconds : -1, null);
         }
 
+        /// <summary>그 사람이 창을 던졌다: 팔을 휘두르는 모양을 시작한다(날아가는 창은 IslandField.ThrowRemote).</summary>
+        public void Hurled()
+        {
+            hurl = 0;
+            spearRaise = 1;
+        }
         /// <summary>그 사람이 화살을 쐈다: 시위를 놓는다(날아가는 화살은 IslandField.ShootRemote).</summary>
         public void Released() => archer.Release();
 

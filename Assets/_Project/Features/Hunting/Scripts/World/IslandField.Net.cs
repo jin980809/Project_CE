@@ -452,7 +452,7 @@ namespace ProjectCE.Features.Hunting
                 return new SurvivorGear.State
                 {
                     Held = torch != null && torch.Held ? SurvivorGear.Hand.Torch
-                        : SpearHeld && !swimming && !fainted ? SurvivorGear.Hand.Spear
+                        : SpearHeld && !SpearFlying && !swimming && !fainted ? SurvivorGear.Hand.Spear
                         : RodHeld && !swimming && !fainted ? SurvivorGear.Hand.Rod : SurvivorGear.Hand.None,
                     BowShown = heldItem == null || BowOwned,
                     BowOut = heldItem == null ? archer != null && !archer.Stowed : BowHeld,
@@ -488,6 +488,85 @@ namespace ProjectCE.Features.Hunting
                 arrows.RemoveAt(0);
             }
             Place(arrow);
+        }
+
+        // ---- 던진 창 (12-10)
+        // 던진 순간(SpearThrown), 박힌 자리(SpearSettled), 없어짐(SpearGone: 회수·잃어버림)을 보낸다. 받은 PC는 보이기만 하는 창을
+        // 같은 자리·속도로 날리고(ThrowRemote), 박힌 자리 소식이 오면 거기로 옮겨 꽂고(SettleRemote), 없어지면 지운다.
+        // 화살과 달리 박힌 창은 주인이 회수할 때까지 남는다. 다른 사람 창은 줍지 못한다. 번호는 던진 사람 PC 안에서만 유일하므로
+        // 받는 쪽(NetworkSurvivor)이 그 사람 번호를 붙인 key로 찾는다.
+
+        int nextSpearId;
+
+        /// <summary>내가 창을 던졌다(창 번호, 창끝 위치, 속도).</summary>
+        public event Action<int, Vector3, Vector3> SpearThrown;
+        /// <summary>내 창이 멈췄다(창 번호, 창 자루 끝 위치, 방향, 창끝에 물고기).</summary>
+        public event Action<int, Vector3, Quaternion, bool> SpearSettled;
+        /// <summary>내 창이 없어졌다(회수했거나 잃어버림).</summary>
+        public event Action<int> SpearGone;
+
+        void NotifySpearThrown(ThrownSpear s)
+        {
+            if (wildlifeRole != WildlifeRole.Solo) SpearThrown?.Invoke(s.id, s.tip, s.velocity);
+        }
+
+        void NotifySpearSettled(ThrownSpear s)
+        {
+            if (wildlifeRole != WildlifeRole.Solo && s.body) SpearSettled?.Invoke(s.id, s.body.position, s.body.rotation, s.fish);
+        }
+
+        void NotifySpearGone(ThrownSpear s)
+        {
+            if (wildlifeRole != WildlifeRole.Solo) SpearGone?.Invoke(s.id);
+        }
+
+        ThrownSpear FindRemoteSpear(long key)
+        {
+            foreach (var s in spears)
+                if (s.ghost && s.key == key) return s;
+            return null;
+        }
+
+        /// <summary>다른 사람이 던진 창을 보이기만 한다(짐승·물고기를 맞히지 않음).</summary>
+        public void ThrowRemote(long key, Vector3 tip, Vector3 velocity)
+        {
+            if (blade == null || velocity.sqrMagnitude < 1e-4f) return;
+            RemoveRemoteSpear(key);
+            var s = new ThrownSpear { body = blade.CreateThrown(), tip = tip, velocity = velocity, ghost = true, paid = true, key = key };
+            spears.Add(s);
+            PlaceSpear(s);
+        }
+
+        /// <summary>다른 사람 창이 멈춘 자리(자루 끝 위치·방향). 날아가던 모양과 조금 달라도 여기로 맞춘다.</summary>
+        public void SettleRemote(long key, Vector3 position, Quaternion rotation, bool fish)
+        {
+            var s = FindRemoteSpear(key);
+            if (s == null || !s.body) return;
+            s.stuck = true;
+            s.body.SetPositionAndRotation(position, rotation);
+            s.tip = position + rotation * Vector3.forward * SurvivorBlade.Length;
+            SurvivorBlade.ShowFish(s.body, fish);
+        }
+
+        /// <summary>다른 사람 창이 없어졌다(회수·잃어버림).</summary>
+        public void RemoveRemoteSpear(long key)
+        {
+            var s = FindRemoteSpear(key);
+            if (s == null) return;
+            if (s.body) Destroy(s.body.gameObject);
+            spears.Remove(s);
+        }
+
+        /// <summary>그 사람이 나갔다: key 위 32비트가 owner인 다른 사람 창을 모두 지운다.</summary>
+        public void RemoveRemoteSpears(uint owner)
+        {
+            for (int i = spears.Count - 1; i >= 0; i--)
+            {
+                var s = spears[i];
+                if (!s.ghost || (uint)(s.key >> 32) != owner) continue;
+                if (s.body) Destroy(s.body.gameObject);
+                spears.RemoveAt(i);
+            }
         }
 
         // ---- 쓰러진 몸 줍기·손질

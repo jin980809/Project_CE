@@ -279,14 +279,107 @@ namespace ProjectCE.Features.LocalMulti
         {
             var field = Field;
             if (field == _shotSource) return;
-            if (_shotSource != null) _shotSource.ArrowShot -= OnArrowShot;
+            Unwatch();
             _shotSource = field;
-            if (field != null) field.ArrowShot += OnArrowShot;
+            if (field == null) return;
+            field.ArrowShot += OnArrowShot;
+            field.SpearThrown += OnSpearThrown;
+            field.SpearSettled += OnSpearSettled;
+            field.SpearGone += OnSpearGone;
+        }
+
+        private void Unwatch()
+        {
+            if (_shotSource == null) return;
+            _shotSource.ArrowShot -= OnArrowShot;
+            _shotSource.SpearThrown -= OnSpearThrown;
+            _shotSource.SpearSettled -= OnSpearSettled;
+            _shotSource.SpearGone -= OnSpearGone;
         }
 
         private void OnArrowShot(Vector3 tip, Vector3 velocity)
         {
             if (isLocalPlayer) CmdShoot(tip, velocity);
+        }
+
+        // ---- 던진 창 (12-10): 화살과 같은 길(방장 판정 → 나 말고 모두). 창 번호는 던진 사람 PC 안에서만 유일해서
+        // 받는 쪽은 이 아바타의 netId를 위 32비트에 붙인 key로 찾는다. 박힌 창은 주인이 회수할 때까지 남는다.
+        // OnDestroy 때는 netId가 이미 지워졌을 수 있어 받을 때 적어 둔다.
+        private uint _spearOwner;
+
+        private long SpearKey(int id)
+        {
+            _spearOwner = netId;
+            return ((long)netId << 32) | (uint)id;
+        }
+
+        private void OnSpearThrown(int id, Vector3 tip, Vector3 velocity)
+        {
+            if (isLocalPlayer) CmdThrowSpear(id, tip, velocity);
+        }
+
+        private void OnSpearSettled(int id, Vector3 position, Quaternion rotation, bool fish)
+        {
+            if (isLocalPlayer) CmdSettleSpear(id, position, rotation, fish);
+        }
+
+        private void OnSpearGone(int id)
+        {
+            if (isLocalPlayer) CmdSpearGone(id);
+        }
+
+        // 방장이 허락한 창 번호. 허락하지 않은 창의 박힘·회수 소식은 퍼뜨리지 않는다.
+        private readonly System.Collections.Generic.HashSet<int> _allowedSpears = new System.Collections.Generic.HashSet<int>();
+
+        [Command]
+        private void CmdThrowSpear(int id, Vector3 tip, Vector3 velocity)
+        {
+            // 방장 판정: 던진 사람 근처에서, 창을 가진 채, 던질 수 있는 세기로 던졌는지.
+            if (!HostAuthority.HostAuthorityServer.AllowSpearThrow(connectionToClient, tip, velocity)) return;
+            _allowedSpears.Add(id);
+            RpcThrowSpear(id, tip, velocity);
+        }
+
+        [Command]
+        private void CmdSettleSpear(int id, Vector3 position, Quaternion rotation, bool fish)
+        {
+            if (!_allowedSpears.Contains(id) || !Finite(position) || !Finite(rotation)) return;
+            RpcSettleSpear(id, position, rotation, fish);
+        }
+
+        [Command]
+        private void CmdSpearGone(int id)
+        {
+            if (!_allowedSpears.Remove(id)) return;
+            RpcSpearGone(id);
+        }
+
+        private static bool Finite(Vector3 v) => !float.IsNaN(v.x + v.y + v.z) && !float.IsInfinity(v.x + v.y + v.z);
+
+        private static bool Finite(Quaternion q) => !float.IsNaN(q.x + q.y + q.z + q.w) && !float.IsInfinity(q.x + q.y + q.z + q.w)
+            && q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w > .5f;
+
+        // 던진 사람 화면에는 이미 날아가고 있다.
+        [ClientRpc(includeOwner = false)]
+        private void RpcThrowSpear(int id, Vector3 tip, Vector3 velocity)
+        {
+            _gear?.Hurled();
+            var field = Field;
+            if (field != null) field.ThrowRemote(SpearKey(id), tip, velocity);
+        }
+
+        [ClientRpc(includeOwner = false)]
+        private void RpcSettleSpear(int id, Vector3 position, Quaternion rotation, bool fish)
+        {
+            var field = Field;
+            if (field != null) field.SettleRemote(SpearKey(id), position, rotation, fish);
+        }
+
+        [ClientRpc(includeOwner = false)]
+        private void RpcSpearGone(int id)
+        {
+            var field = Field;
+            if (field != null) field.RemoveRemoteSpear(SpearKey(id));
         }
 
         [Command]
@@ -540,7 +633,9 @@ namespace ProjectCE.Features.LocalMulti
         private void OnDestroy()
         {
             All.Remove(this);
-            if (_shotSource != null) _shotSource.ArrowShot -= OnArrowShot;
+            // 나간 사람이 던져 둔 창은 다른 사람 화면에서 지운다(회수할 사람이 없음).
+            if (_spearOwner != 0 && _field != null) _field.RemoveRemoteSpears(_spearOwner);
+            Unwatch();
             _gear?.Dispose();
             _installView?.Dispose();
             _motion?.Dispose();

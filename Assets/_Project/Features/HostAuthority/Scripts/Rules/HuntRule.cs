@@ -2,8 +2,10 @@ namespace ProjectCE.Features.HostAuthority
 {
     /// <summary>
     /// B7 동물 공격 판정. 참가자가 "이 동물을 맞혔어"라고 하면 방장이 말이 되는지 본다.
-    /// 메시지에는 무기가 없어서 맞힌 힘(blow)의 크기로 구분한다: 창 찌르기는 약 6m/s, 화살은 날아가던 속도(약 33~55m/s).
-    /// - 창: 그 사람 바로 앞이어야 한다(거리 MeleeReach). 가방에 창이 있어야 한다.
+    /// 메시지에는 무기가 없어서 맞힌 힘(blow)의 크기로 구분한다: 창 찌르기는 약 6m/s, 던진 창은 ThrownBlow(20m/s),
+    /// 화살은 날아가던 속도(약 33~55m/s).
+    /// - 창 찌르기: 그 사람 바로 앞이어야 한다(거리 MeleeReach). 가방에 창이 있어야 한다.
+    /// - 던진 창: 창이 닿는 거리 안(ThrownSpearReach). 가방에 창이 있어야 한다(박힐 때까지 가방에 남음).
     /// - 화살: 활이 닿는 거리 안(ArrowReach). 가방에 활이 있어야 한다.
     /// - 맞은 자리(point)는 그 동물 몸 근처여야 한다(머리 맞히기 조작 대비).
     /// - 같은 동물을 너무 빨리 또 맞힐 수 없다(MinHitGap).
@@ -41,9 +43,45 @@ namespace ProjectCE.Features.HostAuthority
             if (blowSpeed > ArrowBlowMax) return Verdict.Deny(RejectReasons.BadValue);
             if (pointGap > PointGap) return Verdict.Deny(RejectReasons.BadValue);
             if (sinceLastHit < MinHitGap) return Verdict.Deny(RejectReasons.TooFast);
-            bool melee = blowSpeed <= MeleeBlowMax;
-            if (melee ? !hasSpear : !hasBow) return Verdict.Deny(RejectReasons.NoWeapon);
-            if (shooterDistance > (melee ? MeleeReach : ArrowReach)) return Verdict.Deny(RejectReasons.TooFar);
+            if (blowSpeed <= MeleeBlowMax)
+            {
+                if (!hasSpear) return Verdict.Deny(RejectReasons.NoWeapon);
+                return shooterDistance > MeleeReach ? Verdict.Deny(RejectReasons.TooFar) : Verdict.Allow;
+            }
+            // 던진 창의 힘(ThrownBlow)과 멀리 날아가 느려진 화살은 겹칠 수 있어서, 둘 중 하나로라도 말이 되면 받는다.
+            bool thrownBlow = blowSpeed <= ThrownBlowMax;
+            bool asSpear = thrownBlow && hasSpear && shooterDistance <= ThrownSpearReach;
+            bool asArrow = hasBow && shooterDistance <= ArrowReach;
+            if (asSpear || asArrow) return Verdict.Allow;
+            return !hasBow && !(thrownBlow && hasSpear) ? Verdict.Deny(RejectReasons.NoWeapon) : Verdict.Deny(RejectReasons.TooFar);
+        }
+
+        // ---- 던진 창 (12-10)
+        // 창은 우클릭으로 겨눠 던진다(IslandField.UpdateSpearThrow). 박힐 때까지 가방에 남아 있어서 맞힐 때 창이 가방에 있어야 한다.
+
+        /// <summary>던진 창이 짐승을 맞힐 때 보내는 힘(m/s). 찌르기(15 이하)와 화살(33 이상) 사이.</summary>
+        public const float ThrownBlow = 20f;
+
+        /// <summary>던진 창으로 보는 힘의 위 한계(m/s). 느려진 화살과 겹치는 구간은 활이 있어도 받는다.</summary>
+        public const float ThrownBlowMax = 32f;
+
+        /// <summary>던진 창이 닿는 거리(m). 24m/s로 던져 가장 멀리 가는 약 55m + 여유.</summary>
+        public const float ThrownSpearReach = 70f;
+
+        /// <summary>던진 창이 나가는 최고 속도(m/s). 24m/s에 위로 겨눌 때 더해지는 몫 + 여유.</summary>
+        public const float ThrownSpeedMax = 35f;
+
+        /// <summary>
+        /// 창 던지기 판정. 다른 사람 화면에 날아가는 창은 보이기만 하지만, 아무 데서나 아무 세기로 던진 것처럼 보이면 안 된다.
+        /// </summary>
+        /// <param name="tipDistance">창끝 시작점과 그 사람 위치 사이 거리(m). 모르면 0.</param>
+        /// <param name="speed">창 속도(m/s).</param>
+        /// <param name="hasSpear">가방에 창이 있는지. 가방을 모르면 true를 넘긴다.</param>
+        public static Verdict CheckSpearThrow(float tipDistance, float speed, bool hasSpear)
+        {
+            if (!Finite(tipDistance) || !Finite(speed) || speed > ThrownSpeedMax) return Verdict.Deny(RejectReasons.BadValue);
+            if (!hasSpear) return Verdict.Deny(RejectReasons.NoWeapon);
+            if (tipDistance > ShotTipReach) return Verdict.Deny(RejectReasons.TooFar);
             return Verdict.Allow;
         }
 
@@ -84,7 +122,8 @@ namespace ProjectCE.Features.HostAuthority
             if (!Finite(pointDistance) || !Finite(fishGap) || float.IsNaN(sinceRodCatch)) return Verdict.Deny(RejectReasons.BadValue);
             if (!hasTool) return Verdict.Deny(RejectReasons.NoWeapon);
             if (!rod && !fishKnown) return Verdict.Deny(RejectReasons.NotFound);
-            if (pointDistance > ReachRule.Fish) return Verdict.Deny(RejectReasons.TooFar);
+            // 창은 던져서 잡으므로(12-10) 창이 닿는 거리까지 본다. 물고기가 정말 그 자리에 있었는지는 fishGap이 본다.
+            if (pointDistance > (rod ? ReachRule.Fish : ThrownSpearReach)) return Verdict.Deny(RejectReasons.TooFar);
             if (fishKnown && fishGap > FishGap) return Verdict.Deny(RejectReasons.TooFar);
             if (rod && sinceRodCatch < RodMinGap) return Verdict.Deny(RejectReasons.TooFast);
             return Verdict.Allow;

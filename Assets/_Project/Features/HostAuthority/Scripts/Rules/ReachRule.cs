@@ -43,8 +43,8 @@ namespace ProjectCE.Features.HostAuthority
         /// <summary>동물 놀라게 하기(화살이 떨어진 자리). 화살 사거리와 같다.</summary>
         public const float Startle = HuntRule.ArrowReach;
 
-        /// <summary>빗나간 창으로 물고기 겁주기. 창 낚시 거리 3m + 겁주는 반지름 + 여유.</summary>
-        public const float FishScare = 8f;
+        /// <summary>빗나간 창으로 물고기 겁주기. 창을 던져 물에 들어간 자리(12-10)라 던진 창이 닿는 거리와 같다.</summary>
+        public const float FishScare = HuntRule.ThrownSpearReach;
 
         /// <summary>작업대 레시피 제작. 작업대 사용 거리 1.5m(가장자리 기준) + 작업대 크기 + 여유.</summary>
         public const float Workbench = 5f;

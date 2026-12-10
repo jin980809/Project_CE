@@ -392,6 +392,21 @@ namespace ProjectCE.Features.HostAuthority
             return verdict.Ok;
         }
 
+        /// <summary>방장: 참가자가 던진 창을 다른 사람에게 보여 줄지(12-10). 방장 자신은 늘 true.</summary>
+        public static bool AllowSpearThrow(NetworkConnectionToClient conn, Vector3 tip, Vector3 velocity)
+        {
+            if (conn == null || conn is LocalConnectionToClient) return true;
+            if (!Finite(tip) || !Finite(velocity)) return false;
+            var from = PositionOf(conn);
+            float distance = from != null ? Vector3.Distance(from.Value, tip) : 0f;
+            var player = HostPlayers.GetOrCreate(conn.connectionId);
+            bool hasSpear = player == null || !player.BagKnown || player.Bag.Count(ResourceType.Spear) > 0;
+            var verdict = HuntRule.CheckSpearThrow(distance, velocity.magnitude, hasSpear);
+            if (!verdict.Ok)
+                Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 창 던지기 거절: {verdict.Reason} (거리 {distance:0.0}m, 속도 {velocity.magnitude:0})");
+            return verdict.Ok;
+        }
+
         /// <summary>방장: 참가자가 쓰러진 몸을 줍거나 손질하려 할 때 손이 닿는지. 방장 자신은 늘 true.</summary>
         public static bool AllowCorpseTake(NetworkConnectionToClient conn, Vector3? corpsePosition)
         {
