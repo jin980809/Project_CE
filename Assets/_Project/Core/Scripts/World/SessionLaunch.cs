@@ -39,6 +39,25 @@ namespace ProjectCE.Core
 
         public static bool Pending => Role != Kind.None;
 
+        /// <summary>아웃게임 씬 이름. 섬에서 로그아웃되어 돌아갈 때 쓴다.</summary>
+        public const string OutgameScene = "Outgame";
+
+        /// <summary>
+        /// 섬에 있는 동안 로그인이 끊긴 이유(ApiErrorCodes, 예: SESSION_REPLACED). 섬 쪽이 적고 아웃게임이 열릴 때 꺼내 안내한다.
+        /// 섬 → 아웃게임 방향이라 <see cref="Clear"/>로는 지우지 않는다.
+        /// </summary>
+        public static string LoggedOutCode { get; private set; }
+
+        public static void SetLoggedOut(string code) => LoggedOutCode = code;
+
+        /// <summary>로그인이 끊긴 이유를 꺼내고 지운다. 없으면 null.</summary>
+        public static string TakeLoggedOut()
+        {
+            var code = LoggedOutCode;
+            LoggedOutCode = null;
+            return code;
+        }
+
         public static void SetHost(string roomName, string nickname, long lobbyRoomId = 0)
         {
             Role = Kind.Host;
@@ -71,7 +90,11 @@ namespace ProjectCE.Core
 
 #if UNITY_5_3_OR_NEWER
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetOnPlay() => Clear();
+        private static void ResetOnPlay()
+        {
+            Clear();
+            LoggedOutCode = null;
+        }
 #endif
     }
 }

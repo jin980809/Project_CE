@@ -18,7 +18,7 @@ namespace ProjectCE.Features.Outgame
             [ApiErrorCodes.LoginIdTaken] = "이미 있는 아이디입니다.",
             [ApiErrorCodes.PasswordInvalid] = "쓸 수 없는 비밀번호 형식입니다.",
             [ApiErrorCodes.RecoveryFailed] = "아이디 또는 복구 코드가 틀렸습니다.",
-            [ApiErrorCodes.SessionReplaced] = "다른 곳에서 같은 계정으로 로그인했습니다.",
+            [ApiErrorCodes.SessionReplaced] = "다른 곳에서 같은 계정으로 로그인해 로그아웃되었습니다.",
             [ApiErrorCodes.SessionExpired] = "로그인이 만료됐습니다. 다시 로그인하세요.",
             [ApiErrorCodes.Unauthorized] = "다시 로그인하세요.",
             [ApiErrorCodes.NicknameInvalid] = "닉네임은 2글자 이상, 한글 8자(영문 16자) 이하입니다.",

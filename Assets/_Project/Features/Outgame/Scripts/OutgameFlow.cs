@@ -1,5 +1,6 @@
 using System;
 using System.Threading.Tasks;
+using ProjectCE.Core;
 using ProjectCE.Core.Api;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -67,6 +68,14 @@ namespace ProjectCE.Features.Outgame
             Api.SessionLost += OnSessionLost;
             Network.Disconnected += OnNetworkDisconnected;
             Network.RoomStateChanged += OnRoomStateChanged;
+
+            // 섬에서 로그인이 끊겨 돌아왔다(다른 곳에서 같은 계정으로 로그인 등). 로그인 화면에서 이유를 보여 준다.
+            var loggedOut = SessionLaunch.TakeLoggedOut();
+            if (loggedOut != null)
+            {
+                Current = OutgameStep.Login;
+                ErrorCode = loggedOut;
+            }
 
             // 다른 씬에서 돌아왔는데 이미 로그인돼 있으면 로그인을 건너뛴다.
             if (Api.IsLoggedIn)
