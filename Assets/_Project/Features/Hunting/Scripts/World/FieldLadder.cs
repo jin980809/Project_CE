@@ -346,7 +346,7 @@ namespace ProjectCE.Features.Hunting
 
         static void Part(Transform parent, PrimitiveType shape, Vector3 position, Vector3 size, Quaternion rotation, Material material, bool shadows, bool collider)
         {
-            var part = GameObject.CreatePrimitive(shape);
+            var part = RuntimeMaterials.CreatePrimitive(shape);
             if (!collider) Destroy(part.GetComponent<Collider>());
             part.transform.SetParent(parent, false);
             part.transform.localPosition = position;
@@ -414,7 +414,7 @@ namespace ProjectCE.Features.Hunting
         internal static Material BaseMaterial()
         {
             if (baseMaterial != null) return baseMaterial;
-            var probe = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var probe = RuntimeMaterials.CreatePrimitive(PrimitiveType.Cube);
             baseMaterial = probe.GetComponent<Renderer>().sharedMaterial;
             Destroy(probe);
             return baseMaterial;

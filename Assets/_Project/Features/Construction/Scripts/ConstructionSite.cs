@@ -161,7 +161,7 @@ namespace ProjectCE.Features.Construction
         // 렌더러마다 어느 단계(Stage_N)에 속하는지와 단계별 높이 범위를 기억합니다.
         private static void AddFoundationSkirt(GameObject root, float depth)
         {
-            var skirt = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var skirt = RuntimeMaterials.CreatePrimitive(PrimitiveType.Cube);
             skirt.name = "FoundationSupport";
             var stage = root.transform.Find("Stage_1");
             skirt.transform.SetParent(stage != null ? stage : root.transform, false);

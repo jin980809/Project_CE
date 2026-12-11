@@ -210,7 +210,7 @@ namespace ProjectCE.Features.Inventory
                 default: shape = PrimitiveType.Cube; size = Vector3.one * .15f; break;
             }
             size *= grow;
-            var body = GameObject.CreatePrimitive(shape);
+            var body = RuntimeMaterials.CreatePrimitive(shape);
             Destroy(body.GetComponent<Collider>());
             body.transform.SetParent(transform, false);
             body.transform.localScale = size;

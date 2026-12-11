@@ -35,7 +35,7 @@ namespace ProjectCE.Features.Hunting
 
         Material Part(Transform parent, PrimitiveType shape, Vector3 position, Vector3 size, Quaternion rotation, Material shared, float alpha = 1)
         {
-            var part = GameObject.CreatePrimitive(shape);
+            var part = RuntimeMaterials.CreatePrimitive(shape);
             Object.Destroy(part.GetComponent<Collider>());
             part.transform.SetParent(parent, false);
             part.transform.localPosition = position;

@@ -120,7 +120,7 @@ namespace ProjectCE.Features.Construction
 
         private static void AddBox(Transform parent, string name, Material material, Vector3 position, Vector3 scale)
         {
-            var box = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var box = RuntimeMaterials.CreatePrimitive(PrimitiveType.Cube);
             Object.DestroyImmediate(box.GetComponent<Collider>());
             box.name = name;
             box.transform.SetParent(parent, false);
@@ -147,7 +147,7 @@ namespace ProjectCE.Features.Construction
             float diameter = Width / LogCount;
             for (int i = 0; i < LogCount; i++)
             {
-                var piece = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                var piece = RuntimeMaterials.CreatePrimitive(PrimitiveType.Cylinder);
                 // 미리보기도 같은 프레임에 레이캐스트를 막지 않게 바로 지운다.
                 Object.DestroyImmediate(piece.GetComponent<Collider>());
                 piece.name = "Log";
@@ -164,7 +164,7 @@ namespace ProjectCE.Features.Construction
             // 묶는 띠: 양쪽 끝에서 안쪽으로 들어온 자리에 통나무를 가로지르는 납작한 띠.
             for (int s = -1; s <= 1; s += 2)
             {
-                var strap = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                var strap = RuntimeMaterials.CreatePrimitive(PrimitiveType.Cube);
                 Object.DestroyImmediate(strap.GetComponent<Collider>());
                 strap.name = "Band";
                 strap.transform.SetParent(root.transform, false);
@@ -221,7 +221,7 @@ namespace ProjectCE.Features.Construction
         {
             if (_baseMaterial == null)
             {
-                var probe = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                var probe = RuntimeMaterials.CreatePrimitive(PrimitiveType.Cube);
                 _baseMaterial = probe.GetComponent<Renderer>().sharedMaterial;
                 Destroy(probe);
             }

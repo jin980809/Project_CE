@@ -214,7 +214,7 @@ namespace ProjectCE.Features.Inventory
 
         internal static void Part(Transform parent, Vector3 localPosition, Vector3 size, Color color)
         {
-            var part = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var part = RuntimeMaterials.CreatePrimitive(PrimitiveType.Cube);
             Destroy(part.GetComponent<Collider>());
             part.transform.SetParent(parent, false);
             part.transform.localPosition = localPosition;

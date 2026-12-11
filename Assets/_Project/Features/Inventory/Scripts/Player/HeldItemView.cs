@@ -402,7 +402,7 @@ namespace ProjectCE.Features.Inventory
 
         private static Transform Part(Transform parent, PrimitiveType shape, Vector3 position, Vector3 scale, Color color)
         {
-            var part = GameObject.CreatePrimitive(shape);
+            var part = RuntimeMaterials.CreatePrimitive(shape);
             Destroy(part.GetComponent<Collider>());
             part.transform.SetParent(parent, false);
             part.transform.localPosition = position;

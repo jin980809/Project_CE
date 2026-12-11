@@ -515,7 +515,7 @@ namespace ProjectCE.Features.WorldGen
         /// </summary>
         private void BuildCaveDark(Transform entrance, Vector3 center, Vector2 size)
         {
-            var dark = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            var dark = RuntimeMaterials.CreatePrimitive(PrimitiveType.Quad);
             dark.name = "CaveDark";
             // 충돌 없음: 지금은 막기만 하고, 들어가는 기믹은 나중에 트리거로 만듭니다.
             Remove(dark.GetComponent<Collider>());

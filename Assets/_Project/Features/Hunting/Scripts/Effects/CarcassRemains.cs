@@ -231,11 +231,11 @@ namespace ProjectCE.Features.Hunting
         void Shapes()
         {
             if (material != null) return;
-            var temp = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            var temp = RuntimeMaterials.CreatePrimitive(PrimitiveType.Capsule);
             capsule = temp.GetComponent<MeshFilter>().sharedMesh;
             material = new Material(temp.GetComponent<Renderer>().sharedMaterial) { name = "Bone" };
             Object.Destroy(temp);
-            temp = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            temp = RuntimeMaterials.CreatePrimitive(PrimitiveType.Sphere);
             sphere = temp.GetComponent<MeshFilter>().sharedMesh;
             Object.Destroy(temp);
             if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", BoneColor);
