@@ -3,12 +3,14 @@ using UnityEngine.UI;
 
 namespace ProjectCE.Features.Outgame
 {
-    /// <summary>메인화면: 싱글플레이(나중에), 멀티플레이, 설정, 로그아웃, 게임 종료.</summary>
+    /// <summary>
+    /// 타이틀(와이어프레임 7p): 닉네임, 플레이, 설정, 로그아웃, 게임종료.
+    /// 싱글·멀티를 합쳐서 "플레이"는 플레이 로비로 간다(혼자 하려면 방을 만들어 바로 출발).
+    /// </summary>
     public sealed class MainMenuScreen : OutgameScreen
     {
-        [SerializeField] private Text _account;
-        [SerializeField] private Button _single;
-        [SerializeField] private Button _multi;
+        [SerializeField] private Text _nickname;
+        [SerializeField] private Button _play;
         [SerializeField] private Button _settings;
         [SerializeField] private Button _logout;
         [SerializeField] private Button _quit;
@@ -17,13 +19,7 @@ namespace ProjectCE.Features.Outgame
 
         protected override void OnBind()
         {
-            // 싱글플레이는 아직 없다. 자리만 두고 누를 수 없게 한다.
-            if (_single != null)
-            {
-                _single.interactable = false;
-            }
-
-            Click(_multi, Flow.OpenMultiplayer);
+            Click(_play, Flow.OpenLobby);
             Click(_settings, Flow.OpenSettings);
             Click(_logout, () => Flow.Run(Flow.Login.LogoutAsync));
             Click(_quit, Flow.Quit);
@@ -31,7 +27,7 @@ namespace ProjectCE.Features.Outgame
 
         public override void Refresh()
         {
-            SetText(_account, Flow.Me != null ? $"{Flow.Me.Nickname} 님" : "");
+            SetText(_nickname, Flow.Me?.Nickname ?? "");
         }
     }
 }

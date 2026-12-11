@@ -21,6 +21,9 @@ namespace ProjectCE.Features.Outgame
 
         public virtual bool Shows(OutgameStep step) => step == Step;
 
+        /// <summary>이 실패 코드를 화면 안에서 직접 보여 주는지(예: 닉네임 "이미 사용 중", 방 비밀번호 팝업). true면 아래 알림 줄은 띄우지 않는다.</summary>
+        public virtual bool HandlesError(string code) => false;
+
         internal void Bind(OutgameFlow flow)
         {
             Flow = flow;

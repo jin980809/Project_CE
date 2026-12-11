@@ -44,6 +44,13 @@ namespace ProjectCE.Features.Outgame
         /// <summary>마지막 실패 코드 (ApiErrorCodes 또는 OutgameErrors). 없으면 null. 문구는 화면이 정한다.</summary>
         public string ErrorCode { get; private set; }
 
+        /// <summary>섬에서 돌아온 이유처럼 코드가 없는 안내 문구(예: "방장이 방을 닫았어요."). 실패 문구 자리에 같이 보인다. 없으면 null.</summary>
+        public string Notice { get; private set; }
+
+        // 플레이 로비 목록을 저절로 새로 받는 간격(와이어프레임에 새로고침 버튼이 없음).
+        private const float LobbyRefreshSeconds = 5f;
+        private float _nextLobbyRefresh;
+
         /// <summary>내 계정. 로그인 전이면 null.</summary>
         public AccountProfile Me => Api.Me;
 
@@ -77,11 +84,14 @@ namespace ProjectCE.Features.Outgame
                 ErrorCode = loggedOut;
             }
 
-            // 다른 씬에서 돌아왔는데 이미 로그인돼 있으면 로그인을 건너뛴다.
+            // 다른 씬에서 돌아왔는데 이미 로그인돼 있으면 로그인을 건너뛴다(섬에서 나오면 타이틀로).
             if (Api.IsLoggedIn)
             {
                 Run(AfterLogin);
             }
+
+            // 섬에서 돌아온 이유(방장이 방을 닫음, 접속 실패 등). Run이 시작할 때 안내를 지우므로 그 뒤에 넣는다.
+            Notice = SessionLaunch.TakeReturnNotice();
         }
 
         private void OnDestroy()
@@ -91,7 +101,17 @@ namespace ProjectCE.Features.Outgame
             Network.RoomStateChanged -= OnRoomStateChanged;
         }
 
-        private void Update() => Network.Tick();
+        private void Update()
+        {
+            Network.Tick();
+
+            // 플레이 로비에 있는 동안 방 목록을 저절로 새로 받는다. 요청 중이거나 팝업(로비 생성하기)이 떠 있으면 건너뛴다.
+            if (Current == OutgameStep.Join && !Busy && Time.unscaledTime >= _nextLobbyRefresh)
+            {
+                _nextLobbyRefresh = Time.unscaledTime + LobbyRefreshSeconds;
+                _ = Join.RefreshQuietlyAsync();
+            }
+        }
 
         private void OnApplicationQuit()
         {
@@ -111,6 +131,7 @@ namespace ProjectCE.Features.Outgame
 
             Busy = true;
             ErrorCode = null;
+            Notice = null;
             NotifyChanged();
             try
             {
@@ -145,6 +166,7 @@ namespace ProjectCE.Features.Outgame
         public void ClearError()
         {
             ErrorCode = null;
+            Notice = null;
             NotifyChanged();
         }
 
@@ -168,7 +190,7 @@ namespace ProjectCE.Features.Outgame
 
         // ================= 단계 순서 (UX 기획에 따라 바뀌는 곳은 여기뿐) =================
 
-        // 로그인 → (닉네임 없으면 닉네임) → 메인화면
+        // 로그인 → (닉네임 없으면 닉네임) → 타이틀
         internal Task AfterLogin() =>
             Api.Me != null && Api.Me.HasNickname ? GoToAsync(OutgameStep.MainMenu) : GoToAsync(OutgameStep.Nickname);
 
@@ -176,33 +198,34 @@ namespace ProjectCE.Features.Outgame
 
         internal Task AfterLogout() => GoToAsync(OutgameStep.Login);
 
+        // 로그인 → 회원가입 / 비밀번호 재설정 팝업 → (← 로그인으로)
+        public void OpenRegister() => Run(() => GoToAsync(OutgameStep.Register));
+
         public void OpenPasswordReset() => Run(() => GoToAsync(OutgameStep.PasswordReset));
 
         public void BackToLogin() => Run(() => GoToAsync(OutgameStep.Login));
 
-        // 메인화면 → 멀티플레이 → 참여하기 / 방 생성하기
-        public void OpenMultiplayer() => Run(() => GoToAsync(OutgameStep.Multiplayer));
-
         public void BackToMainMenu() => Run(() => GoToAsync(OutgameStep.MainMenu));
 
-        // 메인화면 → 설정
+        // 타이틀 → 설정
         public void OpenSettings()
         {
             Settings.Reset();
             Run(() => GoToAsync(OutgameStep.Settings));
         }
 
-        public void OpenJoin() => Run(() => GoToAsync(OutgameStep.Join));
+        // 타이틀 → 플레이 로비 → 로비 생성하기 팝업
+        public void OpenLobby() => Run(() => GoToAsync(OutgameStep.Join));
 
         public void OpenCreateRoom() => Run(() => GoToAsync(OutgameStep.CreateRoom));
 
-        public void BackToMultiplayer() => Run(() => GoToAsync(OutgameStep.Multiplayer));
+        public void BackToLobby() => Run(() => GoToAsync(OutgameStep.Join));
 
         // 방 열기 / 참가 → 대기실 → (출발) → 인게임
         internal Task AfterEnterRoom() => GoToAsync(OutgameStep.WaitingRoom);
 
-        // 방에서 나오면 멀티플레이 화면으로
-        internal Task AfterLeaveRoom() => GoToAsync(OutgameStep.Multiplayer);
+        // 대기실에서 나오면 플레이 로비로
+        internal Task AfterLeaveRoom() => GoToAsync(OutgameStep.Join);
 
         private async Task GoToAsync(OutgameStep step)
         {
@@ -213,6 +236,7 @@ namespace ProjectCE.Features.Outgame
             switch (step)
             {
                 case OutgameStep.Join:
+                    _nextLobbyRefresh = Time.unscaledTime + LobbyRefreshSeconds;
                     await Join.RefreshAsync();
                     break;
                 case OutgameStep.CreateRoom:
@@ -275,18 +299,18 @@ namespace ProjectCE.Features.Outgame
             NotifyChanged();
         }
 
-        // 방장: 서버에서 내 방이 닫혔다 (월드 삭제, 다른 곳에서 새 방을 엶 등). 방에서 나와 멀티플레이 화면으로 간다.
+        // 방장: 서버에서 내 방이 닫혔다 (월드 삭제, 다른 곳에서 새 방을 엶 등). 방에서 나와 플레이 로비로 간다.
         // 서버 방은 이미 닫혔으므로 닫기 요청은 보내지 않는다.
         // TODO(인게임): 인게임 중이면 바로 내보내지 말고 "로비 목록에서 빠짐" 안내만 할지 정한다.
         internal void OnHostRoomClosed()
         {
             Room.LeaveWithoutWaiting(closeOnServer: false);
-            Current = OutgameStep.Multiplayer;
+            Current = OutgameStep.Join;
             ErrorCode = ApiErrorCodes.RoomNotFound;
             NotifyChanged();
         }
 
-        // 참가자 연결이 끊겼다 (방장 종료, 접속 실패). 멀티플레이 화면으로 돌아간다.
+        // 참가자 연결이 끊겼다 (방장 종료, 접속 실패). 플레이 로비로 돌아간다.
         private void OnNetworkDisconnected()
         {
             if (Current != OutgameStep.WaitingRoom && Current != OutgameStep.InGame)
@@ -295,7 +319,7 @@ namespace ProjectCE.Features.Outgame
             }
 
             Room.LeaveWithoutWaiting();
-            Current = OutgameStep.Multiplayer;
+            Current = OutgameStep.Join;
             ErrorCode = OutgameErrors.Disconnected;
             NotifyChanged();
         }

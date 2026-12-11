@@ -5,48 +5,90 @@ using UnityEngine.UI;
 
 namespace ProjectCE.Features.Outgame
 {
-    /// <summary>방 생성하기의 내 월드 한 줄. 줄을 누르면 고르고, 삭제는 두 번 눌러야 한다(클라우드 저장본까지 지워짐).</summary>
+    /// <summary>
+    /// 로비 생성하기 팝업의 내 섬 한 칸(와이어프레임 4p). 섬이 있으면 "섬 1  날짜 / 시각 / 최대 버틴 일차 N일"과 X(삭제),
+    /// 비어 있으면 "+ 새 섬"(누르면 만든다). 칸을 누르면 고르고, X는 두 번 눌러야 지운다(클라우드 저장본까지 지워짐).
+    /// </summary>
     public sealed class WorldRowView : MonoBehaviour
     {
         [SerializeField] private Button _select;
         [SerializeField] private GameObject _selectedMark;
+        [SerializeField] private GameObject _filled;
+        [SerializeField] private GameObject _empty;
         [SerializeField] private Text _name;
         [SerializeField] private Text _detail;
         [SerializeField] private Button _delete;
 
+        /// <summary>섬이 있는 칸.</summary>
         public void Set(WorldSummary world, bool selected, bool deleteArmed, Action onSelect, Action onDelete)
         {
-            if (_name != null)
-            {
-                _name.text = world.Name;
-            }
-
-            if (_detail != null)
-            {
-                var save = world.Latest == null ? "클라우드 저장 없음" : $"클라우드 저장 #{world.Latest.SaveIndex}";
-                _detail.text = $"{world.DaysSurvived}일차 · {save}";
-            }
-
+            Show(true);
             if (_selectedMark != null)
             {
                 _selectedMark.SetActive(selected);
             }
 
-            if (_select != null)
+            // 마지막 저장 시각(없으면 만든 시각)
+            var at = (world.Latest?.SavedAt ?? world.CreatedAt).ToLocalTime();
+            Write(_name, $"{world.Name}  {at:yyyy-MM-dd}");
+            Write(_detail, deleteArmed
+                ? "X를 한 번 더 누르면 삭제돼요\n(클라우드 저장본도 지워져요)"
+                : $"{at:HH:mm:ss}\n최대 버틴 일차 {world.DaysSurvived}일");
+            if (_detail != null)
             {
-                _select.onClick.RemoveAllListeners();
-                _select.onClick.AddListener(() => onSelect());
+                _detail.color = deleteArmed ? new Color(1f, .45f, .4f, 1f) : Color.white;
+            }
+
+            Listen(_select, onSelect);
+            Listen(_delete, onDelete);
+        }
+
+        /// <summary>빈 칸. 누르면 새 섬을 만든다. 더 만들 수 없으면(3개) 이 칸은 나오지 않는다.</summary>
+        public void SetEmpty(Action onCreate)
+        {
+            Show(false);
+            if (_selectedMark != null)
+            {
+                _selectedMark.SetActive(false);
+            }
+
+            Listen(_select, onCreate);
+        }
+
+        private void Show(bool filled)
+        {
+            if (_filled != null)
+            {
+                _filled.SetActive(filled);
+            }
+
+            if (_empty != null)
+            {
+                _empty.SetActive(!filled);
             }
 
             if (_delete != null)
             {
-                _delete.onClick.RemoveAllListeners();
-                _delete.onClick.AddListener(() => onDelete());
-                var label = _delete.GetComponentInChildren<Text>(true);
-                if (label != null)
-                {
-                    label.text = deleteArmed ? "정말 삭제" : "삭제";
-                }
+                _delete.gameObject.SetActive(filled);
+            }
+        }
+
+        private static void Listen(Button button, Action action)
+        {
+            if (button == null)
+            {
+                return;
+            }
+
+            button.onClick.RemoveAllListeners();
+            button.onClick.AddListener(() => action());
+        }
+
+        private static void Write(Text label, string text)
+        {
+            if (label != null)
+            {
+                label.text = text;
             }
         }
     }
