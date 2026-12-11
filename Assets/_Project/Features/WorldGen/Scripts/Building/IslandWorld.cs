@@ -120,6 +120,7 @@ namespace ProjectCE.Features.WorldGen
                         Debug.LogWarning($"[IslandWorld] 씬에 배치된 섬이 현재 생성 규칙(v{IslandMapGenerator.GenVersion})과 다릅니다. 배치된 섬을 그대로 씁니다. 새 규칙을 반영하려면 Build WorldGen Test Scene을 다시 실행하세요.", this);
                     PrepareFormationPlants();
                     Debug.Log($"[IslandWorld] 시드 {seed} {IslandShapeBuilder.ShapeName(seed)} (v{IslandMapGenerator.GenVersion}, 체크섬 {Map.Checksum:X8}) 씬에 배치된 섬 사용 {total.ElapsedMilliseconds}ms · 오브젝트 {_objects.Count}, 돌산 {Map.Formations.Count}", this);
+                    ConfigureMapReveal();
                     Built?.Invoke(this);
                     return;
                 }
@@ -153,6 +154,7 @@ namespace ProjectCE.Features.WorldGen
 
             Debug.Log($"[IslandWorld] 시드 {seed} {IslandShapeBuilder.ShapeName(seed)} (v{IslandMapGenerator.GenVersion}, 체크섬 {Map.Checksum:X8}) 완료 {total.ElapsedMilliseconds}ms " +
                       $"(데이터 {genMs}ms, 지형 {terrainMs}ms, 오브젝트 {objectMs}ms) · 오브젝트 {Map.Objects.Count}, 지형 나무 {Map.TerrainTrees.Count}, 돌산 {Map.Formations.Count}", this);
+            ConfigureMapReveal();
             Built?.Invoke(this);
         }
 

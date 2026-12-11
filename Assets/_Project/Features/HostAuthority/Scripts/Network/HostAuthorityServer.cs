@@ -25,6 +25,20 @@ namespace ProjectCE.Features.HostAuthority
             NetworkServer.ReplaceHandler<Msg.RemoveRequest>(OnRemoveRequest);
             NetworkServer.ReplaceHandler<Msg.CraftRequest>(OnCraftRequest);
             NetworkServer.ReplaceHandler<Msg.VitalsReport>(HostVitalsServer.OnVitalsReport);
+            NetworkServer.ReplaceHandler<Msg.MapReport>(OnMapReport);
+        }
+
+        // 밝힌 지도가 이보다 크면(다른 섬 크기의 수십 배) 잘못 온 것으로 보고 버린다.
+        private const int MaxMapBytes = 64 * 1024;
+
+        // 밝힌 지도는 판정하지 않고(누가 어디를 지나갔는지는 그 사람 PC만 안다) 섬 세이브에 쓰려고 기억만 한다.
+        private static void OnMapReport(NetworkConnectionToClient conn, Msg.MapReport msg)
+        {
+            var player = HostPlayers.GetOrCreate(conn.connectionId);
+            if (player == null || msg.Map == null || msg.Map.Length > MaxMapBytes) return;
+            // 저장본 지도를 보냈는데 그걸 적용하기 전에 보낸 보고(옛 지도)다.
+            if (msg.Restored < player.RestoreSeq) return;
+            player.Map = msg.Map;
         }
 
         private static void OnBagReport(NetworkConnectionToClient conn, Msg.BagReport msg)

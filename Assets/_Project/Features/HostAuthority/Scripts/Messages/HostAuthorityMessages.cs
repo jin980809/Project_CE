@@ -51,6 +51,17 @@ namespace ProjectCE.Features.HostAuthority
             public int[] Worn;
             public bool HasVitals;
             public PlayerVitals Vitals;
+            /// <summary>밝힌 지도(Core MapReveal 형식). 저장본에 없으면 null이고, 그러면 지금 지도를 그대로 둔다.</summary>
+            public byte[] Map;
+        }
+
+        // ---- 밝힌 지도 (12-11) ----
+
+        /// <summary>참가자 → 방장: 내 밝힌 지도 전체(바뀌었을 때만, 몇 초에 한 번). 방장은 섬 세이브에 쓰려고 기억만 한다.</summary>
+        public struct MapReport : NetworkMessage
+        {
+            public int Restored;
+            public byte[] Map;
         }
 
         // ---- 바닥에 버리기 (B6) ----

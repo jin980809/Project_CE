@@ -230,6 +230,8 @@ namespace ProjectCE.Features.HostAuthority
             _nextRequest = 0;
             _applied = 0;
             _restored = 0;
+            _mapSent = -1;
+            _mapAt = 0f;
             Pending.Clear();
             Blocks.Clear();
             Removes.Clear();
@@ -246,8 +248,22 @@ namespace ProjectCE.Features.HostAuthority
 
             // 장비가 바뀌면 바로 보낸다: 벗은 옷이 가방에 들어온 보고보다 먼저 도착해야 방장이 그 증가를 설명할 수 있다.
             if (_wornDirty || Time.unscaledTime >= _vitalsAt) SendVitals();
+            if (MapReveal.Ready && MapReveal.Version != _mapSent && Time.unscaledTime >= _mapAt) SendMap();
             if (!_dirty || Time.unscaledTime < _reportAt) return;
             SendReport();
+        }
+
+        // 밝힌 지도는 걸을 때마다 바뀌므로 바뀐 것만 이 간격(초)으로 보낸다. 나갈 때 그 사이 밝힌 곳은 잃을 수 있다.
+        private const float MapInterval = 5f;
+        private static int _mapSent = -1;
+        private static float _mapAt;
+
+        private static void SendMap()
+        {
+            _mapSent = MapReveal.Version;
+            _mapAt = Time.unscaledTime + MapInterval;
+            var map = MapReveal.ToBytes();
+            if (map != null) NetworkClient.Send(new Msg.MapReport { Restored = _restored, Map = map });
         }
 
         private static void MarkWornDirty() => _wornDirty = true;
@@ -288,6 +304,10 @@ namespace ProjectCE.Features.HostAuthority
                 if (_island == null || !_island.RestoreVitals(msg.Vitals))
                     Debug.LogWarning("[HostAuthority] 저장된 생존 수치를 맞추지 못했어요(섬이 아직 없거나 값이 이상함).");
             }
+            // 밝힌 지도: 섬이 아직 안 열렸으면 MapReveal이 기억해 뒀다가 섬이 열릴 때 적용한다.
+            if (msg.Map != null) MapReveal.Load(msg.Map, false);
+            _mapSent = -1;
+            _mapAt = 0f;
             Debug.Log($"[HostAuthority] 섬 저장본의 내 가방·수치를 받았어요 (되돌리기 {msg.Seq})");
             _dirty = Bag != null;
             if (Bag != null && NetworkClient.isConnected)

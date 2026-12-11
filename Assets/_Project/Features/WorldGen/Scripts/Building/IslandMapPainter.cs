@@ -12,13 +12,15 @@ namespace ProjectCE.Features.WorldGen
         static readonly Color DeepSea = Hex(0x24506a), ShallowSea = Hex(0x3a87a8);
         static readonly Color Sand = Hex(0xc9b48a), Grass = Hex(0x3f6a44), Rock = Hex(0x8a8478), Tree = Hex(0x2c4f33);
         static readonly Color PondMark = Hex(0x6ec3ea), CaveMark = Hex(0x1e1b18);
-        static readonly Color PlaneMark = Hex(0xf2f2ea), FuelMark = Hex(0xe0281e), SmallFuelMark = Hex(0xf2c018), CargoMark = Hex(0x7a5530);
-        const float ShallowDepth = 6f, MaxSize = 1024, MinSize = 256, SteepSlope = 38f;
+        static readonly Color PlaneMark = Hex(0xf2f2ea);
+        // 실루엣: 양피지색 땅과 조금 진한 해안선(CoastLine m 폭).
+        static readonly Color Parchment = Hex(0xd8c8a2), ParchmentEdge = Hex(0x9c8562);
+        const float ShallowDepth = 6f, MaxSize = 1024, MinSize = 256, SteepSlope = 38f, CoastLine = 3f;
 
         public static Texture2D Paint(IslandMap map)
         {
             var f = map.Field;
-            float metersPerPixel = Mathf.Clamp(f.Cell * .5f, f.Size / MaxSize, f.Size / MinSize);
+            float metersPerPixel = PixelSize(f);
             int size = Mathf.Max(1, Mathf.RoundToInt(f.Size / metersPerPixel));
             var pixels = new Color32[size * size];
             for (int y = 0; y < size; y++)
@@ -52,20 +54,49 @@ namespace ProjectCE.Features.WorldGen
                     case IslandLandmarkKind.Plane: Dot(pixels, size, l.Position, 5f, f.Origin, metersPerPixel, PlaneMark); break;
                 }
             }
-            foreach (var l in map.Landmarks)
-            {
-                if (l.Kind == IslandLandmarkKind.FuelCan) Dot(pixels, size, l.Position, 3.5f, f.Origin, metersPerPixel, l.Small ? SmallFuelMark : FuelMark);
-                else if (l.Kind == IslandLandmarkKind.ClueCargo || l.Kind == IslandLandmarkKind.Cargo) Dot(pixels, size, l.Position, 2f, f.Origin, metersPerPixel, CargoMark);
-            }
+            // 연료통·화물 잔해는 그리지 않는다(기획서 9-3: 연료통은 섬에 놓인 단서로 찾는다, 12-11 사용자 결정).
+            return MakeTexture("IslandMap", size, pixels);
+        }
 
+        /// <summary>
+        /// 아직 밝히지 않은 곳에 보여 줄 실루엣. 바다는 지도와 같고, 땅은 양피지색 한 가지에 해안선만 진하게 긋습니다.
+        /// 지형·나무·구조물은 보이지 않습니다. 크기·범위는 <see cref="Paint"/>와 같습니다.
+        /// </summary>
+        public static Texture2D PaintSilhouette(IslandMap map)
+        {
+            var f = map.Field;
+            float metersPerPixel = PixelSize(f);
+            int size = Mathf.Max(1, Mathf.RoundToInt(f.Size / metersPerPixel));
+            var pixels = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                float z = f.Origin + (y + .5f) * metersPerPixel;
+                for (int x = 0; x < size; x++)
+                {
+                    float wx = f.Origin + (x + .5f) * metersPerPixel;
+                    float coast = f.SampleCoast(wx, z);
+                    if (coast <= 0f) pixels[y * size + x] = Sea(f.SampleHeight(wx, z));
+                    else pixels[y * size + x] = coast < CoastLine ? ParchmentEdge : Parchment;
+                }
+            }
+            return MakeTexture("IslandSilhouette", size, pixels);
+        }
+
+        static float PixelSize(IslandHeightField f) => Mathf.Clamp(f.Cell * .5f, f.Size / MaxSize, f.Size / MinSize);
+
+        static Color Sea(float height) => Color.Lerp(ShallowSea, DeepSea, Mathf.Clamp01(-height / ShallowDepth));
+
+        // 지도는 밝힌 곳만 섞어 그리므로(MapHud) CPU에서 읽을 수 있게 둡니다.
+        static Texture2D MakeTexture(string name, int size, Color32[] pixels)
+        {
             var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
             {
-                name = "IslandMap",
+                name = name,
                 wrapMode = TextureWrapMode.Clamp,
                 filterMode = FilterMode.Bilinear,
             };
             texture.SetPixels32(pixels);
-            texture.Apply(false, true);
+            texture.Apply(false, false);
             return texture;
         }
 

@@ -118,7 +118,15 @@ namespace ProjectCE.Features.HostAuthority
             PlayerVitals? vitals = saved.Vitals?.ToVitals();
             if (vitals.HasValue && !vitals.Value.IsFinite) vitals = null;
 
+            byte[] map = null;
+            if (!string.IsNullOrEmpty(saved.Map))
+            {
+                try { map = Convert.FromBase64String(saved.Map); }
+                catch (FormatException) { Debug.LogWarning("[PlayerSaveSection] 밝힌 지도가 깨져 있어 건너뜀"); }
+            }
+
             player.Worn = worn;
+            if (map != null) player.Map = map;
             int seq = player.Restored(types, counts, vitals, Time.unscaledTime);
             conn.Send(new Msg.PlayerRestore
             {
@@ -128,6 +136,7 @@ namespace ProjectCE.Features.HostAuthority
                 Worn = worn,
                 HasVitals = vitals.HasValue,
                 Vitals = vitals ?? default,
+                Map = map,
             });
             Debug.Log($"[Save] {HostPlayers.SaveKeyOf(conn.connectionId)}에게 섬 저장본의 가방·수치를 보냄 (접속 {conn.connectionId})");
         }
@@ -146,6 +155,7 @@ namespace ProjectCE.Features.HostAuthority
                 foreach (int type in player.Worn) saved.Worn.Add(type >= 0 && Enum.IsDefined(typeof(ResourceType), type) ? ((ResourceType)type).ToString() : null);
             }
             if (player.Vitals.Known) saved.Vitals = SavedVitals.From(player.Vitals.Value);
+            if (player.Map != null) saved.Map = Convert.ToBase64String(player.Map);
             return saved;
         }
 
@@ -179,6 +189,10 @@ namespace ProjectCE.Features.HostAuthority
 
             [JsonProperty("vitals", NullValueHandling = NullValueHandling.Ignore)]
             public SavedVitals Vitals { get; set; }
+
+            /// <summary>밝힌 지도(Core MapReveal 형식, base64). 12-11 전 저장본에는 없다.</summary>
+            [JsonProperty("map", NullValueHandling = NullValueHandling.Ignore)]
+            public string Map { get; set; }
         }
 
         private sealed class SavedItem

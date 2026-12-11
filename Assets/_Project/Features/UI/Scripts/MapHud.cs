@@ -8,6 +8,8 @@ namespace ProjectCE.Features.UI
     /// 오른쪽 아래 사각 미니맵(위가 북쪽 고정, HUD 시안과 같은 상자)과 N으로 여는 전체 지도.
     /// 섬 그림은 섬 생성 쪽(IIslandMap)이, 내 위치·방향은 생존 기능(ISurvivalStatus)이 알려 준다.
     /// 모닥불은 Core의 FireSource 목록에서 찾는다. SurvivalHud가 같은 오브젝트에 붙인다.
+    /// 12-11: 처음에는 섬 실루엣만 보이고, 내가 지나간 곳(Core MapReveal)만 컬러 지도로 밝혀진다(기획서 9-3).
+    /// 밝히기(지나간 자리 알리기)도 여기서 한다. 동료가 보여 준 지도·저장본은 다른 기능이 MapReveal에 넣는다.
     /// </summary>
     public sealed class MapHud : MonoBehaviour
     {
@@ -24,12 +26,21 @@ namespace ProjectCE.Features.UI
         static readonly Color Paper = new Color(242 / 255f, 238 / 255f, 227 / 255f);
         static readonly Color Muted = new Color(200 / 255f, 194 / 255f, 178 / 255f);
 
+        // 밝히기는 걸음마다 할 필요가 없어 이 간격(초)으로 하고, 지도 그림도 이 간격으로만 다시 섞는다.
+        const float RevealInterval = .2f, ComposeInterval = .25f;
+
         ISurvivalStatus status;
         IIslandMap island;
         SurvivalHudArt art;
         Texture2D arrow;
         GUIStyle label, title;
         bool open;
+
+        // 밝힌 곳만 컬러 지도, 나머지는 실루엣으로 섞은 그림(기획서 9-3, MapReveal).
+        Texture2D shown, shownColor, shownSilhouette;
+        Color32[] colorPixels, silhouettePixels, shownPixels;
+        int shownSize, shownVersion = -1;
+        float nextReveal, nextCompose;
 
         internal void Init(ISurvivalStatus source, SurvivalHudArt sharedArt)
         {
@@ -51,10 +62,17 @@ namespace ProjectCE.Features.UI
         private void OnDestroy()
         {
             if (arrow) Destroy(arrow);
+            if (shown) Destroy(shown);
         }
 
         private void Update()
         {
+            // 내가 지나가는 곳을 밝힌다(절벽 고원 꼭대기에서는 넓게).
+            if (status != null && Time.unscaledTime >= nextReveal)
+            {
+                nextReveal = Time.unscaledTime + RevealInterval;
+                MapReveal.Visit(status.Position);
+            }
             var keys = Keyboard.current;
             if (keys == null) return;
             // N: 전체 지도 열기/닫기. 가방 창 같은 커서 UI가 떠 있으면 열지 않는다. Esc로도 닫힌다.
@@ -65,12 +83,83 @@ namespace ProjectCE.Features.UI
         private void OnGUI()
         {
             if (Event.current.type != EventType.Repaint || status == null || art == null) return;
-            var texture = island?.MapTexture;
+            var texture = Revealed();
             if (texture == null) return;
             EnsureStyles();
             float s = Mathf.Clamp(Screen.height / 720f, .7f, 1.6f);
             if (!PlayerFocus.BuildMenuOpen) DrawMini(texture, s);
             if (open) DrawFull(texture, s);
+        }
+
+        // ---- 밝힌 곳 섞기
+
+        // 밝힌 곳만 컬러 지도로 보이는 그림. 섬이 밝힌 곳 격자를 아직 안 맞췄으면(테스트 씬 등) 컬러 지도를 그대로 쓴다.
+        Texture2D Revealed()
+        {
+            var color = island?.MapTexture;
+            if (color == null) return null;
+            var silhouette = island.SilhouetteTexture;
+            if (!MapReveal.Ready || silhouette == null || !color.isReadable || !silhouette.isReadable
+                || silhouette.width != color.width || silhouette.height != color.height) return color;
+
+            if (shown == null || shownColor != color || shownSilhouette != silhouette)
+            {
+                if (shown) Destroy(shown);
+                shownColor = color;
+                shownSilhouette = silhouette;
+                shownSize = color.width;
+                colorPixels = color.GetPixels32();
+                silhouettePixels = silhouette.GetPixels32();
+                shownPixels = new Color32[colorPixels.Length];
+                shown = new Texture2D(shownSize, shownSize, TextureFormat.RGBA32, false)
+                {
+                    name = "IslandMapRevealed",
+                    wrapMode = TextureWrapMode.Clamp,
+                    filterMode = FilterMode.Bilinear,
+                };
+                MapReveal.TakeDirty(out _);
+                Compose(0, 0, shownSize - 1, shownSize - 1);
+                shownVersion = MapReveal.Version;
+                nextCompose = Time.unscaledTime + ComposeInterval;
+                return shown;
+            }
+
+            if (shownVersion != MapReveal.Version && Time.unscaledTime >= nextCompose)
+            {
+                shownVersion = MapReveal.Version;
+                nextCompose = Time.unscaledTime + ComposeInterval;
+                if (MapReveal.TakeDirty(out var cells))
+                {
+                    // 칸 좌표 → 그림 픽셀. 가장자리가 옆 칸과 섞이므로 한 칸씩 넓혀 다시 그린다.
+                    var area = island.MapArea;
+                    float perCell = MapReveal.CellSize / area.width * shownSize;
+                    int x0 = Mathf.FloorToInt((cells.xMin - 1) * perCell), y0 = Mathf.FloorToInt((cells.yMin - 1) * perCell);
+                    int x1 = Mathf.CeilToInt((cells.xMax + 2) * perCell), y1 = Mathf.CeilToInt((cells.yMax + 2) * perCell);
+                    Compose(x0, y0, x1, y1);
+                }
+            }
+            return shown;
+        }
+
+        // 그림 픽셀 범위(양 끝 포함)를 밝힌 정도로 섞어 다시 올린다.
+        void Compose(int x0, int y0, int x1, int y1)
+        {
+            x0 = Mathf.Clamp(x0, 0, shownSize - 1); x1 = Mathf.Clamp(x1, 0, shownSize - 1);
+            y0 = Mathf.Clamp(y0, 0, shownSize - 1); y1 = Mathf.Clamp(y1, 0, shownSize - 1);
+            var area = island.MapArea;
+            float step = area.width / shownSize;
+            for (int y = y0; y <= y1; y++)
+            {
+                float z = area.y + (y + .5f) * step;
+                for (int x = x0; x <= x1; x++)
+                {
+                    int i = y * shownSize + x;
+                    float t = MapReveal.Sample(area.x + (x + .5f) * step, z);
+                    shownPixels[i] = t <= 0f ? silhouettePixels[i] : t >= 1f ? colorPixels[i] : Color32.Lerp(silhouettePixels[i], colorPixels[i], t);
+                }
+            }
+            shown.SetPixels32(shownPixels);
+            shown.Apply(false, false);
         }
 
         // ---- 미니맵

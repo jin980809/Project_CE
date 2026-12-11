@@ -17,6 +17,8 @@ namespace ProjectCE.Features.WorldGen
 
         private Texture2D _mapTexture;
         private IslandMap _mapTextureSource;
+        private Texture2D _silhouetteTexture;
+        private IslandMap _silhouetteSource;
 
         /// <summary>해수면은 y = 0. 둘레 몇 군데를 찍어 물가에서도 뜰 수 있게 합니다.</summary>
         public WaterKind WaterNear(Vector3 position, float reach)
@@ -102,16 +104,58 @@ namespace ProjectCE.Features.WorldGen
             }
         }
 
+        /// <summary>밝히지 않은 곳에 보여 줄 섬 실루엣(지도 그림과 같은 크기).</summary>
+        public Texture2D SilhouetteTexture
+        {
+            get
+            {
+                if (Map == null) return null;
+                if (_silhouetteTexture == null || _silhouetteSource != Map)
+                {
+                    if (_silhouetteTexture != null) Remove(_silhouetteTexture);
+                    _silhouetteTexture = IslandMapPainter.PaintSilhouette(Map);
+                    _silhouetteSource = Map;
+                }
+                return _silhouetteTexture;
+            }
+        }
+
+        /// <summary>
+        /// 밝힌 곳 격자(Core MapReveal)를 이 섬에 맞추고, 절벽 고원 꼭대기를 넓게 밝히는 전망대로 등록합니다(기획서 9-3).
+        /// 고원은 두 단(단마다 약 7m)이라, 바닥보다 11m 이상 높고 가운데서 28m 안이면 꼭대기 단으로 봅니다.
+        /// </summary>
+        private void ConfigureMapReveal()
+        {
+            if (Map == null || !Application.isPlaying) return;
+            MapReveal.Configure(MapArea, Seed);
+            foreach (var l in Map.Landmarks)
+            {
+                if (l.Kind != IslandLandmarkKind.Plateau) continue;
+                float ground = Map.Field.SampleHeight(l.Position.x, l.Position.z);
+                MapReveal.AddLookout(l.Position, PlateauLookoutReach, ground + PlateauLookoutRise, PlateauLookoutRadius);
+            }
+        }
+
+        private const float PlateauLookoutReach = 28f, PlateauLookoutRise = 11f, PlateauLookoutRadius = 150f;
+
         /// <summary>지도 그림이 덮는 월드 XZ 영역. 높이 격자는 월드 (0,0)이 가운데입니다.</summary>
         public Rect MapArea => Map != null ? new Rect(Map.Field.Origin, Map.Field.Origin, Map.Field.Size, Map.Field.Size) : default;
 
-        private void OnDisable() => ReleaseMapTexture();
+        private void OnDisable()
+        {
+            ReleaseMapTexture();
+            // 섬을 떠난다: 다음 섬에 이 섬의 밝힌 곳이 남지 않게(저장본은 방장이 따로 들고 있다).
+            if (Application.isPlaying) MapReveal.Forget();
+        }
 
         private void ReleaseMapTexture()
         {
             if (_mapTexture != null) Remove(_mapTexture);
             _mapTexture = null;
             _mapTextureSource = null;
+            if (_silhouetteTexture != null) Remove(_silhouetteTexture);
+            _silhouetteTexture = null;
+            _silhouetteSource = null;
         }
     }
 }

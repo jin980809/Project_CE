@@ -50,6 +50,9 @@ namespace ProjectCE.Features.HostAuthority
         /// <summary>입은 장비(PlayerEquipment 칸 순서, 빈 칸은 -1). 수치 보고와 같이 온다. 아직 보고가 없으면 null.</summary>
         public int[] Worn { get; set; }
 
+        /// <summary>그 사람이 밝힌 지도(Core MapReveal 형식). 보고가 오면 바뀐다. 아직 없으면 null.</summary>
+        public byte[] Map { get; set; }
+
         /// <summary>
         /// 방장이 저장본의 가방·수치를 보낸 횟수. 참가자는 적용한 뒤 이 번호를 보고에 실어 보낸다.
         /// 적용하기 전에 보낸 보고(옛 가방)로 사본이 되돌아가지 않게, 이 번호보다 작은 보고는 버린다.
