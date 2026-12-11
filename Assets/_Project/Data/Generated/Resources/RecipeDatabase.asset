@@ -149,7 +149,9 @@ MonoBehaviour:
     _costs:
     - _type: 0
       _amount: 2
-    - _type: 2
+    - _type: 47
+      _amount: 1
+    - _type: 1
       _amount: 1
   - _id: campfire_kit
     _name: "\uBAA8\uB2E5\uBD88 \uC138\uD2B8"

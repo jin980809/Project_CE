@@ -250,9 +250,9 @@ namespace ProjectCE.Features.Inventory
 
         private static readonly (string[] keys, ResourceType type)[] Keywords =
         {
-            (new[] { "stone", "facet", "flint", "rock", "blade" }, ResourceType.Stone),
+            (new[] { "stone", "facet", "flint", "rock", "blade", "float" }, ResourceType.Stone),
             (new[] { "wood", "bark", "handle", "stick", "plank", "log", "shaft" }, ResourceType.Wood),
-            (new[] { "fiber", "fibre", "rope", "string", "twine", "grass", "herb", "leaf", "vine", "bind" }, ResourceType.Rope),
+            (new[] { "fiber", "fibre", "rope", "string", "twine", "hemp", "grass", "herb", "leaf", "vine", "bind" }, ResourceType.Rope),
             (new[] { "fiber", "fibre", "rope", "string", "twine", "grass", "herb", "leaf", "vine", "bind" }, ResourceType.Herb),
             (new[] { "canvas", "cloth", "fabric", "linen", "bandage", "wrap" }, ResourceType.Cloth),
             (new[] { "hide", "leather" }, ResourceType.Hide),

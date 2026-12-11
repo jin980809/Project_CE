@@ -95,7 +95,7 @@
       "place": "hand",
       "seconds": 3,
       "output": { "id": "fishing_rod", "count": 1 },
-      "costs": [ { "id": "wood", "count": 2 }, { "id": "cloth", "count": 1 } ]
+      "costs": [ { "id": "wood", "count": 2 }, { "id": "rope", "count": 1 }, { "id": "stone", "count": 1 } ]
     },
     {
       "id": "campfire_kit",
