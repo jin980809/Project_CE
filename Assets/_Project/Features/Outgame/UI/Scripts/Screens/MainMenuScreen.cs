@@ -101,6 +101,9 @@ namespace ProjectCE.Features.Outgame
 
         private void OpenRename()
         {
+            // "방금 바꿨음"(Renamed)을 먼저 지운다. 남아 있으면 아래 ClearError가 다시 그릴 때 창이 바로 닫혀 버린다
+            // (한 번 바꾼 뒤 다시 누르면 창이 안 뜨던 문제).
+            Flow.Settings.BeginRename();
             _renaming = true;
             if (_renameInput != null)
             {
@@ -108,7 +111,6 @@ namespace ProjectCE.Features.Outgame
             }
 
             Flow.ClearError();
-            Flow.Settings.BeginRename();
             Refresh();
             if (_renameInput != null)
             {
