@@ -5,14 +5,14 @@ namespace ProjectCE.Core
 {
     /// <summary>
     /// 가리킨 대상 하나에 흰 아웃라인을 붙인다(12-10). 기능마다 하나씩 들고, 대상이 바뀔 때 <see cref="Set"/>만 부르면 된다.
-    /// 대상의 메시 렌더러마다 같은 메시를 쓰는 자식 두 개(가림막·윤곽, <see cref="OutlineMaterials"/>)를 붙였다가 떼므로
+    /// 대상의 렌더러마다 같은 메시를 쓰는 자식 두 개(가림막·윤곽, <see cref="OutlineMaterials"/>)를 붙였다가 떼므로
     /// 원래 렌더러·재질은 건드리지 않는다. LODGroup이 있으면 가장 가까운 LOD만 쓴다.
-    /// 메시 렌더러만 된다(뼈로 움직이는 SkinnedMeshRenderer는 아직 아님).
+    /// 12-11: 뼈로 움직이는 SkinnedMeshRenderer(짐승)도 된다. 사본이 같은 뼈를 써서 쓰러진 몸 모양 그대로 따라간다.
     /// </summary>
     public sealed class OutlineMarker
     {
         readonly List<GameObject> parts = new List<GameObject>();
-        readonly List<MeshRenderer> renderers = new List<MeshRenderer>();
+        readonly List<Renderer> renderers = new List<Renderer>();
         MaterialPropertyBlock block;
         GameObject target;
 
@@ -50,7 +50,7 @@ namespace ProjectCE.Core
             block.SetVector(OutlineMaterials.CenterId, bounds.center);
             foreach (var r in renderers)
             {
-                var mesh = r.GetComponent<MeshFilter>()?.sharedMesh;
+                var mesh = r is SkinnedMeshRenderer skin ? skin.sharedMesh : r.GetComponent<MeshFilter>()?.sharedMesh;
                 if (mesh == null) continue;
                 var originals = r.sharedMaterials;
                 Add(r, mesh, originals, true);
@@ -58,17 +58,34 @@ namespace ProjectCE.Core
             }
         }
 
-        void Add(MeshRenderer source, Mesh mesh, Material[] originals, bool mask)
+        void Add(Renderer source, Mesh mesh, Material[] originals, bool mask)
         {
-            var go = new GameObject(mask ? "Outline mask" : "Outline line", typeof(MeshFilter), typeof(MeshRenderer));
+            var go = new GameObject(mask ? "Outline mask" : "Outline line");
             go.hideFlags = HideFlags.DontSave;
             go.layer = source.gameObject.layer;
             go.transform.SetParent(source.transform, false);
-            go.GetComponent<MeshFilter>().sharedMesh = mesh;
+            Renderer r;
+            if (source is SkinnedMeshRenderer skin)
+            {
+                // 같은 뼈·기준 뼈를 쓰면 원래 몸과 똑같이 굽는다(래그돌로 쓰러진 자세 포함).
+                var copy = go.AddComponent<SkinnedMeshRenderer>();
+                copy.sharedMesh = mesh;
+                copy.bones = skin.bones;
+                copy.rootBone = skin.rootBone;
+                copy.localBounds = skin.localBounds;
+                copy.quality = skin.quality;
+                copy.updateWhenOffscreen = skin.updateWhenOffscreen;
+                for (int i = 0; i < mesh.blendShapeCount; i++) copy.SetBlendShapeWeight(i, skin.GetBlendShapeWeight(i));
+                r = copy;
+            }
+            else
+            {
+                go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                r = go.AddComponent<MeshRenderer>();
+            }
             var materials = new Material[Mathf.Max(1, mesh.subMeshCount)];
             for (int i = 0; i < materials.Length; i++)
                 materials[i] = OutlineMaterials.For(originals.Length > 0 ? originals[Mathf.Min(i, originals.Length - 1)] : null, mask);
-            var r = go.GetComponent<MeshRenderer>();
             r.sharedMaterials = materials;
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             r.receiveShadows = false;
@@ -78,8 +95,8 @@ namespace ProjectCE.Core
             parts.Add(go);
         }
 
-        // 아웃라인을 그릴 메시 렌더러들. LODGroup이 있으면 가장 가까운 LOD 것만. 우리가 붙인 사본은 뺀다.
-        static void Collect(GameObject root, bool includeHidden, List<MeshRenderer> into)
+        // 아웃라인을 그릴 렌더러들(메시·스킨 메시). LODGroup이 있으면 가장 가까운 LOD 것만. 우리가 붙인 사본은 뺀다.
+        static void Collect(GameObject root, bool includeHidden, List<Renderer> into)
         {
             into.Clear();
             HashSet<Renderer> near = null;
@@ -93,8 +110,9 @@ namespace ProjectCE.Core
                     foreach (var r in lods[0].renderers) if (r) near.Add(r);
                 }
             }
-            foreach (var r in root.GetComponentsInChildren<MeshRenderer>(includeHidden))
+            foreach (var r in root.GetComponentsInChildren<Renderer>(includeHidden))
             {
+                if (!(r is MeshRenderer) && !(r is SkinnedMeshRenderer)) continue;
                 if (r.name == "Outline mask" || r.name == "Outline line") continue;
                 if (near != null && !near.Contains(r)) continue;
                 if (!includeHidden && !r.enabled) continue;

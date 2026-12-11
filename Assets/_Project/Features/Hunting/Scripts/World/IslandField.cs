@@ -782,6 +782,7 @@ namespace ProjectCE.Features.Hunting
             UpdateTorch();
             UpdatePickUp(dt);
             HighlightBush();
+            HighlightBody();
             UpdateTreat(dt);
             cam?.Close(Picking, pickFacing, dt);
             stunned -= dt;
@@ -3911,6 +3912,24 @@ namespace ProjectCE.Features.Hunting
             bushes.Highlight(show ? nearBush : -1, bushAim == BushAim.Berries);
         }
 
+        // ---- 짐승 아웃라인 (12-11): E로 주울(토끼·쥐·새·다람쥐) 또는 E 길게 손질할 쓰러진 짐승에 흰 테두리.
+        readonly OutlineMarker bodyOutline = new OutlineMarker();
+
+        void HighlightBody()
+        {
+            bool free = !Picking && !butchering && !ActionBusy && !aiming && !SpearAimView && !PlayerFocus.CursorWanted;
+            object body = !free ? null : nearby != null ? nearby : nearbyRat != null ? nearbyRat : nearbyCritter != null ? nearbyCritter : carcass;
+            bodyOutline.Set(BodyObject(body));
+        }
+
+        // 짐승의 보이는 몸(래그돌도 같은 몸의 뼈를 움직인다). 없으면 null.
+        static GameObject BodyObject(object body)
+        {
+            Transform t = body is Hare h ? h.body : body is FieldRat r ? r.Body : body is FieldBoar b ? b.Body : body is FieldWolf w ? w.Body
+                : body is FieldDeer d ? d.Body : body is TreeCritters.Critter c ? c.root : null;
+            return t != null ? t.gameObject : null;
+        }
+
         void StripBush(int bush)
         {
             var center = bushes.Center(bush);
@@ -4589,6 +4608,7 @@ namespace ProjectCE.Features.Hunting
             playerFlash?.Dispose();
             critters?.Dispose();
             bushes?.Dispose();
+            bodyOutline.Clear();
             foreach (var c in camps) c.Dispose();
             torch?.Dispose();
             blade?.Dispose();
