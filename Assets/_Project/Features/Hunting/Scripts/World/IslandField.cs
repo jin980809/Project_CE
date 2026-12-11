@@ -631,20 +631,41 @@ namespace ProjectCE.Features.Hunting
         }
 
         // Nearest open, walkable ground around a spot where an animal is wedged, closest ring first.
+        // (12-11) 돌산 속으로 옮기지 않게 하늘에서 본 바위 아래는 빼고, 가까이 없으면 UnwedgeFar m까지 넓혀 찾는다
+        // (돌산 깊숙이 들어가 버린 짐승도 밖으로 나오게).
         internal bool Unwedge(Vector3 from, out Vector3 free, out Vector3 normal)
         {
-            for (int ring = 1; ring <= UnwedgeRings; ring++)
+            for (int ring = 1; ring <= UnwedgeRings + UnwedgeFarRings; ring++)
+            {
+                float reach = ring <= UnwedgeRings ? ring * UnwedgeStep : UnwedgeRings * UnwedgeStep + (ring - UnwedgeRings) * UnwedgeFarStep;
                 for (int spoke = 0; spoke < UnwedgeSpokes; spoke++)
                 {
                     var way = Quaternion.Euler(0, (spoke + ring * .5f) * 360f / UnwedgeSpokes, 0) * Vector3.forward;
-                    if (!LandHit(from + way * (ring * UnwedgeStep), out var hit) || hit.normal.y < .76f || !OpenAround(hit.point)) continue;
+                    if (!LandHit(from + way * reach, out var hit) || hit.normal.y < .76f || !OpenAround(hit.point) || RockOver(hit.point, BoarRock)) continue;
                     free = hit.point;
                     normal = hit.normal;
                     return true;
                 }
+            }
             free = from;
             normal = Vector3.up;
             return false;
+        }
+
+        // 가까운 곳에 빈 땅이 없을 때 더 넓혀 찾는 고리 수와 간격(m): 1.6m 다음 .5m씩 6m까지.
+        const int UnwedgeFarRings = 9;
+        const float UnwedgeFarStep = .5f;
+
+        /// <summary>
+        /// 하늘에서 내려다봐서 이 땅(ground) 위를 바위 등 장애물이 clearance(m)보다 높게 덮고 있으면 true(바위 속이거나 바위 밑).
+        /// ObstacleAt·SceneryAt은 땅 바로 위에서 아래로 쏘므로, 돌산처럼 큰 바위 속에서는 레이가 바위 안에서 시작해 못 맞혀
+        /// 바위 속이 빈 땅으로 보였다(12-11: 사슴이 돌산에 끼고 Unwedge가 바위 속으로 옮김).
+        /// </summary>
+        bool RockOver(Vector3 ground, float clearance)
+        {
+            float top = Mathf.Max(world.Area.max.y, ground.y) + 60f;
+            var ray = new Ray(new Vector3(ground.x, top, ground.z), Vector3.down);
+            return world.Obstacle(ray, out var hit, top - ground.y) && hit.point.y - ground.y > clearance;
         }
 
         // ---- 생존자 이동: CharacterController(캡슐)로 물리 충돌한다.
@@ -3577,6 +3598,7 @@ namespace ProjectCE.Features.Hunting
             var end = from + direction * distance;
             if (!LandHit(end, out var hit) || hit.normal.y < .7f || hit.point.y - from.y > BoarClimb) return false;
             if (SceneryAt(hit.point, .8f, out var rock) && rock.point.y - hit.point.y > BoarRock) return false;
+            if (RockOver(hit.point, BoarRock)) return false;
             var delta = hit.point - from;
             if (delta.sqrMagnitude > 1e-6f)
             {
