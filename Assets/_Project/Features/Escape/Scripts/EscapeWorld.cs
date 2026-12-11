@@ -33,7 +33,7 @@ namespace ProjectCE.Features.Escape
                 if (prop == null) continue;
                 var can = prop.GetComponent<FuelCan>();
                 if (can == null) can = prop.AddComponent<FuelCan>();
-                can.Init(i, sites[i].Small);
+                can.Init(i, sites[i].Site);
             }
             // 비행기 모델 바꾸기(부서짐·고치는 중·고침)는 기장보다 먼저 붙여 기장이 날개 자리를 물을 수 있게 한다.
             if (EscapeSites.PlaneDamaged != null && EscapeSites.Root != null) EscapeSites.Root.gameObject.AddComponent<EscapePlane>();

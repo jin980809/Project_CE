@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using ProjectCE.Core;
 using UnityEngine;
 
 namespace ProjectCE.Features.Escape
@@ -14,15 +15,17 @@ namespace ProjectCE.Features.Escape
         public static readonly List<FuelCan> All = new List<FuelCan>();
 
         public int Index { get; private set; }
+        /// <summary>통이 놓인 구조물(양이 여기서 정해짐).</summary>
+        public FuelSite Site { get; private set; }
         /// <summary>연료가 미량인 금 간 통.</summary>
-        public bool Small { get; private set; }
+        public bool Small => Site == FuelSite.Start || Site == FuelSite.Trace;
         public FuelCanState State { get; private set; }
         /// <summary>들고 있는 사람의 자리 번호(들고 있지 않으면 -1).</summary>
         public int CarrierSlot { get; private set; } = -1;
         /// <summary>처음 자리에서 한 번이라도 옮겨졌는지(늦게 들어온 사람에게 보낼 것만 고르려고).</summary>
         public bool Moved { get; private set; }
 
-        public float Liters => Small ? EscapeTuning.Current.SmallCanLiters : EscapeTuning.Current.CanLiters;
+        public float Liters => EscapeTuning.Current.LitersFor(Site);
 
         /// <summary>통 바닥 가운데(땅에 닿는 점).</summary>
         public Vector3 Bottom => transform.TransformPoint(_localBottom);
@@ -37,12 +40,12 @@ namespace ProjectCE.Features.Escape
         private Vector3 _homePosition;
         private Quaternion _homeRotation;
 
-        internal void Init(int index, bool small)
+        internal void Init(int index, FuelSite site)
         {
             _homePosition = transform.position;
             _homeRotation = transform.rotation;
             Index = index;
-            Small = small;
+            Site = site;
             State = FuelCanState.Resting;
             CarrierSlot = -1;
             Moved = false;

@@ -14,11 +14,23 @@ namespace ProjectCE.Features.Escape
     {
         private const string ResourcePath = "Escape/EscapeTuning";
 
-        [Header("연료통 (시트에 없는 값)")]
-        [Tooltip("금 간 통(시작 위치, 작은 섬) 하나에 든 연료(L).")]
-        [Min(0)] public float SmallCanLiters = .5f;
-        [Tooltip("보통 통(동굴, 돌산 위, 큰 나무) 하나에 든 연료(L).")]
-        [Min(0)] public float CanLiters = 1.5f;
+        [Header("연료통 양 (L02 기준 섬 배치, 시트에 없는 값)")]
+        [Tooltip("시작 안전 위치의 첫 연료통(L).")]
+        [Min(0)] public float StartCanLiters = 1f;
+        [Tooltip("해안·작은 섬의 미량 연료통 하나(L). 섬에 5개.")]
+        [Min(0)] public float TraceCanLiters = 1f;
+        [Tooltip("큰 나무 꼭대기 연료통(L).")]
+        [Min(0)] public float BigTreeCanLiters = 6f;
+        [Tooltip("동굴 연료통(L).")]
+        [Min(0)] public float CaveCanLiters = 8f;
+        [Tooltip("멧돼지 서식지 연료통(L).")]
+        [Min(0)] public float BoarHabitatCanLiters = 16f;
+        [Tooltip("늑대 서식지 연료통(L).")]
+        [Min(0)] public float WolfHabitatCanLiters = 16f;
+        [Tooltip("절벽 고원 연료통(L).")]
+        [Min(0)] public float CliffPlateauCanLiters = 16f;
+
+        [Header("연료통·기장 거리")]
         [Tooltip("연료통을 들 수 있는 거리(m, 수평).")]
         [Min(.3f)] public float PickupRange = 1.4f;
         [Tooltip("기장과 이야기할 수 있는 거리(m, 수평).")]
@@ -67,6 +79,19 @@ namespace ProjectCE.Features.Escape
         [TextArea] public string StatusReadyLine = "연료통 {0}개 있어. 이제 언제든 뜰 수 있어.";
         [TextArea] public string StatusWaitHostLine = "비행기는 고쳤어. 떠날지는 방장이 정해 줘. ({0}/{1})";
         [TextArea] public string FullLine = "탱크가 꽉 찼어. 더는 못 넣어.";
+
+        /// <summary>구조물에 놓인 통 하나에 든 연료(L). 기준 섬 합계: 1 + 6 + 8 + 16 + 16 + 16 + 1×5 = 68L.</summary>
+        public float LitersFor(FuelSite site) => site switch
+        {
+            FuelSite.Start => StartCanLiters,
+            FuelSite.Trace => TraceCanLiters,
+            FuelSite.BigTree => BigTreeCanLiters,
+            FuelSite.Cave => CaveCanLiters,
+            FuelSite.BoarHabitat => BoarHabitatCanLiters,
+            FuelSite.WolfHabitat => WolfHabitatCanLiters,
+            FuelSite.CliffPlateau => CliffPlateauCanLiters,
+            _ => StartCanLiters,
+        };
 
         /// <summary>최대 급유량(L). 시트 FuelMax(10000 = 100L).</summary>
         public float Max => Tables.Config.FuelMax is int v ? v / 100f : FallbackMax;
