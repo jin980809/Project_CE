@@ -14,7 +14,9 @@ namespace ProjectCE.Features.Inventory
     /// - 되살릴 때는 지금 바닥 아이템을 모두 치우고 <see cref="GroundItem.Spawn"/>으로 다시 놓는다.
     ///   Spawn이라서 멀티에서는 LocalWorldSync가 새 번호를 붙여 참가자에게도 알린다(옛 번호와 겹치지 않음).
     /// - 줍히는 중(날아가는 중)인 아이템은 저장하지 않는다.
-    /// TODO(인벤토리 담당 확인): GroundItem의 남은 수명을 읽을 통로가 없어서, 되살린 아이템은 수명(3분)을 처음부터 다시 센다.
+    /// - 남은 수명(<see cref="GroundItem.RemainingLife"/>, 초)도 저장해 되살릴 때 이어서 센다. 거의 다 된 것은 되살리지 않는다.
+    ///   수명이 없는 옛 저장본은 처음부터(3분) 센다.
+    ///   멀티 참가자 화면은 새 아이템 알림에 수명이 없어 처음부터 센다. 방장 쪽이 먼저 사라지면 줍기를 거절해 참가자 화면에서도 없어진다.
     /// </summary>
     public sealed class GroundItemSaveSection : ISaveSection
     {
@@ -26,6 +28,9 @@ namespace ProjectCE.Features.Inventory
 
         public int Order => SaveOrder.World;
 
+        // 이보다 적게 남은 아이템은 되살리지 않는다(되살리자마자 사라지는 것을 참가자에게 알리지 않게).
+        private const float MinLife = 1f;
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void RegisterOnLoad() => SaveRegistry.Register(Instance);
 
@@ -36,7 +41,7 @@ namespace ProjectCE.Features.Inventory
             {
                 if (item == null || item.Flying || item.Amount <= 0) continue;
                 var p = item.transform.position;
-                save.Items.Add(new SavedItem { Type = item.Type.ToString(), Amount = item.Amount, X = p.x, Y = p.y, Z = p.z });
+                save.Items.Add(new SavedItem { Type = item.Type.ToString(), Amount = item.Amount, X = p.x, Y = p.y, Z = p.z, Life = item.RemainingLife });
             }
 
             return JToken.FromObject(save);
@@ -45,7 +50,7 @@ namespace ProjectCE.Features.Inventory
         public void Restore(JToken data, int version)
         {
             // 먼저 저장본을 다 읽고 검사한다. 읽다가 실패하면(예외) 지금 바닥 아이템은 그대로 남는다.
-            var restore = new List<(ResourceType Type, int Amount, Vector3 At)>();
+            var restore = new List<(ResourceType Type, int Amount, Vector3 At, float Life)>();
             if (data != null)
             {
                 foreach (var saved in data.ToObject<ItemsSave>()?.Items ?? new List<SavedItem>())
@@ -67,7 +72,12 @@ namespace ProjectCE.Features.Inventory
                         continue;
                     }
 
-                    restore.Add((type, saved.Amount, at));
+                    // 수명: 없으면(옛 저장본) 0 → Spawn 기본(3분). 이상한 값도 기본으로. 거의 다 된 것은 버린다.
+                    float life = saved.Life ?? 0f;
+                    if (float.IsNaN(life) || float.IsInfinity(life) || life < 0f) life = 0f;
+                    if (saved.Life.HasValue && life < MinLife) continue;
+
+                    restore.Add((type, saved.Amount, at, life));
                 }
             }
 
@@ -80,9 +90,10 @@ namespace ProjectCE.Features.Inventory
                 UnityEngine.Object.Destroy(item.gameObject);
             }
 
-            foreach (var (type, amount, at) in restore)
+            foreach (var (type, amount, at, life) in restore)
             {
-                GroundItem.Spawn(type, amount, at, Vector3.zero);
+                if (life > 0f) GroundItem.Spawn(type, amount, at, Vector3.zero, lifeSeconds: life);
+                else GroundItem.Spawn(type, amount, at, Vector3.zero);
             }
         }
 
@@ -109,6 +120,10 @@ namespace ProjectCE.Features.Inventory
 
             [JsonProperty("z")]
             public float Z { get; set; }
+
+            /// <summary>남은 수명(초). 옛 저장본에는 없다(null).</summary>
+            [JsonProperty("life", NullValueHandling = NullValueHandling.Ignore)]
+            public float? Life { get; set; }
         }
     }
 }

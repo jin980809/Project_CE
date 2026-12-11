@@ -409,6 +409,9 @@ namespace ProjectCE.Features.HostAuthority
             return verdict.Ok;
         }
 
+        /// <summary>쓰러진 몸을 가져간 뒤 손질 결과(고기·가죽)를 기다리는 시간(초). 몸을 들고 돌아가 손질할 수 있어 길다.</summary>
+        public const float CorpseSeconds = 600f;
+
         /// <summary>방장: 참가자가 쓰러진 몸을 줍거나 손질하려 할 때 손이 닿는지. 방장 자신은 늘 true.</summary>
         public static bool AllowCorpseTake(NetworkConnectionToClient conn, Vector3? corpsePosition)
         {

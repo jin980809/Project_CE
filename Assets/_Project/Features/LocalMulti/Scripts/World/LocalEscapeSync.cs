@@ -26,6 +26,9 @@ namespace ProjectCE.Features.LocalMulti
 
         public static LocalEscapeSync Instance { get; private set; }
 
+        // 스냅샷에서 "처음 자리에 그대로 있는 통" 표시(실제 자리 번호는 0 이상, 아무도 안 들면 -1).
+        private const int HomeSlot = -2;
+
         // 남의 아바타 손(자리 번호 → 아바타·오른손).
         private readonly Dictionary<int, NetworkSurvivor> _avatars = new Dictionary<int, NetworkSurvivor>();
         private readonly Dictionary<NetworkSurvivor, Animator> _animators = new Dictionary<NetworkSurvivor, Animator>();
@@ -40,10 +43,12 @@ namespace ProjectCE.Features.LocalMulti
             Instance = this;
             EscapeFuel.LocalSlot = LocalSession.Slot;
             EscapeFuel.Net = this;
+            EscapeFuel.Restored += OnRestored;
         }
 
         private void OnDestroy()
         {
+            EscapeFuel.Restored -= OnRestored;
             if (ReferenceEquals(EscapeFuel.Net, this)) EscapeFuel.Net = null;
             EscapeFuel.LocalSlot = 0;
             if (Instance == this) Instance = null;
@@ -161,7 +166,15 @@ namespace ProjectCE.Features.LocalMulti
         }
 
         /// <summary>방장: 막 들어온 참가자에게 옮겨진 통과 연료 합계를 보낸다.</summary>
-        public void SendSnapshot(NetworkConnectionToClient conn)
+        public void SendSnapshot(NetworkConnectionToClient conn) => conn.Send(Snapshot(false));
+
+        // 방장: 저장본으로 되살렸다(아침 되감기 등). 이미 들어온 사람도 모든 통을 다시 맞춘다(처음 자리로 돌아간 통 포함).
+        private void OnRestored()
+        {
+            if (NetworkServer.active) NetworkServer.SendToReady(Snapshot(true));
+        }
+
+        private static Msg.FuelSnapshot Snapshot(bool all)
         {
             var indices = new List<int>();
             var states = new List<byte>();
@@ -170,18 +183,19 @@ namespace ProjectCE.Features.LocalMulti
             var yaws = new List<float>();
             foreach (var can in FuelCan.All)
             {
-                if (can == null || !can.Moved) continue;
+                if (can == null || (!all && !can.Moved)) continue;
                 indices.Add(can.Index);
                 states.Add((byte)can.State);
-                slots.Add(can.CarrierSlot);
+                // 옮겨진 적 없는 통은 자리 대신 HomeSlot을 보내 받는 쪽도 처음 자리·모양 그대로 둔다.
+                slots.Add(can.Moved ? can.CarrierSlot : HomeSlot);
                 grounds.Add(can.Bottom);
                 yaws.Add(can.transform.eulerAngles.y);
             }
-            conn.Send(new Msg.FuelSnapshot
+            return new Msg.FuelSnapshot
             {
                 Indices = indices.ToArray(), States = states.ToArray(), Slots = slots.ToArray(),
                 Grounds = grounds.ToArray(), Yaws = yaws.ToArray(), Liters = EscapeFuel.Liters,
-            });
+            };
         }
 
         // ================= 메시지 처리기 =================
@@ -273,7 +287,8 @@ namespace ProjectCE.Features.LocalMulti
                         EscapeFuel.ApplyPickUp(msg.Indices[i], msg.Slots[i]);
                         break;
                     case FuelCanState.Resting:
-                        EscapeFuel.ApplyRest(msg.Indices[i], msg.Grounds[i], msg.Yaws[i]);
+                        if (msg.Slots[i] == HomeSlot) EscapeFuel.ApplyHome(msg.Indices[i]);
+                        else EscapeFuel.ApplyRest(msg.Indices[i], msg.Grounds[i], msg.Yaws[i]);
                         break;
                     case FuelCanState.Used:
                         // 이미 쓰인 통: 기장이 다시 말하지 않게 상태만 바꾼다.

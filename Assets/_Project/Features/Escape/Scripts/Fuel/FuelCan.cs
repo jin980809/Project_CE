@@ -33,9 +33,14 @@ namespace ProjectCE.Features.Escape
         // 들 때 통의 넓은 면이 다리와 나란하도록(긴 쪽이 몸 앞뒤로) 돌리는 각도(도).
         private float _holdYaw;
         private Collider[] _colliders;
+        // 섬 생성이 놓은 처음 자리(저장본으로 되살릴 때 옮겨지지 않은 통을 돌려놓으려고).
+        private Vector3 _homePosition;
+        private Quaternion _homeRotation;
 
         internal void Init(int index, bool small)
         {
+            _homePosition = transform.position;
+            _homeRotation = transform.rotation;
             Index = index;
             Small = small;
             State = FuelCanState.Resting;
@@ -82,6 +87,17 @@ namespace ProjectCE.Features.Escape
             var rotation = Quaternion.Euler(0f, yaw, 0f) * _upright;
             transform.rotation = rotation;
             transform.position = ground - (transform.TransformPoint(_localBottom) - transform.position);
+            SetColliders(true);
+        }
+
+        /// <summary>처음 자리·상태로 돌린다(저장본 되살리기에서 그 통이 옮겨진 적 없을 때).</summary>
+        internal void ResetHome()
+        {
+            State = FuelCanState.Resting;
+            CarrierSlot = -1;
+            Moved = false;
+            gameObject.SetActive(true);
+            transform.SetPositionAndRotation(_homePosition, _homeRotation);
             SetColliders(true);
         }
 

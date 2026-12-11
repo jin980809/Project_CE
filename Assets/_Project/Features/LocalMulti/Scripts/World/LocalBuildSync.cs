@@ -242,6 +242,16 @@ namespace ProjectCE.Features.LocalMulti
             }
         }
 
+        private static void OnServerChestBuilt(NetworkConnectionToClient conn, Msg.ChestBuilt msg)
+        {
+            if (!CanPlace(conn, msg.Position, "상자 놓기")) { conn.Send(new Msg.ChestRemoved { Id = msg.Id, From = -1 }); return; }
+            msg.From = LocalWorldSync.SlotOf(conn);
+            NetworkServer.SendToReady(msg);
+            // 방장이 저장본으로 되살린 상자는 처음부터 물건이 들어 있다(아침 되감기). 상자를 알린 뒤 내용도 알린다.
+            var chest = Instance != null ? Instance.FindChest(msg.Id) : null;
+            if (chest != null && chest.UsedSlots > 0) NetworkServer.SendToReady(LocalStorageSync.ContentsMessage(chest));
+        }
+
         private void ApplyChestBuilt(Msg.ChestBuilt msg)
         {
             if (_chests.ContainsKey(msg.Id)) return;
@@ -503,7 +513,7 @@ namespace ProjectCE.Features.LocalMulti
             NetworkServer.ReplaceHandler<Msg.BenchBuilt>((conn, msg) => { if (!CanPlace(conn, msg.Position, "작업대 놓기")) { conn.Send(new Msg.BenchRemoved { Id = msg.Id, From = -1 }); return; } msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
             NetworkServer.ReplaceHandler<Msg.BenchRemoved>(OnServerBenchRemoved);
             NetworkServer.ReplaceHandler<Msg.FireBuilt>((conn, msg) => { if (!CanPlace(conn, msg.Position, "모닥불 놓기")) return; msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
-            NetworkServer.ReplaceHandler<Msg.ChestBuilt>((conn, msg) => { if (!CanPlace(conn, msg.Position, "상자 놓기")) { conn.Send(new Msg.ChestRemoved { Id = msg.Id, From = -1 }); return; } msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
+            NetworkServer.ReplaceHandler<Msg.ChestBuilt>(OnServerChestBuilt);
             NetworkServer.ReplaceHandler<Msg.ChestRemoved>(OnServerChestRemoved);
             NetworkServer.ReplaceHandler<Msg.LadderBuilt>((conn, msg) => { if (!CanPlace(conn, msg.Position, "사다리 놓기")) { conn.Send(new Msg.LadderRemoved { Id = msg.Id, From = -1 }); return; } msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
             NetworkServer.ReplaceHandler<Msg.LadderRemoved>((conn, msg) => { msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
