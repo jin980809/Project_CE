@@ -96,6 +96,15 @@ MonoBehaviour:
       _amount: 8
     - _type: 1
       _amount: 4
+  - _id: cloth
+    _name: "\uCC9C"
+    _where: 1
+    _seconds: 4
+    _output: 2
+    _outputAmount: 2
+    _costs:
+    - _type: 13
+      _amount: 1
   - _id: bandage
     _name: "\uBD95\uB300"
     _where: 1

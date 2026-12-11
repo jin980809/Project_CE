@@ -28,7 +28,7 @@ namespace ProjectCE.Features.Inventory
         [FormerlySerializedAs("_autoPickupRadius")]
         [SerializeField, Min(.5f)] private float _pickupRadius = 2f;
         [SerializeField, Min(0)] private float _dropBlockSeconds = 3f;
-        // 처음 섬에 왔을 때 받는 돌도끼(기획서: 첫 보급 상자의 돌도끼). 곡괭이·망치는 맨손 제작으로 만든다.
+        // 처음 섬에 왔을 때 받는 비상용 도끼와 운동화. 곡괭이·망치는 맨손 제작으로 만든다.
         // 죽으면 가방과 함께 잃는다.
         [SerializeField] private bool _starterAxe = true;
         private IResourceStore _inventory;
@@ -94,7 +94,13 @@ namespace ProjectCE.Features.Inventory
 
         private void Start()
         {
-            if (_starterAxe && _inventory != null && _inventory.Get(ResourceType.StoneAxe) == 0) _inventory.Add(ResourceType.StoneAxe, 1);
+            if (!_starterAxe || _inventory == null || WorldLaunch.Save != null) return;
+            if (_inventory.Get(ResourceType.EmergencyAxe) == 0) _inventory.Add(ResourceType.EmergencyAxe, 1);
+            // 운동화는 가방이 아니라 신발 칸에 신은 채로 시작한다(기획서 8-3). 장비 칸이 없거나 이미 신고 있으면 예전처럼 가방에.
+            var equipment = (_inventoryBehaviour as Component)?.GetComponent<PlayerEquipment>();
+            bool wearing = equipment != null && equipment.TryGet(PlayerEquipment.Slot.Shoes, out var shoes) && shoes == ResourceType.Sneakers;
+            if (!wearing && _inventory.Get(ResourceType.Sneakers) == 0 && (equipment == null || !equipment.TryWearNew(ResourceType.Sneakers)))
+                _inventory.Add(ResourceType.Sneakers, 1);
         }
 
         private void Update()
@@ -299,8 +305,10 @@ namespace ProjectCE.Features.Inventory
         {
             var tool = ToolFor(node);
             if (_quickbar == null) _quickbar = GetComponent<Quickbar>();
-            if (_quickbar == null) return _inventory.Get(tool) > 0;
-            return _quickbar.TryGetHeld(out var held) && held == tool;
+            if (_quickbar == null)
+                return _inventory.Get(tool) > 0 || (node.Type == ResourceType.Wood && _inventory.Get(ResourceType.EmergencyAxe) > 0);
+            return _quickbar.TryGetHeld(out var held)
+                && (node.Type == ResourceType.Wood ? ResourceTypeNames.IsAxe(held) : held == tool);
         }
 
         // 맨손이거나 도구를 들고 있음(좌클릭이 채집 몫인지).
@@ -313,16 +321,16 @@ namespace ProjectCE.Features.Inventory
         // "1번 키로 돌도끼를 들어야 …" / "돌도끼를 퀵슬롯에 넣어 들어야 …" / "돌도끼가 있어야 …"
         private string NeedTool(ResourceNode node)
         {
-            var tool = ToolFor(node);
+            var tool = node.Type == ResourceType.Wood && _inventory.Get(ResourceType.EmergencyAxe) > 0
+                ? ResourceType.EmergencyAxe : ToolFor(node);
             if (_inventory.Get(tool) > 0 && _quickbar != null)
             {
                 for (int i = 0; i < Quickbar.Count; i++)
-                    if (_quickbar.SlotType(i) == tool) return (i + 1) + "번 키로 " + ToolName(node) + "를 들어야 " + ChopVerb(node) + "를 할 수 있어요";
-                return ToolName(node) + "를 퀵슬롯으로 옮겨 들어야 " + ChopVerb(node) + "를 할 수 있어요 (Tab 가방에서 드래그)";
+                    if (_quickbar.SlotType(i) == tool) return (i + 1) + "번 키로 " + ResourceTypeNames.Korean(tool) + "를 들어야 " + ChopVerb(node) + "를 할 수 있어요";
+                return ResourceTypeNames.Korean(tool) + "를 퀵슬롯으로 옮겨 들어야 " + ChopVerb(node) + "를 할 수 있어요 (Tab 가방에서 드래그)";
             }
-            return ToolName(node) + "가 있어야 " + ChopVerb(node) + "를 할 수 있어요 (맨손 제작)";
+            return ResourceTypeNames.Korean(tool) + "가 있어야 " + ChopVerb(node) + "를 할 수 있어요 (맨손 제작)";
         }
-        private static string ToolName(ResourceNode node) => node.Type == ResourceType.Wood ? "돌도끼" : "돌곡괭이";
         private static string ChopVerb(ResourceNode node) => node.Type == ResourceType.Wood ? "나무 베기" : "바위 캐기";
 
         private void StopChop()

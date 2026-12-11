@@ -7,8 +7,7 @@ namespace ProjectCE.Features.Inventory
     /// <summary>
     /// 몸에 입는 장비(복장) 칸. 가방 창 캐릭터 옆에 보입니다.
     /// 칸 구성은 인벤토리 합의서 초안(docs/INVENTORY_INTERFACE.md 3-4, R-07)의 모자·상의·장갑·하의·신발을 따릅니다.
-    /// 아직 복장 아이템이 없어서 칸은 비어 있기만 합니다. 복장 아이템(R-07)이 생기면 SlotOf에 종류를 연결하면
-    /// 가방에서 입기(TryEquip)·벗기(TryUnequip)가 바로 동작합니다. 추위·방어·내구도(R-08)는 그때 붙입니다.
+    /// 신발은 생존자의 발과 발가락 뼈에 붙여 걷는 움직임을 따라갑니다.
     /// 합의서의 IEquipment(Core)로 옮길 때 이 클래스가 그 구현이 됩니다.
     /// </summary>
     public class PlayerEquipment : MonoBehaviour
@@ -22,6 +21,79 @@ namespace ProjectCE.Features.Inventory
 
         public event Action Changed;
 
+        private GameObject _shoes;
+        private Animator _shoeAnimator;
+        private float _nextShoeSearch;
+
+        private void LateUpdate()
+        {
+            bool worn = TryGet(Slot.Shoes, out var type) && type == ResourceType.Sneakers;
+            if (_shoes != null)
+            {
+                if (_shoes.activeSelf != worn) _shoes.SetActive(worn);
+                return;
+            }
+            if (!worn || Time.unscaledTime < _nextShoeSearch) return;
+            _nextShoeSearch = Time.unscaledTime + 1f;
+            var animator = GetComponentInChildren<Animator>();
+            if (animator == null || animator == _shoeAnimator) return;
+            _shoeAnimator = animator;
+            _shoes = CreateSneakers(animator);
+        }
+
+        private void OnDisable()
+        {
+            if (_shoes != null) _shoes.SetActive(false);
+        }
+
+        private void OnDestroy()
+        {
+            if (_shoes != null) Destroy(_shoes);
+        }
+
+        internal static GameObject CreateSneakers(Animator animator)
+        {
+            var prefab = Resources.Load<GameObject>("Wearables/sneakers_survivor_skinned");
+            if (prefab == null) return null;
+            var targetBones = new System.Collections.Generic.Dictionary<string, Transform>(StringComparer.Ordinal);
+            foreach (var bone in animator.GetComponentsInChildren<Transform>(true))
+                if (!targetBones.ContainsKey(BoneName(bone))) targetBones.Add(BoneName(bone), bone);
+
+            var shoes = Instantiate(prefab, animator.transform, false);
+            shoes.name = "Worn Sneakers";
+            foreach (var skin in shoes.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                var bones = skin.bones;
+                for (int i = 0; i < bones.Length; i++)
+                {
+                    if (bones[i] == null || !targetBones.TryGetValue(BoneName(bones[i]), out var destination))
+                    {
+                        shoes.SetActive(false);
+                        Destroy(shoes);
+                        return null;
+                    }
+                    bones[i] = destination;
+                }
+                skin.bones = bones;
+                skin.rootBone = skin.rootBone != null && targetBones.TryGetValue(BoneName(skin.rootBone), out var root)
+                    ? root : animator.transform;
+            }
+            // 몸의 발이 신발 밖으로 뚫고 나오지 않게 몸 쪽 발만 신발 안으로 접는다.
+            shoes.AddComponent<ShoeFootFit>().Init(animator);
+            return shoes;
+        }
+
+        private static string BoneName(Transform bone)
+        {
+            const string prefix = "mixamorig";
+            string name = bone.name;
+            int separator = name.LastIndexOf(':');
+            if (separator >= 0) return name.Substring(separator + 1);
+            return name.StartsWith(prefix, StringComparison.Ordinal)
+                ? name.Substring(prefix.Length).TrimStart('_')
+                : name;
+        }
+
         public static string Korean(Slot slot)
         {
             switch (slot)
@@ -34,11 +106,11 @@ namespace ProjectCE.Features.Inventory
             }
         }
 
-        /// <summary>이 물건을 입을 칸. 복장 아이템이 생기기 전이라 아직 모두 false입니다.</summary>
+        /// <summary>이 물건을 입을 칸. 복장 아이템만 true를 반환합니다.</summary>
         public static bool SlotOf(ResourceType type, out Slot slot)
         {
-            slot = default;
-            return false;
+            slot = Slot.Shoes;
+            return type == ResourceType.Sneakers;
         }
 
         public static bool CanEquip(ResourceType type) => SlotOf(type, out _);
@@ -59,6 +131,19 @@ namespace ProjectCE.Features.Inventory
             inventory.TakeSlot(index);
             if (TryGet(slot, out var old)) inventory.Add(old, 1);
             _worn[(int)slot] = item.Type;
+            _filled[(int)slot] = true;
+            Changed?.Invoke();
+            return true;
+        }
+
+        /// <summary>
+        /// 가방을 거치지 않고 바로 입힙니다(처음 섬에 왔을 때 신고 있는 운동화). 그 칸이 비어 있을 때만 입히고,
+        /// 이미 무언가 입고 있거나 입을 수 없는 종류면 false라 부르는 쪽이 가방에 넣습니다.
+        /// </summary>
+        public bool TryWearNew(ResourceType type)
+        {
+            if (!SlotOf(type, out var slot) || _filled[(int)slot]) return false;
+            _worn[(int)slot] = type;
             _filled[(int)slot] = true;
             Changed?.Invoke();
             return true;
