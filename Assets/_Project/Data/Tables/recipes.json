@@ -7,7 +7,7 @@
       "place": "hand",
       "seconds": 2.5,
       "output": { "id": "stone_axe", "count": 1 },
-      "costs": [ { "id": "stone", "count": 2 }, { "id": "wood", "count": 1 }, { "id": "herb", "count": 1 } ]
+      "costs": [ { "id": "stone", "count": 2 }, { "id": "wood", "count": 1 }, { "id": "rope", "count": 1 } ]
     },
     {
       "id": "stone_pickaxe",
@@ -15,7 +15,7 @@
       "place": "hand",
       "seconds": 2.5,
       "output": { "id": "stone_pickaxe", "count": 1 },
-      "costs": [ { "id": "stone", "count": 3 }, { "id": "wood", "count": 1 }, { "id": "herb", "count": 1 } ]
+      "costs": [ { "id": "stone", "count": 3 }, { "id": "wood", "count": 1 }, { "id": "rope", "count": 1 } ]
     },
     {
       "id": "stone_hammer",
@@ -23,7 +23,7 @@
       "place": "hand",
       "seconds": 2.5,
       "output": { "id": "stone_hammer", "count": 1 },
-      "costs": [ { "id": "stone", "count": 2 }, { "id": "wood", "count": 2 }, { "id": "herb", "count": 1 } ]
+      "costs": [ { "id": "stone", "count": 2 }, { "id": "wood", "count": 2 }, { "id": "rope", "count": 1 } ]
     },
     {
       "id": "rope",
@@ -71,7 +71,7 @@
       "place": "workbench",
       "seconds": 2.5,
       "output": { "id": "torch", "count": 1 },
-      "costs": [ { "id": "wood", "count": 1 }, { "id": "herb", "count": 1 } ]
+      "costs": [ { "id": "wood", "count": 1 }, { "id": "rope", "count": 1 } ]
     },
     {
       "id": "bow",
@@ -79,7 +79,7 @@
       "place": "workbench",
       "seconds": 10,
       "output": { "id": "bow", "count": 1 },
-      "costs": [ { "id": "wood", "count": 3 }, { "id": "herb", "count": 2 } ]
+      "costs": [ { "id": "wood", "count": 3 }, { "id": "rope", "count": 2 } ]
     },
     {
       "id": "arrow",

@@ -6,7 +6,7 @@ namespace ProjectCE.Features.Inventory
 {
     /// <summary>
     /// 작업대 창 가운데의 3D 모델(12-10 사용자 요청). 고른 제작법의 결과물 모델을 섬 아래 먼 무대에 세우고 전용 카메라로 RenderTexture에 그린다.
-    /// 모델의 재질 이름으로 부분을 재료에 맞춘다(돌·깎은 면 → 돌, 나무·껍질 → 나무, 섬유·끈 → 풀잎, 천 → 천 …).
+    /// 모델의 재질 이름으로 부분을 재료에 맞춘다(돌·깎은 면 → 돌, 나무·껍질 → 나무, 섬유·끈 → 줄 또는 풀잎, 천 → 천 …).
     /// 재료를 넣은 비율만큼 그 부분이 아래에서부터 실제 재질로 차오르고, 나머지는 반투명으로 보인다(2개 중 1개 = 절반).
     /// 메시를 읽을 수 없으면(가져오기에서 Read/Write 꺼짐) 부분 전체를 비율만큼 진하게 보여 준다.
     /// 재료에 맞는 부분이 없는 재질은 전체 진행률을 따른다. 모델이 없으면 Ready가 false(창이 아이콘을 대신 그림).
@@ -252,11 +252,13 @@ namespace ProjectCE.Features.Inventory
         {
             (new[] { "stone", "facet", "flint", "rock", "blade" }, ResourceType.Stone),
             (new[] { "wood", "bark", "handle", "stick", "plank", "log", "shaft" }, ResourceType.Wood),
+            (new[] { "fiber", "fibre", "rope", "string", "twine", "grass", "herb", "leaf", "vine", "bind" }, ResourceType.Rope),
             (new[] { "fiber", "fibre", "rope", "string", "twine", "grass", "herb", "leaf", "vine", "bind" }, ResourceType.Herb),
             (new[] { "canvas", "cloth", "fabric", "linen", "bandage", "wrap" }, ResourceType.Cloth),
             (new[] { "hide", "leather" }, ResourceType.Hide),
             (new[] { "feather", "fletch" }, ResourceType.Feather),
-            // 섬유·천이 제작법에 없으면 풀잎·천끼리 서로 대신한다(예: 횃불 천 감개 = 풀잎).
+            // 천이 재료에 없으면 감개는 줄이나 풀잎이 채우도록 한다.
+            (new[] { "canvas", "cloth", "fabric", "wrap" }, ResourceType.Rope),
             (new[] { "canvas", "cloth", "fabric" }, ResourceType.Herb),
             (new[] { "fiber", "fibre", "rope", "string" }, ResourceType.Cloth),
         };

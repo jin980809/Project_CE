@@ -24,7 +24,7 @@ MonoBehaviour:
       _amount: 2
     - _type: 0
       _amount: 1
-    - _type: 3
+    - _type: 47
       _amount: 1
   - _id: stone_pickaxe
     _name: "\uB3CC\uACE1\uAD2D\uC774"
@@ -37,7 +37,7 @@ MonoBehaviour:
       _amount: 3
     - _type: 0
       _amount: 1
-    - _type: 3
+    - _type: 47
       _amount: 1
   - _id: stone_hammer
     _name: "\uB3CC\uB9DD\uCE58"
@@ -50,7 +50,7 @@ MonoBehaviour:
       _amount: 2
     - _type: 0
       _amount: 2
-    - _type: 3
+    - _type: 47
       _amount: 1
   - _id: rope
     _name: "\uC904"
@@ -116,7 +116,7 @@ MonoBehaviour:
     _costs:
     - _type: 0
       _amount: 1
-    - _type: 3
+    - _type: 47
       _amount: 1
   - _id: bow
     _name: "\uD65C"
@@ -127,7 +127,7 @@ MonoBehaviour:
     _costs:
     - _type: 0
       _amount: 3
-    - _type: 3
+    - _type: 47
       _amount: 2
   - _id: arrow
     _name: "\uD654\uC0B4 10\uAC1C"
