@@ -27,6 +27,8 @@ namespace ProjectCE.Features.LocalMulti
     {
         private const float PoseInterval = .1f;
         private const int PosesPerMessage = 24;
+        // 덤불 훑기로 들어올 잔가지·풀잎을 장부에 남겨 두는 시간(초). 다가가 따는 동작이 끝난 뒤 들어온다.
+        private const float StripGrantSeconds = 20f;
 
         public static LocalWildlifeSync Instance { get; private set; }
 
@@ -71,6 +73,7 @@ namespace ProjectCE.Features.LocalMulti
             _field.BerryClaimRequested += OnBerryClaimRequested;
             _field.BerryPicked += OnBerryPicked;
             _field.BushCleared += OnBushCleared;
+            _field.BushStripped += OnBushStripped;
             _field.RemainsLeft += OnRemainsLeft;
             _field.FishSpawned += OnFishSpawned;
             _field.FishRemoved += OnFishRemoved;
@@ -94,6 +97,7 @@ namespace ProjectCE.Features.LocalMulti
             _field.BerryClaimRequested -= OnBerryClaimRequested;
             _field.BerryPicked -= OnBerryPicked;
             _field.BushCleared -= OnBushCleared;
+            _field.BushStripped -= OnBushStripped;
             _field.RemainsLeft -= OnRemainsLeft;
             _field.FishSpawned -= OnFishSpawned;
             _field.FishRemoved -= OnFishRemoved;
@@ -299,6 +303,12 @@ namespace ProjectCE.Features.LocalMulti
             else if (NetworkClient.isConnected) NetworkClient.Send(msg);
         }
 
+        // 잔가지·풀잎 훑기: 참가자만 방장에게 알린다(방장 자신의 가방은 장부를 거치지 않음).
+        private void OnBushStripped(Vector3Int key)
+        {
+            if (!NetworkServer.active && NetworkClient.isConnected) NetworkClient.Send(new Msg.BushStripped { Key = key });
+        }
+
         // 손질한 자리의 뼈(12-09): 방장은 바로 모두에게, 참가자는 방장에게 보내 방장이 모두에게 전한다.
         private void OnRemainsLeft(Vector3 point, float size, int seed)
         {
@@ -368,11 +378,22 @@ namespace ProjectCE.Features.LocalMulti
             {
                 if (conn is LocalConnectionToClient) return; // 방장 자신은 이미 적용하고 모두에게 보냈다
                 var field = Instance?._field;
-                if (field == null || !field.TryGetBush(msg.Key, out var center, out _)) return;
-                if (!HostAuthority.HostAuthorityServer.InReach(conn, center, HostAuthority.ReachRule.Berry, "덤불")) return;
+                if (field == null || !field.TryGetBush(msg.Key, out var center, out float radius)) return;
+                // 덤불은 크기가 제각각이라 가장자리까지 잰다(열매 따기 AllowBerry와 같게). 가운데까지 재면 큰 덤불에서 거절된다.
+                if (!HostAuthority.HostAuthorityServer.InReach(conn, center, HostAuthority.ReachRule.Berry + radius, "덤불")) return;
                 float left = Mathf.Clamp(msg.Left, 1f, IslandField.BushClearSecondsMax);
                 field.ApplyBushCleared(msg.Key, left);
                 NetworkServer.SendToReady(new Msg.BushCleared { Key = msg.Key, Left = left, By = LocalWorldSync.SlotOf(conn) });
+            });
+            // 잔가지·풀잎 훑기: 손이 닿으면 들어올 수 있는 만큼 장부에 적는다(따는 동작이 끝난 뒤 들어오므로 열매처럼 길게).
+            NetworkServer.ReplaceHandler<Msg.BushStripped>((conn, msg) =>
+            {
+                if (conn is LocalConnectionToClient) return;
+                var field = Instance?._field;
+                if (field == null || !field.TryGetBush(msg.Key, out var center, out float radius)) return;
+                if (!HostAuthority.HostAuthorityServer.InReach(conn, center, HostAuthority.ReachRule.Berry + radius, "덤불 훑기")) return;
+                HostAuthority.HostAuthorityServer.Granted(conn, ResourceType.Twig, IslandField.TwigsPerStripMax, StripGrantSeconds);
+                HostAuthority.HostAuthorityServer.Granted(conn, ResourceType.Herb, IslandField.HerbsPerStripMax, StripGrantSeconds);
             });
             // 물고기: 참가자가 잡은 것은 방장 화면에서 없애고(FishRemoved로 모두에게 알려짐), 놀라게 한 것은 흩어지게 한다.
             NetworkServer.ReplaceHandler<Msg.FishCatch>((conn, msg) =>

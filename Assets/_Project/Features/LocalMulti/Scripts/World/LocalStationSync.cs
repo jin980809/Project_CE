@@ -134,6 +134,8 @@ namespace ProjectCE.Features.LocalMulti
                 StorageChest.GiveToLocal(type, amount);
                 return;
             }
+            // 방장이 "방금 가방에서 빠졌는지" 볼 수 있게 부탁 바로 앞에 가방을 보고한다(같은 순서로 도착).
+            HostAuthority.HostAuthorityClient.FlushReport();
             NetworkClient.Send(new Msg.StationPut { Kind = (byte)station.Kind, Id = station.NetId, Type = (int)type, Amount = amount });
         }
 
@@ -185,13 +187,24 @@ namespace ProjectCE.Features.LocalMulti
                 NetworkServer.SendToReady(msg);
             });
             // 철거를 방장이 판정하는 길(HostAuthorityClient.RequestRemove)에는 아직 증류기가 없어서 그대로 퍼뜨린다(검증 담당이 이어서 함).
-            NetworkServer.ReplaceHandler<Msg.DistillerRemoved>((conn, msg) => { msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
+            // 다만 손이 닿지 않는 곳의 증류기를 지웠다고 하면(멀리서 남의 것을 지우는 조작) 퍼뜨리지 않는다.
+            NetworkServer.ReplaceHandler<Msg.DistillerRemoved>((conn, msg) =>
+            {
+                if (!(conn is LocalConnectionToClient) && Instance != null
+                    && Instance._distillers.TryGetValue(msg.Id, out var distiller) && distiller != null
+                    && !HostAuthority.HostAuthorityServer.InReach(conn, distiller.transform.position, HostAuthority.ReachRule.Remove, "증류기 철거"))
+                    return;
+                msg.From = LocalWorldSync.SlotOf(conn);
+                NetworkServer.SendToReady(msg);
+            });
         }
 
         private static void OnServerPut(NetworkConnectionToClient conn, Msg.StationPut msg)
         {
             var station = ProcessStation.Find((ProcessStation.NetKind)msg.Kind, msg.Id);
             var type = (ResourceType)msg.Type;
+            // 넣는 물건이 방금 그 사람 가방에서 빠졌는지(복사 조작 대비). 지금은 기록만 한다.
+            HostAuthority.HostAuthorityServer.AllowSpend(conn, type, msg.Amount, "시설 넣기");
             bool near = station != null && HostAuthority.HostAuthorityServer.InReach(conn, station.Position, StationReach, station.Title + " 넣기");
             int put = near && msg.Amount > 0 ? station.Put(type, msg.Amount) : 0;
             if (put > 0) NetworkServer.SendToReady(ContentsMessage(station));

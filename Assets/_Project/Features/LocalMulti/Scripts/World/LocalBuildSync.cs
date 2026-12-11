@@ -24,6 +24,8 @@ namespace ProjectCE.Features.LocalMulti
     {
         private const float PollInterval = .2f;
         private const float FuelInterval = 2f;
+        // 거절한 장작 넣기에서 돌려줄 최대 개수(한 번에 넣을 수 있는 양보다 넉넉히). 값 조작으로 장작을 불리지 못하게 막는다.
+        private const int MaxReturnedWood = 10;
         // 망치질 진행은 이만큼 늘 때마다 보낸다(단계·재료 냄이 바뀌면 바로).
         private const float ProgressStep = .1f;
 
@@ -325,6 +327,19 @@ namespace ProjectCE.Features.LocalMulti
                 }
         }
 
+        // 방장이 내가 피운 모닥불을 거절했다. 다른 PC에는 없는 불이므로 내 섬에서도 치운다(재료 없이, 작업대·사다리 거절과 같게).
+        private void ApplyFireRemoved(long id)
+        {
+            if (!_fires.TryGetValue(id, out var fire)) return;
+            _fires.Remove(id);
+            if (fire == null) return;
+            _fireIds.Remove(fire);
+            _fireFuel.Remove(fire);
+            var field = FindFirstObjectByType<IslandField>();
+            if (field == null || !field.RemoveCampfire(fire))
+                Debug.LogWarning($"[LocalMulti] 방장이 거절한 모닥불 {id}을 치우지 못했어요.");
+        }
+
         private Msg.FireFuel FuelMessage()
         {
             var ids = new long[_fires.Count];
@@ -512,14 +527,27 @@ namespace ProjectCE.Features.LocalMulti
             NetworkServer.ReplaceHandler<Msg.SiteRemoved>(OnServerSiteRemoved);
             NetworkServer.ReplaceHandler<Msg.BenchBuilt>((conn, msg) => { if (!CanPlace(conn, msg.Position, "작업대 놓기")) { conn.Send(new Msg.BenchRemoved { Id = msg.Id, From = -1 }); return; } msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
             NetworkServer.ReplaceHandler<Msg.BenchRemoved>(OnServerBenchRemoved);
-            NetworkServer.ReplaceHandler<Msg.FireBuilt>((conn, msg) => { if (!CanPlace(conn, msg.Position, "모닥불 놓기")) return; msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
+            NetworkServer.ReplaceHandler<Msg.FireBuilt>((conn, msg) => { if (!CanPlace(conn, msg.Position, "모닥불 놓기")) { conn.Send(new Msg.FireRemoved { Id = msg.Id }); return; } msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
             NetworkServer.ReplaceHandler<Msg.ChestBuilt>(OnServerChestBuilt);
             NetworkServer.ReplaceHandler<Msg.ChestRemoved>(OnServerChestRemoved);
             NetworkServer.ReplaceHandler<Msg.LadderBuilt>((conn, msg) => { if (!CanPlace(conn, msg.Position, "사다리 놓기")) { conn.Send(new Msg.LadderRemoved { Id = msg.Id, From = -1 }); return; } msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
-            NetworkServer.ReplaceHandler<Msg.LadderRemoved>((conn, msg) => { msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
+            // 사다리 철거·문 여닫기는 각자 PC가 하고 알려 온다. 방장은 손이 닿는 곳인지만 보고, 멀면 퍼뜨리지 않는다(멀리서 남의 것을 지우는 조작 대비).
+            NetworkServer.ReplaceHandler<Msg.LadderRemoved>((conn, msg) =>
+            {
+                var ladder = Instance != null && Instance._ladders.TryGetValue(msg.Id, out var l) ? l : null;
+                if (!PeerNear(conn, ladder, HostAuthority.ReachRule.Remove + (ladder != null ? ladder.Length : 0f), "사다리 철거")) return;
+                msg.From = LocalWorldSync.SlotOf(conn);
+                NetworkServer.SendToReady(msg);
+            });
             NetworkServer.ReplaceHandler<Msg.BoardBuilt>((conn, msg) => { if (!CanPlace(conn, msg.Position, "통나무 묶음 놓기")) { conn.Send(new Msg.BoardRemoved { Id = msg.Id, From = -1 }); return; } msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
             NetworkServer.ReplaceHandler<Msg.BoardRemoved>(OnServerBoardRemoved);
-            NetworkServer.ReplaceHandler<Msg.BoardDoorChanged>((conn, msg) => { msg.From = LocalWorldSync.SlotOf(conn); NetworkServer.SendToReady(msg); });
+            NetworkServer.ReplaceHandler<Msg.BoardDoorChanged>((conn, msg) =>
+            {
+                var board = Instance != null && Instance._boards.TryGetValue(msg.Id, out var b) ? b : null;
+                if (!PeerNear(conn, board, HostAuthority.ReachRule.Remove, "문 여닫기")) return;
+                msg.From = LocalWorldSync.SlotOf(conn);
+                NetworkServer.SendToReady(msg);
+            });
             NetworkServer.ReplaceHandler<Msg.FireFed>(OnServerFireFed);
         }
 
@@ -531,6 +559,7 @@ namespace ProjectCE.Features.LocalMulti
             NetworkClient.ReplaceHandler<Msg.BenchBuilt>(msg => { if (Mine(msg.From)) return; Instance?.ApplyBenchBuilt(msg); });
             NetworkClient.ReplaceHandler<Msg.BenchRemoved>(msg => { if (Mine(msg.From)) return; Instance?.ApplyBenchRemoved(msg.Id); });
             NetworkClient.ReplaceHandler<Msg.FireBuilt>(msg => { if (Mine(msg.From)) return; Instance?.ApplyFireBuilt(msg); });
+            NetworkClient.ReplaceHandler<Msg.FireRemoved>(msg => { if (NetworkServer.active) return; Instance?.ApplyFireRemoved(msg.Id); });
             NetworkClient.ReplaceHandler<Msg.ChestBuilt>(msg => { if (Mine(msg.From)) return; Instance?.ApplyChestBuilt(msg); });
             NetworkClient.ReplaceHandler<Msg.ChestRemoved>(msg => { if (Mine(msg.From)) return; Instance?.ApplyChestRemoved(msg.Id); });
             NetworkClient.ReplaceHandler<Msg.LadderBuilt>(msg => { if (Mine(msg.From)) return; Instance?.ApplyLadderBuilt(msg); });
@@ -552,7 +581,7 @@ namespace ProjectCE.Features.LocalMulti
         // ---- 방장 판정: 놓기·망치질 ----
         // 놓는 것은 각자 PC가 먼저 하고 알려 온다(이 동기화의 방식). 방장은 그 사람이 닿을 수 없는 곳에 놓았거나
         // 멀리서 망치질했다고 하면 다른 사람에게 퍼뜨리지 않고, 그 사람 화면도 되돌린다(놓은 것은 재료 없이 치우고, 망치질은 방장 상태로).
-        // 모닥불은 치우는 메시지가 없어 퍼뜨리지만 않는다.
+        // 모닥불은 FireRemoved로 그 사람 PC에서 치운다.
 
         private static void SendHostState(NetworkConnectionToClient conn, long id)
         {
@@ -565,6 +594,11 @@ namespace ProjectCE.Features.LocalMulti
 
         private static bool CanPlace(NetworkConnectionToClient conn, Vector3 at, string what) =>
             HostAuthority.HostAuthorityServer.AllowPlace(conn, at, what);
+
+        // 참가자가 직접 철거·여닫기한 것이 손 닿는 곳인지. 방장 자신이거나 방장 섬에 이미 없는 것은 그대로 퍼뜨린다.
+        private static bool PeerNear(NetworkConnectionToClient conn, Component target, float reach, string what) =>
+            conn is LocalConnectionToClient || target == null
+            || HostAuthority.HostAuthorityServer.InReach(conn, target.transform.position, reach, what);
 
         private static bool CanWork(NetworkConnectionToClient conn, long id)
         {
@@ -648,7 +682,18 @@ namespace ProjectCE.Features.LocalMulti
             var sync = Instance;
             if (sync == null || !sync._fires.TryGetValue(msg.Id, out var fire) || fire == null) return;
             // 방장 판정(C5): 불에 손이 닿는지. 멀면 넣지 않는다(방장 연료 알림이 그 사람 불을 되돌린다). 최대치는 SetFuel이 막는다.
-            if (!HostAuthority.HostAuthorityServer.InReach(conn, fire.Position, HostAuthority.ReachRule.Fire, "장작 넣기")) return;
+            if (!HostAuthority.HostAuthorityServer.InReach(conn, fire.Position, HostAuthority.ReachRule.Fire, "장작 넣기"))
+            {
+                // 그 사람 PC에서는 장작이 이미 가방에서 빠졌다. 돌려주지 않으면 장작만 잃고 불은 방장 값으로 돌아간다.
+                int wood = Mathf.Clamp(Mathf.RoundToInt(Mathf.Max(0f, msg.Seconds) / FireSource.WoodSeconds), 0, MaxReturnedWood);
+                if (wood > 0)
+                {
+                    HostAuthority.HostAuthorityServer.Granted(conn, ResourceType.Wood, wood);
+                    // 시설 칸에서 돌려받을 때와 같은 메시지(받는 쪽은 가방에 넣고, 가득 차면 발밑에 놓음).
+                    conn.Send(new LocalStationMessages.StationReturn { Type = (int)ResourceType.Wood, Amount = wood });
+                }
+                return;
+            }
             fire.SetFuel(fire.Fuel + Mathf.Max(0f, msg.Seconds));
             sync._fireFuel[fire] = fire.Fuel;
         }

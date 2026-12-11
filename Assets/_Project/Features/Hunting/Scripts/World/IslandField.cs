@@ -4149,6 +4149,8 @@ namespace ProjectCE.Features.Hunting
             var dir = toBush.sqrMagnitude > 1e-4f ? toBush.normalized : _player.forward;
             bushes.Strip(bush);
             var key = bushes.KeyOf(bush);
+            // 멀티: 잔가지·풀잎이 가방에 들어오기(동작이 끝난 뒤) 전에 방장에게 알린다.
+            if (wildlifeRole != WildlifeRole.Solo) BushStripped?.Invoke(key);
             ActAt(center - dir * bushes.Radius(bush), dir, SurvivorMotion.Activity.PickBerry, () =>
             {
                 PlayOnce(SurvivorMotion.Activity.PickBerry);
@@ -4512,6 +4514,24 @@ namespace ProjectCE.Features.Hunting
             if (kindledFrame != Time.frameCount) return;
             StepBackFromFire(fire.Fire);
             camp.Notify("나무를 비벼 모닥불을 피웠어요 (연료 " + FireSource.Duration(fire.Source.Fuel) + (heldItem == null ? ", E로 장작 넣기)" : ", 나무를 들고 E로 장작 넣기)"));
+        }
+
+        /// <summary>
+        /// 멀티: 방장이 거절한 모닥불(이 PC에서만 피운 것)을 치운다. 본진 모닥불은 치우지 않는다. 치웠으면 true.
+        /// 치우지 않으면 다른 사람에게는 없는 불이 이 PC에만 남는다.
+        /// </summary>
+        public bool RemoveCampfire(FireSource source)
+        {
+            if (source == null) return false;
+            for (int i = camps.Count - 1; i >= 0; i--)
+            {
+                var c = camps[i];
+                if (c == camp || c.Source != source) continue;
+                camps.RemoveAt(i);
+                c.Remove();
+                return true;
+            }
+            return false;
         }
 
         // ---- 들고 좌클릭 (퀵슬롯, HuntingWorker → IHeldItemUse)

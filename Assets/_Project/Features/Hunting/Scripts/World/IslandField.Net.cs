@@ -775,6 +775,15 @@ namespace ProjectCE.Features.Hunting
 
         // ---- 다 딴 덤불 사라짐 (12-11): 사라지게 한 사람이 바로 적용하고 알린다. 방장은 모두에게, 참가자는 방장에게(방장이 모두에게 전함).
 
+        /// <summary>
+        /// 내가 덤불에서 잔가지·풀잎을 훑기 시작했다(덤불 이름). 혼자일 때는 오지 않는다.
+        /// 참가자 가방에 들어오는 잔가지·풀잎을 방장 장부에 올리려고 알린다(안 알리면 "방장이 모르는 증가"로 남음).
+        /// </summary>
+        public event Action<Vector3Int> BushStripped;
+
+        /// <summary>한 번 훑을 때 나오는 잔가지·풀잎 최대 개수. 방장이 장부에 적을 양.</summary>
+        public const int TwigsPerStripMax = TwigMax, HerbsPerStripMax = GrassMax;
+
         /// <summary>내가 덤불을 사라지게 했다(덤불 이름, 다시 자라기까지 초). 혼자일 때는 오지 않는다.</summary>
         public event Action<Vector3Int, float> BushCleared;
 

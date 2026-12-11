@@ -217,6 +217,7 @@ namespace ProjectCE.Features.LocalMulti
             NetworkClient.ReplaceHandler<Msg.ClockSync>(OnClock);
             NetworkClient.ReplaceHandler<Msg.NodeHarvested>(OnHarvest);
             NetworkClient.ReplaceHandler<Msg.NodeSnapshot>(OnNodeSnapshot);
+            NetworkClient.ReplaceHandler<Msg.NodeRestored>(OnNodeRestored);
             NetworkClient.ReplaceHandler<Msg.ItemSpawned>(OnItemSpawned);
             NetworkClient.ReplaceHandler<Msg.ItemTaken>(OnItemTaken);
             NetworkClient.ReplaceHandler<Msg.ItemSnapshot>(OnItemSnapshot);
@@ -232,7 +233,13 @@ namespace ProjectCE.Features.LocalMulti
         {
             // 방장 판정(C1): 방장 섬에 그 채집물이 남아 있고 손이 닿는지. 아니면 퍼뜨리지 않고,
             // 그 채집에서 튀어나올 바닥 아이템도 막는다(아래 OnServerItemSpawned).
-            if (!HostAuthority.HostAuthorityServer.AllowHarvest(conn, Instance?.FindNode(msg.NodeId))) return;
+            var node = Instance?.FindNode(msg.NodeId);
+            if (!HostAuthority.HostAuthorityServer.AllowHarvest(conn, node))
+            {
+                // 캔 사람 PC에서는 이미 숨겼다. 방장 섬에 남아 있으면 그 사람 화면에도 되돌린다(이미 캔 것이면 그대로 둠).
+                if (node != null && node.Available) conn.Send(new Msg.NodeRestored { NodeId = msg.NodeId });
+                return;
+            }
             msg.From = SlotOf(conn);
             NetworkServer.SendToReady(msg);
         }
@@ -302,6 +309,13 @@ namespace ProjectCE.Features.LocalMulti
             var sync = Instance;
             if (sync == null || msg.From == LocalSession.Slot) return; // 내가 캔 것은 이미 숨겼다
             sync.FindNode(msg.NodeId)?.ApplyRemoteHarvest();
+        }
+
+        // 방장이 내 채집을 거절했다. 내 PC에서만 숨긴 채집물을 다시 보이게 한다.
+        private static void OnNodeRestored(Msg.NodeRestored msg)
+        {
+            if (NetworkServer.active) return;
+            Instance?.FindNode(msg.NodeId)?.ApplyRemoteRestore();
         }
 
         private static void OnNodeSnapshot(Msg.NodeSnapshot msg)

@@ -31,6 +31,8 @@ namespace ProjectCE.Features.LocalMulti
                 StorageChest.GiveToLocal(type, amount);
                 return;
             }
+            // 방장이 "방금 가방에서 빠졌는지" 볼 수 있게 부탁 바로 앞에 가방을 보고한다(같은 순서로 도착).
+            HostAuthority.HostAuthorityClient.FlushReport();
             NetworkClient.Send(new Msg.ChestPut { Id = chest.NetId, Type = (int)type, Amount = amount });
         }
 
@@ -61,6 +63,8 @@ namespace ProjectCE.Features.LocalMulti
         private static void OnServerPut(NetworkConnectionToClient conn, Msg.ChestPut msg)
         {
             var chest = Find(msg.Id);
+            // 넣는 물건이 방금 그 사람 가방에서 빠졌는지(없는 물건을 넣어 복사하는 조작 대비). 지금은 기록만 한다: 정상 플레이에서 이 로그가 안 찍히는 걸 본 뒤 막는다.
+            HostAuthority.HostAuthorityServer.AllowSpend(conn, (ResourceType)msg.Type, msg.Amount, "상자 넣기");
             // 방장 판정(C6): 상자에 손이 닿는지. 멀면 하나도 넣지 않고 전부 돌려보낸다.
             bool near = chest != null && HostAuthority.HostAuthorityServer.InReach(conn, chest.transform.position, HostAuthority.ReachRule.Chest, "상자 넣기");
             int put = near && msg.Amount > 0 ? chest.Put((ResourceType)msg.Type, msg.Amount) : 0;

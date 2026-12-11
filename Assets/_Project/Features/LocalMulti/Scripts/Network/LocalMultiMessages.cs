@@ -64,6 +64,12 @@ namespace ProjectCE.Features.LocalMulti
             public int From;
         }
 
+        /// <summary>방장 → 캔 사람: 그 채집을 거절했다(방장 섬에는 남아 있음). 캔 사람 PC에서 다시 보이게 한다.</summary>
+        public struct NodeRestored : NetworkMessage
+        {
+            public int NodeId;
+        }
+
         /// <summary>방장 → 늦게 들어온 사람: 지금 숨어 있는 채집물과 다시 나타날 때까지 남은 시간.</summary>
         public struct NodeSnapshot : NetworkMessage
         {
@@ -175,6 +181,12 @@ namespace ProjectCE.Features.LocalMulti
         {
             public long Id;
             public int From;
+        }
+
+        /// <summary>방장 → 피운 사람: 그 모닥불을 거절했다(닿지 않는 곳에 놓음). 피운 사람 PC에서 치운다.</summary>
+        public struct FireRemoved : NetworkMessage
+        {
+            public long Id;
         }
 
         /// <summary>모닥불 세트로 새 모닥불을 피웠다.</summary>
@@ -388,6 +400,12 @@ namespace ProjectCE.Features.LocalMulti
             public UnityEngine.Vector3Int Key;
             public float Left;
             public int By;
+        }
+
+        /// <summary>참가자 → 방장: 덤불에서 잔가지·풀잎을 훑는다. 방장은 손이 닿는지 보고, 들어올 잔가지·풀잎을 장부에 적는다.</summary>
+        public struct BushStripped : NetworkMessage
+        {
+            public UnityEngine.Vector3Int Key;
         }
 
         /// <summary>

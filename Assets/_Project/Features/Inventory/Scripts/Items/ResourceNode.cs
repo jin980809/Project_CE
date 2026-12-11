@@ -207,6 +207,15 @@ namespace ProjectCE.Features.Inventory
             if (respawnSeconds >= 0f) _respawnAt = Time.time + respawnSeconds;
         }
 
+        /// <summary>
+        /// 방장이 이 PC의 채집을 거절했다(멀리서 캠 등). 이 PC에서만 숨긴 것을 다시 보이게 한다.
+        /// 되돌리지 않으면 방장·다른 사람 섬에는 남아 있는데 이 PC에서만 사라져 다시 캘 수도 없다.
+        /// </summary>
+        public void ApplyRemoteRestore()
+        {
+            if (!Available) SetAvailable(true);
+        }
+
         public Vector3 ChopTarget(Vector3 playerPosition)
         {
             Vector3 probe = playerPosition + Vector3.up * 1.1f;

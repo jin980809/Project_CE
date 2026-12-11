@@ -24,6 +24,9 @@ namespace ProjectCE.Features.HostAuthority
         /// <summary>섬에 들어온 직후 바로 따르는 시간(초). 방장 쪽 아바타는 처음에 생성 자리에 있다가 참가자 위치를 받는다.</summary>
         public const float JoinSeconds = 5f;
 
+        /// <summary>참가자 PC에 섬이 열린 뒤(첫 가방 보고) 바로 따르는 시간(초). 생존자를 섬의 시작 자리에 세우고 첫 위치가 도착할 때까지.</summary>
+        public const float IslandReadySeconds = 8f;
+
         /// <summary>쓰러졌다 깨어난 뒤 바로 따르는 시간(초). 깨어나며 거점으로 옮겨진다.</summary>
         public const float WakeSeconds = 3f;
 

@@ -795,6 +795,17 @@ namespace ProjectCE.Features.Hunting
             root.gameObject.SetActive(false);
         }
 
+        /// <summary>
+        /// 이 모닥불을 섬에서 없앤다(멀티에서 방장이 거절한 모닥불, IslandField.RemoveCampfire).
+        /// 모닥불 칸(ProcessStation)도 같은 오브젝트라 함께 사라진다.
+        /// </summary>
+        public void Remove()
+        {
+            Retired = true;
+            Dispose();
+            if (root != null) Object.Destroy(root.gameObject);
+        }
+
         public void Dispose()
         {
             fire.Unregister();

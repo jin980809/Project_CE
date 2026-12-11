@@ -55,7 +55,11 @@ namespace ProjectCE.Features.HostAuthority
                 return;
             }
             // 섬에 막 들어온 사람: 섬 저장본에 그 사람 가방·수치가 남아 있으면 되돌려 보낸다.
-            if (first) PlayerSaveSection.OnJoined(conn, player);
+            if (first)
+            {
+                PlayerSaveSection.OnJoined(conn, player);
+                NoteIslandReady(conn);
+            }
             // 방장 자신(접속 0)은 판정을 거치지 않고 자기 PC에서 바로 받으므로 장부에 적히지 않는다. 그래서 기록하지 않는다.
             if (conn is LocalConnectionToClient) return;
             // 지금은 관찰만: 장부에 안 적힌 증가를 기록한다. 막는 건 정상 플레이에서 이 로그가 안 찍히는 걸 확인한 뒤.
@@ -94,6 +98,19 @@ namespace ProjectCE.Features.HostAuthority
         }
 
         internal static void ClearPositions() => Positions.Clear();
+
+        /// <summary>
+        /// 방장: 그 사람 PC에 섬이 열렸다(첫 가방 보고). 잠깐 보고 위치를 바로 믿는다.
+        /// 아바타가 생길 때 주는 유예(JoinSeconds)는 시간으로만 재서, 참가자 섬이 늦게 열리면 그 전에 끝난다.
+        /// 그러면 방장이 믿는 위치가 생성 자리에 남아 수백 m를 9m/s로 따라가는 동안 채집·상자·장작이 모두 거절됐다(12-11 빌드).
+        /// </summary>
+        private static void NoteIslandReady(NetworkConnectionToClient conn)
+        {
+            if (conn == null || conn is LocalConnectionToClient) return;
+            if (!Positions.TryGetValue(conn.connectionId, out var trusted))
+                Positions[conn.connectionId] = trusted = new TrustedPosition();
+            trusted.Release(TrustedPosition.IslandReadySeconds);
+        }
 
         /// <summary>방장: 그 사람이 쓰러졌다 깨어났다(거점으로 옮겨짐). 잠깐 보고 위치를 바로 믿는다.</summary>
         public static void NoteWoke(NetworkConnectionToClient conn)

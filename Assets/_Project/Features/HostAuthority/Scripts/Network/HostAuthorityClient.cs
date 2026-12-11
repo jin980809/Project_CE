@@ -190,6 +190,10 @@ namespace ProjectCE.Features.HostAuthority
             if (!NetworkClient.isConnected || NetworkServer.active || Bag == null || string.IsNullOrEmpty(recipeId)) return false;
             EnsureRegistered();
             if (CraftPending) return true;
+            // 조립 창은 넣어 둔 재료를 가방에서 빼 두었다가 "만들기"를 누른 순간 되돌리고 바로 이 요청을 부른다.
+            // 되돌린 가방 보고가 간격(ReportInterval)을 기다리면 요청보다 늦게 도착해 방장이 재료 없는 사본으로 거절한다(12-11 빌드).
+            // 그래서 요청 바로 앞에 보고를 보낸다(같은 순서로 도착).
+            FlushReport();
             int id = ++_nextRequest;
             Crafts[id] = new PendingCraft { OnAccepted = onAccepted, OnDenied = onDenied };
             NetworkClient.Send(new Msg.CraftRequest { RequestId = id, RecipeId = recipeId });
