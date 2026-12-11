@@ -39,6 +39,7 @@ namespace ProjectCE.Features.Construction
             bool free = keyboard != null && Application.isFocused && !PlayerFocus.CursorWanted && !PlayerFocus.Placing
                 && _activeSite == null && (_reclaimer == null || !_reclaimer.IsBusy && !_reclaimer.IsDown);
             if (keyboard != null) UpdateDoor(keyboard, free);
+            else _doorOutline.Clear();
             ConstructionSite site = null;
             MonoBehaviour other = null;
             _reclaimFar = false;

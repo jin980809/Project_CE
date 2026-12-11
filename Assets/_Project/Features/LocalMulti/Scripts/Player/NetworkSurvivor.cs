@@ -473,7 +473,8 @@ namespace ProjectCE.Features.LocalMulti
             SpearTarget = _spearTarget,
             Swings = _swings,
             // 든 아이템은 방장이 가방으로 확인한 값(_heldItem). 도끼·곡괭이면 휘두르기를 내려찍기로 보인다.
-            ToolHeld = _heldItem == (short)ResourceType.StoneAxe || _heldItem == (short)ResourceType.StonePickaxe,
+            ToolHeld = _heldItem == (short)ResourceType.StoneAxe || _heldItem == (short)ResourceType.StonePickaxe
+                || _heldItem == (short)ResourceType.Shovel,
             Hares = _hares,
             Rats = _rats,
         };
@@ -570,7 +571,8 @@ namespace ProjectCE.Features.LocalMulti
             // 손에 든 아이템·퀵슬롯 도구는 자세가 정해진 뒤에 붙인다.
             if (_heldView != null)
             {
-                _heldView.SetRemote(_heldItem >= 0 && !_down ? (ResourceType)_heldItem : (ResourceType?)null, _stow, _motion.Shown == SurvivorMotion.Activity.Chop);
+                _heldView.SetRemote(_heldItem >= 0 && !_down ? (ResourceType)_heldItem : (ResourceType?)null, _stow, _motion.Shown == SurvivorMotion.Activity.Chop,
+                    _gear != null && _gear.ToolSwinging);
                 _heldView.Refresh();
             }
         }

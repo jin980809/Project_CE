@@ -476,7 +476,7 @@ namespace ProjectCE.Features.Hunting
                     RodBite = RodBiting,
                     RodHooked = RodReeling && rodHooked,
                     Swings = spearSwings,
-                    ToolHeld = HeldMelee == MeleeWeapon.Axe || HeldMelee == MeleeWeapon.Pickaxe,
+                    ToolHeld = HeldMelee == MeleeWeapon.Axe || HeldMelee == MeleeWeapon.Pickaxe || HeldMelee == MeleeWeapon.Shovel,
                     Hares = belt != null ? belt.Count : 0,
                     Rats = carriedRats.Count,
                 };
@@ -761,6 +761,35 @@ namespace ProjectCE.Features.Hunting
         /// <summary>손으로 떠 마실 수 있는 거리(m)와 한 번에 오르는 비율(그릇 한 잔 대비).</summary>
         public const float HandDrinkReach = WaterReach;
         public const float HandDrinkShare = HandSip;
+
+        // ---- 다 딴 덤불 사라짐 (12-11): 사라지게 한 사람이 바로 적용하고 알린다. 방장은 모두에게, 참가자는 방장에게(방장이 모두에게 전함).
+
+        /// <summary>내가 덤불을 사라지게 했다(덤불 이름, 다시 자라기까지 초). 혼자일 때는 오지 않는다.</summary>
+        public event Action<Vector3Int, float> BushCleared;
+
+        /// <summary>방장 판정: 참가자가 보낸 다시 자라는 시간의 위 한계(초).</summary>
+        public const float BushClearSecondsMax = BerryBushes.ClearSeconds;
+
+        /// <summary>모두: 다른 사람이 사라지게 한 덤불(또는 늦게 들어왔을 때 이미 사라져 있던 것)을 적용한다.</summary>
+        public void ApplyBushCleared(Vector3Int key, float left)
+        {
+            bushes ??= NewBushes();
+            bushes.ClearKey(key, left);
+        }
+
+        /// <summary>방장: 늦게 들어온 사람에게 보내거나 저장할, 사라진 덤불 목록.</summary>
+        public void CollectClearedBushes(List<Vector3Int> keys, List<float> lefts)
+        {
+            bushes ??= NewBushes();
+            bushes.CollectCleared(keys, lefts);
+        }
+
+        /// <summary>방장: 저장본의 사라진 덤불로 통째로 맞춘다.</summary>
+        public void RestoreClearedBushes(List<Vector3Int> keys, List<float> lefts)
+        {
+            bushes ??= NewBushes();
+            bushes.RestoreCleared(keys, lefts);
+        }
 
         /// <summary>방장: 늦게 들어온 사람에게 보낼 빈 덤불 목록.</summary>
         public void CollectPickedBushes(List<Vector3Int> keys, List<float> lefts)

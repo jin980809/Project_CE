@@ -193,16 +193,25 @@ namespace ProjectCE.Features.Outgame
                 screen.Refresh();
             }
 
-            // 실패 문구
+            // 실패 문구(화면 안에서 직접 보여 주는 것은 빼고) 또는 섬에서 돌아온 이유 같은 안내
             var error = _flow.ErrorCode;
-            if (_errorBar != null)
+            foreach (var screen in _screens)
             {
-                _errorBar.SetActive(error != null);
+                if (error != null && screen.gameObject.activeSelf && screen.HandlesError(error))
+                {
+                    error = null;
+                }
             }
 
-            if (_errorText != null && error != null)
+            var message = error != null ? OutgameTexts.Error(error) : _flow.Notice;
+            if (_errorBar != null)
             {
-                _errorText.text = OutgameTexts.Error(error);
+                _errorBar.SetActive(message != null);
+            }
+
+            if (_errorText != null && message != null)
+            {
+                _errorText.text = message;
             }
 
             // 요청 중

@@ -70,6 +70,7 @@ namespace ProjectCE.Features.LocalMulti
             _field.ClaimRequested += OnClaimRequested;
             _field.BerryClaimRequested += OnBerryClaimRequested;
             _field.BerryPicked += OnBerryPicked;
+            _field.BushCleared += OnBushCleared;
             _field.RemainsLeft += OnRemainsLeft;
             _field.FishSpawned += OnFishSpawned;
             _field.FishRemoved += OnFishRemoved;
@@ -92,6 +93,7 @@ namespace ProjectCE.Features.LocalMulti
             _field.ClaimRequested -= OnClaimRequested;
             _field.BerryClaimRequested -= OnBerryClaimRequested;
             _field.BerryPicked -= OnBerryPicked;
+            _field.BushCleared -= OnBushCleared;
             _field.RemainsLeft -= OnRemainsLeft;
             _field.FishSpawned -= OnFishSpawned;
             _field.FishRemoved -= OnFishRemoved;
@@ -289,6 +291,14 @@ namespace ProjectCE.Features.LocalMulti
             if (NetworkServer.active) NetworkServer.SendToReady(new Msg.BerryPicked { Key = key, Left = left, By = LocalSession.Slot });
         }
 
+        // 다 딴 덤불이 사라짐(12-11): 방장은 바로 모두에게, 참가자는 방장에게 보내 방장이 모두에게 전한다.
+        private void OnBushCleared(Vector3Int key, float left)
+        {
+            var msg = new Msg.BushCleared { Key = key, Left = left, By = LocalSession.Slot };
+            if (NetworkServer.active) NetworkServer.SendToReady(msg);
+            else if (NetworkClient.isConnected) NetworkClient.Send(msg);
+        }
+
         // 손질한 자리의 뼈(12-09): 방장은 바로 모두에게, 참가자는 방장에게 보내 방장이 모두에게 전한다.
         private void OnRemainsLeft(Vector3 point, float size, int seed)
         {
@@ -308,6 +318,9 @@ namespace ProjectCE.Features.LocalMulti
             // 비어 있는 덤불.
             _field.CollectPickedBushes(_bushKeys, _bushLefts);
             for (int i = 0; i < _bushKeys.Count; i++) conn.Send(new Msg.BerryPicked { Key = _bushKeys[i], Left = _bushLefts[i], By = -1 });
+            // 다 따서 사라진 덤불.
+            _field.CollectClearedBushes(_bushKeys, _bushLefts);
+            for (int i = 0; i < _bushKeys.Count; i++) conn.Send(new Msg.BushCleared { Key = _bushKeys[i], Left = _bushLefts[i], By = -1 });
             // 손질한 자리에 남아 있는 뼈.
             _field.CollectRemains(_remains);
             foreach (var r in _remains) conn.Send(new Msg.RemainsLeft { Point = r.Point, Size = r.Size, Seed = r.Seed, Age = r.Age, By = -1 });
@@ -351,6 +364,16 @@ namespace ProjectCE.Features.LocalMulti
                 Instance?._field?.ApplyPinEscape(LocalWorldSync.SlotOf(conn), msg.WolfId);
             });
             NetworkServer.ReplaceHandler<Msg.BerryClaim>(OnServerBerryClaim);
+            NetworkServer.ReplaceHandler<Msg.BushCleared>((conn, msg) =>
+            {
+                if (conn is LocalConnectionToClient) return; // 방장 자신은 이미 적용하고 모두에게 보냈다
+                var field = Instance?._field;
+                if (field == null || !field.TryGetBush(msg.Key, out var center, out _)) return;
+                if (!HostAuthority.HostAuthorityServer.InReach(conn, center, HostAuthority.ReachRule.Berry, "덤불")) return;
+                float left = Mathf.Clamp(msg.Left, 1f, IslandField.BushClearSecondsMax);
+                field.ApplyBushCleared(msg.Key, left);
+                NetworkServer.SendToReady(new Msg.BushCleared { Key = msg.Key, Left = left, By = LocalWorldSync.SlotOf(conn) });
+            });
             // 물고기: 참가자가 잡은 것은 방장 화면에서 없애고(FishRemoved로 모두에게 알려짐), 놀라게 한 것은 흩어지게 한다.
             NetworkServer.ReplaceHandler<Msg.FishCatch>((conn, msg) =>
             {
@@ -476,6 +499,12 @@ namespace ProjectCE.Features.LocalMulti
             {
                 if (NetworkServer.active) return;
                 Instance?.Apply(f => f.ApplyFishLanded(msg.Ok, msg.Rod));
+            });
+            NetworkClient.ReplaceHandler<Msg.BushCleared>(msg =>
+            {
+                // 방장은 이미 적용했고, 사라지게 한 본인도 자기 화면에 이미 적용했다.
+                if (NetworkServer.active || msg.By == LocalSession.Slot) return;
+                Instance?.Apply(f => f.ApplyBushCleared(msg.Key, msg.Left));
             });
             NetworkClient.ReplaceHandler<Msg.BerryDenied>(msg =>
             {

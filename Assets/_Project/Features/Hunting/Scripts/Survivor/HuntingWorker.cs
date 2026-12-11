@@ -19,6 +19,8 @@ namespace ProjectCE.Features.Hunting
         // 삽으로 땅 파는 중(12-10, ShovelDigger).
         private bool _digging;
         internal bool IsPlayingChop => _field != null && _field.IsPlayingChop;
+        /// <summary>도끼·곡괭이·삽을 내려찍는 중(12-11). 손에 든 도구 모델이 휘두르는 손을 따라가게 한다.</summary>
+        internal bool IsSwingingTool => _field != null && _field.ToolSwingPhase >= 0;
         private bool _crafting;
         // 작업대 제작이면 서서 망치질(건설 클립), 맨손 제작·시설 설치면 바닥에서(제작 클립).
         private bool _atBench;

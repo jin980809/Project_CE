@@ -8,7 +8,8 @@ namespace ProjectCE.Features.Inventory
 {
     /// <summary>
     /// 채집과 줍기(기획서 5장, 12/1 확정).
-    /// - 나무는 돌도끼, 바위는 돌곡괭이를 손에 들고(퀵슬롯) 좌클릭을 누르고 있는 동안 캔다(아이템 상호작용 = 들고 좌클릭).
+    /// - 나무는 돌도끼, 바위는 돌곡괭이를 손에 들고(퀵슬롯) 조준점으로 가리킨 채 좌클릭을 길게 누르고 있는 동안 캔다.
+    ///   짧게 누르면 베지 않고 공격한다(12-11, 마인크래프트처럼, Core ToolPress).
     /// - 돌무더기·풀·천처럼 손으로 집는 것은 E로 줍는다(환경 상호작용 = E, 12-08). 보관 상자가 가까우면 E는 상자에 양보한다.
     /// - 캔 재료는 바로 가방에 들어가지 않고 바닥에 떨어진다(GroundItem).
     /// - 바닥 재료(GroundItem)도 E로 줍는다(12-09, 자동 줍기 삭제). 반경 안의 것을 한 번에 집어 가방에 넣고,
@@ -19,6 +20,8 @@ namespace ProjectCE.Features.Inventory
         [SerializeField] private MonoBehaviour _inventoryBehaviour;
         [SerializeField] private MonoBehaviour _workerBehaviour;
         [SerializeField, Min(.3f)] private float _range = 1.2f;
+        // 조준점으로 가리킨 나무·바위를 벨 수 있는 거리(몸에서 맞은 자리까지 수평 m, 12-11).
+        [SerializeField, Min(.5f)] private float _chopReach = 2.2f;
         // 줍기 동작에서 손이 바닥에 닿는 시점(동작 길이 대비)에 재료가 떨어집니다.
         [SerializeField, Range(0, 1)] private float _pickupMoment = .45f;
         // E로 바닥 재료를 집는 반경(m). 예전 자동 줍기 반경 값을 그대로 이어받는다.
@@ -32,6 +35,12 @@ namespace ProjectCE.Features.Inventory
         private IGatherWorker _worker;
         private Quickbar _quickbar;
         private ResourceNode _nearby;
+        // 조준점이 가리키는 벨 나무·캘 바위(12-11). 손 닿는 곳에 있을 때만.
+        private ResourceNode _aimed;
+        private readonly ToolPress _press = new ToolPress();
+        private readonly RaycastHit[] _hits = new RaycastHit[16];
+        // 지금 E·좌클릭이 향하는 채집물에 흰 아웃라인(12-10). 나무는 줄기 콜라이더(WorldGen ColliderFit)와 같은 모델에 붙는다.
+        private readonly OutlineMarker _outline = new OutlineMarker();
         private ResourceNode _chopping;
         private ResourceNode _pickingUp;
         private float _pickupAt;
@@ -50,6 +59,7 @@ namespace ProjectCE.Features.Inventory
         private int _gainAmount;
 
         public ResourceNode Nearby => _nearby;
+        public ResourceNode Aimed => _aimed;
         public ResourceNode Chopping => _chopping;
 
         public string Prompt
@@ -59,13 +69,15 @@ namespace ProjectCE.Features.Inventory
                 if (Time.unscaledTime < _messageUntil) return _message;
                 if (_chopping != null) return ChopVerb(_chopping) + " 중  ·  좌클릭에서 손을 떼면 멈춥니다";
                 if (_pickingUp != null || _pickingItems.Count > 0) return null;
+                if (_aimed != null && HasTool(_aimed)) return "[좌클릭 길게] " + ChopVerb(_aimed) + "   [좌클릭] 공격";
                 if (_groundCount > 0)
                     return !_groundFits ? "가방이 가득 차서 주울 수 없어요"
                         : _groundMixed ? "[E] 바닥 물건 " + _groundCount + "개 줍기"
                         : "[E] " + ResourceTypeNames.Korean(_groundType) + " 줍기" + (_groundCount > 1 ? " (" + _groundCount + "묶음)" : "");
-                if (_nearby == null) return null;
-                if (_nearby.RequiresChop) return HasTool(_nearby) ? "[좌클릭 길게] " + ChopVerb(_nearby) : NeedTool(_nearby);
-                return "[E] " + ResourceTypeNames.Korean(_nearby.Type) + " 줍기";
+                if (_nearby != null) return "[E] " + ResourceTypeNames.Korean(_nearby.Type) + " 줍기";
+                // 맨손이거나 다른 도구를 들고 나무·바위를 가리키면 무엇을 들어야 하는지 알려 준다.
+                if (_aimed != null && HandsFreeOrTool()) return NeedTool(_aimed);
+                return null;
             }
         }
 
@@ -89,9 +101,6 @@ namespace ProjectCE.Features.Inventory
         {
             // 죽어 있는 동안은 줍지 않는다(죽은 자리에 쏟은 가방을 그 자리에서 바로 다시 줍지 않게).
             if (!(_worker is ICraftWorker crafter && crafter.IsDown)) CollectArrived();
-            // 도끼·곡괭이 좌클릭이 채집 몫인지 사냥(휘둘러 공격)에 알린다. 지난 프레임에 찾은 대상으로 정해서
-            // 두 기능의 Update 순서와 상관없이 같은 클릭으로 베기와 공격이 함께 일어나지 않는다.
-            PlayerFocus.ChopTargeted = _chopping != null || (_nearby != null && _nearby.RequiresChop && HasTool(_nearby));
             var mouse = Mouse.current;
             var keyboard = Keyboard.current;
             if (mouse == null) return;
@@ -132,35 +141,31 @@ namespace ProjectCE.Features.Inventory
             bool clickFree = !PlayerFocus.LeftClickTaken && !PlayerFocus.CursorWanted;
             // 연료통을 두 손으로 들고 있으면 캐거나 줍지 않는다(안내도 띄우지 않음).
             bool canAct = clickFree && !_worker.IsBusy && !PlayerFocus.FuelCanHeld;
+            // 도구 좌클릭(12-11): 조준점이 벨 나무·캘 바위를 가리킬 때 길게 누르면 베기, 짧게 떼면 공격(사냥 쪽이 휘두름).
+            // 지난 프레임에 찾은 대상(_aimed)으로 정한다. 사냥 쪽이 읽는 ChopTargeted도 같은 대상으로 LateUpdate에서 적는다.
+            bool aimedWithTool = canAct && _aimed != null && _aimed.Available && HasTool(_aimed);
+            if (_press.Step(aimedWithTool, mouse.leftButton.wasPressedThisFrame, mouse.leftButton.isPressed))
+            {
+                _chopping = _aimed;
+                _worker.BeginChop(_aimed.ChopTarget(transform.position));
+                _aimed = null;
+                _nearby = null;
+                return;
+            }
+            _aimed = canAct ? FindAimedChop() : null;
             _nearby = canAct ? FindNearby() : null;
             ScanGround(canAct);
-            // 바닥 재료가 손 닿는 곳에 있으면 E는 그것을 줍는다(돌무더기·풀보다 먼저). 좌클릭 채집은 그대로 된다.
+            // 바닥 재료가 손 닿는 곳에 있으면 E는 그것을 줍는다(돌무더기·풀보다 먼저).
             if (_groundCount > 0 && EFree(keyboard))
             {
                 PickUpGround();
                 _nearby = null;
                 return;
             }
-            if (_nearby == null) return;
-            if (_nearby.RequiresChop)
-            {
-                if (!mouse.leftButton.wasPressedThisFrame) return;
-                if (!HasTool(_nearby))
-                {
-                    // 음식·붕대 같은 다른 것을 들고 좌클릭한 것은 그쪽 일이라 알리지 않는다.
-                    if (HandsFreeOrTool()) ShowMessage(NeedTool(_nearby));
-                    return;
-                }
-                _chopping = _nearby;
-                _worker.BeginChop(_nearby.ChopTarget(transform.position));
-            }
-            else
-            {
-                // 바닥 재료가 있으면 E는 위에서 그쪽이 쓴다.
-                if (_groundCount > 0 || !EFree(keyboard)) return;
-                _pickingUp = _nearby;
-                _pickupAt = Time.time + _worker.PlayPickup(_nearby.transform.position) * _pickupMoment;
-            }
+            // 바닥 재료가 있으면 E는 위에서 그쪽이 쓴다.
+            if (_nearby == null || _groundCount > 0 || !EFree(keyboard)) return;
+            _pickingUp = _nearby;
+            _pickupAt = Time.time + _worker.PlayPickup(_nearby.transform.position) * _pickupMoment;
             _nearby = null;
         }
 
@@ -326,6 +331,33 @@ namespace ProjectCE.Features.Inventory
             _worker.StopChop();
         }
 
+        // 조준점(화면 가운데)이 가리키는 벨 나무·캘 바위. 가장 먼저 맞은 것이 채집물이고 몸에서 _chopReach 안일 때만(12-11).
+        // 나무는 줄기 캡슐(WorldGen ColliderFit), 바위는 모양대로 넣은 콜라이더에 맞는다. 내 몸·든 물건은 건너뛴다.
+        private ResourceNode FindAimedChop()
+        {
+            var cam = Camera.main;
+            if (cam == null) return null;
+            var ray = cam.ViewportPointToRay(new Vector3(.5f, .5f, 0f));
+            Vector3 position = transform.position;
+            float far = Vector3.Distance(cam.transform.position, position) + _chopReach + 1f;
+            int count = Physics.RaycastNonAlloc(ray, _hits, far, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            int nearest = -1;
+            for (int i = 0; i < count; i++)
+            {
+                if (_hits[i].collider.transform.IsChildOf(transform)) continue;
+                if (nearest < 0 || _hits[i].distance < _hits[nearest].distance) nearest = i;
+            }
+            if (nearest < 0) return null;
+            var hit = _hits[nearest];
+            var node = hit.collider.GetComponentInParent<ResourceNode>();
+            if (node == null || !node.RequiresChop || !node.Available) return null;
+            var delta = hit.point - position;
+            if (Mathf.Abs(delta.y) > 3f) return null;
+            delta.y = 0f;
+            return delta.sqrMagnitude <= _chopReach * _chopReach ? node : null;
+        }
+
+        // E로 줍는 채집물(돌무더기·풀 등) 중 가장 가까운 것. 베고 캐는 것은 조준점으로 고른다(FindAimedChop).
         private ResourceNode FindNearby()
         {
             ResourceNode closest = null;
@@ -335,7 +367,7 @@ namespace ProjectCE.Features.Inventory
             ResourceNode.Near(position, _range, _nearbyNodes);
             foreach (var node in _nearbyNodes)
             {
-                if (!node.Available || Mathf.Abs(node.transform.position.y - position.y) > 2f) continue;
+                if (node.RequiresChop || !node.Available || Mathf.Abs(node.transform.position.y - position.y) > 2f) continue;
                 float distance = node.DistanceTo(position);
                 if (distance > best) continue;
                 best = distance;
@@ -350,12 +382,55 @@ namespace ProjectCE.Features.Inventory
             _messageUntil = Time.unscaledTime + 1.5f;
         }
 
+        // 모든 Update가 끝난 뒤 다음 프레임에 쓸 판단을 적는다: 사냥 쪽 휘두르기·덤불 E가 채집과 같은 대상을 보고 정하게.
+        // 아웃라인은 들고 있는 도구로 벨 수 있는 가리킨 나무·바위가 먼저, 없으면 E로 주울 채집물. 베는 중·줍는 중에는 뗀다.
+        private void LateUpdate()
+        {
+            bool aimedWithTool = _aimed != null && _aimed.Available && HasTool(_aimed);
+            PlayerFocus.ChopTargeted = _chopping != null || _press.Pending || aimedWithTool;
+            PlayerFocus.GatherTargeted = _groundCount > 0 || _nearby != null || _pickingUp != null || _pickingItems.Count > 0;
+            bool busy = _chopping != null || _pickingUp != null || _pickingItems.Count > 0;
+            // E 몫(줍기)은 보관 상자가 가까우면 상자에 양보하므로(EFree) 그때는 테두리도 그리지 않는다.
+            bool eFree = !busy && !PlayerFocus.InteractTaken && StorageChest.Nearest(transform.position) == null;
+            bool ground = eFree && _groundCount > 0 && _groundFits;
+            // 좌클릭 몫(가리킨 나무·바위)이 먼저, 없으면 E로 주울 채집물. 바닥 재료가 있으면 E는 그쪽이라 채집물은 빼고 바닥 재료에 그린다.
+            var target = busy ? null : aimedWithTool ? _aimed : eFree && !ground && _nearby != null && _nearby.Available ? _nearby : null;
+            _outline.Set(target != null ? target.gameObject : null);
+            OutlineGround(ground);
+        }
+
+        // E 한 번에 주울 바닥 재료(손 닿는 곳, 가방에 들어갈 것)마다 테두리(12-11). 너무 많으면 가까운 것부터 GroundOutlineMax개.
+        private const int GroundOutlineMax = 8;
+        private readonly List<OutlineMarker> _groundOutlines = new List<OutlineMarker>();
+
+        private void OutlineGround(bool show)
+        {
+            int used = 0;
+            if (show)
+            {
+                Vector3 position = transform.position;
+                foreach (var item in GroundItem.All)
+                {
+                    if (used >= GroundOutlineMax) break;
+                    if (item == null || !InReach(item, position) || _inventory.SpaceFor(item.Type) < item.Amount) continue;
+                    if (used == _groundOutlines.Count) _groundOutlines.Add(new OutlineMarker());
+                    _groundOutlines[used++].Set(item.gameObject);
+                }
+            }
+            for (int i = used; i < _groundOutlines.Count; i++) _groundOutlines[i].Clear();
+        }
+
         private void OnDisable()
         {
+            _outline.Clear();
+            foreach (var marker in _groundOutlines) marker.Clear();
+            _press.Cancel();
             if (_chopping != null) StopChop();
             PlayerFocus.ChopTargeted = false;
+            PlayerFocus.GatherTargeted = false;
             _pickingUp = null;
             _pickingItems.Clear();
+            _aimed = null;
         }
     }
 }

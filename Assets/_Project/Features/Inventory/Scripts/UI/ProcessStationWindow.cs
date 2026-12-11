@@ -54,7 +54,23 @@ namespace ProjectCE.Features.Inventory
             _worker = GetComponent<IConstructionWorker>();
         }
 
-        private void OnDisable() => Close();
+        private void OnDisable()
+        {
+            _outline.Clear();
+            Close();
+        }
+
+        // E로 열 수 있는 가장 가까운 시설(모닥불·증류기 등)에 흰 테두리(12-11). 보관 상자·작업대가 가까우면 E는 그쪽 몫이라 그리지 않는다.
+        // 모닥불은 화덕만(ProcessStation.OutlineBody).
+        private readonly OutlineMarker _outline = new OutlineMarker();
+
+        private void LateUpdate()
+        {
+            bool can = ReferenceEquals(_station, null) && !PlayerFocus.CursorWanted && !PlayerFocus.InteractTaken && !(_worker != null && _worker.IsBusy)
+                && StorageChest.Nearest(transform.position) == null && WorkbenchWindow.Nearest(transform.position) == null;
+            var station = can ? ProcessStation.Nearest(transform.position) : null;
+            _outline.Set(station == null ? null : station.OutlineBody != null ? station.OutlineBody : station.gameObject);
+        }
 
         private void Update()
         {

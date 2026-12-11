@@ -77,12 +77,12 @@ namespace ProjectCE.Features.Outgame
             _scroll = GUILayout.BeginScrollView(_scroll);
             switch (_flow.Current)
             {
-                case OutgameStep.Login: DrawLogin(); break;
+                case OutgameStep.Login:
+                case OutgameStep.Register: DrawLogin(); break;
                 case OutgameStep.PasswordReset: DrawPasswordReset(); break;
                 case OutgameStep.Nickname: DrawNickname(); break;
                 case OutgameStep.MainMenu: DrawMainMenu(); break;
                 case OutgameStep.Settings: DrawSettings(); break;
-                case OutgameStep.Multiplayer: DrawMultiplayer(); break;
                 case OutgameStep.Join: DrawJoin(); break;
                 case OutgameStep.CreateRoom: DrawCreateRoom(); break;
                 case OutgameStep.WaitingRoom: DrawWaitingRoom(); break;
@@ -221,13 +221,10 @@ namespace ProjectCE.Features.Outgame
 
         private void DrawMainMenu()
         {
-            GUILayout.Label("메인화면");
-            GUI.enabled = false;
-            GUILayout.Button("싱글플레이 (나중에)");
-            GUI.enabled = !_flow.Busy;
-            if (GUILayout.Button("멀티플레이"))
+            GUILayout.Label("타이틀");
+            if (GUILayout.Button("플레이"))
             {
-                _flow.OpenMultiplayer();
+                _flow.OpenLobby();
             }
 
             if (GUILayout.Button("설정"))
@@ -285,33 +282,19 @@ namespace ProjectCE.Features.Outgame
             }
         }
 
-        private void DrawMultiplayer()
-        {
-            GUILayout.Label("멀티플레이");
-            if (GUILayout.Button("참여하기"))
-            {
-                _flow.OpenJoin();
-            }
-
-            if (GUILayout.Button("방 생성하기"))
-            {
-                _flow.OpenCreateRoom();
-            }
-
-            if (GUILayout.Button("← 메인화면"))
-            {
-                _flow.BackToMainMenu();
-            }
-        }
-
         // ---- 참여하기 ----
 
         private void DrawJoin()
         {
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("← 멀티플레이"))
+            if (GUILayout.Button("← 타이틀"))
             {
-                _flow.BackToMultiplayer();
+                _flow.BackToMainMenu();
+            }
+
+            if (GUILayout.Button("로비 생성하기"))
+            {
+                _flow.OpenCreateRoom();
             }
 
             if (GUILayout.Button("새로고침"))
@@ -341,9 +324,9 @@ namespace ProjectCE.Features.Outgame
 
         private void DrawCreateRoom()
         {
-            if (GUILayout.Button("← 멀티플레이"))
+            if (GUILayout.Button("← 플레이 로비"))
             {
-                _flow.BackToMultiplayer();
+                _flow.BackToLobby();
             }
 
             var create = _flow.CreateRoom;

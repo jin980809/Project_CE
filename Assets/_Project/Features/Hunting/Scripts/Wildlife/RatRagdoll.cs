@@ -198,6 +198,20 @@ namespace ProjectCE.Features.Hunting
             return age > MinSeconds && quiet > QuietSeconds || age > MaxSeconds;
         }
 
+        // 얼려 둔 몸을 다시 물리로 돌린다(12-11). 밑을 삽으로 파면 구덩이로 떨어져 다시 눕고, 멈추면 또 언다.
+        public void Wake()
+        {
+            age = quiet = 0;
+            foreach (var body in bodies)
+            {
+                if (!body.isKinematic) continue;
+                body.isKinematic = false;
+                body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+                body.interpolation = RigidbodyInterpolation.Interpolate;
+                body.WakeUp();
+            }
+        }
+
         public void Freeze()
         {
             foreach (var body in bodies)

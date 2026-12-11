@@ -798,6 +798,7 @@ namespace ProjectCE.Features.Construction
         private void OnDisable()
         {
             StopWork();
+            _doorOutline.Clear();
             ClearPreview();
             SetDemolishMode(false);
             _buildMode = false;

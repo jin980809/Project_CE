@@ -390,6 +390,17 @@ namespace ProjectCE.Features.LocalMulti
             public int By;
         }
 
+        /// <summary>
+        /// 덤불이 사라졌다(열매·가지·잎을 다 땀, 12-11). Left초 뒤 다시 자란다. 참가자 → 방장 → 모두.
+        /// By 자리가 사라지게 했다(-1 = 늦게 들어온 사람에게 보내는 목록).
+        /// </summary>
+        public struct BushCleared : NetworkMessage
+        {
+            public UnityEngine.Vector3Int Key;
+            public float Left;
+            public int By;
+        }
+
         /// <summary>방장 → 그 참가자: 다른 사람이 먼저 땄다.</summary>
         public struct BerryDenied : NetworkMessage
         {

@@ -1,14 +1,14 @@
-// 가리킨 덤불·열매의 흰 아웃라인(12-10, BerryBushes.Highlight). 같은 모양을 두 번 그린다.
+// 가리킨 상호작용 대상(덤불·열매·나무·바위 등)의 흰 아웃라인(12-10, Core OutlineMarker). 같은 모양을 두 번 그린다.
 // 1) 가림막(큐 3049): 화면에 색은 쓰지 않고 그 모양 자리 스텐실에 표시만 한다(잎 텍스처 알파로 잎 모양을 잘라 냄).
-// 2) 윤곽(큐 3050): 모양을 화면에서 가운데(_Center)로부터 바깥쪽으로 _Width 픽셀만큼 부풀려 흰색으로 그리되, 가림막 자리는 건너뛴다.
+// 2) 윤곽(큐 3050): 모양을 화면에서 표면 방향(노멀, 모자라면 가운데 _Center에서 바깥쪽)으로 _Width 픽셀만큼 부풀려 흰색으로 그리되, 가림막 자리는 건너뛴다.
 // 그래서 바깥 테두리만 남는다. 두 가지는 같은 셰이더에 재질 값(_StencilComp 등)만 다르게 준다.
-// 덤불은 지형 나무라 잎이 바람에 조금 흔들려도 윤곽은 가만히 있는다(사본은 흔들리지 않음).
-Shader "Hunting/Outline"
+// 사본은 바람에 흔들리지 않아, 잎이 흔들리는 나무·덤불은 윤곽이 조금 어긋나 보일 수 있다.
+Shader "ProjectCE/Outline"
 {
     Properties
     {
         _Color ("Color", Color) = (1, 1, 1, 1)
-        _Width ("Width (1080p 기준 픽셀)", Float) = 3
+        _Width ("Width (1080p 기준 픽셀)", Float) = 5
         _BaseMap ("Leaf mask (alpha)", 2D) = "white" {}
         _Cutoff ("Alpha cutoff", Range(0, 1)) = 0.5
         _Center ("Center (world)", Vector) = (0, 0, 0, 0)
@@ -51,20 +51,30 @@ Shader "Hunting/Outline"
                 float4 _Center;
             CBUFFER_END
 
-            struct Attributes { float4 positionOS : POSITION; float2 uv : TEXCOORD0; };
+            struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; };
             struct Varyings { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; };
 
             Varyings Vert(Attributes v)
             {
                 Varyings o;
-                float4 cs = TransformWorldToHClip(TransformObjectToWorld(v.positionOS.xyz));
+                float3 ws = TransformObjectToWorld(v.positionOS.xyz);
+                float4 cs = TransformWorldToHClip(ws);
                 float4 center = TransformWorldToHClip(_Center.xyz);
                 if (_Width > 0 && center.w > 1e-4 && cs.w > 1e-4)
                 {
-                    // 화면(픽셀)에서 가운데 → 이 점 방향으로 민다. 해상도가 달라도 1080p에서와 같은 굵기로 보이게.
-                    float2 px = (cs.xy / cs.w - center.xy / center.w) * _ScreenParams.xy * 0.5;
-                    float len = length(px);
-                    float2 dir = len > 1e-4 ? px / len : float2(0, 0);
+                    // 화면(픽셀)에서 이 점의 표면 방향(노멀)으로 민다. 가운데에서 바깥 방향만 쓰면 키 큰 나무 줄기는 위아래로만 밀려
+                    // 옆 테두리가 거의 안 보였다(12-11). 화면을 향한 잎 판처럼 노멀이 화면에서 짧으면 가운데 → 바깥 방향을 쓴다.
+                    float2 here = cs.xy / cs.w;
+                    float4 ns = TransformWorldToHClip(ws + TransformObjectToWorldNormal(v.normalOS) * 0.05);
+                    float2 normalPx = (ns.w > 1e-4 ? ns.xy / ns.w - here : float2(0, 0)) * _ScreenParams.xy * 0.5;
+                    float2 outPx = (here - center.xy / center.w) * _ScreenParams.xy * 0.5;
+                    float outLen = length(outPx), normalLen = length(normalPx);
+                    float2 outward = outLen > 1e-4 ? outPx / outLen : float2(0, 0);
+                    float2 dir = normalLen > 0.05 ? normalPx / normalLen : outward;
+                    // 바깥 방향을 조금 섞어 오목한 곳에서 테두리가 안쪽으로 접히지 않게 한다.
+                    dir = dir + outward * 0.35;
+                    float dirLen = length(dir);
+                    dir = dirLen > 1e-4 ? dir / dirLen : float2(0, 0);
                     float width = _Width * _ScreenParams.y / 1080.0;
                     cs.xy += dir * width * 2.0 / _ScreenParams.xy * cs.w;
                 }

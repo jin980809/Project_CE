@@ -104,6 +104,9 @@ namespace ProjectCE.Features.Hunting
             }
         }
 
+        /// <summary>도끼·곡괭이·삽을 내려찍는 중(12-11). 손에 든 도구 모델(HeldItemView)이 휘두르는 손을 그대로 따라가게 한다.</summary>
+        public bool ToolSwinging => chop >= 0;
+
         /// <summary>클립을 튼 뒤에: 팔에 활 자세를 얹고, 창·횃불을 손에 옮긴다.</summary>
         public void AfterMotion(float dt, SurvivorMotion motion, State state, bool swimming)
         {

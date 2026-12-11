@@ -1,6 +1,6 @@
 using System.Collections.Generic;
+using ProjectCE.Core;
 using UnityEngine;
-using UnityEngine.Experimental.Rendering;
 
 namespace ProjectCE.Features.Hunting
 {
@@ -8,15 +8,15 @@ namespace ProjectCE.Features.Hunting
     /// 섬의 덤불(지형 나무로 심은 Bush 프로토타입)에서 열매를 딴 기록과 가지·풀을 꺾은 기록(12-10).
     /// 맨손으로 좌클릭하면 IslandField가 조준점이 열매 송이(AimsAtBerries)·덤불 몸통(AimsAtBush) 중 무엇을 가리키는지 묻는다.
     /// 덤불은 지형 나무라 콜라이더도 오브젝트도 없어서, 지형 데이터에서 위치를 읽고 크기는 프리팹 모델에서 잰다.
-    /// 딴 덤불은 RegrowSeconds 뒤에 다시 열린다. 저장하지 않으므로 씬을 다시 열면 모두 열려 있다.
+    /// 딴 덤불은 RegrowSeconds 뒤에 다시 열린다(열매는 저장하지 않음). 열매·가지·잎을 다 딴 덤불은 사라졌다가 ClearSeconds 뒤 다시 자란다(12-11, 저장함).
     ///
     /// 열매가 열리는 덤불(12-08): 모든 덤불이 아니라 FruitChance만큼만 열린다. 어느 덤불인지는 덤불 위치로 정하는데,
     /// 덤불 위치는 섬 시드로 정해지므로 같은 시드면 모든 PC에서 같은 덤불이 열린다(따로 보내지 않음).
     /// 열린 덤불에는 빨간 열매 모양을 얹고, 따면 사라졌다가 다시 열릴 때 보인다.
     /// 로컬 멀티에서 누가 땄는지는 IslandField(Net)가 방장에게 물어서 맞춘다(PickKey로 적용).
     ///
-    /// 흰 아웃라인(12-10, Highlight): 가리킨 덤불은 같은 프리팹 사본 두 벌(가림막·윤곽, Hunting/Outline 셰이더)을 그 자리에 겹쳐
-    /// 바깥 테두리만 그린다. 가리킨 열매는 열매 렌더러에 같은 두 재질을 덧붙인다.
+    /// 흰 아웃라인(12-10, Highlight): 가리킨 덤불은 같은 프리팹 사본(보이지 않음)을 그 자리에 놓고 Core OutlineMarker로
+    /// 바깥 테두리만 그린다. 가리킨 열매는 열매 모양 오브젝트에 같은 방식으로 붙인다.
     /// </summary>
     public sealed class BerryBushes
     {
@@ -46,6 +46,8 @@ namespace ProjectCE.Features.Hunting
             public float radius, height, yaw;
             public int prototype;
             public Vector3 scale;
+            // 지형 데이터의 나무 번호(사라지게 할 때 크기를 0으로 바꿈).
+            public int instance;
         }
 
         readonly List<Bush> list = new List<Bush>();
@@ -72,6 +74,7 @@ namespace ProjectCE.Features.Hunting
             for (int i = 0; i < list.Count; i++)
             {
                 var b = list[i];
+                if (Cleared(i)) continue;
                 if (position.y < b.center.y - 3f || position.y > b.center.y + b.height + 3f) continue;
                 float dx = b.center.x - position.x, dz = b.center.z - position.z;
                 float gap = Mathf.Sqrt(dx * dx + dz * dz) - b.radius;
@@ -127,11 +130,12 @@ namespace ProjectCE.Features.Hunting
             if (shapesDirty) BuildShapes(parent, paint);
             if (Time.time < nextShow) return;
             nextShow = Time.time + ShowInterval;
+            TickCleared();
             for (int i = 0; i < fruit.Count; i++)
             {
                 var shape = fruit[i];
                 if (shape == null) continue;
-                bool show = RegrowLeft(i) <= 0;
+                bool show = RegrowLeft(i) <= 0 && !Cleared(i);
                 if (shape.activeSelf != show) shape.SetActive(show);
             }
         }
@@ -139,6 +143,7 @@ namespace ProjectCE.Features.Hunting
         public void Dispose()
         {
             Highlight(-1, false);
+            ClearedBushes.Clear();
             ClearShapes();
             foreach (var mesh in berryMeshes.Values) if (mesh) Object.Destroy(mesh);
             berryMeshes.Clear();
@@ -277,27 +282,13 @@ namespace ProjectCE.Features.Hunting
             return new Vector3(Mathf.Cos(a) * r, h, Mathf.Sin(a) * r);
         }
 
-        // ---- 흰 아웃라인 (12-10)
+        // ---- 흰 아웃라인 (12-10, 그리기는 Core OutlineMarker)
+        // 덤불은 지형 나무라 오브젝트가 없어서, 같은 프리팹 사본을 그 자리에 놓고 렌더러는 끈 채 아웃라인만 붙인다.
+        // 열매는 열매 모양 오브젝트에 바로 붙인다.
 
-        // 윤곽 두께(1080p 기준 픽셀)와 색.
-        const float OutlineWidth = 3f;
-        static readonly Color OutlineColor = new Color(1, 1, 1, .95f);
-        // Hunting/Outline 셰이더의 상태 값(UnityEngine.Rendering.CompareFunction·StencilOp·ColorWriteMask).
-        const int CompareAlways = 8, CompareNotEqual = 6, CompareLessEqual = 4, StencilReplace = 2, StencilKeep = 0;
-        // 가림막을 먼저(모든 가림막이 다 그려진 뒤에) 윤곽을 그리도록 큐를 나눈다.
-        const int MaskQueue = 3049, LineQueue = 3050;
-        static readonly int CenterId = Shader.PropertyToID("_Center");
-
-        Shader outlineShader;
-        bool outlineMissing;
-        Material berryMask, berryLine;
-        // 원래 재질(잎 텍스처·잘라내기 값) → 가림막·윤곽 재질.
-        readonly Dictionary<Material, Material[]> leafOutline = new Dictionary<Material, Material[]>();
-        Material[] plainOutline;
-        GameObject maskCopy, lineCopy;
-        int outlinedBush = -1, outlinedBerries = -1;
-        Material berryPaint;
-        MaterialPropertyBlock block;
+        readonly OutlineMarker bushOutline = new OutlineMarker(), berryOutline = new OutlineMarker();
+        GameObject bushCopy;
+        int outlinedBush = -1;
 
         /// <summary>
         /// 가리킨 것에 흰 아웃라인을 그린다. berries면 그 덤불의 열매를, 아니면 덤불을. bush가 음수면 모두 끈다.
@@ -307,179 +298,42 @@ namespace ProjectCE.Features.Hunting
         {
             if (bush >= list.Count) bush = -1;
             int wantBush = bush >= 0 && !berries ? bush : -1;
-            int wantBerries = bush >= 0 && berries && bush < fruit.Count && fruit[bush] != null && fruit[bush].activeSelf ? bush : -1;
+            bool berriesShown = bush >= 0 && berries && bush < fruit.Count && fruit[bush] != null && fruit[bush].activeSelf;
             if (wantBush != outlinedBush)
             {
-                DestroyCopies();
-                outlinedBush = -1;
-                if (wantBush >= 0 && MakeCopies(wantBush)) outlinedBush = wantBush;
+                DestroyCopy();
+                if (wantBush >= 0) MakeCopy(wantBush);
             }
-            if (wantBerries != outlinedBerries)
-            {
-                SetBerryOutline(outlinedBerries, false);
-                outlinedBerries = -1;
-                if (wantBerries >= 0 && SetBerryOutline(wantBerries, true)) outlinedBerries = wantBerries;
-            }
+            berryOutline.Set(berriesShown ? fruit[bush] : null);
         }
 
-        bool OutlineReady()
-        {
-            if (outlineShader) return true;
-            if (outlineMissing) return false;
-            outlineShader = Resources.Load<Shader>("Hunting/Shaders/Outline");
-            if (outlineShader == null)
-            {
-                outlineMissing = true;
-                Debug.LogWarning("[BerryBushes] Hunting/Shaders/Outline 셰이더를 찾지 못해 아웃라인을 그리지 않습니다.");
-                return false;
-            }
-            block = new MaterialPropertyBlock();
-            return true;
-        }
-
-        Material NewOutline(bool mask, Texture leaves, float cutoff)
-        {
-            var m = new Material(outlineShader) { name = mask ? "Outline mask" : "Outline line" };
-            m.SetColor("_Color", OutlineColor);
-            m.SetFloat("_Width", mask ? 0 : OutlineWidth);
-            if (leaves != null) m.SetTexture("_BaseMap", leaves);
-            m.SetFloat("_Cutoff", leaves != null ? cutoff : 0);
-            m.SetFloat("_StencilComp", mask ? CompareAlways : CompareNotEqual);
-            m.SetFloat("_StencilPass", mask ? StencilReplace : StencilKeep);
-            m.SetFloat("_ColorMask", mask ? 0 : 15);
-            m.SetFloat("_ZTest", mask ? CompareAlways : CompareLessEqual);
-            m.renderQueue = mask ? MaskQueue : LineQueue;
-            return m;
-        }
-
-        // 잎 재질의 텍스처(알파로 잎 모양을 잘라 냄)를 그대로 쓰는 가림막·윤곽 재질.
-        Material[] LeafOutline(Material original)
-        {
-            if (original == null) return plainOutline ??= new[] { NewOutline(true, null, 0), NewOutline(false, null, 0) };
-            if (leafOutline.TryGetValue(original, out var pair)) return pair;
-            var leaves = LeafTexture(original);
-            float cutoff = .5f;
-            foreach (var name in CutoffNames)
-                if (original.HasProperty(name)) { cutoff = original.GetFloat(name); break; }
-            pair = new[] { NewOutline(true, leaves, cutoff), NewOutline(false, leaves, cutoff) };
-            leafOutline[original] = pair;
-            return pair;
-        }
-
-        // 잎 모양(알파)이 든 텍스처 칸 이름(앞쪽이 먼저). PureNature 덤불은 _MainTex·_Albedo가 없는 텍스처를 가리키고 _Diffuse에 잎이 있다.
-        static readonly string[] LeafNames = { "_Diffuse", "_BaseMap", "_MainTex", "_Albedo", "_BaseColorMap", "_AlbedoMap" };
-        // 잎을 잘라 내는 값 칸 이름. PureNature는 _AlphaCutoff(0.5)를 쓰고 _Cutoff는 다른 값이 남아 있다.
-        static readonly string[] CutoffNames = { "_AlphaCutoff", "_AlphaClippingTreshold", "_Cutoff" };
-
-        // 재질에 실제로 붙어 있는 잎 텍스처. 이름으로 못 찾으면 알파가 있는 첫 텍스처(잡음·노멀 같은 것은 뺌).
-        static Texture LeafTexture(Material material)
-        {
-            foreach (var name in LeafNames)
-                if (material.HasProperty(name) && material.GetTexture(name) is Texture found && found != null) return found;
-            foreach (var name in material.GetTexturePropertyNames())
-            {
-                var lower = name.ToLowerInvariant();
-                if (lower.Contains("noise") || lower.Contains("normal") || lower.Contains("bump") || lower.Contains("mask") || lower.Contains("occlusion")) continue;
-                if (material.GetTexture(name) is Texture2D t && t != null && GraphicsFormatUtility.HasAlphaChannel(t.graphicsFormat)) return t;
-            }
-            return null;
-        }
-
-        bool MakeCopies(int bush)
+        // 지형 나무와 같은 자리·방향·크기로 프리팹 사본을 놓는다. 사본은 보이지 않고 아웃라인 모양만 빌려준다.
+        void MakeCopy(int bush)
         {
             var b = list[bush];
-            if (!OutlineReady() || b.prototype < 0 || b.prototype >= prototypePrefabs.Length || prototypePrefabs[b.prototype] == null) return false;
-            maskCopy = MakeCopy(bush, true);
-            lineCopy = MakeCopy(bush, false);
-            return maskCopy != null;
+            if (b.prototype < 0 || b.prototype >= prototypePrefabs.Length || prototypePrefabs[b.prototype] == null) return;
+            bushCopy = Object.Instantiate(prototypePrefabs[b.prototype], b.center, Quaternion.Euler(0, b.yaw, 0));
+            bushCopy.name = "Bush outline";
+            bushCopy.transform.localScale = Vector3.Scale(bushCopy.transform.localScale, b.scale);
+            foreach (var c in bushCopy.GetComponentsInChildren<Collider>()) Object.Destroy(c);
+            foreach (var behaviour in bushCopy.GetComponentsInChildren<MonoBehaviour>()) Object.Destroy(behaviour);
+            foreach (var r in bushCopy.GetComponentsInChildren<Renderer>()) r.enabled = false;
+            bushOutline.Set(bushCopy, includeHidden: true);
+            outlinedBush = bush;
         }
 
-        // 지형 나무와 같은 자리·방향·크기로 프리팹 사본을 놓고, 가까운 LOD 렌더러만 남겨 재질을 가림막(또는 윤곽)으로 바꾼다.
-        GameObject MakeCopy(int bush, bool mask)
+        void DestroyCopy()
         {
-            var b = list[bush];
-            var go = Object.Instantiate(prototypePrefabs[b.prototype], b.center, Quaternion.Euler(0, b.yaw, 0));
-            go.name = mask ? "Bush outline mask" : "Bush outline";
-            go.transform.localScale = Vector3.Scale(go.transform.localScale, b.scale);
-            var near = NearRenderers(go);
-            foreach (var lod in go.GetComponentsInChildren<LODGroup>()) Object.Destroy(lod);
-            foreach (var c in go.GetComponentsInChildren<Collider>()) Object.Destroy(c);
-            foreach (var behaviour in go.GetComponentsInChildren<MonoBehaviour>()) Object.Destroy(behaviour);
-            var middle = b.center + Vector3.up * (b.height * .5f);
-            block.Clear();
-            block.SetVector(CenterId, middle);
-            foreach (var r in go.GetComponentsInChildren<Renderer>())
-            {
-                if (near != null && !near.Contains(r))
-                {
-                    r.enabled = false;
-                    continue;
-                }
-                var originals = r.sharedMaterials;
-                var swapped = new Material[originals.Length];
-                for (int i = 0; i < originals.Length; i++) swapped[i] = LeafOutline(originals[i])[mask ? 0 : 1];
-                r.sharedMaterials = swapped;
-                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                r.receiveShadows = false;
-                r.SetPropertyBlock(block);
-            }
-            return go;
-        }
-
-        // LODGroup이 있으면 가장 가까운 LOD의 렌더러들, 없으면 null(모두 씀).
-        static HashSet<Renderer> NearRenderers(GameObject go)
-        {
-            var group = go.GetComponentInChildren<LODGroup>();
-            if (group == null) return null;
-            var lods = group.GetLODs();
-            if (lods.Length == 0) return null;
-            var set = new HashSet<Renderer>();
-            foreach (var r in lods[0].renderers) if (r) set.Add(r);
-            return set;
-        }
-
-        bool SetBerryOutline(int bush, bool on)
-        {
-            if (bush < 0 || bush >= fruit.Count || fruit[bush] == null) return false;
-            var renderer = fruit[bush].GetComponent<MeshRenderer>();
-            if (on)
-            {
-                if (!OutlineReady()) return false;
-                if (berryMask == null)
-                {
-                    berryMask = NewOutline(true, null, 0);
-                    berryLine = NewOutline(false, null, 0);
-                }
-                berryPaint = renderer.sharedMaterial;
-                // 메시가 한 덩어리라 덧붙인 재질은 같은 메시를 한 번 더 그린다(가림막 → 윤곽).
-                renderer.sharedMaterials = new[] { berryPaint, berryMask, berryLine };
-                block.Clear();
-                block.SetVector(CenterId, renderer.bounds.center);
-                renderer.SetPropertyBlock(block);
-                return true;
-            }
-            if (berryPaint) renderer.sharedMaterials = new[] { berryPaint };
-            renderer.SetPropertyBlock(null);
-            return true;
-        }
-
-        void DestroyCopies()
-        {
-            if (maskCopy) Object.Destroy(maskCopy);
-            if (lineCopy) Object.Destroy(lineCopy);
-            maskCopy = lineCopy = null;
+            bushOutline.Clear();
+            if (bushCopy) Object.Destroy(bushCopy);
+            bushCopy = null;
+            outlinedBush = -1;
         }
 
         void DisposeOutline()
         {
-            DestroyCopies();
-            foreach (var pair in leafOutline.Values)
-                foreach (var m in pair) if (m) Object.Destroy(m);
-            leafOutline.Clear();
-            if (berryMask) Object.Destroy(berryMask);
-            if (berryLine) Object.Destroy(berryLine);
-            if (plainOutline != null) foreach (var m in plainOutline) if (m) Object.Destroy(m);
-            plainOutline = null;
+            DestroyCopy();
+            berryOutline.Clear();
         }
 
         // ---- 가지·풀 꺾기 (12-10)
@@ -524,6 +378,131 @@ namespace ProjectCE.Features.Hunting
 
         Vector3Int Key(int bush) => Vector3Int.RoundToInt(list[bush].center * 4f);
 
+        // ---- 다 딴 덤불 사라짐 (12-11)
+        // 열매가 없고(안 열리는 덤불이거나 다 땀) 가지·잎도 다 꺾은 덤불은 지형에서 사라졌다가 ClearSeconds 뒤 다시 자란다.
+        // 사라지면 그 자리를 팔 수 있다(Core ClearedBushes). 다시 자랄 때 그 자리를 팠거나 무언가 놓여 있으면 조금 뒤에 다시 본다.
+        // 지형 나무는 지우면 번호가 밀려서, 크기를 0으로 바꿔 숨긴다(지형 데이터는 섬을 만들 때 새로 만든 것이라 에셋은 안 바뀐다).
+        // 멀티는 IslandField(Net)가 방장을 거쳐 모두에게 알리고, 방장은 저장한다(BushSaveSection).
+
+        /// <summary>사라진 덤불이 다시 자라기까지(초).</summary>
+        public const float ClearSeconds = 600f;
+        // 다시 자랄 자리가 막혀 있으면 이만큼(초) 뒤에 다시 본다.
+        const float RegrowRetry = 60f;
+        readonly Dictionary<Vector3Int, float> clearedUntil = new Dictionary<Vector3Int, float>();
+        // 지형에서 지금 숨겨 둔 덤불.
+        readonly HashSet<Vector3Int> hidden = new HashSet<Vector3Int>();
+        readonly List<Vector3Int> clearKeys = new List<Vector3Int>();
+        readonly Collider[] blockers = new Collider[8];
+        // 숨길 때부터 이미 무언가(돌산 바위 등)에 닿아 있던 덤불. 다시 자랄 때 이것은 막힌 것으로 보지 않는다.
+        readonly HashSet<Vector3Int> touching = new HashSet<Vector3Int>();
+
+        public bool Cleared(int bush) => clearedUntil.ContainsKey(Key(bush));
+
+        /// <summary>열매도 없고 가지·잎도 다 꺾여 사라질 때가 됐는지.</summary>
+        public bool ShouldClear(int bush) => bush >= 0 && bush < list.Count && !Cleared(bush) && !CanStrip(bush) && !Ready(bush);
+
+        /// <summary>이 덤불을 사라지게 한다(left초 뒤 다시 자람). 다른 PC에서 온 소식·저장본도 이것으로 적용한다.</summary>
+        public void ClearKey(Vector3Int key, float left)
+        {
+            clearedUntil[key] = Time.time + Mathf.Max(1f, left);
+            Highlight(-1, false);
+            nextShow = 0;
+        }
+
+        /// <summary>사라진 덤불과 다시 자라기까지 남은 시간(늦게 들어온 사람·저장용).</summary>
+        public void CollectCleared(List<Vector3Int> keys, List<float> lefts)
+        {
+            keys.Clear();
+            lefts.Clear();
+            foreach (var pair in clearedUntil)
+            {
+                keys.Add(pair.Key);
+                lefts.Add(Mathf.Max(1f, pair.Value - Time.time));
+            }
+        }
+
+        /// <summary>저장본 되살리기: 사라진 덤불을 통째로 바꾼다(저장본에 없는 것은 다시 자람).</summary>
+        public void RestoreCleared(List<Vector3Int> keys, List<float> lefts)
+        {
+            clearKeys.Clear();
+            clearKeys.AddRange(clearedUntil.Keys);
+            foreach (var key in clearKeys) Regrow(key);
+            for (int i = 0; i < keys.Count && i < lefts.Count; i++) ClearKey(keys[i], lefts[i]);
+        }
+
+        // 숨길 것은 숨기고, 때가 된 것은 다시 자라게 한다(ShowInterval마다).
+        void TickCleared()
+        {
+            if (clearedUntil.Count == 0 && hidden.Count == 0) return;
+            clearKeys.Clear();
+            clearKeys.AddRange(clearedUntil.Keys);
+            foreach (var key in clearKeys)
+            {
+                if (!indexOf.TryGetValue(key, out int bush)) continue;
+                if (clearedUntil[key] > Time.time)
+                {
+                    if (hidden.Add(key))
+                    {
+                        SetVisible(bush, false);
+                        if (Touching(bush, true)) touching.Add(key);
+                    }
+                    continue;
+                }
+                if (Blocked(key, bush)) clearedUntil[key] = Time.time + RegrowRetry;
+                else Regrow(key);
+            }
+        }
+
+        void Regrow(Vector3Int key)
+        {
+            clearedUntil.Remove(key);
+            // 다시 자라면 열매도 가지도 처음처럼 있다.
+            pickedUntil.Remove(key);
+            strips.Remove(key);
+            strippedUntil.Remove(key);
+            touching.Remove(key);
+            if (hidden.Remove(key) && indexOf.TryGetValue(key, out int bush)) SetVisible(bush, true);
+            nextShow = 0;
+        }
+
+        // 지형 나무 크기를 0(숨김) 또는 원래대로. 땅 파기가 볼 자리도 같이 적는다.
+        void SetVisible(int bush, bool visible)
+        {
+            var b = list[bush];
+            ClearedBushes.Set(b.center.x, b.center.z, !visible);
+            if (source == null || source.terrainData == null) return;
+            var data = source.terrainData;
+            if (b.instance < 0 || b.instance >= data.treeInstanceCount) return;
+            var tree = data.GetTreeInstance(b.instance);
+            tree.widthScale = visible ? b.scale.x : 0f;
+            tree.heightScale = visible ? b.scale.y : 0f;
+            data.SetTreeInstance(b.instance, tree);
+        }
+
+        // 다시 자랄 자리를 팠거나(Core TerrainDig, 저장본에서 되살린 판 자리도 포함) 건물·사람·짐승 등이 있으면 막힌 것으로 본다.
+        // 숨길 때부터 무언가에 닿아 있던 덤불(돌산 위 등)은 판 것만 본다.
+        bool Blocked(Vector3Int key, int bush)
+        {
+            if (TerrainDig.DugNear(list[bush].center, list[bush].radius * .5f)) return true;
+            return !touching.Contains(key) && Touching(bush, false);
+        }
+
+        // 그 자리에 지형 말고 닿는 것이 있는지. fixedOnly면 움직이는 것(사람·짐승)은 뺀다(숨길 때 덤불 앞에 선 나를 바위로 보지 않게).
+        bool Touching(int bush, bool fixedOnly)
+        {
+            var b = list[bush];
+            float r = Mathf.Max(.3f, b.radius * .8f);
+            int count = Physics.OverlapSphereNonAlloc(b.center + Vector3.up * (r + .1f), r, blockers, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                var c = blockers[i];
+                if (c is TerrainCollider) continue;
+                if (fixedOnly && (c is CharacterController || c.attachedRigidbody != null)) continue;
+                return true;
+            }
+            return false;
+        }
+
         // 지형이 바뀌었거나(섬을 다시 만듦) 나무 수가 바뀌었을 때만 다시 읽는다.
         void Refresh()
         {
@@ -544,6 +523,8 @@ namespace ProjectCE.Features.Hunting
             list.Clear();
             indexOf.Clear();
             shapesDirty = true;
+            // 새 지형은 모든 덤불이 제 크기로 있으니 사라진 덤불을 다시 숨긴다(TickCleared).
+            hidden.Clear();
 
             var prototypes = data.treePrototypes;
             prototypePrefabs = new GameObject[prototypes.Length];
@@ -558,8 +539,10 @@ namespace ProjectCE.Features.Hunting
 
             var origin = terrain.GetPosition();
             var size = data.size;
-            foreach (var tree in data.treeInstances)
+            var trees = data.treeInstances;
+            for (int t = 0; t < trees.Length; t++)
             {
+                var tree = trees[t];
                 int p = tree.prototypeIndex;
                 if (p < 0 || p >= prototypePrefabs.Length || prototypePrefabs[p] == null) continue;
                 var center = origin + Vector3.Scale(tree.position, size);
@@ -573,6 +556,7 @@ namespace ProjectCE.Features.Hunting
                     yaw = tree.rotation * Mathf.Rad2Deg,
                     prototype = p,
                     scale = new Vector3(tree.widthScale, tree.heightScale, tree.widthScale),
+                    instance = t,
                 });
             }
         }
