@@ -476,7 +476,7 @@ namespace ProjectCE.Features.Hunting
                     RodBite = RodBiting,
                     RodHooked = RodReeling && rodHooked,
                     Swings = spearSwings,
-                    ToolHeld = HeldMelee == MeleeWeapon.Axe || HeldMelee == MeleeWeapon.Pickaxe,
+                    ToolHeld = HeldMelee == MeleeWeapon.Axe || HeldMelee == MeleeWeapon.Pickaxe || HeldMelee == MeleeWeapon.Shovel,
                     Hares = belt != null ? belt.Count : 0,
                     Rats = carriedRats.Count,
                 };

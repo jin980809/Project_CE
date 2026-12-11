@@ -7,7 +7,7 @@ namespace ProjectCE.Features.Hunting
     // where raw meat roasts, turns brown when done and black when left too long.
     // 연료(기획서 5-3): 장작(나무) 1개 = 2분. 연료가 1분 아래로 내려가면 불꽃·빛이 점점 작아지고, 다 타면 꺼진다.
     // 본진 모닥불은 완전히 꺼지지 않고 작은 불씨로 남는다(빛만 줄고 고기는 굽지 못함).
-    // 퀵슬롯이 있는 씬: 나무·날고기·연못 물·바닷물을 들고 좌클릭으로 넣고(UseHeld), E로 다 된 것을 꺼낸다(TakeOut). 없는 씬은 E 하나로 다 한다(Interact).
+    // 퀵슬롯이 있는 씬: E로 다 된 것을 꺼내고(TakeOut), 꺼낼 것이 없으면 들고 있는 나무·날고기·연못 물·바닷물을 넣는다(UseHeld, 12-11 E로 옮김). 없는 씬은 E 하나로 다 한다(Interact).
     // 가방(Store)이 있으면 고기·가죽 등은 가방에 넣고, 없는 씬(HuntingTest)에서는 예전처럼 여기서 센다.
     public sealed class Camp : System.IDisposable
     {
@@ -80,8 +80,8 @@ namespace ProjectCE.Features.Hunting
 
         /// <summary>
         /// 12-10 사용자: 모닥불은 보관 상자처럼 칸에 날음식을 넣고, 넣은 때부터 시간이 지나면 구운 음식이 된다(ProcessStation, 창은 인벤토리).
-        /// 그래서 날고기·날생선을 들고 좌클릭으로 꼬챙이에 올리는 것은 막는다. 바닷물 증류는 증류기(시설)로 옮겼다.
-        /// 장작 넣기·연못 물 끓이기는 예전처럼 들고 좌클릭.
+        /// 그래서 날고기·날생선을 들고 E로 꼬챙이에 올리는 것은 막는다. 바닷물 증류는 증류기(시설)로 옮겼다.
+        /// 장작 넣기·연못 물 끓이기는 예전처럼 들고 E(12-11, 예전엔 좌클릭).
         /// </summary>
         public static readonly bool StationCooking = true;
         /// <summary>모닥불 칸 수(스케치: 걸이 아래 4칸).</summary>
@@ -275,7 +275,7 @@ namespace ProjectCE.Features.Hunting
         public string FireHint() => FireHint(false, null);
 
         // quickbar: 퀵슬롯이 있는 씬인지, held: 손에 든 것(맨손이면 null).
-        // 퀵슬롯이 있는 씬에서는 E는 꺼내기만, 넣기·올리기는 그 아이템을 들고 좌클릭.
+        // 퀵슬롯이 있는 씬에서는 E로 꺼내고, 꺼낼 것이 없으면 손에 든 아이템을 넣거나 올린다(12-11, 예전엔 들고 좌클릭).
         public string FireHint(bool quickbar, ResourceType? held)
         {
             string fuel = Title + " " + (fire.Burning ? "연료 " + FireSource.Duration(fire.Fuel) : Home ? "불씨만 남음" : "꺼짐");
@@ -295,8 +295,10 @@ namespace ProjectCE.Features.Hunting
                 return fuel + "   " + action;
             }
             action = TakeOutAction();
-            if (action == null && (held == null || !CanUseHeld(held.Value, out _)))
-                action = fire.WoodSpace > 0 ? "나무를 들고 [좌클릭] 장작 넣기" : "장작이 가득해요";
+            // 손에 든 것을 E로 넣을 수 있으면 그 안내(예전엔 퀵슬롯의 좌클릭 안내가 대신 보여 줬다).
+            if (action == null && held != null && CanUseHeld(held.Value, out var put)) action = put;
+            if (action == null)
+                action = fire.WoodSpace > 0 ? "나무를 들고 [E] 장작 넣기" : "장작이 가득해요";
             return action == null ? fuel : fuel + "   " + action;
         }
 
@@ -345,21 +347,21 @@ namespace ProjectCE.Features.Hunting
             {
                 case ResourceType.Wood:
                     if (fire.WoodSpace <= 0) return false;
-                    hint = "[좌클릭] 장작 넣기 (+" + FireSource.Duration(FireSource.WoodSeconds) + ")";
+                    hint = "[E] 장작 넣기 (+" + FireSource.Duration(FireSource.WoodSeconds) + ")";
                     return true;
                 case ResourceType.Meat:
                 case ResourceType.SmallMeat:
                 case ResourceType.Fish:
                     if (StationCooking || !fire.Burning || FreeSlot() < 0) return false;
-                    hint = "[좌클릭] 꼬챙이에 " + ResourceTypeNames.Korean(held) + " 올리기";
+                    hint = "[E] 꼬챙이에 " + ResourceTypeNames.Korean(held) + " 올리기";
                     return true;
                 case ResourceType.PondWater:
                     if (pot != Pot.None || !fire.Burning) return false;
-                    hint = "[좌클릭] 연못 물 끓이기 (" + BoilSeconds + "초)";
+                    hint = "[E] 연못 물 끓이기 (" + BoilSeconds + "초)";
                     return true;
                 case ResourceType.SeaWater:
                     if (StationCooking || pot != Pot.None || !fire.Burning || !Has(ResourceType.DistillKit, 1) || !Has(ResourceType.SeaWater, 2)) return false;
-                    hint = "[좌클릭] 바닷물 2잔 증류하기 (" + DistillSeconds + "초)";
+                    hint = "[E] 바닷물 2잔 증류하기 (" + DistillSeconds + "초)";
                     return true;
             }
             return false;

@@ -15,10 +15,34 @@ namespace ProjectCE.Core
         public static bool LeftClickTaken { get; set; }
 
         /// <summary>
-        /// 들고 있는 도끼·곡괭이로 벨 나무·바위가 손 닿는 곳에 있거나 베는 중(채집 기능이 적음). 그동안 좌클릭은 채집 몫이라
-        /// 사냥 쪽은 도끼·곡괭이로 휘둘러 공격하지 않는다(12-10).
+        /// 들고 있는 도끼·곡괭이로 조준점이 벨 나무·캘 바위를 가리키거나 베는 중(채집 기능이 적음).
+        /// 12-11: 도구 좌클릭은 짧게 = 공격, 길게 = 작업(마인크래프트처럼). 이게 true인 동안 사냥 쪽은 누른 순간 휘두르지 않고,
+        /// 채집 쪽이 짧게 뗀 것을 알리면(<see cref="RequestToolTap"/>) 그때 휘두른다.
         /// </summary>
         public static bool ChopTargeted { get; set; }
+
+        /// <summary>삽을 들고 팔 수 있는 땅 앞이거나 파는 중(삽 기능이 적음). 뜻은 <see cref="ChopTargeted"/>와 같다.</summary>
+        public static bool DigTargeted { get; set; }
+
+        /// <summary>작업 대상 앞에서 좌클릭을 이만큼(초) 누르고 있으면 작업, 그 전에 떼면 공격(12-11).</summary>
+        public const float ToolHoldSeconds = .25f;
+
+        /// <summary>
+        /// 작업 대상 앞에서 도구 좌클릭을 짧게 눌렀다 뗐음 → 사냥 쪽이 한 번 휘두른다. 기능 Update 순서가 달라도 놓치지 않게
+        /// 알린 프레임과 그다음 프레임 동안 true이고, 휘두른 쪽이 <see cref="ConsumeToolTap"/>으로 지운다.
+        /// </summary>
+        public static bool ToolTapRequested => Time.frameCount - _tapFrame <= 1;
+
+        public static void RequestToolTap() => _tapFrame = Time.frameCount;
+
+        public static void ConsumeToolTap() => _tapFrame = -10;
+
+        private static int _tapFrame = -10;
+
+        /// <summary>
+        /// E로 주울 채집물·바닥 재료가 손 닿는 곳에 있음(채집 기능이 적음). 그동안 덤불·물 뜨기는 E를 양보한다(같은 E에 둘이 함께 일어나지 않게).
+        /// </summary>
+        public static bool GatherTargeted { get; set; }
 
         /// <summary>건설 모드(B)라 화면 아래에 설계도 칸이 떠 있음. 퀵슬롯은 그동안 숨습니다.</summary>
         public static bool BuildMenuOpen { get; set; }
@@ -64,6 +88,9 @@ namespace ProjectCE.Core
             CursorNeeded = false;
             LeftClickTaken = false;
             ChopTargeted = false;
+            DigTargeted = false;
+            GatherTargeted = false;
+            _tapFrame = -10;
             BuildMenuOpen = false;
             Placing = false;
         }

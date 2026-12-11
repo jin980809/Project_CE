@@ -473,7 +473,8 @@ namespace ProjectCE.Features.LocalMulti
             SpearTarget = _spearTarget,
             Swings = _swings,
             // 든 아이템은 방장이 가방으로 확인한 값(_heldItem). 도끼·곡괭이면 휘두르기를 내려찍기로 보인다.
-            ToolHeld = _heldItem == (short)ResourceType.StoneAxe || _heldItem == (short)ResourceType.StonePickaxe,
+            ToolHeld = _heldItem == (short)ResourceType.StoneAxe || _heldItem == (short)ResourceType.StonePickaxe
+                || _heldItem == (short)ResourceType.Shovel,
             Hares = _hares,
             Rats = _rats,
         };

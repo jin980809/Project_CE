@@ -1496,40 +1496,47 @@ namespace ProjectCE.Features.Hunting
                     dropTimer = DropRepeat;
                 }
                 // At the fire, E takes off roasted meat, puts raw meat on the spit, or adds a log (a body within reach is picked up instead).
-                // 퀵슬롯이 있는 씬에서는 E로 다 된 것을 꺼내기만 한다(장작·고기·물은 들고 좌클릭, UseHeld).
+                // 퀵슬롯이 있는 씬: E로 다 된 것을 꺼내고, 꺼낼 것이 없으면 손에 든 것(장작·고기·물)을 넣는다(12-11, 예전엔 들고 좌클릭).
                 // 꺼내면 모닥불 앞에 쪼그려 앉아 꼬챙이에서 빼는 동작을 한다(효과는 바로).
                 else if (carcass == null && NearCamp != null && HuntInput.InteractTapped && !ActionBusy)
                 {
                     var fire = NearCamp;
-                    bool took = fire.TakeOutAction() != null;
-                    if (heldItem == null) fire.Interact();
-                    else took = fire.TakeOut();
-                    if (took) ActAtFire(fire, SurvivorMotion.Activity.CookTake);
+                    if (heldItem == null)
+                    {
+                        bool took = fire.TakeOutAction() != null;
+                        fire.Interact();
+                        if (took) ActAtFire(fire, SurvivorMotion.Activity.CookTake);
+                    }
+                    else if (fire.TakeOut()) ActAtFire(fire, SurvivorMotion.Activity.CookTake);
+                    else if (HeldType is ResourceType put) UseAtFire(fire, put);
                 }
                 else if (carcass == null && NearCamp == null && nearby == null && nearbyRat == null && nearbyCritter == null)
                 {
-                    // 물가: E로 손으로 떠 마신다. 빈 그릇으로 뜨기는 그릇을 들고 좌클릭(UseHeld).
+                    // 물가: E로 손으로 떠 마시고, 빈 그릇을 들고 있으면 E로 그릇에 뜬다(12-11, 예전엔 들고 좌클릭).
                     // 퀵슬롯이 없는 씬은 예전처럼 E로 그릇에 뜨고, 그릇이 없으면 마신다.
-                    // 맨손이면 덤불이 물보다 먼저(덤불 옆 물가에서는 덤불에서 비켜서 마신다).
-                    if (BareHanded && !Airborne)
+                    // 덤불이 물보다 먼저(덤불 옆 물가에서는 덤불에서 비켜서 마신다). 주울 채집물·바닥 재료가 손 닿는 곳에 있으면
+                    // E는 그쪽(채집 기능) 몫이라 덤불·물은 양보한다(PlayerFocus.GatherTargeted).
+                    bool gatherE = PlayerFocus.GatherTargeted;
+                    if (!Airborne && !gatherE)
                     {
                         bushes ??= NewBushes();
                         nearBush = bushes.Find(_player.position, BushReach);
                     }
-                    // 맨손 좌클릭(12-10): 열매 송이를 가리키면 열매 따기, 덤불을 가리키면 가지·풀 꺾기. 덤불을 가리키지 않으면 E는 물 마시기 몫.
+                    // E(12-11, 예전엔 맨손 좌클릭): 열매 송이를 가리키면 열매 따기, 덤불을 가리키면 가지·풀 꺾기. 덤불을 가리키지 않으면 E는 물 몫.
                     bushAim = nearBush >= 0 ? AimAtBush(nearBush) : BushAim.None;
                     if (bushAim != BushAim.None)
                     {
-                        bool click = !ActionBusy && HuntInput.FirePressed && !PlayerFocus.LeftClickTaken && !PlayerFocus.CursorWanted;
-                        if (click && bushAim == BushAim.Berries) TryPickBerries(nearBush);
-                        else if (click && bushes.CanStrip(nearBush)) StripBush(nearBush);
+                        bool press = !ActionBusy && HuntInput.InteractTapped && !PlayerFocus.CursorWanted;
+                        if (press && bushAim == BushAim.Berries) TryPickBerries(nearBush);
+                        else if (press && bushes.CanStrip(nearBush)) StripBush(nearBush);
                         return;
                     }
                     waterHere = waterMap != null && !Airborne ? waterMap.WaterNear(_player.position, WaterReach) : WaterKind.None;
                     // 마시는 중·물가로 걸어가는 중에는 다시 마시지 않는다.
-                    if (waterHere != WaterKind.None && !ActionBusy && HuntInput.InteractTapped)
+                    if (waterHere != WaterKind.None && !ActionBusy && !gatherE && HuntInput.InteractTapped)
                     {
                         if (heldItem == null) ScoopWater(waterHere);
+                        else if (Holding(ResourceType.Bowl)) ScoopWithBowl(waterHere);
                         else DrinkByHand(waterHere);
                     }
                 }
@@ -2000,11 +2007,11 @@ namespace ProjectCE.Features.Hunting
 
         // ---- 근접 전투 (12-10: 도끼·곡괭이 추가)
         // 돌 창: 좌클릭 = 앞으로 찌르기(우클릭으로 겨누는 중에는 던지기, UpdateSpearThrow).
-        // 돌도끼·돌곡괭이: 좌클릭 = 위에서 내려찍기(Archer.ToolSwing). 벨 나무·바위가 손 닿는 곳에 있으면 좌클릭은 채집 몫이다
-        // (PlayerFocus.ChopTargeted, 채집 기능이 적음).
+        // 돌도끼·돌곡괭이·삽: 좌클릭 = 위에서 내려찍기(Archer.ToolSwing). 조준점이 벨 나무·캘 바위·팔 땅을 가리키면
+        // 짧게 = 공격, 길게 = 작업(12-11, PlayerFocus.ChopTargeted·DigTargeted·ToolTapRequested).
         // 무기는 짐승에게 주는 힘의 크기로 구분된다: 방장 판정(HostAuthority HuntRule)이 이 크기로 무기를 알아보고 가방에 그 무기가 있는지 본다.
-        // 찌르기 15m/s 이하 안에서 창 6.3, 도끼 9, 곡괭이 11. 받은 쪽(ApplyHitLocal)도 이 크기로 데미지를 정한다(MeleeDamage).
-        enum MeleeWeapon { None, Spear, Axe, Pickaxe }
+        // 찌르기 15m/s 이하 안에서 창 6.3, 도끼 9, 곡괭이 11, 삽 13. 받은 쪽(ApplyHitLocal)도 이 크기로 데미지를 정한다(MeleeDamage).
+        enum MeleeWeapon { None, Spear, Axe, Pickaxe, Shovel }
 
         sealed class MeleeStats
         {
@@ -2018,12 +2025,14 @@ namespace ProjectCE.Features.Hunting
         static readonly MeleeStats SpearMelee = new MeleeStats { seconds = SwingSeconds, hitAt = SwingHitAt, stamina = SwingStamina, reach = 2.3f, arc = 30, damage = 1, push = 6, lift = 2 };
         static readonly MeleeStats AxeMelee = new MeleeStats { seconds = ToolSwingSeconds, hitAt = ToolSwingHitAt, stamina = 14, reach = 2.0f, arc = 50, damage = 1.5f, push = 8.5f, lift = 3 };
         static readonly MeleeStats PickaxeMelee = new MeleeStats { seconds = ToolSwingSeconds, hitAt = ToolSwingHitAt, stamina = 16, reach = 1.8f, arc = 40, damage = 2, push = 10.4f, lift = 3.6f };
+        // 삽(12-11): 곡괭이보다 넓게, 도끼보다 약간 약하게 친다. 힘의 크기(약 13m/s)로 방장이 삽으로 알아본다.
+        static readonly MeleeStats ShovelMelee = new MeleeStats { seconds = ToolSwingSeconds, hitAt = ToolSwingHitAt, stamina = 14, reach = 2.1f, arc = 45, damage = 1.25f, push = 12.4f, lift = 4 };
         // 도끼·곡괭이 내려찍기 시간과 맞는 순간(비율). 다른 사람 아바타(SurvivorGear)도 같은 값으로 보인다.
         internal const float ToolSwingSeconds = .6f, ToolSwingHitAt = .55f;
         // 몸 바로 앞(이 거리 안)은 각도와 상관없이 맞는다.
         const float MeleeClose = .5f;
         // 힘의 크기 → 무기 경계(m/s). HuntRule과 같은 값.
-        const float SpearBlowTop = 7.5f, AxeBlowTop = 10f, MeleeBlowTop = 15f;
+        const float SpearBlowTop = 7.5f, AxeBlowTop = 10f, PickaxeBlowTop = 12f, MeleeBlowTop = 15f;
 
         MeleeWeapon HeldMelee
         {
@@ -2031,18 +2040,20 @@ namespace ProjectCE.Features.Hunting
             {
                 if (heldItem == null || !heldItem.TryGetHeld(out var type)) return MeleeWeapon.None;
                 return type == ResourceType.Spear ? MeleeWeapon.Spear : type == ResourceType.StoneAxe ? MeleeWeapon.Axe
-                    : type == ResourceType.StonePickaxe ? MeleeWeapon.Pickaxe : MeleeWeapon.None;
+                    : type == ResourceType.StonePickaxe ? MeleeWeapon.Pickaxe : type == ResourceType.Shovel ? MeleeWeapon.Shovel : MeleeWeapon.None;
             }
         }
 
-        static MeleeStats StatsOf(MeleeWeapon weapon) => weapon == MeleeWeapon.Axe ? AxeMelee : weapon == MeleeWeapon.Pickaxe ? PickaxeMelee : SpearMelee;
+        static MeleeStats StatsOf(MeleeWeapon weapon) => weapon == MeleeWeapon.Axe ? AxeMelee : weapon == MeleeWeapon.Pickaxe ? PickaxeMelee
+            : weapon == MeleeWeapon.Shovel ? ShovelMelee : SpearMelee;
 
         /// <summary>맞힌 힘의 크기로 정하는 데미지. 근접 무기는 무기마다, 화살·던진 창은 1(머리면 짐승 쪽에서 두 배).</summary>
         static float MeleeDamage(Vector3 blow)
         {
             float speed = blow.magnitude;
             if (speed > MeleeBlowTop) return 1;
-            return speed <= SpearBlowTop ? SpearMelee.damage : speed <= AxeBlowTop ? AxeMelee.damage : PickaxeMelee.damage;
+            return speed <= SpearBlowTop ? SpearMelee.damage : speed <= AxeBlowTop ? AxeMelee.damage
+                : speed <= PickaxeBlowTop ? PickaxeMelee.damage : ShovelMelee.damage;
         }
 
         // 지금 휘두르는 무기(휘두르기 시작할 때 정함).
@@ -2078,9 +2089,13 @@ namespace ProjectCE.Features.Hunting
                     swingCool = SwingRest;
                 }
             }
-            if (swingTime >= 0 || swingCool > 0 || !free || windowOpen || PlayerFocus.LeftClickTaken || !HuntInput.FirePressed) return;
-            // 도끼·곡괭이로 벨 나무·바위 앞에서는 좌클릭이 베기다.
-            if (weapon != MeleeWeapon.Spear && (PlayerFocus.ChopTargeted || ActionBusy)) return;
+            // 도구(도끼·곡괭이·삽)로 작업할 대상 앞에서는 누른 순간 휘두르지 않는다: 길게 누르면 작업, 짧게 떼면
+            // 채집·삽 쪽이 알려 준다(PlayerFocus.ToolTapRequested, 12-11 마인크래프트처럼).
+            bool tool = weapon != MeleeWeapon.Spear;
+            bool tap = tool && PlayerFocus.ToolTapRequested;
+            if (swingTime >= 0 || swingCool > 0 || !free || windowOpen || PlayerFocus.LeftClickTaken || !(HuntInput.FirePressed || tap)) return;
+            if (tool && (ActionBusy || !tap && (PlayerFocus.ChopTargeted || PlayerFocus.DigTargeted))) return;
+            if (tap) PlayerFocus.ConsumeToolTap();
             if (Stamina.Exhausted)
             {
                 camp.Notify("지쳐서 휘두를 수 없어요");
@@ -3637,8 +3652,8 @@ namespace ProjectCE.Features.Hunting
             if (heldItem == null)
                 return bowls > 0 ? "[E] 빈 그릇에 " + name + " 뜨기 (빈 그릇 " + bowls + ")" : "[E] 손으로 " + name + " 떠 마시기 (반 잔)";
             string drink = "[E] 손으로 " + name + " 떠 마시기 (반 잔)";
-            if (Holding(ResourceType.Bowl)) return "[좌클릭] 빈 그릇에 " + name + " 뜨기   " + drink;
-            return bowls > 0 ? drink + "   ·   빈 그릇을 들고 [좌클릭] 뜨기" : drink;
+            if (Holding(ResourceType.Bowl)) return "[E] 빈 그릇에 " + name + " 뜨기";
+            return bowls > 0 ? drink + "   ·   빈 그릇을 들고 [E] 뜨기" : drink;
         }
 
         // 퀵슬롯이 없는 씬: 그릇이 있으면 뜨고, 없으면 손으로 마신다.
@@ -3822,7 +3837,7 @@ namespace ProjectCE.Features.Hunting
         // 이 PC에서 나무 비비기를 마친 프레임. 그 프레임에 생긴 모닥불만 내가 피운 것(다른 사람이 피운 불이 동기화로 생기면 몸을 빼거나 알리지 않음).
         int kindledFrame = -1;
 
-        // ---- 덤불 열매 (12-10부터 맨손 좌클릭으로 열매 송이를 가리켜 딴다)
+        // ---- 덤불 열매 (12-10 맨손 좌클릭, 12-11부터 E로 열매 송이를 가리켜 딴다)
 
         // 한 번 딸 때 열매 수, 독 열매가 섞일 확률(임시값).
         const int BerryMin = 2, BerryMax = 4;
@@ -3862,12 +3877,12 @@ namespace ProjectCE.Features.Hunting
 
         string BushHint(int bush)
         {
-            if (bushAim == BushAim.Berries) return "[좌클릭] 열매 따기";
-            if (bushes.CanStrip(bush)) return "[좌클릭] 덤불 가지·풀 꺾기";
+            if (bushAim == BushAim.Berries) return "[E] 열매 따기";
+            if (bushes.CanStrip(bush)) return "[E] 덤불 가지·풀 꺾기";
             return "가지를 다 꺾은 덤불이에요 (" + Mathf.CeilToInt(bushes.StripLeft(bush) / 60f) + "분 뒤 다시 자라요)";
         }
 
-        // ---- 덤불 가지·풀 꺾기 (12-10): 맨손으로 덤불을 좌클릭하면 덤불 가지와 풀잎을 얻는다(줄의 재료).
+        // ---- 덤불 가지·풀 꺾기 (12-10, 12-11부터 E): 덤불을 가리키고 E를 누르면 덤불 가지와 풀잎을 얻는다(줄의 재료).
         // 열매가 열린 덤불은 열매 따기가 먼저고(열매에 아웃라인), 열매가 없거나 딴 덤불에서 가지·풀을 꺾는다. 화면 가운데(조준점)가 덤불을 가리켜야 한다.
 
         enum BushAim { None, Branches, Berries }
@@ -4224,7 +4239,7 @@ namespace ProjectCE.Features.Hunting
             camps.Add(fire);
             if (kindledFrame != Time.frameCount) return;
             StepBackFromFire(fire.Fire);
-            camp.Notify("나무를 비벼 모닥불을 피웠어요 (연료 " + FireSource.Duration(fire.Source.Fuel) + (heldItem == null ? ", E로 장작 넣기)" : ", 나무를 들고 좌클릭으로 장작 넣기)"));
+            camp.Notify("나무를 비벼 모닥불을 피웠어요 (연료 " + FireSource.Duration(fire.Source.Fuel) + (heldItem == null ? ", E로 장작 넣기)" : ", 나무를 들고 E로 장작 넣기)"));
         }
 
         // ---- 들고 좌클릭 (퀵슬롯, HuntingWorker → IHeldItemUse)
@@ -4234,7 +4249,10 @@ namespace ProjectCE.Features.Hunting
 
         bool Holding(ResourceType type) => HeldType == type;
 
-        /// <summary>손에 든 type으로 지금 할 수 있는 일(치료·씻기·물 뜨기·모닥불에 넣기)이 있으면 true와 안내.</summary>
+        /// <summary>
+        /// 손에 든 type으로 좌클릭해서 지금 할 수 있는 일(치료·씻기)이 있으면 true와 안내.
+        /// 12-11: 물 뜨기·모닥불에 넣기는 E로 옮겼다(물가·모닥불 E, UseAtFire). 좌클릭은 손에 든 것을 쓰는 동작만 한다.
+        /// </summary>
         internal bool CanUseHeld(ResourceType type, out string hint)
         {
             hint = null;
@@ -4250,13 +4268,8 @@ namespace ProjectCE.Features.Hunting
                     if (!Vitals.Bleeding || !Vitals.CanWashWound) break;
                     hint = "[좌클릭 길게] 바닷물로 상처 씻기";
                     return true;
-                case ResourceType.Bowl:
-                    if (waterHere == WaterKind.None) break;
-                    hint = "[좌클릭] 빈 그릇에 " + (waterHere == WaterKind.Sea ? "바닷물" : "연못 물") + " 뜨기";
-                    return true;
             }
-            var near = NearCamp;
-            return near != null && near.CanUseHeld(type, out hint);
+            return false;
         }
 
         /// <summary>좌클릭을 누른 순간. 했으면 true. 치료는 좌클릭을 누르고 있는 동안 이어진다(UpdateTreat).</summary>
@@ -4271,13 +4284,17 @@ namespace ProjectCE.Features.Hunting
                 case ResourceType.SeaWater when Vitals.Bleeding && Vitals.CanWashWound:
                     StartTreat(true);
                     return true;
-                case ResourceType.Bowl when waterHere != WaterKind.None:
-                    return ScoopWithBowl(waterHere);
             }
-            var near = NearCamp;
-            if (near == null || !near.UseHeld(type)) return false;
+            return false;
+        }
+
+        /// <summary>E: 손에 든 것(장작·고기·물)을 모닥불에 넣는다(12-11, 예전엔 들고 좌클릭). 했으면 true.</summary>
+        bool UseAtFire(Camp fire, ResourceType type)
+        {
+            if (supplies == null || swimming || Health.Fainted || Picking || butchering || treating || aiming || MovementLocked || Stunned || ActionBusy) return false;
+            if (!fire.UseHeld(type)) return false;
             // 효과는 바로 주고, 불 앞에 쪼그려 앉아 넣거나 올리는 동작을 한다.
-            ActAtFire(near, FireActivity(type));
+            ActAtFire(fire, FireActivity(type));
             return true;
         }
 
@@ -4304,7 +4321,7 @@ namespace ProjectCE.Features.Hunting
 
         /// <summary>E를 사냥이 쓰려는 중(줍거나 손질할 짐승이 손 닿는 곳에 있거나 모닥불 옆). 그동안 건설은 E(이어 짓기)를 양보한다.</summary>
         internal bool WantsUseKey => archer != null && camp != null && (Picking || butchering || carcass != null
-            || (NearCamp != null && (heldItem == null || NearCamp.TakeOutAction() != null))
+            || (NearCamp != null && (heldItem == null || NearCamp.TakeOutAction() != null || HeldType is ResourceType put && NearCamp.CanUseHeld(put, out _)))
             || nearby != null || nearbyRat != null || nearbyCritter != null || nearBush >= 0 || nearTent != null || nearLadder != null || Climbing);
 
         /// <summary>E를 사냥이 쓰려는 중(주울 짐승이 손 닿는 곳에 있음). 그동안 재료 줍기는 E를 양보한다.</summary>

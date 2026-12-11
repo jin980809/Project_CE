@@ -369,7 +369,8 @@ namespace ProjectCE.Features.HostAuthority
                 !bagKnown || player.Bag.Count(ResourceType.Spear) > 0,
                 !bagKnown || player.Bag.Count(ResourceType.Bow) > 0,
                 !bagKnown || player.Bag.Count(ResourceType.StoneAxe) > 0,
-                !bagKnown || player.Bag.Count(ResourceType.StonePickaxe) > 0);
+                !bagKnown || player.Bag.Count(ResourceType.StonePickaxe) > 0,
+                !bagKnown || player.Bag.Count(ResourceType.Shovel) > 0);
             if (!verdict.Ok)
             {
                 Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 동물 공격 거절: {verdict.Reason} (거리 {distance:0.0}m, 힘 {blow.magnitude:0.0})");

@@ -5,7 +5,8 @@ using UnityEngine.InputSystem;
 namespace ProjectCE.Features.Inventory
 {
     /// <summary>
-    /// 삽으로 땅 파기(12-10). 삽을 퀵슬롯으로 손에 들고 좌클릭을 누르고 있으면 몸 앞 1.5m 땅을 판다(채집과 같은 "들고 좌클릭").
+    /// 삽으로 땅 파기(12-10). 삽을 퀵슬롯으로 손에 들고 좌클릭을 길게 누르고 있으면 몸 앞 1.5m 땅을 판다(채집과 같은 "들고 좌클릭").
+    /// 12-11: 짧게 누르면 파지 않고 삽으로 공격한다(Core ToolPress). 팔 수 없는 자리에서는 길게 눌러도 공격만 한다.
     /// <see cref="TerrainDig.DigSeconds"/>초 동안 누르고 있어야 하고(그동안 제자리), 손을 떼면 멈춘다.
     /// 삽을 들고 있으면 팔 자리를 땅 위 원으로 미리 보여 준다(팔 수 있으면 노란색, 못 파면 빨간색, 파는 중이면 주황색).
     /// 땅을 실제로 바꾸는 것은 섬(WorldGen)이 하고, 멀티면 방장이 허락한 뒤에 모두의 땅이 같이 바뀐다(<see cref="TerrainDig"/>).
@@ -23,6 +24,8 @@ namespace ProjectCE.Features.Inventory
         private static readonly Color RingDigging = new Color(.93f, .6f, .25f, 1f);
 
         private Quickbar _quickbar;
+        private readonly ToolPress _press = new ToolPress();
+        private bool _canDigHere;
         private IGatherWorker _worker;
         private bool _digging;
         private float _progress;
@@ -68,6 +71,8 @@ namespace ProjectCE.Features.Inventory
             }
             if (_worker == null) _worker = GetComponent<IGatherWorker>();
             bool holding = _quickbar.TryGetHeld(out var held) && held == ResourceType.Shovel;
+            // 사냥 쪽 휘두르기가 읽는다: 팔 수 있는 땅 앞이면 누른 순간 휘두르지 않고 짧게·길게를 기다린다.
+            PlayerFocus.DigTargeted = _digging || _press.Pending || holding && _canDigHere;
 
             if (_digging)
             {
@@ -95,14 +100,18 @@ namespace ProjectCE.Features.Inventory
             if (!holding || PlayerFocus.LeftClickTaken || PlayerFocus.CursorWanted || PlayerFocus.FuelCanHeld
                 || (_worker != null && _worker.IsBusy) || TerrainDig.Current == null)
             {
+                _canDigHere = false;
+                _press.Step(false, false, mouse.leftButton.isPressed);
                 HideRing();
                 return;
             }
             var spot = TerrainDig.FrontOf(transform);
             bool can = TerrainDig.CanDig(spot, out var why);
-            _hint = can ? "[좌클릭 길게] 땅 파기" : why;
+            _hint = can ? "[좌클릭 길게] 땅 파기   [좌클릭] 공격" : why;
             ShowRing(spot, can ? RingOk : RingBlocked);
-            if (!can || !mouse.leftButton.wasPressedThisFrame) return;
+            bool start = _press.Step(can && _canDigHere, mouse.leftButton.wasPressedThisFrame, mouse.leftButton.isPressed);
+            _canDigHere = can;
+            if (!start) return;
             _spot = spot;
             _progress = 0f;
             _digging = true;
@@ -180,7 +189,10 @@ namespace ProjectCE.Features.Inventory
 
         private void OnDisable()
         {
+            _press.Cancel();
             if (_digging) StopDig();
+            PlayerFocus.DigTargeted = false;
+            _canDigHere = false;
             _hint = null;
             HideRing();
         }

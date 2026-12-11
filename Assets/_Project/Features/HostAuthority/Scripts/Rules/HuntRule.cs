@@ -4,7 +4,7 @@ namespace ProjectCE.Features.HostAuthority
     /// B7 동물 공격 판정. 참가자가 "이 동물을 맞혔어"라고 하면 방장이 말이 되는지 본다.
     /// 메시지에는 무기가 없어서 맞힌 힘(blow)의 크기로 구분한다: 창 찌르기는 약 6m/s, 던진 창은 ThrownBlow(20m/s),
     /// 화살은 날아가던 속도(약 33~55m/s).
-    /// - 근접(창 찌르기·도끼·곡괭이, 12-10): 그 사람 바로 앞이어야 한다(거리 MeleeReach). 힘으로 정한 그 무기가 가방에 있어야 한다.
+    /// - 근접(창 찌르기·도끼·곡괭이·삽, 12-10·12-11): 그 사람 바로 앞이어야 한다(거리 MeleeReach). 힘으로 정한 그 무기가 가방에 있어야 한다.
     /// - 던진 창: 창이 닿는 거리 안(ThrownSpearReach). 가방에 창이 있어야 한다(박힐 때까지 가방에 남음).
     /// - 화살: 활이 닿는 거리 안(ArrowReach). 가방에 활이 있어야 한다.
     /// - 맞은 자리(point)는 그 동물 몸 근처여야 한다(머리 맞히기 조작 대비).
@@ -13,11 +13,12 @@ namespace ProjectCE.Features.HostAuthority
     /// </summary>
     public static class HuntRule
     {
-        /// <summary>이보다 약한 힘은 근접 공격으로 본다(창 6.3·도끼 9·곡괭이 11m/s, 가장 약한 화살 33m/s).</summary>
+        /// <summary>이보다 약한 힘은 근접 공격으로 본다(창 6.3·도끼 9·곡괭이 11·삽 13m/s, 가장 약한 화살 33m/s).</summary>
         public const float MeleeBlowMax = 15f;
 
-        /// <summary>근접 무기 경계(12-10): 이 힘 이하는 창 찌르기, AxeBlowMax 이하는 도끼, 그 위 MeleeBlowMax까지는 곡괭이.</summary>
-        public const float SpearBlowMax = 7.5f, AxeBlowMax = 10f;
+        /// <summary>근접 무기 경계(12-10, 12-11 삽 추가): 이 힘 이하는 창 찌르기, AxeBlowMax 이하는 도끼, PickaxeBlowMax 이하는 곡괭이,
+        /// 그 위 MeleeBlowMax까지는 삽.</summary>
+        public const float SpearBlowMax = 7.5f, AxeBlowMax = 10f, PickaxeBlowMax = 12f;
 
         /// <summary>창으로 맞힐 수 있는 거리(m). 찌르기 부채꼴 + 큰 짐승 몸 + 접속 지연 여유.</summary>
         public const float MeleeReach = 6f;
@@ -42,8 +43,9 @@ namespace ProjectCE.Features.HostAuthority
         /// <param name="hasBow">가방에 활이 있는지. 가방을 모르면 true를 넘긴다.</param>
         /// <param name="hasAxe">가방에 돌도끼가 있는지. 가방을 모르면 true를 넘긴다.</param>
         /// <param name="hasPickaxe">가방에 돌곡괭이가 있는지. 가방을 모르면 true를 넘긴다.</param>
+        /// <param name="hasShovel">가방에 삽이 있는지. 가방을 모르면 true를 넘긴다.</param>
         public static Verdict Check(float shooterDistance, float blowSpeed, float pointGap, float sinceLastHit, bool hasSpear, bool hasBow,
-            bool hasAxe = true, bool hasPickaxe = true)
+            bool hasAxe = true, bool hasPickaxe = true, bool hasShovel = true)
         {
             if (!Finite(shooterDistance) || !Finite(blowSpeed) || !Finite(pointGap) || float.IsNaN(sinceLastHit)) return Verdict.Deny(RejectReasons.BadValue);
             if (blowSpeed > ArrowBlowMax) return Verdict.Deny(RejectReasons.BadValue);
@@ -51,7 +53,8 @@ namespace ProjectCE.Features.HostAuthority
             if (sinceLastHit < MinHitGap) return Verdict.Deny(RejectReasons.TooFast);
             if (blowSpeed <= MeleeBlowMax)
             {
-                bool hasWeapon = blowSpeed <= SpearBlowMax ? hasSpear : blowSpeed <= AxeBlowMax ? hasAxe : hasPickaxe;
+                bool hasWeapon = blowSpeed <= SpearBlowMax ? hasSpear : blowSpeed <= AxeBlowMax ? hasAxe
+                    : blowSpeed <= PickaxeBlowMax ? hasPickaxe : hasShovel;
                 if (!hasWeapon) return Verdict.Deny(RejectReasons.NoWeapon);
                 return shooterDistance > MeleeReach ? Verdict.Deny(RejectReasons.TooFar) : Verdict.Allow;
             }
