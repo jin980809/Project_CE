@@ -10,11 +10,15 @@ namespace ProjectCE.Features.Hunting
     {
         // 무리에서 다음 늑대가 물 수 있을 때까지의 간격(초).
         public const float BiteGap = 1.4f;
+        // 상주 무리(늑대 서식지)는 생존자가 이보다 멀어지고 화면에 없을 때만 치운다(보통 동물은 120m).
+        public const float ResidentKeep = 320f;
 
         public readonly List<FieldWolf> Members = new List<FieldWolf>();
         public Vector3 Home { get; }
         public float Radius { get; }
         public float LastBite { get; set; } = -100;
+        /// <summary>늑대 서식지에 머무는 무리(멀리 떠나도 바로 치우지 않음).</summary>
+        public bool Resident { get; set; }
 
         public WolfPack(Vector3 home, float radius)
         {

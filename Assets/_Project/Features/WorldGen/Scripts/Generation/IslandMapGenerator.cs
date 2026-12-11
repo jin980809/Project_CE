@@ -11,7 +11,7 @@ namespace ProjectCE.Features.WorldGen
     public static class IslandMapGenerator
     {
         /// <summary>생성 규칙이 바뀌어 같은 시드에서 다른 섬이 나오면 올립니다. 저장된 섬과 맞지 않을 때 경고에 씁니다.</summary>
-        public const int GenVersion = 12;
+        public const int GenVersion = 18;
 
         public static IslandMap Generate(ulong seed, IslandShapeParams p, IslandRules rules)
         {
@@ -304,12 +304,17 @@ namespace ProjectCE.Features.WorldGen
         {
             switch (l.Kind)
             {
-                // 고원은 나무·바위가 그대로 자라는 땅이라 비우지 않습니다.
-                case IslandLandmarkKind.Plateau: return 0f;
-                case IslandLandmarkKind.Cave: return l.Radius + 3f;
+                // 절벽 고원: 윗면과 절벽 둘레를 비워 바위가 절벽에 기대 계단이 되지 않게 합니다(노이즈로 흔든 반지름까지 덮음).
+                // 절벽 고원 모델: 긴 쪽 반지름(25m)에 둘레 여유. 나무가 벽에 기대 계단이 되거나 윗면을 뚫지 않게 합니다.
+                case IslandLandmarkKind.Plateau: return l.Radius + 6f;
+                case IslandLandmarkKind.WolfDen: return IslandLandmarks.WolfDenClear;
+                case IslandLandmarkKind.Cave: return l.Radius + 5f;
+                // 서식지는 숲 그대로 둡니다(안의 연못·연료통은 따로 비움).
+                case IslandLandmarkKind.BoarHabitat:
+                case IslandLandmarkKind.WolfHabitat: return 0f;
                 case IslandLandmarkKind.Pond: return l.Radius + 2f;
                 case IslandLandmarkKind.BaseSite: return 12f;
-                case IslandLandmarkKind.BigTree: return 6f;
+                case IslandLandmarkKind.BigTree: return 16f;
                 case IslandLandmarkKind.Ladder:
                 case IslandLandmarkKind.Cargo:
                 case IslandLandmarkKind.Pilot: return 3f;
@@ -332,8 +337,29 @@ namespace ProjectCE.Features.WorldGen
                 {
                     float x = -half + (gx + rng.NextFloat()) * Step, z = -half + (gz + rng.NextFloat()) * Step;
                     if (f.SampleCoast(x, z) < 35f || f.SampleSlope(x, z) > 25f) continue;
+                    // 절벽 고원·바위 굴·큰 나무 모델 밑에는 동물이 생기지 않게 합니다(모델 안에 갇힘).
+                    if (UnderModel(map, x, z)) continue;
                     map.Habitat.Add(new Vector3(x, f.SampleHeight(x, z), z));
                 }
+        }
+
+        private static bool UnderModel(IslandMap map, float x, float z)
+        {
+            foreach (var l in map.Landmarks)
+            {
+                float r;
+                switch (l.Kind)
+                {
+                    case IslandLandmarkKind.Plateau: r = l.Radius + 3f; break;
+                    case IslandLandmarkKind.Cave:
+                    case IslandLandmarkKind.WolfDen: r = l.Radius + 2f; break;
+                    case IslandLandmarkKind.BigTree: r = 8f; break;
+                    default: continue;
+                }
+                float dx = x - l.Position.x, dz = z - l.Position.z;
+                if (dx * dx + dz * dz < r * r) return true;
+            }
+            return false;
         }
 
         private static uint Checksum(IslandMap map)

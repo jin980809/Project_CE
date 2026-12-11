@@ -15,8 +15,10 @@ namespace ProjectCE.Core
         public struct FuelCanSite
         {
             public GameObject Prop;
-            /// <summary>연료가 미량인 금 간 통(시작 위치, 작은 섬).</summary>
-            public bool Small;
+            /// <summary>통이 놓인 구조물. 연료 양은 탈출 기능이 이것으로 정한다(L02).</summary>
+            public FuelSite Site;
+            /// <summary>연료가 미량인 금 간 통(시작 위치, 해안·작은 섬).</summary>
+            public bool Small => Site == FuelSite.Start || Site == FuelSite.Trace;
         }
 
         private static readonly List<FuelCanSite> _fuelCans = new List<FuelCanSite>();
@@ -44,9 +46,9 @@ namespace ProjectCE.Core
             ClearPlane();
         }
 
-        public static void AddFuelCan(GameObject prop, bool small)
+        public static void AddFuelCan(GameObject prop, FuelSite site)
         {
-            if (prop != null) _fuelCans.Add(new FuelCanSite { Prop = prop, Small = small });
+            if (prop != null) _fuelCans.Add(new FuelCanSite { Prop = prop, Site = site });
         }
 
         public static void SetCaptain(Vector3 position, float yaw)

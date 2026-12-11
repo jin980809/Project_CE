@@ -160,6 +160,9 @@ namespace ProjectCE.Features.Hunting
         CampfireBuilder campfireBuilder;
         // 새 모닥불: 본진을 뺀 개수 상한(기획서: 본진 1단계 3개).
         [SerializeField, Min(0)] private int _campfireLimit = 3;
+        // 12-10 사용자: 섬 시작 구역에는 비행기·기장 말고 아무것도 두지 않는다 → 섬(서식지가 있는 씬)에서는 본진 모닥불을 보이지 않게 치운다.
+        // 알림·남은 수 표시는 그대로 본진 모닥불(camp)이 맡는다. 다시 두려면 켠다.
+        [SerializeField] private bool _homeCampfireOnIsland;
         // 모닥불 가운데끼리 이보다 가까우면 돌 고리가 겹친다(m, 고리 지름 약 .75m).
         const float CampfireOverlap = .8f;
         // 다 피운 뒤 몸을 불 가운데서 이만큼(m) 떨어진 곳으로 뺀다(불 둘레 Camp.FireBlock .5m 밖).
@@ -471,7 +474,8 @@ namespace ProjectCE.Features.Hunting
             if (_landscape) CritterTree.FromMarkers(_landscape);
             critters = new TreeCritters(this, transform, paint, fur);
             camp = MakeCamp();
-            camps.Add(camp);
+            if (_habitatBehaviour != null && !_homeCampfireOnIsland) camp.Retire();
+            else camps.Add(camp);
             habitat = _habitatBehaviour as IWildlifeHabitat;
             if (_habitatBehaviour != null && habitat == null)
                 Debug.LogWarning("IslandField: Habitat Behaviour가 IWildlifeHabitat가 아니어서 무시합니다.", this);
@@ -4184,7 +4188,7 @@ namespace ProjectCE.Features.Hunting
                 floor = hit.point;
                 if (hit.normal.y < .9f) reason = "평평한 곳에 피워야 해요";
                 else if (Mathf.Abs(floor.y - person.position.y) > .6f) reason = "서 있는 곳과 높이가 비슷한 곳에 피워야 해요";
-                else if (camps.Count - 1 >= _campfireLimit) reason = "모닥불은 본진 말고 " + _campfireLimit + "개까지 피울 수 있어요";
+                else if (camps.Count - (camps.Contains(camp) ? 1 : 0) >= _campfireLimit) reason = "모닥불은 본진 말고 " + _campfireLimit + "개까지 피울 수 있어요";
                 // 몸과는 겹쳐도 된다: 다 피우면 몸을 뒤로 뺀다(StepBackFromFire). 비비러 다가가 겹친다고 설치가 끊기던 문제(12-08).
                 else if (!OpenAround(floor)) reason = "다른 물체와 겹쳐요";
                 else

@@ -14,5 +14,11 @@ namespace ProjectCE.Core
 
         /// <summary>월드 좌표의 지면 위 점. 숲 안쪽에 많고 해안 근처에는 거의 없습니다.</summary>
         IReadOnlyList<Vector3> HabitatPoints { get; }
+
+        /// <summary>
+        /// 섬 생성이 정한 멧돼지·늑대 서식지(L02). 늑대는 늑대 서식지에서만, 멧돼지는 서식지에 무리가 상주합니다.
+        /// 비어 있으면 사냥 쪽이 예전처럼 서식지 점에서 영역을 고릅니다.
+        /// </summary>
+        IReadOnlyList<WildlifeZone> Zones { get; }
     }
 }

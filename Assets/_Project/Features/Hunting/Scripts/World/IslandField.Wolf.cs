@@ -67,9 +67,9 @@ namespace ProjectCE.Features.Hunting
         }
 
         // 무리 한 떼: point 둘레에 count마리. 첫 마리가 우두머리. home·radius는 무리가 돌아다니는 영역.
-        internal int AddWolfPack(Vector3 point, Vector3 home, float radius, int count)
+        internal int AddWolfPack(Vector3 point, Vector3 home, float radius, int count, bool resident = false)
         {
-            var pack = new WolfPack(home, radius);
+            var pack = new WolfPack(home, radius) { Resident = resident };
             float yaw = Random.Range(0f, 360f);
             for (int i = 0; i < count; i++)
             {
@@ -139,11 +139,11 @@ namespace ProjectCE.Features.Hunting
             return true;
         }
 
-        /// <summary>point 근처에 count마리 무리를 내보낸다(영역 home·radius). 한 마리도 못 두면 false.</summary>
-        internal bool SpawnWolfPackNear(Vector3 point, Vector3 home, float radius, int count)
+        /// <summary>point 근처에 count마리 무리를 내보낸다(영역 home·radius, resident면 늑대 서식지 상주 무리). 한 마리도 못 두면 false.</summary>
+        internal bool SpawnWolfPackNear(Vector3 point, Vector3 home, float radius, int count, bool resident = false)
         {
             if (!OpenGround(point, out var ground, out _)) return false;
-            return AddWolfPack(ground, home, radius, count) > 0;
+            return AddWolfPack(ground, home, radius, count, resident) > 0;
         }
 
         void DespawnWolvesBeyond(Vector3 from, float r2)
@@ -151,7 +151,9 @@ namespace ProjectCE.Features.Hunting
             for (int i = wolves.Count - 1; i >= 0; i--)
             {
                 var w = wolves[i];
-                if (!w.Dead && FarFromAll(w.Body.position, from, r2) && !InView(w.Body.position)) RemoveWolf(w);
+                // 상주 무리는 더 멀리 떠나야 치운다(서식지에 늘 늑대가 보이게).
+                float limit = w.Pack != null && w.Pack.Resident ? Mathf.Max(r2, WolfPack.ResidentKeep * WolfPack.ResidentKeep) : r2;
+                if (!w.Dead && FarFromAll(w.Body.position, from, limit) && !InView(w.Body.position)) RemoveWolf(w);
             }
         }
 

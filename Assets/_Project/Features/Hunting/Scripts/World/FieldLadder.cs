@@ -24,6 +24,11 @@ namespace ProjectCE.Features.Hunting
         /// <summary>사다리 면에서 매달린 사람 발 위치까지(m, 수평 앞쪽).</summary>
         public const float ClimbBack = .28f;
         const float RailHalfGap = .22f, RailSize = .06f, RungStep = .3f, RungRadius = .025f, RailOverTop = .7f;
+        // 발 놓을 땅이 이 정도 기울어도 된다(법선 y, 약 53°까지). 섬 비탈 발치에도 세울 수 있게 0.7에서 낮췄다.
+        const float FootFlat = .6f;
+        // 쉽게 놓기: 섬이 정해 둔 사다리 자리에 붙는 거리, 커서 근처 벽을 찾는 거리, 벽 후보를 재 보는 최대 횟수.
+        const float AnchorSnap = 5f, NearbyWall = 3.5f;
+        const int NearbyTries = 8, NearbyRays = 16;
         // 발 놓을 땅을 찾을 때 벽에서 사람 쪽으로 볼 최대 거리.
         const float WallSearch = MaxHeight * LeanPerMeter + 1.8f;
 
@@ -108,7 +113,7 @@ namespace ProjectCE.Features.Hunting
             landing = at;
             // 벽 면을 가리켜도 되게 사람 쪽으로 조금 물러나 바닥을 찾는다.
             if (!Physics.Raycast(at + front * .35f + Vector3.up * 1.5f, Vector3.down, out var floorHit, 6f, mask, QueryTriggerInteraction.Ignore)
-                || floorHit.normal.y < .7f)
+                || floorHit.normal.y < FootFlat)
             {
                 reason = "평평한 땅에 놓아 주세요";
                 return false;
@@ -163,7 +168,7 @@ namespace ProjectCE.Features.Hunting
             {
                 var guess = line + front * Mathf.Max(.3f, rise * LeanPerMeter);
                 if (!Physics.Raycast(new Vector3(guess.x, top.y + .5f, guess.z), Vector3.down, out var footHit, rise + 3f, mask, QueryTriggerInteraction.Ignore)
-                    || footHit.normal.y < .7f || footHit.point.y > top.y - MinHeight)
+                    || footHit.normal.y < FootFlat || footHit.point.y > top.y - MinHeight)
                 {
                     reason = "사다리 발을 놓을 땅이 없어요";
                     return false;
@@ -194,6 +199,99 @@ namespace ProjectCE.Features.Hunting
             reason = null;
             return true;
         }
+
+        /// <summary>
+        /// 놓기 화면용 쉬운 자리 찾기. 방향은 이쪽이 정한다(facing, R로 돌릴 필요 없음).
+        /// 1) 섬 생성이 정해 둔 사다리 자리(큰 나무 발판, 절벽 고원) 발·꼭대기에서 커서가 AnchorSnap 안이면 그 자리에 붙인다.
+        ///    큰 나무는 기둥이 좁아 Measure가 거르므로 이 길로만 세울 수 있다.
+        /// 2) 커서 앞 벽에 그대로 재 본다(rotation은 놓기 화면이 준 방향).
+        /// 3) 커서 둘레 NearbyWall 안의 벽을 찾아 가까운 순서로, 벽 면이 보는 쪽을 앞으로 해서 재 본다.
+        ///    벽·바위 자체를 가리켜도, 벽 앞 땅을 대충 가리켜도 붙는다.
+        /// </summary>
+        public static bool FindSpot(Vector3 at, Quaternion rotation, out Vector3 foot, out Quaternion facing, out float length, out float lean, out Vector3 landing, out string reason)
+        {
+            if (SnapToAnchor(at, out foot, out facing, out length, out lean, out landing))
+            {
+                reason = null;
+                return true;
+            }
+            facing = rotation;
+            if (Measure(at, rotation, out foot, out length, out lean, out landing, out reason)) return true;
+            string firstReason = reason;
+
+            int mask = 1 | (1 << WorldLayers.Ground) | (1 << WorldLayers.Obstacle);
+            var origin = at + Vector3.up * .9f;
+            var hits = new List<RaycastHit>(NearbyRays);
+            for (int i = 0; i < NearbyRays; i++)
+            {
+                float a = i * (360f / NearbyRays) * Mathf.Deg2Rad;
+                var dir = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a));
+                // 커서가 벽 면 위에 있으면 원점이 면에 붙어 맞지 않으므로 조금 뒤에서 쏜다.
+                if (Physics.Raycast(origin - dir * .3f, dir, out var hit, NearbyWall + .3f, mask, QueryTriggerInteraction.Ignore)
+                    && Mathf.Abs(hit.normal.y) <= .6f)
+                    hits.Add(hit);
+            }
+            hits.Sort((x, y) => x.distance.CompareTo(y.distance));
+            var tried = new List<Vector3>(NearbyTries);
+            int tries = 0;
+            foreach (var hit in hits)
+            {
+                if (tries >= NearbyTries) break;
+                var normal = new Vector3(hit.normal.x, 0f, hit.normal.z);
+                if (normal.sqrMagnitude < 1e-4f) continue;
+                normal.Normalize();
+                // 거의 같은 벽 자리는 한 번만 잰다.
+                bool same = false;
+                foreach (var t in tried)
+                    if ((t - hit.point).sqrMagnitude < 1f) { same = true; break; }
+                if (same) continue;
+                tried.Add(hit.point);
+                tries++;
+                // 벽 앞 땅을 찾는다(커서가 벽 높은 곳이어도 땅까지 내려간다).
+                var front = hit.point + normal * .6f;
+                if (!Physics.Raycast(front + Vector3.up * .5f, Vector3.down, out var ground, MaxHeight + 4f, mask, QueryTriggerInteraction.Ignore)) continue;
+                var turn = Quaternion.LookRotation(normal);
+                if (!Measure(ground.point, turn, out foot, out length, out lean, out landing, out reason)) continue;
+                facing = turn;
+                return true;
+            }
+            reason = firstReason;
+            return false;
+        }
+
+        // 가장 가까운 섬 사다리 자리(발이나 꼭대기 기준, 수평 거리).
+        static bool SnapToAnchor(Vector3 at, out Vector3 foot, out Quaternion facing, out float length, out float lean, out Vector3 landing)
+        {
+            foot = at;
+            facing = Quaternion.identity;
+            length = 0f;
+            lean = 0f;
+            landing = at;
+            float best = AnchorSnap * AnchorSnap;
+            int pick = -1;
+            var anchors = LadderAnchors.All;
+            for (int i = 0; i < anchors.Count; i++)
+            {
+                float d = Mathf.Min(FlatSqr(at - anchors[i].Foot), FlatSqr(at - anchors[i].Top));
+                if (d > best) continue;
+                best = d;
+                pick = i;
+            }
+            if (pick < 0) return false;
+            var anchor = anchors[pick];
+            var front = new Vector3(anchor.Front.x, 0f, anchor.Front.z);
+            if (front.sqrMagnitude < 1e-4f) return false;
+            var span = anchor.Top - anchor.Foot;
+            if (span.y < MinHeight || span.y > MaxHeight) return false;
+            foot = anchor.Foot;
+            facing = Quaternion.LookRotation(front.normalized);
+            length = span.magnitude;
+            lean = Mathf.Atan2(new Vector2(span.x, span.z).magnitude, span.y) * Mathf.Rad2Deg;
+            landing = anchor.Landing;
+            return true;
+        }
+
+        static float FlatSqr(Vector3 v) => v.x * v.x + v.z * v.z;
 
         // 꼭대기 면이 사람이 설 만큼 넓은지: 둘레 네 곳도 비슷한 높이의 평평한 면이어야 한다(나무 꼭대기·좁은 바위 끝 거르기).
         static bool Wide(Vector3 center, Vector3 front, Vector3 right, int mask)

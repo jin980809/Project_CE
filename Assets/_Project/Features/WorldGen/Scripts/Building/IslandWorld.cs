@@ -49,6 +49,31 @@ namespace ProjectCE.Features.WorldGen
         public bool HabitatReady => Map != null;
         public IReadOnlyList<Vector3> HabitatPoints => Map != null ? (IReadOnlyList<Vector3>)Map.Habitat : Array.Empty<Vector3>();
 
+        private readonly List<WildlifeZone> _zones = new List<WildlifeZone>();
+        private IslandMap _zonesMap;
+
+        /// <summary>생성 데이터의 멧돼지·늑대 서식지(L02). 늑대 서식지 가운데에 뼈 굴이 있습니다. 섬이 바뀌면 다시 모읍니다.</summary>
+        public IReadOnlyList<WildlifeZone> Zones
+        {
+            get
+            {
+                if (Map == null) return Array.Empty<WildlifeZone>();
+                if (_zonesMap != Map)
+                {
+                    _zonesMap = Map;
+                    _zones.Clear();
+                    foreach (var l in Map.Landmarks)
+                    {
+                        if (l.Kind == IslandLandmarkKind.BoarHabitat)
+                            _zones.Add(new WildlifeZone { Kind = WildlifeZoneKind.Boar, Center = l.Position, Radius = l.Radius });
+                        else if (l.Kind == IslandLandmarkKind.WolfHabitat)
+                            _zones.Add(new WildlifeZone { Kind = WildlifeZoneKind.Wolf, Center = l.Position, Radius = l.Radius });
+                    }
+                }
+                return _zones;
+            }
+        }
+
         /// <summary>배치 Id로 생성된 오브젝트를 찾습니다(채집 상태 동기화용).</summary>
         public bool TryGetObject(int id, out GameObject go) => _objects.TryGetValue(id, out go);
 
@@ -115,7 +140,7 @@ namespace ProjectCE.Features.WorldGen
             sw.Restart();
             BuildObjects();
             BuildFormationPlants();
-            BuildCamp();
+            // 12-10 사용자: 시작 구역에는 비행기·기장 말고 아무것도 두지 않는다 → 시작 캠프 소품(텐트·모닥불 등)을 놓지 않는다.
             BuildLandmarks();
             long objectMs = sw.ElapsedMilliseconds;
 
@@ -352,18 +377,31 @@ namespace ProjectCE.Features.WorldGen
             var root = new GameObject("Objects").transform;
             root.SetParent(_generated, false);
             var objects = _profile.ValidObjects;
+            // 콜라이더를 모양에 맞춘 뒤에 켜야 채집물(ResourceNode)이 고친 콜라이더를 모은다(Awake). 그래서 꺼진 부모 아래에서 만든다.
+            var staging = NewStaging();
             foreach (var o in Map.Objects)
             {
                 var entry = objects[o.Rule];
                 var prefab = IslandBiomeProfile.Pick(entry, Map.Seed, o.Id);
                 if (prefab == null) continue;
                 var pt = prefab.transform;
-                var go = Spawn(prefab, o.Position, o.Rotation * pt.localRotation, root);
+                var go = Spawn(prefab, o.Position, o.Rotation * pt.localRotation, staging);
                 go.transform.localScale = pt.localScale * o.Scale;
                 go.name = prefab.name + "#" + o.Id;
+                ColliderFit.Fit(go, prefab.name);
+                go.transform.SetParent(root, true);
                 if (entry.Obstacle) SetLayer(go.transform, WorldLayers.Obstacle);
                 _objects[o.Id] = go;
             }
+            Remove(staging.gameObject);
+        }
+
+        private Transform NewStaging()
+        {
+            var staging = new GameObject("ColliderFitStaging");
+            staging.SetActive(false);
+            staging.transform.SetParent(_generated, false);
+            return staging.transform;
         }
 
         /// <summary>
@@ -401,16 +439,20 @@ namespace ProjectCE.Features.WorldGen
                 }
             }
             // 심는 동안 새 나무가 레이를 막지 않도록 자리를 모두 찾은 뒤에 만듭니다.
+            var staging = NewStaging();
             foreach (var hit in spots)
             {
                 var prefab = plants[rng.Range(0, plants.Length)];
                 // 생존자(1.75m)와 크기를 맞춰 덤불·판다누스·야자를 실제 크기 안쪽으로 둔다(예전 0.8~1.4).
                 float yaw = rng.Range(0f, 360f), scale = rng.Range(0.45f, 0.8f);
                 if (prefab == null) continue;
-                var go = Spawn(prefab, hit.point - Vector3.up * 0.2f, Quaternion.Euler(0f, yaw, 0f) * prefab.transform.localRotation, root);
+                var go = Spawn(prefab, hit.point - Vector3.up * 0.2f, Quaternion.Euler(0f, yaw, 0f) * prefab.transform.localRotation, staging);
                 go.transform.localScale = prefab.transform.localScale * scale;
+                ColliderFit.Fit(go, prefab.name);
+                go.transform.SetParent(root, true);
                 SetLayer(go.transform, WorldLayers.Obstacle);
             }
+            Remove(staging.gameObject);
 
             bool IsRock(Transform t)
             {
@@ -418,23 +460,6 @@ namespace ProjectCE.Features.WorldGen
                     if (rocks.Contains(t)) return true;
                 return false;
             }
-        }
-
-        private void BuildCamp()
-        {
-            if (_profile.StartCampPrefab == null) return;
-            var camp = Spawn(_profile.StartCampPrefab, Map.CampPosition, Quaternion.Euler(0f, Map.CampYaw, 0f), _generated);
-            camp.name = "StartCamp";
-            // 캠프 자리는 평평하게 만들었지만 가장자리 소품은 지면 높이에 다시 맞춥니다.
-            foreach (Transform child in camp.transform)
-            {
-                var p = child.position;
-                p.y = Map.Field.SampleHeight(p.x, p.z);
-                child.position = p;
-            }
-            // 시작 캠프 텐트에 들어가 누울 수 있게 합니다(생존자 쪽이 E로 씀).
-            var tent = camp.transform.Find("Tent");
-            if (tent != null && tent.GetComponent<LieSpot>() == null) tent.gameObject.AddComponent<LieSpot>();
         }
 
         private void MoveSpawnTarget()
