@@ -35,7 +35,8 @@ namespace ProjectCE.Features.Hunting
         static readonly Vector3[] Probes = { Vector3.zero, Vector3.forward, Vector3.back, Vector3.left, Vector3.right };
         // 낚싯대 미끼(12-11): 찌로 다가가는 빠르기 배율, 찌 아래 깊이(m, 보이게 얕게), 입이 찌에 닿게 몸 중심을 찌에서 뺄 거리(m),
         // 미끼를 쪼며 앞뒤로 움직이는 폭(m)·빠르기.
-        const float BaitSpeed = 1.3f, BaitDepth = .2f, BaitMouth = .14f, NibbleSway = .03f, NibbleRate = 9f;
+        // (12-11 플레이 확인) 찌에서 떨어져 보여서 더 얕고 가깝게 붙였다.
+        const float BaitSpeed = 1.3f, BaitDepth = .12f, BaitMouth = .08f, NibbleSway = .025f, NibbleRate = 9f;
 
         sealed class Fish
         {
@@ -266,12 +267,23 @@ namespace ProjectCE.Features.Hunting
             return true;
         }
 
-        /// <summary>lure(찌) 수평 reach(m) 안에 물고기 입이 닿아 있는지. 참가자는 방장이 보낸 위치로 본다.</summary>
+        /// <summary>
+        /// 물고기가 찌를 물었는지. 방장·혼자는 찌로 보낸 물고기가 찌에 다 와서 쪼기 시작했을 때만(지나가는 물고기는 세지 않음),
+        /// 참가자는 방장이 보낸 위치로 입이 찌 수평 reach(m) 안에 있는지 본다.
+        /// </summary>
         public bool Biting(Vector3 lure, float reach)
         {
             foreach (var f in fish)
             {
                 if (!f.body || f.flee > 0) continue;
+                if (!Remote)
+                {
+                    if (!f.bait) continue;
+                    var left = f.goal - f.body.position;
+                    left.y = 0;
+                    if (left.sqrMagnitude <= .0025f) return true;
+                    continue;
+                }
                 var mouth = f.body.position + f.body.forward * BaitMouth - lure;
                 mouth.y = 0;
                 if (mouth.sqrMagnitude <= reach * reach) return true;
