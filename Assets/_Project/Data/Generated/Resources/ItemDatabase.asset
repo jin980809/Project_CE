@@ -321,3 +321,17 @@ MonoBehaviour:
     _stack: 1
     _hold: 0
     _sheet: 0
+  - _id: twig
+    _type: 46
+    _name: "\uB364\uBD88 \uAC00\uC9C0"
+    _category: 1
+    _stack: 0
+    _hold: 0
+    _sheet: 0
+  - _id: rope
+    _type: 47
+    _name: "\uC904"
+    _category: 1
+    _stack: 0
+    _hold: 0
+    _sheet: 0

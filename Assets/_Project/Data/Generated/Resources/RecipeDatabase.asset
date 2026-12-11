@@ -52,6 +52,17 @@ MonoBehaviour:
       _amount: 2
     - _type: 3
       _amount: 1
+  - _id: rope
+    _name: "\uC904"
+    _where: 0
+    _seconds: 2
+    _output: 47
+    _outputAmount: 1
+    _costs:
+    - _type: 46
+      _amount: 2
+    - _type: 3
+      _amount: 2
   - _id: bowl
     _name: "\uADF8\uB987 (\uC784\uC2DC)"
     _where: 0
