@@ -350,15 +350,18 @@ namespace ProjectCE.Features.WorldGen
             go.name = "BigTree";
             SetLayer(go.transform, WorldLayers.Obstacle);
 
-            // 충돌: 줄기는 캡슐, 발판은 모델 모양 그대로(볼록) 둡니다. 가지·수관은 부딪히지 않습니다.
-            var trunk = go.AddComponent<CapsuleCollider>();
-            trunk.radius = LandmarkModels.TreeTrunkRadius;
-            trunk.height = LandmarkModels.TreeTrunkHeight;
-            trunk.center = new Vector3(0f, LandmarkModels.TreeTrunkHeight * 0.5f, 0f);
+            // 충돌: 줄기(판뿌리·가지 포함)와 발판은 모델 모양 그대로 둡니다. 수관·잔가지는 부딪히지 않습니다.
+            // 12-11 사용자: 캡슐(반지름 2.6m)이 밑동(3~3.4m)·판뿌리보다 가늘어 줄기 안으로 들어가서 줄기 메시로 바꿨다(모델은 읽기 켬, LandmarkModelImport).
+            bool trunkMesh = false;
             var canopy = new System.Collections.Generic.List<Renderer>();
             foreach (var filter in go.GetComponentsInChildren<MeshFilter>())
             {
                 string part = filter.gameObject.name;
+                if (part.StartsWith("Trunk") && filter.sharedMesh != null && filter.sharedMesh.isReadable)
+                {
+                    filter.gameObject.AddComponent<MeshCollider>().sharedMesh = filter.sharedMesh;
+                    trunkMesh = true;
+                }
                 if (part.StartsWith("Platform") && filter.sharedMesh != null)
                     filter.gameObject.AddComponent<MeshCollider>().sharedMesh = filter.sharedMesh;
                 if (part.StartsWith("Canopy"))
@@ -368,6 +371,14 @@ namespace ProjectCE.Features.WorldGen
                 }
             }
             if (canopy.Count > 0) go.AddComponent<BigTreeCanopyFade>().SetCanopy(canopy.ToArray());
+            if (!trunkMesh)
+            {
+                // 줄기 메시를 못 읽으면 예전처럼 캡슐.
+                var trunk = go.AddComponent<CapsuleCollider>();
+                trunk.radius = LandmarkModels.TreeTrunkRadius;
+                trunk.height = LandmarkModels.TreeTrunkHeight;
+                trunk.center = new Vector3(0f, LandmarkModels.TreeTrunkHeight * 0.5f, 0f);
+            }
 
             // 사다리 자리: 시작 위치 쪽 발판 가장자리에 윗부분을 걸치고, 발은 높이에 맞춰 줄기에서 떨어뜨립니다(사다리 기울기와 같은 비율).
             float topY = p.y + LandmarkModels.TreePlatformTop;

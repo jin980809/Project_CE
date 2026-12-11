@@ -66,7 +66,6 @@ namespace ProjectCE.Features.Hunting
         // 영역마다: 늑대 서식지(상주)인지, 상주 무리를 처음 다 채웠는지.
         List<bool> territoryResident;
         bool[] territoryFilled;
-        bool[] territoryWarned;
         List<Vector3> boarZones;
         List<float> boarZoneRadius;
         float[] boarZoneRest;
@@ -172,26 +171,10 @@ namespace ProjectCE.Features.Hunting
                 return;
             }
             if (territoryFilled[t] && territoryRest[t] > 0) return;
-            if (!PickInside(home, radius, WolfNear, out var point))
-            {
-                Warn(t, "늑대 서식지 안에서 늑대를 둘 땅을 못 찾음");
-                return;
-            }
+            if (!PickInside(home, radius, WolfNear, out var point)) return;
             int count = Mathf.Min(Random.Range(ResidentPackMin, ResidentPackMax + 1), ResidentWolves - living);
-            if (!field.SpawnWolfPackNear(point, home, radius, Mathf.Max(1, count), true))
-            {
-                Warn(t, "고른 자리(" + Mathf.RoundToInt(point.x) + "," + Mathf.RoundToInt(point.z) + ")가 탁 트인 땅이 아니라 늑대를 못 둠");
-                return;
-            }
-            Debug.Log("[WildlifeSpawner] 늑대 서식지에 늑대 " + Mathf.Max(1, count) + "마리 (지금 " + field.CountWolves(home, radius * 1.5f) + "마리)");
+            if (!field.SpawnWolfPackNear(point, home, radius, Mathf.Max(1, count), true)) return;
             if (territoryFilled[t]) territoryRest[t] = ResidentRespawn;
-        }
-
-        void Warn(int t, string why)
-        {
-            if (territoryWarned[t]) return;
-            territoryWarned[t] = true;
-            Debug.LogWarning("[WildlifeSpawner] " + why + " — 서식지 " + Mathf.RoundToInt(territories[t].x) + "," + Mathf.RoundToInt(territories[t].z));
         }
 
         void TickRoamingWolves(float dt)
@@ -210,9 +193,7 @@ namespace ProjectCE.Features.Hunting
                     continue;
                 }
                 int count = Random.Range(RoamPackMin, RoamPackMax + 1);
-                if (field.SpawnWolfPackNear(point, point, RoamRadius, count))
-                    Debug.Log("[WildlifeSpawner] 떠도는 늑대 " + count + "마리 (" + Mathf.RoundToInt(point.x) + "," + Mathf.RoundToInt(point.z) + ")");
-                else roamWait = RetryWait;
+                if (!field.SpawnWolfPackNear(point, point, RoamRadius, count)) roamWait = RetryWait;
             }
         }
 
@@ -270,14 +251,6 @@ namespace ProjectCE.Features.Hunting
             }
             territoryRest = new float[territories.Count];
             territoryFilled = new bool[territories.Count];
-            territoryWarned = new bool[territories.Count];
-            // 늑대가 안 보일 때 어디서 막혔는지 Console에서 바로 알 수 있게 한 번 남긴다.
-            var log = new System.Text.StringBuilder("[WildlifeSpawner] 늑대 서식지 ").Append(zones.Count).Append("곳");
-            for (int t = 0; t < territories.Count; t++)
-                log.Append(territoryResident[t] ? " / 서식지 " : " / 떠도는 영역 ").Append(Mathf.RoundToInt(territories[t].x)).Append(',').Append(Mathf.RoundToInt(territories[t].z))
-                   .Append(" 반지름 ").Append(Mathf.RoundToInt(territoryRadius[t]));
-            if (zones.Count == 0) log.Append(" (섬 생성에 늑대 서식지가 없어 예전 방식만 씀: 섬을 다시 만들었는지 확인)");
-            Debug.Log(log.ToString());
         }
 
         static bool NearZone(List<WildlifeZone> zones, Vector3 p)

@@ -8,8 +8,10 @@ namespace ProjectCE.Features.Inventory
     /// 조립 패널(12-10 사용자 스케치). 가방 창의 작업대 탭과 제작 탭이 같이 쓴다(오른쪽은 가방 창의 가방 칸).
     /// 12-11 사용자: 손 제작은 땅바닥에서, 작업대 제작은 작업대에서 같은 방식으로 만든다. 작업대에서는 손 제작법도 만들 수 있다.
     /// - 왼쪽: 만들 것 목록(동그라미, 위아래로 굴림). 고르면 가운데에 그 모델이 반투명으로 뜬다.
-    /// - 오른쪽 가방 칸을 좌클릭(1개, Shift는 가진 만큼)하거나 가운데로 끌어 놓으면 맞는 부분이 실제 모양으로 찬다
+    /// - 오른쪽 가방 칸을 좌클릭(1개, Shift+클릭은 가진 만큼)하거나(12-11: 드래그는 1개씩) 가운데로 끌어 놓으면 맞는 부분이 실제 모양으로 찬다
     ///   (돌 → 도끼날, 나무 → 손잡이, 풀잎 → 끈). 2개 이상 드는 재료는 넣은 비율만큼 찬다(2개 중 1개 = 50%).
+    /// 12-11 사용자: 무슨 재료가 드는지 플레이어가 모르게 한다. 필요한 재료·개수는 어디에도 보여 주지 않고,
+    ///   가방에서 넣어 보며 알아낸다. 가운데 아래에는 이미 넣은 재료만 보여 주고(우클릭으로 빼기), 재료 칸 클릭으로 넣기는 없앴다.
     /// - 다 넣으면 "만들기"가 켜지고, 누르면 바로 가방에 들어가며 가운데 모델은 없어진다(Crafter.TryCraftNow).
     /// 12-11 사용자: 넣은 재료는 가방에서 바로 빠지고, 만들지 않으면 돌려준다(창 닫기·다른 것 고르기·탭 바꾸기·작업대에서 멀어짐).
     /// 가방이 차 있으면 발밑에 떨어뜨린다. 만들기를 누르면 올려 둔 재료를 가방에 되돌린 뒤 보통 제작(방장 판정 포함)으로 만든다.
@@ -36,6 +38,7 @@ namespace ProjectCE.Features.Inventory
         private readonly Dictionary<ResourceType, int> _placed = new Dictionary<ResourceType, int>();
         private readonly Dictionary<ResourceType, float> _fill = new Dictionary<ResourceType, float>();
         private readonly List<CraftingRecipe> _book = new List<CraftingRecipe>();
+        private readonly List<ResourceType> _shown = new List<ResourceType>();
         private CraftingRecipe _selected;
         private Rect _area, _previewRect;
         private Vector2 _scroll;
@@ -197,14 +200,14 @@ namespace ProjectCE.Features.Inventory
                 var ring = new Rect((view.width - disc) * .5f, i * row + 2 * s, disc, disc);
                 bool over = new Rect(0, i * row, view.width, row).Contains(e.mousePosition) && !ItemDrag.Pending;
                 bool chosen = recipe == _selected;
-                bool enough = HasAll(recipe);
-                Disc(ring, chosen ? Accent : enough ? new Color(1, 1, 1, .35f) : new Color(1, 1, 1, .15f));
+                // 재료를 가졌는지로 밝기를 바꾸면 무엇이 드는지 짐작되므로 모두 같은 밝기로 그린다.
+                Disc(ring, chosen ? Accent : new Color(1, 1, 1, .3f));
                 Disc(Shrink(ring, 3 * s), over ? SlotHover : SlotColor);
-                ItemIcons.Draw(Shrink(ring, disc * .2f), recipe.Output, enough || chosen ? 1f : .45f);
-                _small.normal.textColor = chosen ? Accent : enough ? Color.white : Muted;
+                ItemIcons.Draw(Shrink(ring, disc * .2f), recipe.Output, 1f);
+                _small.normal.textColor = chosen ? Accent : Color.white;
                 GUI.Label(new Rect(0, ring.yMax, view.width, label), recipe.Name, Centered(_small));
                 if (!over) continue;
-                hover = recipe.Name + " · 재료: " + CostText(recipe) + (recipe.Where == CraftingRecipe.Place.Workbench ? " · 작업대" : " · 맨손") + " · 좌클릭: 고르기";
+                hover = recipe.Name + (recipe.Where == CraftingRecipe.Place.Workbench ? " · 작업대" : " · 맨손") + " · 좌클릭: 고르기";
                 if (e.type == EventType.MouseDown && e.button == 0)
                 {
                     Select(recipe);
@@ -230,7 +233,7 @@ namespace ProjectCE.Features.Inventory
                 GUI.Label(new Rect(titleRect.x + pad, titleRect.y, titleRect.width - pad * 2, head), OnGround ? "땅바닥" : "작업대", _title);
                 _center.normal.textColor = Muted;
                 GUI.Label(new Rect(area.x, area.y + head, area.width, area.height - head),
-                    "왼쪽 목록에서 만들 것을 고르면\n" + (OnGround ? "땅바닥" : "작업대") + " 위에 반투명하게 놓여요.\n오른쪽 가방에서 재료를 넣으면\n맞는 부분이 채워져요.", _center);
+                    "왼쪽 목록에서 만들 것을 고르면\n" + (OnGround ? "땅바닥" : "작업대") + " 위에 반투명하게 놓여요.\n오른쪽 가방에서 재료를 넣어 보세요.\n맞는 재료면 그 부분이 채워져요.", _center);
                 return Message(area, s) ?? null;
             }
             var recipe = _selected;
@@ -274,33 +277,37 @@ namespace ProjectCE.Features.Inventory
             if (_rotating && e.rawType == EventType.MouseUp) _rotating = false;
             if (shown && !_rotating && e.type == EventType.Repaint) _preview.Rotate(Time.unscaledDeltaTime * 12f);
 
-            // 재료 칩: 아이콘, 넣은 수 / 필요 수, 막대. 좌클릭 1개 빼기, 우클릭 모두 빼기.
+            // 넣은 재료: 이미 넣은 것만 아이콘과 개수로 보여 준다(필요한 수는 숨김). 우클릭하면 가방으로 뺀다.
             float chipTop = _previewRect.yMax + pad;
-            int n = recipe.Costs.Count;
-            float chipGap = 6 * s, chipWidth = (area.width - pad * 2 - chipGap * (n - 1)) / Mathf.Max(1, n);
-            for (int i = 0; i < n; i++)
+            var row = new Rect(area.x + pad, chipTop, area.width - pad * 2, chipHeight);
+            Fill(row, SlotColor);
+            if (_placed.Count == 0)
             {
-                var cost = recipe.Costs[i];
-                var chip = new Rect(area.x + pad + i * (chipWidth + chipGap), chipTop, chipWidth, chipHeight);
-                bool over = chip.Contains(e.mousePosition) && !ItemDrag.Pending;
-                int placed = Placed(cost.Type), need = Need(recipe, cost.Type);
-                Fill(chip, over ? SlotHover : SlotColor);
-                float icon = chipHeight - 12 * s;
-                ItemIcons.Draw(new Rect(chip.x + 6 * s, chip.y + 4 * s, icon, icon), cost.Type, placed > 0 ? 1f : .4f);
-                _name.normal.textColor = placed >= need ? Ready : Color.white;
-                GUI.Label(new Rect(chip.x + icon + 10 * s, chip.y + 2 * s, chip.width - icon - 14 * s, 24 * s), placed + " / " + need, _name);
                 _small.normal.textColor = Muted;
-                GUI.Label(new Rect(chip.x + icon + 10 * s, chip.y + 22 * s, chip.width - icon - 14 * s, 20 * s), ResourceTypeNames.Korean(cost.Type) + " · " + PartName(cost.Type), _small);
-                var bar = new Rect(chip.x, chip.yMax - 5 * s, chip.width, 5 * s);
-                Fill(bar, new Color(0, 0, 0, .45f));
-                Fill(new Rect(bar.x, bar.y, bar.width * Mathf.Clamp01(placed / (float)Mathf.Max(1, need)), bar.height), placed >= need ? Ready : Accent);
-                if (!over) continue;
-                hover = ResourceTypeNames.Korean(cost.Type) + " " + placed + "/" + need + " 넣음 (가방에 " + (_store != null ? _store.Get(cost.Type) : 0) + " 더)  ·  좌클릭: 1개 넣기  ·  우클릭: 가방으로 빼기";
-                if (e.type == EventType.MouseDown && (e.button == 0 || e.button == 1))
+                GUI.Label(row, "가방 칸을 좌클릭하거나 여기로 끌어 놓아 재료를 넣어 보세요", Centered(_small));
+            }
+            else
+            {
+                _shown.Clear();
+                _shown.AddRange(_placed.Keys);
+                float cell = chipHeight - 8 * s, x = row.x + 4 * s;
+                foreach (var type in _shown)
                 {
-                    if (e.button == 0) Add(cost.Type, 1);
-                    else ReturnType(cost.Type);
-                    e.Use();
+                    var slot = new Rect(x, row.y + 4 * s, cell, cell);
+                    x += cell + 4 * s;
+                    if (slot.xMax > row.xMax) break;
+                    bool over = slot.Contains(e.mousePosition) && !ItemDrag.Pending;
+                    Fill(slot, over ? SlotHover : new Color(.17f, .2f, .19f, 1f));
+                    ItemIcons.Draw(Shrink(slot, 5 * s), type, 1f);
+                    _count.normal.textColor = Color.white;
+                    GUI.Label(new Rect(slot.x, slot.yMax - 20 * s, slot.width - 4 * s, 18 * s), Placed(type).ToString(), _count);
+                    if (!over) continue;
+                    hover = ResourceTypeNames.Korean(type) + " " + Placed(type) + "개 넣음  ·  우클릭: 가방으로 빼기";
+                    if (e.type == EventType.MouseDown && e.button == 1)
+                    {
+                        ReturnType(type);
+                        e.Use();
+                    }
                 }
             }
 
@@ -312,10 +319,10 @@ namespace ProjectCE.Features.Inventory
             bool overButton = button.Contains(e.mousePosition) && !ItemDrag.Pending;
             Fill(button, can ? (overButton ? new Color(.62f, .5f, .26f) : new Color(.5f, .4f, .2f)) : SlotColor);
             _center.normal.textColor = can ? Color.white : Muted;
-            GUI.Label(button, complete ? "만들기" : "재료를 다 넣으면 만들 수 있어요  (" + Mathf.RoundToInt(overall * 100) + "%)", _center);
+            GUI.Label(button, complete ? "만들기" : "재료가 다 채워지면 만들 수 있어요", _center);
             if (overButton)
             {
-                hover = can ? "좌클릭: " + recipe.Name + " 만들어 가방에 넣기" : complete ? reason : "부족한 재료: " + Missing(recipe);
+                hover = can ? "좌클릭: " + recipe.Name + " 만들어 가방에 넣기" : complete ? reason : "아직 채워지지 않은 부분이 있어요";
                 if (can && e.type == EventType.MouseDown && e.button == 0)
                 {
                     // 올려 둔 재료를 가방에 되돌린 뒤 보통 제작으로 만든다(멀티에서는 방장이 가방 사본으로 판정).
@@ -348,40 +355,6 @@ namespace ProjectCE.Features.Inventory
             return need > 0 ? placed / (float)need : 1f;
         }
 
-        private string Missing(CraftingRecipe recipe)
-        {
-            var text = new System.Text.StringBuilder();
-            foreach (var cost in recipe.Costs)
-            {
-                int left = Need(recipe, cost.Type) - Placed(cost.Type);
-                if (left <= 0) continue;
-                if (text.Length > 0) text.Append(", ");
-                text.Append(ResourceTypeNames.Korean(cost.Type)).Append(' ').Append(left);
-            }
-            return text.ToString();
-        }
-
-        // 재료가 채우는 부분 이름(사용자 예: 돌 → 도끼날, 나무 → 손잡이, 끈 → 끈 부분).
-        private static string PartName(ResourceType type) => type switch
-        {
-            ResourceType.Stone => "날·머리",
-            ResourceType.Wood => "손잡이·몸통",
-            ResourceType.Herb => "끈",
-            ResourceType.Cloth => "천",
-            ResourceType.Hide => "가죽",
-            ResourceType.Feather => "깃",
-            _ => "재료",
-        };
-
-        // 가방 + 이미 올려 둔 것으로 만들 수 있는지(목록 밝기).
-        private bool HasAll(CraftingRecipe recipe)
-        {
-            if (_store == null) return false;
-            foreach (var cost in recipe.Costs)
-                if (_store.Get(cost.Type) + (recipe == _selected ? Placed(cost.Type) : 0) < cost.Amount) return false;
-            return true;
-        }
-
         private bool OnGround => _place == CraftingRecipe.Place.Hand;
 
         // 땅바닥 배경: 흙 띠와 풀·돌 몇 점(모델 밑에 깔림).
@@ -400,17 +373,6 @@ namespace ProjectCE.Features.Inventory
                     : new Rect(x, soil.y - 6 * s, 3 * s, 9 * s);
                 Fill(dot, stone ? new Color(.5f, .48f, .44f, 1f) : new Color(.38f, .5f, .25f, 1f));
             }
-        }
-
-        private static string CostText(CraftingRecipe recipe)
-        {
-            var text = new System.Text.StringBuilder();
-            foreach (var cost in recipe.Costs)
-            {
-                if (text.Length > 0) text.Append(" · ");
-                text.Append(ResourceTypeNames.Korean(cost.Type)).Append(' ').Append(cost.Amount);
-            }
-            return text.ToString();
         }
 
         private GUIStyle _right, _centered;

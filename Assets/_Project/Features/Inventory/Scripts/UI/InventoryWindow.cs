@@ -10,9 +10,8 @@ namespace ProjectCE.Features.Inventory
     /// Tab(또는 I)으로 여닫는 가방 창.
     /// 왼쪽은 내 캐릭터(CharacterPreview, 드래그로 돌려 보기)와 상태 수치(ISurvivalStatus), 그 오른쪽은 장비(복장) 칸(PlayerEquipment),
     /// 오른쪽은 가방 칸(PlayerInventory)과 그 아래 장면의 다른 IInventorySection(식량·사냥감 등).
-    /// 가방 탭에서 재료 칸에 커서를 올리면 그 재료로 만들 수 있는 맨손 제작이 옆에 뜨고, 좌클릭하면 만들기 시작합니다.
     /// 제작 탭(맨손, 땅바닥)과 작업대 탭(작업대에서 E) 모두 조립 패널(WorkbenchAssemblyPanel, 12-10·12-11)입니다.
-    /// 칸에 커서를 올리면 이름과 개수, 우클릭하면 그 칸을 통째로 앞쪽 바닥에 버립니다.
+    /// 칸에 커서를 올리면 정보 카드(이름·종류·개수·효과)만 보이고(12-11 사용자: 정보만, 먹기·놓기·제작 메뉴는 없앰), 우클릭하면 그 칸을 통째로 앞쪽 바닥에 버립니다.
     /// 드래그 앤 드롭(12-08, ItemDrag): 가방·퀵슬롯(화면 아래 5칸도 가방의 칸)·장비·보관 상자 사이로 옮긴다.
     /// 빈 칸이면 옮기고, 같은 아이템이면 합치고, 다르면 자리를 바꾼다. Shift를 누르고 잡으면 절반, 창 밖에 놓으면 바닥에 버린다.
     /// 창은 아래 퀵슬롯·생존 HUD와 겹치지 않게 그 위 공간에 놓고, 모자라면 캐릭터 미리보기를 줄인다.
@@ -44,25 +43,13 @@ namespace ProjectCE.Features.Inventory
         private Crafter _crafter;
         private Quickbar _quickbar;
         private FacilityPlacement _placement;
-        private readonly System.Text.StringBuilder _text = new System.Text.StringBuilder();
         private GUIStyle _big, _title, _name, _value, _muted, _footer, _footerInfo, _count, _slotName, _slotHint;
         private float _nextRefresh;
-        // 재료 칸 위에 뜨는 제작 메뉴: 그 칸 번호(없으면 -1), 재료, 칸·메뉴 자리, 보여 줄 제작법.
+        // 커서를 올린 칸의 정보 카드: 그 칸 번호(없으면 -1), 아이템, 칸 자리, 보여 줄 줄들.
         private int _menuSlot = -1;
         private ResourceType _menuType;
-        private Rect _menuSlotRect, _menuRect;
-        private bool _menuNeedsBench;
-        private readonly List<CraftingRecipe> _menuRecipes = new List<CraftingRecipe>();
-        // 제작법 말고 그 물건으로 바로 하는 일(12-09: 모든 아이템에 적용).
-        // Use: 든 채 좌클릭으로 하던 일(치료·물 뜨기·모닥불에 올리기 등, IHeldItemUse), Eat: 먹기·마시기, Feed: 장작 넣기,
-        // Light: 시설 놓기, Hold: 퀵슬롯으로 옮겨 손에 들기(도구·무기·횃불을 포함한 모든 아이템).
-        private enum ItemAction { Use, Eat, Feed, Light, Hold }
-        private readonly List<ItemAction> _menuActions = new List<ItemAction>();
-        private readonly List<IHeldItemUse> _uses = new List<IHeldItemUse>();
-        private string _useHint;
-        private IEater _eater;
-        // 모닥불에 장작을 넣을 수 있는 거리(m).
-        private const float FeedReach = 2.5f;
+        private Rect _menuSlotRect;
+        private readonly List<string> _infoLines = new List<string>();
         // 캐릭터 미리보기와 상태, 장비 칸.
         private CharacterPreview _preview;
         private PlayerEquipment _equipment;
@@ -92,6 +79,11 @@ namespace ProjectCE.Features.Inventory
         public static Func<PlayerInventory, int, bool> BagSlotClick { get; set; }
         /// <summary>오른쪽에 붙일 창 너비(픽셀). 가방 창을 그만큼 왼쪽으로 민다.</summary>
         public static float ExtraWidth { get; set; }
+        /// <summary>
+        /// 모닥불·증류기 창과 같이 열렸는지(ProcessStationWindow가 켜고 끈다). 12-11 사용자: 이때는 제작 탭을 띄우지 않고,
+        /// 가방은 가방 칸만 화면 오른쪽에 두며 시설 창이 화면 가운데에 온다.
+        /// </summary>
+        public static bool StationMode { get; set; }
         /// <summary>마지막으로 그린 가방 창 자리.</summary>
         public static Rect LastPanel { get; private set; }
 
@@ -137,7 +129,6 @@ namespace ProjectCE.Features.Inventory
             if (_crafter == null) _crafter = gameObject.AddComponent<Crafter>();
             _quickbar = GetComponent<Quickbar>();
             if (_quickbar == null) _quickbar = gameObject.AddComponent<Quickbar>();
-            _eater = GetComponent<IEater>();
             _placement = GetComponent<FacilityPlacement>();
             if (_placement == null) _placement = gameObject.AddComponent<FacilityPlacement>();
             _equipment = GetComponent<PlayerEquipment>();
@@ -266,9 +257,12 @@ namespace ProjectCE.Features.Inventory
             float characterWidth = CharacterWidth * s, previewHeight = PreviewHeight() * s;
             float bagWidth = Columns * cell + (Columns - 1) * gap;
             // 여백: 바깥 양쪽 2 + 캐릭터·장비 사이 1 + 장비·가방 사이 2.
+            bool station = StationMode;
+            if (station) _tab = Tab.Bag;
             bool craftTab = CraftTab;
+            float tabsHeight = station ? 0f : TabsHeight * s;
             float craftWidth = WorkbenchAssemblyPanel.PreferredWidth * s;
-            float width = craftTab ? pad * 3 + craftWidth + bagWidth : pad * 5 + characterWidth + cell + bagWidth;
+            float width = station ? pad * 2 + bagWidth : craftTab ? pad * 3 + craftWidth + bagWidth : pad * 5 + characterWidth + cell + bagWidth;
             float characterHeight = header + previewHeight + 6 * s + (StatRows + TagRows) * statRow;
             int equipCount = PlayerEquipment.All.Length;
             float equipHeight = header + equipCount * cell + (equipCount - 1) * gap;
@@ -276,23 +270,25 @@ namespace ProjectCE.Features.Inventory
             float sideHeight = 0;
             foreach (var section in _sections) sideHeight += header + Mathf.Max(1, section.Lines.Count) * row + 8 * s;
             float rightHeight = bagHeight + (sideHeight > 0 ? 10 * s + sideHeight : 0);
-            float leftHeight = craftTab ? WorkbenchAssemblyPanel.PreferredHeight(s) : Mathf.Max(characterHeight, equipHeight);
-            float height = pad * 2 + TabsHeight * s + Mathf.Max(leftHeight, rightHeight) + footerHeight;
+            float leftHeight = station ? 0f : craftTab ? WorkbenchAssemblyPanel.PreferredHeight(s) : Mathf.Max(characterHeight, equipHeight);
+            float height = pad * 2 + tabsHeight + Mathf.Max(leftHeight, rightHeight) + footerHeight;
             // 아래 퀵슬롯·생존 HUD 위 공간 안에서 가운데.
             float available = AvailableHeight(s);
             height = Mathf.Min(height, available);
-            var panel = new Rect((Screen.width - width - ExtraWidth) * .5f, TopMargin * s + (available - height) * .5f, width, height);
+            // 시설 창과 같이 열면 가방은 화면 오른쪽 끝에 붙인다(시설 창이 가운데).
+            float panelX = station ? Screen.width - width - 24 * s : (Screen.width - width - ExtraWidth) * .5f;
+            var panel = new Rect(panelX, TopMargin * s + (available - height) * .5f, width, height);
             LastPanel = panel;
             Draw(panel, PanelColor);
-            DrawTabs(new Rect(panel.x, panel.y + pad, width, 32 * s));
-            float top = panel.y + pad + TabsHeight * s;
+            if (!station) DrawTabs(new Rect(panel.x, panel.y + pad, width, 32 * s));
+            float top = panel.y + pad + tabsHeight;
             float contentBottom = panel.yMax - pad - footerHeight;
 
             var e = Event.current;
             var mouse = e.mousePosition;
             if (e.type == EventType.MouseDrag) ItemDrag.Move(mouse);
             // 제작 메뉴 위에 있으면 그 아래 칸은 가리킨 것으로 치지 않는다(메뉴가 다른 칸으로 옮겨 가지 않게).
-            bool inMenu = _menuSlot >= 0 && _menuRect.Contains(mouse);
+            bool inMenu = false;
             float x = panel.x + pad;
             string equipHover = null;
             // 그리지 않는 패널은 놓기 판정에서 빠지게 자리를 지운다.
@@ -302,6 +298,10 @@ namespace ProjectCE.Features.Inventory
             {
                 equipHover = ActivePanel.Draw(new Rect(x, top, craftWidth, contentBottom - top), s, _font);
                 x += craftWidth + pad;
+                for (int i = 0; i < _equipRects.Length; i++) _equipRects[i] = default;
+            }
+            else if (station)
+            {
                 for (int i = 0; i < _equipRects.Length; i++) _equipRects[i] = default;
             }
             else
@@ -324,8 +324,10 @@ namespace ProjectCE.Features.Inventory
             string info = ItemDrag.Active
                 ? ResourceTypeNames.Korean(ItemDrag.Type) + " " + ItemDrag.Amount + "개 옮기는 중  ·  칸에 놓기: 옮기기·바꾸기  ·  창 밖에 놓기: 버리기"
                 : menuHover ?? hover ?? "";
-            string controls = craftTab
-                ? "왼쪽 목록: 만들 것 고르기  ·  가방 칸 좌클릭: 재료 1개 넣기 (Shift: 모두)  ·  드래그: 넣기\n재료 칸 좌클릭: 1개 넣기, 우클릭: 가방으로 빼기  ·  모델 드래그: 돌려 보기  ·  만들기: 바로 가방에  ·  닫으면 재료는 가방으로"
+            string controls = station
+                ? "드래그: 옮기기 (Shift 절반)  ·  우클릭: 버리기\n칸 위에서 1~5: 퀵슬롯으로  ·  Tab 닫기"
+                : craftTab
+                ? "왼쪽 목록: 만들 것 고르기  ·  가방 칸 좌클릭·드래그: 재료 1개 넣기 (Shift+클릭: 모두)\n넣은 재료 우클릭: 가방으로 빼기  ·  모델 드래그: 돌려 보기  ·  만들기: 바로 가방에  ·  닫으면 재료는 가방으로"
                 : "드래그: 옮기기 (Shift 절반)  ·  퀵슬롯 칸에 놓기: 등록  ·  창 밖에 놓기·우클릭: 버리기\n칸 위에서 1~5: 그 퀵슬롯으로  ·  캐릭터 드래그: 돌려 보기  ·  Tab 닫기  ·  C 제작";
             float footerTop = panel.yMax - pad - footerHeight + 4 * s;
             _footerInfo.fontSize = Mathf.RoundToInt(13 * s);
@@ -408,7 +410,7 @@ namespace ProjectCE.Features.Inventory
         {
             string text = ResourceTypeNames.Korean(slot.Type) + " " + slot.Count + " / " + _inventory.StackFor(slot.Type);
             if (PlayerInventory.IsQuickSlot(index)) text = "퀵슬롯 " + (index + 1) + "번  ·  " + text;
-            if (CraftTab) text += "   ·   좌클릭: 재료 칸에 1개 넣기 (Shift: 모두)";
+            if (CraftTab) text += "   ·   좌클릭: 재료 1개 넣기 (Shift: 모두)";
             else if (BagSlotClick != null) text += "   ·   좌클릭: 상자에 넣기";
             else if (_equipment != null && PlayerEquipment.CanEquip(slot.Type)) text += "   ·   좌클릭: 입기";
             return text;
@@ -481,7 +483,7 @@ namespace ProjectCE.Features.Inventory
             switch (ItemDrag.From)
             {
                 case ItemDrag.Source.Inventory:
-                    // 제작·작업대 탭: 재료 칸에 1개(Shift로 잡았으면 가진 만큼 모두) 올리기.
+                    // 제작·작업대 탭: 재료 칸에 1개(Shift+클릭이면 가진 만큼 모두) 올리기. 드래그는 1개씩(12-11 사용자).
                     if (CraftTab)
                     {
                         var clicked = _inventory.GetSlot(index);
@@ -515,8 +517,8 @@ namespace ProjectCE.Features.Inventory
                 case ItemDrag.Source.Inventory:
                     if (_inventory.GetSlot(index).Empty || _inventory.GetSlot(index).Type != ItemDrag.Type) return;
                     if (target >= 0) _inventory.Move(index, target, amount);
-                    // 제작 패널에 놓으면 그만큼 재료 칸에 올린다(가방에서는 빠지지 않음).
-                    else if (CraftTab && ActivePanel.Contains(at)) ActivePanel.Add(ItemDrag.Type, ItemDrag.Amount);
+                    // 제작 패널에 놓으면 1개만 넣는다(12-11 사용자: 끌어 놓을 때도 하나씩).
+                    else if (CraftTab && ActivePanel.Contains(at)) ActivePanel.Add(ItemDrag.Type, 1);
                     else if (equipTarget >= 0) _equipment?.TryEquip(_inventory, index);
                     else if (onChest) _chestWindow?.PutDragged(index, amount);
                     else if (onStation) _stationWindow?.PutDragged(index, amount);
@@ -543,224 +545,74 @@ namespace ProjectCE.Features.Inventory
             GUI.Label(new Rect(rect.x, rect.yMax - 20 * s, rect.width - 4 * s, 18 * s), ItemDrag.Amount.ToString(), _count);
         }
 
-        // 재료·음식 칸에 커서를 올리면 그것으로 할 수 있는 것 메뉴를 연다. 커서가 그 칸이나 메뉴 위에 있는 동안 열려 있다.
+        // 커서를 올린 칸의 정보 카드를 띄운다(12-11 사용자: 정보만 보여 주기).
         private void UpdateMenu(int materialSlot, Rect materialRect, bool inMenu, Vector2 mouse)
         {
-            if (materialSlot >= 0)
+            if (materialSlot < 0)
             {
-                var type = _inventory.GetSlot(materialSlot).Type;
-                if (materialSlot != _menuSlot || type != _menuType)
-                {
-                    _menuSlot = materialSlot;
-                    _menuType = type;
-                    _menuSlotRect = materialRect;
-                }
-                CollectMenu(_menuType);
+                _menuSlot = -1;
                 return;
             }
-            if (_menuSlot < 0) return;
+            _menuSlot = materialSlot;
+            _menuType = _inventory.GetSlot(materialSlot).Type;
+            _menuSlotRect = materialRect;
+        }
+
+        private string DrawRecipeMenu() => _menuSlot < 0 ? null : DrawInfo();
+
+        // 정보 카드: 이름, 종류, 가진 수, 음식 효과, 내구도, 놓을 수 있는지·입을 수 있는지. 누를 것은 없다.
+        private string DrawInfo()
+        {
             var slot = _inventory.GetSlot(_menuSlot);
-            bool stillThere = !slot.Empty && slot.Type == _menuType;
-            if (!stillThere || !(inMenu || _menuSlotRect.Contains(mouse))) _menuSlot = -1;
-            else CollectMenu(_menuType);
-        }
-
-        // 위치가 바뀌면(모닥불·작업대·물가에 다가감) 메뉴도 바뀌므로 열려 있는 동안 매번 다시 모은다.
-        // 바로 하는 일: 든 채 좌클릭으로 하던 일(퀵슬롯과 같은 순서로 먼저), 먹기·마시기, 장작 넣기, 시설 놓기, 손에 들기.
-        // 제작법: 맨손 제작은 늘, 작업대 제작은 작업대 가까이에 있을 때만.
-        private void CollectMenu(ResourceType material)
-        {
-            _menuActions.Clear();
-            // 사냥 쪽 작업자(HuntingWorker)가 늦게 붙는 씬도 있어 비어 있으면 다시 모은다.
-            if (_uses.Count == 0) GetComponents(_uses);
-            _useHint = null;
-            bool canUse = !Quickbar.UsedByOthers(material) && UseHint(material, out _useHint);
-            // 붕대·바닷물은 피가 나지 않아도 줄을 보여 주고 왜 못 쓰는지 알려 준다.
-            if (canUse || material == ResourceType.Bandage) _menuActions.Add(ItemAction.Use);
-            if (Food.IsFood(material)) _menuActions.Add(ItemAction.Eat);
-            // 모닥불 곁의 장작 넣기는 Use(불 앞에 앉아 넣는 동작)가 하면 그쪽만 보인다.
-            if (!canUse && material == ResourceType.Wood && FireSource.NearestFeedable(transform.position, FeedReach) != null) _menuActions.Add(ItemAction.Feed);
-            if (Facilities.KindFor(material) != FacilityKind.None) _menuActions.Add(ItemAction.Light);
-            if (_quickbar != null) _menuActions.Add(ItemAction.Hold);
-            _menuRecipes.Clear();
-            _menuNeedsBench = false;
-            foreach (var recipe in RecipeDatabase.All)
+            if (slot.Empty) return null;
+            var type = slot.Type;
+            _infoLines.Clear();
+            string kind = CategoryName(type);
+            if (kind != null) _infoLines.Add(kind);
+            _infoLines.Add("가진 수 " + slot.Count + " / " + _inventory.StackFor(type));
+            if (Food.IsFood(type))
             {
-                bool uses = false;
-                foreach (var cost in recipe.Costs) if (cost.Type == material) uses = true;
-                if (!uses) continue;
-                // 가방에서는 맨손 제작만. 작업대 제작법은 작업대에서 E로 여는 작업대 탭에서 만든다.
-                if (recipe.Where == CraftingRecipe.Place.Workbench) _menuNeedsBench = true;
-                else _menuRecipes.Add(recipe);
+                string food = Food.Describe(type);
+                if (!string.IsNullOrEmpty(food)) _infoLines.Add(food);
             }
-        }
+            int? durability = ResourceTypeNames.Sheet(type)?.Durability;
+            if (durability.HasValue && durability.Value > 0) _infoLines.Add("내구도 " + durability.Value);
+            if (PlayerEquipment.CanEquip(type)) _infoLines.Add("입을 수 있어요");
 
-        // 메뉴를 재료 칸 바로 오른쪽(붙여서)에 그린다. 줄을 좌클릭하면 만들기 시작. 커서가 올라간 줄의 설명을 돌려준다.
-        private string DrawRecipeMenu()
-        {
-            if (_menuSlot < 0 || _crafter == null) return null;
-            float s = Scale, line = 42 * s, width = 270 * s, head = 28 * s;
-            int rows = Mathf.Max(1, _menuActions.Count + _menuRecipes.Count) + (_menuNeedsBench ? 1 : 0);
-            float height = head + rows * line + 6 * s;
-            float x = _menuSlotRect.xMax, y = _menuSlotRect.y;
-            // 화면 밖으로 나가면 칸 왼쪽이나 위로 붙인다.
-            if (x + width > Screen.width) x = _menuSlotRect.x - width;
+            float s = Scale, line = 20 * s, width = 240 * s, head = 28 * s;
+            float height = head + _infoLines.Count * line + 8 * s;
+            float x = _menuSlotRect.xMax + 2 * s, y = _menuSlotRect.y;
+            if (x + width > Screen.width) x = _menuSlotRect.x - width - 2 * s;
             if (y + height > Screen.height) y = Screen.height - height;
-            _menuRect = new Rect(x, y, width, height);
-            Draw(new Rect(x - 2 * s, y - 2 * s, width + 4 * s, height + 4 * s), Accent * new Color(1, 1, 1, .9f));
-            Draw(_menuRect, new Color(.07f, .09f, .09f, .98f));
-            GUI.Label(new Rect(x + 10 * s, y, width - 20 * s, head), ResourceTypeNames.Korean(_menuType), _title);
-            var e = Event.current;
-            string hover = null;
+            var card = new Rect(x, y, width, height);
+            Draw(new Rect(x - 1 * s, y - 1 * s, width + 2 * s, height + 2 * s), Accent * new Color(1, 1, 1, .6f));
+            Draw(card, new Color(.07f, .09f, .09f, .96f));
+            GUI.Label(new Rect(x + 10 * s, y, width - 20 * s, head), ResourceTypeNames.Korean(type), _title);
             float rowY = y + head;
-            foreach (var action in _menuActions)
+            foreach (var text in _infoLines)
             {
-                var rect = new Rect(x + 4 * s, rowY, width - 8 * s, line - 4 * s);
-                rowY += line;
-                string row = DrawAction(action, rect, e);
-                if (row != null) hover = row;
-            }
-            if (_menuActions.Count + _menuRecipes.Count == 0)
-            {
-                GUI.Label(new Rect(x + 10 * s, rowY, width - 20 * s, line), _menuNeedsBench ? "맨손으로는 만들 수 없어요" : "지금 할 수 있는 것이 없어요", _muted);
+                GUI.Label(new Rect(x + 10 * s, rowY, width - 20 * s, line), text, _slotName);
                 rowY += line;
             }
-            foreach (var recipe in _menuRecipes)
-            {
-                var rect = new Rect(x + 4 * s, rowY, width - 8 * s, line - 4 * s);
-                rowY += line;
-                bool can = _crafter.CanCraft(recipe, out var reason);
-                bool making = _crafter.Current == recipe;
-                bool over = rect.Contains(e.mousePosition);
-                Draw(rect, over && can ? SlotHover : SlotColor);
-                if (making) Draw(new Rect(rect.x, rect.y, rect.width * _crafter.Progress, rect.height), new Color(Accent.r, Accent.g, Accent.b, .35f));
-                float brightness = can || making ? 1f : .45f;
-                float icon = rect.height - 10 * s;
-                var iconRect = new Rect(rect.x + 5 * s, rect.y + 5 * s, icon, icon);
-                ItemIcons.Draw(iconRect, recipe.Output, brightness);
-                string label = recipe.Where == CraftingRecipe.Place.Workbench ? recipe.Name + "  (작업대)" : recipe.Name;
-                _name.normal.textColor = can || making ? Color.white : Muted;
-                GUI.Label(new Rect(rect.x + icon + 12 * s, rect.y, rect.width - icon - 14 * s, 20 * s), label, _name);
-                _name.normal.textColor = Color.white;
-                GUI.Label(new Rect(rect.x + icon + 12 * s, rect.y + 18 * s, rect.width - icon - 14 * s, 18 * s), CostText(recipe), _slotName);
-                if (!over) continue;
-                hover = making ? recipe.Name + " 만드는 중 " + Mathf.RoundToInt(_crafter.Progress * 100) + "%  ·  이동 키를 누르면 그만둠(재료 돌려받음)"
-                    : can ? "좌클릭: " + recipe.Name + " 만들기 (" + recipe.Seconds + "초, 이동 키로 그만두기)" : reason;
-                if (can && e.type == EventType.MouseDown && e.button == 0)
-                {
-                    _crafter.TryStart(recipe);
-                    e.Use();
-                }
-            }
-            if (_menuNeedsBench)
-                GUI.Label(new Rect(x + 10 * s, rowY, width - 20 * s, line), "작업대에서 E를 누르면 더 만들 수 있어요", _muted);
-            return hover;
+            return null;
         }
 
-        // 먹기·장작 넣기·모닥불 피우기 줄 하나. 좌클릭하면 바로 한다. 커서가 올라가 있으면 설명을 돌려준다.
-        private string DrawAction(ItemAction action, Rect rect, Event e)
+        // items.json의 category를 한국어로. 모르는 종류면 null(줄을 빼 둔다).
+        private static string CategoryName(ResourceType type)
         {
-            float s = Scale;
-            string name, detail, reason = null;
-            bool can;
-            FireSource fire = null;
-            switch (action)
+            var def = ItemDatabase.Find(type);
+            if (def == null) return null;
+            switch (def.Category.ToString())
             {
-                case ItemAction.Use:
-                    can = _useHint != null;
-                    name = can ? StripKey(_useHint) : "상처 감기";
-                    detail = can ? "들고 좌클릭한 것과 같아요" : "";
-                    reason = "피가 날 때 쓸 수 있어요";
-                    break;
-                case ItemAction.Hold:
-                    can = true;
-                    name = "손에 들기";
-                    detail = "퀵슬롯으로 옮겨 들고 창 닫기";
-                    break;
-                case ItemAction.Eat:
-                    name = Food.IsDrink(_menuType) ? "마시기" : "먹기";
-                    detail = Food.Describe(_menuType);
-                    can = _eater != null && _eater.CanEat(_menuType, out reason);
-                    if (_eater == null) reason = "먹을 사람이 없어요";
-                    break;
-                case ItemAction.Feed:
-                    fire = FireSource.NearestFeedable(transform.position, FeedReach);
-                    name = "모닥불에 장작 넣기";
-                    detail = fire == null ? "" : "+" + FireSource.Duration(FireSource.WoodSeconds) + " · 지금 " + FireSource.Duration(fire.Fuel) + " 남음";
-                    can = fire != null && fire.WoodSpace > 0;
-                    reason = fire == null ? "모닥불에서 멀어요" : "모닥불에 장작이 가득해요";
-                    break;
-                default:
-                    name = "사용하기 · 배치";
-                    detail = "창을 닫고 놓을 자리 고르기";
-                    can = Facilities.TryGet(Facilities.KindFor(_menuType), out _);
-                    reason = "이 장면에서는 이 시설을 놓을 수 없어요";
-                    break;
+                case "Material": return "재료";
+                case "Tool": return "도구";
+                case "Equipment": return "장비";
+                case "Food": return "음식";
+                case "Drink": return "마실 것";
+                case "Placeable": return "설치물";
+                case "Misc": return "기타";
+                default: return null;
             }
-            bool over = rect.Contains(e.mousePosition);
-            Draw(rect, over && can ? SlotHover : SlotColor);
-            float icon = rect.height - 10 * s;
-            ItemIcons.Draw(new Rect(rect.x + 5 * s, rect.y + 5 * s, icon, icon), _menuType, can ? 1f : .45f);
-            _name.normal.textColor = can ? Color.white : Muted;
-            GUI.Label(new Rect(rect.x + icon + 12 * s, rect.y, rect.width - icon - 14 * s, 20 * s), name, _name);
-            _name.normal.textColor = Color.white;
-            GUI.Label(new Rect(rect.x + icon + 12 * s, rect.y + 18 * s, rect.width - icon - 14 * s, 18 * s), detail, _slotName);
-            if (!over) return null;
-            if (can && e.type == EventType.MouseDown && e.button == 0)
-            {
-                var one = new[] { new ResourceCost(_menuType, 1) };
-                switch (action)
-                {
-                    case ItemAction.Use:
-                        // 재료는 쓰는 쪽(IHeldItemUse)이 가방에서 뺀다(퀵슬롯 좌클릭과 같음).
-                        foreach (var use in _uses)
-                            if (use != null && use.CanUseHeld(_menuType, out _) && use.UseFromBag(_menuType)) break;
-                        break;
-                    case ItemAction.Hold:
-                        if (_quickbar.Hold(_menuSlot) >= 0) SetOpen(false);
-                        break;
-                    case ItemAction.Eat:
-                        if (_inventory.TrySpend(one, null)) _eater.Eat(_menuType);
-                        break;
-                    case ItemAction.Feed:
-                        if (_inventory.TrySpend(one, null)) fire.AddWood(1);
-                        break;
-                    default:
-                        if (_placement.BeginItem(_menuType)) SetOpen(false);
-                        break;
-                }
-                e.Use();
-            }
-            return can ? "좌클릭: " + name : reason;
-        }
-
-        // 든 채 좌클릭으로 지금 할 수 있는 일의 안내(퀵슬롯과 같은 순서로 처음 것). 없으면 false.
-        private bool UseHint(ResourceType type, out string hint)
-        {
-            hint = null;
-            foreach (var use in _uses)
-                if (use != null && use.CanUseHeld(type, out hint) && hint != null) return true;
-            hint = null;
-            return false;
-        }
-
-        // "[좌클릭 길게] 붕대로 상처 감기" → "붕대로 상처 감기"
-        private static string StripKey(string hint)
-        {
-            int end = hint.StartsWith("[") ? hint.IndexOf(']') : -1;
-            return end >= 0 ? hint.Substring(end + 1).Trim() : hint;
-        }
-
-        // "돌 2 · 나무 1 · 풀잎 1 · 2.5초"
-        private string CostText(CraftingRecipe recipe)
-        {
-            _text.Clear();
-            foreach (var cost in recipe.Costs)
-            {
-                if (_text.Length > 0) _text.Append(" · ");
-                _text.Append(ResourceTypeNames.Korean(cost.Type)).Append(' ').Append(cost.Amount);
-            }
-            return _text.Append(" · ").Append(recipe.Seconds).Append("초").ToString();
         }
 
         // 캐릭터 미리보기(드래그로 돌리기)와 그 아래 상태 수치·상태이상.

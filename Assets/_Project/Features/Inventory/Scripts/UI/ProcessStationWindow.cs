@@ -7,10 +7,12 @@ namespace ProjectCE.Features.Inventory
 {
     /// <summary>
     /// 모닥불·증류기 창(12-10 사용자 요청: "모닥불은 창고처럼"). 시설 가까이서 E를 짧게 누르면 가방 창과 같이 열리고,
-    /// 가방 오른쪽에 시설 칸이 붙는다(보관 상자 창과 같은 자리).
+    /// 시설 창은 화면 가운데, 가방은 제작 탭 없이 가방 칸만 화면 오른쪽에 온다(12-11 사용자).
     /// - 가방 칸 좌클릭·드래그: 그 칸을 통째로 시설 빈 칸에 넣기(넣을 수 없는 것이면 안내만).
     /// - 시설 칸 좌클릭: 다 됐으면 나온 것을 모두 가방에, 아직이면 넣은 것을 그대로 돌려받기.
     /// - 시간은 칸마다 넣은 때부터 잰다(ProcessStation).
+    /// 12-11 사용자: 한 번에 하나씩만 넣는다(칸마다 1개, 클릭·드래그 모두 1개). 모닥불 창에는 장작(나무)도 넣을 수 있다(불 연료 +2분).
+    ///   장작 넣기는 그 모닥불의 FireSource.AddWood로 하고, 멀티에서는 연료가 는 것을 로컬 멀티 동기화가 방장에게 알린다(가방 창 장작 넣기와 같은 길).
     /// 모닥불은 걸이 아래 칸과 불, 증류기는 위에 넣는 칸·아래에 나오는 것(정제수·소금)을 그린다(사용자 스케치).
     /// E는 사냥(손질·다 끓은 물 꺼내기)·건설도 쓰므로 보관 상자 창과 같은 조건으로 양보한다. 상자·작업대가 더 가까우면 그쪽이 먼저다.
     /// </summary>
@@ -78,6 +80,8 @@ namespace ProjectCE.Features.Inventory
         {
             _station = station;
             InventoryWindow.BagSlotClick = PutFromBag;
+            // 12-11 사용자: 시설 창이 열려 있으면 제작 탭 없이 가방만 오른쪽에, 시설 창은 가운데.
+            InventoryWindow.StationMode = true;
             _window.Open();
         }
 
@@ -85,15 +89,32 @@ namespace ProjectCE.Features.Inventory
         {
             _station = null;
             if (InventoryWindow.BagSlotClick == (System.Func<PlayerInventory, int, bool>)PutFromBag) InventoryWindow.BagSlotClick = null;
-            if (PanelRect.width > 0) InventoryWindow.ExtraWidth = 0;
+            InventoryWindow.StationMode = false;
             PanelRect = default;
         }
 
         private bool PutFromBag(PlayerInventory bag, int index)
         {
             if (_station == null) return false;
-            Put(index, 0);
+            // 칸마다 1개씩. Shift+클릭이면 빈 칸(장작은 불에 들어갈 만큼) 수만큼 여러 개 넣는다(12-11 사용자).
+            int times = 1;
+            if (!ItemDrag.Whole)
+            {
+                var slot = _bag.GetSlot(index);
+                var fire = Fire;
+                times = !slot.Empty && slot.Type == ResourceType.Wood && fire != null ? fire.WoodSpace : FreeSlots();
+                times = Mathf.Max(1, times);
+            }
+            for (int k = 0; k < times && !_bag.GetSlot(index).Empty; k++) Put(index, 0);
             return true;
+        }
+
+        private int FreeSlots()
+        {
+            int free = 0;
+            for (int i = 0; i < _station.SlotCount; i++)
+                if (_station.GetSlot(i).Empty) free++;
+            return free;
         }
 
         /// <summary>드래그로 가방 칸의 amount개(0이면 통째로)를 시설에 넣는다.</summary>
@@ -106,6 +127,11 @@ namespace ProjectCE.Features.Inventory
         {
             var slot = _bag.GetSlot(index);
             if (slot.Empty) return;
+            if (slot.Type == ResourceType.Wood && Fire != null)
+            {
+                FeedWood(index);
+                return;
+            }
             var recipe = _station.RecipeFor(slot.Type);
             if (recipe == null)
             {
@@ -135,6 +161,25 @@ namespace ProjectCE.Features.Inventory
             int put = _station.Put(slot.Type, taken);
             if (put < taken) Return(slot.Type, taken - put);
             if (put <= 0) Notice("빈 칸이 없어요");
+        }
+
+        // 모닥불 창이면 그 모닥불의 불(같은 자리에 등록됨). 증류기 등은 null.
+        private FireSource Fire => _station != null && _station.Style == ProcessStation.Look.Fire
+            ? FireSource.NearestFeedable(_station.Position, .5f)
+            : null;
+
+        // 장작 1개를 불에 넣는다(가방에서 1개 빼고 연료 +2분).
+        private void FeedWood(int index)
+        {
+            var fire = Fire;
+            if (fire.WoodSpace <= 0)
+            {
+                Notice("장작이 가득 찼어요 (연료 " + FireSource.Duration(fire.Fuel) + ")");
+                return;
+            }
+            if (_bag.TakeFrom(index, 1) <= 0) return;
+            fire.AddWood(1);
+            Notice("장작을 넣었어요 (연료 " + FireSource.Duration(fire.Fuel) + ")");
         }
 
         private void TakeOut(int index)
@@ -200,15 +245,15 @@ namespace ProjectCE.Features.Inventory
             _center.fontSize = Mathf.RoundToInt(13 * s);
 
             int n = _station.SlotCount;
-            float pad = 16 * s, cell = 62 * s, gap = 8 * s, header = 34 * s, between = 12 * s;
+            float pad = 16 * s, cell = 62 * s, gap = 8 * s, header = 34 * s;
             float gridWidth = n * cell + (n - 1) * gap;
             float width = pad * 2 + Mathf.Max(gridWidth, 4 * cell + 3 * gap);
             bool still = _station.Style == ProcessStation.Look.Still;
-            float bodyHeight = still ? cell * 2 + 70 * s : cell + 120 * s;
+            float bodyHeight = still ? cell * 2 + 84 * s : cell * 1.8f + 130 * s;
             float height = pad * 2 + header + bodyHeight + 60 * s;
-            InventoryWindow.ExtraWidth = width + between;
+            // 화면 가운데(가방은 오른쪽 끝, InventoryWindow.StationMode). 가방과 같은 높이에서 시작한다.
             var bagPanel = InventoryWindow.LastPanel;
-            var panel = new Rect(bagPanel.xMax + between, bagPanel.y > 0 ? bagPanel.y : (Screen.height - height) * .5f, width, height);
+            var panel = new Rect((Screen.width - width) * .5f, bagPanel.y > 0 ? bagPanel.y : (Screen.height - height) * .5f, width, height);
             PanelRect = panel;
             Fill(panel, PanelColor);
             var head = new Rect(panel.x + pad, panel.y + pad, width - pad * 2, header - 6 * s);
@@ -217,10 +262,10 @@ namespace ProjectCE.Features.Inventory
 
             var e = Event.current;
             float left = panel.x + (width - gridWidth) * .5f, top = panel.y + pad + header + 8 * s;
-            string hover = still ? DrawStill(left, top, cell, gap, s, e) : DrawFire(left, top, cell, gap, gridWidth, s, e);
+            string hover = still ? DrawStill(panel.x + pad, width - pad * 2, top, cell, gap, s, e) : DrawFire(left, top, cell, gap, gridWidth, s, e);
             string message = Time.unscaledTime < _noticeUntil ? _notice : null;
             GUI.Label(new Rect(panel.x + pad * .5f, panel.yMax - pad - 44 * s, width - pad, 44 * s),
-                message ?? hover ?? (_station.Accepts + "\n가방 칸 좌클릭·드래그: 넣기  ·  멀어지거나 Tab: 닫기"), _footer);
+                message ?? hover ?? (_station.Accepts + "\n가방 칸 좌클릭·드래그: 1개 넣기  ·  Shift+클릭: 여러 개  ·  멀어지거나 Tab: 닫기"), _footer);
         }
 
         // 모닥불: 걸이(가로대) 아래에 칸이 매달려 있고 그 밑에 장작과 불꽃.
@@ -257,41 +302,94 @@ namespace ProjectCE.Features.Inventory
                 _center.normal.textColor = new Color(1f, .6f, .5f, .9f);
                 GUI.Label(new Rect(fx, fireTop, fireWidth, 30 * s), _station.PausedText, _center);
             }
-            return hover;
-        }
-
-        // 증류기: 위 줄은 넣는 칸(바닷물), 아래 줄은 나올 것(정제수 · 옆에 소금).
-        private string DrawStill(float left, float top, float cell, float gap, float s, Event e)
-        {
-            string hover = null;
-            for (int i = 0; i < _station.SlotCount; i++)
+            // 장작 칸: 불 아래. 남은 연료를 보여 주고, 가방의 나무를 여기(또는 창 어디든)에 넣으면 연료가 는다.
+            var fire = Fire;
+            if (fire != null)
             {
-                var rect = new Rect(left + i * (cell + gap), top, cell, cell);
-                hover = DrawSlot(rect, i, s, e) ?? hover;
-                // 관(아래로) 과 나올 것
-                Fill(new Rect(rect.center.x - 2 * s, rect.yMax + 14 * s, 4 * s, 18 * s), new Color(.62f, .5f, .32f));
-                var outRect = new Rect(rect.x, rect.yMax + 34 * s, cell, cell);
-                Fill(outRect, new Color(.1f, .13f, .13f, 1));
-                _station.Preview(i, _preview);
-                bool done = _station.Done(i);
-                for (int k = 0; k < _preview.Count && k < 3; k++)
-                {
-                    var c = _preview[k];
-                    var icon = k == 0
-                        ? new Rect(outRect.x + 4 * s, outRect.y + 4 * s, cell * .6f, cell * .6f)
-                        : new Rect(outRect.xMax - cell * .36f - 2 * s, outRect.y + 2 * s + (k - 1) * cell * .38f, cell * .34f, cell * .34f);
-                    ItemIcons.Draw(icon, c.Type, done ? 1f : .3f);
-                }
-                if (_preview.Count == 0)
-                {
-                    _center.normal.textColor = new Color(1, 1, 1, .25f);
-                    GUI.Label(outRect, "정제수\n소금", _center);
-                }
+                var woodRect = new Rect(left + (gridWidth - cell) * .5f, fireTop + 50 * s, cell, cell * .8f);
+                bool over = woodRect.Contains(e.mousePosition);
+                Fill(woodRect, over && ItemDrag.Active ? new Color(Accent.r, Accent.g, Accent.b, .35f) : over ? SlotHover : SlotColor);
+                ItemIcons.Draw(new Rect(woodRect.x + 8 * s, woodRect.y + 4 * s, woodRect.height - 22 * s, woodRect.height - 22 * s), ResourceType.Wood, fire.Burning ? 1f : .45f);
+                _center.normal.textColor = fire.Burning ? Color.white : new Color(1f, .6f, .5f, .9f);
+                GUI.Label(new Rect(woodRect.x - 30 * s, woodRect.yMax - 20 * s, woodRect.width + 60 * s, 18 * s),
+                    fire.Burning ? FireSource.Duration(fire.Fuel) : "꺼짐", _center);
+                if (over && !ItemDrag.Pending)
+                    hover = "장작 · 연료 " + (fire.Burning ? FireSource.Duration(fire.Fuel) : "없음") + " · 가방의 나무를 좌클릭·드래그하면 1개씩 넣어요 (1개 = " + FireSource.Duration(FireSource.WoodSeconds) + ")";
             }
             return hover;
         }
 
-        private string DrawSlot(Rect rect, int i, float s, Event e)
+        // 증류기(12-11 사용자 그림): 위 통에 바닷물을 넣고, 판 아래 통에 정제수가 나오고, 위 통에서 오른쪽으로 내려간 관 끝에 소금이 나온다.
+        // 칸이 여럿이면 같은 모양을 옆으로 늘어놓는다.
+        private string DrawStill(float areaX, float areaWidth, float top, float cell, float gap, float s, Event e)
+        {
+            string hover = null;
+            float vessel = cell + 24 * s, saltSize = cell * .8f, pipeGap = 16 * s;
+            float unit = vessel + pipeGap + saltSize;
+            int n = _station.SlotCount;
+            float total = n * unit + (n - 1) * gap * 3;
+            float x0 = areaX + (areaWidth - total) * .5f;
+            var copper = new Color(.42f, .31f, .2f, 1f);
+            var vesselInside = new Color(.09f, .11f, .11f, 1f);
+            for (int i = 0; i < n; i++)
+            {
+                float ux = x0 + i * (unit + gap * 3);
+                // 위 통(바닷물)
+                var upper = new Rect(ux, top, vessel, cell + 16 * s);
+                Fill(upper, copper);
+                Fill(Shrink(upper, 3 * s), vesselInside);
+                hover = DrawSlot(new Rect(ux + 12 * s, top + 6 * s, cell, cell), i, s, e, false) ?? hover;
+                // 가운데 판
+                float plateY = upper.yMax + 4 * s;
+                Fill(new Rect(ux - 8 * s, plateY, vessel + 16 * s, 8 * s), copper * 1.2f);
+                // 아래 통(정제수)
+                var lower = new Rect(ux, plateY + 12 * s, vessel, cell + 16 * s);
+                Fill(lower, copper);
+                Fill(Shrink(lower, 3 * s), vesselInside);
+                var waterRect = new Rect(ux + 12 * s, lower.y + 8 * s, cell, cell);
+                // 관: 위 통 오른쪽에서 나와 소금 칸 위로 내려간다.
+                var saltRect = new Rect(upper.xMax + pipeGap, lower.y + (lower.height - saltSize) * .5f, saltSize, saltSize);
+                float pipeY = upper.y + upper.height * .45f, pipeX = saltRect.center.x;
+                var pipe = new Color(.62f, .5f, .32f);
+                Fill(new Rect(upper.xMax, pipeY - 2 * s, pipeX - upper.xMax + 2 * s, 4 * s), pipe);
+                Fill(new Rect(pipeX - 2 * s, pipeY, 4 * s, saltRect.y - pipeY), pipe);
+                hover = DrawOutput(waterRect, i, ResourceType.PureWater, "정제수", s, e) ?? hover;
+                hover = DrawOutput(saltRect, i, ResourceType.Salt, "소금", s, e) ?? hover;
+            }
+            return hover;
+        }
+
+        // 증류기에서 나올 것 한 칸. 다 되면 밝게, 도는 중이면 흐리게. 다 된 칸을 누르면 나온 것을 모두 받는다.
+        private string DrawOutput(Rect rect, int i, ResourceType type, string label, float s, Event e)
+        {
+            bool over = rect.Contains(e.mousePosition) && !ItemDrag.Pending;
+            var slot = _station.GetSlot(i);
+            bool done = !slot.Empty && _station.Done(i);
+            Fill(rect, over && done ? SlotHover : new Color(.11f, .14f, .14f, 1));
+            if (slot.Empty)
+            {
+                _center.normal.textColor = new Color(1, 1, 1, .25f);
+                GUI.Label(rect, label, _center);
+                return null;
+            }
+            int amount = 0;
+            _station.Preview(i, _preview);
+            foreach (var c in _preview) if (c.Type == type) amount += c.Amount;
+            ItemIcons.Draw(new Rect(rect.x + 6 * s, rect.y + 4 * s, rect.width - 12 * s, rect.height - 20 * s), type, done ? 1f : .3f);
+            if (amount > 0 && done) GUI.Label(new Rect(rect.x, rect.yMax - 20 * s, rect.width - 4 * s, 18 * s), amount.ToString(), _count);
+            if (!over) return null;
+            if (!done) return label + " · " + Mathf.CeilToInt(_station.Remaining(i)) + "초 뒤 나와요";
+            if (e.type == EventType.MouseDown && e.button == 0)
+            {
+                TakeOut(i);
+                e.Use();
+            }
+            return label + " · 다 됐어요 · 좌클릭: 꺼내기";
+        }
+
+        private static Rect Shrink(Rect rect, float by) => new Rect(rect.x + by, rect.y + by, rect.width - by * 2, rect.height - by * 2);
+
+        private string DrawSlot(Rect rect, int i, float s, Event e, bool showOutput = true)
         {
             bool over = rect.Contains(e.mousePosition);
             var slot = _station.GetSlot(i);
@@ -304,7 +402,8 @@ namespace ProjectCE.Features.Inventory
             }
             bool done = _station.Done(i);
             var shown = slot.Type;
-            if (done)
+            // 증류기는 나올 것을 따로 그리므로 넣는 칸에는 넣은 것을 그대로 보인다.
+            if (done && showOutput)
             {
                 _station.Preview(i, _preview);
                 if (_preview.Count > 0) shown = _preview[0].Type;

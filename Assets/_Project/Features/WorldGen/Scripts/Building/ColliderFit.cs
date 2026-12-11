@@ -18,6 +18,17 @@ namespace ProjectCE.Features.WorldGen
         private static readonly string[] TrunkMaterialWords = { "bark", "trunk", "wood", "stem", "stalk" };
         private const string TrunkName = "TrunkCollider";
 
+        // 12-11 사용자: "큰나무 콜라이더 다시" — Pure Nature 나무 메시는 읽을 수 없어(isReadable 0) 줄기 굵기를 못 재고,
+        // 줄기 재질이 가지까지 덮어 상자도 커서 반지름이 최소값(세계 0.45m)에 걸렸다. 크게 놓은 나무는 줄기 안으로 들어갔다.
+        // 그래서 원본 FBX를 Blender로 재 둔 밑동 반지름(모델 단위, 밑동 3~15% 높이 정점의 평균~최대 사이)을 쓰고 나무 배율을 곱한다.
+        private static readonly (string Key, float Radius)[] KnownTrunks =
+        {
+            ("coconut1", 0.20f), ("coconut2", 0.37f), ("coconut3", 0.50f), ("coconut4", 0.46f), ("coconut5", 0.55f), ("coconut6", 0.55f),
+            ("pandanace1", 0.55f), ("pandanace2", 0.45f), ("pandanace3", 0.42f),
+        };
+        // 줄기 캡슐 높이: 사람이 부딪히는 아래쪽만 막으면 된다(야자는 위로 갈수록 기울어 길게 세우면 줄기에서 벗어난다).
+        private const float KnownTrunkHeight = 3f;
+
         public static bool LooksLikeTree(string name)
         {
             if (string.IsNullOrEmpty(name)) return false;
@@ -32,8 +43,53 @@ namespace ProjectCE.Features.WorldGen
         public static void Fit(GameObject go, string prefabName)
         {
             if (go == null) return;
-            if (LooksLikeTree(prefabName)) FitTree(go);
-            else EnsureSolid(go);
+            if (!LooksLikeTree(prefabName)) EnsureSolid(go);
+            else if (!FitKnownTree(go, prefabName)) FitTree(go);
+        }
+
+        /// <summary>잰 값이 있는 나무(Pure Nature 야자·판다누스)면 밑동에 그 굵기의 세운 캡슐을 둡니다. 없으면 false.</summary>
+        private static bool FitKnownTree(GameObject go, string prefabName)
+        {
+            string name = prefabName.ToLowerInvariant();
+            float modelRadius = 0f;
+            string key = null;
+            foreach (var known in KnownTrunks)
+                if (name.Contains(known.Key)) { modelRadius = known.Radius; key = known.Key; break; }
+            if (modelRadius <= 0f) return false;
+
+            var root = go.transform;
+            var old = root.Find(TrunkName);
+            if (old != null) Object.DestroyImmediate(old.gameObject);
+            foreach (var c in go.GetComponentsInChildren<Collider>(true))
+                if (!c.isTrigger) Object.DestroyImmediate(c);
+
+            // 배율은 나무 메시(이름에 모델 이름이 든 LOD) 쪽에서 읽는다(채집 프리팹이 모델을 한 번 더 감싸 배율을 줄 수 있다).
+            // 배율이 고르지 않으면 가로 배율의 큰 쪽을 쓴다(줄기보다 작게 막는 것보다 조금 크게 막는 편이 낫다).
+            var ls = root.lossyScale;
+            var meshScale = ls;
+            foreach (var filter in go.GetComponentsInChildren<MeshFilter>(true))
+            {
+                var mesh = filter.sharedMesh;
+                if (mesh == null || !mesh.name.ToLowerInvariant().Contains(key)) continue;
+                meshScale = filter.transform.lossyScale;
+                break;
+            }
+            float radius = modelRadius * Mathf.Max(Mathf.Abs(meshScale.x), Mathf.Abs(meshScale.z));
+            radius = Mathf.Max(radius, 0.12f);
+            // 나무 원점이 땅 높이다(모델 밑은 땅속으로 묻혀 있어 그보다 0.5m 아래부터 세운다).
+            float bottomY = root.position.y - 0.5f;
+            float height = Mathf.Max(KnownTrunkHeight + 0.5f, radius * 2f + 1f);
+            var holder = new GameObject(TrunkName);
+            holder.layer = go.layer;
+            holder.transform.SetParent(root, false);
+            holder.transform.SetPositionAndRotation(new Vector3(root.position.x, bottomY + height * 0.5f, root.position.z), Quaternion.identity);
+            holder.transform.localScale = new Vector3(1f / Safe(ls.x), 1f / Safe(ls.y), 1f / Safe(ls.z));
+            var capsule = holder.AddComponent<CapsuleCollider>();
+            capsule.direction = 1;
+            capsule.radius = radius;
+            capsule.height = height;
+            capsule.center = Vector3.zero;
+            return true;
         }
 
         /// <summary>막는 콜라이더가 하나도 없으면 메시마다 메시 콜라이더(읽을 수 없으면 상자)를 넣습니다.</summary>

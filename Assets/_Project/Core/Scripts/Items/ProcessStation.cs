@@ -67,8 +67,8 @@ namespace ProjectCE.Core
         public string PausedText { get; set; } = "멈춤";
         /// <summary>쓸 수 있는 거리(시설 가운데에서, m).</summary>
         public float UseRange { get; set; } = 1.9f;
-        /// <summary>한 칸에 넣을 수 있는 최대 개수.</summary>
-        public int SlotStack { get; set; } = 10;
+        /// <summary>한 칸에 넣을 수 있는 최대 개수. 12-11 사용자: 모닥불·증류기 모두 한 칸에 하나씩.</summary>
+        public int SlotStack { get; set; } = 1;
         public int SlotCount => _slots.Length;
         public Look Style { get; set; } = Look.Plain;
         public Vector3 Position => transform.position;

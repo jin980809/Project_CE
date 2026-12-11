@@ -7,14 +7,14 @@ namespace ProjectCE.Features.Inventory
     /// <summary>
     /// 증류기(시설, 12-10 사용자 요청). 증류 장치(증류 장치 세트)를 들고 놓으면 세워진다.
     /// 가까이서 E를 짧게 누르면 가방 창 옆에 칸이 열리고, 바닷물을 넣으면 넣은 때부터 정해진 시간 뒤 정제수와 소금이 나온다(ProcessStation).
-    /// 12-11 사용자: 바닷물 1잔 → 60초 → 정제수 1잔 + 소금 1 + 빈 그릇 1.
+    /// 12-11 사용자: 바닷물 1잔 → 60초 → 정제수 1잔 + 소금 1(빈 그릇은 나오지 않음). 창은 사용자 그림대로 위 통 하나(칸 1개).
     /// 불은 필요 없다(가마 안에 불씨가 있는 모양). 건설 모드 철거(X)로 치우면 안의 것은 바닥에 쏟고 장치를 돌려받는다.
     /// 모델이 없어서 기본 도형(가마·솥·관·받침 그릇)으로 만든다.
     /// </summary>
     public class Distiller : MonoBehaviour, IDemolishable
     {
-        public const int SlotCount = 3;
-        // 12-11 사용자: 바닷물 1잔 → 정제수 1 + 소금 1(+빈 그릇), 추천 60초.
+        public const int SlotCount = 1;
+        // 12-11 사용자: 바닷물 1잔 → 정제수 1 + 소금 1, 추천 60초.
         public const float DistillSeconds = 60f;
         public static readonly Vector3 Size = new Vector3(.9f, .9f, .7f);
         private const float PersonGap = .3f;
@@ -131,9 +131,9 @@ namespace ProjectCE.Features.Inventory
             var distiller = root.AddComponent<Distiller>();
             distiller._renderers = root.GetComponentsInChildren<Renderer>();
             distiller.Station = root.AddComponent<ProcessStation>();
-            distiller.Station.Setup("증류기", "바닷물만 넣을 수 있어요 (1잔 → 정제수 1 + 소금 1 + 빈 그릇 1)", SlotCount,
+            distiller.Station.Setup("증류기", "바닷물만 넣을 수 있어요 (1잔 → 정제수 1 + 소금 1)", SlotCount,
                 ProcessStation.Make(ResourceType.SeaWater, 1, DistillSeconds,
-                    new ResourceCost(ResourceType.PureWater, 1), new ResourceCost(ResourceType.Salt, 1), new ResourceCost(ResourceType.Bowl, 1)));
+                    new ResourceCost(ResourceType.PureWater, 1), new ResourceCost(ResourceType.Salt, 1)));
             distiller.Station.UseRange = Size.x * .5f + 1.4f;
             distiller.Station.Style = ProcessStation.Look.Still;
             distiller.Station.Kind = ProcessStation.NetKind.Distiller;

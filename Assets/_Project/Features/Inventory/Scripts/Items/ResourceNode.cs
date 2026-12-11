@@ -27,7 +27,11 @@ namespace ProjectCE.Features.Inventory
         [SerializeField, Min(.1f)] private float _largestChopScale = 2f;
         [SerializeField, Min(0)] private float _respawnSeconds = 10f;
         // 나무를 베면 남는 그루터기. 없으면 아무것도 남기지 않습니다.
+        // 12-11: 벨 수 있는 나무는 이 모델 대신 나무 모델 자체의 아랫부분을 남긴다(_stumpFromModel). 잘라 만들지 못하면 이걸 쓴다.
         [SerializeField] private GameObject _depletedVisual;
+        // 따로 만든 그루터기 모델은 나무마다 굵기·기울기·방향이 안 맞아 어색해서, 베인 나무 모델을 땅에서 _stumpHeight(m) 높이로 잘라 남긴다.
+        [SerializeField] private bool _stumpFromModel = true;
+        [SerializeField, Min(.05f)] private float _stumpHeight = .45f;
         [SerializeField, Min(.1f)] private float _interactRadius = .6f;
         private Renderer[] _renderers;
         private Collider[] _colliders;
@@ -37,6 +41,9 @@ namespace ProjectCE.Features.Inventory
         private float _height = -1f;
         private float _respawnAt = -1f;
         private Vector2Int _cell;
+        // 나무 모델에서 잘라 만든 그루터기. 처음 베일 때 한 번 만든다.
+        private GameObject _cutStump;
+        private bool _cutStumpTried;
 
         public static IReadOnlyList<ResourceNode> All => Nodes;
 
@@ -79,6 +86,12 @@ namespace ProjectCE.Features.Inventory
         }
 
         private bool IsDepletedPart(Transform t) => _depletedVisual != null && t.IsChildOf(_depletedVisual.transform);
+
+        private void OnDestroy()
+        {
+            if (_cutStump != null && _cutStump.TryGetComponent<MeshFilter>(out var filter) && filter.sharedMesh != null)
+                Destroy(filter.sharedMesh);
+        }
 
         private void OnEnable()
         {
@@ -208,9 +221,45 @@ namespace ProjectCE.Features.Inventory
         {
             _respawnAt = available ? -1f : Time.time + _respawnSeconds;
             _chopProgress = 0f;
+            // 나무 렌더러를 끄기 전에 만든다(꺼진 렌더러는 LOD 판정에서 빠질 수 있어서).
+            if (!available) EnsureCutStump();
             foreach (var r in _renderers) r.enabled = available;
             foreach (var c in _colliders) c.enabled = available;
-            if (_depletedVisual != null) _depletedVisual.SetActive(!available);
+            if (_cutStump != null)
+            {
+                _cutStump.SetActive(!available);
+                if (_depletedVisual != null) _depletedVisual.SetActive(false);
+            }
+            else if (_depletedVisual != null) _depletedVisual.SetActive(!available);
+        }
+
+        private void EnsureCutStump()
+        {
+            if (_cutStumpTried || !_stumpFromModel || !RequiresChop) return;
+            _cutStumpTried = true;
+            var sources = StumpSources();
+            if (sources.Count == 0) return;
+            // 땅에 묻힌 나무는 모델 맨 아래가 기준점보다 낮을 수 있으므로, 기준점과 모델 맨 아래 중 높은 쪽에서 잰다.
+            float bottom = float.PositiveInfinity;
+            foreach (var r in sources) bottom = Mathf.Min(bottom, r.bounds.min.y);
+            float ground = Mathf.Max(transform.position.y, bottom);
+            _cutStump = TreeStumpBuilder.Build(transform, sources, ground + _stumpHeight);
+        }
+
+        // 가장 자세한 모양(LOD0)만 자른다. 멀리서 쓰는 낮은 LOD·빌보드는 겹쳐 보이므로 쓰지 않는다.
+        private List<Renderer> StumpSources()
+        {
+            var sources = new List<Renderer>();
+            var lodGroup = GetComponentInChildren<LODGroup>(true);
+            if (lodGroup != null)
+            {
+                var lods = lodGroup.GetLODs();
+                if (lods.Length > 0)
+                    foreach (var r in lods[0].renderers)
+                        if (r != null && !IsDepletedPart(r.transform)) sources.Add(r);
+            }
+            if (sources.Count == 0) sources.AddRange(_renderers);
+            return sources;
         }
     }
 }

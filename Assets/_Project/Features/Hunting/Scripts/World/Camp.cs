@@ -105,7 +105,7 @@ namespace ProjectCE.Features.Hunting
             root.SetPositionAndRotation(at, Quaternion.FromToRotation(Vector3.up, normal) * Quaternion.Euler(0, Random.Range(0f, 360f), 0));
             // 굽는 시간은 예전 꼬챙이와 같다(고기 14초, 작은 고기 9초, 생선 11초).
             Station = root.gameObject.AddComponent<ProcessStation>();
-            Station.Setup(home ? "본진 모닥불" : "모닥불", "날음식(고기·작은 고기·날생선)만 넣을 수 있어요", StationSlots,
+            Station.Setup(home ? "본진 모닥불" : "모닥불", "날음식(고기·작은 고기·날생선)과 장작(나무)을 넣을 수 있어요", StationSlots,
                 // 12-11 사용자: 다 익은 뒤 StationBurnSeconds 더 두면 탄 고기.
                 ProcessStation.MakeBurnable(ResourceType.Meat, CookSeconds, new ResourceCost(ResourceType.RoastMeat, 1), StationBurnSeconds, new ResourceCost(ResourceType.BurntMeat, 1)),
                 ProcessStation.MakeBurnable(ResourceType.SmallMeat, SmallCookSeconds, new ResourceCost(ResourceType.SmallRoastMeat, 1), StationBurnSeconds, new ResourceCost(ResourceType.BurntMeat, 1)),
