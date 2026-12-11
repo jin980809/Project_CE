@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using ProjectCE.Core;
 using ProjectCE.Core.Api;
@@ -28,6 +29,24 @@ namespace ProjectCE.Features.Outgame
         {
             Worlds = await _flow.Api.ListWorldsAsync();
             _flow.NotifyChanged();
+        }
+
+        /// <summary>
+        /// 빈 칸을 눌러 새 섬을 만든다(와이어프레임 4p). 이름은 "섬 1"처럼 아직 안 쓴 가장 작은 번호로 정한다.
+        /// 방 이름을 비우면 이 이름이 방 이름이 된다.
+        /// </summary>
+        public Task CreateNextWorldAsync() => CreateWorldAsync(NextWorldName());
+
+        private string NextWorldName()
+        {
+            for (var n = 1; ; n++)
+            {
+                var name = $"섬 {n}";
+                if (Worlds.All(w => w.Name != name))
+                {
+                    return name;
+                }
+            }
         }
 
         public async Task CreateWorldAsync(string name)

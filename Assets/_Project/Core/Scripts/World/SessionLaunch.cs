@@ -58,6 +58,22 @@ namespace ProjectCE.Core
             return code;
         }
 
+        /// <summary>
+        /// 섬에서 아웃게임 타이틀로 돌아올 때 보여 줄 안내(예: "방장이 방을 닫았어요."). 섬 쪽이 적고 아웃게임이 열릴 때 꺼낸다.
+        /// 로그인이 끊긴 경우는 <see cref="LoggedOutCode"/>를 쓴다.
+        /// </summary>
+        public static string ReturnNotice { get; private set; }
+
+        public static void SetReturnNotice(string text) => ReturnNotice = string.IsNullOrEmpty(text) ? null : text;
+
+        /// <summary>돌아온 이유를 꺼내고 지운다. 없으면 null.</summary>
+        public static string TakeReturnNotice()
+        {
+            var text = ReturnNotice;
+            ReturnNotice = null;
+            return text;
+        }
+
         public static void SetHost(string roomName, string nickname, long lobbyRoomId = 0)
         {
             Role = Kind.Host;
@@ -94,6 +110,7 @@ namespace ProjectCE.Core
         {
             Clear();
             LoggedOutCode = null;
+            ReturnNotice = null;
         }
 #endif
     }
