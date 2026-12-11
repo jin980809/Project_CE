@@ -47,6 +47,9 @@ namespace ProjectCE.Features.Hunting
         State state = State.Graze;
         Vector3 heading, velocity, threat;
         float timer, clock, phase, speed, travelSpeed, stuck, delay, grazeTime;
+        // 막혀서 비껴 갈 때 지난번 고른 쪽(IslandField.SteerStep), 비껴 간 쪽으로 몸을 돌리는 빠르기(°/초).
+        float steerSide;
+        const float SteerTurn = 360f;
         float walk, run, actWeight;
         bool settled;
 
@@ -371,11 +374,12 @@ namespace ProjectCE.Features.Hunting
             body.rotation = Quaternion.LookRotation(Vector3.ProjectOnPlane(turned, up), up);
         }
 
-        // 지면을 따라 way로 distance만큼 옮긴다. 막히면 false. 멧돼지와 같은 지형 판정(BoarStep)을 쓴다.
+        // 지면을 따라 way로 distance만큼 옮긴다. 멧돼지와 같은 지형 판정(BoarStep)을 쓰고,
+        // 바위·물가에 막히면 비껴 돌아간다(IslandField.SteerStep, 12-11). 어디로도 못 가면 false.
         bool Move(Vector3 way, float distance)
         {
             if (distance <= 0) { velocity = Vector3.zero; return true; }
-            if (!island.BoarStep(body.position, way, distance, out var next, out var normal))
+            if (!island.SteerStep(body.position, way, distance, ref steerSide, false, out var next, out var normal, out var used))
             {
                 velocity = Vector3.zero;
                 stuck += Time.deltaTime;
@@ -394,9 +398,10 @@ namespace ProjectCE.Features.Hunting
             travelSpeed = dt > 0 ? travel / dt : 0;
             Advance(travel);
             body.position = next;
-            // 경사를 절반만 따라 기운다(몸이 길어서 지면 법선을 그대로 쓰면 너무 기울어 보인다).
+            // 경사를 절반만 따라 기운다(몸이 길어서 지면 법선을 그대로 쓰면 너무 기울어 보인다). 비껴 간 쪽으로 몸을 돌린다.
             var up = Vector3.Slerp(Vector3.up, normal, .5f);
-            body.rotation = Quaternion.LookRotation(Vector3.ProjectOnPlane(Flat(body.forward), up), up);
+            var facing = Vector3.RotateTowards(Flat(body.forward), Flat(used), SteerTurn * Mathf.Deg2Rad * dt, 0);
+            body.rotation = Quaternion.LookRotation(Vector3.ProjectOnPlane(facing, up), up);
             return true;
         }
 

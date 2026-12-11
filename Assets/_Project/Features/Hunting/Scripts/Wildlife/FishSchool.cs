@@ -33,6 +33,10 @@ namespace ProjectCE.Features.Hunting
         // 참가자 PC에서 방장이 보낸 위치를 따라가는 빠르기(클수록 바로).
         const float Follow = 12f;
         static readonly Vector3[] Probes = { Vector3.zero, Vector3.forward, Vector3.back, Vector3.left, Vector3.right };
+        // 낚싯대 미끼(12-11): 찌로 다가가는 빠르기 배율, 찌 아래 깊이(m, 보이게 얕게), 입이 찌에 닿게 몸 중심을 찌에서 뺄 거리(m),
+        // 미끼를 쪼며 앞뒤로 움직이는 폭(m)·빠르기.
+        // (12-11 플레이 확인) 찌에서 떨어져 보여서 더 얕고 가깝게 붙였다.
+        const float BaitSpeed = 1.3f, BaitDepth = .12f, BaitMouth = .08f, NibbleSway = .025f, NibbleRate = 9f;
 
         sealed class Fish
         {
@@ -40,6 +44,9 @@ namespace ProjectCE.Features.Hunting
             public Transform body;
             public Vector3 goal;
             public float speed, flee, wiggle;
+            // 낚싯대 찌를 물러 가는 물고기면 true. baitDir: 찌 쪽 방향(입이 찌를 향함).
+            public bool bait;
+            public Vector3 baitDir;
             // 참가자: 방장이 보낸 위치·방향.
             public Vector3 shownAt;
             public Quaternion shownFacing;
@@ -195,6 +202,7 @@ namespace ProjectCE.Features.Hunting
         void Swim(Fish f, float dt, List<Vector3> lures)
         {
             f.flee -= dt;
+            if (f.bait && Nibble(f, dt)) return;
             f.wiggle += dt * (f.flee > 0 ? 14 : 6);
             var gap = f.goal - f.body.position;
             gap.y = 0;
@@ -212,6 +220,86 @@ namespace ProjectCE.Features.Hunting
             // 몸을 좌우로 흔들며 나아간다.
             var face = Quaternion.LookRotation(dir) * Quaternion.Euler(0, Mathf.Sin(f.wiggle) * 12, 0);
             f.body.rotation = Quaternion.RotateTowards(f.body.rotation, face, 360 * dt);
+        }
+
+        // 미끼를 물러 간 물고기가 찌에 닿았으면 그 자리에서 찌를 쪼며 머문다(true). 아직 가는 중이면 false(평소처럼 헤엄).
+        bool Nibble(Fish f, float dt)
+        {
+            var gap = f.goal - f.body.position;
+            gap.y = 0;
+            if (gap.sqrMagnitude > .01f) return false;
+            f.wiggle += dt * NibbleRate;
+            var at = f.goal + f.baitDir * (Mathf.Sin(f.wiggle) * NibbleSway);
+            f.body.position = Vector3.MoveTowards(f.body.position, at, dt);
+            var face = Quaternion.LookRotation(f.baitDir) * Quaternion.Euler(0, Mathf.Sin(f.wiggle * .5f) * 6, 0);
+            f.body.rotation = Quaternion.RotateTowards(f.body.rotation, face, 360 * dt);
+            return true;
+        }
+
+        /// <summary>
+        /// 방장·혼자: lure(찌, 수면 높이) 둘레 range(m) 안에서 가장 가까운 물고기 한 마리를 찌로 보내 미끼를 물게 한다.
+        /// 이미 보낸 물고기가 있으면 true. 보낼 물고기가 없거나 참가자 PC(물고기를 움직이지 않음)면 false.
+        /// </summary>
+        public bool TryBait(Vector3 lure, float range)
+        {
+            if (Remote) return false;
+            Fish best = null;
+            float bestGap = range * range;
+            foreach (var f in fish)
+            {
+                if (!f.body) continue;
+                if (f.bait) return true;
+                if (f.flee > 0) continue;
+                var gap = f.body.position - lure;
+                gap.y = 0;
+                if (gap.sqrMagnitude > bestGap) continue;
+                bestGap = gap.sqrMagnitude;
+                best = f;
+            }
+            if (best == null) return false;
+            var dir = lure - best.body.position;
+            dir.y = 0;
+            dir = dir.sqrMagnitude > 1e-4f ? dir.normalized : best.body.forward;
+            best.bait = true;
+            best.baitDir = dir;
+            best.goal = new Vector3(lure.x, lure.y - BaitDepth, lure.z) - dir * BaitMouth;
+            best.speed = SwimSpeed * BaitSpeed;
+            return true;
+        }
+
+        /// <summary>
+        /// 물고기가 찌를 물었는지. 방장·혼자는 찌로 보낸 물고기가 찌에 다 와서 쪼기 시작했을 때만(지나가는 물고기는 세지 않음),
+        /// 참가자는 방장이 보낸 위치로 입이 찌 수평 reach(m) 안에 있는지 본다.
+        /// </summary>
+        public bool Biting(Vector3 lure, float reach)
+        {
+            foreach (var f in fish)
+            {
+                if (!f.body || f.flee > 0) continue;
+                if (!Remote)
+                {
+                    if (!f.bait) continue;
+                    var left = f.goal - f.body.position;
+                    left.y = 0;
+                    if (left.sqrMagnitude <= .0025f) return true;
+                    continue;
+                }
+                var mouth = f.body.position + f.body.forward * BaitMouth - lure;
+                mouth.y = 0;
+                if (mouth.sqrMagnitude <= reach * reach) return true;
+            }
+            return false;
+        }
+
+        /// <summary>찌를 거뒀다: 미끼를 물러 가던 물고기는 다시 돌아다닌다(놀라게 하려면 Scare를 따로 부른다).</summary>
+        public void ReleaseBait()
+        {
+            foreach (var f in fish)
+            {
+                if (!f.bait) continue;
+                f.bait = false;
+                if (f.body) f.goal = f.body.position;
+            }
         }
 
         void PickGoal(Fish f, List<Vector3> lures)
@@ -255,6 +343,7 @@ namespace ProjectCE.Features.Hunting
                 var away = f.body.position - point;
                 away.y = 0;
                 if (away.sqrMagnitude > radius * radius) continue;
+                f.bait = false;
                 if (away.sqrMagnitude < 1e-4f) away = Random.insideUnitSphere;
                 away.y = 0;
                 var at = f.body.position + away.normalized * WanderRange;

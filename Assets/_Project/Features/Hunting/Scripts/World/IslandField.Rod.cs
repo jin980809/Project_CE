@@ -5,9 +5,11 @@ namespace ProjectCE.Features.Hunting
 {
     // 나무 낚시대 낚시(12-08). 낚시대를 들고 물가에서 좌클릭하면 몸 앞 물에 찌를 던지고, 찌가 흔들릴 때(입질) 좌클릭하면 물고기를 낚는다.
     // - 서서 던지면 서서 낚는 클립, Z로 앉아 있을 때 던지면 앉아서 낚는 클립(앉은 자세를 거쳐 들어가고, 거두면 다시 앉은 자세).
-    // - 입질은 던진 뒤 BiteMin~BiteMax초 사이에 한 번 온다. BiteWindow초 안에 당기면 날생선 1마리, 늦으면 물고기가 미끼만 먹고 달아나 다시 기다린다.
-    //   입질 전에 당기면 빈 낚시를 거둔다. 우클릭·이동 키·일어나기·다른 것 들기로도 거둔다.
-    // - 기다리는 동안 근처 물고기(FishSchool)가 찌 쪽으로 모여든다(보이는 것일 뿐 잡히는 것과는 따로).
+    // - 던지고 BiteMin~BiteMax초 뒤 가까운 물고기 한 마리가 찌로 헤엄쳐 와서(12-11) 입이 찌에 닿으면 그때 찌가 흔들린다(입질).
+    //   BiteWindow초 안에 당기면 그 물고기가 걸려 올라오고 날생선 1마리, 늦으면 미끼만 먹고 달아나(놀라 흩어짐) 다시 기다린다.
+    //   둘레에 물고기가 없으면 올 때까지 기다린다. 참가자 PC는 물고기를 움직이지 못하므로 방장이 찌 쪽으로 보내는 물고기가 찌에 닿기를 기다린다.
+    //   입질 전에 당기면 빈 낚시를 거두고 오던 물고기는 달아난다. 우클릭·이동 키·일어나기·다른 것 들기로도 거둔다.
+    // - 기다리는 동안 근처 물고기(FishSchool)가 찌 쪽으로 자주 지나간다.
     // 창 낚시(돌 창)는 보이는 물고기를 겨눠 찌르고, 낚시대는 물고기가 안 보여도 되지만 기다려야 한다.
     public sealed partial class IslandField
     {
@@ -16,14 +18,17 @@ namespace ProjectCE.Features.Hunting
         // 찌를 던지는 거리(m, 먼 곳부터 물인 곳을 찾음), 물이 이 거리(m) 안에 있어야 던질 수 있다.
         static readonly float[] CastDistances = { 6f, 5f, 4f, 3f, 2.2f };
         const float RodWaterReach = 7f;
-        // 던진 뒤 입질까지(초), 입질 동안 당길 수 있는 시간(초), 던질 때 드는 기력(모두 임시값).
-        const float BiteMin = 4f, BiteMax = 12f, BiteWindow = 1.1f, CastStamina = 3f;
+        // 던진 뒤 물고기가 찌로 오기 시작할 때까지(초), 입질 동안 당길 수 있는 시간(초), 던질 때 드는 기력(모두 임시값).
+        const float BiteMin = 3f, BiteMax = 8f, BiteWindow = 1.1f, CastStamina = 3f;
+        // 찌로 보낼 물고기를 찾는 둘레(m), 못 찾았을 때 다시 찾는 간격(초), 물고기 입이 찌에서 이만큼(m) 안이면 입질,
+        // 보낸 물고기가 이 시간(초) 안에 못 오면(막힘) 다시 고른다. 참가자 PC는 방장이 움직이는 물고기가 지나가기를 기다리므로 조금 넓게 본다.
+        const float BaitSearch = 10f, BaitRetry = 1f, BiteReach = .25f, RemoteBiteReach = .45f, BaitPatience = 15f;
         // 클립에서 재지 못했을 때 찌가 손을 떠나는 때(초), 찌가 날아가는 시간(초), 거두는 클립을 기다리는 최대 시간(초).
         const float DefaultCastAt = 1.2f, CastFlight = .6f, ReelLimit = 6f, ReelVisual = 1.6f;
 
         SurvivorRod rodView;
         RodState rodState;
-        float rodClock, biteClock;
+        float rodClock, biteClock, baitClock;
         bool rodSitting, rodHooked;
         Vector3 bobberAt;
 
@@ -84,6 +89,7 @@ namespace ProjectCE.Features.Hunting
                 {
                     rodState = RodState.Waiting;
                     biteClock = Random.Range(BiteMin, BiteMax);
+                    baitClock = 0;
                 }
                 else if (click)
                 {
@@ -99,8 +105,20 @@ namespace ProjectCE.Features.Hunting
                     return;
                 }
                 if ((biteClock -= dt) > 0) return;
-                rodState = RodState.Biting;
-                biteClock = BiteWindow;
+                // 기다린 뒤: 가까운 물고기 한 마리를 찌로 보내고(방장·혼자), 그 입이 찌에 닿으면 그때 찌가 흔들린다(입질).
+                if (fishSchool.Biting(bobberAt, RemoteWildlife ? RemoteBiteReach : BiteReach))
+                {
+                    rodState = RodState.Biting;
+                    biteClock = BiteWindow;
+                    return;
+                }
+                baitClock += dt;
+                if (baitClock > BaitPatience)
+                {
+                    fishSchool.ReleaseBait();
+                    baitClock = 0;
+                }
+                if (!RemoteWildlife && !fishSchool.TryBait(bobberAt, BaitSearch)) biteClock = BaitRetry;
                 return;
             }
             // 입질 중
@@ -111,9 +129,14 @@ namespace ProjectCE.Features.Hunting
             }
             if ((biteClock -= dt) > 0) return;
             camp.Notify("물고기가 미끼만 건드리고 달아났어요");
+            fishSchool.Scare(bobberAt, BaitScare);
             rodState = RodState.Waiting;
             biteClock = Random.Range(BiteMin, BiteMax);
+            baitClock = 0;
         }
+
+        // 놓친 물고기·빈 낚시를 거둘 때 찌 둘레에서 놀라 달아나는 둘레(m).
+        const float BaitScare = 1.2f;
 
         // 몸 앞 물 위(가장 먼 곳부터)에 찌를 던진다.
         void Cast()
@@ -154,21 +177,28 @@ namespace ProjectCE.Features.Hunting
         // 줄을 감아 거둔다. caught면 물고기가 걸려 올라오고 가방에 들어간다.
         void Reel(bool caught, string message)
         {
+            bool lineOut = BobberOnWater;
             rodHooked = caught;
             rodState = RodState.Reeling;
             rodClock = 0;
             if (caught)
             {
-                // 찌 근처 물고기 한 마리는 화면에서 없앤다(걸려 올라온 것).
+                // 찌를 물고 있던 물고기(찌에 가장 가까운 것)가 걸려 올라온다.
                 caughtFishId = 0;
-                fishSchool?.TryCatch(bobberAt, 2f);
+                fishSchool?.TryCatch(bobberAt, 1f);
+                fishSchool?.ReleaseBait();
                 LandFish(bobberAt, true);
+                return;
             }
-            else if (message != null) camp.Notify(message);
+            // 빈 낚시를 거두면 찌로 오던 물고기는 놀라 달아난다.
+            if (lineOut) fishSchool?.Scare(bobberAt, BaitScare);
+            fishSchool?.ReleaseBait();
+            if (message != null) camp.Notify(message);
         }
 
         void StopRod()
         {
+            if (rodState != RodState.Idle) fishSchool?.ReleaseBait();
             rodState = RodState.Idle;
             rodHooked = false;
         }

@@ -631,20 +631,41 @@ namespace ProjectCE.Features.Hunting
         }
 
         // Nearest open, walkable ground around a spot where an animal is wedged, closest ring first.
+        // (12-11) 돌산 속으로 옮기지 않게 하늘에서 본 바위 아래는 빼고, 가까이 없으면 UnwedgeFar m까지 넓혀 찾는다
+        // (돌산 깊숙이 들어가 버린 짐승도 밖으로 나오게).
         internal bool Unwedge(Vector3 from, out Vector3 free, out Vector3 normal)
         {
-            for (int ring = 1; ring <= UnwedgeRings; ring++)
+            for (int ring = 1; ring <= UnwedgeRings + UnwedgeFarRings; ring++)
+            {
+                float reach = ring <= UnwedgeRings ? ring * UnwedgeStep : UnwedgeRings * UnwedgeStep + (ring - UnwedgeRings) * UnwedgeFarStep;
                 for (int spoke = 0; spoke < UnwedgeSpokes; spoke++)
                 {
                     var way = Quaternion.Euler(0, (spoke + ring * .5f) * 360f / UnwedgeSpokes, 0) * Vector3.forward;
-                    if (!LandHit(from + way * (ring * UnwedgeStep), out var hit) || hit.normal.y < .76f || !OpenAround(hit.point)) continue;
+                    if (!LandHit(from + way * reach, out var hit) || hit.normal.y < .76f || !OpenAround(hit.point) || RockOver(hit.point, BoarRock)) continue;
                     free = hit.point;
                     normal = hit.normal;
                     return true;
                 }
+            }
             free = from;
             normal = Vector3.up;
             return false;
+        }
+
+        // 가까운 곳에 빈 땅이 없을 때 더 넓혀 찾는 고리 수와 간격(m): 1.6m 다음 .5m씩 6m까지.
+        const int UnwedgeFarRings = 9;
+        const float UnwedgeFarStep = .5f;
+
+        /// <summary>
+        /// 하늘에서 내려다봐서 이 땅(ground) 위를 바위 등 장애물이 clearance(m)보다 높게 덮고 있으면 true(바위 속이거나 바위 밑).
+        /// ObstacleAt·SceneryAt은 땅 바로 위에서 아래로 쏘므로, 돌산처럼 큰 바위 속에서는 레이가 바위 안에서 시작해 못 맞혀
+        /// 바위 속이 빈 땅으로 보였다(12-11: 사슴이 돌산에 끼고 Unwedge가 바위 속으로 옮김).
+        /// </summary>
+        bool RockOver(Vector3 ground, float clearance)
+        {
+            float top = Mathf.Max(world.Area.max.y, ground.y) + 60f;
+            var ray = new Ray(new Vector3(ground.x, top, ground.z), Vector3.down);
+            return world.Obstacle(ray, out var hit, top - ground.y) && hit.point.y - ground.y > clearance;
         }
 
         // ---- 생존자 이동: CharacterController(캡슐)로 물리 충돌한다.
@@ -1413,6 +1434,7 @@ namespace ProjectCE.Features.Hunting
         {
             pickedRat = r;
             BeginPick(r.TailTip);
+            SpearsBack(PullSpears(r));
             ArrowsBack(ReturnArrows(a => a.rat == r));
             for (int i = arrows.Count - 1; i >= 0; i--)
             {
@@ -1427,6 +1449,7 @@ namespace ProjectCE.Features.Hunting
         {
             pickedCritter = c;
             BeginPick(TreeCritters.Grip(c));
+            SpearsBack(PullSpears(c));
             ArrowsBack(ReturnArrows(a => a.body && a.body.IsChildOf(c.Root)));
             for (int i = arrows.Count - 1; i >= 0; i--)
             {
@@ -1441,6 +1464,7 @@ namespace ProjectCE.Features.Hunting
             picked = h;
             BeginPick(h.ragdoll.Ears);
             // The arrows are pulled out first.
+            SpearsBack(PullSpears(h));
             ArrowsBack(ReturnArrows(a => a.hare == h));
             for (int i = arrows.Count - 1; i >= 0; i--)
             {
@@ -1835,6 +1859,9 @@ namespace ProjectCE.Features.Hunting
             // 몸에 박혀 있던 내 화살은 뽑아 가방에 넣는다.
             int arrowsBack = ReturnArrows(a => InBody(a, body));
             if (arrowsBack > 0) gained.Append(", 화살 ").Append(arrowsBack);
+            // 몸에 꽂혀 있던 내 창도 뽑아 가방에 넣는다(12-11).
+            int spearsBack = PullSpears(body);
+            if (spearsBack > 0) gained.Append(", 창 ").Append(spearsBack);
             string bodyName = CarcassName(body);
             LeaveRemains(CarcassPoint(body), RemainsSize(body));
             RemoveCarcass(body);
@@ -1863,6 +1890,11 @@ namespace ProjectCE.Features.Hunting
         void ArrowsBack(int count)
         {
             if (count > 0) camp.Notify("박힌 화살 " + count + "개를 뽑아 챙겼어요");
+        }
+
+        void SpearsBack(int count)
+        {
+            if (count > 0) camp.Notify("박힌 창을 뽑아 챙겼어요");
         }
 
         // 남는 뼈 무더기 크기(늑대 = 1).
@@ -2179,7 +2211,9 @@ namespace ProjectCE.Features.Hunting
         // 돌 창을 들고 우클릭을 누르고 있으면 활처럼 어깨 너머로 조준하고(십자선), 창을 오른 어깨 위로 젖혀 든다(Archer.Javelin).
         // 좌클릭으로 내던지면 창이 손을 떠나 날아가 짐승·나무·땅에 박힌다. 물에 들어가면 그 둘레 물고기를 잡는다. 어디서든 던질 수 있다.
         // 던진 창은 박히는 순간 가방에서 빠지고(날아가는 동안은 다시 들 수 없음), 박힌 곳 가까이 가서 E로 회수한다(가방에 다시 들어감).
-        // 짐승을 맞힌 창은 몸에 박혀 따라가지 않고 그 자리 아래로 떨어진다(짐승이 달아나거나 치워져도 창을 잃지 않게).
+        // 물고기를 꿴 창은 회수할 때 물고기도 가방에 들어간다(12-11, 맞히기만 해서는 들어오지 않음).
+        // 짐승을 맞힌 창은 화살처럼 몸에 꽂혀 따라간다(12-11). 쓰러진 짐승에 꽂힌 창은 E로 뽑고, 줍거나 손질하면 같이 돌려받는다.
+        // 짐승이 멀어져 치워지는 등 창과 함께 사라지면 가방에 돌려준다(창을 잃지 않게).
 
         // 창이 나가는 빠르기(m/s), 젖혀 드는 시간, 던지는 동작 시간(초), 한 번 던지는 데 드는 기력(모두 임시값).
         // 젖혀 드는 시간과 던지는 동작 시간은 다른 사람 아바타(SurvivorGear)도 같은 값으로 보인다.
@@ -2204,16 +2238,20 @@ namespace ProjectCE.Features.Hunting
             public Transform body;
             public Vector3 tip, velocity;
             public bool stuck, wet;
-            // 짐승에게 맞고 떨어지는 중(다시 짐승을 맞히지 않고, 땅에 닿으면 눕는다).
-            public bool spent;
+            // 박힌 짐승(12-11: 맞힌 짐승 몸에 꽂힌 채 따라간다). 화살처럼 Hare·FieldRat·FieldBoar·FieldWolf·FieldDeer·Critter 중 하나.
+            // lastAt: 짐승과 함께 사라졌을 때(멀어져 치워짐 등) 창을 돌려주거나 내려놓을 자리.
+            public object host;
+            public Vector3 lastAt;
             // 가방에서 창을 뺐는지. 날아가는 동안은 아직 가방에 있다(방장이 물고기·짐승 맞히기를 "가방에 창이 있는지"로 판정하므로).
             public bool paid;
             // 내 창 번호(다른 사람에게 박힌 자리·회수를 알릴 때). 다른 사람 창(ghost)은 보이기만 하고 key로 찾는다.
             public int id;
             public bool ghost;
             public long key;
-            // 물에 들어가며 물고기를 잡아 창끝에 꽂혀 있다.
+            // 물에 들어가며 물고기를 잡아 창끝에 꽂혀 있다. 물고기는 창을 회수할 때 가방에 들어간다(12-11).
             public bool fish;
+            // fishOk: 회수하면 가방에 넣을 물고기(혼자·방장은 바로, 참가자는 방장이 허락한 뒤). fishPending: 참가자가 방장 답을 기다리는 중.
+            public bool fishOk, fishPending;
         }
         readonly List<ThrownSpear> spears = new List<ThrownSpear>();
 
@@ -2243,6 +2281,8 @@ namespace ProjectCE.Features.Hunting
             if (s.ghost) return;
             if (!PaySpear(s))
             {
+                // 짐승에 꽂힌 창이어도 돌려주지 않는다(가방에 창이 없었음).
+                s.host = null;
                 if (s.body) Destroy(s.body.gameObject);
                 NotifySpearGone(s);
                 return;
@@ -2355,8 +2395,11 @@ namespace ProjectCE.Features.Hunting
                 if (!s.body)
                 {
                     spears.RemoveAt(i);
+                    // 짐승 몸과 함께 사라진 내 창은 돌려받는다.
+                    if (s.host != null && !s.ghost) SpearLostWithHost(s);
                     continue;
                 }
+                if (s.host != null) s.lastAt = s.body.position;
                 if (s.stuck) continue;
                 var next = s.tip;
                 StepArrow(ref next, ref s.velocity, dt);
@@ -2390,93 +2433,162 @@ namespace ProjectCE.Features.Hunting
             var at = Vector3.Lerp(from, to, t);
             s.velocity *= SpearWaterSlow;
             // 다른 사람 창은 보이기만 한다(물고기는 던진 사람 PC가 잡고, 박힌 자리 소식에 물고기가 같이 온다).
-            if (s.spent || s.ghost || fishSchool == null) return;
+            if (s.ghost || fishSchool == null) return;
             caughtFishId = 0;
             if (fishSchool.TryCatch(at, SpearFishRadius))
             {
+                // 물고기는 창끝에 꿰여 보이기만 하고, 창을 회수할 때 가방에 넣는다.
                 s.fish = true;
                 SurvivorBlade.ShowFish(s.body, true);
-                LandFish(at, false);
+                if (RemoteWildlife)
+                {
+                    // 참가자: 방장 물속의 그 물고기를 지금 없애고 판정받아야 하므로 바로 묻는다. 허락이 오면 회수할 때 넣는다(ApplyFishLanded).
+                    s.fishPending = true;
+                    LandFish(at, false);
+                }
+                else s.fishOk = true;
             }
             else fishSchool.Scare(at, SpearScareRadius);
         }
 
-        // 창이 무언가에 닿았으면 true. 짐승이면 상처를 주고 떨어지기 시작하고, 땅·나무면 박힌다.
+        /// <summary>참가자: 창으로 잡은 물고기에 방장이 답했다. 기다리는 창이 있으면 회수할 때 넣고, 이미 회수했으면 지금 넣는다. 그 창이면 true.</summary>
+        bool SpearFishAnswered(bool ok)
+        {
+            foreach (var s in spears)
+            {
+                if (s.ghost || !s.fishPending) continue;
+                s.fishPending = false;
+                s.fishOk = ok;
+                if (!ok)
+                {
+                    s.fish = false;
+                    if (s.body) SurvivorBlade.ShowFish(s.body, false);
+                    camp.Notify("물고기를 놓쳤어요");
+                    if (s.stuck) NotifySpearSettled(s);
+                }
+                return true;
+            }
+            return false;
+        }
+
+        // 짐승에 박힌 창이 짐승과 함께 없어졌다(치워짐): 가방에 돌려주고, 가방이 가득이면 그 자리 땅에 내려놓는다.
+        void SpearLostWithHost(ThrownSpear s)
+        {
+            s.host = null;
+            if (supplies == null || supplies.Add(ResourceType.Spear, 1) > 0)
+            {
+                NotifySpearGone(s);
+                camp.Notify("짐승에 박혀 있던 창을 챙겼어요");
+                return;
+            }
+            if (blade == null)
+            {
+                NotifySpearGone(s);
+                return;
+            }
+            s.body = blade.CreateThrown();
+            LaySpear(s, s.lastAt);
+            spears.Add(s);
+            NotifySpearSettled(s);
+        }
+
+        // 창을 point 땅 위에 눕힌다(짐승에서 빠진 창).
+        void LaySpear(ThrownSpear s, Vector3 point)
+        {
+            var down = new Ray(point + Vector3.up, Vector3.down);
+            if (world.Ground(down, out var hit, 4)) point = hit.point;
+            var flat = Flat(s.body.forward);
+            if (flat.sqrMagnitude < .5f) flat = Flat(_player.forward);
+            flat.Normalize();
+            s.body.SetParent(null, true);
+            s.body.SetPositionAndRotation(point + Vector3.up * SpearLieHeight - flat * (SurvivorBlade.Length * .5f), Quaternion.LookRotation(flat));
+            s.tip = s.body.position + flat * SurvivorBlade.Length;
+            s.velocity = Vector3.zero;
+            s.stuck = true;
+        }
+
+        // 쓰러진 짐승에서만 창을 뽑을 수 있다(살아 있는 짐승에 박힌 창은 따라다닌다).
+        static bool HostDown(object host) =>
+            host is Hare h ? h.state == HareState.Dead
+            : host is FieldRat r ? r.Dead
+            : host is FieldBoar b ? b.Dead
+            : host is FieldWolf w ? w.Dead
+            : host is FieldDeer d ? d.Dead
+            : true;
+
+        static bool SpearInBody(ThrownSpear s, object body) =>
+            s.host != null && (s.host == body || body is TreeCritters.Critter c && s.body && s.body.IsChildOf(c.Root));
+
+        /// <summary>짐승을 줍거나 손질할 때: 몸에 박힌 내 창을 뽑아 가방에 넣는다(가득이면 발밑에 내려놓음). 넣은 개수.
+        /// 다른 사람 창은 몸에서 빼 그 자리에 둔다(주인이 회수함).</summary>
+        int PullSpears(object body)
+        {
+            int got = 0;
+            for (int i = spears.Count - 1; i >= 0; i--)
+            {
+                var s = spears[i];
+                if (!s.body || !SpearInBody(s, body)) continue;
+                s.host = null;
+                if (s.ghost)
+                {
+                    s.body.SetParent(null, true);
+                    continue;
+                }
+                if (supplies == null || supplies.Add(ResourceType.Spear, 1) > 0)
+                {
+                    got++;
+                    Destroy(s.body.gameObject);
+                    spears.RemoveAt(i);
+                    NotifySpearGone(s);
+                    continue;
+                }
+                LaySpear(s, _player.position);
+                NotifySpearSettled(s);
+            }
+            return got;
+        }
+
+        // 창이 무언가에 닿았으면 true. 짐승이면 상처를 주고 그 몸에 꽂히고, 땅·나무면 박힌다.
         bool StrikeSpear(ThrownSpear s, Vector3 from, Vector3 to)
         {
-            Vector3 point;
-            // 다른 사람 창은 짐승을 맞히지 않고 나무·땅에만 꽂힌다(맞힌 것은 던진 사람 PC가 정하고, 박힌 자리는 SettleRemote로 맞춤).
+            if (!HitAlong(from, to, out var point, out var hare, out var rat, out var critter, out var boar, out var wolf, out var deerHit)) return false;
+            var way = s.velocity.normalized;
+            object animal = null;
+            Transform bone = null;
+            if (hare != null) { animal = hare; bone = hare.ragdoll.Nearest(point); }
+            else if (rat != null) { animal = rat; bone = rat.Nearest(point); }
+            else if (critter != null) { animal = critter; bone = critter.Root; }
+            else if (boar != null) { animal = boar; bone = boar.Nearest(point); }
+            else if (wolf != null) { animal = wolf; bone = wolf.Nearest(point); }
+            else if (deerHit != null) { animal = deerHit; bone = deerHit.Nearest(point); }
+            s.tip = point + way * SpearDepth;
+            PlaceSpear(s);
+            // 다른 사람 창은 보이기만 한다: 맞히기·놀라게 하기는 던진 사람 PC가 하고, 이 PC 짐승에도 꽂혀 보이게만 한다.
             if (s.ghost)
             {
-                if (!SolidAlong(from, to, out point)) return false;
-                s.tip = point + s.velocity.normalized * SpearDepth;
-                PlaceSpear(s);
+                if (bone != null)
+                {
+                    s.host = animal;
+                    s.body.SetParent(bone, true);
+                }
                 s.stuck = true;
                 return true;
             }
-            if (s.spent)
+            if (animal != null)
             {
-                if (!SolidAlong(from, to, out point)) return false;
-                // 맞고 떨어진 창은 땅 위에 눕는다.
-                var flat = Flat(s.velocity);
-                if (flat.sqrMagnitude < .5f) flat = Flat(s.body.forward);
-                if (flat.sqrMagnitude < .5f) flat = Flat(_player.forward);
-                s.body.SetPositionAndRotation(point + Vector3.up * SpearLieHeight - flat * (SurvivorBlade.Length * .5f), Quaternion.LookRotation(flat));
-                s.tip = s.body.position + flat * SurvivorBlade.Length;
-                Settle(s);
-                return true;
-            }
-            if (!HitAlong(from, to, out point, out var hare, out var rat, out var critter, out var boar, out var wolf, out var deerHit)) return false;
-            var way = s.velocity.normalized;
-            object animal = null;
-            if (hare != null) animal = hare;
-            else if (rat != null) animal = rat;
-            else if (boar != null) animal = boar;
-            else if (wolf != null) animal = wolf;
-            else if (deerHit != null) animal = deerHit;
-            if (animal != null || critter != null)
-            {
-                if (hare == null || hare.state != HareState.Dead)
+                // 화살처럼 맞힌 뼈에 꽂혀 짐승과 함께 움직인다(살아서 달아나면 따라가고, 쓰러지면 몸에 꽂힌 채 남는다).
+                if (critter != null) critters.Kill(critter, s.velocity);
+                else if (hare == null || hare.state != HareState.Dead) HitAnimal(animal, way * SpearBlow, point);
+                if (bone != null)
                 {
-                    if (critter != null) critters.Kill(critter, s.velocity);
-                    else HitAnimal(animal, way * SpearBlow, point);
+                    s.host = animal;
+                    s.lastAt = s.body.position;
+                    s.body.SetParent(bone, true);
                 }
-                // 맞힌 자리에서 힘을 잃고 아래로 떨어진다.
-                s.spent = true;
-                s.tip = point;
-                s.velocity = s.velocity * .1f + Vector3.up;
-                PlaceSpear(s);
-                Startle(point);
-                return true;
             }
-            s.tip = point + way * SpearDepth;
-            PlaceSpear(s);
             Startle(point);
             Settle(s);
             return true;
-        }
-
-        // 나무·바위·땅 중 가장 가까운 것(짐승은 빼고).
-        bool SolidAlong(Vector3 from, Vector3 to, out Vector3 point)
-        {
-            point = to;
-            var way = to - from;
-            float length = way.magnitude;
-            if (length < 1e-4f) return false;
-            var ray = new Ray(from, way);
-            bool found = false;
-            if (world.Obstacle(ray, out var hit, length))
-            {
-                found = true;
-                length = hit.distance;
-                point = hit.point;
-            }
-            if (world.Ground(ray, out hit, length))
-            {
-                found = true;
-                point = hit.point;
-            }
-            return found;
         }
 
         // ---- 박힌 창·화살 회수 (12-10)
@@ -2492,7 +2604,7 @@ namespace ProjectCE.Features.Hunting
             float best = float.MaxValue;
             foreach (var s in spears)
             {
-                if (!s.stuck || s.ghost || !s.body) continue;
+                if (!s.stuck || s.ghost || !s.body || s.host != null && !HostDown(s.host)) continue;
                 float gap = GearGap(s.body.position + s.body.forward * (SurvivorBlade.Length * .5f));
                 if (gap < float.MaxValue && !Facing(s.body.position + s.body.forward * (SurvivorBlade.Length * .5f), Mathf.Sqrt(gap) - SurvivorBlade.Length * .5f)) continue;
                 if (gap >= best) continue;
@@ -2539,10 +2651,18 @@ namespace ProjectCE.Features.Hunting
                 camp.Notify("가방이 가득 차 창을 회수할 수 없어요");
                 return;
             }
+            s.host = null;
             Destroy(s.body.gameObject);
             spears.Remove(s);
             NotifySpearGone(s);
-            camp.Notify("창을 회수했어요");
+            // 창끝에 꿴 물고기는 이제 가방에 넣는다. 참가자가 아직 방장 답을 기다리면 답이 올 때 넣는다(SpearFishAnswered).
+            if (!s.fish || s.fishPending)
+            {
+                camp.Notify("창을 회수했어요");
+                return;
+            }
+            int fish = supplies != null ? supplies.Add(ResourceType.Fish, 1) : 1;
+            camp.Notify(fish > 0 ? "창을 회수했어요 +날생선 1" : "창을 회수했어요 (가방이 가득 차 물고기를 놓쳤어요)");
         }
 
         // 손 닿는 곳의 내 화살을 가방에 들어가는 만큼 모두 줍는다.
@@ -3478,6 +3598,7 @@ namespace ProjectCE.Features.Hunting
             var end = from + direction * distance;
             if (!LandHit(end, out var hit) || hit.normal.y < .7f || hit.point.y - from.y > BoarClimb) return false;
             if (SceneryAt(hit.point, .8f, out var rock) && rock.point.y - hit.point.y > BoarRock) return false;
+            if (RockOver(hit.point, BoarRock)) return false;
             var delta = hit.point - from;
             if (delta.sqrMagnitude > 1e-6f)
             {
@@ -3489,6 +3610,65 @@ namespace ProjectCE.Features.Hunting
             next = hit.point;
             up = hit.normal;
             return true;
+        }
+
+        // ---- 큰 짐승(멧돼지·사슴·늑대) 우회 (12-11)
+        // 예전에는 가려는 쪽이 바위·물가에 막히면 그 자리에서 같은 쪽으로만 계속 밀어 끼어 있었다(도망·추격이 멈춤).
+        // 이제 가려는 쪽 SteerLook m 앞이 막혔으면 좌우로 SteerAngle씩 벌려 가며 트인 쪽을 찾아 그쪽으로 한 걸음 간다.
+        // 한 번 고른 쪽(side)을 기억해 바위 둘레를 한 방향으로 돌아가게 한다(좌우로 번갈아 흔들리지 않게).
+        // 앞이 다 막혀 있으면(가파른 비탈에서 멀리 보면 막히는 경우 등) 바로 한 걸음만 되는 쪽이라도 간다.
+        // 멀리 보는 거리는 짧게 둔다(물가에 선 생존자를 쫓을 때 그 너머 물을 보고 옆으로 새지 않게).
+        const float SteerLook = .8f, SteerAngle = 25f;
+        const int SteerTries = 6;
+
+        /// <summary>
+        /// way로 distance만큼 가되 막혔으면 비껴 간다. used: 실제로 간 방향. side: 지난번 비낀 쪽(+1 오른쪽, -1 왼쪽, 짐승마다 기억).
+        /// avoidFire면 불·텐트 곁으로는 들어가지 않는다(늑대).
+        /// </summary>
+        internal bool SteerStep(Vector3 from, Vector3 way, float distance, ref float side, bool avoidFire,
+            out Vector3 next, out Vector3 up, out Vector3 used)
+        {
+            way.y = 0;
+            used = way.sqrMagnitude > 1e-6f ? way.normalized : Vector3.forward;
+            if (side == 0) side = Random.value < .5f ? 1 : -1;
+            var wanted = used;
+            // 1) 멀리 봐도 트인 쪽(가려는 쪽 먼저, 그다음 기억한 쪽부터 좌우로 벌려 감).
+            for (int i = 0; i <= SteerTries * 2; i++)
+            {
+                var dir = SteerWay(wanted, i, side);
+                if (!BoarStep(from, dir, Mathf.Max(distance, SteerLook), out _, out _)) continue;
+                if (!SteerOk(from, dir, distance, avoidFire, out next, out up)) continue;
+                if (i > 0) side = (i % 2 == 1) ? side : -side;
+                used = dir;
+                return true;
+            }
+            // 2) 한 걸음만이라도 되는 쪽.
+            for (int i = 0; i <= SteerTries * 2; i++)
+            {
+                var dir = SteerWay(wanted, i, side);
+                if (!SteerOk(from, dir, distance, avoidFire, out next, out up)) continue;
+                if (i > 0) side = (i % 2 == 1) ? side : -side;
+                used = dir;
+                return true;
+            }
+            next = from;
+            up = Vector3.up;
+            return false;
+        }
+
+        // i = 0이면 가려는 쪽, 그다음은 side 쪽 25°, 반대쪽 25°, side 쪽 50°, ... 순서.
+        static Vector3 SteerWay(Vector3 wanted, int i, float side)
+        {
+            if (i == 0) return wanted;
+            int ring = (i + 1) / 2;
+            float sign = i % 2 == 1 ? side : -side;
+            return Quaternion.Euler(0, sign * ring * SteerAngle, 0) * wanted;
+        }
+
+        bool SteerOk(Vector3 from, Vector3 dir, float distance, bool avoidFire, out Vector3 next, out Vector3 up)
+        {
+            if (!BoarStep(from, dir, distance, out next, out up)) return false;
+            return !avoidFire || !Repels(next) || Repels(from);
         }
 
         // 두 점 사이를 나무·바위가 가리지 않으면 true. 멧돼지가 생존자를 보는지 판단한다.
