@@ -32,6 +32,8 @@ namespace ProjectCE.Features.Inventory
         private IGatherWorker _worker;
         private Quickbar _quickbar;
         private ResourceNode _nearby;
+        // 지금 E·좌클릭이 향하는 채집물에 흰 아웃라인(12-10). 나무는 줄기 콜라이더(WorldGen ColliderFit)와 같은 모델에 붙는다.
+        private readonly OutlineMarker _outline = new OutlineMarker();
         private ResourceNode _chopping;
         private ResourceNode _pickingUp;
         private float _pickupAt;
@@ -350,8 +352,18 @@ namespace ProjectCE.Features.Inventory
             _messageUntil = Time.unscaledTime + 1.5f;
         }
 
+        // 채집할 수 있는 대상(도끼·곡괭이가 필요하면 든 채로)에만 아웃라인을 붙인다. 베는 중·줍는 중에는 뗀다.
+        private void LateUpdate()
+        {
+            var node = _nearby;
+            bool show = node != null && node.Available && _chopping == null && _pickingUp == null && _pickingItems.Count == 0
+                && (!node.RequiresChop || HasTool(node));
+            _outline.Set(show ? node.gameObject : null);
+        }
+
         private void OnDisable()
         {
+            _outline.Clear();
             if (_chopping != null) StopChop();
             PlayerFocus.ChopTargeted = false;
             _pickingUp = null;

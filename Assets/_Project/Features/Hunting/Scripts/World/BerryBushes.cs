@@ -1,6 +1,6 @@
 using System.Collections.Generic;
+using ProjectCE.Core;
 using UnityEngine;
-using UnityEngine.Experimental.Rendering;
 
 namespace ProjectCE.Features.Hunting
 {
@@ -15,8 +15,8 @@ namespace ProjectCE.Features.Hunting
     /// 열린 덤불에는 빨간 열매 모양을 얹고, 따면 사라졌다가 다시 열릴 때 보인다.
     /// 로컬 멀티에서 누가 땄는지는 IslandField(Net)가 방장에게 물어서 맞춘다(PickKey로 적용).
     ///
-    /// 흰 아웃라인(12-10, Highlight): 가리킨 덤불은 같은 프리팹 사본 두 벌(가림막·윤곽, Hunting/Outline 셰이더)을 그 자리에 겹쳐
-    /// 바깥 테두리만 그린다. 가리킨 열매는 열매 렌더러에 같은 두 재질을 덧붙인다.
+    /// 흰 아웃라인(12-10, Highlight): 가리킨 덤불은 같은 프리팹 사본(보이지 않음)을 그 자리에 놓고 Core OutlineMarker로
+    /// 바깥 테두리만 그린다. 가리킨 열매는 열매 모양 오브젝트에 같은 방식으로 붙인다.
     /// </summary>
     public sealed class BerryBushes
     {
@@ -277,27 +277,13 @@ namespace ProjectCE.Features.Hunting
             return new Vector3(Mathf.Cos(a) * r, h, Mathf.Sin(a) * r);
         }
 
-        // ---- 흰 아웃라인 (12-10)
+        // ---- 흰 아웃라인 (12-10, 그리기는 Core OutlineMarker)
+        // 덤불은 지형 나무라 오브젝트가 없어서, 같은 프리팹 사본을 그 자리에 놓고 렌더러는 끈 채 아웃라인만 붙인다.
+        // 열매는 열매 모양 오브젝트에 바로 붙인다.
 
-        // 윤곽 두께(1080p 기준 픽셀)와 색.
-        const float OutlineWidth = 3f;
-        static readonly Color OutlineColor = new Color(1, 1, 1, .95f);
-        // Hunting/Outline 셰이더의 상태 값(UnityEngine.Rendering.CompareFunction·StencilOp·ColorWriteMask).
-        const int CompareAlways = 8, CompareNotEqual = 6, CompareLessEqual = 4, StencilReplace = 2, StencilKeep = 0;
-        // 가림막을 먼저(모든 가림막이 다 그려진 뒤에) 윤곽을 그리도록 큐를 나눈다.
-        const int MaskQueue = 3049, LineQueue = 3050;
-        static readonly int CenterId = Shader.PropertyToID("_Center");
-
-        Shader outlineShader;
-        bool outlineMissing;
-        Material berryMask, berryLine;
-        // 원래 재질(잎 텍스처·잘라내기 값) → 가림막·윤곽 재질.
-        readonly Dictionary<Material, Material[]> leafOutline = new Dictionary<Material, Material[]>();
-        Material[] plainOutline;
-        GameObject maskCopy, lineCopy;
-        int outlinedBush = -1, outlinedBerries = -1;
-        Material berryPaint;
-        MaterialPropertyBlock block;
+        readonly OutlineMarker bushOutline = new OutlineMarker(), berryOutline = new OutlineMarker();
+        GameObject bushCopy;
+        int outlinedBush = -1;
 
         /// <summary>
         /// 가리킨 것에 흰 아웃라인을 그린다. berries면 그 덤불의 열매를, 아니면 덤불을. bush가 음수면 모두 끈다.
@@ -307,179 +293,42 @@ namespace ProjectCE.Features.Hunting
         {
             if (bush >= list.Count) bush = -1;
             int wantBush = bush >= 0 && !berries ? bush : -1;
-            int wantBerries = bush >= 0 && berries && bush < fruit.Count && fruit[bush] != null && fruit[bush].activeSelf ? bush : -1;
+            bool berriesShown = bush >= 0 && berries && bush < fruit.Count && fruit[bush] != null && fruit[bush].activeSelf;
             if (wantBush != outlinedBush)
             {
-                DestroyCopies();
-                outlinedBush = -1;
-                if (wantBush >= 0 && MakeCopies(wantBush)) outlinedBush = wantBush;
+                DestroyCopy();
+                if (wantBush >= 0) MakeCopy(wantBush);
             }
-            if (wantBerries != outlinedBerries)
-            {
-                SetBerryOutline(outlinedBerries, false);
-                outlinedBerries = -1;
-                if (wantBerries >= 0 && SetBerryOutline(wantBerries, true)) outlinedBerries = wantBerries;
-            }
+            berryOutline.Set(berriesShown ? fruit[bush] : null);
         }
 
-        bool OutlineReady()
-        {
-            if (outlineShader) return true;
-            if (outlineMissing) return false;
-            outlineShader = Resources.Load<Shader>("Hunting/Shaders/Outline");
-            if (outlineShader == null)
-            {
-                outlineMissing = true;
-                Debug.LogWarning("[BerryBushes] Hunting/Shaders/Outline 셰이더를 찾지 못해 아웃라인을 그리지 않습니다.");
-                return false;
-            }
-            block = new MaterialPropertyBlock();
-            return true;
-        }
-
-        Material NewOutline(bool mask, Texture leaves, float cutoff)
-        {
-            var m = new Material(outlineShader) { name = mask ? "Outline mask" : "Outline line" };
-            m.SetColor("_Color", OutlineColor);
-            m.SetFloat("_Width", mask ? 0 : OutlineWidth);
-            if (leaves != null) m.SetTexture("_BaseMap", leaves);
-            m.SetFloat("_Cutoff", leaves != null ? cutoff : 0);
-            m.SetFloat("_StencilComp", mask ? CompareAlways : CompareNotEqual);
-            m.SetFloat("_StencilPass", mask ? StencilReplace : StencilKeep);
-            m.SetFloat("_ColorMask", mask ? 0 : 15);
-            m.SetFloat("_ZTest", mask ? CompareAlways : CompareLessEqual);
-            m.renderQueue = mask ? MaskQueue : LineQueue;
-            return m;
-        }
-
-        // 잎 재질의 텍스처(알파로 잎 모양을 잘라 냄)를 그대로 쓰는 가림막·윤곽 재질.
-        Material[] LeafOutline(Material original)
-        {
-            if (original == null) return plainOutline ??= new[] { NewOutline(true, null, 0), NewOutline(false, null, 0) };
-            if (leafOutline.TryGetValue(original, out var pair)) return pair;
-            var leaves = LeafTexture(original);
-            float cutoff = .5f;
-            foreach (var name in CutoffNames)
-                if (original.HasProperty(name)) { cutoff = original.GetFloat(name); break; }
-            pair = new[] { NewOutline(true, leaves, cutoff), NewOutline(false, leaves, cutoff) };
-            leafOutline[original] = pair;
-            return pair;
-        }
-
-        // 잎 모양(알파)이 든 텍스처 칸 이름(앞쪽이 먼저). PureNature 덤불은 _MainTex·_Albedo가 없는 텍스처를 가리키고 _Diffuse에 잎이 있다.
-        static readonly string[] LeafNames = { "_Diffuse", "_BaseMap", "_MainTex", "_Albedo", "_BaseColorMap", "_AlbedoMap" };
-        // 잎을 잘라 내는 값 칸 이름. PureNature는 _AlphaCutoff(0.5)를 쓰고 _Cutoff는 다른 값이 남아 있다.
-        static readonly string[] CutoffNames = { "_AlphaCutoff", "_AlphaClippingTreshold", "_Cutoff" };
-
-        // 재질에 실제로 붙어 있는 잎 텍스처. 이름으로 못 찾으면 알파가 있는 첫 텍스처(잡음·노멀 같은 것은 뺌).
-        static Texture LeafTexture(Material material)
-        {
-            foreach (var name in LeafNames)
-                if (material.HasProperty(name) && material.GetTexture(name) is Texture found && found != null) return found;
-            foreach (var name in material.GetTexturePropertyNames())
-            {
-                var lower = name.ToLowerInvariant();
-                if (lower.Contains("noise") || lower.Contains("normal") || lower.Contains("bump") || lower.Contains("mask") || lower.Contains("occlusion")) continue;
-                if (material.GetTexture(name) is Texture2D t && t != null && GraphicsFormatUtility.HasAlphaChannel(t.graphicsFormat)) return t;
-            }
-            return null;
-        }
-
-        bool MakeCopies(int bush)
+        // 지형 나무와 같은 자리·방향·크기로 프리팹 사본을 놓는다. 사본은 보이지 않고 아웃라인 모양만 빌려준다.
+        void MakeCopy(int bush)
         {
             var b = list[bush];
-            if (!OutlineReady() || b.prototype < 0 || b.prototype >= prototypePrefabs.Length || prototypePrefabs[b.prototype] == null) return false;
-            maskCopy = MakeCopy(bush, true);
-            lineCopy = MakeCopy(bush, false);
-            return maskCopy != null;
+            if (b.prototype < 0 || b.prototype >= prototypePrefabs.Length || prototypePrefabs[b.prototype] == null) return;
+            bushCopy = Object.Instantiate(prototypePrefabs[b.prototype], b.center, Quaternion.Euler(0, b.yaw, 0));
+            bushCopy.name = "Bush outline";
+            bushCopy.transform.localScale = Vector3.Scale(bushCopy.transform.localScale, b.scale);
+            foreach (var c in bushCopy.GetComponentsInChildren<Collider>()) Object.Destroy(c);
+            foreach (var behaviour in bushCopy.GetComponentsInChildren<MonoBehaviour>()) Object.Destroy(behaviour);
+            foreach (var r in bushCopy.GetComponentsInChildren<Renderer>()) r.enabled = false;
+            bushOutline.Set(bushCopy, includeHidden: true);
+            outlinedBush = bush;
         }
 
-        // 지형 나무와 같은 자리·방향·크기로 프리팹 사본을 놓고, 가까운 LOD 렌더러만 남겨 재질을 가림막(또는 윤곽)으로 바꾼다.
-        GameObject MakeCopy(int bush, bool mask)
+        void DestroyCopy()
         {
-            var b = list[bush];
-            var go = Object.Instantiate(prototypePrefabs[b.prototype], b.center, Quaternion.Euler(0, b.yaw, 0));
-            go.name = mask ? "Bush outline mask" : "Bush outline";
-            go.transform.localScale = Vector3.Scale(go.transform.localScale, b.scale);
-            var near = NearRenderers(go);
-            foreach (var lod in go.GetComponentsInChildren<LODGroup>()) Object.Destroy(lod);
-            foreach (var c in go.GetComponentsInChildren<Collider>()) Object.Destroy(c);
-            foreach (var behaviour in go.GetComponentsInChildren<MonoBehaviour>()) Object.Destroy(behaviour);
-            var middle = b.center + Vector3.up * (b.height * .5f);
-            block.Clear();
-            block.SetVector(CenterId, middle);
-            foreach (var r in go.GetComponentsInChildren<Renderer>())
-            {
-                if (near != null && !near.Contains(r))
-                {
-                    r.enabled = false;
-                    continue;
-                }
-                var originals = r.sharedMaterials;
-                var swapped = new Material[originals.Length];
-                for (int i = 0; i < originals.Length; i++) swapped[i] = LeafOutline(originals[i])[mask ? 0 : 1];
-                r.sharedMaterials = swapped;
-                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                r.receiveShadows = false;
-                r.SetPropertyBlock(block);
-            }
-            return go;
-        }
-
-        // LODGroup이 있으면 가장 가까운 LOD의 렌더러들, 없으면 null(모두 씀).
-        static HashSet<Renderer> NearRenderers(GameObject go)
-        {
-            var group = go.GetComponentInChildren<LODGroup>();
-            if (group == null) return null;
-            var lods = group.GetLODs();
-            if (lods.Length == 0) return null;
-            var set = new HashSet<Renderer>();
-            foreach (var r in lods[0].renderers) if (r) set.Add(r);
-            return set;
-        }
-
-        bool SetBerryOutline(int bush, bool on)
-        {
-            if (bush < 0 || bush >= fruit.Count || fruit[bush] == null) return false;
-            var renderer = fruit[bush].GetComponent<MeshRenderer>();
-            if (on)
-            {
-                if (!OutlineReady()) return false;
-                if (berryMask == null)
-                {
-                    berryMask = NewOutline(true, null, 0);
-                    berryLine = NewOutline(false, null, 0);
-                }
-                berryPaint = renderer.sharedMaterial;
-                // 메시가 한 덩어리라 덧붙인 재질은 같은 메시를 한 번 더 그린다(가림막 → 윤곽).
-                renderer.sharedMaterials = new[] { berryPaint, berryMask, berryLine };
-                block.Clear();
-                block.SetVector(CenterId, renderer.bounds.center);
-                renderer.SetPropertyBlock(block);
-                return true;
-            }
-            if (berryPaint) renderer.sharedMaterials = new[] { berryPaint };
-            renderer.SetPropertyBlock(null);
-            return true;
-        }
-
-        void DestroyCopies()
-        {
-            if (maskCopy) Object.Destroy(maskCopy);
-            if (lineCopy) Object.Destroy(lineCopy);
-            maskCopy = lineCopy = null;
+            bushOutline.Clear();
+            if (bushCopy) Object.Destroy(bushCopy);
+            bushCopy = null;
+            outlinedBush = -1;
         }
 
         void DisposeOutline()
         {
-            DestroyCopies();
-            foreach (var pair in leafOutline.Values)
-                foreach (var m in pair) if (m) Object.Destroy(m);
-            leafOutline.Clear();
-            if (berryMask) Object.Destroy(berryMask);
-            if (berryLine) Object.Destroy(berryLine);
-            if (plainOutline != null) foreach (var m in plainOutline) if (m) Object.Destroy(m);
-            plainOutline = null;
+            DestroyCopy();
+            berryOutline.Clear();
         }
 
         // ---- 가지·풀 꺾기 (12-10)
