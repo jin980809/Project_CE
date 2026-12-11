@@ -383,6 +383,8 @@ namespace ProjectCE.Features.Hunting
 
         void Start()
         {
+            // E 대상은 이 몸의 정면 기준으로 고른다(12-11, Core InteractFacing).
+            InteractFacing.SetBody(_player);
             // landscape is the island; another level leaves it empty and brings its own colliders on the hunting layers.
             if (_landscape) EnsureModel(_landscape, "Island");
             // 생존자 모델은 플레이어 기능의 휴머노이드 모델(Resources/Player/Survivor_Male)을 쓴다. 다른 사람 아바타도 같은 모델.
@@ -1362,6 +1364,7 @@ namespace ProjectCE.Features.Hunting
                 if (h.state != HareState.Dead) continue;
                 var gap = h.ragdoll.Center - _player.position;
                 if (Mathf.Abs(gap.y) > PickHeight) continue;
+                if (!Facing(h.ragdoll.Center)) continue;
                 gap.y = 0;
                 if (gap.sqrMagnitude >= best) continue;
                 best = gap.sqrMagnitude;
@@ -1369,6 +1372,9 @@ namespace ProjectCE.Features.Hunting
             }
             return nearest;
         }
+
+        // E 대상이 캐릭터 정면에 있는지(12-11). gap은 물건 가장자리까지 거리(m, 모르면 음수).
+        bool Facing(Vector3 point, float gap = -1f) => InteractFacing.Faces(_player.position, point, gap);
 
         // Flat squared distance from the player.
         float Gap(Vector3 point)
@@ -1384,6 +1390,7 @@ namespace ProjectCE.Features.Hunting
             foreach (var r in rats)
             {
                 if (!r.Lying || Mathf.Abs(r.TailTip.y - _player.position.y) > PickHeight) continue;
+                if (!Facing(r.TailTip)) continue;
                 float gap = Gap(r.TailTip);
                 if (gap >= best) continue;
                 best = gap;
@@ -1453,6 +1460,7 @@ namespace ProjectCE.Features.Hunting
             // 치료·휴식·경직 중에도 짐승을 줍거나 손질하지 않는다(무릎을 이미 꿇고 있다).
             waterHere = WaterKind.None;
             nearBush = -1;
+            aimedBush = -1;
             bushAim = BushAim.None;
             if (!Picking && !butchering && (swimming || MovementLocked || Stunned || treating || Resting || Effects.Stiff || Climbing))
             {
@@ -1523,9 +1531,12 @@ namespace ProjectCE.Features.Hunting
                     {
                         bushes ??= NewBushes();
                         nearBush = bushes.Find(_player.position, BushReach);
+                        // 손 닿는 덤불 가운데 캐릭터 정면에 있는 것(12-11, 카메라 기준 아님). 없으면 가장 가까운 덤불(가운데 점 표시용).
+                        aimedBush = nearBush >= 0 ? bushes.FindAimed(_player.position, BushReach, _player.forward) : -1;
+                        if (aimedBush >= 0) nearBush = aimedBush;
                     }
-                    // E(12-11, 예전엔 맨손 좌클릭): 열매 송이를 가리키면 열매 따기, 덤불을 가리키면 가지·풀 꺾기. 덤불을 가리키지 않으면 E는 물 몫.
-                    bushAim = nearBush >= 0 ? AimAtBush(nearBush) : BushAim.None;
+                    // E(12-11, 예전엔 맨손 좌클릭): 열매가 열린 덤불이면 열매 따기, 아니면 가지·풀 꺾기. 향한 덤불이 없으면 E는 물 몫.
+                    bushAim = aimedBush >= 0 ? AimAtBush(aimedBush) : BushAim.None;
                     if (bushAim != BushAim.None)
                     {
                         bool press = !ActionBusy && HuntInput.InteractTapped && !PlayerFocus.CursorWanted;
@@ -1759,6 +1770,7 @@ namespace ProjectCE.Features.Hunting
             foreach (var h in hares)
             {
                 if (h.state != HareState.Dead || Mathf.Abs(h.ragdoll.Center.y - _player.position.y) > PickHeight) continue;
+                if (!Facing(h.ragdoll.Center)) continue;
                 float gap = Gap(h.ragdoll.Center);
                 if (gap >= bestGap) continue;
                 bestGap = gap;
@@ -1767,6 +1779,7 @@ namespace ProjectCE.Features.Hunting
             foreach (var r in rats)
             {
                 if (!r.Lying || Mathf.Abs(r.Center.y - _player.position.y) > PickHeight) continue;
+                if (!Facing(r.Center)) continue;
                 float gap = Gap(r.Center);
                 if (gap >= bestGap) continue;
                 bestGap = gap;
@@ -1783,6 +1796,7 @@ namespace ProjectCE.Features.Hunting
             {
                 if (!b.Lying || Mathf.Abs(b.Center.y - _player.position.y) > PickHeight) continue;
                 float reach = Mathf.Max(0, Mathf.Sqrt(Gap(b.Center)) - BoarReachBonus), gap = reach * reach;
+                if (!Facing(b.Center, reach)) continue;
                 if (gap >= bestGap) continue;
                 bestGap = gap;
                 best = b;
@@ -2480,6 +2494,7 @@ namespace ProjectCE.Features.Hunting
             {
                 if (!s.stuck || s.ghost || !s.body) continue;
                 float gap = GearGap(s.body.position + s.body.forward * (SurvivorBlade.Length * .5f));
+                if (gap < float.MaxValue && !Facing(s.body.position + s.body.forward * (SurvivorBlade.Length * .5f), Mathf.Sqrt(gap) - SurvivorBlade.Length * .5f)) continue;
                 if (gap >= best) continue;
                 best = gap;
                 nearSpear = s;
@@ -2490,6 +2505,7 @@ namespace ProjectCE.Features.Hunting
                 {
                     if (!FreeArrow(a)) continue;
                     float gap = GearGap(a.body.position);
+                    if (gap < float.MaxValue && !Facing(a.body.position)) continue;
                     if (gap >= best) continue;
                     best = gap;
                     nearSpear = null;
@@ -3849,6 +3865,8 @@ namespace ProjectCE.Features.Hunting
         const float BushReach = 2f;
         BerryBushes bushes;
         int nearBush = -1;
+        // E가 향한 덤불(가리키거나 마주 봄). 없으면 -1.
+        int aimedBush = -1;
         // 기획 수치표에 없는 값이라 인스펙터에 둔다(12-08 우선 60%·5분).
         [Header("덤불 열매")]
         [Tooltip("열매가 열리는 덤불 비율(0~1). 어느 덤불인지는 덤불 위치로 정해서 멀티에서도 모두 같다.")]
@@ -3896,15 +3914,8 @@ namespace ProjectCE.Features.Hunting
         // 한 번 꺾을 때 얻는 덤불 가지, 풀잎 수(임시값).
         const int TwigMin = 1, TwigMax = 2, GrassMin = 1, GrassMax = 2;
 
-        BushAim AimAtBush(int bush)
-        {
-            if (cam == null) return BushAim.None;
-            var ray = cam.AimRay;
-            // 열매가 열린 덤불은 덤불 어디를 가리켜도 열매 따기가 먼저다(12-11). 열매가 없거나 딴 뒤에야 가지·풀을 꺾는다.
-            bool body = bushes.AimsAtBush(bush, ray, BushAimRange, out _);
-            if (!body && !bushes.AimsAtBerries(bush, ray, BushAimRange, out _)) return BushAim.None;
-            return bushes.Ready(bush) ? BushAim.Berries : BushAim.Branches;
-        }
+        // E가 향한 덤불(BerryBushes.FindAimed로 고름)에서 할 일. 열매가 열린 덤불은 열매 따기가 먼저다(12-11). 열매가 없거나 딴 뒤에야 가지·풀을 꺾는다.
+        BushAim AimAtBush(int bush) => bushes.Ready(bush) ? BushAim.Berries : BushAim.Branches;
 
         // 가리킨 덤불(꺾을 수 있을 때)·열매에 흰 아웃라인을 그린다. 다른 일을 하는 중이면 끈다.
         void HighlightBush()
@@ -4246,6 +4257,8 @@ namespace ProjectCE.Features.Hunting
                     if (!c.Near(_player.position)) continue;
                     var gap = c.Fire - _player.position;
                     gap.y = 0;
+                    // 불 둘레 돌이 있어 가운데보다 0.8m쯤 앞이 가장자리다.
+                    if (!Facing(c.Fire, gap.magnitude - .8f)) continue;
                     if (gap.sqrMagnitude >= bestGap) continue;
                     bestGap = gap.sqrMagnitude;
                     best = c;
@@ -4661,6 +4674,7 @@ namespace ProjectCE.Features.Hunting
         void OnDestroy()
         {
             cam?.Dispose();
+            InteractFacing.ClearBody(_player);
             foreach (var rat in rats) rat.Dispose();
             foreach (var boar in boars) boar.Dispose();
             foreach (var wolf in wolves) wolf.Dispose();

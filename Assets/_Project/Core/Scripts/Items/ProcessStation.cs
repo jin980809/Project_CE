@@ -128,7 +128,7 @@ namespace ProjectCE.Core
             {
                 if (!station.isActiveAndEnabled) continue;
                 float gap = station.DistanceTo(position);
-                if (gap > station.UseRange || gap >= bestGap) continue;
+                if (gap > station.UseRange || gap >= bestGap || !InteractFacing.Faces(position, station.Position, gap)) continue;
                 bestGap = gap;
                 best = station;
             }

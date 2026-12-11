@@ -94,7 +94,7 @@ namespace ProjectCE.Features.Inventory
             foreach (var chest in Chests)
             {
                 float gap = chest.DistanceTo(position);
-                if (gap > bestGap) continue;
+                if (gap > bestGap || !InteractFacing.Faces(position, chest.transform.position, gap)) continue;
                 bestGap = gap;
                 best = chest;
             }

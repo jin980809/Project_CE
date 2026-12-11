@@ -70,7 +70,7 @@ namespace ProjectCE.Features.Hunting
                 if (Mathf.Abs(feet.y - ladder.Foot.y) < LadderReachHeight)
                 {
                     float gap = FlatGap(ladder.BottomStand, feet);
-                    if (gap < LadderReach && gap < bestGap)
+                    if (gap < LadderReach && gap < bestGap && Facing(ladder.Foot, gap))
                     {
                         bestGap = gap;
                         best = ladder;

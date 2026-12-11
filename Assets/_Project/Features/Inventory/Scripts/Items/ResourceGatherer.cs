@@ -38,7 +38,6 @@ namespace ProjectCE.Features.Inventory
         // 조준점이 가리키는 벨 나무·캘 바위(12-11). 손 닿는 곳에 있을 때만.
         private ResourceNode _aimed;
         private readonly ToolPress _press = new ToolPress();
-        private readonly RaycastHit[] _hits = new RaycastHit[16];
         // 지금 E·좌클릭이 향하는 채집물에 흰 아웃라인(12-10). 나무는 줄기 콜라이더(WorldGen ColliderFit)와 같은 모델에 붙는다.
         private readonly OutlineMarker _outline = new OutlineMarker();
         private ResourceNode _chopping;
@@ -216,12 +215,14 @@ namespace ProjectCE.Features.Inventory
             return !(GetComponent<IConstructionWorker>() is IConstructionWorker user && user.IsBusy);
         }
 
-        // 손 닿는 곳(반경 _pickupRadius, 높이 2m 안)의 땅에 닿은 바닥 재료인지.
+        // 손 닿는 곳(반경 _pickupRadius, 높이 2m 안)의 땅에 닿은 바닥 재료인지. 캐릭터 정면 쪽만(12-11, 발밑에 붙은 것은 넓게).
         private bool InReach(GroundItem item, Vector3 position)
         {
             if (!item.Ready || item.Pending) return false;
             var delta = item.transform.position - position;
-            return Mathf.Abs(delta.y) <= 2f && delta.x * delta.x + delta.z * delta.z <= _pickupRadius * _pickupRadius;
+            float flat = delta.x * delta.x + delta.z * delta.z;
+            return Mathf.Abs(delta.y) <= 2f && flat <= _pickupRadius * _pickupRadius
+                && InteractFacing.Faces(position, item.transform.position, Mathf.Sqrt(flat));
         }
 
         // 안내 문구와 E 판단에 쓸 손 닿는 곳의 바닥 재료를 센다.
@@ -331,33 +332,36 @@ namespace ProjectCE.Features.Inventory
             _worker.StopChop();
         }
 
-        // 조준점(화면 가운데)이 가리키는 벨 나무·캘 바위. 가장 먼저 맞은 것이 채집물이고 몸에서 _chopReach 안일 때만(12-11).
-        // 나무는 줄기 캡슐(WorldGen ColliderFit), 바위는 모양대로 넣은 콜라이더에 맞는다. 내 몸·든 물건은 건너뛴다.
+        // 캐릭터 정면에 있는 벨 나무·캘 바위(12-11). 카메라(화면 가운데) 기준이면 몸이 뒤돌아 있어도 카메라가 가리키는 나무가 잡혀서 바꿨다.
+        // 콜라이더 겉면(ChopTarget)까지 수평 거리가 _chopReach 안이고, 몸이 보는 쪽 ChopFacingAngle 안(아주 붙어 있으면 ChopTouchAngle)인 것 중 각이 가장 작은 것.
+        private const float ChopFacingAngle = 50f, ChopTouchAngle = 80f, ChopTouchDistance = .8f;
+
         private ResourceNode FindAimedChop()
         {
-            var cam = Camera.main;
-            if (cam == null) return null;
-            var ray = cam.ViewportPointToRay(new Vector3(.5f, .5f, 0f));
             Vector3 position = transform.position;
-            float far = Vector3.Distance(cam.transform.position, position) + _chopReach + 1f;
-            int count = Physics.RaycastNonAlloc(ray, _hits, far, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-            int nearest = -1;
-            for (int i = 0; i < count; i++)
+            var forward = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
+            ResourceNode.Near(position, _chopReach, _nearbyNodes);
+            ResourceNode best = null;
+            float bestAngle = float.MaxValue;
+            foreach (var node in _nearbyNodes)
             {
-                if (_hits[i].collider.transform.IsChildOf(transform)) continue;
-                if (nearest < 0 || _hits[i].distance < _hits[nearest].distance) nearest = i;
+                if (!node.RequiresChop || !node.Available) continue;
+                var delta = node.ChopTarget(position) - position;
+                if (Mathf.Abs(delta.y) > 3f) continue;
+                delta.y = 0f;
+                float distance = delta.magnitude;
+                if (distance > _chopReach) continue;
+                // 겉면 점이 몸과 거의 겹치면 방향이 흔들리므로 가운데 쪽으로 잰다.
+                var toward = distance > .2f ? delta : Vector3.ProjectOnPlane(node.transform.position - position, Vector3.up);
+                float angle = forward.sqrMagnitude > 1e-6f && toward.sqrMagnitude > 1e-6f ? Vector3.Angle(forward, toward) : 0f;
+                if (angle > (distance <= ChopTouchDistance ? ChopTouchAngle : ChopFacingAngle) || angle >= bestAngle) continue;
+                bestAngle = angle;
+                best = node;
             }
-            if (nearest < 0) return null;
-            var hit = _hits[nearest];
-            var node = hit.collider.GetComponentInParent<ResourceNode>();
-            if (node == null || !node.RequiresChop || !node.Available) return null;
-            var delta = hit.point - position;
-            if (Mathf.Abs(delta.y) > 3f) return null;
-            delta.y = 0f;
-            return delta.sqrMagnitude <= _chopReach * _chopReach ? node : null;
+            return best;
         }
 
-        // E로 줍는 채집물(돌무더기·풀 등) 중 가장 가까운 것. 베고 캐는 것은 조준점으로 고른다(FindAimedChop).
+        // E로 줍는 채집물(돌무더기·풀 등) 중 가장 가까운 것. 베고 캐는 것은 캐릭터 정면으로 고른다(FindAimedChop).
         private ResourceNode FindNearby()
         {
             ResourceNode closest = null;
@@ -369,7 +373,7 @@ namespace ProjectCE.Features.Inventory
             {
                 if (node.RequiresChop || !node.Available || Mathf.Abs(node.transform.position.y - position.y) > 2f) continue;
                 float distance = node.DistanceTo(position);
-                if (distance > best) continue;
+                if (distance > best || !InteractFacing.Faces(position, node.transform.position, distance)) continue;
                 best = distance;
                 closest = node;
             }

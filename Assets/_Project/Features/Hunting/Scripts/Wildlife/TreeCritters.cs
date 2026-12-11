@@ -781,6 +781,8 @@ namespace ProjectCE.Features.Hunting
                 if (c.state != State.Dead || c.carried || c.body == null || !c.body.isKinematic) continue;
                 var gap = Middle(c) - from;
                 if (Mathf.Abs(gap.y) > height) continue;
+                // E 대상은 캐릭터 정면에 있는 것만(12-11, Core InteractFacing).
+                if (!ProjectCE.Core.InteractFacing.Faces(from, Middle(c))) continue;
                 gap.y = 0;
                 if (gap.sqrMagnitude >= bestGap) continue;
                 bestGap = gap.sqrMagnitude;

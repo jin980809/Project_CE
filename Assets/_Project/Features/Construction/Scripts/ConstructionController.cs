@@ -769,7 +769,7 @@ namespace ProjectCE.Features.Construction
             {
                 if (site == null || !site.isActiveAndEnabled || site.IsComplete || site.IsWorking || !InWorkRange(site)) continue;
                 float current = site.DistanceToWorker(_worker.WorkerTransform.position);
-                if (current > distance) continue;
+                if (current > distance || !InteractFacing.Faces(_worker.WorkerTransform.position, site.transform.position, current)) continue;
                 closest = site;
                 distance = current;
             }

@@ -85,6 +85,36 @@ namespace ProjectCE.Features.Hunting
             return best;
         }
 
+        /// <summary>
+        /// position에서 reach(m) 안 덤불 가운데 E가 향할 덤불 번호. 없으면 -1(12-11).
+        /// 캐릭터 정면(forward) 기준: 몸이 보는 쪽 FacingAngle 안이거나, 몸이 덤불에 붙어 있으면 TouchAngle 안인 덤불 중 각이 가장 작은 것.
+        /// 카메라 기준이면 몸이 뒤돌아 있어도 카메라가 가리키는 덤불이 잡혀서 바꿨다. 가장 가까운 덤불 하나만 보지 않아 작은 덤불이 모여 있어도 고를 수 있다.
+        /// </summary>
+        public int FindAimed(Vector3 position, float reach, Vector3 forward)
+        {
+            Refresh();
+            int best = -1;
+            float bestDistance = float.MaxValue;
+            for (int i = 0; i < list.Count; i++)
+            {
+                var b = list[i];
+                if (Cleared(i)) continue;
+                if (position.y < b.center.y - 3f || position.y > b.center.y + b.height + 3f) continue;
+                float dx = b.center.x - position.x, dz = b.center.z - position.z;
+                float edge = reach + b.radius;
+                if (dx * dx + dz * dz > edge * edge) continue;
+                var flat = new Vector3(forward.x, 0, forward.z);
+                var toBush = new Vector3(dx, 0, dz);
+                bool touching = toBush.magnitude <= b.radius + TouchGap;
+                float score = flat.sqrMagnitude > 1e-6f && toBush.sqrMagnitude > 1e-6f ? Vector3.Angle(flat, toBush) : 0f;
+                if (score > (touching ? TouchAngle : FacingAngle)) continue;
+                if (score >= bestDistance) continue;
+                bestDistance = score;
+                best = i;
+            }
+            return best;
+        }
+
         public Vector3 Center(int bush) => list[bush].center;
         public float Radius(int bush) => list[bush].radius;
         public bool Ready(int bush) => Bears(bush) && RegrowLeft(bush) <= 0;
@@ -227,6 +257,10 @@ namespace ProjectCE.Features.Hunting
         const float BerryAim = .3f;
         // 덤불 몸통(타원체)을 이만큼 키워서 본다(가장자리를 겨눠도 되게).
         const float BodyMargin = 1.15f;
+        // 몸이 보는 쪽 이 각(도) 안이면 그 덤불. 덤불에 붙어 있으면(가장자리에서 TouchGap m 안) 조금 더 넓게 본다(덤불 안에 서면 가운데가 옆으로 감).
+        const float FacingAngle = 50f, TouchAngle = 80f, TouchGap = .35f;
+        // 작은 덤불 몸통 판정의 가장 작은 반지름·반높이(m).
+        const float MinAimRadius = .5f, MinAimHeight = .45f;
 
         Vector3 BerryAt(int bush, int i)
         {
@@ -256,7 +290,8 @@ namespace ProjectCE.Features.Hunting
             distance = float.MaxValue;
             var b = list[bush];
             // 높이를 반지름에 맞춰 눌러 공으로 바꿔 잰다.
-            float rx = b.radius * BodyMargin, ry = Mathf.Max(.3f, b.height * .6f) * BodyMargin;
+            // 작은 덤불은 가리키기 어려워서 판정 크기에 아래 한계를 둔다(12-11).
+            float rx = Mathf.Max(b.radius, MinAimRadius) * BodyMargin, ry = Mathf.Max(MinAimHeight, b.height * .6f) * BodyMargin;
             var squash = new Vector3(1, rx / ry, 1);
             var center = b.center + Vector3.up * (b.height * .4f);
             var origin = Vector3.Scale(ray.origin - center, squash);
