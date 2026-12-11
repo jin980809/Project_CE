@@ -14,6 +14,9 @@ namespace ProjectCE.Features.Outgame
         /// <summary>회원가입에서 비밀번호와 비밀번호 확인이 다르다.</summary>
         public const string PasswordMismatch = "PASSWORD_MISMATCH";
 
+        /// <summary>닉네임 바꾸기에서 지금 닉네임과 같은 닉네임을 넣었다.</summary>
+        public const string NicknameSame = "NICKNAME_SAME";
+
         /// <summary>입력값이 비어 있다. (서버에 보내기 전에 막음)</summary>
         public const string InputRequired = "INPUT_REQUIRED";
 

@@ -3,16 +3,9 @@ using UnityEngine.UI;
 
 namespace ProjectCE.Features.Outgame
 {
-    /// <summary>설정: 닉네임 바꾸기, 계정 삭제(두 번 눌러야 함). 소리·화면 설정은 나중에.</summary>
+    /// <summary>설정: 계정 삭제(두 번 눌러야 함). 닉네임 바꾸기는 타이틀의 닉네임을 누르면 뜬다. 소리·화면 설정은 나중에.</summary>
     public sealed class SettingsScreen : OutgameScreen
     {
-        [Header("닉네임")]
-        [SerializeField] private Text _current;
-        [SerializeField] private InputField _nickname;
-        [SerializeField] private Button _check;
-        [SerializeField] private Button _rename;
-        [SerializeField] private Text _status;
-
         [Header("계정 삭제")]
         [SerializeField] private InputField _password;
         [SerializeField] private Button _delete;
@@ -27,24 +20,13 @@ namespace ProjectCE.Features.Outgame
 
         protected override void OnBind()
         {
-            Click(_check, () => Flow.Run(() => Flow.Settings.CheckNicknameAsync(Value(_nickname))));
-            Click(_rename, () => Flow.Run(() => Flow.Settings.RenameAsync(Value(_nickname))));
             Click(_delete, OnDelete);
             Click(_back, Flow.BackToMainMenu);
-            if (_nickname != null)
-            {
-                _nickname.onValueChanged.AddListener(_ => Refresh());
-            }
         }
 
         public override void OnShow()
         {
             _deleteArmed = false;
-            if (_nickname != null)
-            {
-                _nickname.text = "";
-            }
-
             if (_password != null)
             {
                 _password.text = "";
@@ -53,8 +35,6 @@ namespace ProjectCE.Features.Outgame
 
         public override void Refresh()
         {
-            SetText(_current, $"지금 닉네임: {Flow.Me?.Nickname}");
-            SetText(_status, Flow.Settings.Renamed ? "닉네임을 바꿨어요." : NicknameTexts.Status(Flow.Settings.LastCheck, Value(_nickname)));
             SetButtonText(_delete, _deleteArmed ? "정말 삭제" : "계정 삭제");
             SetText(_deleteHint, _deleteArmed
                 ? "한 번 더 누르면 계정과 내 월드가 지워지고 되돌릴 수 없어요."

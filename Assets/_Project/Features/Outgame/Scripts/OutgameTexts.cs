@@ -35,6 +35,7 @@ namespace ProjectCE.Features.Outgame
             [OutgameErrors.Disconnected] = "방장과 연결이 끊겼습니다.",
             [OutgameErrors.InputRequired] = "입력칸을 채워 주세요.",
             [OutgameErrors.PasswordMismatch] = "비밀번호 확인이 비밀번호와 다릅니다.",
+            [OutgameErrors.NicknameSame] = "지금 쓰는 닉네임과 같습니다.",
             [OutgameErrors.WorldCannotOpen] = "이 월드는 지금 게임 버전에서 열 수 없습니다. (자세한 이유는 Console)",
         };
 
