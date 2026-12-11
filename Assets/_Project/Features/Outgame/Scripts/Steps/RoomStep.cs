@@ -46,6 +46,14 @@ namespace ProjectCE.Features.Outgame
         /// <summary>대기실 명단 (방장이 맨 앞).</summary>
         public IReadOnlyList<RoomMember> Members => _flow.Network.Members;
 
+        /// <summary>비공개 방인지. 방을 열 때만 정하고, 바꾸려면 방을 다시 연다(12/11 결정).</summary>
+        public bool IsPrivate { get; private set; }
+
+        /// <summary>최대 인원. 서버 RoomOptions.MaxPlayers와 같다(방장은 방 목록을 받지 않아 여기 값을 쓴다).</summary>
+        public int MaxPlayers { get; private set; } = DefaultMaxPlayers;
+
+        public const int DefaultMaxPlayers = 4;
+
         /// <summary>방장이 출발했는지. 참가자는 출발 뒤에 들어와도 준비하면 합류한다.</summary>
         public bool GameStarted => _flow.Network.GameStarted;
 
@@ -88,6 +96,8 @@ namespace ProjectCE.Features.Outgame
 
             IsHost = true;
             IsReady = true;
+            IsPrivate = password != null;
+            MaxPlayers = DefaultMaxPlayers;
             RoomId = created.RoomId;
             RoomName = roomName;
             World = world;
@@ -101,6 +111,8 @@ namespace ProjectCE.Features.Outgame
         {
             IsHost = false;
             IsReady = false;
+            IsPrivate = room.Locked;
+            MaxPlayers = room.MaxPlayers > 0 ? room.MaxPlayers : DefaultMaxPlayers;
             RoomId = room.RoomId;
             RoomName = room.Name;
             World = null;
@@ -180,7 +192,7 @@ namespace ProjectCE.Features.Outgame
 
         // ---- 나가기 ----
 
-        /// <summary>방에서 나온다. 방장이면 방을 닫는다. 그 뒤 멀티플레이 화면으로 간다.</summary>
+        /// <summary>방에서 나온다. 방장이면 방을 닫는다. 그 뒤 플레이 로비로 간다.</summary>
         public async Task LeaveAsync()
         {
             var closing = IsHost ? RoomId : 0;

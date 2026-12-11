@@ -4,20 +4,25 @@ using UnityEngine.UI;
 namespace ProjectCE.Features.Outgame
 {
     /// <summary>
-    /// 대기실: 참가자 명단, 커마(아이콘 버튼 자리만), 참가자는 준비/준비 취소, 방장은 출발, 나가기/방 닫기.
-    /// 출발하면 "섬으로 넘어가는 중"을 보여 준다(InGame 단계도 이 화면).
+    /// 대기실(와이어프레임 5p): 방 이름, 참가자 n / 4, 공개/비공개 표시, 자리 4칸(+ 확장 자리 2칸은 꾸밈만), 미니맵 자리(빈 칸),
+    /// 나가기, 아래 안내 문구, 오른쪽 아래 버튼(방장: 출발 / 참가자: 준비 ↔ 준비완료).
+    /// 공개/비공개는 표시만 한다(방을 열 때만 정함). 출발하면 "섬으로 넘어가는 중"을 보여 준다(InGame 단계도 이 화면).
     /// </summary>
     public sealed class WaitingRoomScreen : OutgameScreen
     {
+        // 원래 아웃게임 색: 준비완료는 강조(금색), 준비 전은 보통 버튼
+        private static readonly Color Strong = new Color(.93f, .76f, .42f, 1f);
+        private static readonly Color StrongText = new Color(.12f, .09f, .04f, 1f);
+        private static readonly Color Weak = new Color(.15f, .2f, .19f, 1f);
+
         [SerializeField] private Text _title;
-        [SerializeField] private Text _info;
-        [SerializeField] private RectTransform _memberList;
-        [SerializeField] private MemberRowView _memberTemplate;
-        [SerializeField] private Text _connecting;
-        [SerializeField] private Button _customize;
+        [SerializeField] private Text _count;
+        [SerializeField] private Text _access;
+        [SerializeField] private SeatView[] _seats;
+        [SerializeField] private Text _hint;
+        [SerializeField] private Button _leave;
         [SerializeField] private Button _start;
         [SerializeField] private Button _ready;
-        [SerializeField] private Button _leave;
         [SerializeField] private GameObject _launching;
 
         public override OutgameStep Step => OutgameStep.WaitingRoom;
@@ -26,12 +31,6 @@ namespace ProjectCE.Features.Outgame
 
         protected override void OnBind()
         {
-            // 커마는 형식이 정해지면 붙인다. 지금은 아이콘 버튼 자리만.
-            if (_customize != null)
-            {
-                _customize.interactable = false;
-            }
-
             Click(_start, () => Flow.Room.StartGame());
             Click(_ready, () => Flow.Room.SetReady(!Flow.Room.IsReady));
             Click(_leave, () => Flow.Run(Flow.Room.LeaveAsync));
@@ -41,28 +40,79 @@ namespace ProjectCE.Features.Outgame
         {
             var room = Flow.Room;
             var launching = Flow.Current == OutgameStep.InGame;
-            SetText(_title, room.RoomName);
-            SetText(_info, room.GameStarted ? "이미 출발한 방이에요. 준비하면 바로 합류해요." : room.IsHost ? "모두 준비하면 출발할 수 있어요." : "준비를 누르고 방장이 출발하기를 기다려요.");
-
             var members = room.Members;
-            SetActive(_connecting, members.Count == 0);
-            Rebuild(_memberList, _memberTemplate, members.Count, (row, i) => row.Set(members[i]));
 
+            SetText(_title, room.RoomName);
+            SetText(_count, $"참가자 {members.Count} / {room.MaxPlayers}");
+            SetText(_access, room.IsPrivate ? "비공개" : "공개");
+
+            if (_seats != null)
+            {
+                var me = Flow.Me?.Nickname;
+                for (var i = 0; i < _seats.Length; i++)
+                {
+                    var seat = _seats[i];
+                    if (seat == null)
+                    {
+                        continue;
+                    }
+
+                    if (i < members.Count)
+                    {
+                        seat.Set(members[i], members[i].Nickname == me, i + 1);
+                    }
+                    else
+                    {
+                        seat.SetEmpty(i + 1);
+                    }
+                }
+            }
+
+            string hint;
+            if (members.Count == 0)
+            {
+                hint = "방장에게 접속하는 중…";
+            }
+            else if (room.GameStarted && !room.IsHost)
+            {
+                hint = "이미 출발한 방이에요. 준비하면 바로 합류해요.";
+            }
+            else if (room.IsHost)
+            {
+                hint = room.CanStart ? "출발할 수 있습니다" : "전원이 준비해야 출발할 수 있습니다";
+            }
+            else
+            {
+                hint = room.IsReady ? "방장이 출발하기를 기다려요" : "준비를 누르면 방장이 출발할 수 있어요";
+            }
+
+            SetText(_hint, hint);
+
+            // 방장: 출발 (모두 준비해야 누를 수 있음)
             SetActive(_start, room.IsHost);
             if (_start != null)
             {
                 _start.interactable = room.CanStart && !launching;
-                SetButtonText(_start, room.CanStart ? "출발" : "출발 (모두 준비하면)");
             }
 
+            // 참가자: 준비 ↔ 준비완료
             SetActive(_ready, !room.IsHost);
             if (_ready != null)
             {
-                _ready.interactable = !launching;
-                SetButtonText(_ready, room.IsReady ? "준비 취소" : room.GameStarted ? "준비 (바로 합류)" : "준비");
+                _ready.interactable = !launching && members.Count > 0;
+                SetButtonText(_ready, room.IsReady ? "준비완료" : "준비");
+                if (_ready.image != null)
+                {
+                    _ready.image.color = room.IsReady ? Strong : Weak;
+                }
+
+                var label = _ready.GetComponentInChildren<Text>(true);
+                if (label != null)
+                {
+                    label.color = room.IsReady ? StrongText : Color.white;
+                }
             }
 
-            SetButtonText(_leave, room.IsHost ? "방 닫기" : "나가기");
             if (_leave != null)
             {
                 _leave.interactable = !launching;
