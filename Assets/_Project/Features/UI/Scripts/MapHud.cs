@@ -8,7 +8,7 @@ namespace ProjectCE.Features.UI
     /// 오른쪽 아래 사각 미니맵(위가 북쪽 고정, HUD 시안과 같은 상자)과 N으로 여는 전체 지도.
     /// 섬 그림은 섬 생성 쪽(IIslandMap)이, 내 위치·방향은 생존 기능(ISurvivalStatus)이 알려 준다.
     /// 모닥불은 Core의 FireSource 목록에서 찾는다. SurvivalHud가 같은 오브젝트에 붙인다.
-    /// 12-11: 처음에는 섬 실루엣만 보이고, 내가 지나간 곳(Core MapReveal)만 컬러 지도로 밝혀진다(기획서 9-3).
+    /// 12-11: 처음에는 빈 양피지만 보이고(섬 모양도 안 보임), 내가 지나간 곳(Core MapReveal)만 컬러 지도로 밝혀진다(기획서 9-3).
     /// 밝히기(지나간 자리 알리기)도 여기서 한다. 동료가 보여 준 지도·저장본은 다른 기능이 MapReveal에 넣는다.
     /// </summary>
     public sealed class MapHud : MonoBehaviour
@@ -27,7 +27,7 @@ namespace ProjectCE.Features.UI
         static readonly Color Muted = new Color(200 / 255f, 194 / 255f, 178 / 255f);
 
         // 밝히기는 걸음마다 할 필요가 없어 이 간격(초)으로 하고, 지도 그림도 이 간격으로만 다시 섞는다.
-        const float RevealInterval = .2f, ComposeInterval = .25f;
+        const float RevealInterval = .2f, ComposeInterval = .25f, FadeInterval = .06f;
 
         ISurvivalStatus status;
         IIslandMap island;
@@ -36,11 +36,11 @@ namespace ProjectCE.Features.UI
         GUIStyle label, title;
         bool open;
 
-        // 밝힌 곳만 컬러 지도, 나머지는 실루엣으로 섞은 그림(기획서 9-3, MapReveal).
-        Texture2D shown, shownColor, shownSilhouette;
-        Color32[] colorPixels, silhouettePixels, shownPixels;
+        // 밝힌 곳만 컬러 지도, 나머지는 빈 양피지로 섞은 그림(기획서 9-3, MapReveal).
+        Texture2D shown, shownColor, shownBlank;
+        Color32[] colorPixels, blankPixels, shownPixels;
         int shownSize, shownVersion = -1;
-        float nextReveal, nextCompose;
+        float nextReveal, nextCompose, nextFade;
 
         internal void Init(ISurvivalStatus source, SurvivalHudArt sharedArt)
         {
@@ -57,10 +57,15 @@ namespace ProjectCE.Features.UI
                     break;
                 }
             arrow = MakeArrow(64);
+            MapReveal.Shared += OnShared;
         }
+
+        // 모닥불에서 동료 지도를 받았다: 큰 지도를 열어 새로 밝혀진 곳이 서서히 드러나는 것을 보여 준다.
+        void OnShared() => open = true;
 
         private void OnDestroy()
         {
+            MapReveal.Shared -= OnShared;
             if (arrow) Destroy(arrow);
             if (shown) Destroy(shown);
         }
@@ -98,18 +103,18 @@ namespace ProjectCE.Features.UI
         {
             var color = island?.MapTexture;
             if (color == null) return null;
-            var silhouette = island.SilhouetteTexture;
-            if (!MapReveal.Ready || silhouette == null || !color.isReadable || !silhouette.isReadable
-                || silhouette.width != color.width || silhouette.height != color.height) return color;
+            var blank = island.BlankTexture;
+            if (!MapReveal.Ready || blank == null || !color.isReadable || !blank.isReadable
+                || blank.width != color.width || blank.height != color.height) return color;
 
-            if (shown == null || shownColor != color || shownSilhouette != silhouette)
+            if (shown == null || shownColor != color || shownBlank != blank)
             {
                 if (shown) Destroy(shown);
                 shownColor = color;
-                shownSilhouette = silhouette;
+                shownBlank = blank;
                 shownSize = color.width;
                 colorPixels = color.GetPixels32();
-                silhouettePixels = silhouette.GetPixels32();
+                blankPixels = blank.GetPixels32();
                 shownPixels = new Color32[colorPixels.Length];
                 shown = new Texture2D(shownSize, shownSize, TextureFormat.RGBA32, false)
                 {
@@ -128,17 +133,25 @@ namespace ProjectCE.Features.UI
             {
                 shownVersion = MapReveal.Version;
                 nextCompose = Time.unscaledTime + ComposeInterval;
-                if (MapReveal.TakeDirty(out var cells))
-                {
-                    // 칸 좌표 → 그림 픽셀. 가장자리가 옆 칸과 섞이므로 한 칸씩 넓혀 다시 그린다.
-                    var area = island.MapArea;
-                    float perCell = MapReveal.CellSize / area.width * shownSize;
-                    int x0 = Mathf.FloorToInt((cells.xMin - 1) * perCell), y0 = Mathf.FloorToInt((cells.yMin - 1) * perCell);
-                    int x1 = Mathf.CeilToInt((cells.xMax + 2) * perCell), y1 = Mathf.CeilToInt((cells.yMax + 2) * perCell);
-                    Compose(x0, y0, x1, y1);
-                }
+                if (MapReveal.TakeDirty(out var cells)) ComposeCells(cells);
+            }
+            // 공유받은 곳이 서서히 드러나는 동안은 그 범위만 FadeInterval마다 다시 그린다(다 드러난 마지막 모습까지).
+            if (Time.unscaledTime >= nextFade && MapReveal.UpdateFade(out var fading))
+            {
+                nextFade = Time.unscaledTime + FadeInterval;
+                ComposeCells(fading);
             }
             return shown;
+        }
+
+        // 칸 범위(칸 좌표, 양 끝 포함)를 그림 픽셀로 바꿔 다시 그린다. 가장자리가 옆 칸과 섞이므로 한 칸씩 넓힌다.
+        void ComposeCells(RectInt cells)
+        {
+            var area = island.MapArea;
+            float perCell = MapReveal.CellSize / area.width * shownSize;
+            int x0 = Mathf.FloorToInt((cells.xMin - 1) * perCell), y0 = Mathf.FloorToInt((cells.yMin - 1) * perCell);
+            int x1 = Mathf.CeilToInt((cells.xMax + 2) * perCell), y1 = Mathf.CeilToInt((cells.yMax + 2) * perCell);
+            Compose(x0, y0, x1, y1);
         }
 
         // 그림 픽셀 범위(양 끝 포함)를 밝힌 정도로 섞어 다시 올린다.
@@ -155,7 +168,7 @@ namespace ProjectCE.Features.UI
                 {
                     int i = y * shownSize + x;
                     float t = MapReveal.Sample(area.x + (x + .5f) * step, z);
-                    shownPixels[i] = t <= 0f ? silhouettePixels[i] : t >= 1f ? colorPixels[i] : Color32.Lerp(silhouettePixels[i], colorPixels[i], t);
+                    shownPixels[i] = t <= 0f ? blankPixels[i] : t >= 1f ? colorPixels[i] : Color32.Lerp(blankPixels[i], colorPixels[i], t);
                 }
             }
             shown.SetPixels32(shownPixels);

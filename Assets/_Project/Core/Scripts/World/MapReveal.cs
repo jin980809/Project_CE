@@ -63,6 +63,7 @@ namespace ProjectCE.Core
             _bits = null;
             _pending = null;
             _hasDirty = false;
+            _fading = null;
             Version++;
         }
 
@@ -82,6 +83,7 @@ namespace ProjectCE.Core
             _width = Mathf.Max(1, Mathf.CeilToInt(area.width / CellSize));
             _height = Mathf.Max(1, Mathf.CeilToInt(area.height / CellSize));
             _bits = new byte[(_width * _height + 7) / 8];
+            _fading = null;
             MarkDirty(0, 0, _width - 1, _height - 1);
             Version++;
             if (_pending == null) return;
@@ -155,9 +157,88 @@ namespace ProjectCE.Core
             float fx = (worldX - _area.x) / CellSize - .5f, fy = (worldZ - _area.y) / CellSize - .5f;
             int x = Mathf.FloorToInt(fx), y = Mathf.FloorToInt(fy);
             float tx = fx - x, ty = fy - y;
-            float a = IsRevealed(x, y) ? 1f : 0f, b = IsRevealed(x + 1, y) ? 1f : 0f;
-            float c = IsRevealed(x, y + 1) ? 1f : 0f, d = IsRevealed(x + 1, y + 1) ? 1f : 0f;
+            float a = Weight(x, y), b = Weight(x + 1, y), c = Weight(x, y + 1), d = Weight(x + 1, y + 1);
             return Mathf.Lerp(Mathf.Lerp(a, b, tx), Mathf.Lerp(c, d, tx), ty);
+        }
+
+        // ---------------- 공유받은 곳 서서히 드러내기 (12-11) ----------------
+
+        /// <summary>공유받은 곳이 내 자리에서 가장 먼 곳까지 퍼져 나가는 데 걸리는 시간(초).</summary>
+        public const float FadeSpread = 1.8f;
+        /// <summary>한 칸이 빈 종이에서 지도로 다 드러나는 데 걸리는 시간(초).</summary>
+        public const float FadeSeconds = .9f;
+
+        // 이번에 공유받아 새로 밝혀진 칸(비트), 퍼지기 시작한 칸 좌표와 가장 먼 칸까지 거리, 그 칸들의 범위.
+        private static byte[] _fading;
+        private static float _fadeStart, _fadeElapsed, _fadeReach;
+        private static Vector2 _fadeCenter;
+        private static RectInt _fadeCells;
+
+        /// <summary>동료에게서 지도를 받아 새로 밝혀진 곳이 생겼다. 지도 화면이 열리고 서서히 드러낸다.</summary>
+        public static event Action Shared;
+
+        /// <summary>
+        /// 동료에게서 받은 지도를 더한다. 새로 밝혀진 칸은 바로 다 보이지 않고 from(내 자리)에서부터 퍼지며 서서히 드러난다.
+        /// 새로 밝혀진 칸이 있으면 true.
+        /// </summary>
+        public static bool Share(byte[] data, Vector3 from)
+        {
+            if (_bits == null) return false;
+            var before = (byte[])_bits.Clone();
+            if (!Load(data, true)) return false;
+
+            var fading = new byte[_bits.Length];
+            int x0 = int.MaxValue, y0 = int.MaxValue, x1 = -1, y1 = -1;
+            for (int b = 0; b < _bits.Length; b++)
+            {
+                byte added = (byte)(_bits[b] & ~before[b]);
+                if (added == 0) continue;
+                fading[b] = added;
+                for (int k = 0; k < 8; k++)
+                {
+                    if ((added & (1 << k)) == 0) continue;
+                    int i = b * 8 + k, x = i % _width, y = i / _width;
+                    x0 = Math.Min(x0, x); y0 = Math.Min(y0, y); x1 = Math.Max(x1, x); y1 = Math.Max(y1, y);
+                }
+            }
+            if (x1 < 0) return false;
+
+            _fading = fading;
+            _fadeCells = new RectInt(x0, y0, x1 - x0, y1 - y0);
+            _fadeCenter = new Vector2((from.x - _area.x) / CellSize, (from.z - _area.y) / CellSize);
+            float reach = 1f;
+            foreach (var corner in new[] { new Vector2(x0, y0), new Vector2(x1, y0), new Vector2(x0, y1), new Vector2(x1, y1) })
+                reach = Mathf.Max(reach, Vector2.Distance(corner, _fadeCenter));
+            _fadeReach = reach;
+            _fadeStart = Time.unscaledTime;
+            _fadeElapsed = 0f;
+            Shared?.Invoke();
+            return true;
+        }
+
+        /// <summary>
+        /// 지도 그림이 다시 그리기 전에 부른다. 드러내는 중이면 true와 다시 그릴 칸 범위를 준다.
+        /// 다 드러났으면 한 번 더 true를 주고(마지막 모습), 그 뒤로는 false.
+        /// </summary>
+        public static bool UpdateFade(out RectInt cells)
+        {
+            cells = _fadeCells;
+            if (_fading == null) return false;
+            _fadeElapsed = Time.unscaledTime - _fadeStart;
+            if (_fadeElapsed >= FadeSpread + FadeSeconds) _fading = null;
+            return true;
+        }
+
+        // 칸의 밝힌 정도(0~1). 공유받아 드러나는 중인 칸은 내 자리에서 먼 곳일수록 늦게, 부드럽게 차오른다.
+        private static float Weight(int x, int y)
+        {
+            if (!IsRevealed(x, y)) return 0f;
+            if (_fading == null) return 1f;
+            int i = y * _width + x;
+            if ((_fading[i >> 3] & (1 << (i & 7))) == 0) return 1f;
+            float delay = Vector2.Distance(new Vector2(x, y), _fadeCenter) / _fadeReach * FadeSpread;
+            float t = Mathf.Clamp01((_fadeElapsed - delay) / FadeSeconds);
+            return t * t * (3f - 2f * t);
         }
 
         /// <summary>지난번 뒤로 바뀐 칸 범위(칸 좌표, 양 끝 포함). 지도 그림이 그 부분만 다시 그린다.</summary>
@@ -194,6 +275,7 @@ namespace ProjectCE.Core
                 if (!merge) _pending = data;
                 return false;
             }
+            if (!merge) _fading = null;
             int width = data[1] | (data[2] << 8), height = data[3] | (data[4] << 8);
             if (width != _width || height != _height || data.Length != HeaderSize + _bits.Length) return false;
             bool changed = false;

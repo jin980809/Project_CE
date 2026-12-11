@@ -83,6 +83,9 @@ namespace ProjectCE.Features.LocalMulti
         /// <summary>기절해 쓰러져 있는지(방장 화면의 멧돼지가 노리지 않음).</summary>
         public bool Down => _down;
 
+        /// <summary>바닥에 앉아 쉬는 중인지(Z 휴식, 앉아서 낚시 포함). 방장이 모닥불에 함께 앉은 사람끼리 지도를 합칠 때 쓴다.</summary>
+        public bool Sitting => !_down && _activity == (byte)SurvivorMotion.Activity.Sit;
+
         /// <summary>지금 섬에 있는 모든 아바타(내 것 포함). 방장이 동물에게 참가자 위치를 알려 줄 때 쓴다.</summary>
         public static readonly System.Collections.Generic.List<NetworkSurvivor> All = new System.Collections.Generic.List<NetworkSurvivor>();
 

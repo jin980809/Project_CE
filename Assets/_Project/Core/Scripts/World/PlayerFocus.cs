@@ -76,14 +76,7 @@ namespace ProjectCE.Core
         /// 이번 프레임의 E(상호작용)를 다른 기능이 가져감(연료통 줍기·내려놓기·기장에게 붓기).
         /// 사냥 줍기·모닥불·채집 줍기·보관 상자는 이때 E를 쓰지 않는다.
         /// </summary>
-        public static bool InteractTaken { get => _interactTaken || MapShareTargeted; set => _interactTaken = value; }
-        private static bool _interactTaken;
-
-        /// <summary>
-        /// 동료를 보고 있어 E(길게 눌러 지도 보여 주기)를 지도 공유가 가져감(12-11). 연료통 쪽이 쓰는 InteractTaken과 따로 둔다:
-        /// 연료통 기능이 매 프레임 InteractTaken을 새로 정하므로 같은 값을 쓰면 서로 덮어쓴다. 읽을 때는 InteractTaken에 합쳐진다.
-        /// </summary>
-        public static bool MapShareTargeted { get; set; }
+        public static bool InteractTaken { get; set; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Reset()
@@ -92,7 +85,6 @@ namespace ProjectCE.Core
             TorchHeld = false;
             FuelCanHeld = false;
             InteractTaken = false;
-            MapShareTargeted = false;
             CursorNeeded = false;
             LeftClickTaken = false;
             ChopTargeted = false;

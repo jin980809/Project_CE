@@ -548,35 +548,16 @@ namespace ProjectCE.Features.LocalMulti
             public UnityEngine.Vector3 Point;
         }
 
-        // ---- 지도 보여 주기 (12-11) ----
+        // ---- 모닥불에서 지도 맞춰 보기 (12-11) ----
 
-        /// <summary>참가자 → 방장: 내 밝힌 지도를 Target(동료 아바타 netId)에게 보여 주고 싶다(E 2초).</summary>
-        public struct MapShare : NetworkMessage
+        /// <summary>
+        /// 방장 → 같은 모닥불에 함께 앉은 사람: 함께 앉은 사람들의 밝힌 지도를 모두 합친 것. 받으면 내 지도에 더한다.
+        /// With = 함께 앉은 다른 사람들 이름(안내에 씀).
+        /// </summary>
+        public struct MapCampfire : NetworkMessage
         {
-            public uint Target;
+            public string With;
             public byte[] Map;
-        }
-
-        /// <summary>방장 → 받는 사람: From(아바타 Giver)이 지도를 공유하려 한다. 받는 사람이 "예"를 눌러야 자기 지도에 더한다.</summary>
-        public struct MapOffer : NetworkMessage
-        {
-            public uint Giver;
-            public string From;
-            public byte[] Map;
-        }
-
-        /// <summary>받는 사람 → 방장: Giver가 보낸 지도 공유에 답했다.</summary>
-        public struct MapAnswer : NetworkMessage
-        {
-            public uint Giver;
-            public bool Accepted;
-        }
-
-        /// <summary>방장 → 보낸 사람: To가 지도 공유를 받았는지(Accepted) 거절했는지.</summary>
-        public struct MapShareResult : NetworkMessage
-        {
-            public string To;
-            public bool Accepted;
         }
     }
 }

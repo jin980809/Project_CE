@@ -13,9 +13,9 @@ namespace ProjectCE.Features.WorldGen
         static readonly Color Sand = Hex(0xc9b48a), Grass = Hex(0x3f6a44), Rock = Hex(0x8a8478), Tree = Hex(0x2c4f33);
         static readonly Color PondMark = Hex(0x6ec3ea), CaveMark = Hex(0x1e1b18);
         static readonly Color PlaneMark = Hex(0xf2f2ea);
-        // 실루엣: 양피지색 땅과 조금 진한 해안선(CoastLine m 폭).
-        static readonly Color Parchment = Hex(0xd8c8a2), ParchmentEdge = Hex(0x9c8562);
-        const float ShallowDepth = 6f, MaxSize = 1024, MinSize = 256, SteepSlope = 38f, CoastLine = 3f;
+        // 밝히지 않은 곳: 빈 양피지 종이색.
+        static readonly Color Parchment = Hex(0xd8c8a2);
+        const float ShallowDepth = 6f, MaxSize = 1024, MinSize = 256, SteepSlope = 38f;
 
         public static Texture2D Paint(IslandMap map)
         {
@@ -59,32 +59,20 @@ namespace ProjectCE.Features.WorldGen
         }
 
         /// <summary>
-        /// 아직 밝히지 않은 곳에 보여 줄 실루엣. 바다는 지도와 같고, 땅은 양피지색 한 가지에 해안선만 진하게 긋습니다.
-        /// 지형·나무·구조물은 보이지 않습니다. 크기·범위는 <see cref="Paint"/>와 같습니다.
+        /// 아직 밝히지 않은 곳에 보여 줄 빈 양피지(12-11 사용자 결정: 섬 모양·해안선·바다 모두 보이지 않음).
+        /// 크기·범위는 <see cref="Paint"/>와 같습니다(밝힌 곳만 지도 그림과 섞으려고).
         /// </summary>
-        public static Texture2D PaintSilhouette(IslandMap map)
+        public static Texture2D PaintBlank(IslandMap map)
         {
             var f = map.Field;
-            float metersPerPixel = PixelSize(f);
-            int size = Mathf.Max(1, Mathf.RoundToInt(f.Size / metersPerPixel));
+            int size = Mathf.Max(1, Mathf.RoundToInt(f.Size / PixelSize(f)));
             var pixels = new Color32[size * size];
-            for (int y = 0; y < size; y++)
-            {
-                float z = f.Origin + (y + .5f) * metersPerPixel;
-                for (int x = 0; x < size; x++)
-                {
-                    float wx = f.Origin + (x + .5f) * metersPerPixel;
-                    float coast = f.SampleCoast(wx, z);
-                    if (coast <= 0f) pixels[y * size + x] = Sea(f.SampleHeight(wx, z));
-                    else pixels[y * size + x] = coast < CoastLine ? ParchmentEdge : Parchment;
-                }
-            }
-            return MakeTexture("IslandSilhouette", size, pixels);
+            Color32 paper = Parchment;
+            for (int i = 0; i < pixels.Length; i++) pixels[i] = paper;
+            return MakeTexture("IslandMapBlank", size, pixels);
         }
 
         static float PixelSize(IslandHeightField f) => Mathf.Clamp(f.Cell * .5f, f.Size / MaxSize, f.Size / MinSize);
-
-        static Color Sea(float height) => Color.Lerp(ShallowSea, DeepSea, Mathf.Clamp01(-height / ShallowDepth));
 
         // 지도는 밝힌 곳만 섞어 그리므로(MapHud) CPU에서 읽을 수 있게 둡니다.
         static Texture2D MakeTexture(string name, int size, Color32[] pixels)

@@ -116,7 +116,6 @@ namespace ProjectCE.Features.LocalMulti
             LocalStationSync.RegisterServerHandlers();
             LocalCampSync.RegisterServerHandlers();
             LocalEscapeSync.RegisterServerHandlers();
-            LocalMapSync.RegisterServerHandlers();
         }
 
         public override void OnStartClient()

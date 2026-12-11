@@ -17,8 +17,8 @@ namespace ProjectCE.Features.WorldGen
 
         private Texture2D _mapTexture;
         private IslandMap _mapTextureSource;
-        private Texture2D _silhouetteTexture;
-        private IslandMap _silhouetteSource;
+        private Texture2D _blankTexture;
+        private IslandMap _blankSource;
 
         /// <summary>해수면은 y = 0. 둘레 몇 군데를 찍어 물가에서도 뜰 수 있게 합니다.</summary>
         public WaterKind WaterNear(Vector3 position, float reach)
@@ -104,19 +104,19 @@ namespace ProjectCE.Features.WorldGen
             }
         }
 
-        /// <summary>밝히지 않은 곳에 보여 줄 섬 실루엣(지도 그림과 같은 크기).</summary>
-        public Texture2D SilhouetteTexture
+        /// <summary>밝히지 않은 곳에 보여 줄 빈 양피지(지도 그림과 같은 크기).</summary>
+        public Texture2D BlankTexture
         {
             get
             {
                 if (Map == null) return null;
-                if (_silhouetteTexture == null || _silhouetteSource != Map)
+                if (_blankTexture == null || _blankSource != Map)
                 {
-                    if (_silhouetteTexture != null) Remove(_silhouetteTexture);
-                    _silhouetteTexture = IslandMapPainter.PaintSilhouette(Map);
-                    _silhouetteSource = Map;
+                    if (_blankTexture != null) Remove(_blankTexture);
+                    _blankTexture = IslandMapPainter.PaintBlank(Map);
+                    _blankSource = Map;
                 }
-                return _silhouetteTexture;
+                return _blankTexture;
             }
         }
 
@@ -153,9 +153,9 @@ namespace ProjectCE.Features.WorldGen
             if (_mapTexture != null) Remove(_mapTexture);
             _mapTexture = null;
             _mapTextureSource = null;
-            if (_silhouetteTexture != null) Remove(_silhouetteTexture);
-            _silhouetteTexture = null;
-            _silhouetteSource = null;
+            if (_blankTexture != null) Remove(_blankTexture);
+            _blankTexture = null;
+            _blankSource = null;
         }
     }
 }
