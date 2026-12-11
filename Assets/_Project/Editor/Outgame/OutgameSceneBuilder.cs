@@ -64,11 +64,77 @@ namespace ProjectCE.Editor
             var flow = outgame.AddComponent<OutgameFlow>();
             var debug = outgame.AddComponent<OutgameDebugView>();
             Wire(debug, ("_visible", false));
+            PlaceBackdrop(camera, flow);
 
             BuildUi(flow);
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             Debug.Log($"아웃게임 씬을 만들었습니다: {ScenePath} (Build Settings에는 넣지 않았습니다. 개발용 화면은 F1)");
+        }
+
+        // 구워 둔 타이틀 배경(섬 일부)이 있으면 깔고 카메라를 그 자리에 둔다. 없으면 지금처럼 단색 배경.
+        // 배경은 메뉴 ProjectCE/Outgame/Bake Title Backdrop으로 만든다(TitleBackdropBuilder).
+        private static void PlaceBackdrop(Camera camera, OutgameFlow flow)
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(TitleBackdropBuilder.PrefabPath);
+            if (prefab == null)
+            {
+                Debug.Log("[OutgameSceneBuilder] 타이틀 배경이 아직 없어 단색 배경을 씁니다. 메뉴 ProjectCE/Outgame/Bake Title Backdrop을 먼저 실행하면 섬이 배경으로 보입니다.");
+                return;
+            }
+
+            var backdrop = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+            var pose = backdrop.transform.Find(TitleBackdropBuilder.CameraPoseName);
+            if (pose != null)
+            {
+                camera.transform.SetPositionAndRotation(pose.position, pose.rotation);
+            }
+
+            // 대기실에서는 캐릭터가 설 땅을 비추는 자리로 옮긴다.
+            var stage = backdrop.transform.Find(TitleBackdropBuilder.LobbyStageName);
+            var spots = new Transform[stage != null ? stage.childCount : 0];
+            for (var i = 0; i < spots.Length; i++)
+            {
+                spots[i] = stage.GetChild(i);
+            }
+
+            var rig = camera.gameObject.AddComponent<OutgameCameraRig>();
+            Wire(rig, ("_flow", flow), ("_titlePose", pose),
+                ("_lobbyPose", backdrop.transform.Find(TitleBackdropBuilder.LobbyCameraPoseName)));
+            WireArray(rig, "_lobbySpots", spots);
+
+            camera.clearFlags = CameraClearFlags.Skybox;
+            camera.nearClipPlane = .3f;
+            camera.farClipPlane = TitleBackdropBuilder.FarDistance;
+            camera.fieldOfView = TitleBackdropBuilder.FieldOfView;
+            EnablePostProcessing(camera);
+
+            // 하늘·안개·주변광은 씬 설정이라, 저장 전에 한 번 적용해 둔다(Play하면 IslandAtmosphere가 다시 적용).
+            var atmosphere = Object.FindFirstObjectByType<ProjectCE.Features.WorldGen.IslandAtmosphere>();
+            if (atmosphere != null)
+            {
+                atmosphere.Apply();
+            }
+        }
+
+        // 환경 프리팹의 Global Volume(블룸·톤매핑)이 보이게 카메라 포스트프로세싱을 켠다. 이 어셈블리는 URP를 참조하지 않아 이름으로 찾는다.
+        private static void EnablePostProcessing(Camera camera)
+        {
+            var type = System.Type.GetType("UnityEngine.Rendering.Universal.UniversalAdditionalCameraData, Unity.RenderPipelines.Universal.Runtime");
+            if (type == null)
+            {
+                return;
+            }
+
+            var data = camera.GetComponent(type) ?? camera.gameObject.AddComponent(type);
+            var so = new SerializedObject(data);
+            var post = so.FindProperty("m_RenderPostProcessing");
+            if (post != null)
+            {
+                post.boolValue = true;
+            }
+
+            so.ApplyModifiedPropertiesWithoutUndo();
         }
 
         private static void BuildUi(OutgameFlow flow)
@@ -427,7 +493,9 @@ namespace ProjectCE.Editor
         private static void WaitingRoomScreen(RectTransform parent)
         {
             var screen = MakeScreen(parent, "WaitingRoomScreen");
-            var frame = MakePanel(screen, "Frame", PanelColor, Center(0, -10, 1820, 1000));
+            // 틀은 비워 뒤의 땅(대기실 카메라)이 보이게 한다. 자리 칸 아래에 나중에 캐릭터가 선다.
+            var frame = MakePanel(screen, "Frame", Color.clear, Center(0, -10, 1820, 1000));
+            MakePanel(frame, "Header", PanelColor, TopLeft(30, -24, 930, 130));
             var title = MakeLabel(frame, "Title", "방 이름", 40, _font, Color.white, TextAnchor.MiddleLeft, TopLeft(56, -40, 900, 56));
             var count = MakeLabel(frame, "Count", "참가자 0 / 4", 28, _font, Muted, TextAnchor.MiddleLeft, TopLeft(56, -96, 600, 40));
             var accessBadge = MakePanel(frame, "Access", RowColor, Make(new Vector2(1f, 1f), new Vector2(1f, 1f), -56, -40, 200, 70));
@@ -472,7 +540,7 @@ namespace ProjectCE.Editor
             MakePanel(filled, "Body", RowColor, Top(0, -280, 96, 236));
             var number = MakeLabel(seat, "Number", "1", 30, _font, Color.white, TextAnchor.MiddleCenter, Bottom(0, 0, 190, 50));
 
-            var empty = MakePanel(seat, "Empty", RowColor, Stretch());
+            var empty = MakePanel(seat, "Empty", new Color(RowColor.r, RowColor.g, RowColor.b, .6f), Stretch());
             MakeLabel(empty, "Text", "빈 자리", 30, _font, Muted, TextAnchor.MiddleCenter, Stretch());
             empty.gameObject.SetActive(false);
 
