@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using ProjectCE.Core;
 using UnityEngine;
 
 namespace ProjectCE.Features.Survival
@@ -52,6 +53,8 @@ namespace ProjectCE.Features.Survival
         {
             this.groundMask = groundMask;
             this.lifeSeconds = Mathf.Max(FadeSeconds, lifeSeconds);
+            // 이미 판 자리는 지울 것이 없다(새로 생긴 핏자국이 옛 구덩이 바닥에 있어도 그대로 둔다).
+            seenDigs = TerrainDig.Current?.Digs?.Count ?? 0;
             for (int i = 0; i < MaxDrops; i++)
             {
                 int v = i * 4, t = i * 6;
@@ -107,6 +110,7 @@ namespace ProjectCE.Features.Survival
         public void Tick(float dt, Vector3 feet, bool bleeding, bool canDrop)
         {
             if (drops.Count > 0) Age(dt);
+            WipeDug();
 
             Vector3 step = hasLast ? feet - lastPosition : Vector3.zero;
             lastPosition = feet;
@@ -141,6 +145,32 @@ namespace ProjectCE.Features.Survival
         /// 손질한 자리에 피 웅덩이를 남길 때 쓴다. 바닥이 없거나 너무 가파르면 떨어뜨리지 않는다.
         /// </summary>
         public void Splash(Vector3 point, float spread, float size) => Spill(point, spread, size);
+
+        // 삽으로 판 자리의 핏자국은 지운다(12-11). 그대로 두면 구덩이 위에 떠 보인다. 판 자리는 모든 PC가 같아 PC마다 따로 지워도 같다.
+        int seenDigs;
+
+        void WipeDug()
+        {
+            var digs = TerrainDig.Current?.Digs;
+            int count = digs?.Count ?? 0;
+            // 판 땅을 통째로 다시 맞췄으면(늦게 들어옴·저장본) 처음부터 다시 본다.
+            if (count < seenDigs) seenDigs = 0;
+            if (count == seenDigs) return;
+            const float reach = TerrainDig.Radius + .2f;
+            int before = drops.Count;
+            // 핏자국이 없을 때도 본 수는 올려 둔다(나중에 구덩이 바닥에 떨어진 피를 지우지 않게).
+            for (int d = seenDigs; d < count && drops.Count > 0; d++)
+            {
+                var at = digs[d];
+                drops.RemoveAll(drop => (new Vector2(drop.Position.x, drop.Position.z) - at).sqrMagnitude < reach * reach);
+            }
+            seenDigs = count;
+            if (drops.Count != before)
+            {
+                dirty = true;
+                Rebuild();
+            }
+        }
 
         /// <summary>핏자국을 모두 지운다(다시 시작할 때 등).</summary>
         public void Clear()

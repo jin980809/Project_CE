@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using ProjectCE.Core;
 using ProjectCE.Features.Survival;
 using UnityEngine;
 
@@ -57,6 +58,7 @@ namespace ProjectCE.Features.Hunting
         {
             this.groundMask = groundMask;
             blood = new BloodTrail(groundMask, BloodLifeSeconds);
+            seenDigs = TerrainDig.Current?.Digs?.Count ?? 0;
         }
 
         /// <summary>
@@ -92,6 +94,7 @@ namespace ProjectCE.Features.Hunting
                 Place(r);
                 Random.state = saved;
             }
+            WipeDug();
             blood.Tick(dt, Vector3.zero, false, false);
             for (int i = piles.Count - 1; i >= 0; i--)
             {
@@ -106,6 +109,29 @@ namespace ProjectCE.Features.Hunting
                 float sink = Mathf.InverseLerp(LifeSeconds - SinkSeconds, LifeSeconds, p.age);
                 if (sink > 0) p.root.transform.position = p.rest + p.down * (SinkDepth * p.size * sink);
             }
+        }
+
+        // 삽으로 판 자리의 뼈는 지운다(12-11). 핏자국은 BloodTrail이 스스로 지운다. 판 자리는 모든 PC가 같다.
+        int seenDigs;
+
+        void WipeDug()
+        {
+            var digs = TerrainDig.Current?.Digs;
+            int count = digs?.Count ?? 0;
+            if (count < seenDigs) seenDigs = 0;
+            if (count == seenDigs) return;
+            for (int d = seenDigs; d < count; d++)
+            {
+                var at = digs[d];
+                for (int i = piles.Count - 1; i >= 0; i--)
+                {
+                    float reach = TerrainDig.Radius + .5f * piles[i].size;
+                    if ((new Vector2(piles[i].point.x, piles[i].point.z) - at).sqrMagnitude >= reach * reach) continue;
+                    Destroy(piles[i]);
+                    piles.RemoveAt(i);
+                }
+            }
+            seenDigs = count;
         }
 
         void Place(Request r)

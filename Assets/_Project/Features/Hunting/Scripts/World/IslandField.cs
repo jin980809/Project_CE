@@ -831,6 +831,7 @@ namespace ProjectCE.Features.Hunting
             // 물속·공중에서는 바닥에 떨어지지 않는다. 기절해 누워 있어도 출혈이면 그 자리에 고인다.
             bloodTrail?.Tick(dt, _player.position, Vitals.Bleeding, !swimming && !Airborne);
             remains?.Tick(dt);
+            UnsettleDugBodies();
             runBlend = Mathf.MoveTowards(runBlend, walking && runRequested ? 1f : 0f, dt * 6f);
             Vector3 travel = _player.position - beforeMove;
             travel.y = 0;
@@ -3973,6 +3974,34 @@ namespace ProjectCE.Features.Hunting
                 if (grass > 0) got.Append(got.Length > 0 ? "  " : "").Append('+').Append(ResourceTypeNames.Korean(ResourceType.Herb)).Append(' ').Append(grass);
                 camp.Notify(got.ToString());
             });
+        }
+
+        // 쓰러진 짐승 밑을 삽으로 팠으면 얼려 둔 몸을 깨워 구덩이로 떨어지게 한다(12-11). 사라지게 하면 고기를 잃으므로 떨어뜨리기만 한다.
+        // 판 자리는 모든 PC가 같아서 PC마다 따로 해도 된다.
+        int seenDigs = -1;
+
+        void UnsettleDugBodies()
+        {
+            var digs = TerrainDig.Current?.Digs;
+            int count = digs?.Count ?? 0;
+            if (seenDigs < 0 || count < seenDigs) seenDigs = count;
+            if (count == seenDigs) return;
+            for (int d = seenDigs; d < count; d++)
+            {
+                var at = new Vector3(digs[d].x, 0f, digs[d].y);
+                foreach (var a in boars) if (a.Lying && DugUnder(a.Center, at)) a.Unsettle();
+                foreach (var a in deer) if (a.Lying && DugUnder(a.Center, at)) a.Unsettle();
+                foreach (var a in rats) if (a.Lying && DugUnder(a.Center, at)) a.Unsettle();
+                foreach (var a in wolves) if (a.Lying && DugUnder(a.Center, at)) a.Unsettle();
+            }
+            seenDigs = count;
+        }
+
+        // 몸 가운데가 판 자리에서 구덩이 반지름 + 1m(큰 짐승 몸 길이 절반쯤) 안이면 밑을 판 것으로 본다.
+        static bool DugUnder(Vector3 body, Vector3 dig)
+        {
+            float dx = body.x - dig.x, dz = body.z - dig.z, reach = TerrainDig.Radius + 1f;
+            return dx * dx + dz * dz < reach * reach;
         }
 
         // 열매도 없고 가지·잎도 다 꺾었으면 덤불이 사라진다(12-11). 손이 닿은 순간에 보고, 멀티면 방장을 거쳐 모두에게 알린다.

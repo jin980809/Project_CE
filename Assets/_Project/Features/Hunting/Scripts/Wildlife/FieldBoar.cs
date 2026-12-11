@@ -62,6 +62,14 @@ namespace ProjectCE.Features.Hunting
         public Vector3 Nose => body.TransformPoint(Snout);
         public float Radius => BodyRadius * body.lossyScale.z;
         public Vector3 Center => ragdoll.Center;
+
+        /// <summary>쓰러져 얼어 있는 몸 밑을 팠을 때(12-11): 몸을 깨워 구덩이로 떨어지게 한다. 멈추면 Tick이 다시 얼린다.</summary>
+        public void Unsettle()
+        {
+            if (!Lying || !settled) return;
+            settled = false;
+            ragdoll.Wake();
+        }
         public Transform Nearest(Vector3 point) => ragdoll.Nearest(point);
 
         // ---- 로컬 멀티: 참가자 화면에서는 방장이 보낸 위치를 따라가기만 한다(IslandField.Net.cs).
