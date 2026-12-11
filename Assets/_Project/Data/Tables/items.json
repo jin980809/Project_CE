@@ -28,7 +28,7 @@
     { "id": "boiled_water", "name": "끓인 물", "category": "drink", "stack": 10, "hold": false, "legacy": "BoiledWater" },
     { "id": "pure_water", "name": "정제수", "category": "drink", "stack": 10, "hold": false, "legacy": "PureWater" },
     { "id": "salt", "name": "소금", "category": "material", "stack": 0, "hold": false, "legacy": "Salt" },
-    { "id": "distill_kit", "name": "증류 장치", "category": "tool", "stack": 1, "hold": false, "legacy": "DistillKit" },
+    { "id": "distill_kit", "name": "증류 장치", "category": "placeable", "stack": 5, "hold": false, "legacy": "DistillKit" },
     { "id": "berry", "sheet": 6403, "category": "food", "hold": false, "legacy": "Berry" },
     { "id": "poison_berry", "sheet": 6404, "category": "food", "hold": false, "legacy": "PoisonBerry" },
     { "id": "mushroom", "sheet": 6405, "category": "food", "hold": false, "legacy": "Mushroom" },

@@ -49,12 +49,7 @@ namespace ProjectCE.Features.Inventory
         /// <summary>지금 이 제작법을 시작할 수 있는지와, 안 되면 그 까닭.</summary>
         public bool CanCraft(CraftingRecipe recipe, out string reason)
         {
-            reason = null;
-            if (_store == null) reason = "가방이 없어요";
-            else if (Current != null) reason = Current.Name + " 만드는 중";
-            else if (_worker != null && (_worker.IsDown || _worker.IsBusy)) reason = "지금은 만들 수 없어요";
-            else if (recipe.Where == CraftingRecipe.Place.Workbench && !NearWorkbench) reason = "작업대 가까이에서 만들 수 있어요";
-            else
+            if (!CanStart(recipe, out reason)) return false;
             {
                 foreach (var cost in recipe.Costs)
                     if (_store.Get(cost.Type) < cost.Amount)
@@ -63,6 +58,17 @@ namespace ProjectCE.Features.Inventory
                         break;
                     }
             }
+            return reason == null;
+        }
+
+        /// <summary>재료 말고 나머지(만드는 중인지, 쓰러졌는지, 작업대 가까이인지)만 본다. 조립 창이 재료를 따로 들고 있을 때 쓴다.</summary>
+        public bool CanStart(CraftingRecipe recipe, out string reason)
+        {
+            reason = null;
+            if (_store == null) reason = "가방이 없어요";
+            else if (Current != null) reason = Current.Name + " 만드는 중";
+            else if (_worker != null && (_worker.IsDown || _worker.IsBusy)) reason = "지금은 만들 수 없어요";
+            else if (recipe.Where == CraftingRecipe.Place.Workbench && !NearWorkbench) reason = "작업대 가까이에서 만들 수 있어요";
             return reason == null;
         }
 
@@ -80,6 +86,45 @@ namespace ProjectCE.Features.Inventory
                 return true;
             return Begin(recipe);
         }
+
+        /// <summary>
+        /// 바로 만들기(작업대 조립 창의 "만들기", 12-10 사용자 요청): 재료를 다 넣은 뒤 누르면 기다리지 않고 바로 가방에 들어간다.
+        /// 멀티 참가자는 TryStart처럼 방장 허락을 먼저 받는다.
+        /// </summary>
+        public bool TryCraftNow(CraftingRecipe recipe)
+        {
+            if (!CanCraft(recipe, out var reason))
+            {
+                ShowMessage(reason ?? "재료가 모자라요");
+                return false;
+            }
+            if (HostAuthority.HostAuthorityClient.RequestCraft(recipe.Id,
+                    () => { if (this != null && Current == null && CanCraft(recipe, out _)) CompleteNow(recipe); },
+                    denied => { if (this != null) ShowMessage(HostAuthority.RejectReasons.Korean(denied)); }))
+                return true;
+            return CompleteNow(recipe);
+        }
+
+        private bool CompleteNow(CraftingRecipe recipe)
+        {
+            if (!_store.TrySpend(recipe.Costs, null))
+            {
+                ShowMessage("재료가 모자라요");
+                return false;
+            }
+            int added = _store.Add(recipe.Output, recipe.OutputAmount);
+            if (added < recipe.OutputAmount)
+            {
+                GroundItem.Spawn(recipe.Output, recipe.OutputAmount - added, transform.position + transform.forward * .4f + Vector3.up, Vector3.up * 2);
+                ShowMessage(recipe.Name + " 완성 · 가방이 가득 차 바닥에 놓았어요");
+            }
+            else ShowMessage(recipe.Name + " 완성");
+            Crafted?.Invoke(recipe);
+            return true;
+        }
+
+        /// <summary>바로 만들기가 끝났다(멀티에서는 방장 허락이 온 뒤).</summary>
+        public event System.Action<CraftingRecipe> Crafted;
 
         private bool Begin(CraftingRecipe recipe)
         {

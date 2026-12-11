@@ -78,6 +78,21 @@ namespace ProjectCE.Features.Hunting
         /// <summary>로컬 멀티: 꼬치·그릇은 방장이 정한다(LocalCampSync). 혼자 플레이면 null이라 예전과 같다.</summary>
         public static ICampCookingNet Net;
 
+        /// <summary>
+        /// 12-10 사용자: 모닥불은 보관 상자처럼 칸에 날음식을 넣고, 넣은 때부터 시간이 지나면 구운 음식이 된다(ProcessStation, 창은 인벤토리).
+        /// 그래서 날고기·날생선을 들고 좌클릭으로 꼬챙이에 올리는 것은 막는다. 바닷물 증류는 증류기(시설)로 옮겼다.
+        /// 장작 넣기·연못 물 끓이기는 예전처럼 들고 좌클릭.
+        /// </summary>
+        public static readonly bool StationCooking = true;
+        /// <summary>모닥불 칸 수(스케치: 걸이 아래 4칸).</summary>
+        public const int StationSlots = 4;
+        /// <summary>칸에서 다 익은 뒤 타기까지(초). 12-11 사용자 "탄 고기도 넣어줘" → 추천 20초.</summary>
+        public const float StationBurnSeconds = 20f;
+
+        /// <summary>날음식을 넣어 굽는 칸(모닥불 창이 씀).</summary>
+        public ProcessStation Station { get; }
+        public bool Retired { get; private set; }
+
         public Camp(Transform parent, Vector3 at, Vector3 normal, Material paint, bool home = true)
         {
             this.paint = paint;
@@ -88,6 +103,19 @@ namespace ProjectCE.Features.Hunting
             root = new GameObject("Campfire").transform;
             root.SetParent(parent, false);
             root.SetPositionAndRotation(at, Quaternion.FromToRotation(Vector3.up, normal) * Quaternion.Euler(0, Random.Range(0f, 360f), 0));
+            // 굽는 시간은 예전 꼬챙이와 같다(고기 14초, 작은 고기 9초, 생선 11초).
+            Station = root.gameObject.AddComponent<ProcessStation>();
+            Station.Setup(home ? "본진 모닥불" : "모닥불", "날음식(고기·작은 고기·날생선)만 넣을 수 있어요", StationSlots,
+                // 12-11 사용자: 다 익은 뒤 StationBurnSeconds 더 두면 탄 고기.
+                ProcessStation.MakeBurnable(ResourceType.Meat, CookSeconds, new ResourceCost(ResourceType.RoastMeat, 1), StationBurnSeconds, new ResourceCost(ResourceType.BurntMeat, 1)),
+                ProcessStation.MakeBurnable(ResourceType.SmallMeat, SmallCookSeconds, new ResourceCost(ResourceType.SmallRoastMeat, 1), StationBurnSeconds, new ResourceCost(ResourceType.BurntMeat, 1)),
+                ProcessStation.MakeBurnable(ResourceType.Fish, FishCookSeconds, new ResourceCost(ResourceType.RoastFish, 1), StationBurnSeconds, new ResourceCost(ResourceType.BurntMeat, 1)));
+            Station.UseRange = FireReach + .3f;
+            Station.Style = ProcessStation.Look.Fire;
+            Station.Kind = ProcessStation.NetKind.Campfire;
+            // 12-11 사용자: 불이 꺼지면 굽기를 멈추고, 다시 붙으면 이어서 굽는다.
+            Station.Running = () => fire.Burning;
+            Station.PausedText = "불이 꺼져 멈췄어요 · 장작을 넣으세요";
 
             var s = new TreeCritters.Sculpt();
             // A ring of stones round a bed of ash, two crossed logs, and two forked stakes holding the spit bar.
@@ -218,6 +246,7 @@ namespace ProjectCE.Features.Hunting
 
         public bool Near(Vector3 player)
         {
+            if (Retired) return false;
             var gap = player - root.position; gap.y = 0;
             return gap.sqrMagnitude < FireReach * FireReach;
         }
@@ -321,7 +350,7 @@ namespace ProjectCE.Features.Hunting
                 case ResourceType.Meat:
                 case ResourceType.SmallMeat:
                 case ResourceType.Fish:
-                    if (!fire.Burning || FreeSlot() < 0) return false;
+                    if (StationCooking || !fire.Burning || FreeSlot() < 0) return false;
                     hint = "[좌클릭] 꼬챙이에 " + ResourceTypeNames.Korean(held) + " 올리기";
                     return true;
                 case ResourceType.PondWater:
@@ -329,7 +358,7 @@ namespace ProjectCE.Features.Hunting
                     hint = "[좌클릭] 연못 물 끓이기 (" + BoilSeconds + "초)";
                     return true;
                 case ResourceType.SeaWater:
-                    if (pot != Pot.None || !fire.Burning || !Has(ResourceType.DistillKit, 1) || !Has(ResourceType.SeaWater, 2)) return false;
+                    if (StationCooking || pot != Pot.None || !fire.Burning || !Has(ResourceType.DistillKit, 1) || !Has(ResourceType.SeaWater, 2)) return false;
                     hint = "[좌클릭] 바닷물 2잔 증류하기 (" + DistillSeconds + "초)";
                     return true;
             }
@@ -421,7 +450,7 @@ namespace ProjectCE.Features.Hunting
             }
             if (pot != Pot.None || !fire.Burning) return false;
             if (Store.TrySpend(new[] { new ResourceCost(ResourceType.PondWater, 1) }, null)) pot = Pot.Boil;
-            else if (Has(ResourceType.DistillKit, 1) && Store.TrySpend(new[] { new ResourceCost(ResourceType.SeaWater, 2) }, null)) pot = Pot.Distill;
+            else if (!StationCooking && Has(ResourceType.DistillKit, 1) && Store.TrySpend(new[] { new ResourceCost(ResourceType.SeaWater, 2) }, null)) pot = Pot.Distill;
             else return false;
             var kind = pot;
             pot = Pot.None;
@@ -750,6 +779,16 @@ namespace ProjectCE.Features.Hunting
             GUI.Label(new Rect(rect.x + shadow, rect.y + shadow, rect.width, rect.height), text, style);
             style.normal.textColor = Color.white;
             GUI.Label(rect, text, style);
+        }
+
+        /// <summary>
+        /// 보이지도 쓰이지도 않게 치운다(12-10 사용자: 시작 구역에는 비행기·기장만). 알림·남은 수 표시는 그대로 이 모닥불이 맡는다.
+        /// </summary>
+        public void Retire()
+        {
+            Retired = true;
+            fire.Unregister();
+            root.gameObject.SetActive(false);
         }
 
         public void Dispose()

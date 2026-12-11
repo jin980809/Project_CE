@@ -276,6 +276,8 @@ namespace ProjectCE.Features.Inventory
                 _valid = _builder.CheckSpot(at, _rotation, transform, out _spot, out _reason);
             }
             else _valid = _builder.CheckSpot(hit.point, _rotation, transform, out _spot, out _reason);
+            // 사다리처럼 자리를 찾으며 방향까지 정하는 시설은 그 방향을 쓴다(벽에 맞춰 자동으로 돎).
+            if (_valid && !(_builder is IFacilityPose) && _builder is IFacilitySpotRotation spotRotation) _rotation = spotRotation.SpotRotation;
             // 격자 부품(3m 통나무 묶음)은 가운데가 멀어도 가장자리가 손에 닿으면 되므로 1.5m 더 봐주고, 집처럼 큰 것은 시설이 정한 거리.
             float reach = _builder is IFacilityReach far ? far.Reach : _builder is IFacilityPose ? _reach + 1.5f : _reach;
             if (_valid && Vector2.Distance(new Vector2(_spot.x, _spot.z), new Vector2(transform.position.x, transform.position.z)) > reach)

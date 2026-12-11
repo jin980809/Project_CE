@@ -16,7 +16,7 @@ namespace ProjectCE.Features.Inventory
     /// - 아래 제작법 목록을 클릭하면 그 재료로 칸을 채운다(무엇을 넣어야 하는지 모를 때).
     /// 그리기는 가방 창과 같은 IMGUI다. 놓기(드래그 끝) 판정은 InventoryWindow가 하고 Add를 부른다.
     /// </summary>
-    internal sealed class CraftingPanel
+    internal sealed class CraftingPanel : ICraftPanel
     {
         public const float PreferredWidth = 560;
         /// <summary>이 패널에 필요한 높이(배율 s 기준). 가방 창이 창 크기를 정할 때 쓴다.</summary>

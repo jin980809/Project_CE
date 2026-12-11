@@ -11,7 +11,7 @@ namespace ProjectCE.Features.Inventory
     /// 왼쪽은 내 캐릭터(CharacterPreview, 드래그로 돌려 보기)와 상태 수치(ISurvivalStatus), 그 오른쪽은 장비(복장) 칸(PlayerEquipment),
     /// 오른쪽은 가방 칸(PlayerInventory)과 그 아래 장면의 다른 IInventorySection(식량·사냥감 등).
     /// 가방 탭에서 재료 칸에 커서를 올리면 그 재료로 만들 수 있는 맨손 제작이 옆에 뜨고, 좌클릭하면 만들기 시작합니다.
-    /// 제작 탭(맨손)·작업대 탭(작업대에서 E)은 "ㅁ + ㅁ = ㅇ" 제작 패널(CraftingPanel)입니다.
+    /// 제작 탭(맨손, 땅바닥)과 작업대 탭(작업대에서 E) 모두 조립 패널(WorkbenchAssemblyPanel, 12-10·12-11)입니다.
     /// 칸에 커서를 올리면 이름과 개수, 우클릭하면 그 칸을 통째로 앞쪽 바닥에 버립니다.
     /// 드래그 앤 드롭(12-08, ItemDrag): 가방·퀵슬롯(화면 아래 5칸도 가방의 칸)·장비·보관 상자 사이로 옮긴다.
     /// 빈 칸이면 옮기고, 같은 아이템이면 합치고, 다르면 자리를 바꾼다. Shift를 누르고 잡으면 절반, 창 밖에 놓으면 바닥에 버린다.
@@ -75,8 +75,10 @@ namespace ProjectCE.Features.Inventory
         // 제작 탭은 맨손 제작법만, 작업대 탭은 작업대 제작법만 만든다.
         private enum Tab { Bag, Craft, Bench }
         private Tab _tab;
-        private CraftingPanel _craftPanel;
-        private CraftingPanel _benchPanel;
+        // 12-11 사용자: 손 제작도 작업대와 같은 조립 방식(땅바닥 위).
+        private WorkbenchAssemblyPanel _craftPanel;
+        private WorkbenchAssemblyPanel _benchPanel;
+        private ProcessStationWindow _stationWindow;
         private bool _benchOpen;
         private StorageChestWindow _chestWindow;
         // 드래그를 놓을 곳 판정용: 이번에 그린 가방 칸(PlayerInventory 칸 번호별)과 장비 칸 자리.
@@ -122,7 +124,7 @@ namespace ProjectCE.Features.Inventory
         }
 
         private bool CraftTab => _tab != Tab.Bag;
-        private CraftingPanel ActivePanel => _tab == Tab.Bench ? _benchPanel : _tab == Tab.Craft ? _craftPanel : null;
+        private ICraftPanel ActivePanel => _tab == Tab.Bench ? _benchPanel : _tab == Tab.Craft ? _craftPanel : null;
 
         private float Scale => Mathf.Clamp(Screen.height / 720f, .7f, 1.6f);
 
@@ -145,13 +147,21 @@ namespace ProjectCE.Features.Inventory
             if (_chestWindow == null) _chestWindow = gameObject.AddComponent<StorageChestWindow>();
             // 작업대 창(작업대 가까이서 E). 상자 창처럼 예전에 만든 씬에도 생기도록 여기서 붙인다.
             if (GetComponent<WorkbenchWindow>() == null) gameObject.AddComponent<WorkbenchWindow>();
+            // 모닥불·증류기 창(가까이서 E, 12-10). 상자 창처럼 예전에 만든 씬에도 생기도록 여기서 붙인다.
+            _stationWindow = GetComponent<ProcessStationWindow>();
+            if (_stationWindow == null) _stationWindow = gameObject.AddComponent<ProcessStationWindow>();
             _preview = new CharacterPreview(transform);
             var store = GetComponent<IResourceStore>();
-            _craftPanel = new CraftingPanel(_crafter, store, CraftingRecipe.Place.Hand);
-            _benchPanel = new CraftingPanel(_crafter, store, CraftingRecipe.Place.Workbench);
+            _craftPanel = new WorkbenchAssemblyPanel(_crafter, store, CraftingRecipe.Place.Hand);
+            _benchPanel = new WorkbenchAssemblyPanel(_crafter, store, CraftingRecipe.Place.Workbench);
         }
 
-        private void OnDestroy() => _preview?.Dispose();
+        private void OnDestroy()
+        {
+            _preview?.Dispose();
+            _benchPanel?.Dispose();
+            _craftPanel?.Dispose();
+        }
 
         private void Update()
         {
@@ -175,6 +185,8 @@ namespace ProjectCE.Features.Inventory
             {
                 CloseWorkbench();
                 _preview?.Hide();
+                _benchPanel?.Hide();
+                _craftPanel?.Hide();
                 return;
             }
             FindSections();
@@ -255,7 +267,7 @@ namespace ProjectCE.Features.Inventory
             float bagWidth = Columns * cell + (Columns - 1) * gap;
             // 여백: 바깥 양쪽 2 + 캐릭터·장비 사이 1 + 장비·가방 사이 2.
             bool craftTab = CraftTab;
-            float craftWidth = CraftingPanel.PreferredWidth * s;
+            float craftWidth = WorkbenchAssemblyPanel.PreferredWidth * s;
             float width = craftTab ? pad * 3 + craftWidth + bagWidth : pad * 5 + characterWidth + cell + bagWidth;
             float characterHeight = header + previewHeight + 6 * s + (StatRows + TagRows) * statRow;
             int equipCount = PlayerEquipment.All.Length;
@@ -264,7 +276,7 @@ namespace ProjectCE.Features.Inventory
             float sideHeight = 0;
             foreach (var section in _sections) sideHeight += header + Mathf.Max(1, section.Lines.Count) * row + 8 * s;
             float rightHeight = bagHeight + (sideHeight > 0 ? 10 * s + sideHeight : 0);
-            float leftHeight = craftTab ? CraftingPanel.PreferredHeight(s) : Mathf.Max(characterHeight, equipHeight);
+            float leftHeight = craftTab ? WorkbenchAssemblyPanel.PreferredHeight(s) : Mathf.Max(characterHeight, equipHeight);
             float height = pad * 2 + TabsHeight * s + Mathf.Max(leftHeight, rightHeight) + footerHeight;
             // 아래 퀵슬롯·생존 HUD 위 공간 안에서 가운데.
             float available = AvailableHeight(s);
@@ -313,7 +325,7 @@ namespace ProjectCE.Features.Inventory
                 ? ResourceTypeNames.Korean(ItemDrag.Type) + " " + ItemDrag.Amount + "개 옮기는 중  ·  칸에 놓기: 옮기기·바꾸기  ·  창 밖에 놓기: 버리기"
                 : menuHover ?? hover ?? "";
             string controls = craftTab
-                ? "가방 칸 좌클릭: 재료 1개 넣기 (Shift: 모두)  ·  드래그: 넣기  ·  재료 칸 좌클릭: 빼기, 우클릭: 1개 빼기\nㅇ 클릭: 만들기  ·  제작법 목록 클릭: 재료 채우기  ·  Tab·Esc 닫기"
+                ? "왼쪽 목록: 만들 것 고르기  ·  가방 칸 좌클릭: 재료 1개 넣기 (Shift: 모두)  ·  드래그: 넣기\n재료 칸 좌클릭: 1개 넣기, 우클릭: 가방으로 빼기  ·  모델 드래그: 돌려 보기  ·  만들기: 바로 가방에  ·  닫으면 재료는 가방으로"
                 : "드래그: 옮기기 (Shift 절반)  ·  퀵슬롯 칸에 놓기: 등록  ·  창 밖에 놓기·우클릭: 버리기\n칸 위에서 1~5: 그 퀵슬롯으로  ·  캐릭터 드래그: 돌려 보기  ·  Tab 닫기  ·  C 제작";
             float footerTop = panel.yMax - pad - footerHeight + 4 * s;
             _footerInfo.fontSize = Mathf.RoundToInt(13 * s);
@@ -496,6 +508,7 @@ namespace ProjectCE.Features.Inventory
             for (int i = 0; i < _equipRects.Length; i++)
                 if (_equipRects[i].width > 0 && _equipRects[i].Contains(at)) equipTarget = i;
             bool onChest = StorageChestWindow.PanelRect.width > 0 && StorageChestWindow.PanelRect.Contains(at);
+            bool onStation = ProcessStationWindow.PanelRect.width > 0 && ProcessStationWindow.PanelRect.Contains(at);
             int index = ItemDrag.Index, amount = ItemDrag.Whole ? 0 : ItemDrag.Amount;
             switch (ItemDrag.From)
             {
@@ -506,7 +519,8 @@ namespace ProjectCE.Features.Inventory
                     else if (CraftTab && ActivePanel.Contains(at)) ActivePanel.Add(ItemDrag.Type, ItemDrag.Amount);
                     else if (equipTarget >= 0) _equipment?.TryEquip(_inventory, index);
                     else if (onChest) _chestWindow?.PutDragged(index, amount);
-                    else if (!LastPanel.Contains(at) && !Quickbar.BarRect.Contains(at) && _gatherer != null)
+                    else if (onStation) _stationWindow?.PutDragged(index, amount);
+                    else if (!LastPanel.Contains(at) && !onStation && !Quickbar.BarRect.Contains(at) && _gatherer != null)
                         _gatherer.DropSlot(_inventory, index, amount);
                     break;
                 case ItemDrag.Source.Chest:

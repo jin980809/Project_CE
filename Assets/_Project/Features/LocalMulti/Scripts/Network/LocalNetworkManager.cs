@@ -113,6 +113,7 @@ namespace ProjectCE.Features.LocalMulti
             LocalBuildSync.RegisterServerHandlers();
             LocalWildlifeSync.RegisterServerHandlers();
             LocalStorageSync.RegisterServerHandlers();
+            LocalStationSync.RegisterServerHandlers();
             LocalCampSync.RegisterServerHandlers();
             LocalEscapeSync.RegisterServerHandlers();
         }
@@ -125,6 +126,7 @@ namespace ProjectCE.Features.LocalMulti
             LocalBuildSync.RegisterClientHandlers();
             LocalWildlifeSync.RegisterClientHandlers();
             LocalStorageSync.RegisterClientHandlers();
+            LocalStationSync.RegisterClientHandlers();
             LocalCampSync.RegisterClientHandlers();
             LocalEscapeSync.RegisterClientHandlers();
         }
@@ -136,6 +138,8 @@ namespace ProjectCE.Features.LocalMulti
             if (conn is LocalConnectionToClient) return;
             LocalWorldSync.Instance?.SendSnapshot(conn);
             LocalBuildSync.Instance?.SendSnapshot(conn);
+            // 모닥불을 먼저 알린 뒤 증류기·칸 내용(12-11).
+            LocalStationSync.Instance?.SendSnapshot(conn);
             LocalWildlifeSync.Instance?.SendSnapshot(conn);
             LocalEscapeSync.Instance?.SendSnapshot(conn);
         }

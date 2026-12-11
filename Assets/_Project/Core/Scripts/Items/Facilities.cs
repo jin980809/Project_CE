@@ -20,6 +20,8 @@ namespace ProjectCE.Core
         Door,
         // 집 설계도(12-10): 6m×6m 통나무 집(바닥·벽·문·지붕)을 통나무 묶음·문 부품으로 한 번에 짓는다. 건설(Construction)이 등록한다.
         House,
+        // 12-10: 바닷물을 넣어 두면 정제수·소금이 나오는 시설(증류 장치를 놓아 세움).
+        Distiller,
     }
 
     /// <summary>시설 하나를 미리보기·검사·짓는 방법. 그 시설을 가진 기능이 만들어 Facilities에 등록합니다.</summary>
@@ -45,6 +47,16 @@ namespace ProjectCE.Core
     public interface IFacilityBuildTime
     {
         float BuildSeconds { get; }
+    }
+
+    /// <summary>
+    /// 놓을 자리를 검사하면서 방향도 시설 쪽이 정할 때 IFacilityBuilder와 함께 붙입니다.
+    /// 예: 사다리는 가리킨 곳 근처의 벽을 찾아 등이 벽을 향하게 돌립니다(R로 돌릴 필요 없음).
+    /// 놓기 화면은 CheckSpot이 통과하면 SpotRotation을 미리보기·설치 방향으로 씁니다.
+    /// </summary>
+    public interface IFacilitySpotRotation
+    {
+        Quaternion SpotRotation { get; }
     }
 
     /// <summary>
@@ -103,6 +115,7 @@ namespace ProjectCE.Core
             ResourceType.BoardKit => FacilityKind.Board,
             ResourceType.DoorKit => FacilityKind.Door,
             ResourceType.HousePlan => FacilityKind.House,
+            ResourceType.DistillKit => FacilityKind.Distiller,
             _ => FacilityKind.None,
         };
 

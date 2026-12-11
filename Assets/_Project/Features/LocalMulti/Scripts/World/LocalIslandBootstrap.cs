@@ -57,6 +57,8 @@ namespace ProjectCE.Features.LocalMulti
                 gameObject.AddComponent<LocalWorldSync>();
                 gameObject.AddComponent<LocalBuildSync>();
                 gameObject.AddComponent<LocalStorageSync>();
+                // 모닥불·증류기 칸과 증류기 설치(12-11).
+                gameObject.AddComponent<LocalStationSync>();
                 gameObject.AddComponent<LocalCampSync>();
                 // 연료통 들기·기장 급유(방장 판정). 연료통은 섬을 만들 때(위 Build) 이미 붙어 있다.
                 gameObject.AddComponent<LocalEscapeSync>();

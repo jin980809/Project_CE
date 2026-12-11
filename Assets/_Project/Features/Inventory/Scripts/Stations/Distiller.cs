@@ -1,0 +1,208 @@
+using System.Collections.Generic;
+using ProjectCE.Core;
+using UnityEngine;
+
+namespace ProjectCE.Features.Inventory
+{
+    /// <summary>
+    /// 증류기(시설, 12-10 사용자 요청). 증류 장치(증류 장치 세트)를 들고 놓으면 세워진다.
+    /// 가까이서 E를 짧게 누르면 가방 창 옆에 칸이 열리고, 바닷물을 넣으면 넣은 때부터 정해진 시간 뒤 정제수와 소금이 나온다(ProcessStation).
+    /// 12-11 사용자: 바닷물 1잔 → 60초 → 정제수 1잔 + 소금 1 + 빈 그릇 1.
+    /// 불은 필요 없다(가마 안에 불씨가 있는 모양). 건설 모드 철거(X)로 치우면 안의 것은 바닥에 쏟고 장치를 돌려받는다.
+    /// 모델이 없어서 기본 도형(가마·솥·관·받침 그릇)으로 만든다.
+    /// </summary>
+    public class Distiller : MonoBehaviour, IDemolishable
+    {
+        public const int SlotCount = 3;
+        // 12-11 사용자: 바닷물 1잔 → 정제수 1 + 소금 1(+빈 그릇), 추천 60초.
+        public const float DistillSeconds = 60f;
+        public static readonly Vector3 Size = new Vector3(.9f, .9f, .7f);
+        private const float PersonGap = .3f;
+        private static readonly ResourceCost[] Refund = { new ResourceCost(ResourceType.DistillKit, 1) };
+        private static readonly Color Clay = new Color(.55f, .36f, .26f);
+        private static readonly Color Pot = new Color(.35f, .33f, .3f);
+        private static readonly Color Pipe = new Color(.62f, .5f, .32f);
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        private static readonly int ColorId = Shader.PropertyToID("_Color");
+
+        private Renderer[] _renderers;
+        private MaterialPropertyBlock _block;
+
+        public ProcessStation Station { get; private set; }
+
+        private static readonly List<Distiller> Placed = new List<Distiller>();
+
+        /// <summary>섬에 놓인 증류기 전부(동기화·저장).</summary>
+        public static IReadOnlyList<Distiller> All => Placed;
+
+        /// <summary>동기화 번호(모든 PC에서 같음). 0 = 아직 없음. 칸 동기화도 같은 번호를 쓴다.</summary>
+        public long NetId
+        {
+            get => Station != null ? Station.NetId : 0;
+            set { if (Station != null) Station.NetId = value; }
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetRegistry() => Placed.Clear();
+
+        private void OnEnable() => Placed.Add(this);
+        private void OnDisable() => Placed.Remove(this);
+
+        /// <summary>다른 PC가 철거했거나 저장본으로 맞출 때: 쏟지도 돌려주지도 않고 없앤다.</summary>
+        public void RemoveSilently()
+        {
+            gameObject.SetActive(false);
+            Destroy(gameObject);
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void RegisterBuilder() => Facilities.Register(FacilityKind.Distiller, new Builder());
+
+        private sealed class Builder : IFacilityBuilder
+        {
+            public string Name => "증류기";
+            public GameObject BuildGhost() => Distiller.BuildGhost();
+            public void SetGhostColor(GameObject ghost, Color color) => Workbench.SetGhostColor(ghost, color);
+            public bool CheckSpot(Vector3 at, Quaternion rotation, Transform person, out Vector3 floor, out string reason) =>
+                Distiller.CheckSpot(at, rotation, person, out floor, out reason);
+            public void Build(Vector3 position, Quaternion rotation) => Distiller.Build(position, rotation);
+        }
+
+        public string DisplayName => "증류기";
+        public Vector3 Position => transform.position;
+
+        public float DistanceTo(Vector3 position)
+        {
+            var local = transform.InverseTransformPoint(position);
+            if (Mathf.Abs(local.y) >= 2.5f) return float.MaxValue;
+            return EdgeGap(local);
+        }
+
+        private static float EdgeGap(Vector3 local) =>
+            new Vector2(Mathf.Max(0, Mathf.Abs(local.x) - Size.x * .5f), Mathf.Max(0, Mathf.Abs(local.z) - Size.z * .5f)).magnitude;
+
+        /// <summary>at 근처 바닥에 놓을 수 있는지(보관 상자와 같은 규칙).</summary>
+        public static bool CheckSpot(Vector3 at, Quaternion rotation, Transform person, out Vector3 floor, out string reason)
+        {
+            floor = at;
+            reason = null;
+            int mask = 1 | (1 << WorldLayers.Ground) | (1 << WorldLayers.Obstacle);
+            if (!Physics.Raycast(at + Vector3.up * 3, Vector3.down, out var hit, 6, mask, QueryTriggerInteraction.Ignore))
+            {
+                reason = "놓을 바닥이 없어요";
+                return false;
+            }
+            floor = hit.point;
+            if (hit.normal.y < .85f)
+            {
+                reason = "평평한 곳에 놓아야 해요";
+                return false;
+            }
+            if (Mathf.Abs(floor.y - person.position.y) > .6f)
+            {
+                reason = "서 있는 곳과 높이가 비슷한 곳에 놓아야 해요";
+                return false;
+            }
+            var local = Quaternion.Inverse(rotation) * (person.position - floor);
+            if (EdgeGap(local) < PersonGap)
+            {
+                reason = "몸과 겹치지 않게 조금 떨어진 곳에 놓아야 해요";
+                return false;
+            }
+            var center = floor + Vector3.up * (Size.y * .5f + .08f);
+            var half = Size * .5f - new Vector3(.02f, .06f, .02f);
+            foreach (var c in Physics.OverlapBox(center, half, rotation, mask & ~(1 << WorldLayers.Ground), QueryTriggerInteraction.Ignore))
+                if (!c.transform.IsChildOf(person) && (c.attachedRigidbody == null || c.attachedRigidbody.isKinematic))
+                {
+                    reason = "다른 물체와 겹쳐요";
+                    return false;
+                }
+            return true;
+        }
+
+        public static Distiller Build(Vector3 position, Quaternion rotation)
+        {
+            var root = new GameObject("Distiller");
+            root.transform.SetPositionAndRotation(position, rotation);
+            var box = root.AddComponent<BoxCollider>();
+            box.size = Size;
+            box.center = Vector3.up * Size.y * .5f;
+            BuildVisual(root.transform);
+            var distiller = root.AddComponent<Distiller>();
+            distiller._renderers = root.GetComponentsInChildren<Renderer>();
+            distiller.Station = root.AddComponent<ProcessStation>();
+            distiller.Station.Setup("증류기", "바닷물만 넣을 수 있어요 (1잔 → 정제수 1 + 소금 1 + 빈 그릇 1)", SlotCount,
+                ProcessStation.Make(ResourceType.SeaWater, 1, DistillSeconds,
+                    new ResourceCost(ResourceType.PureWater, 1), new ResourceCost(ResourceType.Salt, 1), new ResourceCost(ResourceType.Bowl, 1)));
+            distiller.Station.UseRange = Size.x * .5f + 1.4f;
+            distiller.Station.Style = ProcessStation.Look.Still;
+            distiller.Station.Kind = ProcessStation.NetKind.Distiller;
+            return distiller;
+        }
+
+        public static GameObject BuildGhost()
+        {
+            var root = new GameObject("DistillerPreview");
+            BuildVisual(root.transform);
+            Material ghost = null;
+            foreach (var renderer in root.GetComponentsInChildren<Renderer>())
+            {
+                if (ghost == null) ghost = Workbench.MakeTransparent(renderer.sharedMaterial);
+                renderer.sharedMaterial = ghost;
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            return root;
+        }
+
+        // 흙 가마 위 솥, 솥에서 옆 받침 그릇으로 내려가는 관. 낮은 폴리곤으로 증류기임을 알아보게.
+        private static void BuildVisual(Transform root)
+        {
+            Workbench.Part(root, new Vector3(-.15f, .2f, 0), new Vector3(.5f, .4f, .5f), Clay);
+            Workbench.Part(root, new Vector3(-.15f, .13f, .26f), new Vector3(.18f, .14f, .03f), new Color(.12f, .08f, .06f));
+            Workbench.Part(root, new Vector3(-.15f, .52f, 0), new Vector3(.42f, .24f, .42f), Pot);
+            Workbench.Part(root, new Vector3(-.15f, .68f, 0), new Vector3(.2f, .08f, .2f), Pot * 1.15f);
+            var pipe = new GameObject("Pipe").transform;
+            pipe.SetParent(root, false);
+            pipe.localPosition = new Vector3(.12f, .62f, 0);
+            pipe.localRotation = Quaternion.Euler(0, 0, -35f);
+            Workbench.Part(pipe, new Vector3(.18f, 0, 0), new Vector3(.42f, .05f, .05f), Pipe);
+            Workbench.Part(root, new Vector3(.33f, .06f, 0), new Vector3(.24f, .12f, .24f), new Color(.6f, .45f, .3f));
+        }
+
+        public void SetHighlight(bool highlighted)
+        {
+            if (_renderers == null) return;
+            if (_block == null) _block = new MaterialPropertyBlock();
+            foreach (var renderer in _renderers)
+            {
+                if (!highlighted)
+                {
+                    renderer.SetPropertyBlock(null);
+                    continue;
+                }
+                var color = Color.Lerp(renderer.sharedMaterial.color, new Color(1, .25f, .2f), .6f);
+                _block.SetColor(BaseColorId, color);
+                _block.SetColor(ColorId, color);
+                renderer.SetPropertyBlock(_block);
+            }
+        }
+
+        /// <summary>철거: 칸 안의 것(다 된 것은 나온 것으로)을 바닥에 쏟고 증류 장치를 돌려준다.</summary>
+        public IReadOnlyList<ResourceCost> Demolish()
+        {
+            if (Station != null)
+            {
+                var center = transform.position + Vector3.up * (Size.y + .2f);
+                int i = 0;
+                foreach (var item in Station.TakeAll())
+                {
+                    var spread = Quaternion.Euler(0, i++ * 70f, 0) * Vector3.forward;
+                    GroundItem.Spawn(item.Type, item.Amount, center + spread * .2f, spread * 1.6f + Vector3.up * 2.4f);
+                }
+            }
+            gameObject.SetActive(false);
+            Destroy(gameObject);
+            return Refund;
+        }
+    }
+}
