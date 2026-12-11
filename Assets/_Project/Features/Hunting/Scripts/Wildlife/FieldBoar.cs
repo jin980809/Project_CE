@@ -47,6 +47,9 @@ namespace ProjectCE.Features.Hunting
         State state = State.Wander;
         Vector3 heading, velocity, push;
         float timer, clock, phase, speed, walk, gallop, travelled, calm, stuck;
+        // 막혀서 비껴 갈 때 지난번 고른 쪽(IslandField.SteerStep), 비껴 간 쪽으로 몸을 돌리는 빠르기(°/초).
+        float steerSide;
+        const float SteerTurn = 360f;
         bool moving, settled;
 
         // 체력과 출혈(AnimalWound). 출혈로 줄었다가 저절로 차므로 소수다.
@@ -332,7 +335,7 @@ namespace ProjectCE.Features.Hunting
         void Pushed(float dt)
         {
             if (push.sqrMagnitude < 1e-4f) return;
-            if (!Move(push.normalized, push.magnitude * dt)) push = Vector3.zero;
+            if (!Move(push.normalized, push.magnitude * dt, false)) push = Vector3.zero;
             push = Vector3.MoveTowards(push, Vector3.zero, 2 * HitPush / (HitPushSeconds * HitPushSeconds) * dt);
         }
 
@@ -346,11 +349,16 @@ namespace ProjectCE.Features.Hunting
             body.rotation = Quaternion.LookRotation(Vector3.ProjectOnPlane(turned, up), up);
         }
 
-        // 지면을 따라 way로 distance만큼 옮긴다. 막히면 false.
-        bool Move(Vector3 way, float distance)
+        // 지면을 따라 way로 distance만큼 옮긴다. 바위·물가에 막히면 비껴 돌아간다(steer, 12-11). 어디로도 못 가면 false.
+        // 맞아 밀려날 때(steer = false)는 비끼지 않고 멈춘다.
+        bool Move(Vector3 way, float distance, bool steer = true)
         {
             if (distance <= 0) { velocity = Vector3.zero; return true; }
-            if (!island.BoarStep(body.position, way, distance, out var next, out var normal))
+            Vector3 next, normal, used = way;
+            bool stepped = steer
+                ? island.SteerStep(body.position, way, distance, ref steerSide, false, out next, out normal, out used)
+                : island.BoarStep(body.position, way, distance, out next, out normal);
+            if (!stepped)
             {
                 velocity = Vector3.zero;
                 stuck += Time.deltaTime;
@@ -367,9 +375,10 @@ namespace ProjectCE.Features.Hunting
             velocity = dt > 0 ? (next - body.position) / dt : Vector3.zero;
             phase = Mathf.Repeat(phase + Vector3.Distance(next, body.position) / (Mathf.Lerp(WalkStride, GallopStride, gallop) * body.lossyScale.z), 1);
             body.position = next;
-            // 경사를 절반만 따라 기운다(몸이 길어서 지면 법선을 그대로 쓰면 너무 기울어 보인다).
+            // 경사를 절반만 따라 기운다(몸이 길어서 지면 법선을 그대로 쓰면 너무 기울어 보인다). 비껴 간 쪽으로 몸을 돌린다.
             var up = Vector3.Slerp(Vector3.up, normal, .5f);
-            body.rotation = Quaternion.LookRotation(Vector3.ProjectOnPlane(Flat(body.forward), up), up);
+            var facing = steer ? Vector3.RotateTowards(Flat(body.forward), Flat(used), SteerTurn * Mathf.Deg2Rad * dt, 0) : Flat(body.forward);
+            body.rotation = Quaternion.LookRotation(Vector3.ProjectOnPlane(facing, up), up);
             return true;
         }
 

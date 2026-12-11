@@ -3590,6 +3590,65 @@ namespace ProjectCE.Features.Hunting
             return true;
         }
 
+        // ---- 큰 짐승(멧돼지·사슴·늑대) 우회 (12-11)
+        // 예전에는 가려는 쪽이 바위·물가에 막히면 그 자리에서 같은 쪽으로만 계속 밀어 끼어 있었다(도망·추격이 멈춤).
+        // 이제 가려는 쪽 SteerLook m 앞이 막혔으면 좌우로 SteerAngle씩 벌려 가며 트인 쪽을 찾아 그쪽으로 한 걸음 간다.
+        // 한 번 고른 쪽(side)을 기억해 바위 둘레를 한 방향으로 돌아가게 한다(좌우로 번갈아 흔들리지 않게).
+        // 앞이 다 막혀 있으면(가파른 비탈에서 멀리 보면 막히는 경우 등) 바로 한 걸음만 되는 쪽이라도 간다.
+        // 멀리 보는 거리는 짧게 둔다(물가에 선 생존자를 쫓을 때 그 너머 물을 보고 옆으로 새지 않게).
+        const float SteerLook = .8f, SteerAngle = 25f;
+        const int SteerTries = 6;
+
+        /// <summary>
+        /// way로 distance만큼 가되 막혔으면 비껴 간다. used: 실제로 간 방향. side: 지난번 비낀 쪽(+1 오른쪽, -1 왼쪽, 짐승마다 기억).
+        /// avoidFire면 불·텐트 곁으로는 들어가지 않는다(늑대).
+        /// </summary>
+        internal bool SteerStep(Vector3 from, Vector3 way, float distance, ref float side, bool avoidFire,
+            out Vector3 next, out Vector3 up, out Vector3 used)
+        {
+            way.y = 0;
+            used = way.sqrMagnitude > 1e-6f ? way.normalized : Vector3.forward;
+            if (side == 0) side = Random.value < .5f ? 1 : -1;
+            var wanted = used;
+            // 1) 멀리 봐도 트인 쪽(가려는 쪽 먼저, 그다음 기억한 쪽부터 좌우로 벌려 감).
+            for (int i = 0; i <= SteerTries * 2; i++)
+            {
+                var dir = SteerWay(wanted, i, side);
+                if (!BoarStep(from, dir, Mathf.Max(distance, SteerLook), out _, out _)) continue;
+                if (!SteerOk(from, dir, distance, avoidFire, out next, out up)) continue;
+                if (i > 0) side = (i % 2 == 1) ? side : -side;
+                used = dir;
+                return true;
+            }
+            // 2) 한 걸음만이라도 되는 쪽.
+            for (int i = 0; i <= SteerTries * 2; i++)
+            {
+                var dir = SteerWay(wanted, i, side);
+                if (!SteerOk(from, dir, distance, avoidFire, out next, out up)) continue;
+                if (i > 0) side = (i % 2 == 1) ? side : -side;
+                used = dir;
+                return true;
+            }
+            next = from;
+            up = Vector3.up;
+            return false;
+        }
+
+        // i = 0이면 가려는 쪽, 그다음은 side 쪽 25°, 반대쪽 25°, side 쪽 50°, ... 순서.
+        static Vector3 SteerWay(Vector3 wanted, int i, float side)
+        {
+            if (i == 0) return wanted;
+            int ring = (i + 1) / 2;
+            float sign = i % 2 == 1 ? side : -side;
+            return Quaternion.Euler(0, sign * ring * SteerAngle, 0) * wanted;
+        }
+
+        bool SteerOk(Vector3 from, Vector3 dir, float distance, bool avoidFire, out Vector3 next, out Vector3 up)
+        {
+            if (!BoarStep(from, dir, distance, out next, out up)) return false;
+            return !avoidFire || !Repels(next) || Repels(from);
+        }
+
         // 두 점 사이를 나무·바위가 가리지 않으면 true. 멧돼지가 생존자를 보는지 판단한다.
         internal bool ClearLine(Vector3 a, Vector3 b) => !Crosses(a, b);
 

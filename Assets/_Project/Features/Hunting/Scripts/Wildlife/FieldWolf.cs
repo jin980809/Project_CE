@@ -79,6 +79,9 @@ namespace ProjectCE.Features.Hunting
         State state = State.Wander;
         Vector3 heading, velocity, push;
         float timer, clock, phase, speed, travelSpeed, calm, stuck;
+        // 막혀서 비껴 갈 때 지난번 고른 쪽(IslandField.SteerStep), 비껴 간 쪽으로 몸을 돌리는 빠르기(°/초).
+        float steerSide;
+        const float SteerTurn = 360f;
         // 물기를 시작하고 지난 시간. timer는 Tick마다 줄어들어서 따로 센다.
         float biteTime;
         // 올라탄 뒤 지난 시간과 덮친 방향, 다시 덮칠 수 있을 때까지 남은 시간.
@@ -658,7 +661,7 @@ namespace ProjectCE.Features.Hunting
         void Pushed(float dt)
         {
             if (push.sqrMagnitude < 1e-4f) return;
-            if (!Move(push.normalized, push.magnitude * dt)) push = Vector3.zero;
+            if (!Move(push.normalized, push.magnitude * dt, false)) push = Vector3.zero;
             push = Vector3.MoveTowards(push, Vector3.zero, 2 * HitPush / (HitPushSeconds * HitPushSeconds) * dt);
         }
 
@@ -672,17 +675,23 @@ namespace ProjectCE.Features.Hunting
             body.rotation = Quaternion.LookRotation(Vector3.ProjectOnPlane(turned, up), up);
         }
 
-        // 지면을 따라 way로 distance만큼 옮긴다. 막히면 false. 멧돼지와 같은 지형 판정(BoarStep)을 쓴다.
-        bool Move(Vector3 way, float distance)
+        // 지면을 따라 way로 distance만큼 옮긴다. 멧돼지와 같은 지형 판정(BoarStep)을 쓰고,
+        // 바위·물가에 막히면 비껴 돌아간다(IslandField.SteerStep, 12-11). 어디로도 못 가면 false.
+        // 맞아 밀려날 때(steer = false)는 비끼지 않고 멈춘다.
+        bool Move(Vector3 way, float distance, bool steer = true)
         {
             if (distance <= 0) { velocity = Vector3.zero; return true; }
             bool stepped = island.BoarStep(body.position, way, distance, out var next, out var normal);
+            var used = way;
             // 불·텐트 곁으로는 들어가지 않는다(이미 안에 있으면 빠져나갈 수 있게 막지 않음). 끼인 것이 아니므로 빼내기 시간은 세지 않는다.
+            // 불 때문에 막힌 것은 돌아 들어가지 않고 예전처럼 멈춘다(불가를 빙 돌며 다가오지 않게).
             if (stepped && island.Repels(next) && !island.Repels(body.position))
             {
                 velocity = Vector3.zero;
                 return false;
             }
+            if (steer)
+                stepped = island.SteerStep(body.position, way, distance, ref steerSide, true, out next, out normal, out used);
             if (!stepped)
             {
                 velocity = Vector3.zero;
@@ -702,9 +711,10 @@ namespace ProjectCE.Features.Hunting
             travelSpeed = dt > 0 ? travel / dt : 0;
             Advance(travel);
             body.position = next;
-            // 경사를 절반만 따라 기운다(몸이 길어서 지면 법선을 그대로 쓰면 너무 기울어 보인다).
+            // 경사를 절반만 따라 기운다(몸이 길어서 지면 법선을 그대로 쓰면 너무 기울어 보인다). 비껴 간 쪽으로 몸을 돌린다.
             var up = Vector3.Slerp(Vector3.up, normal, .5f);
-            body.rotation = Quaternion.LookRotation(Vector3.ProjectOnPlane(Flat(body.forward), up), up);
+            var facing = steer ? Vector3.RotateTowards(Flat(body.forward), Flat(used), SteerTurn * Mathf.Deg2Rad * dt, 0) : Flat(body.forward);
+            body.rotation = Quaternion.LookRotation(Vector3.ProjectOnPlane(facing, up), up);
             return true;
         }
 
