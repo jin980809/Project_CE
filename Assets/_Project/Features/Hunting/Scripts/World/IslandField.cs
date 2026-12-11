@@ -3878,13 +3878,12 @@ namespace ProjectCE.Features.Hunting
         string BushHint(int bush)
         {
             if (bushAim == BushAim.Berries) return "[좌클릭] 열매 따기";
-            if (bushes.CanStrip(bush))
-                return "[좌클릭] 덤불 가지·풀 꺾기" + (bushes.Ready(bush) ? "  ·  빨간 열매를 가리키면 열매 따기" : "");
+            if (bushes.CanStrip(bush)) return "[좌클릭] 덤불 가지·풀 꺾기";
             return "가지를 다 꺾은 덤불이에요 (" + Mathf.CeilToInt(bushes.StripLeft(bush) / 60f) + "분 뒤 다시 자라요)";
         }
 
         // ---- 덤불 가지·풀 꺾기 (12-10): 맨손으로 덤불을 좌클릭하면 덤불 가지와 풀잎을 얻는다(줄의 재료).
-        // 열매 송이를 가리키면 열매 따기가 먼저다. 화면 가운데(조준점)가 가리키는 것으로 고른다.
+        // 열매가 열린 덤불은 열매 따기가 먼저고(열매에 아웃라인), 열매가 없거나 딴 덤불에서 가지·풀을 꺾는다. 화면 가운데(조준점)가 덤불을 가리켜야 한다.
 
         enum BushAim { None, Branches, Berries }
         BushAim bushAim;
@@ -3897,11 +3896,10 @@ namespace ProjectCE.Features.Hunting
         {
             if (cam == null) return BushAim.None;
             var ray = cam.AimRay;
-            // 열매가 덤불 몸통보다 앞(또는 거의 같은 거리)이면 열매를 가리킨 것으로 본다.
-            bool body = bushes.AimsAtBush(bush, ray, BushAimRange, out float bodyAt);
-            if (bushes.AimsAtBerries(bush, ray, BushAimRange, out float berryAt) && (!body || berryAt <= bodyAt + bushes.Radius(bush)))
-                return BushAim.Berries;
-            return body ? BushAim.Branches : BushAim.None;
+            // 열매가 열린 덤불은 덤불 어디를 가리켜도 열매 따기가 먼저다(12-11). 열매가 없거나 딴 뒤에야 가지·풀을 꺾는다.
+            bool body = bushes.AimsAtBush(bush, ray, BushAimRange, out _);
+            if (!body && !bushes.AimsAtBerries(bush, ray, BushAimRange, out _)) return BushAim.None;
+            return bushes.Ready(bush) ? BushAim.Berries : BushAim.Branches;
         }
 
         // 가리킨 덤불(꺾을 수 있을 때)·열매에 흰 아웃라인을 그린다. 다른 일을 하는 중이면 끈다.
