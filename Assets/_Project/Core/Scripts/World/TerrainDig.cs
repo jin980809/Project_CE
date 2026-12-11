@@ -45,6 +45,24 @@ namespace ProjectCE.Core
             return body.position + forward.normalized * FrontDistance;
         }
 
+        /// <summary>
+        /// 그 자리(x, z) 반경 radius 안을 판 적이 있는지(12-11). 베거나 캔 나무·바위·덤불이 다시 자랄 때
+        /// 구덩이에 떠 있거나 묻히지 않게 본다. 판 자리는 저장·멀티로 모든 PC가 같으므로 PC마다 따로 봐도 같은 답이 나온다.
+        /// </summary>
+        public static bool DugNear(Vector3 position, float radius)
+        {
+            var digs = Current?.Digs;
+            if (digs == null || digs.Count == 0) return false;
+            float reach = radius + Radius;
+            float reachSq = reach * reach;
+            for (int i = 0; i < digs.Count; i++)
+            {
+                float dx = digs[i].x - position.x, dz = digs[i].y - position.z;
+                if (dx * dx + dz * dz < reachSq) return true;
+            }
+            return false;
+        }
+
         public static bool CanDig(Vector3 center, out string reason)
         {
             if (Current == null)

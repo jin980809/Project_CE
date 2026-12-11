@@ -8,7 +8,7 @@ namespace ProjectCE.Features.Hunting
     /// 섬의 덤불(지형 나무로 심은 Bush 프로토타입)에서 열매를 딴 기록과 가지·풀을 꺾은 기록(12-10).
     /// 맨손으로 좌클릭하면 IslandField가 조준점이 열매 송이(AimsAtBerries)·덤불 몸통(AimsAtBush) 중 무엇을 가리키는지 묻는다.
     /// 덤불은 지형 나무라 콜라이더도 오브젝트도 없어서, 지형 데이터에서 위치를 읽고 크기는 프리팹 모델에서 잰다.
-    /// 딴 덤불은 RegrowSeconds 뒤에 다시 열린다. 저장하지 않으므로 씬을 다시 열면 모두 열려 있다.
+    /// 딴 덤불은 RegrowSeconds 뒤에 다시 열린다(열매는 저장하지 않음). 열매·가지·잎을 다 딴 덤불은 사라졌다가 ClearSeconds 뒤 다시 자란다(12-11, 저장함).
     ///
     /// 열매가 열리는 덤불(12-08): 모든 덤불이 아니라 FruitChance만큼만 열린다. 어느 덤불인지는 덤불 위치로 정하는데,
     /// 덤불 위치는 섬 시드로 정해지므로 같은 시드면 모든 PC에서 같은 덤불이 열린다(따로 보내지 않음).
@@ -46,6 +46,8 @@ namespace ProjectCE.Features.Hunting
             public float radius, height, yaw;
             public int prototype;
             public Vector3 scale;
+            // 지형 데이터의 나무 번호(사라지게 할 때 크기를 0으로 바꿈).
+            public int instance;
         }
 
         readonly List<Bush> list = new List<Bush>();
@@ -72,6 +74,7 @@ namespace ProjectCE.Features.Hunting
             for (int i = 0; i < list.Count; i++)
             {
                 var b = list[i];
+                if (Cleared(i)) continue;
                 if (position.y < b.center.y - 3f || position.y > b.center.y + b.height + 3f) continue;
                 float dx = b.center.x - position.x, dz = b.center.z - position.z;
                 float gap = Mathf.Sqrt(dx * dx + dz * dz) - b.radius;
@@ -127,11 +130,12 @@ namespace ProjectCE.Features.Hunting
             if (shapesDirty) BuildShapes(parent, paint);
             if (Time.time < nextShow) return;
             nextShow = Time.time + ShowInterval;
+            TickCleared();
             for (int i = 0; i < fruit.Count; i++)
             {
                 var shape = fruit[i];
                 if (shape == null) continue;
-                bool show = RegrowLeft(i) <= 0;
+                bool show = RegrowLeft(i) <= 0 && !Cleared(i);
                 if (shape.activeSelf != show) shape.SetActive(show);
             }
         }
@@ -139,6 +143,7 @@ namespace ProjectCE.Features.Hunting
         public void Dispose()
         {
             Highlight(-1, false);
+            ClearedBushes.Clear();
             ClearShapes();
             foreach (var mesh in berryMeshes.Values) if (mesh) Object.Destroy(mesh);
             berryMeshes.Clear();
@@ -373,6 +378,131 @@ namespace ProjectCE.Features.Hunting
 
         Vector3Int Key(int bush) => Vector3Int.RoundToInt(list[bush].center * 4f);
 
+        // ---- 다 딴 덤불 사라짐 (12-11)
+        // 열매가 없고(안 열리는 덤불이거나 다 땀) 가지·잎도 다 꺾은 덤불은 지형에서 사라졌다가 ClearSeconds 뒤 다시 자란다.
+        // 사라지면 그 자리를 팔 수 있다(Core ClearedBushes). 다시 자랄 때 그 자리를 팠거나 무언가 놓여 있으면 조금 뒤에 다시 본다.
+        // 지형 나무는 지우면 번호가 밀려서, 크기를 0으로 바꿔 숨긴다(지형 데이터는 섬을 만들 때 새로 만든 것이라 에셋은 안 바뀐다).
+        // 멀티는 IslandField(Net)가 방장을 거쳐 모두에게 알리고, 방장은 저장한다(BushSaveSection).
+
+        /// <summary>사라진 덤불이 다시 자라기까지(초).</summary>
+        public const float ClearSeconds = 600f;
+        // 다시 자랄 자리가 막혀 있으면 이만큼(초) 뒤에 다시 본다.
+        const float RegrowRetry = 60f;
+        readonly Dictionary<Vector3Int, float> clearedUntil = new Dictionary<Vector3Int, float>();
+        // 지형에서 지금 숨겨 둔 덤불.
+        readonly HashSet<Vector3Int> hidden = new HashSet<Vector3Int>();
+        readonly List<Vector3Int> clearKeys = new List<Vector3Int>();
+        readonly Collider[] blockers = new Collider[8];
+        // 숨길 때부터 이미 무언가(돌산 바위 등)에 닿아 있던 덤불. 다시 자랄 때 이것은 막힌 것으로 보지 않는다.
+        readonly HashSet<Vector3Int> touching = new HashSet<Vector3Int>();
+
+        public bool Cleared(int bush) => clearedUntil.ContainsKey(Key(bush));
+
+        /// <summary>열매도 없고 가지·잎도 다 꺾여 사라질 때가 됐는지.</summary>
+        public bool ShouldClear(int bush) => bush >= 0 && bush < list.Count && !Cleared(bush) && !CanStrip(bush) && !Ready(bush);
+
+        /// <summary>이 덤불을 사라지게 한다(left초 뒤 다시 자람). 다른 PC에서 온 소식·저장본도 이것으로 적용한다.</summary>
+        public void ClearKey(Vector3Int key, float left)
+        {
+            clearedUntil[key] = Time.time + Mathf.Max(1f, left);
+            Highlight(-1, false);
+            nextShow = 0;
+        }
+
+        /// <summary>사라진 덤불과 다시 자라기까지 남은 시간(늦게 들어온 사람·저장용).</summary>
+        public void CollectCleared(List<Vector3Int> keys, List<float> lefts)
+        {
+            keys.Clear();
+            lefts.Clear();
+            foreach (var pair in clearedUntil)
+            {
+                keys.Add(pair.Key);
+                lefts.Add(Mathf.Max(1f, pair.Value - Time.time));
+            }
+        }
+
+        /// <summary>저장본 되살리기: 사라진 덤불을 통째로 바꾼다(저장본에 없는 것은 다시 자람).</summary>
+        public void RestoreCleared(List<Vector3Int> keys, List<float> lefts)
+        {
+            clearKeys.Clear();
+            clearKeys.AddRange(clearedUntil.Keys);
+            foreach (var key in clearKeys) Regrow(key);
+            for (int i = 0; i < keys.Count && i < lefts.Count; i++) ClearKey(keys[i], lefts[i]);
+        }
+
+        // 숨길 것은 숨기고, 때가 된 것은 다시 자라게 한다(ShowInterval마다).
+        void TickCleared()
+        {
+            if (clearedUntil.Count == 0 && hidden.Count == 0) return;
+            clearKeys.Clear();
+            clearKeys.AddRange(clearedUntil.Keys);
+            foreach (var key in clearKeys)
+            {
+                if (!indexOf.TryGetValue(key, out int bush)) continue;
+                if (clearedUntil[key] > Time.time)
+                {
+                    if (hidden.Add(key))
+                    {
+                        SetVisible(bush, false);
+                        if (Touching(bush, true)) touching.Add(key);
+                    }
+                    continue;
+                }
+                if (Blocked(key, bush)) clearedUntil[key] = Time.time + RegrowRetry;
+                else Regrow(key);
+            }
+        }
+
+        void Regrow(Vector3Int key)
+        {
+            clearedUntil.Remove(key);
+            // 다시 자라면 열매도 가지도 처음처럼 있다.
+            pickedUntil.Remove(key);
+            strips.Remove(key);
+            strippedUntil.Remove(key);
+            touching.Remove(key);
+            if (hidden.Remove(key) && indexOf.TryGetValue(key, out int bush)) SetVisible(bush, true);
+            nextShow = 0;
+        }
+
+        // 지형 나무 크기를 0(숨김) 또는 원래대로. 땅 파기가 볼 자리도 같이 적는다.
+        void SetVisible(int bush, bool visible)
+        {
+            var b = list[bush];
+            ClearedBushes.Set(b.center.x, b.center.z, !visible);
+            if (source == null || source.terrainData == null) return;
+            var data = source.terrainData;
+            if (b.instance < 0 || b.instance >= data.treeInstanceCount) return;
+            var tree = data.GetTreeInstance(b.instance);
+            tree.widthScale = visible ? b.scale.x : 0f;
+            tree.heightScale = visible ? b.scale.y : 0f;
+            data.SetTreeInstance(b.instance, tree);
+        }
+
+        // 다시 자랄 자리를 팠거나(Core TerrainDig, 저장본에서 되살린 판 자리도 포함) 건물·사람·짐승 등이 있으면 막힌 것으로 본다.
+        // 숨길 때부터 무언가에 닿아 있던 덤불(돌산 위 등)은 판 것만 본다.
+        bool Blocked(Vector3Int key, int bush)
+        {
+            if (TerrainDig.DugNear(list[bush].center, list[bush].radius * .5f)) return true;
+            return !touching.Contains(key) && Touching(bush, false);
+        }
+
+        // 그 자리에 지형 말고 닿는 것이 있는지. fixedOnly면 움직이는 것(사람·짐승)은 뺀다(숨길 때 덤불 앞에 선 나를 바위로 보지 않게).
+        bool Touching(int bush, bool fixedOnly)
+        {
+            var b = list[bush];
+            float r = Mathf.Max(.3f, b.radius * .8f);
+            int count = Physics.OverlapSphereNonAlloc(b.center + Vector3.up * (r + .1f), r, blockers, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                var c = blockers[i];
+                if (c is TerrainCollider) continue;
+                if (fixedOnly && (c is CharacterController || c.attachedRigidbody != null)) continue;
+                return true;
+            }
+            return false;
+        }
+
         // 지형이 바뀌었거나(섬을 다시 만듦) 나무 수가 바뀌었을 때만 다시 읽는다.
         void Refresh()
         {
@@ -393,6 +523,8 @@ namespace ProjectCE.Features.Hunting
             list.Clear();
             indexOf.Clear();
             shapesDirty = true;
+            // 새 지형은 모든 덤불이 제 크기로 있으니 사라진 덤불을 다시 숨긴다(TickCleared).
+            hidden.Clear();
 
             var prototypes = data.treePrototypes;
             prototypePrefabs = new GameObject[prototypes.Length];
@@ -407,8 +539,10 @@ namespace ProjectCE.Features.Hunting
 
             var origin = terrain.GetPosition();
             var size = data.size;
-            foreach (var tree in data.treeInstances)
+            var trees = data.treeInstances;
+            for (int t = 0; t < trees.Length; t++)
             {
+                var tree = trees[t];
                 int p = tree.prototypeIndex;
                 if (p < 0 || p >= prototypePrefabs.Length || prototypePrefabs[p] == null) continue;
                 var center = origin + Vector3.Scale(tree.position, size);
@@ -422,6 +556,7 @@ namespace ProjectCE.Features.Hunting
                     yaw = tree.rotation * Mathf.Rad2Deg,
                     prototype = p,
                     scale = new Vector3(tree.widthScale, tree.heightScale, tree.widthScale),
+                    instance = t,
                 });
             }
         }

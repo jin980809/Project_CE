@@ -113,10 +113,26 @@ namespace ProjectCE.Features.Inventory
                     if (Grid.TryGetValue(new Vector2Int(x, y), out var cell)) results.AddRange(cell);
         }
 
+        // 다시 나타날 자리를 팠으면 기다렸다가 다시 본다(판 땅은 메워지지 않으므로 사실상 다시 안 자람).
+        private const float RegrowRetry = 60f;
+        private float _nextDugCheck;
+
         private void Update()
         {
-            if (_respawnAt >= 0f && Time.time >= _respawnAt) SetAvailable(true);
+            if (_respawnAt < 0f) return;
+            // 그루터기 밑을 파면 그루터기가 떠 있게 되므로 치운다(12-11). 판 자리는 자주 안 바뀌니 1초마다만 본다.
+            if (_depletedVisual != null && _depletedVisual.activeSelf && Time.time >= _nextDugCheck)
+            {
+                _nextDugCheck = Time.time + 1f;
+                if (DugHere()) _depletedVisual.SetActive(false);
+            }
+            if (Time.time < _respawnAt) return;
+            if (DugHere()) _respawnAt = Time.time + RegrowRetry;
+            else SetAvailable(true);
         }
+
+        // 베거나 캔 자리 둘레를 삽으로 팠는지(Core TerrainDig). 팠으면 나무·바위가 구덩이에 떠 있거나 묻히므로 다시 나타나지 않는다.
+        private bool DugHere() => TerrainDig.DugNear(transform.position, _interactRadius);
 
         /// <summary>도끼질을 진행하고, 다 베면 true를 돌려줍니다.</summary>
         public bool AdvanceChop(float seconds)
@@ -210,7 +226,7 @@ namespace ProjectCE.Features.Inventory
             _chopProgress = 0f;
             foreach (var r in _renderers) r.enabled = available;
             foreach (var c in _colliders) c.enabled = available;
-            if (_depletedVisual != null) _depletedVisual.SetActive(!available);
+            if (_depletedVisual != null) _depletedVisual.SetActive(!available && !DugHere());
         }
     }
 }

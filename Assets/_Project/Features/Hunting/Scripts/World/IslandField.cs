@@ -3866,9 +3866,11 @@ namespace ProjectCE.Features.Hunting
             toBush.y = 0;
             var dir = toBush.sqrMagnitude > 1e-4f ? toBush.normalized : _player.forward;
             bushes.Pick(bush);
+            var key = bushes.KeyOf(bush);
             ActAt(center - dir * bushes.Radius(bush), dir, SurvivorMotion.Activity.PickBerry, () =>
             {
                 PlayOnce(SurvivorMotion.Activity.PickBerry);
+                MaybeClearBush(key);
                 var type = Random.value < PoisonBerryChance ? ResourceType.PoisonBerry : ResourceType.Berry;
                 int count = Random.Range(BerryMin, BerryMax + 1);
                 int added = supplies.Add(type, count);
@@ -3954,9 +3956,11 @@ namespace ProjectCE.Features.Hunting
             toBush.y = 0;
             var dir = toBush.sqrMagnitude > 1e-4f ? toBush.normalized : _player.forward;
             bushes.Strip(bush);
+            var key = bushes.KeyOf(bush);
             ActAt(center - dir * bushes.Radius(bush), dir, SurvivorMotion.Activity.PickBerry, () =>
             {
                 PlayOnce(SurvivorMotion.Activity.PickBerry);
+                MaybeClearBush(key);
                 int twigs = supplies.Add(ResourceType.Twig, Random.Range(TwigMin, TwigMax + 1));
                 int grass = supplies.Add(ResourceType.Herb, Random.Range(GrassMin, GrassMax + 1));
                 if (twigs <= 0 && grass <= 0)
@@ -3969,6 +3973,16 @@ namespace ProjectCE.Features.Hunting
                 if (grass > 0) got.Append(got.Length > 0 ? "  " : "").Append('+').Append(ResourceTypeNames.Korean(ResourceType.Herb)).Append(' ').Append(grass);
                 camp.Notify(got.ToString());
             });
+        }
+
+        // 열매도 없고 가지·잎도 다 꺾었으면 덤불이 사라진다(12-11). 손이 닿은 순간에 보고, 멀티면 방장을 거쳐 모두에게 알린다.
+        void MaybeClearBush(Vector3Int key)
+        {
+            int bush = bushes.IndexOf(key);
+            if (!bushes.ShouldClear(bush)) return;
+            bushes.ClearKey(key, BerryBushes.ClearSeconds);
+            camp.Notify("덤불을 다 따서 사라졌어요 (" + Mathf.RoundToInt(BerryBushes.ClearSeconds / 60f) + "분 뒤 다시 자라요)");
+            if (wildlifeRole != WildlifeRole.Solo) BushCleared?.Invoke(key, BerryBushes.ClearSeconds);
         }
 
         // 맨손으로 덤불 곁에 서면 화면 가운데에 작은 점을 띄운다(열매를 가리키면 빨갛게).

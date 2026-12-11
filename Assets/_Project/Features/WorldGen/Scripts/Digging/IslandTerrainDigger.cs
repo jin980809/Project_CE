@@ -390,6 +390,8 @@ namespace ProjectCE.Features.WorldGen
                     if (!_treeCells.TryGetValue(CellKey(cx, cz), out var list)) continue;
                     foreach (var p in list)
                     {
+                        // 열매·가지를 다 따서 잠시 사라진 덤불은 없는 것으로 본다(12-11, Core ClearedBushes).
+                        if (ClearedBushes.Contains(p.x, p.y)) continue;
                         float dx = p.x - x, dz = p.y - z;
                         if (dx * dx + dz * dz <= reach * reach) return true;
                     }
