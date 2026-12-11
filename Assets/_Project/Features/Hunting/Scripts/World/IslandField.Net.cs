@@ -507,6 +507,8 @@ namespace ProjectCE.Features.Hunting
         // 받는 쪽(NetworkSurvivor)이 그 사람 번호를 붙인 key로 찾는다.
 
         int nextSpearId;
+        // 다른 사람 창이 이 PC 짐승에 꽂혀 있을 때, 주인이 알린 박힌 자리가 이만큼(m) 안이면 짐승에 꽂힌 채 둔다.
+        const float GhostHostSnap = 1.5f;
 
         /// <summary>내가 창을 던졌다(창 번호, 창끝 위치, 속도).</summary>
         public event Action<int, Vector3, Vector3> SpearThrown;
@@ -553,6 +555,15 @@ namespace ProjectCE.Features.Hunting
             var s = FindRemoteSpear(key);
             if (s == null || !s.body) return;
             s.stuck = true;
+            // 이 PC에서도 짐승에 꽂혀 보이고 주인이 알린 자리와 가까우면 그대로 짐승을 따라가게 둔다(12-11).
+            // 멀면(이 PC에서는 빗나갔거나, 주인이 짐승에서 뽑아 내려놓음) 몸에서 빼서 알린 자리로 옮긴다.
+            if (s.host != null && (s.body.position - position).sqrMagnitude < GhostHostSnap * GhostHostSnap)
+            {
+                SurvivorBlade.ShowFish(s.body, fish);
+                return;
+            }
+            s.host = null;
+            s.body.SetParent(null, true);
             s.body.SetPositionAndRotation(position, rotation);
             s.tip = position + rotation * Vector3.forward * SurvivorBlade.Length;
             SurvivorBlade.ShowFish(s.body, fish);

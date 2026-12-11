@@ -118,6 +118,8 @@ namespace ProjectCE.Features.Hunting
         /// <summary>참가자: 방장이 잡은 물고기를 가방에 넣어도 된다고(ok) 또는 안 된다고 답했다.</summary>
         public void ApplyFishLanded(bool ok, bool rod)
         {
+            // 창으로 잡은 물고기는 창을 회수할 때 넣는다(12-11). 이미 회수한 창이면 아래에서 바로 넣는다.
+            if (!rod && SpearFishAnswered(ok)) return;
             if (ok) AddCaughtFish(rod);
             else camp.Notify("물고기를 놓쳤어요");
         }
