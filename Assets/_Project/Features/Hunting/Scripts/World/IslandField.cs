@@ -2061,7 +2061,7 @@ namespace ProjectCE.Features.Hunting
         MeleeStats swingStats = SpearMelee;
 
         // 도끼·곡괭이를 내려찍는 진행도(0→1). 아니면 음수. Archer.ToolSwing에 넘긴다.
-        float ToolSwingPhase => swingTime >= 0 && swingWeapon != MeleeWeapon.Spear && swingWeapon != MeleeWeapon.None ? swingTime / swingStats.seconds : -1;
+        internal float ToolSwingPhase => swingTime >= 0 && swingWeapon != MeleeWeapon.Spear && swingWeapon != MeleeWeapon.None ? swingTime / swingStats.seconds : -1;
 
         void UpdateMelee(float dt)
         {

@@ -16,6 +16,8 @@ namespace ProjectCE.Features.Inventory
     /// - 로컬 멀티(12-08): 다른 사람 아바타에도 이 컴포넌트를 붙이고 <see cref="SetRemote"/>로 받은 값(든 것, 퀵슬롯 도구)을 넣는다.
     ///   그때는 퀵슬롯·가방 없이 그 값으로 같은 모델·자리를 그린다.
     /// </summary>
+    // 사냥 쪽(IslandField·Archer)이 LateUpdate에서 팔 자세(도구 휘두르기 등)를 얹은 뒤에 손 자리를 읽어야 해서 늦게 돈다(12-11).
+    [DefaultExecutionOrder(100)]
     [DisallowMultipleComponent]
     public class HeldItemView : MonoBehaviour
     {
@@ -42,11 +44,13 @@ namespace ProjectCE.Features.Inventory
         private ResourceType _remoteHeld;
         private ulong _remoteStow;
         private bool _remoteChop;
+        private bool _remoteSwing;
         private HuntingWorker _worker;
 
         /// <summary>다른 사람 아바타용: 손에 든 것(없으면 null)과 퀵슬롯에 넣어 둔 종류(ResourceType 번호 비트).</summary>
-        public void SetRemote(ResourceType? held, ulong stowMask, bool chopping = false)
+        public void SetRemote(ResourceType? held, ulong stowMask, bool chopping = false, bool swinging = false)
         {
+            _remoteSwing = swinging;
             _remote = true;
             _remoteHas = held.HasValue;
             _remoteHeld = held ?? default;
@@ -117,10 +121,13 @@ namespace ProjectCE.Features.Inventory
                     bool axe = type == ResourceType.StoneAxe;
                     Vector3 grip;
                     Quaternion fist;
-                    if (axe && !_remote && _worker == null) _worker = GetComponentInParent<HuntingWorker>();
+                    if (handle && !_remote && _worker == null) _worker = GetComponentInParent<HuntingWorker>();
                     bool chopping = axe && (_remote ? _remoteChop : _worker != null && _worker.IsPlayingChop);
+                    // 좌클릭으로 내려찍는 중(12-11)에는 도끼를 몸 기준 각도로 고정하지 않고 손가락 방향을 그대로 따라가게 한다.
+                    // 고정해 두면 팔은 머리 위로 올라가는데 도끼는 허리 앞에 비스듬히 남아 있었다.
+                    bool swinging = handle && (_remote ? _remoteSwing : _worker != null && _worker.IsSwingingTool);
                     bool found = handle && !chopping
-                        ? HandGrip.TryGetHandle(_animator, !left, body * Vector3.forward, out grip, out fist, stabilize: axe)
+                        ? HandGrip.TryGetHandle(_animator, !left, body * Vector3.forward, out grip, out fist, stabilize: axe && !swinging)
                         : HandGrip.TryGet(_animator, !left, out grip, out fist);
                     if (found)
                     {
