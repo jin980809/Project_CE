@@ -205,8 +205,8 @@ MonoBehaviour:
   - _id: distill_kit
     _type: 27
     _name: "\uC99D\uB958 \uC7A5\uCE58"
-    _category: 2
-    _stack: 1
+    _category: 6
+    _stack: 5
     _hold: 0
     _sheet: 0
   - _id: berry
