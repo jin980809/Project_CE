@@ -26,8 +26,6 @@ namespace ProjectCE.Features.Construction
         {
             var me = _worker.WorkerTransform;
             var position = me.position;
-            var forward = me.forward;
-            forward.y = 0f;
             BoardDoor best = null;
             float bestGap = DoorReach;
             foreach (var door in BoardDoor.All)
@@ -35,10 +33,8 @@ namespace ProjectCE.Features.Construction
                 if (door == null || door.Board == null) continue;
                 float gap = door.Board.DistanceTo(position);
                 if (gap >= bestGap) continue;
-                // 바로 붙어 있지 않으면 문 쪽을 보고 있을 때만(뒤에 있는 문을 실수로 여닫지 않게).
-                var toward = door.transform.position - position;
-                toward.y = 0f;
-                if (gap > .6f && Vector3.Dot(forward.normalized, toward.normalized) < .2f) continue;
+                // 문 쪽을 보고 있을 때만(뒤에 있는 문을 실수로 여닫지 않게). 다른 E 대상과 같은 정면 판정(12-11, Core InteractFacing).
+                if (!InteractFacing.Faces(position, door.transform.position, gap)) continue;
                 bestGap = gap;
                 best = door;
             }

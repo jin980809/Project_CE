@@ -62,7 +62,7 @@ namespace ProjectCE.Features.Hunting
                 // 텐트 가장자리(바닥 높이에서 잰 가장 가까운 점)까지의 평면 거리.
                 var edge = b.ClosestPoint(new Vector3(feet.x, b.center.y, feet.z));
                 float gap = FlatGap(edge, feet);
-                if (gap > spot.Reach || gap >= bestGap) continue;
+                if (gap > spot.Reach || gap >= bestGap || !Facing(edge, gap)) continue;
                 bestGap = gap;
                 best = spot;
             }

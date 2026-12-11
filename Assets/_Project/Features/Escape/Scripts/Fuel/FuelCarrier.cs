@@ -171,7 +171,7 @@ namespace ProjectCE.Features.Escape
             float range = T.PickupRange;
             foreach (var can in FuelCan.All)
             {
-                if (can == null || can.State != FuelCanState.Resting || !can.Reachable(position, range)) continue;
+                if (can == null || can.State != FuelCanState.Resting || !can.Reachable(position, range) || !InteractFacing.Faces(position, can.Bottom)) continue;
                 var d = can.Bottom - position;
                 d.y = 0f;
                 if (d.sqrMagnitude < bestDistance)

@@ -172,6 +172,7 @@ namespace ProjectCE.Features.Hunting
             {
                 if (!w.Lying || Mathf.Abs(w.Center.y - _player.position.y) > PickHeight) continue;
                 float reach = Mathf.Max(0, Mathf.Sqrt(Gap(w.Center)) - BoarReachBonus), gap = reach * reach;
+                if (!Facing(w.Center, reach)) continue;
                 if (gap >= bestGap) continue;
                 bestGap = gap;
                 best = w;

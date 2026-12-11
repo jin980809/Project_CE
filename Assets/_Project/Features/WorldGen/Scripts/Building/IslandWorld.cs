@@ -118,6 +118,7 @@ namespace ProjectCE.Features.WorldGen
                 {
                     if (Map.Checksum != _placedChecksum)
                         Debug.LogWarning($"[IslandWorld] 씬에 배치된 섬이 현재 생성 규칙(v{IslandMapGenerator.GenVersion})과 다릅니다. 배치된 섬을 그대로 씁니다. 새 규칙을 반영하려면 Build WorldGen Test Scene을 다시 실행하세요.", this);
+                    PrepareFormationPlants();
                     Debug.Log($"[IslandWorld] 시드 {seed} {IslandShapeBuilder.ShapeName(seed)} (v{IslandMapGenerator.GenVersion}, 체크섬 {Map.Checksum:X8}) 씬에 배치된 섬 사용 {total.ElapsedMilliseconds}ms · 오브젝트 {_objects.Count}, 돌산 {Map.Formations.Count}", this);
                     Built?.Invoke(this);
                     return;
@@ -140,6 +141,7 @@ namespace ProjectCE.Features.WorldGen
             sw.Restart();
             BuildObjects();
             BuildFormationPlants();
+            if (Application.isPlaying) PrepareFormationPlants();
             // 12-10 사용자: 시작 구역에는 비행기·기장 말고 아무것도 두지 않는다 → 시작 캠프 소품(텐트·모닥불 등)을 놓지 않는다.
             BuildLandmarks();
             long objectMs = sw.ElapsedMilliseconds;
@@ -460,6 +462,74 @@ namespace ProjectCE.Features.WorldGen
                     if (rocks.Contains(t)) return true;
                 return false;
             }
+        }
+
+        /// <summary>
+        /// 돌산 위 식생을 쓸 수 있게 고칩니다(12-11, Play 중에만). 장식으로만 놓아서 나무는 벨 수 없고, 덤불은 열매·가지를 딸 수 없고
+        /// 덤불 전체를 감싸는 막는 콜라이더(ColliderFit.EnsureSolid)가 생겨 이상하게 막혔다.
+        /// - 나무: 같은 모델의 채집 프리팹(PN_이름_Harvest, 프로필 Objects에 있는 것)으로 같은 자리·방향·크기로 바꿉니다.
+        /// - 덤불: 막는 콜라이더를 지우고(땅 위 덤불처럼 지나감) Core PropBushes에 적어 사냥(덤불 열매·가지)이 읽게 합니다.
+        /// 씬에 배치된 섬도 Play에서 이것을 거치므로 섬을 다시 굽지 않아도 됩니다. 자리는 시드(또는 배치된 씬)로 정해져 모든 PC가 같습니다.
+        /// </summary>
+        private void PrepareFormationPlants()
+        {
+            PropBushes.Clear();
+            var root = _generated != null ? _generated.Find("FormationPlants") : null;
+            if (root == null) return;
+            var plants = new Dictionary<string, GameObject>();
+            foreach (var p in _profile.FormationPlants)
+                if (p != null) plants[p.name] = p;
+            var harvest = new Dictionary<string, GameObject>();
+            foreach (var entry in _profile.Objects)
+            {
+                if (entry?.Prefabs == null) continue;
+                foreach (var p in entry.Prefabs)
+                {
+                    if (p == null || !p.name.StartsWith(HarvestPrefix) || !p.name.EndsWith(HarvestSuffix)) continue;
+                    harvest[p.name.Substring(HarvestPrefix.Length, p.name.Length - HarvestPrefix.Length - HarvestSuffix.Length)] = p;
+                }
+            }
+            var children = new List<Transform>();
+            foreach (Transform child in root) children.Add(child);
+            Transform staging = null;
+            foreach (var t in children)
+            {
+                string name = BaseName(t.name);
+                if (name.ToLowerInvariant().Contains("bush"))
+                {
+                    foreach (var c in t.GetComponentsInChildren<Collider>(true))
+                        if (!c.isTrigger) Remove(c);
+                    PropBushes.Add(t.gameObject);
+                    continue;
+                }
+                if (!harvest.TryGetValue(name, out var tree) || !plants.TryGetValue(name, out var plant)) continue;
+                // 채집물은 Awake에서 콜라이더를 모으므로 꺼진 부모 아래에서 콜라이더를 고친 뒤 옮긴다(BuildObjects와 같음).
+                if (staging == null) staging = NewStaging();
+                var pt = plant.transform;
+                var yaw = t.rotation * Quaternion.Inverse(pt.localRotation);
+                float scale = Mathf.Abs(pt.localScale.x) > 1e-4f ? t.localScale.x / pt.localScale.x : 1f;
+                var go = Spawn(tree, t.position, yaw * tree.transform.localRotation, staging);
+                go.transform.localScale = tree.transform.localScale * scale;
+                go.name = tree.name;
+                ColliderFit.Fit(go, tree.name);
+                go.transform.SetParent(root, true);
+                SetLayer(go.transform, WorldLayers.Obstacle);
+                t.gameObject.SetActive(false);
+                Remove(t.gameObject);
+            }
+            if (staging != null) Remove(staging.gameObject);
+        }
+
+        private const string HarvestPrefix = "PN_", HarvestSuffix = "_Harvest";
+
+        // "Coconut1(Clone)"·"Coconut1#12" → "Coconut1".
+        private static string BaseName(string name)
+        {
+            int cut = name.IndexOf('(');
+            if (cut >= 0) name = name.Substring(0, cut);
+            cut = name.IndexOf('#');
+            if (cut >= 0) name = name.Substring(0, cut);
+            return name.Trim();
         }
 
         private void MoveSpawnTarget()

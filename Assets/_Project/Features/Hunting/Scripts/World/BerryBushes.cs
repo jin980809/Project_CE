@@ -8,6 +8,7 @@ namespace ProjectCE.Features.Hunting
     /// 섬의 덤불(지형 나무로 심은 Bush 프로토타입)에서 열매를 딴 기록과 가지·풀을 꺾은 기록(12-10).
     /// 맨손으로 좌클릭하면 IslandField가 조준점이 열매 송이(AimsAtBerries)·덤불 몸통(AimsAtBush) 중 무엇을 가리키는지 묻는다.
     /// 덤불은 지형 나무라 콜라이더도 오브젝트도 없어서, 지형 데이터에서 위치를 읽고 크기는 프리팹 모델에서 잰다.
+    /// 돌산 위 덤불은 오브젝트로 놓여 있어 Core PropBushes 목록에서 같이 읽는다(12-11).
     /// 딴 덤불은 RegrowSeconds 뒤에 다시 열린다(열매는 저장하지 않음). 열매·가지·잎을 다 딴 덤불은 사라졌다가 ClearSeconds 뒤 다시 자란다(12-11, 저장함).
     ///
     /// 열매가 열리는 덤불(12-08): 모든 덤불이 아니라 FruitChance만큼만 열린다. 어느 덤불인지는 덤불 위치로 정하는데,
@@ -48,6 +49,8 @@ namespace ProjectCE.Features.Hunting
             public Vector3 scale;
             // 지형 데이터의 나무 번호(사라지게 할 때 크기를 0으로 바꿈).
             public int instance;
+            // 오브젝트로 놓은 덤불(돌산 위, Core PropBushes). 지형 나무면 null.
+            public GameObject obj;
         }
 
         readonly List<Bush> list = new List<Bush>();
@@ -55,6 +58,7 @@ namespace ProjectCE.Features.Hunting
         readonly Dictionary<Vector3Int, float> pickedUntil = new Dictionary<Vector3Int, float>();
         Terrain source;
         int sourceCount = -1;
+        int propVersion = -1;
         GameObject[] prototypePrefabs = new GameObject[0];
         // 열매 모양(열리는 덤불마다 하나, 덤불 번호 순서. 열리지 않는 덤불은 null).
         readonly List<GameObject> fruit = new List<GameObject>();
@@ -80,6 +84,36 @@ namespace ProjectCE.Features.Hunting
                 float gap = Mathf.Sqrt(dx * dx + dz * dz) - b.radius;
                 if (gap > bestGap) continue;
                 bestGap = gap;
+                best = i;
+            }
+            return best;
+        }
+
+        /// <summary>
+        /// position에서 reach(m) 안 덤불 가운데 E가 향할 덤불 번호. 없으면 -1(12-11).
+        /// 캐릭터 정면(forward) 기준: 몸이 보는 쪽 FacingAngle 안이거나, 몸이 덤불에 붙어 있으면 TouchAngle 안인 덤불 중 각이 가장 작은 것.
+        /// 카메라 기준이면 몸이 뒤돌아 있어도 카메라가 가리키는 덤불이 잡혀서 바꿨다. 가장 가까운 덤불 하나만 보지 않아 작은 덤불이 모여 있어도 고를 수 있다.
+        /// </summary>
+        public int FindAimed(Vector3 position, float reach, Vector3 forward)
+        {
+            Refresh();
+            int best = -1;
+            float bestDistance = float.MaxValue;
+            for (int i = 0; i < list.Count; i++)
+            {
+                var b = list[i];
+                if (Cleared(i)) continue;
+                if (position.y < b.center.y - 3f || position.y > b.center.y + b.height + 3f) continue;
+                float dx = b.center.x - position.x, dz = b.center.z - position.z;
+                float edge = reach + b.radius;
+                if (dx * dx + dz * dz > edge * edge) continue;
+                var flat = new Vector3(forward.x, 0, forward.z);
+                var toBush = new Vector3(dx, 0, dz);
+                bool touching = toBush.magnitude <= b.radius + TouchGap;
+                float score = flat.sqrMagnitude > 1e-6f && toBush.sqrMagnitude > 1e-6f ? Vector3.Angle(flat, toBush) : 0f;
+                if (score > (touching ? TouchAngle : FacingAngle)) continue;
+                if (score >= bestDistance) continue;
+                bestDistance = score;
                 best = i;
             }
             return best;
@@ -227,6 +261,10 @@ namespace ProjectCE.Features.Hunting
         const float BerryAim = .3f;
         // 덤불 몸통(타원체)을 이만큼 키워서 본다(가장자리를 겨눠도 되게).
         const float BodyMargin = 1.15f;
+        // 몸이 보는 쪽 이 각(도) 안이면 그 덤불. 덤불에 붙어 있으면(가장자리에서 TouchGap m 안) 조금 더 넓게 본다(덤불 안에 서면 가운데가 옆으로 감).
+        const float FacingAngle = 50f, TouchAngle = 80f, TouchGap = .35f;
+        // 작은 덤불 몸통 판정의 가장 작은 반지름·반높이(m).
+        const float MinAimRadius = .5f, MinAimHeight = .45f;
 
         Vector3 BerryAt(int bush, int i)
         {
@@ -256,7 +294,8 @@ namespace ProjectCE.Features.Hunting
             distance = float.MaxValue;
             var b = list[bush];
             // 높이를 반지름에 맞춰 눌러 공으로 바꿔 잰다.
-            float rx = b.radius * BodyMargin, ry = Mathf.Max(.3f, b.height * .6f) * BodyMargin;
+            // 작은 덤불은 가리키기 어려워서 판정 크기에 아래 한계를 둔다(12-11).
+            float rx = Mathf.Max(b.radius, MinAimRadius) * BodyMargin, ry = Mathf.Max(MinAimHeight, b.height * .6f) * BodyMargin;
             var squash = new Vector3(1, rx / ry, 1);
             var center = b.center + Vector3.up * (b.height * .4f);
             var origin = Vector3.Scale(ray.origin - center, squash);
@@ -311,6 +350,13 @@ namespace ProjectCE.Features.Hunting
         void MakeCopy(int bush)
         {
             var b = list[bush];
+            // 오브젝트 덤불은 사본 없이 그 오브젝트에 바로 그린다.
+            if (b.obj != null)
+            {
+                bushOutline.Set(b.obj);
+                outlinedBush = bush;
+                return;
+            }
             if (b.prototype < 0 || b.prototype >= prototypePrefabs.Length || prototypePrefabs[b.prototype] == null) return;
             bushCopy = Object.Instantiate(prototypePrefabs[b.prototype], b.center, Quaternion.Euler(0, b.yaw, 0));
             bushCopy.name = "Bush outline";
@@ -470,7 +516,14 @@ namespace ProjectCE.Features.Hunting
         {
             var b = list[bush];
             ClearedBushes.Set(b.center.x, b.center.z, !visible);
+            if (b.obj != null)
+            {
+                b.obj.SetActive(visible);
+                return;
+            }
             if (source == null || source.terrainData == null) return;
+            // 에디터의 배치된 섬은 TerrainData가 에셋이라 고치기 전에 복사본으로 바꾼다(안 그러면 Play를 끝내도 덤불이 사라진 채 남음).
+            TerrainRuntimeCopy.Ensure(source);
             var data = source.terrainData;
             if (b.instance < 0 || b.instance >= data.treeInstanceCount) return;
             var tree = data.GetTreeInstance(b.instance);
@@ -516,9 +569,10 @@ namespace ProjectCE.Features.Hunting
                 return;
             }
             var data = terrain.terrainData;
-            if (terrain == source && data.treeInstanceCount == sourceCount) return;
+            if (terrain == source && data.treeInstanceCount == sourceCount && PropBushes.Version == propVersion) return;
             source = terrain;
             sourceCount = data.treeInstanceCount;
+            propVersion = PropBushes.Version;
             Highlight(-1, false);
             list.Clear();
             indexOf.Clear();
@@ -557,6 +611,32 @@ namespace ProjectCE.Features.Hunting
                     prototype = p,
                     scale = new Vector3(tree.widthScale, tree.heightScale, tree.widthScale),
                     instance = t,
+                });
+            }
+
+            // 돌산 위처럼 오브젝트로 놓은 덤불(12-11). 크기는 그 오브젝트 모델에서 재고 배율을 곱한다.
+            // 사라져 꺼 둔 것도 잴 수 있게 켜고 잰다(사라진 것은 TickCleared가 다시 끈다).
+            foreach (var go in PropBushes.All)
+            {
+                if (go == null) continue;
+                var t = go.transform;
+                var center = t.position;
+                var key = Vector3Int.RoundToInt(center * 4f);
+                if (indexOf.ContainsKey(key)) continue;
+                if (!go.activeSelf) go.SetActive(true);
+                var measured = MeasurePrefab(go);
+                var s = t.lossyScale;
+                indexOf[key] = list.Count;
+                list.Add(new Bush
+                {
+                    center = center,
+                    radius = (measured.x > 0 ? measured.x * RadiusShare : FallbackRadius) * Mathf.Abs(s.x),
+                    height = (measured.y > 0 ? measured.y : FallbackHeight) * Mathf.Abs(s.y),
+                    yaw = t.eulerAngles.y,
+                    prototype = -1,
+                    scale = s,
+                    instance = -1,
+                    obj = go,
                 });
             }
         }

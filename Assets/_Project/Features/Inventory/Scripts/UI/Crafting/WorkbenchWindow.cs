@@ -79,7 +79,7 @@ namespace ProjectCE.Features.Inventory
             foreach (var bench in Workbench.All)
             {
                 float gap = bench.DistanceTo(position);
-                if (gap > bestGap) continue;
+                if (gap > bestGap || !InteractFacing.Faces(position, bench.transform.position, gap)) continue;
                 bestGap = gap;
                 best = bench;
             }
