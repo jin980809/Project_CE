@@ -67,6 +67,9 @@ namespace ProjectCE.Core
         public string PausedText { get; set; } = "멈춤";
         /// <summary>쓸 수 있는 거리(시설 가운데에서, m).</summary>
         public float UseRange { get; set; } = 1.9f;
+
+        /// <summary>E로 열 수 있을 때 흰 아웃라인을 그릴 모양(12-11). 없으면 이 오브젝트 전체. 모닥불은 불꽃을 빼고 화덕만.</summary>
+        public GameObject OutlineBody { get; set; }
         /// <summary>한 칸에 넣을 수 있는 최대 개수.</summary>
         public int SlotStack { get; set; } = 10;
         public int SlotCount => _slots.Length;

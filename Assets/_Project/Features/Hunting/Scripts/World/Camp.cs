@@ -139,7 +139,9 @@ namespace ProjectCE.Features.Hunting
                 s.Cone(fork, fork + new Vector3(side * .03f, .07f, -.04f), .008f, bark, 3);
             }
             s.Cone(new Vector3(-.36f, SpitHeight + .02f, 0), new Vector3(.36f, SpitHeight + .02f, 0), .007f, new Color(.62f, .52f, .38f), 4);
-            Part("Fire pit", Keep(s.Build("Campfire")), root, paint);
+            var pit = Part("Fire pit", Keep(s.Build("Campfire")), root, paint);
+            // E로 모닥불 칸을 열 수 있을 때 아웃라인은 화덕(돌·장작)만(불꽃 판까지 테두리가 생기면 어색하다).
+            Station.OutlineBody = pit.gameObject;
 
             // The flames are drawn unlit and added on top, so they glow in shade too.
             var shader = Resources.Load<Shader>("Hunting/Shaders/CampFlame");

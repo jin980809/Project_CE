@@ -3912,14 +3912,31 @@ namespace ProjectCE.Features.Hunting
             bushes.Highlight(show ? nearBush : -1, bushAim == BushAim.Berries);
         }
 
-        // ---- 짐승 아웃라인 (12-11): E로 주울(토끼·쥐·새·다람쥐) 또는 E 길게 손질할 쓰러진 짐승에 흰 테두리.
+        // ---- E 대상 아웃라인 (12-11): 지금 E가 향하는 것 하나에 흰 테두리.
+        // E를 먼저 쓰는 순서대로 고른다: 텐트·사다리·박힌 창과 화살(UpdateTent·UpdateLadder·UpdateRetrieve) → 주울 짐승 → 손질할 짐승.
         readonly OutlineMarker bodyOutline = new OutlineMarker();
 
         void HighlightBody()
         {
-            bool free = !Picking && !butchering && !ActionBusy && !aiming && !SpearAimView && !PlayerFocus.CursorWanted;
-            object body = !free ? null : nearby != null ? nearby : nearbyRat != null ? nearbyRat : nearbyCritter != null ? nearbyCritter : carcass;
-            bodyOutline.Set(BodyObject(body));
+            bool free = !Picking && !butchering && !ActionBusy && !aiming && !SpearAimView && !PlayerFocus.CursorWanted && !PlayerFocus.InteractTaken;
+            GameObject target = null;
+            if (free)
+            {
+                if (nearTent != null) target = WithRenderers(nearTent.transform);
+                else if (nearLadder != null) target = nearLadder.gameObject;
+                else if (nearSpear != null && nearSpear.body) target = nearSpear.body.gameObject;
+                else if (nearArrow != null && nearArrow.body) target = nearArrow.body.gameObject;
+                else target = BodyObject(nearby != null ? nearby : nearbyRat != null ? nearbyRat : nearbyCritter != null ? (object)nearbyCritter : carcass);
+            }
+            bodyOutline.Set(target);
+        }
+
+        // 상호작용 표시(LieSpot 등)가 모델 없는 자식에 붙어 있으면 모델이 있는 부모까지 올라간다(두 단계까지).
+        static GameObject WithRenderers(Transform t)
+        {
+            for (int i = 0; i < 3 && t != null; i++, t = t.parent)
+                if (t.GetComponentInChildren<Renderer>() != null) return t.gameObject;
+            return null;
         }
 
         // 짐승의 보이는 몸(래그돌도 같은 몸의 뼈를 움직인다). 없으면 null.

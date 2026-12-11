@@ -32,7 +32,22 @@ namespace ProjectCE.Features.Inventory
             _worker = GetComponent<IConstructionWorker>();
         }
 
-        private void OnDisable() => Close();
+        private void OnDisable()
+        {
+            _outline.Clear();
+            Close();
+        }
+
+        // E로 열 수 있는 가장 가까운 작업대에 흰 테두리(12-11). 보관 상자가 가까우면 E는 상자 몫이라 그리지 않는다.
+        private readonly OutlineMarker _outline = new OutlineMarker();
+
+        private void LateUpdate()
+        {
+            bool can = ReferenceEquals(_bench, null) && !PlayerFocus.CursorWanted && !PlayerFocus.InteractTaken && !(_worker != null && _worker.IsBusy)
+                && StorageChest.Nearest(transform.position) == null;
+            var bench = can ? Nearest(transform.position) : null;
+            _outline.Set(bench != null ? bench.gameObject : null);
+        }
 
         private void Update()
         {

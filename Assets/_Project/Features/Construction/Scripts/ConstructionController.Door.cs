@@ -11,10 +11,13 @@ namespace ProjectCE.Features.Construction
         // 문 가장자리까지 이 거리(m) 안이고, 대략 문 쪽을 보고 있어야 한다.
         private const float DoorReach = 1.8f;
         private BoardDoor _nearDoor;
+        // E로 여닫을 문에 흰 테두리(12-11).
+        private readonly OutlineMarker _doorOutline = new OutlineMarker();
 
         private void UpdateDoor(Keyboard keyboard, bool free)
         {
             _nearDoor = free && !PlayerFocus.InteractTaken ? FindDoor() : null;
+            _doorOutline.Set(_nearDoor != null ? _nearDoor.gameObject : null);
             if (_nearDoor == null || !keyboard.eKey.wasPressedThisFrame) return;
             _nearDoor.Toggle(_worker.WorkerTransform.position);
         }

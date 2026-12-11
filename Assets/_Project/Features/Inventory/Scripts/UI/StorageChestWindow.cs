@@ -47,7 +47,21 @@ namespace ProjectCE.Features.Inventory
             StorageChest.LocalBag = _bag;
         }
 
-        private void OnDisable() => Close();
+        private void OnDisable()
+        {
+            _outline.Clear();
+            Close();
+        }
+
+        // E로 열 수 있는 가장 가까운 보관 상자에 흰 테두리(12-11). 열려 있거나 E를 다른 데서 쓰는 중이면 뗀다.
+        private readonly OutlineMarker _outline = new OutlineMarker();
+
+        private void LateUpdate()
+        {
+            bool can = ReferenceEquals(_chest, null) && !PlayerFocus.CursorWanted && !PlayerFocus.InteractTaken && !(_worker != null && _worker.IsBusy);
+            var chest = can ? StorageChest.Nearest(transform.position) : null;
+            _outline.Set(chest != null ? chest.gameObject : null);
+        }
 
         private void Update()
         {

@@ -390,13 +390,40 @@ namespace ProjectCE.Features.Inventory
             PlayerFocus.ChopTargeted = _chopping != null || _press.Pending || aimedWithTool;
             PlayerFocus.GatherTargeted = _groundCount > 0 || _nearby != null || _pickingUp != null || _pickingItems.Count > 0;
             bool busy = _chopping != null || _pickingUp != null || _pickingItems.Count > 0;
-            var target = busy ? null : aimedWithTool ? _aimed : _nearby != null && _nearby.Available ? _nearby : null;
+            // E 몫(줍기)은 보관 상자가 가까우면 상자에 양보하므로(EFree) 그때는 테두리도 그리지 않는다.
+            bool eFree = !busy && !PlayerFocus.InteractTaken && StorageChest.Nearest(transform.position) == null;
+            bool ground = eFree && _groundCount > 0 && _groundFits;
+            // 좌클릭 몫(가리킨 나무·바위)이 먼저, 없으면 E로 주울 채집물. 바닥 재료가 있으면 E는 그쪽이라 채집물은 빼고 바닥 재료에 그린다.
+            var target = busy ? null : aimedWithTool ? _aimed : eFree && !ground && _nearby != null && _nearby.Available ? _nearby : null;
             _outline.Set(target != null ? target.gameObject : null);
+            OutlineGround(ground);
+        }
+
+        // E 한 번에 주울 바닥 재료(손 닿는 곳, 가방에 들어갈 것)마다 테두리(12-11). 너무 많으면 가까운 것부터 GroundOutlineMax개.
+        private const int GroundOutlineMax = 8;
+        private readonly List<OutlineMarker> _groundOutlines = new List<OutlineMarker>();
+
+        private void OutlineGround(bool show)
+        {
+            int used = 0;
+            if (show)
+            {
+                Vector3 position = transform.position;
+                foreach (var item in GroundItem.All)
+                {
+                    if (used >= GroundOutlineMax) break;
+                    if (item == null || !InReach(item, position) || _inventory.SpaceFor(item.Type) < item.Amount) continue;
+                    if (used == _groundOutlines.Count) _groundOutlines.Add(new OutlineMarker());
+                    _groundOutlines[used++].Set(item.gameObject);
+                }
+            }
+            for (int i = used; i < _groundOutlines.Count; i++) _groundOutlines[i].Clear();
         }
 
         private void OnDisable()
         {
             _outline.Clear();
+            foreach (var marker in _groundOutlines) marker.Clear();
             _press.Cancel();
             if (_chopping != null) StopChop();
             PlayerFocus.ChopTargeted = false;
