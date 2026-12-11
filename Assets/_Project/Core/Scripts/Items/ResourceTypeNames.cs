@@ -28,6 +28,8 @@ namespace ProjectCE.Core
         /// <summary>채집으로 얻는 기본 재료인지(나무·돌·천·풀잎). 왼쪽 위 재료 표시에 씁니다.</summary>
         public static bool IsMaterial(ResourceType type) => type <= ResourceType.Herb;
 
+        public static bool IsAxe(ResourceType type) => type == ResourceType.StoneAxe || type == ResourceType.EmergencyAxe;
+
         /// <summary>한 칸에 하나만 들어가는 도구·장비인지. items.json의 category가 tool·equipment인 것.</summary>
         public static bool IsTool(ResourceType type)
         {

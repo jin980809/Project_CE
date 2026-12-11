@@ -118,7 +118,7 @@ namespace ProjectCE.Features.Inventory
                     data?.TryGet(type, out entry);
                     bool left = (entry != null ? entry.HeldHand : ItemHeldModels.Hand.Right) == ItemHeldModels.Hand.Left;
                     bool handle = HeldByHandle(type);
-                    bool axe = type == ResourceType.StoneAxe;
+                    bool axe = ResourceTypeNames.IsAxe(type);
                     Vector3 grip;
                     Quaternion fist;
                     if (handle && !_remote && _worker == null) _worker = GetComponentInParent<HuntingWorker>();
@@ -285,7 +285,7 @@ namespace ProjectCE.Features.Inventory
         private static bool HeldByHandle(ResourceType type) => IsTool(type) || type == ResourceType.Torch;
 
         private static bool IsTool(ResourceType type) =>
-            type == ResourceType.StoneAxe || type == ResourceType.StonePickaxe || type == ResourceType.StoneHammer
+            ResourceTypeNames.IsAxe(type) || type == ResourceType.StonePickaxe || type == ResourceType.StoneHammer
             || type == ResourceType.Spear || type == ResourceType.FishingRod || type == ResourceType.Shovel;
 
         // ---- 뼈 찾기

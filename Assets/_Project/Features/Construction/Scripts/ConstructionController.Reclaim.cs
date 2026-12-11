@@ -68,7 +68,7 @@ namespace ProjectCE.Features.Construction
             hit.transform.IsChildOf(me) || hit.transform.IsChildOf(transform) || me.IsChildOf(hit.transform) || hit is CharacterController
             || (hit.attachedRigidbody != null && !hit.attachedRigidbody.isKinematic) || hit.GetComponentInParent<Animator>() != null;
 
-        private bool AxeHeld() => _held != null && _held.TryGetHeld(out var type) && type == ResourceType.StoneAxe;
+        private bool AxeHeld() => _held != null && _held.TryGetHeld(out var type) && ResourceTypeNames.IsAxe(type);
 
         // 화면 가운데(3인칭은 커서가 잠겨 조준점이 가운데)가 가리키는 건축물. 손이 닿지 않으면 _reclaimFar.
         private void FindLookTarget(Mouse mouse, out ConstructionSite site, out MonoBehaviour other)

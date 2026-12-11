@@ -58,6 +58,14 @@
       "costs": [ { "id": "wood", "count": 8 }, { "id": "stone", "count": 4 } ]
     },
     {
+      "id": "cloth",
+      "name": "천",
+      "place": "workbench",
+      "seconds": 4,
+      "output": { "id": "cloth", "count": 2 },
+      "costs": [ { "id": "hide", "count": 1 } ]
+    },
+    {
       "id": "bandage",
       "name": "붕대",
       "place": "workbench",

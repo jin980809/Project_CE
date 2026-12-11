@@ -2087,7 +2087,7 @@ namespace ProjectCE.Features.Hunting
             get
             {
                 if (heldItem == null || !heldItem.TryGetHeld(out var type)) return MeleeWeapon.None;
-                return type == ResourceType.Spear ? MeleeWeapon.Spear : type == ResourceType.StoneAxe ? MeleeWeapon.Axe
+                return type == ResourceType.Spear ? MeleeWeapon.Spear : ResourceTypeNames.IsAxe(type) ? MeleeWeapon.Axe
                     : type == ResourceType.StonePickaxe ? MeleeWeapon.Pickaxe : type == ResourceType.Shovel ? MeleeWeapon.Shovel : MeleeWeapon.None;
             }
         }
