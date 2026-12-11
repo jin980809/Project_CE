@@ -327,14 +327,29 @@ namespace ProjectCE.Editor
             // 오른쪽 한 줄 메뉴: 모두 같은 가로 위치·폭(오른쪽 여백 174, 와이어프레임의 게임종료 위치)과 같은 간격.
             // 게임종료만 아래로 띄운다(같은 줄, 간격만 더 둠). 왼쪽은 나중에 배경(섬)이 보일 자리라 비워 둔다.
             const float x = MenuX, w = MenuWidth, h = MenuHeight;
-            var nicknameBox = MakePanel(screen, "Nickname", PanelColor, Center(x, 300, w, 220));
-            var nickname = MakeLabel(nicknameBox, "Text", "닉네임", 56, _bold, Accent, TextAnchor.MiddleCenter, Stretch(20));
+            // 닉네임 칸 = 버튼. 누르면 닉네임 바꾸기 창.
+            var nicknameButton = MakeButton(screen, "NicknameButton", "닉네임", 56, PanelColor, Accent, Center(x, 300, w, 220));
+            var nickname = nicknameButton.GetComponentInChildren<Text>();
+            MakeLabel(nicknameButton.transform, "Hint", "눌러서 바꾸기", 22, _font, Muted, TextAnchor.LowerCenter, Bottom(0, 14, w, 34));
             var play = MakeButton(screen, "PlayButton", "플레이", 34, Accent, AccentText, Center(x, 120, w, h));
             var settings = MakeButton(screen, "SettingsButton", "설정", 34, ButtonColor, Color.white, Center(x, 120 - MenuStep, w, h));
             var logout = MakeButton(screen, "LogoutButton", "로그아웃", 34, ButtonColor, Color.white, Center(x, 120 - MenuStep * 2, w, h));
             var quit = MakeButton(screen, "QuitButton", "게임종료", 34, ButtonColor, Color.white, Center(x, 120 - MenuStep * 4, w, h));
+            // 닉네임 바꾸기 창(처음 닉네임 정하기 화면과 같은 모양)
+            var popup = MakePanel(screen, "RenamePopup", new Color(0f, 0f, 0f, .7f), Stretch());
+            var form = MakePanel(popup, "Form", PanelColor, Center(0, 0, 775, 470));
+            MakeLabel(form, "Title", "닉네임 바꾸기", 40, _bold, Color.white, TextAnchor.MiddleCenter, Top(0, -30, 655, 56));
+            var input = MakeInput(form, "NicknameInput", "새 닉네임", 32, Top(0, -110, 655, 78));
+            input.characterLimit = 16;
+            MakeLabel(form, "Rule", NicknameTexts.Rule, 24, _font, Muted, TextAnchor.MiddleCenter, Top(0, -202, 655, 40));
+            var status = MakeLabel(form, "Status", "", 24, _font, Color.white, TextAnchor.MiddleCenter, Top(0, -250, 655, 46));
+            var confirm = MakeButton(form, "RenameButton", "바꾸기", 34, Accent, AccentText, Bottom(-168, 36, 322, 92));
+            var cancel = MakeButton(form, "CancelButton", "취소", 34, ButtonColor, Color.white, Bottom(168, 36, 322, 92));
+            popup.gameObject.SetActive(false);
+
             Wire(screen.gameObject.AddComponent<MainMenuScreen>(),
-                ("_nickname", nickname), ("_play", play), ("_settings", settings), ("_logout", logout), ("_quit", quit));
+                ("_nickname", nickname), ("_nicknameButton", nicknameButton), ("_play", play), ("_settings", settings), ("_logout", logout), ("_quit", quit),
+                ("_renamePopup", popup.gameObject), ("_renameInput", input), ("_renameStatus", status), ("_renameConfirm", confirm), ("_renameCancel", cancel));
         }
 
         private static void SettingsScreen(RectTransform parent)
@@ -343,16 +358,8 @@ namespace ProjectCE.Editor
             MakeLabel(screen, "Header", "설정", 56, _bold, Color.white, TextAnchor.MiddleCenter, Top(0, -70, 1200, 80));
             var back = BackButton(screen, "← 타이틀");
 
-            var nick = MakePanel(screen, "NicknameSection", PanelColor, Center(-420, -40, 760, 520));
-            MakeLabel(nick, "Title", "닉네임 바꾸기", 34, _bold, Color.white, TextAnchor.MiddleLeft, Top(0, -30, 680, 50));
-            var current = MakeLabel(nick, "Current", "", 26, _font, Muted, TextAnchor.MiddleLeft, Top(0, -88, 680, 40));
-            var nickname = MakeInput(nick, "NicknameInput", "새 닉네임", 30, Top(0, -150, 680, 72));
-            nickname.characterLimit = 16;
-            var status = MakeLabel(nick, "Status", NicknameTexts.Rule, 24, _font, Muted, TextAnchor.MiddleLeft, Top(0, -240, 680, 40));
-            var check = MakeButton(nick, "CheckButton", "확인", 28, ButtonColor, Color.white, Bottom(-175, 40, 330, 80));
-            var rename = MakeButton(nick, "RenameButton", "바꾸기", 28, Accent, AccentText, Bottom(175, 40, 330, 80));
-
-            var del = MakePanel(screen, "DeleteSection", PanelColor, Center(420, -40, 760, 520));
+            // 닉네임 바꾸기는 타이틀의 닉네임을 누르면 뜨는 창으로 옮겼다.
+            var del = MakePanel(screen, "DeleteSection", PanelColor, Center(0, -40, 760, 520));
             MakeLabel(del, "Title", "계정 삭제", 34, _bold, Color.white, TextAnchor.MiddleLeft, Top(0, -30, 680, 50));
             MakeLabel(del, "Body", "계정과 내 섬(클라우드 저장본 포함)이 지워져요.", 24, _font, Muted, TextAnchor.MiddleLeft, Top(0, -88, 680, 40));
             var password = MakeInput(del, "PasswordInput", "비밀번호", 30, Top(0, -150, 680, 72));
@@ -361,7 +368,6 @@ namespace ProjectCE.Editor
             var delete = MakeButton(del, "DeleteButton", "계정 삭제", 28, Danger, Color.white, Bottom(0, 40, 680, 80));
 
             Wire(screen.gameObject.AddComponent<SettingsScreen>(),
-                ("_current", current), ("_nickname", nickname), ("_check", check), ("_rename", rename), ("_status", status),
                 ("_password", password), ("_delete", delete), ("_deleteHint", hint), ("_back", back));
         }
 
