@@ -382,7 +382,7 @@ namespace ProjectCE.Features.HostAuthority
                 player != null ? player.SinceHit(animalId, now) : float.PositiveInfinity,
                 !bagKnown || player.Bag.Count(ResourceType.Spear) > 0,
                 !bagKnown || player.Bag.Count(ResourceType.Bow) > 0,
-                !bagKnown || player.Bag.Count(ResourceType.StoneAxe) > 0,
+                !bagKnown || player.Bag.Count(ResourceType.StoneAxe) > 0 || player.Bag.Count(ResourceType.EmergencyAxe) > 0,
                 !bagKnown || player.Bag.Count(ResourceType.StonePickaxe) > 0,
                 !bagKnown || player.Bag.Count(ResourceType.Shovel) > 0);
             if (!verdict.Ok)

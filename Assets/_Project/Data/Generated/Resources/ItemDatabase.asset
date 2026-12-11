@@ -335,3 +335,31 @@ MonoBehaviour:
     _stack: 0
     _hold: 0
     _sheet: 0
+  - _id: sneakers
+    _type: 48
+    _name: "\uC6B4\uB3D9\uD654"
+    _category: 3
+    _stack: 1
+    _hold: 0
+    _sheet: 0
+  - _id: splint
+    _type: 49
+    _name: "\uBD80\uBAA9"
+    _category: 0
+    _stack: 5
+    _hold: 0
+    _sheet: 0
+  - _id: medical_saline
+    _type: 50
+    _name: "\uCE58\uB8CC\uC6A9 \uC18C\uAE08\uBB3C"
+    _category: 0
+    _stack: 5
+    _hold: 0
+    _sheet: 0
+  - _id: emergency_axe
+    _type: 51
+    _name: "\uBE44\uC0C1\uC6A9 \uB3C4\uB07C"
+    _category: 2
+    _stack: 1
+    _hold: 1
+    _sheet: 0

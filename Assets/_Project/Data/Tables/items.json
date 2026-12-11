@@ -46,6 +46,10 @@
     { "id": "door_kit", "name": "문", "category": "placeable", "stack": 5, "hold": false, "legacy": "DoorKit" },
     { "id": "house_plan", "name": "집 설계도", "category": "placeable", "stack": 1, "hold": false, "legacy": "HousePlan" },
     { "id": "twig", "name": "덤불 가지", "category": "material", "stack": 0, "hold": false, "legacy": "Twig" },
-    { "id": "rope", "name": "줄", "category": "material", "stack": 0, "hold": false, "legacy": "Rope" }
+    { "id": "rope", "name": "줄", "category": "material", "stack": 0, "hold": false, "legacy": "Rope" },
+    { "id": "sneakers", "name": "운동화", "category": "equipment", "stack": 1, "hold": false, "legacy": "Sneakers" },
+    { "id": "splint", "name": "부목", "category": "misc", "stack": 5, "hold": false, "legacy": "Splint" },
+    { "id": "medical_saline", "name": "치료용 소금물", "category": "misc", "stack": 5, "hold": false, "legacy": "MedicalSaline" },
+    { "id": "emergency_axe", "name": "비상용 도끼", "category": "tool", "stack": 1, "hold": true, "legacy": "EmergencyAxe" }
   ]
 }

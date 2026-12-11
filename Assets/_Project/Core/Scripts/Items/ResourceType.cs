@@ -75,5 +75,9 @@ namespace ProjectCE.Core
         Twig,
         // 줄(12-10): 덤불 가지와 풀잎을 꼬아 맨손으로 만든다.
         Rope,
+        Sneakers,
+        Splint,
+        MedicalSaline,
+        EmergencyAxe,
     }
 }

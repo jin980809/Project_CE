@@ -530,3 +530,47 @@ MonoBehaviour:
     Stow: 0
     StowPosition: {x: 0, y: 0, z: 0}
     StowRotation: {x: 0, y: 0, z: 0}
+  - Item: 48
+    Prefab: {fileID: 1906413008528259617, guid: 5bfdbc99f19f9c243ae4cc63986f0d55, type: 3}
+    Scale: 1
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 0, y: 0, z: 0}
+    HandOffset: {x: 0, y: 0, z: 0}
+    HandRotation: {x: 0, y: 0, z: 0}
+    Stow: 0
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}
+  - Item: 49
+    Prefab: {fileID: 4433864383361529609, guid: 0f13644a8afdf894ba7c5d132ddd1127, type: 3}
+    Scale: 1
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 0, y: 0, z: 0}
+    HandOffset: {x: 0, y: 0, z: 0}
+    HandRotation: {x: 0, y: 0, z: 0}
+    Stow: 0
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}
+  - Item: 50
+    Prefab: {fileID: 3487040477558095769, guid: 1d4e5ca55d608ac488cd03be571b19bb, type: 3}
+    Scale: 1
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 0, y: 0, z: 0}
+    HandOffset: {x: 0, y: 0, z: 0}
+    HandRotation: {x: 0, y: 0, z: 0}
+    Stow: 0
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}
+  - Item: 51
+    Prefab: {fileID: 7628229084758833878, guid: 302b9abc16bde6d42a90262bf1d684cb, type: 3}
+    Scale: 1.95
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 0, y: 0, z: 0}
+    HandOffset: {x: 0, y: 0, z: 0}
+    HandRotation: {x: 0, y: 0, z: 0}
+    Stow: 1
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}
