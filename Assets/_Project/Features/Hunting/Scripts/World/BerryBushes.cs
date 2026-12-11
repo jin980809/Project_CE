@@ -8,6 +8,7 @@ namespace ProjectCE.Features.Hunting
     /// 섬의 덤불(지형 나무로 심은 Bush 프로토타입)에서 열매를 딴 기록과 가지·풀을 꺾은 기록(12-10).
     /// 맨손으로 좌클릭하면 IslandField가 조준점이 열매 송이(AimsAtBerries)·덤불 몸통(AimsAtBush) 중 무엇을 가리키는지 묻는다.
     /// 덤불은 지형 나무라 콜라이더도 오브젝트도 없어서, 지형 데이터에서 위치를 읽고 크기는 프리팹 모델에서 잰다.
+    /// 돌산 위 덤불은 오브젝트로 놓여 있어 Core PropBushes 목록에서 같이 읽는다(12-11).
     /// 딴 덤불은 RegrowSeconds 뒤에 다시 열린다(열매는 저장하지 않음). 열매·가지·잎을 다 딴 덤불은 사라졌다가 ClearSeconds 뒤 다시 자란다(12-11, 저장함).
     ///
     /// 열매가 열리는 덤불(12-08): 모든 덤불이 아니라 FruitChance만큼만 열린다. 어느 덤불인지는 덤불 위치로 정하는데,
@@ -48,6 +49,8 @@ namespace ProjectCE.Features.Hunting
             public Vector3 scale;
             // 지형 데이터의 나무 번호(사라지게 할 때 크기를 0으로 바꿈).
             public int instance;
+            // 오브젝트로 놓은 덤불(돌산 위, Core PropBushes). 지형 나무면 null.
+            public GameObject obj;
         }
 
         readonly List<Bush> list = new List<Bush>();
@@ -55,6 +58,7 @@ namespace ProjectCE.Features.Hunting
         readonly Dictionary<Vector3Int, float> pickedUntil = new Dictionary<Vector3Int, float>();
         Terrain source;
         int sourceCount = -1;
+        int propVersion = -1;
         GameObject[] prototypePrefabs = new GameObject[0];
         // 열매 모양(열리는 덤불마다 하나, 덤불 번호 순서. 열리지 않는 덤불은 null).
         readonly List<GameObject> fruit = new List<GameObject>();
@@ -346,6 +350,13 @@ namespace ProjectCE.Features.Hunting
         void MakeCopy(int bush)
         {
             var b = list[bush];
+            // 오브젝트 덤불은 사본 없이 그 오브젝트에 바로 그린다.
+            if (b.obj != null)
+            {
+                bushOutline.Set(b.obj);
+                outlinedBush = bush;
+                return;
+            }
             if (b.prototype < 0 || b.prototype >= prototypePrefabs.Length || prototypePrefabs[b.prototype] == null) return;
             bushCopy = Object.Instantiate(prototypePrefabs[b.prototype], b.center, Quaternion.Euler(0, b.yaw, 0));
             bushCopy.name = "Bush outline";
@@ -505,7 +516,14 @@ namespace ProjectCE.Features.Hunting
         {
             var b = list[bush];
             ClearedBushes.Set(b.center.x, b.center.z, !visible);
+            if (b.obj != null)
+            {
+                b.obj.SetActive(visible);
+                return;
+            }
             if (source == null || source.terrainData == null) return;
+            // 에디터의 배치된 섬은 TerrainData가 에셋이라 고치기 전에 복사본으로 바꾼다(안 그러면 Play를 끝내도 덤불이 사라진 채 남음).
+            TerrainRuntimeCopy.Ensure(source);
             var data = source.terrainData;
             if (b.instance < 0 || b.instance >= data.treeInstanceCount) return;
             var tree = data.GetTreeInstance(b.instance);
@@ -551,9 +569,10 @@ namespace ProjectCE.Features.Hunting
                 return;
             }
             var data = terrain.terrainData;
-            if (terrain == source && data.treeInstanceCount == sourceCount) return;
+            if (terrain == source && data.treeInstanceCount == sourceCount && PropBushes.Version == propVersion) return;
             source = terrain;
             sourceCount = data.treeInstanceCount;
+            propVersion = PropBushes.Version;
             Highlight(-1, false);
             list.Clear();
             indexOf.Clear();
@@ -592,6 +611,32 @@ namespace ProjectCE.Features.Hunting
                     prototype = p,
                     scale = new Vector3(tree.widthScale, tree.heightScale, tree.widthScale),
                     instance = t,
+                });
+            }
+
+            // 돌산 위처럼 오브젝트로 놓은 덤불(12-11). 크기는 그 오브젝트 모델에서 재고 배율을 곱한다.
+            // 사라져 꺼 둔 것도 잴 수 있게 켜고 잰다(사라진 것은 TickCleared가 다시 끈다).
+            foreach (var go in PropBushes.All)
+            {
+                if (go == null) continue;
+                var t = go.transform;
+                var center = t.position;
+                var key = Vector3Int.RoundToInt(center * 4f);
+                if (indexOf.ContainsKey(key)) continue;
+                if (!go.activeSelf) go.SetActive(true);
+                var measured = MeasurePrefab(go);
+                var s = t.lossyScale;
+                indexOf[key] = list.Count;
+                list.Add(new Bush
+                {
+                    center = center,
+                    radius = (measured.x > 0 ? measured.x * RadiusShare : FallbackRadius) * Mathf.Abs(s.x),
+                    height = (measured.y > 0 ? measured.y : FallbackHeight) * Mathf.Abs(s.y),
+                    yaw = t.eulerAngles.y,
+                    prototype = -1,
+                    scale = s,
+                    instance = -1,
+                    obj = go,
                 });
             }
         }
