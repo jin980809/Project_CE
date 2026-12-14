@@ -35,6 +35,10 @@ namespace ProjectCE.Features.Inventory
         [SerializeField, Min(.1f)] private float _interactRadius = .6f;
         private Renderer[] _renderers;
         private Collider[] _colliders;
+        // 보이는 줄기 모양으로 만든 충돌체(TrunkColliders). 없으면 null.
+        private Collider[] _trunk;
+        private Vector3 _trunkCenter;
+        private float _trunkCenterAt = float.NaN;
         private float _chopProgress;
         // 키에 맞춘 베는 시간. 섬에 놓인 뒤 크기가 정해지므로 처음 벨 때 잰다(0 = 아직 안 잼).
         private float _sizedChopSeconds;
@@ -82,7 +86,26 @@ namespace ProjectCE.Features.Inventory
                 if (!IsDepletedPart(c.transform)) colliders.Add(c);
             _renderers = renderers.ToArray();
             _colliders = colliders.ToArray();
+            FitTrunk();
             if (_depletedVisual != null) _depletedVisual.SetActive(false);
+        }
+
+        // 벨 나무는 충돌체를 보이는 줄기 모양으로 바꾼다. 만들지 못하면 원래 충돌체를 그대로 쓴다.
+        private void FitTrunk()
+        {
+            if (!RequiresChop) return;
+            var trunk = TrunkColliders.Build(StumpSources());
+            if (trunk == null) return;
+            var kept = new List<Collider>(trunk);
+            foreach (var c in _colliders)
+            {
+                // 트리거는 상호작용용일 수 있어 둔다.
+                if (c.isTrigger) { kept.Add(c); continue; }
+                c.enabled = false;
+                Destroy(c);
+            }
+            _colliders = kept.ToArray();
+            _trunk = trunk;
         }
 
         private bool IsDepletedPart(Transform t) => _depletedVisual != null && t.IsChildOf(_depletedVisual.transform);
@@ -219,6 +242,7 @@ namespace ProjectCE.Features.Inventory
         public Vector3 ChopTarget(Vector3 playerPosition)
         {
             Vector3 probe = playerPosition + Vector3.up * 1.1f;
+            if (_trunk != null && TrunkTarget(probe, out var bark)) return bark;
             Vector3 target = transform.position;
             float nearest = float.PositiveInfinity;
             foreach (var collider in _colliders)
@@ -235,6 +259,33 @@ namespace ProjectCE.Features.Inventory
                 target = horizontal.sqrMagnitude > .001f ? point : collider.bounds.center;
             }
             return target;
+        }
+
+        // 줄기 메시는 ClosestPoint를 못 쓰므로, 손 높이에서 줄기 가운데 쪽으로 선을 쏘아 닿는 나무껍질을 쓴다.
+        private bool TrunkTarget(Vector3 probe, out Vector3 point)
+        {
+            point = default;
+            // 가운데를 재려면 정점을 다 훑으므로 높이가 눈에 띄게 달라졌을 때만 다시 잰다.
+            if (!(Mathf.Abs(probe.y - _trunkCenterAt) < .25f))
+            {
+                _trunkCenterAt = probe.y;
+                if (!TrunkColliders.TryCenter(_trunk, probe.y, out _trunkCenter)) _trunkCenter = new Vector3(transform.position.x, float.NaN, transform.position.z);
+            }
+            if (float.IsNaN(_trunkCenter.y)) return false;
+            var center = new Vector3(_trunkCenter.x, probe.y, _trunkCenter.z);
+            var way = center - probe;
+            float distance = way.magnitude;
+            point = center;
+            if (distance < .05f) return true;
+            var ray = new Ray(probe, way / distance);
+            float nearest = distance;
+            foreach (var c in _trunk)
+            {
+                if (!c.enabled || !c.Raycast(ray, out var hit, nearest)) continue;
+                nearest = hit.distance;
+                point = hit.point;
+            }
+            return true;
         }
 
         public float DistanceTo(Vector3 position)

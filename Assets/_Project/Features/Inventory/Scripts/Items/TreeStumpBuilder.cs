@@ -312,6 +312,15 @@ namespace ProjectCE.Features.Inventory
 
         // ---------------- 메시 읽기 ----------------
 
+        /// <summary>정점과 서브메시별 삼각형만 읽는다(ModelGeometry).</summary>
+        internal static bool TryReadShape(Mesh mesh, out Vector3[] positions, out int[][] triangles)
+        {
+            var source = Read(mesh);
+            positions = source?.Positions;
+            triangles = source?.Triangles;
+            return positions != null && triangles != null;
+        }
+
         private static SourceMesh Read(Mesh mesh)
         {
             if (mesh == null) return null;
