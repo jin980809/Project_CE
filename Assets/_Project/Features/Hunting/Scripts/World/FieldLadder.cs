@@ -17,7 +17,9 @@ namespace ProjectCE.Features.Hunting
     {
         /// <summary>사다리 면에서 매달린 사람 발 위치까지(m, 수평 앞쪽).</summary>
         public const float ClimbBack = .28f;
-        const float RailHalfGap = .22f, RailSize = .06f, RungStep = .3f, RungRadius = .025f, RailOverTop = .7f;
+        /// <summary>가로대 간격(m, 사다리를 따라). 오르기 클립이 한 번에 딛는 높이와 같아야 손발이 가로대에 맞는다.</summary>
+        public const float RungStep = 1f / 3f;
+        const float RailHalfGap = .22f, RailSize = .06f, RungRadius = .025f, RailOverTop = .7f;
         // 놓으려는 곳이 정해진 자리와 이만큼(m) 안이면 그 자리로 본다.
         const float SpotSnap = 1f;
 
@@ -51,6 +53,40 @@ namespace ProjectCE.Features.Hunting
 
         /// <summary>사다리를 따라 s(m) 올라간 곳에 매달린 사람 발 위치.</summary>
         public Vector3 ClimbPoint(float s) => Foot + Axis * s + Front * ClimbBack;
+
+        /// <summary>feet에 매달려 있다면 사다리를 따라 얼마나(m) 올라간 것인지(ClimbPoint의 반대).</summary>
+        public float HeightAt(Vector3 feet) => Vector3.Dot(feet - Foot - Front * ClimbBack, Axis);
+
+        /// <summary>feet 자리에 매달린 사람이 잡고 있는 사다리. 다른 사람 아바타는 어느 사다리인지 받지 않으므로 자리로 찾는다.</summary>
+        public static FieldLadder HeldAt(Vector3 feet)
+        {
+            FieldLadder best = null;
+            float bestGap = HeldReach * HeldReach;
+            foreach (var ladder in all)
+            {
+                if (ladder == null) continue;
+                float s = Mathf.Clamp(ladder.HeightAt(feet), 0f, ladder.Length);
+                // 꼭대기 면에서 막 잡으려는 사람은 올라서는 자리에 서 있다.
+                float gap = Mathf.Min((ladder.ClimbPoint(s) - feet).sqrMagnitude, (ladder.Landing - feet).sqrMagnitude);
+                if (gap >= bestGap) continue;
+                bestGap = gap;
+                best = ladder;
+            }
+            return best;
+        }
+
+        // 잡거나 올라서는 동안에는 사다리에서 조금 떨어져 있다.
+        const float HeldReach = 1.5f;
+
+        /// <summary>
+        /// 꼭대기로 올라서기 시작하는(꼭대기에서 잡고 내려오면 매달리는) 높이(m, 사다리를 따라).
+        /// 올라서는 클립이 가로대 다섯 칸 아래에서 시작한다: 높은 쪽 손이 가장자리에 닿는 높이.
+        /// </summary>
+        public float TopHold => Mathf.Max(0f, Length - RungStep * TopRungs);
+        const int TopRungs = 5;
+
+        /// <summary>TopHold에 매달린 사람 발 위치.</summary>
+        public Vector3 TopFeet => ClimbPoint(TopHold);
 
         /// <summary>바닥에서 사다리를 잡을 때·내려와 설 때의 자리.</summary>
         public Vector3 BottomStand => Foot + Front * (ClimbBack + .45f);
@@ -143,7 +179,10 @@ namespace ProjectCE.Features.Hunting
             float rail = length + RailOverTop;
             for (int side = -1; side <= 1; side += 2)
                 Part(pivot, PrimitiveType.Cube, new Vector3(side * RailHalfGap, rail * .5f, 0), new Vector3(RailSize, rail, RailSize), Quaternion.identity, material, solid);
-            for (float y = RungStep; y <= length + .01f; y += RungStep)
+            // 올라서는 동작이 가장자리에 맞으므로 가로대도 꼭대기에서부터 센다. 손이 가장자리 위를 잡기도 해서 기둥 끝까지 단다.
+            float lowest = Mathf.Repeat(length, RungStep);
+            if (lowest < .12f) lowest += RungStep;
+            for (float y = lowest; y <= rail - .05f; y += RungStep)
                 Part(pivot, PrimitiveType.Cylinder, new Vector3(0, y, 0), new Vector3(RungRadius * 2, RailHalfGap, RungRadius * 2), Quaternion.Euler(0, 0, 90), material, solid);
             ShapeKey(root, length, lean);
         }

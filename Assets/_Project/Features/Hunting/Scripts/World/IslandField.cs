@@ -909,9 +909,11 @@ namespace ProjectCE.Features.Hunting
             playerMotion.Steady = aiming || archer.Aim > 0;
             playerMotion.Crouch = motionCrouch;
             playerMotion.ActivityRate = swimming ? Mathf.Lerp(.6f, 1f, swimDrive) : 1f;
+            PoseLadder(dt);
             playerMotion.Tick(dt, _player.InverseTransformDirection(travel), blend, runBlend, wasAirborne);
             TickOneShot();
-            archer.SetSwimming(swimWeight);
+            // 헤엄칠 때처럼 사다리에서도 활은 등에 멘다(두 손으로 가로대를 잡음).
+            archer.SetSwimming(Mathf.Max(swimWeight, climbWeight));
             // Ctrl을 누르면 잠수: 헤엄 클립 위에서 몸을 앞으로 숙여 물속으로 들어가는 자세. 물속에서 헤엄쳐 움직여도 조금 숙인다.
             float diveTarget = diveHeld ? 1f : underwater ? swimDrive * .6f : 0f;
             diveBlend = Mathf.MoveTowards(diveBlend, swimming ? diveTarget : 0f, dt * 2.5f);
@@ -3276,14 +3278,18 @@ namespace ProjectCE.Features.Hunting
 
         /// <summary>작업 기능(HuntingWorker)이 알려 주는 지금 작업 동작(벌목·건설·제작·채집). 없으면 None.</summary>
         internal SurvivorMotion.Activity WorkMotion { get; set; }
+        /// <summary>사다리를 잡고 있어 손에 든 것을 보이지 않을 때(횃불은 그대로 든다).</summary>
+        internal bool HandsOnLadder => Climbing;
         internal bool IsPlayingChop => playerMotion?.Shown == SurvivorMotion.Activity.Chop;
 
-        // 여러 상태가 겹치면 앞의 것을 보인다: 기절 > 수영 > 한 번 동작(마시기·먹기 등) > 휴식 > 치료 > 손질 > 작업.
+        // 여러 상태가 겹치면 앞의 것을 보인다: 기절 > 수영 > 사다리 > 한 번 동작(마시기·먹기 등) > 휴식 > 치료 > 손질 > 작업.
         SurvivorMotion.Activity MotionActivity()
         {
             // 늑대에게 깔려 있을 때도 쓰러진 자세(누움)를 쓴다.
             if (Health.Fainted || Pinned) return SurvivorMotion.Activity.Faint;
             if (swimming) return SurvivorMotion.Activity.Swim;
+            var ladderMotion = LadderMotion;
+            if (ladderMotion != SurvivorMotion.Activity.None) return ladderMotion;
             if (oneShot != SurvivorMotion.Activity.None) return oneShot;
             var rodMotion = RodMotion();
             if (rodMotion.HasValue) return rodMotion.Value;
@@ -4852,7 +4858,7 @@ namespace ProjectCE.Features.Hunting
                 aimBlocked = true;
             }
             belt.Follow(archer.RightFist);
-            bool armed = !swimming && SpearHeld && !Health.Fainted;
+            bool armed = !swimming && !Climbing && SpearHeld && !Health.Fainted;
             TickSpear(armed, target, solid);
             TickRod(dt);
             TickFish(dt);

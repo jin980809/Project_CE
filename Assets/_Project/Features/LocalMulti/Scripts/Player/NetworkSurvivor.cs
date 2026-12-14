@@ -544,6 +544,8 @@ namespace ProjectCE.Features.LocalMulti
 
         // 받은 위치가 움직인 거리로 걷기·달리기를 고르고(입력은 받지 않으므로 속도만 본다), 받은 동작을 그대로 튼다.
         // 몸 기준 이동 방향을 넘겨서 조준 중 옆걸음·뒷걸음도 내 화면과 같게 보인다.
+        private FieldLadder _ladder;
+
         private void Animate(float dt)
         {
             if (_motion == null || dt <= 0f) return;
@@ -560,7 +562,8 @@ namespace ProjectCE.Features.LocalMulti
             _speed = Mathf.Lerp(_speed, distance / dt, 1f - Mathf.Exp(-dt * 10f));
 
             var activity = _down ? SurvivorMotion.Activity.Faint : (SurvivorMotion.Activity)_activity;
-            bool walking = _speed > 0.3f && activity != SurvivorMotion.Activity.Swim;
+            bool climbing = SurvivorMotion.OnLadder(activity);
+            bool walking = _speed > 0.3f && activity != SurvivorMotion.Activity.Swim && !climbing;
             float runTarget = Mathf.InverseLerp(WalkSpeed + 0.4f, RunSpeed - 0.6f, _speed);
             _runBlend = Mathf.MoveTowards(_runBlend, walking ? runTarget : 0f, dt * 6f);
             _blend = Mathf.MoveTowards(_blend, walking ? 1f : 0f, dt * 8f);
@@ -570,11 +573,16 @@ namespace ProjectCE.Features.LocalMulti
             _motion.Crouch = _crouch / (float)CrouchSteps;
             // 헤엄은 움직이는 만큼 힘껏 젓는다(내 화면의 IslandField와 같은 규칙).
             _motion.ActivityRate = activity == SurvivorMotion.Activity.Swim ? Mathf.Lerp(.6f, 1f, Mathf.Clamp01(_speed / 1.5f)) : 1f;
+            // 오른 높이는 따로 받지 않는다. 사다리는 모든 PC의 같은 자리에 있으므로 받은 위치에서 잰다.
+            // 한 번 잡은 사다리는 놓을 때까지 그대로 본다(올라서는 동안에는 사다리에서 멀어짐).
+            if (!climbing) _ladder = null;
+            else if (_ladder == null) _ladder = FieldLadder.HeldAt(transform.position);
+            if (_ladder != null) _motion.SetLadder(_ladder, transform.position, dt);
             // 손에 든 것: 클립 전에 지난 자세를 되돌리고, 클립 뒤에 활 자세와 창·횃불을 얹는다(내 화면의 IslandField와 같은 순서).
             bool swimming = activity == SurvivorMotion.Activity.Swim;
             var gear = ReceivedGear;
             if (_down) gear.Held = SurvivorGear.Hand.None;
-            _gear?.BeforeMotion(dt, _motion, gear, walking, _runBlend, swimming);
+            _gear?.BeforeMotion(dt, _motion, gear, walking, _runBlend, swimming || climbing);
             _motion.Tick(dt, transform.InverseTransformDirection(delta), _blend, _runBlend, false);
             _gear?.AfterMotion(dt, _motion, gear, swimming);
 
@@ -582,7 +590,7 @@ namespace ProjectCE.Features.LocalMulti
             if (_heldView != null)
             {
                 _heldView.SetRemote(_heldItem >= 0 && !_down ? (ResourceType)_heldItem : (ResourceType?)null, _stow, _motion.Shown == SurvivorMotion.Activity.Chop,
-                    _gear != null && _gear.ToolSwinging);
+                    _gear != null && _gear.ToolSwinging, climbing);
                 _heldView.Refresh();
             }
         }

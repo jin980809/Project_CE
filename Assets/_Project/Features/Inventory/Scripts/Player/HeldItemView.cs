@@ -45,11 +45,13 @@ namespace ProjectCE.Features.Inventory
         private ulong _remoteStow;
         private bool _remoteChop;
         private bool _remoteSwing;
+        private bool _remoteClimb;
         private HuntingWorker _worker;
 
         /// <summary>다른 사람 아바타용: 손에 든 것(없으면 null)과 퀵슬롯에 넣어 둔 종류(ResourceType 번호 비트).</summary>
-        public void SetRemote(ResourceType? held, ulong stowMask, bool chopping = false, bool swinging = false)
+        public void SetRemote(ResourceType? held, ulong stowMask, bool chopping = false, bool swinging = false, bool climbing = false)
         {
+            _remoteClimb = climbing;
             _remoteSwing = swinging;
             _remote = true;
             _remoteHas = held.HasValue;
@@ -109,7 +111,10 @@ namespace ProjectCE.Features.Inventory
             // 손에 든 것
             Transform held = null;
             ResourceType type = _remoteHeld;
-            if (_remote ? _remoteHas : _quickbar.TryGetHeld(out type))
+            if (!_remote && _worker == null) _worker = GetComponentInParent<HuntingWorker>();
+            // 사다리에서는 두 손으로 가로대를 잡으므로 든 것을 보이지 않는다.
+            bool climbing = _remote ? _remoteClimb : _worker != null && _worker.HandsOnLadder;
+            if (!climbing && (_remote ? _remoteHas : _quickbar.TryGetHeld(out type)))
             {
                 if (!DrawnElsewhereInHand(type))
                 {
@@ -121,7 +126,6 @@ namespace ProjectCE.Features.Inventory
                     bool axe = ResourceTypeNames.IsAxe(type);
                     Vector3 grip;
                     Quaternion fist;
-                    if (handle && !_remote && _worker == null) _worker = GetComponentInParent<HuntingWorker>();
                     bool chopping = axe && (_remote ? _remoteChop : _worker != null && _worker.IsPlayingChop);
                     // 좌클릭으로 내려찍는 중(12-11)에는 도끼를 몸 기준 각도로 고정하지 않고 손가락 방향을 그대로 따라가게 한다.
                     // 고정해 두면 팔은 머리 위로 올라가는데 도끼는 허리 앞에 비스듬히 남아 있었다.
