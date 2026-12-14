@@ -24,6 +24,13 @@ namespace ProjectCE.Features.Hunting
         bool nearLadderTop;
         float climbHeight;
 
+        // 우클릭을 이만큼(초) 누르고 있으면 회수한다. 다른 시설 회수(건설)와 같은 시간.
+        const float LadderReclaimSeconds = .5f;
+        // 사다리 앞에서 누른 우클릭을 아직 떼지 않음. 그동안 활·창은 겨누지 않는다.
+        bool ladderGrip;
+        float ladderReclaim;
+        FieldLadder reclaimLadder;
+
         /// <summary>사다리에 매달려 있으면 true.</summary>
         internal bool Climbing => climbLadder != null;
 
@@ -44,6 +51,8 @@ namespace ProjectCE.Features.Hunting
         {
             nearLadder = null;
             nearLadderSpot = null;
+            // 우클릭을 떼기 전까지는 회수하던 손으로 본다(회수하자마자 활을 겨누지 않게).
+            if (!HuntInput.AimHeld) ladderGrip = false;
             if (climbLadder != null)
             {
                 Climb(dt);
@@ -56,10 +65,12 @@ namespace ProjectCE.Features.Hunting
             nearLadder = NearestLadder(out nearLadderTop);
             if (nearLadder == null)
             {
+                // 누른 채 멀어지면 회수는 처음부터 다시 한다.
+                reclaimLadder = null;
                 UpdateLadderSpot();
                 return;
             }
-            if (!HuntInput.InteractTapped) return;
+            if (UpdateLadderReclaim(dt) || !HuntInput.InteractTapped) return;
             GrabLadder(nearLadder, nearLadderTop);
             HuntInput.ConsumeInteract();
         }
@@ -102,7 +113,6 @@ namespace ProjectCE.Features.Hunting
         {
             if (aiming) SetAiming(false);
             climbLadder = ladder;
-            IgnoreLadder(ladder, true);
             climbHeight = fromTop ? Mathf.Max(0f, ladder.Length - LadderTopGap) : 0f;
             HoldLadder();
         }
@@ -138,7 +148,7 @@ namespace ProjectCE.Features.Hunting
             }
             if (climbHeight <= 0f && input < -.1f)
             {
-                StepOffLadder(ladder.BottomStand, ladder);
+                StepOffLadder(BottomOf(ladder), ladder);
                 return;
             }
             climbHeight = Mathf.Clamp(climbHeight, 0f, top);
@@ -155,7 +165,6 @@ namespace ProjectCE.Features.Hunting
         // 꼭대기 면 또는 발치 앞에 내려선다. 위에서는 벽 안쪽(사다리 반대쪽)을, 아래에서는 사다리를 본 채로.
         void StepOffLadder(Vector3 point, FieldLadder ladder)
         {
-            IgnoreLadder(ladder, false);
             climbLadder = null;
             TeleportPlayer(point);
             _player.rotation = Quaternion.LookRotation(-ladder.Front);
@@ -164,17 +173,47 @@ namespace ProjectCE.Features.Hunting
         // 그 자리에서 손을 놓는다. 다음 프레임부터 점프와 같은 중력으로 떨어진다.
         void LetGoLadder()
         {
-            if (climbLadder != null) IgnoreLadder(climbLadder, false);
             climbLadder = null;
             bodyGrounded = false;
         }
 
-        // 매달린 동안은 사다리 기둥과 몸이 부딪히지 않게 한다(사다리 바로 앞에 붙어 있으므로).
-        void IgnoreLadder(FieldLadder ladder, bool ignore)
+        // 사다리 앞이나 꼭대기에서 우클릭을 길게: 무엇을 들고 있든 사다리를 그대로 가방에 넣어 다시 쓴다(12-14 사용자). 회수했으면 true.
+        // 이미 활·창을 겨누거나 낚싯줄을 던져 둔 채 사다리 곁을 지나갈 때는 그 우클릭을 빼앗지 않는다.
+        bool UpdateLadderReclaim(float dt)
         {
-            if (ladder.Colliders == null) return;
-            foreach (var c in ladder.Colliders)
-                if (c != null) Physics.IgnoreCollision(body, c, ignore);
+            if (HuntInput.AimPressed && !aiming && !SpearAimView && !RodLineOut)
+            {
+                ladderGrip = true;
+                reclaimLadder = nearLadder;
+                ladderReclaim = 0f;
+            }
+            if (!ladderGrip || reclaimLadder != nearLadder || supplies == null)
+            {
+                ladderReclaim = 0f;
+                reclaimLadder = null;
+                return false;
+            }
+            ladderReclaim += dt;
+            if (ladderReclaim < LadderReclaimSeconds) return false;
+            ladderReclaim = 0f;
+            reclaimLadder = null;
+            if (supplies.Add(ResourceType.LadderKit, 1) < 1)
+            {
+                camp.Notify("가방이 가득 차 사다리를 회수할 수 없어요");
+                return false;
+            }
+            nearLadder.Demolish();
+            nearLadder = null;
+            camp.Notify("+사다리 1 (회수)");
+            return true;
+        }
+
+        // 맨 아래에서 내려설 자리. 좁은 턱에서는 사다리 앞이 허공일 수 있어, 그러면 사다리 발 자리에 선다.
+        static Vector3 BottomOf(FieldLadder ladder)
+        {
+            var stand = ladder.BottomStand;
+            const int mask = 1 | (1 << WorldLayers.Ground) | (1 << WorldLayers.Obstacle);
+            return Physics.Raycast(stand + Vector3.up * .8f, Vector3.down, 1.4f, mask, QueryTriggerInteraction.Ignore) ? stand : ladder.Foot;
         }
 
         string LadderHint()
@@ -187,7 +226,9 @@ namespace ProjectCE.Features.Hunting
                 return up + "   " + down + "   [E] 손 놓기";
             }
             if (nearLadder == null) return null;
-            return nearLadderTop ? "[E] 사다리 잡고 내려가기" : "[E] 사다리 잡기";
+            if (reclaimLadder == nearLadder && ladderReclaim > 0f)
+                return "사다리 회수 중 " + Mathf.RoundToInt(100 * Mathf.Clamp01(ladderReclaim / LadderReclaimSeconds)) + "%";
+            return (nearLadderTop ? "[E] 사다리 잡고 내려가기" : "[E] 사다리 잡기") + "   [우클릭 길게] 회수";
         }
     }
 }

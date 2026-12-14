@@ -367,7 +367,7 @@ namespace ProjectCE.Features.LocalMulti
 
         // ================= 사다리 =================
         // 작업대와 같다. 새로 생긴(번호 없는) 사다리를 알리고, 다른 PC 소식은 같은 길이·기울기·꼭대기 자리로 세운다.
-        // 철거(건설 모드 X)로 없어지면 알리고, 다른 PC가 철거하면 재료 없이 치운다.
+        // 회수(우클릭 길게)로 없어지면 알리고, 다른 PC가 회수하면 아무것도 받지 않고 치운다.
 
         private void PollLadders()
         {
@@ -410,7 +410,7 @@ namespace ProjectCE.Features.LocalMulti
         {
             if (!_ladders.TryGetValue(id, out var ladder) || ladder == null) return;
             _laddersRemovedRemotely.Add(id);
-            ladder.Demolish(); // 재료는 철거한 PC가 받는다
+            ladder.Demolish(); // 사다리는 회수한 PC가 받는다
         }
 
         // ---- 판자(12-10): 사다리와 같은 방식. 자리·회전만 보낸다(회전에 눕힘·세움이 들어 있음).

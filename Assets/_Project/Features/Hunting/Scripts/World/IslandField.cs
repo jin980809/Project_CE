@@ -2019,13 +2019,13 @@ namespace ProjectCE.Features.Hunting
         // 우클릭을 누르고 있으면 어깨 너머로 조준한다. V로 쿼터뷰와 3인칭을 바꾼다(조작은 FollowCamera 설명 참고).
         void Look()
         {
-            bool held = HuntInput.AimHeld;
+            bool held = HuntInput.AimHeld && !ladderGrip;
             if (!held) aimBlocked = false;
             // 퀵슬롯이 없는 테스트 씬에서는 우클릭으로 활을 먼저 꺼냅니다.
             bool free = Application.isFocused && !Picking && !butchering && !treating && !MovementLocked && !Stunned && !Climbing;
             if (heldItem == null)
             {
-                if (free && !aiming && archer.Stowed && HuntInput.AimPressed) archer.Toggle();
+                if (free && !aiming && archer.Stowed && HuntInput.AimPressed && !ladderGrip) archer.Toggle();
             }
             else
             {
@@ -2324,7 +2324,7 @@ namespace ProjectCE.Features.Hunting
             }
             bool canAim = SpearHeld && !swimming && !Health.Fainted && free && !PlayerFocus.CursorWanted && !ActionBusy && !SpearFlying;
             bool wasAiming = spearAiming;
-            spearAiming = spearThrow < 0 && canAim && HuntInput.AimHeld;
+            spearAiming = spearThrow < 0 && canAim && HuntInput.AimHeld && !ladderGrip;
             if (spearAiming && !wasAiming) cam?.StartAim(_player.eulerAngles.y);
             spearRaise = Mathf.MoveTowards(spearRaise, SpearAimView ? 1 : 0, dt / SpearRaiseSeconds);
             // 다 젖혀 든 뒤에만 던진다(누르자마자 던지면 팔이 젖혀지지 않은 채 나간다).

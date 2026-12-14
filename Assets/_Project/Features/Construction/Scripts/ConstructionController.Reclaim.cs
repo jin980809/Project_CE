@@ -7,7 +7,7 @@ namespace ProjectCE.Features.Construction
 {
     // 건축물 회수(12-09, 12-10 바뀜). 도끼를 들고 건축물을 바라본 채 우클릭을 누르고 있으면 회수한다.
     // (처음엔 가까이 서서 B 길게였는데, 집처럼 부품이 빽빽하면 어느 것이 잡힐지 몰라 불편해서 바라보는 것으로 바꿨다)
-    // - 대상: 다 지은 구조물(텐트·목책·울타리 판자 등 ConstructionSite)과 다른 기능이 만든 시설(작업대·보관 상자·사다리·통나무 묶음·문 등 IDemolishable).
+    // - 대상: 다 지은 구조물(텐트·목책·울타리 판자 등 ConstructionSite)과 다른 기능이 만든 시설(작업대·보관 상자·통나무 묶음·문 등 IDemolishable).
     //   화면 가운데(커서가 보이면 커서)가 가리키는 첫 물체의 부모에서 찾고, 손이 닿는 거리(InWorkRange)여야 한다. 노리는 것은 붉게 강조한다.
     // - 우클릭을 HoldSeconds 동안 누르고 있으면 회수한다(실수로 지우지 않게). 떼거나 다른 곳을 보면 처음부터.
     // - 돌려받는 재료는 철거 모드와 같다: 구조물은 DemolitionRefund(다 지은 것은 절반), 시설은 그 시설이 정한 값.
@@ -153,7 +153,7 @@ namespace ProjectCE.Features.Construction
         }
 
         // 로컬 멀티 참가자: 직접 지우지 않고 방장에게 묻는다(방장 판정 C3·C4). 방장이 지우면 철거 소식이 따로 오고,
-        // 돌려받을 재료는 방장이 정해 보내 준다. 방장 자신·혼자 플레이·사다리는 false(원래대로 회수).
+        // 돌려받을 재료는 방장이 정해 보내 준다. 방장 자신·혼자 플레이는 false(원래대로 회수).
         private bool AskHost(MonoBehaviour target, string name)
         {
             bool asked = HostAuthority.HostAuthorityClient.RequestRemove(target,
