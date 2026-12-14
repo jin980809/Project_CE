@@ -22,14 +22,15 @@ namespace ProjectCE.Core
         /// <summary>
         /// next에 아웃라인을 붙인다(null이면 뗀다). 같은 대상이면 아무것도 하지 않아 매 프레임 불러도 된다.
         /// includeHidden이면 꺼 둔 렌더러도 쓴다(모양만 빌리는 사본에 아웃라인만 그릴 때).
+        /// onBright이면 흰 선 바깥에 검은 테를 덧대고, 바닥에 붙은 아래쪽 선이 땅에 묻히지 않게 그린다(모닥불처럼 둘레가 하얗게 밝은 것).
         /// </summary>
-        public void Set(GameObject next, bool includeHidden = false)
+        public void Set(GameObject next, bool includeHidden = false, bool onBright = false)
         {
             if (next == target && (next == null || parts.Count > 0 && parts[0] != null)) return;
             Clear();
             if (next == null || !OutlineMaterials.Ready) return;
             target = next;
-            Build(includeHidden);
+            Build(includeHidden, onBright);
         }
 
         public void Clear()
@@ -39,7 +40,7 @@ namespace ProjectCE.Core
             target = null;
         }
 
-        void Build(bool includeHidden)
+        void Build(bool includeHidden, bool onBright)
         {
             Collect(target, includeHidden, renderers);
             if (renderers.Count == 0) return;
@@ -53,14 +54,15 @@ namespace ProjectCE.Core
                 var mesh = r is SkinnedMeshRenderer skin ? skin.sharedMesh : r.GetComponent<MeshFilter>()?.sharedMesh;
                 if (mesh == null) continue;
                 var originals = r.sharedMaterials;
-                Add(r, mesh, originals, true);
-                Add(r, mesh, originals, false);
+                Add(r, mesh, originals, "Outline mask", o => OutlineMaterials.For(o, true));
+                if (onBright) Add(r, mesh, originals, "Outline edge", o => OutlineMaterials.OnBright(true));
+                Add(r, mesh, originals, "Outline line", o => onBright ? OutlineMaterials.OnBright(false) : OutlineMaterials.For(o, false));
             }
         }
 
-        void Add(Renderer source, Mesh mesh, Material[] originals, bool mask)
+        void Add(Renderer source, Mesh mesh, Material[] originals, string name, System.Func<Material, Material> pick)
         {
-            var go = new GameObject(mask ? "Outline mask" : "Outline line");
+            var go = new GameObject(name);
             go.hideFlags = HideFlags.DontSave;
             go.layer = source.gameObject.layer;
             go.transform.SetParent(source.transform, false);
@@ -85,7 +87,7 @@ namespace ProjectCE.Core
             }
             var materials = new Material[Mathf.Max(1, mesh.subMeshCount)];
             for (int i = 0; i < materials.Length; i++)
-                materials[i] = OutlineMaterials.For(originals.Length > 0 ? originals[Mathf.Min(i, originals.Length - 1)] : null, mask);
+                materials[i] = pick(originals.Length > 0 ? originals[Mathf.Min(i, originals.Length - 1)] : null);
             r.sharedMaterials = materials;
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             r.receiveShadows = false;
@@ -113,7 +115,7 @@ namespace ProjectCE.Core
             foreach (var r in root.GetComponentsInChildren<Renderer>(includeHidden))
             {
                 if (!(r is MeshRenderer) && !(r is SkinnedMeshRenderer)) continue;
-                if (r.name == "Outline mask" || r.name == "Outline line") continue;
+                if (r.name == "Outline mask" || r.name == "Outline edge" || r.name == "Outline line") continue;
                 if (near != null && !near.Contains(r)) continue;
                 if (!includeHidden && !r.enabled) continue;
                 into.Add(r);
