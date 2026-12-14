@@ -2440,6 +2440,7 @@ namespace ProjectCE.Features.Hunting
             NotifySpearThrown(spear);
             // 어깨에서 창끝 사이에 있는 것은 바로 맞힌다.
             if (!StrikeSpear(spear, archer.Shoulders, tip)) PlaceSpear(spear);
+            TrailSpear(spear);
         }
 
         void FlySpears(float dt)
@@ -2471,6 +2472,10 @@ namespace ProjectCE.Features.Hunting
                 camp.Notify("창이 깊은 물속으로 사라졌어요");
             }
         }
+
+        static void TrailSpear(ThrownSpear s) => ShotTrail.Follow(s.body, () => !s.stuck, .5f, .09f);
+
+        static void TrailArrow(Arrow a) => ShotTrail.Follow(a.body, () => !a.stuck, .35f, .06f);
 
         static void PlaceSpear(ThrownSpear s)
         {
@@ -2873,6 +2878,7 @@ namespace ProjectCE.Features.Hunting
             if (wildlifeRole != WildlifeRole.Solo) ArrowShot?.Invoke(tip, velocity);
             // Something closer than the arrow is long is hit at once.
             if (!Strike(arrow, archer.Shoulders, tip)) Place(arrow);
+            TrailArrow(arrow);
         }
 
         // Turns a shot by a random angle inside the spread. Small errors are more likely than large ones.

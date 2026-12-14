@@ -498,6 +498,7 @@ namespace ProjectCE.Features.Hunting
                 arrows.RemoveAt(0);
             }
             Place(arrow);
+            TrailArrow(arrow);
         }
 
         // ---- 던진 창 (12-10)
@@ -547,6 +548,7 @@ namespace ProjectCE.Features.Hunting
             var s = new ThrownSpear { body = blade.CreateThrown(), tip = tip, velocity = velocity, ghost = true, paid = true, key = key };
             spears.Add(s);
             PlaceSpear(s);
+            TrailSpear(s);
         }
 
         /// <summary>다른 사람 창이 멈춘 자리(자루 끝 위치·방향). 날아가던 모양과 조금 달라도 여기로 맞춘다.</summary>
