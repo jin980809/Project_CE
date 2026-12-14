@@ -58,16 +58,122 @@ namespace ProjectCE.Features.Inventory
             Hide();
             _hasItem = true;
             _shownItem = item;
-            var prefab = ItemModels.Prefab(item);
-            if (prefab == null) return false;
             EnsureStage();
+            _model = CreateModel(item);
+            if (_model == null)
+            {
+                var prefab = ItemModels.Prefab(item);
+                if (prefab == null) return false;
+                _model = Object.Instantiate(prefab, _stage.transform, false).transform;
+            }
             EnsureTexture(Mathf.Max(16, width), Mathf.Max(16, height));
-            _model = Object.Instantiate(prefab, _stage.transform, false).transform;
             Strip(_model.gameObject);
             Fit();
             BuildParts(costs);
             _camera.enabled = true;
             return true;
+        }
+
+        private Transform CreateModel(ResourceType item)
+        {
+            switch (item)
+            {
+                case ResourceType.LadderKit:
+                    return CreateLadder();
+                case ResourceType.FishingRod:
+                    return CreateFishingRod();
+            }
+
+            string name = item switch
+            {
+                ResourceType.WorkbenchKit => "workbench",
+                ResourceType.StorageChestKit => "storage_chest",
+                ResourceType.DistillKit => "water_purifier",
+                ResourceType.CampfireKit => "campfire",
+                ResourceType.BoardKit => "log_panel",
+                ResourceType.DoorKit => "log_door",
+                _ => null,
+            };
+            var model = name != null ? WorldPropModels.Create(name, _stage.transform) : null;
+            if (model != null && item == ResourceType.DoorKit)
+                model.localRotation = Quaternion.Euler(-90f, 0f, 0f);
+            return model;
+        }
+
+        private Transform CreateLadder()
+        {
+            var rails = WorldPropModels.Load("ladder_rails");
+            var rung = WorldPropModels.Load("ladder_rung");
+            if (rails == null || rung == null) return null;
+
+            var root = new GameObject("Ladder assembly").transform;
+            root.SetParent(_stage.transform, false);
+            WorldPropModels.Create(rails, root);
+            for (int i = 1; i <= 8; i++)
+                WorldPropModels.Create(rung, root).localPosition = Vector3.up * (i * .3f);
+            return root;
+        }
+
+        private Transform CreateFishingRod()
+        {
+            var pole = WorldPropModels.Load("fishing_pole");
+            var floatModel = WorldPropModels.Load("fishing_float");
+            if (pole == null || floatModel == null) return null;
+
+            var root = new GameObject("Fishing rod assembly").transform;
+            root.SetParent(_stage.transform, false);
+            var rod = WorldPropModels.Create(pole, root);
+            var bobber = WorldPropModels.Create(floatModel, root);
+            var grip = FindAnchor(rod, "RodGrip");
+            var tip = FindAnchor(rod, "RodTip");
+            var bend = FindAnchor(rod, "RodBend");
+            var tie = FindAnchor(bobber, "FloatTie");
+            if (grip == null || tip == null || tie == null)
+            {
+                Object.Destroy(root.gameObject);
+                return null;
+            }
+
+            var axis = root.InverseTransformVector(tip.position - grip.position);
+            var target = new Vector3(.86f, .51f, 0f);
+            var orientation = Quaternion.FromToRotation(axis, target);
+            if (bend != null)
+            {
+                var arch = Vector3.ProjectOnPlane(root.InverseTransformVector(bend.position - grip.position), axis);
+                if (arch.sqrMagnitude > .000001f)
+                    orientation = Quaternion.LookRotation(target, Vector3.up) * Quaternion.Inverse(Quaternion.LookRotation(axis, arch));
+            }
+            rod.localRotation = orientation * rod.localRotation;
+            rod.localPosition -= root.InverseTransformPoint(grip.position);
+
+            var start = root.InverseTransformPoint(tip.position);
+            var end = start + new Vector3(.04f, -.40f, 0);
+            bobber.localPosition += end - root.InverseTransformPoint(tie.position);
+            var cord = new Material(RuntimeMaterials.Lit) { name = "Rope line", color = new Color(.57f, .42f, .25f) };
+            _materials.Add(cord);
+            var previous = start;
+            for (int i = 1; i <= 4; i++)
+            {
+                float t = i / 4f;
+                var next = Vector3.Lerp(start, end, t) + Vector3.right * (.035f * Mathf.Sin(t * Mathf.PI));
+                var segment = RuntimeMaterials.CreatePrimitive(PrimitiveType.Cylinder);
+                segment.name = "Fishing line";
+                segment.transform.SetParent(root, false);
+                segment.transform.localPosition = (previous + next) * .5f;
+                var direction = next - previous;
+                segment.transform.localRotation = Quaternion.FromToRotation(Vector3.up, direction);
+                segment.transform.localScale = new Vector3(.008f, direction.magnitude * .5f, .008f);
+                segment.GetComponent<Renderer>().sharedMaterial = cord;
+                previous = next;
+            }
+            return root;
+        }
+
+        private static Transform FindAnchor(Transform model, string name)
+        {
+            foreach (var child in model.GetComponentsInChildren<Transform>(true))
+                if (child.name == name) return child;
+            return null;
         }
 
         /// <summary>재료별 넣은 비율(0~1)과 전체 비율로 부분을 다시 칠한다.</summary>
@@ -250,8 +356,8 @@ namespace ProjectCE.Features.Inventory
 
         private static readonly (string[] keys, ResourceType type)[] Keywords =
         {
-            (new[] { "stone", "facet", "flint", "rock", "blade", "float" }, ResourceType.Stone),
-            (new[] { "wood", "bark", "handle", "stick", "plank", "log", "shaft" }, ResourceType.Wood),
+            (new[] { "stone", "facet", "flint", "rock", "blade", "float", "knapped" }, ResourceType.Stone),
+            (new[] { "wood", "bark", "handle", "stick", "plank", "log", "shaft", "cedar", "bamboo" }, ResourceType.Wood),
             (new[] { "fiber", "fibre", "rope", "string", "twine", "hemp", "grass", "herb", "leaf", "vine", "bind" }, ResourceType.Rope),
             (new[] { "fiber", "fibre", "rope", "string", "twine", "grass", "herb", "leaf", "vine", "bind" }, ResourceType.Herb),
             (new[] { "canvas", "cloth", "fabric", "linen", "bandage", "wrap" }, ResourceType.Cloth),

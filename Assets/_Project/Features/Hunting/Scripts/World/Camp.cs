@@ -117,29 +117,33 @@ namespace ProjectCE.Features.Hunting
             Station.Running = () => fire.Burning;
             Station.PausedText = "불이 꺼져 멈췄어요 · 장작을 넣으세요";
 
-            var s = new TreeCritters.Sculpt();
-            // A ring of stones round a bed of ash, two crossed logs, and two forked stakes holding the spit bar.
-            s.Blob(new Vector3(0, .005f, 0), new Vector3(.24f, .02f, .24f), new Color(.22f, .20f, .19f), 8, 3);
-            for (int i = 0; i < 9; i++)
+            var pit = WorldPropModels.Create("campfire", root);
+            if (pit == null)
             {
-                float a = i * Mathf.PI * 2 / 9 + .2f * Mathf.Sin(i * 2.3f);
-                float size = .07f + .025f * Mathf.Sin(i * 1.7f + 1);
-                s.Blob(new Vector3(Mathf.Cos(a) * .3f, size * .45f, Mathf.Sin(a) * .3f), new Vector3(size, size * .75f, size * 1.1f),
-                    new Color(.50f, .50f, .46f) * (.85f + .15f * Mathf.Sin(i * 3.1f)), 5, 3);
+                var s = new TreeCritters.Sculpt();
+                // A ring of stones round a bed of ash, two crossed logs, and two forked stakes holding the spit bar.
+                s.Blob(new Vector3(0, .005f, 0), new Vector3(.24f, .02f, .24f), new Color(.22f, .20f, .19f), 8, 3);
+                for (int i = 0; i < 9; i++)
+                {
+                    float a = i * Mathf.PI * 2 / 9 + .2f * Mathf.Sin(i * 2.3f);
+                    float size = .07f + .025f * Mathf.Sin(i * 1.7f + 1);
+                    s.Blob(new Vector3(Mathf.Cos(a) * .3f, size * .45f, Mathf.Sin(a) * .3f), new Vector3(size, size * .75f, size * 1.1f),
+                        new Color(.50f, .50f, .46f) * (.85f + .15f * Mathf.Sin(i * 3.1f)), 5, 3);
+                }
+                var bark = new Color(.36f, .25f, .16f);
+                s.Cone(new Vector3(-.22f, .04f, -.08f), new Vector3(.22f, .07f, .08f), .035f, bark, 5);
+                s.Cone(new Vector3(.20f, .04f, -.12f), new Vector3(-.18f, .08f, .12f), .035f, bark * .9f, 5);
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    var foot = new Vector3(side * .30f, 0, 0);
+                    var fork = new Vector3(side * .30f, SpitHeight, 0);
+                    s.Cone(foot, fork + Vector3.up * .03f, .013f, bark, 4);
+                    s.Cone(fork, fork + new Vector3(side * .03f, .07f, .04f), .008f, bark, 3);
+                    s.Cone(fork, fork + new Vector3(side * .03f, .07f, -.04f), .008f, bark, 3);
+                }
+                s.Cone(new Vector3(-.36f, SpitHeight + .02f, 0), new Vector3(.36f, SpitHeight + .02f, 0), .007f, new Color(.62f, .52f, .38f), 4);
+                pit = Part("Fire pit", Keep(s.Build("Campfire")), root, paint);
             }
-            var bark = new Color(.36f, .25f, .16f);
-            s.Cone(new Vector3(-.22f, .04f, -.08f), new Vector3(.22f, .07f, .08f), .035f, bark, 5);
-            s.Cone(new Vector3(.20f, .04f, -.12f), new Vector3(-.18f, .08f, .12f), .035f, bark * .9f, 5);
-            for (int side = -1; side <= 1; side += 2)
-            {
-                var foot = new Vector3(side * .30f, 0, 0);
-                var fork = new Vector3(side * .30f, SpitHeight, 0);
-                s.Cone(foot, fork + Vector3.up * .03f, .013f, bark, 4);
-                s.Cone(fork, fork + new Vector3(side * .03f, .07f, .04f), .008f, bark, 3);
-                s.Cone(fork, fork + new Vector3(side * .03f, .07f, -.04f), .008f, bark, 3);
-            }
-            s.Cone(new Vector3(-.36f, SpitHeight + .02f, 0), new Vector3(.36f, SpitHeight + .02f, 0), .007f, new Color(.62f, .52f, .38f), 4);
-            var pit = Part("Fire pit", Keep(s.Build("Campfire")), root, paint);
             // E로 모닥불 칸을 열 수 있을 때 아웃라인은 화덕(돌·장작)만(불꽃 판까지 테두리가 생기면 어색하다).
             Station.OutlineBody = pit.gameObject;
 

@@ -1,3 +1,4 @@
+using System;
 using UnityEditor;
 
 namespace ProjectCE.Editor.Inventory
@@ -8,9 +9,16 @@ namespace ProjectCE.Editor.Inventory
     {
         const string Folder = "Assets/_Project/Features/Inventory/Art/HeldItems/Models/";
 
+        const string WorldFolder = "Assets/_Project/Core/Resources/WorldProps/";
+
+        public override uint GetVersion() => 1;
+
         void OnPreprocessModel()
         {
-            if (!assetPath.StartsWith(Folder)) return;
+            bool heldModel = assetPath.StartsWith(Folder, StringComparison.Ordinal);
+            bool assembledModel = assetPath.StartsWith(WorldFolder, StringComparison.Ordinal)
+                && !assetPath.EndsWith("_bones.fbx", StringComparison.OrdinalIgnoreCase);
+            if (!heldModel && !assembledModel) return;
             ((ModelImporter)assetImporter).isReadable = true;
         }
     }

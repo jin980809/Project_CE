@@ -310,9 +310,9 @@ namespace ProjectCE.Features.LocalMulti
         }
 
         // 손질한 자리의 뼈(12-09): 방장은 바로 모두에게, 참가자는 방장에게 보내 방장이 모두에게 전한다.
-        private void OnRemainsLeft(Vector3 point, float size, int seed)
+        private void OnRemainsLeft(Vector3 point, float size, int seed, CarcassRemains.Kind kind)
         {
-            var msg = new Msg.RemainsLeft { Point = point, Size = size, Seed = seed, By = LocalSession.Slot };
+            var msg = new Msg.RemainsLeft { Point = point, Size = size, Seed = seed, Kind = (byte)kind, By = LocalSession.Slot };
             if (NetworkServer.active) NetworkServer.SendToReady(msg);
             else if (NetworkClient.isConnected) NetworkClient.Send(msg);
         }
@@ -333,7 +333,7 @@ namespace ProjectCE.Features.LocalMulti
             for (int i = 0; i < _bushKeys.Count; i++) conn.Send(new Msg.BushCleared { Key = _bushKeys[i], Left = _bushLefts[i], By = -1 });
             // 손질한 자리에 남아 있는 뼈.
             _field.CollectRemains(_remains);
-            foreach (var r in _remains) conn.Send(new Msg.RemainsLeft { Point = r.Point, Size = r.Size, Seed = r.Seed, Age = r.Age, By = -1 });
+            foreach (var r in _remains) conn.Send(new Msg.RemainsLeft { Point = r.Point, Size = r.Size, Seed = r.Seed, Kind = (byte)r.Species, Age = r.Age, By = -1 });
             // 헤엄치는 물고기.
             _field.CollectFish(_fishIds, _fishPositions, _fishRotations);
             for (int i = 0; i < _fishIds.Count; i++)
@@ -426,8 +426,9 @@ namespace ProjectCE.Features.LocalMulti
                 if (!HostAuthority.HostAuthorityServer.InReach(conn, msg.Point, HostAuthority.ReachRule.Corpse, "손질 자국")) return;
                 // 크기는 동물 중 가장 큰 것 근처로 막는다(잘못 온 값으로 거대한 뼈가 생기지 않게).
                 float size = Mathf.Clamp(msg.Size, .1f, 2f);
-                Instance?._field?.ApplyRemains(msg.Point, size, msg.Seed);
-                NetworkServer.SendToReady(new Msg.RemainsLeft { Point = msg.Point, Size = size, Seed = msg.Seed, By = LocalWorldSync.SlotOf(conn) });
+                if (msg.Kind > (byte)CarcassRemains.Kind.Rabbit) return;
+                Instance?._field?.ApplyRemains(msg.Point, size, msg.Seed, (CarcassRemains.Kind)msg.Kind);
+                NetworkServer.SendToReady(new Msg.RemainsLeft { Point = msg.Point, Size = size, Seed = msg.Seed, Kind = msg.Kind, By = LocalWorldSync.SlotOf(conn) });
             });
         }
 
@@ -536,7 +537,7 @@ namespace ProjectCE.Features.LocalMulti
             {
                 // 방장은 이미 남겼고, 손질한 본인도 자기 화면에 이미 남겼다.
                 if (NetworkServer.active || msg.By == LocalSession.Slot) return;
-                Instance?.Apply(f => f.ApplyRemains(msg.Point, msg.Size, msg.Seed, msg.Age));
+                Instance?.Apply(f => f.ApplyRemains(msg.Point, msg.Size, msg.Seed, (CarcassRemains.Kind)msg.Kind, msg.Age));
             });
             NetworkClient.ReplaceHandler<Msg.PeerGore>(msg =>
             {

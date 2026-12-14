@@ -329,6 +329,24 @@ namespace ProjectCE.Features.Hunting
             pivot.SetParent(root, false);
             pivot.localRotation = Tilt(lean);
             float rail = length + RailOverTop;
+            var railAsset = WorldPropModels.Load("ladder_rails");
+            var rungAsset = WorldPropModels.Load("ladder_rung");
+            if (railAsset != null && rungAsset != null)
+            {
+                var rails = WorldPropModels.Create(railAsset, pivot, solid ? null : material);
+                rails.localScale = new Vector3(1, rail / 2.7f, 1);
+                for (float y = RungStep; y <= length + .01f; y += RungStep)
+                    WorldPropModels.Create(rungAsset, pivot, solid ? null : material).localPosition = Vector3.up * y;
+                if (solid)
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        var box = pivot.gameObject.AddComponent<BoxCollider>();
+                        box.center = new Vector3(side * RailHalfGap, rail * .5f, 0);
+                        box.size = new Vector3(RailSize, rail, RailSize);
+                    }
+                ShapeKey(root, length, lean);
+                return;
+            }
             for (int side = -1; side <= 1; side += 2)
                 Part(pivot, PrimitiveType.Cube, new Vector3(side * RailHalfGap, rail * .5f, 0), new Vector3(RailSize, rail, RailSize), Quaternion.identity, material, solid, solid);
             for (float y = RungStep; y <= length + .01f; y += RungStep)

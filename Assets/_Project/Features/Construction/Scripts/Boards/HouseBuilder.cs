@@ -97,7 +97,7 @@ namespace ProjectCE.Features.Construction
             var material = color.g > color.r ? _valid : _invalid;
             if (material == null) return;
             foreach (var renderer in ghost.GetComponentsInChildren<Renderer>(true))
-                if (renderer.sharedMaterial != material) renderer.sharedMaterial = material;
+                if (renderer.sharedMaterial != material) WorldPropModels.SetPreviewMaterial(renderer, material);
         }
 
         public bool CheckSpot(Vector3 at, Quaternion rotation, Transform person, out Vector3 floor, out string reason)

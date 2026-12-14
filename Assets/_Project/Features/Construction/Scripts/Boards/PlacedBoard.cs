@@ -107,10 +107,11 @@ namespace ProjectCE.Features.Construction
             hinge = new GameObject("Hinge") { layer = 0 }.transform;
             hinge.SetParent(root.transform, false);
             hinge.localPosition = new Vector3(-Width * .5f, 0f, 0f);
-            var leaf = Shape(log, band, collider);
+            var leaf = Shape(log, band, collider, door: true);
             leaf.name = "Leaf";
             leaf.transform.SetParent(hinge, false);
             leaf.transform.localPosition = new Vector3(Width * .5f, 0f, 0f);
+            if (leaf.transform.Find("log_door") != null) return root;
             // 가운데 띠와 양면 손잡이(세우면 아래에서 1.1m쯤, 경첩 반대쪽).
             AddBox(leaf.transform, "Band", band, Vector3.zero, new Vector3(Width * 1.02f, Thickness * 1.04f, .08f));
             for (int s = -1; s <= 1; s += 2)
@@ -134,7 +135,7 @@ namespace ProjectCE.Features.Construction
         /// 묶음 모양(가운데 기준). 통나무는 로컬 z 방향(길이)으로 눕혀 x 방향(폭)으로 나란히 놓는다.
         /// collider면 뿌리에 상자 충돌체 하나를 붙인다(미리보기는 없이).
         /// </summary>
-        internal static GameObject Shape(Material log, Material band, bool collider)
+        internal static GameObject Shape(Material log, Material band, bool collider, bool door = false)
         {
             var root = new GameObject("Log Bundle");
             // 기본 레이어(0): 생존자가 딛고 서는 건축물. 놓기 레이캐스트에도 걸린다.
@@ -144,6 +145,7 @@ namespace ProjectCE.Features.Construction
                 var box = root.AddComponent<BoxCollider>();
                 box.size = new Vector3(Width, Thickness, Length);
             }
+            if (WorldPropModels.Create(door ? "log_door" : "log_panel", root.transform) != null) return root;
             float diameter = Width / LogCount;
             for (int i = 0; i < LogCount; i++)
             {

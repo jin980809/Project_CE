@@ -389,6 +389,7 @@ namespace ProjectCE.Features.LocalMulti
             public UnityEngine.Vector3 Point;
             public float Size;
             public int Seed;
+            public byte Kind;
             public float Age;
             public int By;
         }

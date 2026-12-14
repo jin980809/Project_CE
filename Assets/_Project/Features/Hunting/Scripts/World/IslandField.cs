@@ -1873,7 +1873,7 @@ namespace ProjectCE.Features.Hunting
             if (spearsBack > 0) gained.Append(", 창 ").Append(spearsBack);
             if (spearsBroken > 0) gained.Append(", 창은 부서졌어요");
             string bodyName = CarcassName(body);
-            LeaveRemains(CarcassPoint(body), RemainsSize(body));
+            LeaveRemains(CarcassPoint(body), RemainsSize(body), RemainsKind(body));
             RemoveCarcass(body);
             camp.Notify(bodyName + " 손질: " + gained);
         }
@@ -1908,6 +1908,15 @@ namespace ProjectCE.Features.Hunting
         }
 
         // 남는 뼈 무더기 크기(늑대 = 1).
+        static CarcassRemains.Kind RemainsKind(object body) => body switch
+        {
+            FieldDeer _ => CarcassRemains.Kind.Deer,
+            FieldWolf _ => CarcassRemains.Kind.Wolf,
+            FieldBoar _ => CarcassRemains.Kind.Boar,
+            Hare _ => CarcassRemains.Kind.Rabbit,
+            _ => CarcassRemains.Kind.Generic,
+        };
+
         static float RemainsSize(object body) =>
             body is Hare ? .5f : body is FieldRat ? .3f : body is FieldBoar ? 1.1f : body is FieldWolf ? 1f : body is FieldDeer ? 1.15f : .3f;
 

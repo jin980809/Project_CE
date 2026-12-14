@@ -142,7 +142,7 @@ namespace ProjectCE.Features.Inventory
             foreach (var renderer in root.GetComponentsInChildren<Renderer>())
             {
                 if (ghost == null) ghost = MakeTransparent(renderer.sharedMaterial);
-                renderer.sharedMaterial = ghost;
+                WorldPropModels.SetPreviewMaterial(renderer, ghost);
                 renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
             return root;
@@ -176,6 +176,7 @@ namespace ProjectCE.Features.Inventory
 
         private static void BuildVisual(Transform root)
         {
+            if (WorldPropModels.Create("workbench", root) != null) return;
             Part(root, new Vector3(0, Size.y - TopThickness * .5f, 0), new Vector3(Size.x, TopThickness, Size.z), Wood);
             float legX = Size.x * .5f - .08f, legZ = Size.z * .5f - .08f, legH = Size.y - TopThickness;
             foreach (var sx in new[] { -1, 1 })

@@ -293,7 +293,7 @@ namespace ProjectCE.Features.Inventory
             foreach (var renderer in root.GetComponentsInChildren<Renderer>())
             {
                 if (ghost == null) ghost = Workbench.MakeTransparent(renderer.sharedMaterial);
-                renderer.sharedMaterial = ghost;
+                WorldPropModels.SetPreviewMaterial(renderer, ghost);
                 renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
             return root;
@@ -302,6 +302,7 @@ namespace ProjectCE.Features.Inventory
         // 몸통·뚜껑·쇠띠 두 줄·자물쇠. 낮은 폴리곤 나무 상자로 보이게.
         private static void BuildVisual(Transform root)
         {
+            if (WorldPropModels.Create("storage_chest", root) != null) return;
             float body = Size.y * .72f, lid = Size.y - body;
             Workbench.Part(root, new Vector3(0, body * .5f, 0), new Vector3(Size.x, body, Size.z), Wood);
             Workbench.Part(root, new Vector3(0, body + lid * .5f, 0), new Vector3(Size.x + .03f, lid, Size.z + .03f), Wood * .9f);

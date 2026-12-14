@@ -7,7 +7,7 @@ namespace ProjectCE.Features.Hunting
 {
     /// <summary>
     /// 짐승을 손질한 자리에 남는 뼈와 피 웅덩이.
-    /// 뼈 모델이 없어 기본 도형(캡슐·구)으로 등뼈·갈비뼈·골반·두개골·다리뼈를 늘어놓고, 한 무더기를 메시 하나로 합쳐 그린다(무더기마다 드로우콜 1개).
+    /// 사슴·늑대·멧돼지·토끼는 전용 모델을 쓴다. 그 밖의 동물에는 기본 뼈 모양을 쓴다.
     /// 피 웅덩이는 생존자 핏자국과 같은 BloodTrail을 더 오래 남게 해서 쓴다.
     /// 뼈는 LifeSeconds 뒤에 땅속으로 가라앉아 사라지고, MaxPiles보다 많아지면 오래된 것부터 지운다.
     /// 로컬 멀티: 같은 자리·크기·시드(seed)를 주면 어느 PC에서나 똑같은 모양이 나온다(IslandField.RemainsLeft로 알림).
@@ -15,6 +15,8 @@ namespace ProjectCE.Features.Hunting
     /// </summary>
     public sealed class CarcassRemains : System.IDisposable
     {
+        public enum Kind : byte { Generic, Deer, Wolf, Boar, Rabbit }
+
         /// <summary>남은 무더기 하나(네트워크로 보낼 때). Age는 남은 지 몇 초 됐는지.</summary>
         public struct Entry
         {
@@ -22,10 +24,12 @@ namespace ProjectCE.Features.Hunting
             public float Size;
             public int Seed;
             public float Age;
+            public Kind Species;
         }
 
         // 수치는 아직 기획 확정 전이라 임시값.
         const int MaxPiles = 12;
+        const float SpeciesVisualScale = 2f;
         const float LifeSeconds = 300f, SinkSeconds = 4f, SinkDepth = .3f;
         const float BloodLifeSeconds = 240f;
         static readonly Color BoneColor = new Color(.85f, .81f, .7f);
@@ -37,6 +41,7 @@ namespace ProjectCE.Features.Hunting
             public Vector3 rest, down, point;
             public float age, size;
             public int seed;
+            public Kind species;
         }
 
         struct Request
@@ -44,6 +49,7 @@ namespace ProjectCE.Features.Hunting
             public Vector3 point;
             public float size, age;
             public int seed, frame;
+            public Kind species;
         }
 
         readonly int groundMask;
@@ -66,18 +72,18 @@ namespace ProjectCE.Features.Hunting
         /// age는 이미 지난 시간(늦게 들어온 사람에게 보낼 때). 사체는 이 프레임 끝에야 지워지므로,
         /// 그 몸에 바닥 찾기가 걸리지 않게 다음 프레임에 놓는다.
         /// </summary>
-        public void Leave(Vector3 point, float size, int seed, float age = 0)
+        public void Leave(Vector3 point, float size, int seed, Kind species, float age = 0)
         {
             if (age >= LifeSeconds) return;
-            pending.Add(new Request { point = point, size = size, seed = seed, age = age, frame = Time.frameCount });
+            pending.Add(new Request { point = point, size = size, seed = seed, species = species, age = age, frame = Time.frameCount });
         }
 
         /// <summary>방장: 늦게 들어온 사람에게 보낼, 지금 남아 있는(곧 놓일 것 포함) 무더기.</summary>
         public void Collect(List<Entry> list)
         {
             list.Clear();
-            foreach (var p in piles) list.Add(new Entry { Point = p.point, Size = p.size, Seed = p.seed, Age = p.age });
-            foreach (var r in pending) list.Add(new Entry { Point = r.point, Size = r.size, Seed = r.seed, Age = r.age });
+            foreach (var p in piles) list.Add(new Entry { Point = p.point, Size = p.size, Seed = p.seed, Age = p.age, Species = p.species });
+            foreach (var r in pending) list.Add(new Entry { Point = r.point, Size = r.size, Seed = r.seed, Age = r.age, Species = r.species });
         }
 
         /// <summary>매 프레임 부른다.</summary>
@@ -151,25 +157,49 @@ namespace ProjectCE.Features.Hunting
                 Destroy(piles[0]);
                 piles.RemoveAt(0);
             }
-            Shapes();
-            parts.Clear();
-            BuildSkeleton();
-            var mesh = new Mesh { name = "CarcassRemains", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
-            mesh.CombineMeshes(parts.ToArray(), true, true);
-            parts.Clear();
-
             var root = new GameObject("CarcassRemains");
             // 기울어진 비탈이면 바닥 면을 따라 눕는다. 너무 가파르면 반만 따른다.
             var up = hit.normal.y < .7f ? Vector3.Slerp(Vector3.up, hit.normal, .5f) : hit.normal;
             var rotation = Quaternion.FromToRotation(Vector3.up, up) * Quaternion.Euler(0, Random.Range(0f, 360f), 0);
             root.transform.SetPositionAndRotation(hit.point, rotation);
-            root.transform.localScale = Vector3.one * size;
-            root.AddComponent<MeshFilter>().sharedMesh = mesh;
-            var renderer = root.AddComponent<MeshRenderer>();
-            renderer.sharedMaterial = material;
-            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            piles.Add(new Pile { root = root, mesh = mesh, rest = hit.point, down = -up, point = r.point, size = size, seed = r.seed, age = r.age });
+            var prefab = ModelFor(r.species);
+            Mesh fallback = null;
+            if (prefab != null)
+            {
+                var visual = WorldPropModels.Create(prefab, root.transform);
+                visual.localScale *= SpeciesVisualScale;
+                foreach (var renderer in visual.GetComponentsInChildren<Renderer>())
+                    renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            else
+            {
+                Shapes();
+                parts.Clear();
+                BuildSkeleton();
+                fallback = new Mesh { name = "CarcassRemains", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+                fallback.CombineMeshes(parts.ToArray(), true, true);
+                parts.Clear();
+                root.transform.localScale = Vector3.one * size;
+                root.AddComponent<MeshFilter>().sharedMesh = fallback;
+                var renderer = root.AddComponent<MeshRenderer>();
+                renderer.sharedMaterial = material;
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            piles.Add(new Pile
+            {
+                root = root, mesh = fallback, rest = hit.point, down = -up, point = r.point,
+                size = size, seed = r.seed, species = r.species, age = r.age
+            });
         }
+
+        private static GameObject ModelFor(Kind species) => species switch
+        {
+            Kind.Deer => WorldPropModels.Load("deer_bones"),
+            Kind.Wolf => WorldPropModels.Load("wolf_bones"),
+            Kind.Boar => WorldPropModels.Load("boar_bones"),
+            Kind.Rabbit => WorldPropModels.Load("rabbit_bones"),
+            _ => null,
+        };
 
         // 늑대 크기(몸길이 약 1.2m) 기준 뼈 배치. +Z가 머리 쪽. 갈비뼈 일부와 다리뼈 위치는 무더기마다 다르게.
         void BuildSkeleton()
