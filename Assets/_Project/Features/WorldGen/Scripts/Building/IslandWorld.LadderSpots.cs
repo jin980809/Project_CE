@@ -34,6 +34,7 @@ namespace ProjectCE.Features.WorldGen
         {
             if (!Application.isPlaying || _generated == null) return;
             Physics.SyncTransforms();
+            LadderFitter.SetTrees(FindTreeColliders());
             var root = new GameObject("LadderSpots").transform;
             root.SetParent(_generated, false);
             var feet = new List<Vector3>();
@@ -78,6 +79,20 @@ namespace ProjectCE.Features.WorldGen
                 if (lower > 0) HideMeasuredPlateauSpot(root);
             }
             Debug.Log($"[IslandWorld] 사다리 자리: 돌산 {Map.Formations.Count}개에 {mountainSpots}곳, 홀로 선 바위 {singles.Count}개에 {rocks}곳, 절벽 고원 1단 {lower}곳 · 2단 {upper}곳 ({timer.ElapsedMilliseconds}ms)", this);
+        }
+
+        // 나무 줄기(큰 나무의 발판 포함). 큰 나무는 연료통을 꺼낼 수 있게 정해 둔 자리(LadderSpot_BigTree) 하나만 쓴다.
+        private List<Collider> FindTreeColliders()
+        {
+            var trees = new List<Collider>();
+            foreach (var collider in _generated.GetComponentsInChildren<Collider>(true))
+                for (var t = collider.transform; t != null && t != _generated; t = t.parent)
+                {
+                    if (!ColliderFit.LooksLikeTree(t.name)) continue;
+                    trees.Add(collider);
+                    break;
+                }
+            return trees;
         }
 
         private void HideMeasuredPlateauSpot(Transform keep)

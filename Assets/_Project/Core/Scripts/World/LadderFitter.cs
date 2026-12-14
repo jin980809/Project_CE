@@ -20,7 +20,7 @@ namespace ProjectCE.Core
         }
 
         /// <summary>벽 앞에서 찾을 때 좌우로 옮겨 보는 거리(m). 정면부터 차례로 TryFindAt에 넣는다.</summary>
-        public static readonly IReadOnlyList<float> Sides = new[] { 0f, .7f, -.7f, 1.4f, -1.4f };
+        public static readonly IReadOnlyList<float> Sides = new[] { 0f, .7f, -.7f, 1.4f, -1.4f, 2.1f, -2.1f };
 
         /// <summary>사람 발에서 사다리 발까지 허용하는 거리(m, 평면).</summary>
         public const float Reach = 3f;
@@ -40,9 +40,11 @@ namespace ProjectCE.Core
         private static readonly float[] WallHeights = { .5f, 1f, 1.6f, 2.2f };
         private static readonly float[] WallTurns = { 0f, 25f, -25f };
         private static readonly float[] TopBacks = { .35f, .9f, 1.6f, 2.4f, 3.3f };
-        private static readonly float[] Leans = { 7f, 11f, 15f, 19f, 23f };
+        private static readonly float[] Leans = { 3f, 7f, 11f, 15f, 19f, 23f, 27f };
         private const float WallReach = 2.8f, MinWallRise = 1.5f;
         private const int MaxEdges = 12;
+        // 사람 쪽으로 걸어 나올 때 한 걸음(.2m)에 이만큼(m) 낮아지면 가장자리로 본다. 바위 끝은 둥글어서 뚝 끊기지 않는다.
+        private const float EdgeDrop = .35f;
 
         private struct Edge
         {
@@ -51,6 +53,18 @@ namespace ProjectCE.Core
         }
 
         private static readonly List<Edge> Edges = new List<Edge>();
+        // 나무에는 사다리를 놓지 않는다(12-14 사용자). 무엇이 나무인지는 섬 생성이 알려 준다.
+        private static readonly HashSet<Collider> Trees = new HashSet<Collider>();
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics() => Trees.Clear();
+
+        /// <summary>사다리를 걸치거나 올라설 수 없는 나무 콜라이더. 섬을 만들 때마다 통째로 바꾼다.</summary>
+        public static void SetTrees(IEnumerable<Collider> trees)
+        {
+            Trees.Clear();
+            Trees.UnionWith(trees);
+        }
 
         /// <summary>
         /// feet에 서서 look(수평)을 보는 사람 앞 벽에 놓을 자리를 찾는다. 오를 수 있는 가장 높은 가장자리부터 맞춰 본다.
@@ -68,7 +82,8 @@ namespace ProjectCE.Core
                 for (int s = -1; s <= 1; s += 2)
                 {
                     var from = origin + Vector3.up * height + across * (s * .3f);
-                    if (!Physics.Raycast(from, look, out var hit, WallReach, Mask, QueryTriggerInteraction.Ignore) || Mathf.Abs(hit.normal.y) > .75f) continue;
+                    if (!Physics.Raycast(from, look, out var hit, WallReach, Mask, QueryTriggerInteraction.Ignore) || Mathf.Abs(hit.normal.y) > .75f
+                        || Trees.Contains(hit.collider)) continue;
                     var n = new Vector3(hit.normal.x, 0f, hit.normal.z).normalized;
                     if (Vector3.Dot(n, look) > -.2f) continue;
                     normals += n;
@@ -113,7 +128,7 @@ namespace ProjectCE.Core
                         float depth = from.y - feet.y - 1f;
                         if (depth <= 0f || !Physics.Raycast(from, Vector3.down, out var hit, depth, Mask, QueryTriggerInteraction.Ignore)) break;
                         from.y = hit.point.y - .05f;
-                        if (hit.normal.y < .65f) continue;
+                        if (hit.normal.y < .65f || Trees.Contains(hit.collider)) continue;
                         if (WalkToEdge(hit.point, front, out var edge) && edge.y - feet.y >= LadderAnchor.MinRise && !Known(edge, turn))
                             Edges.Add(new Edge { Point = edge, Front = front, Turn = turn });
                     }
@@ -129,7 +144,8 @@ namespace ProjectCE.Core
                 var at = from + front * (.2f * step);
                 at.y = edge.y + .8f;
                 if (!Physics.Raycast(at, Vector3.down, out var hit, 1.85f, Mask, QueryTriggerInteraction.Ignore)) return true;
-                if (Mathf.Abs(hit.point.y - edge.y) > .6f) return false;
+                if (hit.point.y - edge.y > .6f) return false;
+                if (edge.y - hit.point.y > EdgeDrop) return true;
                 edge = hit.point;
             }
             return false;
@@ -186,7 +202,7 @@ namespace ProjectCE.Core
                 {
                     var from = top - front * back + right * side + Vector3.up * 1.5f;
                     if (!Physics.Raycast(from, Vector3.down, out var stand, 2.8f, Mask, QueryTriggerInteraction.Ignore)
-                        || stand.normal.y < .65f || Mathf.Abs(stand.point.y - top.y) > 1.2f) continue;
+                        || stand.normal.y < .65f || Trees.Contains(stand.collider) || Mathf.Abs(stand.point.y - top.y) > 1.2f) continue;
                     var at = stand.point;
                     if (!HasFloor(at, front) || !HasFloor(at, -front) || !HasFloor(at, right) || !HasFloor(at, -right)) continue;
                     if (Physics.CheckCapsule(at + Vector3.up * .5f, at + Vector3.up * 1.6f, .28f, Mask, QueryTriggerInteraction.Ignore) || InsideRock(at)) continue;
@@ -231,7 +247,7 @@ namespace ProjectCE.Core
             fromGround = false;
             var start = top + down * LadderProbeStart;
             if (!Physics.Raycast(start, down, out var ground, LadderAnchor.MaxRise / -down.y + 1f, Mask, QueryTriggerInteraction.Ignore)
-                || ground.normal.y < .6f) return false;
+                || ground.normal.y < .6f || Trees.Contains(ground.collider)) return false;
             foot = ground.point;
             fromGround = ground.collider is TerrainCollider;
             float rise = top.y - foot.y;

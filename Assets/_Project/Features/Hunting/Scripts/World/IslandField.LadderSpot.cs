@@ -6,7 +6,7 @@ namespace ProjectCE.Features.Hunting
     // 사다리 놓기(12-14 결정).
     // - 퀵슬롯에서 사다리 칸을 선택했을 때만 안내가 뜬다. 놓기는 다른 설치물처럼 좌클릭이다(퀵슬롯 → UseHeld → PlaceLadder).
     // - 바라보는 벽 어디든, 오를 수 있는 가장 높은 가장자리에 꼭대기를 맞춰 놓는다(Core LadderFitter).
-    // - 벽에서 못 찾으면 섬이 정해 둔 자리(Core LadderAnchors, 큰 나무 등)가 발치에 있는지 본다.
+    // - 벽에서 못 찾으면 섬이 정해 둔 자리(Core LadderAnchors, 큰 나무 등)가 발치에 있는지 본다. 나무에는 그 자리 말고는 놓지 않는다.
     // 놓일 모양을 윤곽으로 미리 보여 주고, 설치(아이템 쓰기·진행 막대·취소)는 가방의 놓기 화면이 한다(IFacilityInstaller).
     public sealed partial class IslandField
     {
