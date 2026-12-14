@@ -393,6 +393,7 @@ namespace ProjectCE.Features.Construction
             foreach (var light in root.GetComponentsInChildren<Light>(true)) light.enabled = false;
             foreach (var renderer in root.GetComponentsInChildren<Renderer>(true))
             {
+                PreviewSource.Keep(renderer);
                 var materials = new Material[renderer.sharedMaterials.Length];
                 for (int i = 0; i < materials.Length; i++) materials[i] = material;
                 renderer.sharedMaterials = materials;

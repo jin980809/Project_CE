@@ -78,7 +78,7 @@ namespace ProjectCE.Features.Construction
 
         public GameObject BuildGhost()
         {
-            // 뿌리는 바닥 가운데. 설치 중 모습(FacilityInstallView)이 뿌리 높이를 늘여 아래부터 차오른다.
+            // 뿌리는 바닥 가운데.
             var ghost = new GameObject("HousePreview") { layer = 2 }; // Ignore Raycast
             var look = _valid != null ? _valid : PlacedBoard.WoodMaterial();
             foreach (var piece in Pieces())

@@ -5,23 +5,30 @@ using UnityEngine;
 namespace ProjectCE.Features.Inventory
 {
     /// <summary>
-    /// 시설을 설치하는 동안 그 자리에 보이는 모습: 옅은 윤곽 + 바닥에서 위로 차오르는 나무색 부분.
+    /// 시설을 설치하는 동안 그 자리에 보이는 모습: 옅은 가이드 모델 + 그 안에서 바닥부터 차오르는 진짜 모델.
+    /// 모델 크기는 바꾸지 않는다. 세로로 늘이면 납작한 모델이 솟아오르는 것처럼 보여서, 아직 안 찬 쪽을 잘라 낸다(InstallFill 셰이더).
     /// 내 설치(FacilityPlacement)와 다른 사람의 설치(로컬 멀티의 NetworkSurvivor)가 같은 모습을 쓰도록 따로 뺐다(12-08).
     /// 진행 막대·안내 글자는 여기 없다(내 화면에서만 FacilityPlacement가 그림).
     /// </summary>
     public sealed class FacilityInstallView
     {
+        private const string FillShader = "Shared/Shaders/InstallFill";
+        // 높이가 길이의 이 비율보다 낮으면(눕힌 통나무 묶음) 위로 차는 것이 보이지 않으므로 긴 쪽으로 채운다.
+        private const float FlatRatio = .2f;
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
-        private static readonly int ColorId = Shader.PropertyToID("_Color");
-        // 윤곽(옅게)과 차오르는 부분(나무색). 윤곽은 초록 계열이어야 건설 쪽 미리보기도 초록 재질을 고른다.
+        private static readonly int BaseMapId = Shader.PropertyToID("_BaseMap");
+        private static readonly int FillPlaneId = Shader.PropertyToID("_FillPlane");
+        // 가이드(옅게)와, 원래 재질이 없는 모양을 채울 나무색. 가이드는 초록 계열이어야 건설 쪽 미리보기도 초록 재질을 고른다.
         private static readonly Color Outline = new Color(.8f, 1f, .9f, .22f);
-        private static readonly Color Filling = new Color(.86f, .7f, .48f, .9f);
+        private static readonly Color Wood = new Color(.86f, .7f, .48f, 1f);
 
         private GameObject _outline;
         private GameObject _filling;
         private readonly List<Material> _materials = new List<Material>();
+        private Vector3 _axis = Vector3.up;
+        private float _from, _to;
 
-        /// <summary>outline이 있으면(놓기 미리보기) 그것을 윤곽으로 쓰고, 없으면 새로 만든다.</summary>
+        /// <summary>outline이 있으면(놓기 미리보기) 그것을 가이드로 쓰고, 없으면 새로 만든다.</summary>
         public FacilityInstallView(IFacilityBuilder builder, Vector3 spot, Quaternion rotation, GameObject outline = null)
         {
             _outline = outline != null ? outline : builder.BuildGhost();
@@ -29,20 +36,25 @@ namespace ProjectCE.Features.Inventory
             _outline.transform.SetPositionAndRotation(spot, rotation);
             builder.SetGhostColor(_outline, Outline);
 
-            // 같은 모양을 하나 더 만들어 나무색으로 칠하고, 바닥에서 위로 늘인다.
+            // 셰이더를 못 찾으면 가이드만 보인다.
+            var shader = Resources.Load<Shader>(FillShader);
+            if (shader == null) return;
+            // 같은 모양을 같은 자리에 하나 더 만들어, 찬 높이까지만 보이게 한다.
             _filling = builder.BuildGhost();
             _filling.transform.SetPositionAndRotation(spot, rotation);
-            Paint(_filling);
+            Paint(_filling, shader);
+            Measure(_filling);
             SetProgress(0f);
         }
 
-        /// <summary>미리보기는 바닥 자리를 원점으로 만들어져 있어서, 세로로만 늘이면 바닥에서 위로 차오른다.</summary>
+        /// <summary>진행 막대와 같은 비율(0~1)까지 채운다.</summary>
         public void SetProgress(float progress)
         {
             if (_filling == null) return;
-            float height = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(progress));
-            _filling.SetActive(height > .01f);
-            _filling.transform.localScale = new Vector3(1f, Mathf.Max(.01f, height), 1f);
+            progress = Mathf.Clamp01(progress);
+            _filling.SetActive(progress > 0f);
+            var plane = new Vector4(_axis.x, _axis.y, _axis.z, Mathf.Lerp(_from, _to, progress));
+            foreach (var material in _materials) material.SetVector(FillPlaneId, plane);
         }
 
         public void Dispose()
@@ -55,32 +67,96 @@ namespace ProjectCE.Features.Inventory
             _materials.Clear();
         }
 
-        // 시설마다 미리보기 재질이 달라서(공유 재질도 있음) 복사해 나무색으로 칠한다.
-        // 모닥불의 빛 반경 원판(재질 이름 Faint)은 윤곽에만 남기고 차오르는 쪽에서는 끈다.
-        private void Paint(GameObject root)
+        // 채울 방향과 시작·끝 위치를 실제로 보이는 모양에서 잰다.
+        private void Measure(GameObject root)
+        {
+            var renderers = root.GetComponentsInChildren<Renderer>(true);
+            Span(renderers, Vector3.up, out _from, out _to);
+            Vector3 right = root.transform.right, forward = root.transform.forward;
+            Span(renderers, right, out float rightFrom, out float rightTo);
+            Span(renderers, forward, out float forwardFrom, out float forwardTo);
+            bool alongRight = rightTo - rightFrom > forwardTo - forwardFrom;
+            if (_to - _from < Mathf.Max(rightTo - rightFrom, forwardTo - forwardFrom) * FlatRatio)
+            {
+                _axis = alongRight ? right : forward;
+                _from = alongRight ? rightFrom : forwardFrom;
+                _to = alongRight ? rightTo : forwardTo;
+            }
+            // 끝까지 찼을 때 맨 끝 면이 계산 오차로 잘리지 않게.
+            _to += .01f;
+        }
+
+        private static void Span(Renderer[] renderers, Vector3 axis, out float from, out float to)
+        {
+            from = float.MaxValue;
+            to = float.MinValue;
+            foreach (var renderer in renderers)
+            {
+                if (!renderer.enabled) continue;
+                var bounds = renderer.localBounds;
+                var matrix = renderer.localToWorldMatrix;
+                float center = Vector3.Dot(matrix.MultiplyPoint3x4(bounds.center), axis);
+                var half = bounds.extents;
+                float reach = Mathf.Abs(Vector3.Dot(matrix.MultiplyVector(new Vector3(half.x, 0f, 0f)), axis))
+                    + Mathf.Abs(Vector3.Dot(matrix.MultiplyVector(new Vector3(0f, half.y, 0f)), axis))
+                    + Mathf.Abs(Vector3.Dot(matrix.MultiplyVector(new Vector3(0f, 0f, half.z)), axis));
+                from = Mathf.Min(from, center - reach);
+                to = Mathf.Max(to, center + reach);
+            }
+            if (from > to) from = to = 0f;
+        }
+
+        // 원래 모델 재질의 색과 무늬를 옮겨 칠한다. 원래 재질이 없는 모양은 나무색.
+        // 모닥불의 빛 반경 원판(재질 이름 Faint)은 가이드에만 남기고 차오르는 쪽에서는 끈다.
+        private void Paint(GameObject root, Shader shader)
         {
             var copies = new Dictionary<Material, Material>();
+            Material wood = null;
             foreach (var renderer in root.GetComponentsInChildren<Renderer>(true))
             {
-                var source = renderer.sharedMaterial;
-                if (source == null) continue;
-                if (source.name == "Faint")
+                var shown = renderer.sharedMaterial;
+                if (shown == null || shown.name == "Faint")
                 {
                     renderer.enabled = false;
                     continue;
                 }
-                if (!copies.TryGetValue(source, out var copy))
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                var originals = PreviewSource.Of(renderer);
+                var materials = new Material[originals != null ? originals.Length : renderer.sharedMaterials.Length];
+                for (int i = 0; i < materials.Length; i++)
                 {
-                    copy = new Material(source);
-                    if (copy.HasProperty(BaseColorId)) copy.SetColor(BaseColorId, Filling);
-                    if (copy.HasProperty(ColorId)) copy.SetColor(ColorId, Filling);
-                    copies.Add(source, copy);
-                    _materials.Add(copy);
+                    if (originals == null)
+                    {
+                        if (wood == null) wood = NewMaterial(shader, Wood, null, null);
+                        materials[i] = wood;
+                        continue;
+                    }
+                    var source = originals[i];
+                    if (!copies.TryGetValue(source, out var copy))
+                    {
+                        var color = source.HasProperty(BaseColorId) ? source.GetColor(BaseColorId) : Wood;
+                        var map = source.HasProperty(BaseMapId) ? source.GetTexture(BaseMapId) : null;
+                        copy = NewMaterial(shader, color, map, source);
+                        copies.Add(source, copy);
+                    }
+                    materials[i] = copy;
                 }
-                var materials = renderer.sharedMaterials;
-                for (int i = 0; i < materials.Length; i++) materials[i] = copy;
                 renderer.sharedMaterials = materials;
             }
+        }
+
+        private Material NewMaterial(Shader shader, Color color, Texture map, Material source)
+        {
+            var material = new Material(shader) { name = "InstallFill" };
+            material.SetColor(BaseColorId, color);
+            if (map != null)
+            {
+                material.SetTexture(BaseMapId, map);
+                material.SetTextureScale(BaseMapId, source.GetTextureScale(BaseMapId));
+                material.SetTextureOffset(BaseMapId, source.GetTextureOffset(BaseMapId));
+            }
+            _materials.Add(material);
+            return material;
         }
     }
 }

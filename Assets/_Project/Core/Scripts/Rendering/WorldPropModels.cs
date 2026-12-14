@@ -25,6 +25,7 @@ namespace ProjectCE.Core
 
         public static void SetPreviewMaterial(Renderer renderer, Material material)
         {
+            PreviewSource.Keep(renderer);
             var slots = renderer.sharedMaterials;
             for (int i = 0; i < slots.Length; i++) slots[i] = material;
             renderer.sharedMaterials = slots;
