@@ -446,6 +446,8 @@ namespace ProjectCE.Features.Inventory
             {
                 TakeOut(i);
                 e.Use();
+                // 꺼내면 칸이 비어 아래 설명을 만들 수 없다(Recipe가 없어 오류가 났음).
+                return null;
             }
             string paused = _station.IsRunning ? "" : " · " + _station.PausedText;
             switch (stage)
