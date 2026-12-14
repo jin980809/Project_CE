@@ -55,7 +55,7 @@ namespace ProjectCE.Features.Construction
 
         public GameObject BuildGhost()
         {
-            // 설치 중 모습(FacilityInstallView)이 뿌리 크기를 늘여 차오르게 하므로, 묶음 모양은 자식으로 둔다.
+            // 놓기 화면이 뿌리의 자리와 방향을 정하므로, 묶음 모양은 자식으로 둔다.
             var ghost = new GameObject("BoardPreview") { layer = 2 }; // Ignore Raycast: 미리보기가 커서 레이캐스트를 막지 않게
             var look = _valid != null ? _valid : PlacedBoard.WoodMaterial();
             var shape = _door ? PlacedBoard.DoorShape(look, look, false, out _) : PlacedBoard.Shape(look, look, false);
@@ -70,7 +70,7 @@ namespace ProjectCE.Features.Construction
             var material = color.g > color.r ? _valid : _invalid;
             if (material == null) return;
             foreach (var renderer in ghost.GetComponentsInChildren<Renderer>(true))
-                if (renderer.sharedMaterial != material) renderer.sharedMaterial = material;
+                if (renderer.sharedMaterial != material) WorldPropModels.SetPreviewMaterial(renderer, material);
         }
 
         // 다 지을 때 다시 보기: 이미 격자에 맞춘 자리 그대로 검사한다.

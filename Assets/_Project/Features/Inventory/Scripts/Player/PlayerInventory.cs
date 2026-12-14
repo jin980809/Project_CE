@@ -21,6 +21,8 @@ namespace ProjectCE.Features.Inventory
         {
             public ResourceType Type;
             public int Count;
+            /// <summary>남은 내구도. 닳지 않는 아이템은 0(Core ItemDurability).</summary>
+            public int Durability;
             public bool Empty => Count <= 0;
         }
 
@@ -81,7 +83,10 @@ namespace ProjectCE.Features.Inventory
             return space;
         }
 
-        public int Add(ResourceType type, int amount)
+        public int Add(ResourceType type, int amount) => Add(type, amount, 0);
+
+        /// <summary>쓰던 도구를 남은 내구도 그대로 넣습니다. durability 0은 새것.</summary>
+        public int Add(ResourceType type, int amount, int durability)
         {
             if (amount <= 0) return 0;
             int left = amount;
@@ -98,7 +103,7 @@ namespace ProjectCE.Features.Inventory
             {
                 if (!slots[i].Empty) continue;
                 int put = Mathf.Min(left, StackFor(type));
-                slots[i] = new Slot { Type = type, Count = put };
+                slots[i] = new Slot { Type = type, Count = put, Durability = ItemDurability.Normalize(type, durability) };
                 left -= put;
             }
             int added = amount - left;
@@ -130,6 +135,7 @@ namespace ProjectCE.Features.Inventory
         /// <summary>
         /// from 칸의 아이템을 to 칸으로 옮깁니다(드래그 앤 드롭). amount가 0 이하이면 전부.
         /// 빈 칸이면 옮기고, 같은 아이템이면 한 칸 최대치까지 합치고, 다른 아이템이면 전부 옮길 때만 자리를 바꿉니다.
+        /// 도구처럼 한 칸에 하나인 것은 같은 종류끼리도 자리를 바꿉니다(남은 내구도가 서로 다르므로).
         /// 무엇이든 바뀌었으면 true.
         /// </summary>
         public bool Move(int from, int to, int amount = 0)
@@ -140,12 +146,12 @@ namespace ProjectCE.Features.Inventory
             if (source.Empty) return false;
             if (amount <= 0 || amount > source.Count) amount = source.Count;
             var target = slots[to];
-            if (target.Empty || target.Type == source.Type)
+            if (target.Empty || target.Type == source.Type && StackFor(source.Type) > 1)
             {
                 int room = StackFor(source.Type) - (target.Empty ? 0 : target.Count);
                 int put = Mathf.Min(amount, room);
                 if (put <= 0) return false;
-                slots[to] = new Slot { Type = source.Type, Count = (target.Empty ? 0 : target.Count) + put };
+                slots[to] = new Slot { Type = source.Type, Count = (target.Empty ? 0 : target.Count) + put, Durability = source.Durability };
                 source.Count -= put;
                 slots[from] = source.Count > 0 ? source : default;
             }
@@ -161,7 +167,7 @@ namespace ProjectCE.Features.Inventory
         }
 
         /// <summary>빈 칸에 한 묶음을 그대로 넣습니다(보관 상자에서 드래그로 꺼낼 때). 넣은 개수를 돌려줍니다.</summary>
-        public int PutInto(int index, ResourceType type, int amount)
+        public int PutInto(int index, ResourceType type, int amount, int durability = 0)
         {
             var slots = Slots;
             if (index < 0 || index >= slots.Length || amount <= 0) return 0;
@@ -169,7 +175,7 @@ namespace ProjectCE.Features.Inventory
             if (!target.Empty && target.Type != type) return 0;
             int put = Mathf.Min(amount, StackFor(type) - (target.Empty ? 0 : target.Count));
             if (put <= 0) return 0;
-            slots[index] = new Slot { Type = type, Count = (target.Empty ? 0 : target.Count) + put };
+            slots[index] = new Slot { Type = type, Count = (target.Empty ? 0 : target.Count) + put, Durability = ItemDurability.Normalize(type, durability) };
             Changed?.Invoke();
             return put;
         }
@@ -197,9 +203,49 @@ namespace ProjectCE.Features.Inventory
             return taken;
         }
 
+        /// <summary>한 칸의 도구를 amount만큼 닳게 합니다. 다 닳으면 칸에서 사라지고 true.</summary>
+        public bool WearSlot(int index, int amount)
+        {
+            var slots = Slots;
+            if (index < 0 || index >= slots.Length || slots[index].Empty || amount <= 0 || !ItemDurability.Has(slots[index].Type)) return false;
+            int left = ItemDurability.Normalize(slots[index].Type, slots[index].Durability) - amount;
+            if (left > 0) slots[index].Durability = left;
+            else slots[index] = default;
+            Changed?.Invoke();
+            return left <= 0;
+        }
+
+        /// <summary>
+        /// type 하나를 뺍니다. 여러 칸에 있으면 남은 내구도가 durability(0이면 새것)에 가장 가까운 칸, 같으면 prefer 칸이 먼저이고 그다음은 뒤쪽 칸.
+        /// 던지거나 버리는 사이 칸을 옮겨도 그 물건이 빠지게 하려고 둔다. 뺀 것의 내구도는 taken, 없으면 false.
+        /// </summary>
+        public bool TakeMatching(ResourceType type, int durability, int prefer, out int taken)
+        {
+            var slots = Slots;
+            int wanted = ItemDurability.Normalize(type, durability), best = -1, bestGap = int.MaxValue;
+            for (int i = slots.Length - 1; i >= 0; i--)
+            {
+                if (slots[i].Empty || slots[i].Type != type) continue;
+                int gap = Mathf.Abs(slots[i].Durability - wanted);
+                if (gap > bestGap || gap == bestGap && i != prefer) continue;
+                best = i;
+                bestGap = gap;
+            }
+            taken = best >= 0 ? slots[best].Durability : 0;
+            return best >= 0 && TakeFrom(best, 1) > 0;
+        }
+
         public void Clear()
         {
             Array.Clear(Slots, 0, Slots.Length);
+            Changed?.Invoke();
+        }
+
+        public void KeepOnly(Predicate<ResourceType> keep)
+        {
+            var slots = Slots;
+            for (int i = 0; i < slots.Length; i++)
+                if (!slots[i].Empty && !keep(slots[i].Type)) slots[i] = default;
             Changed?.Invoke();
         }
 
@@ -214,7 +260,7 @@ namespace ProjectCE.Features.Inventory
                 float angle = dropped * 2.4f;
                 var outward = new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle));
                 GroundItem.Spawn(slots[i].Type, slots[i].Count, at + Vector3.up * .6f, outward * UnityEngine.Random.Range(1f, 2.2f) + Vector3.up * 3f,
-                    lifeSeconds: seconds);
+                    lifeSeconds: seconds, durability: slots[i].Durability);
                 dropped++;
             }
             Array.Clear(slots, 0, slots.Length);

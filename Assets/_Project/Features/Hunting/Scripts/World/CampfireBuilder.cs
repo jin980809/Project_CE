@@ -20,14 +20,20 @@ namespace ProjectCE.Features.Hunting
         public GameObject BuildGhost()
         {
             var root = new GameObject("CampfirePreview");
+            var model = WorldPropModels.Load("campfire");
+            if (model != null)
+                WorldPropModels.Create(model, root.transform, MakeTransparent(RuntimeMaterials.Lit));
             Material ghost = null;
-            for (int i = 0; i < 9; i++)
+            if (model == null)
             {
-                float a = i * Mathf.PI * 2 / 9;
-                ghost = Part(root.transform, PrimitiveType.Sphere, new Vector3(Mathf.Cos(a) * .3f, .05f, Mathf.Sin(a) * .3f), new Vector3(.14f, .1f, .14f), Quaternion.identity, ghost);
+                for (int i = 0; i < 9; i++)
+                {
+                    float a = i * Mathf.PI * 2 / 9;
+                    ghost = Part(root.transform, PrimitiveType.Sphere, new Vector3(Mathf.Cos(a) * .3f, .05f, Mathf.Sin(a) * .3f), new Vector3(.14f, .1f, .14f), Quaternion.identity, ghost);
+                }
+                Part(root.transform, PrimitiveType.Cylinder, new Vector3(0, .05f, 0), new Vector3(.06f, .22f, .06f), Quaternion.Euler(90, 30, 0), ghost);
+                Part(root.transform, PrimitiveType.Cylinder, new Vector3(0, .08f, 0), new Vector3(.06f, .22f, .06f), Quaternion.Euler(90, -40, 0), ghost);
             }
-            Part(root.transform, PrimitiveType.Cylinder, new Vector3(0, .05f, 0), new Vector3(.06f, .22f, .06f), Quaternion.Euler(90, 30, 0), ghost);
-            Part(root.transform, PrimitiveType.Cylinder, new Vector3(0, .08f, 0), new Vector3(.06f, .22f, .06f), Quaternion.Euler(90, -40, 0), ghost);
             // 빛 반경 원: 아주 얇은 원판.
             Part(root.transform, PrimitiveType.Cylinder, new Vector3(0, .02f, 0), new Vector3(Camp.LightRadius * 2, .005f, Camp.LightRadius * 2), Quaternion.identity, null, .25f);
             return root;

@@ -9,7 +9,7 @@ namespace ProjectCE.Features.Hunting
     /// - 섬이 정해 둔 자리(FindSpot)나, 사다리를 들고 보는 벽(Core LadderFitter)에 놓는다. 둘 다 꼭대기를 가장자리에 맞추고 벽에 붙인다(12-14 결정).
     /// - 뿌리(이 오브젝트)는 땅 위 발 자리에 수평으로 놓이고 앞(+Z)이 오르는 사람 쪽, 뒤(-Z)가 벽 쪽이다. 기울기는 자식(Pivot)이 맡는다.
     ///   그래서 놓기 화면이 주는 수평 방향을 그대로 쓰고, 미리보기도 같은 모양으로 기운다.
-    /// - 모델이 없어 나무 기둥 두 개와 가로대로 그린다. 충돌체는 없다: 있으면 손을 놓고 떨어질 때 사다리와 바위 사이에 몸이 낀다(12-14 사용자).
+    /// - 사다리 모델로 그리고, 모델이 없으면 나무 기둥 두 개와 가로대로 그린다. 충돌체는 없다: 있으면 손을 놓고 떨어질 때 사다리와 바위 사이에 몸이 낀다(12-14 사용자).
     /// - 앞이나 꼭대기에서 우클릭을 길게 누르면 사다리 그대로 회수해 다시 쓴다(IslandField.Ladder). 무엇을 들고 있어도 된다.
     /// - 로컬 멀티는 LocalBuildSync가 All을 훑어 새 사다리·없어진 사다리를 다른 PC에 알린다.
     /// </summary>
@@ -177,14 +177,29 @@ namespace ProjectCE.Features.Hunting
             pivot.SetParent(root, false);
             pivot.localRotation = Tilt(lean);
             float rail = length + RailOverTop;
+            var railAsset = WorldPropModels.Load("ladder_rails");
+            var rungAsset = WorldPropModels.Load("ladder_rung");
+            if (railAsset != null && rungAsset != null)
+            {
+                var rails = WorldPropModels.Create(railAsset, pivot, solid ? null : material);
+                rails.localScale = new Vector3(1, rail / 2.7f, 1);
+                for (float y = LowestRung(length); y <= rail - .05f; y += RungStep)
+                    WorldPropModels.Create(rungAsset, pivot, solid ? null : material).localPosition = Vector3.up * y;
+                ShapeKey(root, length, lean);
+                return;
+            }
             for (int side = -1; side <= 1; side += 2)
                 Part(pivot, PrimitiveType.Cube, new Vector3(side * RailHalfGap, rail * .5f, 0), new Vector3(RailSize, rail, RailSize), Quaternion.identity, material, solid);
-            // 올라서는 동작이 가장자리에 맞으므로 가로대도 꼭대기에서부터 센다. 손이 가장자리 위를 잡기도 해서 기둥 끝까지 단다.
-            float lowest = Mathf.Repeat(length, RungStep);
-            if (lowest < .12f) lowest += RungStep;
-            for (float y = lowest; y <= rail - .05f; y += RungStep)
+            for (float y = LowestRung(length); y <= rail - .05f; y += RungStep)
                 Part(pivot, PrimitiveType.Cylinder, new Vector3(0, y, 0), new Vector3(RungRadius * 2, RailHalfGap, RungRadius * 2), Quaternion.Euler(0, 0, 90), material, solid);
             ShapeKey(root, length, lean);
+        }
+
+        // 올라서는 동작이 가장자리에 맞으므로 가로대는 꼭대기에서부터 센다. 손이 가장자리 위를 잡기도 해서 기둥 끝까지 단다.
+        static float LowestRung(float length)
+        {
+            float lowest = Mathf.Repeat(length, RungStep);
+            return lowest < .12f ? lowest + RungStep : lowest;
         }
 
         /// <summary>Shape로 짠 모양이 이 길이·기울기와 같은지(미리보기를 다시 짤지 정할 때).</summary>

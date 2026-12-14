@@ -47,6 +47,8 @@ namespace ProjectCE.Features.Inventory
         private float _pendingUntil;
         public ResourceType Type { get; private set; }
         public int Amount { get; private set; }
+        /// <summary>남은 내구도. 닳지 않는 아이템은 0.</summary>
+        public int Durability { get; private set; }
         public bool Flying => _flyTo != null;
         // 날아가는 중이 아니고, 땅에 닿은 뒤에만 줍는다(튀어나오는 중에 바로 빨려 들지 않게).
         public bool Ready => _landed && !Flying;
@@ -64,13 +66,14 @@ namespace ProjectCE.Features.Inventory
 
         /// <summary>at에서 튀어나오는 재료를 만듭니다. blockedFor가 있으면 그 줍는 이가 blockSeconds 동안 줍지 못합니다(내가 버린 것).</summary>
         public static GroundItem Spawn(ResourceType type, int amount, Vector3 at, Vector3 velocity, object blockedFor = null, float blockSeconds = 0,
-            float lifeSeconds = LifeSeconds)
+            float lifeSeconds = LifeSeconds, int durability = 0)
         {
             var go = new GameObject("Ground_" + type);
             go.transform.position = at;
             var item = go.AddComponent<GroundItem>();
             item.Type = type;
             item.Amount = amount;
+            item.Durability = ItemDurability.Normalize(type, durability);
             item._velocity = velocity;
             item._dieAt = Time.time + lifeSeconds;
             item._blockedFor = blockedFor;
@@ -85,13 +88,13 @@ namespace ProjectCE.Features.Inventory
         /// lifeSeconds: 원래 PC에서 남은 시간. 늦게 들어온 사람에게 새로 3분을 주면 방장 PC에서는 이미 사라진 것을
         /// 계속 주우려 하게 되어서, 남은 시간을 받아 같은 때 사라지게 한다. 0 이하면 기본 시간.
         /// </summary>
-        public static GroundItem SpawnRemote(long netId, ResourceType type, int amount, Vector3 at, Vector3 velocity, float lifeSeconds = 0)
+        public static GroundItem SpawnRemote(long netId, ResourceType type, int amount, Vector3 at, Vector3 velocity, float lifeSeconds = 0, int durability = 0)
         {
             var handler = Spawned;
             Spawned = null;
             try
             {
-                var item = Spawn(type, amount, at, velocity, lifeSeconds: lifeSeconds > 0 ? lifeSeconds : LifeSeconds);
+                var item = Spawn(type, amount, at, velocity, lifeSeconds: lifeSeconds > 0 ? lifeSeconds : LifeSeconds, durability: durability);
                 item.NetId = netId;
                 return item;
             }

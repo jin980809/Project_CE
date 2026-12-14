@@ -10,6 +10,9 @@ namespace ProjectCE.Core
         /// <summary>가방에 들어가는 만큼만 넣고, 실제로 넣은 개수를 돌려줍니다(가방이 가득 차면 0).</summary>
         int Add(ResourceType type, int amount);
 
+        /// <summary>쓰던 도구를 남은 내구도 그대로 넣습니다(던진 창 회수, 상자에서 꺼내기). durability 0은 새것.</summary>
+        int Add(ResourceType type, int amount, int durability);
+
         /// <summary>지금 이 재료를 몇 개 더 넣을 수 있는지.</summary>
         int SpaceFor(ResourceType type);
 
@@ -18,5 +21,8 @@ namespace ProjectCE.Core
 
         /// <summary>가진 재료를 모두 잃습니다(생존자 사망).</summary>
         void Clear();
+
+        /// <summary>keep이 true인 종류만 제자리에 남기고 나머지를 잃습니다(기절에서 깨어남). 남은 것의 내구도는 그대로입니다.</summary>
+        void KeepOnly(System.Predicate<ResourceType> keep);
     }
 }

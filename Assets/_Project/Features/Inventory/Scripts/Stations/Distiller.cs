@@ -148,7 +148,7 @@ namespace ProjectCE.Features.Inventory
             foreach (var renderer in root.GetComponentsInChildren<Renderer>())
             {
                 if (ghost == null) ghost = Workbench.MakeTransparent(renderer.sharedMaterial);
-                renderer.sharedMaterial = ghost;
+                WorldPropModels.SetPreviewMaterial(renderer, ghost);
                 renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
             return root;
@@ -157,6 +157,7 @@ namespace ProjectCE.Features.Inventory
         // 흙 가마 위 솥, 솥에서 옆 받침 그릇으로 내려가는 관. 낮은 폴리곤으로 증류기임을 알아보게.
         private static void BuildVisual(Transform root)
         {
+            if (WorldPropModels.Create("water_purifier", root) != null) return;
             Workbench.Part(root, new Vector3(-.15f, .2f, 0), new Vector3(.5f, .4f, .5f), Clay);
             Workbench.Part(root, new Vector3(-.15f, .13f, .26f), new Vector3(.18f, .14f, .03f), new Color(.12f, .08f, .06f));
             Workbench.Part(root, new Vector3(-.15f, .52f, 0), new Vector3(.42f, .24f, .42f), Pot);

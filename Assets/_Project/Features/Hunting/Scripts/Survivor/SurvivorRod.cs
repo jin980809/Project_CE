@@ -1,3 +1,5 @@
+using System.Linq;
+using ProjectCE.Core;
 using UnityEngine;
 
 namespace ProjectCE.Features.Hunting
@@ -19,6 +21,8 @@ namespace ProjectCE.Features.Hunting
         const float Follow = 18;
 
         readonly Transform rod, bobber, fish;
+        readonly Transform rodTip, floatTie;
+        readonly Vector3 gripOffset;
         readonly LineRenderer line;
         readonly Mesh rodMesh, bobberMesh, fishMesh;
         readonly Vector3[] points = new Vector3[LineSegments + 1];
@@ -28,24 +32,62 @@ namespace ProjectCE.Features.Hunting
 
         public SurvivorRod(Transform parent, Material paint)
         {
-            var s = new TreeCritters.Sculpt();
-            var wood = new Color(.52f, .38f, .22f);
-            var wrap = new Color(.7f, .62f, .45f);
-            // 대(로컬 +z로 뻗음): 굵은 손잡이에서 끝으로 가늘어지고, 손잡이에 감은 끈.
-            s.Cone(Vector3.zero, new Vector3(0, 0, Length), .022f, wood, 5);
-            s.Blob(new Vector3(0, 0, Grip), new Vector3(.028f, .028f, .12f), wrap, 5, 3);
-            rodMesh = s.Build("Fishing rod");
-            rod = Part("Fishing rod", rodMesh, parent, paint);
+            var pole = WorldPropModels.Load("fishing_pole");
+            if (pole != null)
+            {
+                rod = new GameObject("Fishing rod").transform;
+                rod.SetParent(parent, false);
+                var model = WorldPropModels.Create(pole, rod);
+                var grip = Anchor(model, "RodGrip");
+                rodTip = Anchor(model, "RodTip");
+                if (grip != null && rodTip != null)
+                {
+                    var gripToTip = rod.InverseTransformVector(rodTip.position - grip.position);
+                    var modelToRod = Quaternion.FromToRotation(gripToTip, Vector3.forward);
+                    var bend = Anchor(model, "RodBend");
+                    if (bend != null)
+                    {
+                        var gripToBend = rod.InverseTransformVector(bend.position - grip.position);
+                        var arch = Vector3.ProjectOnPlane(gripToBend, gripToTip);
+                        // 중간이 위로 볼록하면 마지막 구간은 아래로 꺾여 찌 쪽을 향한다.
+                        if (arch.sqrMagnitude > .000001f)
+                            modelToRod = Quaternion.Inverse(Quaternion.LookRotation(gripToTip, arch));
+                    }
+                    model.localRotation = modelToRod * model.localRotation;
+                    model.localPosition -= rod.InverseTransformPoint(grip.position);
+                    // 가져온 모델은 손을 쥐는 위치가 부모 원점이다.
+                    gripOffset = Vector3.zero;
+                }
+                else gripOffset = Vector3.forward * Grip;
+            }
+            if (rod == null)
+            {
+                var s = new TreeCritters.Sculpt();
+                var wood = new Color(.52f, .38f, .22f);
+                var wrap = new Color(.7f, .62f, .45f);
+                // 대(로컬 +z로 뻗음): 굵은 손잡이에서 끝으로 가늘어지고, 손잡이에 감은 끈.
+                s.Cone(Vector3.zero, new Vector3(0, 0, Length), .022f, wood, 5);
+                s.Blob(new Vector3(0, 0, Grip), new Vector3(.028f, .028f, .12f), wrap, 5, 3);
+                rodMesh = s.Build("Fishing rod");
+                rod = Part("Fishing rod", rodMesh, parent, paint);
+                gripOffset = Vector3.forward * Grip;
+            }
 
-            var b = new TreeCritters.Sculpt();
-            // 찌: 위는 빨강, 아래는 흰색 작은 공.
-            b.Blob(new Vector3(0, .012f, 0), new Vector3(.025f, .02f, .025f), new Color(.85f, .2f, .15f), 6, 3);
-            b.Blob(new Vector3(0, -.008f, 0), new Vector3(.022f, .018f, .022f), new Color(.92f, .92f, .88f), 6, 3);
-            bobberMesh = b.Build("Bobber");
-            bobber = Part("Bobber", bobberMesh, parent, paint);
+            bobber = WorldPropModels.Create("fishing_float", parent);
+            if (bobber == null)
+            {
+                var b = new TreeCritters.Sculpt();
+                // 찌: 위는 빨강, 아래는 흰색 작은 공.
+                b.Blob(new Vector3(0, .012f, 0), new Vector3(.025f, .02f, .025f), new Color(.85f, .2f, .15f), 6, 3);
+                b.Blob(new Vector3(0, -.008f, 0), new Vector3(.022f, .018f, .022f), new Color(.92f, .92f, .88f), 6, 3);
+                bobberMesh = b.Build("Bobber");
+                bobber = Part("Bobber", bobberMesh, parent, paint);
+            }
+
+            floatTie = Anchor(bobber, "FloatTie");
 
             // 걸린 물고기는 인벤토리의 물고기 모델(fish.fbx)이 있으면 그것을 쓴다.
-            // 대 자체는 바꾸지 않는다: 새 낚시대 모델에는 줄·찌가 붙어 있어 여기서 그리는 줄과 겹친다.
+            // 대와 찌에 배치된 연결점 사이를 LineRenderer가 잇는다.
             fish = ItemModelShape.Fish(ProjectCE.Core.ResourceType.Fish, "Hooked fish", bobber)
                    ?? Part("Hooked fish", fishMesh = FishSchool.BuildMesh(1), bobber, paint);
             // 찌 아래 줄 끝에 머리를 위로 매단다.
@@ -65,6 +107,9 @@ namespace ProjectCE.Features.Hunting
 
             Show(false);
         }
+
+        private static Transform Anchor(Transform model, string name) =>
+            model.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == name);
 
         static Transform Part(string name, Mesh mesh, Transform parent, Material material)
         {
@@ -99,9 +144,9 @@ namespace ProjectCE.Features.Hunting
             shownFresh = false;
             dir = shownDir;
             if (float.IsNaN(rightHand.x + rightHand.y + rightHand.z) || float.IsNaN(dir.x + dir.y + dir.z)) return;
-            rod.position = rightHand - dir * Grip;
-            rod.rotation = Quaternion.LookRotation(dir, Mathf.Abs(dir.y) > .99f ? flat : Vector3.up);
-            var tip = rod.position + dir * Length;
+            var rotation = Quaternion.LookRotation(dir, Mathf.Abs(dir.y) > .99f ? flat : Vector3.up);
+            rod.SetPositionAndRotation(rightHand - rotation * gripOffset, rotation);
+            var tip = Tip;
 
             Vector3 end;
             if (bobberAt.HasValue)
@@ -118,17 +163,18 @@ namespace ProjectCE.Features.Hunting
             // 물고기가 몸을 흔든다.
             if (hooked) fish.localRotation = Quaternion.Euler(-90, Mathf.Sin(clock * 15) * 25, 0);
 
-            float span = Vector3.Distance(tip, end);
+            var lineEnd = floatTie != null ? floatTie.position : end;
+            float span = Vector3.Distance(tip, lineEnd);
             for (int i = 0; i <= LineSegments; i++)
             {
                 float t = i / (float)LineSegments;
-                points[i] = Vector3.Lerp(tip, end, t) + Vector3.down * (span * Sag * 4 * t * (1 - t));
+                points[i] = Vector3.Lerp(tip, lineEnd, t) + Vector3.down * (span * Sag * 4 * t * (1 - t));
             }
             line.SetPositions(points);
         }
 
         /// <summary>대 끝(줄이 나오는 곳).</summary>
-        public Vector3 Tip => rod.position + rod.forward * Length;
+        public Vector3 Tip => rodTip != null ? rodTip.position : rod.TransformPoint(Vector3.forward * Length);
 
         void Show(bool show)
         {

@@ -113,6 +113,8 @@ namespace ProjectCE.Features.Hunting
             int added = supplies != null ? supplies.Add(ResourceType.Fish, 1) : 0;
             if (rod) camp.Notify(added > 0 ? "+날생선 1 (낚시)" : "가방이 가득 차 물고기를 놓아줬어요");
             else camp.Notify(added > 0 ? "+날생선 1" : "가방이 가득 차 물고기를 놓쳤어요");
+            // 낚싯대는 낚을 때마다 닳는다. 창은 박힐 때 이미 닳았다(Settle).
+            if (rod) heldWear?.Wear(ResourceType.FishingRod, ItemDurability.WeaponHit);
         }
 
         /// <summary>참가자: 방장이 잡은 물고기를 가방에 넣어도 된다고(ok) 또는 안 된다고 답했다.</summary>

@@ -138,6 +138,10 @@ namespace ProjectCE.Features.Hunting
         // 퀵슬롯(손에 든 것). 있으면 활은 퀵슬롯에서 활을 들었을 때만 쓰고, 쏠 때마다 화살을 하나 쓴다.
         // 없는 씬(HuntingTest)은 예전처럼 Q로 메고 꺼내며 화살이 끝없다.
         IHeldItem heldItem;
+        // 손에 든 무기가 닳는 것(12-14). 퀵슬롯이 없는 씬(HuntingTest)에서는 null이고 닳지 않는다.
+        IHeldWear heldWear;
+        // 신은 신발이 걸은 거리로 닳는 것(12-14). 장비 칸이 없는 씬에서는 null.
+        IFootwear footwear;
         static readonly ResourceCost[] ArrowCost = { new ResourceCost(ResourceType.Arrow, 1) };
         bool treating, treatByWash;
         // 가방 창에서 시작한 치료: 좌클릭을 누르고 있지 않아도, 손에 들지 않아도 이어진다(이동 키·피격으로 그만둠).
@@ -492,6 +496,8 @@ namespace ProjectCE.Features.Hunting
                     }
             supplies = _player.GetComponent<IResourceStore>();
             heldItem = _player.GetComponent<IHeldItem>();
+            heldWear = _player.GetComponent<IHeldWear>();
+            footwear = _player.GetComponent<IFootwear>();
             camp.Store = supplies;
             torch = new SurvivorTorch(transform, paint);
             blade = new SurvivorBlade(transform, paint);
@@ -861,6 +867,9 @@ namespace ProjectCE.Features.Hunting
             runBlend = Mathf.MoveTowards(runBlend, walking && runRequested ? 1f : 0f, dt * 6f);
             Vector3 travel = _player.position - beforeMove;
             travel.y = 0;
+            // 신발은 땅을 디디며 간 거리만큼만 닳는다(헤엄·공중·사다리·밀려남은 제외).
+            if (footwear != null && walking && !swimming && !Airborne && !Climbing && footwear.Walked(travel.magnitude))
+                camp.Notify("신고 있던 신발이 다 닳아 부서졌어요");
             // 공중에서는 걸음 박자를 멈춰, 뛰어오른 순간의 보폭 자세를 그대로 들고 간다.
             bool wasAirborne = Airborne;
             bool swimControl = swimming && Application.isFocused && !PlayerFocus.CursorWanted && !Health.Fainted && !MovementLocked;
@@ -1868,8 +1877,9 @@ namespace ProjectCE.Features.Hunting
             // 몸에 꽂혀 있던 내 창도 뽑아 가방에 넣는다(12-11).
             int spearsBack = PullSpears(body);
             if (spearsBack > 0) gained.Append(", 창 ").Append(spearsBack);
+            if (spearsBroken > 0) gained.Append(", 창은 부서졌어요");
             string bodyName = CarcassName(body);
-            LeaveRemains(CarcassPoint(body), RemainsSize(body));
+            LeaveRemains(CarcassPoint(body), RemainsSize(body), RemainsKind(body));
             RemoveCarcass(body);
             camp.Notify(bodyName + " 손질: " + gained);
         }
@@ -1904,6 +1914,15 @@ namespace ProjectCE.Features.Hunting
         }
 
         // 남는 뼈 무더기 크기(늑대 = 1).
+        static CarcassRemains.Kind RemainsKind(object body) => body switch
+        {
+            FieldDeer _ => CarcassRemains.Kind.Deer,
+            FieldWolf _ => CarcassRemains.Kind.Wolf,
+            FieldBoar _ => CarcassRemains.Kind.Boar,
+            Hare _ => CarcassRemains.Kind.Rabbit,
+            _ => CarcassRemains.Kind.Generic,
+        };
+
         static float RemainsSize(object body) =>
             body is Hare ? .5f : body is FieldRat ? .3f : body is FieldBoar ? 1.1f : body is FieldWolf ? 1f : body is FieldDeer ? 1.15f : .3f;
 
@@ -2202,7 +2221,11 @@ namespace ProjectCE.Features.Hunting
             }
             if (MeleeHitWolves(origin, ahead, blow, ref struck)) any = true;
             if (MeleeHitDeer(origin, ahead, blow, ref struck)) any = true;
-            if (any) Startle(struck);
+            if (!any) return;
+            Startle(struck);
+            // 맞혔을 때만 닳는다(한 번 휘둘러 여럿을 맞혀도 한 번). 방장에게 맞힌 소식이 먼저 가야 하므로 맨 뒤에 둔다.
+            if (heldWear != null && heldItem.TryGetHeld(out var weapon))
+                heldWear.Wear(weapon, swingWeapon == MeleeWeapon.Spear ? ItemDurability.WeaponHit : ItemDurability.ToolHit);
         }
 
         bool InSwing(Vector3 target, Vector3 origin, Vector3 ahead)
@@ -2260,8 +2283,14 @@ namespace ProjectCE.Features.Hunting
             public bool fish;
             // fishOk: 회수하면 가방에 넣을 물고기(혼자·방장은 바로, 참가자는 방장이 허락한 뒤). fishPending: 참가자가 방장 답을 기다리는 중.
             public bool fishOk, fishPending;
+            // 던진 창의 남은 내구도(0: 닳지 않음). 회수하면 이 값 그대로 가방에 돌아온다.
+            // broken: 박히면서 다 닳았다. 꿴 물고기를 잃지 않게 박힌 채로 두고, 회수할 때 부서진다.
+            public int durability;
+            public bool broken;
         }
         readonly List<ThrownSpear> spears = new List<ThrownSpear>();
+        // 방금 몸에서 뽑다가 부서진 창 수(PullSpears). 손질 안내에 같이 쓴다.
+        int spearsBroken;
 
         // 아직 박히지 않고 날아가는 창이 있다. 그동안은 가방에 창이 남아 있어도 다시 들거나 던지지 않는다.
         bool SpearFlying
@@ -2279,8 +2308,17 @@ namespace ProjectCE.Features.Hunting
         {
             if (s.paid) return true;
             s.paid = true;
-            return supplies == null || supplies.TrySpend(SpearCost, null);
+            if (supplies == null) return true;
+            if (heldWear == null) return supplies.TrySpend(SpearCost, null);
+            // 날아가는 사이 칸을 옮기거나 다른 것을 들었어도 던진 그 창이 빠지게 내구도로 찾는다.
+            if (!heldWear.TryTake(ResourceType.Spear, s.durability, out int left)) return false;
+            s.durability = left;
+            return true;
         }
+
+        // 던진 창을 가방에 돌려준다. 다 닳은 창은 여기서 부서진다(broken). 가방이 가득 차 못 넣었으면 false.
+        bool GiveBackSpear(ThrownSpear s) =>
+            s.broken || supplies == null || supplies.Add(ResourceType.Spear, 1, s.durability) > 0;
 
         // 박힌 창을 가방에서 뺀다. 가방에 창이 없으면(날아가는 사이 버림) 박힌 창도 없앤다(창이 둘이 되지 않게).
         void Settle(ThrownSpear s)
@@ -2294,6 +2332,11 @@ namespace ProjectCE.Features.Hunting
                 if (s.body) Destroy(s.body.gameObject);
                 NotifySpearGone(s);
                 return;
+            }
+            if (s.durability > 0)
+            {
+                s.durability -= Mathf.RoundToInt(ItemDurability.WeaponHit);
+                s.broken = s.durability <= 0;
             }
             NotifySpearSettled(s);
         }
@@ -2387,7 +2430,11 @@ namespace ProjectCE.Features.Hunting
                 float time = delta.magnitude / SpearSpeed;
                 velocity = delta / time - Physics.gravity * (time * .5f);
             }
-            var spear = new ThrownSpear { body = blade.CreateThrown(), tip = tip, velocity = velocity, id = ++nextSpearId };
+            var spear = new ThrownSpear
+            {
+                body = blade.CreateThrown(), tip = tip, velocity = velocity, id = ++nextSpearId,
+                durability = heldWear != null ? heldWear.HeldDurability(ResourceType.Spear) : 0,
+            };
             spears.Add(spear);
             blade.Hide();
             NotifySpearThrown(spear);
@@ -2483,10 +2530,10 @@ namespace ProjectCE.Features.Hunting
         void SpearLostWithHost(ThrownSpear s)
         {
             s.host = null;
-            if (supplies == null || supplies.Add(ResourceType.Spear, 1) > 0)
+            if (GiveBackSpear(s))
             {
                 NotifySpearGone(s);
-                camp.Notify("짐승에 박혀 있던 창을 챙겼어요");
+                camp.Notify(s.broken ? "짐승에 박혀 있던 창이 부서졌어요" : "짐승에 박혀 있던 창을 챙겼어요");
                 return;
             }
             if (blade == null)
@@ -2532,6 +2579,7 @@ namespace ProjectCE.Features.Hunting
         int PullSpears(object body)
         {
             int got = 0;
+            spearsBroken = 0;
             for (int i = spears.Count - 1; i >= 0; i--)
             {
                 var s = spears[i];
@@ -2542,9 +2590,14 @@ namespace ProjectCE.Features.Hunting
                     s.body.SetParent(null, true);
                     continue;
                 }
-                if (supplies == null || supplies.Add(ResourceType.Spear, 1) > 0)
+                if (GiveBackSpear(s))
                 {
-                    got++;
+                    if (s.broken)
+                    {
+                        spearsBroken++;
+                        camp.Notify("박혀 있던 창이 부서졌어요");
+                    }
+                    else got++;
                     Destroy(s.body.gameObject);
                     spears.RemoveAt(i);
                     NotifySpearGone(s);
@@ -2653,8 +2706,7 @@ namespace ProjectCE.Features.Hunting
 
         void RetrieveSpear(ThrownSpear s)
         {
-            int added = supplies != null ? supplies.Add(ResourceType.Spear, 1) : 1;
-            if (added <= 0)
+            if (!GiveBackSpear(s))
             {
                 camp.Notify("가방이 가득 차 창을 회수할 수 없어요");
                 return;
@@ -2664,13 +2716,14 @@ namespace ProjectCE.Features.Hunting
             spears.Remove(s);
             NotifySpearGone(s);
             // 창끝에 꿴 물고기는 이제 가방에 넣는다. 참가자가 아직 방장 답을 기다리면 답이 올 때 넣는다(SpearFishAnswered).
+            string retrieved = s.broken ? "창이 부서졌어요" : "창을 회수했어요";
             if (!s.fish || s.fishPending)
             {
-                camp.Notify("창을 회수했어요");
+                camp.Notify(retrieved);
                 return;
             }
             int fish = supplies != null ? supplies.Add(ResourceType.Fish, 1) : 1;
-            camp.Notify(fish > 0 ? "창을 회수했어요 +날생선 1" : "창을 회수했어요 (가방이 가득 차 물고기를 놓쳤어요)");
+            camp.Notify(retrieved + (fish > 0 ? " +날생선 1" : " (가방이 가득 차 물고기를 놓쳤어요)"));
         }
 
         // 손 닿는 곳의 내 화살을 가방에 들어가는 만큼 모두 줍는다.
@@ -3393,23 +3446,8 @@ namespace ProjectCE.Features.Hunting
             camp.Notify((died ? "구조되지 못해 사망했어요. " + WakePlaceName + "에서 다시 시작해요. 들고 있던" : WakePlaceName + "에서 깨어났어요. 들고 있던") + " 재료와 음식을 잃었어요");
         }
 
-        static readonly ResourceType[] AllItemTypes = (ResourceType[])System.Enum.GetValues(typeof(ResourceType));
-        readonly List<ResourceCost> keptEquipment = new List<ResourceCost>();
-
-        // 가방을 비우고 장비만 다시 넣는다.
-        void KeepOnlyEquipment()
-        {
-            if (supplies == null) return;
-            keptEquipment.Clear();
-            foreach (var type in AllItemTypes)
-            {
-                if (!ResourceTypeNames.IsTool(type)) continue;
-                int count = supplies.Get(type);
-                if (count > 0) keptEquipment.Add(new ResourceCost(type, count));
-            }
-            supplies.Clear();
-            foreach (var item in keptEquipment) supplies.Add(item.Type, item.Amount);
-        }
+        // 장비만 남기고 가방을 비운다(남은 내구도를 잃지 않게 장비는 제자리에 둔다).
+        void KeepOnlyEquipment() => supplies?.KeepOnly(ResourceTypeNames.IsTool);
 
         // ---- 출혈 치료 (붕대·바닷물을 들고 좌클릭 길게)
 
@@ -4893,6 +4931,7 @@ namespace ProjectCE.Features.Hunting
                     return;
                 }
                 Shoot(target, solid);
+                heldWear?.Wear(ResourceType.Bow, ItemDurability.WeaponHit);
             }
         }
 

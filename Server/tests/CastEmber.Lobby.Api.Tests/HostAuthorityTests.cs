@@ -299,6 +299,58 @@ public class HostAuthorityTests
         Assert.Equal(new[] { (ResourceType.PondWater, 2) }, unexplained);
     }
 
+    // ---- 내구도 (12-14) ----
+
+    private static List<(ResourceType Type, int Was, int Now)> ReportAxes(HostPlayer player, float now, params int[] axes)
+    {
+        var types = new int[Slots];
+        var counts = new int[Slots];
+        var durabilities = new int[Slots];
+        for (int i = 0; i < axes.Length; i++)
+        {
+            types[i] = (int)ResourceType.StoneAxe;
+            counts[i] = 1;
+            durabilities[i] = axes[i];
+        }
+        var repaired = new List<(ResourceType Type, int Was, int Now)>();
+        Assert.True(player.AcceptReport(0, types, counts, now, null, durabilities, repaired));
+        return repaired;
+    }
+
+    [Fact]
+    public void Worn_tools_may_swap_and_break_but_not_recover()
+    {
+        var player = new HostPlayer(1, Slots, Stack);
+        Assert.Empty(ReportAxes(player, 1f, 100, 40));
+        Assert.Empty(ReportAxes(player, 2f, 40, 99)); // 자리 바꿈 + 닳음
+        Assert.Equal(new[] { (ResourceType.StoneAxe, 99, 120) }, ReportAxes(player, 3f, 40, 120));
+        Assert.Empty(ReportAxes(player, 4f, 40)); // 하나가 부서짐
+        Assert.Equal(40, player.Bag.DurabilityAt(0));
+    }
+
+    [Fact]
+    public void Granted_tools_explain_higher_durability()
+    {
+        var player = new HostPlayer(1, Slots, Stack);
+        ReportAxes(player, 1f, 10);
+        player.GrantUsed(ResourceType.StoneAxe, 1, 2f, 80);
+        Assert.Empty(ReportAxes(player, 3f, 10, 80));
+
+        ReportAxes(player, 4f, 10);
+        player.Grant(ResourceType.StoneAxe, 1, 5f); // 만든 것은 새것
+        Assert.Empty(ReportAxes(player, 6f, 10, 150));
+    }
+
+    [Fact]
+    public void Arrow_hit_counts_when_bow_broke_on_that_shot()
+    {
+        var player = PlayerWith((0, ResourceType.Bow, 1));
+        var (types, counts) = Bag();
+        Assert.True(player.AcceptReport(0, types, counts, 1f));
+        Assert.True(player.HasOrJustHad(ResourceType.Bow, 2f));
+        Assert.False(player.HasOrJustHad(ResourceType.Bow, 600f));
+    }
+
     // ---- 제작 (C8) ----
 
     [Fact]

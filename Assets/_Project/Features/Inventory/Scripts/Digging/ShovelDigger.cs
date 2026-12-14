@@ -88,7 +88,12 @@ namespace ProjectCE.Features.Inventory
                 StopDig();
                 // 그사이 누가 옆에 건물을 지었을 수도 있으니 끝날 때 한 번 더 본다.
                 if (!TerrainDig.CanDig(_spot, out var reason)) ShowMessage(reason);
-                else TerrainDig.Request(_spot);
+                else
+                {
+                    TerrainDig.Request(_spot);
+                    // 다 팠을 때만 걸린 시간만큼 닳는다(손을 떼면 판 만큼이 사라지므로). 부탁을 보낸 뒤라야 방장이 삽을 볼 수 있다.
+                    GetComponent<IHeldWear>()?.Wear(ResourceType.Shovel, TerrainDig.DigSeconds * ItemDurability.WorkPerSecond);
+                }
                 // 땅 높이가 바뀌었으니 원을 새 땅에 다시 붙인다(멀티는 방장 답이 오면 바뀌므로 잠시 뒤에도 한 번 더).
                 _ringDirty = true;
                 Invoke(nameof(MarkRingDirty), .5f);

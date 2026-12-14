@@ -8,8 +8,8 @@ namespace ProjectCE.Features.Inventory
     /// </summary>
     public interface IStorageNet
     {
-        /// <summary>가방에서 이미 뺀 type amount개를 chest에 넣어 달라고 한다.</summary>
-        void RequestPut(StorageChest chest, ResourceType type, int amount);
+        /// <summary>가방에서 이미 뺀 type amount개(남은 내구도 durability)를 chest에 넣어 달라고 한다.</summary>
+        void RequestPut(StorageChest chest, ResourceType type, int amount, int durability);
 
         /// <summary>chest의 slot 칸에서 type을 amount개까지 빼 달라고 한다.</summary>
         void RequestTake(StorageChest chest, int slot, ResourceType type, int amount);

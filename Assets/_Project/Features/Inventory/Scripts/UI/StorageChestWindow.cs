@@ -179,8 +179,10 @@ namespace ProjectCE.Features.Inventory
                     ItemDrag.IsDragging(ItemDrag.Source.Chest, i) ? .3f : 1f);
                 GUI.Label(new Rect(rect.x, rect.yMax - 22 * s, rect.width - 5 * s, 20 * s), slot.Count.ToString(), _count);
                 GUI.Label(new Rect(rect.x + 5 * s, rect.yMax - 22 * s, rect.width, 20 * s), ResourceTypeNames.Korean(slot.Type), _name);
+                DurabilityBar.Draw(rect, slot.Type, slot.Durability, s);
                 if (!over) continue;
-                hover = ResourceTypeNames.Korean(slot.Type) + " " + slot.Count + "   ·   좌클릭: 모두 꺼내기   ·   우클릭: 1개 꺼내기   ·   드래그: 가방으로";
+                string wear = DurabilityBar.Text(slot.Type, slot.Durability);
+                hover = ResourceTypeNames.Korean(slot.Type) + " " + slot.Count + (wear != null ? "  ·  " + wear : "") + "   ·   좌클릭: 모두 꺼내기   ·   우클릭: 1개 꺼내기   ·   드래그: 가방으로";
                 if (e.type != EventType.MouseDown || (e.button != 0 && e.button != 1)) continue;
                 // 좌클릭은 눌러 두고 뗄 때 판정한다(그냥 떼면 모두 꺼내기, 끌면 드래그). 우클릭은 바로 1개.
                 if (e.button == 0) ItemDrag.Press(ItemDrag.Source.Chest, i, slot.Type, slot.Count, e.shift, e.mousePosition);

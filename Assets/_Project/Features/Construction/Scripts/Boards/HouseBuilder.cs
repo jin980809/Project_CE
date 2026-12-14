@@ -78,7 +78,7 @@ namespace ProjectCE.Features.Construction
 
         public GameObject BuildGhost()
         {
-            // 뿌리는 바닥 가운데. 설치 중 모습(FacilityInstallView)이 뿌리 높이를 늘여 아래부터 차오른다.
+            // 뿌리는 바닥 가운데.
             var ghost = new GameObject("HousePreview") { layer = 2 }; // Ignore Raycast
             var look = _valid != null ? _valid : PlacedBoard.WoodMaterial();
             foreach (var piece in Pieces())
@@ -97,7 +97,7 @@ namespace ProjectCE.Features.Construction
             var material = color.g > color.r ? _valid : _invalid;
             if (material == null) return;
             foreach (var renderer in ghost.GetComponentsInChildren<Renderer>(true))
-                if (renderer.sharedMaterial != material) renderer.sharedMaterial = material;
+                if (renderer.sharedMaterial != material) WorldPropModels.SetPreviewMaterial(renderer, material);
         }
 
         public bool CheckSpot(Vector3 at, Quaternion rotation, Transform person, out Vector3 floor, out string reason)

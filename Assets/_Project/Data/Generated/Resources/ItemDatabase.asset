@@ -20,6 +20,7 @@ MonoBehaviour:
     _stack: 0
     _hold: 0
     _sheet: 6501
+    _durability: 0
   - _id: stone
     _type: 1
     _name: 
@@ -27,6 +28,7 @@ MonoBehaviour:
     _stack: 0
     _hold: 0
     _sheet: 6502
+    _durability: 0
   - _id: cloth
     _type: 2
     _name: "\uCC9C"
@@ -34,6 +36,7 @@ MonoBehaviour:
     _stack: 0
     _hold: 0
     _sheet: 0
+    _durability: 0
   - _id: herb
     _type: 3
     _name: "\uD480\uC78E"
@@ -41,6 +44,7 @@ MonoBehaviour:
     _stack: 0
     _hold: 0
     _sheet: 0
+    _durability: 0
   - _id: stone_axe
     _type: 4
     _name: "\uB3CC\uB3C4\uB07C"
@@ -48,6 +52,7 @@ MonoBehaviour:
     _stack: 1
     _hold: 1
     _sheet: 0
+    _durability: 150
   - _id: stone_pickaxe
     _type: 5
     _name: "\uB3CC\uACE1\uAD2D\uC774"
@@ -55,6 +60,7 @@ MonoBehaviour:
     _stack: 1
     _hold: 1
     _sheet: 0
+    _durability: 150
   - _id: stone_hammer
     _type: 6
     _name: "\uB3CC\uB9DD\uCE58"
@@ -62,6 +68,7 @@ MonoBehaviour:
     _stack: 1
     _hold: 1
     _sheet: 0
+    _durability: 0
   - _id: bandage
     _type: 7
     _name: 
@@ -69,6 +76,7 @@ MonoBehaviour:
     _stack: 0
     _hold: 0
     _sheet: 6301
+    _durability: 0
   - _id: torch
     _type: 8
     _name: 
@@ -76,6 +84,7 @@ MonoBehaviour:
     _stack: 0
     _hold: 0
     _sheet: 6204
+    _durability: 0
   - _id: arrow
     _type: 9
     _name: "\uD654\uC0B4"
@@ -83,6 +92,7 @@ MonoBehaviour:
     _stack: 0
     _hold: 0
     _sheet: 0
+    _durability: 0
   - _id: bow
     _type: 10
     _name: "\uD65C"
@@ -90,6 +100,7 @@ MonoBehaviour:
     _stack: 1
     _hold: 1
     _sheet: 0
+    _durability: 80
   - _id: meat
     _type: 11
     _name: 
@@ -97,6 +108,7 @@ MonoBehaviour:
     _stack: 0
     _hold: 0
     _sheet: 6401
+    _durability: 0
   - _id: small_meat
     _type: 12
     _name: "\uC791\uC740 \uB0A0\uACE0\uAE30"
@@ -104,6 +116,7 @@ MonoBehaviour:
     _stack: 10
     _hold: 0
     _sheet: 0
+    _durability: 0
   - _id: hide
     _type: 13
     _name: "\uAC00\uC8FD"
@@ -111,6 +124,7 @@ MonoBehaviour:
     _stack: 0
     _hold: 0
     _sheet: 0
+    _durability: 0
   - _id: feather
     _type: 14
     _name: "\uAE43\uD138"
@@ -118,6 +132,7 @@ MonoBehaviour:
     _stack: 0
     _hold: 0
     _sheet: 0
+    _durability: 0
   - _id: roast_meat
     _type: 15
     _name: 
@@ -125,6 +140,7 @@ MonoBehaviour:
     _stack: 0
     _hold: 0
     _sheet: 6402
+    _durability: 0
   - _id: small_roast_meat
     _type: 16
     _name: "\uAD6C\uC6B4 \uC791\uC740 \uACE0\uAE30"
@@ -132,6 +148,7 @@ MonoBehaviour:
     _stack: 10
     _hold: 0
     _sheet: 0
+    _durability: 0
   - _id: burnt_meat
     _type: 17
     _name: "\uD0C4 \uACE0\uAE30"
@@ -139,6 +156,7 @@ MonoBehaviour:
     _stack: 10
     _hold: 0
     _sheet: 0
+    _durability: 0
   - _id: campfire_kit
     _type: 18
     _name: "\uBAA8\uB2E5\uBD88 \uC138\uD2B8"
@@ -146,6 +164,7 @@ MonoBehaviour:
     _stack: 5
     _hold: 0
     _sheet: 0
+    _durability: 0
   - _id: stone_spear
     _type: 37
     _name: "\uB3CC \uCC3D"
@@ -153,6 +172,7 @@ MonoBehaviour:
     _stack: 1
     _hold: 1
     _sheet: 0
+    _durability: 40
   - _id: fishing_rod
     _type: 40
     _name: "\uB098\uBB34 \uB09A\uC2DC\uB300"
@@ -160,6 +180,7 @@ MonoBehaviour:
     _stack: 1
     _hold: 1
     _sheet: 0
+    _durability: 30
   - _id: bowl
     _type: 21
     _name: "\uBE48 \uADF8\uB987"
@@ -167,6 +188,7 @@ MonoBehaviour:
     _stack: 0
     _hold: 0
     _sheet: 0
+    _durability: 0
   - _id: sea_water
     _type: 22
     _name: 
@@ -174,6 +196,7 @@ MonoBehaviour:
     _stack: 10
     _hold: 0
     _sheet: 6302
+    _durability: 0
   - _id: pond_water
     _type: 23
     _name: "\uC5F0\uBABB \uBB3C"
@@ -181,6 +204,7 @@ MonoBehaviour:
     _stack: 10
     _hold: 0
     _sheet: 0
+    _durability: 0
   - _id: boiled_water
     _type: 24
     _name: "\uB053\uC778 \uBB3C"
@@ -188,6 +212,7 @@ MonoBehaviour:
     _stack: 10
     _hold: 0
     _sheet: 0
+    _durability: 0
   - _id: pure_water
     _type: 25
     _name: "\uC815\uC81C\uC218"
@@ -195,6 +220,7 @@ MonoBehaviour:
     _stack: 10
     _hold: 0
     _sheet: 0
+    _durability: 0
   - _id: salt
     _type: 26
     _name: "\uC18C\uAE08"
@@ -202,6 +228,7 @@ MonoBehaviour:
     _stack: 0
     _hold: 0
     _sheet: 0
+    _durability: 0
   - _id: distill_kit
     _type: 27
     _name: "\uC99D\uB958 \uC7A5\uCE58"
@@ -209,6 +236,7 @@ MonoBehaviour:
     _stack: 5
     _hold: 0
     _sheet: 0
+    _durability: 0
   - _id: berry
     _type: 28
     _name: 
@@ -216,6 +244,7 @@ MonoBehaviour:
     _stack: 0
     _hold: 0
     _sheet: 6403
+    _durability: 0
   - _id: poison_berry
     _type: 29
     _name: 
@@ -223,6 +252,7 @@ MonoBehaviour:
     _stack: 0
     _hold: 0
     _sheet: 6404
+    _durability: 0
   - _id: mushroom
     _type: 30
     _name: 
@@ -230,6 +260,7 @@ MonoBehaviour:
     _stack: 0
     _hold: 0
     _sheet: 6405
+    _durability: 0
   - _id: poison_mushroom
     _type: 31
     _name: 
@@ -237,6 +268,7 @@ MonoBehaviour:
     _stack: 0
     _hold: 0
     _sheet: 6406
+    _durability: 0
   - _id: workbench_kit
     _type: 32
     _name: "\uC791\uC5C5\uB300 \uC138\uD2B8"
@@ -244,6 +276,7 @@ MonoBehaviour:
     _stack: 5
     _hold: 0
     _sheet: 0
+    _durability: 0
   - _id: storage_chest_kit
     _type: 33
     _name: "\uBCF4\uAD00 \uC0C1\uC790 \uC138\uD2B8"
@@ -251,6 +284,7 @@ MonoBehaviour:
     _stack: 5
     _hold: 0
     _sheet: 0
+    _durability: 0
   - _id: tent_kit
     _type: 34
     _name: "\uD150\uD2B8 \uC138\uD2B8"
@@ -258,6 +292,7 @@ MonoBehaviour:
     _stack: 5
     _hold: 0
     _sheet: 0
+    _durability: 0
   - _id: fence_post_kit
     _type: 35
     _name: "\uBAA9\uCC45 \uC138\uD2B8"
@@ -265,6 +300,7 @@ MonoBehaviour:
     _stack: 5
     _hold: 0
     _sheet: 0
+    _durability: 0
   - _id: fence_panel_kit
     _type: 36
     _name: "\uC6B8\uD0C0\uB9AC \uD310\uC790 \uC138\uD2B8"
@@ -272,6 +308,7 @@ MonoBehaviour:
     _stack: 5
     _hold: 0
     _sheet: 0
+    _durability: 0
   - _id: fish
     _type: 38
     _name: "\uB0A0\uC0DD\uC120"
@@ -279,6 +316,7 @@ MonoBehaviour:
     _stack: 10
     _hold: 0
     _sheet: 0
+    _durability: 0
   - _id: roast_fish
     _type: 39
     _name: "\uAD6C\uC6B4 \uC0DD\uC120"
@@ -286,6 +324,7 @@ MonoBehaviour:
     _stack: 10
     _hold: 0
     _sheet: 0
+    _durability: 0
   - _id: ladder_kit
     _type: 41
     _name: "\uC0AC\uB2E4\uB9AC"
@@ -293,6 +332,7 @@ MonoBehaviour:
     _stack: 5
     _hold: 0
     _sheet: 0
+    _durability: 0
   - _id: shovel
     _type: 42
     _name: "\uC0BD"
@@ -300,6 +340,7 @@ MonoBehaviour:
     _stack: 1
     _hold: 1
     _sheet: 0
+    _durability: 120
   - _id: board_kit
     _type: 43
     _name: "\uD1B5\uB098\uBB34 \uBB36\uC74C"
@@ -307,6 +348,7 @@ MonoBehaviour:
     _stack: 10
     _hold: 0
     _sheet: 0
+    _durability: 0
   - _id: door_kit
     _type: 44
     _name: "\uBB38"
@@ -314,6 +356,7 @@ MonoBehaviour:
     _stack: 5
     _hold: 0
     _sheet: 0
+    _durability: 0
   - _id: house_plan
     _type: 45
     _name: "\uC9D1 \uC124\uACC4\uB3C4"
@@ -321,6 +364,7 @@ MonoBehaviour:
     _stack: 1
     _hold: 0
     _sheet: 0
+    _durability: 0
   - _id: twig
     _type: 46
     _name: "\uB364\uBD88 \uAC00\uC9C0"
@@ -328,6 +372,7 @@ MonoBehaviour:
     _stack: 0
     _hold: 0
     _sheet: 0
+    _durability: 0
   - _id: rope
     _type: 47
     _name: "\uC904"
@@ -335,6 +380,7 @@ MonoBehaviour:
     _stack: 0
     _hold: 0
     _sheet: 0
+    _durability: 0
   - _id: sneakers
     _type: 48
     _name: "\uC6B4\uB3D9\uD654"
@@ -342,6 +388,7 @@ MonoBehaviour:
     _stack: 1
     _hold: 0
     _sheet: 0
+    _durability: 100
   - _id: splint
     _type: 49
     _name: "\uBD80\uBAA9"
@@ -349,6 +396,7 @@ MonoBehaviour:
     _stack: 5
     _hold: 0
     _sheet: 0
+    _durability: 0
   - _id: medical_saline
     _type: 50
     _name: "\uCE58\uB8CC\uC6A9 \uC18C\uAE08\uBB3C"
@@ -356,6 +404,7 @@ MonoBehaviour:
     _stack: 5
     _hold: 0
     _sheet: 0
+    _durability: 0
   - _id: emergency_axe
     _type: 51
     _name: "\uBE44\uC0C1\uC6A9 \uB3C4\uB07C"
@@ -363,3 +412,4 @@ MonoBehaviour:
     _stack: 1
     _hold: 1
     _sheet: 0
+    _durability: 100

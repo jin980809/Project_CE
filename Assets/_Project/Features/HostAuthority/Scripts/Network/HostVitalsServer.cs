@@ -66,7 +66,7 @@ namespace ProjectCE.Features.HostAuthority
             bool host = conn is LocalConnectionToClient;
             float now = Time.unscaledTime;
 
-            CheckWorn(conn, player, msg.Worn, host, now);
+            CheckWorn(conn, player, msg.Worn, msg.WornDurability, host, now);
 
             // 방장 자신은 판정하지 않고 그대로 믿는다(섬 세이브에 쓰려고 기억만).
             if (host)
@@ -89,18 +89,25 @@ namespace ProjectCE.Features.HostAuthority
 
         // 장비: 새로 입은 것은 방장 가방 사본에 있어야 한다(입으면 가방 보고보다 수치 보고가 먼저 온다).
         // 벗은 것은 가방으로 돌아오므로 장부에 적는다(이것도 가방 보고보다 먼저 온다).
-        private static void CheckWorn(NetworkConnectionToClient conn, HostPlayer player, int[] worn, bool host, float now)
+        private static void CheckWorn(NetworkConnectionToClient conn, HostPlayer player, int[] worn, int[] durability, bool host, float now)
         {
             var was = player.Worn;
+            var wasDurability = player.WornDurability;
             player.Worn = worn != null ? (int[])worn.Clone() : null;
+            player.WornDurability = durability != null ? (int[])durability.Clone() : null;
             if (host || was == null || worn == null) return;
             int count = Mathf.Max(was.Length, worn.Length);
             for (int i = 0; i < count; i++)
             {
                 int before = i < was.Length ? was[i] : -1;
                 int after = i < worn.Length ? worn[i] : -1;
+                int left = wasDurability != null && i < wasDurability.Length ? wasDurability[i] : 0;
+                int leftNow = durability != null && i < durability.Length ? durability[i] : 0;
+                // 종류는 같아도 더 닳은 것으로 갈아 신었으면 덜 닳은 것이 가방으로 돌아온다.
+                // 1만 줄었으면 걸어서 닳은 것이다(1 닳을 때마다 바로 보고하므로). 장부에 적지 않는다.
+                if (before == after && leftNow >= left - 1) continue;
+                if (before >= 0) player.GrantUsed((ResourceType)before, 1, now, left);
                 if (before == after) continue;
-                if (before >= 0) player.Grant((ResourceType)before, 1, now);
                 if (after >= 0 && player.BagKnown && player.Bag.Count((ResourceType)after) < 1)
                     Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 가방에 없는 장비를 입음: {(ResourceType)after}");
             }

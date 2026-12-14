@@ -100,12 +100,14 @@ namespace ProjectCE.Features.HostAuthority
             int slots = player.Bag.SlotCount;
             var types = new int[slots];
             var counts = new int[slots];
+            var durabilities = new int[slots];
             foreach (var item in saved.Bag ?? new List<SavedItem>())
             {
                 if (item == null || item.Slot < 0 || item.Slot >= slots || item.Count <= 0) continue;
                 if (!TryParse(item.Type, out var type)) continue;
                 types[item.Slot] = (int)type;
                 counts[item.Slot] = item.Count;
+                durabilities[item.Slot] = Math.Max(0, item.Durability ?? 0);
             }
 
             int[] worn = null;
@@ -125,15 +127,19 @@ namespace ProjectCE.Features.HostAuthority
                 catch (FormatException) { Debug.LogWarning("[PlayerSaveSection] 밝힌 지도가 깨져 있어 건너뜀"); }
             }
 
+            var wornDurability = worn != null ? saved.WornDurability?.ToArray() : null;
             player.Worn = worn;
+            player.WornDurability = wornDurability;
             if (map != null) player.Map = map;
-            int seq = player.Restored(types, counts, vitals, Time.unscaledTime);
+            int seq = player.Restored(types, counts, vitals, Time.unscaledTime, durabilities);
             conn.Send(new Msg.PlayerRestore
             {
                 Seq = seq,
                 Types = types,
                 Counts = counts,
+                Durabilities = durabilities,
                 Worn = worn,
+                WornDurability = wornDurability,
                 HasVitals = vitals.HasValue,
                 Vitals = vitals ?? default,
                 Map = map,
@@ -147,12 +153,17 @@ namespace ProjectCE.Features.HostAuthority
             for (int i = 0; i < player.Bag.SlotCount; i++)
             {
                 if (player.Bag.IsEmpty(i)) continue;
-                saved.Bag.Add(new SavedItem { Slot = i, Type = player.Bag.TypeAt(i).ToString(), Count = player.Bag.CountAt(i) });
+                saved.Bag.Add(new SavedItem
+                {
+                    Slot = i, Type = player.Bag.TypeAt(i).ToString(), Count = player.Bag.CountAt(i),
+                    Durability = player.Bag.DurabilityAt(i) > 0 ? player.Bag.DurabilityAt(i) : (int?)null,
+                });
             }
             if (player.Worn != null)
             {
                 saved.Worn = new List<string>();
                 foreach (int type in player.Worn) saved.Worn.Add(type >= 0 && Enum.IsDefined(typeof(ResourceType), type) ? ((ResourceType)type).ToString() : null);
+                if (player.WornDurability != null) saved.WornDurability = new List<int>(player.WornDurability);
             }
             if (player.Vitals.Known) saved.Vitals = SavedVitals.From(player.Vitals.Value);
             if (player.Map != null) saved.Map = Convert.ToBase64String(player.Map);
@@ -187,6 +198,10 @@ namespace ProjectCE.Features.HostAuthority
             [JsonProperty("worn", NullValueHandling = NullValueHandling.Ignore)]
             public List<string> Worn { get; set; }
 
+            /// <summary>입은 것의 남은 내구도(worn과 같은 순서). 12-14 전 저장본에는 없다(새것).</summary>
+            [JsonProperty("wornDurability", NullValueHandling = NullValueHandling.Ignore)]
+            public List<int> WornDurability { get; set; }
+
             [JsonProperty("vitals", NullValueHandling = NullValueHandling.Ignore)]
             public SavedVitals Vitals { get; set; }
 
@@ -205,6 +220,10 @@ namespace ProjectCE.Features.HostAuthority
 
             [JsonProperty("count")]
             public int Count { get; set; }
+
+            /// <summary>남은 내구도. 닳지 않는 것과 12-14 전 저장본에는 없다(null = 새것).</summary>
+            [JsonProperty("durability", NullValueHandling = NullValueHandling.Ignore)]
+            public int? Durability { get; set; }
         }
 
         private sealed class SavedVitals

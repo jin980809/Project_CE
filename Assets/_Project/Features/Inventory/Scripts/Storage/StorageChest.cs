@@ -130,11 +130,11 @@ namespace ProjectCE.Features.Inventory
             if (slot.Count <= 0) return;
             if (Net != null)
             {
-                Net.RequestPut(this, slot.Type, slot.Count);
+                Net.RequestPut(this, slot.Type, slot.Count, slot.Durability);
                 return;
             }
-            int put = Put(slot.Type, slot.Count);
-            if (put < slot.Count) ReturnTo(bag, slot.Type, slot.Count - put);
+            int put = Put(slot.Type, slot.Count, slot.Durability);
+            if (put < slot.Count) ReturnTo(bag, slot.Type, slot.Count - put, slot.Durability);
         }
 
         /// <summary>상자 칸에서 amount개까지 가방으로 꺼낸다(멀티면 방장에게 부탁).</summary>
@@ -147,12 +147,12 @@ namespace ProjectCE.Features.Inventory
                 Net.RequestTake(this, index, slot.Type, amount);
                 return;
             }
-            int taken = Take(index, slot.Type, amount);
-            if (taken > 0) ReturnTo(bag, slot.Type, taken);
+            int taken = Take(index, slot.Type, amount, out int durability);
+            if (taken > 0) ReturnTo(bag, slot.Type, taken, durability);
         }
 
         /// <summary>type을 amount개까지 넣고 넣은 개수를 돌려준다. (멀티에서는 방장만 부른다)</summary>
-        public int Put(ResourceType type, int amount)
+        public int Put(ResourceType type, int amount, int durability)
         {
             int limit = ResourceTypeNames.StackLimit(type, StackSize), left = amount;
             // 같은 종류 칸부터 채우고, 그다음 빈 칸.
@@ -163,19 +163,21 @@ namespace ProjectCE.Features.Inventory
                     if (pass == 0 ? slot.Empty || slot.Type != type : !slot.Empty) continue;
                     int add = Mathf.Min(left, limit - (slot.Empty ? 0 : slot.Count));
                     if (add <= 0) continue;
-                    _slots[i] = new PlayerInventory.Slot { Type = type, Count = (slot.Empty ? 0 : slot.Count) + add };
+                    _slots[i] = new PlayerInventory.Slot { Type = type, Count = (slot.Empty ? 0 : slot.Count) + add, Durability = ItemDurability.Normalize(type, durability) };
                     left -= add;
                 }
             if (left != amount) Changed?.Invoke();
             return amount - left;
         }
 
-        /// <summary>index 칸이 type이면 amount개까지 빼고 뺀 개수를 돌려준다. (멀티에서는 방장만 부른다)</summary>
-        public int Take(int index, ResourceType type, int amount)
+        /// <summary>index 칸이 type이면 amount개까지 빼고 뺀 개수와 남은 내구도를 돌려준다. (멀티에서는 방장만 부른다)</summary>
+        public int Take(int index, ResourceType type, int amount, out int durability)
         {
+            durability = 0;
             if (index < 0 || index >= SlotCount) return 0;
             var slot = _slots[index];
             if (slot.Empty || slot.Type != type) return 0;
+            durability = slot.Durability;
             int taken = Mathf.Min(amount, slot.Count);
             slot.Count -= taken;
             _slots[index] = slot.Count > 0 ? slot : default;
@@ -184,40 +186,48 @@ namespace ProjectCE.Features.Inventory
         }
 
         /// <summary>안의 물건을 통째로 바꾼다(멀티: 방장이 보낸 내용).</summary>
-        public void SetContents(IReadOnlyList<int> types, IReadOnlyList<int> counts)
+        public void SetContents(IReadOnlyList<int> types, IReadOnlyList<int> counts, IReadOnlyList<int> durabilities)
         {
             for (int i = 0; i < SlotCount; i++)
             {
                 int count = counts != null && i < counts.Count ? counts[i] : 0;
-                _slots[i] = count > 0 && types != null && i < types.Count ? new PlayerInventory.Slot { Type = (ResourceType)types[i], Count = count } : default;
+                if (count <= 0 || types == null || i >= types.Count)
+                {
+                    _slots[i] = default;
+                    continue;
+                }
+                var type = (ResourceType)types[i];
+                int durability = durabilities != null && i < durabilities.Count ? durabilities[i] : 0;
+                _slots[i] = new PlayerInventory.Slot { Type = type, Count = count, Durability = ItemDurability.Normalize(type, durability) };
             }
             Changed?.Invoke();
         }
 
-        /// <summary>안의 물건(칸 순서대로 종류 번호와 개수).</summary>
-        public void GetContents(int[] types, int[] counts)
+        /// <summary>안의 물건(칸 순서대로 종류 번호, 개수, 남은 내구도).</summary>
+        public void GetContents(int[] types, int[] counts, int[] durabilities)
         {
             for (int i = 0; i < SlotCount; i++)
             {
                 types[i] = _slots[i].Empty ? 0 : (int)_slots[i].Type;
                 counts[i] = _slots[i].Empty ? 0 : _slots[i].Count;
+                durabilities[i] = _slots[i].Empty ? 0 : _slots[i].Durability;
             }
         }
 
         /// <summary>멀티: 방장이 돌려준 물건을 내 가방에(가득 차면 발밑에).</summary>
-        public static void GiveToLocal(ResourceType type, int amount)
+        public static void GiveToLocal(ResourceType type, int amount, int durability = 0)
         {
             if (amount <= 0) return;
-            ReturnTo(LocalBag, type, amount);
+            ReturnTo(LocalBag, type, amount, durability);
         }
 
-        private static void ReturnTo(IResourceStore bag, ResourceType type, int amount)
+        private static void ReturnTo(IResourceStore bag, ResourceType type, int amount, int durability)
         {
-            int added = bag != null ? bag.Add(type, amount) : 0;
+            int added = bag != null ? bag.Add(type, amount, durability) : 0;
             if (added >= amount) return;
             var owner = bag as Component;
             var at = owner != null ? owner.transform.position + owner.transform.forward * .4f + Vector3.up : Vector3.zero;
-            GroundItem.Spawn(type, amount - added, at, Vector3.up * 2);
+            GroundItem.Spawn(type, amount - added, at, Vector3.up * 2, durability: durability);
         }
 
         // ---- 놓기·짓기
@@ -283,7 +293,7 @@ namespace ProjectCE.Features.Inventory
             foreach (var renderer in root.GetComponentsInChildren<Renderer>())
             {
                 if (ghost == null) ghost = Workbench.MakeTransparent(renderer.sharedMaterial);
-                renderer.sharedMaterial = ghost;
+                WorldPropModels.SetPreviewMaterial(renderer, ghost);
                 renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
             return root;
@@ -292,6 +302,7 @@ namespace ProjectCE.Features.Inventory
         // 몸통·뚜껑·쇠띠 두 줄·자물쇠. 낮은 폴리곤 나무 상자로 보이게.
         private static void BuildVisual(Transform root)
         {
+            if (WorldPropModels.Create("storage_chest", root) != null) return;
             float body = Size.y * .72f, lid = Size.y - body;
             Workbench.Part(root, new Vector3(0, body * .5f, 0), new Vector3(Size.x, body, Size.z), Wood);
             Workbench.Part(root, new Vector3(0, body + lid * .5f, 0), new Vector3(Size.x + .03f, lid, Size.z + .03f), Wood * .9f);
@@ -327,7 +338,7 @@ namespace ProjectCE.Features.Inventory
                 var slot = _slots[i];
                 if (slot.Empty) continue;
                 var spread = Quaternion.Euler(0, i * 360f / SlotCount, 0) * Vector3.forward;
-                GroundItem.Spawn(slot.Type, slot.Count, center + spread * .2f, spread * 1.6f + Vector3.up * 2.4f);
+                GroundItem.Spawn(slot.Type, slot.Count, center + spread * .2f, spread * 1.6f + Vector3.up * 2.4f, durability: slot.Durability);
                 _slots[i] = default;
             }
             RemoveSilently();

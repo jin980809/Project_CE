@@ -44,7 +44,7 @@ namespace ProjectCE.Features.Hunting
         /// <summary>쓰러진 몸을 줍거나 손질하려 한다(번호).</summary>
         public event Action<long> ClaimRequested;
         /// <summary>모두(멀티일 때): 내가 손질을 끝내 그 자리에 뼈·피 웅덩이를 남겼다(사체 가운데, 크기, 모양 시드).</summary>
-        public event Action<Vector3, float, int> RemainsLeft;
+        public event Action<Vector3, float, int, CarcassRemains.Kind> RemainsLeft;
 
         readonly List<WildlifePeer> peers = new List<WildlifePeer>();
         readonly Dictionary<long, object> netAnimals = new Dictionary<long, object>();
@@ -707,15 +707,15 @@ namespace ProjectCE.Features.Hunting
         // ---- 손질한 자리에 남는 뼈·피 웅덩이(CarcassRemains)
 
         // 내 화면에 남기고, 멀티면 다른 사람에게도 알린다. 시드를 같이 보내 모든 화면에서 같은 모양이 나온다.
-        void LeaveRemains(Vector3 point, float size)
+        void LeaveRemains(Vector3 point, float size, CarcassRemains.Kind kind)
         {
             int seed = UnityEngine.Random.Range(1, int.MaxValue);
-            remains?.Leave(point, size, seed);
-            if (wildlifeRole != WildlifeRole.Solo) RemainsLeft?.Invoke(point, size, seed);
+            remains?.Leave(point, size, seed, kind);
+            if (wildlifeRole != WildlifeRole.Solo) RemainsLeft?.Invoke(point, size, seed, kind);
         }
 
         /// <summary>모두: 다른 사람이 손질한 자리(또는 늦게 들어왔을 때 이미 남아 있던 것, age초 지남)에 뼈·피 웅덩이를 남긴다.</summary>
-        public void ApplyRemains(Vector3 point, float size, int seed, float age = 0) => remains?.Leave(point, size, seed, age);
+        public void ApplyRemains(Vector3 point, float size, int seed, CarcassRemains.Kind kind, float age = 0) => remains?.Leave(point, size, seed, kind, age);
 
         /// <summary>방장: 늦게 들어온 사람에게 보낼, 지금 남아 있는 뼈 무더기.</summary>
         public void CollectRemains(List<CarcassRemains.Entry> list)
