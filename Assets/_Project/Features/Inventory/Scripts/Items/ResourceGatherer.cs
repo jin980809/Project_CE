@@ -145,7 +145,7 @@ namespace ProjectCE.Features.Inventory
             // 건설 모드이거나 가방 창이 열려 있으면 좌클릭은 그쪽 것입니다.
             bool clickFree = !PlayerFocus.LeftClickTaken && !PlayerFocus.CursorWanted;
             // 연료통을 두 손으로 들고 있으면 캐거나 줍지 않는다(안내도 띄우지 않음).
-            bool canAct = clickFree && !_worker.IsBusy && !PlayerFocus.FuelCanHeld;
+            bool canAct = clickFree && !_worker.IsBusy && !PlayerFocus.HandsFull;
             // 도구 좌클릭(12-11): 조준점이 벨 나무·캘 바위를 가리킬 때 길게 누르면 베기, 짧게 떼면 공격(사냥 쪽이 휘두름).
             // 지난 프레임에 찾은 대상(_aimed)으로 정한다. 사냥 쪽이 읽는 ChopTargeted도 같은 대상으로 LateUpdate에서 적는다.
             bool aimedWithTool = canAct && _aimed != null && _aimed.Available && HasTool(_aimed);

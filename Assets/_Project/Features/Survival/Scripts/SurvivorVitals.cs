@@ -92,11 +92,12 @@ namespace ProjectCE.Features.Survival
 
         /// <summary>
         /// 이동속도 배율(통합기획서 6-5). 감소 요인은 곱하고(복리), MinSpeed 아래로는 내려가지 않는다.
-        /// 지금 요인: 저체온·고체온, 연료통(G-01이 생기면 carryingFuelCan을 넘긴다).
+        /// 지금 요인: 저체온·고체온, 연료통, 업은 동료.
         /// </summary>
-        public float MoveSpeedScale(bool carryingFuelCan = false)
+        public float MoveSpeedScale(bool carryingFuelCan = false, bool carryingAlly = false)
         {
-            float scale = (Warmth.Abnormal ? Tuning.TemperatureSpeed : 1) * (carryingFuelCan ? Tuning.FuelCanSpeed : 1);
+            float scale = (Warmth.Abnormal ? Tuning.TemperatureSpeed : 1) * (carryingFuelCan ? Tuning.FuelCanSpeed : 1)
+                * (carryingAlly ? Tuning.CarryAllySpeed : 1);
             return Mathf.Max(Tuning.MinSpeed, scale);
         }
 
@@ -178,6 +179,20 @@ namespace ProjectCE.Features.Survival
             Warmth.Reset();
             Effects.Reset();
             Health.Revive(Tuning.SoloWakeHealth);
+            Stamina.Refill();
+        }
+
+        /// <summary>
+        /// 동료가 거점에서 깨웠을 때(H-03). HP는 AllyReviveHealth 비율, 체온·상태이상은 처음으로.
+        /// 포만감·수분은 깨어날 때 값보다 많으면 그대로 둔다(굶어 쓰러진 사람이 바로 다시 쓰러지지 않을 만큼만 채움).
+        /// </summary>
+        public void ReviveByAlly()
+        {
+            Hunger.Reset(Mathf.Max(Hunger.Current, Tuning.RespawnHunger));
+            Thirst.Reset(Mathf.Max(Thirst.Current, Tuning.RespawnThirst));
+            Warmth.Reset();
+            Effects.Reset();
+            Health.Revive(Tuning.AllyReviveHealth);
             Stamina.Refill();
         }
     }

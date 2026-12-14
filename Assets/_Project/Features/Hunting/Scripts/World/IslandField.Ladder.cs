@@ -47,7 +47,7 @@ namespace ProjectCE.Features.Hunting
                 Climb(dt);
                 return;
             }
-            bool free = Application.isFocused && !PlayerFocus.CursorWanted && !Resting && !swimming
+            bool free = Application.isFocused && !PlayerFocus.CursorWanted && !PlayerFocus.AllyHeld && !Resting && !swimming
                 && !Health.Fainted && !Effects.Stiff && !Picking && !butchering && !treating && !MovementLocked && !Stunned
                 && !Airborne && !ActionBusy;
             if (!free) return;

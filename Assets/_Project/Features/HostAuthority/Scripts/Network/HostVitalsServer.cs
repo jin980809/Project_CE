@@ -41,7 +41,7 @@ namespace ProjectCE.Features.HostAuthority
                 TemperatureRate = Mathf.Max(t.WarmPerSecond, t.CoolPerSecond),
                 EffectDecay = Mathf.Max(1f, t.RestIllness(RestPose.Sit), t.RestIllness(RestPose.Lie)),
                 HandDrinkPerSecond = Mathf.Max(0f, pondSip) / HandDrinkSeconds,
-                WakeHealth = SurvivorHealth.Max * t.SoloWakeHealth,
+                WakeHealth = SurvivorHealth.Max * Mathf.Max(t.SoloWakeHealth, t.AllyReviveHealth),
                 WakeHunger = t.RespawnHunger,
                 WakeThirst = t.RespawnThirst,
                 FaintSeconds = t.FaintSeconds,

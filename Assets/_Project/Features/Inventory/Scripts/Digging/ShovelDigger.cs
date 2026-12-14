@@ -97,7 +97,7 @@ namespace ProjectCE.Features.Inventory
 
             _hint = null;
             // 건설 모드·가방 창이 좌클릭을 쓰거나, 연료통을 들었거나, 다른 일(조준·줍기·치료 등) 중이면 파지 않는다.
-            if (!holding || PlayerFocus.LeftClickTaken || PlayerFocus.CursorWanted || PlayerFocus.FuelCanHeld
+            if (!holding || PlayerFocus.LeftClickTaken || PlayerFocus.CursorWanted || PlayerFocus.HandsFull
                 || (_worker != null && _worker.IsBusy) || TerrainDig.Current == null)
             {
                 _canDigHere = false;

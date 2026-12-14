@@ -72,11 +72,26 @@ namespace ProjectCE.Core
         /// </summary>
         public static bool FuelCanHeld { get; set; }
 
+        /// <summary>기절한 동료를 업고 있음(사냥 쪽이 적음). 연료통과 같은 것들이 막히고 이동이 느려진다(H-03).</summary>
+        public static bool AllyHeld { get; set; }
+
+        /// <summary>쓰러진 동료가 손 닿는 앞에 있거나 깨우는 중(사냥 쪽이 적음). 그동안 E는 동료 구조 것이다.</summary>
+        public static bool AllyTargeted { get; set; }
+
+        /// <summary>연료통이나 동료를 들어 두 손이 다 찼음. 퀵슬롯·조준·달리기·점프·채집을 하지 않는다.</summary>
+        public static bool HandsFull => FuelCanHeld || AllyHeld;
+
         /// <summary>
-        /// 이번 프레임의 E(상호작용)를 다른 기능이 가져감(연료통 줍기·내려놓기·기장에게 붓기).
+        /// 이번 프레임의 E(상호작용)를 다른 기능이 가져감(연료통 줍기·내려놓기·기장에게 붓기, 동료 업기·깨우기).
         /// 사냥 줍기·모닥불·채집 줍기·보관 상자는 이때 E를 쓰지 않는다.
         /// </summary>
-        public static bool InteractTaken { get; set; }
+        public static bool InteractTaken
+        {
+            get => _interactTaken || AllyHeld || AllyTargeted;
+            set => _interactTaken = value;
+        }
+
+        private static bool _interactTaken;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Reset()
@@ -85,6 +100,8 @@ namespace ProjectCE.Core
             TorchHeld = false;
             FuelCanHeld = false;
             InteractTaken = false;
+            AllyHeld = false;
+            AllyTargeted = false;
             CursorNeeded = false;
             LeftClickTaken = false;
             ChopTargeted = false;
