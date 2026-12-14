@@ -46,6 +46,13 @@ namespace ProjectCE.Features.Hunting
         const float CloseSeconds = .6f, CloseSwingSeconds = 1.3f;
         const bool CloseView = false;
 
+        // 사다리 놓기(12-14): 백뷰는 내려다봐서 화면 맨 위가 거의 수평이라 높은 벽 끝이 안 보인다. 놓을 자리가 있는 동안
+        // 벽 가운데 높이를 덜 내려다보며, 생존자 발부터 꼭대기까지 들어올 만큼 뒤로 물러난다.
+        const float TallPitch = 8, TallMargin = .9f, TallMaxDistance = 15, TallSeconds = .5f;
+        // 벽을 따라 걸으면 자리가 나타났다 사라졌다 하므로, 사라져도 이만큼(초)은 물러난 채로 둔다. 높이가 바뀌면 이 속도(m/s)로 따라간다.
+        const float TallHold = 1f, TallFollow = 8f;
+        float tall, tallHeight, tallLeft;
+
         // 가림 처리: 생존자 가슴 높이를 본다.
         const float OccludeTargetHeight = 1.2f;
         // 지붕 아래(12-10): 머리 위 CoverHeight m 안에 건축물(기본 레이어)이나 땅이 덮여 있으면 가까운 3인칭으로 들어간다.
@@ -205,6 +212,21 @@ namespace ProjectCE.Features.Hunting
             close = Mathf.MoveTowards(close, CloseView && picking ? 1 : 0, dt / Mathf.Lerp(CloseSeconds, CloseSwingSeconds, swing));
         }
 
+        /// <summary>화면에 다 담을 벽의 높이(m, 생존자 발에서부터). 담을 것이 없으면 null. 3인칭 백뷰에서만 쓴다.</summary>
+        public float? TallView { get; set; }
+
+        // 담을 벽이 있으면 물러난 정도(tall)와 높이를 그쪽으로 옮긴다.
+        void TickTall(float dt)
+        {
+            if (TallView.HasValue)
+            {
+                tallHeight = tall <= 0 ? TallView.Value : Mathf.MoveTowards(tallHeight, TallView.Value, TallFollow * dt);
+                tallLeft = TallHold;
+            }
+            else tallLeft -= dt;
+            tall = Mathf.MoveTowards(tall, tallLeft > 0 ? 1 : 0, dt / TallSeconds);
+        }
+
         /// <summary>공중에 떠 있는 동안 뛰어오른 자리의 발 높이. 땅에 있으면 null.</summary>
         public float? JumpBase { get; set; }
 
@@ -218,6 +240,16 @@ namespace ProjectCE.Features.Hunting
             float height = Mathf.Lerp(QuarterHeight, Mathf.Lerp(ThirdHeight, TopHeight, topMix), mode);
             float basePitch = Mathf.Lerp(QuarterPitch, ThirdPitchNow, mode), baseYaw = Mathf.LerpAngle(quarterYaw, thirdYaw, mode);
             float baseDistance = Mathf.Lerp(quarterDistance, ThirdDistanceNow, mode), baseFov = Mathf.Lerp(QuarterFov, Mathf.Lerp(ThirdFov, TopFov, topMix), mode);
+            TickTall(Time.deltaTime);
+            float tallMix = Mathf.SmoothStep(0, 1, tall) * mode * (1 - topMix);
+            if (tallMix > 0)
+            {
+                float half = tallHeight * .5f + TallMargin;
+                height = Mathf.Lerp(height, Mathf.Max(height, tallHeight * .5f), tallMix);
+                baseDistance = Mathf.Lerp(baseDistance, Mathf.Clamp(half / Mathf.Tan(baseFov * .5f * Mathf.Deg2Rad), baseDistance, TallMaxDistance), tallMix);
+                // 각도는 기본값과의 차이만 더해, 마우스로 위아래를 보는 조작은 그대로 먹는다.
+                basePitch = Mathf.Max(MinPitch, basePitch + (TallPitch - ThirdPitch) * tallMix);
+            }
             // 지붕 아래면 가까운 3인칭(탑뷰여도 낮게 백뷰처럼). 천장·벽에 카메라가 박히지 않게 건축물에도 당겨진다.
             indoor = Mathf.MoveTowards(indoor, Covered() ? 1 : 0, Time.deltaTime / IndoorSeconds);
             float inMix = Mathf.SmoothStep(0, 1, indoor) * mode;

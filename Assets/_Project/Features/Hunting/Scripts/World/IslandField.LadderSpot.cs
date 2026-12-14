@@ -108,6 +108,10 @@ namespace ProjectCE.Features.Hunting
             ladderBuilder.SetGhostColor(ladderPreview, LadderPreviewColor);
         }
 
+        // 놓을 자리를 보여 주는 동안 카메라가 담을 높이(발 → 꼭대기).
+        float? LadderSpotHeightAbove() =>
+            nearLadderSpot.HasValue && !PlayerFocus.CursorWanted ? nearLadderSpot.Value.Top.y - _player.position.y : (float?)null;
+
         LadderAnchor? NearestLadderSpot()
         {
             LadderAnchor? best = null;
