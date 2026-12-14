@@ -119,7 +119,7 @@ namespace ProjectCE.Features.Hunting
         {
             _chopping = true;
             RefreshLock();
-            // 도끼날이 줄기에 닿는 자리로 걸어가 줄기 쪽을 본다(생존자가 클립에서 잰 손 위치로 자리를 정함).
+            // 도끼날이 줄기에 닿는 자리로 걸어가 줄기 쪽을 본다(SurvivorMotion.ChopPoint로 자리를 정함).
             if (_field != null) _field.WalkToChop(lookAt);
             else Face(lookAt);
         }

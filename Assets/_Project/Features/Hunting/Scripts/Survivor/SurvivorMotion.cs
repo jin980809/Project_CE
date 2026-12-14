@@ -114,7 +114,6 @@ namespace ProjectCE.Features.Hunting
         float sitBodyClock, sitBodyWeight;
         const float SitBodyBlend = .25f, StandUpBlend = .1f;
         const float TorchArmBlend = .3f;
-        readonly Dictionary<Activity, Vector3> reaches = new Dictionary<Activity, Vector3>();
         readonly List<AnimationClipPlayable> playables = new List<AnimationClipPlayable>();
         readonly List<float> lengths = new List<float>();
         readonly Dictionary<string, int> index = new Dictionary<string, int>();
@@ -167,15 +166,13 @@ namespace ProjectCE.Features.Hunting
         public bool Steady { get; set; }
 
         /// <summary>
-        /// 도끼질 클립에서 오른손이 가장 앞으로 나간 순간(찍는 순간)의 손 위치(모델 기준, m). 클립·뼈가 없으면 null.
-        /// 나무 앞에 설 자리를 정할 때 쓴다(이 점이 줄기 표면에 오도록 선다).
+        /// 도끼질 클립이 찍는 순간 줄기 표면이 있어야 할 곳(모델 기준, m). 나무 앞에 설 자리와 몸 방향을 정할 때 쓴다.
+        /// 오른쪽에서 왼쪽으로 휘둘러 왼쪽 앞을 찍는다. 원본 클립의 손 위치(왼쪽 .41, 앞 .25)에 도끼 자루와 날 길이를 더해 계산했다(12-14).
+        /// 예전 값(오른쪽 .26)은 줄기를 바로 왼쪽 옆에 두어 날이 줄기보다 .6m쯤 앞을 지나갔다.
         /// </summary>
-        public Vector3? ChopHand { get; }
-
-        public Vector3? DrinkHead { get; }
-        /// <summary>그 순간 땅을 짚은 두 손의 가운데(모델 기준, m). 이 점이 물가 끝에 오도록 엎드린다.</summary>
-        public Vector3? DrinkHands { get; }
-        static bool measuredOnce;
+        public static readonly Vector3 ChopPoint = new Vector3(-.70f, .95f, .48f);
+        /// <summary>엎드려 마실 때 땅을 짚은 두 손의 가운데(모델 기준, m). 이 점이 물가 끝에 오도록 엎드린다. 머리는 이보다 .3m쯤 더 앞이다.</summary>
+        public static readonly Vector3 DrinkHands = new Vector3(-.17f, .17f, .34f);
 
         /// <summary>
         /// 앉기·눕기처럼 시작·끝 클립이 도는 중이면(또는 want로 바꾸면 끝 클립이 돌게 되면) true.
@@ -261,8 +258,9 @@ namespace ProjectCE.Features.Hunting
             Once(Activity.LightTorch, "IP_turn_on_torch_01", .4f, 5.5f, 1.5f);
             // 모닥불 앞 동작은 쪼그려 앉는 데까지(standed_crouched_fire 1.2~3.4초)를 먼저 틀고 본 동작을 튼다. 끝나면 서기로 섞여 빠진다.
             Once(Activity.AddWood, "IP_Fire_Add_Wood", 0, 0, 1.3f, CrouchToFire, 1.2f, 3.4f, .45f);
-            Once(Activity.CookPut, "IP_cook_ground_put_food_on_stick", 0, 0, 1.2f, CrouchToFire, 1.2f, 3.4f, .45f);
-            Once(Activity.CookTake, "IP_cook_ground_remove_food_from_stick", 0, 0, 1.2f, CrouchToFire, 1.2f, 3.4f, .45f);
+            // 전용 클립(IP_cook_ground_*)은 바닥에 다리를 뻗고 앉는 동작이라 무릎 꿇은 다음 또 앉아 어색했다. 장작 넣기와 같은 무릎 꿇는 클립을 쓴다(12-14 사용자).
+            Once(Activity.CookPut, "IP_Fire_Add_Wood", 0, 0, 1.3f, CrouchToFire, 1.2f, 3.4f, .45f);
+            Once(Activity.CookTake, "IP_Fire_Add_Wood", 0, 0, 1.3f, CrouchToFire, 1.2f, 3.4f, .45f);
             // 나무 비벼 불 피우기: 시작 → 반복(불이 붙을 때까지) → 끝. 클립을 아직 변환하지 않았으면 빠진다(호출하는 쪽은 시간만 센다).
             Define(Activity.FireStick, "IP_Fire_Stick_Start", "IP_Fire_Stick_Loop", "IP_Fire_Stick_End", .35f);
             // 창 낚시: 물속을 겨누고 찌른 뒤, 잡았으면 물고기를 빼 들고 아니면 빈 창을 거둔다.
@@ -338,80 +336,28 @@ namespace ProjectCE.Features.Hunting
             layers.SetInputWeight(2, 0);
             AnimationPlayableOutput.Create(graph, "Pose", animator).SetSourcePlayable(layers);
             graph.Play();
-            // 작업 자리를 정하려고 클립 속 손·머리 위치를 한 번 잰다(클립을 바꿔도 자리가 저절로 맞게).
-            var chopAct = acts[(int)Activity.Chop];
-            // 가슴 아래에서 오른손이 몸 앞쪽으로 가장 멀리 나오는 순간을 쓴다.
-            if (chopAct != null)
-            {
-                ChopHand = Measure(chopAct.loop, 0, lengths[chopAct.loop], HumanBodyBones.RightHand,
-                    p => p.y < ChopHandMaxHeight && p.z > 0f ? p.z : float.MinValue, out _);
-            }
-            var drinkAct = acts[(int)Activity.Drink];
-            if (drinkAct != null)
-            {
-                DrinkHead = Measure(drinkAct.loop, DrinkLowFrom, DrinkLowTo, HumanBodyBones.Head, p => -p.y, out float low);
-                // 그 순간 두 손(땅을 짚은 손)의 가운데.
-                var left = Measure(drinkAct.loop, low, low, HumanBodyBones.LeftHand, p => 0, out _);
-                var right = Measure(drinkAct.loop, low, low, HumanBodyBones.RightHand, p => 0, out _);
-                if (left.HasValue && right.HasValue) DrinkHands = (left.Value + right.Value) * .5f;
-            }
-            // 한 번 동작에서 오른손이 가장 낮게 내려간 곳(물 뜨기·장작 넣기·꼬치) 또는 가장 앞으로 뻗은 곳(열매 따기).
-            MeasureReach(Activity.FillBowl, p => -p.y);
-            MeasureReach(Activity.AddWood, p => -p.y);
-            MeasureReach(Activity.CookPut, p => -p.y);
-            MeasureReach(Activity.CookTake, p => -p.y);
-            MeasureReach(Activity.PickBerry, p => p.z);
-            var stick = acts[(int)Activity.FireStick];
-            if (stick != null)
-            {
-                var r = Measure(stick.loop, 0, lengths[stick.loop], HumanBodyBones.RightHand, p => -p.y, out _);
-                if (r.HasValue) reaches[Activity.FireStick] = r.Value;
-            }
-            // 창이 손을 떠나는 순간: 던지기 클립에서 오른손이 가장 빠르게 앞으로 나가는 때(그때 물고기를 맞혔는지 본다).
-            // 가장 앞에 있는 때로 재면 겨누는 자세(클립 처음)가 가장 앞이라 0초가 나왔다.
-            var thrust = acts[(int)Activity.SpearThrow];
-            if (thrust != null)
-            {
-                float to = thrust.exitTo > 0 ? thrust.exitTo : lengths[thrust.exit];
-                Vector3? before = null;
-                var r = Measure(thrust.exit, thrust.exitFrom, to, HumanBodyBones.RightHand, p =>
-                {
-                    float speed = before.HasValue ? p.z - before.Value.z : float.NegativeInfinity;
-                    before = p;
-                    return speed;
-                }, out float at);
-                if (r.HasValue)
-                {
-                    reaches[Activity.SpearThrow] = r.Value;
-                    SpearStrike = Mathf.Max(.1f, (at - thrust.exitFrom) / thrust.rate);
-                }
-            }
-            if (!measuredOnce)
-            {
-                measuredOnce = true;
-                var text = new System.Text.StringBuilder("SurvivorMotion: 클립에서 잰 위치(모델 기준 m) 찍는 손 ")
-                    .Append(ChopHand).Append(", 마시는 머리 ").Append(DrinkHead).Append(", 마실 때 손 ").Append(DrinkHands);
-                foreach (var pair in reaches) text.Append(", ").Append(pair.Key).Append(' ').Append(pair.Value);
-                foreach (var pair in castTimes) text.Append(", 던지는 순간 ").Append(pair.Key).Append(' ').Append(pair.Value.ToString("0.00")).Append("초");
-                Debug.Log(text.ToString());
-            }
-        }
-
-        // 한 번 동작(once)의 본 클립 구간에서 오른손 위치 중 score가 가장 큰 것을 reaches에 넣는다.
-        void MeasureReach(Activity activity, Func<Vector3, float> score)
-        {
-            var act = acts[(int)activity];
-            if (act == null) return;
-            float to = act.exitTo > 0 ? act.exitTo : lengths[act.exit];
-            var r = Measure(act.exit, act.exitFrom, to, HumanBodyBones.RightHand, score, out _);
-            if (r.HasValue) reaches[activity] = r.Value;
         }
 
         /// <summary>
-        /// 이 동작을 할 때 오른손이 물체에 닿는 곳(모델 기준, m). 클립에서 잰 값이 없으면 false.
+        /// 이 동작을 할 때 손이 물체에 닿는 곳(모델 기준, m). 정해 둔 값이 없으면 false.
         /// 모닥불·물가·덤불 앞에 설 자리를 정할 때 쓴다(이 점이 물체에 오도록 선다).
         /// </summary>
-        public bool TryReach(Activity activity, out Vector3 reach) => reaches.TryGetValue(activity, out reach);
+        public static bool TryReach(Activity activity, out Vector3 reach) => Reaches.TryGetValue(activity, out reach);
+
+        // 손이 닿는 곳(모델 기준 m, +x 오른쪽, +z 앞). 게임을 켤 때 클립을 재는 방식은 늘 선 자세의 손(0.26, 0.89, 0)이 나와서
+        // 불·물가·덤불에 너무 붙어 섰다(12-14). 변환 전 원본 클립의 뼈를 생존자 몸 크기로 옮겨 계산한 값이며, 클립을 바꾸면 같이 고친다.
+        static readonly Dictionary<Activity, Vector3> Reaches = new Dictionary<Activity, Vector3>
+        {
+            // 물에 담근 그릇을 쥔 오른손, 앞으로 뻗은 오른손.
+            { Activity.FillBowl, new Vector3(.10f, .20f, .51f) },
+            { Activity.PickBerry, new Vector3(.09f, .90f, .60f) },
+            // 장작은 왼손으로 넣는다(오른손은 가만히 있음). 고기 올리기·꺼내기도 같은 클립이다.
+            { Activity.AddWood, new Vector3(-.26f, .35f, .56f) },
+            { Activity.CookPut, new Vector3(-.26f, .35f, .56f) },
+            { Activity.CookTake, new Vector3(-.26f, .35f, .56f) },
+            // 나무 비비기: 두 손 가운데는 앞 .3m지만, 앉고 일어날 때 앞으로 나오는 오른발(앞 .59m)이 화덕 돌에 닿지 않게 더 물러난다.
+            { Activity.FireStick, new Vector3(-.13f, .42f, .54f) },
+        };
 
         readonly Dictionary<Activity, float> castTimes = new Dictionary<Activity, float>();
         readonly Dictionary<Activity, Vector2> reelTimes = new Dictionary<Activity, Vector2>();
@@ -428,9 +374,6 @@ namespace ProjectCE.Features.Hunting
 
         /// <summary>낚시대 시작 클립을 튼 뒤 찌가 손을 떠나는 때(초). 클립이 없으면 false.</summary>
         public bool TryCastTime(Activity activity, out float seconds) => castTimes.TryGetValue(activity, out seconds);
-
-        /// <summary>창 찌르기 클립을 튼 뒤 창이 가장 앞으로 나가는 때(초). 클립이 없으면 null.</summary>
-        public float? SpearStrike { get; private set; }
 
         /// <summary>횃불을 든 오른팔 자세를 얼마나 덮을지(0~1). 횃불을 들면 1.</summary>
         public float TorchArm { get; set; }
@@ -882,37 +825,6 @@ namespace ProjectCE.Features.Hunting
             act.exitFrom = exitFrom;
             act.exitTo = exitTo;
             act.rate = rate;
-        }
-
-        // 물 마시기 클립에서 엎드려 마시는 구간(초, 골반 높이로 잼).
-        const float DrinkLowFrom = 4.2f, DrinkLowTo = 8f;
-        // 도끼를 찍는 손 높이 한계(m). 이보다 높으면 치켜든 순간으로 본다.
-        const float ChopHandMaxHeight = 1.5f;
-        const int MeasureSamples = 40;
-
-        // clip을 from~to초 사이에서 MeasureSamples번 평가해, bone 위치(모델 기준) 중 score가 가장 큰 것을 돌려준다.
-        // 생성자에서 첫 Tick 전에 부르므로 뼈를 움직여도 다음 Tick이 다시 덮어쓴다.
-        Vector3? Measure(int clip, float from, float to, HumanBodyBones bone, Func<Vector3, float> score, out float bestTime)
-        {
-            bestTime = from;
-            if (clip < 0 || !animator.isHuman) return null;
-            var t = animator.GetBoneTransform(bone);
-            if (t == null) return null;
-            for (int i = 0; i < playables.Count; i++) mixer.SetInputWeight(i, i == clip ? 1 : 0);
-            to = Mathf.Min(to, lengths[clip]);
-            Vector3 best = default;
-            float bestScore = float.NegativeInfinity;
-            for (int k = 0; k <= MeasureSamples; k++)
-            {
-                float time = Mathf.Lerp(from, to, k / (float)MeasureSamples);
-                playables[clip].SetTime(time);
-                graph.Evaluate(0);
-                var p = animator.transform.InverseTransformPoint(t.position);
-                float s = score(p);
-                if (s > bestScore) { bestScore = s; best = p; bestTime = time; }
-            }
-            mixer.SetInputWeight(clip, 0);
-            return float.IsNegativeInfinity(bestScore) ? (Vector3?)null : best;
         }
 
         // ---- 클립

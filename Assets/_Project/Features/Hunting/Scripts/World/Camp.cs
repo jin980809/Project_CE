@@ -23,6 +23,9 @@ namespace ProjectCE.Features.Hunting
         // The spit: height of the bar above the ground, and where the pieces sit along it.
         const float SpitHeight = .42f;
         static readonly float[] SpitPlaces = { -.16f, 0, .16f };
+        // 모닥불 창의 네 칸(Station)에 든 것이 매달리는 곳과, 크기(고기는 멀리서도 보이게 키우고, 생선은 옆 칸과 덜 겹치게 줄임).
+        static readonly float[] StationPlaces = { -.255f, -.085f, .085f, .255f };
+        const float StationMeatScale = 1.3f, StationFishScale = .75f;
         static readonly Color Raw = new Color(.78f, .27f, .25f), Done = new Color(.55f, .32f, .15f), Black = new Color(.11f, .08f, .07f);
         const float NoticeSeconds = 2.5f;
 
@@ -55,12 +58,15 @@ namespace ProjectCE.Features.Hunting
 
         readonly int[] counts = new int[Names.Length];
         readonly Piece[] spit = new Piece[3];
+        // 모닥불 창의 칸을 그대로 보여 주는 것. 굽기는 Station이 하고 여기서는 그리기만 한다.
+        readonly Piece[] shown = new Piece[StationSlots];
+        readonly ResourceType[] shownType = new ResourceType[StationSlots];
         readonly Transform root, flames;
         readonly Light glow;
         readonly Material paint, flameMaterial;
         readonly Mesh meatMesh, smallMeatMesh, fishMesh;
         readonly System.Collections.Generic.List<Mesh> meshes = new System.Collections.Generic.List<Mesh>();
-        float clock, noticeTime;
+        float clock, noticeUntil;
         string notice;
         GUIStyle style;
 
@@ -245,7 +251,8 @@ namespace ProjectCE.Features.Hunting
         public void Notify(string text)
         {
             notice = text;
-            noticeTime = NoticeSeconds;
+            // 시각으로 재야 한다. 치운 본진 모닥불(Retire)은 Tick을 받지 않아 남은 시간을 줄이는 방식이면 알림이 사라지지 않는다(12-14).
+            noticeUntil = Time.time + NoticeSeconds;
         }
 
         // ---- The fire
@@ -537,41 +544,49 @@ namespace ProjectCE.Features.Hunting
         // from: 날고기(Meat)·작은 고기(SmallMeat)·날생선(Fish).
         void PlacePiece(int slot, Item from, float heat)
         {
+            spit[slot] = MakePiece(from, SpitPlaces[slot], heat);
+        }
+
+        Piece MakePiece(Item from, float place, float heat)
+        {
             bool small = from == Item.SmallMeat, fish = from == Item.Fish;
-            if (fish && PlaceFishModel(slot, heat)) return;
+            if (fish)
+            {
+                var model = MakeFishModel(place, heat);
+                if (model != null) return model;
+            }
             var mesh = Object.Instantiate(fish ? fishMesh : small ? smallMeatMesh : meatMesh);
             var piece = new Piece { mesh = mesh, colors = mesh.colors, small = small, fish = fish, raw = fish ? FishSchool.Scales : Raw, heat = heat };
             piece.body = Part(fish ? "Fish" : small ? "Small meat" : "Meat", mesh, root, paint);
-            piece.body.localPosition = new Vector3(SpitPlaces[slot], SpitHeight, 0);
+            piece.body.localPosition = new Vector3(place, SpitHeight, 0);
             piece.body.localRotation = Quaternion.Euler(0, 90, 0);
-            spit[slot] = piece;
+            return piece;
         }
 
-        // 인벤토리의 날생선·구운 생선 모델을 꼬챙이에 꽂는다. 모델이 없으면 false(코드 모양을 씀).
-        bool PlaceFishModel(int slot, float heat)
+        // 인벤토리의 날생선·구운 생선 모델을 꼬챙이에 꽂는다. 모델이 없으면 null(코드 모양을 씀).
+        Piece MakeFishModel(float place, float heat)
         {
             var holder = new GameObject("Fish").transform;
             holder.SetParent(root, false);
-            holder.localPosition = new Vector3(SpitPlaces[slot], SpitHeight, 0);
+            holder.localPosition = new Vector3(place, SpitHeight, 0);
             holder.localRotation = Quaternion.Euler(0, 90, 0);
             var raw = ItemModelShape.Fish(ResourceType.Fish, "Raw fish", holder, .75f);
             var roast = ItemModelShape.Fish(ResourceType.RoastFish, "Roast fish", holder, .75f);
             if (raw == null || roast == null)
             {
                 Object.Destroy(holder.gameObject);
-                return false;
+                return null;
             }
             // 탈 때 이 꼬챙이 것만 어두워지게 머티리얼을 복사해 둔다.
             var materials = new System.Collections.Generic.List<Material>();
             foreach (var renderer in roast.GetComponentsInChildren<Renderer>()) materials.AddRange(renderer.materials);
             var colors = new Color[materials.Count];
             for (int i = 0; i < colors.Length; i++) colors[i] = BaseColor(materials[i]);
-            spit[slot] = new Piece
+            return new Piece
             {
                 body = holder, fish = true, heat = heat, raw = FishSchool.Scales,
                 rawModel = raw, roastModel = roast, roastMaterials = materials.ToArray(), roastColors = colors,
             };
-            return true;
         }
 
         static Color BaseColor(Material m) => m.HasProperty("_BaseColor") ? m.GetColor("_BaseColor") : m.color;
@@ -583,25 +598,68 @@ namespace ProjectCE.Features.Hunting
         }
 
         // 생선 모델: 반쯤 익으면 구운 모델로, 다 익은 뒤 더 두면 검게 탄다.
-        static void ShowFishModel(Piece p, float cook)
+        static void ShowFishModel(Piece p, float cook, float burnSeconds)
         {
             bool roasted = p.heat >= cook * FishLooksRoasted;
             if (p.rawModel.gameObject.activeSelf == roasted) p.rawModel.gameObject.SetActive(!roasted);
             if (p.roastModel.gameObject.activeSelf != roasted) p.roastModel.gameObject.SetActive(roasted);
-            float burn = Mathf.Clamp01((p.heat - cook) / BurnSeconds);
+            float burn = Mathf.Clamp01((p.heat - cook) / burnSeconds);
             for (int i = 0; i < p.roastMaterials.Length; i++)
                 SetBaseColor(p.roastMaterials[i], Color.Lerp(p.roastColors[i], Black, burn));
         }
 
         void RemovePiece(int slot)
         {
-            var p = spit[slot];
+            Discard(spit[slot]);
+            spit[slot] = null;
+        }
+
+        static void Discard(Piece p)
+        {
             if (p == null) return;
             Object.Destroy(p.body.gameObject);
             if (p.mesh) Object.Destroy(p.mesh);
             if (p.roastMaterials != null)
                 foreach (var m in p.roastMaterials) Object.Destroy(m);
-            spit[slot] = null;
+        }
+
+        // 모닥불 창의 칸에 든 것을 꼬챙이에 매단다. 칸 내용은 멀티에서도 모두 같으므로 다른 사람이 넣은 것도 보인다.
+        void ShowStation()
+        {
+            for (int i = 0; i < shown.Length; i++)
+            {
+                var slot = Station.GetSlot(i);
+                if (shown[i] != null && (slot.Empty || slot.Type != shownType[i]))
+                {
+                    Discard(shown[i]);
+                    shown[i] = null;
+                }
+                if (slot.Empty) continue;
+                if (shown[i] == null)
+                {
+                    var from = slot.Type == ResourceType.Fish ? Item.Fish : slot.Type == ResourceType.SmallMeat ? Item.SmallMeat : Item.Meat;
+                    shown[i] = MakePiece(from, StationPlaces[i], slot.Elapsed);
+                    shownType[i] = slot.Type;
+                    shown[i].body.localScale = Vector3.one * (from == Item.Fish ? StationFishScale : StationMeatScale);
+                }
+                shown[i].heat = slot.Elapsed;
+                ShowPiece(shown[i], StationBurnSeconds);
+            }
+        }
+
+        // 익은 정도에 맞춰 색을 바꾸고 꼬챙이를 돌린다.
+        void ShowPiece(Piece p, float burnSeconds)
+        {
+            float cook = CookTime(p);
+            if (p.mesh == null) ShowFishModel(p, cook, burnSeconds);
+            else
+            {
+                var color = p.heat < cook ? Color.Lerp(p.raw, Done, p.heat / cook) : Color.Lerp(Done, Black, (p.heat - cook) / burnSeconds);
+                for (int i = 0; i < p.colors.Length; i++) p.colors[i] = color;
+                p.mesh.colors = p.colors;
+            }
+            // The spit is turned now and then.
+            p.body.localRotation = Quaternion.Euler(clock * 25, 90, 0);
         }
 
         // ---- 로컬 멀티(LocalCampSync). 방장만 Host…를 부르고, 모두가 방장이 보낸 상태를 Apply…로 받는다.
@@ -724,7 +782,6 @@ namespace ProjectCE.Features.Hunting
         public bool Tick(float dt)
         {
             clock += dt;
-            noticeTime -= dt;
             // 가방이 없는 씬(HuntingTest)은 장작을 넣을 수 없으니 연료가 줄지 않는다.
             if (Store == null) fire.SetFuel(MaxFuel);
             bool wentOut = fire.Tick(dt);
@@ -743,17 +800,9 @@ namespace ProjectCE.Features.Hunting
             {
                 if (p == null) continue;
                 if (fire.Burning) p.heat += dt;
-                float cook = CookTime(p);
-                if (p.mesh == null) ShowFishModel(p, cook);
-                else
-                {
-                    var color = p.heat < cook ? Color.Lerp(p.raw, Done, p.heat / cook) : Color.Lerp(Done, Black, (p.heat - cook) / BurnSeconds);
-                    for (int i = 0; i < p.colors.Length; i++) p.colors[i] = color;
-                    p.mesh.colors = p.colors;
-                }
-                // The spit is turned now and then.
-                p.body.localRotation = Quaternion.Euler(clock * 25, 90, 0);
+                ShowPiece(p, BurnSeconds);
             }
+            ShowStation();
             return wentOut;
         }
 
@@ -772,7 +821,7 @@ namespace ProjectCE.Features.Hunting
                 Line(new Rect(14 * unit, y, 400 * unit, 24 * unit), Names[i] + " " + counts[i], unit);
                 y += 24 * unit;
             }
-            if (noticeTime > 0 && notice != null)
+            if (notice != null && Time.time < noticeUntil)
             {
                 style.fontSize = Mathf.RoundToInt(20 * unit);
                 style.alignment = TextAnchor.MiddleCenter;
@@ -810,16 +859,22 @@ namespace ProjectCE.Features.Hunting
             if (root != null) Object.Destroy(root.gameObject);
         }
 
-        public void Dispose()
+        static void DisposePieces(Piece[] pieces)
         {
-            fire.Unregister();
-            foreach (var p in spit)
+            foreach (var p in pieces)
             {
                 if (p == null) continue;
                 if (p.mesh) Object.Destroy(p.mesh);
                 if (p.roastMaterials != null)
                     foreach (var m in p.roastMaterials) Object.Destroy(m);
             }
+        }
+
+        public void Dispose()
+        {
+            fire.Unregister();
+            DisposePieces(spit);
+            DisposePieces(shown);
             foreach (var mesh in meshes) if (mesh) Object.Destroy(mesh);
             if (flameMaterial) Object.Destroy(flameMaterial);
         }

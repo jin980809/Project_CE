@@ -31,7 +31,10 @@ namespace ProjectCE.Core
         static Shader shader;
         static bool missing;
         static readonly Dictionary<Material, Material[]> cache = new Dictionary<Material, Material[]>();
-        static Material[] plain;
+        static Material[] plain, bright;
+        // 밝은 곳용: 검은 테의 두께(흰 선보다 바깥으로 나간 만큼 보임)와 색, 선을 카메라 쪽으로 당기는 거리(m).
+        const float EdgeWidth = 9f, BrightLift = .15f;
+        static readonly Color EdgeColor = new Color(.05f, .04f, .03f, .9f);
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics()
@@ -40,6 +43,7 @@ namespace ProjectCE.Core
             missing = false;
             cache.Clear();
             plain = null;
+            bright = null;
         }
 
         /// <summary>셰이더를 찾았는지. 못 찾으면 한 번만 경고하고 아웃라인을 그리지 않는다.</summary>
@@ -75,6 +79,23 @@ namespace ProjectCE.Core
                 cache[original] = pair;
             }
             return pair[mask ? 0 : 1];
+        }
+
+        /// <summary>둘레가 하얗게 밝은 대상에 쓰는 윤곽 재질: 바깥 검은 테(edge) 또는 그 안쪽 흰 선. 잎 모양으로 자르지 않는다.</summary>
+        public static Material OnBright(bool edge)
+        {
+            if (!Ready) return null;
+            if (bright == null)
+            {
+                bright = new[] { New(false, null, 0), New(false, null, 0) };
+                bright[0].name = "Outline edge";
+                bright[0].SetColor("_Color", EdgeColor);
+                bright[0].SetFloat("_Width", EdgeWidth);
+                // 검은 테를 먼저 그리고 흰 선을 그 위에 덮는다.
+                bright[1].renderQueue = LineQueue + 1;
+                foreach (var m in bright) m.SetFloat("_Lift", BrightLift);
+            }
+            return bright[edge ? 0 : 1];
         }
 
         static Material New(bool mask, Texture leaves, float cutoff)

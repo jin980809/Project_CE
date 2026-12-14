@@ -61,7 +61,7 @@ namespace ProjectCE.Features.Inventory
         }
 
         // E로 열 수 있는 가장 가까운 시설(모닥불·증류기 등)에 흰 테두리(12-11). 보관 상자·작업대가 가까우면 E는 그쪽 몫이라 그리지 않는다.
-        // 모닥불은 화덕만(ProcessStation.OutlineBody).
+        // 모닥불은 화덕만(ProcessStation.OutlineBody). 불빛에 둘레 모래가 하얗게 타서 흰 테두리만으로는 안 보이므로 검은 테를 덧댄다(12-14).
         private readonly OutlineMarker _outline = new OutlineMarker();
 
         private void LateUpdate()
@@ -69,7 +69,8 @@ namespace ProjectCE.Features.Inventory
             bool can = ReferenceEquals(_station, null) && !PlayerFocus.CursorWanted && !PlayerFocus.InteractTaken && !(_worker != null && _worker.IsBusy)
                 && StorageChest.Nearest(transform.position) == null && WorkbenchWindow.Nearest(transform.position) == null;
             var station = can ? ProcessStation.Nearest(transform.position) : null;
-            _outline.Set(station == null ? null : station.OutlineBody != null ? station.OutlineBody : station.gameObject);
+            _outline.Set(station == null ? null : station.OutlineBody != null ? station.OutlineBody : station.gameObject,
+                onBright: station != null && station.Style == ProcessStation.Look.Fire);
         }
 
         private void Update()
@@ -172,11 +173,13 @@ namespace ProjectCE.Features.Inventory
             if (ProcessStation.Net != null)
             {
                 ProcessStation.Net.RequestPut(_station, slot.Type, taken);
+                _station.ReportUse(ProcessStation.Use.Put);
                 return;
             }
             int put = _station.Put(slot.Type, taken);
             if (put < taken) Return(slot.Type, taken - put);
             if (put <= 0) Notice("빈 칸이 없어요");
+            else _station.ReportUse(ProcessStation.Use.Put);
         }
 
         // 모닥불 창이면 그 모닥불의 불(같은 자리에 등록됨). 증류기 등은 null.
@@ -195,6 +198,7 @@ namespace ProjectCE.Features.Inventory
             }
             if (_bag.TakeFrom(index, 1) <= 0) return;
             fire.AddWood(1);
+            _station.ReportUse(ProcessStation.Use.Fuel);
             Notice("장작을 넣었어요 (연료 " + FireSource.Duration(fire.Fuel) + ")");
         }
 
@@ -203,11 +207,13 @@ namespace ProjectCE.Features.Inventory
             if (ProcessStation.Net != null)
             {
                 ProcessStation.Net.RequestTake(_station, index);
+                _station.ReportUse(ProcessStation.Use.Take);
                 return;
             }
             bool done = _station.Done(index);
             var got = _station.Take(index);
             if (got.Count == 0) return;
+            _station.ReportUse(ProcessStation.Use.Take);
             var text = new System.Text.StringBuilder();
             foreach (var c in got)
             {
@@ -440,6 +446,8 @@ namespace ProjectCE.Features.Inventory
             {
                 TakeOut(i);
                 e.Use();
+                // 꺼내면 칸이 비어 아래 설명을 만들 수 없다(Recipe가 없어 오류가 났음).
+                return null;
             }
             string paused = _station.IsRunning ? "" : " · " + _station.PausedText;
             switch (stage)

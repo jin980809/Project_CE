@@ -481,7 +481,7 @@ namespace ProjectCE.Features.Hunting
             critters = new TreeCritters(this, transform, paint, fur);
             camp = MakeCamp();
             if (_habitatBehaviour != null && !_homeCampfireOnIsland) camp.Retire();
-            else camps.Add(camp);
+            else AddCamp(camp);
             habitat = _habitatBehaviour as IWildlifeHabitat;
             if (_habitatBehaviour != null && habitat == null)
                 Debug.LogWarning("IslandField: Habitat Behaviour가 IWildlifeHabitat가 아니어서 무시합니다.", this);
@@ -3971,7 +3971,7 @@ namespace ProjectCE.Features.Hunting
             // 물가에 엎드렸을 때 땅을 짚은 두 손이 물가 끝에 오는 자리로 걸어가 물 쪽을 본 다음 마신다. 물가를 못 찾으면 그 자리에서.
             if (waterMap != null && waterMap.TryFindShore(_player.position, ShoreSearch, out var edge, out var toWater))
             {
-                var hands = playerMotion.DrinkHands ?? DefaultDrinkHands;
+                var hands = SurvivorMotion.DrinkHands;
                 var facing = Quaternion.LookRotation(toWater);
                 var at = edge + toWater * HandsOverEdge;
                 GoToSpot(at - facing * new Vector3(hands.x, 0, hands.z), toWater, false, () => StartHandDrink(item));
@@ -4040,18 +4040,18 @@ namespace ProjectCE.Features.Hunting
             }
         }
 
-        // 클립에서 잰 오른손이 target에 닿는 자리로 걸어가 toTarget 쪽을 본 다음 arrived를 부른다.
+        // 클립의 손이 target에 닿는 자리로 걸어가 toTarget 쪽을 본 다음 arrived를 부른다.
         void ActAt(Vector3 target, Vector3 toTarget, SurvivorMotion.Activity activity, System.Action arrived)
         {
             toTarget.y = 0;
             if (toTarget.sqrMagnitude < 1e-4f) toTarget = _player.forward;
             toTarget.Normalize();
-            var reach = playerMotion != null && playerMotion.TryReach(activity, out var r) ? r : DefaultReach;
+            var reach = SurvivorMotion.TryReach(activity, out var r) ? r : DefaultReach;
             var facing = Quaternion.LookRotation(toTarget);
             GoToSpot(target - facing * new Vector3(reach.x, 0, reach.z), toTarget, false, arrived);
         }
 
-        // 클립을 못 잴 때 오른손이 닿는 곳(모델 기준).
+        // 정해 둔 값이 없는 동작에서 손이 닿는 곳(모델 기준).
         static readonly Vector3 DefaultReach = new Vector3(.15f, .3f, .55f);
         // 모닥불 일을 할 때 손을 불 가운데서 이만큼(m) 앞(몸 쪽)에 둔다(불 속에 손을 넣지 않게).
         const float FireHandGap = .3f;
@@ -4068,6 +4068,21 @@ namespace ProjectCE.Features.Hunting
             toFire.y = 0;
             var dir = toFire.sqrMagnitude > 1e-4f ? toFire.normalized : _player.forward;
             ActAt(fire.Fire - dir * FireHandGap, dir, activity, arrived ?? (() => PlayOnce(activity)));
+        }
+
+        void AddCamp(Camp fire)
+        {
+            camps.Add(fire);
+            fire.Station.Used += use => OnStationUsed(fire, use);
+        }
+
+        // 모닥불 창에서 넣거나 꺼냈다: 들고 E로 할 때와 같은 동작을 한다. 효과는 창이 이미 줬다.
+        // 잇달아 여러 개 넣으면 하던 동작 하나로 친다(칸마다 앉았다 일어나지 않게).
+        void OnStationUsed(Camp fire, ProcessStation.Use use)
+        {
+            if (swimming || Health.Fainted || Picking || butchering || treating || aiming || MovementLocked || Stunned || Resting || Climbing || Airborne || ActionBusy) return;
+            ActAtFire(fire, use == ProcessStation.Use.Fuel ? SurvivorMotion.Activity.AddWood
+                : use == ProcessStation.Use.Take ? SurvivorMotion.Activity.CookTake : SurvivorMotion.Activity.CookPut);
         }
 
         // 손에 든 것을 모닥불에 쓸 때 보일 동작: 장작은 넣기, 고기·물은 올리기.
@@ -4087,7 +4102,7 @@ namespace ProjectCE.Features.Hunting
             var toFire = at - _player.position;
             toFire.y = 0;
             var dir = toFire.sqrMagnitude > 1e-4f ? toFire.normalized : _player.forward;
-            var reach = playerMotion.TryReach(SurvivorMotion.Activity.FireStick, out var r) ? r : DefaultReach;
+            var reach = SurvivorMotion.TryReach(SurvivorMotion.Activity.FireStick, out var r) ? r : DefaultReach;
             var facing = Quaternion.LookRotation(dir);
             GoToSpot(at - dir * FireHandGap - facing * new Vector3(reach.x, 0, reach.z), dir, true, null);
         }
@@ -4285,19 +4300,17 @@ namespace ProjectCE.Features.Hunting
         }
 
         // ---- 작업 자리: 나무 앞·물가처럼 클립이 물체에 닿아야 하는 동작은 먼저 그 자리로 걸어가 그쪽을 본다.
-        // 자리는 클립에서 잰 손·머리 위치(SurvivorMotion.ChopHand·DrinkHead)로 정해서, 클립을 바꿔도 저절로 맞는다.
+        // 자리는 클립마다 정해 둔 손 위치(SurvivorMotion.ChopPoint·DrinkHands·TryReach)로 정한다. 클립을 바꾸면 그 값도 고친다.
         // 위치를 옮기는 것뿐이라 로컬 멀티에서는 NetworkSurvivor가 위치를 보내 다른 사람 화면에서도 같은 자리에서 한다.
 
         // 걸어가는 빠르기(m/s)·도는 빠르기(도/초), 이 시간이 지나면 다 못 가도 그 자리에서 시작(초), 이보다 멀면 계산이 어긋난 것으로 보고 제자리.
         const float SpotSpeed = 1.6f, SpotTurn = 540f, SpotLimit = 1.5f, SpotTooFar = 2.5f;
-        // 물가 찾는 거리(m), 두 손을 물가 끝에서 물 쪽으로 이만큼 둔다(m, 음수면 뭍 쪽), 클립을 못 잴 때의 손 위치(모델 기준).
+        // 물가 찾는 거리(m), 두 손을 물가 끝에서 물 쪽으로 이만큼 둔다(m, 음수면 뭍 쪽).
         const float ShoreSearch = 2.5f, HandsOverEdge = 0f;
         // 그릇을 뜰 때 오른손을 물가 끝에서 물 쪽으로 이만큼(m) 내민다(그릇이 물에 잠기게).
         const float BowlOverEdge = .1f;
-        static readonly Vector3 DefaultDrinkHands = new Vector3(0f, .05f, .55f);
-        // 도끼날이 오른손보다 더 나간 거리(m), 줄기를 못 찾을 때의 줄기 반지름(m), 줄기 표면에서 서는 거리 범위(m), 클립을 못 잴 때의 손 위치.
-        const float AxeHeadReach = .3f, DefaultTrunkRadius = .25f, ChopGapMin = .6f, ChopGapMax = 1.3f;
-        static readonly Vector3 DefaultChopHand = new Vector3(.15f, 1.1f, .55f);
+        // 줄기를 못 찾을 때의 줄기 반지름(m), 줄기 표면에서 서는 거리 범위(m).
+        const float DefaultTrunkRadius = .25f, ChopGapMin = .6f, ChopGapMax = 1.3f;
         // 줄기 표면이 밑동에서 이만큼(m) 안에 있어야 그 나무로 본다(기운 야자수 포함).
         const float TrunkSearch = 1.5f;
 
@@ -4370,18 +4383,15 @@ namespace ProjectCE.Features.Hunting
                 return;
             }
             dir.Normalize();
-            // 도끼질 클립은 몸 정면이 아니라 오른쪽 앞으로 찍는다. 줄기 한가운데를 보면 도끼가 줄기 옆 허공을 찍으므로(12-08),
-            // 클립에서 잰 오른손 위치에 도끼날 길이를 더한 "날 끝"이 줄기 쪽을 향하도록 몸을 그 각도만큼 돌린다(12-08 플레이 확인: 처음 부호가 반대였음).
-            var hand = playerMotion?.ChopHand ?? DefaultChopHand;
-            var flatHand = new Vector2(hand.x, hand.z);
-            if (flatHand.sqrMagnitude < 1e-4f) flatHand = new Vector2(DefaultChopHand.x, DefaultChopHand.z);
-            var blade = flatHand + flatHand.normalized * AxeHeadReach;
-            float aside = Mathf.Atan2(blade.x, blade.y) * Mathf.Rad2Deg;
-            var facing = Quaternion.Euler(0, aside, 0) * dir;
+            // 도끼질 클립은 몸 정면이 아니라 왼쪽 앞을 찍는다. 줄기를 똑바로 보면 도끼가 허공을 찍으므로,
+            // 찍는 곳(ChopPoint)이 줄기 쪽에 오도록 몸을 그 각도만큼 반대로(오른쪽으로) 돌린다.
+            var point = SurvivorMotion.ChopPoint;
+            float aside = Mathf.Atan2(point.x, point.z) * Mathf.Rad2Deg;
+            var facing = Quaternion.Euler(0, -aside, 0) * dir;
             chopFacing = Quaternion.LookRotation(facing);
             // 날 끝이 줄기 표면에 닿도록 줄기에서 (날 끝까지 거리)만큼 떨어진 자리로 옮긴다. 너무 멀면 GoToSpot이 제자리에서 돌기만 한다.
-            var surface = TrunkSurface(tree, dir, hand.y);
-            float reach = Mathf.Clamp(blade.magnitude, ChopGapMin, ChopGapMax);
+            var surface = TrunkSurface(tree, dir, point.y);
+            float reach = Mathf.Clamp(new Vector2(point.x, point.z).magnitude, ChopGapMin, ChopGapMax);
             GoToSpot(surface - dir * reach, facing, true, null);
         }
 
@@ -4577,7 +4587,7 @@ namespace ProjectCE.Features.Hunting
         {
             var normal = LandHit(at, out var hit) ? hit.normal : Vector3.up;
             var fire = new Camp(transform, at, normal, paint, false) { Store = supplies };
-            camps.Add(fire);
+            AddCamp(fire);
             if (kindledFrame != Time.frameCount) return;
             StepBackFromFire(fire.Fire);
             camp.Notify("나무를 비벼 모닥불을 피웠어요 (연료 " + FireSource.Duration(fire.Source.Fuel) + (heldItem == null ? ", E로 장작 넣기)" : ", 나무를 들고 E로 장작 넣기)"));

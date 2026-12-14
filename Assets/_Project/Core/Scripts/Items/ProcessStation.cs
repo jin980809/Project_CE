@@ -35,6 +35,9 @@ namespace ProjectCE.Core
         /// <summary>창 모양: 모닥불(걸이 아래 칸과 불), 증류기(위에 넣는 칸, 아래에 나오는 것).</summary>
         public enum Look { Plain, Fire, Still }
 
+        /// <summary>이 PC의 사람이 창에서 한 일: 재료 넣기, 꺼내기, 장작 넣기.</summary>
+        public enum Use { Put, Take, Fuel }
+
         /// <summary>네트워크 종류 번호(동기화·저장에서 시설을 가릴 때).</summary>
         public enum NetKind : byte { None = 0, Campfire = 1, Distiller = 2 }
 
@@ -84,6 +87,11 @@ namespace ProjectCE.Core
 
         /// <summary>칸 내용이 바뀌었다(넣기·꺼내기·맞추기). 시간이 흐르는 것은 따로 알리지 않는다.</summary>
         public event Action Changed;
+
+        /// <summary>이 PC의 사람이 창에서 넣거나 꺼냈다. 창(인벤토리)을 모르는 쪽(사냥)이 시설 앞 동작을 트는 데 쓴다.</summary>
+        public event Action<Use> Used;
+
+        public void ReportUse(Use use) => Used?.Invoke(use);
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetRegistry()
