@@ -66,7 +66,7 @@ namespace ProjectCE.Features.Hunting
         readonly Material paint, flameMaterial;
         readonly Mesh meatMesh, smallMeatMesh, fishMesh;
         readonly System.Collections.Generic.List<Mesh> meshes = new System.Collections.Generic.List<Mesh>();
-        float clock, noticeTime;
+        float clock, noticeUntil;
         string notice;
         GUIStyle style;
 
@@ -247,7 +247,8 @@ namespace ProjectCE.Features.Hunting
         public void Notify(string text)
         {
             notice = text;
-            noticeTime = NoticeSeconds;
+            // 시각으로 재야 한다. 치운 본진 모닥불(Retire)은 Tick을 받지 않아 남은 시간을 줄이는 방식이면 알림이 사라지지 않는다(12-14).
+            noticeUntil = Time.time + NoticeSeconds;
         }
 
         // ---- The fire
@@ -777,7 +778,6 @@ namespace ProjectCE.Features.Hunting
         public bool Tick(float dt)
         {
             clock += dt;
-            noticeTime -= dt;
             // 가방이 없는 씬(HuntingTest)은 장작을 넣을 수 없으니 연료가 줄지 않는다.
             if (Store == null) fire.SetFuel(MaxFuel);
             bool wentOut = fire.Tick(dt);
@@ -817,7 +817,7 @@ namespace ProjectCE.Features.Hunting
                 Line(new Rect(14 * unit, y, 400 * unit, 24 * unit), Names[i] + " " + counts[i], unit);
                 y += 24 * unit;
             }
-            if (noticeTime > 0 && notice != null)
+            if (notice != null && Time.time < noticeUntil)
             {
                 style.fontSize = Mathf.RoundToInt(20 * unit);
                 style.alignment = TextAnchor.MiddleCenter;
