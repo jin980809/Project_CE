@@ -477,7 +477,7 @@ namespace ProjectCE.Features.Hunting
             critters = new TreeCritters(this, transform, paint, fur);
             camp = MakeCamp();
             if (_habitatBehaviour != null && !_homeCampfireOnIsland) camp.Retire();
-            else camps.Add(camp);
+            else AddCamp(camp);
             habitat = _habitatBehaviour as IWildlifeHabitat;
             if (_habitatBehaviour != null && habitat == null)
                 Debug.LogWarning("IslandField: Habitat Behaviour가 IWildlifeHabitat가 아니어서 무시합니다.", this);
@@ -4021,6 +4021,21 @@ namespace ProjectCE.Features.Hunting
             ActAt(fire.Fire - dir * FireHandGap, dir, activity, arrived ?? (() => PlayOnce(activity)));
         }
 
+        void AddCamp(Camp fire)
+        {
+            camps.Add(fire);
+            fire.Station.Used += use => OnStationUsed(fire, use);
+        }
+
+        // 모닥불 창에서 넣거나 꺼냈다: 들고 E로 할 때와 같은 동작을 한다. 효과는 창이 이미 줬다.
+        // 잇달아 여러 개 넣으면 하던 동작 하나로 친다(칸마다 앉았다 일어나지 않게).
+        void OnStationUsed(Camp fire, ProcessStation.Use use)
+        {
+            if (swimming || Health.Fainted || Picking || butchering || treating || aiming || MovementLocked || Stunned || Resting || Climbing || Airborne || ActionBusy) return;
+            ActAtFire(fire, use == ProcessStation.Use.Fuel ? SurvivorMotion.Activity.AddWood
+                : use == ProcessStation.Use.Take ? SurvivorMotion.Activity.CookTake : SurvivorMotion.Activity.CookPut);
+        }
+
         // 손에 든 것을 모닥불에 쓸 때 보일 동작: 장작은 넣기, 고기·물은 올리기.
         static SurvivorMotion.Activity FireActivity(ResourceType held) =>
             held == ResourceType.Wood ? SurvivorMotion.Activity.AddWood : SurvivorMotion.Activity.CookPut;
@@ -4522,7 +4537,7 @@ namespace ProjectCE.Features.Hunting
         {
             var normal = LandHit(at, out var hit) ? hit.normal : Vector3.up;
             var fire = new Camp(transform, at, normal, paint, false) { Store = supplies };
-            camps.Add(fire);
+            AddCamp(fire);
             if (kindledFrame != Time.frameCount) return;
             StepBackFromFire(fire.Fire);
             camp.Notify("나무를 비벼 모닥불을 피웠어요 (연료 " + FireSource.Duration(fire.Source.Fuel) + (heldItem == null ? ", E로 장작 넣기)" : ", 나무를 들고 E로 장작 넣기)"));

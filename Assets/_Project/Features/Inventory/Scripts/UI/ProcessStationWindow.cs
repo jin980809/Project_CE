@@ -172,11 +172,13 @@ namespace ProjectCE.Features.Inventory
             if (ProcessStation.Net != null)
             {
                 ProcessStation.Net.RequestPut(_station, slot.Type, taken);
+                _station.ReportUse(ProcessStation.Use.Put);
                 return;
             }
             int put = _station.Put(slot.Type, taken);
             if (put < taken) Return(slot.Type, taken - put);
             if (put <= 0) Notice("빈 칸이 없어요");
+            else _station.ReportUse(ProcessStation.Use.Put);
         }
 
         // 모닥불 창이면 그 모닥불의 불(같은 자리에 등록됨). 증류기 등은 null.
@@ -195,6 +197,7 @@ namespace ProjectCE.Features.Inventory
             }
             if (_bag.TakeFrom(index, 1) <= 0) return;
             fire.AddWood(1);
+            _station.ReportUse(ProcessStation.Use.Fuel);
             Notice("장작을 넣었어요 (연료 " + FireSource.Duration(fire.Fuel) + ")");
         }
 
@@ -203,11 +206,13 @@ namespace ProjectCE.Features.Inventory
             if (ProcessStation.Net != null)
             {
                 ProcessStation.Net.RequestTake(_station, index);
+                _station.ReportUse(ProcessStation.Use.Take);
                 return;
             }
             bool done = _station.Done(index);
             var got = _station.Take(index);
             if (got.Count == 0) return;
+            _station.ReportUse(ProcessStation.Use.Take);
             var text = new System.Text.StringBuilder();
             foreach (var c in got)
             {

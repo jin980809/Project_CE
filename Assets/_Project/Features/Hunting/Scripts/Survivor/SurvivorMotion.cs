@@ -258,8 +258,9 @@ namespace ProjectCE.Features.Hunting
             Once(Activity.LightTorch, "IP_turn_on_torch_01", .4f, 5.5f, 1.5f);
             // 모닥불 앞 동작은 쪼그려 앉는 데까지(standed_crouched_fire 1.2~3.4초)를 먼저 틀고 본 동작을 튼다. 끝나면 서기로 섞여 빠진다.
             Once(Activity.AddWood, "IP_Fire_Add_Wood", 0, 0, 1.3f, CrouchToFire, 1.2f, 3.4f, .45f);
-            Once(Activity.CookPut, "IP_cook_ground_put_food_on_stick", 0, 0, 1.2f, CrouchToFire, 1.2f, 3.4f, .45f);
-            Once(Activity.CookTake, "IP_cook_ground_remove_food_from_stick", 0, 0, 1.2f, CrouchToFire, 1.2f, 3.4f, .45f);
+            // 전용 클립(IP_cook_ground_*)은 바닥에 다리를 뻗고 앉는 동작이라 무릎 꿇은 다음 또 앉아 어색했다. 장작 넣기와 같은 무릎 꿇는 클립을 쓴다(12-14 사용자).
+            Once(Activity.CookPut, "IP_Fire_Add_Wood", 0, 0, 1.3f, CrouchToFire, 1.2f, 3.4f, .45f);
+            Once(Activity.CookTake, "IP_Fire_Add_Wood", 0, 0, 1.3f, CrouchToFire, 1.2f, 3.4f, .45f);
             // 나무 비벼 불 피우기: 시작 → 반복(불이 붙을 때까지) → 끝. 클립을 아직 변환하지 않았으면 빠진다(호출하는 쪽은 시간만 센다).
             Define(Activity.FireStick, "IP_Fire_Stick_Start", "IP_Fire_Stick_Loop", "IP_Fire_Stick_End", .35f);
             // 창 낚시: 물속을 겨누고 찌른 뒤, 잡았으면 물고기를 빼 들고 아니면 빈 창을 거둔다.
