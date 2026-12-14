@@ -4,8 +4,8 @@ using UnityEngine;
 namespace ProjectCE.Features.WorldGen
 {
     /// <summary>
-    /// 섬 생성이 정한 사다리 자리(큰 나무 발판, 절벽 고원). 켜져 있는 동안 Core의 LadderAnchors에 들어가 있어,
-    /// 사다리를 놓을 때 커서가 근처면 이 자리에 붙습니다. 씬에 배치된 섬에도 그대로 남아 Play에서 다시 들어갑니다.
+    /// 섬 생성이 정한 사다리 자리(큰 나무 발판, 절벽 고원, 큰 바위). 켜져 있는 동안 Core의 LadderAnchors에 들어가 있어,
+    /// 사다리를 가진 사람이 다가가면 이 자리에 놓을 수 있습니다. 씬에 배치된 섬에도 그대로 남아 Play에서 다시 들어갑니다.
     /// 값은 월드 좌표라 섬을 옮기면 다시 만들어야 합니다(섬은 툴로만 만듦).
     /// </summary>
     public sealed class LadderAnchorMarker : MonoBehaviour

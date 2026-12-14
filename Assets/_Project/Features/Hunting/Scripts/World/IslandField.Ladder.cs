@@ -42,6 +42,7 @@ namespace ProjectCE.Features.Hunting
         void UpdateLadder(float dt)
         {
             nearLadder = null;
+            nearLadderSpot = null;
             if (climbLadder != null)
             {
                 Climb(dt);
@@ -52,7 +53,12 @@ namespace ProjectCE.Features.Hunting
                 && !Airborne && !ActionBusy;
             if (!free) return;
             nearLadder = NearestLadder(out nearLadderTop);
-            if (nearLadder == null || !HuntInput.InteractTapped) return;
+            if (nearLadder == null)
+            {
+                UpdateLadderSpot();
+                return;
+            }
+            if (!HuntInput.InteractTapped) return;
             GrabLadder(nearLadder, nearLadderTop);
             HuntInput.ConsumeInteract();
         }

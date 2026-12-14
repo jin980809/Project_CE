@@ -1993,6 +1993,7 @@ namespace ProjectCE.Features.Hunting
             if (!Health.Fainted && !PlayerFocus.CursorWanted) line = RescueHint() ?? line;
             if (line != null)
                 Hint(middle, line, unit);
+            DrawLadderSpot(unit);
             if (!PlayerFocus.CursorWanted && !swimming && hungOrder.Count > 0)
             {
                 string count = carried.Count > 0 ? "토끼 " + carried.Count + "/" + Belt.Capacity : "";
@@ -4623,7 +4624,7 @@ namespace ProjectCE.Features.Hunting
         /// <summary>E를 사냥이 쓰려는 중(줍거나 손질할 짐승이 손 닿는 곳에 있거나 모닥불 옆). 그동안 건설은 E(이어 짓기)를 양보한다.</summary>
         internal bool WantsUseKey => archer != null && camp != null && (Picking || butchering || carcass != null
             || (NearCamp != null && (heldItem == null || NearCamp.TakeOutAction() != null || HeldType is ResourceType put && NearCamp.CanUseHeld(put, out _)))
-            || nearby != null || nearbyRat != null || nearbyCritter != null || nearBush >= 0 || nearTent != null || nearLadder != null || Climbing);
+            || nearby != null || nearbyRat != null || nearbyCritter != null || nearBush >= 0 || nearTent != null || nearLadder != null || nearLadderSpot.HasValue || Climbing);
 
         /// <summary>E를 사냥이 쓰려는 중(주울 짐승이 손 닿는 곳에 있음). 그동안 재료 줍기는 E를 양보한다.</summary>
         /// <summary>조준 중이면 true. 그동안 좌클릭은 활 쏘기라 채집하지 않는다.</summary>
@@ -4632,7 +4633,7 @@ namespace ProjectCE.Features.Hunting
         /// <summary>사냥감을 줍거나 손질하는 중이면 true. 그동안 채집하지 않는다.</summary>
         internal bool HandsBusy => Picking || butchering || Climbing;
 
-        internal bool WantsPickUpKey => archer != null && (Picking || butchering || nearby != null || nearbyRat != null || nearbyCritter != null || nearTent != null || nearLadder != null || Climbing);
+        internal bool WantsPickUpKey => archer != null && (Picking || butchering || nearby != null || nearbyRat != null || nearbyCritter != null || nearTent != null || nearLadder != null || nearLadderSpot.HasValue || Climbing);
 
         internal Vector3 PlayerPosition => _player.position;
 

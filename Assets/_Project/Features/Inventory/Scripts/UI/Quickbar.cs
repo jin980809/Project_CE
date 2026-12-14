@@ -168,7 +168,9 @@ namespace ProjectCE.Features.Inventory
             foreach (var use in _uses)
                 if (use != null && use.CanUseHeld(type, out var hint)) return hint;
             if (Food.IsFood(type)) return Food.IsDrink(type) ? "[좌클릭] 마시기" : "[좌클릭] 먹기";
-            if (Facilities.KindFor(type) != FacilityKind.None) return "[좌클릭] 놓을 자리 고르기";
+            var facility = Facilities.KindFor(type);
+            if (facility != FacilityKind.None)
+                return Facilities.TryGet(facility, out var builder) && builder is IFacilityFixedSpot spot ? spot.Guide : "[좌클릭] 놓을 자리 고르기";
             return null;
         }
 

@@ -14,7 +14,7 @@ namespace ProjectCE.Features.Inventory
     ///   다 지으면 그때 진짜 시설을 짓습니다(멀티에서도 이때 다른 PC에 나타남).
     /// 시설을 짓는 쪽은 Core의 Facilities에 등록된 IFacilityBuilder라서 이 화면은 시설 기능을 모릅니다.
     /// </summary>
-    public class FacilityPlacement : MonoBehaviour
+    public class FacilityPlacement : MonoBehaviour, IFacilityInstaller
     {
 
         // 사람에서 이 거리(m) 안에만 놓는다. 제작하는 동안 움직이지 않으므로 손 닿는 곳이어야 한다.
@@ -79,6 +79,12 @@ namespace ProjectCE.Features.Inventory
             if (Installing || _store == null || _store.Get(item) <= 0 || kind == FacilityKind.None ||
                 !Facilities.TryGet(kind, out var builder) || _worker?.IsDown == true || _worker?.IsBusy == true)
                 return false;
+            // 정해진 자리에서만 놓는 시설(사다리)은 커서로 고르지 않는다.
+            if (builder is IFacilityFixedSpot fixedSpot)
+            {
+                ShowMessage(fixedSpot.Guide);
+                return false;
+            }
 
             Cancel();
             _builder = builder;
@@ -92,6 +98,35 @@ namespace ProjectCE.Features.Inventory
             _ghost.SetActive(false);
             PlayerFocus.Placing = true;
             return true;
+        }
+
+        // 정해진 자리에 바로 설치를 시작한다(사다리 자리에서 E, IFacilityInstaller).
+        public bool InstallAt(ResourceType item, Vector3 spot, Quaternion rotation)
+        {
+            var kind = Facilities.KindFor(item);
+            if (Installing || _store == null || _store.Get(item) <= 0 || kind == FacilityKind.None ||
+                !Facilities.TryGet(kind, out var builder) || _worker?.IsDown == true || _worker?.IsBusy == true)
+                return false;
+            Cancel();
+            if (!builder.CheckSpot(spot, rotation, transform, out var floor, out var reason))
+            {
+                ShowMessage(reason);
+                return false;
+            }
+            _builder = builder;
+            _kind = kind;
+            _item = item;
+            _label = ResourceTypeNames.Korean(item);
+            _spot = floor;
+            _rotation = rotation;
+            // 미리보기는 자리 검사가 잰 길이·기울기로 만들어지므로 검사 뒤에 만든다.
+            _ghost = builder.BuildGhost();
+            _ghost.transform.SetPositionAndRotation(_spot, _rotation);
+            builder.SetGhostColor(_ghost, Valid);
+            ConfirmPlacement();
+            if (Installing) return true;
+            Cancel();
+            return false;
         }
 
         public void Cancel()

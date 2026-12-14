@@ -51,12 +51,22 @@ namespace ProjectCE.Core
 
     /// <summary>
     /// 놓을 자리를 검사하면서 방향도 시설 쪽이 정할 때 IFacilityBuilder와 함께 붙입니다.
-    /// 예: 사다리는 가리킨 곳 근처의 벽을 찾아 등이 벽을 향하게 돌립니다(R로 돌릴 필요 없음).
+    /// 예: 벽에 기대는 시설은 가리킨 곳 근처의 벽을 찾아 등이 벽을 향하게 돌립니다(R로 돌릴 필요 없음).
     /// 놓기 화면은 CheckSpot이 통과하면 SpotRotation을 미리보기·설치 방향으로 씁니다.
     /// </summary>
     public interface IFacilitySpotRotation
     {
         Quaternion SpotRotation { get; }
+    }
+
+    /// <summary>
+    /// 정해진 자리에서만 놓는 시설에 IFacilityBuilder와 함께 붙입니다(12-14 사다리).
+    /// 놓기 화면은 커서로 자리를 고르지 않고 Guide를 보여 줍니다. 설치는 그 시설을 가진 기능이 IFacilityInstaller로 시작합니다.
+    /// </summary>
+    public interface IFacilityFixedSpot
+    {
+        /// <summary>어디서 어떻게 놓는지 안내.</summary>
+        string Guide { get; }
     }
 
     /// <summary>
