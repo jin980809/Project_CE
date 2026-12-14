@@ -280,7 +280,8 @@ namespace ProjectCE.Features.Inventory
             var panel = new Rect(panelX, TopMargin * s + (available - height) * .5f, width, height);
             LastPanel = panel;
             Draw(panel, PanelColor);
-            if (!station) DrawTabs(new Rect(panel.x, panel.y + pad, width, 32 * s));
+            // 탭을 바꾼 이벤트에서는 여기서 멈춘다. 위에서 잰 크기와 craftTab은 이전 탭 것이라, 제작 → 가방이면 그릴 패널(ActivePanel)이 없다.
+            if (!station && DrawTabs(new Rect(panel.x, panel.y + pad, width, 32 * s))) return;
             float top = panel.y + pad + tabsHeight;
             float contentBottom = panel.yMax - pad - footerHeight;
 
@@ -338,9 +339,10 @@ namespace ProjectCE.Features.Inventory
             DrawDragGhost(e);
         }
 
-        // 창 위쪽의 "가방 / 제작" 탭. 누르면 탭을 바꾼다.
-        private void DrawTabs(Rect area)
+        // 창 위쪽의 "가방 / 제작" 탭. 누르면 탭을 바꾸고 true.
+        private bool DrawTabs(Rect area)
         {
+            bool changed = false;
             float s = Scale, tabWidth = 150 * s, gap = 8 * s;
             var e = Event.current;
             // 작업대 탭은 작업대에서 E로 열었을 때만 보인다.
@@ -358,10 +360,12 @@ namespace ProjectCE.Features.Inventory
                 {
                     _tab = tab;
                     _menuSlot = -1;
+                    changed = true;
                     e.Use();
                 }
             }
             _big.normal.textColor = Accent;
+            return changed;
         }
 
         // 가방 칸을 그리고, 커서가 올라간 칸의 설명을 돌려줍니다. 우클릭한 칸은 버립니다. 좌클릭은 눌러 두고 떼거나 끌 때 판정합니다.
