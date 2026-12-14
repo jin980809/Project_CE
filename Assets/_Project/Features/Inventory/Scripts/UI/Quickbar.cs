@@ -112,7 +112,7 @@ namespace ProjectCE.Features.Inventory
             var mouse = Mouse.current;
             // 가방 창이 열려 있으면 숫자키는 가방 창이 칸 옮기기에 쓴다. 건설·설치 중에는 바꾸지 않는다.
             // 연료통을 두 손으로 들고 있는 동안은 퀵슬롯 아이템을 들 수 없다(시트 Item 6101 Slot Hand).
-            bool free = !PlayerFocus.CursorWanted && !PlayerFocus.FuelCanHeld;
+            bool free = !PlayerFocus.CursorWanted && !PlayerFocus.HandsFull;
             if (keyboard != null && free)
                 for (int i = 0; i < Count; i++)
                 {
@@ -170,7 +170,9 @@ namespace ProjectCE.Features.Inventory
             foreach (var use in _uses)
                 if (use != null && use.CanUseHeld(type, out var hint)) return hint;
             if (Food.IsFood(type)) return Food.IsDrink(type) ? "[좌클릭] 마시기" : "[좌클릭] 먹기";
-            if (Facilities.KindFor(type) != FacilityKind.None) return "[좌클릭] 놓을 자리 고르기";
+            var facility = Facilities.KindFor(type);
+            if (facility != FacilityKind.None)
+                return Facilities.TryGet(facility, out var builder) && builder is IFacilityFixedSpot spot ? spot.Guide : "[좌클릭] 놓을 자리 고르기";
             return null;
         }
 

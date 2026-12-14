@@ -3,11 +3,14 @@ using UnityEngine;
 namespace ProjectCE.Core
 {
     /// <summary>
-    /// 섬 생성이 정해 둔 사다리 자리 하나(큰 나무 발판, 절벽 고원). 사다리를 놓을 때 커서가 근처면 이 자리에 붙는다.
+    /// 사다리를 놓을 자리 하나. 섬 생성이 정해 두거나(LadderAnchors), 사람이 보는 벽에서 바로 찾는다(LadderFitter).
     /// 모든 값은 월드 좌표다.
     /// </summary>
     public struct LadderAnchor
     {
+        /// <summary>사다리로 오르는 높이(발에서 걸치는 곳까지, m)의 범위.</summary>
+        public const float MinRise = 1.2f, MaxRise = 12f;
+
         /// <summary>사다리 발(땅 위).</summary>
         public Vector3 Foot;
         /// <summary>사다리 윗부분이 걸치는 가장자리(올라설 면 높이).</summary>

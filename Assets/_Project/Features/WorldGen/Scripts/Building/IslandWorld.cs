@@ -119,6 +119,7 @@ namespace ProjectCE.Features.WorldGen
                     if (Map.Checksum != _placedChecksum)
                         Debug.LogWarning($"[IslandWorld] 씬에 배치된 섬이 현재 생성 규칙(v{IslandMapGenerator.GenVersion})과 다릅니다. 배치된 섬을 그대로 씁니다. 새 규칙을 반영하려면 Build WorldGen Test Scene을 다시 실행하세요.", this);
                     PrepareFormationPlants();
+                    BuildLadderSpots();
                     Debug.Log($"[IslandWorld] 시드 {seed} {IslandShapeBuilder.ShapeName(seed)} (v{IslandMapGenerator.GenVersion}, 체크섬 {Map.Checksum:X8}) 씬에 배치된 섬 사용 {total.ElapsedMilliseconds}ms · 오브젝트 {_objects.Count}, 돌산 {Map.Formations.Count}", this);
                     ConfigureMapReveal();
                     Built?.Invoke(this);
@@ -145,6 +146,7 @@ namespace ProjectCE.Features.WorldGen
             if (Application.isPlaying) PrepareFormationPlants();
             // 12-10 사용자: 시작 구역에는 비행기·기장 말고 아무것도 두지 않는다 → 시작 캠프 소품(텐트·모닥불 등)을 놓지 않는다.
             BuildLandmarks();
+            BuildLadderSpots();
             long objectMs = sw.ElapsedMilliseconds;
 
             MoveSpawnTarget();

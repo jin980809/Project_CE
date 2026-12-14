@@ -3,21 +3,31 @@ using UnityEngine;
 
 namespace ProjectCE.Features.Hunting
 {
-    // 사다리를 놓는 방법(Core의 Facilities에 등록). 가방 창에서 사다리를 고르면 놓기 화면(FacilityPlacement)이 이것을 찾아 쓴다.
-    // 자리 검사(FieldLadder.FindSpot)가 섬 사다리 자리에 붙이거나 커서 근처 벽을 찾아 높이를 재므로, 미리보기도 마지막으로 잰 길이·기울기로 늘었다 줄었다 기운다.
-    // 방향도 찾은 벽에 맞춰 이쪽이 정한다(IFacilitySpotRotation). 놓기 화면은 그 방향으로 미리보기·설치한다.
+    // 사다리를 놓는 방법(Core의 Facilities에 등록). 사다리를 들고 벽 앞에서 좌클릭하면(IslandField.LadderSpot) 놓기 화면(FacilityPlacement)이 이것으로 설치한다.
+    // 커서로 자리를 고르지 않는다(IFacilityFixedSpot). 윤곽은 자리 검사가 마지막으로 준 길이·기울기로 만든다.
     // 다른 PC의 설치 중 윤곽은 그 PC가 잰 값을 모르므로 마지막 값(처음엔 기본값)으로 보인다. 다 지은 사다리는 정확한 모양으로 온다.
-    sealed class LadderBuilder : IFacilityBuilder, IFacilityBuildTime, IFacilitySpotRotation
+    sealed class LadderBuilder : IFacilityBuilder, IFacilityBuildTime, IFacilitySpotRotation, IFacilityFixedSpot
     {
         const float DefaultLength = 4f, DefaultLean = 15f;
         static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         static readonly int ColorId = Shader.PropertyToID("_Color");
         float length = DefaultLength, lean = DefaultLean;
         Quaternion facing = Quaternion.identity;
+        // 사람이 보고 있는 벽에서 방금 찾은 자리. 섬이 정해 둔 목록(LadderAnchors)에는 없으므로 여기 적어 두고 검사·설치 때 쓴다.
+        LadderAnchor? offered;
+
+        public void Offer(LadderAnchor spot) => offered = spot;
+
+        bool Find(Vector3 at, out Vector3 foot, out Quaternion rotation, out float spotLength, out float spotLean, out Vector3 landing) =>
+            offered.HasValue && (offered.Value.Foot - at).sqrMagnitude < .01f
+                ? FieldLadder.ShapeOf(offered.Value, out foot, out rotation, out spotLength, out spotLean, out landing)
+                : FieldLadder.FindSpot(at, out foot, out rotation, out spotLength, out spotLean, out landing);
 
         public Quaternion SpotRotation => facing;
 
         public string Name => "사다리";
+
+        public string Guide => "바위·절벽 벽을 바라보고 [좌클릭]으로 사다리를 놓아요";
 
         public float BuildSeconds => 4f;
 
@@ -33,7 +43,7 @@ namespace ProjectCE.Features.Hunting
             var first = ghost.GetComponentInChildren<Renderer>();
             if (first == null) return;
             var material = first.sharedMaterial;
-            // 자리 검사가 길이·기울기를 새로 쟀으면 같은 재질로 다시 짠다.
+            // 자리가 바뀌어 길이·기울기가 달라졌으면 같은 재질로 다시 짠다.
             if (!FieldLadder.ShapeMatches(ghost.transform, length, lean))
                 FieldLadder.Shape(ghost.transform, length, lean, material, false);
             if (material.HasProperty(BaseColorId)) material.SetColor(BaseColorId, color);
@@ -42,33 +52,23 @@ namespace ProjectCE.Features.Hunting
 
         public bool CheckSpot(Vector3 at, Quaternion rotation, Transform person, out Vector3 floor, out string reason)
         {
-            if (!FieldLadder.FindSpot(at, rotation, out floor, out var found, out float measuredLength, out float measuredLean, out _, out reason)) return false;
-            facing = found;
-            length = measuredLength;
-            lean = measuredLean;
-            foreach (var ladder in FieldLadder.All)
+            if (!Find(at, out floor, out var found, out float spotLength, out float spotLean, out _))
             {
-                if (ladder == null) continue;
-                var gap = ladder.Foot - floor;
-                gap.y = 0;
-                if (gap.sqrMagnitude < .8f * .8f && Mathf.Abs(ladder.Foot.y - floor.y) < 1.5f)
-                {
-                    reason = "이미 사다리가 있어요";
-                    return false;
-                }
+                reason = "사다리를 놓을 수 있는 자리가 아니에요";
+                return false;
             }
-            return true;
+            facing = found;
+            length = spotLength;
+            lean = spotLean;
+            reason = FieldLadder.Occupied(floor) ? "이미 사다리가 있어요" : null;
+            return reason == null;
         }
 
         public void Build(Vector3 position, Quaternion rotation)
         {
-            // 놓기 화면이 방금 CheckSpot으로 확인한 자리(발)·방향이라 다시 재면 같은 값이 나온다.
-            if (FieldLadder.FindSpot(position, rotation, out var foot, out var found, out float measuredLength, out float measuredLean, out var landing, out _))
-                FieldLadder.Build(foot, found, measuredLength, measuredLean, landing);
-            else
-                FieldLadder.Build(position, rotation, length, lean, position + rotation * Tilt() * Vector3.up * length - rotation * Vector3.forward * .7f);
+            // 놓기 화면이 방금 CheckSpot으로 확인한 자리라 같은 값이 나온다.
+            if (Find(position, out var foot, out var found, out float spotLength, out float spotLean, out var landing))
+                FieldLadder.Build(foot, found, spotLength, spotLean, landing);
         }
-
-        Quaternion Tilt() => Quaternion.AngleAxis(-lean, Vector3.right);
     }
 }

@@ -797,10 +797,13 @@ namespace ProjectCE.Features.Hunting
             swimming = waterMap != null && waterMap.TryGetWaterColumn(_player.position, out swimSurface, out depth)
                 && depth >= minDepth && swimSurface - _player.position.y >= (swimming ? .75f : 1.1f);
             UpdateRest();
+            // 쓰러진 동료 업기·깨우기(E)는 다른 모든 E보다 먼저 본다.
+            UpdateRescue(dt);
             // 텐트 E(눕기)는 모닥불·줍기보다 먼저 본다(쓰면 그 프레임 E를 넘기지 않음).
             UpdateTent(dt);
-            // 사다리 E(잡기·놓기)도 줍기보다 먼저 본다. 매달린 동안은 W·S로 오르내리고 걷기·점프는 하지 않는다.
+            // 사다리 E(잡기)도 줍기보다 먼저 본다. 매달린 동안은 W·S로 오르내리고 걷기·점프는 하지 않는다.
             UpdateLadder(dt);
+            UpdateLadderPreview();
             // 박힌 창·화살 회수(E)도 줍기보다 먼저 본다.
             UpdateRetrieve();
             // 창 조준은 Look 앞에서 정한다(UpdateSpearThrow 설명).
@@ -828,7 +831,7 @@ namespace ProjectCE.Features.Hunting
             var direction = Quaternion.Euler(0, moveYaw, 0) * input;
             bool runRequested = !swimming && !aiming && !SpearAimView && input.sqrMagnitude > .01f && HuntInput.Run && Stamina.CanRun;
             // 저체온·고체온·연료통 같은 감소 요인은 곱해서 적용하고, 기본값의 50% 아래로는 내려가지 않는다(통합기획서 6-5).
-            float speed = (swimming ? SwimSpeed * (Stamina.Exhausted ? ExhaustedSwimScale : 1f) : aiming || SpearAimView ? AimWalkSpeed : runRequested ? RunSpeed : WalkSpeed) * Vitals.MoveSpeedScale(PlayerFocus.FuelCanHeld);
+            float speed = (swimming ? SwimSpeed * (Stamina.Exhausted ? ExhaustedSwimScale : 1f) : aiming || SpearAimView ? AimWalkSpeed : runRequested ? RunSpeed : WalkSpeed) * Vitals.MoveSpeedScale(PlayerFocus.FuelCanHeld, allyHeld);
             float yaw = FaceYaw(direction, runRequested);
             // 3인칭(탑뷰·백뷰): 어느 방향이든 옆걸음·뒷걸음하지 않고 몸을 가려는 쪽으로 돌린 뒤 몸 앞쪽으로 걷는다.
             // 마우스로 시점만 돌려 몸과 카메라 방향이 달라도 W는 화면 안쪽으로 몸을 돌려 걷는다.
@@ -841,7 +844,7 @@ namespace ProjectCE.Features.Hunting
                 _player.rotation = Quaternion.RotateTowards(_player.rotation, ChopFacing(), dt * SpotTurn);
             // 몸은 커서 쪽(조준 중에는 조준 방향, 달릴 때는 가는 쪽)을 본다. 그래서 걸을 때는 옆걸음·뒷걸음도 된다.
             // 줍기·손질·건설·나무베기·치료 중에는 그쪽 코드가 몸을 돌리거나 멈춰 있으므로 건드리지 않는다.
-            if (!Picking && !butchering && !treating && !MovementLocked && !Health.Fainted && !Pinned && !Resting && !Effects.Stiff && !motionHold && !Climbing)
+            if (!Picking && !butchering && !treating && !reviving && !MovementLocked && !Health.Fainted && !Pinned && !Resting && !Effects.Stiff && !motionHold && !Climbing)
                 _player.rotation = Quaternion.RotateTowards(_player.rotation, Quaternion.Euler(0, yaw, 0), dt * 720);
             if (turnToWalk)
             {
@@ -870,7 +873,7 @@ namespace ProjectCE.Features.Hunting
             // 공중에서는 걸음 박자를 멈춰, 뛰어오른 순간의 보폭 자세를 그대로 들고 간다.
             bool wasAirborne = Airborne;
             bool swimControl = swimming && Application.isFocused && !PlayerFocus.CursorWanted && !Health.Fainted && !MovementLocked;
-            bool diveHeld = swimControl && !Stamina.Exhausted && HuntInput.DiveHeld;
+            bool diveHeld = swimControl && !allyHeld && !Stamina.Exhausted && HuntInput.DiveHeld;
             bool riseHeld = swimControl && !diveHeld && HuntInput.SwimUpHeld;
             if (swimming)
             {
@@ -894,7 +897,8 @@ namespace ProjectCE.Features.Hunting
             else
             {
                 underwater = false;
-                if (!Climbing) Jump(dt);
+                // 업혀 있는 동안은 업은 사람을 따라가므로 떨어지지 않는다.
+                if (!Climbing && !Carried) Jump(dt);
                 // 사다리에 매달린 높이는 낙하로 치지 않는다(놓으면 그 높이부터 잰다).
                 else fallTop = null;
             }
@@ -914,9 +918,11 @@ namespace ProjectCE.Features.Hunting
             playerMotion.Steady = aiming || archer.Aim > 0;
             playerMotion.Crouch = motionCrouch;
             playerMotion.ActivityRate = swimming ? Mathf.Lerp(.6f, 1f, swimDrive) : 1f;
+            PoseLadder(dt);
             playerMotion.Tick(dt, _player.InverseTransformDirection(travel), blend, runBlend, wasAirborne);
             TickOneShot();
-            archer.SetSwimming(swimWeight);
+            // 헤엄칠 때처럼 사다리에서도 활은 등에 멘다(두 손으로 가로대를 잡음).
+            archer.SetSwimming(Mathf.Max(swimWeight, climbWeight));
             // Ctrl을 누르면 잠수: 헤엄 클립 위에서 몸을 앞으로 숙여 물속으로 들어가는 자세. 물속에서 헤엄쳐 움직여도 조금 숙인다.
             float diveTarget = diveHeld ? 1f : underwater ? swimDrive * .6f : 0f;
             diveBlend = Mathf.MoveTowards(diveBlend, swimming ? diveTarget : 0f, dt * 2.5f);
@@ -976,8 +982,8 @@ namespace ProjectCE.Features.Hunting
         void Jump(float dt)
         {
             float down = 0;
-            // 연료통을 들고는 뛰지 않는다(12-09 결정, 탈출 기능이 PlayerFocus.FuelCanHeld로 알림).
-            if (!Airborne && HuntInput.JumpPressed && Application.isFocused && !PlayerFocus.FuelCanHeld
+            // 연료통이나 동료를 들고는 뛰지 않는다(12-09 결정, 탈출 기능이 PlayerFocus.FuelCanHeld로 알림).
+            if (!Airborne && HuntInput.JumpPressed && Application.isFocused && !PlayerFocus.HandsFull
                 && !aiming && !Picking && !butchering && !treating && !MovementLocked && !Stunned && !Resting && !Effects.Stiff && !motionHold)
             {
                 liftSpeed = Mathf.Sqrt(2 * JumpGravity * JumpHeight);
@@ -1495,7 +1501,7 @@ namespace ProjectCE.Features.Hunting
             nearBush = -1;
             aimedBush = -1;
             bushAim = BushAim.None;
-            if (!Picking && !butchering && (swimming || MovementLocked || Stunned || treating || Resting || Effects.Stiff || Climbing))
+            if (!Picking && !butchering && (swimming || MovementLocked || Stunned || treating || Resting || Effects.Stiff || Climbing || allyHeld))
             {
                 nearby = null;
                 nearbyRat = null;
@@ -1964,7 +1970,7 @@ namespace ProjectCE.Features.Hunting
             DrawInjuryOverlay();
             DrawPinOverlay(unit);
             if (Health.Fainted)
-                line = "기절했어요… " + Mathf.CeilToInt(Health.FaintLeft) + "초 뒤 " + WakePlaceName + "에서 깨어납니다 (재료·음식을 잃고 장비는 남아요)";
+                line = FaintLine();
             else if (Effects.Stiff)
                 line = "몸이 굳어 움직일 수 없어요… " + Mathf.CeilToInt(Effects.Left(SurvivorStatusEffects.Effect.Stiff)) + "초";
             else if (Resting)
@@ -2006,8 +2012,10 @@ namespace ProjectCE.Features.Hunting
             }
             if (line == null && !PlayerFocus.CursorWanted && archer.Switching) line = archer.Stowing ? "활을 등에 메는 중" : "활 꺼내는 중";
             if (RodHeld && !PlayerFocus.CursorWanted && !swimming) line = WithRodHint(line);
+            if (!Health.Fainted && !PlayerFocus.CursorWanted) line = RescueHint() ?? line;
             if (line != null)
                 Hint(middle, line, unit);
+            DrawLadderSpot(unit);
             if (!PlayerFocus.CursorWanted && !swimming && hungOrder.Count > 0)
             {
                 string count = carried.Count > 0 ? "토끼 " + carried.Count + "/" + Belt.Capacity : "";
@@ -2032,13 +2040,13 @@ namespace ProjectCE.Features.Hunting
         // 우클릭을 누르고 있으면 어깨 너머로 조준한다. V로 쿼터뷰와 3인칭을 바꾼다(조작은 FollowCamera 설명 참고).
         void Look()
         {
-            bool held = HuntInput.AimHeld;
+            bool held = HuntInput.AimHeld && !ladderGrip;
             if (!held) aimBlocked = false;
             // 퀵슬롯이 없는 테스트 씬에서는 우클릭으로 활을 먼저 꺼냅니다.
             bool free = Application.isFocused && !Picking && !butchering && !treating && !MovementLocked && !Stunned && !Climbing;
             if (heldItem == null)
             {
-                if (free && !aiming && archer.Stowed && HuntInput.AimPressed) archer.Toggle();
+                if (free && !aiming && archer.Stowed && HuntInput.AimPressed && !ladderGrip) archer.Toggle();
             }
             else
             {
@@ -2361,7 +2369,7 @@ namespace ProjectCE.Features.Hunting
             }
             bool canAim = SpearHeld && !swimming && !Health.Fainted && free && !PlayerFocus.CursorWanted && !ActionBusy && !SpearFlying;
             bool wasAiming = spearAiming;
-            spearAiming = spearThrow < 0 && canAim && HuntInput.AimHeld;
+            spearAiming = spearThrow < 0 && canAim && HuntInput.AimHeld && !ladderGrip;
             if (spearAiming && !wasAiming) cam?.StartAim(_player.eulerAngles.y);
             spearRaise = Mathf.MoveTowards(spearRaise, SpearAimView ? 1 : 0, dt / SpearRaiseSeconds);
             // 다 젖혀 든 뒤에만 던진다(누르자마자 던지면 팔이 젖혀지지 않은 채 나간다).
@@ -3301,11 +3309,11 @@ namespace ProjectCE.Features.Hunting
         }
 #endif
 
-        // 맞아서 밀려나는 중이거나 기절해 있으면 걷기·조준·점프·줍기·손질을 하지 않는다.
-        bool Stunned => stunned > 0 || Health.Fainted || Pinned;
+        // 맞아서 밀려나는 중이거나 기절해 있거나 동료를 깨우는 중이면 걷기·조준·점프·줍기·손질을 하지 않는다.
+        bool Stunned => stunned > 0 || Health.Fainted || Pinned || reviving;
 
-        /// <summary>H로 출혈을 치료하는 중이면 true. 그동안 재료 줍기·건설을 하지 않는다.</summary>
-        internal bool Treating => treating;
+        /// <summary>출혈을 치료하거나 동료를 깨우거나 업고 있으면 true. 그동안 재료 줍기·건설을 하지 않는다.</summary>
+        internal bool Treating => treating || reviving || allyHeld;
 
         /// <summary>기절해서 깨어나기를 기다리는 중이면 true.</summary>
         internal bool IsFainted => Health.Fainted;
@@ -3323,20 +3331,24 @@ namespace ProjectCE.Features.Hunting
 
         /// <summary>작업 기능(HuntingWorker)이 알려 주는 지금 작업 동작(벌목·건설·제작·채집). 없으면 None.</summary>
         internal SurvivorMotion.Activity WorkMotion { get; set; }
+        /// <summary>사다리를 잡고 있어 손에 든 것을 보이지 않을 때(횃불은 그대로 든다).</summary>
+        internal bool HandsOnLadder => Climbing;
         internal bool IsPlayingChop => playerMotion?.Shown == SurvivorMotion.Activity.Chop;
 
-        // 여러 상태가 겹치면 앞의 것을 보인다: 기절 > 수영 > 한 번 동작(마시기·먹기 등) > 휴식 > 치료 > 손질 > 작업.
+        // 여러 상태가 겹치면 앞의 것을 보인다: 기절 > 수영 > 사다리 > 한 번 동작(마시기·먹기 등) > 휴식 > 치료 > 손질 > 작업.
         SurvivorMotion.Activity MotionActivity()
         {
             // 늑대에게 깔려 있을 때도 쓰러진 자세(누움)를 쓴다.
             if (Health.Fainted || Pinned) return SurvivorMotion.Activity.Faint;
             if (swimming) return SurvivorMotion.Activity.Swim;
+            var ladderMotion = LadderMotion;
+            if (ladderMotion != SurvivorMotion.Activity.None) return ladderMotion;
             if (oneShot != SurvivorMotion.Activity.None) return oneShot;
             var rodMotion = RodMotion();
             if (rodMotion.HasValue) return rodMotion.Value;
             if (rest == RestPose.Lie) return SurvivorMotion.Activity.Sleep;
             if (rest == RestPose.Sit) return SurvivorMotion.Activity.Sit;
-            if (treating) return SurvivorMotion.Activity.Treat;
+            if (treating || reviving) return SurvivorMotion.Activity.Treat;
             if (butchering && butcherKneel > 0) return SurvivorMotion.Activity.Butcher;
             // 작업 자리로 걸어가는 동안은 작업 클립 대신 걷는다. 모닥불 세트 설치(제작)는 나무 비비기로 보인다.
             if (!MovementLocked || spotActive) return SurvivorMotion.Activity.None;
@@ -3400,15 +3412,20 @@ namespace ProjectCE.Features.Hunting
                 rest = RestPose.None;
             }
             wasFainted = Health.Fainted;
+            UpdateFaintWait();
             // 줍던 짐승은 동작이 끝나야 허리띠에 정리되므로(약 2.7초, 기절 화면보다 짧음) 그 뒤에 깨운다.
             if (Health.WakeDue && !Picking) WakeAtBase();
         }
 
         // 솔로 기절(H-05): 거점(짓기 전에는 처음 자리)에서 깨어나고, 들고 있던 재료(음식 포함)를 잃고 장비는 유지한다.
         // 장비 = 한 칸에 하나 들어가는 도구·무기·방패(ResourceTypeNames.IsTool). 허리에 매단 짐승과 횃불도 잃는다.
-        // 동료가 옮겨 거점에서 소생시키는 것(H-03)과 전원 기절 롤백(H-04)은 네트워크가 붙으면 여기서 갈라진다.
+        // 서 있는 동료가 있으면 구조 제한 시간이 다 됐을 때(사망)만 온다(H-03, IslandField.Rescue). 전원 기절 롤백(H-04)이 생기면 여기서 갈라진다.
         void WakeAtBase()
         {
+            bool died = awaitingRescue;
+            awaitingRescue = false;
+            // 업혀 있다 깨어나도 업은 사람 자리로 되돌아가지 않게 한다.
+            wasCarried = false;
             while (hungOrder.Count > 0) RemoveCarcass(PutDown());
             carcass = null;
             butchering = false;
@@ -3426,7 +3443,7 @@ namespace ProjectCE.Features.Hunting
             Vitals.WakeUp();
             wasFainted = false;
             snapCamera = true;
-            camp.Notify(WakePlaceName + "에서 깨어났어요. 들고 있던 재료와 음식을 잃었어요");
+            camp.Notify((died ? "구조되지 못해 사망했어요. " + WakePlaceName + "에서 다시 시작해요. 들고 있던" : WakePlaceName + "에서 깨어났어요. 들고 있던") + " 재료와 음식을 잃었어요");
         }
 
         // 장비만 남기고 가방을 비운다(남은 내구도를 잃지 않게 장비는 제자리에 둔다).
@@ -4397,7 +4414,7 @@ namespace ProjectCE.Features.Hunting
                 return;
             }
             // 건설 모드·시설 놓기·창이 열려 커서가 필요할 때는 쉬지 않는다.
-            if (!HuntInput.RestPressed || PlayerFocus.CursorWanted) return;
+            if (!HuntInput.RestPressed || PlayerFocus.CursorWanted || allyHeld) return;
             if (Resting)
             {
                 // 12/8: Z는 앉기 전용(앉기 ↔ 일어나기). 눕기(RestPose.Lie)는 텐트(LieSpot)에서 E로 한다(IslandField.Tent). 누운 채 Z면 일어나 텐트 밖으로 나온다.
@@ -4580,7 +4597,7 @@ namespace ProjectCE.Features.Hunting
         bool Holding(ResourceType type) => HeldType == type;
 
         /// <summary>
-        /// 손에 든 type으로 좌클릭해서 지금 할 수 있는 일(치료·씻기)이 있으면 true와 안내.
+        /// 손에 든 type으로 좌클릭해서 지금 할 수 있는 일(치료·씻기·사다리 놓기)이 있으면 true와 안내.
         /// 12-11: 물 뜨기·모닥불에 넣기는 E로 옮겼다(물가·모닥불 E, UseAtFire). 좌클릭은 손에 든 것을 쓰는 동작만 한다.
         /// </summary>
         internal bool CanUseHeld(ResourceType type, out string hint)
@@ -4598,6 +4615,10 @@ namespace ProjectCE.Features.Hunting
                     if (!Vitals.Bleeding || !Vitals.CanWashWound) break;
                     hint = "[좌클릭 길게] 바닷물로 상처 씻기";
                     return true;
+                case ResourceType.LadderKit:
+                    if (!nearLadderSpot.HasValue) break;
+                    hint = "[좌클릭] 사다리 놓기";
+                    return true;
             }
             return false;
         }
@@ -4614,6 +4635,8 @@ namespace ProjectCE.Features.Hunting
                 case ResourceType.SeaWater when Vitals.Bleeding && Vitals.CanWashWound:
                     StartTreat(true);
                     return true;
+                case ResourceType.LadderKit:
+                    return PlaceLadder();
             }
             return false;
         }
@@ -4856,6 +4879,7 @@ namespace ProjectCE.Features.Hunting
             TickBerries();
             // 다시 시작한 직후에는 섬을 가로질러 날아가지 않게 카메라를 바로 옮긴다.
             cam.JumpBase = jumpBase;
+            cam.TallView = LadderSpotHeightAbove();
             cam.Follow(snapCamera ? 1 : 1 - Mathf.Exp(-6 * dt), Mathf.Max(archer.Aim, spearRaise), kneelNow, pickFacing, archer.Draw);
             ApplyPinView(dt);
             snapCamera = false;
@@ -4872,7 +4896,7 @@ namespace ProjectCE.Features.Hunting
                 aimBlocked = true;
             }
             belt.Follow(archer.RightFist);
-            bool armed = !swimming && SpearHeld && !Health.Fainted;
+            bool armed = !swimming && !Climbing && SpearHeld && !Health.Fainted;
             TickSpear(armed, target, solid);
             TickRod(dt);
             TickFish(dt);
@@ -4931,6 +4955,7 @@ namespace ProjectCE.Features.Hunting
             remains?.Dispose();
             if (campfireBuilder != null) Facilities.Unregister(FacilityKind.Campfire, campfireBuilder);
             UnregisterLadder();
+            ClearRescue();
             playerMotion?.Dispose();
             archer?.Dispose();
             foreach (var h in hares) h.motion.Dispose();

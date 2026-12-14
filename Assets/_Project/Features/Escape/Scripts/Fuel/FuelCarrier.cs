@@ -100,12 +100,15 @@ namespace ProjectCE.Features.Escape
             }
 
             bool busy = _worker != null && _worker.IsBusy;
-            bool free = !PlayerFocus.CursorWanted && !EscapeFuel.Departing && (_crafter == null || !_crafter.IsDown);
+            // 쓰러진 동료가 앞에 있거나 업고 있으면 E는 동료 구조 것이다(기절하며 떨어뜨린 통이 바로 옆에 있어도).
+            bool free = !PlayerFocus.CursorWanted && !PlayerFocus.AllyTargeted && !PlayerFocus.AllyHeld && !EscapeFuel.Departing && (_crafter == null || !_crafter.IsDown);
             _nearCaptain = free && captain != null && captain.InRange(position);
             _nearCan = free && !busy && _carried == null ? NearestCan(position) : null;
             // 들고 있으면 E는 항상 이쪽 것(내려놓기·붓기). 빈손이면 통이나 기장이 가까울 때만.
-            PlayerFocus.InteractTaken = free && (_carried != null || _nearCan != null || (_nearCaptain && !busy));
-            if (!PlayerFocus.InteractTaken) return;
+            // InteractTaken은 동료 구조 중에도 true로 읽히므로, 내 몫인지는 따로 들고 판단한다.
+            bool mine = free && (_carried != null || _nearCan != null || (_nearCaptain && !busy));
+            PlayerFocus.InteractTaken = mine;
+            if (!mine) return;
 
             var keyboard = Keyboard.current;
             if (keyboard == null || !keyboard.eKey.wasPressedThisFrame) return;

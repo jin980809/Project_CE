@@ -7,7 +7,7 @@ namespace ProjectCE.Features.Survival
     // - 동물 공격, 생존 수치(포만감·수분·체온), 상태이상(출혈·중독·식중독)으로 준다. 몸이 축나는 감소는 SurvivorVitals가 Drain으로 넣는다.
     // - 맞은 뒤 RegenDelay가 지나면 저절로 회복한다. 굶주리거나 목이 바짝 마르거나 출혈·중독·식중독이면 멈추고, 휴식 배율을 받는다.
     // - HP 0이면 기절한다(사망·부활 없음). 기절 화면이 끝나면 부르는 쪽(IslandField)이 거점에서 깨운다(솔로, H-05).
-    //   동료가 옮겨 거점에서 소생시키는 것(H-03)과 전원 기절 롤백(H-04)은 네트워크가 붙으면 추가한다.
+    //   서 있는 동료가 있으면 AllyRescueSeconds 동안 기다리고, 동료가 거점에서 깨운다. 시간이 지나면 사망(H-03). 전원 기절 롤백(H-04)은 아직 없다.
     public sealed class SurvivorHealth : IDamageable
     {
         public const float Max = 100;
@@ -59,6 +59,12 @@ namespace ProjectCE.Features.Survival
             if (Fainted || amount <= 0) return;
             Current = Mathf.Max(0, Current - amount);
             if (Fainted) faintTime = tuning.FaintSeconds;
+        }
+
+        // 남은 기절 시간을 정한다. 동료의 구조를 기다리는 동안은 구조 제한 시간을 넣는다(H-03).
+        public void SetFaintLeft(float seconds)
+        {
+            if (Fainted) faintTime = seconds;
         }
 
         // 깨어난다. ratio: 깨어날 때 HP 비율(0~1).

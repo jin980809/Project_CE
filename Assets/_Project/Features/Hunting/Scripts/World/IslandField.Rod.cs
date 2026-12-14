@@ -210,7 +210,7 @@ namespace ProjectCE.Features.Hunting
         void TickRod(float dt)
         {
             if (rodView == null) return;
-            bool show = RodHeld && !swimming && !Health.Fainted;
+            bool show = RodHeld && !swimming && !Climbing && !Health.Fainted;
             var shown = playerMotion != null ? playerMotion.Shown : SurvivorMotion.Activity.None;
             bool clipHands = shown == SurvivorMotion.Activity.RodCast || shown == SurvivorMotion.Activity.RodSit;
             Vector3? bobber = null;

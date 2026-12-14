@@ -20,13 +20,13 @@ namespace ProjectCE.Features.LocalMulti
     /// - 손에 든 것(12-08): 활(등에 메기·꺼내기·겨누는 방향), 돌 창(낚시 겨누는 곳·찌르기·잡은 물고기), 횃불을 보내고,
     ///   남의 아바타는 SurvivorGear로 같은 모양을 그린다. 쏜 화살은 방장을 거쳐 다른 사람 화면에 보이기만 하는 화살로 날아간다.
     /// 섬 상태(시계·채집·건축·모닥불)는 LocalWorldSync·LocalBuildSync가 맞춘다.
-    /// 기절하면 _down을 켜서 다른 사람 화면에서는 아바타가 쓰러진 자세로 보인다(소생은 아직 없음, 각자 거점에서 깨어남).
+    /// 기절하면 _down을 켜서 다른 사람 화면에서는 아바타가 쓰러진 자세로 보인다(동료 업기·소생은 NetworkSurvivor.Rescue).
     ///
     /// 그 밖의 모습(12-08): 손에 든 아이템과 퀵슬롯 도구(HeldItemView), 허리에 맨 토끼·쥐(SurvivorGear),
     /// 시설 설치 중 윤곽(FacilityInstallView)도 바뀔 때만 보내고 남의 아바타에 같은 모습으로 그린다.
     /// </summary>
     [RequireComponent(typeof(NetworkIdentity))]
-    public sealed class NetworkSurvivor : NetworkBehaviour
+    public sealed partial class NetworkSurvivor : NetworkBehaviour
     {
         [SerializeField] private Font _font;
         [Tooltip("닉네임이 보이는 최대 거리(m).")]
@@ -154,14 +154,18 @@ namespace ProjectCE.Features.LocalMulti
                 ReportItems();
                 WatchShots();
                 ReportInstall();
+                ReportRescue();
+                if (isServer) WatchBase();
                 return;
             }
+            if (isServer) WatchBase();
             if (isServer && Time.unscaledTime >= _itemRecheckAt)
             {
                 _itemRecheckAt = Time.unscaledTime + ItemRecheckInterval;
                 ApplyAskedItems();
             }
             Animate(Time.deltaTime);
+            PlaceModel(Time.deltaTime);
             Bleed(Time.deltaTime);
             ShowInstall(Time.deltaTime);
         }
@@ -196,7 +200,9 @@ namespace ProjectCE.Features.LocalMulti
         {
             // 깨어나면 거점으로 옮겨진다. 방장이 믿는 위치(B1)가 그 순간이동을 바로 따르게 한다.
             if (_down && !down) HostAuthority.HostAuthorityServer.NoteWoke(connectionToClient);
+            if (_down == down) return;
             _down = down;
+            RescueDownChanged();
         }
 
         // 내 생존자의 동작·걸음 종류·쪼그린 정도·출혈이 바뀔 때만 방장에게 알린다(방장이 SyncVar로 모두에게 퍼뜨림).
@@ -512,6 +518,7 @@ namespace ProjectCE.Features.LocalMulti
                 return;
             }
             model.name = "Model";
+            KeepModel(model.transform);
 
             try
             {
@@ -537,6 +544,8 @@ namespace ProjectCE.Features.LocalMulti
 
         // 받은 위치가 움직인 거리로 걷기·달리기를 고르고(입력은 받지 않으므로 속도만 본다), 받은 동작을 그대로 튼다.
         // 몸 기준 이동 방향을 넘겨서 조준 중 옆걸음·뒷걸음도 내 화면과 같게 보인다.
+        private FieldLadder _ladder;
+
         private void Animate(float dt)
         {
             if (_motion == null || dt <= 0f) return;
@@ -553,7 +562,8 @@ namespace ProjectCE.Features.LocalMulti
             _speed = Mathf.Lerp(_speed, distance / dt, 1f - Mathf.Exp(-dt * 10f));
 
             var activity = _down ? SurvivorMotion.Activity.Faint : (SurvivorMotion.Activity)_activity;
-            bool walking = _speed > 0.3f && activity != SurvivorMotion.Activity.Swim;
+            bool climbing = SurvivorMotion.OnLadder(activity);
+            bool walking = _speed > 0.3f && activity != SurvivorMotion.Activity.Swim && !climbing;
             float runTarget = Mathf.InverseLerp(WalkSpeed + 0.4f, RunSpeed - 0.6f, _speed);
             _runBlend = Mathf.MoveTowards(_runBlend, walking ? runTarget : 0f, dt * 6f);
             _blend = Mathf.MoveTowards(_blend, walking ? 1f : 0f, dt * 8f);
@@ -563,11 +573,16 @@ namespace ProjectCE.Features.LocalMulti
             _motion.Crouch = _crouch / (float)CrouchSteps;
             // 헤엄은 움직이는 만큼 힘껏 젓는다(내 화면의 IslandField와 같은 규칙).
             _motion.ActivityRate = activity == SurvivorMotion.Activity.Swim ? Mathf.Lerp(.6f, 1f, Mathf.Clamp01(_speed / 1.5f)) : 1f;
+            // 오른 높이는 따로 받지 않는다. 사다리는 모든 PC의 같은 자리에 있으므로 받은 위치에서 잰다.
+            // 한 번 잡은 사다리는 놓을 때까지 그대로 본다(올라서는 동안에는 사다리에서 멀어짐).
+            if (!climbing) _ladder = null;
+            else if (_ladder == null) _ladder = FieldLadder.HeldAt(transform.position);
+            if (_ladder != null) _motion.SetLadder(_ladder, transform.position, dt);
             // 손에 든 것: 클립 전에 지난 자세를 되돌리고, 클립 뒤에 활 자세와 창·횃불을 얹는다(내 화면의 IslandField와 같은 순서).
             bool swimming = activity == SurvivorMotion.Activity.Swim;
             var gear = ReceivedGear;
             if (_down) gear.Held = SurvivorGear.Hand.None;
-            _gear?.BeforeMotion(dt, _motion, gear, walking, _runBlend, swimming);
+            _gear?.BeforeMotion(dt, _motion, gear, walking, _runBlend, swimming || climbing);
             _motion.Tick(dt, transform.InverseTransformDirection(delta), _blend, _runBlend, false);
             _gear?.AfterMotion(dt, _motion, gear, swimming);
 
@@ -575,7 +590,7 @@ namespace ProjectCE.Features.LocalMulti
             if (_heldView != null)
             {
                 _heldView.SetRemote(_heldItem >= 0 && !_down ? (ResourceType)_heldItem : (ResourceType?)null, _stow, _motion.Shown == SurvivorMotion.Activity.Chop,
-                    _gear != null && _gear.ToolSwinging);
+                    _gear != null && _gear.ToolSwinging, climbing);
                 _heldView.Refresh();
             }
         }
@@ -643,6 +658,7 @@ namespace ProjectCE.Features.LocalMulti
             // 나간 사람이 던져 둔 창은 다른 사람 화면에서 지운다(회수할 사람이 없음).
             if (_spearOwner != 0 && _field != null) _field.RemoveRemoteSpears(_spearOwner);
             Unwatch();
+            UnwatchRescue();
             _gear?.Dispose();
             _installView?.Dispose();
             _motion?.Dispose();

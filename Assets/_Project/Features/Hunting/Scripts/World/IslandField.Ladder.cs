@@ -10,19 +10,46 @@ namespace ProjectCE.Features.Hunting
     // - 매달린 동안 W 오르기, S 내리기. 맨 위에서 W를 계속 누르면 꼭대기 면에 올라서고, 맨 아래에서 S면 땅에 내려선다.
     // - [E]를 다시 누르면 손을 놓아 그 자리에서 떨어진다. 맞아서 비틀거리거나 기절·경직되거나 물에 빠져도 손을 놓친다.
     // - 매달린 동안은 걷기·점프·조준·공격·줍기·채집·제작을 하지 않는다. 연료통을 든 채로도 오를 수 있지만 걷기처럼 느려진다(6-5).
-    // - 오르는 클립이 아직 없어 서 있는 자세로 오르내린다.
+    // - 오르기 클립은 움직인 높이만큼 돈다(SurvivorMotion.Climb). 멈추면 가던 쪽 다음 가로대까지 가서 손발을 딛고 선다.
+    // - 꼭대기에 올라서고 꼭대기에서 잡을 때는 전용 클립(SurvivorMotion의 ClimbExit·ClimbEnter)을 틀고, 몸은 그 클립의 진행에 맞춰 옮긴다.
+    //   바닥에서 잡고 내려설 때는 잠깐 옮겨 간다(ladderMove).
     public sealed partial class IslandField
     {
         const float ClimbSpeed = 1.6f;
         // 사다리를 잡을 수 있는 거리(m, 평면)와 높이 차.
         const float LadderReach = 1.1f, LadderReachHeight = .8f;
-        // 맨 위 칸: 발이 꼭대기 면보다 이만큼 아래. 여기서 W를 더 누르면 올라선다.
-        const float LadderTopGap = .4f;
+        // 바닥에서 잡기·내려서기에 걸리는 시간(초), 꼭대기에서 잡을 자리로 옮겨 서는 속도(m/s).
+        const float LadderMoveSeconds = .3f, LadderWalkSpeed = 2.6f;
+        // 올라서는 클립이 이보다(초) 늦어지면 기다리지 않고 끝낸다.
+        const float LadderTopLimit = 4f;
 
         LadderBuilder ladderBuilder;
         FieldLadder nearLadder, climbLadder;
         bool nearLadderTop;
         float climbHeight;
+        // 마지막으로 움직인 쪽(+1 위, -1 아래). 멈출 때 그쪽 가로대에서 선다.
+        float climbWay = 1f;
+
+        // 사다리를 잡거나 떠나는 중의 단계: 바닥에서 잡기, 꼭대기에서 잡을 자리에 서기 → 잡고 매달리기, 꼭대기로 올라서기, 바닥에 내려서기.
+        enum LadderStep { Grab, TopStand, TopEnter, TopExit, Leave }
+
+        struct LadderMove
+        {
+            public LadderStep Step;
+            public Vector3 From, To;
+            public Quaternion Turn;
+            public float Seconds, Time;
+        }
+
+        LadderMove? ladderMove;
+        float climbWeight;
+
+        // 우클릭을 이만큼(초) 누르고 있으면 회수한다. 다른 시설 회수(건설)와 같은 시간.
+        const float LadderReclaimSeconds = .5f;
+        // 사다리 앞에서 누른 우클릭을 아직 떼지 않음. 그동안 활·창은 겨누지 않는다.
+        bool ladderGrip;
+        float ladderReclaim;
+        FieldLadder reclaimLadder;
 
         /// <summary>사다리에 매달려 있으면 true.</summary>
         internal bool Climbing => climbLadder != null;
@@ -36,23 +63,34 @@ namespace ProjectCE.Features.Hunting
         void UnregisterLadder()
         {
             if (ladderBuilder != null) Facilities.Unregister(FacilityKind.Ladder, ladderBuilder);
+            if (ladderPreview != null) Destroy(ladderPreview);
         }
 
         // UpdateTent 바로 뒤에서: 매달려 있으면 오르내리고, 아니면 가까운 사다리를 찾아 E를 받는다.
         void UpdateLadder(float dt)
         {
             nearLadder = null;
+            nearLadderSpot = null;
+            // 우클릭을 떼기 전까지는 회수하던 손으로 본다(회수하자마자 활을 겨누지 않게).
+            if (!HuntInput.AimHeld) ladderGrip = false;
             if (climbLadder != null)
             {
                 Climb(dt);
                 return;
             }
-            bool free = Application.isFocused && !PlayerFocus.CursorWanted && !Resting && !swimming
+            bool free = Application.isFocused && !PlayerFocus.CursorWanted && !PlayerFocus.AllyHeld && !Resting && !swimming
                 && !Health.Fainted && !Effects.Stiff && !Picking && !butchering && !treating && !MovementLocked && !Stunned
                 && !Airborne && !ActionBusy;
             if (!free) return;
             nearLadder = NearestLadder(out nearLadderTop);
-            if (nearLadder == null || !HuntInput.InteractTapped) return;
+            if (nearLadder == null)
+            {
+                // 누른 채 멀어지면 회수는 처음부터 다시 한다.
+                reclaimLadder = null;
+                UpdateLadderSpot();
+                return;
+            }
+            if (UpdateLadderReclaim(dt) || !HuntInput.InteractTapped) return;
             GrabLadder(nearLadder, nearLadderTop);
             HuntInput.ConsumeInteract();
         }
@@ -95,9 +133,65 @@ namespace ProjectCE.Features.Hunting
         {
             if (aiming) SetAiming(false);
             climbLadder = ladder;
-            IgnoreLadder(ladder, true);
-            climbHeight = fromTop ? Mathf.Max(0f, ladder.Length - LadderTopGap) : 0f;
-            HoldLadder();
+            climbWay = fromTop ? -1f : 1f;
+            // 꼭대기에서는 올라서는 자리에 벽 쪽을 보고 선 다음, 뒤로 내려가며 잡는다. 바닥에서는 가장 낮은 가로대에 발을 올린다.
+            climbHeight = fromTop ? ladder.TopHold : Mathf.Repeat(ladder.TopHold, FieldLadder.RungStep);
+            if (fromTop) StartLadderMove(LadderStep.TopStand, ladder.Landing, Mathf.Max(.25f, Vector3.Distance(_player.position, ladder.Landing) / LadderWalkSpeed));
+            else StartLadderMove(LadderStep.Grab, ladder.ClimbPoint(climbHeight), LadderMoveSeconds);
+        }
+
+        void StartLadderMove(LadderStep step, Vector3 to, float seconds)
+        {
+            ladderMove = new LadderMove { Step = step, From = _player.position, To = to, Turn = _player.rotation, Seconds = seconds };
+        }
+
+        void TickLadderMove(float dt)
+        {
+            var move = ladderMove.Value;
+            move.Time += dt;
+            ladderMove = move;
+            float t = Mathf.Clamp01(move.Time / move.Seconds);
+            // 클립이 있으면 그 진행을 따른다(다른 자세와 섞이는 동안 클립이 기다리므로 시계로 재면 어긋남).
+            bool top = move.Step == LadderStep.TopEnter || move.Step == LadderStep.TopExit;
+            if (top && move.Time < LadderTopLimit && playerMotion.Has(LadderMotion)) t = playerMotion.LadderTop;
+
+            // 오를 때는 먼저 위로 나온 다음 앞으로, 내려갈 때는 먼저 뒤로 나간 다음 아래로 간다(몸이 바위를 지나지 않게).
+            float up = t, across = t;
+            if (move.Step == LadderStep.TopExit) { up = Mathf.InverseLerp(.1f, .6f, t); across = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.45f, .8f, t)); }
+            else if (move.Step == LadderStep.TopEnter) { across = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.12f, .5f, t)); up = Mathf.InverseLerp(.3f, .9f, t); }
+            var at = Vector3.Lerp(move.From, move.To, across);
+            at.y = Mathf.Lerp(move.From.y, move.To.y, up);
+            TeleportPlayer(at);
+            _player.rotation = Quaternion.Slerp(move.Turn, Quaternion.LookRotation(-climbLadder.Front), move.Time / Mathf.Min(move.Seconds, LadderMoveSeconds));
+            if (t < 1f) return;
+            ladderMove = null;
+            if (move.Step == LadderStep.TopStand) StartLadderMove(LadderStep.TopEnter, climbLadder.ClimbPoint(climbLadder.TopHold), SurvivorMotion.LadderTopSeconds);
+            else if (move.Step == LadderStep.TopExit || move.Step == LadderStep.Leave) climbLadder = null;
+        }
+
+        // 사다리에서 지금 보일 동작. 사다리 앞에서 자리를 잡거나 바닥에 내려서는 동안은 선 자세라 None.
+        SurvivorMotion.Activity LadderMotion
+        {
+            get
+            {
+                if (climbLadder == null) return SurvivorMotion.Activity.None;
+                if (!ladderMove.HasValue) return SurvivorMotion.Activity.Climb;
+                var move = ladderMove.Value;
+                switch (move.Step)
+                {
+                    case LadderStep.Grab: return move.Time > move.Seconds * .3f ? SurvivorMotion.Activity.Climb : SurvivorMotion.Activity.None;
+                    case LadderStep.TopEnter: return SurvivorMotion.Activity.ClimbEnter;
+                    case LadderStep.TopExit: return SurvivorMotion.Activity.ClimbExit;
+                    default: return SurvivorMotion.Activity.None;
+                }
+            }
+        }
+
+        // playerMotion.Tick 앞에서: 지금 높이와 기울기를 클립에 알린다.
+        void PoseLadder(float dt)
+        {
+            climbWeight = Mathf.MoveTowards(climbWeight, climbLadder != null ? 1f : 0f, dt * 5f);
+            if (climbLadder != null) playerMotion.SetLadder(climbLadder, _player.position, dt);
         }
 
         void Climb(float dt)
@@ -115,6 +209,11 @@ namespace ProjectCE.Features.Hunting
                 LetGoLadder();
                 return;
             }
+            if (ladderMove.HasValue)
+            {
+                TickLadderMove(dt);
+                return;
+            }
             if (HuntInput.InteractTapped)
             {
                 HuntInput.ConsumeInteract();
@@ -122,16 +221,23 @@ namespace ProjectCE.Features.Hunting
                 return;
             }
             float input = Application.isFocused && !PlayerFocus.CursorWanted ? HuntInput.Move.y : 0f;
-            float top = Mathf.Max(0f, ladder.Length - LadderTopGap);
-            climbHeight += input * ClimbSpeed * Vitals.MoveSpeedScale(PlayerFocus.FuelCanHeld) * dt;
+            float top = ladder.TopHold;
+            float step = ClimbSpeed * Vitals.MoveSpeedScale(PlayerFocus.FuelCanHeld) * dt;
+            if (Mathf.Abs(input) > .1f)
+            {
+                climbWay = Mathf.Sign(input);
+                climbHeight += input * step;
+            }
+            else climbHeight = Mathf.MoveTowards(climbHeight, RestRung(top), step);
             if (climbHeight >= top && input > .1f)
             {
-                StepOffLadder(ladder.Landing, ladder);
+                StartLadderMove(LadderStep.TopExit, ladder.Landing, SurvivorMotion.LadderTopSeconds);
                 return;
             }
             if (climbHeight <= 0f && input < -.1f)
             {
-                StepOffLadder(ladder.BottomStand, ladder);
+                var stand = BottomOf(ladder);
+                StartLadderMove(LadderStep.Leave, stand, LadderMoveSeconds);
                 return;
             }
             climbHeight = Mathf.Clamp(climbHeight, 0f, top);
@@ -145,42 +251,74 @@ namespace ProjectCE.Features.Hunting
             _player.rotation = Quaternion.LookRotation(-climbLadder.Front);
         }
 
-        // 꼭대기 면 또는 발치 앞에 내려선다. 위에서는 벽 안쪽(사다리 반대쪽)을, 아래에서는 사다리를 본 채로.
-        void StepOffLadder(Vector3 point, FieldLadder ladder)
+        // 멈출 때 설 높이: 가던 쪽의 가로대. 가로대에 맞는 높이라야 딛는 자세의 손발이 가로대에 놓인다.
+        float RestRung(float top)
         {
-            IgnoreLadder(ladder, false);
-            climbLadder = null;
-            TeleportPlayer(point);
-            _player.rotation = Quaternion.LookRotation(-ladder.Front);
+            float below = (top - climbHeight) / FieldLadder.RungStep;
+            int rung = climbWay > 0f ? Mathf.FloorToInt(below + .01f) : Mathf.CeilToInt(below - .01f);
+            float rest = top - rung * FieldLadder.RungStep;
+            return rest >= 0f ? rest : rest + FieldLadder.RungStep;
         }
 
         // 그 자리에서 손을 놓는다. 다음 프레임부터 점프와 같은 중력으로 떨어진다.
         void LetGoLadder()
         {
-            if (climbLadder != null) IgnoreLadder(climbLadder, false);
             climbLadder = null;
+            ladderMove = null;
             bodyGrounded = false;
         }
 
-        // 매달린 동안은 사다리 기둥과 몸이 부딪히지 않게 한다(사다리 바로 앞에 붙어 있으므로).
-        void IgnoreLadder(FieldLadder ladder, bool ignore)
+        // 사다리 앞이나 꼭대기에서 우클릭을 길게: 무엇을 들고 있든 사다리를 그대로 가방에 넣어 다시 쓴다(12-14 사용자). 회수했으면 true.
+        // 이미 활·창을 겨누거나 낚싯줄을 던져 둔 채 사다리 곁을 지나갈 때는 그 우클릭을 빼앗지 않는다.
+        bool UpdateLadderReclaim(float dt)
         {
-            if (ladder.Colliders == null) return;
-            foreach (var c in ladder.Colliders)
-                if (c != null) Physics.IgnoreCollision(body, c, ignore);
+            if (HuntInput.AimPressed && !aiming && !SpearAimView && !RodLineOut)
+            {
+                ladderGrip = true;
+                reclaimLadder = nearLadder;
+                ladderReclaim = 0f;
+            }
+            if (!ladderGrip || reclaimLadder != nearLadder || supplies == null)
+            {
+                ladderReclaim = 0f;
+                reclaimLadder = null;
+                return false;
+            }
+            ladderReclaim += dt;
+            if (ladderReclaim < LadderReclaimSeconds) return false;
+            ladderReclaim = 0f;
+            reclaimLadder = null;
+            if (supplies.Add(ResourceType.LadderKit, 1) < 1)
+            {
+                camp.Notify("가방이 가득 차 사다리를 회수할 수 없어요");
+                return false;
+            }
+            nearLadder.Demolish();
+            nearLadder = null;
+            camp.Notify("+사다리 1 (회수)");
+            return true;
+        }
+
+        // 맨 아래에서 내려설 자리. 좁은 턱에서는 사다리 앞이 허공일 수 있어, 그러면 사다리 발 자리에 선다.
+        static Vector3 BottomOf(FieldLadder ladder)
+        {
+            var stand = ladder.BottomStand;
+            const int mask = 1 | (1 << WorldLayers.Ground) | (1 << WorldLayers.Obstacle);
+            return Physics.Raycast(stand + Vector3.up * .8f, Vector3.down, 1.4f, mask, QueryTriggerInteraction.Ignore) ? stand : ladder.Foot;
         }
 
         string LadderHint()
         {
             if (Climbing)
             {
-                float top = Mathf.Max(0f, climbLadder.Length - LadderTopGap);
-                string up = climbHeight >= top - .01f ? "[W] 올라서기" : "[W] 오르기";
+                string up = climbHeight >= climbLadder.TopHold - FieldLadder.RungStep ? "[W] 올라서기" : "[W] 오르기";
                 string down = climbHeight <= .01f ? "[S] 내려서기" : "[S] 내려가기";
                 return up + "   " + down + "   [E] 손 놓기";
             }
             if (nearLadder == null) return null;
-            return nearLadderTop ? "[E] 사다리 잡고 내려가기" : "[E] 사다리 잡기";
+            if (reclaimLadder == nearLadder && ladderReclaim > 0f)
+                return "사다리 회수 중 " + Mathf.RoundToInt(100 * Mathf.Clamp01(ladderReclaim / LadderReclaimSeconds)) + "%";
+            return (nearLadderTop ? "[E] 사다리 잡고 내려가기" : "[E] 사다리 잡기") + "   [우클릭 길게] 회수";
         }
     }
 }

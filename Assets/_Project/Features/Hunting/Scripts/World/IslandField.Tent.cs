@@ -39,7 +39,7 @@ namespace ProjectCE.Features.Hunting
                 if (rest != RestPose.Lie || tentIn == null) LeaveTent();
                 return;
             }
-            bool free = Application.isFocused && !PlayerFocus.CursorWanted && !PlayerFocus.FuelCanHeld && !Resting && !swimming
+            bool free = Application.isFocused && !PlayerFocus.CursorWanted && !PlayerFocus.HandsFull && !Resting && !swimming
                 && !Health.Fainted && !Effects.Stiff && !Picking && !butchering && !treating && !MovementLocked && !Stunned
                 && !aiming && !Airborne && !ActionBusy;
             if (!free) return;

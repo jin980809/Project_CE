@@ -16,10 +16,11 @@ namespace ProjectCE.Features.Hunting
     ///   조준·방패 중 옆걸음·뒷걸음은 몸 기준 이동 방향으로 앞·뒤·옆 클립을 나눠 섞는다. Steady면 서기 자세를 고정한다(조준).
     /// - 상태(Style): 저체온이면 추운 걸음, 크게 다쳤거나 몸이 굳으면 다친 걸음으로 바꾼다.
     /// - 활동(Activity): 앉기·잠·수영·치료·손질·작업·기절. 시작·반복·끝 클립이 있으면 차례로 틀고, 없으면 부드럽게 넘어간다.
+    /// - 사다리(Climb): 시계가 아니라 오른 높이로 클립을 돌린다(SurvivorMotion.Climb).
     /// - Crouch: 줍기처럼 무릎 꿇는 정도(0~1)를 호출하는 쪽이 정하면 그만큼 쪼그린 자세를 섞는다.
     /// 클립이 하나라도 없으면 경고만 남기고 서 있는 클립으로 대신한다(게임은 멈추지 않음).
     /// </summary>
-    public sealed class SurvivorMotion : IDisposable
+    public sealed partial class SurvivorMotion : IDisposable
     {
         // 값은 네트워크로 보내므로(NetworkSurvivor) 새 활동은 끝에 붙인다.
         public enum Activity : byte
@@ -29,6 +30,7 @@ namespace ProjectCE.Features.Hunting
             SpearAim, SpearThrow, SpearCatch, SpearMiss,
             RodCast, RodSit,
             Dig,
+            Climb, ClimbExit, ClimbEnter,
         }
         public enum Style : byte { Normal, Cold, Hurt }
 
@@ -298,6 +300,8 @@ namespace ProjectCE.Features.Hunting
                 Trim(drink, 0, 0, 1.1f, 11.6f, DrinkRate);
             }
 
+            DefineClimb();
+
             clocks = new float[playables.Count];
             clipSpeeds = new float[playables.Count];
             foreach (int i in gaitClips) clipSpeeds[i] = ClipSpeed(i);
@@ -555,6 +559,8 @@ namespace ProjectCE.Features.Hunting
                 if (from >= 0) weights[from] += act * keep;
             }
 
+            SplitClimb();
+
             // 움찔: 들어갈 때 빠르게, 끝날 때 천천히 빠진다.
             if (flinchTime >= 0)
             {
@@ -580,6 +586,7 @@ namespace ProjectCE.Features.Hunting
             if (from >= 0) times[from] = fromTime;
             if (current != Activity.None) times[shown] = ShownTime();
             if (flinchTime >= 0) times[flinch] = flinchTime;
+            TimeClimb();
 
             for (int i = 0; i < playables.Count; i++)
             {
@@ -609,6 +616,7 @@ namespace ProjectCE.Features.Hunting
                 layers.SetInputWeight(2, sitBodyWeight);
             }
             graph.Evaluate(0);
+            PlaceClimb(dt);
             // 걷기·달리기 클립은 고개를 숙여 땅을 보고 걸어서, 움직이는 만큼 시선을 수평으로 들어 준다.
             LevelHead(moveWeight);
         }
@@ -711,7 +719,7 @@ namespace ProjectCE.Features.Hunting
             else if (want != current && want != Activity.None && Direct(current, want))
             {
                 // 하던 것을 끝내지 않고 바로 넘어간다(무엇을 하든 기절·수영): 지금 자세에서 새 반복 클립으로 겹쳐 넘긴다.
-                CrossTo(want, DirectBlend);
+                CrossTo(want, OnLadder(want) ? LadderBlend : DirectBlend);
                 stage = Stage.Loop;
                 shown = acts[(int)want].loop;
             }
@@ -793,7 +801,8 @@ namespace ProjectCE.Features.Hunting
             else actWeight = Mathf.Min(Mathf.MoveTowards(actWeight, 1, dt / act.fade), target);
         }
 
-        static bool Direct(Activity now, Activity next) => next == Activity.Faint || next == Activity.Swim;
+        static bool Direct(Activity now, Activity next) => next == Activity.Faint || next == Activity.Swim
+            || OnLadder(now) && OnLadder(next);
 
         // 지금 보이는 자세를 seconds초 동안 남겨 두고(from) 다른 활동으로 바꾼다.
         void CrossTo(Activity next, float seconds)

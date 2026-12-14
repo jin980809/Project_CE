@@ -18,6 +18,7 @@ namespace ProjectCE.Features.Hunting
         private bool _chopping;
         // 삽으로 땅 파는 중(12-10, ShovelDigger).
         private bool _digging;
+        internal bool HandsOnLadder => _field != null && _field.HandsOnLadder;
         internal bool IsPlayingChop => _field != null && _field.IsPlayingChop;
         /// <summary>도끼·곡괭이·삽을 내려찍는 중(12-11). 손에 든 도구 모델이 휘두르는 손을 따라가게 한다.</summary>
         internal bool IsSwingingTool => _field != null && _field.ToolSwingPhase >= 0;
