@@ -507,6 +507,7 @@ namespace ProjectCE.Features.Hunting
             campfireBuilder = new CampfireBuilder(this);
             Facilities.Register(FacilityKind.Campfire, campfireBuilder);
             RegisterLadder();
+            RegisterTorch();
             if (heldItem != null) archer.StowNow();
             view = Camera.main;
             if (view)
@@ -804,6 +805,8 @@ namespace ProjectCE.Features.Hunting
             // 사다리 E(잡기)도 줍기보다 먼저 본다. 매달린 동안은 W·S로 오르내리고 걷기·점프는 하지 않는다.
             UpdateLadder(dt);
             UpdateLadderPreview();
+            // 세운 횃불 뽑기(우클릭 길게)는 창·활 조준보다 먼저 본다.
+            UpdatePlacedTorch(dt);
             // 박힌 창·화살 회수(E)도 줍기보다 먼저 본다.
             UpdateRetrieve();
             // 창 조준은 Look 앞에서 정한다(UpdateSpearThrow 설명).
@@ -2000,6 +2003,8 @@ namespace ProjectCE.Features.Hunting
                 line = GearHint() ?? line;
                 line = TentHint() ?? line;
                 line = LadderHint() ?? line;
+                // 횃불은 우클릭이라 E 안내와 겹치지 않으므로 옆에 덧붙인다.
+                if (TorchHint() is string pull) line = line != null ? line + "   " + pull : pull;
             }
             // 물에 떨어진 창은 헤엄치면서도 줍는다.
             if (swimming && !PlayerFocus.CursorWanted) line = GearHint() ?? line;
@@ -3511,7 +3516,7 @@ namespace ProjectCE.Features.Hunting
         {
             if (_sightDarkness <= 0 || cam == null || aiming) return;
             bool night = WorldClock.Running && WorldClock.IsNight;
-            float target = (night ? _nightSightRadius : _sightRadius) + (torch != null && torch.Held ? _torchSight : 0);
+            float target = (night ? _nightSightRadius : _sightRadius) + (torch != null && torch.Held || NearPlacedTorch(SurvivorTorch.LightRadius) ? _torchSight : 0);
             // 낮밤·횃불이 바뀔 때 시야가 한 번에 튀지 않게 천천히 따라간다.
             sightNow = sightNow <= 0 ? target : Mathf.MoveTowards(sightNow, target, 6 * Time.unscaledDeltaTime);
             var camView = cam.View;
@@ -3830,7 +3835,7 @@ namespace ProjectCE.Features.Hunting
             if (Health.Fainted) return;
             bool night = WorldClock.Running && WorldClock.IsNight;
             var restPlace = Resting ? RestPlace() : SurvivorTemperature.Rest.None;
-            if (Vitals.TickNeeds(dt, rest, playerRunning, walking, night, NearWarmFire(), torch != null && torch.Held, restPlace, weather))
+            if (Vitals.TickNeeds(dt, rest, playerRunning, walking, night, NearWarmFire(), torch != null && torch.Held || NearPlacedTorch(TorchWarm), restPlace, weather))
                 NotifyVomit("식중독으로 토했어요");
             int stage = Vitals.HungerStage;
             if (stage > hungerStage) camp.Notify(stage == 2 ? "굶주려서 체력이 줄고 있어요. 무엇이든 먹어야 해요" : "배가 고파요");
@@ -4183,6 +4188,7 @@ namespace ProjectCE.Features.Hunting
                 else if (nearArrow != null && nearArrow.body) target = nearArrow.body.gameObject;
                 else target = BodyObject(nearby != null ? nearby : nearbyRat != null ? nearbyRat : nearbyCritter != null ? (object)nearbyCritter : carcass);
             }
+            if (target == null && free && nearTorch != null) target = nearTorch.Body;
             bodyOutline.Set(target);
         }
 
@@ -4961,6 +4967,7 @@ namespace ProjectCE.Features.Hunting
             remains?.Dispose();
             if (campfireBuilder != null) Facilities.Unregister(FacilityKind.Campfire, campfireBuilder);
             UnregisterLadder();
+            UnregisterTorch();
             ClearRescue();
             playerMotion?.Dispose();
             archer?.Dispose();

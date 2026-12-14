@@ -248,6 +248,23 @@ namespace ProjectCE.Features.LocalMulti
             public int From;
         }
 
+        /// <summary>횃불을 땅에 세웠다(12-14). Left는 남은 시간(초).</summary>
+        public struct TorchBuilt : NetworkMessage
+        {
+            public long Id;
+            public int From;
+            public UnityEngine.Vector3 Position;
+            public UnityEngine.Quaternion Rotation;
+            public float Left;
+        }
+
+        /// <summary>세운 횃불을 뽑았다. 다 타서 없어진 것은 보내지 않는다.</summary>
+        public struct TorchRemoved : NetworkMessage
+        {
+            public long Id;
+            public int From;
+        }
+
         /// <summary>판자를 놓았다(12-10). 가운데 위치와 회전(눕힘·세움이 회전에 들어 있음).</summary>
         public struct BoardBuilt : NetworkMessage
         {

@@ -22,6 +22,8 @@ namespace ProjectCE.Core
         House,
         // 12-10: 바닷물을 넣어 두면 정제수·소금이 나오는 시설(증류 장치를 놓아 세움).
         Distiller,
+        // 땅에 세우거나 벽에 거는 횃불(12-14): 손에 드는 횃불 아이템을 그대로 쓴다. 사냥(횃불을 가진 쪽)이 등록한다.
+        Torch,
     }
 
     /// <summary>시설 하나를 미리보기·검사·짓는 방법. 그 시설을 가진 기능이 만들어 Facilities에 등록합니다.</summary>
@@ -57,6 +59,22 @@ namespace ProjectCE.Core
     public interface IFacilitySpotRotation
     {
         Quaternion SpotRotation { get; }
+    }
+
+    /// <summary>
+    /// 바닥뿐 아니라 벽·나무 옆면에도 놓는 시설에 IFacilityBuilder와 함께 붙입니다(12-14 횃불).
+    /// 커서가 가리키는 면을 시설이 직접 찾습니다(나무는 충돌체와 보이는 줄기가 달라 놓기 화면의 판정을 쓸 수 없음).
+    /// 돌려준 방향은 CheckSpot에 그대로 들어가므로, 시설은 방향만 보고 어느 면에 놓는 것인지 압니다.
+    /// </summary>
+    public interface IFacilitySurface
+    {
+        /// <summary>turn은 R로 돌린 각(도). 가리킨 곳에 면이 없으면 false.</summary>
+        bool FindSurface(Ray pointer, float turn, Transform person, out Pose pose);
+    }
+
+    /// <summary>움직이는 것(문짝, 사람)에 붙이는 표시. 벽에 거는 시설은 여기에 걸지 않습니다.</summary>
+    public interface IMovingSurface
+    {
     }
 
     /// <summary>
@@ -126,6 +144,7 @@ namespace ProjectCE.Core
             ResourceType.DoorKit => FacilityKind.Door,
             ResourceType.HousePlan => FacilityKind.House,
             ResourceType.DistillKit => FacilityKind.Distiller,
+            ResourceType.Torch => FacilityKind.Torch,
             _ => FacilityKind.None,
         };
 

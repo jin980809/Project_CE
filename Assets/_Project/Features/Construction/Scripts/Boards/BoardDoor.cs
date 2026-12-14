@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using ProjectCE.Core;
 using UnityEngine;
 
 namespace ProjectCE.Features.Construction
@@ -9,7 +10,7 @@ namespace ProjectCE.Features.Construction
     /// 문짝에 충돌체가 있어 닫히면 막고, 열리면 지나갈 수 있다. 자리·받침·회수는 PlacedBoard 그대로.
     /// 로컬 멀티는 LocalBuildSync가 State 변화를 훑어 다른 PC에 알린다.
     /// </summary>
-    public sealed class BoardDoor : MonoBehaviour
+    public sealed class BoardDoor : MonoBehaviour, IMovingSurface
     {
         // 여닫는 데 걸리는 시간(초).
         private const float SwingSeconds = .35f;

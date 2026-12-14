@@ -12,7 +12,7 @@ namespace ProjectCE.Core
         /// <summary>판 땅(지형 높이). 건물·바닥 아이템보다 먼저 땅 모양을 맞춰야 뜨거나 묻히지 않는다.</summary>
         public const int Terrain = 150;
 
-        /// <summary>집·작업대·상자·모닥불. 칸끼리는 Id 순서로 되살아난다(build.boards → build.facilities → build.fires → build.ladders → build.sites).</summary>
+        /// <summary>집·작업대·상자·모닥불. 칸끼리는 Id 순서로 되살아난다(build.boards → build.facilities → build.fires → build.ladders → build.sites → build.torches).</summary>
         public const int Build = 200;
 
         /// <summary>

@@ -13,7 +13,7 @@ namespace ProjectCE.Features.Inventory
     /// - 모든 아이템을 넣고 들 수 있다. 다 써서 0개가 되면 칸은 비고 선택은 그대로라 맨손이 된다.
     /// - 든 채로 좌클릭: 플레이어의 IHeldItemUse(모닥불에 넣기·치료·물 뜨기 등)가 먼저, 아무도 안 쓰면 먹기·마시기·설치.
     ///   도끼·곡괭이·망치·활·칼은 채집·사냥 쪽이 좌클릭을 직접 쓰므로 여기서는 아무것도 하지 않는다.
-    /// - 횃불을 들면 불이 붙는다(사냥 쪽 IslandField가 TryGetHeld로 본다).
+    /// - 횃불을 들면 불이 붙는다(사냥 쪽 IslandField가 TryGetHeld로 본다). 좌클릭으로 땅에 세우거나 벽에 건다.
     /// - 가방 창이 열려 있을 때는 숫자키·휠·좌클릭을 쓰지 않는다(칸 드래그·옮기기는 InventoryWindow가 한다).
     /// 손에 든 모양과 몸에 붙는 도구는 HeldItemView가 그린다.
     /// </summary>
@@ -166,7 +166,7 @@ namespace ProjectCE.Features.Inventory
         // 지금 든 것으로 좌클릭하면 무엇을 하는지(화면 아래 안내). 할 것이 없으면 null.
         private string HintFor(ResourceType type)
         {
-            if (UsedByOthers(type) || type == ResourceType.Torch) return null;
+            if (UsedByOthers(type)) return null;
             foreach (var use in _uses)
                 if (use != null && use.CanUseHeld(type, out var hint)) return hint;
             if (Food.IsFood(type)) return Food.IsDrink(type) ? "[좌클릭] 마시기" : "[좌클릭] 먹기";

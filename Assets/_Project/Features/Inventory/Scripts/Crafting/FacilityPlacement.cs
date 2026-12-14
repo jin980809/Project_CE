@@ -284,7 +284,12 @@ namespace ProjectCE.Features.Inventory
         {
             if (_camera == null) _camera = Camera.main;
             int mask = 1 | (1 << WorldLayers.Ground) | (1 << WorldLayers.Obstacle);
-            if (_camera == null || !Physics.Raycast(_camera.ScreenPointToRay(pointer), out var hit, 300, mask, QueryTriggerInteraction.Ignore))
+            RaycastHit hit = default;
+            Pose found = default;
+            var surface = _builder as IFacilitySurface;
+            if (_camera == null || !(surface != null
+                    ? surface.FindSurface(_camera.ScreenPointToRay(pointer), _turn, transform, out found)
+                    : Physics.Raycast(_camera.ScreenPointToRay(pointer), out hit, 300, mask, QueryTriggerInteraction.Ignore)))
             {
                 _valid = false;
                 _reason = "땅을 가리켜 주세요";
@@ -297,7 +302,12 @@ namespace ProjectCE.Features.Inventory
             var facing = toPerson.sqrMagnitude > .01f ? Quaternion.LookRotation(toPerson) : transform.rotation;
             _rotation = facing * Quaternion.Euler(0, _turn, 0);
             // 격자에 맞추는 시설(판자)은 자리와 방향을 시설이 정한다.
-            if (_builder is IFacilityPose posed)
+            if (surface != null)
+            {
+                _rotation = found.rotation;
+                _valid = _builder.CheckSpot(found.position, _rotation, transform, out _spot, out _reason);
+            }
+            else if (_builder is IFacilityPose posed)
             {
                 _valid = posed.CheckPose(hit, _rotation, transform, out var pose, out _reason);
                 _spot = pose.position;

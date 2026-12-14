@@ -12,7 +12,7 @@ namespace ProjectCE.Features.Escape
     /// 어디에 있을지는 수리 단계(<see cref="EscapeFuel.Stage"/>)로 정하므로 PC마다 따로 움직여도 같은 곳에 간다.
     /// 애니메이션: 기장 모델의 IDLE, 생존자용으로 변환한 걷기·건설(망치질) 클립을 PlayableGraph로 섞는다(모두 휴머노이드).
     /// </summary>
-    public sealed class CaptainNpc : MonoBehaviour
+    public sealed class CaptainNpc : MonoBehaviour, IMovingSurface
     {
         private const float TurnSpeed = 240f;
         private const float ArriveDistance = .15f;
