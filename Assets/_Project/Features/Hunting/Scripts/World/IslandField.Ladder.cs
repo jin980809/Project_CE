@@ -36,6 +36,7 @@ namespace ProjectCE.Features.Hunting
         void UnregisterLadder()
         {
             if (ladderBuilder != null) Facilities.Unregister(FacilityKind.Ladder, ladderBuilder);
+            if (ladderPreview != null) Destroy(ladderPreview);
         }
 
         // UpdateTent 바로 뒤에서: 매달려 있으면 오르내리고, 아니면 가까운 사다리를 찾아 E를 받는다.

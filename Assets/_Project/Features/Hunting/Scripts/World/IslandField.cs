@@ -795,8 +795,9 @@ namespace ProjectCE.Features.Hunting
             UpdateRescue(dt);
             // 텐트 E(눕기)는 모닥불·줍기보다 먼저 본다(쓰면 그 프레임 E를 넘기지 않음).
             UpdateTent(dt);
-            // 사다리 E(잡기·놓기)도 줍기보다 먼저 본다. 매달린 동안은 W·S로 오르내리고 걷기·점프는 하지 않는다.
+            // 사다리 E(잡기)도 줍기보다 먼저 본다. 매달린 동안은 W·S로 오르내리고 걷기·점프는 하지 않는다.
             UpdateLadder(dt);
+            UpdateLadderPreview();
             // 박힌 창·화살 회수(E)도 줍기보다 먼저 본다.
             UpdateRetrieve();
             // 창 조준은 Look 앞에서 정한다(UpdateSpearThrow 설명).
@@ -4552,7 +4553,7 @@ namespace ProjectCE.Features.Hunting
         bool Holding(ResourceType type) => HeldType == type;
 
         /// <summary>
-        /// 손에 든 type으로 좌클릭해서 지금 할 수 있는 일(치료·씻기)이 있으면 true와 안내.
+        /// 손에 든 type으로 좌클릭해서 지금 할 수 있는 일(치료·씻기·사다리 놓기)이 있으면 true와 안내.
         /// 12-11: 물 뜨기·모닥불에 넣기는 E로 옮겼다(물가·모닥불 E, UseAtFire). 좌클릭은 손에 든 것을 쓰는 동작만 한다.
         /// </summary>
         internal bool CanUseHeld(ResourceType type, out string hint)
@@ -4570,6 +4571,10 @@ namespace ProjectCE.Features.Hunting
                     if (!Vitals.Bleeding || !Vitals.CanWashWound) break;
                     hint = "[좌클릭 길게] 바닷물로 상처 씻기";
                     return true;
+                case ResourceType.LadderKit:
+                    if (!nearLadderSpot.HasValue) break;
+                    hint = "[좌클릭] 사다리 놓기";
+                    return true;
             }
             return false;
         }
@@ -4586,6 +4591,8 @@ namespace ProjectCE.Features.Hunting
                 case ResourceType.SeaWater when Vitals.Bleeding && Vitals.CanWashWound:
                     StartTreat(true);
                     return true;
+                case ResourceType.LadderKit:
+                    return PlaceLadder();
             }
             return false;
         }
@@ -4624,7 +4631,7 @@ namespace ProjectCE.Features.Hunting
         /// <summary>E를 사냥이 쓰려는 중(줍거나 손질할 짐승이 손 닿는 곳에 있거나 모닥불 옆). 그동안 건설은 E(이어 짓기)를 양보한다.</summary>
         internal bool WantsUseKey => archer != null && camp != null && (Picking || butchering || carcass != null
             || (NearCamp != null && (heldItem == null || NearCamp.TakeOutAction() != null || HeldType is ResourceType put && NearCamp.CanUseHeld(put, out _)))
-            || nearby != null || nearbyRat != null || nearbyCritter != null || nearBush >= 0 || nearTent != null || nearLadder != null || nearLadderSpot.HasValue || Climbing);
+            || nearby != null || nearbyRat != null || nearbyCritter != null || nearBush >= 0 || nearTent != null || nearLadder != null || Climbing);
 
         /// <summary>E를 사냥이 쓰려는 중(주울 짐승이 손 닿는 곳에 있음). 그동안 재료 줍기는 E를 양보한다.</summary>
         /// <summary>조준 중이면 true. 그동안 좌클릭은 활 쏘기라 채집하지 않는다.</summary>
@@ -4633,7 +4640,7 @@ namespace ProjectCE.Features.Hunting
         /// <summary>사냥감을 줍거나 손질하는 중이면 true. 그동안 채집하지 않는다.</summary>
         internal bool HandsBusy => Picking || butchering || Climbing;
 
-        internal bool WantsPickUpKey => archer != null && (Picking || butchering || nearby != null || nearbyRat != null || nearbyCritter != null || nearTent != null || nearLadder != null || nearLadderSpot.HasValue || Climbing);
+        internal bool WantsPickUpKey => archer != null && (Picking || butchering || nearby != null || nearbyRat != null || nearbyCritter != null || nearTent != null || nearLadder != null || Climbing);
 
         internal Vector3 PlayerPosition => _player.position;
 

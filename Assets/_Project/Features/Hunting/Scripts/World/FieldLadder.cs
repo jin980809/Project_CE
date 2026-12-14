@@ -6,7 +6,7 @@ namespace ProjectCE.Features.Hunting
 {
     /// <summary>
     /// 벽·절벽에 세운 사다리(통합기획서 7-2 제작물 "사다리: 절벽을 오르는 데 쓴다", 8-1 조작 "E로 잡고 W, S로 오르내린다").
-    /// - 섬이 정해 둔 자리(큰 바위·절벽 고원·큰 나무)에만, 정해진 모양대로 놓는다(FindSpot, 12-14 결정).
+    /// - 섬이 정해 둔 자리(FindSpot)나, 사다리를 들고 보는 벽(Core LadderFitter)에 놓는다. 둘 다 꼭대기를 가장자리에 맞추고 벽에 붙인다(12-14 결정).
     /// - 뿌리(이 오브젝트)는 땅 위 발 자리에 수평으로 놓이고 앞(+Z)이 오르는 사람 쪽, 뒤(-Z)가 벽 쪽이다. 기울기는 자식(Pivot)이 맡는다.
     ///   그래서 놓기 화면이 주는 수평 방향을 그대로 쓰고, 미리보기도 같은 모양으로 기운다.
     /// - 모델이 없어 나무 기둥 두 개와 가로대로 그린다. 기둥에만 충돌체가 있다(철거 모드에서 고르기 위해). 오르는 사람과는 부딪히지 않게 한다.
@@ -84,16 +84,10 @@ namespace ProjectCE.Features.Hunting
 
         /// <summary>
         /// 이 자리(at)에 정해진 사다리 자리(Core LadderAnchors)를 찾아 놓을 모양을 준다.
-        /// 12-14 결정: 사다리는 프랍마다 정한 모양대로만 놓는다. 벽을 재서 아무 데나 붙이던 방식은 모양이 제각각이라 없앴다.
         /// foot·facing은 수평, length는 기운 방향 길이, lean은 기운 각도.
         /// </summary>
         public static bool FindSpot(Vector3 at, out Vector3 foot, out Quaternion facing, out float length, out float lean, out Vector3 landing)
         {
-            foot = at;
-            facing = Quaternion.identity;
-            length = 0f;
-            lean = 0f;
-            landing = at;
             float best = SpotSnap * SpotSnap;
             LadderAnchor? pick = null;
             foreach (var spot in LadderAnchors.All)
@@ -103,28 +97,35 @@ namespace ProjectCE.Features.Hunting
                 best = gap;
                 pick = spot;
             }
-            if (!pick.HasValue) return false;
-            var anchor = pick.Value;
+            return ShapeOf(pick ?? default, out foot, out facing, out length, out lean, out landing);
+        }
+
+        /// <summary>사다리 자리 하나를 놓을 모양(발·방향·길이·기울기·올라설 곳)으로 바꾼다. 쓸 수 없는 자리면 false.</summary>
+        internal static bool ShapeOf(LadderAnchor anchor, out Vector3 foot, out Quaternion facing, out float length, out float lean, out Vector3 landing)
+        {
+            foot = anchor.Foot;
+            facing = Quaternion.identity;
+            length = 0f;
+            lean = 0f;
+            landing = anchor.Landing;
             var front = new Vector3(anchor.Front.x, 0f, anchor.Front.z);
             if (front.sqrMagnitude < 1e-4f) return false;
             var span = anchor.Top - anchor.Foot;
             if (span.y < LadderAnchor.MinRise || span.y > LadderAnchor.MaxRise) return false;
-            foot = anchor.Foot;
             facing = Quaternion.LookRotation(front.normalized);
             length = span.magnitude;
             lean = Mathf.Atan2(new Vector2(span.x, span.z).magnitude, span.y) * Mathf.Rad2Deg;
-            landing = anchor.Landing;
             return true;
         }
 
-        /// <summary>이 발 자리에 이미 사다리가 서 있는지.</summary>
-        public static bool Occupied(Vector3 foot)
+        /// <summary>이 발 자리에서 spacing(m) 안에 이미 사다리가 서 있는지.</summary>
+        public static bool Occupied(Vector3 foot, float spacing = .8f)
         {
             foreach (var ladder in all)
             {
                 if (ladder == null) continue;
                 var gap = ladder.Foot - foot;
-                if (Mathf.Abs(gap.y) < 1.5f && gap.x * gap.x + gap.z * gap.z < .8f * .8f) return true;
+                if (Mathf.Abs(gap.y) < 1.5f && gap.x * gap.x + gap.z * gap.z < spacing * spacing) return true;
             }
             return false;
         }

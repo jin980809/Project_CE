@@ -100,7 +100,7 @@ namespace ProjectCE.Features.Inventory
             return true;
         }
 
-        // 정해진 자리에 바로 설치를 시작한다(사다리 자리에서 E, IFacilityInstaller).
+        // 정해진 자리에 바로 설치를 시작한다(사다리를 들고 벽 앞에서 좌클릭, IFacilityInstaller).
         public bool InstallAt(ResourceType item, Vector3 spot, Quaternion rotation)
         {
             var kind = Facilities.KindFor(item);

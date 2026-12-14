@@ -13,11 +13,6 @@ namespace ProjectCE.Features.WorldGen
     {
         // 바위가 이보다 많이 누워 있으면(도) 정한 모양이 맞지 않는다. 바위를 세워 쓰는 돌산 기둥은 따로 정한 자리를 쓴다.
         private const float LadderMaxTilt = 12f;
-        // 걸친 곳 바로 아래 벽을 건너뛰고 재기 시작하는 거리, 기둥 좌우 간격의 절반(m).
-        private const float LadderProbeStart = .25f, LadderRailHalfGap = .22f;
-        // 벽에 붙였을 때 남기는 틈, 꼭대기와 벽 사이로 봐주는 틈, 윗부분 틈의 평균 한도(m). 넘으면 사다리가 공중에 떠 보인다(12-14 사용자).
-        private const float LadderContact = .1f, LadderTopGap = .35f, LadderUpperGap = .45f;
-        private const float LadderGapStep = .3f, LadderGapReach = 3f;
         // 정한 걸침 위치를 벽에서 이만큼 띄워 재기 시작한다(바위가 커지면 가장자리 안쪽에 묻힐 수 있어서).
         private const float LadderStandOff = .25f;
         // 바위에서는 이보다 낮은 자리(m)는 사다리가 필요 없어 뺀다. 발끼리는 이만큼(m) 떨어뜨린다.
@@ -26,17 +21,10 @@ namespace ProjectCE.Features.WorldGen
         private const int FormationGroundSpots = 16, FormationLedgeSpots = 10, RockGroundSpots = 8, RockLedgeSpots = 3;
         // 발 자리가 이보다 깊은 물속이면(m) 사다리를 놓을 수 없으므로 뺀다.
         private const float LadderMaxWater = .8f;
-        // 바위 속인지 볼 때 위로 살피는 높이(m). 가장 높은 돌산 기둥보다 높다.
-        private const float LadderSkyHeight = 80f;
-        // 올라설 자리를 찾는 거리(사다리에서 벽 안쪽으로, m). 가까운 곳부터 본다.
-        private static readonly float[] LadderLandings = { .8f, 1.1f, 1.4f, 1.8f };
 
         private struct LadderFit
         {
-            public Vector3 Foot, Top, Landing, Front;
-            public float UpperGap;
-            // 땅(지형)에서 바로 오르는 자리인지. 아니면 다른 바위 턱에서 이어 오른다.
-            public bool FromGround;
+            public LadderFitter.Fit Fit;
             // 덩어리 가운데에서 본 방향(도).
             public float Angle;
             public string Name;
@@ -130,7 +118,7 @@ namespace ProjectCE.Features.WorldGen
         {
             var found = new List<LadderFit>();
             CollectLadderSpots(found, "CliffPlateau", position, rotation, scale, spots, LadderAnchor.MinRise, position);
-            foreach (var fit in found) AddLadderAnchor(root, "LadderSpot_" + fit.Name, fit.Foot, fit.Top, fit.Landing, fit.Front);
+            foreach (var fit in found) AddFittedAnchor(root, fit);
             return found.Count;
         }
 
@@ -144,11 +132,10 @@ namespace ProjectCE.Features.WorldGen
                 front.y = 0f;
                 front.Normalize();
                 var top = position + rotation * (spot.Top * scale) + front * LadderStandOff;
-                if (!FitLadder(top, front, spot.Lean, minRise, out var fit)) continue;
-                if (TryGetWaterColumn(fit.Foot, out float surface, out _) && surface - fit.Foot.y > LadderMaxWater) continue;
-                fit.Name = name;
-                fit.Angle = Mathf.Atan2(fit.Foot.z - center.z, fit.Foot.x - center.x) * Mathf.Rad2Deg;
-                found.Add(fit);
+                if (!LadderFitter.TryFit(top, front, spot.Lean, minRise, out var fit)) continue;
+                var foot = fit.Anchor.Foot;
+                if (TryGetWaterColumn(foot, out float surface, out _) && surface - foot.y > LadderMaxWater) continue;
+                found.Add(new LadderFit { Fit = fit, Name = name, Angle = Mathf.Atan2(foot.z - center.z, foot.x - center.x) * Mathf.Rad2Deg });
             }
         }
 
@@ -167,12 +154,13 @@ namespace ProjectCE.Features.WorldGen
                     float bestScore = float.MinValue;
                     for (int i = 0; i < found.Count; i++)
                     {
-                        var fit = found[i];
-                        if (fit.FromGround != fromGround || TooClose(feet, fit.Foot)) continue;
+                        var fit = found[i].Fit;
+                        var anchor = fit.Anchor;
+                        if (fit.FromGround != fromGround || TooClose(feet, anchor.Foot)) continue;
                         float apart = 60f;
-                        foreach (float angle in angles) apart = Mathf.Min(apart, Mathf.Abs(Mathf.DeltaAngle(angle, fit.Angle)));
+                        foreach (float angle in angles) apart = Mathf.Min(apart, Mathf.Abs(Mathf.DeltaAngle(angle, found[i].Angle)));
                         // 방향이 먼저이고, 비슷하면 높고 벽에 잘 붙는 자리.
-                        float score = apart + Mathf.Min(fit.Top.y - fit.Foot.y, 6f) - fit.UpperGap * 10f;
+                        float score = apart + Mathf.Min(anchor.Top.y - anchor.Foot.y, 6f) - fit.UpperGap * 10f;
                         if (score <= bestScore) continue;
                         bestScore = score;
                         best = i;
@@ -180,12 +168,18 @@ namespace ProjectCE.Features.WorldGen
                     if (best < 0) break;
                     var pick = found[best];
                     angles.Add(pick.Angle);
-                    feet.Add(pick.Foot);
-                    AddLadderAnchor(root, "LadderSpot_" + pick.Name, pick.Foot, pick.Top, pick.Landing, pick.Front);
+                    feet.Add(pick.Fit.Anchor.Foot);
+                    AddFittedAnchor(root, pick);
                     added++;
                 }
             }
             return added;
+        }
+
+        private static void AddFittedAnchor(Transform root, in LadderFit fit)
+        {
+            var anchor = fit.Fit.Anchor;
+            AddLadderAnchor(root, "LadderSpot_" + fit.Name, anchor.Foot, anchor.Top, anchor.Landing, anchor.Front);
         }
 
         private static bool TooClose(List<Vector3> feet, Vector3 foot)
@@ -193,117 +187,6 @@ namespace ProjectCE.Features.WorldGen
             foreach (var other in feet)
                 if ((other - foot).sqrMagnitude < LadderSpacing * LadderSpacing) return true;
             return false;
-        }
-
-        /// <summary>걸친 곳(top)에서 기울기대로 내려가 발 놓을 땅을 찾고, 벽에 닿게 밀어 붙인 뒤 올라설 수 있는지 봅니다.</summary>
-        private static bool FitLadder(Vector3 top, Vector3 front, float lean, float minRise, out LadderFit fit)
-        {
-            int mask = 1 | (1 << WorldLayers.Ground) | (1 << WorldLayers.Obstacle);
-            float a = lean * Mathf.Deg2Rad;
-            var down = front * Mathf.Sin(a) + Vector3.down * Mathf.Cos(a);
-            var right = Vector3.Cross(Vector3.up, front);
-            fit = default;
-            if (!StandLadder(top, down, right, minRise, mask, out var foot, out _)) return false;
-            MeasureGaps(top, foot, down, front, right, mask, out float nearest, out _, out _);
-            top -= front * (nearest - LadderContact);
-            // 밀어 붙인 자리에서 다시 세워 본다.
-            if (!StandLadder(top, down, right, minRise, mask, out foot, out bool fromGround)) return false;
-            MeasureGaps(top, foot, down, front, right, mask, out _, out float topGap, out float upperGap);
-            if (topGap > LadderTopGap || upperGap > LadderUpperGap) return false;
-            // 바위 틈에 갇혀 사람이 다가갈 수 없는 자리.
-            if (Physics.Raycast(foot + Vector3.up, front, 2f, mask, QueryTriggerInteraction.Ignore)) return false;
-            if (!FindLanding(top, front, right, mask, out var landing)) return false;
-            // 겹친 바위 속에 묻힌 자리. 메시 콜라이더는 안쪽에서 쏜 레이에 맞지 않아 위의 검사로는 걸러지지 않는다.
-            if (InsideRock(foot + front * .6f, mask) || InsideRock(top + front * .15f, mask) || InsideRock(landing, mask)) return false;
-            fit = new LadderFit { Foot = foot, Top = top, Landing = landing, Front = front, UpperGap = upperGap, FromGround = fromGround };
-            return true;
-        }
-
-        /// <summary>사다리 꼭대기 안쪽에서 사람이 설 만한 평평한 자리를 찾습니다. 나무나 다른 바위가 겹쳐 있으면 안 됩니다.</summary>
-        private static bool FindLanding(Vector3 top, Vector3 front, Vector3 right, int mask, out Vector3 landing)
-        {
-            landing = top;
-            foreach (float back in LadderLandings)
-            {
-                if (!Physics.Raycast(top - front * back + Vector3.up * 1.2f, Vector3.down, out var stand, 2.4f, mask, QueryTriggerInteraction.Ignore)
-                    || stand.normal.y < .7f || Mathf.Abs(stand.point.y - top.y) > 1f) continue;
-                var at = stand.point;
-                if (!HasFloor(at, front, mask) || !HasFloor(at, -front, mask) || !HasFloor(at, right, mask) || !HasFloor(at, -right, mask)) continue;
-                if (Physics.CheckCapsule(at + Vector3.up * .5f, at + Vector3.up * 1.6f, .28f, mask, QueryTriggerInteraction.Ignore)) continue;
-                landing = at;
-                return true;
-            }
-            return false;
-        }
-
-        /// <summary>
-        /// 이 점이 바위 속인지. 머리 위의 윗면(위에서 쏴 맞는 면)과 아랫면(아래에서 쏴 맞는 면) 수를 비교한다.
-        /// 튀어나온 바위 아래처럼 밖이면 둘이 같고, 속이면 윗면이 더 많다.
-        /// </summary>
-        private static bool InsideRock(Vector3 at, int mask)
-        {
-            at.y += .3f;
-            return CountFaces(at + Vector3.up * LadderSkyHeight, Vector3.down, mask) > CountFaces(at, Vector3.up, mask);
-        }
-
-        private static int CountFaces(Vector3 from, Vector3 direction, int mask)
-        {
-            int count = 0;
-            float left = LadderSkyHeight;
-            while (count < 24 && left > 0f && Physics.Raycast(from, direction, out var hit, left, mask, QueryTriggerInteraction.Ignore))
-            {
-                count++;
-                // 맞은 면을 지나 그다음 면을 센다.
-                from = hit.point + direction * .02f;
-                left -= hit.distance + .02f;
-            }
-            return count;
-        }
-
-        private static bool HasFloor(Vector3 at, Vector3 side, int mask) =>
-            Physics.Raycast(at + side * .5f + Vector3.up, Vector3.down, out var floor, 2f, mask, QueryTriggerInteraction.Ignore)
-            && floor.normal.y >= .5f && Mathf.Abs(floor.point.y - at.y) <= .55f;
-
-        /// <summary>top에서 down으로 내려가 발 놓을 땅을 찾고, 양쪽 기둥이 바위에 걸리지 않는지 봅니다.</summary>
-        private static bool StandLadder(Vector3 top, Vector3 down, Vector3 right, float minRise, int mask, out Vector3 foot, out bool fromGround)
-        {
-            foot = top;
-            fromGround = false;
-            var start = top + down * LadderProbeStart;
-            if (!Physics.Raycast(start, down, out var ground, LadderAnchor.MaxRise / -down.y + 1f, mask, QueryTriggerInteraction.Ignore)
-                || ground.normal.y < .6f) return false;
-            foot = ground.point;
-            fromGround = ground.collider is TerrainCollider;
-            float rise = top.y - foot.y;
-            if (rise < minRise || rise > LadderAnchor.MaxRise) return false;
-            // 발 근처는 땅 높이가 조금 달라도 봐준다.
-            float clear = ground.distance + LadderProbeStart - .9f;
-            for (int side = -1; side <= 1; side += 2)
-                if (clear > 0f && Physics.Raycast(start + right * (side * LadderRailHalfGap), down, clear, mask, QueryTriggerInteraction.Ignore)) return false;
-            return true;
-        }
-
-        /// <summary>사다리를 따라 벽까지의 수평 거리를 잽니다: 가장 가까운 곳, 꼭대기, 윗부분(위 60%) 평균.</summary>
-        private static void MeasureGaps(Vector3 top, Vector3 foot, Vector3 down, Vector3 front, Vector3 right, int mask,
-            out float nearest, out float topGap, out float upperGap)
-        {
-            float length = Vector3.Distance(top, foot);
-            nearest = topGap = LadderGapReach;
-            float sum = 0f;
-            int count = 0;
-            for (float along = LadderProbeStart; along < Mathf.Max(.5f, length - .6f); along += LadderGapStep)
-            {
-                float gap = LadderGapReach;
-                for (int side = -1; side <= 1; side++)
-                    if (Physics.Raycast(top + down * along + right * (side * LadderRailHalfGap), -front, out var wall, LadderGapReach, mask, QueryTriggerInteraction.Ignore))
-                        gap = Mathf.Min(gap, wall.distance);
-                nearest = Mathf.Min(nearest, gap);
-                if (count == 0) topGap = gap;
-                if (count > 0 && along > length * .6f) continue;
-                sum += gap;
-                count++;
-            }
-            upperGap = sum / Mathf.Max(1, count);
         }
     }
 }
