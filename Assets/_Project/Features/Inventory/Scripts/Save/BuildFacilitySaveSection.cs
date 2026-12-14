@@ -34,13 +34,15 @@ namespace ProjectCE.Features.Inventory
 
             var types = new int[StorageChest.SlotCount];
             var counts = new int[StorageChest.SlotCount];
+            var durabilities = new int[StorageChest.SlotCount];
             foreach (var chest in StorageChest.All)
             {
                 if (chest == null || !chest.gameObject.activeInHierarchy) continue;
                 var entry = new ChestEntry { Uid = BuildIds.Of(chest), P = SaveVectors.Write(chest.transform.position), R = SaveVectors.Write(chest.transform.rotation) };
-                chest.GetContents(types, counts);
+                chest.GetContents(types, counts, durabilities);
                 for (int i = 0; i < StorageChest.SlotCount; i++)
-                    if (counts[i] > 0) entry.Slots.Add(new SlotEntry { Slot = i, Type = ((ResourceType)types[i]).ToString(), Count = counts[i] });
+                    if (counts[i] > 0) entry.Slots.Add(new SlotEntry { Slot = i, Type = ((ResourceType)types[i]).ToString(), Count = counts[i],
+                        Durability = durabilities[i] > 0 ? durabilities[i] : (int?)null });
                 save.Chests.Add(entry);
             }
             return JToken.FromObject(save);
@@ -68,6 +70,7 @@ namespace ProjectCE.Features.Inventory
                 var chest = StorageChest.Build(position, rotation);
                 var types = new int[StorageChest.SlotCount];
                 var counts = new int[StorageChest.SlotCount];
+                var durabilities = new int[StorageChest.SlotCount];
                 foreach (var slot in entry.Slots)
                 {
                     if (slot.Slot < 0 || slot.Slot >= StorageChest.SlotCount || slot.Count <= 0
@@ -78,8 +81,9 @@ namespace ProjectCE.Features.Inventory
                     }
                     types[slot.Slot] = (int)type;
                     counts[slot.Slot] = slot.Count;
+                    durabilities[slot.Slot] = slot.Durability ?? 0;
                 }
-                chest.SetContents(types, counts);
+                chest.SetContents(types, counts, durabilities);
                 BuildIds.Set(chest, entry.Uid);
             }
         }
@@ -130,6 +134,10 @@ namespace ProjectCE.Features.Inventory
 
             [JsonProperty("count")]
             public int Count { get; set; }
+
+            /// <summary>남은 내구도. 닳지 않는 것과 옛 저장본에는 없다(null = 새것).</summary>
+            [JsonProperty("durability", NullValueHandling = NullValueHandling.Ignore)]
+            public int? Durability { get; set; }
         }
     }
 }

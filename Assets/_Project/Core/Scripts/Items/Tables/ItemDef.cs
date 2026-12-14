@@ -14,10 +14,12 @@ namespace ProjectCE.Core
         [SerializeField, Min(0)] private int _stack;
         [SerializeField] private bool _hold;
         [SerializeField] private int _sheet;
+        [SerializeField, Min(0)] private int _durability;
 
-        public ItemDef(string id, ResourceType type, string name, ItemCategory category, int stack, bool hold, int sheet)
+        public ItemDef(string id, ResourceType type, string name, ItemCategory category, int stack, bool hold, int sheet, int durability)
         {
             _sheet = sheet;
+            _durability = durability;
             _id = id;
             _type = type;
             _name = name;
@@ -44,5 +46,8 @@ namespace ProjectCE.Core
 
         /// <summary>기획 시트 Item 표의 ID(6001~). 0이면 시트에 없는 아이템(이름·겹침을 items.json에서 읽음).</summary>
         public int Sheet => _sheet;
+
+        /// <summary>새것의 내구도. 0이면 닳지 않음. 시트 값이 먼저이므로 코드에서는 <see cref="ItemDurability"/>로 읽습니다.</summary>
+        public int Durability => _durability;
     }
 }

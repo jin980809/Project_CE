@@ -10,7 +10,7 @@ namespace ProjectCE.Features.Inventory
     /// 신발은 생존자의 발과 발가락 뼈에 붙여 걷는 움직임을 따라갑니다.
     /// 합의서의 IEquipment(Core)로 옮길 때 이 클래스가 그 구현이 됩니다.
     /// </summary>
-    public class PlayerEquipment : MonoBehaviour
+    public class PlayerEquipment : MonoBehaviour, IFootwear
     {
         public enum Slot { Hat, Top, Gloves, Bottom, Shoes }
 
@@ -18,6 +18,10 @@ namespace ProjectCE.Features.Inventory
 
         private readonly bool[] _filled = new bool[All.Length];
         private readonly ResourceType[] _worn = new ResourceType[All.Length];
+        // 입은 것의 남은 내구도. 신발만 걸은 거리로 닳는다(Walked). 맞았을 때 닳는 규칙은 아직 없음.
+        private readonly int[] _durability = new int[All.Length];
+        // 아직 1만큼 닳지 않은 거리(m). 벗었다 신어도 이어서 잰다.
+        private float _walked;
 
         public event Action Changed;
 
@@ -121,6 +125,23 @@ namespace ProjectCE.Features.Inventory
             return _filled[(int)slot];
         }
 
+        /// <summary>입은 것의 남은 내구도. 비어 있거나 닳지 않는 것이면 0.</summary>
+        public int DurabilityOf(Slot slot) => _filled[(int)slot] ? _durability[(int)slot] : 0;
+
+        public bool Walked(float metres)
+        {
+            const int shoes = (int)Slot.Shoes;
+            if (metres <= 0f || !_filled[shoes] || !ItemDurability.Has(_worn[shoes])) return false;
+            _walked += metres;
+            if (_walked < ItemDurability.MetresPerShoeWear) return false;
+            _walked -= ItemDurability.MetresPerShoeWear;
+            int left = ItemDurability.Normalize(_worn[shoes], _durability[shoes]) - 1;
+            _durability[shoes] = left;
+            _filled[shoes] = left > 0;
+            Changed?.Invoke();
+            return left <= 0;
+        }
+
         /// <summary>가방 칸의 복장을 입습니다. 그 칸에 이미 입은 것이 있으면 가방으로 돌아갑니다.</summary>
         public bool TryEquip(PlayerInventory inventory, int index)
         {
@@ -129,8 +150,9 @@ namespace ProjectCE.Features.Inventory
             if (item.Empty || !SlotOf(item.Type, out var slot)) return false;
             // 복장은 한 칸에 하나라서 칸을 통째로 꺼내면 한 벌이다. 비운 칸이 생기므로 벗은 옷은 늘 들어간다.
             inventory.TakeSlot(index);
-            if (TryGet(slot, out var old)) inventory.Add(old, 1);
+            if (TryGet(slot, out var old)) inventory.Add(old, 1, _durability[(int)slot]);
             _worn[(int)slot] = item.Type;
+            _durability[(int)slot] = item.Durability;
             _filled[(int)slot] = true;
             Changed?.Invoke();
             return true;
@@ -144,6 +166,7 @@ namespace ProjectCE.Features.Inventory
         {
             if (!SlotOf(type, out var slot) || _filled[(int)slot]) return false;
             _worn[(int)slot] = type;
+            _durability[(int)slot] = ItemDurability.Max(type);
             _filled[(int)slot] = true;
             Changed?.Invoke();
             return true;
@@ -157,8 +180,16 @@ namespace ProjectCE.Features.Inventory
             return worn;
         }
 
+        /// <summary>입은 것의 남은 내구도를 칸 순서대로(빈 칸은 0).</summary>
+        public int[] CaptureDurability()
+        {
+            var durability = new int[All.Length];
+            for (int i = 0; i < durability.Length; i++) durability[i] = _filled[i] ? _durability[i] : 0;
+            return durability;
+        }
+
         /// <summary>저장본·방장이 보낸 장비로 맞춥니다(가방은 건드리지 않음). 입을 수 없는 종류나 모르는 번호는 비웁니다.</summary>
-        public void RestoreWorn(int[] worn)
+        public void RestoreWorn(int[] worn, int[] durability)
         {
             for (int i = 0; i < All.Length; i++)
             {
@@ -167,6 +198,7 @@ namespace ProjectCE.Features.Inventory
                     && SlotOf((ResourceType)type, out var slot) && (int)slot == i;
                 _filled[i] = ok;
                 _worn[i] = ok ? (ResourceType)type : default;
+                _durability[i] = ok ? ItemDurability.Normalize(_worn[i], durability != null && i < durability.Length ? durability[i] : 0) : 0;
             }
             Changed?.Invoke();
         }
@@ -175,7 +207,7 @@ namespace ProjectCE.Features.Inventory
         public bool TryUnequip(PlayerInventory inventory, Slot slot)
         {
             if (inventory == null || !TryGet(slot, out var type) || inventory.SpaceFor(type) < 1) return false;
-            inventory.Add(type, 1);
+            inventory.Add(type, 1, _durability[(int)slot]);
             _filled[(int)slot] = false;
             Changed?.Invoke();
             return true;

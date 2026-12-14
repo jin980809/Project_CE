@@ -13,6 +13,8 @@ namespace ProjectCE.Features.HostAuthority
     {
         private readonly ResourceType[] _types;
         private readonly int[] _counts;
+        // 남은 내구도. 0이면 닳지 않는 것이거나 새것(Core ItemDurability와 같은 약속).
+        private readonly int[] _durabilities;
         private readonly Func<ResourceType, int> _stackFor;
 
         /// <param name="slotCount">퀵슬롯과 가방을 합친 칸 수 (PlayerInventory.SlotCount).</param>
@@ -22,6 +24,7 @@ namespace ProjectCE.Features.HostAuthority
             if (slotCount < 1) throw new ArgumentOutOfRangeException(nameof(slotCount));
             _types = new ResourceType[slotCount];
             _counts = new int[slotCount];
+            _durabilities = new int[slotCount];
             _stackFor = stackFor ?? throw new ArgumentNullException(nameof(stackFor));
         }
 
@@ -34,6 +37,7 @@ namespace ProjectCE.Features.HostAuthority
         public bool IsEmpty(int index) => _counts[index] <= 0;
         public ResourceType TypeAt(int index) => _types[index];
         public int CountAt(int index) => _counts[index];
+        public int DurabilityAt(int index) => _durabilities[index];
         public int StackFor(ResourceType type) => Math.Max(1, _stackFor(type));
 
         public int Count(ResourceType type)
@@ -48,12 +52,14 @@ namespace ProjectCE.Features.HostAuthority
         /// 가방 전체를 덮어쓴다(참가자 보고, 세이브 되살리기). 칸 수가 다르거나 값이 말이 안 되면 false이고 바꾸지 않는다.
         /// 한 칸 최대치를 넘는 개수도 거절한다(조작이거나 규칙이 서로 다름).
         /// </summary>
-        public bool Load(int[] types, int[] counts)
+        /// <param name="durabilities">칸마다 남은 내구도. null이면 모두 0(새것).</param>
+        public bool Load(int[] types, int[] counts, int[] durabilities = null)
         {
             if (types == null || counts == null || types.Length != _counts.Length || counts.Length != _counts.Length) return false;
+            if (durabilities != null && durabilities.Length != _counts.Length) return false;
             for (int i = 0; i < counts.Length; i++)
             {
-                if (counts[i] < 0) return false;
+                if (counts[i] < 0 || durabilities != null && durabilities[i] < 0) return false;
                 if (counts[i] == 0) continue;
                 if (!Enum.IsDefined(typeof(ResourceType), types[i])) return false;
                 if (counts[i] > StackFor((ResourceType)types[i])) return false;
@@ -62,12 +68,13 @@ namespace ProjectCE.Features.HostAuthority
             {
                 _types[i] = counts[i] > 0 ? (ResourceType)types[i] : default;
                 _counts[i] = counts[i];
+                _durabilities[i] = counts[i] > 0 && durabilities != null ? durabilities[i] : 0;
             }
             Revision++;
             return true;
         }
 
-        /// <summary>메시지·세이브용으로 지금 가방을 복사한다. 빈 칸은 종류 0, 개수 0.</summary>
+        /// <summary>메시지·세이브용으로 지금 가방을 복사한다. 빈 칸은 종류 0, 개수 0. 내구도는 <see cref="DurabilityAt"/>로 따로 읽는다.</summary>
         public void Snapshot(out int[] types, out int[] counts)
         {
             types = new int[_counts.Length];
@@ -86,7 +93,11 @@ namespace ProjectCE.Features.HostAuthority
             if (!InRange(index) || amount <= 0 || _counts[index] <= 0) return 0;
             int take = Math.Min(amount, _counts[index]);
             _counts[index] -= take;
-            if (_counts[index] <= 0) _types[index] = default;
+            if (_counts[index] <= 0)
+            {
+                _types[index] = default;
+                _durabilities[index] = 0;
+            }
             Revision++;
             return take;
         }

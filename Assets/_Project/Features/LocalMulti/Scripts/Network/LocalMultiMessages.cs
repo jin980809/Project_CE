@@ -107,6 +107,7 @@ namespace ProjectCE.Features.LocalMulti
             public UnityEngine.Vector3 Position;
             public UnityEngine.Vector3 Velocity;
             public int From;
+            public int Durability; // 남은 내구도, 닳지 않는 것은 0
         }
 
         /// <summary>이 아이템을 줍고 싶다. 참가자 → 방장. 방장은 먼저 온 한 사람에게만 ItemTaken을 보낸다.</summary>
@@ -130,6 +131,7 @@ namespace ProjectCE.Features.LocalMulti
             public int[] Amounts;
             public UnityEngine.Vector3[] Positions;
             public float[] Remaining; // 방장 PC에서 사라질 때까지 남은 초
+            public int[] Durabilities;
         }
     
         // ---- 건축·작업대·모닥불 (LocalBuildSync) ----
@@ -272,12 +274,13 @@ namespace ProjectCE.Features.LocalMulti
             public int State;
         }
 
-        /// <summary>방장 → 모두: 상자 안 물건 전부(칸 순서대로 종류 번호와 개수).</summary>
+        /// <summary>방장 → 모두: 상자 안 물건 전부(칸 순서대로 종류 번호, 개수, 남은 내구도).</summary>
         public struct ChestContents : NetworkMessage
         {
             public long Id;
             public int[] Types;
             public int[] Counts;
+            public int[] Durabilities;
         }
 
         /// <summary>→ 방장: 가방에서 뺀 물건을 상자에 넣어 달라.</summary>
@@ -286,6 +289,7 @@ namespace ProjectCE.Features.LocalMulti
             public long Id;
             public int Type;
             public int Amount;
+            public int Durability;
         }
 
         /// <summary>→ 방장: 상자 칸에서 꺼내 달라.</summary>
@@ -302,6 +306,7 @@ namespace ProjectCE.Features.LocalMulti
         {
             public int Type;
             public int Amount;
+            public int Durability;
         }
 
         // ---- 3단계: 동물·사냥·손질 (동물은 방장 PC에서만 생각하고 움직인다)

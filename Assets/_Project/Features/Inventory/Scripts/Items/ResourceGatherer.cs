@@ -34,6 +34,7 @@ namespace ProjectCE.Features.Inventory
         private IResourceStore _inventory;
         private IGatherWorker _worker;
         private Quickbar _quickbar;
+        private IHeldWear _wear;
         private ResourceNode _nearby;
         // 조준점이 가리키는 벨 나무·캘 바위(12-11). 손 닿는 곳에 있을 때만.
         private ResourceNode _aimed;
@@ -130,12 +131,21 @@ namespace ProjectCE.Features.Inventory
 
             if (_chopping != null)
             {
-                if (!mouse.leftButton.isPressed || !_chopping.Available || PlayerFocus.LeftClickTaken || PlayerFocus.CancelWorkRequested)
+                // 베는 중에 다른 것으로 바꿔 들면 멈춘다(도구를 닳게 하지 않고 계속 베지 못하게).
+                if (!mouse.leftButton.isPressed || !_chopping.Available || PlayerFocus.LeftClickTaken || PlayerFocus.CancelWorkRequested
+                    || !HasTool(_chopping))
                 {
                     StopChop();
                     return;
                 }
-                if (!_chopping.AdvanceChop(Time.deltaTime)) return;
+                bool done = _chopping.AdvanceChop(Time.deltaTime);
+                // 벤 시간만큼 닳는다. 부서져도 나무의 진행도는 남고, 마지막 순간에 부서지면 나무는 쓰러진다.
+                bool broke = WearHeld(Time.deltaTime * ItemDurability.WorkPerSecond);
+                if (!done)
+                {
+                    if (broke) StopChop();
+                    return;
+                }
                 var node = _chopping;
                 StopChop();
                 DropFrom(node);
@@ -174,6 +184,14 @@ namespace ProjectCE.Features.Inventory
             _nearby = null;
         }
 
+        // 손에 든 도구를 닳게 한다. 퀵슬롯이 없는 씬에서는 닳지 않는다. 부서졌으면 true.
+        private bool WearHeld(float amount)
+        {
+            if (_quickbar == null || !_quickbar.TryGetHeld(out var held)) return false;
+            if (_wear == null) _wear = GetComponent<IHeldWear>();
+            return _wear != null && _wear.Wear(held, amount);
+        }
+
         /// <summary>가방의 한 칸을 앞쪽 바닥에 버립니다(amount가 0 이하이면 통째로). 다시 주우려면 E.</summary>
         public void DropSlot(PlayerInventory inventory, int index, int amount = 0)
         {
@@ -191,7 +209,7 @@ namespace ProjectCE.Features.Inventory
             if (amount <= 0 || amount >= slot.Count) slot = inventory.TakeSlot(index);
             else slot.Count = inventory.TakeFrom(index, amount);
             if (slot.Count <= 0) return;
-            GroundItem.Spawn(slot.Type, slot.Count, at, velocity, this, _dropBlockSeconds);
+            GroundItem.Spawn(slot.Type, slot.Count, at, velocity, this, _dropBlockSeconds, durability: slot.Durability);
             ShowMessage(ResourceTypeNames.Korean(slot.Type) + " " + slot.Count + "개를 버렸어요");
         }
 
@@ -283,10 +301,10 @@ namespace ProjectCE.Features.Inventory
             {
                 var item = items[i];
                 if (!item.Arrived) continue;
-                int added = _inventory.Add(item.Type, item.Amount);
+                int added = _inventory.Add(item.Type, item.Amount, item.Durability);
                 if (added > 0) NoteGain(item.Type, added);
                 if (added < item.Amount)
-                    GroundItem.Spawn(item.Type, item.Amount - added, position + Vector3.up, Vector3.up * 2);
+                    GroundItem.Spawn(item.Type, item.Amount - added, position + Vector3.up, Vector3.up * 2, durability: item.Durability);
                 Destroy(item.gameObject);
             }
         }

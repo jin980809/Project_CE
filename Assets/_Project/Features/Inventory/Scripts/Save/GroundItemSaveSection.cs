@@ -41,7 +41,8 @@ namespace ProjectCE.Features.Inventory
             {
                 if (item == null || item.Flying || item.Amount <= 0) continue;
                 var p = item.transform.position;
-                save.Items.Add(new SavedItem { Type = item.Type.ToString(), Amount = item.Amount, X = p.x, Y = p.y, Z = p.z, Life = item.RemainingLife });
+                save.Items.Add(new SavedItem { Type = item.Type.ToString(), Amount = item.Amount, X = p.x, Y = p.y, Z = p.z, Life = item.RemainingLife,
+                    Durability = item.Durability > 0 ? item.Durability : (int?)null });
             }
 
             return JToken.FromObject(save);
@@ -50,7 +51,7 @@ namespace ProjectCE.Features.Inventory
         public void Restore(JToken data, int version)
         {
             // 먼저 저장본을 다 읽고 검사한다. 읽다가 실패하면(예외) 지금 바닥 아이템은 그대로 남는다.
-            var restore = new List<(ResourceType Type, int Amount, Vector3 At, float Life)>();
+            var restore = new List<(ResourceType Type, int Amount, Vector3 At, float Life, int Durability)>();
             if (data != null)
             {
                 foreach (var saved in data.ToObject<ItemsSave>()?.Items ?? new List<SavedItem>())
@@ -77,7 +78,7 @@ namespace ProjectCE.Features.Inventory
                     if (float.IsNaN(life) || float.IsInfinity(life) || life < 0f) life = 0f;
                     if (saved.Life.HasValue && life < MinLife) continue;
 
-                    restore.Add((type, saved.Amount, at, life));
+                    restore.Add((type, saved.Amount, at, life, saved.Durability ?? 0));
                 }
             }
 
@@ -90,10 +91,10 @@ namespace ProjectCE.Features.Inventory
                 UnityEngine.Object.Destroy(item.gameObject);
             }
 
-            foreach (var (type, amount, at, life) in restore)
+            foreach (var (type, amount, at, life, durability) in restore)
             {
-                if (life > 0f) GroundItem.Spawn(type, amount, at, Vector3.zero, lifeSeconds: life);
-                else GroundItem.Spawn(type, amount, at, Vector3.zero);
+                if (life > 0f) GroundItem.Spawn(type, amount, at, Vector3.zero, lifeSeconds: life, durability: durability);
+                else GroundItem.Spawn(type, amount, at, Vector3.zero, durability: durability);
             }
         }
 
@@ -124,6 +125,10 @@ namespace ProjectCE.Features.Inventory
             /// <summary>남은 수명(초). 옛 저장본에는 없다(null).</summary>
             [JsonProperty("life", NullValueHandling = NullValueHandling.Ignore)]
             public float? Life { get; set; }
+
+            /// <summary>남은 내구도. 닳지 않는 것과 옛 저장본에는 없다(null = 새것).</summary>
+            [JsonProperty("durability", NullValueHandling = NullValueHandling.Ignore)]
+            public int? Durability { get; set; }
         }
     }
 }

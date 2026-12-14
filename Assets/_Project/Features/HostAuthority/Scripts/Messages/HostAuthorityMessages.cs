@@ -24,6 +24,8 @@ namespace ProjectCE.Features.HostAuthority
             public int Restored;
             public int[] Types;
             public int[] Counts;
+            /// <summary>칸마다 남은 내구도. 닳지 않는 것은 0.</summary>
+            public int[] Durabilities;
         }
 
         // ---- 생존 수치·장비 보고 (B2) ----
@@ -35,6 +37,8 @@ namespace ProjectCE.Features.HostAuthority
             public PlayerVitals Vitals;
             /// <summary>PlayerEquipment 칸 순서, 빈 칸은 -1.</summary>
             public int[] Worn;
+            /// <summary>입은 것의 남은 내구도(Worn과 같은 순서).</summary>
+            public int[] WornDurability;
         }
 
         // ---- 섬 세이브 되돌리기 ----
@@ -48,7 +52,10 @@ namespace ProjectCE.Features.HostAuthority
             public int Seq;
             public int[] Types;
             public int[] Counts;
+            /// <summary>칸마다 남은 내구도. 0이면 새것(옛 저장본)이거나 닳지 않는 것.</summary>
+            public int[] Durabilities;
             public int[] Worn;
+            public int[] WornDurability;
             public bool HasVitals;
             public PlayerVitals Vitals;
             /// <summary>밝힌 지도(Core MapReveal 형식). 저장본에 없으면 null이고, 그러면 지금 지도를 그대로 둔다.</summary>
@@ -88,6 +95,8 @@ namespace ProjectCE.Features.HostAuthority
             public int Slot;
             public int Type;
             public int Amount;
+            /// <summary>버린 것의 남은 내구도. 답을 기다리는 사이 같은 도구끼리 자리를 바꿨어도 그 도구를 빼게 한다.</summary>
+            public int Durability;
         }
 
         // ---- 건축물·시설 회수 (C3·C4) ----

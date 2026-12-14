@@ -23,17 +23,17 @@ namespace ProjectCE.Features.LocalMulti
             if (ReferenceEquals(StorageChest.Net, this)) StorageChest.Net = null;
         }
 
-        public void RequestPut(StorageChest chest, ResourceType type, int amount)
+        public void RequestPut(StorageChest chest, ResourceType type, int amount, int durability)
         {
             // 아직 다른 PC에 알리기 전(놓은 지 0.2초 안)이거나 연결이 끊겼으면 넣지 않고 돌려준다.
             if (chest == null || chest.NetId == 0 || !NetworkClient.isConnected)
             {
-                StorageChest.GiveToLocal(type, amount);
+                StorageChest.GiveToLocal(type, amount, durability);
                 return;
             }
             // 방장이 "방금 가방에서 빠졌는지" 볼 수 있게 부탁 바로 앞에 가방을 보고한다(같은 순서로 도착).
             HostAuthority.HostAuthorityClient.FlushReport();
-            NetworkClient.Send(new Msg.ChestPut { Id = chest.NetId, Type = (int)type, Amount = amount });
+            NetworkClient.Send(new Msg.ChestPut { Id = chest.NetId, Type = (int)type, Amount = amount, Durability = durability });
         }
 
         public void RequestTake(StorageChest chest, int slot, ResourceType type, int amount)
@@ -46,8 +46,9 @@ namespace ProjectCE.Features.LocalMulti
         {
             var types = new int[StorageChest.SlotCount];
             var counts = new int[StorageChest.SlotCount];
-            chest.GetContents(types, counts);
-            return new Msg.ChestContents { Id = chest.NetId, Types = types, Counts = counts };
+            var durabilities = new int[StorageChest.SlotCount];
+            chest.GetContents(types, counts, durabilities);
+            return new Msg.ChestContents { Id = chest.NetId, Types = types, Counts = counts, Durabilities = durabilities };
         }
 
         private static StorageChest Find(long id) => LocalBuildSync.Instance != null ? LocalBuildSync.Instance.FindChest(id) : null;
@@ -67,12 +68,12 @@ namespace ProjectCE.Features.LocalMulti
             HostAuthority.HostAuthorityServer.AllowSpend(conn, (ResourceType)msg.Type, msg.Amount, "상자 넣기");
             // 방장 판정(C6): 상자에 손이 닿는지. 멀면 하나도 넣지 않고 전부 돌려보낸다.
             bool near = chest != null && HostAuthority.HostAuthorityServer.InReach(conn, chest.transform.position, HostAuthority.ReachRule.Chest, "상자 넣기");
-            int put = near && msg.Amount > 0 ? chest.Put((ResourceType)msg.Type, msg.Amount) : 0;
+            int put = near && msg.Amount > 0 ? chest.Put((ResourceType)msg.Type, msg.Amount, msg.Durability) : 0;
             if (put > 0) NetworkServer.SendToReady(ContentsMessage(chest));
             if (put < msg.Amount)
             {
-                HostAuthority.HostAuthorityServer.Granted(conn, (ResourceType)msg.Type, msg.Amount - put);
-                conn.Send(new Msg.ChestReturn { Type = msg.Type, Amount = msg.Amount - put });
+                HostAuthority.HostAuthorityServer.Granted(conn, (ResourceType)msg.Type, msg.Amount - put, msg.Durability);
+                conn.Send(new Msg.ChestReturn { Type = msg.Type, Amount = msg.Amount - put, Durability = msg.Durability });
             }
         }
 
@@ -81,11 +82,11 @@ namespace ProjectCE.Features.LocalMulti
             var chest = Find(msg.Id);
             if (chest == null || msg.Amount <= 0) return;
             if (!HostAuthority.HostAuthorityServer.InReach(conn, chest.transform.position, HostAuthority.ReachRule.Chest, "상자 꺼내기")) return;
-            int taken = chest.Take(msg.Slot, (ResourceType)msg.Type, msg.Amount);
+            int taken = chest.Take(msg.Slot, (ResourceType)msg.Type, msg.Amount, out int durability);
             if (taken <= 0) return;
             NetworkServer.SendToReady(ContentsMessage(chest));
-            HostAuthority.HostAuthorityServer.Granted(conn, (ResourceType)msg.Type, taken);
-            conn.Send(new Msg.ChestReturn { Type = msg.Type, Amount = taken });
+            HostAuthority.HostAuthorityServer.Granted(conn, (ResourceType)msg.Type, taken, durability);
+            conn.Send(new Msg.ChestReturn { Type = msg.Type, Amount = taken, Durability = durability });
         }
 
         // ================= 모두 =================
@@ -96,10 +97,10 @@ namespace ProjectCE.Features.LocalMulti
             {
                 // 방장 상자는 이미 바뀌어 있다.
                 if (NetworkServer.active) return;
-                Find(msg.Id)?.SetContents(msg.Types, msg.Counts);
+                Find(msg.Id)?.SetContents(msg.Types, msg.Counts, msg.Durabilities);
             });
             // 방장도 자기 몫은 이 메시지로 받는다.
-            NetworkClient.ReplaceHandler<Msg.ChestReturn>(msg => StorageChest.GiveToLocal((ResourceType)msg.Type, msg.Amount));
+            NetworkClient.ReplaceHandler<Msg.ChestReturn>(msg => StorageChest.GiveToLocal((ResourceType)msg.Type, msg.Amount, msg.Durability));
         }
     }
 }

@@ -49,7 +49,8 @@ namespace ProjectCE.Features.HostAuthority
             if (msg.Restored < player.RestoreSeq) return;
             bool first = !player.BagKnown;
             Unexplained.Clear();
-            if (!player.AcceptReport(msg.AppliedRequest, msg.Types, msg.Counts, Time.unscaledTime, Unexplained))
+            Repaired.Clear();
+            if (!player.AcceptReport(msg.AppliedRequest, msg.Types, msg.Counts, Time.unscaledTime, Unexplained, msg.Durabilities, Repaired))
             {
                 Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 가방 보고를 받지 않음 (적용한 요청 {msg.AppliedRequest} < 방장이 답한 요청 {player.LastAnswered}, 또는 칸 수·개수가 맞지 않음)");
                 return;
@@ -65,9 +66,12 @@ namespace ProjectCE.Features.HostAuthority
             // 지금은 관찰만: 장부에 안 적힌 증가를 기록한다. 막는 건 정상 플레이에서 이 로그가 안 찍히는 걸 확인한 뒤.
             foreach (var (type, amount) in Unexplained)
                 Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 방장이 모르는 증가: {type} +{amount}");
+            foreach (var (type, was, now) in Repaired)
+                Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 방장이 모르는 내구도 증가: {type} {was} → {now}");
         }
 
         private static readonly List<(ResourceType Type, int Amount)> Unexplained = new List<(ResourceType Type, int Amount)>();
+        private static readonly List<(ResourceType Type, int Was, int Now)> Repaired = new List<(ResourceType Type, int Was, int Now)>();
 
         // ================= 위치 (B1) =================
         // 참가자 위치는 그 사람 PC가 보내므로, 방장은 최대 속도로만 따라간 위치(TrustedPosition)로 거리를 잰다.
@@ -160,10 +164,11 @@ namespace ProjectCE.Features.HostAuthority
         }
 
         /// <summary>방장이 허락해서 그 사람 가방에 들어갈 것을 장부에 적는다. 다음 가방 보고에서 이만큼의 증가는 정상으로 본다.</summary>
-        public static void Granted(NetworkConnectionToClient conn, ResourceType type, int amount)
+        /// <param name="durability">쓰던 도구면 남은 내구도. 0은 새것이거나 닳지 않는 것.</param>
+        public static void Granted(NetworkConnectionToClient conn, ResourceType type, int amount, int durability = 0)
         {
             if (conn == null || amount <= 0) return;
-            HostPlayers.GetOrCreate(conn.connectionId)?.Grant(type, amount, Time.unscaledTime);
+            HostPlayers.GetOrCreate(conn.connectionId)?.GrantUsed(type, amount, Time.unscaledTime, durability);
         }
 
         private static void OnDropRequest(NetworkConnectionToClient conn, Msg.DropRequest msg)
@@ -177,11 +182,13 @@ namespace ProjectCE.Features.HostAuthority
             if (verdict.Ok)
             {
                 var type = player.Bag.TypeAt(msg.Slot);
+                int durability = player.Bag.DurabilityAt(msg.Slot);
                 int taken = DropRule.Apply(player, msg.Slot, msg.Amount);
                 // 방장이 만든다. 팀장님 동기화(GroundItem.Spawned → ItemSpawned)가 모두에게 퍼뜨린다.
-                GroundItem.Spawn(type, taken, msg.Position, msg.Velocity);
+                GroundItem.Spawn(type, taken, msg.Position, msg.Velocity, durability: durability);
                 result.Type = (int)type;
                 result.Amount = taken;
+                result.Durability = durability;
             }
             else
             {
@@ -398,7 +405,7 @@ namespace ProjectCE.Features.HostAuthority
             var verdict = HuntRule.Check(distance, blow.magnitude, Vector3.Distance(point, at),
                 player != null ? player.SinceHit(animalId, now) : float.PositiveInfinity,
                 !bagKnown || player.Bag.Count(ResourceType.Spear) > 0,
-                !bagKnown || player.Bag.Count(ResourceType.Bow) > 0,
+                !bagKnown || player.HasOrJustHad(ResourceType.Bow, now),
                 !bagKnown || player.Bag.Count(ResourceType.StoneAxe) > 0 || player.Bag.Count(ResourceType.EmergencyAxe) > 0,
                 !bagKnown || player.Bag.Count(ResourceType.StonePickaxe) > 0,
                 !bagKnown || player.Bag.Count(ResourceType.Shovel) > 0);

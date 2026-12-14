@@ -27,6 +27,8 @@ namespace ProjectCE.Features.HostAuthority
             public ResourceType Type;
             public int Amount;
             public float Until;
+            // 남은 내구도. 0이면 새것이거나 닳지 않는 것.
+            public int Durability;
         }
 
         private readonly List<Credit> _credits = new List<Credit>();
@@ -50,6 +52,9 @@ namespace ProjectCE.Features.HostAuthority
         /// <summary>입은 장비(PlayerEquipment 칸 순서, 빈 칸은 -1). 수치 보고와 같이 온다. 아직 보고가 없으면 null.</summary>
         public int[] Worn { get; set; }
 
+        /// <summary>입은 장비의 남은 내구도(Worn과 같은 순서, 빈 칸은 0). 아직 보고가 없으면 null.</summary>
+        public int[] WornDurability { get; set; }
+
         /// <summary>그 사람이 밝힌 지도(Core MapReveal 형식). 보고가 오면 바뀐다. 아직 없으면 null.</summary>
         public byte[] Map { get; set; }
 
@@ -60,9 +65,9 @@ namespace ProjectCE.Features.HostAuthority
         public int RestoreSeq { get; private set; }
 
         /// <summary>저장본의 가방·수치를 이 사람에게 보냈다. 사본도 그 상태로 맞춘다. 보낼 번호를 돌려준다.</summary>
-        public int Restored(int[] types, int[] counts, PlayerVitals? vitals, float now)
+        public int Restored(int[] types, int[] counts, PlayerVitals? vitals, float now, int[] durabilities = null)
         {
-            if (Bag.Load(types, counts)) BagKnown = true;
+            if (Bag.Load(types, counts, durabilities)) BagKnown = true;
             if (vitals.HasValue) Vitals.Set(vitals.Value, now);
             _credits.Clear();
             _spent.Clear();
@@ -85,6 +90,13 @@ namespace ProjectCE.Features.HostAuthority
 
         /// <summary>방장이 이 사람에게 준 것을 장부에 적는다(줍기 허락, 상자에서 꺼내 줌 등).</summary>
         public void Grant(ResourceType type, int amount, float now) => Grant(type, amount, now, CreditSeconds);
+
+        /// <summary>쓰던 도구를 줄 때(바닥에서 줍기, 상자에서 꺼내기, 벗은 옷). durability 0은 새것.</summary>
+        public void GrantUsed(ResourceType type, int amount, float now, int durability)
+        {
+            if (amount <= 0) return;
+            _credits.Add(new Credit { Type = type, Amount = amount, Until = now + CreditSeconds, Durability = durability });
+        }
 
         /// <summary>오래 걸려 들어오는 것(제작 결과 등)은 기다리는 시간을 따로 준다.</summary>
         public void Grant(ResourceType type, int amount, float now, float seconds)
@@ -178,15 +190,75 @@ namespace ProjectCE.Features.HostAuthority
         /// 예: 철 3개 버리기를 허락해 사본에서 뺐는데, 참가자가 빼기 전에 보낸 보고로 다시 3개가 생기면 또 버릴 수 있다(복사).
         /// 받아들였으면 true. 장부로 설명이 안 되는 증가는 unexplained에 (종류, 개수)로 담는다(첫 보고는 기준이라 보지 않음).
         /// </summary>
-        public bool AcceptReport(int appliedRequest, int[] types, int[] counts, float now = 0f, List<(ResourceType Type, int Amount)> unexplained = null)
+        /// <param name="durabilities">칸마다 남은 내구도(0: 새것이거나 닳지 않음).</param>
+        /// <param name="repaired">남은 내구도가 이유 없이 늘어난 도구를 (종류, 있을 수 있던 값, 보고한 값)으로 담는다. 수리가 없으므로 정상 플레이에서는 비어 있다.</param>
+        public bool AcceptReport(int appliedRequest, int[] types, int[] counts, float now = 0f, List<(ResourceType Type, int Amount)> unexplained = null,
+            int[] durabilities = null, List<(ResourceType Type, int Was, int Now)> repaired = null)
         {
             if (appliedRequest < LastAnswered) return false;
             bool first = !BagKnown;
             Totals(_before);
-            if (!Bag.Load(types, counts)) return false;
+            CollectUsed(_usedBefore);
+            if (!Bag.Load(types, counts, durabilities)) return false;
             BagKnown = true;
-            if (!first) Explain(now, unexplained);
+            if (first) return true;
+            // 장부를 쓰고 지우기 전에 내구도를 먼저 맞춰 본다.
+            if (repaired != null) FindRepaired(now, repaired);
+            Explain(now, unexplained);
             return true;
+        }
+
+        // ---- 내구도 (12-14) ----
+        // 도구는 닳기만 한다. 보고한 도구를 많이 남은 순서로 세워, 방금까지 있던 것과 장부에 적힌 것 중 그만큼 남은 것이 있는지 본다.
+
+        private readonly Dictionary<ResourceType, List<int>> _usedBefore = new Dictionary<ResourceType, List<int>>();
+        private readonly Dictionary<ResourceType, List<int>> _usedAfter = new Dictionary<ResourceType, List<int>>();
+
+        // 0(새것)은 가장 많이 남은 것으로 친다.
+        private static int Rank(int durability) => durability <= 0 ? int.MaxValue : durability;
+
+        private void CollectUsed(Dictionary<ResourceType, List<int>> into)
+        {
+            into.Clear();
+            for (int i = 0; i < Bag.SlotCount; i++)
+            {
+                if (Bag.IsEmpty(i) || Bag.DurabilityAt(i) <= 0) continue;
+                if (!into.TryGetValue(Bag.TypeAt(i), out var list)) into[Bag.TypeAt(i)] = list = new List<int>();
+                list.Add(Bag.DurabilityAt(i));
+            }
+        }
+
+        private void FindRepaired(float now, List<(ResourceType Type, int Was, int Now)> repaired)
+        {
+            CollectUsed(_usedAfter);
+            foreach (var pair in _usedAfter)
+            {
+                var pool = new List<int>();
+                if (_usedBefore.TryGetValue(pair.Key, out var before)) pool.AddRange(before);
+                AddCredits(pool, _credits, pair.Key, now);
+                AddCredits(pool, _away, pair.Key, now);
+                pool.Sort((a, b) => Rank(b).CompareTo(Rank(a)));
+                pair.Value.Sort((a, b) => b.CompareTo(a));
+                // 개수가 늘어난 것은 Explain이 따로 본다.
+                for (int i = 0; i < pair.Value.Count && i < pool.Count; i++)
+                    if (pair.Value[i] > Rank(pool[i])) repaired.Add((pair.Key, pool[i], pair.Value[i]));
+            }
+        }
+
+        private static void AddCredits(List<int> pool, List<Credit> credits, ResourceType type, float now)
+        {
+            foreach (var credit in credits)
+                if (credit.Type == type && credit.Until >= now)
+                    for (int i = 0; i < credit.Amount; i++) pool.Add(credit.Durability);
+        }
+
+        /// <summary>가방에 있거나 방금(SpentSeconds 안) 빠졌는지. 마지막 화살을 쏘며 부서진 활처럼, 맞힌 소식이 올 때는 이미 없는 무기를 위해 둔다.</summary>
+        public bool HasOrJustHad(ResourceType type, float now)
+        {
+            if (Bag.Count(type) > 0) return true;
+            foreach (var spent in _spent)
+                if (spent.Type == type && spent.Amount > 0 && spent.Until >= now) return true;
+            return false;
         }
 
         // ---- 방금 가방에서 빠진 것 (모닥불에 올리기 등) ----
@@ -211,7 +283,9 @@ namespace ProjectCE.Features.HostAuthority
             {
                 _after.TryGetValue(pair.Key, out int left);
                 if (left < pair.Value) _spent.Add(new Credit { Type = pair.Key, Amount = pair.Value - left, Until = now + SpentSeconds });
-                if (left < pair.Value && ReturnRule.Returns(pair.Key)) _away.Add(new Credit { Type = pair.Key, Amount = pair.Value - left, Until = now + ReturnRule.Seconds });
+                // 빠진 창은 많이 남은 것으로 적는다(어느 창이 빠졌는지까지는 따지지 않음).
+                if (left < pair.Value && ReturnRule.Returns(pair.Key))
+                    _away.Add(new Credit { Type = pair.Key, Amount = pair.Value - left, Until = now + ReturnRule.Seconds, Durability = MostLeft(pair.Key) });
             }
             int bowlsSpent = Lost(ResourceType.Bowl);
             // 마시기·상처 씻기: 그릇에 든 물 1잔이 같은 보고 안에서 빈 그릇 1개로 바뀐다.
@@ -265,6 +339,15 @@ namespace ProjectCE.Features.HostAuthority
                 if (gained > 0) unexplained?.Add((pair.Key, gained));
             }
             _credits.RemoveAll(c => c.Amount <= 0);
+        }
+
+        // 이번 보고 전에 가졌던 것 중 가장 많이 남은 내구도. 닳지 않는 것이면 0.
+        private int MostLeft(ResourceType type)
+        {
+            int most = 0;
+            if (_usedBefore.TryGetValue(type, out var list))
+                foreach (int durability in list) most = Math.Max(most, durability);
+            return most;
         }
 
         // 이번 보고에서 줄어든 개수.

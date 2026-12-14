@@ -399,6 +399,7 @@ namespace ProjectCE.Features.Inventory
                 ItemIcons.Draw(icon, slot.Type, dragged ? .3f : 1f);
                 GUI.Label(new Rect(rect.x, rect.yMax - 22 * s, rect.width - 5 * s, 20 * s), slot.Count.ToString(), _count);
                 GUI.Label(new Rect(rect.x + 5 * s, rect.yMax - 22 * s, rect.width, 20 * s), ResourceTypeNames.Korean(slot.Type), _slotName);
+                DurabilityBar.Draw(rect, slot.Type, slot.Durability, s);
                 if (!over || ItemDrag.Active) continue;
                 // 모든 아이템에 메뉴를 띄운다(적어도 "손에 들기"는 있음).
                 materialSlot = i;
@@ -413,6 +414,8 @@ namespace ProjectCE.Features.Inventory
         private string SlotInfo(int index, PlayerInventory.Slot slot)
         {
             string text = ResourceTypeNames.Korean(slot.Type) + " " + slot.Count + " / " + _inventory.StackFor(slot.Type);
+            string wear = DurabilityBar.Text(slot.Type, slot.Durability);
+            if (wear != null) text += "  ·  " + wear;
             if (PlayerInventory.IsQuickSlot(index)) text = "퀵슬롯 " + (index + 1) + "번  ·  " + text;
             if (CraftTab) text += "   ·   좌클릭: 재료 1개 넣기 (Shift: 모두)";
             else if (BagSlotClick != null) text += "   ·   좌클릭: 상자에 넣기";
@@ -579,8 +582,8 @@ namespace ProjectCE.Features.Inventory
                 string food = Food.Describe(type);
                 if (!string.IsNullOrEmpty(food)) _infoLines.Add(food);
             }
-            int? durability = ResourceTypeNames.Sheet(type)?.Durability;
-            if (durability.HasValue && durability.Value > 0) _infoLines.Add("내구도 " + durability.Value);
+            string durability = DurabilityBar.Text(type, slot.Durability);
+            if (durability != null) _infoLines.Add(durability);
             if (PlayerEquipment.CanEquip(type)) _infoLines.Add("입을 수 있어요");
 
             float s = Scale, line = 20 * s, width = 240 * s, head = 28 * s;
@@ -698,11 +701,13 @@ namespace ProjectCE.Features.Inventory
                 {
                     ItemIcons.Draw(new Rect(rect.x + 8 * s, rect.y + 8 * s, rect.width - 16 * s, rect.height - 30 * s), type);
                     GUI.Label(new Rect(rect.x + 5 * s, rect.yMax - 22 * s, rect.width, 20 * s), ResourceTypeNames.Korean(type), _slotName);
+                    DurabilityBar.Draw(rect, type, _equipment.DurabilityOf(slot), s);
                 }
                 else GUI.Label(rect, PlayerEquipment.Korean(slot), _slotHint);
                 if (!over || ItemDrag.Active) continue;
+                string wear = worn ? DurabilityBar.Text(type, _equipment.DurabilityOf(slot)) : null;
                 hover = !worn ? PlayerEquipment.Korean(slot) + " · 비어 있음 (가방의 복장을 끌어다 놓거나 좌클릭하면 입어요)"
-                    : PlayerEquipment.Korean(slot) + " · " + ResourceTypeNames.Korean(type) + "   ·   우클릭 또는 가방으로 드래그: 벗기";
+                    : PlayerEquipment.Korean(slot) + " · " + ResourceTypeNames.Korean(type) + (wear != null ? "  ·  " + wear : "") + "   ·   우클릭 또는 가방으로 드래그: 벗기";
                 if (worn && e.type == EventType.MouseDown && e.button == 0)
                 {
                     ItemDrag.Press(ItemDrag.Source.Equipment, i, type, 1, false, e.mousePosition);

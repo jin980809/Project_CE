@@ -58,6 +58,8 @@ namespace ProjectCE.Features.Inventory
             _eater = GetComponent<IEater>();
             _placement = GetComponent<FacilityPlacement>();
             if (GetComponent<HeldItemView>() == null) gameObject.AddComponent<HeldItemView>();
+            // 든 도구의 내구도(12-14).
+            if (GetComponent<HeldItemWear>() == null) gameObject.AddComponent<HeldItemWear>();
             // 삽 들고 좌클릭 = 땅 파기(12-10).
             if (GetComponent<ShovelDigger>() == null) gameObject.AddComponent<ShovelDigger>();
         }
@@ -196,7 +198,7 @@ namespace ProjectCE.Features.Inventory
             if (_inventory.TrySpend(new[] { new ResourceCost(food, 1) }, null)) _eater.Eat(food);
         }
 
-        private void ShowMessage(string text)
+        internal void ShowMessage(string text)
         {
             if (string.IsNullOrEmpty(text)) return;
             _message = text;
@@ -279,6 +281,7 @@ namespace ProjectCE.Features.Inventory
                         _count.normal.textColor = Color.white;
                         GUI.Label(new Rect(rect.x, rect.y + 2 * s, rect.width - 4 * s, 16 * s), shown.ToString(), _count);
                     }
+                    DurabilityBar.Draw(rect, slot.Type, slot.Durability, s);
                 }
                 _number.normal.textColor = selected ? Accent : new Color(1, 1, 1, .7f);
                 GUI.Label(new Rect(rect.x + 4 * s, rect.y + 2 * s, 20 * s, 18 * s), Numbers[i], _number);

@@ -117,6 +117,7 @@ namespace ProjectCE.Features.LocalMulti
             NetworkClient.Send(new Msg.ItemSpawned
             {
                 Id = id, Type = (int)item.Type, Amount = item.Amount, Position = item.transform.position, Velocity = velocity,
+                Durability = item.Durability,
             });
         }
 
@@ -158,6 +159,7 @@ namespace ProjectCE.Features.LocalMulti
             var amounts = new List<int>();
             var positions = new List<Vector3>();
             var remainingLife = new List<float>();
+            var durabilities = new List<int>();
             foreach (var item in GroundItem.All)
             {
                 if (item == null || item.NetId == 0 || item.Flying || _claimed.Contains(item.NetId)) continue;
@@ -166,11 +168,12 @@ namespace ProjectCE.Features.LocalMulti
                 amounts.Add(item.Amount);
                 positions.Add(item.transform.position);
                 remainingLife.Add(item.RemainingLife);
+                durabilities.Add(item.Durability);
             }
             conn.Send(new Msg.ItemSnapshot
             {
                 Ids = ids.ToArray(), Types = types.ToArray(), Amounts = amounts.ToArray(), Positions = positions.ToArray(),
-                Remaining = remainingLife.ToArray(),
+                Remaining = remainingLife.ToArray(), Durabilities = durabilities.ToArray(),
             });
 
             // 판 땅: 처음 섬에 판 순서대로 다시 파면 같은 땅이 된다.
@@ -274,7 +277,7 @@ namespace ProjectCE.Features.LocalMulti
             if (!HostAuthority.HostAuthorityServer.InReach(conn, item.transform.position, HostAuthority.ReachRule.Pickup, "줍기"))
                 return;
             sync._claimed.Add(msg.Id);
-            HostAuthority.HostAuthorityServer.Granted(conn, item.Type, item.Amount);
+            HostAuthority.HostAuthorityServer.Granted(conn, item.Type, item.Amount, item.Durability);
             NetworkServer.SendToReady(new Msg.ItemTaken { Id = msg.Id, By = SlotOf(conn) });
         }
 
@@ -330,7 +333,7 @@ namespace ProjectCE.Features.LocalMulti
         {
             var sync = Instance;
             if (sync == null || msg.From == LocalSession.Slot || sync._items.ContainsKey(msg.Id)) return;
-            sync._items[msg.Id] = GroundItem.SpawnRemote(msg.Id, (ResourceType)msg.Type, msg.Amount, msg.Position, msg.Velocity);
+            sync._items[msg.Id] = GroundItem.SpawnRemote(msg.Id, (ResourceType)msg.Type, msg.Amount, msg.Position, msg.Velocity, durability: msg.Durability);
         }
 
         private static void OnItemTaken(Msg.ItemTaken msg)
@@ -355,7 +358,8 @@ namespace ProjectCE.Features.LocalMulti
                 if (sync._items.ContainsKey(msg.Ids[i])) continue;
                 // 이미 땅에 있는 것이라 속도 없이 그 자리에 둔다(살짝 떨어져 바닥에 닿음).
                 float life = msg.Remaining != null && i < msg.Remaining.Length ? msg.Remaining[i] : 0;
-                sync._items[msg.Ids[i]] = GroundItem.SpawnRemote(msg.Ids[i], (ResourceType)msg.Types[i], msg.Amounts[i], msg.Positions[i] + Vector3.up * .05f, Vector3.zero, life);
+                sync._items[msg.Ids[i]] = GroundItem.SpawnRemote(msg.Ids[i], (ResourceType)msg.Types[i], msg.Amounts[i], msg.Positions[i] + Vector3.up * .05f, Vector3.zero, life,
+                    msg.Durabilities != null && i < msg.Durabilities.Length ? msg.Durabilities[i] : 0);
             }
         }
     }

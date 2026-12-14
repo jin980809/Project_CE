@@ -56,6 +56,12 @@ namespace ProjectCE.Features.Construction
             Reclaim();
         }
 
+        // 회수를 끝낸 도끼를 걸린 시간만큼 닳게 한다. 참가자는 방장이 허락한 뒤에 부른다.
+        private void WearAxe(ResourceType axe)
+        {
+            if (_held is Component held && held != null) held.GetComponent<IHeldWear>()?.Wear(axe, HoldSeconds * ItemDurability.WorkPerSecond);
+        }
+
         private IHeldItem FindHeld()
         {
             var held = GetComponent<IHeldItem>();
@@ -129,6 +135,7 @@ namespace ProjectCE.Features.Construction
 
         private void Reclaim()
         {
+            if (_held == null || !_held.TryGetHeld(out var axe)) return;
             if (_reclaimSite != null)
             {
                 var site = _reclaimSite;
@@ -138,23 +145,25 @@ namespace ProjectCE.Features.Construction
                     return;
                 }
                 SetReclaimTarget(null, null);
-                if (AskHost(site, site.Blueprint.DisplayName)) return;
+                if (AskHost(site, site.Blueprint.DisplayName, axe)) return;
                 ShowReclaimMessage(site.Blueprint.DisplayName + " 회수" + RemoveWithRefund(site));
+                WearAxe(axe);
                 return;
             }
             if (_reclaimOther == null) return;
             var other = (IDemolishable)_reclaimOther;
             var target = _reclaimOther;
             SetReclaimTarget(null, null);
-            if (AskHost(target, other.DisplayName)) return;
+            if (AskHost(target, other.DisplayName, axe)) return;
             var refund = other.Demolish();
             foreach (var cost in refund) _resources.Add(cost.Type, cost.Amount);
             ShowReclaimMessage(other.DisplayName + " 회수" + (refund.Count > 0 ? "  ·  돌려받음: " + ResourceTypeNames.Format(refund) : string.Empty));
+            WearAxe(axe);
         }
 
         // 로컬 멀티 참가자: 직접 지우지 않고 방장에게 묻는다(방장 판정 C3·C4). 방장이 지우면 철거 소식이 따로 오고,
         // 돌려받을 재료는 방장이 정해 보내 준다. 방장 자신·혼자 플레이·사다리는 false(원래대로 회수).
-        private bool AskHost(MonoBehaviour target, string name)
+        private bool AskHost(MonoBehaviour target, string name, ResourceType axe)
         {
             bool asked = HostAuthority.HostAuthorityClient.RequestRemove(target,
                 refund =>
@@ -162,6 +171,7 @@ namespace ProjectCE.Features.Construction
                     if (this == null || _resources == null) return;
                     foreach (var cost in refund) _resources.Add(cost.Type, cost.Amount);
                     ShowReclaimMessage(name + " 회수" + RefundText(refund));
+                    WearAxe(axe);
                 },
                 reason =>
                 {

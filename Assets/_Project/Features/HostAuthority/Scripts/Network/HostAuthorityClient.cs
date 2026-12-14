@@ -107,6 +107,8 @@ namespace ProjectCE.Features.HostAuthority
         {
             if (!NetworkClient.isConnected || Bag == null) return false;
             EnsureRegistered();
+            // 방금 닳은 만큼을 방장이 모른 채 만들면 바닥에 떨어진 도구가 조금 되살아난다. 부탁 바로 앞에 보고한다.
+            FlushReport();
             int id = ++_nextRequest;
             Pending[id] = new PendingDrop { Blocker = blocker, BlockSeconds = blockSeconds, OnDropped = onDropped, Position = position };
             NetworkClient.Send(new Msg.DropRequest { RequestId = id, Slot = slot, Amount = amount, Position = position, Velocity = velocity });
@@ -283,6 +285,7 @@ namespace ProjectCE.Features.HostAuthority
                 Restored = _restored,
                 Vitals = _island.CaptureVitals(),
                 Worn = _equipment != null ? _equipment.CaptureWorn() : null,
+                WornDurability = _equipment != null ? _equipment.CaptureDurability() : null,
             });
         }
 
@@ -298,10 +301,11 @@ namespace ProjectCE.Features.HostAuthority
                 for (int i = 0; i < n; i++)
                 {
                     if (msg.Counts[i] <= 0 || !Enum.IsDefined(typeof(ResourceType), msg.Types[i])) continue;
-                    Bag.PutInto(i, (ResourceType)msg.Types[i], msg.Counts[i]);
+                    Bag.PutInto(i, (ResourceType)msg.Types[i], msg.Counts[i],
+                        msg.Durabilities != null && i < msg.Durabilities.Length ? msg.Durabilities[i] : 0);
                 }
             }
-            if (_equipment != null) _equipment.RestoreWorn(msg.Worn);
+            if (_equipment != null) _equipment.RestoreWorn(msg.Worn, msg.WornDurability);
             if (msg.HasVitals)
             {
                 if (_island == null) _island = UnityEngine.Object.FindFirstObjectByType<IslandField>();
@@ -337,14 +341,16 @@ namespace ProjectCE.Features.HostAuthority
             _reportAt = Time.unscaledTime + ReportInterval;
             var types = new int[Bag.SlotCount];
             var counts = new int[Bag.SlotCount];
+            var durabilities = new int[Bag.SlotCount];
             for (int i = 0; i < types.Length; i++)
             {
                 var slot = Bag.GetSlot(i);
                 if (slot.Empty) continue;
                 types[i] = (int)slot.Type;
                 counts[i] = slot.Count;
+                durabilities[i] = slot.Durability;
             }
-            NetworkClient.Send(new Msg.BagReport { AppliedRequest = _applied, Restored = _restored, Types = types, Counts = counts });
+            NetworkClient.Send(new Msg.BagReport { AppliedRequest = _applied, Restored = _restored, Types = types, Counts = counts, Durabilities = durabilities });
         }
 
         private static void MarkDirty() => _dirty = true;
@@ -367,8 +373,9 @@ namespace ProjectCE.Features.HostAuthority
             if (Bag != null)
             {
                 var slot = Bag.GetSlot(msg.Slot);
-                // 결과를 기다리는 사이 칸을 옮겼을 수 있다. 같은 칸에 같은 종류가 충분하면 그 칸에서, 아니면 종류로 뺀다.
-                if (!slot.Empty && slot.Type == type && slot.Count >= msg.Amount) Bag.TakeFrom(msg.Slot, msg.Amount);
+                // 결과를 기다리는 사이 칸을 옮겼을 수 있다. 도구는 버린 그 도구(남은 내구도가 같은 것)를, 재료는 같은 칸에 충분하면 그 칸에서, 아니면 종류로 뺀다.
+                if (ItemDurability.Has(type)) Bag.TakeMatching(type, msg.Durability, msg.Slot, out _);
+                else if (!slot.Empty && slot.Type == type && slot.Count >= msg.Amount) Bag.TakeFrom(msg.Slot, msg.Amount);
                 else Bag.TrySpend(new[] { new ResourceCost(type, msg.Amount) }, null);
             }
             _dirty = true; // 적용한 요청 번호를 실어 다시 보고한다.
