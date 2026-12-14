@@ -8,7 +8,8 @@ namespace ProjectCE.Features.Inventory
     /// 바닥에 떨어진 재료(기획서 5장 채집·줍기). 채집하거나 가방에서 버리면 생깁니다.
     /// 튀어 올랐다 땅에 떨어지고, 아무도 줍지 않으면 3분 뒤 사라집니다(죽어서 쏟은 가방은 5분). 가까이 있어도 합치지 않습니다.
     /// 줍기는 ResourceGatherer가 반경 2m 안의 것을 끌어당겨 가방에 넣습니다.
-    /// 모델이 없어서 재료 색의 작은 기본 도형으로 보여 줍니다.
+    /// 손에 드는 모델을 눕혀 보여 주고, 모델이 없으면 재료 색의 기본 도형으로 보여 줍니다.
+    /// 풀에 묻히지 않게 작은 것은 최소 크기로 키우고, 땅에 닿으면 살짝 떠서 천천히 돕니다(12-14). 보이는 모양만 바뀌고 줍기 거리·저장 위치는 그대로입니다.
     /// </summary>
     public class GroundItem : MonoBehaviour
     {
@@ -17,9 +18,15 @@ namespace ProjectCE.Features.Inventory
         private const float Gravity = 14, Bounce = .3f;
         // 줍힐 때 플레이어에게 날아가는 시간(초).
         private const float FlySeconds = .18f;
+        // 가장 긴 쪽이 MinVisualSize(m)보다 작으면 거기까지 키운다. 열매처럼 아주 작은 것이 어색해지지 않게 MaxEnlarge배까지만.
+        private const float MinVisualSize = .35f, MaxEnlarge = 3f;
+        // 땅에 닿은 뒤 떠오르는 높이(m)·걸리는 시간(초)·도는 빠르기(초당 도).
+        private const float HoverHeight = .15f, HoverSeconds = .4f, SpinSpeed = 60f;
         private static readonly int GroundMask = 1 | (1 << WorldLayers.Ground) | (1 << WorldLayers.Obstacle);
 
         private Vector3 _velocity;
+        // 보이는 모양의 뿌리. 이 오브젝트의 위치는 땅에 둔 채 모양만 띄우고 돌린다.
+        private Transform _visual;
         private bool _landed;
         private float _dieAt;
         private Transform _flyTo;
@@ -175,7 +182,11 @@ namespace ProjectCE.Features.Inventory
                 Destroy(gameObject);
                 return;
             }
-            if (_landed) return;
+            if (_landed)
+            {
+                Hover(dt);
+                return;
+            }
             _velocity += Vector3.down * Gravity * dt;
             var step = _velocity * dt;
             var from = transform.position + Vector3.up * .05f;
@@ -192,11 +203,32 @@ namespace ProjectCE.Features.Inventory
             if (transform.position.y < -20) _landed = true;
         }
 
+        private void Hover(float dt)
+        {
+            if (_visual == null) return;
+            float height = Mathf.MoveTowards(_visual.localPosition.y, HoverHeight, HoverHeight / HoverSeconds * dt);
+            _visual.localPosition = new Vector3(0, height, 0);
+            _visual.Rotate(0, SpinSpeed * dt, 0, Space.Self);
+        }
+
         private void BuildVisual(int amount)
         {
+            _visual = new GameObject("Visual").transform;
+            _visual.SetParent(transform, false);
+            BuildShape();
             // 버린 묶음(여러 개)은 조금 크게 보인다.
             float grow = amount > 1 ? 1 + Mathf.Min(1, amount / 20f) * .6f : 1f;
-            if (BuildModel(grow)) return;
+            if (TryLocalBox(_visual, out var box))
+            {
+                float longest = Mathf.Max(box.size.x, box.size.y, box.size.z);
+                if (longest > 0) grow *= Mathf.Clamp(MinVisualSize / longest, 1, MaxEnlarge);
+            }
+            _visual.localScale = Vector3.one * grow;
+        }
+
+        private void BuildShape()
+        {
+            if (BuildModel()) return;
             PrimitiveType shape;
             Vector3 size;
             Color color = ItemColors.Of(Type);
@@ -212,10 +244,9 @@ namespace ProjectCE.Features.Inventory
                 case ResourceType.PoisonMushroom: shape = PrimitiveType.Sphere; size = new Vector3(.14f, .07f, .14f); break;
                 default: shape = PrimitiveType.Cube; size = Vector3.one * .15f; break;
             }
-            size *= grow;
             var body = RuntimeMaterials.CreatePrimitive(shape);
             Destroy(body.GetComponent<Collider>());
-            body.transform.SetParent(transform, false);
+            body.transform.SetParent(_visual, false);
             body.transform.localScale = size;
             body.transform.localPosition = Vector3.up * size.y * (shape == PrimitiveType.Cylinder ? 1 : .5f);
             body.transform.localRotation = shape == PrimitiveType.Cylinder ? Quaternion.Euler(90, Random.Range(0f, 180f), 0) : Quaternion.Euler(0, Random.Range(0f, 360f), 0);
@@ -225,13 +256,13 @@ namespace ProjectCE.Features.Inventory
 
         // 손에 드는 모델(ItemHeldModels)이 있으면 그것을 바닥에 눕혀 놓는다. 없으면 false(위의 임시 도형).
         // 모델마다 가져오기 축이 달라서, 가장 얇은 축을 위로 세우고(눕힘) 가장 긴 축을 앞으로 둔 뒤 바닥에 붙인다.
-        private bool BuildModel(float grow)
+        private bool BuildModel()
         {
             var data = ItemHeldModels.Load();
             if (data == null || !data.TryGet(Type, out var entry) || entry.Prefab == null) return false;
 
             var holder = new GameObject("Model").transform;
-            holder.SetParent(transform, false);
+            holder.SetParent(_visual, false);
             var visual = Instantiate(entry.Prefab, holder, false).transform;
             visual.localPosition = Vector3.zero;
             visual.localRotation = Quaternion.identity;
@@ -255,7 +286,6 @@ namespace ProjectCE.Features.Inventory
             // 돌린 뒤 다시 재서, 한가운데를 원점 위에 두고 바닥면을 땅(y 0)에 붙인다.
             TryLocalBox(holder, out box);
             visual.localPosition = new Vector3(-box.center.x, -box.min.y, -box.center.z);
-            holder.localScale = Vector3.one * grow;
             holder.localRotation = Quaternion.Euler(0, Random.Range(0f, 360f), 0);
             return true;
         }
