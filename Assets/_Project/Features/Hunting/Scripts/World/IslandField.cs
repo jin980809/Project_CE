@@ -926,6 +926,10 @@ namespace ProjectCE.Features.Hunting
                     sliding = false;
                 }
             }
+            // 턱 넘기(StepHeight)는 땅을 걸을 때만 쓴다. CharacterController는 공중에서 옆으로 갈 때도 턱 넘기를 해서,
+            // 점프 꼭대기(1m)에서 앞으로 밀면 1.4m 높이까지 마지막에 순간이동하듯 올라섰다(12-15). 미끄러지는 중도 공중으로 친다.
+            // 헤엄칠 때(물가로 올라서기)와 사다리에서는 그대로 둔다. 다음 프레임 이동부터 적용된다.
+            body.stepOffset = !swimming && !Climbing && !Carried && Airborne ? 0 : StepHeight;
             blend = Mathf.MoveTowards(blend, walking && !swimming ? 1 : 0, dt * 8);
             swimWeight = Mathf.MoveTowards(swimWeight, swimming ? 1f : 0f, dt * 3f);
             float progress = dt > 0f ? Mathf.Clamp01(travel.magnitude / (SwimSpeed * dt)) : 0f;
