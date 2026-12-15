@@ -34,10 +34,8 @@ namespace ProjectCE.Features.Inventory
             if (_crafter == null) _crafter = GetComponent<Crafter>();
             if (_crafter != null && _crafter.Current != null)
             {
-                Rect box = new Rect(Screen.width * .5f - 170 * s, centerY, 340 * s, 30 * s);
-                Draw(box, new Color(.03f, .04f, .04f, .75f));
-                GUI.Label(box, _crafter.Current.Name + " 만드는 중 " + Mathf.RoundToInt(_crafter.Progress * 100) + "%", _label);
-                Rect craftBar = new Rect(Screen.width * .5f - 120 * s, centerY + 36 * s, 240 * s, 10 * s);
+                float craftBottom = DrawMessage(_crafter.Current.Name + " 만드는 중 " + Mathf.RoundToInt(_crafter.Progress * 100) + "%", centerY, s);
+                Rect craftBar = new Rect(Screen.width * .5f - 120 * s, craftBottom + 6 * s, 240 * s, 10 * s);
                 Draw(craftBar, new Color(.17f, .21f, .2f, 1));
                 Draw(new Rect(craftBar.x, craftBar.y, craftBar.width * _crafter.Progress, craftBar.height), Accent);
                 return;
@@ -49,16 +47,12 @@ namespace ProjectCE.Features.Inventory
             string prompt = digging ? _digger.Prompt : _gatherer != null ? _gatherer.Prompt : null;
             if (string.IsNullOrEmpty(prompt) && _crafter != null) prompt = _crafter.Message;
             if (string.IsNullOrEmpty(prompt) && _digger != null) prompt = _digger.Prompt;
-            if (!string.IsNullOrEmpty(prompt))
-            {
-                Rect box = new Rect(Screen.width * .5f - 170 * s, centerY, 340 * s, 30 * s);
-                Draw(box, new Color(.03f, .04f, .04f, .75f));
-                GUI.Label(box, prompt, _label);
-            }
+            float bottom = centerY + 30 * s;
+            if (!string.IsNullOrEmpty(prompt)) bottom = DrawMessage(prompt, centerY, s);
             var tree = _gatherer != null ? _gatherer.Chopping : null;
             if (tree == null && !digging) return;
             float progress = digging ? _digger.Progress : tree.ChopProgress;
-            Rect bar = new Rect(Screen.width * .5f - 120 * s, centerY + 36 * s, 240 * s, 10 * s);
+            Rect bar = new Rect(Screen.width * .5f - 120 * s, bottom + 6 * s, 240 * s, 10 * s);
             Draw(bar, new Color(.17f, .21f, .2f, 1));
             Draw(new Rect(bar.x, bar.y, bar.width * progress, bar.height), Accent);
             // 나무·통나무·바위는 찍는 횟수만큼 칸을 나눠, 한 번 찍을 때마다 한 칸씩 찬다(12-15).
@@ -69,6 +63,27 @@ namespace ProjectCE.Features.Inventory
                 for (int i = 1; i < segments; i++)
                     Draw(new Rect(bar.x + bar.width * i / segments - gap * .5f, bar.y, gap, bar.height), new Color(.03f, .04f, .04f, 1));
             }
+        }
+
+        // 배경과 글자를 가운데에 그리고 아래쪽 y를 돌려준다. 폭이 고정이면 긴 안내가 두 줄로 넘어가 위아래가 잘리므로 글자 길이에 맞춘다.
+        // 화면보다 길 때만 줄을 바꾸고 그만큼 높인다(아래 진행 바도 밀려 내려감).
+        private float DrawMessage(string text, float y, float s)
+        {
+            var content = new GUIContent(text);
+            _label.wordWrap = false;
+            float width = Mathf.Max(340 * s, Mathf.Ceil(_label.CalcSize(content).x) + 24 * s);
+            float height = 30 * s;
+            float widest = Screen.width - 40 * s;
+            if (width > widest)
+            {
+                width = widest;
+                _label.wordWrap = true;
+                height = Mathf.Max(height, _label.CalcHeight(content, width) + 8 * s);
+            }
+            var box = new Rect((Screen.width - width) * .5f, y, width, height);
+            Draw(box, new Color(.03f, .04f, .04f, .75f));
+            GUI.Label(box, content, _label);
+            return y + height;
         }
 
         private static void Draw(Rect rect, Color color)

@@ -24,7 +24,7 @@ namespace ProjectCE.Features.Hunting
         // 시드 섬처럼 동물 자리를 알려 주는 쪽(IWildlifeHabitat). 넣으면 장면에 미리 둔 토끼·쥐 대신
         // WildlifeSpawner가 플레이어 근처 서식지에 가끔 한 마리씩 내보내고, 잡은 토끼를 같은 수로 채우지 않는다.
         [SerializeField] private MonoBehaviour _habitatBehaviour;
-        // 허리에 매단 짐승을 E 길게로 내려 바로 손질하는 기능. 건축과 같이 쓰면 E(이어 짓기)와 겹쳐서 끌 수 있게 둔다.
+        // 허리에 매단 짐승을 E 길게로 내려 바로 손질하는 기능(퀵슬롯이 없는 사냥 테스트 씬만). 건축과 같이 쓰면 E(이어 짓기)와 겹쳐서 끌 수 있게 둔다.
         [SerializeField] private bool _butcherFromBelt = true;
         IWildlifeHabitat habitat;
         WildlifeSpawner wildlife;
@@ -1776,7 +1776,7 @@ namespace ProjectCE.Features.Hunting
                 // At the fire, E takes off roasted meat, puts raw meat on the spit, or adds a log (a body within reach is picked up instead).
                 // 퀵슬롯이 있는 씬: E로 다 된 것을 꺼내고, 꺼낼 것이 없으면 손에 든 것(장작·고기·물)을 넣는다(12-11, 예전엔 들고 좌클릭).
                 // 꺼내면 모닥불 앞에 쪼그려 앉아 꼬챙이에서 빼는 동작을 한다(효과는 바로).
-                else if (carcass == null && NearCamp != null && HuntInput.InteractTapped && !ActionBusy)
+                else if (!CarcassTakesE && NearCamp != null && HuntInput.InteractTapped && !ActionBusy)
                 {
                     var fire = NearCamp;
                     if (heldItem == null)
@@ -1788,7 +1788,7 @@ namespace ProjectCE.Features.Hunting
                     else if (fire.TakeOut()) ActAtFire(fire, SurvivorMotion.Activity.CookTake);
                     else if (HeldType is ResourceType put) UseAtFire(fire, put);
                 }
-                else if (carcass == null && NearCamp == null && nearby == null && nearbyRat == null && nearbyCritter == null)
+                else if (!CarcassTakesE && NearCamp == null && nearby == null && nearbyRat == null && nearbyCritter == null)
                 {
                     // 물가: E로 손으로 떠 마시고, 빈 그릇을 들고 있으면 E로 그릇에 뜬다(12-11, 예전엔 들고 좌클릭).
                     // 퀵슬롯이 없는 씬은 예전처럼 E로 그릇에 뜨고, 그릇이 없으면 마신다.
@@ -1979,7 +1979,13 @@ namespace ProjectCE.Features.Hunting
 
         // ---- Butchering
 
-        // E held near a shot body: step up to it, kneel, and cut it up while E stays held. Letting go stops it.
+        // 손질은 돌칼을 손에 들고 좌클릭 길게로만 한다(12-15 사용자). 퀵슬롯이 없는 사냥 테스트 씬은 칼을 들 수 없어 예전처럼 E 길게.
+        bool ButcherWithE => heldItem == null;
+
+        // 지금 E가 손질 몫이라 모닥불·덤불·물·건설이 양보해야 하는지. 돌칼로 손질하는 씬에서는 쓰러진 짐승이 E를 막지 않는다.
+        bool CarcassTakesE => ButcherWithE && carcass != null;
+
+        // Held near a shot body: step up to it, kneel, and cut it up while the button stays held. Letting go stops it.
         void UpdateButcher(float dt)
         {
             butcherWalked = false;
@@ -1987,7 +1993,7 @@ namespace ProjectCE.Features.Hunting
             {
                 carcass = aiming ? null : NearestCarcass();
                 butcherKneel = Mathf.MoveTowards(butcherKneel, 0, dt / ButcherKneelSeconds);
-                if (!HuntInput.InteractHoldStarted && !knifeButcherStarted) return;
+                if (!knifeButcherStarted && !(ButcherWithE && HuntInput.InteractHoldStarted)) return;
                 // With nothing on the ground nearby (and away from the fire), E held takes the last one off the belt and cuts it up there.
                 if (carcass == null && BeltButcher) carcass = PutDown();
                 if (carcass == null) return;
@@ -2030,7 +2036,7 @@ namespace ProjectCE.Features.Hunting
         static float ButcherDuration(object body) => body is FieldBoar || body is FieldWolf || body is FieldDeer ? BoarButcherSeconds : ButcherSeconds;
 
         // E held with no body on the ground in reach: butcher the last one on the belt. At the fire, E is for the spit instead.
-        bool BeltButcher => _butcherFromBelt && !aiming && hungOrder.Count > 0 && NearCamp == null;
+        bool BeltButcher => ButcherWithE && _butcherFromBelt && !aiming && hungOrder.Count > 0 && NearCamp == null;
 
         // The nearest rabbit, rat, squirrel or bird lying dead on the ground within reach. Bodies on the belt are not offered.
         object NearestCarcass()
@@ -2089,6 +2095,15 @@ namespace ProjectCE.Features.Hunting
             : body is FieldWolf w ? w.Lying && wolves.Contains(w)
             : body is FieldDeer d ? d.Lying && deer.Contains(d)
             : body is TreeCritters.Critter c && !c.carried && critters.Has(c);
+
+        // 손질 안내. 돌칼을 들지 않았으면 무엇이 필요한지 알려 준다.
+        string ButcherHint()
+        {
+            string name = CarcassName(carcass);
+            if (ButcherWithE) return "[E 길게] " + name + " 손질";
+            if (HeldMelee == MeleeWeapon.Knife) return "[좌클릭 길게] " + name + " 손질";
+            return supplies != null && supplies.Get(ResourceType.StoneKnife) > 0 ? "돌칼을 들어야 손질할 수 있어요" : "손질하려면 돌칼을 만들어야 해요";
+        }
 
         static string CarcassName(object body) =>
             body is Hare ? "토끼" : body is FieldRat ? "쥐" : body is FieldBoar ? "멧돼지" : body is FieldWolf ? "늑대" : body is FieldDeer ? "사슴" : ((TreeCritters.Critter)body).bird ? "새" : "다람쥐";
@@ -2222,12 +2237,14 @@ namespace ProjectCE.Features.Hunting
                 else if (nearbyCritter != null)
                     line = carriedCritters.Count >= CritterCapacity ? "작은 짐승을 더 매달 수 없어요"
                         : nearbyCritter.bird ? "[E] 새 다리 잡아 줍기" : "[E] 다람쥐 꼬리 잡아 줍기";
-                if (carcass != null) line = (line != null ? line + "   " : "") + (HeldMelee == MeleeWeapon.Knife ? "[좌클릭 길게] " : "[E 길게] ") + CarcassName(carcass) + " 손질";
+                string butcher = carcass != null ? ButcherHint() : null;
+                if (CarcassTakesE) line = line != null ? line + "   " + butcher : butcher;
                 else if (line == null && BeltButcher) line = "[E 길게] 허리의 " + CarcassName(hungOrder[hungOrder.Count - 1]) + " 내려서 손질";
                 else if (line == null && NearCamp != null) line = heldItem == null ? NearCamp.FireHint() : NearCamp.FireHint(true, HeldType);
                 else if (line == null && bushAim != BushAim.None) line = BushHint(nearBush);
                 else if (line == null && waterHere != WaterKind.None) line = WaterHint();
                 // 텐트·사다리·창과 화살 회수는 E를 먼저 쓰므로(UpdateTent, UpdateLadder, UpdateRetrieve) 안내도 앞에 둔다.
+                if (!CarcassTakesE && butcher != null) line = line != null ? line + "   " + butcher : butcher;
                 line = GearHint() ?? line;
                 line = TentHint() ?? line;
                 line = LadderHint() ?? line;
@@ -4979,7 +4996,7 @@ namespace ProjectCE.Features.Hunting
         internal bool MovementLocked { get; set; }
 
         /// <summary>E를 사냥이 쓰려는 중(줍거나 손질할 짐승이 손 닿는 곳에 있거나 모닥불 옆). 그동안 건설은 E(이어 짓기)를 양보한다.</summary>
-        internal bool WantsUseKey => archer != null && camp != null && (Picking || butchering || carcass != null
+        internal bool WantsUseKey => archer != null && camp != null && (Picking || butchering || CarcassTakesE
             || (NearCamp != null && (heldItem == null || NearCamp.TakeOutAction() != null || HeldType is ResourceType put && NearCamp.CanUseHeld(put, out _)))
             || nearby != null || nearbyRat != null || nearbyCritter != null || nearBush >= 0 || nearTent != null || nearLadder != null || Climbing);
 
