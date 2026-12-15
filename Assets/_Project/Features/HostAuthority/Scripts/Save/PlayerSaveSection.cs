@@ -38,6 +38,27 @@ namespace ProjectCE.Features.HostAuthority
         {
             Kept.Clear();
             SaveRegistry.Register(Instance);
+            SavedIslandMaps.Register(FindMap);
+        }
+
+        // 섬을 열기 전(대기실)에 저장본에서 한 사람의 지도만 꺼낸다. 되살리기 기억(Kept)은 건드리지 않는다.
+        private static SavedIslandMap FindMap(WorldSaveData save, long accountId)
+        {
+            bool owner = accountId == SavedIslandMaps.Owner;
+            string key = owner ? HostPlayers.OwnerKey : HostPlayers.AccountKey(accountId);
+            SavedPlayer saved = null;
+            if (key != null && save.Sections.TryGetValue(Instance.Id, out var section))
+                section?.Data?.ToObject<PlayersSave>()?.Players?.TryGetValue(key, out saved);
+            // 저장본이 있으면 주인은 섬에 들어간 적이 있다.
+            if (saved == null) return new SavedIslandMap(owner, null);
+
+            byte[] map = null;
+            if (!string.IsNullOrEmpty(saved.Map))
+            {
+                try { map = Convert.FromBase64String(saved.Map); }
+                catch (FormatException) { Debug.LogWarning("[PlayerSaveSection] 밝힌 지도가 깨져 있어 건너뜀"); }
+            }
+            return new SavedIslandMap(true, map);
         }
 
         /// <summary>새 방을 열면 부른다(방장 서버가 켜질 때). 이전 섬의 사람들을 잊는다.</summary>

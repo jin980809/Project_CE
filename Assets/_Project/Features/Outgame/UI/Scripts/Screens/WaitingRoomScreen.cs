@@ -4,7 +4,7 @@ using UnityEngine.UI;
 namespace ProjectCE.Features.Outgame
 {
     /// <summary>
-    /// 대기실(와이어프레임 5p): 방 이름, 참가자 n / 4, 공개/비공개 표시, 자리 4칸(+ 확장 자리 2칸은 꾸밈만), 미니맵 자리(빈 칸),
+    /// 대기실(와이어프레임 5p): 방 이름, 참가자 n / 4, 공개/비공개 표시, 자리 4칸(+ 확장 자리 2칸은 꾸밈만), 내가 밝힌 지도(WaitingRoomMap),
     /// 나가기, 아래 안내 문구, 오른쪽 아래 버튼(방장: 출발 / 참가자: 준비 ↔ 준비완료).
     /// 공개/비공개는 표시만 한다(방을 열 때만 정함). 출발하면 "섬으로 넘어가는 중"을 보여 준다(InGame 단계도 이 화면).
     /// </summary>
@@ -24,6 +24,7 @@ namespace ProjectCE.Features.Outgame
         [SerializeField] private Button _start;
         [SerializeField] private Button _ready;
         [SerializeField] private GameObject _launching;
+        [SerializeField] private WaitingRoomMap _map;
 
         public override OutgameStep Step => OutgameStep.WaitingRoom;
 
@@ -45,6 +46,10 @@ namespace ProjectCE.Features.Outgame
             SetText(_title, room.RoomName);
             SetText(_count, $"참가자 {members.Count} / {room.MaxPlayers}");
             SetText(_access, room.IsPrivate ? "비공개" : "공개");
+            if (_map != null)
+            {
+                _map.Show(room.Map);
+            }
 
             if (_seats != null)
             {

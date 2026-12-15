@@ -5,7 +5,9 @@ namespace ProjectCE.Features.Hunting
     // 늑대(적대 동물). 습성은 기획이 정해지기 전의 임시 행동이다: 숲을 돌아다니며 가끔 울부짖고, 생존자를 발견하면
     // 으르렁거리며 노려보다가 질주해 달려들어 문다. 문 뒤에는 잠깐 물러났다가 다시 으르렁거리고 덤빈다(치고 빠지기).
     // 화살·창을 맞으면 움찔한 뒤 바로 달려들고, 체력이 다하면 WolfRagdoll로 쓰러진다. 손질은 쓰러진 자리에서만 한다.
-    // 모델·모션은 CastEmber 늑대 R4(Resources/Hunting/Models/FieldWolf.fbx). 걸음 속도는 R4 설명서와 Blender 측정값.
+    // 모델·모션은 Animal pack deluxe 늑대(Resources/Hunting/Models/Pack/Wolf, preview/animal 12-15. 예전 CastEmber R4는 FieldWolf.fbx).
+    // 몸(body)은 예전처럼 1.5배라 속도·거리 값은 그대로 두고, 모델만 1/1.5로 줄여 팩 원래 크기(몸길이 약 1.7m)로 보이게 한다.
+    // 팩 늑대에는 피격·으르렁·질주 클립이 없어서 피격은 IDLE2(고개 돌림), 으르렁은 IDLE3, 질주는 RUN으로 대신한다.
     public sealed class FieldWolf : System.IDisposable
     {
         // Dead는 맨 끝이어야 한다(SetAct가 Dead 이상은 받지 않음).
@@ -13,9 +15,12 @@ namespace ProjectCE.Features.Hunting
 
         // 클립 순서(FieldMotion 입력). 0 IDLE, 1~3 걸음(같은 박자로 섞음), 4~ 한 번 하는 동작.
         const int AttackClip = 4, HitClip = 5, HowlClip = 6, GrowlClip = 7;
-        // 클립 길이(초)와 한 주기에 나가는 거리(m). WALK 1.0초·0.5m, RUN 0.5초·0.99m, GALLOP 0.4초·3.4m.
+        // 클립 길이(초)와 한 주기에 나가는 거리(m, 몸 크기 1 기준 = 팩 크기 ÷ 1.5). 팩 WALK 0.93초·0.82m, RUN 0.53초·2.35m
+        // (Blender에서 앞발이 땅을 미는 거리를 재서 디딤 비율 0.6·0.4로 나눔). 질주도 RUN 클립이다.
         const float AttackSeconds = .8f, HitSeconds = .367f, HowlSeconds = 3, GrowlSeconds = 1.8f;
-        const float WalkStride = .5f, RunStride = .99f, GallopStride = 3.4f;
+        const float WalkStride = .82f * Fit, RunStride = 2.35f * Fit, GallopStride = 2.35f * Fit;
+        // 팩 모델을 몸 크기 1.5에 맞추는 비율.
+        const float Fit = 1 / 1.5f;
         // 발이 미끄러지지 않는 기준 속도(m/s, 모델 크기 1 기준). 실제 속도는 몸 크기(Scale)를 곱한다:
         // 크기를 키우면 보폭도 커지므로 같은 속도로 움직이면 다리가 느리게 움직여 허공을 걷는 것처럼 보인다.
         const float WalkSpeed = .5f, TrotSpeed = 1.97f;
@@ -66,8 +71,8 @@ namespace ProjectCE.Features.Hunting
         // 생존자가 쓰러져 있으면 이 시간 동안 관심을 끄고 돌아다닌다.
         const float CalmSeconds = 6;
         // 모델 기준(크기 1, 미터) 화살 판정 캡슐: 엉덩이~주둥이와 두께. 머리 판정은 주둥이에서 HeadReach 안.
-        static readonly Vector3 Rump = new Vector3(0, .42f, -.22f), Snout = new Vector3(0, .50f, .46f);
-        const float BodyRadius = .14f, HeadReach = .22f;
+        static readonly Vector3 Rump = PackBodies.Wolf.rump * Fit, Snout = PackBodies.Wolf.snout * Fit;
+        static readonly float BodyRadius = PackBodies.Wolf.bodyRadius * Fit, HeadReach = PackBodies.Wolf.headReach * Fit;
         // 죽을 때 랙돌에 더하는 것: 달리던 속도 유지 비율, 화살 방향 밀기, 구르기(라디안/초), 충격.
         const float KeptSpeed = .6f, KnockSpeed = .8f, RollSpin = 3f, KnockImpulse = 12;
         const float StuckSeconds = 2;
@@ -78,7 +83,7 @@ namespace ProjectCE.Features.Hunting
         readonly Transform body;
         readonly FieldMotion motion;
         readonly HitFlash flash;
-        readonly WolfRagdoll ragdoll;
+        readonly PackRagdoll ragdoll;
         State state = State.Wander;
         Vector3 heading, velocity, push;
         float timer, clock, phase, speed, travelSpeed, calm, stuck;
@@ -197,31 +202,16 @@ namespace ProjectCE.Features.Hunting
         {
             this.island = island;
             this.body = body;
-            FaceForward(body, model.transform);
+            model.transform.localScale = Vector3.one * Fit;
+            PackBodies.FaceForward(body, model.transform, PackBodies.Wolf);
             // 첫 클립이 뼈를 움직이기 전에 만들어야 관절 한계가 기본 자세에 맞는다.
-            ragdoll = new WolfRagdoll(body, surface);
+            ragdoll = new PackRagdoll(model.transform, surface, PackBodies.Wolf.parts, "wolf");
             heading = Flat(body.forward);
             clock = Random.Range(0f, 3f);
             timer = Random.Range(.5f, 2f);
-            motion = new FieldMotion(model, "FieldWolf", 3, "IDLE", "WALK", "RUN", "GALLOP", "ATTACK", "HIT", "HOWL", "GROWL");
+            motion = new FieldMotion(model, PackModels.Folder(PackSpecies.Wolf), 3, "IDLE", "WALK", "RUN", "RUN", "ATTACK", "IDLE2", "HOWL", "IDLE3");
             flash = new HitFlash(model, new Color(1, 1, 1, .85f));
             wound = new AnimalWound(island, MaxHealth);
-        }
-
-        // 모델이 몸(body)의 +Z를 보게 돌린다. FBX의 축 변환 설정과 상관없이 골반 → 머리 방향을 앞으로 맞춘다.
-        static void FaceForward(Transform body, Transform model)
-        {
-            Transform pelvis = null, head = null;
-            foreach (var t in model.GetComponentsInChildren<Transform>())
-            {
-                if (t.name == "Pelvis") pelvis = t;
-                else if (t.name == "Head") head = t;
-            }
-            if (!pelvis || !head) throw new System.InvalidOperationException("Missing wolf bone: Pelvis/Head");
-            var ahead = body.InverseTransformDirection(head.position - pelvis.position);
-            ahead.y = 0;
-            if (ahead.sqrMagnitude < 1e-6f) return;
-            model.localRotation = Quaternion.AngleAxis(Vector3.SignedAngle(ahead, Vector3.forward, Vector3.up), Vector3.up) * model.localRotation;
         }
 
         static Vector3 Flat(Vector3 v)

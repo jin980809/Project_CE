@@ -421,7 +421,7 @@ MonoBehaviour:
     StowPosition: {x: 0, y: 0, z: 0}
     StowRotation: {x: 0, y: 0, z: 0}
   - Item: 38
-    Prefab: {fileID: 7187200887505584058, guid: 3210e527a83520b4e9afda411533ce4f, type: 3}
+    Prefab: {fileID: 4493818979645093752, guid: ec39f9c668336224187ddadd808426b1, type: 3}
     Scale: 1
     HeldHand: 0
     HeldPosition: {x: 0, y: 0, z: 0.03}

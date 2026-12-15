@@ -25,6 +25,7 @@ namespace ProjectCE.Features.Outgame
         private NetworkManager _manager;
         private bool _created; // _manager를 여기서 만들었는지 (Release 때 없앨지)
         private string _nickname = "";
+        private string _ticket = "";
         private bool _clientExpected;
         private bool _helloSent;
 
@@ -41,6 +42,8 @@ namespace ProjectCE.Features.Outgame
         public bool GameStarted { get; private set; }
         public event Action RoomStateChanged;
         public event Action Disconnected;
+        public event Action<int, string> GuestArrived;
+        public event Action<WaitingMap> MapReceived;
 
         public bool StartHost(ushort port, string nickname)
         {
@@ -66,9 +69,10 @@ namespace ProjectCE.Features.Outgame
             return true;
         }
 
-        public void StartClient(string address, ushort port, string nickname)
+        public void StartClient(string address, ushort port, string nickname, string ticket)
         {
             ResetState(nickname);
+            _ticket = ticket ?? "";
             var manager = Manager();
             // 주소가 "eos:..."면 인터넷(EOS), IP면 LAN(KCP)으로 접속한다.
             OnlineSession.Prepare(manager);
@@ -76,6 +80,7 @@ namespace ProjectCE.Features.Outgame
             SetPort(manager, port);
             manager.StartClient();
             NetworkClient.ReplaceHandler<Msg.RoomState>(OnClientRoomState);
+            NetworkClient.ReplaceHandler<Msg.MyMap>(OnClientMap);
             _clientExpected = true;
         }
 
@@ -135,7 +140,7 @@ namespace ProjectCE.Features.Outgame
             if (NetworkClient.isConnected && !_helloSent)
             {
                 _helloSent = true;
-                NetworkClient.Send(new Msg.Hello { Nickname = _nickname });
+                NetworkClient.Send(new Msg.Hello { Nickname = _nickname, Ticket = _ticket });
             }
 
             // 방장: 나간 사람을 명단에서 뺀다.
@@ -168,8 +173,26 @@ namespace ProjectCE.Features.Outgame
                 name = name.Substring(0, 16);
             }
 
+            var arrived = !_serverMembers.ContainsKey(conn.connectionId);
             _serverMembers[conn.connectionId] = (name, false);
             BroadcastRoomState();
+
+            // 한 접속에 한 번만. Hello를 여러 번 보내 방장이 서버에 계속 묻게 만들지 못하게 한다.
+            if (arrived && !(conn is LocalConnectionToClient))
+            {
+                GuestArrived?.Invoke(conn.connectionId, msg.Ticket);
+            }
+        }
+
+        public void SendMap(int connectionId, WaitingMap map)
+        {
+            if (NetworkServer.active && NetworkServer.connections.TryGetValue(connectionId, out var conn))
+            {
+                conn.Send(new Msg.MyMap
+                {
+                    State = (byte)map.State, Seed = map.Seed, GenVersion = map.GenVersion, Revealed = map.Revealed,
+                });
+            }
         }
 
         private void OnServerSetReady(NetworkConnectionToClient conn, Msg.SetReady msg)
@@ -210,9 +233,13 @@ namespace ProjectCE.Features.Outgame
             RoomStateChanged?.Invoke();
         }
 
+        private void OnClientMap(Msg.MyMap msg) =>
+            MapReceived?.Invoke(new WaitingMap((WaitingMap.Kind)msg.State, msg.Seed, msg.GenVersion, msg.Revealed));
+
         private void ResetState(string nickname)
         {
             _nickname = nickname ?? "";
+            _ticket = "";
             _helloSent = false;
             _serverMembers.Clear();
             _serverStarted = false;

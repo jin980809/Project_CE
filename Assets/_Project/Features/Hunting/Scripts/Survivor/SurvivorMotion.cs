@@ -14,7 +14,7 @@ namespace ProjectCE.Features.Hunting
     /// 그래서 FieldMotion처럼 "클립 평가 → 그 위에 Archer의 활·손 자세"라는 순서를 호출하는 쪽이 정할 수 있다.
     /// - 이동: 걸음 클립은 원래 걷는 속도(ClipTravel)와 실제 이동 속도를 견줘 빠르기를 정한다(너무 빠르면 MaxCadence에서 멈춤).
     ///   조준·방패 중 옆걸음·뒷걸음은 몸 기준 이동 방향으로 앞·뒤·옆 클립을 나눠 섞는다. Steady면 서기 자세를 고정한다(조준).
-    /// - 상태(Style): 저체온이면 추운 걸음, 크게 다쳤거나 몸이 굳으면 다친 걸음으로 바꾼다.
+    /// - 상태(Style): 저체온이면 추운 걸음, 크게 다쳤거나 몸이 굳으면 다친 걸음, 다리가 부러지면 다리만 절뚝이는 걸음으로 바꾼다.
     /// - 활동(Activity): 앉기·잠·수영·치료·손질·작업·기절. 시작·반복·끝 클립이 있으면 차례로 틀고, 없으면 부드럽게 넘어간다.
     /// - 사다리(Climb): 시계가 아니라 오른 높이로 클립을 돌린다(SurvivorMotion.Climb).
     /// - Crouch: 줍기처럼 무릎 꿇는 정도(0~1)를 호출하는 쪽이 정하면 그만큼 쪼그린 자세를 섞는다.
@@ -32,7 +32,9 @@ namespace ProjectCE.Features.Hunting
             Dig,
             Climb, ClimbExit, ClimbEnter,
         }
-        public enum Style : byte { Normal, Cold, Hurt }
+        // Limp: 다리 골절. 몸은 보통 걸음 그대로 두고 다리만 부상 걸음 클립으로 덮는다(12-15).
+        // 부상 걸음(Hurt)은 몸통을 팔로 감싸 쥐는 동작이라 다리만 다친 모습과 맞지 않았다.
+        public enum Style : byte { Normal, Cold, Hurt, Limp }
 
         public const string ModelResource = "Player/Survivor_Male";
         const string ClipResource = "Player/Animations";
@@ -114,6 +116,11 @@ namespace ProjectCE.Features.Hunting
         float sitBodyClock, sitBodyWeight;
         const float SitBodyBlend = .25f, StandUpBlend = .1f;
         const float TorchArmBlend = .3f;
+        // 다리 골절(Limp): 두 다리만 부상 서기·걷기 클립으로 덮는 층. 걷기 클립은 자기 박자로 돈다.
+        const string LimpIdleClip = "IP_Hurt_Idle", LimpWalkClip = "IP_Walk_Hurt_Front_Loop";
+        readonly AnimationMixerPlayable limpLegs;
+        readonly AnimationClipPlayable limpIdle, limpWalk;
+        float limpWeight, limpWalkClock, limpWalkSpeed;
         readonly List<AnimationClipPlayable> playables = new List<AnimationClipPlayable>();
         readonly List<float> lengths = new List<float>();
         readonly Dictionary<string, int> index = new Dictionary<string, int>();
@@ -317,7 +324,7 @@ namespace ProjectCE.Features.Hunting
             weights = new float[playables.Count];
             times = new float[playables.Count];
             // 횃불을 든 오른팔: 온몸 자세(mixer) 위에 오른팔만 횃불 든 클립으로 덮는다(걸으면서도 횃불을 들고 있게).
-            layers = AnimationLayerMixerPlayable.Create(graph, 3);
+            layers = AnimationLayerMixerPlayable.Create(graph, 4);
             graph.Connect(mixer, 0, layers, 0);
             layers.SetInputWeight(0, 1);
             if (library.TryGetValue(TorchArmClip, out var torchClip))
@@ -342,6 +349,19 @@ namespace ProjectCE.Features.Hunting
                 layers.SetLayerMaskFromAvatarMask(2, LowerBodyMask());
             }
             layers.SetInputWeight(2, 0);
+            // 다리 골절: 두 다리만 부상 서기·걷기로 덮는다. 클립이 없으면 보통 걸음으로 걷는다(이동속도만 느림).
+            if (library.TryGetValue(LimpIdleClip, out var limpIdleClip) && library.TryGetValue(LimpWalkClip, out var limpWalkClip))
+            {
+                limpIdle = LayerClip(limpIdleClip);
+                limpWalk = LayerClip(limpWalkClip);
+                limpLegs = AnimationMixerPlayable.Create(graph, 2);
+                graph.Connect(limpIdle, 0, limpLegs, 0);
+                graph.Connect(limpWalk, 0, limpLegs, 1);
+                graph.Connect(limpLegs, 0, layers, 3);
+                layers.SetLayerMaskFromAvatarMask(3, LegsMask());
+                limpWalkSpeed = ClipTravel.TryGetValue(LimpWalkClip, out float limpTravel) ? limpTravel / Mathf.Max(.01f, limpWalkClip.length) : 0;
+            }
+            layers.SetInputWeight(3, 0);
             AnimationPlayableOutput.Create(graph, "Pose", animator).SetSourcePlayable(layers);
             graph.Play();
         }
@@ -396,6 +416,26 @@ namespace ProjectCE.Features.Hunting
             mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.LeftLeg, true);
             mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.RightLeg, true);
             return mask;
+        }
+
+        // 두 다리만 켠 휴머노이드 마스크. 엉덩이·몸통·팔·머리는 아래 층(보통 걸음)을 그대로 쓴다.
+        static AvatarMask LegsMask()
+        {
+            var mask = new AvatarMask();
+            for (var part = (AvatarMaskBodyPart)0; part < AvatarMaskBodyPart.LastBodyPart; part++) mask.SetHumanoidBodyPartActive(part, false);
+            mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.LeftLeg, true);
+            mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.RightLeg, true);
+            return mask;
+        }
+
+        // 층에 따로 거는 클립(메인 믹서에는 넣지 않음). 시간은 직접 맞춘다.
+        AnimationClipPlayable LayerClip(AnimationClip clip)
+        {
+            var playable = AnimationClipPlayable.Create(graph, clip);
+            playable.SetApplyFootIK(false);
+            playable.SetApplyPlayableIK(false);
+            playable.Pause();
+            return playable;
         }
 
         // 오른팔(어깨~손가락)만 켠 휴머노이드 마스크.
@@ -460,7 +500,10 @@ namespace ProjectCE.Features.Hunting
             }
             idleClock += dt;
             crouchClock += dt;
-            int mood = (int)Mood;
+            // 골절은 몸 전체로는 보통 걸음이고, 다리만 아래(limpLegs 층)에서 덮는다.
+            bool limp = Mood == Style.Limp;
+            int mood = limp ? (int)Style.Normal : (int)Mood;
+            limpWeight = Mathf.MoveTowards(limpWeight, limp ? 1 : 0, dt / StyleBlend);
             for (int s = 0; s < 3; s++)
                 styleWeights[s] = Mathf.MoveTowards(styleWeights[s], s == mood ? 1 : 0, dt / StyleBlend);
             TickActivity(dt);
@@ -565,6 +608,22 @@ namespace ProjectCE.Features.Hunting
                 sitBodyClock = sitLoop ? ShownTime() : sitBodyClock + dt;
                 sitBody.SetTime(Mathf.Repeat(sitBodyClock, sitBody.GetAnimationClip().length));
                 layers.SetInputWeight(2, sitBodyWeight);
+            }
+            // 다리 골절: 서 있거나 앞으로 걸을 때만 다리를 덮는다(활동·쪼그림·옆걸음·조준 고정 자세는 그대로).
+            if (limpLegs.IsValid())
+            {
+                float legIdle = idleWeight * (1 - steady), legWalk = moveWeight * front;
+                float legs = legIdle + legWalk;
+                if (!frozen && limpWalkSpeed > 0)
+                    limpWalkClock += dt * Mathf.Clamp(speed / limpWalkSpeed, MinCadence, MaxCadence);
+                limpIdle.SetTime(Mathf.Repeat(idleClock, Mathf.Max(.01f, limpIdle.GetAnimationClip().length)));
+                limpWalk.SetTime(Mathf.Repeat(limpWalkClock, Mathf.Max(.01f, limpWalk.GetAnimationClip().length)));
+                if (legs > 1e-4f)
+                {
+                    limpLegs.SetInputWeight(0, legIdle / legs);
+                    limpLegs.SetInputWeight(1, legWalk / legs);
+                }
+                layers.SetInputWeight(3, limpWeight * Mathf.Clamp01(legs));
             }
             graph.Evaluate(0);
             PlaceClimb(dt);

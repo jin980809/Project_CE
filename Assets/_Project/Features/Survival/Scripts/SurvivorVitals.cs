@@ -92,12 +92,12 @@ namespace ProjectCE.Features.Survival
 
         /// <summary>
         /// 이동속도 배율(통합기획서 6-5). 감소 요인은 곱하고(복리), MinSpeed 아래로는 내려가지 않는다.
-        /// 지금 요인: 저체온·고체온, 연료통, 업은 동료.
+        /// 지금 요인: 저체온·고체온, 골절, 연료통, 업은 동료.
         /// </summary>
         public float MoveSpeedScale(bool carryingFuelCan = false, bool carryingAlly = false)
         {
-            float scale = (Warmth.Abnormal ? Tuning.TemperatureSpeed : 1) * (carryingFuelCan ? Tuning.FuelCanSpeed : 1)
-                * (carryingAlly ? Tuning.CarryAllySpeed : 1);
+            float scale = (Warmth.Abnormal ? Tuning.TemperatureSpeed : 1) * (Effects.Fracture ? Tuning.FractureSpeed : 1)
+                * (carryingFuelCan ? Tuning.FuelCanSpeed : 1) * (carryingAlly ? Tuning.CarryAllySpeed : 1);
             return Mathf.Max(Tuning.MinSpeed, scale);
         }
 

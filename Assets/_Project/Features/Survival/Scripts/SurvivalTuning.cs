@@ -53,10 +53,19 @@ namespace ProjectCE.Features.Survival
         [SerializeField] private bool _staminaDrainOff = true;
 
         [Header("낙하 데미지")]
+        // 12-15: 조금만 높아도 크게 다쳐서 안전 높이를 올리고(3.5 → 5m) 1m당 피해를 줄였다(12 → 8). 10m에서 떨어지면 78 → 40.
         [Tooltip("이 높이(m)까지는 떨어져도 다치지 않는다. 제자리 점프는 1m.")]
-        [SerializeField, Min(0f)] private float _safeFallHeight = 3.5f;
+        [SerializeField, Min(0f)] private float _safeFallHeight = 5f;
         [Tooltip("안전 높이를 넘은 1m마다 잃는 HP.")]
-        [SerializeField, Min(0f)] private float _fallDamagePerMeter = 12;
+        [SerializeField, Min(0f)] private float _fallDamagePerMeter = 8;
+
+        [Header("골절 (높은 곳에서 떨어지면 걸림, 12-15). 시트에 없어 임시값")]
+        [Tooltip("이 높이(m) 이상에서 떨어지면 골절. 안전 높이~이 높이 사이는 HP만 준다.")]
+        [SerializeField, Min(0f)] private float _fractureFallHeight = 7f;
+        [Tooltip("골절이 이어지는 시간(초). 쉬면 휴식 배율만큼 빨리 낫는다.")]
+        [SerializeField, Min(0f)] private float _fractureSeconds = 60;
+        [Tooltip("골절일 때 이동속도 배율. 다른 감소 요인과 곱한다.")]
+        [SerializeField, Range(0f, 1f)] private float _fractureSpeed = .6f;
 
         [Header("수영 · 잠수 · 익사")]
         [Tooltip("수면에서 헤엄쳐 움직일 때 초당 스태미나 소모. 기본 수영은 거의 지치지 않게 아주 작게(100이 0이 되기까지 약 3분 20초). 수면에 가만히 떠 있으면 소모 없이 회복한다.")]
@@ -88,10 +97,16 @@ namespace ProjectCE.Features.Survival
         [SerializeField, Min(0f)] private float _hyperthermiaDamageDelay = 60;
 
         [Header("젖음 (물에 들어가면 체온 목표가 내려감, 12-15 연못 숨기 페널티). 시트에 없어 임시값")]
-        [Tooltip("물속에 서 있거나 헤엄치는 동안 목표 체온에 더한다(°C).")]
+        [Tooltip("밤에 물속에 서 있거나 헤엄치는 동안 목표 체온에 더한다(°C).")]
         [SerializeField] private float _inWaterOffset = -6f;
-        [Tooltip("물에서 나온 뒤 젖어 있는 동안 목표 체온에 더한다(°C).")]
+        [Tooltip("밤에 물에서 나온 뒤 젖어 있는 동안 목표 체온에 더한다(°C).")]
         [SerializeField] private float _wetOffset = -3f;
+        // 12-15: 낮에 물에 잠깐 들어갔다 나와 걷기만 해도 저체온이 와서 낮 값을 따로 둔다.
+        // 맑은 낮 목표 36.5에 더해도 저체온 경계(35.5)보다 높게 둬서, 비·폭풍우가 겹치지 않으면 낮 물놀이로는 저체온이 오지 않는다.
+        [Tooltip("낮에 물속에 있는 동안 목표 체온에 더한다(°C).")]
+        [SerializeField] private float _dayInWaterOffset = -.8f;
+        [Tooltip("낮에 물에서 나온 뒤 젖어 있는 동안 목표 체온에 더한다(°C).")]
+        [SerializeField] private float _dayWetOffset = -.3f;
         [Tooltip("물에서 나온 뒤 마르는 데 걸리는 시간(초).")]
         [SerializeField, Min(0f)] private float _wetSeconds = 90f;
         [Tooltip("모닥불·횃불 곁에서는 이 배율로 빨리 마른다.")]
@@ -141,6 +156,9 @@ namespace ProjectCE.Features.Survival
         public bool StaminaDrainOff => _staminaDrainOff;
         public float SafeFallHeight => _safeFallHeight;
         public float FallDamagePerMeter => _fallDamagePerMeter;
+        public float FractureFallHeight => _fractureFallHeight;
+        public float FractureSeconds => _fractureSeconds;
+        public float FractureSpeed => _fractureSpeed;
         public float SwimCost => _swimCost;
         public float DiveCost => _diveCost;
         public float DrownDamage => _drownDamage;
@@ -180,8 +198,8 @@ namespace ProjectCE.Features.Survival
         public float StormOffset => Tables.Weather[7104].TargetTempAddValue ?? 0;
         public float FireBonus => Hundredth(Tables.Config.CampfireTargetTempAdd) ?? 0;
         public float TorchBonus => Hundredth(Tables.Config.TorchTargetTempAdd) ?? 0;
-        public float InWaterOffset => _inWaterOffset;
-        public float WetOffset => _wetOffset;
+        public float InWaterOffset(bool night) => night ? _inWaterOffset : _dayInWaterOffset;
+        public float WetOffset(bool night) => night ? _wetOffset : _dayWetOffset;
         public float WetSeconds => _wetSeconds;
         public float FireDryScale => _fireDryScale;
         public float SunnyRestTarget => _sunnyRestTarget;

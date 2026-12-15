@@ -517,6 +517,7 @@ namespace ProjectCE.Features.Hunting
             blade = new SurvivorBlade(transform, paint);
             rodView = new SurvivorRod(transform, paint);
             if (waterMap != null) fishSchool = new FishSchool(waterMap, transform, paint);
+            MakePackCritters();
             HookFishSchool();
             campfireBuilder = new CampfireBuilder(this);
             Facilities.Register(FacilityKind.Campfire, campfireBuilder);
@@ -1067,6 +1068,7 @@ namespace ProjectCE.Features.Hunting
             TickWolves(dt);
             TickDeer(dt);
             critters.Tick(dt, _player.position);
+            TickPackCritters(dt);
             foreach (var c in camps)
                 if (c.Tick(dt)) camp.Notify(c.Home ? "본진 모닥불이 불씨만 남았어요. 장작을 넣어 주세요" : "모닥불이 꺼졌어요");
             if (!RemoteWildlife) Repopulate(dt);
@@ -1250,15 +1252,22 @@ namespace ProjectCE.Features.Hunting
             return limit;
         }
 
-        // 안전 높이(SurvivalTuning)를 넘은 만큼 HP를 잃는다. 출혈은 걸지 않는다(맞은 것이 아니므로).
+        // 안전 높이(SurvivalTuning)를 넘은 만큼 HP를 잃고, 골절 높이(7m) 이상이면 골절에 걸린다(12-15). 출혈은 걸지 않는다(맞은 것이 아니므로).
         void LandFrom(float height)
         {
             var t = Vitals.Tuning;
             float over = height - t.SafeFallHeight;
             if (over <= 0 || Health.Fainted) return;
             float damage = over * t.FallDamagePerMeter;
-            if (Health.TakeDamage(damage, _player.position))
+            if (!Health.TakeDamage(damage, _player.position)) return;
+            // 기절할 만큼 다쳤으면 깨어날 때 상태이상이 처음으로 돌아가므로 골절은 걸지 않는다.
+            if (Health.Fainted || height < t.FractureFallHeight)
+            {
                 camp?.Notify("높은 곳에서 떨어져 다쳤어요 (HP -" + Mathf.CeilToInt(damage) + ")");
+                return;
+            }
+            Effects.Apply(SurvivorStatusEffects.Effect.Fracture);
+            camp?.Notify("높은 곳에서 떨어져 다리가 부러졌어요 (HP -" + Mathf.CeilToInt(damage) + ") · 한동안 절뚝거려요");
         }
 
         void Advance(Hare h, float dt)
@@ -1793,7 +1802,7 @@ namespace ProjectCE.Features.Hunting
                     else if (fire.TakeOut()) ActAtFire(fire, SurvivorMotion.Activity.CookTake);
                     else if (HeldType is ResourceType put) UseAtFire(fire, put);
                 }
-                else if (!CarcassTakesE && NearCamp == null && nearby == null && nearbyRat == null && nearbyCritter == null)
+                else if (!CarcassTakesE && NearCamp == null && nearby == null && nearbyRat == null && nearbyCritter == null && packCatch == PackCritters.Catch.None)
                 {
                     // 물가: E로 손으로 떠 마시고, 빈 그릇을 들고 있으면 E로 그릇에 뜬다(12-11, 예전엔 들고 좌클릭).
                     // 퀵슬롯이 없는 씬은 예전처럼 E로 그릇에 뜨고, 그릇이 없으면 마신다.
@@ -2252,12 +2261,16 @@ namespace ProjectCE.Features.Hunting
                 if (!CarcassTakesE && butcher != null) line = line != null ? line + "   " + butcher : butcher;
                 line = GearHint() ?? line;
                 line = TentHint() ?? line;
-                line = RaftHint() ?? LadderHint() ?? line;
+                line = LadderHint() ?? line;
+                line = PackHint() ?? line;
+                line = RaftHint() ?? line;
                 // 횃불은 우클릭이라 E 안내와 겹치지 않으므로 옆에 덧붙인다.
                 if (TorchHint() is string pull) line = line != null ? line + "   " + pull : pull;
             }
             // 물에 떨어진 창은 헤엄치면서도 줍는다.
             if (swimming && !PlayerFocus.CursorWanted) line = GearHint() ?? line;
+            // 죽은 상어는 헤엄치면서 고기를 얻는다.
+            if (swimming && packCatch == PackCritters.Catch.Shark) line = PackHint();
             if (line == null && !PlayerFocus.CursorWanted && !MovementLocked && !Stunned && !Picking && !swimming && !archer.Switching)
             {
                 if (aimBlocked && HuntInput.AimHeld) line = "막혀서 조준이 풀렸어요. [우클릭] 다시 조준";
@@ -2913,6 +2926,15 @@ namespace ProjectCE.Features.Hunting
         // 창이 무언가에 닿았으면 true. 짐승이면 상처를 주고 그 몸에 꽂히고, 땅·나무면 박힌다.
         bool StrikeSpear(ThrownSpear s, Vector3 from, Vector3 to)
         {
+            // 게·상어(PackCritters, 이 PC에서만 움직임): 창은 몸에 꽂지 않고 맞은 자리에 남긴다(상어가 끌고 가지 않게).
+            if (!s.ghost && PackStrike(from, to, 2, out var packPoint, out _))
+            {
+                s.tip = packPoint + s.velocity.normalized * SpearDepth;
+                PlaceSpear(s);
+                Startle(packPoint);
+                Settle(s);
+                return true;
+            }
             if (!HitAlong(from, to, out var point, out var hare, out var rat, out var critter, out var boar, out var wolf, out var deerHit)) return false;
             var way = s.velocity.normalized;
             object animal = null;
@@ -3216,6 +3238,16 @@ namespace ProjectCE.Features.Hunting
 
         bool Strike(Arrow arrow, Vector3 from, Vector3 to)
         {
+            // 게·상어(PackCritters, 이 PC에서만 움직임). 다른 사람 화살은 지나간다.
+            if (!arrow.ghost && PackStrike(from, to, 1, out var packPoint, out var packBone))
+            {
+                arrow.stuck = true;
+                arrow.tip = packPoint + arrow.velocity.normalized * RatPierce;
+                Place(arrow);
+                arrow.body.SetParent(packBone, true);
+                Startle(packPoint);
+                return true;
+            }
             if (!HitAlong(from, to, out var point, out var hare, out var rat, out var critter, out var boar, out var wolf, out var deerHit)) return false;
             arrow.stuck = true;
             arrow.tip = point + arrow.velocity.normalized * (hare != null || boar != null || wolf != null || deerHit != null ? .16f : rat != null || critter != null ? RatPierce : .07f);
@@ -3662,10 +3694,13 @@ namespace ProjectCE.Features.Hunting
             return WorkMotion;
         }
 
-        // 몸이 굳었거나 체력이 바닥에 가까우면 다친 걸음, 저체온이면 추운 걸음.
+        // 몸이 굳었으면 다친 걸음(몸통을 감싸 쥠), 다리가 부러졌으면 절뚝이는 걸음(팔은 보통대로),
+        // 체력이 바닥에 가까우면 다친 걸음, 저체온이면 추운 걸음.
         SurvivorMotion.Style MotionMood()
         {
-            if (Effects.Stiff || Health.Current <= HurtWalkHealth) return SurvivorMotion.Style.Hurt;
+            if (Effects.Stiff) return SurvivorMotion.Style.Hurt;
+            if (Effects.Fracture) return SurvivorMotion.Style.Limp;
+            if (Health.Current <= HurtWalkHealth) return SurvivorMotion.Style.Hurt;
             if (Warmth.Condition == SurvivorTemperature.State.Hypothermia) return SurvivorMotion.Style.Cold;
             return SurvivorMotion.Style.Normal;
         }
@@ -3902,10 +3937,13 @@ namespace ProjectCE.Features.Hunting
             GUI.color = before;
         }
 
+        // preview/animal(12-15): Animal pack 멧돼지(자기 텍스처 머티리얼). 예전 코드 모델은 "Hunting/Models/FieldBoar"(팔레트 머티리얼).
+        const string BoarModel = "Hunting/Models/Pack/Boar/WildBoar_Rig";
+
         // 장면에 둔 멧돼지 자리(HuntSpot Boar)마다 한 마리. 서식지 모드에서는 WildlifeSpawner가 가끔 내보낸다.
         void SpawnBoars()
         {
-            if (!Resources.Load<GameObject>("Hunting/Models/FieldBoar")) throw new System.InvalidOperationException("FieldBoar model missing");
+            if (!Resources.Load<GameObject>(BoarModel)) throw new System.InvalidOperationException("Boar model missing");
             boarRoot = new GameObject("Field boars").transform;
             boarRoot.SetParent(transform, false);
             if (RemoteWildlife) return;
@@ -3928,8 +3966,7 @@ namespace ProjectCE.Features.Hunting
             var body = new GameObject("Boar " + (++boarCount)).transform;
             body.SetParent(boarRoot, false);
             body.SetPositionAndRotation(point, rotation);
-            var model = Instantiate(Resources.Load<GameObject>("Hunting/Models/FieldBoar"), body, false);
-            foreach (var r in model.GetComponentsInChildren<Renderer>()) r.sharedMaterial = paint;
+            var model = Instantiate(Resources.Load<GameObject>(BoarModel), body, false);
             var boar = new FieldBoar(this, body, model, fur);
             boars.Add(boar);
             boar.NetId = Announce(WildlifeKind.Boar, boar, body);
@@ -4090,6 +4127,8 @@ namespace ProjectCE.Features.Hunting
             if (Health.Fainted) return;
             if (Vitals.Bleeding) tags.Add(new StatusTag("출혈 · 체력 감소" + TreatHint(), 4));
             if (Effects.Stiff) tags.Add(new StatusTag("경직", 4));
+            if (Effects.Fracture)
+                tags.Add(new StatusTag("골절 · 이동 느려짐 · " + Mathf.CeilToInt(Effects.Left(SurvivorStatusEffects.Effect.Fracture)) + "초", 3));
             if (underwater && Stamina.Current <= 0) tags.Add(new StatusTag("익사 직전 · 체력 감소", 4));
             else if (swimming && Stamina.Exhausted) tags.Add(new StatusTag("지침 · 잠수 불가 · 느린 수영", 3));
             else if (underwater) tags.Add(new StatusTag("잠수 · 스태미나 감소", 2));
@@ -5272,6 +5311,7 @@ namespace ProjectCE.Features.Hunting
             foreach (var d in deer) d.Dispose();
             playerFlash?.Dispose();
             critters?.Dispose();
+            packCritters?.Dispose();
             bushes?.Dispose();
             bodyOutline.Clear();
             foreach (var c in camps) c.Dispose();

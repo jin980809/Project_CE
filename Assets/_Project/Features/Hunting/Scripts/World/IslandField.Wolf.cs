@@ -8,7 +8,8 @@ namespace ProjectCE.Features.Hunting
     // 늑대만의 목록·만들기·치우기는 여기에 모은다. IslandField.cs가 길어서 나눴다.
     public sealed partial class IslandField
     {
-        const string WolfModel = "Hunting/Models/FieldWolf";
+        // preview/animal(12-15): Animal pack 늑대. 예전 CastEmber 모델은 "Hunting/Models/FieldWolf".
+        const string WolfModel = "Hunting/Models/Pack/Wolf/Wolf_Rig";
         // CastEmber 늑대는 원본 크기가 작아서(어깨 약 0.45m) 1.5배로 키운다. 걸음 박자·화살 판정·랙돌은 몸 크기를 따라간다.
         const float WolfScale = 1.5f;
 
@@ -58,7 +59,7 @@ namespace ProjectCE.Features.Hunting
             body.SetParent(wolfRoot, false);
             body.SetPositionAndRotation(point, rotation);
             body.localScale = Vector3.one * WolfScale;
-            // 늑대는 자기 머티리얼(Wolf_Coat, 텍스처 털)을 그대로 쓴다. 팔레트 머티리얼로 바꾸지 않는다.
+            // 늑대는 자기 머티리얼(PackWolf, 텍스처 털)을 그대로 쓴다. 팔레트 머티리얼로 바꾸지 않는다.
             var model = Instantiate(Resources.Load<GameObject>(WolfModel), body, false);
             var wolf = new FieldWolf(this, body, model, fur);
             wolves.Add(wolf);

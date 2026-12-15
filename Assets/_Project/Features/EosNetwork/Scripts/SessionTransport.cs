@@ -20,6 +20,21 @@ namespace ProjectCE.Features.EosNetwork
         {
         }
 
+        // Multiplex.OnEnable도 붙이는 순간 불려서, 아직 비어 있는 목록을 돌다가 NullReferenceException을 낸다.
+        // 이때는 건너뛴다. 하위 Transport는 이미 켜져 있고, 나중에 껐다 켤 때만 같이 켜면 된다.
+        private void OnEnable()
+        {
+            if (transports == null)
+            {
+                return;
+            }
+
+            foreach (var transport in transports)
+            {
+                transport.enabled = true;
+            }
+        }
+
         /// <summary>NetworkManager의 지금 Transport(KCP)를 감싸 EOS와 같이 쓰게 한다. 이미 했으면 아무것도 하지 않는다.</summary>
         public static void Install(NetworkManager manager)
         {

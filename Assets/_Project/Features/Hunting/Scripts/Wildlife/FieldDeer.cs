@@ -5,7 +5,8 @@ namespace ProjectCE.Features.Hunting
     // 사슴(온순한 동물, 기획 시트 Animal 3102). 2~4마리 무리(DeerHerd)로 풀을 뜯다가 천천히 옮겨 다니고,
     // 생존자나 늑대를 알아채면 고개를 들어 지켜보다가, 더 다가오거나 뛰어오면 무리째 달아난다. 맞아도 덤비지 않고 달아난다.
     // 체력이 다하면 DeerRagdoll로 쓰러진다. 손질은 쓰러진 자리에서만 한다.
-    // 모델·모션은 CastEmber 사슴 Graze 패키지(Resources/Hunting/Models/FieldDeer.fbx). 걸음 보폭은 Blender에서 잰 값.
+    // 모델·모션은 Animal pack deluxe 사슴(Resources/Hunting/Models/Pack/Deer, preview/animal 12-15. 예전 CastEmber Graze는 FieldDeer.fbx).
+    // 몸(body)은 예전처럼 1.5배라 속도·거리 값은 그대로 두고, 모델만 1/1.5로 줄여 팩 원래 크기(어깨 약 1.2m)로 보이게 한다. 풀 뜯기는 EAT.
     public sealed class FieldDeer : System.IDisposable
     {
         // Dead는 맨 끝이어야 한다(SetAct가 Dead 이상은 받지 않음).
@@ -13,9 +14,11 @@ namespace ProjectCE.Features.Hunting
 
         // 클립 순서(FieldMotion 입력). 0 IDLE, 1~2 걸음(같은 박자로 섞음), 3 풀 뜯기.
         const int GrazeClip = 3;
-        const float GrazeSeconds = 6.8f;
-        // 한 주기에 나가는 거리(m, 모델 크기 1). WALK 1.07초·0.626m, RUN 0.53초·1.36m.
-        const float WalkStride = .626f, RunStride = 1.36f;
+        const float GrazeSeconds = 4f;
+        // 한 주기에 나가는 거리(m, 몸 크기 1 = 팩 크기 ÷ 1.5). 팩 WALK 0.93초·0.9m, RUN 0.6초·1.63m(Blender에서 앞발이 땅을 미는 거리로 잼).
+        const float WalkStride = .9f * Fit, RunStride = 1.63f * Fit;
+        // 팩 모델을 몸 크기 1.5에 맞추는 비율.
+        const float Fit = 1 / 1.5f;
         // 발이 미끄러지지 않는 기준 속도(m/s, 모델 크기 1). 실제 속도는 몸 크기(Scale)를 곱한다.
         const float WalkSpeed = .585f;
         // 달아날 때 빠르기(모델 크기 1 기준, 1.5배면 약 6.3m/s). 생존자 달리기(5.6)보다 조금 빨라 쫓아가서는 잡기 어렵다.
@@ -33,8 +36,8 @@ namespace ProjectCE.Features.Hunting
         // 무리: 따라다니는 사슴이 우두머리 둘레 HerdGap(m) 자리에서 HerdFar보다 멀면 걸어서 다가간다.
         const float HerdGap = 3.5f, HerdFar = 7;
         // 모델 기준(크기 1, 미터) 화살 판정 캡슐: 엉덩이~주둥이와 두께. 머리 판정은 주둥이에서 HeadReach 안.
-        static readonly Vector3 Rump = new Vector3(0, .55f, -.38f), Snout = new Vector3(0, .80f, .42f);
-        const float BodyRadius = .15f, HeadReach = .2f;
+        static readonly Vector3 Rump = PackBodies.Deer.rump * Fit, Snout = PackBodies.Deer.snout * Fit;
+        static readonly float BodyRadius = PackBodies.Deer.bodyRadius * Fit, HeadReach = PackBodies.Deer.headReach * Fit;
         // 죽을 때 랙돌에 더하는 것: 달리던 속도 유지 비율, 화살 방향 밀기, 구르기(라디안/초), 충격.
         const float KeptSpeed = .6f, KnockSpeed = .8f, RollSpin = 3f, KnockImpulse = 10;
         const float StuckSeconds = 2;
@@ -43,7 +46,7 @@ namespace ProjectCE.Features.Hunting
         readonly Transform body;
         readonly FieldMotion motion;
         readonly HitFlash flash;
-        readonly DeerRagdoll ragdoll;
+        readonly PackRagdoll ragdoll;
         State state = State.Graze;
         Vector3 heading, velocity, threat;
         float timer, clock, phase, speed, travelSpeed, stuck, delay, grazeTime;
@@ -147,32 +150,17 @@ namespace ProjectCE.Features.Hunting
         {
             this.island = island;
             this.body = body;
-            FaceForward(body, model.transform);
+            model.transform.localScale = Vector3.one * Fit;
+            PackBodies.FaceForward(body, model.transform, PackBodies.Deer);
             // 첫 클립이 뼈를 움직이기 전에 만들어야 관절 한계가 기본 자세에 맞는다.
-            ragdoll = new DeerRagdoll(body, surface);
+            ragdoll = new PackRagdoll(model.transform, surface, PackBodies.Deer.parts, "deer");
             heading = Flat(body.forward);
             clock = Random.Range(0f, 3f);
             grazeTime = Random.Range(0f, GrazeSeconds);
             timer = Random.Range(2f, 8f);
-            motion = new FieldMotion(model, "FieldDeer", 2, "IDLE", "WALK", "RUN", "GRAZE");
+            motion = new FieldMotion(model, PackModels.Folder(PackSpecies.Deer), 2, "IDLE", "WALK", "RUN", "EAT");
             flash = new HitFlash(model, new Color(1, 1, 1, .85f));
             wound = new AnimalWound(island, MaxHealth);
-        }
-
-        // 모델이 몸(body)의 +Z를 보게 돌린다. 골반 → 머리 방향을 앞으로 맞춘다(사슴 FBX는 -Y를 보고 있다).
-        static void FaceForward(Transform body, Transform model)
-        {
-            Transform pelvis = null, head = null;
-            foreach (var t in model.GetComponentsInChildren<Transform>())
-            {
-                if (t.name == "Pelvis") pelvis = t;
-                else if (t.name == "Head") head = t;
-            }
-            if (!pelvis || !head) throw new System.InvalidOperationException("Missing deer bone: Pelvis/Head");
-            var ahead = body.InverseTransformDirection(head.position - pelvis.position);
-            ahead.y = 0;
-            if (ahead.sqrMagnitude < 1e-6f) return;
-            model.localRotation = Quaternion.AngleAxis(Vector3.SignedAngle(ahead, Vector3.forward, Vector3.up), Vector3.up) * model.localRotation;
         }
 
         static Vector3 Flat(Vector3 v)
