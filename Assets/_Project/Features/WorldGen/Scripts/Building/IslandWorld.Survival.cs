@@ -1,5 +1,6 @@
 using ProjectCE.Core;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace ProjectCE.Features.WorldGen
 {
@@ -156,8 +157,45 @@ namespace ProjectCE.Features.WorldGen
         /// <summary>지도 그림이 덮는 월드 XZ 영역. 높이 격자는 월드 (0,0)이 가운데입니다.</summary>
         public Rect MapArea => Map != null ? new Rect(Map.Field.Origin, Map.Field.Origin, Map.Field.Size, Map.Field.Size) : default;
 
+        private Camera _submergedCamera;
+        private (bool Enabled, FogMode Mode, Color Color, float Density) _airFog;
+
+        private void OnEnable()
+        {
+            RenderPipelineManager.beginCameraRendering += BeginPondFog;
+            RenderPipelineManager.endCameraRendering += EndPondFog;
+        }
+
+        private void BeginPondFog(ScriptableRenderContext context, Camera camera)
+        {
+            if (Current != this || _submergedCamera != null || camera.cameraType != CameraType.Game) return;
+            Vector3 eye = camera.transform.position;
+            if (!TryGetPondColumn(eye, out float level, out _) || eye.y >= level) return;
+            _submergedCamera = camera;
+            _airFog = (RenderSettings.fog, RenderSettings.fogMode, RenderSettings.fogColor, RenderSettings.fogDensity);
+            float depth = Mathf.Clamp01((level - eye.y) / 3f);
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Exponential;
+            RenderSettings.fogColor = Color.Lerp(new Color(.18f, .48f, .43f), new Color(.045f, .23f, .24f), depth);
+            RenderSettings.fogDensity = Mathf.Lerp(.15f, .31f, depth);
+        }
+
+        // 미니맵이나 다음 카메라에 수중 안개가 남지 않게 렌더링 직후 복원한다.
+        private void EndPondFog(ScriptableRenderContext context, Camera camera)
+        {
+            if (_submergedCamera == null || camera != _submergedCamera) return;
+            RenderSettings.fog = _airFog.Enabled;
+            RenderSettings.fogMode = _airFog.Mode;
+            RenderSettings.fogColor = _airFog.Color;
+            RenderSettings.fogDensity = _airFog.Density;
+            _submergedCamera = null;
+        }
+
         private void OnDisable()
         {
+            RenderPipelineManager.beginCameraRendering -= BeginPondFog;
+            RenderPipelineManager.endCameraRendering -= EndPondFog;
+            EndPondFog(default, _submergedCamera);
             ReleaseMapTexture();
             // 섬을 떠난다: 다음 섬에 이 섬의 밝힌 곳이 남지 않게(저장본은 방장이 따로 들고 있다).
             if (Application.isPlaying) MapReveal.Forget();

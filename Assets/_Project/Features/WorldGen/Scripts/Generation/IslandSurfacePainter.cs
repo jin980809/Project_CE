@@ -76,7 +76,40 @@ namespace ProjectCE.Features.WorldGen
                     else for (int l = 0; l < layers; l++) alpha[zi, xi, l] /= sum;
                 }
             }
+            ForPondCells(map, resolution, (zi, xi, edge, cell) =>
+            {
+                float blend = IslandShapeBuilder.Saturate((edge + 1.35f + cell) / .75f);
+                if (blend <= 0f) return;
+                float sand = .14f + .49f * IslandShapeBuilder.Saturate(1f - edge / 3f);
+                float mud = .5f + .35f * ValueNoise.Fbm(mudSeed, xi * cell * .6f, zi * cell * .6f, 2);
+                for (int l = 0; l < layers; l++) alpha[zi, xi, l] *= 1f - blend;
+                Write(alpha, zi, xi, roles.Shallow, blend * sand, roles);
+                Write(alpha, zi, xi, roles.Mud, blend * (1f - sand) * mud, roles);
+                Write(alpha, zi, xi, roles.Rock, blend * (1f - sand) * (1f - mud), roles);
+            });
             return alpha;
+        }
+
+        // 섬 전체를 매번 검색하지 않고 각 연못의 최대 외곽 안에서만 물가까지의 거리를 구한다.
+        internal static void ForPondCells(IslandMap map, int res, Action<int, int, float, float> apply)
+        {
+            float cell = map.Field.Size / res;
+            float origin = map.Field.Origin + cell * .5f;
+            foreach (var pond in map.Ponds)
+            {
+                float radius = pond.Radius;
+                float extent = radius * 1.85f + 5f;
+                int span = (int)Math.Ceiling(extent / cell) + 2;
+                int cx = (int)((pond.Center.x - origin) / cell);
+                int cz = (int)((pond.Center.y - origin) / cell);
+                for (int z = Math.Max(0, cz - span); z <= Math.Min(res - 1, cz + span); z++)
+                for (int x = Math.Max(0, cx - span); x <= Math.Min(res - 1, cx + span); x++)
+                {
+                    float r = IslandLandmarks.ShapeRadius(pond.Seed, origin + x * cell - pond.Center.x,
+                        origin + z * cell - pond.Center.y, radius, .35f, pond.Stretch, pond.Turn, out float d);
+                    if (d <= r + 5f + cell) apply(z, x, r - d, cell);
+                }
+            }
         }
 
         private static void Write(float[,,] alpha, int z, int x, int layer, float value, in IslandSurfaceRoles roles)
@@ -127,6 +160,12 @@ namespace ProjectCE.Features.WorldGen
                     filled++;
                 }
             }
+            IslandSurfacePainter.ForPondCells(map, res, (z, x, edge, size) =>
+            {
+                if (edge < -.65f - size || buffer[z, x] == 0) return;
+                buffer[z, x] = 0;
+                filled--;
+            });
             return filled;
         }
     }
