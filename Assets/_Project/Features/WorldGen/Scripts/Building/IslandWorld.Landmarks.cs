@@ -485,7 +485,11 @@ namespace ProjectCE.Features.WorldGen
                 triangles[i * 3 + 2] = i + 1;
             }
             var mesh = new Mesh { name = "PondWater" };
+            var radial = new Vector2[vertices.Length];
+            for (int i = 0; i < Rays; i++)
+                radial[i + 1].x = (shore[i] + Overlap) / Mathf.Max(.1f, shore[i]);
             mesh.vertices = vertices;
+            mesh.uv2 = radial;
             mesh.triangles = triangles;
             var uv = new Vector2[vertices.Length];
             for (int i = 0; i < uv.Length; i++) uv[i] = new Vector2(vertices[i].x, vertices[i].z) * 0.1f;
@@ -501,7 +505,7 @@ namespace ProjectCE.Features.WorldGen
             renderer.sharedMaterial = _profile.PondWaterMaterial != null ? _profile.PondWaterMaterial : PondMaterial();
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             if (_profile.PondShorePrefab != null)
-                Spawn(_profile.PondShorePrefab, go.transform.position, go.transform.rotation, go.transform);
+            Spawn(_profile.PondShorePrefab, go.transform.position, go.transform.rotation, go.transform);
         }
 
         private Material _caveDarkMaterial;

@@ -30,6 +30,10 @@ namespace ProjectCE.Features.WorldGen
                     pixels[y * size + x] = Ground(map, f.Origin + (x + .5f) * metersPerPixel, z, metersPerPixel);
             }
 
+            IslandSurfacePainter.ForPondCells(map, size, (z, x, edge, cell) =>
+            {
+                if (edge >= 0f) pixels[z * size + x] = PondMark;
+            });
             var scatter = map.Rules.Scatter;
             foreach (var t in map.TerrainTrees)
                 Dot(pixels, size, t.Position, 1.2f * t.Scale, f.Origin, metersPerPixel, Tree);
@@ -48,7 +52,6 @@ namespace ProjectCE.Features.WorldGen
             {
                 switch (l.Kind)
                 {
-                    case IslandLandmarkKind.Pond: Dot(pixels, size, l.Position, l.Radius, f.Origin, metersPerPixel, PondMark); break;
                     case IslandLandmarkKind.Cave: Dot(pixels, size, l.Position, l.Radius, f.Origin, metersPerPixel, CaveMark); break;
                     case IslandLandmarkKind.BigTree: Dot(pixels, size, l.Position, 5f, f.Origin, metersPerPixel, Tree); break;
                     case IslandLandmarkKind.Plane: Dot(pixels, size, l.Position, 5f, f.Origin, metersPerPixel, PlaneMark); break;

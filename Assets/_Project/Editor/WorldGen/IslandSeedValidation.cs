@@ -22,6 +22,54 @@ namespace ProjectCE.Editor.WorldGen
         private const int Target = 200;
         private const int MaxTries = 1000;
 
+        [MenuItem("ProjectCE/WorldGen/연못 수심 및 바닥 검사")]
+        public static void ValidatePonds()
+        {
+            var settings = AssetDatabase.LoadAssetAtPath<IslandSeedSettings>(PureNatureProfileBuilder.SettingsPath);
+            var profile = AssetDatabase.LoadAssetAtPath<IslandBiomeProfile>(PureNatureProfileBuilder.ProfilePath);
+            var rules = profile.CreateRules();
+            var map = IslandMapGenerator.Generate(12345UL, settings.CreateParams(), rules);
+            var ponds = map.Landmarks.Where(l => l.Kind == IslandLandmarkKind.Pond).ToArray();
+            if (ponds.Length == 0 || ShaderUtil.ShaderHasError(profile.PondWaterMaterial.shader))
+                throw new InvalidOperationException("연못 또는 수면 셰이더를 확인하세요.");
+
+            int a = settings.AlphamapResolution, d = settings.DetailResolution;
+            var alpha = IslandSurfacePainter.Paint(map, a);
+            var buffer = new int[d, d];
+            float minDepth = float.MaxValue;
+            int Cell(float v, int size) => Mathf.FloorToInt((v - map.Field.Origin) * size / map.Field.Size);
+            foreach (var pond in ponds)
+            {
+                Vector3 p = pond.Position;
+                float depth = p.y - map.Field.SampleHeight(p.x, p.z);
+                minDepth = Mathf.Min(minDepth, depth);
+                int x = Cell(p.x, a), z = Cell(p.z, a);
+                if (depth < 2.8f || alpha[z, x, rules.Surface.Grass] + alpha[z, x, rules.Surface.GrassAlt] > .001f)
+                    throw new InvalidOperationException($"연못 중앙 수심 또는 바닥 오류 {p}, {depth}m");
+            }
+            for (int i = 0; i < rules.Details.Length; i++)
+            {
+                IslandDetailPainter.Fill(map, i, buffer);
+                foreach (var pond in ponds)
+                {
+                    Vector3 p = pond.Position;
+                    float cell = map.Field.Size / d;
+                    float span = 6f;
+                    for (int z = Cell(p.z - span, d); z <= Cell(p.z + span, d); z++)
+                    for (int x = Cell(p.x - span, d); x <= Cell(p.x + span, d); x++)
+                    {
+                        float wx = map.Field.Origin + (x + .5f) * cell;
+                        float wz = map.Field.Origin + (z + .5f) * cell;
+                        if (buffer[z, x] == 0 || map.Field.SampleHeight(wx, wz) >= p.y) continue;
+                        var delta = new Vector2(wx - p.x, wz - p.z);
+                        if (delta.magnitude < 5f)
+                            throw new InvalidOperationException($"연못 풀 분포 오류 {p}, {i}");
+                    }
+                }
+            }
+            Debug.Log($"[PondCheck] {ponds.Length}곳 통과, 최소 중앙 수심 {minDepth:F2}m, 풀 {rules.Details.Length}종");
+        }
+
         [Serializable]
         private sealed class SeedList
         {

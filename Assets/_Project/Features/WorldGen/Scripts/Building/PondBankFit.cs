@@ -120,7 +120,11 @@ namespace ProjectCE.Features.WorldGen
                 Vector3 outward = transform.TransformVector(direction * prop.localPosition.y);
                 position += outward;
                 position.y = Height(position) - .035f;
-                prop.GetChild(0).position = position;
+                var model = prop.GetChild(0);
+                model.position = position;
+                if (model.name.Contains("WaterwornStones") && !model.TryGetComponent<Collider>(out _) &&
+                    model.TryGetComponent(out MeshFilter rocks) && rocks.sharedMesh != null)
+                    model.gameObject.AddComponent<MeshCollider>().sharedMesh = rocks.sharedMesh;
             }
         }
 

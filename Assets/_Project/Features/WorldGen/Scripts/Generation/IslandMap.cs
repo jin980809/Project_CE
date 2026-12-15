@@ -67,6 +67,8 @@ namespace ProjectCE.Features.WorldGen
         public readonly List<Vector3> Habitat = new List<Vector3>();
         /// <summary>필수 구조물(시작 구역, 절벽 고원, 동굴, 연못, 서식지, 큰 나무, 연료통, 단서 잔해).</summary>
         public readonly List<IslandLandmark> Landmarks = new List<IslandLandmark>();
+        // 지형을 깎을 때와 똑같은 물가를 지표 및 풀 분포에도 사용한다.
+        internal readonly List<(Vector2 Center, ulong Seed, float Stretch, float Turn, float Radius)> Ponds = new();
         /// <summary>필수 구조물 자리를 찾지 못한 이유. 비어 있지 않으면 검증에서 떨어집니다.</summary>
         public readonly List<string> LandmarkErrors = new List<string>();
         /// <summary>생성 결과 요약값. 호스트와 클라이언트가 같은 섬을 만들었는지 비교할 때 씁니다.</summary>
