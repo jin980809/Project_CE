@@ -89,8 +89,8 @@ powershell -ExecutionPolicy Bypass -File Server/deploy/deploy.ps1 -HostName <탄
 | POST 🔒 | `/api/v1/me/logout` | 로그아웃 |
 | POST 🔒 | `/api/v1/me/delete` | 계정 삭제 (비밀번호 재확인) |
 | GET 🔒 | `/api/v1/rooms` | 열린 방 목록 (인원, 버틴 일수, 잠금 여부, 방장 닉네임, 진행 중 여부). 인원이 다 찬 방은 빠짐 |
-| POST 🔒 | `/api/v1/rooms` | 방 만들기 (방장, Mirror `StartHost` 뒤). 닉네임 필요 |
-| POST 🔒 | `/api/v1/rooms/{roomId}/join` | 참가. 비밀번호가 맞으면 방장 주소(인터넷 `eos:`+EOS ID 또는 같은 공유기 IP)·포트와 참가표(30분)를 받음 → `StartClient`, 접속할 때 참가표를 방장에게 냄 |
+| POST 🔒 | `/api/v1/rooms` | 방 만들기 (방장, Mirror `StartHost` 뒤). 닉네임 필요. 같은 공유기 IP(`address`)와 인터넷 주소(`onlineAddress`, 선택)를 같이 올림 |
+| POST 🔒 | `/api/v1/rooms/{roomId}/join` | 참가. 비밀번호가 맞으면 방장 IP(`address`)·인터넷 주소(`onlineAddress`, `eos:`+EOS ID, 없으면 null)·포트와 참가표(30분)를 받음. 내 PC가 EOS를 쓸 수 있으면 인터넷 주소로 접속 → `StartClient`, 접속할 때 참가표를 방장에게 냄 |
 | POST 🔒 | `/api/v1/rooms/{roomId}/tickets/verify` | 참가표 확인 (방장). 주인의 계정 번호·닉네임을 받고 월드 참여 기록을 남김. 참가표는 서버 메모리에만 있어 재시작하면 다시 참가해야 함 |
 | POST 🔒 | `/api/v1/rooms/{roomId}/heartbeat` | 방장이 주기적으로 인원·버틴 일수·출발 여부 갱신. 끊기면 목록에서 빠짐 |
 | POST 🔒 | `/api/v1/rooms/{roomId}/close` | 방 닫기 (방장) |

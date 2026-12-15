@@ -1,4 +1,6 @@
 using System;
+using System.Threading;
+using System.Threading.Tasks;
 using Mirror;
 using UnityEngine;
 
@@ -9,6 +11,7 @@ namespace ProjectCE.Core
     /// EosNetwork 기능이 게임 시작 때 <see cref="Register"/>로 채운다. 채워지지 않았으면(설정 파일 없음 등) 지금처럼 LAN(KCP)만 쓴다.
     ///
     /// 주소 규칙: 인터넷 방장 주소는 "eos:" + EOS ProductUserId(32자), 같은 공유기 방장 주소는 IP. 참가자는 주소 모양으로 연결 방법을 고른다.
+    /// 방장은 둘 다 방에 올리고, 참가자는 <see cref="PickAddress"/>로 자기가 쓸 수 있는 쪽을 고른다.
     ///
     /// 한 PC에서 두 개를 띄워 시험할 때는 EOS ID가 같아 서로 접속할 수 없으므로 LAN만 쓴다:
     /// 빌드는 실행할 때 <c>-lan</c>, 에디터는 메뉴 ProjectCE/Network/LAN만 쓰기.
@@ -20,6 +23,7 @@ namespace ProjectCE.Core
         public const string EditorLanPref = "ProjectCE.Network.LanOnly";
 
         private static Func<string> _localAddress;
+        private static Func<bool> _starting;
         private static Action<NetworkManager> _install;
         private static bool? _lanOnly;
 
@@ -47,6 +51,29 @@ namespace ProjectCE.Core
         /// <summary>방에 등록할 이 PC의 인터넷 주소("eos:..."). 쓸 수 없으면 null.</summary>
         public static string LocalAddress => LanOnly ? null : _localAddress?.Invoke();
 
+        /// <summary>EOS 로그인이 아직 진행 중인지(곧 <see cref="Ready"/>가 될 수 있음). 실패했거나 EOS를 안 쓰면 false.</summary>
+        public static bool Starting => !LanOnly && _starting != null && _starting();
+
+        /// <summary>
+        /// EOS 로그인이 진행 중이면 끝날 때까지(최대 seconds초) 기다린다. 게임을 켜자마자 방을 만들면
+        /// 로그인 전이라 인터넷 주소 없이 방이 올라가 다른 공유기 사람이 못 들어오므로, 방 만들기·참가 전에 부른다.
+        /// </summary>
+        public static async Task WaitUntilSettledAsync(float seconds = 10f, CancellationToken ct = default)
+        {
+            var giveUpAt = DateTime.UtcNow.AddSeconds(seconds);
+            while (Starting && DateTime.UtcNow < giveUpAt)
+            {
+                await Task.Delay(100, ct);
+            }
+        }
+
+        /// <summary>
+        /// 참가자: 방장이 올린 두 주소 중 접속할 주소를 고른다. 내 PC가 EOS를 쓸 수 있고 방장도 EOS 주소가 있으면 EOS(다른 공유기에서도 됨),
+        /// 아니면 IP(같은 공유기에서만 됨).
+        /// </summary>
+        public static string PickAddress(string lanAddress, string onlineAddress) =>
+            Ready && IsOnlineAddress(onlineAddress) ? onlineAddress : lanAddress;
+
         /// <summary>인터넷 주소인지(아니면 IP).</summary>
         public static bool IsOnlineAddress(string address) =>
             address != null && address.StartsWith(AddressPrefix, StringComparison.OrdinalIgnoreCase);
@@ -66,9 +93,10 @@ namespace ProjectCE.Core
         }
 
         /// <summary>EosNetwork가 부른다.</summary>
-        public static void Register(Func<string> localAddress, Action<NetworkManager> install)
+        public static void Register(Func<string> localAddress, Func<bool> starting, Action<NetworkManager> install)
         {
             _localAddress = localAddress;
+            _starting = starting;
             _install = install;
         }
 
@@ -78,6 +106,7 @@ namespace ProjectCE.Core
             // 에디터에서 Play마다 메뉴 설정을 다시 읽는다.
             _lanOnly = null;
             _localAddress = null;
+            _starting = null;
             _install = null;
         }
     }

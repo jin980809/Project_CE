@@ -27,6 +27,7 @@ namespace ProjectCE.Features.EosNetwork
             EosPlatform.Ensure();
             OnlineSession.Register(
                 () => EosPlatform.Instance != null && EosPlatform.Instance.IsLoggedIn ? OnlineSession.AddressPrefix + EosPlatform.Instance.LocalAddress : null,
+                () => EosPlatform.Instance != null && EosPlatform.Instance.IsStarting,
                 SessionTransport.Install);
         }
     }

@@ -45,9 +45,9 @@ namespace ProjectCE.Features.Outgame
         public bool StartHost(ushort port, string nickname)
         {
             ResetState(nickname);
-            // 인터넷 주소(EOS)가 있으면 그것을, 없으면(설정 없음·로그인 전·LAN만 쓰기) 같은 공유기 IP를 방에 올린다.
-            // 게임을 켠 뒤 Wi-Fi를 바꿨을 수도 있으니 방을 열 때마다 다시 정한다.
-            LocalAddress = OnlineSession.LocalAddress ?? FindLanAddress();
+            // 같은 공유기용 IP. 인터넷 주소(EOS)는 따로 올린다(OnlineSession.LocalAddress).
+            // 게임을 켠 뒤 Wi-Fi를 바꿨을 수도 있으니 방을 열 때마다 다시 찾는다.
+            LocalAddress = FindLanAddress();
             var manager = Manager();
             // 방장은 LAN과 인터넷을 같이 듣는다.
             OnlineSession.Prepare(manager);
