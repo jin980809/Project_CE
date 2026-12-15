@@ -43,6 +43,21 @@ namespace ProjectCE.Features.WorldGen
             return depth > 0f;
         }
 
+        public bool TryGetPondColumn(Vector3 position, out float surfaceY, out float depth)
+        {
+            surfaceY = 0f;
+            depth = 0f;
+            if (Map == null || !Map.Field.Contains(position.x, position.z)) return false;
+            foreach (var pond in PondShapes())
+            {
+                if (position.y >= pond.Center.y + 2f || !pond.Contains(position.x, position.z)) continue;
+                surfaceY = pond.Center.y;
+                depth = surfaceY - Map.Field.SampleHeight(position.x, position.z);
+                return depth > 0f;
+            }
+            return false;
+        }
+
         // 물가 찾기: 둘레를 ShoreRays 방향으로 나눠 ShoreStep 간격으로 걸어 나가며, 처음 물이 나오는 곳 중 가장 가까운 것을 고른다.
         private const int ShoreRays = 32;
         private const float ShoreStep = 0.1f;

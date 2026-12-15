@@ -66,8 +66,21 @@ namespace ProjectCE.Features.Survival
             }
         }
 
-        public void Tick(float dt, bool night, bool nearFire, bool torch, Rest rest, float fever, Weather weather = Weather.Clear)
+        // 물에서 나온 뒤 마르기까지 남은 시간(초). 0이면 마름.
+        float wetLeft;
+
+        /// <summary>물속에 있거나 아직 젖어 있는지. 젖어 있으면 목표 체온이 내려간다.</summary>
+        public bool Wet => wetLeft > 0;
+
+        /// <summary>지금 물속에 있는지(Tick에 넘긴 값). 젖음보다 목표 체온이 더 내려간다.</summary>
+        public bool InWater { get; private set; }
+
+        // inWater: 물속에 서 있거나 헤엄치는 중(연못에 숨기 페널티, 12-15). 나오면 WetSeconds 동안 젖어 있고 불 곁에서는 빨리 마른다.
+        public void Tick(float dt, bool night, bool nearFire, bool torch, Rest rest, float fever, Weather weather = Weather.Clear, bool inWater = false)
         {
+            InWater = inWater;
+            if (inWater) wetLeft = tuning.WetSeconds;
+            else if (wetLeft > 0) wetLeft = Mathf.Max(0, wetLeft - dt * (nearFire || torch ? tuning.FireDryScale : 1));
             float outside = tuning.BaseTarget + (night ? tuning.NightOffset : 0) + WeatherOffset(weather);
             float target;
             switch (rest)
@@ -81,8 +94,12 @@ namespace ProjectCE.Features.Survival
                     else if (torch) target += tuning.TorchBonus;
                     break;
             }
+            if (inWater) target += tuning.InWaterOffset;
+            else if (Wet) target += tuning.WetOffset;
             Target = Mathf.Clamp(target + fever, tuning.MinTarget, tuning.MaxTarget);
             float rate = Target > Current ? tuning.WarmPerSecond : tuning.CoolPerSecond;
+            // 물속에서는 빨리 식는다. 방장이 믿어 주는 체온 변화 빠르기(데워짐·식음 중 빠른 쪽, HostVitalsServer)를 넘지 않게 그 값까지만.
+            if (inWater && Target < Current) rate = Mathf.Max(tuning.WarmPerSecond, tuning.CoolPerSecond);
             Current = Mathf.MoveTowards(Current, Target, rate * dt);
             abnormalTime = Abnormal ? abnormalTime + dt : 0;
         }
@@ -95,6 +112,7 @@ namespace ProjectCE.Features.Survival
             Current = current;
             Target = current;
             abnormalTime = 0;
+            wetLeft = 0;
         }
 
         public void Reset()
@@ -102,6 +120,8 @@ namespace ProjectCE.Features.Survival
             Current = tuning.StartTemperature;
             Target = tuning.StartTemperature;
             abnormalTime = 0;
+            wetLeft = 0;
+            InWater = false;
         }
     }
 }

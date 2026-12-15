@@ -87,6 +87,16 @@ namespace ProjectCE.Features.Survival
         [FormerlySerializedAs("_temperatureDamageDelay")]
         [SerializeField, Min(0f)] private float _hyperthermiaDamageDelay = 60;
 
+        [Header("젖음 (물에 들어가면 체온 목표가 내려감, 12-15 연못 숨기 페널티). 시트에 없어 임시값")]
+        [Tooltip("물속에 서 있거나 헤엄치는 동안 목표 체온에 더한다(°C).")]
+        [SerializeField] private float _inWaterOffset = -6f;
+        [Tooltip("물에서 나온 뒤 젖어 있는 동안 목표 체온에 더한다(°C).")]
+        [SerializeField] private float _wetOffset = -3f;
+        [Tooltip("물에서 나온 뒤 마르는 데 걸리는 시간(초).")]
+        [SerializeField, Min(0f)] private float _wetSeconds = 90f;
+        [Tooltip("모닥불·횃불 곁에서는 이 배율로 빨리 마른다.")]
+        [SerializeField, Min(1f)] private float _fireDryScale = 3f;
+
         // 상태이상(출혈·중독·식중독·구토·경직) 수치는 전부 시트 StatusEffect에서 읽는다.
 
         [Header("바닷물")]
@@ -170,6 +180,10 @@ namespace ProjectCE.Features.Survival
         public float StormOffset => Tables.Weather[7104].TargetTempAddValue ?? 0;
         public float FireBonus => Hundredth(Tables.Config.CampfireTargetTempAdd) ?? 0;
         public float TorchBonus => Hundredth(Tables.Config.TorchTargetTempAdd) ?? 0;
+        public float InWaterOffset => _inWaterOffset;
+        public float WetOffset => _wetOffset;
+        public float WetSeconds => _wetSeconds;
+        public float FireDryScale => _fireDryScale;
         public float SunnyRestTarget => _sunnyRestTarget;
         public float ColdRestOffset => _coldRestOffset;
         public float WarmPerSecond => (BodyTemp.WarmPerMinValue ?? 0) / 60f;

@@ -87,9 +87,10 @@ namespace ProjectCE.Features.Hunting
         // 늑대가 들어가지 않는 곳: 켜진 불(모닥불·횃불 등 FireSource)에서 FireRepel(m), 텐트(LieSpot)에서 TentRepel(m) 안.
         const float FireRepel = 8, TentRepel = 5;
 
-        /// <summary>늑대가 다가가지 않는 자리(켜진 불·텐트 곁)면 true.</summary>
+        /// <summary>늑대가 다가가지 않는 자리(켜진 불·텐트 곁, 짐승이 못 들어가는 깊은 연못 물)면 true.</summary>
         internal bool Repels(Vector3 point)
         {
+            if (DeepWater(point)) return true;
             var fires = FireSource.All;
             for (int i = 0; i < fires.Count; i++)
                 if (fires[i].Lit && FlatGap(fires[i].Position, point) < FireRepel * FireRepel) return true;

@@ -58,6 +58,9 @@ namespace ProjectCE.Features.Hunting
         const float SmellRange = 25, SmellEvery = 1, SniffReach = 1.5f, TrackSpeed = 1.6f;
         // 생존자가 불·텐트 곁(늑대가 들어가지 않는 곳)에 있으면 가장자리에서 으르렁거리며 BesiegeSeconds초 기다리다 포기한다.
         const float BesiegeSeconds = 12;
+        // 깊은 연못 물(짐승이 못 들어감)에 선 생존자는 더 오래 기다린다. 물속에서 몸이 식는 생존자와 누가 먼저 버티지 못하나 겨루게(12-15).
+        // 물가에서 ShoreWait(m)보다 멀면 물가까지 살금살금 다가와 기다린다. 포기하면 WaterCalmSeconds 동안 다시 노리지 않고 돌아다닌다.
+        const float WaterBesiegeSeconds = 40, ShoreWait = 2.5f, WaterCalmSeconds = 25;
         // 돌아다니다 멈출 때 울부짖을 확률.
         const float HowlChance = .15f;
         // 생존자가 쓰러져 있으면 이 시간 동안 관심을 끄고 돌아다닌다.
@@ -370,19 +373,29 @@ namespace ProjectCE.Features.Hunting
                     if (timer <= 0) BeginWander();
                     break;
                 case State.Growl:
+                {
                     Face(toPlayer, GrowlTurn * dt);
                     if (distance > GiveUp) { BeginWander(); break; }
+                    bool inWater = sheltered && island.DeepWater(player);
+                    // 물에 숨은 생존자: 물가(깊은 물 앞)까지 다가와 기다린다.
+                    if (inWater && distance > ShoreWait && !island.DeepWater(body.position + Flat(toPlayer).normalized))
+                    {
+                        speed = WalkSpeed * 1.3f * Scale;
+                        Move(Flat(toPlayer), speed * dt, false);
+                    }
+                    else speed = 0;
                     if (timer > 0) break;
                     if (!sheltered) { BeginChase(); break; }
-                    // 불 곁의 생존자: 가장자리에서 노려보다가 오래 기다리면 포기하고 돌아간다.
+                    // 불 곁·물속의 생존자: 가장자리에서 노려보다가 오래 기다리면 포기하고 돌아간다.
                     besiege += GrowlAgain;
-                    if (besiege >= BesiegeSeconds)
+                    if (besiege >= (inWater ? WaterBesiegeSeconds : BesiegeSeconds))
                     {
-                        calm = CalmSeconds;
+                        calm = inWater ? WaterCalmSeconds : CalmSeconds;
                         BeginWander();
                     }
                     else timer = GrowlAgain;
                     break;
+                }
                 case State.Circle:
                     Circle(dt, player, toPlayer, distance, sheltered);
                     break;
