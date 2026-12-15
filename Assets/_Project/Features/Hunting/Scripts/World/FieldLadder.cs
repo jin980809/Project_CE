@@ -181,8 +181,12 @@ namespace ProjectCE.Features.Hunting
             var rungAsset = WorldPropModels.Load("ladder_rung");
             if (railAsset != null && rungAsset != null)
             {
-                var rails = WorldPropModels.Create(railAsset, pivot, solid ? null : material);
-                rails.localScale = new Vector3(1, rail / 2.7f, 1);
+                // 모델(높이 2.7m)은 Blender 축 변환 때문에 X로 -90° 돌아간 채 들어와서, 모델 자체의 Y 배율은 높이가 아니라 두께를 늘린다(12-15).
+                // 빈 부모를 위(Y)로 늘리고 모델은 그 아래에 그대로 둔다.
+                var railHolder = new GameObject("Rails").transform;
+                railHolder.SetParent(pivot, false);
+                railHolder.localScale = new Vector3(1, rail / 2.7f, 1);
+                WorldPropModels.Create(railAsset, railHolder, solid ? null : material);
                 for (float y = LowestRung(length); y <= rail - .05f; y += RungStep)
                     WorldPropModels.Create(rungAsset, pivot, solid ? null : material).localPosition = Vector3.up * y;
                 ShapeKey(root, length, lean);
