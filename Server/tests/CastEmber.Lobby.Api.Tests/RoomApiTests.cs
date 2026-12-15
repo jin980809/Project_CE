@@ -67,6 +67,29 @@ public class RoomApiTests(LobbyApiFactory factory)
     }
 
     [Fact]
+    public async Task IP와_EOS_주소를_같이_올리면_참가자가_둘_다_받는다()
+    {
+        var host = await NewPlayer();
+        var guest = await NewPlayer();
+        const string eosAddress = "eos:0002a1b2c3d4e5f60718293a4b5c6d7e";
+
+        var create = await Send(HttpMethod.Post, "/api/v1/rooms", host.Token,
+            new CreateRoomRequest("둘 다 방", null, HostAddress, 7777, null, eosAddress));
+        Assert.Equal(HttpStatusCode.Created, create.StatusCode);
+        var created = (await create.Content.ReadFromJsonAsync<CreateRoomResponse>())!;
+
+        var join = await Send(HttpMethod.Post, $"/api/v1/rooms/{created.RoomId}/join", guest.Token, new JoinRoomRequest(null));
+        var joined = (await join.Content.ReadFromJsonAsync<JoinRoomResponse>())!;
+        Assert.Equal(HostAddress, joined.Address);
+        Assert.Equal(eosAddress, joined.OnlineAddress);
+
+        // EOS 주소 없이 만든 방은 OnlineAddress가 비어 있다(예전 방식 그대로)
+        var plain = await CreateRoom(host.Token, "IP만 방");
+        var plainJoin = await Send(HttpMethod.Post, $"/api/v1/rooms/{plain.RoomId}/join", guest.Token, new JoinRoomRequest(null));
+        Assert.Null((await plainJoin.Content.ReadFromJsonAsync<JoinRoomResponse>())!.OnlineAddress);
+    }
+
+    [Fact]
     public async Task 방장은_참가표로_들어온_사람의_계정을_확인한다()
     {
         var host = await NewPlayer();
@@ -220,6 +243,9 @@ public class RoomApiTests(LobbyApiFactory factory)
             HttpStatusCode.BadRequest, ErrorCodes.RoomAddressInvalid);
         await AssertError(
             await Send(HttpMethod.Post, "/api/v1/rooms", host.Token, new CreateRoomRequest("방", null, "eos:1234", 7777)),
+            HttpStatusCode.BadRequest, ErrorCodes.RoomAddressInvalid);
+        await AssertError(
+            await Send(HttpMethod.Post, "/api/v1/rooms", host.Token, new CreateRoomRequest("방", null, HostAddress, 7777, null, "10.0.0.1")),
             HttpStatusCode.BadRequest, ErrorCodes.RoomAddressInvalid);
         await AssertError(
             await Send(HttpMethod.Post, "/api/v1/rooms", host.Token, new CreateRoomRequest("방", null, "eos:" + new string('z', 32), 7777)),

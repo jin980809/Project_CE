@@ -3,12 +3,12 @@ namespace CastEmber.Lobby.Api.Rooms;
 // 방 API 요청·응답 형식. JSON 이름은 camelCase로 나간다.
 
 /// <param name="Password">비우면 공개방. 넣으면 비공개방(참가할 때 같은 비밀번호 필요).</param>
-/// <param name="Address">방장 PC 주소. 인터넷 플레이는 EOS 주소("eos:" + ProductUserId 32자, 예: eos:0123…cdef),
-/// 같은 공유기 테스트(EOS 설정이 없거나 -lan으로 켬)는 사내 IP(예: 192.168.0.12). 참가자는 이 값을 그대로 받아 접속한다.</param>
+/// <param name="Address">방장 PC의 같은 공유기용 IP(예: 192.168.0.12). (예전 클라이언트는 여기에 EOS 주소를 넣기도 해서 그것도 받는다)</param>
 /// <param name="Port">Mirror 포트. 기본 KCP Transport는 7777.</param>
 /// <param name="WorldId">이 방에서 여는 내 월드. 넣으면 목록에 그 월드의 버틴 일수가 보이고 참여 기록이 남는다.
 /// 지금은 비워도 된다(임시 로비 테스트용). 정식 클라이언트는 항상 넣는다.</param>
-public sealed record CreateRoomRequest(string? Name, string? Password, string? Address, int? Port, long? WorldId = null);
+/// <param name="OnlineAddress">방장 PC의 인터넷용 EOS 주소("eos:" + ProductUserId 32자). 방장이 EOS를 못 쓰면 비운다.</param>
+public sealed record CreateRoomRequest(string? Name, string? Password, string? Address, int? Port, long? WorldId = null, string? OnlineAddress = null);
 
 /// <param name="HeartbeatIntervalSeconds">방장 클라이언트는 이 주기로 heartbeat를 보내야 한다. 끊기면 방이 목록에서 빠진다.</param>
 public sealed record CreateRoomResponse(long RoomId, int HeartbeatIntervalSeconds);
@@ -31,9 +31,10 @@ public sealed record RoomSummary(
 
 public sealed record JoinRoomRequest(string? Password);
 
-/// <param name="Address">Mirror NetworkManager.networkAddress에 넣을 값.</param>
+/// <param name="Address">방장의 같은 공유기용 IP. Mirror NetworkManager.networkAddress에 넣을 값.</param>
+/// <param name="OnlineAddress">방장의 인터넷용 EOS 주소. 없으면 null. 참가자 PC가 EOS를 쓸 수 있으면 이쪽으로 접속한다(다른 공유기에서도 됨).</param>
 /// <param name="Ticket">참가표. 방장 PC에 접속할 때 내밀면 방장이 로비 API로 확인한다(RoomOptions.TicketSeconds 동안).</param>
-public sealed record JoinRoomResponse(string Address, int Port, string Ticket);
+public sealed record JoinRoomResponse(string Address, int Port, string Ticket, string? OnlineAddress = null);
 
 public sealed record VerifyTicketRequest(string? Ticket);
 
