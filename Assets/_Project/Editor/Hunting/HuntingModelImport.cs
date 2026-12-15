@@ -10,9 +10,12 @@ namespace ProjectCE.Editor.Hunting
         const string Models = "Assets/_Project/Features/Hunting/Resources/Hunting/Models/";
         const string Textures = "Assets/_Project/Features/Hunting/Resources/Hunting/Textures/";
 
+        // Models/Pack/(Animal pack deluxe)은 PackAnimalImport가 맡는다.
+        bool Mine => assetPath.StartsWith(Models) && !assetPath.StartsWith(PackAnimalImport.Models);
+
         void OnPreprocessModel()
         {
-            if (!assetPath.StartsWith(Models)) return;
+            if (!Mine) return;
             var model = (ModelImporter)assetImporter;
             model.animationType = ModelImporterAnimationType.Generic;
             model.importAnimation = true;
@@ -35,7 +38,7 @@ namespace ProjectCE.Editor.Hunting
 
         Material OnAssignMaterialModel(Material source, Renderer renderer)
         {
-            if (!assetPath.StartsWith(Models)) return null;
+            if (!Mine) return null;
             // 늑대(CastEmber R4)는 자기 머티리얼 Wolf_Coat(텍스처 털)를 쓴다. 팔레트로 바꾸면 털 무늬가 사라진다.
             if (assetPath == Models + "FieldWolf.fbx") return null;
             // 사슴(CastEmber Graze)도 자기 머티리얼 Deer_Coat를 그대로 쓴다.
