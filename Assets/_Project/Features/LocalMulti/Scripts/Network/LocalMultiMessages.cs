@@ -70,21 +70,21 @@ namespace ProjectCE.Features.LocalMulti
             public int NodeId;
         }
 
-        /// <summary>방장 → 늦게 들어온 사람: 지금 숨어 있는 채집물과 다시 나타날 때까지 남은 시간, 쓰러진 통나무·캐다 만 바위.</summary>
+        /// <summary>방장 → 늦게 들어온 사람: 지금 숨어 있는 채집물과 다시 나타날 때까지 남은 시간, 쓰러진 통나무·캐다 만 바위·베다 만 나무.</summary>
         public struct NodeSnapshot : NetworkMessage
         {
             public int[] NodeIds;
             public float[] Remaining;
-            /// <summary>아직 서 있음(캐다 만 바위).</summary>
+            /// <summary>아직 서 있음(캐다 만 바위·베다 만 나무).</summary>
             public bool[] Standing;
-            /// <summary>통나무 남은 토막 / 바위 남은 돌. 0 = 없음.</summary>
+            /// <summary>통나무 남은 토막 / 바위 남은 돌 / 서 있는 나무의 남은 횟수. 0 = 없음.</summary>
             public int[] Pieces;
-            /// <summary>나무가 쓰러진 쪽(°).</summary>
+            /// <summary>나무가 쓰러진 쪽. 서 있으면 처음 찍은 쪽(°).</summary>
             public float[] Yaws;
         }
 
         /// <summary>
-        /// 나무를 쓰러뜨림·통나무 한 토막·바위 한 번(12-15). 찍은 사람 → 방장 → 모두. 방장이 거절하면 방장 섬의 상태를 찍은 사람에게 돌려준다(From -1).
+        /// 서 있는 나무 한 번·쓰러뜨림·통나무 한 토막·바위 한 번(12-15). 찍은 사람 → 방장 → 모두. 방장이 거절하면 방장 섬의 상태를 찍은 사람에게 돌려준다(From -1).
         /// </summary>
         public struct NodeWorked : NetworkMessage
         {
