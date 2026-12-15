@@ -1761,16 +1761,18 @@ namespace ProjectCE.Features.Hunting
             {
                 carcass = aiming ? null : NearestCarcass();
                 butcherKneel = Mathf.MoveTowards(butcherKneel, 0, dt / ButcherKneelSeconds);
-                if (!HuntInput.InteractHoldStarted) return;
+                if (!HuntInput.InteractHoldStarted && !knifeButcherStarted) return;
                 // With nothing on the ground nearby (and away from the fire), E held takes the last one off the belt and cuts it up there.
                 if (carcass == null && BeltButcher) carcass = PutDown();
                 if (carcass == null) return;
                 butchering = true;
+                butcherWithKnife = knifeButcherStarted;
                 butcherTime = butcherApproach = 0;
                 // 손질은 바로 시작하고 방장에게 알린다. 다른 사람이 먼저였으면 몸이 사라져 손질이 멈춘다.
                 ClaimForButcher(carcass);
             }
-            if (!HuntInput.InteractHeld || !Present(carcass))
+            bool held = butcherWithKnife ? HeldMelee == MeleeWeapon.Knife && HuntInput.FireHeld && Application.isFocused && !PlayerFocus.CursorWanted : HuntInput.InteractHeld;
+            if (!held || !Present(carcass))
             {
                 butchering = false;
                 return;
@@ -1994,7 +1996,7 @@ namespace ProjectCE.Features.Hunting
                 else if (nearbyCritter != null)
                     line = carriedCritters.Count >= CritterCapacity ? "작은 짐승을 더 매달 수 없어요"
                         : nearbyCritter.bird ? "[E] 새 다리 잡아 줍기" : "[E] 다람쥐 꼬리 잡아 줍기";
-                if (carcass != null) line = (line != null ? line + "   " : "") + "[E 길게] " + CarcassName(carcass) + " 손질";
+                if (carcass != null) line = (line != null ? line + "   " : "") + (HeldMelee == MeleeWeapon.Knife ? "[좌클릭 길게] " : "[E 길게] ") + CarcassName(carcass) + " 손질";
                 else if (line == null && BeltButcher) line = "[E 길게] 허리의 " + CarcassName(hungOrder[hungOrder.Count - 1]) + " 내려서 손질";
                 else if (line == null && NearCamp != null) line = heldItem == null ? NearCamp.FireHint() : NearCamp.FireHint(true, HeldType);
                 else if (line == null && bushAim != BushAim.None) line = BushHint(nearBush);
@@ -2091,7 +2093,7 @@ namespace ProjectCE.Features.Hunting
         // 짧게 = 공격, 길게 = 작업(12-11, PlayerFocus.ChopTargeted·DigTargeted·ToolTapRequested).
         // 무기는 짐승에게 주는 힘의 크기로 구분된다: 방장 판정(HostAuthority HuntRule)이 이 크기로 무기를 알아보고 가방에 그 무기가 있는지 본다.
         // 찌르기 15m/s 이하 안에서 창 6.3, 도끼 9, 곡괭이 11, 삽 13. 받은 쪽(ApplyHitLocal)도 이 크기로 데미지를 정한다(MeleeDamage).
-        enum MeleeWeapon { None, Spear, Axe, Pickaxe, Shovel }
+        enum MeleeWeapon { None, Spear, Axe, Pickaxe, Shovel, Knife }
 
         sealed class MeleeStats
         {
@@ -2102,6 +2104,7 @@ namespace ProjectCE.Features.Hunting
         }
 
         // 창은 칼보다 멀고 좁게 찌른다. 도끼는 넓게 베고, 곡괭이는 느리지만 세게 찍는다(모두 임시값).
+        static readonly MeleeStats KnifeMelee = new MeleeStats { seconds = .42f, hitAt = .45f, stamina = 4, reach = 1.15f, arc = 45, damage = 1, push = 4, lift = 1 };
         static readonly MeleeStats SpearMelee = new MeleeStats { seconds = SwingSeconds, hitAt = SwingHitAt, stamina = SwingStamina, reach = 2.3f, arc = 30, damage = 1, push = 6, lift = 2 };
         static readonly MeleeStats AxeMelee = new MeleeStats { seconds = ToolSwingSeconds, hitAt = ToolSwingHitAt, stamina = 14, reach = 2.0f, arc = 50, damage = 1.5f, push = 8.5f, lift = 3 };
         static readonly MeleeStats PickaxeMelee = new MeleeStats { seconds = ToolSwingSeconds, hitAt = ToolSwingHitAt, stamina = 16, reach = 1.8f, arc = 40, damage = 2, push = 10.4f, lift = 3.6f };
@@ -2119,13 +2122,13 @@ namespace ProjectCE.Features.Hunting
             get
             {
                 if (heldItem == null || !heldItem.TryGetHeld(out var type)) return MeleeWeapon.None;
-                return type == ResourceType.Spear ? MeleeWeapon.Spear : ResourceTypeNames.IsAxe(type) ? MeleeWeapon.Axe
+                return type == ResourceType.StoneKnife ? MeleeWeapon.Knife : type == ResourceType.Spear ? MeleeWeapon.Spear : ResourceTypeNames.IsAxe(type) ? MeleeWeapon.Axe
                     : type == ResourceType.StonePickaxe ? MeleeWeapon.Pickaxe : type == ResourceType.Shovel ? MeleeWeapon.Shovel : MeleeWeapon.None;
             }
         }
 
         static MeleeStats StatsOf(MeleeWeapon weapon) => weapon == MeleeWeapon.Axe ? AxeMelee : weapon == MeleeWeapon.Pickaxe ? PickaxeMelee
-            : weapon == MeleeWeapon.Shovel ? ShovelMelee : SpearMelee;
+            : weapon == MeleeWeapon.Shovel ? ShovelMelee : weapon == MeleeWeapon.Knife ? KnifeMelee : SpearMelee;
 
         /// <summary>맞힌 힘의 크기로 정하는 데미지. 근접 무기는 무기마다, 화살·던진 창은 1(머리면 짐승 쪽에서 두 배).</summary>
         static float MeleeDamage(Vector3 blow)
@@ -2143,18 +2146,58 @@ namespace ProjectCE.Features.Hunting
         // 도끼·곡괭이를 내려찍는 진행도(0→1). 아니면 음수. Archer.ToolSwing에 넘긴다.
         internal float ToolSwingPhase => swingTime >= 0 && swingWeapon != MeleeWeapon.Spear && swingWeapon != MeleeWeapon.None ? swingTime / swingStats.seconds : -1;
 
+        bool knifePending, knifeButcherStarted, butcherWithKnife;
+        float knifeHeldSeconds;
+
+        // 시체 앞에서는 손질과 짧은 공격을 뗄 때까지 구분한다.
+        bool UpdateKnifeInput(float dt, bool canStart)
+        {
+            knifeButcherStarted = false;
+            if (!canStart)
+            {
+                knifePending = false;
+                return false;
+            }
+            if (HuntInput.FirePressed)
+            {
+                knifePending = !aiming && NearestCarcass() != null;
+                knifeHeldSeconds = 0;
+                if (!knifePending) return true;
+            }
+            if (!knifePending) return false;
+            if (HuntInput.FireReleased)
+            {
+                knifePending = false;
+                return knifeHeldSeconds < HuntInput.HoldSeconds;
+            }
+            if (!HuntInput.FireHeld)
+            {
+                knifePending = false;
+                return false;
+            }
+            knifeHeldSeconds += dt;
+            if (knifeHeldSeconds >= HuntInput.HoldSeconds)
+            {
+                knifePending = false;
+                knifeButcherStarted = !aiming && NearestCarcass() != null;
+            }
+            return false;
+        }
+
         void UpdateMelee(float dt)
         {
             swingCool -= dt;
             var weapon = HeldMelee;
+            bool free = Application.isFocused && !Picking && !butchering && !treating && !MovementLocked && !Stunned && !Climbing;
+            bool windowOpen = PlayerFocus.CursorWanted;
+            bool knifeAttack = UpdateKnifeInput(dt, weapon == MeleeWeapon.Knife && !swimming && !Health.Fainted
+                && free && !windowOpen && !PlayerFocus.LeftClickTaken && !PlayerFocus.HandsFull && !ActionBusy && swingTime < 0 && swingCool <= 0);
             if (swimming || weapon == MeleeWeapon.None || weapon != swingWeapon && swingTime >= 0 || Health.Fainted
                 || weapon == MeleeWeapon.Spear && (SpearAimView || SpearFlying))
             {
                 swingTime = -1;
                 return;
             }
-            bool free = Application.isFocused && !Picking && !butchering && !treating && !MovementLocked && !Stunned && !Climbing;
-            bool windowOpen = PlayerFocus.CursorWanted;
             if (swingTime >= 0)
             {
                 swingTime += dt;
@@ -2171,9 +2214,9 @@ namespace ProjectCE.Features.Hunting
             }
             // 도구(도끼·곡괭이·삽)로 작업할 대상 앞에서는 누른 순간 휘두르지 않는다: 길게 누르면 작업, 짧게 떼면
             // 채집·삽 쪽이 알려 준다(PlayerFocus.ToolTapRequested, 12-11 마인크래프트처럼).
-            bool tool = weapon != MeleeWeapon.Spear;
+            bool tool = weapon != MeleeWeapon.Spear && weapon != MeleeWeapon.Knife;
             bool tap = tool && PlayerFocus.ToolTapRequested;
-            if (swingTime >= 0 || swingCool > 0 || !free || windowOpen || PlayerFocus.LeftClickTaken || !(HuntInput.FirePressed || tap)) return;
+            if (swingTime >= 0 || swingCool > 0 || !free || windowOpen || PlayerFocus.LeftClickTaken || !(weapon == MeleeWeapon.Knife ? knifeAttack : HuntInput.FirePressed || tap)) return;
             if (tool && (ActionBusy || !tap && (PlayerFocus.ChopTargeted || PlayerFocus.DigTargeted))) return;
             if (tap) PlayerFocus.ConsumeToolTap();
             if (Stamina.Exhausted)
@@ -2230,7 +2273,7 @@ namespace ProjectCE.Features.Hunting
             Startle(struck);
             // 맞혔을 때만 닳는다(한 번 휘둘러 여럿을 맞혀도 한 번). 방장에게 맞힌 소식이 먼저 가야 하므로 맨 뒤에 둔다.
             if (heldWear != null && heldItem.TryGetHeld(out var weapon))
-                heldWear.Wear(weapon, swingWeapon == MeleeWeapon.Spear ? ItemDurability.WeaponHit : ItemDurability.ToolHit);
+                heldWear.Wear(weapon, (swingWeapon == MeleeWeapon.Spear || swingWeapon == MeleeWeapon.Knife) ? ItemDurability.WeaponHit : ItemDurability.ToolHit);
         }
 
         bool InSwing(Vector3 target, Vector3 origin, Vector3 ahead)

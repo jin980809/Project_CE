@@ -106,6 +106,7 @@ namespace ProjectCE.Features.Hunting
 
         public static bool FirePressed => Pointer != null && Pointer.leftButton.wasPressedThisFrame;
         // 좌클릭을 누르고 있음(붕대·바닷물 치료는 누르고 있는 동안 이어진다).
+        public static bool FireReleased => Pointer != null && Pointer.leftButton.wasReleasedThisFrame;
         public static bool FireHeld => Pointer != null && Pointer.leftButton.isPressed;
         // 연료통이나 동료를 두 손으로 들고 있으면 활·창을 겨누지 않는다.
         public static bool AimPressed => Pointer != null && Pointer.rightButton.wasPressedThisFrame && !PlayerFocus.HandsFull;

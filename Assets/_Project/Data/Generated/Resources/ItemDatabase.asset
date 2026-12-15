@@ -413,3 +413,11 @@ MonoBehaviour:
     _hold: 1
     _sheet: 0
     _durability: 100
+  - _id: stone_knife
+    _type: 52
+    _name: "\uB3CC\uCE7C"
+    _category: 2
+    _stack: 1
+    _hold: 1
+    _sheet: 0
+    _durability: 60

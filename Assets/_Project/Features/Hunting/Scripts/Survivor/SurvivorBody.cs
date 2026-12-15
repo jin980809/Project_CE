@@ -32,13 +32,18 @@ namespace ProjectCE.Features.Hunting
         public static void Dress(GameObject model)
         {
             var material = Resources.Load<Material>(SurvivorMotion.ModelResource);
-            if (material == null) return;
-            foreach (var renderer in model.GetComponentsInChildren<Renderer>(true))
+            if (material != null)
             {
-                var shared = renderer.sharedMaterials;
-                for (int i = 0; i < shared.Length; i++) shared[i] = material;
-                renderer.sharedMaterials = shared.Length > 0 ? shared : new[] { material };
+                var outfit = model.transform.Find(SurvivorOutfit.ObjectName);
+                foreach (var renderer in model.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (outfit != null && renderer.transform.IsChildOf(outfit)) continue;
+                    var shared = renderer.sharedMaterials;
+                    for (int i = 0; i < shared.Length; i++) shared[i] = material;
+                    renderer.sharedMaterials = shared.Length > 0 ? shared : new[] { material };
+                }
             }
+            SurvivorOutfit.Wear(model);
         }
 
         /// <summary>

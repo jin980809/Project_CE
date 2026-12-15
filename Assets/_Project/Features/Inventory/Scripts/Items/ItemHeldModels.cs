@@ -61,6 +61,18 @@ namespace ProjectCE.Features.Inventory
                     entry = e;
                     return true;
                 }
+            if (item == ResourceType.StoneKnife)
+            {
+                if (_stoneKnife == null)
+                {
+                    var prefab = Resources.Load<GameObject>("WorldProps/stone_knife");
+                    if (prefab != null)
+                        _stoneKnife = new Entry { Item = item, Prefab = prefab, Stow = StowPlace.HipRight,
+                            HeldPosition = new Vector3(0, 0, .03f), HandOffset = new Vector3(0, .055f, 0) };
+                }
+                entry = _stoneKnife;
+                return entry != null;
+            }
             entry = null;
             return false;
         }
@@ -113,6 +125,7 @@ namespace ProjectCE.Features.Inventory
 
             return Instantiate(entry.Prefab, parent, false).transform;
         }
+        private static Entry _stoneKnife;
         private static ItemHeldModels _loaded;
         private static bool _tried;
 
@@ -122,6 +135,7 @@ namespace ProjectCE.Features.Inventory
         {
             _tried = false;
             _loaded = null;
+            _stoneKnife = null;
             ItemModels.SetSource(item =>
             {
                 var data = Load();

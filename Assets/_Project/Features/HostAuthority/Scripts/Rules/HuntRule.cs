@@ -18,6 +18,7 @@ namespace ProjectCE.Features.HostAuthority
 
         /// <summary>근접 무기 경계(12-10, 12-11 삽 추가): 이 힘 이하는 창 찌르기, AxeBlowMax 이하는 도끼, PickaxeBlowMax 이하는 곡괭이,
         /// 그 위 MeleeBlowMax까지는 삽.</summary>
+        public const float KnifeBlowMax = 5f;
         public const float SpearBlowMax = 7.5f, AxeBlowMax = 10f, PickaxeBlowMax = 12f;
 
         /// <summary>창으로 맞힐 수 있는 거리(m). 찌르기 부채꼴 + 큰 짐승 몸 + 접속 지연 여유.</summary>
@@ -45,7 +46,7 @@ namespace ProjectCE.Features.HostAuthority
         /// <param name="hasPickaxe">가방에 돌곡괭이가 있는지. 가방을 모르면 true를 넘긴다.</param>
         /// <param name="hasShovel">가방에 삽이 있는지. 가방을 모르면 true를 넘긴다.</param>
         public static Verdict Check(float shooterDistance, float blowSpeed, float pointGap, float sinceLastHit, bool hasSpear, bool hasBow,
-            bool hasAxe = true, bool hasPickaxe = true, bool hasShovel = true)
+            bool hasAxe = true, bool hasPickaxe = true, bool hasShovel = true, bool hasKnife = false)
         {
             if (!Finite(shooterDistance) || !Finite(blowSpeed) || !Finite(pointGap) || float.IsNaN(sinceLastHit)) return Verdict.Deny(RejectReasons.BadValue);
             if (blowSpeed > ArrowBlowMax) return Verdict.Deny(RejectReasons.BadValue);
@@ -53,6 +54,8 @@ namespace ProjectCE.Features.HostAuthority
             if (sinceLastHit < MinHitGap) return Verdict.Deny(RejectReasons.TooFast);
             if (blowSpeed <= MeleeBlowMax)
             {
+                if (hasKnife && blowSpeed > 0 && blowSpeed <= KnifeBlowMax)
+                    return shooterDistance > MeleeReach ? Verdict.Deny(RejectReasons.TooFar) : Verdict.Allow;
                 bool hasWeapon = blowSpeed <= SpearBlowMax ? hasSpear : blowSpeed <= AxeBlowMax ? hasAxe
                     : blowSpeed <= PickaxeBlowMax ? hasPickaxe : hasShovel;
                 if (!hasWeapon) return Verdict.Deny(RejectReasons.NoWeapon);

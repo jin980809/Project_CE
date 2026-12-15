@@ -2,6 +2,14 @@
   "table": "recipes",
   "rows": [
     {
+      "id": "stone_knife",
+      "name": "돌칼",
+      "place": "hand",
+      "seconds": 2.5,
+      "output": { "id": "stone_knife", "count": 1 },
+      "costs": [ { "id": "stone", "count": 1 }, { "id": "wood", "count": 1 }, { "id": "rope", "count": 1 } ]
+    },
+    {
       "id": "stone_axe",
       "name": "돌도끼",
       "place": "hand",
