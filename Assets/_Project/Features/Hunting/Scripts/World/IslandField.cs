@@ -378,6 +378,8 @@ namespace ProjectCE.Features.Hunting
         // CharacterController는 가파른 면에 닿아도 CollisionFlags.Below를 켜서, 예전에는 돌산 옆면에서 점프를 반복해 올라갈 수 있었다(12-15).
         bool sliding;
         Vector3 slideNormal = Vector3.up;
+        // 미끄러지는 면에서 서 있을 수 있는 가장 가파른 경사(도). 미끄러지는 속도는 이 경사에서 가장 느리다.
+        float slideFrom = SlopeLimit;
         // 미끄러지는데 거의 내려가지 못한 시간(초). 작은 턱·틈에 걸리면 이 시간만큼 면 바깥쪽으로 세게 민다.
         float slideStuck;
         CharacterController body;
@@ -690,9 +692,9 @@ namespace ProjectCE.Features.Hunting
         const float BodyHeight = 1.7f, BodyRadius = .3f, BodySkin = .04f, StepHeight = .42f, SlopeLimit = 50;
         // 땅에 서 있을 때 아래로 붙이는 속도(m/s). 비탈·계단을 내려갈 때 발이 떠서 "공중"이 되지 않게, 수평으로 간 거리만큼도 더 내린다.
         const float StickDown = 2;
-        // 비탈 한도(50°)보다 가파른 면 미끄러짐(12-15). 돌산·절벽 고원 메시는 옆면의 30~40%가 50~89°다(12-15 분석).
+        // 서 있을 수 있는 경사보다 가파른 면 미끄러짐(12-15). 보통은 비탈 한도(50°), 이끼 바위는 초록으로 칠해지는 경사(약 64°)까지 선다(StandLimit).
         // 그런 면에서는 땅이 아니라서 뛸 수 없고(벽 타고 오르기 방지), 경사에 따라 빨라지며 미끄러져 내려간다.
-        // MinSlideSpeed·MaxSlideSpeed: 50°·SteepSlope(80°) 이상에서의 속도(m/s). SlideMinPull: 50°에서의 가속(중력 대비, 80°에서 1).
+        // MinSlideSpeed·MaxSlideSpeed: 서 있을 수 있는 경사 바로 위·SteepSlope(80°) 이상에서의 속도(m/s). SlideMinPull: 가장 느릴 때의 가속(중력 대비, 80°에서 1).
         // SlidePush: 턱·틈에 걸려 SlideStuckSeconds 동안 못 내려가면 면 바깥쪽으로 미는 속도(m/s).
         const float MinSlideSpeed = 2, MaxSlideSpeed = 9, SteepSlope = 80, SlideMinPull = .3f, SlidePush = 2.5f, SlideStuckSeconds = .25f;
         const int IgnoreRaycastLayer = 2;
@@ -1025,9 +1027,9 @@ namespace ProjectCE.Features.Hunting
             }
             else if (sliding)
             {
-                // 경사가 클수록 빨리 미끄러진다: 비탈 한도(50°)에서 MinSlideSpeed, SteepSlope(80°) 이상에서 MaxSlideSpeed까지.
+                // 경사가 클수록 빨리 미끄러진다: 서 있을 수 있는 경사(slideFrom)에서 MinSlideSpeed, SteepSlope(80°) 이상에서 MaxSlideSpeed까지.
                 // 가속도 경사만큼 커진다. 더 가파른 데서 내려와 속도가 넘치면 그 경사의 속도로 줄인다.
-                float steep = Mathf.InverseLerp(SlopeLimit, SteepSlope, Vector3.Angle(slideNormal, Vector3.up));
+                float steep = Mathf.InverseLerp(slideFrom, SteepSlope, Vector3.Angle(slideNormal, Vector3.up));
                 float target = Mathf.Lerp(MinSlideSpeed, MaxSlideSpeed, steep);
                 float pull = JumpGravity * Mathf.Lerp(SlideMinPull, 1, steep);
                 liftSpeed = Mathf.MoveTowards(Mathf.Min(liftSpeed, 0), -target, pull * dt);
@@ -1047,7 +1049,7 @@ namespace ProjectCE.Features.Hunting
             var flags = body.Move(motion);
             bool below = (flags & CollisionFlags.Below) != 0;
             // 뛰어오르는 중(liftSpeed > 0)에 스친 면은 따지지 않는다.
-            sliding = below && liftSpeed <= 0 && SteepUnder(out slideNormal);
+            sliding = below && liftSpeed <= 0 && SteepUnder(out slideNormal, out slideFrom);
             if (sliding)
             {
                 // 내려가야 할 만큼 못 내려가면 걸린 시간을 센다(바깥으로 미는 힘이 그만큼 커짐).
@@ -1079,29 +1081,70 @@ namespace ProjectCE.Features.Hunting
 
         // 발밑(캡슐 아래 반구)이 닿은 면이 서 있을 수 없을 만큼 가파른지. 방금 Move에서 몸이 실제로 닿은 면(BodyContact)을 본다.
         // 예전에는 아래로 쓸어 봤는데, 쓸기 공이 몸보다 가늘어 몸 옆에 붙은 거의 수직인 벽을 못 맞혀 벽에 선 채 다시 뛸 수 있었다(12-15).
-        // 기준은 비탈 한도(SlopeLimit, 50°)다.
+        // 기준은 면마다 다르다(StandLimit): 보통은 비탈 한도(SlopeLimit, 50°), 이끼가 덮이는 바위는 초록으로 칠해지는 경사까지.
         // 윗면 가장자리 모서리에 걸치면 닿은 법선이 기울어 나오므로, 발 바로 아래로 쏜 레이가 설 수 있는 면에 닿으면 가파르지 않은 것으로 본다.
-        bool SteepUnder(out Vector3 normal)
+        bool SteepUnder(out Vector3 normal, out float standAngle)
         {
             normal = Vector3.up;
+            standAngle = SlopeLimit;
             var feet = _player.position;
-            float limit = Mathf.Cos(SlopeLimit * Mathf.Deg2Rad);
             Vector3 touched;
-            if (bodyContact != null && bodyContact.HasGround) touched = bodyContact.GroundNormal;
+            Collider surface;
+            if (bodyContact != null && bodyContact.HasGround)
+            {
+                touched = bodyContact.GroundNormal;
+                surface = bodyContact.GroundCollider;
+            }
             else
             {
                 var origin = feet + Vector3.up * (BodyRadius + BodySkin + .05f);
                 if (!Physics.SphereCast(origin, BodyRadius * .9f, Vector3.down, out var hit, .25f, standMask, QueryTriggerInteraction.Ignore))
                     return false;
                 touched = hit.normal;
+                surface = hit.collider;
             }
+            float limit = StandLimit(surface);
             if (touched.y >= limit) return false;
             if (Physics.Raycast(feet + Vector3.up * .1f, Vector3.down, out var flat, .35f, standMask, QueryTriggerInteraction.Ignore)
-                && flat.normal.y >= limit)
+                && flat.normal.y >= StandLimit(flat.collider))
                 return false;
             // 거의 수직이거나 뒤집힌 면(튀어나온 바위 밑)은 법선이 수평에 가까워 미끄러질 방향이 없으므로 아래로만 떨어진다.
             normal = touched;
+            standAngle = Mathf.Acos(limit) * Mathf.Rad2Deg;
             return true;
+        }
+
+        // 이끼 바위 셰이더(BK_StandardLayer)의 값. 돌산 바위(IslandCliff1·2)의 초록 이끼·풀은 텍스처가 아니라 셰이더가 면 기울기로 칠한다:
+        // 초록 정도 = _2ndColor.a × saturate(법선.y + _LayerPower)^_LayerThreshold (현재 0.55, 50 → 약 64°보다 완만하면 초록).
+        static readonly int LayerPowerId = Shader.PropertyToID("_LayerPower"), LayerThresholdId = Shader.PropertyToID("_LayerThreshold"),
+            LayerColorId = Shader.PropertyToID("_2ndColor"), LayerVertexColorId = Shader.PropertyToID("_UseVertexColor");
+        // 충돌체마다 설 수 있는 가장 낮은 법선 y값(처음 밟을 때 재질을 보고 정해 둔다).
+        readonly Dictionary<Collider, float> standLimits = new Dictionary<Collider, float>();
+
+        // 이 충돌체 위에 서 있을 수 있는 가장 낮은 법선 y값. 이끼 바위는 초록이 절반 넘게 칠해지는 경사까지 서고(12-15 사용자: 색에 맞춤),
+        // 그 밖의 면(지형·건축물·다른 바위)은 비탈 한도(50°)다.
+        float StandLimit(Collider surface)
+        {
+            float normal = Mathf.Cos(SlopeLimit * Mathf.Deg2Rad);
+            if (surface == null) return normal;
+            if (standLimits.TryGetValue(surface, out float known)) return known;
+            float limit = normal;
+            var renderer = surface.GetComponent<Renderer>();
+            if (renderer == null) renderer = surface.GetComponentInParent<Renderer>();
+            if (renderer == null) renderer = surface.GetComponentInChildren<Renderer>();
+            var material = renderer != null ? renderer.sharedMaterial : null;
+            if (material != null && material.HasProperty(LayerPowerId) && material.HasProperty(LayerThresholdId) && material.HasProperty(LayerColorId)
+                && !(material.HasProperty(LayerVertexColorId) && material.GetFloat(LayerVertexColorId) > .5f))
+            {
+                float alpha = material.GetColor(LayerColorId).a;
+                // 셰이더는 지수를 0.001 + threshold × 0.999로 쓴다. 초록 = alpha × (y + power)^지수 = 0.5 인 y가 경계.
+                float exponent = .001f + material.GetFloat(LayerThresholdId) * .999f;
+                // 이끼가 절반도 안 칠해지는 재질(alpha ≤ 0.5)이면 보통 기준을 그대로 쓴다.
+                if (alpha > .5f)
+                    limit = Mathf.Clamp(Mathf.Pow(.5f / alpha, 1f / exponent) - material.GetFloat(LayerPowerId), .05f, 1f);
+            }
+            standLimits[surface] = limit;
+            return limit;
         }
 
         // 안전 높이(SurvivalTuning)를 넘은 만큼 HP를 잃는다. 출혈은 걸지 않는다(맞은 것이 아니므로).
