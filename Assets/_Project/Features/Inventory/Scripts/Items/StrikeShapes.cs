@@ -60,7 +60,9 @@ namespace ProjectCE.Features.Inventory
                 var stems = Stems(rings, toward);
                 float depth = 0f;
                 foreach (var stem in stems) depth = Mathf.Max(depth, stem.Width * NotchDepth * Mathf.Clamp01(progress));
-                float top = level + depth * NotchRise + NotchMargin * scale, bottom = level - depth * NotchDrop - NotchMargin * scale;
+                // 줄기가 휘었거나 굵기가 달라지면 비스듬한 면이 계산보다 더 멀리서 껍질과 만나므로, 깊이만큼 여유를 더 둔다(모자라면 수평으로 잘림).
+                float margin = depth + NotchMargin * scale;
+                float top = level + depth * NotchRise + margin, bottom = level - depth * NotchDrop - margin;
 
                 // 파는 곳 둘레만 잘라 다루고 나머지 줄기와 잎은 그대로 붙인다. 비스듬한 면이 높은 곳의 잎까지 자르지 않게.
                 var above = Keep(TreeStumpBuilder.Trim(trunk, -up, -top, wood));
@@ -85,6 +87,11 @@ namespace ProjectCE.Features.Inventory
                     // 위로 길게 깎였다(12-15 사용자). 벌어지는 높이는 곧은 나무와 같은 깊이 × NotchRise·NotchDrop이 된다.
                     float steepRise = 1f / Mathf.Max(SlopeMin, 1f / NotchRise + stem.Lean);
                     float steepDrop = 1f / Mathf.Max(SlopeMin, 1f / NotchDrop - stem.Lean);
+                    // 갈래가 위에서 합쳐지는 판다누스처럼 바깥으로 더 나온 줄기도 있으니, 다루는 띠 안에서 두 면이 꼭 껍질 밖까지 닿게 눕힌다.
+                    // 못 닿으면 남은 데가 수평으로 잘려 보인다.
+                    Reach(mine, up, toward, level, out float upper, out float lower);
+                    if (upper > apex) steepRise = Mathf.Min(steepRise, (top - level) / (upper - apex));
+                    if (lower > apex) steepDrop = Mathf.Min(steepDrop, (level - bottom) / (lower - apex));
                     Vector3 rise = up - toward * steepRise, drop = up + toward * steepDrop;
                     float riseLevel = (level - apex * steepRise) / rise.magnitude, dropLevel = (level + apex * steepDrop) / drop.magnitude;
                     var under = Keep(TreeStumpBuilder.Trim(mine, rise.normalized, riseLevel, wood));
@@ -106,6 +113,19 @@ namespace ProjectCE.Features.Inventory
             public Vector3 Center;
             // Lean: 위로 1만큼 갈 때 찍은 쪽으로 기우는 정도(반대로 기울면 음수).
             public float Near, Width, Lean;
+        }
+
+        // level보다 위·아래에서 찍은 쪽으로 가장 나온 자리.
+        private static void Reach(Part part, Vector3 up, Vector3 toward, float level, out float upper, out float lower)
+        {
+            upper = lower = float.NegativeInfinity;
+            if (part.Mesh == null) return;
+            foreach (var v in part.Mesh.vertices)
+            {
+                float d = Vector3.Dot(v, toward);
+                if (Vector3.Dot(v, up) >= level) upper = Mathf.Max(upper, d);
+                else lower = Mathf.Max(lower, d);
+            }
         }
 
         // 갈래마다 찍은 쪽에서 본 가장자리와 굵기.

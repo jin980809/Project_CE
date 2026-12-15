@@ -173,10 +173,10 @@ namespace ProjectCE.Features.Hunting
         public static readonly Vector3 ChopPoint = new Vector3(-.70f, .95f, .48f);
         /// <summary>
         /// 도끼질 반복 클립(IP_Chop_Loop_01, 3.23초)에서 날이 줄기에 닿는 순간(초). 한 바퀴에 한 번 찍는다.
-        /// 두 팔이 가장 아래로 내려오고 몸이 가장 숙여지는 프레임으로 쟀다(12-15, 1.87~1.90초).
-        /// 1.08초의 작은 내림은 박힌 날을 빼는 동작이라 세지 않는다(같이 세면 한 번 찍을 때 두 번 올랐다, 12-15 사용자).
+        /// 프레임마다 몸통·팔이 도는 속도로 쟀다(12-15): .90초에 휘두르기 시작해 1.03초에 가장 빠르고 1.07초에 멈춘다(날이 박힘).
+        /// 1.70~1.90초의 큰 움직임은 박힌 날을 빼는 동작이라 세지 않는다(예전 값 1.88은 도끼를 뺄 때 나무가 파였다, 12-15 사용자).
         /// </summary>
-        static readonly float[] ChopImpacts = { 1.88f };
+        static readonly float[] ChopImpacts = { 1.07f };
         /// <summary>도끼질하며 날이 닿은 횟수. 찍을 때마다 1씩 오른다(나무 베기·바위 캐기가 이것으로 센다).</summary>
         public int ChopStrikes { get; private set; }
         /// <summary>엎드려 마실 때 땅을 짚은 두 손의 가운데(모델 기준, m). 이 점이 물가 끝에 오도록 엎드린다. 머리는 이보다 .3m쯤 더 앞이다.</summary>

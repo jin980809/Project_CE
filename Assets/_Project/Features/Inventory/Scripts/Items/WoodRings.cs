@@ -26,16 +26,20 @@ namespace ProjectCE.Features.Inventory
         public static List<Stem> Stems(Mesh section, Vector3 up, float level)
         {
             var stems = new List<Stem>();
+            Axes(up, out var right, out var forward);
             foreach (var piece in TreeStumpBuilder.Pieces(section))
             {
-                Vector3 over = Vector3.zero, under = Vector3.zero;
-                int overs = 0, unders = 0;
+                float high = float.NegativeInfinity, low = float.PositiveInfinity;
                 foreach (var v in piece)
-                    if (Vector3.Dot(v, up) > level) { over += v; overs++; }
-                    else { under += v; unders++; }
-                if (overs == 0 || unders == 0) continue;
-                over /= overs;
-                under /= unders;
+                {
+                    float h = Vector3.Dot(v, up);
+                    high = Mathf.Max(high, h);
+                    low = Mathf.Min(low, h);
+                }
+                if (high <= level || low >= level) continue;
+                // 기운 정도는 윗테두리와 아랫테두리의 가운데로 잰다. 점들의 평균으로 재면 점이 몰린 쪽으로 끌려가
+                // 이 얇은 띠에서는 기울기가 몇 배로 틀렸고, 파인 윗면이 중간에 수평으로 잘려 보였다(12-15 사용자).
+                Vector3 over = RimCenter(piece, up, right, forward, high), under = RimCenter(piece, up, right, forward, low);
                 var stem = new Stem { Center = (over + under) * .5f, Points = piece };
                 float rise = Vector3.Dot(over - under, up);
                 if (rise > 1e-5f) stem.Lean = Vector3.ProjectOnPlane(over - under, up) / rise;
@@ -47,6 +51,21 @@ namespace ProjectCE.Features.Inventory
             stems.RemoveAll(s => s.Radius < stems[0].Radius * ThinStem);
             if (stems.Count > MostStems) stems.RemoveRange(MostStems, stems.Count - MostStems);
             return stems;
+        }
+
+        // 높이 h 테두리의 가운데(두 축으로 잰 폭의 한가운데). 점이 어디에 몰려 있든 같다.
+        private static Vector3 RimCenter(List<Vector3> points, Vector3 up, Vector3 right, Vector3 forward, float h)
+        {
+            Vector2 min = Vector2.positiveInfinity, max = Vector2.negativeInfinity;
+            foreach (var v in points)
+            {
+                if (Mathf.Abs(Vector3.Dot(v, up) - h) > 1e-3f) continue;
+                var at = new Vector2(Vector3.Dot(v, right), Vector3.Dot(v, forward));
+                min = Vector2.Min(min, at);
+                max = Vector2.Max(max, at);
+            }
+            var mid = (min + max) * .5f;
+            return right * mid.x + forward * mid.y + up * h;
         }
 
         /// <summary>part의 잘린 면(wood 재질)에 나이테가 줄기 가운데를 중심으로 오게 UV를 다시 매긴다.</summary>
