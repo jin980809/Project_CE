@@ -32,6 +32,21 @@ namespace ProjectCE.Editor.WorldGen
             var ponds = map.Landmarks.Where(l => l.Kind == IslandLandmarkKind.Pond).ToArray();
             if (ponds.Length == 0 || ShaderUtil.ShaderHasError(profile.PondWaterMaterial.shader))
                 throw new InvalidOperationException("연못 또는 수면 셰이더를 확인하세요.");
+            var lake = ponds.Single(l => l.Radius >= IslandLandmarks.LakeRadius);
+            float diameter = 0f;
+            var shore = new float[128];
+            for (int i = 0; i < 128; i++)
+            {
+                float angle = i * Mathf.PI / 64f;
+                float dx = Mathf.Cos(angle), dz = Mathf.Sin(angle), r = .5f;
+                while (r < 110f && map.Field.SampleHeight(lake.Position.x + dx * r, lake.Position.z + dz * r) < lake.Position.y)
+                    r += .5f;
+                if (r >= 110f) throw new InvalidOperationException("호수 물가가 닫혀 있지 않습니다.");
+                diameter += r / 64f;
+                shore[i] = r;
+            }
+            if (diameter < 135f || diameter > 165f)
+                throw new InvalidOperationException($"호수 평균 지름 오류 {diameter:F1}m");
 
             int a = settings.AlphamapResolution, d = settings.DetailResolution;
             var alpha = IslandSurfacePainter.Paint(map, a);
@@ -54,7 +69,7 @@ namespace ProjectCE.Editor.WorldGen
                 {
                     Vector3 p = pond.Position;
                     float cell = map.Field.Size / d;
-                    float span = 6f;
+                    float span = pond.Radius >= IslandLandmarks.LakeRadius ? 96f : 6f;
                     for (int z = Cell(p.z - span, d); z <= Cell(p.z + span, d); z++)
                     for (int x = Cell(p.x - span, d); x <= Cell(p.x + span, d); x++)
                     {
@@ -62,12 +77,13 @@ namespace ProjectCE.Editor.WorldGen
                         float wz = map.Field.Origin + (z + .5f) * cell;
                         if (buffer[z, x] == 0 || map.Field.SampleHeight(wx, wz) >= p.y) continue;
                         var delta = new Vector2(wx - p.x, wz - p.z);
-                        if (delta.magnitude < 5f)
+                        int ray = (Mathf.RoundToInt(Mathf.Atan2(delta.y, delta.x) * 64f / Mathf.PI) + 128) % 128;
+                        if (delta.magnitude < (pond.Radius >= IslandLandmarks.LakeRadius ? shore[ray] - cell : 5f))
                             throw new InvalidOperationException($"연못 풀 분포 오류 {p}, {i}");
                     }
                 }
             }
-            Debug.Log($"[PondCheck] {ponds.Length}곳 통과, 최소 중앙 수심 {minDepth:F2}m, 풀 {rules.Details.Length}종");
+            Debug.Log($"[PondCheck] 호수 평균 지름 {diameter:F1}m, 수원 {ponds.Length}곳 통과, 최소 중앙 수심 {minDepth:F2}m, 풀 {rules.Details.Length}종");
         }
 
         [Serializable]

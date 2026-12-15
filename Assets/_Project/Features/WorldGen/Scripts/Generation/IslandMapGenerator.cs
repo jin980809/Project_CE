@@ -11,7 +11,7 @@ namespace ProjectCE.Features.WorldGen
     public static class IslandMapGenerator
     {
         /// <summary>생성 규칙이 바뀌어 같은 시드에서 다른 섬이 나오면 올립니다. 저장된 섬과 맞지 않을 때 경고에 씁니다.</summary>
-        public const int GenVersion = 20;
+        public const int GenVersion = 21;
 
         public static IslandMap Generate(ulong seed, IslandShapeParams p, IslandRules rules)
         {
@@ -236,6 +236,11 @@ namespace ProjectCE.Features.WorldGen
             var f = map.Field;
             var p = map.Params;
             var occupancy = new Occupancy(f.Size);
+            // 원형으로 비우면 만 안에 나무가 생기거나 곶 전체가 비므로 실제 물가를 따라 점유한다.
+            IslandSurfacePainter.ForPondCells(map, (int)f.Size, (z, x, edge, cell, lake) =>
+            {
+                if (lake && edge >= -3f) occupancy.Claim(f.Origin + x + .5f, f.Origin + z + .5f, 0f);
+            });
             float half = f.Size * 0.5f;
             int nextId = 0;
             var rules = map.Rules.Scatter;
@@ -315,7 +320,7 @@ namespace ProjectCE.Features.WorldGen
                 // 서식지는 숲 그대로 둡니다(안의 연못·연료통은 따로 비움).
                 case IslandLandmarkKind.BoarHabitat:
                 case IslandLandmarkKind.WolfHabitat: return 0f;
-                case IslandLandmarkKind.Pond: return l.Radius + 2f;
+                case IslandLandmarkKind.Pond: return l.Radius >= IslandLandmarks.LakeRadius ? 0f : l.Radius + 2f;
                 case IslandLandmarkKind.BaseSite: return 12f;
                 case IslandLandmarkKind.BigTree: return 16f;
                 case IslandLandmarkKind.Ladder:
@@ -354,7 +359,7 @@ namespace ProjectCE.Features.WorldGen
                 switch (l.Kind)
                 {
                     case IslandLandmarkKind.Plateau: r = l.Radius + 3f; break;
-                    case IslandLandmarkKind.Pond: r = l.Radius; break;
+                    case IslandLandmarkKind.Pond: r = l.Radius >= IslandLandmarks.LakeRadius ? l.Radius * 1.26f : l.Radius; break;
                     case IslandLandmarkKind.Cave:
                     case IslandLandmarkKind.WolfDen: r = l.Radius + 2f; break;
                     case IslandLandmarkKind.BigTree: r = 8f; break;

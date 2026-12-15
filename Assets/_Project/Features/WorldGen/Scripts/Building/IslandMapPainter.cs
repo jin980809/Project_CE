@@ -30,7 +30,7 @@ namespace ProjectCE.Features.WorldGen
                     pixels[y * size + x] = Ground(map, f.Origin + (x + .5f) * metersPerPixel, z, metersPerPixel);
             }
 
-            IslandSurfacePainter.ForPondCells(map, size, (z, x, edge, cell) =>
+            IslandSurfacePainter.ForPondCells(map, size, (z, x, edge, cell, lake) =>
             {
                 if (edge >= 0f) pixels[z * size + x] = PondMark;
             });

@@ -45,7 +45,11 @@ namespace ProjectCE.Features.WorldGen
         }
 
         public bool TryGetPondColumn(Vector3 position, out float surfaceY, out float depth)
+            => TryGetPondColumn(position, out surfaceY, out depth, out _);
+
+        private bool TryGetPondColumn(Vector3 position, out float surfaceY, out float depth, out bool isLake)
         {
+            isLake = false;
             surfaceY = 0f;
             depth = 0f;
             if (Map == null || !Map.Field.Contains(position.x, position.z)) return false;
@@ -53,6 +57,7 @@ namespace ProjectCE.Features.WorldGen
             {
                 if (position.y >= pond.Center.y + 2f || !pond.Contains(position.x, position.z)) continue;
                 surfaceY = pond.Center.y;
+                isLake = pond.IsLake;
                 depth = surfaceY - Map.Field.SampleHeight(position.x, position.z);
                 return depth > 0f;
             }
@@ -170,14 +175,16 @@ namespace ProjectCE.Features.WorldGen
         {
             if (Current != this || _submergedCamera != null || camera.cameraType != CameraType.Game) return;
             Vector3 eye = camera.transform.position;
-            if (!TryGetPondColumn(eye, out float level, out _) || eye.y >= level) return;
+            if (!TryGetPondColumn(eye, out float level, out _, out bool isLake) || eye.y >= level) return;
             _submergedCamera = camera;
             _airFog = (RenderSettings.fog, RenderSettings.fogMode, RenderSettings.fogColor, RenderSettings.fogDensity);
             float depth = Mathf.Clamp01((level - eye.y) / 3f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Exponential;
-            RenderSettings.fogColor = Color.Lerp(new Color(.18f, .48f, .43f), new Color(.045f, .23f, .24f), depth);
-            RenderSettings.fogDensity = Mathf.Lerp(.15f, .31f, depth);
+            RenderSettings.fogColor = isLake
+                ? Color.Lerp(new Color(.15f, .72f, .70f), new Color(.07f, .54f, .53f), depth)
+                : Color.Lerp(new Color(.18f, .48f, .43f), new Color(.045f, .23f, .24f), depth);
+            RenderSettings.fogDensity = isLake ? Mathf.Lerp(.028f, .052f, depth) : Mathf.Lerp(.15f, .31f, depth);
         }
 
         // 미니맵이나 다음 카메라에 수중 안개가 남지 않게 렌더링 직후 복원한다.

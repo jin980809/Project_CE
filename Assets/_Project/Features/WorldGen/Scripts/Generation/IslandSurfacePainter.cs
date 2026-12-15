@@ -76,11 +76,15 @@ namespace ProjectCE.Features.WorldGen
                     else for (int l = 0; l < layers; l++) alpha[zi, xi, l] /= sum;
                 }
             }
-            ForPondCells(map, resolution, (zi, xi, edge, cell) =>
+            ForPondCells(map, resolution, (zi, xi, edge, cell, lake) =>
             {
-                float blend = IslandShapeBuilder.Saturate((edge + 1.35f + cell) / .75f);
+                float beach = lake ? IslandShapeBuilder.Saturate(.45f + ValueNoise.Fbm(shellSeed, xi * cell / 24f, zi * cell / 24f, 2)) : 0f;
+                // 호숫가는 좁은 젖은 띠만 남기고 기존 잔디로 부드럽게 이어 준다.
+                float blend = lake
+                    ? IslandShapeBuilder.Smooth(IslandShapeBuilder.Saturate((edge + 1.6f + beach * 1.3f) / 1.6f))
+                    : IslandShapeBuilder.Saturate((edge + 1.35f + cell) / .75f);
                 if (blend <= 0f) return;
-                float sand = .14f + .49f * IslandShapeBuilder.Saturate(1f - edge / 3f);
+                float sand = .14f + (.49f + beach * .32f) * IslandShapeBuilder.Saturate(1f - edge / (lake ? 14f : 3f));
                 float mud = .5f + .35f * ValueNoise.Fbm(mudSeed, xi * cell * .6f, zi * cell * .6f, 2);
                 for (int l = 0; l < layers; l++) alpha[zi, xi, l] *= 1f - blend;
                 Write(alpha, zi, xi, roles.Shallow, blend * sand, roles);
@@ -91,14 +95,15 @@ namespace ProjectCE.Features.WorldGen
         }
 
         // 섬 전체를 매번 검색하지 않고 각 연못의 최대 외곽 안에서만 물가까지의 거리를 구한다.
-        internal static void ForPondCells(IslandMap map, int res, Action<int, int, float, float> apply)
+        internal static void ForPondCells(IslandMap map, int res, Action<int, int, float, float, bool> apply)
         {
             float cell = map.Field.Size / res;
             float origin = map.Field.Origin + cell * .5f;
             foreach (var pond in map.Ponds)
             {
                 float radius = pond.Radius;
-                float extent = radius * 1.85f + 5f;
+                bool lake = radius >= IslandLandmarks.LakeRadius;
+                float extent = radius * (lake ? 1.26f : 1.85f) + 5f;
                 int span = (int)Math.Ceiling(extent / cell) + 2;
                 int cx = (int)((pond.Center.x - origin) / cell);
                 int cz = (int)((pond.Center.y - origin) / cell);
@@ -106,8 +111,8 @@ namespace ProjectCE.Features.WorldGen
                 for (int x = Math.Max(0, cx - span); x <= Math.Min(res - 1, cx + span); x++)
                 {
                     float r = IslandLandmarks.ShapeRadius(pond.Seed, origin + x * cell - pond.Center.x,
-                        origin + z * cell - pond.Center.y, radius, .35f, pond.Stretch, pond.Turn, out float d);
-                    if (d <= r + 5f + cell) apply(z, x, r - d, cell);
+                        origin + z * cell - pond.Center.y, radius, IslandLandmarks.ShoreWobble(radius), pond.Stretch, pond.Turn, out float d);
+                    if (d <= r + 5f + cell) apply(z, x, r - d, cell, lake);
                 }
             }
         }
@@ -160,9 +165,22 @@ namespace ProjectCE.Features.WorldGen
                     filled++;
                 }
             }
-            IslandSurfacePainter.ForPondCells(map, res, (z, x, edge, size) =>
+            IslandSurfacePainter.ForPondCells(map, res, (z, x, edge, size, lake) =>
             {
-                if (edge < -.65f - size || buffer[z, x] == 0) return;
+                if (lake && edge < -.72f * size - .22f)
+                {
+                    // 첫 번째 짧은 잔디만 보강해서 키 큰 수풀이 물가를 가리지 않게 한다.
+                    if (ruleIndex != 0 || density <= 0f) return;
+                    float patch = ValueNoise.Fbm(seed, x * size / 9f, z * size / 9f, 2);
+                    int cover = Math.Min(255, (int)(rule.Coverage * density * (.55f + .28f * patch)));
+                    if (cover > buffer[z, x])
+                    {
+                        if (buffer[z, x] == 0) filled++;
+                        buffer[z, x] = cover;
+                    }
+                    return;
+                }
+                if ((!lake && edge < -.65f - size) || buffer[z, x] == 0) return;
                 buffer[z, x] = 0;
                 filled--;
             });

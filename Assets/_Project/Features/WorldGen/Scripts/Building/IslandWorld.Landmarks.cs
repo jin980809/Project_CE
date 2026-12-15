@@ -470,6 +470,11 @@ namespace ProjectCE.Features.WorldGen
         private void BuildPondSurface(Transform root, in IslandLandmark l)
         {
             const int Rays = PondShape.Rays;
+            if (l.Radius >= IslandLandmarks.LakeRadius)
+            {
+                Vector3 delta = l.Position - Map.CampPosition;
+                Debug.Log($"[Lake] 호수 중심 {l.Position}, 시작 지점 기준 X {delta.x:F0}m, Z {delta.z:F0}m", this);
+            }
             const float Overlap = 0.6f;
             var shore = PondShape.ShoreRadii(Map.Field, l);
             var vertices = new Vector3[Rays + 1];
@@ -505,7 +510,11 @@ namespace ProjectCE.Features.WorldGen
             renderer.sharedMaterial = _profile.PondWaterMaterial != null ? _profile.PondWaterMaterial : PondMaterial();
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             if (_profile.PondShorePrefab != null)
-            Spawn(_profile.PondShorePrefab, go.transform.position, go.transform.rotation, go.transform);
+            {
+                var bank = Spawn(_profile.PondShorePrefab, go.transform.position, go.transform.rotation, go.transform);
+                if (l.Radius >= IslandLandmarks.LakeRadius && bank.TryGetComponent(out PondBankFit fit))
+                    fit.BuildLakeShore(Map.Seed);
+            }
         }
 
         private Material _caveDarkMaterial;
@@ -590,16 +599,18 @@ namespace ProjectCE.Features.WorldGen
         /// </summary>
         private sealed class PondShape
         {
-            public const int Rays = 48;
+            public const int Rays = 256;
             private const float Step = 0.5f;
 
             public readonly Vector3 Center;
+            public readonly bool IsLake;
             private readonly float[] _shore;
             private readonly float _maxShore;
 
             public PondShape(IslandHeightField field, in IslandLandmark l)
             {
                 Center = l.Position;
+                IsLake = l.Radius >= IslandLandmarks.LakeRadius;
                 _shore = ShoreRadii(field, l);
                 foreach (float r in _shore) _maxShore = Mathf.Max(_maxShore, r);
             }

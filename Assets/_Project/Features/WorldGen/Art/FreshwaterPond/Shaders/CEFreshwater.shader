@@ -18,6 +18,7 @@ Shader "ProjectCE/WorldGen/Freshwater Pond"
             ZWrite Off
             Cull Off
             HLSLPROGRAM
+            #pragma target 3.0
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile_fog
@@ -45,6 +46,7 @@ Shader "ProjectCE/WorldGen/Freshwater Pond"
             {
                 float2 p = i.world.xz;
                 float t = _Time.y;
+                float lake = smoothstep(20.0, 55.0, _PondRadius);
                 float range = distance(_WorldSpaceCameraPos, i.world);
                 float bend = sin(dot(p,float2(.12,.08)) + .07*t) + .45*sin(dot(p,float2(.23,-.15)));
                 float a = sin(dot(p,float2(.31,.82)) - .68*t + .58*bend);
@@ -55,25 +57,36 @@ Shader "ProjectCE/WorldGen/Freshwater Pond"
                 half3 n = normalize(half3(slope.x * strength, 1, slope.y * strength));
                 half3 view = SafeNormalize(GetWorldSpaceViewDir(i.world));
                 float radius = i.radius;
-                half bank = smoothstep(.43, .96, radius + .012*bend);
+                half bank = smoothstep(lerp(.43,.68,lake), .96, radius + .012*bend);
                 half fresnel = .025 + pow(1-saturate(dot(view,n)), 4) * .78;
-                half3 reflection = _SkyTint.rgb;
-                half3 water = lerp(_Deep.rgb, _Shallows.rgb, bank);
+                float veil = .5 + .25*sin(dot(p,float2(.13,.21)) + .32*bend + .09*t)
+                    + .25*sin(dot(p,float2(-.24,.08)) - .11*t);
+                half3 jade = lerp(half3(.008,.55,.62), half3(.022,.83,.78), veil);
+                half3 deep = lerp(_Deep.rgb, jade, lake);
+                half3 reflectedDir = reflect(-view,n);
+                half4 probe = SAMPLE_TEXTURECUBE_LOD(unity_SpecCube0, samplerunity_SpecCube0, reflectedDir, 1.6);
+                half3 environment = DecodeHDREnvironment(probe, unity_SpecCube0_HDR);
+                half3 reflection = lerp(_SkyTint.rgb, environment * .86 + half3(.008,.04,.055), lake);
+                half3 water = lerp(lerp(_Deep.rgb, _Shallows.rgb, bank), jade, lake);
                 half3 color = lerp(water, reflection, fresnel);
                 half lightStreak = smoothstep(.64,1.0,a) * (.55 + .35*b);
                 Light sun = GetMainLight();
+                half daylight = saturate(sun.direction.y * 3.0);
+                color *= lerp(1.0, .35 + .65*daylight, lake);
+                color += lake * daylight * bank * half3(.018,.045,.04) * lightStreak;
                 half3 reflectedSun = reflect(-sun.direction,n);
                 half specular = pow(saturate(dot(reflectedSun,view)), 70.0);
                 color += (lightStreak*.006 + specular*.09) * sun.color * (.6+.4*bank);
                 if (view.y < 0)
                 {
                     half window = smoothstep(.60, .74, dot(-view,n));
-                    half3 underside = lerp(_Deep.rgb * .64, reflection, window * .81);
+                    half3 underside = lerp(deep * .64, reflection, window * .81);
                     underside += sun.color * (.075 * lightStreak + .026 * (a+b));
-                    return half4(MixFog(underside,i.fog), lerp(.97,.46,window));
+                    return half4(MixFog(underside,i.fog), lerp(.97,lerp(.46,.24,lake),window));
                 }
                 half opacity = lerp(.79,.24,bank) + fresnel*.36;
-                return half4(MixFog(color,i.fog),saturate(opacity));
+                half lakeOpacity = lerp(.40,.32,bank) + fresnel*.40 + .025*(veil-.5);
+                return half4(MixFog(color,i.fog),saturate(lerp(opacity,lakeOpacity,lake)));
             }
             ENDHLSL
         }

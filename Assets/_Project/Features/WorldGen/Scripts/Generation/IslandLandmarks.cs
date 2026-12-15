@@ -22,6 +22,8 @@ namespace ProjectCE.Features.WorldGen
         public const float StartZoneRadius = 30f;
         public const float StartPondMaxDistance = 60f;
         public const float PondRadius = 10f;
+        public const float LakeRadius = 75f;
+        internal static float ShoreWobble(float radius) => radius >= LakeRadius ? .20f : .35f;
         private const float PreferredGround = 3.95f;
         /// <summary>시작 위치 밖 수원 중 서식지 밖 빈 곳에 두는 수(서식지 안 2곳과 합쳐 6곳, L02).</summary>
         public const int GapPonds = 4;
@@ -192,25 +194,29 @@ namespace ProjectCE.Features.WorldGen
         {
             var f = map.Field;
             ulong shapeSeed = SeedHash.Combine(map.Seed, SeedHash.Id("pond"), (ulong)map.Landmarks.Count);
-            float stretch = rng.Range(.75f, 1.25f);
+            bool lake = radius >= LakeRadius;
+            float stretch = lake ? rng.Range(.96f, 1.04f) : rng.Range(.75f, 1.25f);
             float turn = rng.Range(0f, 3.1416f);
-            const float wobble = .35f;
+            float wobble = ShoreWobble(radius);
             // 물가의 낮은 쪽을 기준으로 파내고, 해수면 위에 바닥을 남긴다.
             float ground = MinGround(f, p.x, p.y, radius + 2f);
-            const int samples = 64;
+            int samples = lake ? 512 : 64;
             for (int i = 0; i < samples; i++)
             {
                 float angle = i * (2f * Mathf.PI / samples);
                 float dx = (float)Math.Cos(angle), dz = (float)Math.Sin(angle);
                 float r = ShapeRadius(shapeSeed, dx, dz, radius, wobble, stretch, turn, out _) + f.Cell;
                 ground = Math.Min(ground, f.SampleHeight(p.x + dx * r, p.y + dz * r));
+                if (lake)
+                    for (float t = 3f; t < r; t += 3f)
+                        ground = Math.Min(ground, f.SampleHeight(p.x + dx * t, p.y + dz * t));
             }
             float surface = ground - .2f;
             float depth = Math.Min(3.85f, surface - .45f);
-            const float bankWidth = 7f;
+            float bankWidth = lake ? 22f : 7f;
             map.Ponds.Add((p, shapeSeed, stretch, turn, radius));
             // 물가선이 원이 되지 않게 각도마다 반지름을 노이즈로 흔들고 한쪽으로 늘입니다.
-            Stamp(f, p.x, p.y, radius * 1.6f + bankWidth, (x, z, h) =>
+            Stamp(f, p.x, p.y, radius * (lake ? 1.26f : 1.6f) + bankWidth, (x, z, h) =>
             {
                 float r = ShapeRadius(shapeSeed, x - p.x, z - p.y, radius, wobble, stretch, turn, out float d);
                 if (d >= r + bankWidth) return h;
@@ -218,6 +224,12 @@ namespace ProjectCE.Features.WorldGen
                 {
                     float t = d / r;
                     float basin = 1f - IslandShapeBuilder.Smooth(IslandShapeBuilder.Saturate((t - .16f) / .84f));
+                    if (lake)
+                    {
+                        // 완만한 모래톱과 깊은 구간이 번갈아 나오도록 물가 폭을 바꾼다.
+                        float shelf = 19f + 9f * ValueNoise.Fbm(shapeSeed, x * .035f, z * .035f, 2);
+                        basin = IslandShapeBuilder.Smooth(IslandShapeBuilder.Saturate((r - d) / shelf));
+                    }
                     float silt = .12f * ValueNoise.Fbm(shapeSeed, x * .55f, z * .55f, 2);
                     return Math.Min(h, surface - .12f - (depth - .12f + silt) * basin);
                 }
@@ -225,8 +237,39 @@ namespace ProjectCE.Features.WorldGen
                 float s = IslandShapeBuilder.Smooth(IslandShapeBuilder.Saturate((d - r) / bankWidth));
                 return Math.Min(h, ground + (h - ground) * s);
             });
-            AddAt(map, IslandLandmarkKind.Pond, site, new Vector3(p.x, surface, p.y), 0f, radius * 1.4f, 0f);
-            sites.Add(new Vector3(p.x, radius + 12f, p.y));
+            AddAt(map, IslandLandmarkKind.Pond, site, new Vector3(p.x, surface, p.y), 0f, lake ? radius : radius * 1.4f, 0f);
+            sites.Add(new Vector3(p.x, lake ? 136f : radius + 12f, p.y));
+        }
+
+        private static bool PlaceLake(IslandMap map, DeterministicRandom rng, List<Vector3> sites, IslandWalkDistance walk)
+        {
+            var f = map.Field;
+            float best = float.MaxValue;
+            Vector2 pick = default;
+            // 최대 물가 반경 94m와 경사 전환부 22m를 확보한 뒤 기존 구조물의 여유 거리도 보존한다.
+            const float reach = 117f;
+            for (float z = f.Origin + reach; z < -f.Origin - reach; z += 12f)
+            for (float x = f.Origin + reach; x < -f.Origin - reach; x += 12f)
+            {
+                if (f.SampleRegion(x,z) != 1 || f.SampleCoast(x,z) < 104f) continue;
+                var p = new Vector2(x,z);
+                float distance = walk.At(p);
+                if (distance > FarMax || distance >= best) continue;
+                bool blocked = false;
+                foreach (var site in sites)
+                    if (Vector2.Distance(p, new Vector2(site.x, site.z)) < reach + site.y) { blocked = true; break; }
+                if (blocked) continue;
+                float relief = Relief(f, x, z, 92f, out float low);
+                float inner = Relief(f, x, z, 52f, out float middle);
+                if (Math.Min(low, middle) < PreferredGround) continue;
+                float score = distance + 24f * Math.Max(relief, inner);
+                if (score >= best) continue;
+                best = score;
+                pick = p;
+            }
+            if (best == float.MaxValue) return false;
+            StampPond(map, rng, sites, pick, IslandLandmarkKind.Pond, LakeRadius);
+            return true;
         }
 
         /// <summary>
@@ -251,8 +294,8 @@ namespace ProjectCE.Features.WorldGen
                         if (PondOk(f, p.x, p.y, minY)) candidates.Add(p);
                     }
             }
-            int placed = 0;
-            for (int n = 0; n < GapPonds; n++)
+            int placed = PlaceLake(map, rng, sites, walk) ? 1 : 0;
+            for (int n = placed; n < GapPonds; n++)
             {
                 int best = -1;
                 float bestScore = float.MinValue;
