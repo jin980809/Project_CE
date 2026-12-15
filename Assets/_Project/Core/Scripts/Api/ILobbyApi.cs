@@ -62,8 +62,9 @@ namespace ProjectCE.Core.Api
         /// <summary>
         /// 방 만들기. Mirror StartHost가 성공한 뒤 부른다.
         /// password가 null이면 공개 방. worldId는 이 방에서 플레이할 내 월드 (없으면 null).
+        /// address는 같은 공유기용 IP, onlineAddress는 인터넷용 EOS 주소("eos:..."; EOS를 못 쓰면 null).
         /// </summary>
-        Task<CreateRoomResult> CreateRoomAsync(string name, string password, string address, int port, long? worldId = null, CancellationToken ct = default);
+        Task<CreateRoomResult> CreateRoomAsync(string name, string password, string address, int port, long? worldId = null, string onlineAddress = null, CancellationToken ct = default);
 
         /// <summary>참가 허락을 받고 방장 주소와 참가표를 받는다. 받은 주소로 Mirror StartClient, 접속할 때 참가표를 방장에게 낸다.</summary>
         Task<JoinRoomResult> JoinRoomAsync(long roomId, string password = null, CancellationToken ct = default);

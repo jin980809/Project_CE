@@ -97,8 +97,8 @@ namespace ProjectCE.Core.Api
         public async Task<IReadOnlyList<RoomSummary>> ListRoomsAsync(CancellationToken ct = default) =>
             await SendJsonAsync<List<RoomSummary>>("GET", "/api/v1/rooms", null, ct);
 
-        public Task<CreateRoomResult> CreateRoomAsync(string name, string password, string address, int port, long? worldId = null, CancellationToken ct = default) =>
-            SendJsonAsync<CreateRoomResult>("POST", "/api/v1/rooms", new { name, password, address, port, worldId }, ct);
+        public Task<CreateRoomResult> CreateRoomAsync(string name, string password, string address, int port, long? worldId = null, string onlineAddress = null, CancellationToken ct = default) =>
+            SendJsonAsync<CreateRoomResult>("POST", "/api/v1/rooms", new { name, password, address, port, worldId, onlineAddress }, ct);
 
         public Task<JoinRoomResult> JoinRoomAsync(long roomId, string password = null, CancellationToken ct = default) =>
             SendJsonAsync<JoinRoomResult>("POST", $"/api/v1/rooms/{roomId}/join", new { password }, ct);

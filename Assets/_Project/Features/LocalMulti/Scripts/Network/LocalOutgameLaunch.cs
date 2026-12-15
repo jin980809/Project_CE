@@ -70,6 +70,10 @@ namespace ProjectCE.Features.LocalMulti
                 yield break;
             }
 
+            // 대기실과 같은 방법으로 연결한다: 방장은 LAN과 인터넷(EOS)을 같이 듣고, 참가자는 주소 모양("eos:..." 또는 IP)으로 고른다.
+            // 씬의 NetworkManager(로컬 멀티)는 그대로 두고 실행 중에만 덧붙인다. 임시 로비로 직접 열 때는 여기를 지나지 않는다.
+            OnlineSession.Prepare(manager);
+
             if (role == SessionLaunch.Kind.Host)
             {
                 // seed가 0이면(월드 없이 들어옴) 섬 씬이 검증된 시드 목록에서 고른다.

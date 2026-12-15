@@ -1,0 +1,13 @@
+{
+    "name": "ProjectCE.Editor.EosNetwork",
+    "rootNamespace": "ProjectCE.Editor",
+    "references": [
+        "ProjectCE.Core",
+        "ProjectCE.Features.EosNetwork",
+        "Mirror"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "autoReferenced": false
+}
