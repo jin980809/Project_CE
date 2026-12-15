@@ -258,6 +258,30 @@ namespace ProjectCE.Features.LocalMulti
             public float Length;
             public float Lean;
             public UnityEngine.Vector3 Landing;
+            public bool Lookout;
+        }
+
+        public struct RaftBuilt : NetworkMessage
+        {
+            public long Id;
+            public int From;
+            public UnityEngine.Vector3 Position;
+            public UnityEngine.Quaternion Rotation;
+            public int Driver;
+        }
+
+        public struct RaftMotion : NetworkMessage
+        {
+            public long Id;
+            public int Driver;
+            public bool Driving;
+            public UnityEngine.Vector3 Position;
+            public float Yaw;
+        }
+
+        public struct RaftRemoved : NetworkMessage
+        {
+            public long Id;
         }
 
         public struct LadderRemoved : NetworkMessage

@@ -288,6 +288,23 @@ namespace ProjectCE.Features.HostAuthority
                     refund.AddRange(board.Demolish());
                     return null;
                 }
+                case Msg.RemoveKind.Lookout:
+                {
+                    var ladder = Find(FieldLadder.All, msg.TargetId);
+                    if (ladder == null || !ladder.TryGetComponent<PlacedLookout>(out var lookout)) return RejectReasons.NotFound;
+                    if (!Reach(conn, lookout.DistanceTo, ReachRule.Remove)) return RejectReasons.TooFar;
+                    refund.AddRange(lookout.Demolish());
+                    return null;
+                }
+                case Msg.RemoveKind.Raft:
+                {
+                    var raft = Find(FieldRaft.All, msg.TargetId);
+                    if (raft == null) return RejectReasons.NotFound;
+                    if (raft.Occupied) return RejectReasons.Occupied;
+                    if (!Reach(conn, raft.DistanceTo, ReachRule.Remove)) return RejectReasons.TooFar;
+                    refund.AddRange(raft.Demolish());
+                    return null;
+                }
                 default:
                     return RejectReasons.BadValue;
             }
@@ -307,6 +324,8 @@ namespace ProjectCE.Features.HostAuthority
             Workbench bench => bench.NetId,
             StorageChest chest => chest.NetId,
             PlacedBoard board => board.NetId,
+            FieldLadder ladder => ladder.NetId,
+            FieldRaft raft => raft.NetId,
             _ => 0,
         };
 

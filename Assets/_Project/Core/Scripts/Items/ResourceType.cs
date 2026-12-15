@@ -83,5 +83,7 @@ namespace ProjectCE.Core
         IslandFedora,
         HawaiianShirt,
         CottonShorts,
+        RaftKit,
+        LookoutKit,
     }
 }

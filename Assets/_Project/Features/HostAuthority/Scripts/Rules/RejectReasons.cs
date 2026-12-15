@@ -48,12 +48,16 @@ namespace ProjectCE.Features.HostAuthority
         /// <summary>그 공격에 맞는 무기(창·활)가 가방에 없다.</summary>
         public const string NoWeapon = "NO_WEAPON";
 
+        /// <summary>누가 타고 있다(뗏목).</summary>
+        public const string Occupied = "OCCUPIED";
+
         /// <summary>화면 안내용 짧은 문구.</summary>
         public static string Korean(string reason)
         {
             switch (reason)
             {
                 case TooFar: return "너무 멀어요";
+                case Occupied: return "누가 타고 있어요";
                 case NotFound: return "이미 없어요";
                 case HasDependents: return "위에 연결된 부품을 먼저 회수하세요";
                 case NotEnough: return "재료가 모자라요";

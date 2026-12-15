@@ -37,6 +37,7 @@ namespace ProjectCE.Features.Hunting
                     R = SaveVectors.Write(ladder.transform.rotation),
                     Length = ladder.Length,
                     Lean = ladder.Lean,
+                    Lookout = ladder.IsLookout,
                     Landing = SaveVectors.Write(ladder.Landing),
                 });
             }
@@ -57,7 +58,7 @@ namespace ProjectCE.Features.Hunting
                     Debug.LogWarning($"[Save] build.ladders: #{entry.Uid} 줄이 망가져 세우지 않았습니다.");
                     continue;
                 }
-                BuildIds.Set(FieldLadder.Build(foot, rotation, entry.Length, entry.Lean, landing), entry.Uid);
+                BuildIds.Set(FieldLadder.Build(foot, rotation, entry.Length, entry.Lean, landing, entry.Lookout), entry.Uid);
             }
         }
 
@@ -84,6 +85,9 @@ namespace ProjectCE.Features.Hunting
 
             [JsonProperty("lean")]
             public float Lean { get; set; }
+
+            [JsonProperty("lookout", DefaultValueHandling = DefaultValueHandling.Ignore)]
+            public bool Lookout { get; set; }
 
             [JsonProperty("landing")]
             public float[] Landing { get; set; }

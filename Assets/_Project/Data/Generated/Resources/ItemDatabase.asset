@@ -445,3 +445,19 @@ MonoBehaviour:
     _hold: 0
     _sheet: 0
     _durability: 0
+  - _id: raft_kit
+    _type: 56
+    _name: "\uB5CF\uBAA9 \uD0A4\uD2B8"
+    _category: 6
+    _stack: 1
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: lookout_kit
+    _type: 57
+    _name: "\uC815\uCC30 \uB9DD\uB8E8 \uD0A4\uD2B8"
+    _category: 6
+    _stack: 1
+    _hold: 0
+    _sheet: 0
+    _durability: 0

@@ -884,36 +884,41 @@ namespace ProjectCE.Features.Hunting
 #endif
             UpdateFaint();
             // 수심과 발 높이를 함께 검사해 다리 위와 공중에서는 걷기 상태를 유지한다.
+            bool onRaft = UpdateRaft(dt);
             bool wasSwimming = swimming;
             float minDepth = swimming ? SwimExitDepth : SwimEnterDepth;
             float depth = 0f;
-            swimming = waterMap != null
+            swimming = !onRaft && waterMap != null
                 && (waterMap.TryGetPondColumn(_player.position, out swimSurface, out depth)
                     || waterMap.TryGetWaterColumn(_player.position, out swimSurface, out depth))
                 && depth >= minDepth && swimSurface - _player.position.y >= (swimming ? .75f : 1.1f);
             wadeDepth = WaterDepthAt(_player.position);
-            UpdateRest();
-            // 쓰러진 동료 업기·깨우기(E)는 다른 모든 E보다 먼저 본다.
-            UpdateRescue(dt);
-            // 텐트 E(눕기)는 모닥불·줍기보다 먼저 본다(쓰면 그 프레임 E를 넘기지 않음).
-            UpdateTent(dt);
-            // 사다리 E(잡기)도 줍기보다 먼저 본다. 매달린 동안은 W·S로 오르내리고 걷기·점프는 하지 않는다.
-            UpdateLadder(dt);
-            UpdateLadderPreview();
-            // 세운 횃불 뽑기(우클릭 길게)는 창·활 조준보다 먼저 본다.
-            UpdatePlacedTorch(dt);
-            // 박힌 창·화살 회수(E)도 줍기보다 먼저 본다.
-            UpdateRetrieve();
-            // 창 조준은 Look 앞에서 정한다(UpdateSpearThrow 설명).
-            UpdateSpearThrow(dt);
-            Look();
-            UpdateRodFishing(dt);
-            UpdateMelee(dt);
-            UpdateTorch();
-            UpdatePickUp(dt);
-            HighlightBush();
-            HighlightBody();
-            UpdateTreat(dt);
+            if (!onRaft)
+            {
+                UpdateRest();
+                // 쓰러진 동료 업기·깨우기(E)는 다른 모든 E보다 먼저 본다.
+                UpdateRescue(dt);
+                // 텐트 E(눕기)는 모닥불·줍기보다 먼저 본다(쓰면 그 프레임 E를 넘기지 않음).
+                UpdateTent(dt);
+                // 사다리 E(잡기)도 줍기보다 먼저 본다. 매달린 동안은 W·S로 오르내리고 걷기·점프는 하지 않는다.
+                UpdateLadder(dt);
+                UpdateLadderPreview();
+                // 세운 횃불 뽑기(우클릭 길게)는 창·활 조준보다 먼저 본다.
+                UpdatePlacedTorch(dt);
+                // 박힌 창·화살 회수(E)도 줍기보다 먼저 본다.
+                UpdateRetrieve();
+                // 창 조준은 Look 앞에서 정한다(UpdateSpearThrow 설명).
+                UpdateSpearThrow(dt);
+                Look();
+                UpdateRodFishing(dt);
+                UpdateMelee(dt);
+                UpdateTorch();
+                UpdatePickUp(dt);
+                HighlightBush();
+                HighlightBody();
+                UpdateTreat(dt);
+            }
+            else Look();
             cam?.Close(Picking, pickFacing, dt);
             stunned -= dt;
             UpdatePin(dt);
@@ -922,7 +927,7 @@ namespace ProjectCE.Features.Hunting
             // 작업 자리로 걸어가는 중에도 마찬가지(자리에 닿을 때까지 조작을 막음).
             // 창을 겨누거나 던지는 동안은 활 조준처럼 천천히 걸을 수 있다.
             motionHold = spotActive || RodLineOut || playerMotion != null && playerMotion.Holds(MotionActivity());
-            if (Picking || butchering || treating || MovementLocked || Stunned || Resting || Effects.Stiff || motionHold || Climbing) input = Vector3.zero;
+            if (Picking || butchering || treating || MovementLocked || Stunned || Resting || Effects.Stiff || motionHold || Climbing || onRaft) input = Vector3.zero;
             if (aiming && HuntInput.FirePressed) shotWanted = ShotMemory;
             // 쿼터뷰: WASD는 화면 기준(W = 화면 위쪽). 3인칭은 카메라 방향 기준(W = 화면 안쪽), 조준 중에는 조준 방향 기준(A/D 옆걸음, S 뒷걸음).
             float moveYaw = cam == null ? _player.eulerAngles.y : aiming ? cam.AimYaw : cam.Yaw;
@@ -945,7 +950,7 @@ namespace ProjectCE.Features.Hunting
                 _player.rotation = Quaternion.RotateTowards(_player.rotation, ChopFacing(), dt * SpotTurn);
             // 몸은 커서 쪽(조준 중에는 조준 방향, 달릴 때는 가는 쪽)을 본다. 그래서 걸을 때는 옆걸음·뒷걸음도 된다.
             // 줍기·손질·건설·나무베기·치료 중에는 그쪽 코드가 몸을 돌리거나 멈춰 있으므로 건드리지 않는다.
-            if (!Picking && !butchering && !treating && !reviving && !MovementLocked && !Health.Fainted && !Pinned && !Resting && !Effects.Stiff && !motionHold && !Climbing)
+            if (!Picking && !butchering && !treating && !reviving && !MovementLocked && !Health.Fainted && !Pinned && !Resting && !Effects.Stiff && !motionHold && !Climbing && !onRaft)
                 _player.rotation = Quaternion.RotateTowards(_player.rotation, Quaternion.Euler(0, yaw, 0), dt * 720);
             if (turnToWalk)
             {
@@ -1000,7 +1005,7 @@ namespace ProjectCE.Features.Hunting
             {
                 underwater = false;
                 // 업혀 있는 동안은 업은 사람을 따라가므로 떨어지지 않는다.
-                if (!Climbing && !Carried) Jump(dt);
+                if (!Climbing && !Carried && !onRaft) Jump(dt);
                 // 사다리에 매달린 높이는 낙하로 치지 않는다(놓으면 그 높이부터 잰다).
                 else
                 {
@@ -2247,7 +2252,7 @@ namespace ProjectCE.Features.Hunting
                 if (!CarcassTakesE && butcher != null) line = line != null ? line + "   " + butcher : butcher;
                 line = GearHint() ?? line;
                 line = TentHint() ?? line;
-                line = LadderHint() ?? line;
+                line = RaftHint() ?? LadderHint() ?? line;
                 // 횃불은 우클릭이라 E 안내와 겹치지 않으므로 옆에 덧붙인다.
                 if (TorchHint() is string pull) line = line != null ? line + "   " + pull : pull;
             }
@@ -2290,10 +2295,10 @@ namespace ProjectCE.Features.Hunting
         // 우클릭을 누르고 있으면 어깨 너머로 조준한다. V로 쿼터뷰와 3인칭을 바꾼다(조작은 FollowCamera 설명 참고).
         void Look()
         {
-            bool held = HuntInput.AimHeld && !ladderGrip;
+            bool held = HuntInput.AimHeld && !ladderGrip && ridingRaft == null;
             if (!held) aimBlocked = false;
             // 퀵슬롯이 없는 테스트 씬에서는 우클릭으로 활을 먼저 꺼냅니다.
-            bool free = Application.isFocused && !Picking && !butchering && !treating && !MovementLocked && !Stunned && !Climbing;
+            bool free = Application.isFocused && !Picking && !butchering && !treating && !MovementLocked && !Stunned && !Climbing && ridingRaft == null;
             if (heldItem == null)
             {
                 if (free && !aiming && archer.Stowed && HuntInput.AimPressed && !ladderGrip) archer.Toggle();

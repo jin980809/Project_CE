@@ -20,7 +20,7 @@ namespace ProjectCE.Features.LocalMulti
     /// 을 찾는다. 다른 PC 소식은 각 기능의 공개 메서드(PlaceRemote, Workbench.Build, Facilities 모닥불 짓기, SetFuel)로 적용한다.
     /// 모닥불 연료는 방장 값이 기준이라 2초마다 모두에게 보낸다(장작을 넣은 순간은 각자 바로 보이고, 2초 안에 맞춰짐).
     /// </summary>
-    public sealed class LocalBuildSync : MonoBehaviour
+    public sealed partial class LocalBuildSync : MonoBehaviour
     {
         private const float PollInterval = .2f;
         private const float FuelInterval = 2f;
@@ -84,6 +84,7 @@ namespace ProjectCE.Features.LocalMulti
                 PollChests();
                 PollFires();
                 PollLadders();
+                PollRafts();
                 PollBoards();
             }
             if (NetworkServer.active && Time.unscaledTime >= _nextFuel)
@@ -396,12 +397,13 @@ namespace ProjectCE.Features.LocalMulti
             Length = ladder.Length,
             Lean = ladder.Lean,
             Landing = ladder.Landing,
+            Lookout = ladder.IsLookout,
         };
 
         private void ApplyLadderBuilt(Msg.LadderBuilt msg)
         {
             if (_ladders.ContainsKey(msg.Id)) return;
-            var ladder = FieldLadder.Build(msg.Position, msg.Rotation, msg.Length, msg.Lean, msg.Landing);
+            var ladder = FieldLadder.Build(msg.Position, msg.Rotation, msg.Length, msg.Lean, msg.Landing, msg.Lookout);
             ladder.NetId = msg.Id;
             _ladders[msg.Id] = ladder;
         }
@@ -491,6 +493,7 @@ namespace ProjectCE.Features.LocalMulti
             PollChests();
             PollFires();
             PollLadders();
+            PollRafts();
             PollBoards();
             var controller = Controller;
             foreach (var site in ConstructionSite.All)
@@ -515,6 +518,7 @@ namespace ProjectCE.Features.LocalMulti
                 if (pair.Value != null) conn.Send(LadderMessage(pair.Key, pair.Value));
             foreach (var pair in _boards)
                 if (pair.Value != null) conn.Send(BoardMessage(pair.Key, pair.Value));
+            SendRaftSnapshot(conn);
             conn.Send(FuelMessage());
         }
 
@@ -549,6 +553,7 @@ namespace ProjectCE.Features.LocalMulti
                 NetworkServer.SendToReady(msg);
             });
             NetworkServer.ReplaceHandler<Msg.FireFed>(OnServerFireFed);
+            RegisterRaftServerHandlers();
         }
 
         public static void RegisterClientHandlers()
@@ -567,6 +572,7 @@ namespace ProjectCE.Features.LocalMulti
             NetworkClient.ReplaceHandler<Msg.BoardBuilt>(msg => { if (Mine(msg.From)) return; Instance?.ApplyBoardBuilt(msg); });
             NetworkClient.ReplaceHandler<Msg.BoardRemoved>(msg => { if (Mine(msg.From)) return; Instance?.ApplyBoardRemoved(msg.Id); });
             NetworkClient.ReplaceHandler<Msg.BoardDoorChanged>(msg => { if (Mine(msg.From)) return; Instance?.ApplyDoorChanged(msg); });
+            RegisterRaftClientHandlers();
             NetworkClient.ReplaceHandler<Msg.FireFuel>(msg => { if (NetworkServer.active) return; Instance?.ApplyFuel(msg); });
         }
 

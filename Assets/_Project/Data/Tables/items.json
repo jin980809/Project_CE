@@ -54,6 +54,8 @@
     { "id": "stone_knife", "name": "돌칼", "category": "tool", "stack": 1, "hold": true, "durability": 60, "legacy": "StoneKnife" },
     { "id": "island_fedora", "name": "밀짚 모자", "category": "equipment", "stack": 1, "hold": false, "legacy": "IslandFedora" },
     { "id": "hawaiian_shirt", "name": "하와이안 셔츠", "category": "equipment", "stack": 1, "hold": false, "legacy": "HawaiianShirt" },
-    { "id": "cotton_shorts", "name": "면 반바지", "category": "equipment", "stack": 1, "hold": false, "legacy": "CottonShorts" }
+    { "id": "cotton_shorts", "name": "면 반바지", "category": "equipment", "stack": 1, "hold": false, "legacy": "CottonShorts" },
+    { "id": "raft_kit", "name": "뗏목 키트", "category": "placeable", "stack": 1, "hold": false, "legacy": "RaftKit" },
+    { "id": "lookout_kit", "name": "정찰 망루 키트", "category": "placeable", "stack": 1, "hold": false, "legacy": "LookoutKit" }
   ]
 }

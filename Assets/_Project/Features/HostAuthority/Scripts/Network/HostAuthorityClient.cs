@@ -143,6 +143,8 @@ namespace ProjectCE.Features.HostAuthority
                 case Workbench bench: kind = Msg.RemoveKind.Workbench; id = bench.NetId; break;
                 case StorageChest chest: kind = Msg.RemoveKind.Chest; id = chest.NetId; break;
                 case PlacedBoard board: kind = Msg.RemoveKind.Board; id = board.NetId; break;
+                case PlacedLookout lookout: kind = Msg.RemoveKind.Lookout; id = lookout.Ladder.NetId; break;
+                case FieldRaft raft: kind = Msg.RemoveKind.Raft; id = raft.NetId; break;
                 default: return false;
             }
             if (id == 0) return false;

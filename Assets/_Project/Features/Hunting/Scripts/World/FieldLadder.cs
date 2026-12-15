@@ -33,6 +33,7 @@ namespace ProjectCE.Features.Hunting
 
         /// <summary>로컬 멀티 번호. 0이면 아직 알리지 않은 새 사다리.</summary>
         public long NetId { get; set; }
+        public bool IsLookout { get; private set; }
 
         /// <summary>사다리 길이(m, 발에서 꼭대기 가장자리까지, 기운 방향으로).</summary>
         public float Length { get; private set; }
@@ -95,14 +96,20 @@ namespace ProjectCE.Features.Hunting
         void OnDisable() => all.Remove(this);
 
         /// <summary>사다리를 세운다(값은 FindSpot이 준 것, 또는 다른 PC가 보낸 것).</summary>
-        public static FieldLadder Build(Vector3 foot, Quaternion rotation, float length, float lean, Vector3 landing)
+        public static FieldLadder Build(Vector3 foot, Quaternion rotation, float length, float lean, Vector3 landing, bool lookout = false)
         {
-            var go = new GameObject("Ladder");
+            var go = new GameObject(lookout ? "Lookout" : "Ladder");
             go.transform.SetPositionAndRotation(foot, rotation);
             var ladder = go.AddComponent<FieldLadder>();
             ladder.Length = length;
             ladder.Lean = lean;
             ladder.Landing = landing;
+            ladder.IsLookout = lookout;
+            if (lookout)
+            {
+                LookoutBuilder.Attach(ladder);
+                return ladder;
+            }
             if (woodMaterial == null) woodMaterial = PrimitiveMaterial(Wood);
             Shape(go.transform, length, lean, woodMaterial, true);
             return ladder;

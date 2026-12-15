@@ -2,6 +2,22 @@
   "table": "recipes",
   "rows": [
     {
+      "id": "raft",
+      "name": "뗏목",
+      "place": "workbench",
+      "seconds": 8,
+      "output": { "id": "raft_kit", "count": 1 },
+      "costs": [ { "id": "board_kit", "count": 2 }, { "id": "rope", "count": 6 }, { "id": "wood", "count": 3 } ]
+    },
+    {
+      "id": "lookout",
+      "name": "정찰 망루",
+      "place": "workbench",
+      "seconds": 12,
+      "output": { "id": "lookout_kit", "count": 1 },
+      "costs": [ { "id": "wood", "count": 8 }, { "id": "board_kit", "count": 2 }, { "id": "rope", "count": 4 }, { "id": "ladder_kit", "count": 1 } ]
+    },
+    {
       "id": "stone_knife",
       "name": "돌칼",
       "place": "hand",
