@@ -374,6 +374,12 @@ namespace ProjectCE.Features.Hunting
         // 이보다 느리게 내려와 닿으면(계단·비탈) 무릎을 굽히지 않는다(m/s).
         const float LandSoftSpeed = 2.5f;
         bool bodyGrounded = true;
+        // 비탈 한도(SlopeLimit)보다 가파른 면에 닿아 미끄러지는 중인지와 그 면의 법선. 미끄러지는 동안은 땅이 아니라서 다시 뛸 수 없다.
+        // CharacterController는 가파른 면에 닿아도 CollisionFlags.Below를 켜서, 예전에는 돌산 옆면에서 점프를 반복해 올라갈 수 있었다(12-15).
+        bool sliding;
+        Vector3 slideNormal = Vector3.up;
+        // 미끄러지는데 거의 내려가지 못한 시간(초). V자 틈처럼 두 면 사이에 끼면 그 자리를 발판으로 본다.
+        float slideStuck;
         CharacterController body;
         bool Airborne => !bodyGrounded || liftSpeed > 0;
         // 공중에서 가장 높았던 발 높이(낙하 데미지). 땅·물·사다리에서는 null.
@@ -682,6 +688,9 @@ namespace ProjectCE.Features.Hunting
         const float BodyHeight = 1.7f, BodyRadius = .3f, BodySkin = .04f, StepHeight = .42f, SlopeLimit = 50;
         // 땅에 서 있을 때 아래로 붙이는 속도(m/s). 비탈·계단을 내려갈 때 발이 떠서 "공중"이 되지 않게, 수평으로 간 거리만큼도 더 내린다.
         const float StickDown = 2;
+        // 가파른 면을 미끄러져 내려가는 가장 빠른 속도(m/s)와, 끼어서 못 내려가면 선 것으로 보기까지의 시간(초).
+        // 돌산·절벽 고원 메시는 옆면의 30~40%가 50~89°라(12-15 분석) 대부분 이 판정에 걸린다.
+        const float MaxSlideSpeed = 9, SlideStuckSeconds = .25f;
         const int IgnoreRaycastLayer = 2;
         int standMask;
         float movedThisFrame;
@@ -745,6 +754,7 @@ namespace ProjectCE.Features.Hunting
             body.enabled = true;
             liftSpeed = 0;
             bodyGrounded = true;
+            sliding = false;
             // 옮겨진 자리에서 예전 낙하 높이를 이어 쓰지 않는다.
             fallTop = null;
         }
@@ -839,7 +849,8 @@ namespace ProjectCE.Features.Hunting
             // 3인칭(탑뷰·백뷰): 어느 방향이든 옆걸음·뒷걸음하지 않고 몸을 가려는 쪽으로 돌린 뒤 몸 앞쪽으로 걷는다.
             // 마우스로 시점만 돌려 몸과 카메라 방향이 달라도 W는 화면 안쪽으로 몸을 돌려 걷는다.
             // 조준 중에는 예전처럼 옆걸음·뒷걸음(시선을 유지해야 하므로).
-            bool turnToWalk = (swimming || cam != null && cam.ThirdPerson) && !aiming && !SpearAimView && input.sqrMagnitude > .01f;
+            // 가파른 면을 미끄러지는 동안은 몸이 벽을 보고(손을 짚음) 있으므로, 몸 앞쪽으로만 가게 하지 않는다(벽에서 떨어지는 쪽으로도 움직이게).
+            bool turnToWalk = (swimming || cam != null && cam.ThirdPerson) && !aiming && !SpearAimView && input.sqrMagnitude > .01f && !sliding;
             if (turnToWalk) yaw = Quaternion.LookRotation(direction).eulerAngles.y;
             Vector3 beforeMove = _player.position;
             bool walking = Approach(dt) || butcherWalked || StepToSpot(dt);
@@ -847,7 +858,10 @@ namespace ProjectCE.Features.Hunting
                 _player.rotation = Quaternion.RotateTowards(_player.rotation, ChopFacing(), dt * SpotTurn);
             // 몸은 커서 쪽(조준 중에는 조준 방향, 달릴 때는 가는 쪽)을 본다. 그래서 걸을 때는 옆걸음·뒷걸음도 된다.
             // 줍기·손질·건설·나무베기·치료 중에는 그쪽 코드가 몸을 돌리거나 멈춰 있으므로 건드리지 않는다.
-            if (!Picking && !butchering && !treating && !reviving && !MovementLocked && !Health.Fainted && !Pinned && !Resting && !Effects.Stiff && !motionHold && !Climbing)
+            var wall = new Vector3(-slideNormal.x, 0, -slideNormal.z);
+            if (sliding && wall.sqrMagnitude > 1e-4f)
+                _player.rotation = Quaternion.RotateTowards(_player.rotation, Quaternion.LookRotation(wall), dt * 540);
+            else if (!Picking && !butchering && !treating && !reviving && !MovementLocked && !Health.Fainted && !Pinned && !Resting && !Effects.Stiff && !motionHold && !Climbing)
                 _player.rotation = Quaternion.RotateTowards(_player.rotation, Quaternion.Euler(0, yaw, 0), dt * 720);
             if (turnToWalk)
             {
@@ -883,6 +897,7 @@ namespace ProjectCE.Features.Hunting
                 liftSpeed = 0f;
                 jumpBase = null;
                 bodyGrounded = false;
+                sliding = false;
                 // 물에 빠지면 낙하 데미지가 없다.
                 fallTop = null;
                 float floorDepth = Mathf.Max(0f, depth - DiveFloorClearance);
@@ -903,7 +918,11 @@ namespace ProjectCE.Features.Hunting
                 // 업혀 있는 동안은 업은 사람을 따라가므로 떨어지지 않는다.
                 if (!Climbing && !Carried) Jump(dt);
                 // 사다리에 매달린 높이는 낙하로 치지 않는다(놓으면 그 높이부터 잰다).
-                else fallTop = null;
+                else
+                {
+                    fallTop = null;
+                    sliding = false;
+                }
             }
             blend = Mathf.MoveTowards(blend, walking && !swimming ? 1 : 0, dt * 8);
             swimWeight = Mathf.MoveTowards(swimWeight, swimming ? 1f : 0f, dt * 3f);
@@ -922,10 +941,13 @@ namespace ProjectCE.Features.Hunting
             playerMotion.Crouch = motionCrouch;
             playerMotion.ActivityRate = swimming ? Mathf.Lerp(.6f, 1f, swimDrive) : 1f;
             PoseLadder(dt);
+            // 가파른 면을 미끄러지는 동안 두 손으로 벽을 짚는다. 기울기는 수직에서 누운 각도(90° - 면 경사).
+            playerMotion.WallBrace = sliding;
+            if (sliding) playerMotion.WallLean = 90f - Vector3.Angle(slideNormal, Vector3.up);
             playerMotion.Tick(dt, _player.InverseTransformDirection(travel), blend, runBlend, wasAirborne);
             TickOneShot();
-            // 헤엄칠 때처럼 사다리에서도 활은 등에 멘다(두 손으로 가로대를 잡음).
-            archer.SetSwimming(Mathf.Max(swimWeight, climbWeight));
+            // 헤엄칠 때처럼 사다리·벽 짚기에서도 활은 등에 멘다(두 손으로 가로대·벽을 잡음).
+            archer.SetSwimming(Mathf.Max(Mathf.Max(swimWeight, climbWeight), playerMotion.WallBraceWeight));
             // Ctrl을 누르면 잠수: 헤엄 클립 위에서 몸을 앞으로 숙여 물속으로 들어가는 자세. 물속에서 헤엄쳐 움직여도 조금 숙인다.
             float diveTarget = diveHeld ? 1f : underwater ? swimDrive * .6f : 0f;
             diveBlend = Mathf.MoveTowards(diveBlend, swimming ? diveTarget : 0f, dt * 2.5f);
@@ -998,9 +1020,33 @@ namespace ProjectCE.Features.Hunting
                 liftSpeed = 0;
                 down = StickDown * dt + movedThisFrame * Mathf.Tan(SlopeLimit * Mathf.Deg2Rad);
             }
-            else liftSpeed = Mathf.Max(-MaxFallSpeed, liftSpeed - JumpGravity * dt);
-            var flags = body.Move(Vector3.up * (liftSpeed * dt - down));
-            bodyGrounded = (flags & CollisionFlags.Below) != 0;
+            else liftSpeed = Mathf.Max(sliding ? -MaxSlideSpeed : -MaxFallSpeed, liftSpeed - JumpGravity * dt);
+            var motion = Vector3.up * (liftSpeed * dt - down);
+            // 가파른 면 위: 곧장 떨어지는 대신 면을 따라 아래로 미끄러진다. 면에서 떨어지지 않게 살짝 눌러 붙인다.
+            if (sliding && liftSpeed < 0)
+                motion = Vector3.ProjectOnPlane(Vector3.down, slideNormal).normalized * (-liftSpeed * dt) + Vector3.down * (StickDown * dt);
+            float beforeY = _player.position.y;
+            var flags = body.Move(motion);
+            bool below = (flags & CollisionFlags.Below) != 0;
+            // 뛰어오르는 중(liftSpeed > 0)에 스친 면은 따지지 않는다.
+            bool wasSliding = sliding;
+            sliding = below && liftSpeed <= 0 && SteepUnder(out slideNormal);
+            if (sliding)
+            {
+                // 내려가야 할 만큼 못 내려가면(두 면 사이에 낌) 잠깐 뒤 그 자리에 선 것으로 본다.
+                float expected = -motion.y;
+                slideStuck = beforeY - _player.position.y < expected * .3f ? slideStuck + dt : 0;
+                if (slideStuck > SlideStuckSeconds) sliding = false;
+                else
+                {
+                    // 미끄러진 높이는 떨어진 높이로 치지 않는다(면을 떠나 떨어지는 높이부터 잰다). 카메라도 몸을 따라간다.
+                    fallTop = null;
+                    jumpBase = null;
+                    if (!wasSliding && liftSpeed < -LandSoftSpeed) playerMotion?.Land(-liftSpeed * .5f);
+                }
+            }
+            else slideStuck = 0;
+            bodyGrounded = below && !sliding;
             if (bodyGrounded && liftSpeed < 0)
             {
                 // 내려오다 땅에 닿은 순간: 그 속도만큼 무릎을 굽혀 받는다(SurvivorMotion.Land).
@@ -1017,6 +1063,25 @@ namespace ProjectCE.Features.Hunting
                 LandFrom(fallTop.Value - footY);
                 fallTop = null;
             }
+        }
+
+        // 발밑(캡슐 아래 반구)이 닿은 면이 비탈 한도보다 가파른지. 캡슐 아래 반구를 조금 아래로 쓸어 닿은 면의 법선을 본다.
+        // 바위 가장자리 모서리에 걸치면 쓸기 법선이 기울어 나오므로, 발 바로 아래로 쏜 레이가 걸을 수 있는 면에 닿으면 가파르지 않은 것으로 본다.
+        bool SteepUnder(out Vector3 normal)
+        {
+            normal = Vector3.up;
+            var feet = _player.position;
+            var origin = feet + Vector3.up * (BodyRadius + BodySkin + .05f);
+            if (!Physics.SphereCast(origin, BodyRadius * .9f, Vector3.down, out var hit, .25f, standMask, QueryTriggerInteraction.Ignore))
+                return false;
+            float limit = Mathf.Cos(SlopeLimit * Mathf.Deg2Rad);
+            if (hit.normal.y >= limit) return false;
+            if (Physics.Raycast(feet + Vector3.up * .1f, Vector3.down, out var flat, .35f, standMask, QueryTriggerInteraction.Ignore)
+                && flat.normal.y >= limit)
+                return false;
+            // 거의 수직이거나 뒤집힌 면(튀어나온 바위 밑)은 법선이 수평에 가까워 미끄러질 방향이 없으므로 아래로만 떨어진다.
+            normal = hit.normal;
+            return true;
         }
 
         // 안전 높이(SurvivalTuning)를 넘은 만큼 HP를 잃는다. 출혈은 걸지 않는다(맞은 것이 아니므로).
