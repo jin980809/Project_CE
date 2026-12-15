@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using ProjectCE.Core;
 using UnityEngine;
 
 namespace ProjectCE.Features.Inventory
@@ -6,7 +7,7 @@ namespace ProjectCE.Features.Inventory
     /// <summary>
     /// 다 벤 나무가 쓰러지는 연출과 쓰러진 통나무(12-15). <see cref="ResourceNode"/>가 만든다.
     /// 나무 모델을 그루터기 높이에서 잘라 윗부분을 밑동 축으로 넘어뜨리고, 땅에 닿으면 한두 번 튕긴 뒤 눕는다.
-    /// 누운 통나무는 다시 찍을 수 있고, 찍을 때마다 끝(우듬지)부터 한 토막씩 줄어든다.
+    /// 누운 통나무는 다시 찍을 수 있다. 첫 번째에는 잎이 모두 떨어지고, 그다음부터 찍을 때마다 줄기가 끝부터 한 토막씩 줄어든다(12-15 사용자).
     /// 메시는 나무가 서 있던 자세 그대로(채집물 root 기준) 두고, 이 오브젝트를 밑동 축으로 돌려 눕힌다.
     /// 충돌체는 붙이지 않는다: 누운 줄기에 걸려 못 지나가거나 떠밀리지 않게(맞아도 아무 일 없음, 12-15 사용자).
     /// </summary>
@@ -23,6 +24,8 @@ namespace ProjectCE.Features.Inventory
 
         private Transform _root;
         private TreeStumpBuilder.Part _whole;
+        // 잎을 쳐 낸 줄기. 처음 찍을 때 만든다.
+        private TreeStumpBuilder.Part _trunk;
         private Mesh _trimmed;
         private Material _chips;
         // root 기준: 위쪽 방향, 잘린 곳·꼭대기 높이, 밑동 축(잘린 단면 가운데), 꼭대기 쪽 줄기 끝(잎 뭉치 가운데).
@@ -35,8 +38,15 @@ namespace ProjectCE.Features.Inventory
         // 월드: 넘어가는 회전축. 이 축으로 +각도만큼 돌리면 꼭대기가 쓰러지는 쪽으로 간다.
         private Vector3 _axis;
         private float _angle, _speed, _restAngle;
+        // 휘어진 줄기가 누우면서 줄기 축으로 구르는 각도(°)와, 구르지 않는 거의 곧은 줄기의 휜 정도(m).
+        private float _restRoll;
+        private const float StraightBend = .15f;
         private int _bounces;
-        // 남은 길이(1 = 통째, 토막 낼 때마다 줄어든다).
+        // 줄기 맨 끝은 잎에 가려 있던 뚫린 관이라, 잎을 친 뒤에는 이만큼만 남겨 단면을 막는다(줄기 길이 비율).
+        private const float TrunkTrim = .97f;
+        // 줄기 꼭대기 높이와, 그 자리(밑동 0 ~ 잎 끝 1). 잎은 줄기보다 높이 솟아 있어 따로 잰다.
+        private float _trunkTop, _trunkEnd = 1f;
+        // 남은 줄기 끝의 자리(밑동 0 ~ 잎 끝 1). 토막 낼 때마다 줄어든다.
         private float _left = 1f;
 
         /// <summary>땅에 누웠다. 이때부터 통나무를 찍을 수 있다.</summary>
@@ -47,13 +57,15 @@ namespace ProjectCE.Features.Inventory
 
         /// <summary>
         /// sources(서 있는 나무의 LOD0 렌더러)를 cutWorldY에서 잘라 윗부분을 yaw(°, 월드) 쪽으로 쓰러뜨린다.
+        /// 찍어서 파인 모양을 넘기면(intact = 파이기 전 렌더러) 벤 자국이 통나무 밑동에 그대로 남는다.
         /// animate가 false면 바로 누운 자세로 둔다(저장 불러오기·늦게 들어온 사람). 모양을 못 만들면 null.
         /// </summary>
-        public static TreeFall Create(Transform root, IList<Renderer> sources, float cutWorldY, float yaw, bool animate, Material chips)
+        public static TreeFall Create(Transform root, IList<Renderer> sources, float cutWorldY, float yaw, bool animate, Material chips, IList<Renderer> intact = null)
         {
-            var whole = TreeStumpBuilder.Cut(root, sources, cutWorldY, true);
+            var whole = TreeStumpBuilder.Cut(root, sources, cutWorldY, true, TreeStumpBuilder.Wood(sources), intact);
             if (whole.Mesh == null) return null;
             whole.Mesh.name = root.name + "_Fallen";
+            whole.Materials = TreeStumpBuilder.Still(whole.Materials);
             var go = new GameObject("FallenTree");
             go.layer = root.gameObject.layer;
             go.transform.SetParent(root, false);
@@ -92,6 +104,7 @@ namespace ProjectCE.Features.Inventory
             _pivot = pivotCount > 0 ? pivotSum / pivotCount : _up * _base;
             _tip = tipCount > 0 ? tipSum / tipCount : _up * _top;
             _spine = BuildSpine(whole, vertices);
+            _left = _trunkEnd;
 
             var away = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
             _axis = Vector3.Cross(Vector3.up, away).normalized;
@@ -99,7 +112,7 @@ namespace ProjectCE.Features.Inventory
             var tip = root.TransformPoint(_tip);
             Reach = Vector2.Distance(new Vector2(pivot.x, pivot.z), new Vector2(root.position.x, root.position.z))
                 + Vector3.Distance(pivot, tip) + 1f;
-            _restAngle = RestAngle(pivot, tip);
+            FindRest(pivot);
             _angle = StartAngle;
             _speed = StartSpeed;
             Pose(_angle);
@@ -140,35 +153,87 @@ namespace ProjectCE.Features.Inventory
         // 밑동 축(_pivot)을 제자리에 두고 _axis로 angle°만큼 돌린 자세.
         private void Pose(float angle)
         {
-            var turn = Quaternion.AngleAxis(angle, _axis);
             var pivot = _root.TransformPoint(_pivot);
+            var turn = Turn(pivot, angle, _restRoll * Mathf.SmoothStep(0f, 1f, angle / Mathf.Max(1f, _restAngle)));
             transform.SetPositionAndRotation(pivot + turn * (_root.position - pivot), turn * _root.rotation);
         }
 
-        // 줄기 위 몇 군데가 땅(+Clearance)에 닿는 각도. 비탈이면 덜 또는 더 넘어간다. 땅을 못 찾으면 거의 수평.
-        private float RestAngle(Vector3 pivot, Vector3 tip)
+        // 넘어간 뒤 줄기 축(밑동~줄기 끝)으로 roll°만큼 더 구른 회전.
+        private Quaternion Turn(Vector3 pivot, float angle, float roll)
         {
-            for (float angle = 20f; angle <= 110f; angle += 1f)
-            {
-                var turn = Quaternion.AngleAxis(angle, _axis);
-                for (int s = 2; s <= Spine; s += 2)
-                {
-                    var p = pivot + turn * (_root.TransformPoint(_spine[s]) - pivot);
-                    if (GroundBelow(p, out float ground) && p.y - ground < Clearance) return angle;
-                }
-            }
-            return 88f;
+            var turn = Quaternion.AngleAxis(angle, _axis);
+            if (Mathf.Approximately(roll, 0f)) return turn;
+            return Quaternion.AngleAxis(roll, turn * (TrunkPoint(1f) - pivot)) * turn;
         }
 
-        // p 아래(위에서 내려 쏴) 가장 높은 땅·바위 높이. 이 나무 자신(그루터기 포함)과
-        // 사람·짐승(캐릭터 컨트롤러·물리 몸체)은 건너뛴다: 그 위에 걸쳐 멈추면 공중에 뜬 통나무가 된다.
-        private bool GroundBelow(Vector3 p, out float ground)
+        // 서 있던 자세에서 줄기 위의 점(월드). 밑동 0 ~ 줄기 끝 1. 잎은 줄기보다 멀리 뻗어 있어 세지 않는다:
+        // 잎 끝이 땅에 닿았다고 멈추면 잎을 친 뒤 통나무가 떠 있다.
+        private Vector3 TrunkPoint(float along)
         {
-            ground = float.NegativeInfinity;
-            var hits = Physics.RaycastAll(p + Vector3.up * 20f, Vector3.down, 60f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-            foreach (var hit in hits)
+            float f = Mathf.Clamp01(along) * _trunkEnd * Spine;
+            int i = Mathf.Min(Mathf.FloorToInt(f), Spine - 1);
+            return _root.TransformPoint(Vector3.Lerp(_spine[i], _spine[i + 1], f - i));
+        }
+
+        // 줄기 위 몇 군데가 땅(+Clearance)에 닿는 각도를 찾는다. 비탈이면 덜 또는 더 넘어간다. 땅을 못 찾으면 거의 수평.
+        // 휘어진 줄기는 굽은 쪽이 옆으로 가게 굴려서, 활처럼 가운데가 떠 있지 않게 한다(12-15 사용자).
+        private void FindRest(Vector3 pivot)
+        {
+            const int Points = 8;
+            var points = new Vector3[Points + 1];
+            for (int s = 0; s <= Points; s++) points[s] = TrunkPoint((float)s / Points) - pivot;
+            var chord = points[Points];
+            var bend = Vector3.zero;
+            foreach (var p in points)
             {
-                if (hit.transform.IsChildOf(_root) || hit.collider is CharacterController || hit.collider.attachedRigidbody != null) continue;
+                var off = Vector3.ProjectOnPlane(p, chord);
+                if (off.sqrMagnitude > bend.sqrMagnitude) bend = off;
+            }
+            _restAngle = 88f;
+            _restRoll = RollFlat(chord, bend, _restAngle);
+            for (float angle = 20f; angle <= 140f; angle += 1f)
+            {
+                float roll = RollFlat(chord, bend, angle);
+                var turn = Turn(pivot, angle, roll);
+                for (int s = 2; s <= Points; s++)
+                {
+                    var p = pivot + turn * points[s];
+                    if (!GroundBelow(_root, p + Vector3.up * 20f, out float ground) || p.y - ground >= Clearance) continue;
+                    _restAngle = angle;
+                    _restRoll = roll;
+                    return;
+                }
+            }
+        }
+
+        // angle°만큼 넘어간 줄기에서 굽은 쪽(bend)이 수평이 되게 줄기 축으로 굴릴 각도(°). 왼쪽·오른쪽 중 가까운 쪽으로 구른다.
+        private float RollFlat(Vector3 chord, Vector3 bend, float angle)
+        {
+            if (bend.magnitude < StraightBend) return 0f;
+            var turn = Quaternion.AngleAxis(angle, _axis);
+            var along = turn * chord;
+            var side = Vector3.Cross(Vector3.up, along);
+            // 줄기가 거의 서 있으면 수평인 쪽이 정해지지 않는다.
+            if (side.sqrMagnitude < 1e-3f * chord.sqrMagnitude) return 0f;
+            var bent = turn * bend;
+            if (Vector3.Dot(bent, side) < 0f) side = -side;
+            return Vector3.SignedAngle(bent, side, along);
+        }
+
+        // p 아래 땅 높이. 나무·바위(Obstacle)는 땅으로 보지 않는다: 옆의 기운 야자수 줄기에 걸리면 통나무가 공중에 떠서 멈췄다(12-15 사용자).
+        // 자신(self, 그루터기 포함)과 사람·짐승(캐릭터 컨트롤러·물리 몸체)도 건너뛴다. 섬 지형(Ground)이 없는 시험 씬에서만 다른 바닥을 쓴다.
+        internal static bool GroundBelow(Transform self, Vector3 p, out float ground)
+        {
+            if (Physics.Raycast(p, Vector3.down, out var land, 60f, 1 << WorldLayers.Ground, QueryTriggerInteraction.Ignore))
+            {
+                ground = land.point.y;
+                return true;
+            }
+            ground = float.NegativeInfinity;
+            int floors = Physics.DefaultRaycastLayers & ~((1 << WorldLayers.Obstacle) | (1 << WorldLayers.Carried));
+            foreach (var hit in Physics.RaycastAll(p, Vector3.down, 60f, floors, QueryTriggerInteraction.Ignore))
+            {
+                if (hit.transform.IsChildOf(self) || hit.collider is CharacterController || hit.collider.attachedRigidbody != null) continue;
                 ground = Mathf.Max(ground, hit.point.y);
             }
             return ground > float.NegativeInfinity;
@@ -188,22 +253,24 @@ namespace ProjectCE.Features.Inventory
             bool any = false;
             for (int sub = 0; sub < whole.Mesh.subMeshCount && sub < whole.Materials.Length; sub++)
             {
-                var material = whole.Materials[sub];
-                string name = material != null ? material.name.ToLowerInvariant() : "";
-                if (!name.Contains("trunk") && !name.Contains("bark")) continue;
+                if (!TreeStumpBuilder.IsTrunk(whole.Materials[sub])) continue;
                 foreach (int i in whole.Mesh.GetTriangles(sub)) used[i] = true;
                 any = true;
             }
             var sums = new Vector3[Spine + 1];
             var counts = new int[Spine + 1];
             float span = Mathf.Max(1e-3f, _top - _base);
+            _trunkTop = _base;
             for (int i = 0; i < vertices.Length; i++)
             {
                 if (any && !used[i]) continue;
-                int band = Mathf.Clamp(Mathf.RoundToInt((Vector3.Dot(vertices[i], _up) - _base) / span * Spine), 0, Spine);
+                float h = Vector3.Dot(vertices[i], _up);
+                _trunkTop = Mathf.Max(_trunkTop, h);
+                int band = Mathf.Clamp(Mathf.RoundToInt((h - _base) / span * Spine), 0, Spine);
                 sums[band] += vertices[i];
                 counts[band]++;
             }
+            _trunkEnd = Mathf.Clamp01((_trunkTop - _base) / span);
             var spine = new Vector3[Spine + 1];
             spine[0] = _pivot;
             for (int b = 1; b <= Spine; b++) spine[b] = counts[b] > 0 ? sums[b] / counts[b] : Vector3.positiveInfinity;
@@ -251,14 +318,19 @@ namespace ProjectCE.Features.Inventory
             return best;
         }
 
-        /// <summary>남은 토막 수가 left일 때 방금 잘려 나간 토막(끝에서 left번째)의 가운데(월드).</summary>
+        /// <summary>
+        /// 남은 횟수가 left일 때 방금 떨어진 것의 자리(월드). 첫 번째(left = total - 1)는 잎이 있던 줄기 끝, 그다음은 잘린 토막의 가운데.
+        /// </summary>
         public Vector3 PiecePoint(int left, int total)
         {
-            total = Mathf.Max(1, total);
-            return PointAt((left + .5f) / total);
+            int cuts = Mathf.Max(1, total - 1);
+            return PointAt(Mathf.Min(1f, (left + .5f) / cuts) * _trunkEnd);
         }
 
-        /// <summary>total 토막 중 left 토막만 남긴다(끝부터 줄어듦). 0이면 사라진다.</summary>
+        /// <summary>
+        /// total번 중 left번 남은 모양으로 맞춘다. 첫 번째에 잎이 모두 떨어지고(줄기는 그대로), 나머지 total - 1번에 줄기가 끝부터
+        /// 같은 길이로 줄어든다. 0이면 사라진다. 저장 불러오기·다른 PC에서 한꺼번에 줄어든 것도 이것 하나로 맞춘다.
+        /// </summary>
         public void SetPieces(int left, int total)
         {
             if (left <= 0)
@@ -266,18 +338,27 @@ namespace ProjectCE.Features.Inventory
                 Destroy(gameObject);
                 return;
             }
-            float keep = Mathf.Clamp01((float)left / Mathf.Max(1, total));
-            var part = keep >= .999f ? _whole : TreeStumpBuilder.Trim(_whole, _up, Mathf.Lerp(_base, _top, keep));
+            float keep = 1f;
+            var part = _whole;
+            if (left < total)
+            {
+                if (_trunk.Mesh == null) _trunk = TreeStumpBuilder.TrunkOnly(_whole, _up);
+                // 줄기 재질을 못 알아보는 나무는 예전처럼 통째로 토막 낸다.
+                var log = _trunk.Mesh != null ? _trunk : _whole;
+                keep = Mathf.Clamp01((float)left / Mathf.Max(1, total - 1));
+                part = TreeStumpBuilder.Trim(log, _up, Mathf.Lerp(_base, _trunkTop, keep * TrunkTrim), CutMaterials.Wood(log.Materials));
+            }
             if (part.Mesh == null) return;
             if (_trimmed != null) Destroy(_trimmed);
             _trimmed = part.Mesh != _whole.Mesh ? part.Mesh : null;
             TreeStumpBuilder.Show(gameObject, part);
-            _left = keep;
+            _left = keep * _trunkEnd;
         }
 
         private void OnDestroy()
         {
             if (_trimmed != null) Destroy(_trimmed);
+            if (_trunk.Mesh != null) Destroy(_trunk.Mesh);
             if (_whole.Mesh != null) Destroy(_whole.Mesh);
         }
     }
