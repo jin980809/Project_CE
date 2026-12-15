@@ -42,6 +42,8 @@ namespace ProjectCE.Features.Hunting
         {
             public long id;
             public Transform body;
+            // Animal pack 물고기면 헤엄 동작(없으면 null: 예전 코드 모양·인벤토리 모델).
+            public PackMotion motion;
             public Vector3 goal;
             public float speed, flee, wiggle;
             // 낚싯대 찌를 물러 가는 물고기면 true. baitDir: 찌 쪽 방향(입이 찌를 향함).
@@ -120,6 +122,7 @@ namespace ProjectCE.Features.Hunting
                     f.body.position = Vector3.Lerp(f.body.position, f.shownAt, t);
                     f.body.rotation = Quaternion.Slerp(f.body.rotation, f.shownFacing, t);
                 }
+                Animate(dt);
                 return;
             }
             for (int i = fish.Count - 1; i >= 0; i--)
@@ -128,12 +131,27 @@ namespace ProjectCE.Features.Hunting
                 if (!NearAny(f.body.position, players, DespawnRange)) Remove(i);
                 else Swim(f, dt, lures);
             }
+            Animate(dt);
             if ((spawnClock -= dt) > 0) return;
             spawnClock = SpawnEvery;
             // 생존자마다 둘레 물고기가 모자라면 한 마리씩 만든다(같이 있으면 둘레 물고기를 함께 센다).
             foreach (var player in players)
                 if (CountNear(player, SpawnFar + WanderRange) < MaxFish && water.WaterNear(player, WaterSearch) != WaterKind.None)
                     TrySpawn(player);
+        }
+
+        static readonly PackSpecies[] PackFish = { PackSpecies.Perch, PackSpecies.Pike, PackSpecies.Salmon };
+
+        // Animal pack 물고기의 꼬리 동작: 놀라 달아날 때(참가자는 방장 위치를 빨리 따라갈 때) 빠른 헤엄.
+        void Animate(float dt)
+        {
+            foreach (var f in fish)
+            {
+                if (f.motion == null) continue;
+                bool dash = Remote ? (f.shownAt - f.body.position).sqrMagnitude > .04f : f.flee > 0;
+                f.motion.Play(dash ? "DASH" : "SWIM");
+                f.motion.Tick(dt);
+            }
         }
 
         static bool NearAny(Vector3 at, List<Vector3> players, float range)
@@ -177,17 +195,30 @@ namespace ProjectCE.Features.Hunting
 
         Fish Add(long id, Vector3 position, Quaternion rotation)
         {
-            var body = Body(parent);
+            var body = Body(parent, id, out var motion);
             body.position = position;
             body.rotation = rotation;
-            var f = new Fish { id = id, body = body, shownAt = position, shownFacing = rotation };
+            var f = new Fish { id = id, body = body, motion = motion, shownAt = position, shownFacing = rotation };
             fish.Add(f);
             return f;
         }
 
-        // 인벤토리의 물고기 모델(fish.fbx)이 있으면 그것을, 없으면 예전 코드 모양을 쓴다.
-        Transform Body(Transform under)
+        // Animal pack 물고기(농어·강꼬치고기·연어, 번호로 골라 방장과 참가자가 같은 종을 봄)를 먼저 쓰고(preview/animal),
+        // 없으면 인벤토리의 물고기 모델(fish.fbx), 그것도 없으면 예전 코드 모양을 쓴다.
+        Transform Body(Transform under, long id, out PackMotion motion)
         {
+            motion = null;
+            var species = PackFish[(int)(id % PackFish.Length)];
+            if (PackModels.Prefab(species))
+            {
+                var holder = new GameObject("Fish " + species).transform;
+                holder.SetParent(under, false);
+                var pack = PackModels.Spawn(species, holder, Random.Range(.85f, 1.1f));
+                foreach (var r in pack.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                motion = new PackMotion(pack, species);
+                motion.Play("SWIM", true, Random.value);
+                return holder;
+            }
             var model = ItemModelShape.Fish(ResourceType.Fish, "Fish", under);
             if (model != null) return model;
             var body = new GameObject("Fish", typeof(MeshFilter), typeof(MeshRenderer)).transform;
@@ -472,6 +503,7 @@ namespace ProjectCE.Features.Hunting
         void Remove(int i)
         {
             var f = fish[i];
+            f.motion?.Dispose();
             if (f.body) Object.Destroy(f.body.gameObject);
             fish.RemoveAt(i);
             if (Remote) gone.Add(f.id);
@@ -480,7 +512,11 @@ namespace ProjectCE.Features.Hunting
 
         public void Dispose()
         {
-            foreach (var f in fish) if (f.body) Object.Destroy(f.body.gameObject);
+            foreach (var f in fish)
+            {
+                f.motion?.Dispose();
+                if (f.body) Object.Destroy(f.body.gameObject);
+            }
             fish.Clear();
             gone.Clear();
             Object.Destroy(mesh);

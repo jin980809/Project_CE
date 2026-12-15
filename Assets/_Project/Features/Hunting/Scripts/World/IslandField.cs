@@ -517,6 +517,7 @@ namespace ProjectCE.Features.Hunting
             blade = new SurvivorBlade(transform, paint);
             rodView = new SurvivorRod(transform, paint);
             if (waterMap != null) fishSchool = new FishSchool(waterMap, transform, paint);
+            MakePackCritters();
             HookFishSchool();
             campfireBuilder = new CampfireBuilder(this);
             Facilities.Register(FacilityKind.Campfire, campfireBuilder);
@@ -1062,6 +1063,7 @@ namespace ProjectCE.Features.Hunting
             TickWolves(dt);
             TickDeer(dt);
             critters.Tick(dt, _player.position);
+            TickPackCritters(dt);
             foreach (var c in camps)
                 if (c.Tick(dt)) camp.Notify(c.Home ? "본진 모닥불이 불씨만 남았어요. 장작을 넣어 주세요" : "모닥불이 꺼졌어요");
             if (!RemoteWildlife) Repopulate(dt);
@@ -5250,6 +5252,7 @@ namespace ProjectCE.Features.Hunting
             foreach (var d in deer) d.Dispose();
             playerFlash?.Dispose();
             critters?.Dispose();
+            packCritters?.Dispose();
             bushes?.Dispose();
             bodyOutline.Clear();
             foreach (var c in camps) c.Dispose();
