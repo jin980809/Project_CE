@@ -19,24 +19,31 @@ namespace ProjectCE.Features.WorldGen
 
         public static Texture2D Paint(IslandMap map)
         {
+            var pixels = PaintPixels(map, out int size);
+            return MakeTexture("IslandMap", size, pixels);
+        }
+
+        /// <summary>그림의 색 배열만 만듭니다. 텍스처를 만들지 않아 다른 스레드에서도 돌릴 수 있습니다(대기실 미니맵).</summary>
+        public static Color32[] PaintPixels(IslandMap map, out int size)
+        {
             var f = map.Field;
             float metersPerPixel = PixelSize(f);
-            int size = Mathf.Max(1, Mathf.RoundToInt(f.Size / metersPerPixel));
-            var pixels = new Color32[size * size];
-            for (int y = 0; y < size; y++)
+            int res = Mathf.Max(1, Mathf.RoundToInt(f.Size / metersPerPixel));
+            var pixels = new Color32[res * res];
+            for (int y = 0; y < res; y++)
             {
                 float z = f.Origin + (y + .5f) * metersPerPixel;
-                for (int x = 0; x < size; x++)
-                    pixels[y * size + x] = Ground(map, f.Origin + (x + .5f) * metersPerPixel, z, metersPerPixel);
+                for (int x = 0; x < res; x++)
+                    pixels[y * res + x] = Ground(map, f.Origin + (x + .5f) * metersPerPixel, z, metersPerPixel);
             }
 
-            IslandSurfacePainter.ForPondCells(map, size, (z, x, edge, cell) =>
+            IslandSurfacePainter.ForPondCells(map, res, (z, x, edge, cell) =>
             {
-                if (edge >= 0f) pixels[z * size + x] = PondMark;
+                if (edge >= 0f) pixels[z * res + x] = PondMark;
             });
             var scatter = map.Rules.Scatter;
             foreach (var t in map.TerrainTrees)
-                Dot(pixels, size, t.Position, 1.2f * t.Scale, f.Origin, metersPerPixel, Tree);
+                Dot(pixels, res, t.Position, 1.2f * t.Scale, f.Origin, metersPerPixel, Tree);
             foreach (var o in map.Objects)
             {
                 var rule = scatter[o.Rule];
@@ -44,7 +51,7 @@ namespace ProjectCE.Features.WorldGen
                 if (rule.Formation == IslandFormationPart.None && rule.Radius < 1f) continue;
                 bool rock = rule.Formation != IslandFormationPart.None;
                 float radius = Mathf.Max(rock ? 2f : 1.2f, rule.Radius * o.Scale);
-                Dot(pixels, size, o.Position, radius, f.Origin, metersPerPixel, rock ? Rock : Tree);
+                Dot(pixels, res, o.Position, radius, f.Origin, metersPerPixel, rock ? Rock : Tree);
             }
 
             // 필수 구조물(레벨 요청서 L01). 확인하기 쉽게 지도에 표시합니다.
@@ -52,13 +59,14 @@ namespace ProjectCE.Features.WorldGen
             {
                 switch (l.Kind)
                 {
-                    case IslandLandmarkKind.Cave: Dot(pixels, size, l.Position, l.Radius, f.Origin, metersPerPixel, CaveMark); break;
-                    case IslandLandmarkKind.BigTree: Dot(pixels, size, l.Position, 5f, f.Origin, metersPerPixel, Tree); break;
-                    case IslandLandmarkKind.Plane: Dot(pixels, size, l.Position, 5f, f.Origin, metersPerPixel, PlaneMark); break;
+                    case IslandLandmarkKind.Cave: Dot(pixels, res, l.Position, l.Radius, f.Origin, metersPerPixel, CaveMark); break;
+                    case IslandLandmarkKind.BigTree: Dot(pixels, res, l.Position, 5f, f.Origin, metersPerPixel, Tree); break;
+                    case IslandLandmarkKind.Plane: Dot(pixels, res, l.Position, 5f, f.Origin, metersPerPixel, PlaneMark); break;
                 }
             }
             // 연료통·화물 잔해는 그리지 않는다(기획서 9-3: 연료통은 섬에 놓인 단서로 찾는다, 12-11 사용자 결정).
-            return MakeTexture("IslandMap", size, pixels);
+            size = res;
+            return pixels;
         }
 
         /// <summary>

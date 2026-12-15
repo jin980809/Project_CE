@@ -20,8 +20,9 @@ namespace ProjectCE.Core
         public const float WalkRadius = 30f;
 
         // 저장·전송 형식 번호. 머리(형식 1바이트 + 가로 2바이트 + 세로 2바이트) 뒤에 비트가 온다.
-        private const byte Format = 1;
-        private const int HeaderSize = 5;
+        // (섬 밖에서 저장본을 읽는 MapRevealSnapshot도 쓴다)
+        internal const byte Format = 1;
+        internal const int HeaderSize = 5;
 
         private struct Lookout
         {
