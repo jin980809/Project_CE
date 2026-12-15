@@ -76,6 +76,9 @@ namespace ProjectCE.Features.Outgame
 
         internal async Task EnterAsHostAsync(WorldSummary world, string roomName, string password)
         {
+            // 게임을 켜자마자 만들면 EOS 로그인 전이라 인터넷 주소 없이 방이 올라간다. 로그인이 끝날 때까지 잠깐 기다린다.
+            await OnlineSession.WaitUntilSettledAsync();
+
             // 순서: Mirror 호스트를 먼저 켜고(포트가 열려야 사람들이 들어올 수 있음) → 서버에 방 등록
             if (!_flow.Network.StartHost(_flow.HostPort, _flow.Me?.Nickname))
             {
@@ -85,7 +88,8 @@ namespace ProjectCE.Features.Outgame
             CreateRoomResult created;
             try
             {
-                created = await _flow.Api.CreateRoomAsync(roomName, password, _flow.Network.LocalAddress, _flow.HostPort, world.WorldId);
+                // IP와 인터넷 주소를 둘 다 올린다. 참가자는 자기가 쓸 수 있는 쪽으로 들어온다(EOS 설정이 없는 사람도 같은 공유기면 IP로).
+                created = await _flow.Api.CreateRoomAsync(roomName, password, _flow.Network.LocalAddress, _flow.HostPort, world.WorldId, OnlineSession.LocalAddress);
             }
             catch
             {
@@ -116,7 +120,9 @@ namespace ProjectCE.Features.Outgame
             RoomId = room.RoomId;
             RoomName = room.Name;
             World = null;
-            Address = target.Address;
+            // 내 PC가 EOS를 쓸 수 있으면 인터넷 주소로, 아니면 IP로. (로그인 중이면 잠깐 기다렸다가 고른다)
+            await OnlineSession.WaitUntilSettledAsync();
+            Address = OnlineSession.PickAddress(target.Address, target.OnlineAddress);
             Port = (ushort)target.Port;
             _ticket = target.Ticket;
 
@@ -129,7 +135,7 @@ namespace ProjectCE.Features.Outgame
                 return;
             }
 
-            _flow.Network.StartClient(target.Address, (ushort)target.Port, _flow.Me?.Nickname);
+            _flow.Network.StartClient(Address, (ushort)target.Port, _flow.Me?.Nickname);
             await _flow.AfterEnterRoom();
         }
 

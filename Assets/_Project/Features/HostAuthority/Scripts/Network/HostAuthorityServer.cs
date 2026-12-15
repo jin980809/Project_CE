@@ -366,6 +366,32 @@ namespace ProjectCE.Features.HostAuthority
             return reason == null;
         }
 
+        /// <summary>
+        /// 방장: 참가자가 나무를 쓰러뜨리거나 통나무 토막·바위를 한 번 캔 것(12-15)을 받아들일지.
+        /// 방장 섬의 그 채집물에서 한 번 찍어 될 수 있는 상태이고, 찍은 자리(누운 통나무는 줄기 위 가장 가까운 점)에 손이 닿아야 한다.
+        /// 재료가 떨어지는 찍기면 그 사람이 곧 바닥에 만들 재료를 기다린다(거절했으면 막는다, AllowSpawn).
+        /// </summary>
+        public static bool AllowWork(NetworkConnectionToClient conn, ResourceNode node, bool standing, int pieces)
+        {
+            if (conn == null || conn is LocalConnectionToClient) return true;
+            string reason = null;
+            int drops = 0;
+            if (node == null) reason = RejectReasons.NotFound;
+            else if (!node.AcceptsWork(standing, pieces, out drops)) reason = RejectReasons.Depleted;
+            else
+            {
+                var at = PositionOf(conn);
+                var target = at != null ? node.ChopTarget(at.Value) : node.transform.position;
+                if (!InReach(conn, target, ReachRule.Harvest, "채집")) reason = RejectReasons.TooFar;
+            }
+            // 바닥 아이템은 1개씩 만들어지므로 떨어질 수만큼 하나씩 기다린다.
+            for (int i = 0; node != null && i < drops; i++)
+                HostPlayers.GetOrCreate(conn.connectionId)?.ExpectSpawn(node.Type, 1, Time.unscaledTime, reason == null);
+            if (reason != null && reason != RejectReasons.TooFar)
+                Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 찍기 거절: {reason}");
+            return reason == null;
+        }
+
         /// <summary>방장: 참가자가 바닥에 만든 아이템을 모두에게 퍼뜨릴지. 거절한 채집에서 나온 것만 막고, 모르는 길은 기록만 한다.</summary>
         public static bool AllowSpawn(NetworkConnectionToClient conn, ResourceType type, int amount)
         {

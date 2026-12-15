@@ -1,0 +1,19 @@
+{
+    "name": "ProjectCE.Features.EosNetwork",
+    "rootNamespace": "ProjectCE.Features.EosNetwork",
+    "references": [
+        "ProjectCE.Core",
+        "Mirror",
+        "Mirror.Transports",
+        "EOSSDK"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

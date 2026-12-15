@@ -53,10 +53,14 @@ public sealed class RoomService(
             throw new ApiException(400, ErrorCodes.RoomPasswordInvalid, $"비밀번호는 {Options.PasswordMaxLength}자 이하여야 합니다.");
         }
 
-        // 지금은 LAN 테스트라 방장이 보낸 IP를 그대로 쓴다. 릴레이를 붙이면 서버가 정한 주소로 바뀐다.
-        if (!IPAddress.TryParse(request.Address, out var address) || request.Port is not (>= 1 and <= 65535))
+        // 방장 주소는 두 개다: 같은 공유기용 IP(address)와 인터넷용 EOS 주소(onlineAddress, 선택).
+        // 참가자는 자기가 EOS를 쓸 수 있으면 EOS로, 아니면 IP로 접속한다. 그래서 EOS 설정이 없는 사람도 같은 공유기면 들어올 수 있다.
+        var address = NormalizeHostAddress(request.Address);
+        var onlineAddress = string.IsNullOrWhiteSpace(request.OnlineAddress) ? null : NormalizeHostAddress(request.OnlineAddress);
+        if (address is null || request.Port is not (>= 1 and <= 65535) ||
+            (!string.IsNullOrWhiteSpace(request.OnlineAddress) && (onlineAddress is null || !onlineAddress.StartsWith(EosAddressPrefix, StringComparison.Ordinal))))
         {
-            throw new ApiException(400, ErrorCodes.RoomAddressInvalid, "방장 주소(IP)와 포트(1~65535)가 올바르지 않습니다.");
+            throw new ApiException(400, ErrorCodes.RoomAddressInvalid, "방장 주소(IP·EOS 주소)와 포트(1~65535)가 올바르지 않습니다.");
         }
 
         await using var connection = await db.OpenAsync(ct);
@@ -84,9 +88,9 @@ public sealed class RoomService(
 
         var roomId = await connection.ExecuteScalarAsync<long>(
             """
-            INSERT INTO room (host_account_id, world_id, name, password_hash, address, port, max_players, current_players,
+            INSERT INTO room (host_account_id, world_id, name, password_hash, address, online_address, port, max_players, current_players,
                               days_survived, created_at, last_heartbeat_at)
-            VALUES (@AccountId, @WorldId, @Name, @PasswordHash, @Address, @Port, @MaxPlayers, 1, @Days, @Now, @Now);
+            VALUES (@AccountId, @WorldId, @Name, @PasswordHash, @Address, @OnlineAddress, @Port, @MaxPlayers, 1, @Days, @Now, @Now);
             SELECT LAST_INSERT_ID();
             """,
             new
@@ -96,7 +100,8 @@ public sealed class RoomService(
                 Days = daysSurvived,
                 Name = name,
                 PasswordHash = password is null ? null : Hasher.HashPassword(HashUser, password),
-                Address = address.ToString(),
+                Address = address,
+                OnlineAddress = onlineAddress,
                 Port = request.Port,
                 Options.MaxPlayers,
                 Now = now,
@@ -172,7 +177,7 @@ public sealed class RoomService(
         }
 
         // 참여 기록("이 월드에서 플레이함")은 방장이 참가표를 확인할 때 남긴다(실제로 방장 PC에 접속한 사람만).
-        return new JoinRoomResponse(room.Address, room.Port, tickets.Issue(roomId, accountId, nickname));
+        return new JoinRoomResponse(room.Address, room.Port, tickets.Issue(roomId, accountId, nickname), room.OnlineAddress);
     }
 
     /// <summary>
@@ -244,7 +249,7 @@ public sealed class RoomService(
     private const string RoomSelect =
         """
         SELECT room_id AS RoomId, host_account_id AS HostAccountId, world_id AS WorldId, password_hash AS PasswordHash,
-               address AS Address, port AS Port, max_players AS MaxPlayers, current_players AS CurrentPlayers
+               address AS Address, online_address AS OnlineAddress, port AS Port, max_players AS MaxPlayers, current_players AS CurrentPlayers
         FROM room
         """;
 
@@ -255,6 +260,7 @@ public sealed class RoomService(
         public long? WorldId { get; init; }
         public string? PasswordHash { get; init; }
         public string Address { get; init; } = string.Empty;
+        public string? OnlineAddress { get; init; }
         public int Port { get; init; }
         public int MaxPlayers { get; init; }
         public int CurrentPlayers { get; init; }
@@ -271,5 +277,25 @@ public sealed class RoomService(
         public bool Locked { get; init; }
         public DateTime? LastPlayedAt { get; init; }
         public bool InProgress { get; init; }
+    }
+
+    public const string EosAddressPrefix = "eos:";
+
+    /// <summary>방장 주소 확인. IP는 표준 모양으로 바꾸고, EOS 주소는 그대로 돌려준다. 올바르지 않으면 null.</summary>
+    internal static string? NormalizeHostAddress(string? raw)
+    {
+        var value = raw?.Trim();
+        if (string.IsNullOrEmpty(value))
+        {
+            return null;
+        }
+
+        if (value.StartsWith(EosAddressPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            var id = value[EosAddressPrefix.Length..];
+            return id.Length == 32 && id.All(Uri.IsHexDigit) ? EosAddressPrefix + id : null;
+        }
+
+        return IPAddress.TryParse(value, out var ip) ? ip.ToString() : null;
     }
 }

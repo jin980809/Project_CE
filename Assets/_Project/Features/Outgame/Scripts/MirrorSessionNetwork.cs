@@ -5,6 +5,7 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using kcp2k;
 using Mirror;
+using ProjectCE.Core;
 using UnityEngine;
 using Msg = ProjectCE.Features.Outgame.WaitingRoomMessages;
 
@@ -44,9 +45,12 @@ namespace ProjectCE.Features.Outgame
         public bool StartHost(ushort port, string nickname)
         {
             ResetState(nickname);
+            // 같은 공유기용 IP. 인터넷 주소(EOS)는 따로 올린다(OnlineSession.LocalAddress).
             // 게임을 켠 뒤 Wi-Fi를 바꿨을 수도 있으니 방을 열 때마다 다시 찾는다.
             LocalAddress = FindLanAddress();
             var manager = Manager();
+            // 방장은 LAN과 인터넷을 같이 듣는다.
+            OnlineSession.Prepare(manager);
             SetPort(manager, port);
             manager.StartHost();
             // 포트가 이미 쓰이는 등으로 실패하면 Mirror가 에러를 남기고 서버가 꺼진 채로 있다.
@@ -66,6 +70,8 @@ namespace ProjectCE.Features.Outgame
         {
             ResetState(nickname);
             var manager = Manager();
+            // 주소가 "eos:..."면 인터넷(EOS), IP면 LAN(KCP)으로 접속한다.
+            OnlineSession.Prepare(manager);
             manager.networkAddress = address;
             SetPort(manager, port);
             manager.StartClient();
