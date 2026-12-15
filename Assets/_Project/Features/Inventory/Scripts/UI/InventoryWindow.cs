@@ -585,6 +585,8 @@ namespace ProjectCE.Features.Inventory
             string durability = DurabilityBar.Text(type, slot.Durability);
             if (durability != null) _infoLines.Add(durability);
             if (PlayerEquipment.CanEquip(type)) _infoLines.Add("입을 수 있어요");
+            var effect = TravelWear.EffectText(type);
+            if (!string.IsNullOrEmpty(effect)) _infoLines.Add(effect);
 
             float s = Scale, line = 20 * s, width = 240 * s, head = 28 * s;
             float height = head + _infoLines.Count * line + 8 * s;
@@ -706,8 +708,9 @@ namespace ProjectCE.Features.Inventory
                 else GUI.Label(rect, PlayerEquipment.Korean(slot), _slotHint);
                 if (!over || ItemDrag.Active) continue;
                 string wear = worn ? DurabilityBar.Text(type, _equipment.DurabilityOf(slot)) : null;
+                var effect = worn ? TravelWear.EffectText(type) : null;
                 hover = !worn ? PlayerEquipment.Korean(slot) + " · 비어 있음 (가방의 복장을 끌어다 놓거나 좌클릭하면 입어요)"
-                    : PlayerEquipment.Korean(slot) + " · " + ResourceTypeNames.Korean(type) + (wear != null ? "  ·  " + wear : "") + "   ·   우클릭 또는 가방으로 드래그: 벗기";
+                    : PlayerEquipment.Korean(slot) + " · " + ResourceTypeNames.Korean(type) + (wear != null ? "  ·  " + wear : "") + (effect != null ? "   ·   " + effect : "") + "   ·   우클릭 또는 가방으로 드래그: 벗기";
                 if (worn && e.type == EventType.MouseDown && e.button == 0)
                 {
                     ItemDrag.Press(ItemDrag.Source.Equipment, i, type, 1, false, e.mousePosition);

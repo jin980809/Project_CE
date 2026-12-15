@@ -80,5 +80,8 @@ namespace ProjectCE.Core
         MedicalSaline,
         EmergencyAxe,
         StoneKnife,
+        IslandFedora,
+        HawaiianShirt,
+        CottonShorts,
     }
 }

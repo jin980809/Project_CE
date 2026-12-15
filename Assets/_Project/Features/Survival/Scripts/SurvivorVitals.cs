@@ -111,7 +111,7 @@ namespace ProjectCE.Features.Survival
         /// 식중독으로 토했으면 true(구토 효과는 이미 적용됨, 알림은 부르는 쪽이).
         /// </summary>
         public bool TickNeeds(float dt, RestPose pose, bool running, bool walking, bool night, bool nearFire, bool torchHeld, SurvivorTemperature.Rest restPlace,
-            SurvivorTemperature.Weather weather = SurvivorTemperature.Weather.Clear)
+            SurvivorTemperature.Weather weather = SurvivorTemperature.Weather.Clear, TravelWear clothing = default)
         {
             if (Health.Fainted) return false;
             float activity = Activity(pose, running, walking);
@@ -119,7 +119,7 @@ namespace ProjectCE.Features.Survival
             Thirst.Tick(dt, activity * (night ? 1 : Tuning.DayThirstScale));
             bool vomited = Effects.Tick(dt, Tuning.RestIllness(pose));
             if (vomited) Vomit();
-            Warmth.Tick(dt, night, nearFire, torchHeld, restPlace, Effects.Fever, weather);
+            Warmth.Tick(dt, night, nearFire, torchHeld, restPlace, Effects.Fever, weather, clothing);
             Health.Drain((Hunger.HealthDrain + Thirst.HealthDrain + Warmth.HealthDrain + Effects.HealthDrain) * dt);
             Health.NoRegen = Hunger.Starving || Thirst.Parched || Effects.BlocksRegen;
             Health.RegenScale = Tuning.RestHealthRegen(pose);

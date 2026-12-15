@@ -51,6 +51,9 @@
     { "id": "splint", "name": "부목", "category": "misc", "stack": 5, "hold": false, "legacy": "Splint" },
     { "id": "medical_saline", "name": "치료용 소금물", "category": "misc", "stack": 5, "hold": false, "legacy": "MedicalSaline" },
     { "id": "emergency_axe", "name": "비상용 도끼", "category": "tool", "stack": 1, "hold": true, "durability": 100, "legacy": "EmergencyAxe" },
-    { "id": "stone_knife", "name": "돌칼", "category": "tool", "stack": 1, "hold": true, "durability": 60, "legacy": "StoneKnife" }
+    { "id": "stone_knife", "name": "돌칼", "category": "tool", "stack": 1, "hold": true, "durability": 60, "legacy": "StoneKnife" },
+    { "id": "island_fedora", "name": "밀짚 모자", "category": "equipment", "stack": 1, "hold": false, "legacy": "IslandFedora" },
+    { "id": "hawaiian_shirt", "name": "하와이안 셔츠", "category": "equipment", "stack": 1, "hold": false, "legacy": "HawaiianShirt" },
+    { "id": "cotton_shorts", "name": "면 반바지", "category": "equipment", "stack": 1, "hold": false, "legacy": "CottonShorts" }
   ]
 }

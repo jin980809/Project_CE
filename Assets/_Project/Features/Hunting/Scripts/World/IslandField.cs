@@ -142,6 +142,7 @@ namespace ProjectCE.Features.Hunting
         IHeldWear heldWear;
         // 신은 신발이 걸은 거리로 닳는 것(12-14). 장비 칸이 없는 씬에서는 null.
         IFootwear footwear;
+        ITravelWear travelWear;
         static readonly ResourceCost[] ArrowCost = { new ResourceCost(ResourceType.Arrow, 1) };
         bool treating, treatByWash;
         // 가방 창에서 시작한 치료: 좌클릭을 누르고 있지 않아도, 손에 들지 않아도 이어진다(이동 키·피격으로 그만둠).
@@ -498,6 +499,7 @@ namespace ProjectCE.Features.Hunting
             heldItem = _player.GetComponent<IHeldItem>();
             heldWear = _player.GetComponent<IHeldWear>();
             footwear = _player.GetComponent<IFootwear>();
+            travelWear = _player.GetComponent<ITravelWear>();
             camp.Store = supplies;
             torch = new SurvivorTorch(transform, paint);
             blade = new SurvivorBlade(transform, paint);
@@ -839,6 +841,7 @@ namespace ProjectCE.Features.Hunting
             // 3인칭(탑뷰·백뷰): 어느 방향이든 옆걸음·뒷걸음하지 않고 몸을 가려는 쪽으로 돌린 뒤 몸 앞쪽으로 걷는다.
             // 마우스로 시점만 돌려 몸과 카메라 방향이 달라도 W는 화면 안쪽으로 몸을 돌려 걷는다.
             // 조준 중에는 예전처럼 옆걸음·뒷걸음(시선을 유지해야 하므로).
+            if (!swimming && !Airborne && !Climbing) speed *= (travelWear?.WornTravelGear ?? default).GroundSpeedMultiplier;
             bool turnToWalk = (swimming || cam != null && cam.ThirdPerson) && !aiming && !SpearAimView && input.sqrMagnitude > .01f;
             if (turnToWalk) yaw = Quaternion.LookRotation(direction).eulerAngles.y;
             Vector3 beforeMove = _player.position;
@@ -3878,7 +3881,7 @@ namespace ProjectCE.Features.Hunting
             if (Health.Fainted) return;
             bool night = WorldClock.Running && WorldClock.IsNight;
             var restPlace = Resting ? RestPlace() : SurvivorTemperature.Rest.None;
-            if (Vitals.TickNeeds(dt, rest, playerRunning, walking, night, NearWarmFire(), torch != null && torch.Held || NearPlacedTorch(TorchWarm), restPlace, weather))
+            if (Vitals.TickNeeds(dt, rest, playerRunning, walking, night, NearWarmFire(), torch != null && torch.Held || NearPlacedTorch(TorchWarm), restPlace, weather, travelWear?.WornTravelGear ?? default))
                 NotifyVomit("식중독으로 토했어요");
             int stage = Vitals.HungerStage;
             if (stage > hungerStage) camp.Notify(stage == 2 ? "굶주려서 체력이 줄고 있어요. 무엇이든 먹어야 해요" : "배가 고파요");

@@ -1,3 +1,4 @@
+using ProjectCE.Core;
 using UnityEngine;
 
 namespace ProjectCE.Features.Survival
@@ -5,7 +6,7 @@ namespace ProjectCE.Features.Survival
     // 생존자 체온(통합기획서 6-1, 12-07 확정 R-15·R-16). 수치는 SurvivalTuning.
     // 목표 체온 방식: 체온은 목표 체온 쪽으로 움직이다가 닿으면 멈춘다. 데워질 때와 식을 때 속도가 다르다(분당 1.0 / 0.6°C).
     // - 목표 = 맑은 낮 기준 + 밤 보정(비 보정의 1.5배) + 비 또는 폭풍우 보정 + 모닥불·횃불 보정 + 병의 열. MinTarget~MaxTarget으로 자른다.
-    //   폭풍우는 속도 배율 없이 목표 보정으로만 영향을 준다. 복장 보정은 복장(R-07~09)이 생기면 더한다.
+    //   폭풍우는 목표를 낮추고, 여행복은 추울 때 체온이 식는 속도를 늦춘다.
     // - 쉴 때: 정상 장소면 36.5(날씨 무관), 낮에 그늘이 없으면 더 덥고, 밤에 따뜻하지 않으면 그때 목표보다 더 춥다.
     // - 35.5°C 이하면 저체온, 38.0°C 이상이면 고체온.
     //   저체온이 30초 이어지면 초당 0.6 × (35.5 − 목표 체온)만큼 HP가 준다(목표가 낮을수록, 즉 날씨가 험할수록 빨리).
@@ -66,14 +67,18 @@ namespace ProjectCE.Features.Survival
             }
         }
 
-        public void Tick(float dt, bool night, bool nearFire, bool torch, Rest rest, float fever, Weather weather = Weather.Clear)
+        public void Tick(float dt, bool night, bool nearFire, bool torch, Rest rest, float fever, Weather weather = Weather.Clear, TravelWear clothing = default)
         {
             float outside = tuning.BaseTarget + (night ? tuning.NightOffset : 0) + WeatherOffset(weather);
             float target;
             switch (rest)
             {
                 case Rest.Normal: target = tuning.BaseTarget; break;
-                case Rest.Sunny: target = tuning.SunnyRestTarget; break;
+                case Rest.Sunny:
+                    target = tuning.SunnyRestTarget;
+                    if (!night && weather == Weather.Clear)
+                        target -= Mathf.Max(0, target - tuning.BaseTarget) * (1f - clothing.DirectSunHeatMultiplier);
+                    break;
                 case Rest.Cold: target = outside + tuning.ColdRestOffset; break;
                 default:
                     target = outside;
@@ -83,6 +88,7 @@ namespace ProjectCE.Features.Survival
             }
             Target = Mathf.Clamp(target + fever, tuning.MinTarget, tuning.MaxTarget);
             float rate = Target > Current ? tuning.WarmPerSecond : tuning.CoolPerSecond;
+            if (Target < tuning.BaseTarget && Target < Current) rate *= clothing.CoolingMultiplier;
             Current = Mathf.MoveTowards(Current, Target, rate * dt);
             abnormalTime = Abnormal ? abnormalTime + dt : 0;
         }
