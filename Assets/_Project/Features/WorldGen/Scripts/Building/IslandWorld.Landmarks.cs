@@ -469,20 +469,17 @@ namespace ProjectCE.Features.WorldGen
         /// </summary>
         private void BuildPondSurface(Transform root, in IslandLandmark l)
         {
-            const int Rays = 48;
-            const float Step = 0.5f, Overlap = 0.6f;
-            float maxReach = l.Radius * 2f + 6f;
+            const int Rays = PondShape.Rays;
+            const float Overlap = 0.6f;
+            var shore = PondShape.ShoreRadii(Map.Field, l);
             var vertices = new Vector3[Rays + 1];
             var triangles = new int[Rays * 3];
             vertices[0] = Vector3.zero;
             for (int i = 0; i < Rays; i++)
             {
-                float a = i * 2f * Mathf.PI / Rays;
-                var dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
-                float r = Step;
-                while (r < maxReach && Map.Field.SampleHeight(l.Position.x + dir.x * r, l.Position.z + dir.z * r) < l.Position.y) r += Step;
+                var dir = PondShape.Direction(i);
                 // 물가 아래로 조금 더 넣어 틈이 보이지 않게 합니다(넘친 부분은 지형에 가려짐).
-                vertices[i + 1] = dir * (r + Overlap);
+                vertices[i + 1] = dir * (shore[i] + Overlap);
                 triangles[i * 3] = 0;
                 triangles[i * 3 + 1] = (i + 1) % Rays + 1;
                 triangles[i * 3 + 2] = i + 1;
@@ -553,16 +550,119 @@ namespace ProjectCE.Features.WorldGen
 
         // ---------------- 민물 ----------------
 
-        /// <summary>연못 수면 근처면 민물. IWaterMap.WaterNear가 바다보다 먼저 봅니다.</summary>
+        /// <summary>
+        /// 연못 수면 근처면 민물. IWaterMap.WaterNear가 바다보다 먼저 봅니다.
+        /// 예전에는 연못 가운데서 반지름(PondRadius×1.4 ≈ 9.8m) 원으로만 봐서, 물가가 좁게 들어간 쪽에서는 물에서 몇 m 떨어져도
+        /// 물을 뜰 수 있었습니다. 이제 수면 메시와 같은 물가 모양(PondShape)에서 reach 안인지 봅니다.
+        /// </summary>
         private bool FreshWaterNear(Vector3 position, float reach)
         {
-            foreach (var l in Map.Landmarks)
+            foreach (var pond in PondShapes())
             {
-                if (l.Kind != IslandLandmarkKind.Pond) continue;
-                float dx = position.x - l.Position.x, dz = position.z - l.Position.z, r = l.Radius + reach;
-                if (dx * dx + dz * dz <= r * r && position.y < l.Position.y + 2f) return true;
+                if (position.y >= pond.Center.y + 2f) continue;
+                if (pond.Within(position.x, position.z, reach)) return true;
             }
             return false;
+        }
+
+        private IslandMap _pondShapesMap;
+        private readonly System.Collections.Generic.List<PondShape> _pondShapes = new System.Collections.Generic.List<PondShape>();
+
+        /// <summary>섬의 연못 물가 모양들. 섬을 새로 만들면 다음에 읽을 때 다시 잽니다.</summary>
+        private System.Collections.Generic.List<PondShape> PondShapes()
+        {
+            if (_pondShapesMap == Map) return _pondShapes;
+            _pondShapes.Clear();
+            _pondShapesMap = Map;
+            if (Map == null) return _pondShapes;
+            foreach (var l in Map.Landmarks)
+                if (l.Kind == IslandLandmarkKind.Pond) _pondShapes.Add(new PondShape(Map.Field, l));
+            return _pondShapes;
+        }
+
+        /// <summary>
+        /// 연못 하나의 물가 모양. 가운데서 Rays 방향으로 지면이 수면보다 높아지는 곳까지의 거리(BuildPondSurface가 물을 그리는 범위).
+        /// 연못은 노이즈로 흔든 모양이라 원으로 보면 물가가 좁은 쪽에서 실제 물보다 몇 m 밖까지 물로 잡힙니다.
+        /// </summary>
+        private sealed class PondShape
+        {
+            public const int Rays = 48;
+            private const float Step = 0.5f;
+
+            public readonly Vector3 Center;
+            private readonly float[] _shore;
+            private readonly float _maxShore;
+
+            public PondShape(IslandHeightField field, in IslandLandmark l)
+            {
+                Center = l.Position;
+                _shore = ShoreRadii(field, l);
+                foreach (float r in _shore) _maxShore = Mathf.Max(_maxShore, r);
+            }
+
+            public static Vector3 Direction(int i)
+            {
+                float a = i * 2f * Mathf.PI / Rays;
+                return new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+            }
+
+            public static float[] ShoreRadii(IslandHeightField field, in IslandLandmark l)
+            {
+                float maxReach = l.Radius * 2f + 6f;
+                var shore = new float[Rays];
+                for (int i = 0; i < Rays; i++)
+                {
+                    var dir = Direction(i);
+                    float r = Step;
+                    while (r < maxReach && field.SampleHeight(l.Position.x + dir.x * r, l.Position.z + dir.z * r) < l.Position.y) r += Step;
+                    shore[i] = r;
+                }
+                return shore;
+            }
+
+            /// <summary>(x, z)가 물 안에 있는지. 이웃한 두 방향의 물가 거리를 각도로 섞어 그 방향 물가와 비교합니다.</summary>
+            public bool Contains(float x, float z)
+            {
+                float dx = x - Center.x, dz = z - Center.z, d2 = dx * dx + dz * dz;
+                if (d2 > _maxShore * _maxShore) return false;
+                float a = Mathf.Atan2(dz, dx);
+                if (a < 0f) a += 2f * Mathf.PI;
+                float k = a / (2f * Mathf.PI) * Rays;
+                int i = Mathf.FloorToInt(k) % Rays;
+                float r = Mathf.Lerp(_shore[i], _shore[(i + 1) % Rays], k - Mathf.Floor(k));
+                return d2 < r * r;
+            }
+
+            /// <summary>(x, z)가 물 안이거나, 물가선에서 reach(m) 안인지.</summary>
+            public bool Within(float x, float z, float reach)
+            {
+                float dx = x - Center.x, dz = z - Center.z, outer = _maxShore + reach;
+                if (dx * dx + dz * dz > outer * outer) return false;
+                if (Contains(x, z)) return true;
+                if (reach <= 0f) return false;
+                var p = new Vector2(dx, dz);
+                var prev = Edge(Rays - 1);
+                for (int i = 0; i < Rays; i++)
+                {
+                    var cur = Edge(i);
+                    if (SegmentDistanceSq(p, prev, cur) <= reach * reach) return true;
+                    prev = cur;
+                }
+                return false;
+            }
+
+            private Vector2 Edge(int i)
+            {
+                var dir = Direction(i);
+                return new Vector2(dir.x, dir.z) * _shore[i];
+            }
+
+            private static float SegmentDistanceSq(Vector2 p, Vector2 a, Vector2 b)
+            {
+                var ab = b - a;
+                float t = ab.sqrMagnitude > 1e-6f ? Mathf.Clamp01(Vector2.Dot(p - a, ab) / ab.sqrMagnitude) : 0f;
+                return (a + ab * t - p).sqrMagnitude;
+            }
         }
     }
 }

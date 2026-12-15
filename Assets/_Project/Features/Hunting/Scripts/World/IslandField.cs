@@ -554,12 +554,55 @@ namespace ProjectCE.Features.Hunting
             return new Camp(transform, ground, Vector3.up, paint);
         }
 
-        bool LandHit(Vector3 at, out RaycastHit hit)
+        // ---- 물속에 서 있기 (연못·얕은 바다)
+        // 발이 물에 잠긴 깊이(m). 수영 중이 아니어도 잰다. 다리 위처럼 수면보다 높으면 0.
+        float wadeDepth;
+        // 이만큼 넘게 잠기면 젖는다(체온 목표가 내려감), 걸음이 느려진다, 든 횃불이 꺼진다(m).
+        const float WetDepth = .15f, WadeSlowDepth = .25f, TorchDouseDepth = .6f;
+        // 물을 헤치고 걸을 때 이동 속도 배율.
+        const float WadeSpeed = .6f;
+        // 멧돼지·늑대·사슴·쥐가 들어갈 수 있는 물 깊이(m). 이보다 깊은 곳에 선 생존자는 물가에서 기다리다 포기한다.
+        internal const float AnimalWadeDepth = .45f;
+
+        bool Wading => !swimming && wadeDepth > WadeSlowDepth;
+        bool InWater => swimming || wadeDepth > WetDepth;
+
+        // 그 자리 발밑 물 깊이. 바다와 연못 중 깊은 쪽, 발 높이 기준(수면 - 발).
+        float WaterDepthAt(Vector3 feet)
+        {
+            if (waterMap == null) return 0f;
+            float depth = 0f;
+            if (waterMap.TryGetWaterColumn(feet, out float sea, out _)) depth = sea - feet.y;
+            if (waterMap.TryGetPondColumn(feet, out float pond, out _)) depth = Mathf.Max(depth, pond - feet.y);
+            return Mathf.Max(0f, depth);
+        }
+
+        /// <summary>
+        /// 짐승이 들어가지 못하는 깊은 연못 물인지(물가 바닥 기준 수심이 AnimalWadeDepth 넘음).
+        /// 늑대는 불 곁처럼 이런 곳의 생존자를 쫓아 들어가지 않고 가장자리에서 기다린다(Repels).
+        /// </summary>
+        internal bool DeepWater(Vector3 point) =>
+            waterMap != null && waterMap.TryGetPondColumn(point, out _, out float depth) && depth > AnimalWadeDepth;
+
+        // 물이 아닌 땅. 바다는 해수면 높이로 거르고, 연못은 해수면보다 높아서 섬의 물 지도(IWaterMap)에 따로 묻는다.
+        // 예전에는 연못을 걸러 내지 않아 짐승이 연못 속으로 그냥 걸어 들어가고, 연못 바닥에 짐승·모닥불이 놓이기도 했다.
+        bool LandHit(Vector3 at, out RaycastHit hit) => GroundHit(at, out hit) && !InPond(hit.point);
+
+        // 물 여부는 보지 않는 지면(해수면 위만).
+        bool GroundHit(Vector3 at, out RaycastHit hit)
         {
             Bounds bounds = world.Area;
             var ray = new Ray(new Vector3(at.x, bounds.max.y + 1, at.z), Vector3.down);
             return world.Ground(ray, out hit, bounds.size.y + 2) && hit.point.y > -.04f;
         }
+
+        // 연못 물 안인지(물가선 그대로, 여유 없음).
+        bool InPond(Vector3 point) => waterMap != null && waterMap.TryGetPondColumn(point, out _, out _);
+
+        // 짐승 걸음의 다음 땅. 연못 얕은 물가(AnimalWadeDepth까지)는 들어간다. 물가 바로 앞에 선 생존자도 안전하지 않게.
+        // 이미 깊은 물에 들어가 있으면(밀려 들어감 등) 갇히지 않게 물속 걸음도 허락해 걸어 나오게 한다.
+        bool StepHit(Vector3 from, Vector3 end, out RaycastHit hit) =>
+            GroundHit(end, out hit) && (DeepWater(from) || !DeepWater(hit.point));
 
         internal bool GroundPoint(Vector3 at, out Vector3 point) => GroundAt(at, out point);
 
@@ -575,8 +618,8 @@ namespace ProjectCE.Features.Hunting
             next = from;
             up = Vector3.up;
             var end = from + direction * distance;
-            if (!LandHit(end, out var hit) || hit.normal.y < .76f) return false;
-            if (!GroundAt(end + direction * .14f, out var nose) || ObstacleAt(nose) || ObstacleAt(hit.point)) return false;
+            if (!StepHit(from, end, out var hit) || hit.normal.y < .76f) return false;
+            if (!StepHit(from, end + direction * .14f, out var noseHit) || ObstacleAt(noseHit.point) || ObstacleAt(hit.point)) return false;
             Vector3 delta = hit.point - from;
             if (delta.sqrMagnitude > .000001f &&
                 world.Obstacle(new Ray(from + Vector3.up * .065f, delta.normalized), delta.magnitude + .09f)) return false;
@@ -846,6 +889,7 @@ namespace ProjectCE.Features.Hunting
             float depth = 0f;
             swimming = waterMap != null && waterMap.TryGetWaterColumn(_player.position, out swimSurface, out depth)
                 && depth >= minDepth && swimSurface - _player.position.y >= (swimming ? .75f : 1.1f);
+            wadeDepth = WaterDepthAt(_player.position);
             UpdateRest();
             // 쓰러진 동료 업기·깨우기(E)는 다른 모든 E보다 먼저 본다.
             UpdateRescue(dt);
@@ -884,6 +928,8 @@ namespace ProjectCE.Features.Hunting
             bool runRequested = !swimming && !aiming && !SpearAimView && input.sqrMagnitude > .01f && HuntInput.Run && Stamina.CanRun;
             // 저체온·고체온·연료통 같은 감소 요인은 곱해서 적용하고, 기본값의 50% 아래로는 내려가지 않는다(통합기획서 6-5).
             float speed = (swimming ? SwimSpeed * (Stamina.Exhausted ? ExhaustedSwimScale : 1f) : aiming || SpearAimView ? AimWalkSpeed : runRequested ? RunSpeed : WalkSpeed) * Vitals.MoveSpeedScale(PlayerFocus.FuelCanHeld, allyHeld);
+            // 물을 헤치고 걸으면 느리다. 연못에 숨었다가 물가로 나가는 순간 짐승에게 따라잡힐 수 있게(연못이 무적 자리가 되지 않게).
+            if (Wading) speed *= WadeSpeed;
             float yaw = FaceYaw(direction, runRequested);
             // 3인칭(탑뷰·백뷰): 어느 방향이든 옆걸음·뒷걸음하지 않고 몸을 가려는 쪽으로 돌린 뒤 몸 앞쪽으로 걷는다.
             // 마우스로 시점만 돌려 몸과 카메라 방향이 달라도 W는 화면 안쪽으로 몸을 돌려 걷는다.
@@ -3885,7 +3931,7 @@ namespace ProjectCE.Features.Hunting
             next = from;
             up = Vector3.up;
             var end = from + direction * distance;
-            if (!LandHit(end, out var hit) || hit.normal.y < .7f || hit.point.y - from.y > BoarClimb) return false;
+            if (!StepHit(from, end, out var hit) || hit.normal.y < .7f || hit.point.y - from.y > BoarClimb) return false;
             if (SceneryAt(hit.point, .8f, out var rock) && rock.point.y - hit.point.y > BoarRock) return false;
             if (RockOver(hit.point, BoarRock)) return false;
             var delta = hit.point - from;
@@ -4035,6 +4081,9 @@ namespace ProjectCE.Features.Hunting
                 string name = Warmth.Condition == SurvivorTemperature.State.Hypothermia ? "저체온" : "고체온";
                 tags.Add(Warmth.Hurting ? new StatusTag(name + " · 체력 감소", 4) : new StatusTag(name + " · 이동·작업 느려짐", 3));
             }
+            // 물에 들어가 있거나 젖어 있으면 몸이 식는다(연못에 숨기 페널티, 12-15).
+            if (Warmth.InWater) tags.Add(new StatusTag(Wading ? "물속 · 몸이 빨리 식고 느려짐" : "물속 · 몸이 빨리 식음", 2));
+            else if (Warmth.Wet) tags.Add(new StatusTag("젖음 · 몸이 식음 (불 곁에서 빨리 마름)", 1));
         }
 
         // 60·40·20 아래로 1~3단계, 0이면 4(임시 경계).
@@ -4058,7 +4107,7 @@ namespace ProjectCE.Features.Hunting
             if (Health.Fainted) return;
             bool night = WorldClock.Running && WorldClock.IsNight;
             var restPlace = Resting ? RestPlace() : SurvivorTemperature.Rest.None;
-            if (Vitals.TickNeeds(dt, rest, playerRunning, walking, night, NearWarmFire(), torch != null && torch.Held || NearPlacedTorch(TorchWarm), restPlace, weather, travelWear?.WornTravelGear ?? default))
+            if (Vitals.TickNeeds(dt, rest, playerRunning, walking, night, NearWarmFire(), torch != null && torch.Held || NearPlacedTorch(TorchWarm), restPlace, weather, travelWear?.WornTravelGear ?? default, InWater))
                 NotifyVomit("식중독으로 토했어요");
             int stage = Vitals.HungerStage;
             if (stage > hungerStage) camp.Notify(stage == 2 ? "굶주려서 체력이 줄고 있어요. 무엇이든 먹어야 해요" : "배가 고파요");
@@ -4709,8 +4758,18 @@ namespace ProjectCE.Features.Hunting
         void UpdateTorch()
         {
             if (torch == null) return;
+            bool deep = swimming || wadeDepth > TorchDouseDepth;
+            // 든 횃불을 물에 담그면 꺼져서 못 쓰게 된다(타다 만 것까지 잃고 가방에서 1개 빠짐). 밤에 연못으로 도망치면 어둠과 추위를 함께 감수한다.
+            // 수영하려고 바다에 들어갈 때도 같다(예전에는 넣어 두기만 해서 남은 시간이 그대로였다).
+            if (deep && torch.Held)
+            {
+                torch.Lose();
+                supplies?.TrySpend(TorchCost, null);
+                int left = supplies != null ? supplies.Get(ResourceType.Torch) : 0;
+                camp.Notify(left > 0 ? "횃불이 물에 젖어 꺼졌어요 (남은 횃불 " + left + ")" : "횃불이 물에 젖어 꺼졌어요");
+            }
             bool want = heldItem != null && supplies != null && heldItem.TryGetHeld(out var held) && held == ResourceType.Torch
-                && !swimming && !Health.Fainted;
+                && !deep && !Health.Fainted;
             if (want && !torch.Held)
             {
                 torch.Light(torch.Left <= 0);

@@ -36,6 +36,10 @@ namespace ProjectCE.Features.Hunting
         // 죽을 때 랙돌에 더하는 것: 달리던 속도 유지 비율, 화살 방향 밀기, 구르기(라디안/초), 충격.
         const float KeptSpeed = .6f, KnockSpeed = .6f, RollSpin = 2.5f, KnockImpulse = 25;
         const float StuckSeconds = 2;
+        // 생존자가 깊은 연못 물(짐승이 못 들어감)에 있으면 돌진하지 않고 물가(ShoreWait m 안)까지 와서 앞발을 구르며 기다린다.
+        // WaterBesiegeSeconds 넘게 기다리면 포기하고 WaterCalmSeconds 동안 다시 노리지 않는다(12-15, 연못이 무적 자리가 되지 않게).
+        const float WaterBesiegeSeconds = 35, ShoreWait = 2.5f, WaterCalmSeconds = 25;
+        float besiege;
         // 맞고 살아남으면 맞은 방향으로 HitPush(m)만큼 HitPushSeconds 동안 밀려난다(처음이 가장 빠르고 줄어듦).
         const float HitPush = .5f, HitPushSeconds = .2f;
 
@@ -251,7 +255,13 @@ namespace ProjectCE.Features.Hunting
                 case State.Alert:
                     Face(toPlayer, AlertTurn * dt);
                     action = 1;
-                    if (distance > GiveUp) { state = State.Wander; timer = 0; break; }
+                    if (distance > GiveUp) { besiege = 0; state = State.Wander; timer = 0; break; }
+                    if (island.DeepWater(player))
+                    {
+                        WaitAtShore(dt, toPlayer, distance, ref action);
+                        break;
+                    }
+                    besiege = 0;
                     if (timer <= 0) BeginCharge(player);
                     break;
                 case State.Flinch:
@@ -308,6 +318,30 @@ namespace ProjectCE.Features.Hunting
             // 막히면 다른 방향을 고르고, 그쪽으로 돌아 걸을 시간을 준다.
             heading = Quaternion.Euler(0, Random.Range(90f, 270f), 0) * heading;
             timer = Mathf.Max(timer, 2f);
+        }
+
+        // 깊은 물에 있는 생존자를 물가에서 기다린다. 멀면 물가까지 걸어오고, 다 오면 앞발을 구른다. 오래 기다리면 포기한다.
+        void WaitAtShore(float dt, Vector3 toPlayer, float distance, ref float action)
+        {
+            timer = AlertSeconds;
+            besiege += dt;
+            if (besiege >= WaterBesiegeSeconds)
+            {
+                besiege = 0;
+                calm = WaterCalmSeconds;
+                state = State.Wander;
+                timer = 0;
+                speed = 0;
+                return;
+            }
+            var way = Flat(toPlayer);
+            if (distance > ShoreWait && !island.DeepWater(body.position + way.normalized))
+            {
+                action = 0;
+                speed = WalkSpeed;
+                Move(way, WalkSpeed * dt);
+            }
+            else speed = 0;
         }
 
         void Charge(float dt, Vector3 player)

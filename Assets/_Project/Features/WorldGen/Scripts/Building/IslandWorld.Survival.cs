@@ -43,6 +43,21 @@ namespace ProjectCE.Features.WorldGen
             return depth > 0f;
         }
 
+        public bool TryGetPondColumn(Vector3 position, out float surfaceY, out float depth)
+        {
+            surfaceY = 0f;
+            depth = 0f;
+            if (Map == null || !Map.Field.Contains(position.x, position.z)) return false;
+            foreach (var pond in PondShapes())
+            {
+                if (position.y >= pond.Center.y + 2f || !pond.Contains(position.x, position.z)) continue;
+                surfaceY = pond.Center.y;
+                depth = surfaceY - Map.Field.SampleHeight(position.x, position.z);
+                return depth > 0f;
+            }
+            return false;
+        }
+
         // 물가 찾기: 둘레를 ShoreRays 방향으로 나눠 ShoreStep 간격으로 걸어 나가며, 처음 물이 나오는 곳 중 가장 가까운 것을 고른다.
         private const int ShoreRays = 32;
         private const float ShoreStep = 0.1f;
@@ -73,17 +88,17 @@ namespace ProjectCE.Features.WorldGen
 
         // (x, z)가 물 위인지. 연못은 수면보다 땅이 낮은 곳(BuildPondSurface가 물을 그리는 곳), 바다는 해수면보다 ScoopDepth 넘게 낮은 곳.
         // 연못은 높이 차가 큰 다른 연못을 잘못 잡지 않게 서 있는 높이(nearY) 근처의 연못만 본다.
+        // 연못 둑 너머 낮은 땅이 물로 잡히지 않게, 수면 메시가 그리는 물가 모양(PondShape) 안만 본다.
         private bool WaterAt(float x, float z, float nearY)
         {
             var f = Map.Field;
             if (!f.Contains(x, z)) return false;
             float ground = f.SampleHeight(x, z);
             if (ground < -ScoopDepth) return true;
-            foreach (var l in Map.Landmarks)
+            foreach (var pond in PondShapes())
             {
-                if (l.Kind != IslandLandmarkKind.Pond || Mathf.Abs(nearY - l.Position.y) > 2f) continue;
-                float dx = x - l.Position.x, dz = z - l.Position.z, r = l.Radius * 2f + 6f;
-                if (dx * dx + dz * dz <= r * r && ground < l.Position.y - ScoopDepth) return true;
+                if (Mathf.Abs(nearY - pond.Center.y) > 2f) continue;
+                if (ground < pond.Center.y - ScoopDepth && pond.Contains(x, z)) return true;
             }
             return false;
         }
