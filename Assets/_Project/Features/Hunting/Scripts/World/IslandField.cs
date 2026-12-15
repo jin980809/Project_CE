@@ -1068,7 +1068,10 @@ namespace ProjectCE.Features.Hunting
                 liftSpeed = 0;
             }
             if (bodyGrounded) jumpBase = null;
-            if ((flags & CollisionFlags.Above) != 0 && liftSpeed > 0) liftSpeed = 0;
+            // 머리가 천장에 막히면 오르던 속도를 버린다(안 그러면 그 속도가 다할 때까지 천장에 붙어 떠 있음).
+            // CollisionFlags.Above는 머리 쪽이 울퉁불퉁한 바위 벽에 스치기만 해도 켜져서, 벽 앞에서 뛰면 조금 오르다 떨어졌다(12-15).
+            // 그래서 이번 프레임에 오르려던 높이의 30%도 못 올랐을 때만 막힌 것으로 본다. 벽에 스치면 벽을 따라 계속 오른다.
+            if (liftSpeed > 0 && motion.y > 0 && _player.position.y - beforeY < motion.y * .3f) liftSpeed = 0;
             // 낙하 데미지: 공중에서 가장 높았던 발 높이에서 내려앉은 높이만큼.
             float footY = _player.position.y;
             if (Airborne) fallTop = fallTop.HasValue ? Mathf.Max(fallTop.Value, footY) : footY;
