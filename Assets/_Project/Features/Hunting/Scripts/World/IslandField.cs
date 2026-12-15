@@ -736,11 +736,25 @@ namespace ProjectCE.Features.Hunting
             }
             IgnoreUnfinishedConstruction();
             var before = _player.position;
+            body.slopeLimit = WalkLimit(step);
             body.Move(step);
             var moved = _player.position - before;
             moved.y = 0;
             movedThisFrame += moved.magnitude;
             return moved.magnitude;
+        }
+
+        // 이번 걸음에서 걸어 오를 수 있는 가장 가파른 경사(도). 서 있을 수 있는 경사(StandLimit)와 같게 맞춘다(12-15 사용자: 이끼 바위 초록 면은 걸어서도 오름).
+        // 앞에 닿을 면이 있으면 그 면, 없으면 발밑 면 기준. CharacterController의 걷기 한도는 하나뿐이라 걸음마다 바꾼다.
+        float WalkLimit(Vector3 step)
+        {
+            Collider surface = bodyContact != null && bodyContact.HasGround ? bodyContact.GroundCollider : null;
+            var center = _player.position + body.center;
+            var half = Vector3.up * (BodyHeight * .5f - BodyRadius);
+            if (Physics.CapsuleCast(center + half, center - half, BodyRadius, step.normalized, out var hit, step.magnitude + BodySkin * 2,
+                    standMask, QueryTriggerInteraction.Ignore))
+                surface = hit.collider;
+            return Mathf.Acos(StandLimit(surface)) * Mathf.Rad2Deg;
         }
 
         // 다 짓지 않은 건축 부지는 지나갈 수 있다(예전 판정과 같음). 몸 가까운 부품마다 충돌을 켜고 끈다.
@@ -1021,9 +1035,9 @@ namespace ProjectCE.Features.Hunting
             }
             else if (bodyGrounded && liftSpeed <= 0)
             {
-                // 땅에 붙인다. 이번 프레임 수평으로 간 만큼 비탈 한도(SlopeLimit)로 내려갈 수 있는 높이까지 더 내린다.
+                // 땅에 붙인다. 이번 프레임 수평으로 간 만큼 걷기 한도(이끼 바위면 그 초록 경사)로 내려갈 수 있는 높이까지 더 내린다.
                 liftSpeed = 0;
-                down = StickDown * dt + movedThisFrame * Mathf.Tan(SlopeLimit * Mathf.Deg2Rad);
+                down = StickDown * dt + movedThisFrame * Mathf.Tan(Mathf.Max(SlopeLimit, body.slopeLimit) * Mathf.Deg2Rad);
             }
             else if (sliding)
             {
