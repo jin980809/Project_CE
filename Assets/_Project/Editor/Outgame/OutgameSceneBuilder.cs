@@ -18,6 +18,12 @@ namespace ProjectCE.Editor
     /// </summary>
     public static class OutgameSceneBuilder
     {
+        // 대기실 캐릭터 동작: 서 있기(인게임과 같은 클립), 들어올 때 인사, 준비할 때 환호
+        private const string IdleClipPath = "Assets/_Project/Features/Player/Resources/Player/Animations/505 Survival Mocap - UE5/IP/Idle/IP_idle_normal.anim";
+        private const string SocialClipDir = "Assets/Kevin Iglesias/Human Animations/Animations/Male/Social/";
+        private const string GreetClipPath = SocialClipDir + "Conversation/HumanM@HandWave01.fbx";
+        private const string ReadyClipPath = SocialClipDir + "Emotions/HumanM@Cheer01.fbx";
+
         private const string ScenePath = "Assets/_Project/Scenes/Main/Outgame.unity";
         private const string FontPath = "Assets/_Project/Shared/Art/Fonts/Pretendard/public/static/Pretendard-Regular.otf";
         private const string BoldFontPath = "Assets/_Project/Shared/Art/Fonts/Pretendard/public/static/Pretendard-Bold.otf";
@@ -102,6 +108,7 @@ namespace ProjectCE.Editor
             Wire(rig, ("_flow", flow), ("_titlePose", pose),
                 ("_lobbyPose", backdrop.transform.Find(TitleBackdropBuilder.LobbyCameraPoseName)));
             WireArray(rig, "_lobbySpots", spots);
+            PlaceLobbyCharacters(flow, rig);
 
             camera.clearFlags = CameraClearFlags.Skybox;
             camera.nearClipPlane = .3f;
@@ -115,6 +122,29 @@ namespace ProjectCE.Editor
             {
                 atmosphere.Apply();
             }
+        }
+
+        // 대기실 명단대로 캐릭터를 세우는 것. 모델은 실행 중에 만들고(CharacterModels), 동작 클립만 여기서 연결한다.
+        private static void PlaceLobbyCharacters(OutgameFlow flow, OutgameCameraRig rig)
+        {
+            var characters = flow.gameObject.AddComponent<LobbyCharacters>();
+            Wire(characters, ("_flow", flow), ("_rig", rig),
+                ("_idle", LoadClip(IdleClipPath)), ("_greet", LoadClip(GreetClipPath)), ("_ready", LoadClip(ReadyClipPath)));
+        }
+
+        // .anim은 그대로, FBX는 안에 든 클립(미리보기용 제외)을 꺼낸다.
+        private static AnimationClip LoadClip(string path)
+        {
+            foreach (var asset in AssetDatabase.LoadAllAssetsAtPath(path))
+            {
+                if (asset is AnimationClip clip && !clip.name.StartsWith("__preview__", System.StringComparison.Ordinal))
+                {
+                    return clip;
+                }
+            }
+
+            Debug.LogWarning($"[OutgameSceneBuilder] 대기실 동작 클립을 찾지 못했습니다: {path}");
+            return null;
         }
 
         // 환경 프리팹의 Global Volume(블룸·톤매핑)이 보이게 카메라 포스트프로세싱을 켠다. 이 어셈블리는 URP를 참조하지 않아 이름으로 찾는다.
@@ -499,7 +529,7 @@ namespace ProjectCE.Editor
         private static void WaitingRoomScreen(RectTransform parent)
         {
             var screen = MakeScreen(parent, "WaitingRoomScreen");
-            // 틀은 비워 뒤의 땅(대기실 카메라)이 보이게 한다. 자리 칸 아래에 나중에 캐릭터가 선다.
+            // 틀은 비워 뒤의 땅(대기실 카메라)이 보이게 한다. 자리 칸 아래에 캐릭터가 선다(LobbyCharacters).
             var frame = MakePanel(screen, "Frame", Color.clear, Center(0, -10, 1820, 1000));
             MakePanel(frame, "Header", PanelColor, TopLeft(30, -24, 930, 130));
             var title = MakeLabel(frame, "Title", "방 이름", 40, _font, Color.white, TextAnchor.MiddleLeft, TopLeft(56, -40, 900, 56));
@@ -533,7 +563,7 @@ namespace ProjectCE.Editor
             WireArray(screen.GetComponent<WaitingRoomScreen>(), "_seats", seats);
         }
 
-        // 자리 하나: 닉네임, 상태 표시, 사람 모양(머리·몸), 자리 번호. 비면 "빈 자리" 칸.
+        // 자리 하나: 닉네임, 상태 표시, 캐릭터가 보일 빈 곳, 자리 번호. 비면 "빈 자리" 칸.
         private static SeatView Seat(RectTransform frame, int index, float x)
         {
             var seat = MakePanel(frame, $"Seat{index + 1}", Color.clear, Center(x, 40, 190, 640));
@@ -542,8 +572,7 @@ namespace ProjectCE.Editor
             var name = MakeLabel(nameBox, "Text", "플레이어", 28, _font, Color.white, TextAnchor.MiddleCenter, Stretch(4));
             var badge = MakePanel(filled, "Badge", RowColor, Top(0, -78, 190, 56));
             var badgeText = MakeLabel(badge, "Text", "준비 중", 28, _font, Color.white, TextAnchor.MiddleCenter, Stretch());
-            MakePanel(filled, "Head", RowColor, Top(0, -170, 90, 90));
-            MakePanel(filled, "Body", RowColor, Top(0, -280, 96, 236));
+            // 이 아래는 비워 둔다. 뒤의 땅에 선 캐릭터(LobbyCharacters)가 보이는 자리.
             var number = MakeLabel(seat, "Number", "1", 30, _font, Color.white, TextAnchor.MiddleCenter, Bottom(0, 0, 190, 50));
 
             var empty = MakePanel(seat, "Empty", new Color(RowColor.r, RowColor.g, RowColor.b, .6f), Stretch());
