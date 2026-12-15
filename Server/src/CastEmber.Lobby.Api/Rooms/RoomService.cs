@@ -53,10 +53,12 @@ public sealed class RoomService(
             throw new ApiException(400, ErrorCodes.RoomPasswordInvalid, $"비밀번호는 {Options.PasswordMaxLength}자 이하여야 합니다.");
         }
 
-        // 지금은 LAN 테스트라 방장이 보낸 IP를 그대로 쓴다. 릴레이를 붙이면 서버가 정한 주소로 바뀐다.
-        if (!IPAddress.TryParse(request.Address, out var address) || request.Port is not (>= 1 and <= 65535))
+        // 방장 주소는 두 가지다: 같은 공유기용 IP, 또는 인터넷용 EOS 주소("eos:" + EOS ProductUserId 32자).
+        // 포트는 EOS 주소일 때도 받는다(같은 PC·공유기 테스트용 KCP 포트).
+        var address = NormalizeHostAddress(request.Address);
+        if (address is null || request.Port is not (>= 1 and <= 65535))
         {
-            throw new ApiException(400, ErrorCodes.RoomAddressInvalid, "방장 주소(IP)와 포트(1~65535)가 올바르지 않습니다.");
+            throw new ApiException(400, ErrorCodes.RoomAddressInvalid, "방장 주소(IP 또는 EOS 주소)와 포트(1~65535)가 올바르지 않습니다.");
         }
 
         await using var connection = await db.OpenAsync(ct);
@@ -96,7 +98,7 @@ public sealed class RoomService(
                 Days = daysSurvived,
                 Name = name,
                 PasswordHash = password is null ? null : Hasher.HashPassword(HashUser, password),
-                Address = address.ToString(),
+                Address = address,
                 Port = request.Port,
                 Options.MaxPlayers,
                 Now = now,
@@ -271,5 +273,25 @@ public sealed class RoomService(
         public bool Locked { get; init; }
         public DateTime? LastPlayedAt { get; init; }
         public bool InProgress { get; init; }
+    }
+
+    public const string EosAddressPrefix = "eos:";
+
+    /// <summary>방장 주소 확인. IP는 표준 모양으로 바꾸고, EOS 주소는 그대로 돌려준다. 올바르지 않으면 null.</summary>
+    internal static string? NormalizeHostAddress(string? raw)
+    {
+        var value = raw?.Trim();
+        if (string.IsNullOrEmpty(value))
+        {
+            return null;
+        }
+
+        if (value.StartsWith(EosAddressPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            var id = value[EosAddressPrefix.Length..];
+            return id.Length == 32 && id.All(Uri.IsHexDigit) ? EosAddressPrefix + id : null;
+        }
+
+        return IPAddress.TryParse(value, out var ip) ? ip.ToString() : null;
     }
 }
