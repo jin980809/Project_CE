@@ -119,48 +119,6 @@ namespace ProjectCE.Features.Hunting
             DefineLadder(Activity.Climb, climbClips, ClimbUprightClip, ClimbLeaningClip);
             DefineLadder(Activity.ClimbExit, exitClips, ExitUprightClip, ExitLeaningClip);
             DefineLadder(Activity.ClimbEnter, enterClips, EnterUprightClip, EnterLeaningClip);
-            // 벽 짚기는 기운 오르기 클립의 첫 프레임을 따로 한 벌 넣어 쓴다(사다리 오르기와 시간이 달라서).
-            if (climbClips.Leaning >= 0) braceClip = Copy(climbClips.Leaning);
-        }
-
-        // ---- 가파른 면 짚기(12-15)
-        // 비탈 한도보다 가파른 면(돌산 옆면 등)을 미끄러지는 동안 두 손·발을 벽에 붙인 자세를 보인다.
-        // 벽 짚기 전용 클립이 없어서, 75° 사다리 오르기 클립의 첫 프레임(가로대 두 개를 쥐고 매달린 자세)을 멈춰 쓴다.
-        // 클립은 수직에서 15° 누운 벽에 맞춰져 있으므로, 면이 더 누웠으면 그만큼 몸 전체를 발을 축으로 앞으로 눕힌다.
-
-        /// <summary>가파른 면을 미끄러지는 중이면 true. 매 프레임 정한다.</summary>
-        public bool WallBrace { get; set; }
-        /// <summary>짚은 면이 수직에서 누운 각도(도, 0 = 수직 벽). WallBrace일 때만 읽는다.</summary>
-        public float WallLean { get; set; }
-        /// <summary>벽 짚기 자세가 보이는 정도(0~1). 활을 등에 멜 때 쓴다.</summary>
-        public float WallBraceWeight => braceWeight;
-
-        // 짚는 자세로 넘어가는 시간과 풀리는 시간(초), 몸을 눕히는 한도(도)와 빠르기(도/초).
-        const float BraceIn = .12f, BraceOut = .25f, BraceMaxLean = 45f, BraceLeanRate = 120f;
-        int braceClip = -1;
-        float braceWeight, braceLean = ClimbClipLean;
-
-        // 다른 클립 몫을 줄이고 벽 짚기 클립을 섞는다. Tick에서 가중치를 다 정한 뒤 부른다.
-        void BlendBrace(float dt)
-        {
-            braceWeight = Mathf.MoveTowards(braceWeight, WallBrace ? 1 : 0, dt / (WallBrace ? BraceIn : BraceOut));
-            if (WallBrace) braceLean = Mathf.MoveTowards(braceLean, Mathf.Clamp(WallLean, 0, BraceMaxLean), BraceLeanRate * dt);
-            if (braceClip < 0 || braceWeight <= 0) return;
-            for (int i = 0; i < weights.Length; i++) weights[i] *= 1 - braceWeight;
-            weights[braceClip] += braceWeight;
-        }
-
-        // 클립을 평가한 뒤: 면 기울기와 클립 기울기(15°)의 차이만큼 몸 전체를 발(모델 원점)을 축으로 기울인다.
-        void PlaceBrace()
-        {
-            if (climbHips == null || braceClip < 0 || braceWeight <= 0) return;
-            float over = (braceLean - ClimbClipLean) * braceWeight;
-            if (Mathf.Abs(over) < .01f) return;
-            var root = animator.transform;
-            var tilt = Quaternion.Euler(over, 0, 0);
-            var hips = root.InverseTransformPoint(climbHips.position);
-            var turn = root.rotation * tilt * Quaternion.Inverse(root.rotation);
-            climbHips.SetPositionAndRotation(root.TransformPoint(tilt * hips), turn * climbHips.rotation);
         }
 
         void DefineLadder(Activity activity, LadderClips clips, string upright, string leaning)
@@ -198,7 +156,6 @@ namespace ProjectCE.Features.Hunting
             // 반복 클립이 아니지만 끝 시간에서 처음으로 감기지 않게 조금 앞에서 멈춘다.
             SetTimes(exitClips, Mathf.Min(LadderTop, .999f));
             SetTimes(enterClips, Mathf.Min(LadderTop, .999f));
-            if (braceClip >= 0) times[braceClip] = 0;
         }
 
         void SetTimes(LadderClips clips, float at)

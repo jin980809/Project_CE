@@ -503,7 +503,6 @@ namespace ProjectCE.Features.Hunting
             }
 
             SplitClimb();
-            BlendBrace(dt);
 
             // 움찔: 들어갈 때 빠르게, 끝날 때 천천히 빠진다.
             if (flinchTime >= 0)
@@ -538,7 +537,7 @@ namespace ProjectCE.Features.Hunting
                 if (weights[i] > 0) playables[i].SetTime(times[i]);
             }
             // 횃불 든 오른팔: 활동(앉기·마시기 등) 중에는 그 클립의 팔을 그대로 둔다.
-            torchWeight = Mathf.MoveTowards(torchWeight, Mathf.Clamp01(TorchArm) * (1 - act) * (1 - braceWeight), dt / TorchArmBlend);
+            torchWeight = Mathf.MoveTowards(torchWeight, Mathf.Clamp01(TorchArm) * (1 - act), dt / TorchArmBlend);
             if (torchArm.IsValid())
             {
                 torchClock += dt;
@@ -561,9 +560,8 @@ namespace ProjectCE.Features.Hunting
             }
             graph.Evaluate(0);
             PlaceClimb(dt);
-            PlaceBrace();
             // 걷기·달리기 클립은 고개를 숙여 땅을 보고 걸어서, 움직이는 만큼 시선을 수평으로 들어 준다.
-            LevelHead(moveWeight * (1 - braceWeight));
+            LevelHead(moveWeight);
         }
 
         public void Dispose()
