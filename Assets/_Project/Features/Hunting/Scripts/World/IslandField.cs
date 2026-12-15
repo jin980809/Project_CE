@@ -382,6 +382,8 @@ namespace ProjectCE.Features.Hunting
         float slideFrom = SlopeLimit;
         // 미끄러지는데 거의 내려가지 못한 시간(초). 작은 턱·틈에 걸리면 이 시간만큼 면 바깥쪽으로 세게 민다.
         float slideStuck;
+        // 미끄러지다 설 수 있는 면에 닿은 채 지난 시간(초). SlideSettleSeconds가 되어야 선 것으로 본다.
+        float slideSettle;
         CharacterController body;
         // 몸이 Move 중에 실제로 닿은 발밑 면(미끄러짐 판정).
         BodyContact bodyContact;
@@ -696,7 +698,7 @@ namespace ProjectCE.Features.Hunting
         // 그런 면에서는 땅이 아니라서 뛸 수 없고(벽 타고 오르기 방지), 경사에 따라 빨라지며 미끄러져 내려간다.
         // MinSlideSpeed·MaxSlideSpeed: 서 있을 수 있는 경사 바로 위·SteepSlope(80°) 이상에서의 속도(m/s). SlideMinPull: 가장 느릴 때의 가속(중력 대비, 80°에서 1).
         // SlidePush: 턱·틈에 걸려 SlideStuckSeconds 동안 못 내려가면 면 바깥쪽으로 미는 속도(m/s).
-        const float MinSlideSpeed = 2, MaxSlideSpeed = 9, SteepSlope = 80, SlideMinPull = .3f, SlidePush = 2.5f, SlideStuckSeconds = .25f;
+        const float MinSlideSpeed = 2, MaxSlideSpeed = 9, SteepSlope = 80, SlideMinPull = .3f, SlidePush = 2.5f, SlideStuckSeconds = .25f, SlideSettleSeconds = .1f;
         const int IgnoreRaycastLayer = 2;
         int standMask;
         float movedThisFrame;
@@ -733,6 +735,19 @@ namespace ProjectCE.Features.Hunting
             {
                 Vector3 next = _player.position + step;
                 if (!island.MapArea.Contains(new Vector2(next.x, next.z))) return 0;
+            }
+            // 미끄러지는 중에는 그 면 쪽으로 파고드는 걸음을 뺀다(옆으로·바깥으로만 간다).
+            // 예전에는 걸린 몸을 바깥으로 미는 힘(SlidePush)과 벽 쪽으로 가는 입력이 서로 밀어 벽에 낀 채 덜덜 떨었다(12-15).
+            if (sliding)
+            {
+                var outward = new Vector3(slideNormal.x, 0, slideNormal.z);
+                if (outward.sqrMagnitude > 1e-6f)
+                {
+                    outward.Normalize();
+                    float into = -Vector3.Dot(step, outward);
+                    if (into > 0) step += outward * into;
+                    if (step.sqrMagnitude < 1e-10f) return 0;
+                }
             }
             IgnoreUnfinishedConstruction();
             var before = _player.position;
@@ -1063,7 +1078,22 @@ namespace ProjectCE.Features.Hunting
             var flags = body.Move(motion);
             bool below = (flags & CollisionFlags.Below) != 0;
             // 뛰어오르는 중(liftSpeed > 0)에 스친 면은 따지지 않는다.
-            sliding = below && liftSpeed <= 0 && SteepUnder(out slideNormal, out slideFrom);
+            bool wasSliding = sliding;
+            if (below && liftSpeed <= 0 && SteepUnder(out var steepNormal, out float steepFrom))
+            {
+                sliding = true;
+                slideNormal = steepNormal;
+                slideFrom = steepFrom;
+                slideSettle = 0;
+            }
+            // 미끄러지다 설 수 있는 면에 닿아도 SlideSettleSeconds 동안 계속 닿아 있어야 선 것으로 본다.
+            // 벽 아래 작은 턱에서 섰다·미끄러졌다가 프레임마다 바뀌면 착지·공중 자세가 번갈아 나와 부르르 떨었다(12-15).
+            else if (below && wasSliding && slideSettle < SlideSettleSeconds)
+            {
+                slideSettle += dt;
+                sliding = true;
+            }
+            else sliding = false;
             if (sliding)
             {
                 // 내려가야 할 만큼 못 내려가면 걸린 시간을 센다(바깥으로 미는 힘이 그만큼 커짐).
