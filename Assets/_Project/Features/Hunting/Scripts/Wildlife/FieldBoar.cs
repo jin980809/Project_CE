@@ -49,6 +49,8 @@ namespace ProjectCE.Features.Hunting
         float timer, clock, phase, speed, walk, gallop, travelled, calm, stuck;
         // 막혀서 비껴 갈 때 지난번 고른 쪽(IslandField.SteerStep), 비껴 간 쪽으로 몸을 돌리는 빠르기(°/초).
         float steerSide;
+        // 거닐다 가려는 쪽이 몸 방향과 이만큼(°) 넘게 다르면 걷지 않고 제자리에서 TurnInPlace(°/초)로 먼저 돈다.
+        const float TurnFirstAngle = 30, TurnInPlace = 180;
         const float SteerTurn = 360f;
         bool moving, settled;
 
@@ -297,12 +299,15 @@ namespace ProjectCE.Features.Hunting
             }
             speed = moving ? WalkSpeed : 0;
             if (!moving) return;
-            Face(heading, 90 * dt);
+            // 가려는 쪽과 몸 방향이 크게 다르면(막혀서 돌아서는 중) 제자리에서 먼저 돈다.
+            // 예전에는 바위를 본 채 바로 걸어 또 막히고, 0.3초마다 섰다 걷다 방향을 다시 골라 바위 앞에서 덜덜 떨었다(12-15).
+            bool turning = Vector3.Angle(Flat(body.forward), heading) > TurnFirstAngle;
+            Face(heading, (turning ? TurnInPlace : 90) * dt);
+            if (turning) return;
             if (Move(Flat(body.forward), WalkSpeed * dt)) return;
-            // 막히면 다른 방향을 고른다.
+            // 막히면 다른 방향을 고르고, 그쪽으로 돌아 걸을 시간을 준다.
             heading = Quaternion.Euler(0, Random.Range(90f, 270f), 0) * heading;
-            timer = Mathf.Min(timer, .3f);
-            moving = false;
+            timer = Mathf.Max(timer, 2f);
         }
 
         void Charge(float dt, Vector3 player)
