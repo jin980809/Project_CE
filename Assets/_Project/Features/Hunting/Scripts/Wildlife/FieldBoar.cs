@@ -6,7 +6,8 @@ namespace ProjectCE.Features.Hunting
     // 돌진은 출발할 때 방향을 정하고 거의 꺾지 않아서, 옆으로 비키면 지나쳐 미끄러지고 숨을 고른다.
     // 화살을 맞으면 도망 대신 바로 돌진하고, 체력이 다하면 RatRagdoll처럼 뼈 랙돌로 쓰러진다. 손질은 쓰러진 자리에서만 한다.
     // 모델·모션은 Animal pack deluxe 멧돼지(Resources/Hunting/Models/Pack/Boar, preview/animal 12-15. 예전 코드 모델은 FieldBoar.fbx).
-    // 팩 멧돼지는 몸길이가 1.9m 가까이 되어서 0.8배로 줄인다. 앞발 구르기 클립이 없어 경계 동작은 ATTACK(머리 치켜들기), 질주는 RUN.
+    // 팩 멧돼지는 몸길이가 1.9m 가까이 되어서 0.8배로 줄인다. 질주는 RUN. 앞발 구르기 클립이 없어 경계 때는 서서 노려보기만 하고,
+    // ATTACK(머리 치켜들기)은 돌진하다 생존자에게 닿을 때 들이받는 동작으로 쓴다(12-15 사용자 요청).
     public sealed class FieldBoar : System.IDisposable
     {
         enum State { Wander, Alert, Charge, Skid, Recover, Flinch, Dead }
@@ -28,6 +29,8 @@ namespace ProjectCE.Features.Hunting
         public const float GoreDamage = 25;
         // 맞았을 때 멈칫하는 시간.
         const float FlinchSeconds = .3f;
+        // 들이받기(ATTACK, 21프레임): 돌진 중 주둥이가 생존자에게 GoreReach + TossLead 안으로 들어오면 시작해 닿는 순간 머리가 올라가게 한다.
+        const float TossSeconds = .7f, TossLead = 1.6f;
         // 생존자가 쓰러져 있으면 이 시간 동안 관심을 끄고 돌아다닌다.
         const float CalmSeconds = 6;
         // 걷기 속도와 걸음 한 주기에 나가는 거리(m). 팩 WALK 0.93초·0.93m, RUN 0.47초·1.38m(Blender에서 앞발이 땅을 미는 거리로 잼) × Fit.
@@ -52,6 +55,8 @@ namespace ProjectCE.Features.Hunting
         readonly FieldMotion motion;
         readonly HitFlash flash;
         readonly PackRagdoll ragdoll;
+        // 들이받기 동작 진행 시간(초, 안 하면 -1)과 섞는 비율.
+        float toss = -1, tossWeight;
         State state = State.Wander;
         Vector3 heading, velocity, push;
         float timer, clock, phase, speed, walk, gallop, travelled, calm, stuck;
@@ -260,7 +265,7 @@ namespace ProjectCE.Features.Hunting
                     break;
                 case State.Alert:
                     Face(toPlayer, AlertTurn * dt);
-                    action = 1;
+                    // 경계: 머리 치켜들기는 들이받을 때 쓰므로 여기서는 노려보기만 한다.
                     if (distance > GiveUp) { besiege = 0; state = State.Wander; timer = 0; break; }
                     if (island.DeepWater(player))
                     {
@@ -367,6 +372,7 @@ namespace ProjectCE.Features.Hunting
             var nose = Nose;
             var gap = player - nose; float up = gap.y; gap.y = 0;
             // 한 번 들이받으면 그대로 지나쳐 미끄러진다(밀려난 생존자를 연달아 들이받지 않게).
+            if (toss < 0 && gap.magnitude < GoreReach + TossLead) toss = 0;
             if (gap.magnitude < GoreReach && Mathf.Abs(up) < GoreHeight && island.Gore(body.position, heading, GoreDamage, player))
             {
                 EndCharge(false);
@@ -433,8 +439,10 @@ namespace ProjectCE.Features.Hunting
             float moved = speed > .05f && velocity.sqrMagnitude > .01f ? 1 : 0;
             gallop = Mathf.MoveTowards(gallop, moved * fast, dt * 6);
             walk = Mathf.MoveTowards(walk, moved * (1 - fast), dt * 6);
-            // Paw는 경계 동안 한 번 재생한다.
-            motion.Act(3, state == State.Alert ? 1 - Mathf.Clamp01(timer / AlertSeconds) : 0, action);
+            // 들이받기 머리 치켜들기(toss)를 한 번 재생한다.
+            if (toss >= 0 && (toss += dt) > TossSeconds) toss = -1;
+            tossWeight = Mathf.MoveTowards(tossWeight, toss >= 0 ? 1 : 0, dt * 10);
+            motion.Act(3, toss >= 0 ? toss / TossSeconds : 1, Mathf.Max(tossWeight, action));
             motion.Pose(clock, phase, walk, gallop);
         }
 

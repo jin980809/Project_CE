@@ -1790,7 +1790,7 @@ namespace ProjectCE.Features.Hunting
                     else if (fire.TakeOut()) ActAtFire(fire, SurvivorMotion.Activity.CookTake);
                     else if (HeldType is ResourceType put) UseAtFire(fire, put);
                 }
-                else if (carcass == null && NearCamp == null && nearby == null && nearbyRat == null && nearbyCritter == null)
+                else if (carcass == null && NearCamp == null && nearby == null && nearbyRat == null && nearbyCritter == null && packCatch == PackCritters.Catch.None)
                 {
                     // 물가: E로 손으로 떠 마시고, 빈 그릇을 들고 있으면 E로 그릇에 뜬다(12-11, 예전엔 들고 좌클릭).
                     // 퀵슬롯이 없는 씬은 예전처럼 E로 그릇에 뜨고, 그릇이 없으면 마신다.
@@ -2233,11 +2233,14 @@ namespace ProjectCE.Features.Hunting
                 line = GearHint() ?? line;
                 line = TentHint() ?? line;
                 line = LadderHint() ?? line;
+                line = PackHint() ?? line;
                 // 횃불은 우클릭이라 E 안내와 겹치지 않으므로 옆에 덧붙인다.
                 if (TorchHint() is string pull) line = line != null ? line + "   " + pull : pull;
             }
             // 물에 떨어진 창은 헤엄치면서도 줍는다.
             if (swimming && !PlayerFocus.CursorWanted) line = GearHint() ?? line;
+            // 죽은 상어는 헤엄치면서 고기를 얻는다.
+            if (swimming && packCatch == PackCritters.Catch.Shark) line = PackHint();
             if (line == null && !PlayerFocus.CursorWanted && !MovementLocked && !Stunned && !Picking && !swimming && !archer.Switching)
             {
                 if (aimBlocked && HuntInput.AimHeld) line = "막혀서 조준이 풀렸어요. [우클릭] 다시 조준";
@@ -2893,6 +2896,15 @@ namespace ProjectCE.Features.Hunting
         // 창이 무언가에 닿았으면 true. 짐승이면 상처를 주고 그 몸에 꽂히고, 땅·나무면 박힌다.
         bool StrikeSpear(ThrownSpear s, Vector3 from, Vector3 to)
         {
+            // 게·상어(PackCritters, 이 PC에서만 움직임): 창은 몸에 꽂지 않고 맞은 자리에 남긴다(상어가 끌고 가지 않게).
+            if (!s.ghost && PackStrike(from, to, 2, out var packPoint, out _))
+            {
+                s.tip = packPoint + s.velocity.normalized * SpearDepth;
+                PlaceSpear(s);
+                Startle(packPoint);
+                Settle(s);
+                return true;
+            }
             if (!HitAlong(from, to, out var point, out var hare, out var rat, out var critter, out var boar, out var wolf, out var deerHit)) return false;
             var way = s.velocity.normalized;
             object animal = null;
@@ -3196,6 +3208,16 @@ namespace ProjectCE.Features.Hunting
 
         bool Strike(Arrow arrow, Vector3 from, Vector3 to)
         {
+            // 게·상어(PackCritters, 이 PC에서만 움직임). 다른 사람 화살은 지나간다.
+            if (!arrow.ghost && PackStrike(from, to, 1, out var packPoint, out var packBone))
+            {
+                arrow.stuck = true;
+                arrow.tip = packPoint + arrow.velocity.normalized * RatPierce;
+                Place(arrow);
+                arrow.body.SetParent(packBone, true);
+                Startle(packPoint);
+                return true;
+            }
             if (!HitAlong(from, to, out var point, out var hare, out var rat, out var critter, out var boar, out var wolf, out var deerHit)) return false;
             arrow.stuck = true;
             arrow.tip = point + arrow.velocity.normalized * (hare != null || boar != null || wolf != null || deerHit != null ? .16f : rat != null || critter != null ? RatPierce : .07f);

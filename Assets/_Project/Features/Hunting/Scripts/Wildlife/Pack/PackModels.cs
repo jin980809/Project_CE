@@ -29,15 +29,16 @@ namespace ProjectCE.Features.Hunting
 
         /// <summary>
         /// 섬에서 쓰는 기본 크기(팩 원본 = 1). 팩 개구리·달팽이는 30cm 가까이 되고 독사는 1.5m라서 실제 크기에 가깝게 줄였다.
+        /// 바다 물고기는 처음 값(0.5~0.55)이 작아 보여서 2배로 키웠다(12-15, 길이 0.64~0.8m).
         /// 늑대·사슴·멧돼지·토끼·쥐는 원본 크기 그대로(늑대 몸길이 약 1.7m, 사슴 어깨 약 1.2m).
         /// </summary>
         public static float Scale(PackSpecies species)
         {
             switch (species)
             {
-                case PackSpecies.Perch: return .55f;
-                case PackSpecies.Pike: return .5f;
-                case PackSpecies.Salmon: return .55f;
+                case PackSpecies.Perch: return 1.1f;
+                case PackSpecies.Pike: return 1f;
+                case PackSpecies.Salmon: return 1.1f;
                 case PackSpecies.Frog: return .4f;
                 case PackSpecies.Snail: return .45f;
                 case PackSpecies.Butterfly: return .7f;
@@ -45,6 +46,29 @@ namespace ProjectCE.Features.Hunting
                 case PackSpecies.Shark: return .8f;
                 default: return 1;
             }
+        }
+
+        /// <summary>
+        /// 잡힌 물고기(창 끝·낚싯줄에 걸린 것): 움직이지 않는 팩 물고기(농어·강꼬치고기·연어 중 하나). 바다 물고기와 같은 모델이다.
+        /// ItemModelShape.Fish와 같은 축(머리 +z, 등 +y, 몸 가운데가 원점)이고 크기는 Scale × scale. 모델이 없으면 null.
+        /// </summary>
+        public static Transform Caught(string name, Transform parent, float scale = 1)
+        {
+            var species = (PackSpecies)Random.Range((int)PackSpecies.Perch, (int)PackSpecies.Salmon + 1);
+            var prefab = Prefab(species);
+            if (!prefab) return null;
+            var root = new GameObject(name).transform;
+            root.SetParent(parent, false);
+            var model = Object.Instantiate(prefab, root, false).transform;
+            model.localScale = Vector3.one * Scale(species);
+            // 보이기만 하는 소품: 애니메이션·부딪힘·그림자를 끈다(기본 자세가 곧게 편 물고기).
+            foreach (var animator in model.GetComponentsInChildren<Animator>()) animator.enabled = false;
+            foreach (var collider in model.GetComponentsInChildren<Collider>()) Object.Destroy(collider);
+            var renderer = model.GetComponentInChildren<Renderer>();
+            foreach (var r in model.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            if (renderer) model.localPosition -= root.InverseTransformPoint(renderer.bounds.center);
+            root.localScale = Vector3.one * scale;
+            return root;
         }
 
         public static string Folder(PackSpecies species) => "Pack/" + species;
