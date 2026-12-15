@@ -13,6 +13,19 @@ MonoBehaviour:
   m_Name: RecipeDatabase
   m_EditorClassIdentifier: ProjectCE.Features::ProjectCE.Features.Inventory.RecipeDatabase
   _recipes:
+  - _id: stone_knife
+    _name: "\uB3CC\uCE7C"
+    _where: 0
+    _seconds: 2.5
+    _output: 52
+    _outputAmount: 1
+    _costs:
+    - _type: 1
+      _amount: 1
+    - _type: 0
+      _amount: 1
+    - _type: 47
+      _amount: 1
   - _id: stone_axe
     _name: "\uB3CC\uB3C4\uB07C"
     _where: 0

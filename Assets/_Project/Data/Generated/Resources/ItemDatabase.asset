@@ -413,3 +413,35 @@ MonoBehaviour:
     _hold: 1
     _sheet: 0
     _durability: 100
+  - _id: stone_knife
+    _type: 52
+    _name: "\uB3CC\uCE7C"
+    _category: 2
+    _stack: 1
+    _hold: 1
+    _sheet: 0
+    _durability: 60
+  - _id: island_fedora
+    _type: 53
+    _name: "\uBC00\uC9DA \uBAA8\uC790"
+    _category: 3
+    _stack: 1
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: hawaiian_shirt
+    _type: 54
+    _name: "\uD558\uC640\uC774\uC548 \uC154\uCE20"
+    _category: 3
+    _stack: 1
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: cotton_shorts
+    _type: 55
+    _name: "\uBA74 \uBC18\uBC14\uC9C0"
+    _category: 3
+    _stack: 1
+    _hold: 0
+    _sheet: 0
+    _durability: 0

@@ -61,6 +61,17 @@ namespace ProjectCE.Features.LocalMulti
         // 퀵슬롯에서 든 아이템(ResourceType 번호, -1 맨손)과 퀵슬롯 도구(종류 비트): HeldItemView가 손·등·허리에 그린다.
         [SyncVar] private short _heldItem = -1;
         [SyncVar] private ulong _stow;
+        [SyncVar(hook = nameof(TravelWearChanged))] private byte _travelWear;
+        private SurvivorOutfit _travelOutfit;
+
+        private void TravelWearChanged(byte before, byte after) => _travelOutfit?.Show(new TravelWear(after));
+
+        [Server]
+        private void RefreshTravelWear()
+        {
+            if (connectionToClient != null && HostAuthority.HostPlayers.TryGet(connectionToClient.connectionId, out var player))
+                _travelWear = PlayerEquipment.TravelGearFromSnapshot(player.Worn).Mask;
+        }
 
         // 방장: 참가자가 보낸 손에 든 것·메는 것. 사본 가방에 있는 것만 SyncVar로 퍼뜨리고,
         // 가방 보고가 조금 늦게 와도 저절로 맞도록 가끔 다시 맞춘다.
@@ -155,7 +166,11 @@ namespace ProjectCE.Features.LocalMulti
                 WatchShots();
                 ReportInstall();
                 ReportRescue();
-                if (isServer) WatchBase();
+                if (isServer)
+                {
+                    WatchBase();
+                    RefreshTravelWear();
+                }
                 return;
             }
             if (isServer) WatchBase();
@@ -163,6 +178,7 @@ namespace ProjectCE.Features.LocalMulti
             {
                 _itemRecheckAt = Time.unscaledTime + ItemRecheckInterval;
                 ApplyAskedItems();
+                RefreshTravelWear();
             }
             Animate(Time.deltaTime);
             PlaceModel(Time.deltaTime);
@@ -482,7 +498,7 @@ namespace ProjectCE.Features.LocalMulti
             SpearTarget = _spearTarget,
             Swings = _swings,
             // 든 아이템은 방장이 가방으로 확인한 값(_heldItem). 도끼·곡괭이면 휘두르기를 내려찍기로 보인다.
-            ToolHeld = ResourceTypeNames.IsAxe((ResourceType)_heldItem) || _heldItem == (short)ResourceType.StonePickaxe
+            ToolHeld = ResourceTypeNames.IsAxe((ResourceType)_heldItem) || _heldItem == (short)ResourceType.StoneKnife || _heldItem == (short)ResourceType.StonePickaxe
                 || _heldItem == (short)ResourceType.Shovel,
             Hares = _hares,
             Rats = _rats,
@@ -519,6 +535,8 @@ namespace ProjectCE.Features.LocalMulti
             }
             model.name = "Model";
             KeepModel(model.transform);
+            _travelOutfit = model.GetComponentInChildren<SurvivorOutfit>();
+            _travelOutfit?.Show(new TravelWear(_travelWear));
 
             try
             {

@@ -104,6 +104,12 @@ namespace ProjectCE.Features.Inventory
             if (_inventory.Get(ResourceType.EmergencyAxe) == 0) _inventory.Add(ResourceType.EmergencyAxe, 1);
             // 운동화는 가방이 아니라 신발 칸에 신은 채로 시작한다(기획서 8-3). 장비 칸이 없거나 이미 신고 있으면 예전처럼 가방에.
             var equipment = (_inventoryBehaviour as Component)?.GetComponent<PlayerEquipment>();
+            if (equipment != null)
+            {
+                equipment.TryWearNew(ResourceType.IslandFedora);
+                equipment.TryWearNew(ResourceType.HawaiianShirt);
+                equipment.TryWearNew(ResourceType.CottonShorts);
+            }
             bool wearing = equipment != null && equipment.TryGet(PlayerEquipment.Slot.Shoes, out var shoes) && shoes == ResourceType.Sneakers;
             if (!wearing && _inventory.Get(ResourceType.Sneakers) == 0 && (equipment == null || !equipment.TryWearNew(ResourceType.Sneakers)))
                 _inventory.Add(ResourceType.Sneakers, 1);

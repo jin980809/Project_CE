@@ -79,5 +79,9 @@ namespace ProjectCE.Core
         Splint,
         MedicalSaline,
         EmergencyAxe,
+        StoneKnife,
+        IslandFedora,
+        HawaiianShirt,
+        CottonShorts,
     }
 }
