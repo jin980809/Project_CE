@@ -11,7 +11,7 @@ namespace ProjectCE.Features.WorldGen
     public static class IslandMapGenerator
     {
         /// <summary>생성 규칙이 바뀌어 같은 시드에서 다른 섬이 나오면 올립니다. 저장된 섬과 맞지 않을 때 경고에 씁니다.</summary>
-        public const int GenVersion = 18;
+        public const int GenVersion = 20;
 
         public static IslandMap Generate(ulong seed, IslandShapeParams p, IslandRules rules)
         {
@@ -125,7 +125,7 @@ namespace ProjectCE.Features.WorldGen
             // 가운데를 섬 안쪽으로 조금 옮겨 거점 터까지 덮고, 바다 쪽은 해변이라 깎을 것이 거의 없습니다.
             float cx = campX - toSea.x * 8f, cz = campZ - toSea.y * 8f;
             float turn = (float)Math.Atan2(toSea.y, toSea.x);
-            float reach = StartZoneLevelRadius * 1.3f + StartZoneLevelEdge;
+            const float reach = 115f;
             int n = f.Resolution;
             int r = (int)Math.Ceiling(reach / f.Cell) + 1;
             int ix = (int)Math.Round((cx - f.Origin) / f.Cell), iz = (int)Math.Round((cz - f.Origin) / f.Cell);
@@ -148,14 +148,17 @@ namespace ProjectCE.Features.WorldGen
                         radius *= (1.15f - 0.25f * along) * (1f + 0.25f * wobble);
                     }
                     float m = 1f - IslandShapeBuilder.Smooth(IslandShapeBuilder.Saturate((d - radius) / StartZoneLevelEdge));
-                    if (m <= 0f) continue;
+                    // 시작 연못에 필요한 고도는 해변부터 완만하게 확보한다. 물가 둘레에는 흙을 쌓지 않는다.
+                    float inland = IslandShapeBuilder.Smooth(IslandShapeBuilder.Saturate((f.Coast[i] - 12f) / 30f));
+                    float fade = 1f - IslandShapeBuilder.Smooth(IslandShapeBuilder.Saturate((d - 70f) / (reach - 70f)));
                     // 캠프에서 멀어질수록 아주 조금 높아지는 완만한 바닥 + 작은 기복(±0.4m).
                     float cd = (float)Math.Sqrt((wx - campX) * (wx - campX) + (wz - campZ) * (wz - campZ));
                     float floor = campY + Math.Max(0f, cd - 10f) * StartZoneRiseRate
                                   + 0.4f * ValueNoise.Fbm(bumpSeed, wx / 25f, wz / 25f, 2);
                     float h = f.Heights[i];
-                    if (h <= floor) continue;
-                    f.Heights[i] = h + (floor - h) * m;
+                    float leveled = h + Math.Min(0f, floor - h) * m;
+                    float grade = 1.65f + 2.45f * inland;
+                    f.Heights[i] = leveled + Math.Max(0f, grade - leveled) * fade * Math.Min(1f, inland * 4f);
                 }
         }
 
@@ -351,6 +354,7 @@ namespace ProjectCE.Features.WorldGen
                 switch (l.Kind)
                 {
                     case IslandLandmarkKind.Plateau: r = l.Radius + 3f; break;
+                    case IslandLandmarkKind.Pond: r = l.Radius; break;
                     case IslandLandmarkKind.Cave:
                     case IslandLandmarkKind.WolfDen: r = l.Radius + 2f; break;
                     case IslandLandmarkKind.BigTree: r = 8f; break;

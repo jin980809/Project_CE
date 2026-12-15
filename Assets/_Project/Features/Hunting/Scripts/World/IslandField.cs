@@ -887,7 +887,9 @@ namespace ProjectCE.Features.Hunting
             bool wasSwimming = swimming;
             float minDepth = swimming ? SwimExitDepth : SwimEnterDepth;
             float depth = 0f;
-            swimming = waterMap != null && waterMap.TryGetWaterColumn(_player.position, out swimSurface, out depth)
+            swimming = waterMap != null
+                && (waterMap.TryGetPondColumn(_player.position, out swimSurface, out depth)
+                    || waterMap.TryGetWaterColumn(_player.position, out swimSurface, out depth))
                 && depth >= minDepth && swimSurface - _player.position.y >= (swimming ? .75f : 1.1f);
             wadeDepth = WaterDepthAt(_player.position);
             UpdateRest();
