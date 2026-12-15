@@ -59,7 +59,9 @@ namespace ProjectCE.Features.Survival
         [Tooltip("안전 높이를 넘은 1m마다 잃는 HP.")]
         [SerializeField, Min(0f)] private float _fallDamagePerMeter = 8;
 
-        [Header("골절 (낙하로 다치면 걸림, 12-15). 시트에 없어 임시값")]
+        [Header("골절 (높은 곳에서 떨어지면 걸림, 12-15). 시트에 없어 임시값")]
+        [Tooltip("이 높이(m) 이상에서 떨어지면 골절. 안전 높이~이 높이 사이는 HP만 준다.")]
+        [SerializeField, Min(0f)] private float _fractureFallHeight = 7f;
         [Tooltip("골절이 이어지는 시간(초). 쉬면 휴식 배율만큼 빨리 낫는다.")]
         [SerializeField, Min(0f)] private float _fractureSeconds = 60;
         [Tooltip("골절일 때 이동속도 배율. 다른 감소 요인과 곱한다.")]
@@ -154,6 +156,7 @@ namespace ProjectCE.Features.Survival
         public bool StaminaDrainOff => _staminaDrainOff;
         public float SafeFallHeight => _safeFallHeight;
         public float FallDamagePerMeter => _fallDamagePerMeter;
+        public float FractureFallHeight => _fractureFallHeight;
         public float FractureSeconds => _fractureSeconds;
         public float FractureSpeed => _fractureSpeed;
         public float SwimCost => _swimCost;

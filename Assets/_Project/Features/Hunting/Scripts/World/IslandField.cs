@@ -1247,7 +1247,7 @@ namespace ProjectCE.Features.Hunting
             return limit;
         }
 
-        // 안전 높이(SurvivalTuning)를 넘은 만큼 HP를 잃고 골절에 걸린다(12-15). 출혈은 걸지 않는다(맞은 것이 아니므로).
+        // 안전 높이(SurvivalTuning)를 넘은 만큼 HP를 잃고, 골절 높이(7m) 이상이면 골절에 걸린다(12-15). 출혈은 걸지 않는다(맞은 것이 아니므로).
         void LandFrom(float height)
         {
             var t = Vitals.Tuning;
@@ -1256,13 +1256,13 @@ namespace ProjectCE.Features.Hunting
             float damage = over * t.FallDamagePerMeter;
             if (!Health.TakeDamage(damage, _player.position)) return;
             // 기절할 만큼 다쳤으면 깨어날 때 상태이상이 처음으로 돌아가므로 골절은 걸지 않는다.
-            if (Health.Fainted)
+            if (Health.Fainted || height < t.FractureFallHeight)
             {
                 camp?.Notify("높은 곳에서 떨어져 다쳤어요 (HP -" + Mathf.CeilToInt(damage) + ")");
                 return;
             }
             Effects.Apply(SurvivorStatusEffects.Effect.Fracture);
-            camp?.Notify("높은 곳에서 떨어져 뼈가 부러졌어요 (HP -" + Mathf.CeilToInt(damage) + ") · 한동안 절뚝거려요");
+            camp?.Notify("높은 곳에서 떨어져 다리가 부러졌어요 (HP -" + Mathf.CeilToInt(damage) + ") · 한동안 절뚝거려요");
         }
 
         void Advance(Hare h, float dt)
@@ -3688,10 +3688,13 @@ namespace ProjectCE.Features.Hunting
             return WorkMotion;
         }
 
-        // 몸이 굳었거나 뼈가 부러졌거나 체력이 바닥에 가까우면 다친(절뚝이는) 걸음, 저체온이면 추운 걸음.
+        // 몸이 굳었으면 다친 걸음(몸통을 감싸 쥠), 다리가 부러졌으면 절뚝이는 걸음(팔은 보통대로),
+        // 체력이 바닥에 가까우면 다친 걸음, 저체온이면 추운 걸음.
         SurvivorMotion.Style MotionMood()
         {
-            if (Effects.Stiff || Effects.Fracture || Health.Current <= HurtWalkHealth) return SurvivorMotion.Style.Hurt;
+            if (Effects.Stiff) return SurvivorMotion.Style.Hurt;
+            if (Effects.Fracture) return SurvivorMotion.Style.Limp;
+            if (Health.Current <= HurtWalkHealth) return SurvivorMotion.Style.Hurt;
             if (Warmth.Condition == SurvivorTemperature.State.Hypothermia) return SurvivorMotion.Style.Cold;
             return SurvivorMotion.Style.Normal;
         }
