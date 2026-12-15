@@ -34,8 +34,8 @@ namespace ProjectCE.Editor
         private const string TerrainDataPath = "Assets/_Project/Features/Outgame/Backdrop/TitleBackdrop_Terrain.asset";
 
         // WorldGen 에셋(메뉴 ProjectCE/WorldGen의 프로필 빌더가 만든 것). 그 빌더는 다른 에디터 어셈블리라 경로만 같게 둔다.
-        private const string SettingsPath = "Assets/_Project/Data/WorldGen/IslandSeedSettings_Default.asset";
-        private const string ProfilePath = "Assets/_Project/Data/WorldGen/IslandBiomeProfile_PureNature.asset";
+        internal const string SettingsPath = "Assets/_Project/Data/WorldGen/IslandSeedSettings_Default.asset";
+        internal const string ProfilePath = "Assets/_Project/Data/WorldGen/IslandBiomeProfile_PureNature.asset";
 
         /// <summary>배경 섬 시드. 서버 기본 시드와 같은 섬. 바꾸면 다른 섬이 배경이 된다.</summary>
         public const ulong Seed = 12345;

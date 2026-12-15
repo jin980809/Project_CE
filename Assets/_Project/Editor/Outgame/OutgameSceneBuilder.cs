@@ -25,6 +25,7 @@ namespace ProjectCE.Editor
         private const string ReadyClipPath = SocialClipDir + "Emotions/HumanM@Cheer01.fbx";
 
         private const string BlankMapPath = "Assets/_Project/Features/Outgame/UI/Art/BlankMap.png";
+        private const string LockIconPath = "Assets/_Project/Features/Outgame/UI/Art/LockIcon.png";
         private const string ScenePath = "Assets/_Project/Scenes/Main/Outgame.unity";
         private const string FontPath = "Assets/_Project/Shared/Art/Fonts/Pretendard/public/static/Pretendard-Regular.otf";
         private const string BoldFontPath = "Assets/_Project/Shared/Art/Fonts/Pretendard/public/static/Pretendard-Bold.otf";
@@ -37,6 +38,8 @@ namespace ProjectCE.Editor
         private static readonly Color Accent = new Color(.93f, .76f, .42f, 1f);
         private static readonly Color AccentText = new Color(.12f, .09f, .04f, 1f);
         private static readonly Color Muted = new Color(1f, 1f, 1f, .55f);
+        // 양피지 지도 위 글자색(짙은 갈색)
+        private static readonly Color MapInk = new Color(.29f, .2f, .11f, 1f);
         private static readonly Color Warning = new Color(1f, .62f, .45f, 1f);
         private static readonly Color Danger = new Color(.55f, .18f, .14f, 1f);
 
@@ -72,11 +75,21 @@ namespace ProjectCE.Editor
             var debug = outgame.AddComponent<OutgameDebugView>();
             Wire(debug, ("_visible", false));
             PlaceBackdrop(camera, flow);
+            PlaceMapPreview();
 
             BuildUi(flow);
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             Debug.Log($"아웃게임 씬을 만들었습니다: {ScenePath} (Build Settings에는 넣지 않았습니다. 개발용 화면은 F1)");
+        }
+
+        // 대기실 미니맵용 섬 지도 계산. 인게임 섬과 같은 설정·프로필을 연결해야 같은 지도가 나온다.
+        private static void PlaceMapPreview()
+        {
+            var painter = new GameObject("IslandMapPreview").AddComponent<ProjectCE.Features.WorldGen.IslandMapPreviewPainter>();
+            Wire(painter,
+                ("_settings", AssetDatabase.LoadAssetAtPath<ProjectCE.Features.WorldGen.IslandSeedSettings>(TitleBackdropBuilder.SettingsPath)),
+                ("_profile", AssetDatabase.LoadAssetAtPath<ProjectCE.Features.WorldGen.IslandBiomeProfile>(TitleBackdropBuilder.ProfilePath)));
         }
 
         // 구워 둔 타이틀 배경(섬 일부)이 있으면 깔고 카메라를 그 자리에 둔다. 없으면 지금처럼 단색 배경.
@@ -546,7 +559,7 @@ namespace ProjectCE.Editor
                 seats[i] = Seat(frame, i, seatX[i]);
             }
 
-            // 아직은 늘 빈 지도. 섬에서 밝힌 내 지도를 이 위에 그리는 것은 다음 작업.
+            // 빈 지도 위에 내가 밝힌 곳을 겹쳐 그린다(WaitingRoomMap). 처음 가는 섬이면 자물쇠.
             var minimap = MakePanel(frame, "Minimap", Color.clear, Center(624, 103, 460, 514));
             var blankMap = minimap.gameObject.AddComponent<RawImage>();
             blankMap.raycastTarget = false;
@@ -556,6 +569,19 @@ namespace ProjectCE.Editor
                 blankMap.color = RowColor;
                 Debug.LogWarning($"[OutgameSceneBuilder] 빈 지도 그림을 찾지 못했습니다: {BlankMapPath}");
             }
+
+            var revealed = MakePanel(minimap, "Revealed", Color.clear, Center(0, 0, 410, 410)).gameObject.AddComponent<RawImage>();
+            revealed.raycastTarget = false;
+            revealed.enabled = false;
+            var lockRoot = MakePanel(minimap, "Lock", Color.clear, Stretch());
+            var lockIcon = MakePanel(lockRoot, "Icon", Color.clear, Center(0, 30, 130, 160)).gameObject.AddComponent<RawImage>();
+            lockIcon.raycastTarget = false;
+            lockIcon.texture = AssetDatabase.LoadAssetAtPath<Texture2D>(LockIconPath);
+            MakeLabel(lockRoot, "Text", "아직 가 보지 않은 섬", 28, _font, MapInk, TextAnchor.MiddleCenter, Center(0, -90, 400, 44));
+            lockRoot.gameObject.SetActive(false);
+            var mapStatus = MakeLabel(minimap, "Status", "", 26, _font, MapInk, TextAnchor.MiddleCenter, Center(0, 0, 400, 44));
+            var map = minimap.gameObject.AddComponent<WaitingRoomMap>();
+            Wire(map, ("_revealed", revealed), ("_lock", lockRoot.gameObject), ("_status", mapStatus));
 
             var leave = MakeButton(frame, "LeaveButton", "나가기", 40, ButtonColor, Color.white, Bottom(-737, 40, 234, 110));
             var hint = MakeLabel(frame, "Hint", "전원이 준비해야 출발할 수 있습니다", 30, _font, Muted, TextAnchor.MiddleCenter, Bottom(0, 70, 900, 50));
@@ -568,7 +594,7 @@ namespace ProjectCE.Editor
 
             Wire(screen.gameObject.AddComponent<WaitingRoomScreen>(),
                 ("_title", title), ("_count", count), ("_access", access), ("_hint", hint),
-                ("_leave", leave), ("_start", start), ("_ready", ready), ("_launching", launching.gameObject));
+                ("_leave", leave), ("_start", start), ("_ready", ready), ("_launching", launching.gameObject), ("_map", map));
             WireArray(screen.GetComponent<WaitingRoomScreen>(), "_seats", seats);
         }
 

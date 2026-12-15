@@ -67,9 +67,15 @@ namespace ProjectCE.Features.Outgame
         public string LastHeartbeatError { get; private set; }
         public DateTime? LastHeartbeatAt { get; private set; }
 
+        /// <summary>대기실 미니맵에 보여 줄 내 지도.</summary>
+        public WaitingMap Map { get; private set; } = new WaitingMap(WaitingMap.Kind.Unknown);
+
         internal RoomStep(OutgameFlow flow)
         {
             _flow = flow;
+            // Network는 OutgameFlow와 함께 만들어지고 함께 사라져서 따로 떼지 않는다.
+            flow.Network.GuestArrived += OnGuestArrived;
+            flow.Network.MapReceived += OnMapReceived;
         }
 
         // ---- 들어가기 ----
@@ -107,6 +113,7 @@ namespace ProjectCE.Features.Outgame
             World = world;
             Address = _flow.Network.LocalAddress;
             Port = _flow.HostPort;
+            Map = FindMap(SavedIslandMaps.Owner);
             StartHeartbeat(created.RoomId, created.HeartbeatIntervalSeconds);
             await _flow.AfterEnterRoom();
         }
@@ -125,6 +132,7 @@ namespace ProjectCE.Features.Outgame
             Address = OnlineSession.PickAddress(target.Address, target.OnlineAddress);
             Port = (ushort)target.Port;
             _ticket = target.Ticket;
+            Map = new WaitingMap(WaitingMap.Kind.Loading);
 
             // 이미 출발한 방: 방장 PC는 대기실을 닫고 같은 포트로 섬 방을 열어 두었다. 대기실로 접속하면 섬 쪽이
             // 알아듣지 못해 바로 끊으므로, 대기실을 건너뛰고 참가표를 들고 섬 접속으로 바로 간다.
@@ -135,11 +143,74 @@ namespace ProjectCE.Features.Outgame
                 return;
             }
 
-            _flow.Network.StartClient(Address, (ushort)target.Port, _flow.Me?.Nickname);
+            _flow.Network.StartClient(Address, (ushort)target.Port, _flow.Me?.Nickname, _ticket);
             await _flow.AfterEnterRoom();
         }
 
         // ---- 대기실 ----
+
+        // ---- 내 지도 ----
+
+        // 방장: 열어 둔 저장본(WorldLaunch)에서 그 계정의 지도를 찾는다.
+        private static WaitingMap FindMap(long accountId)
+        {
+            try
+            {
+                var found = SavedIslandMaps.Find(WorldLaunch.Save, accountId);
+                return found.Visited
+                    ? new WaitingMap(WaitingMap.Kind.Visited, WorldLaunch.Seed, WorldLaunch.GenVersion, found.Map)
+                    : new WaitingMap(WaitingMap.Kind.New);
+            }
+            catch (Exception e)
+            {
+                // 지도는 꾸밈이라 못 읽어도 방은 그대로 연다.
+                Debug.LogWarning($"[Outgame] 저장본에서 지도를 읽지 못했습니다: {e.Message}");
+                return new WaitingMap(WaitingMap.Kind.Unknown);
+            }
+        }
+
+        // 방장: 참가표로 누구인지 확인한 뒤 본인 지도만 보낸다. 닉네임은 바꾸거나 속일 수 있어서 쓰지 않는다.
+        private async void OnGuestArrived(int connectionId, string ticket)
+        {
+            var room = RoomId;
+            var map = new WaitingMap(WaitingMap.Kind.Unknown);
+            if (room != 0 && !string.IsNullOrEmpty(ticket))
+            {
+                try
+                {
+                    var owner = await _flow.Api.VerifyJoinTicketAsync(room, ticket);
+                    if (RoomId != room || Launched)
+                    {
+                        return; // 확인하는 동안 방을 닫았거나 섬으로 넘어감
+                    }
+
+                    if (owner.AccountId > 0)
+                    {
+                        map = FindMap(owner.AccountId);
+                    }
+                }
+                catch (Exception e)
+                {
+                    Debug.LogWarning($"[Outgame] 참가표를 확인하지 못해 지도를 보내지 않습니다: {e.Message}");
+                }
+            }
+
+            if (RoomId == room && !Launched)
+            {
+                _flow.Network.SendMap(connectionId, map);
+            }
+        }
+
+        private void OnMapReceived(WaitingMap map)
+        {
+            if (IsHost || RoomId == 0)
+            {
+                return;
+            }
+
+            Map = map;
+            _flow.NotifyChanged();
+        }
 
         /// <summary>참가자: 준비 / 준비 취소. 방장이 이미 출발했으면 준비하는 순간 합류한다.</summary>
         public void SetReady(bool ready)
@@ -243,6 +314,7 @@ namespace ProjectCE.Features.Outgame
             Launched = false;
             RoomId = 0;
             World = null;
+            Map = new WaitingMap(WaitingMap.Kind.Unknown);
             LastHeartbeatError = null;
             LastHeartbeatAt = null;
         }
