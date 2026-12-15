@@ -49,6 +49,12 @@ namespace ProjectCE.Features.Hunting
         float timer, clock, phase, speed, travelSpeed, stuck, delay, grazeTime;
         // 막혀서 비껴 갈 때 지난번 고른 쪽(IslandField.SteerStep), 비껴 간 쪽으로 몸을 돌리는 빠르기(°/초).
         float steerSide;
+        // 걷다 가려는 쪽이 몸 방향과 이만큼(°) 넘게 다르면 걷지 않고 제자리에서 TurnInPlace(°/초)로 먼저 돈다.
+        const float TurnFirstAngle = 30, TurnInPlace = 180;
+        // 도망치다 막혀 비껴 도는 쪽(+70° 또는 -70°)과 남은 시간. 정한 쪽을 DodgeSeconds 동안 지킨다.
+        float dodgeSide, dodgeTime;
+        Vector3 dodgeWay;
+        const float DodgeSeconds = .6f;
         const float SteerTurn = 360f;
         float walk, run, actWeight;
         bool settled;
@@ -254,11 +260,14 @@ namespace ProjectCE.Features.Hunting
                     break;
                 case State.Walk:
                     speed = WalkSpeed * Scale;
-                    Face(heading, 90 * dt);
-                    if (!Move(Flat(body.forward), speed * dt))
+                    // 가려는 쪽과 몸 방향이 크게 다르면(막혀서 돌아서는 중) 제자리에서 먼저 돈다. 예전에는 바위를 본 채 걸어
+                    // 매 프레임 막히고 그때마다 방향을 새로 골라 몸이 이리저리 흔들렸다(12-15).
+                    bool turning = Vector3.Angle(Flat(body.forward), heading) > TurnFirstAngle;
+                    Face(heading, (turning ? TurnInPlace : 90) * dt);
+                    if (!turning && !Move(Flat(body.forward), speed * dt))
                     {
                         heading = Quaternion.Euler(0, Random.Range(90f, 270f), 0) * heading;
-                        timer = Mathf.Min(timer, .5f);
+                        timer = Mathf.Max(timer, 1.5f);
                     }
                     if (timer <= 0) Next();
                     break;
@@ -352,15 +361,25 @@ namespace ProjectCE.Features.Hunting
             speed = Mathf.MoveTowards(speed, target, target / FleeRamp * dt);
             var away = Flat(body.position - threat);
             if (away.sqrMagnitude < .01f) away = Flat(body.forward);
-            heading = Vector3.RotateTowards(Flat(body.forward), away.normalized, FleeTurn * Mathf.Deg2Rad * dt, 0);
+            // 막혀 비껴 도는 중이면 정한 쪽으로 계속 달린다.
+            if (dodgeTime > 0)
+            {
+                dodgeTime -= dt;
+                heading = dodgeWay;
+            }
+            else heading = Vector3.RotateTowards(Flat(body.forward), away.normalized, FleeTurn * Mathf.Deg2Rad * dt, 0);
             Face(heading, 720 * dt);
             if (!Move(heading, speed * dt))
             {
-                // 막히면 옆으로 비껴 달린다.
-                Face(Quaternion.Euler(0, Random.value < .5f ? 70 : -70, 0) * heading, 720 * dt);
+                // 막히면 옆으로 비껴 달린다. 예전에는 좌우를 매 프레임 새로 골라 바위 앞에서 좌우로 덜덜 떨었다(12-15).
+                // 한 번 고른 쪽을 DodgeSeconds 동안 지키고, 그동안 또 막히면 같은 쪽으로 더 돈다(몸 방향 기준 70°).
+                if (dodgeTime <= 0) dodgeSide = Random.value < .5f ? 70 : -70;
+                dodgeWay = Quaternion.Euler(0, dodgeSide, 0) * Flat(body.forward);
+                dodgeTime = DodgeSeconds;
             }
             if (timer > 0 && away.magnitude < SafeDistance) return;
             state = State.Walk;
+            dodgeTime = 0;
             timer = Random.Range(2f, 4f);
             heading = Flat(body.forward);
         }
