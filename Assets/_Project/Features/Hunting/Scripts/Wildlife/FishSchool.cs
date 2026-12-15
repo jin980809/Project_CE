@@ -25,9 +25,17 @@ namespace ProjectCE.Features.Hunting
         const float SpawnNear = 2f, SpawnFar = 8f, DespawnRange = 25f, WaterSearch = 8f;
         // 수면 바로 아래(.1m)에 있으면 바다 셰이더의 물가 거품(_FoamDistance)에 덮여 하얗게 보여서(12-09) 조금 깊이 헤엄친다.
         // 헤엄 빠르기·놀라 달아나는 빠르기(m/s), 달아나는 시간(초), 수면 아래 깊이(m).
-        const float SwimSpeed = .5f, FleeSpeed = 3f, FleeSeconds = 2.5f, SwimDepth = .35f, MinSeaDepth = .55f;
+        const float SwimSpeed = .5f, FleeSpeed = 3f, FleeSeconds = 2.5f, SwimDepth = .35f, MinSeaDepth = .8f;
+        // 바다 물고기(Animal pack, 길이 0.6~0.8m)는 몸이 커서 더 깊이 헤엄친다. 그래서 바다는 MinSeaDepth(0.8m) 이상인 곳에만 산다(12-15).
+        // 너무 깊게 잡으면 물가에 선 생존자 둘레로 모여들 자리가 없어서 이 정도로 둔다.
+        const float SeaSwimDepth = .45f;
         // 다음 목표까지 거리(m), 낚시 중 겨누는 곳으로 가는 비율, 그 둘레(m), 이보다 먼 낚시 자리에는 끌리지 않음.
         const float WanderRange = 2.5f, LureChance = .5f, LureRange = .8f, LurePull = 12f;
+        // 사람 경계(12-15): FearRange(m) 안에서 생존자가 StillSpeed(m/s)보다 빨리 움직이면 FleeRun만큼 달아난다.
+        // 생존자가 GatherDelay(초) 넘게 가만히 있으면 GatherRange 안 물고기가 점점(GatherBuild초에 걸쳐 최대 GatherChance) 그 둘레
+        // CuriousNear~CuriousFar(m)로 모여든다. 낚시하며 가만히 기다리면 물고기가 찌 가까이 온다.
+        const float FearRange = 4f, StillSpeed = .35f, FleeRun = 5f;
+        const float GatherDelay = 1.5f, GatherBuild = 6f, GatherChance = .85f, GatherRange = 9f, CuriousNear = 2f, CuriousFar = 5f;
         // 이 지점과 앞뒤·좌우 InWaterProbe(m) 모두 바로 옆이 물이어야 물 안으로 본다(물가 땅에 걸치지 않게).
         const float InWaterProbe = .3f, SpawnEvery = .5f;
         // 참가자 PC에서 방장이 보낸 위치를 따라가는 빠르기(클수록 바로).
@@ -37,16 +45,22 @@ namespace ProjectCE.Features.Hunting
         // 미끼를 쪼며 앞뒤로 움직이는 폭(m)·빠르기.
         // (12-11 플레이 확인) 찌에서 떨어져 보여서 더 얕고 가깝게 붙였다.
         const float BaitSpeed = 1.3f, BaitDepth = .12f, BaitMouth = .08f, NibbleSway = .025f, NibbleRate = 9f;
+        // 팩 바다 물고기(길이 0.6~0.8m)의 몸 가운데~입 거리(m).
+        const float PackMouth = .26f;
 
         sealed class Fish
         {
             public long id;
             public Transform body;
+            // Animal pack 물고기면 헤엄 동작(없으면 null: 예전 코드 모양·인벤토리 모델).
+            public PackMotion motion;
             public Vector3 goal;
             public float speed, flee, wiggle;
             // 낚싯대 찌를 물러 가는 물고기면 true. baitDir: 찌 쪽 방향(입이 찌를 향함).
             public bool bait;
             public Vector3 baitDir;
+            // 몸 가운데에서 입까지(m). 팩 바다 물고기는 몸이 길어서 입이 더 앞에 있다.
+            public float mouth;
             // 참가자: 방장이 보낸 위치·방향.
             public Vector3 shownAt;
             public Quaternion shownFacing;
@@ -59,6 +73,11 @@ namespace ProjectCE.Features.Hunting
         readonly List<Fish> fish = new List<Fish>();
         readonly List<Vector3> onePlayer = new List<Vector3>(1);
         readonly List<Vector3> oneLure = new List<Vector3>(1);
+        // 생존자마다 지난 위치·빠르기(m/s)·가만히 있은 시간(초). players 순서대로(방장 목록은 순서가 잘 안 바뀜).
+        readonly List<Vector3> lastPlayers = new List<Vector3>();
+        readonly List<float> playerSpeed = new List<float>();
+        readonly List<float> playerStill = new List<float>();
+        List<Vector3> watched;
         float spawnClock;
         long nextId = 1;
         // 참가자: 잡았거나 방장이 없앤 물고기 번호. 늦게 도착한 위치 소식(순서 보장 없음)으로 다시 생기지 않게 막는다.
@@ -120,20 +139,41 @@ namespace ProjectCE.Features.Hunting
                     f.body.position = Vector3.Lerp(f.body.position, f.shownAt, t);
                     f.body.rotation = Quaternion.Slerp(f.body.rotation, f.shownFacing, t);
                 }
+                Animate(dt);
                 return;
             }
+            TrackPlayers(dt, players);
             for (int i = fish.Count - 1; i >= 0; i--)
             {
                 var f = fish[i];
                 if (!NearAny(f.body.position, players, DespawnRange)) Remove(i);
-                else Swim(f, dt, lures);
+                else
+                {
+                    Watch(f);
+                    Swim(f, dt, lures);
+                }
             }
+            Animate(dt);
             if ((spawnClock -= dt) > 0) return;
             spawnClock = SpawnEvery;
             // 생존자마다 둘레 물고기가 모자라면 한 마리씩 만든다(같이 있으면 둘레 물고기를 함께 센다).
             foreach (var player in players)
                 if (CountNear(player, SpawnFar + WanderRange) < MaxFish && water.WaterNear(player, WaterSearch) != WaterKind.None)
                     TrySpawn(player);
+        }
+
+        static readonly PackSpecies[] PackFish = { PackSpecies.Perch, PackSpecies.Pike, PackSpecies.Salmon };
+
+        // Animal pack 물고기의 꼬리 동작: 놀라 달아날 때(참가자는 방장 위치를 빨리 따라갈 때) 빠른 헤엄.
+        void Animate(float dt)
+        {
+            foreach (var f in fish)
+            {
+                if (f.motion == null) continue;
+                bool dash = Remote ? (f.shownAt - f.body.position).sqrMagnitude > .04f : f.flee > 0;
+                f.motion.Play(dash ? "DASH" : "SWIM");
+                f.motion.Tick(dt);
+            }
         }
 
         static bool NearAny(Vector3 at, List<Vector3> players, float range)
@@ -177,17 +217,31 @@ namespace ProjectCE.Features.Hunting
 
         Fish Add(long id, Vector3 position, Quaternion rotation)
         {
-            var body = Body(parent);
+            var body = Body(parent, id, position, out var motion);
             body.position = position;
             body.rotation = rotation;
-            var f = new Fish { id = id, body = body, shownAt = position, shownFacing = rotation };
+            var f = new Fish { id = id, body = body, motion = motion, shownAt = position, shownFacing = rotation, mouth = motion != null ? PackMouth : BaitMouth };
             fish.Add(f);
             return f;
         }
 
-        // 인벤토리의 물고기 모델(fish.fbx)이 있으면 그것을, 없으면 예전 코드 모양을 쓴다.
-        Transform Body(Transform under)
+        // 바다 물고기는 Animal pack 물고기(농어·강꼬치고기·연어, 번호로 골라 방장과 참가자가 같은 종을 봄, preview/animal 12-15).
+        // 연못 물고기와 팩 모델이 없을 때는 인벤토리의 물고기 모델(fish.fbx), 그것도 없으면 예전 코드 모양을 쓴다.
+        // 바다인지는 만든 자리로 정해서 참가자도 같은 모델을 본다.
+        Transform Body(Transform under, long id, Vector3 at, out PackMotion motion)
         {
+            motion = null;
+            var species = PackFish[(int)(id % PackFish.Length)];
+            if (Sea(at) && PackModels.Prefab(species))
+            {
+                var holder = new GameObject("Fish " + species).transform;
+                holder.SetParent(under, false);
+                var pack = PackModels.Spawn(species, holder, Random.Range(.85f, 1.1f));
+                foreach (var r in pack.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                motion = new PackMotion(pack, species);
+                motion.Play("SWIM", true, Random.value);
+                return holder;
+            }
             var model = ItemModelShape.Fish(ResourceType.Fish, "Fish", under);
             if (model != null) return model;
             var body = new GameObject("Fish", typeof(MeshFilter), typeof(MeshRenderer)).transform;
@@ -206,7 +260,8 @@ namespace ProjectCE.Features.Hunting
             f.wiggle += dt * (f.flee > 0 ? 14 : 6);
             var gap = f.goal - f.body.position;
             gap.y = 0;
-            if (gap.sqrMagnitude < .05f)
+            // 미끼를 물러 가는 물고기는 찌에 닿을 때까지 목표를 바꾸지 않는다(예전에는 찌 0.2m 앞에서 다른 곳을 골라 입질이 오지 않았다).
+            if (gap.sqrMagnitude < .05f && !f.bait)
             {
                 PickGoal(f, lures);
                 return;
@@ -262,7 +317,7 @@ namespace ProjectCE.Features.Hunting
             dir = dir.sqrMagnitude > 1e-4f ? dir.normalized : best.body.forward;
             best.bait = true;
             best.baitDir = dir;
-            best.goal = new Vector3(lure.x, lure.y - BaitDepth, lure.z) - dir * BaitMouth;
+            best.goal = new Vector3(lure.x, lure.y - BaitDepth, lure.z) - dir * best.mouth;
             best.speed = SwimSpeed * BaitSpeed;
             return true;
         }
@@ -284,7 +339,7 @@ namespace ProjectCE.Features.Hunting
                     if (left.sqrMagnitude <= .0025f) return true;
                     continue;
                 }
-                var mouth = f.body.position + f.body.forward * BaitMouth - lure;
+                var mouth = f.body.position + f.body.forward * f.mouth - lure;
                 mouth.y = 0;
                 if (mouth.sqrMagnitude <= reach * reach) return true;
             }
@@ -316,11 +371,20 @@ namespace ProjectCE.Features.Hunting
                 best = gap.sqrMagnitude;
                 lure = l;
             }
+            bool gather = Curious(from, out var still);
             for (int tries = 0; tries < 4; tries++)
             {
                 Vector3 at;
                 if (lure.HasValue && Random.value < LureChance)
                     at = lure.Value + Flat(Random.insideUnitCircle * LureRange);
+                else if (gather)
+                {
+                    // 가만히 있는 생존자 쪽(물고기에서 본 방향 ±70°) 둘레로 모인다.
+                    var toFish = from - still;
+                    toFish.y = 0;
+                    var side = Quaternion.Euler(0, Random.Range(-70f, 70f), 0) * (toFish.sqrMagnitude > 1e-4f ? toFish.normalized : Vector3.forward);
+                    at = still + side * Random.Range(CuriousNear, CuriousFar);
+                }
                 else
                     at = from + Flat(Random.insideUnitCircle * WanderRange);
                 if (!SwimPoint(at, from.y, out var point)) continue;
@@ -328,6 +392,75 @@ namespace ProjectCE.Features.Hunting
                 f.speed = SwimSpeed * Random.Range(.6f, 1.3f);
                 return;
             }
+        }
+
+        // 생존자마다 이번 프레임 빠르기와 가만히 있은 시간을 잰다.
+        void TrackPlayers(float dt, List<Vector3> players)
+        {
+            watched = players;
+            while (playerSpeed.Count < players.Count)
+            {
+                playerSpeed.Add(0);
+                playerStill.Add(0);
+            }
+            for (int i = 0; i < players.Count; i++)
+            {
+                float speed = 0;
+                if (i < lastPlayers.Count && dt > 0)
+                {
+                    var moved = players[i] - lastPlayers[i];
+                    moved.y = 0;
+                    speed = moved.magnitude / dt;
+                }
+                playerSpeed[i] = speed;
+                playerStill[i] = speed <= StillSpeed ? playerStill[i] + dt : 0;
+            }
+            lastPlayers.Clear();
+            lastPlayers.AddRange(players);
+        }
+
+        // 가까이(FearRange)에서 움직이는 생존자가 있으면 미끼도 버리고 반대쪽으로 달아난다.
+        void Watch(Fish f)
+        {
+            if (watched == null || f.flee > 0) return;
+            for (int i = 0; i < watched.Count && i < playerSpeed.Count; i++)
+            {
+                if (playerSpeed[i] <= StillSpeed) continue;
+                var away = f.body.position - watched[i];
+                away.y = 0;
+                if (away.sqrMagnitude > FearRange * FearRange) continue;
+                f.bait = false;
+                if (away.sqrMagnitude < 1e-4f) away = f.body.forward;
+                away.y = 0;
+                // 곧장 반대쪽이 물이 아니면 조금씩 비껴 본다.
+                for (int tries = 0; tries < 4; tries++)
+                {
+                    var dir = Quaternion.Euler(0, (tries % 2 == 0 ? 1 : -1) * tries * 35f, 0) * away.normalized;
+                    if (!SwimPoint(f.body.position + dir * FleeRun, f.body.position.y, out var p)) continue;
+                    f.goal = p;
+                    break;
+                }
+                f.flee = FleeSeconds;
+                return;
+            }
+        }
+
+        // from 둘레(GatherRange)에 가만히 있는 생존자가 있으면, 가만히 있은 시간만큼 커지는 확률로 그쪽에 모인다(true, still = 그 생존자).
+        bool Curious(Vector3 from, out Vector3 still)
+        {
+            still = from;
+            if (watched == null) return false;
+            float best = GatherRange * GatherRange, chance = 0;
+            for (int i = 0; i < watched.Count && i < playerStill.Count; i++)
+            {
+                var gap = watched[i] - from;
+                gap.y = 0;
+                if (gap.sqrMagnitude > best || playerStill[i] < GatherDelay) continue;
+                best = gap.sqrMagnitude;
+                still = watched[i];
+                chance = Mathf.Clamp01((playerStill[i] - GatherDelay) / GatherBuild) * GatherChance;
+            }
+            return chance > 0 && Random.value < chance;
         }
 
         /// <summary>point 둘레 radius(m) 안의 물고기가 놀라 반대쪽으로 달아난다(빗나간 창). 참가자는 방장에게 알린다.</summary>
@@ -449,11 +582,14 @@ namespace ProjectCE.Features.Hunting
         {
             point = at;
             if (!TrySurface(at, nearY, out float surface)) return false;
+            float depth = Sea(at) ? SeaSwimDepth : SwimDepth;
             foreach (var probe in Probes)
                 if (!water.TryFindShore(new Vector3(at.x, nearY, at.z) + probe * InWaterProbe, .15f, out _, out _)) return false;
-            point = new Vector3(at.x, surface - SwimDepth, at.z);
+            point = new Vector3(at.x, surface - depth, at.z);
             return true;
         }
+
+        bool Sea(Vector3 at) => water.TryGetWaterColumn(at, out _, out float depth) && depth > 0;
 
         /// <summary>at의 수면 높이. 바다는 해수면, 연못은 가까운 물가 땅 높이로 본다.</summary>
         public bool TrySurface(Vector3 at, float nearY, out float surface)
@@ -472,6 +608,7 @@ namespace ProjectCE.Features.Hunting
         void Remove(int i)
         {
             var f = fish[i];
+            f.motion?.Dispose();
             if (f.body) Object.Destroy(f.body.gameObject);
             fish.RemoveAt(i);
             if (Remote) gone.Add(f.id);
@@ -480,7 +617,11 @@ namespace ProjectCE.Features.Hunting
 
         public void Dispose()
         {
-            foreach (var f in fish) if (f.body) Object.Destroy(f.body.gameObject);
+            foreach (var f in fish)
+            {
+                f.motion?.Dispose();
+                if (f.body) Object.Destroy(f.body.gameObject);
+            }
             fish.Clear();
             gone.Clear();
             Object.Destroy(mesh);

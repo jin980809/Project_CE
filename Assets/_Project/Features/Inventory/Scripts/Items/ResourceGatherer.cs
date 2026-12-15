@@ -43,7 +43,10 @@ namespace ProjectCE.Features.Inventory
         private readonly ToolPress _press = new ToolPress();
         // 지금 E·좌클릭이 향하는 채집물에 흰 아웃라인(12-10). 나무는 줄기 콜라이더(WorldGen ColliderFit)와 같은 모델에 붙는다.
         private readonly OutlineMarker _outline = new OutlineMarker();
+        private int _outlineShape;
         private ResourceNode _chopping;
+        // 베기 시작할 때 겨눈 자리(월드). 몸과 도끼날은 멈출 때까지 이 자리를 향한다.
+        private Vector3 _chopPoint;
         // 찍기 시작할 때 작업자가 센 횟수. 늘어난 만큼 찍는다. 작업자가 셀 수 없으면(-1) 일정한 간격으로 대신 센다.
         private int _lastStrikes;
         private float _nextStrikeAt;
@@ -150,6 +153,8 @@ namespace ProjectCE.Features.Inventory
                     StopChop();
                     return;
                 }
+                // 멀티에서 다른 사람이 같은 통나무를 잘라 짧아져도 멈추게, 찍을 때만이 아니라 매 프레임 본다.
+                if (StopIfLogGone()) return;
                 if (CountStrikes() > 0) Strike(_chopping);
                 return;
             }
@@ -166,7 +171,8 @@ namespace ProjectCE.Features.Inventory
                 _chopping = _aimed;
                 _lastStrikes = _worker.ChopStrikes;
                 _nextStrikeAt = Time.time + FallbackStrikeSeconds;
-                _worker.BeginChop(TargetOf(_aimed));
+                _chopPoint = TargetOf(_aimed);
+                _worker.BeginChop(_chopPoint);
                 _aimed = null;
                 _nearby = null;
                 return;
@@ -233,6 +239,20 @@ namespace ProjectCE.Features.Inventory
                     break;
             }
             if (broke) StopChop();
+            else StopIfLogGone();
+        }
+
+        // 통나무는 끝부터 짧아지므로 찍던 자리에 줄기가 없어질 수 있다. 그대로 두면 멀리 있는 통나무가 허공 도끼질로 잘린다(12-15 사용자).
+        private const float LogGoneDistance = .5f;
+
+        private bool StopIfLogGone()
+        {
+            if (_chopping == null || !_chopping.Felled) return false;
+            var gap = _chopping.ChopTarget(_chopPoint) - _chopPoint;
+            if (gap.sqrMagnitude <= LogGoneDistance * LogGoneDistance) return false;
+            StopChop();
+            ShowMessage("통나무가 짧아졌어요. 가까이 가서 다시 찍으세요");
+            return true;
         }
 
         // 찍을 때 떨어지는 재료 1개(통나무 토막·바위 조각). 주로 캐는 사람 쪽으로 튄다.
@@ -500,6 +520,10 @@ namespace ProjectCE.Features.Inventory
             bool ground = eFree && _groundCount > 0 && _groundFits;
             // 좌클릭 몫(가리킨 나무·바위)이 먼저, 없으면 E로 주울 채집물. 바닥 재료가 있으면 E는 그쪽이라 채집물은 빼고 바닥 재료에 그린다.
             var target = busy ? null : aimedWithTool ? _aimed : eFree && !ground && _nearby != null && _nearby.Available ? _nearby : null;
+            // 가리키는 동안 다른 사람이 찍어 모양이 바뀌면 테두리를 새 모양으로 다시 만든다.
+            int shape = target != null ? target.ShapeVersion : 0;
+            if (shape != _outlineShape) _outline.Clear();
+            _outlineShape = shape;
             _outline.Set(target != null ? target.gameObject : null);
             OutlineGround(ground);
         }

@@ -30,7 +30,7 @@
 | 모닥불 | E 불 붙이기·장작 넣기·꼬치 굽기 | `IP_Fire_Light_Flint_All_In`, `IP_Fire_Add_Wood`, `IP_standed_crouched_fire`, `IP_cook_ground_put_food_on_stick`, `IP_cook_ground_cook_on_stick`, `IP_cook_ground_remove_food_from_stick` |
 | 먹기·마시기 | 음식 먹기 / 물병 / 물가에서 마시기 / 물 뜨기 | `IP_eat_standing_01`, `IP_drink_bottle`, `IP_drink_floor`, `IP_fill_bottle` |
 | 치료·상태이상 | H 붕대·바닷물 / 중독·식중독 | `IP_healing_torso`, `IP_healing_left_leg`, `IP_vomit` |
-| 도축 | E 길게 누르기 | `IP_butcher_start`, `IP_butcher_loop`, `IP_butcher_end` |
+| 도축 | 돌칼 들고 좌클릭 길게 | `IP_butcher_start`, `IP_butcher_loop`, `IP_butcher_end` |
 | 벌목 | 나무 베기 → 나무 줍기 | `IP_Chop_Start_01`, `IP_Chop_Loop_01`, `IP_Chop_End_01`, `IP_Pick_Up_Wood` |
 | 채집 | 열매(서서) / 버섯·풀(앉아서) | `IP_Standing_Harvest_Mid`, `IP_Standing_Harvest_Down`, `IP_Crouch_Harvest_Down` |
 | 땅 파기 (12-10) | 삽 들고 좌클릭 길게 | `IP_Dig` |

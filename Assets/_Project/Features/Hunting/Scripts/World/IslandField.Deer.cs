@@ -7,7 +7,8 @@ namespace ProjectCE.Features.Hunting
     // 사슴만의 목록·만들기·치우기는 여기에 모은다. 서식지 모드에서는 WildlifeSpawner가 늑대 영역 밖에 무리를 낸다.
     public sealed partial class IslandField
     {
-        const string DeerModel = "Hunting/Models/FieldDeer";
+        // preview/animal(12-15): Animal pack 사슴. 예전 CastEmber 모델은 "Hunting/Models/FieldDeer".
+        const string DeerModel = "Hunting/Models/Pack/Deer/Deer_Rig";
         // CastEmber 사슴은 원본이 작아서(머리 높이 약 1m) 1.5배로 키운다. 걸음 박자·화살 판정·랙돌은 몸 크기를 따라간다.
         const float DeerScale = 1.5f;
         // 무리를 처음 둘 때 사슴 사이 거리(m).
