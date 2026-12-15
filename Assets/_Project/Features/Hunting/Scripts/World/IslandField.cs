@@ -3882,10 +3882,13 @@ namespace ProjectCE.Features.Hunting
             GUI.color = before;
         }
 
+        // preview/animal(12-15): Animal pack 멧돼지(자기 텍스처 머티리얼). 예전 코드 모델은 "Hunting/Models/FieldBoar"(팔레트 머티리얼).
+        const string BoarModel = "Hunting/Models/Pack/Boar/WildBoar_Rig";
+
         // 장면에 둔 멧돼지 자리(HuntSpot Boar)마다 한 마리. 서식지 모드에서는 WildlifeSpawner가 가끔 내보낸다.
         void SpawnBoars()
         {
-            if (!Resources.Load<GameObject>("Hunting/Models/FieldBoar")) throw new System.InvalidOperationException("FieldBoar model missing");
+            if (!Resources.Load<GameObject>(BoarModel)) throw new System.InvalidOperationException("Boar model missing");
             boarRoot = new GameObject("Field boars").transform;
             boarRoot.SetParent(transform, false);
             if (RemoteWildlife) return;
@@ -3908,8 +3911,7 @@ namespace ProjectCE.Features.Hunting
             var body = new GameObject("Boar " + (++boarCount)).transform;
             body.SetParent(boarRoot, false);
             body.SetPositionAndRotation(point, rotation);
-            var model = Instantiate(Resources.Load<GameObject>("Hunting/Models/FieldBoar"), body, false);
-            foreach (var r in model.GetComponentsInChildren<Renderer>()) r.sharedMaterial = paint;
+            var model = Instantiate(Resources.Load<GameObject>(BoarModel), body, false);
             var boar = new FieldBoar(this, body, model, fur);
             boars.Add(boar);
             boar.NetId = Announce(WildlifeKind.Boar, boar, body);

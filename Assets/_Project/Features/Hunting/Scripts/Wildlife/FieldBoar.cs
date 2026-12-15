@@ -5,6 +5,8 @@ namespace ProjectCE.Features.Hunting
     // 첫 적대 동물. 숲을 천천히 돌아다니다 생존자를 발견하면 머리를 숙이고 앞발을 구른 뒤(피할 틈) 곧게 돌진한다.
     // 돌진은 출발할 때 방향을 정하고 거의 꺾지 않아서, 옆으로 비키면 지나쳐 미끄러지고 숨을 고른다.
     // 화살을 맞으면 도망 대신 바로 돌진하고, 체력이 다하면 RatRagdoll처럼 뼈 랙돌로 쓰러진다. 손질은 쓰러진 자리에서만 한다.
+    // 모델·모션은 Animal pack deluxe 멧돼지(Resources/Hunting/Models/Pack/Boar, preview/animal 12-15. 예전 코드 모델은 FieldBoar.fbx).
+    // 팩 멧돼지는 몸길이가 1.9m 가까이 되어서 0.8배로 줄인다. 앞발 구르기 클립이 없어 경계 동작은 ATTACK(머리 치켜들기), 질주는 RUN.
     public sealed class FieldBoar : System.IDisposable
     {
         enum State { Wander, Alert, Charge, Skid, Recover, Flinch, Dead }
@@ -28,11 +30,13 @@ namespace ProjectCE.Features.Hunting
         const float FlinchSeconds = .3f;
         // 생존자가 쓰러져 있으면 이 시간 동안 관심을 끄고 돌아다닌다.
         const float CalmSeconds = 6;
-        // 걷기 속도와 걸음 한 주기에 나가는 거리(Tools/Blender/field_boar.py의 Walk 32프레임, Gallop 16프레임 기준).
-        const float WalkSpeed = 1.2f, WalkStride = 1.2f, GallopStride = 3.2f;
+        // 걷기 속도와 걸음 한 주기에 나가는 거리(m). 팩 WALK 0.93초·0.93m, RUN 0.47초·1.38m(Blender에서 앞발이 땅을 미는 거리로 잼) × Fit.
+        const float WalkSpeed = 1.2f, WalkStride = .93f * Fit, GallopStride = 1.38f * Fit;
+        // 팩 모델 크기 비율(몸 크기는 1).
+        const float Fit = .8f;
         // 모델 기준(크기 1, 미터) 화살 판정 캡슐: 엉덩이~주둥이와 두께. 머리 판정은 주둥이에서 HeadReach 안.
-        static readonly Vector3 Rump = new Vector3(0, .58f, -.40f), Snout = new Vector3(0, .48f, .86f);
-        const float BodyRadius = .26f, HeadReach = .45f;
+        static readonly Vector3 Rump = PackBodies.Boar.rump * Fit, Snout = PackBodies.Boar.snout * Fit;
+        static readonly float BodyRadius = PackBodies.Boar.bodyRadius * Fit, HeadReach = PackBodies.Boar.headReach * Fit;
         // 죽을 때 랙돌에 더하는 것: 달리던 속도 유지 비율, 화살 방향 밀기, 구르기(라디안/초), 충격.
         const float KeptSpeed = .6f, KnockSpeed = .6f, RollSpin = 2.5f, KnockImpulse = 25;
         const float StuckSeconds = 2;
@@ -47,7 +51,7 @@ namespace ProjectCE.Features.Hunting
         readonly Transform body;
         readonly FieldMotion motion;
         readonly HitFlash flash;
-        readonly BoarRagdoll ragdoll;
+        readonly PackRagdoll ragdoll;
         State state = State.Wander;
         Vector3 heading, velocity, push;
         float timer, clock, phase, speed, walk, gallop, travelled, calm, stuck;
@@ -138,11 +142,13 @@ namespace ProjectCE.Features.Hunting
             this.island = island;
             this.body = body;
             // 첫 클립이 뼈를 움직이기 전에 만들어야 관절 한계가 기본 자세에 맞는다.
-            ragdoll = new BoarRagdoll(body, surface);
+            model.transform.localScale = Vector3.one * Fit;
+            PackBodies.FaceForward(body, model.transform, PackBodies.Boar);
+            ragdoll = new PackRagdoll(model.transform, surface, PackBodies.Boar.parts, "boar");
             heading = Flat(body.forward);
             clock = Random.Range(0f, 2f);
             timer = Random.Range(.5f, 2f);
-            motion = new FieldMotion(model, "FieldBoar", "Idle", "Walk", "Gallop", "Paw");
+            motion = new FieldMotion(model, PackModels.Folder(PackSpecies.Boar), "IDLE", "WALK", "RUN", "ATTACK");
             flash = new HitFlash(model, new Color(1, 1, 1, .85f));
             wound = new AnimalWound(island, MaxHealth);
         }
