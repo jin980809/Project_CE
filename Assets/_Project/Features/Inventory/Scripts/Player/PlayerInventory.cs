@@ -293,6 +293,7 @@ namespace ProjectCE.Features.Inventory
             new ResourceCost(ResourceType.Spear, 1),
             new ResourceCost(ResourceType.FishingRod, 1),
             new ResourceCost(ResourceType.Shovel, 1),
+            new ResourceCost(ResourceType.StonePickaxe, 1),
             new ResourceCost(ResourceType.LadderKit, 5),
             new ResourceCost(ResourceType.BoardKit, 10),
             new ResourceCost(ResourceType.DoorKit, 2),
