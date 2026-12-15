@@ -4,7 +4,7 @@ namespace ProjectCE.Features.Outgame
 {
     /// <summary>
     /// 아웃게임 배경 카메라. 대기실(과 섬으로 넘어가는 중)에서는 대기실 자리, 나머지 화면에서는 타이틀 자리로 부드럽게 옮긴다.
-    /// 대기실 자리는 캐릭터가 설 땅(LobbyStage)을 비춘다. 나중에 캐릭터 모델이 들어오면 거기에 세운다(데바데 로비처럼).
+    /// 대기실 자리는 캐릭터가 설 땅(LobbyStage)을 비춘다. 거기에 캐릭터를 세우는 것은 LobbyCharacters(데바데 로비처럼).
     /// 자리(Transform)는 구워 둔 타이틀 배경 프리팹 안에 있다(메뉴 ProjectCE/Outgame/Bake Title Backdrop).
     /// </summary>
     public sealed class OutgameCameraRig : MonoBehaviour
