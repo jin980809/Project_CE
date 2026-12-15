@@ -26,6 +26,7 @@ namespace ProjectCE.Features.HostAuthority
             NetworkServer.ReplaceHandler<Msg.CraftRequest>(OnCraftRequest);
             NetworkServer.ReplaceHandler<Msg.VitalsReport>(HostVitalsServer.OnVitalsReport);
             NetworkServer.ReplaceHandler<Msg.MapReport>(OnMapReport);
+            NetworkServer.ReplaceHandler<Msg.RecipesReport>(OnRecipesReport);
         }
 
         // 밝힌 지도가 이보다 크면(다른 섬 크기의 수십 배) 잘못 온 것으로 보고 버린다.
@@ -39,6 +40,18 @@ namespace ProjectCE.Features.HostAuthority
             // 저장본 지도를 보냈는데 그걸 적용하기 전에 보낸 보고(옛 지도)다.
             if (msg.Restored < player.RestoreSeq) return;
             player.Map = msg.Map;
+        }
+
+        // 만들어 본 제작법도 판정하지 않고 섬 세이브에 쓰려고 기억만 한다. 표에 있는 것만 받으므로 커지지 않는다.
+        private static void OnRecipesReport(NetworkConnectionToClient conn, Msg.RecipesReport msg)
+        {
+            var player = HostPlayers.GetOrCreate(conn.connectionId);
+            if (player == null || msg.Ids == null || msg.Restored < player.RestoreSeq) return;
+            var known = new HashSet<string>();
+            foreach (string id in msg.Ids)
+                if (RecipeDatabase.Get(id) != null) known.Add(id);
+            player.Recipes = new string[known.Count];
+            known.CopyTo(player.Recipes);
         }
 
         private static void OnBagReport(NetworkConnectionToClient conn, Msg.BagReport msg)
@@ -318,17 +331,20 @@ namespace ProjectCE.Features.HostAuthority
             if (player != null && !player.TryBegin(msg.RequestId)) return;
 
             var recipe = string.IsNullOrEmpty(msg.RecipeId) ? null : RecipeDatabase.Get(msg.RecipeId);
-            var verdict = recipe == null
+            int count = msg.Count;
+            // 여러 개를 한 번에 만들면 재료도 그 배수만큼 있어야 한다.
+            var costs = recipe == null || count < 1 || count > CraftingRecipe.MaxBatch ? null : recipe.CostsFor(count);
+            var verdict = costs == null
                 ? Verdict.Deny(RejectReasons.BadRecipe)
-                : CraftRule.Check(player, recipe.Costs, recipe.Where == CraftingRecipe.Place.Workbench, NearestBench(conn));
+                : CraftRule.Check(player, costs, recipe.Where == CraftingRecipe.Place.Workbench, NearestBench(conn));
             if (verdict.Ok)
             {
-                CraftRule.Apply(player, recipe.Costs);
+                CraftRule.Apply(player, costs);
                 float now = Time.unscaledTime;
                 float wait = recipe.Seconds + CraftExtraSeconds;
                 // 다 만들면 결과가, 그만두면 재료가 돌아온다. 둘 중 하나만 오는 게 정상이지만 지금 장부는 둘 다 적어 둔다.
-                player.Grant(recipe.Output, recipe.OutputAmount, now, wait);
-                foreach (var cost in recipe.Costs) player.Grant(cost.Type, cost.Amount, now, wait);
+                player.Grant(recipe.Output, recipe.OutputAmount * count, now, wait);
+                foreach (var cost in costs) player.Grant(cost.Type, cost.Amount, now, wait);
             }
             else
             {

@@ -92,6 +92,8 @@ namespace ProjectCE.Features.HostAuthority
             if (!ReferenceEquals(_equipment, null)) _equipment.Changed -= MarkWornDirty;
             Bag = null;
             _equipment = null;
+            _crafter = null;
+            _recipesSent = 0;
             _island = null;
             _dirty = false;
             _wornDirty = false;
@@ -187,7 +189,7 @@ namespace ProjectCE.Features.HostAuthority
         /// 제작 요청. 참가자(방장 아님)가 접속 중이고 가방이 붙었으면 true: 그러면 재료를 빼지 말고 결과를 기다린다.
         /// 허락이면 onAccepted에서 원래대로 재료를 빼고 만들기 시작한다(방장 사본에서는 이미 뺌).
         /// </summary>
-        public static bool RequestCraft(string recipeId, Action onAccepted, Action<string> onDenied)
+        public static bool RequestCraft(string recipeId, int count, Action onAccepted, Action<string> onDenied)
         {
             if (!NetworkClient.isConnected || NetworkServer.active || Bag == null || string.IsNullOrEmpty(recipeId)) return false;
             EnsureRegistered();
@@ -198,7 +200,7 @@ namespace ProjectCE.Features.HostAuthority
             FlushReport();
             int id = ++_nextRequest;
             Crafts[id] = new PendingCraft { OnAccepted = onAccepted, OnDenied = onDenied };
-            NetworkClient.Send(new Msg.CraftRequest { RequestId = id, RecipeId = recipeId });
+            NetworkClient.Send(new Msg.CraftRequest { RequestId = id, RecipeId = recipeId, Count = count });
             return true;
         }
 
@@ -238,6 +240,7 @@ namespace ProjectCE.Features.HostAuthority
             _restored = 0;
             _mapSent = -1;
             _mapAt = 0f;
+            _recipesSent = 0;
             Pending.Clear();
             Blocks.Clear();
             Removes.Clear();
@@ -255,8 +258,20 @@ namespace ProjectCE.Features.HostAuthority
             // 장비가 바뀌면 바로 보낸다: 벗은 옷이 가방에 들어온 보고보다 먼저 도착해야 방장이 그 증가를 설명할 수 있다.
             if (_wornDirty || Time.unscaledTime >= _vitalsAt) SendVitals();
             if (MapReveal.Ready && MapReveal.Version != _mapSent && Time.unscaledTime >= _mapAt) SendMap();
+            if (_crafter == null) _crafter = Bag.GetComponent<Crafter>();
+            if (_crafter != null && _crafter.KnownVersion != _recipesSent) SendRecipes();
             if (!_dirty || Time.unscaledTime < _reportAt) return;
             SendReport();
+        }
+
+        // 만들어 본 제작법은 새로 만들어 본 때만 바뀌므로 바뀌면 바로 보낸다.
+        private static Crafter _crafter;
+        private static int _recipesSent;
+
+        private static void SendRecipes()
+        {
+            _recipesSent = _crafter.KnownVersion;
+            NetworkClient.Send(new Msg.RecipesReport { Restored = _restored, Ids = _crafter.CaptureKnown() });
         }
 
         // 밝힌 지도는 걸을 때마다 바뀌므로 바뀐 것만 이 간격(초)으로 보낸다. 나갈 때 그 사이 밝힌 곳은 잃을 수 있다.
@@ -314,6 +329,7 @@ namespace ProjectCE.Features.HostAuthority
             }
             // 밝힌 지도: 섬이 아직 안 열렸으면 MapReveal이 기억해 뒀다가 섬이 열릴 때 적용한다.
             if (msg.Map != null) MapReveal.Load(msg.Map, false);
+            if (msg.Recipes != null && Bag != null && Bag.TryGetComponent<Crafter>(out var crafter)) crafter.RestoreKnown(msg.Recipes);
             _mapSent = -1;
             _mapAt = 0f;
             Debug.Log($"[HostAuthority] 섬 저장본의 내 가방·수치를 받았어요 (되돌리기 {msg.Seq})");

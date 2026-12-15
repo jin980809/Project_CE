@@ -40,6 +40,18 @@ namespace ProjectCE.Features.Inventory
         public float Seconds => _seconds;
         public IReadOnlyList<ResourceCost> Costs => _costs;
         public ResourceType Output => _output;
+
+        /// <summary>한 번에 여러 개 만들 때(+ - 버튼) 고를 수 있는 가장 큰 수(가진 재료로 만들 수 있는 만큼이 먼저 막는다).</summary>
+        public const int MaxBatch = 99;
+
+        /// <summary>count번 만들 때 드는 재료. 재료마다 배수만큼 든다.</summary>
+        public IReadOnlyList<ResourceCost> CostsFor(int count)
+        {
+            if (count <= 1) return _costs;
+            var costs = new ResourceCost[_costs.Length];
+            for (int i = 0; i < costs.Length; i++) costs[i] = new ResourceCost(_costs[i].Type, _costs[i].Amount * count);
+            return costs;
+        }
         public int OutputAmount => _outputAmount;
     }
 }

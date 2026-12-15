@@ -131,6 +131,8 @@ namespace ProjectCE.Features.HostAuthority
             player.Worn = worn;
             player.WornDurability = wornDurability;
             if (map != null) player.Map = map;
+            var recipes = saved.Recipes?.ToArray();
+            if (recipes != null) player.Recipes = recipes;
             int seq = player.Restored(types, counts, vitals, Time.unscaledTime, durabilities);
             conn.Send(new Msg.PlayerRestore
             {
@@ -143,6 +145,7 @@ namespace ProjectCE.Features.HostAuthority
                 HasVitals = vitals.HasValue,
                 Vitals = vitals ?? default,
                 Map = map,
+                Recipes = recipes,
             });
             Debug.Log($"[Save] {HostPlayers.SaveKeyOf(conn.connectionId)}에게 섬 저장본의 가방·수치를 보냄 (접속 {conn.connectionId})");
         }
@@ -167,6 +170,7 @@ namespace ProjectCE.Features.HostAuthority
             }
             if (player.Vitals.Known) saved.Vitals = SavedVitals.From(player.Vitals.Value);
             if (player.Map != null) saved.Map = Convert.ToBase64String(player.Map);
+            if (player.Recipes != null) saved.Recipes = new List<string>(player.Recipes);
             return saved;
         }
 
@@ -208,6 +212,10 @@ namespace ProjectCE.Features.HostAuthority
             /// <summary>밝힌 지도(Core MapReveal 형식, base64). 12-11 전 저장본에는 없다.</summary>
             [JsonProperty("map", NullValueHandling = NullValueHandling.Ignore)]
             public string Map { get; set; }
+
+            /// <summary>만들어 본 제작법 id. 12-15 전 저장본에는 없다.</summary>
+            [JsonProperty("recipes", NullValueHandling = NullValueHandling.Ignore)]
+            public List<string> Recipes { get; set; }
         }
 
         private sealed class SavedItem
