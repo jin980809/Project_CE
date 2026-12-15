@@ -3566,6 +3566,8 @@ namespace ProjectCE.Features.Hunting
         /// <summary>사다리를 잡고 있어 손에 든 것을 보이지 않을 때(횃불은 그대로 든다).</summary>
         internal bool HandsOnLadder => Climbing;
         internal bool IsPlayingChop => playerMotion?.Shown == SurvivorMotion.Activity.Chop;
+        /// <summary>도끼질하며 날이 닿은 횟수(12-15). 도끼질 클립이 없으면 -1(채집 쪽이 시간으로 센다).</summary>
+        internal int ChopStrikes => playerMotion != null && playerMotion.Has(SurvivorMotion.Activity.Chop) ? playerMotion.ChopStrikes : -1;
 
         // 여러 상태가 겹치면 앞의 것을 보인다: 기절 > 수영 > 사다리 > 한 번 동작(마시기·먹기 등) > 휴식 > 치료 > 손질 > 작업.
         SurvivorMotion.Activity MotionActivity()

@@ -171,6 +171,14 @@ namespace ProjectCE.Features.Hunting
         /// 예전 값(오른쪽 .26)은 줄기를 바로 왼쪽 옆에 두어 날이 줄기보다 .6m쯤 앞을 지나갔다.
         /// </summary>
         public static readonly Vector3 ChopPoint = new Vector3(-.70f, .95f, .48f);
+        /// <summary>
+        /// 도끼질 반복 클립(IP_Chop_Loop_01, 3.23초)에서 날이 줄기에 닿는 순간(초). 한 바퀴에 한 번 찍는다.
+        /// 두 팔이 가장 아래로 내려오고 몸이 가장 숙여지는 프레임으로 쟀다(12-15, 1.87~1.90초).
+        /// 1.08초의 작은 내림은 박힌 날을 빼는 동작이라 세지 않는다(같이 세면 한 번 찍을 때 두 번 올랐다, 12-15 사용자).
+        /// </summary>
+        static readonly float[] ChopImpacts = { 1.88f };
+        /// <summary>도끼질하며 날이 닿은 횟수. 찍을 때마다 1씩 오른다(나무 베기·바위 캐기가 이것으로 센다).</summary>
+        public int ChopStrikes { get; private set; }
         /// <summary>엎드려 마실 때 땅을 짚은 두 손의 가운데(모델 기준, m). 이 점이 물가 끝에 오도록 엎드린다. 머리는 이보다 .3m쯤 더 앞이다.</summary>
         public static readonly Vector3 DrinkHands = new Vector3(-.17f, .17f, .34f);
 
@@ -697,7 +705,9 @@ namespace ProjectCE.Features.Hunting
 
             var act = acts[(int)current];
             float rate = stage == Stage.Loop ? Mathf.Max(0, ActivityRate) : act.rate;
+            float before = actTime;
             actTime += dt * rate;
+            if (current == Activity.Chop && stage == Stage.Loop && shown == act.loop) CountChopImpacts(before, actTime, lengths[act.loop]);
             float target = 1;
             switch (stage)
             {
@@ -742,6 +752,19 @@ namespace ProjectCE.Features.Hunting
                 if (actWeight <= 0) End();
             }
             else actWeight = Mathf.Min(Mathf.MoveTowards(actWeight, 1, dt / act.fade), target);
+        }
+
+        // 지난 프레임과 이번 프레임 사이에 찍는 순간이 지나갔으면 센다. 한 바퀴를 넘어간 경우도 센다.
+        void CountChopImpacts(float from, float to, float length)
+        {
+            if (length <= 0 || to <= from) return;
+            int laps = Mathf.FloorToInt(from / length);
+            for (int lap = laps; lap * length < to; lap++)
+                foreach (float impact in ChopImpacts)
+                {
+                    float at = lap * length + impact;
+                    if (at > from && at <= to) ChopStrikes++;
+                }
         }
 
         static bool Direct(Activity now, Activity next) => next == Activity.Faint || next == Activity.Swim

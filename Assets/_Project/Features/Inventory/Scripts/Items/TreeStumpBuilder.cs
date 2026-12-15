@@ -8,6 +8,7 @@ namespace ProjectCE.Features.Inventory
     /// <summary>
     /// 벤 나무의 그루터기를 나무 모델 자체에서 만든다. 나무 메시를 정한 높이(월드 y)에서 잘라 아랫부분만 남기고, 잘린 단면은 막는다.
     /// 따로 만든 그루터기 모델은 나무마다 굵기·기울기·방향이 안 맞아 어색해서 이렇게 한다.
+    /// 12-15: 같은 자리에서 윗부분(쓰러지는 줄기)도 잘라 내고(<see cref="Cut"/>), 쓰러진 줄기를 끝부터 토막 낸다(<see cref="Trim"/>).
     /// </summary>
     internal static class TreeStumpBuilder
     {
@@ -59,30 +60,96 @@ namespace ProjectCE.Features.Inventory
             }
         }
 
+        /// <summary>잘라 낸 모양: root 기준 메시와 서브메시별 재질. 그림자 설정은 Shadows에서 가져온다.</summary>
+        internal struct Part
+        {
+            public Mesh Mesh;
+            public Material[] Materials;
+            public Renderer Shadows;
+        }
+
         /// <summary>
         /// sources(나무 렌더러)를 cutWorldY 아래만 남겨 root 아래 꺼진 자식 오브젝트로 만든다. 못 만들면 null.
         /// </summary>
         public static GameObject Build(Transform root, IList<Renderer> sources, float cutWorldY)
         {
+            var part = Cut(root, sources, cutWorldY, false);
+            if (part.Mesh == null) return null;
+            part.Mesh.name = root.name + "_CutStump";
+            var go = new GameObject("CutStump");
+            go.SetActive(false);
+            go.layer = root.gameObject.layer;
+            go.transform.SetParent(root, false);
+            Show(go, part);
+            return go;
+        }
+
+        /// <summary>
+        /// sources를 cutWorldY 높이의 수평면으로 잘라 아래(keepAbove false) 또는 위를 root 기준 메시로 만든다. 못 만들면 Mesh가 null.
+        /// root는 돌리고 크기를 바꿔도 되지만 세 축 배율이 같아야 한다(섬에 놓인 나무가 그렇다).
+        /// </summary>
+        internal static Part Cut(Transform root, IList<Renderer> sources, float cutWorldY, bool keepAbove)
+        {
             var output = new Output();
             var groups = new List<Group>();
             Renderer first = null;
             var rootFromWorld = root.worldToLocalMatrix;
+            // 월드의 수평면 y = cutWorldY를 root 기준 평면(위쪽 방향 up, 높이 level)으로 옮긴다.
+            Vector3 up = root.InverseTransformDirection(Vector3.up).normalized;
+            float level = Vector3.Dot(root.InverseTransformPoint(new Vector3(root.position.x, cutWorldY, root.position.z)), up);
             foreach (var renderer in sources)
             {
                 if (!(renderer is MeshRenderer) || !renderer.TryGetComponent<MeshFilter>(out var filter)) continue;
                 var source = Read(filter.sharedMesh);
                 if (source == null) continue;
                 if (first == null) first = renderer;
-                ClipRenderer(renderer, source, rootFromWorld, cutWorldY, output, groups);
+                var rootFromMesh = rootFromWorld * renderer.localToWorldMatrix;
+                if (keepAbove) ClipMesh(renderer.sharedMaterials, source, rootFromMesh, -up, -level, output, groups);
+                else ClipMesh(renderer.sharedMaterials, source, rootFromMesh, up, level, output, groups);
             }
+            var part = Finish(output, groups, keepAbove ? -up : up);
+            part.Shadows = first;
+            return part;
+        }
+
+        /// <summary>
+        /// Cut으로 만든 root 기준 메시를 평면 dot(p, up) = level 아래만 남겨 새 메시로 만든다(쓰러진 줄기를 끝부터 토막 낼 때).
+        /// 원래 메시는 그대로 둔다. 남는 게 없으면 Mesh가 null.
+        /// </summary>
+        internal static Part Trim(Part whole, Vector3 up, float level)
+        {
+            var output = new Output();
+            var groups = new List<Group>();
+            // 우리가 만든 메시라 CPU에서 읽힌다. 토막마다 모양이 달라 캐시에 넣지 않는다.
+            var source = whole.Mesh != null ? ReadCpu(whole.Mesh) : null;
+            if (source != null) ClipMesh(whole.Materials, source, Matrix4x4.identity, up, level, output, groups);
+            var part = Finish(output, groups, up);
+            part.Shadows = whole.Shadows;
+            return part;
+        }
+
+        /// <summary>오브젝트에 메시·재질을 붙인다(그림자 설정은 원래 나무를 따른다).</summary>
+        internal static void Show(GameObject go, Part part)
+        {
+            if (!go.TryGetComponent<MeshFilter>(out var filter)) filter = go.AddComponent<MeshFilter>();
+            filter.sharedMesh = part.Mesh;
+            if (!go.TryGetComponent<MeshRenderer>(out var meshRenderer)) meshRenderer = go.AddComponent<MeshRenderer>();
+            meshRenderer.sharedMaterials = part.Materials;
+            if (part.Shadows != null)
+            {
+                meshRenderer.shadowCastingMode = part.Shadows.shadowCastingMode;
+                meshRenderer.receiveShadows = part.Shadows.receiveShadows;
+            }
+        }
+
+        // 잘린 삼각형을 메시로 묶는다. 잘린 단면은 normal 쪽(남긴 쪽의 바깥)을 보게 막는다.
+        private static Part Finish(Output output, List<Group> groups, Vector3 normal)
+        {
             groups.RemoveAll(g => g.Triangles.Count == 0);
-            if (groups.Count == 0) return null;
+            if (groups.Count == 0) return default;
+            foreach (var group in groups) AddCaps(group, output, normal);
 
-            Vector3 up = root.InverseTransformDirection(Vector3.up).normalized;
-            foreach (var group in groups) AddCaps(group, output, up);
-
-            var mesh = new Mesh { name = root.name + "_CutStump" };
+            var mesh = new Mesh();
             mesh.indexFormat = output.Positions.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16;
             mesh.SetVertices(output.Positions);
             mesh.SetNormals(output.Normals);
@@ -98,28 +165,17 @@ namespace ProjectCE.Features.Inventory
                 materials[i] = groups[i].Material;
             }
             mesh.RecalculateBounds();
-
-            var go = new GameObject("CutStump");
-            go.SetActive(false);
-            go.layer = root.gameObject.layer;
-            go.transform.SetParent(root, false);
-            go.AddComponent<MeshFilter>().sharedMesh = mesh;
-            var meshRenderer = go.AddComponent<MeshRenderer>();
-            meshRenderer.sharedMaterials = materials;
-            meshRenderer.shadowCastingMode = first.shadowCastingMode;
-            meshRenderer.receiveShadows = first.receiveShadows;
-            return go;
+            return new Part { Mesh = mesh, Materials = materials };
         }
 
-        private static void ClipRenderer(Renderer renderer, SourceMesh source, Matrix4x4 rootFromWorld, float cutWorldY, Output output, List<Group> groups)
+        // root 기준 평면 dot(p, normal) = level의 안쪽(dot <= level)만 남긴다. 한 평면으로 자르기(Sutherland–Hodgman).
+        private static void ClipMesh(Material[] materials, SourceMesh source, Matrix4x4 rootFromMesh, Vector3 normal, float level, Output output, List<Group> groups)
         {
-            var worldFromMesh = renderer.localToWorldMatrix;
-            var rootFromMesh = rootFromWorld * worldFromMesh;
             // 거울처럼 뒤집힌 배율이면 그대로 옮겼을 때 앞뒷면이 바뀌므로 감는 순서를 뒤집는다.
             bool flip = rootFromMesh.determinant < 0f;
             int count = source.Positions.Length;
             var side = new float[count];
-            for (int i = 0; i < count; i++) side[i] = worldFromMesh.MultiplyPoint3x4(source.Positions[i]).y - cutWorldY;
+            for (int i = 0; i < count; i++) side[i] = Vector3.Dot(rootFromMesh.MultiplyPoint3x4(source.Positions[i]), normal) - level;
 
             if (source.Tangents != null) output.HasTangents = true;
             if (source.Colors != null) output.HasColors = true;
@@ -164,7 +220,6 @@ namespace ProjectCE.Features.Inventory
                 return index;
             }
 
-            var materials = renderer.sharedMaterials;
             var corners = new int[3];
             var polygon = new List<int>(4);
             for (int sub = 0; sub < source.Triangles.Length; sub++)
@@ -184,7 +239,7 @@ namespace ProjectCE.Features.Inventory
                     bool inA = side[corners[0]] <= 0f, inB = side[corners[1]] <= 0f, inC = side[corners[2]] <= 0f;
                     if (!inA && !inB && !inC) continue;
 
-                    // 한 평면으로 자르기(Sutherland–Hodgman). 남는 쪽은 자른 높이 아래.
+                    // 한 평면으로 자르기(Sutherland–Hodgman). 남는 쪽은 평면 안쪽(side <= 0).
                     polygon.Clear();
                     int exit = -1, entry = -1;
                     for (int k = 0; k < 3; k++)
@@ -269,7 +324,7 @@ namespace ProjectCE.Features.Inventory
             centerColor *= inv;
             for (int c = 0; c < UvChannels; c++) centerUv[c] *= inv;
 
-            // 단면이 위를 보도록 감는 방향을 맞춘다(Unity는 Cross(b-a, c-a) 쪽이 앞면).
+            // 단면이 up(남긴 쪽의 바깥) 쪽을 보도록 감는 방향을 맞춘다(Unity는 Cross(b-a, c-a) 쪽이 앞면).
             var facing = Vector3.zero;
             for (int k = 0; k < loop.Count; k++)
                 facing += Vector3.Cross(output.Positions[loop[k]] - center, output.Positions[loop[(k + 1) % loop.Count]] - center);

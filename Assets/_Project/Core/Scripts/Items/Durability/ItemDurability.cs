@@ -9,6 +9,8 @@ namespace ProjectCE.Core
     {
         /// <summary>나무 베기·땅 파기·회수처럼 작업하는 동안 1초에 닳는 양.</summary>
         public const float WorkPerSecond = 1f;
+        /// <summary>도끼로 나무를, 곡괭이로 바위를 한 번 찍을 때 닳는 양(12-15, 누르고 있는 시간 대신 찍는 횟수로).</summary>
+        public const float ToolStrike = 1f;
         /// <summary>도끼·곡괭이·삽으로 짐승을 맞혔을 때 한 번에 닳는 양.</summary>
         public const float ToolHit = 2f;
         /// <summary>창으로 맞혔을 때, 던진 창이 박혔을 때, 활을 쏠 때, 낚싯대로 잡았을 때 한 번에 닳는 양.</summary>

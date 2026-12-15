@@ -10,6 +10,12 @@ namespace ProjectCE.Core
         void BeginChop(Vector3 lookAt);
         void StopChop();
 
+        /// <summary>
+        /// 도끼질 동작에서 날이 줄기·바위에 닿은 횟수(12-15). 늘어날 때마다 한 번 찍은 것으로 친다.
+        /// 동작으로 셀 수 없는 작업자는 -1을 돌려주고, 그러면 채집 쪽이 일정한 간격으로 대신 센다.
+        /// </summary>
+        int ChopStrikes => -1;
+
         /// <summary>줍기 동작을 재생하고 동작 길이(초)를 돌려줍니다.</summary>
         float PlayPickup(Vector3 lookAt);
 
