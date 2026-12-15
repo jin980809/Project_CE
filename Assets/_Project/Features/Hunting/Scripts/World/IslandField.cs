@@ -381,6 +381,8 @@ namespace ProjectCE.Features.Hunting
         // 미끄러지는데 거의 내려가지 못한 시간(초). 작은 턱·틈에 걸리면 이 시간만큼 면 바깥쪽으로 세게 민다.
         float slideStuck;
         CharacterController body;
+        // 몸이 Move 중에 실제로 닿은 발밑 면(미끄러짐 판정).
+        BodyContact bodyContact;
         bool Airborne => !bodyGrounded || liftSpeed > 0;
         // 공중에서 가장 높았던 발 높이(낙하 데미지). 땅·물·사다리에서는 null.
         float? fallTop;
@@ -688,13 +690,11 @@ namespace ProjectCE.Features.Hunting
         const float BodyHeight = 1.7f, BodyRadius = .3f, BodySkin = .04f, StepHeight = .42f, SlopeLimit = 50;
         // 땅에 서 있을 때 아래로 붙이는 속도(m/s). 비탈·계단을 내려갈 때 발이 떠서 "공중"이 되지 않게, 수평으로 간 거리만큼도 더 내린다.
         const float StickDown = 2;
-        // 가파른 면 미끄러짐. 돌산·절벽 고원 메시는 옆면의 30~40%가 50~89°라(12-15 분석) 대부분 이 판정에 걸린다.
-        // CharacterController는 PhysicMaterial(마찰)을 쓰지 않으므로 마찰계수는 미끄러지는 가속 계산에만 쓴다.
-        // MaxSlideSpeed: 가장 빠른 속도(m/s). SlideFriction: 마찰계수 μ. SlideMinPull: 마찰이 커도 끌어내리는 최소 몫(중력 대비).
+        // 비탈 한도(50°)보다 가파른 면 미끄러짐(12-15). 돌산·절벽 고원 메시는 옆면의 30~40%가 50~89°다(12-15 분석).
+        // 그런 면에서는 땅이 아니라서 뛸 수 없고(벽 타고 오르기 방지), 경사에 따라 빨라지며 미끄러져 내려간다.
+        // MinSlideSpeed·MaxSlideSpeed: 50°·SteepSlope(80°) 이상에서의 속도(m/s). SlideMinPull: 50°에서의 가속(중력 대비, 80°에서 1).
         // SlidePush: 턱·틈에 걸려 SlideStuckSeconds 동안 못 내려가면 면 바깥쪽으로 미는 속도(m/s).
-        const float MaxSlideSpeed = 9, SlideFriction = .3f, SlideMinPull = .25f, SlidePush = 2.5f, SlideStuckSeconds = .25f;
-        // 벽 중간의 작은 턱 판정: 발 둘레 이 반지름(m)에 점을 찍어, 위로 솟은 벽과 아래로 꺼진 낭떠러지가 함께 있으면 턱으로 본다.
-        const float LedgeProbe = .6f;
+        const float MinSlideSpeed = 2, MaxSlideSpeed = 9, SteepSlope = 80, SlideMinPull = .3f, SlidePush = 2.5f, SlideStuckSeconds = .25f;
         const int IgnoreRaycastLayer = 2;
         int standMask;
         float movedThisFrame;
@@ -712,6 +712,8 @@ namespace ProjectCE.Features.Hunting
             body.stepOffset = StepHeight;
             body.slopeLimit = SlopeLimit;
             body.minMoveDistance = 0;
+            bodyContact = _player.GetComponent<BodyContact>();
+            if (bodyContact == null) bodyContact = _player.gameObject.AddComponent<BodyContact>();
             // 예전 판정처럼 지면·장애물·기본 레이어하고만 부딪힌다(허리에 매단 짐승은 Belt가 따로 레이어를 쓴다).
             body.excludeLayers = ~standMask;
             // 몸(캡슐)은 Unity 기본 "Ignore Raycast" 레이어(2)에 둔다. 건설·시설 배치·화살 같은 레이가 생존자 몸에 맞지 않게
@@ -1019,11 +1021,12 @@ namespace ProjectCE.Features.Hunting
             }
             else if (sliding)
             {
-                // 미끄러지는 가속 = 중력 × (sinθ - μcosθ). 마찰계수(SlideFriction)가 클수록 완만한 면에서 천천히 내려간다.
-                // 마찰이 이겨 멈추면 다시 서게 되므로 SlideMinPull만큼은 늘 끌어내린다.
-                float slope = Vector3.Angle(slideNormal, Vector3.up) * Mathf.Deg2Rad;
-                float pull = Mathf.Max(SlideMinPull, Mathf.Sin(slope) - SlideFriction * Mathf.Cos(slope));
-                liftSpeed = Mathf.Max(-MaxSlideSpeed, Mathf.Min(liftSpeed, 0) - JumpGravity * pull * dt);
+                // 경사가 클수록 빨리 미끄러진다: 비탈 한도(50°)에서 MinSlideSpeed, SteepSlope(80°) 이상에서 MaxSlideSpeed까지.
+                // 가속도 경사만큼 커진다. 더 가파른 데서 내려와 속도가 넘치면 그 경사의 속도로 줄인다.
+                float steep = Mathf.InverseLerp(SlopeLimit, SteepSlope, Vector3.Angle(slideNormal, Vector3.up));
+                float target = Mathf.Lerp(MinSlideSpeed, MaxSlideSpeed, steep);
+                float pull = JumpGravity * Mathf.Lerp(SlideMinPull, 1, steep);
+                liftSpeed = Mathf.MoveTowards(Mathf.Min(liftSpeed, 0), -target, pull * dt);
             }
             else liftSpeed = Mathf.Max(-MaxFallSpeed, liftSpeed - JumpGravity * dt);
             var motion = Vector3.up * (liftSpeed * dt - down);
@@ -1036,6 +1039,7 @@ namespace ProjectCE.Features.Hunting
                     + outward * (SlidePush * Mathf.Clamp01(slideStuck / SlideStuckSeconds) * dt);
             }
             float beforeY = _player.position.y;
+            bodyContact.Clear();
             var flags = body.Move(motion);
             bool below = (flags & CollisionFlags.Below) != 0;
             // 뛰어오르는 중(liftSpeed > 0)에 스친 면은 따지지 않는다.
@@ -1044,8 +1048,9 @@ namespace ProjectCE.Features.Hunting
             {
                 // 내려가야 할 만큼 못 내려가면 걸린 시간을 센다(바깥으로 미는 힘이 그만큼 커짐).
                 slideStuck = beforeY - _player.position.y < -motion.y * .3f ? slideStuck + dt : 0;
-                // 미끄러진 높이는 떨어진 높이로 치지 않는다(면을 떠나 떨어지는 높이부터 잰다). 카메라도 몸을 따라간다.
-                fallTop = null;
+                // 비탈을 미끄러진 높이는 떨어진 높이로 치지 않는다(면을 떠나 떨어지는 높이부터 잰다). 카메라도 몸을 따라간다.
+                // 70°보다 가파른 벽은 떨어지는 것과 같으므로 그대로 잰다(높은 절벽을 벽에 붙어 내려와 낙하 데미지를 피하지 않게).
+                if (slideNormal.y > Mathf.Cos(70 * Mathf.Deg2Rad)) fallTop = null;
                 jumpBase = null;
             }
             else slideStuck = 0;
@@ -1068,58 +1073,31 @@ namespace ProjectCE.Features.Hunting
             }
         }
 
-        // 발밑(캡슐 아래 반구)이 닿은 면이 비탈 한도보다 가파른지. 캡슐 아래 반구를 조금 아래로 쓸어 닿은 면의 법선을 본다.
-        // 바위 가장자리 모서리에 걸치면 쓸기 법선이 기울어 나오므로, 발 바로 아래로 쏜 레이가 걸을 수 있는 면에 닿으면 가파르지 않은 것으로 본다.
+        // 발밑(캡슐 아래 반구)이 닿은 면이 서 있을 수 없을 만큼 가파른지. 방금 Move에서 몸이 실제로 닿은 면(BodyContact)을 본다.
+        // 예전에는 아래로 쓸어 봤는데, 쓸기 공이 몸보다 가늘어 몸 옆에 붙은 거의 수직인 벽을 못 맞혀 벽에 선 채 다시 뛸 수 있었다(12-15).
+        // 기준은 비탈 한도(SlopeLimit, 50°)다.
+        // 윗면 가장자리 모서리에 걸치면 닿은 법선이 기울어 나오므로, 발 바로 아래로 쏜 레이가 설 수 있는 면에 닿으면 가파르지 않은 것으로 본다.
         bool SteepUnder(out Vector3 normal)
         {
             normal = Vector3.up;
             var feet = _player.position;
-            var origin = feet + Vector3.up * (BodyRadius + BodySkin + .05f);
-            if (!Physics.SphereCast(origin, BodyRadius * .9f, Vector3.down, out var hit, .25f, standMask, QueryTriggerInteraction.Ignore))
-                return false;
             float limit = Mathf.Cos(SlopeLimit * Mathf.Deg2Rad);
-            if (hit.normal.y >= limit) return LedgeUnder(feet, out normal);
+            Vector3 touched;
+            if (bodyContact != null && bodyContact.HasGround) touched = bodyContact.GroundNormal;
+            else
+            {
+                var origin = feet + Vector3.up * (BodyRadius + BodySkin + .05f);
+                if (!Physics.SphereCast(origin, BodyRadius * .9f, Vector3.down, out var hit, .25f, standMask, QueryTriggerInteraction.Ignore))
+                    return false;
+                touched = hit.normal;
+            }
+            if (touched.y >= limit) return false;
             if (Physics.Raycast(feet + Vector3.up * .1f, Vector3.down, out var flat, .35f, standMask, QueryTriggerInteraction.Ignore)
                 && flat.normal.y >= limit)
-                return LedgeUnder(feet, out normal);
+                return false;
             // 거의 수직이거나 뒤집힌 면(튀어나온 바위 밑)은 법선이 수평에 가까워 미끄러질 방향이 없으므로 아래로만 떨어진다.
-            normal = hit.normal;
+            normal = touched;
             return true;
-        }
-
-        static readonly Vector3[] LedgeDirections =
-        {
-            new Vector3(1, 0, 0), new Vector3(.7071f, 0, .7071f), new Vector3(0, 0, 1), new Vector3(-.7071f, 0, .7071f),
-            new Vector3(-1, 0, 0), new Vector3(-.7071f, 0, -.7071f), new Vector3(0, 0, -1), new Vector3(.7071f, 0, -.7071f),
-        };
-
-        // 발밑은 걸을 만한데 벽 중간에 튀어나온 작은 턱인지(12-15: 돌산 옆면의 작은 턱에 서서 다시 뛰어 오를 수 있었음).
-        // 한쪽(무릎 위 높이)에는 바위 벽이 바로 붙어 있고, 반대쪽은 발 둘레 LedgeProbe 밖이 비탈 한도보다 깊게 꺼져 있으면 턱이다.
-        // 벽 밑 평지(꺼진 쪽이 없음)나 바위 윗면 가장자리(벽이 없음)는 턱이 아니다. 벽은 바위·지형 메시만 본다(건축물 벽 옆 발판은 제외).
-        bool LedgeUnder(Vector3 feet, out Vector3 normal)
-        {
-            normal = Vector3.up;
-            float drop = LedgeProbe * Mathf.Tan(SlopeLimit * Mathf.Deg2Rad);
-            var knee = feet + Vector3.up * (StepHeight + .1f);
-            for (int i = 0; i < LedgeDirections.Length; i++)
-            {
-                var toWall = LedgeDirections[i];
-                if (!Physics.Raycast(knee, toWall, out var wall, LedgeProbe, standMask, QueryTriggerInteraction.Ignore)) continue;
-                if (!(wall.collider is MeshCollider mesh && !mesh.convex) && !(wall.collider is TerrainCollider)) continue;
-                // 벽 반대쪽 세 방향 중 하나라도 꺼져 있으면 턱.
-                for (int k = -1; k <= 1; k++)
-                {
-                    var away = LedgeDirections[(i + 4 + k + LedgeDirections.Length) % LedgeDirections.Length];
-                    // 그쪽에도 벽이 솟아 있으면(두 바위 사이 틈) 아래로 쏠 점이 바위 안이라 꺼진 것처럼 보이므로 뺀다.
-                    if (Physics.Raycast(knee, away, LedgeProbe, standMask, QueryTriggerInteraction.Ignore)) continue;
-                    var probe = feet + away * LedgeProbe + Vector3.up * .3f;
-                    if (Physics.Raycast(probe, Vector3.down, .3f + drop, standMask, QueryTriggerInteraction.Ignore)) continue;
-                    // 벽 반대쪽으로 60° 기운 면처럼 다룬다(바깥으로 미끄러져 떨어짐).
-                    normal = (-toWall * Mathf.Sin(60 * Mathf.Deg2Rad) + Vector3.up * Mathf.Cos(60 * Mathf.Deg2Rad)).normalized;
-                    return true;
-                }
-            }
-            return false;
         }
 
         // 안전 높이(SurvivalTuning)를 넘은 만큼 HP를 잃는다. 출혈은 걸지 않는다(맞은 것이 아니므로).
