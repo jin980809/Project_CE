@@ -286,6 +286,8 @@ namespace ProjectCE.Features.Hunting
             public FieldBoar boar;
             public FieldWolf wolf;
             public FieldDeer deer;
+            // 나무·바위·땅에 박힌 자리(IslandField.StuckGear). 짐승에 박혔으면 null.
+            public Perch perch;
         }
 
         // 걷기·달리기 속도와 조준하며 걷는 속도. 카메라 값은 FollowCamera에 있다.
@@ -2596,6 +2598,8 @@ namespace ProjectCE.Features.Hunting
             // broken: 박히면서 다 닳았다. 꿴 물고기를 잃지 않게 박힌 채로 두고, 회수할 때 부서진다.
             public int durability;
             public bool broken;
+            // 나무·바위·땅에 박힌 자리(IslandField.StuckGear). 짐승에 꽂혔거나 다른 사람 창이면 null.
+            public Perch perch;
         }
         readonly List<ThrownSpear> spears = new List<ThrownSpear>();
         // 방금 몸에서 뽑다가 부서진 창 수(PullSpears). 손질 안내에 같이 쓴다.
@@ -2874,6 +2878,7 @@ namespace ProjectCE.Features.Hunting
             s.tip = s.body.position + flat * SurvivorBlade.Length;
             s.velocity = Vector3.zero;
             s.stuck = true;
+            s.perch = new Perch { at = point };
         }
 
         // 쓰러진 짐승에서만 창을 뽑을 수 있다(살아 있는 짐승에 박힌 창은 따라다닌다).
@@ -2970,6 +2975,7 @@ namespace ProjectCE.Features.Hunting
                     s.body.SetParent(bone, true);
                 }
             }
+            else s.perch = new Perch { at = point };
             Startle(point);
             Settle(s);
             return true;
@@ -3289,6 +3295,7 @@ namespace ProjectCE.Features.Hunting
                 arrow.deer = deerHit;
                 if (!arrow.ghost) HitAnimal(deerHit, arrow.velocity, point);
             }
+            else if (critter == null) arrow.perch = new Perch { at = point };
             // 다른 사람이 쏜 화살(ghost)은 보이기만 한다. 맞히기·놀라게 하기는 쏜 사람 PC가 이미 했다.
             if (!arrow.ghost) Startle(point);
             return true;
@@ -5278,6 +5285,7 @@ namespace ProjectCE.Features.Hunting
             shotWanted -= dt;
             FlyArrows(dt);
             FlySpears(dt);
+            TickStuckGear(dt);
             if (aiming && shotWanted > 0 && archer.Aim >= 1 && archer.Ready)
             {
                 shotWanted = 0;

@@ -525,7 +525,10 @@ namespace ProjectCE.Features.Hunting
 
         void NotifySpearSettled(ThrownSpear s)
         {
-            if (wildlifeRole != WildlifeRole.Solo && s.body) SpearSettled?.Invoke(s.id, s.body.position, s.body.rotation, s.fish);
+            if (wildlifeRole == WildlifeRole.Solo || !s.body) return;
+            // 떨어지는 중이면 지금 모습이 아니라 누울 자리를 알린다.
+            var rest = s.perch != null && s.perch.falling ? s.perch.to : new Pose(s.body.position, s.body.rotation);
+            SpearSettled?.Invoke(s.id, rest.position, rest.rotation, s.fish);
         }
 
         void NotifySpearGone(ThrownSpear s)
@@ -556,6 +559,7 @@ namespace ProjectCE.Features.Hunting
         {
             var s = FindRemoteSpear(key);
             if (s == null || !s.body) return;
+            bool wasStuck = s.stuck && s.host == null;
             s.stuck = true;
             // 이 PC에서도 짐승에 꽂혀 보이고 주인이 알린 자리와 가까우면 그대로 짐승을 따라가게 둔다(12-11).
             // 멀면(이 PC에서는 빗나갔거나, 주인이 짐승에서 뽑아 내려놓음) 몸에서 빼서 알린 자리로 옮긴다.
@@ -566,7 +570,9 @@ namespace ProjectCE.Features.Hunting
             }
             s.host = null;
             s.body.SetParent(null, true);
-            s.body.SetPositionAndRotation(position, rotation);
+            // 박혀 있던 창이 아래로 옮겨졌다: 박힌 나무가 쓰러졌다. 순간이동하지 않고 떨어지게 한다.
+            s.perch = wasStuck && s.body.position.y - position.y > .3f ? FallTo(s.body, new Pose(position, rotation), position) : null;
+            if (s.perch == null) s.body.SetPositionAndRotation(position, rotation);
             s.tip = position + rotation * Vector3.forward * SurvivorBlade.Length;
             SurvivorBlade.ShowFish(s.body, fish);
         }
