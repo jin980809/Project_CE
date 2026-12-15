@@ -24,6 +24,11 @@ namespace ProjectCE.Features.EosNetwork
         public ProductUserId LocalUserId { get; private set; }
         public bool IsLoggedIn => LocalUserId != null && LocalUserId.IsValid();
 
+        /// <summary>로그인 진행 중(아직 성공도 실패도 아님).</summary>
+        public bool IsStarting => _starting && !IsLoggedIn;
+
+        private bool _starting;
+
         /// <summary>내 P2P 주소(ProductUserId 문자열). 로그인 전이면 빈 문자열.</summary>
         public string LocalAddress => IsLoggedIn ? LocalUserId.ToString() : "";
 
@@ -121,6 +126,7 @@ namespace ProjectCE.Features.EosNetwork
             }
 
             Status = "로그인 중";
+            _starting = true;
             CreateDeviceId();
         }
 
@@ -193,6 +199,7 @@ namespace ProjectCE.Features.EosNetwork
 
         private void Fail(string message)
         {
+            _starting = false;
             Status = message;
             Debug.LogError("[EOS] " + message);
         }
@@ -204,6 +211,7 @@ namespace ProjectCE.Features.EosNetwork
                 return;
             }
 
+            _starting = false;
             Platform.Release();
             Platform = null;
             LocalUserId = null;

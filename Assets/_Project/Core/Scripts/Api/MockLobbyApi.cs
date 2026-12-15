@@ -149,7 +149,7 @@ namespace ProjectCE.Core.Api
             return _rooms.Where(r => r.Summary.CurrentPlayers < r.Summary.MaxPlayers).Select(r => r.Summary).ToList();
         }
 
-        public async Task<CreateRoomResult> CreateRoomAsync(string name, string password, string address, int port, long? worldId = null, CancellationToken ct = default)
+        public async Task<CreateRoomResult> CreateRoomAsync(string name, string password, string address, int port, long? worldId = null, string onlineAddress = null, CancellationToken ct = default)
         {
             await Begin(ct);
             if (!_session.Profile.HasNickname)
