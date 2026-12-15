@@ -552,12 +552,23 @@ namespace ProjectCE.Features.Hunting
             return new Camp(transform, ground, Vector3.up, paint);
         }
 
-        bool LandHit(Vector3 at, out RaycastHit hit)
+        // 물이 아닌 땅. 바다는 해수면 높이로 거르고, 연못은 해수면보다 높아서 섬의 물 지도(IWaterMap)에 따로 묻는다.
+        // 예전에는 연못을 걸러 내지 않아 짐승이 연못 속으로 그냥 걸어 들어가고, 연못 바닥에 짐승·모닥불이 놓이기도 했다.
+        bool LandHit(Vector3 at, out RaycastHit hit) => GroundHit(at, out hit) && !InPond(hit.point);
+
+        // 물 여부는 보지 않는 지면(해수면 위만).
+        bool GroundHit(Vector3 at, out RaycastHit hit)
         {
             Bounds bounds = world.Area;
             var ray = new Ray(new Vector3(at.x, bounds.max.y + 1, at.z), Vector3.down);
             return world.Ground(ray, out hit, bounds.size.y + 2) && hit.point.y > -.04f;
         }
+
+        // 연못 물 안인지(물가선 그대로, 여유 없음).
+        bool InPond(Vector3 point) => waterMap != null && waterMap.WaterNear(point, 0f) == WaterKind.Fresh;
+
+        // 짐승 걸음의 다음 땅. 이미 물에 들어가 있으면(밀려 들어감 등) 갇히지 않게 물속 걸음도 허락해 걸어 나오게 한다.
+        bool StepHit(Vector3 from, Vector3 end, out RaycastHit hit) => InPond(from) ? GroundHit(end, out hit) : LandHit(end, out hit);
 
         internal bool GroundPoint(Vector3 at, out Vector3 point) => GroundAt(at, out point);
 
@@ -573,8 +584,8 @@ namespace ProjectCE.Features.Hunting
             next = from;
             up = Vector3.up;
             var end = from + direction * distance;
-            if (!LandHit(end, out var hit) || hit.normal.y < .76f) return false;
-            if (!GroundAt(end + direction * .14f, out var nose) || ObstacleAt(nose) || ObstacleAt(hit.point)) return false;
+            if (!StepHit(from, end, out var hit) || hit.normal.y < .76f) return false;
+            if (!StepHit(from, end + direction * .14f, out var noseHit) || ObstacleAt(noseHit.point) || ObstacleAt(hit.point)) return false;
             Vector3 delta = hit.point - from;
             if (delta.sqrMagnitude > .000001f &&
                 world.Obstacle(new Ray(from + Vector3.up * .065f, delta.normalized), delta.magnitude + .09f)) return false;
@@ -3837,7 +3848,7 @@ namespace ProjectCE.Features.Hunting
             next = from;
             up = Vector3.up;
             var end = from + direction * distance;
-            if (!LandHit(end, out var hit) || hit.normal.y < .7f || hit.point.y - from.y > BoarClimb) return false;
+            if (!StepHit(from, end, out var hit) || hit.normal.y < .7f || hit.point.y - from.y > BoarClimb) return false;
             if (SceneryAt(hit.point, .8f, out var rock) && rock.point.y - hit.point.y > BoarRock) return false;
             if (RockOver(hit.point, BoarRock)) return false;
             var delta = hit.point - from;
