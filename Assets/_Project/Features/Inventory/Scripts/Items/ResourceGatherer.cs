@@ -10,6 +10,8 @@ namespace ProjectCE.Features.Inventory
     /// 채집과 줍기(기획서 5장, 12/1 확정).
     /// - 나무는 돌도끼, 바위는 돌곡괭이를 손에 들고(퀵슬롯) 조준점으로 가리킨 채 좌클릭을 길게 누르고 있는 동안 캔다.
     ///   짧게 누르면 베지 않고 공격한다(12-11, 마인크래프트처럼, Core ToolPress).
+    /// - 12-15: 누르고 있는 시간이 아니라 도끼질 동작에서 날이 닿을 때마다 한 번 찍는다(IGatherWorker.ChopStrikes).
+    ///   찍을 때마다 도구가 1 닳고, 나무는 다 찍으면 쓰러지며 누운 통나무·바위는 찍을 때마다 재료가 1개씩 나온다(ResourceNode.Strike).
     /// - 돌무더기·풀·천처럼 손으로 집는 것은 E로 줍는다(환경 상호작용 = E, 12-08). 보관 상자가 가까우면 E는 상자에 양보한다.
     /// - 캔 재료는 바로 가방에 들어가지 않고 바닥에 떨어진다(GroundItem).
     /// - 바닥 재료(GroundItem)도 E로 줍는다(12-09, 자동 줍기 삭제). 반경 안의 것을 한 번에 집어 가방에 넣고,
@@ -42,6 +44,10 @@ namespace ProjectCE.Features.Inventory
         // 지금 E·좌클릭이 향하는 채집물에 흰 아웃라인(12-10). 나무는 줄기 콜라이더(WorldGen ColliderFit)와 같은 모델에 붙는다.
         private readonly OutlineMarker _outline = new OutlineMarker();
         private ResourceNode _chopping;
+        // 찍기 시작할 때 작업자가 센 횟수. 늘어난 만큼 찍는다. 작업자가 셀 수 없으면(-1) 일정한 간격으로 대신 센다.
+        private int _lastStrikes;
+        private float _nextStrikeAt;
+        private const float FallbackStrikeSeconds = 1.6f;
         private ResourceNode _pickingUp;
         private float _pickupAt;
         // E로 집기 시작한 바닥 재료. 손이 바닥에 닿는 순간(_pickupAt) 가방 쪽으로 날아오기 시작한다.
@@ -132,23 +138,13 @@ namespace ProjectCE.Features.Inventory
             if (_chopping != null)
             {
                 // 베는 중에 다른 것으로 바꿔 들면 멈춘다(도구를 닳게 하지 않고 계속 베지 못하게).
-                if (!mouse.leftButton.isPressed || !_chopping.Available || PlayerFocus.LeftClickTaken || PlayerFocus.CancelWorkRequested
+                if (!mouse.leftButton.isPressed || !_chopping.Workable || PlayerFocus.LeftClickTaken || PlayerFocus.CancelWorkRequested
                     || !HasTool(_chopping))
                 {
                     StopChop();
                     return;
                 }
-                bool done = _chopping.AdvanceChop(Time.deltaTime);
-                // 벤 시간만큼 닳는다. 부서져도 나무의 진행도는 남고, 마지막 순간에 부서지면 나무는 쓰러진다.
-                bool broke = WearHeld(Time.deltaTime * ItemDurability.WorkPerSecond);
-                if (!done)
-                {
-                    if (broke) StopChop();
-                    return;
-                }
-                var node = _chopping;
-                StopChop();
-                DropFrom(node);
+                if (CountStrikes() > 0) Strike(_chopping);
                 return;
             }
 
@@ -158,11 +154,13 @@ namespace ProjectCE.Features.Inventory
             bool canAct = clickFree && !_worker.IsBusy && !PlayerFocus.HandsFull;
             // 도구 좌클릭(12-11): 조준점이 벨 나무·캘 바위를 가리킬 때 길게 누르면 베기, 짧게 떼면 공격(사냥 쪽이 휘두름).
             // 지난 프레임에 찾은 대상(_aimed)으로 정한다. 사냥 쪽이 읽는 ChopTargeted도 같은 대상으로 LateUpdate에서 적는다.
-            bool aimedWithTool = canAct && _aimed != null && _aimed.Available && HasTool(_aimed);
+            bool aimedWithTool = canAct && _aimed != null && _aimed.Workable && HasTool(_aimed);
             if (_press.Step(aimedWithTool, mouse.leftButton.wasPressedThisFrame, mouse.leftButton.isPressed))
             {
                 _chopping = _aimed;
-                _worker.BeginChop(_aimed.ChopTarget(transform.position));
+                _lastStrikes = _worker.ChopStrikes;
+                _nextStrikeAt = Time.time + FallbackStrikeSeconds;
+                _worker.BeginChop(TargetOf(_aimed));
                 _aimed = null;
                 _nearby = null;
                 return;
@@ -182,6 +180,63 @@ namespace ProjectCE.Features.Inventory
             _pickingUp = _nearby;
             _pickupAt = Time.time + _worker.PlayPickup(_nearby.transform.position) * _pickupMoment;
             _nearby = null;
+        }
+
+        // 도끼질 동작에서 이번 프레임에 날이 닿은 횟수. 작업자가 셀 수 없으면 FallbackStrikeSeconds마다 한 번.
+        private int CountStrikes()
+        {
+            int strikes = _worker.ChopStrikes;
+            if (strikes < 0)
+            {
+                if (Time.time < _nextStrikeAt) return 0;
+                _nextStrikeAt = Time.time + FallbackStrikeSeconds;
+                return 1;
+            }
+            int hits = strikes - _lastStrikes;
+            _lastStrikes = strikes;
+            return Mathf.Max(0, hits);
+        }
+
+        // 한 번 찍는다: 도구가 1 닳고, 통나무 토막·바위 조각에서 나온 재료를 튀긴다.
+        // 나무가 쓰러지거나 다 캤으면 멈춘다(통나무는 땅에 누운 뒤 다시 눌러 찍는다). 도구가 부서져도 멈춘다.
+        private void Strike(ResourceNode node)
+        {
+            var outcome = node.Strike(transform.position, out var dropAt, out int drops);
+            if (outcome == ResourceNode.StrikeOutcome.None)
+            {
+                StopChop();
+                return;
+            }
+            bool broke = WearHeld(ItemDurability.ToolStrike);
+            switch (outcome)
+            {
+                case ResourceNode.StrikeOutcome.Felled:
+                    StopChop();
+                    ShowMessage("나무가 쓰러져요!");
+                    return;
+                case ResourceNode.StrikeOutcome.Gone:
+                    StopChop();
+                    DropFrom(node);
+                    return;
+                case ResourceNode.StrikeOutcome.Last:
+                    for (int i = 0; i < drops; i++) DropOne(node, dropAt);
+                    StopChop();
+                    return;
+                case ResourceNode.StrikeOutcome.Piece:
+                    for (int i = 0; i < drops; i++) DropOne(node, dropAt);
+                    break;
+            }
+            if (broke) StopChop();
+        }
+
+        // 찍을 때 떨어지는 재료 1개(통나무 토막·바위 조각). 주로 캐는 사람 쪽으로 튄다.
+        private void DropOne(ResourceNode node, Vector3 at)
+        {
+            var toPlayer = transform.position - at;
+            toPlayer.y = 0;
+            float baseAngle = toPlayer.sqrMagnitude > .01f ? Mathf.Atan2(toPlayer.x, toPlayer.z) * Mathf.Rad2Deg : Random.Range(0f, 360f);
+            var dir = Quaternion.Euler(0, baseAngle + Random.Range(-50f, 50f), 0) * Vector3.forward;
+            GroundItem.Spawn(node.Type, 1, at + Vector3.up * .3f, dir * Random.Range(.8f, 1.6f) + Vector3.up * Random.Range(2f, 3f));
         }
 
         // 손에 든 도구를 닳게 한다. 퀵슬롯이 없는 씬에서는 닳지 않는다. 부서졌으면 true.
@@ -350,7 +405,7 @@ namespace ProjectCE.Features.Inventory
             }
             return ResourceTypeNames.Korean(tool) + "가 있어야 " + ChopVerb(node) + "를 할 수 있어요 (맨손 제작)";
         }
-        private static string ChopVerb(ResourceNode node) => node.Type == ResourceType.Wood ? "나무 베기" : "바위 캐기";
+        private static string ChopVerb(ResourceNode node) => node.Felled ? "통나무 자르기" : node.Type == ResourceType.Wood ? "나무 베기" : "바위 캐기";
 
         private void StopChop()
         {
@@ -362,6 +417,19 @@ namespace ProjectCE.Features.Inventory
         // 콜라이더 겉면(ChopTarget)까지 수평 거리가 _chopReach 안이고, 몸이 보는 쪽 ChopFacingAngle 안(아주 붙어 있으면 ChopTouchAngle)인 것 중 각이 가장 작은 것.
         private const float ChopFacingAngle = 50f, ChopTouchAngle = 80f, ChopTouchDistance = .8f;
 
+        // 찍을 자리. 누운 통나무는 길어서 발에서 가장 가까운 점이 몸 옆이나 뒤일 수 있으므로,
+        // 몸 앞 LogProbe(m) 지점에서 가장 가까운 줄기 위 점을 쓴다(바라보는 쪽의 통나무를 찍게, 12-15 사용자).
+        private const float LogProbe = .8f;
+
+        private Vector3 TargetOf(ResourceNode node)
+        {
+            var forward = Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
+            // 바위는 몸이 바라보는 면을 먼저 찾는다(넓은 바위의 끝 쪽에 서면 가운데는 옆으로 멀다).
+            if (node.IsRock && node.RockSurface(transform.position, forward, _chopReach, out var side)) return side;
+            if (!node.Felled) return node.ChopTarget(transform.position);
+            return node.ChopTarget(transform.position + forward * LogProbe);
+        }
+
         private ResourceNode FindAimedChop()
         {
             Vector3 position = transform.position;
@@ -371,14 +439,15 @@ namespace ProjectCE.Features.Inventory
             float bestAngle = float.MaxValue;
             foreach (var node in _nearbyNodes)
             {
-                if (!node.RequiresChop || !node.Available) continue;
-                var delta = node.ChopTarget(position) - position;
+                if (!node.Workable) continue;
+                var delta = TargetOf(node) - position;
                 if (Mathf.Abs(delta.y) > 3f) continue;
                 delta.y = 0f;
                 float distance = delta.magnitude;
                 if (distance > _chopReach) continue;
                 // 겉면 점이 몸과 거의 겹치면 방향이 흔들리므로 가운데 쪽으로 잰다.
-                var toward = distance > .2f ? delta : Vector3.ProjectOnPlane(node.transform.position - position, Vector3.up);
+                // 누운 통나무는 밑동(채집물 자리)이 옆으로 멀리 있으므로, 바로 앞·위에 걸쳐 있으면 정면으로 본다.
+                var toward = distance > .2f ? delta : node.Felled ? forward : Vector3.ProjectOnPlane(node.transform.position - position, Vector3.up);
                 float angle = forward.sqrMagnitude > 1e-6f && toward.sqrMagnitude > 1e-6f ? Vector3.Angle(forward, toward) : 0f;
                 if (angle > (distance <= ChopTouchDistance ? ChopTouchAngle : ChopFacingAngle) || angle >= bestAngle) continue;
                 bestAngle = angle;
@@ -416,7 +485,7 @@ namespace ProjectCE.Features.Inventory
         // 아웃라인은 들고 있는 도구로 벨 수 있는 가리킨 나무·바위가 먼저, 없으면 E로 주울 채집물. 베는 중·줍는 중에는 뗀다.
         private void LateUpdate()
         {
-            bool aimedWithTool = _aimed != null && _aimed.Available && HasTool(_aimed);
+            bool aimedWithTool = _aimed != null && _aimed.Workable && HasTool(_aimed);
             PlayerFocus.ChopTargeted = _chopping != null || _press.Pending || aimedWithTool;
             PlayerFocus.GatherTargeted = _groundCount > 0 || _nearby != null || _pickingUp != null || _pickingItems.Count > 0;
             bool busy = _chopping != null || _pickingUp != null || _pickingItems.Count > 0;

@@ -124,6 +124,8 @@ namespace ProjectCE.Features.Hunting
             else Face(lookAt);
         }
 
+        int IGatherWorker.ChopStrikes => _field != null ? _field.ChopStrikes : -1;
+
         public void StopChop()
         {
             _chopping = false;

@@ -42,6 +42,7 @@ namespace ProjectCE.Features.LocalMulti
             // 다시 들어온 같은 자리 번호와 겹치지 않게 시작 번호를 섞는다.
             _nextItem = (long)Random.Range(0, 1 << 20) << 16;
             ResourceNode.Harvested += OnLocalHarvest;
+            ResourceNode.Worked += OnLocalWorked;
             GroundItem.Spawned += OnLocalSpawn;
             GroundItem.PickupGate = AllowPickup;
             TerrainDig.RequestGate = RequestDig;
@@ -55,6 +56,7 @@ namespace ProjectCE.Features.LocalMulti
         private void OnDestroy()
         {
             ResourceNode.Harvested -= OnLocalHarvest;
+            ResourceNode.Worked -= OnLocalWorked;
             GroundItem.Spawned -= OnLocalSpawn;
             if (GroundItem.PickupGate == (System.Func<GroundItem, bool>)AllowPickup) GroundItem.PickupGate = null;
             if (TerrainDig.RequestGate == (System.Func<Vector3, bool>)RequestDig) TerrainDig.RequestGate = null;
@@ -108,6 +110,19 @@ namespace ProjectCE.Features.LocalMulti
             if (_nodeIds.TryGetValue(node, out int id)) NetworkClient.Send(new Msg.NodeHarvested { NodeId = id });
         }
 
+        // 12-15: 나무를 쓰러뜨림·통나무 한 토막·바위 한 번. 바뀐 상태를 통째로 보낸다(방장이 판정해 모두에게).
+        private void OnLocalWorked(ResourceNode node)
+        {
+            if (!NetworkClient.isConnected) return;
+            if (_nodeIds.Count == 0) IndexNodes();
+            if (_nodeIds.TryGetValue(node, out int id)) NetworkClient.Send(StateOf(id, node));
+        }
+
+        private static Msg.NodeWorked StateOf(int id, ResourceNode node) => new Msg.NodeWorked
+        {
+            NodeId = id, Standing = node.Available, Pieces = node.Pieces > 0 ? node.Pieces : 0, Yaw = node.FallYaw, From = -1,
+        };
+
         private void OnLocalSpawn(GroundItem item, Vector3 velocity)
         {
             if (!NetworkClient.isConnected) return;
@@ -144,15 +159,26 @@ namespace ProjectCE.Features.LocalMulti
         {
             conn.Send(new Msg.ClockSync { Day = WorldClock.Day, Time = WorldClock.Time });
 
+            if (_nodeIds.Count == 0) IndexNodes();
             var nodeIds = new List<int>();
             var remaining = new List<float>();
+            var standing = new List<bool>();
+            var pieces = new List<int>();
+            var yaws = new List<float>();
             foreach (var pair in _nodeIds)
             {
-                if (pair.Key == null || pair.Key.Available) continue;
+                if (pair.Key == null || !pair.Key.Changed) continue;
                 nodeIds.Add(pair.Value);
                 remaining.Add(pair.Key.RespawnRemaining);
+                standing.Add(pair.Key.Available);
+                pieces.Add(pair.Key.Pieces > 0 ? pair.Key.Pieces : 0);
+                yaws.Add(pair.Key.FallYaw);
             }
-            conn.Send(new Msg.NodeSnapshot { NodeIds = nodeIds.ToArray(), Remaining = remaining.ToArray() });
+            conn.Send(new Msg.NodeSnapshot
+            {
+                NodeIds = nodeIds.ToArray(), Remaining = remaining.ToArray(),
+                Standing = standing.ToArray(), Pieces = pieces.ToArray(), Yaws = yaws.ToArray(),
+            });
 
             var ids = new List<long>();
             var types = new List<int>();
@@ -209,6 +235,7 @@ namespace ProjectCE.Features.LocalMulti
         public static void RegisterServerHandlers()
         {
             NetworkServer.ReplaceHandler<Msg.NodeHarvested>(OnServerHarvest);
+            NetworkServer.ReplaceHandler<Msg.NodeWorked>(OnServerWorked);
             NetworkServer.ReplaceHandler<Msg.ItemSpawned>(OnServerItemSpawned);
             NetworkServer.ReplaceHandler<Msg.ItemClaim>(OnServerItemClaim);
             NetworkServer.ReplaceHandler<Msg.DigRequest>(OnServerDig);
@@ -219,6 +246,7 @@ namespace ProjectCE.Features.LocalMulti
         {
             NetworkClient.ReplaceHandler<Msg.ClockSync>(OnClock);
             NetworkClient.ReplaceHandler<Msg.NodeHarvested>(OnHarvest);
+            NetworkClient.ReplaceHandler<Msg.NodeWorked>(OnWorked);
             NetworkClient.ReplaceHandler<Msg.NodeSnapshot>(OnNodeSnapshot);
             NetworkClient.ReplaceHandler<Msg.NodeRestored>(OnNodeRestored);
             NetworkClient.ReplaceHandler<Msg.ItemSpawned>(OnItemSpawned);
@@ -241,6 +269,19 @@ namespace ProjectCE.Features.LocalMulti
             {
                 // 캔 사람 PC에서는 이미 숨겼다. 방장 섬에 남아 있으면 그 사람 화면에도 되돌린다(이미 캔 것이면 그대로 둠).
                 if (node != null && node.Available) conn.Send(new Msg.NodeRestored { NodeId = msg.NodeId });
+                return;
+            }
+            msg.From = SlotOf(conn);
+            NetworkServer.SendToReady(msg);
+        }
+
+        private static void OnServerWorked(NetworkConnectionToClient conn, Msg.NodeWorked msg)
+        {
+            // 방장 판정: 방장 섬의 그 채집물에서 한 번 찍어 될 수 있는 상태이고 손이 닿는지. 아니면 방장 섬의 상태로 되돌려 준다.
+            var node = Instance?.FindNode(msg.NodeId);
+            if (!HostAuthority.HostAuthorityServer.AllowWork(conn, node, msg.Standing, msg.Pieces))
+            {
+                if (node != null) conn.Send(StateOf(msg.NodeId, node));
                 return;
             }
             msg.From = SlotOf(conn);
@@ -314,6 +355,14 @@ namespace ProjectCE.Features.LocalMulti
             sync.FindNode(msg.NodeId)?.ApplyRemoteHarvest();
         }
 
+        private static void OnWorked(Msg.NodeWorked msg)
+        {
+            var sync = Instance;
+            if (sync == null || msg.From == LocalSession.Slot) return; // 내가 찍은 것은 이미 바뀌었다
+            // 거절로 되돌려 받은 것(From -1)은 바로 그 자세로, 다른 사람이 찍은 것은 넘어가는 모습을 보인다.
+            sync.FindNode(msg.NodeId)?.ApplyRemoteState(msg.Standing, msg.Pieces, msg.Yaw, animate: msg.From >= 0);
+        }
+
         // 방장이 내 채집을 거절했다. 내 PC에서만 숨긴 채집물을 다시 보이게 한다.
         private static void OnNodeRestored(Msg.NodeRestored msg)
         {
@@ -326,7 +375,15 @@ namespace ProjectCE.Features.LocalMulti
             var sync = Instance;
             if (sync == null || msg.NodeIds == null) return;
             for (int i = 0; i < msg.NodeIds.Length; i++)
-                sync.FindNode(msg.NodeIds[i])?.ApplyRemoteHarvest(msg.Remaining != null && i < msg.Remaining.Length ? msg.Remaining[i] : -1f);
+            {
+                var node = sync.FindNode(msg.NodeIds[i]);
+                if (node == null) continue;
+                float remaining = msg.Remaining != null && i < msg.Remaining.Length ? msg.Remaining[i] : -1f;
+                bool standing = msg.Standing != null && i < msg.Standing.Length && msg.Standing[i];
+                int pieces = msg.Pieces != null && i < msg.Pieces.Length ? msg.Pieces[i] : 0;
+                float yaw = msg.Yaws != null && i < msg.Yaws.Length ? msg.Yaws[i] : 0f;
+                node.ApplyRemoteState(standing, pieces, yaw, standing ? -1f : remaining);
+            }
         }
 
         private static void OnItemSpawned(Msg.ItemSpawned msg)

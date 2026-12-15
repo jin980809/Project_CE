@@ -61,6 +61,14 @@ namespace ProjectCE.Features.Inventory
             Rect bar = new Rect(Screen.width * .5f - 120 * s, centerY + 36 * s, 240 * s, 10 * s);
             Draw(bar, new Color(.17f, .21f, .2f, 1));
             Draw(new Rect(bar.x, bar.y, bar.width * progress, bar.height), Accent);
+            // 나무·통나무·바위는 찍는 횟수만큼 칸을 나눠, 한 번 찍을 때마다 한 칸씩 찬다(12-15).
+            int segments = digging ? 0 : tree.ChopSegments;
+            if (segments > 1 && segments <= 32)
+            {
+                float gap = Mathf.Max(1f, 2f * s);
+                for (int i = 1; i < segments; i++)
+                    Draw(new Rect(bar.x + bar.width * i / segments - gap * .5f, bar.y, gap, bar.height), new Color(.03f, .04f, .04f, 1));
+            }
         }
 
         private static void Draw(Rect rect, Color color)
