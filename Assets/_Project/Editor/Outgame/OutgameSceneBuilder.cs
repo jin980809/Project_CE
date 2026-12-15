@@ -24,6 +24,7 @@ namespace ProjectCE.Editor
         private const string GreetClipPath = SocialClipDir + "Conversation/HumanM@HandWave01.fbx";
         private const string ReadyClipPath = SocialClipDir + "Emotions/HumanM@Cheer01.fbx";
 
+        private const string BlankMapPath = "Assets/_Project/Features/Outgame/UI/Art/BlankMap.png";
         private const string ScenePath = "Assets/_Project/Scenes/Main/Outgame.unity";
         private const string FontPath = "Assets/_Project/Shared/Art/Fonts/Pretendard/public/static/Pretendard-Regular.otf";
         private const string BoldFontPath = "Assets/_Project/Shared/Art/Fonts/Pretendard/public/static/Pretendard-Bold.otf";
@@ -545,8 +546,16 @@ namespace ProjectCE.Editor
                 seats[i] = Seat(frame, i, seatX[i]);
             }
 
-            var minimap = MakePanel(frame, "Minimap", RowColor, Center(624, 103, 460, 514));
-            MakeLabel(minimap, "Text", "미니맵", 40, _font, Muted, TextAnchor.MiddleCenter, Stretch());
+            // 아직은 늘 빈 지도. 섬에서 밝힌 내 지도를 이 위에 그리는 것은 다음 작업.
+            var minimap = MakePanel(frame, "Minimap", Color.clear, Center(624, 103, 460, 514));
+            var blankMap = minimap.gameObject.AddComponent<RawImage>();
+            blankMap.raycastTarget = false;
+            blankMap.texture = AssetDatabase.LoadAssetAtPath<Texture2D>(BlankMapPath);
+            if (blankMap.texture == null)
+            {
+                blankMap.color = RowColor;
+                Debug.LogWarning($"[OutgameSceneBuilder] 빈 지도 그림을 찾지 못했습니다: {BlankMapPath}");
+            }
 
             var leave = MakeButton(frame, "LeaveButton", "나가기", 40, ButtonColor, Color.white, Bottom(-737, 40, 234, 110));
             var hint = MakeLabel(frame, "Hint", "전원이 준비해야 출발할 수 있습니다", 30, _font, Muted, TextAnchor.MiddleCenter, Bottom(0, 70, 900, 50));
