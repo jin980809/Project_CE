@@ -461,3 +461,131 @@ MonoBehaviour:
     _hold: 0
     _sheet: 0
     _durability: 0
+  - _id: hat_red
+    _type: 6901
+    _name: "\uBE68\uAC04 \uB760 \uBAA8\uC790"
+    _category: 3
+    _stack: 1
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: hat_navy
+    _type: 6902
+    _name: "\uB0A8\uC0C9 \uB760 \uBAA8\uC790"
+    _category: 3
+    _stack: 1
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: hat_white
+    _type: 6903
+    _name: "\uD770 \uBAA8\uC790"
+    _category: 3
+    _stack: 1
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: hat_dark
+    _type: 6904
+    _name: "\uC9D9\uC740 \uAC08\uC0C9 \uBAA8\uC790"
+    _category: 3
+    _stack: 1
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: shirt_sunset_palm
+    _type: 6921
+    _name: "\uB178\uC744 \uC57C\uC790 \uC154\uCE20"
+    _category: 3
+    _stack: 1
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: shirt_navy_wave
+    _type: 6922
+    _name: "\uB0A8\uC0C9 \uD30C\uB3C4 \uC154\uCE20"
+    _category: 3
+    _stack: 1
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: shirt_cream_leaf
+    _type: 6923
+    _name: "\uD06C\uB9BC \uC78E \uC154\uCE20"
+    _category: 3
+    _stack: 1
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: shirt_mint_pineapple
+    _type: 6924
+    _name: "\uD30C\uC778\uC560\uD50C \uC154\uCE20"
+    _category: 3
+    _stack: 1
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: shorts_navy
+    _type: 6941
+    _name: "\uB0A8\uC0C9 \uBC18\uBC14\uC9C0"
+    _category: 3
+    _stack: 1
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: shorts_olive
+    _type: 6942
+    _name: "\uC62C\uB9AC\uBE0C \uBC18\uBC14\uC9C0"
+    _category: 3
+    _stack: 1
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: shorts_brick
+    _type: 6943
+    _name: "\uBCBD\uB3CC\uC0C9 \uBC18\uBC14\uC9C0"
+    _category: 3
+    _stack: 1
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: shorts_stripe
+    _type: 6944
+    _name: "\uC904\uBB34\uB2AC \uBC18\uBC14\uC9C0"
+    _category: 3
+    _stack: 1
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: sneakers_white
+    _type: 6961
+    _name: "\uD770 \uC6B4\uB3D9\uD654"
+    _category: 3
+    _stack: 1
+    _hold: 0
+    _sheet: 0
+    _durability: 100
+  - _id: sneakers_black
+    _type: 6962
+    _name: "\uAC80\uC740 \uC6B4\uB3D9\uD654"
+    _category: 3
+    _stack: 1
+    _hold: 0
+    _sheet: 0
+    _durability: 100
+  - _id: sneakers_red
+    _type: 6963
+    _name: "\uBE68\uAC04 \uC6B4\uB3D9\uD654"
+    _category: 3
+    _stack: 1
+    _hold: 0
+    _sheet: 0
+    _durability: 100
+  - _id: sneakers_navy
+    _type: 6964
+    _name: "\uB0A8\uC0C9 \uC6B4\uB3D9\uD654"
+    _category: 3
+    _stack: 1
+    _hold: 0
+    _sheet: 0
+    _durability: 100

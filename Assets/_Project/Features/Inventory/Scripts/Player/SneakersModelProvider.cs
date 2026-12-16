@@ -9,10 +9,10 @@ namespace ProjectCE.Features.Inventory
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Register() => CharacterModels.RegisterShoes(Wear);
 
-        private static void Wear(GameObject model)
+        private static GameObject Wear(GameObject model)
         {
             var animator = model.GetComponentInChildren<Animator>();
-            if (animator != null) PlayerEquipment.CreateSneakers(animator);
+            return animator != null ? PlayerEquipment.CreateSneakers(animator) : null;
         }
     }
 }

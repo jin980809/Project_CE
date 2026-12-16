@@ -86,8 +86,8 @@ namespace ProjectCE.Features.Hunting
         float swimDepth;
         float swimSurface, swimWeight, swimDrive;
         float diveBlend;
-        // 잠수할 때 몸을 앞으로 숙이는 각도(도).
-        const float DiveLean = 70f;
+        // 잠수할 때 몸을 앞으로 숙이는 각도(도). 앞으로 헤엄 클립(Kevin Swim01_Forward)이 이미 수평(74~88°)이라 조금만 더 숙인다.
+        const float DiveLean = 30f;
         WaterKind waterHere;
         // 물가에서 이만큼 안이면 뜰 수 있다(m). 손으로 떠 마시면 그릇 반 잔만큼.
         const float WaterReach = 1.2f, HandSip = .5f;
@@ -1036,13 +1036,18 @@ namespace ProjectCE.Features.Hunting
             playerMotion.Steady = aiming || archer.Aim > 0;
             playerMotion.Crouch = motionCrouch;
             playerMotion.ActivityRate = swimming ? Mathf.Lerp(.6f, 1f, swimDrive) : 1f;
+            // 헤엄 클립 섞기: 나아가면 앞으로 헤엄, 멈추면 떠 있기, 그 자리에서 Ctrl·Space면 가라앉기·떠오르기.
+            playerMotion.SwimDrive = swimming ? swimDrive : 0f;
+            playerMotion.SwimVertical = !swimming ? 0f : diveHeld ? -1f : riseHeld ? 1f : 0f;
             PoseLadder(dt);
             playerMotion.Tick(dt, _player.InverseTransformDirection(travel), blend, runBlend, wasAirborne);
             TickOneShot();
             // 헤엄칠 때처럼 사다리에서도 활은 등에 멘다(두 손으로 가로대를 잡음).
             archer.SetSwimming(Mathf.Max(swimWeight, climbWeight));
-            // Ctrl을 누르면 잠수: 헤엄 클립 위에서 몸을 앞으로 숙여 물속으로 들어가는 자세. 물속에서 헤엄쳐 움직여도 조금 숙인다.
-            float diveTarget = diveHeld ? 1f : underwater ? swimDrive * .6f : 0f;
+            // Ctrl을 누르고 헤엄쳐 나아가면 잠수: 앞으로 헤엄 클립 위에서 머리를 아래로 숙여 물속으로 들어간다.
+            // 제자리에서 Ctrl이면 가라앉는 클립(Swim01_Down)이 하므로 숙이지 않는다. 앞으로 헤엄 클립은 이미 몸이 수평이라
+            // 물속에서 그냥 헤엄칠 때도 숙이지 않는다(예전 클립은 반쯤 서 있어서 숙여 주었다).
+            float diveTarget = diveHeld ? swimDrive : 0f;
             diveBlend = Mathf.MoveTowards(diveBlend, swimming ? diveTarget : 0f, dt * 2.5f);
             archer.Dive(DiveLean * Mathf.SmoothStep(0f, 1f, diveBlend));
             // 로컬 멀티 참가자: 살아 있는 동물은 방장이 보낸 위치를 따라가기만 한다(생각은 방장 PC에서).

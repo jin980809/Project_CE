@@ -7,7 +7,7 @@ namespace ProjectCE.Features.Outgame
     /// <summary>
     /// 대기실 명단대로 캐릭터를 땅에 세운다. 들어오면 나타나 인사하고, 준비하면 환호하고, 나가면 사라진다.
     /// 자리(순서)는 화면의 자리 칸(SeatView)과 같고, 앞사람이 나가 자리가 당겨지면 캐릭터도 옮긴다.
-    /// 모델은 Core의 CharacterModels에서 받는다(지금은 모두 같은 시작 차림).
+    /// 모델은 Core의 CharacterModels에서 받고, 각자 고른 꾸미기 옷을 입힌다(CharacterDresser).
     /// </summary>
     public sealed class LobbyCharacters : MonoBehaviour
     {
@@ -15,6 +15,8 @@ namespace ProjectCE.Features.Outgame
         {
             public GameObject Root;
             public LobbyCharacter Character;
+            public GameObject Model;
+            public CharacterLook Look;
             public bool Ready;
         }
 
@@ -60,6 +62,7 @@ namespace ProjectCE.Features.Outgame
             }
 
             var members = _flow.Room.Members;
+            var me = _flow.Me?.Nickname;
             // 내가 막 들어왔을 때 이미 있던 사람들까지 한꺼번에 인사하지 않게 한다.
             var greetNew = _entries.Count > 0;
             _present.Clear();
@@ -102,6 +105,14 @@ namespace ProjectCE.Features.Outgame
                 }
 
                 entry.Ready = member.Ready;
+
+                // 내 옷은 방장을 거쳐 돌아오기를 기다리지 않고 고른 즉시 보여 준다.
+                var look = member.Nickname == me ? _flow.Wardrobe.Look : member.Look;
+                if (!look.Equals(entry.Look))
+                {
+                    entry.Look = look;
+                    CharacterDresser.Dress(entry.Model, look);
+                }
             }
 
             RemoveGone();
@@ -128,7 +139,7 @@ namespace ProjectCE.Features.Outgame
 
             var character = root.AddComponent<LobbyCharacter>();
             character.Init(model.GetComponentInChildren<Animator>(), _idle, seat * 3.1f);
-            return new Entry { Root = root, Character = character };
+            return new Entry { Root = root, Model = model, Character = character };
         }
 
         private void RemoveGone()

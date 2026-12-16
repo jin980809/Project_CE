@@ -54,6 +54,8 @@ namespace ProjectCE.Features.Hunting
             packCritters.Take(_player.position);
             int added = supplies.Add(item, count);
             camp.Notify(shark ? "+고기 " + added + " (상어)" : "+작은 고기 1 (게)");
+            // 게는 땅에 있으니 재료 줍기와 같은 쪼그려 줍는 동작을 튼다(12-16 사용자). 상어는 물가에서 고기만 얻는다.
+            if (!shark) PlayOnce(SurvivorMotion.Activity.Gather);
             // 산 게를 맨손으로 잡으면 가끔 집게에 찔린다.
             if (alive && Random.value < PackCritters.CrabPinch)
             {

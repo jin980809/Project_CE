@@ -85,6 +85,9 @@ namespace ProjectCE.Features.Outgame
 
             var name = string.IsNullOrWhiteSpace(roomName) ? world.Name : roomName.Trim();
 
+            // 기획자가 배포한 최신 표. 저장본에 표 버전을 남기므로 저장 준비보다 먼저 받는다.
+            await GameTableSync.UseLatestAsync(_flow.Api);
+
             // 방을 열기 전에 저장본을 준비한다. 못 여는 월드면 방을 열지 않는다.
             await PrepareSaveAsync(world);
             try
@@ -114,7 +117,7 @@ namespace ProjectCE.Features.Outgame
             }
 
             var store = new LocalSaveStore(WorldSaveRunner.DirectoryFor(_flow.Me.AccountId, world.WorldId));
-            var session = new WorldSaveSession(_flow.Api, world, store, WorldLaunch.GenVersion);
+            var session = new WorldSaveSession(_flow.Api, world, store, WorldLaunch.GenVersion, GameTables.Version);
             WorldSaveData save;
             try
             {

@@ -233,6 +233,14 @@ namespace ProjectCE.Core.Api
             _rooms.Remove(HostedRoom(roomId));
         }
 
+        // ---- 기획 수치표 ---- (목업에는 배포본이 없어 늘 빌드에 든 표를 쓴다)
+
+        public Task<TablePackage> GetLatestTablesAsync(IReadOnlyList<string> structure, CancellationToken ct = default) =>
+            Task.FromResult<TablePackage>(null);
+
+        public Task<TablePackage> GetTablesAsync(long version, CancellationToken ct = default) =>
+            Task.FromResult<TablePackage>(null);
+
         // ---- 월드 ----
 
         public async Task<IReadOnlyList<WorldSummary>> ListWorldsAsync(CancellationToken ct = default)

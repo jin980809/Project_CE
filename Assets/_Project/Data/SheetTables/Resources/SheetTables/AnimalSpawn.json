@@ -1,0 +1,14 @@
+{
+  "table": "AnimalSpawn",
+  "rows": [
+    { "ID": 3501, "AnimalID": 3002, "Area": "Habitat", "CountSmall": 2, "CountLarge": 3, "Respawn": "Morning" },
+    { "ID": 3502, "AnimalID": 3005, "Area": "Habitat", "CountSmall": 1, "CountLarge": 1, "Respawn": "Morning" },
+    { "ID": 3503, "AnimalID": 3006, "Area": "Habitat", "CountSmall": null, "CountLarge": null, "Respawn": "Morning" },
+    { "ID": 3504, "AnimalID": 3001, "Area": "Habitat", "CountSmall": 2, "CountLarge": 3, "Respawn": "Morning" },
+    { "ID": 3505, "AnimalID": 3002, "Area": "Wander", "CountSmall": null, "CountLarge": null, "Respawn": "Morning" },
+    { "ID": 3506, "AnimalID": 3001, "Area": "Wander", "CountSmall": null, "CountLarge": null, "Respawn": "Morning" },
+    { "ID": 3507, "AnimalID": 3102, "Area": "Field", "CountSmall": 3, "CountLarge": 3, "Respawn": "Morning" },
+    { "ID": 3508, "AnimalID": 3101, "Area": "Field", "CountSmall": null, "CountLarge": null, "Respawn": "Morning" },
+    { "ID": 3509, "AnimalID": 3103, "Area": "Field", "CountSmall": null, "CountLarge": null, "Respawn": "Morning" }
+  ]
+}

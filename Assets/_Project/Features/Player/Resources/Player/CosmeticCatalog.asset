@@ -1,0 +1,199 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2cedf3f6ecb01674895702ad20cfccd1, type: 3}
+  m_Name: CosmeticCatalog
+  m_EditorClassIdentifier: ProjectCE.Core::ProjectCE.Core.CosmeticCatalog
+  _options:
+  - _part: 0
+    _id: 
+    _name: "\uAE30\uBCF8 \uBC00\uC9DA"
+    _swaps: []
+    _icon: {fileID: 2800000, guid: 025023f5021809748a9e30c3cb997c0e, type: 3}
+  - _part: 0
+    _id: Red
+    _name: "\uBE68\uAC04 \uB760"
+    _swaps:
+    - Source: Charcoal ribbon
+      Material: {fileID: 2100000, guid: 3c46c14981520d442b97bd6846276611, type: 2}
+    _icon: {fileID: 2800000, guid: 60fc8b704f8c0594ba3fd9ef75b63f4a, type: 3}
+  - _part: 0
+    _id: Navy
+    _name: "\uB0A8\uC0C9 \uB760"
+    _swaps:
+    - Source: Charcoal ribbon
+      Material: {fileID: 2100000, guid: 3c24831a6707d2f41ad7bf0b12e05f79, type: 2}
+    _icon: {fileID: 2800000, guid: f605acdb271c9ec41acc8f3d4b3c5a5a, type: 3}
+  - _part: 0
+    _id: White
+    _name: "\uD770 \uBAA8\uC790"
+    _swaps:
+    - Source: Charcoal ribbon
+      Material: {fileID: 2100000, guid: c14b8fec182752c40a174d02fa2e56bd, type: 2}
+    - Source: Natural woven straw
+      Material: {fileID: 2100000, guid: bb85b122e0ba22f4eaa40313d17cc9fb, type: 2}
+    - Source: Sunlit straw brim
+      Material: {fileID: 2100000, guid: 79e4ab1bdc26d434f8159c4d4a6663d3, type: 2}
+    - Source: Braided straw edge
+      Material: {fileID: 2100000, guid: 5fa424f8ec6be5f41ac778ad4bbeaa43, type: 2}
+    _icon: {fileID: 2800000, guid: 553a8eeaffcf1f848a2cd4c5d03c5648, type: 3}
+  - _part: 0
+    _id: Dark
+    _name: "\uC9D9\uC740 \uAC08\uC0C9"
+    _swaps:
+    - Source: Charcoal ribbon
+      Material: {fileID: 2100000, guid: 04cf2a96673b69e45b6d8fbc93c57404, type: 2}
+    - Source: Natural woven straw
+      Material: {fileID: 2100000, guid: 0bb73185b0fcb4441bc61c4499b94078, type: 2}
+    - Source: Sunlit straw brim
+      Material: {fileID: 2100000, guid: b9e8adae55a3f124eb49cdfff3df9c71, type: 2}
+    - Source: Braided straw edge
+      Material: {fileID: 2100000, guid: ae1ac7a5ba9b38742a40960c2cc59fb7, type: 2}
+    _icon: {fileID: 2800000, guid: 3b8968654fcb39b448810e5a907e2aa1, type: 3}
+  - _part: 1
+    _id: 
+    _name: "\uAE30\uBCF8 \uAF43\uBB34\uB2AC"
+    _swaps: []
+    _icon: {fileID: 2800000, guid: 067d5ed77da8c3046b6c910ea747b707, type: 3}
+  - _part: 1
+    _id: SunsetPalm
+    _name: "\uB178\uC744 \uC57C\uC790"
+    _swaps:
+    - Source: Faded sea green linen
+      Material: {fileID: 2100000, guid: 5643e03fee388a84fba936f87b591b98, type: 2}
+    - Source: Linen binding
+      Material: {fileID: 2100000, guid: 58274266973ebc447a26c9acc417709f, type: 2}
+    _icon: {fileID: 2800000, guid: 096914cd6326c94488b580161f9a211f, type: 3}
+  - _part: 1
+    _id: NavyWave
+    _name: "\uB0A8\uC0C9 \uD30C\uB3C4"
+    _swaps:
+    - Source: Faded sea green linen
+      Material: {fileID: 2100000, guid: a0180d6a0c84d9c4082926d3d5f9e361, type: 2}
+    - Source: Linen binding
+      Material: {fileID: 2100000, guid: f7af824ebbd44d74f86039c513783203, type: 2}
+    _icon: {fileID: 2800000, guid: b87e0e46551f1a547aa4ac81f3f55255, type: 3}
+  - _part: 1
+    _id: CreamLeaf
+    _name: "\uD06C\uB9BC \uC78E"
+    _swaps:
+    - Source: Faded sea green linen
+      Material: {fileID: 2100000, guid: a4a09c7f4379b63428d974aae6870aa1, type: 2}
+    - Source: Linen binding
+      Material: {fileID: 2100000, guid: 4ad2acee55482ca468c74e133e227ade, type: 2}
+    _icon: {fileID: 2800000, guid: 5a084f94e6a00d848a7f73ded593ec14, type: 3}
+  - _part: 1
+    _id: MintPineapple
+    _name: "\uD30C\uC778\uC560\uD50C"
+    _swaps:
+    - Source: Faded sea green linen
+      Material: {fileID: 2100000, guid: bc11b480b22e74b4794ee41bccb0b54a, type: 2}
+    - Source: Linen binding
+      Material: {fileID: 2100000, guid: c0cee4d0c6411a4408829eae1228e309, type: 2}
+    _icon: {fileID: 2800000, guid: bfce188fb8bb49340b9accbff47889c5, type: 3}
+  - _part: 2
+    _id: 
+    _name: "\uAE30\uBCF8 \uBAA8\uB798\uC0C9"
+    _swaps: []
+    _icon: {fileID: 2800000, guid: 27c32d56354262a4ab48adf58bf7ed6a, type: 3}
+  - _part: 2
+    _id: Navy
+    _name: "\uB0A8\uC0C9"
+    _swaps:
+    - Source: Sand canvas
+      Material: {fileID: 2100000, guid: 66fd76caad2a39040bc117b53b989035, type: 2}
+    - Source: Canvas binding
+      Material: {fileID: 2100000, guid: 9d3afa35daccc8f488755ba039a5cf2c, type: 2}
+    _icon: {fileID: 2800000, guid: 94af9c955dc4e3044bbe99f9275c0507, type: 3}
+  - _part: 2
+    _id: Olive
+    _name: "\uC62C\uB9AC\uBE0C"
+    _swaps:
+    - Source: Sand canvas
+      Material: {fileID: 2100000, guid: aed9264b9a2bbcd4aa85b6beb8abab75, type: 2}
+    - Source: Canvas binding
+      Material: {fileID: 2100000, guid: fe341db8678190046b2c99d1917d8c93, type: 2}
+    _icon: {fileID: 2800000, guid: 261d9720a4d3083459c6f7d70a81d7a3, type: 3}
+  - _part: 2
+    _id: Brick
+    _name: "\uBCBD\uB3CC\uC0C9"
+    _swaps:
+    - Source: Sand canvas
+      Material: {fileID: 2100000, guid: 3fdde8dc742820e49b1eb210e468bd54, type: 2}
+    - Source: Canvas binding
+      Material: {fileID: 2100000, guid: db0607c0283b1174a9ee3e281b90ef34, type: 2}
+    _icon: {fileID: 2800000, guid: 93cd9e9aa39d61346a02a002880b1fd9, type: 3}
+  - _part: 2
+    _id: Stripe
+    _name: "\uC904\uBB34\uB2AC"
+    _swaps:
+    - Source: Sand canvas
+      Material: {fileID: 2100000, guid: e9b2172b7dfcb724282107477f43fd10, type: 2}
+    - Source: Canvas binding
+      Material: {fileID: 2100000, guid: 8a0b973c10b8ee64d8245d84abc68412, type: 2}
+    _icon: {fileID: 2800000, guid: 5c65243dd43b40a418ce3b07fd2774c0, type: 3}
+  - _part: 3
+    _id: 
+    _name: "\uAE30\uBCF8 \uCCAD\uB85D"
+    _swaps: []
+    _icon: {fileID: 2800000, guid: 2d40c3d1815461f478e97b28627aa717, type: 3}
+  - _part: 3
+    _id: White
+    _name: "\uD770\uC0C9"
+    _swaps:
+    - Source: Deep teal woven upper
+      Material: {fileID: 2100000, guid: 7d97cb5601ed33b4ba7efebe44eb5adc, type: 2}
+    - Source: Slate suede overlays
+      Material: {fileID: 2100000, guid: a5126b4dd13060b4696735a786066789, type: 2}
+    - Source: Dark teal toe guard
+      Material: {fileID: 2100000, guid: 1017ec0d7cc33a44bb06dfef6ba886a3, type: 2}
+    - Source: Signal orange tabs
+      Material: {fileID: 2100000, guid: a7850b80d0056554abc523e7dbbcc8b2, type: 2}
+    _icon: {fileID: 2800000, guid: 74c0be233cfc9cf48b9509407b4a3db5, type: 3}
+  - _part: 3
+    _id: Black
+    _name: "\uAC80\uC815"
+    _swaps:
+    - Source: Deep teal woven upper
+      Material: {fileID: 2100000, guid: 1047858f0b9d5484c88b0bb47bfc1349, type: 2}
+    - Source: Slate suede overlays
+      Material: {fileID: 2100000, guid: 66ccd7c9c9812b3448a3e23732a8e0b1, type: 2}
+    - Source: Dark teal toe guard
+      Material: {fileID: 2100000, guid: 869b5bcda1959b448b6086ad1b890593, type: 2}
+    - Source: Signal orange tabs
+      Material: {fileID: 2100000, guid: 0a93b8cd6db4fbb41ba74ff9025a7a63, type: 2}
+    _icon: {fileID: 2800000, guid: ab635e5443a10bd448c29ee9efc87fa4, type: 3}
+  - _part: 3
+    _id: Red
+    _name: "\uBE68\uAC15"
+    _swaps:
+    - Source: Deep teal woven upper
+      Material: {fileID: 2100000, guid: b34395e6cfd2a054b97858274e12093e, type: 2}
+    - Source: Slate suede overlays
+      Material: {fileID: 2100000, guid: f03ee32f94050bb4a9dd23937c2fe2b2, type: 2}
+    - Source: Dark teal toe guard
+      Material: {fileID: 2100000, guid: 096d5040d052734428227383b5aa468b, type: 2}
+    - Source: Signal orange tabs
+      Material: {fileID: 2100000, guid: 5d9f40d6dc9c1f84dac5f1f5e5bd175a, type: 2}
+    _icon: {fileID: 2800000, guid: c9dff81e4213a604485b40650975b020, type: 3}
+  - _part: 3
+    _id: Navy
+    _name: "\uB0A8\uC0C9"
+    _swaps:
+    - Source: Deep teal woven upper
+      Material: {fileID: 2100000, guid: 58a455524b8d7ef488e4b35b13b53aa1, type: 2}
+    - Source: Slate suede overlays
+      Material: {fileID: 2100000, guid: 8b81944c3917e5844b2be6268db808ed, type: 2}
+    - Source: Dark teal toe guard
+      Material: {fileID: 2100000, guid: 3f28dbea3bb1e7d45bebc2afec0bdf3d, type: 2}
+    - Source: Signal orange tabs
+      Material: {fileID: 2100000, guid: 01719a4afda9ce148a13497d92be5307, type: 2}
+    _icon: {fileID: 2800000, guid: 047bbb6c3aa013c4197266aec9b6ded6, type: 3}

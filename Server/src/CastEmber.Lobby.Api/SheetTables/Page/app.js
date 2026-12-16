@@ -200,7 +200,7 @@ $('publish').onclick = () => run($('publish'), async () => {
   }
   $('review').hidden = true; $('upload').reset();
   await refresh();
-  show('done', `v${version}을 배포했습니다. 다음에 게임을 켜는 사람부터 적용됩니다.`);
+  show('done', `v${version}을 배포했습니다. 다음에 여는 방부터 적용됩니다.`);
 });
 
 if (sessionStorage.getItem(tokenKey)) run(null, open);

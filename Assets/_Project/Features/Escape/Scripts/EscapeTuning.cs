@@ -93,8 +93,8 @@ namespace ProjectCE.Features.Escape
             _ => StartCanLiters,
         };
 
-        /// <summary>최대 급유량(L). 시트 FuelMax(10000 = 100L).</summary>
-        public float Max => Tables.Config.FuelMax is int v ? v / 100f : FallbackMax;
+        /// <summary>최대 급유량(L). 시트의 FuelMax가 없어져서(12/16, 통 개수 기준으로 바뀜) 여기 값을 쓴다.</summary>
+        public float Max => FallbackMax;
 
         private static EscapeTuning _current;
 

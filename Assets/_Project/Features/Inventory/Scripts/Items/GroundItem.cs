@@ -264,6 +264,7 @@ namespace ProjectCE.Features.Inventory
             var holder = new GameObject("Model").transform;
             holder.SetParent(_visual, false);
             var visual = Instantiate(entry.Prefab, holder, false).transform;
+            CharacterDresser.DressItem(visual.gameObject, Type);
             visual.localPosition = Vector3.zero;
             visual.localRotation = Quaternion.identity;
             // 줍기는 거리로 판정하므로 모델의 부딪힘은 끈다(플레이어가 걸려 넘어지지 않게).

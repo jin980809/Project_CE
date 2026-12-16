@@ -38,6 +38,14 @@ namespace ProjectCE.Features.Hunting
 
         public const string ModelResource = "Player/Survivor_Male";
         const string ClipResource = "Player/Animations";
+        const string PickUpDownClip = "HumanM@Loot01 - Begin", PickUpUpClip = "HumanM@Loot01 - Stop";
+        const string SwimIdleClip = "HumanM@SwimIdle01", SwimForwardClip = "HumanM@Swim01_Forward",
+            SwimDownClip = "HumanM@Swim01_Down", SwimUpClip = "HumanM@Swim01_Up";
+        // 헤엄 클립 번호(없으면 -1)와 함께 쓰는 시계, 부드럽게 따라가는 나아가기·위아래 정도.
+        int swimForward = -1, swimIdle = -1, swimDown = -1, swimUp = -1;
+        float swimClock, swimDrive, swimVertical;
+        // 헤엄 섞기가 SwimDrive·SwimVertical을 따라가는 빠르기(초당).
+        const float SwimBlendRate = 3f;
 
         // 걸음 클립이 클립 한 바퀴 동안 실제로 나아가는 거리(m). 변환한 클립은 제자리(IP) 클립이라 이동량이 없어서,
         // 같은 동작의 루트 모션 원본(RM_)에서 잰 값을 적어 둔다(2026-12-08). 클립 속도 = 거리 / 클립 길이.
@@ -167,6 +175,10 @@ namespace ProjectCE.Features.Hunting
         public float Crouch { get; set; }
         /// <summary>활동 반복 클립의 재생 빠르기(수영할 때 얼마나 힘껏 젓는지 등).</summary>
         public float ActivityRate { get; set; } = 1;
+        /// <summary>헤엄쳐 나아가는 정도(0 = 제자리에 떠 있음, 1 = 힘껏 헤엄).</summary>
+        public float SwimDrive { get; set; }
+        /// <summary>제자리에서 위아래로 움직이는 정도(-1 = 가라앉음, 0 = 떠 있음, 1 = 떠오름).</summary>
+        public float SwimVertical { get; set; }
         /// <summary>지금 화면에 보이는 활동(끝 클립을 트는 동안은 아직 그 활동).</summary>
         public Activity Shown => current;
         /// <summary>true면 서 있을 때 숨쉬기·두리번거림 없이 고정된 자세로 선다(활 조준 중).</summary>
@@ -248,7 +260,19 @@ namespace ProjectCE.Features.Hunting
                 Trim(sleep, 1.0f, 3.3f, 3.4f, 5.6f, RestRate);
                 if (sit != null) sleep.via = Activity.Sit;
             }
-            Define(Activity.Swim, null, "Swim", null, .4f);
+            // 헤엄(12-16 사용자): Kevin Iglesias 수영 클립. 앞으로 헤엄(Swim01_Forward)을 반복 클립으로 두고,
+            // 멈춰 있으면 선 채 떠 있기(SwimIdle01), 그 자리에서 가라앉거나 떠오르면 Swim01_Down·Up으로 섞는다(SwimDrive·SwimVertical).
+            // 예전 클립(모델 FBX의 Swim)은 클립 안에서 몸이 1m 넘게 앞으로 나아가다 반복될 때 제자리로 돌아와서,
+            // 몸이 발 뒤쪽 점을 축으로 돌고 5.7초마다 뒤로 튀었다. Kevin 클립은 모두 제자리 클립이다. 없으면 예전 클립을 쓴다.
+            var swim = library.ContainsKey(SwimIdleClip) ? Define(Activity.Swim, null, SwimForwardClip, null, .4f) : null;
+            if (swim != null)
+            {
+                swimForward = swim.loop;
+                swimIdle = Add(SwimIdleClip, swimForward);
+                swimDown = Add(SwimDownClip, swimIdle);
+                swimUp = Add(SwimUpClip, swimIdle);
+            }
+            else Define(Activity.Swim, null, "Swim", null, .4f);
             Define(Activity.Treat, null, "IP_healing_torso", null, .3f);
             Define(Activity.Butcher, "IP_butcher_start", "IP_butcher_loop", "IP_butcher_end", .25f);
             // 도끼질은 반복 클립만 쓴다. 시작·끝 클립은 골반이 60~70° 돌아간 자세에서 끝나·시작해서(반복 클립은 10° 안팎)
@@ -259,8 +283,14 @@ namespace ProjectCE.Features.Hunting
             // 삽질(12-10): IP_Dig를 반복. 아직 휴머노이드로 변환하지 않았으면 서서 망치질(건설) 클립으로 대신한다.
             if (Define(Activity.Dig, null, "IP_Dig", null, .3f) == null)
                 Define(Activity.Dig, "IP_Build_Standing_Start", "IP_Build_Standing_Loop", "IP_Build_Standing_End", .25f);
-            // 재료 줍기: 허리 숙여 줍는 클립(나무 줍기)을 한 번. 골반으로 잰 움직임 1.0~3.5초.
-            Once(Activity.Gather, "IP_Pick_Up_Wood", .8f, 3.6f, 2.2f);
+            // 재료 줍기: 쪼그려 앉으며 오른손을 땅으로 뻗고(Kevin Iglesias Loot01 Begin) 그대로 일어선다(Stop). 원본 0.84초 + 0.92초(12-16 사용자).
+            // 원본에서 잰 높이: 골반 94→51cm, 오른손 손목 101→25cm, 왼손은 무릎 위(47cm)에 둔다.
+            // 나무 줍기 클립(IP_Pick_Up_Wood)은 두 팔로 장작을 끌어안고, PickUpObject01_R은 손이 허리 높이(101cm)까지만 내려가
+            // 땅에 있는 물건을 허공에서 집는 것처럼 보였다.
+            // 빠르기는 줍기 동안 멈춰 서는 시간(HuntingWorker._pickupDuration 0.8초)에 가깝게. 클립이 없으면 나무 줍기로 대신한다.
+            if (library.ContainsKey(PickUpDownClip) && library.ContainsKey(PickUpUpClip))
+                Once(Activity.Gather, PickUpUpClip, 0, 0, 1.8f, PickUpDownClip, 0, 0, .15f);
+            else Once(Activity.Gather, "IP_Pick_Up_Wood", .8f, 3.6f, 2.2f);
             Define(Activity.Faint, null, "IP_loot_body_looted_death_pose_01", null, .6f);
             // 한 번 동작들. 구간은 팔 근육 곡선·골반 높이로 잰 움직이는 부분(2026-12-08), 빠르기는 3~6초 안에 끝나게.
             Once(Activity.Eat, "IP_eat_standing_01", .8f, 8.2f, 2f);
@@ -448,6 +478,32 @@ namespace ProjectCE.Features.Hunting
             return mask;
         }
 
+        // 헤엄 클립(앞으로 헤엄)에 간 몫을 나아가는 정도·위아래 움직임에 따라 떠 있기·가라앉기·떠오르기 클립과 나눈다.
+        // 셋은 같은 시계로 돌고(ActivityRate만큼 빠르게), 앞으로 헤엄 클립은 활동 시계(ShownTime)를 그대로 쓴다.
+        void SplitSwim(float dt)
+        {
+            if (swimForward < 0) return;
+            swimDrive = Mathf.MoveTowards(swimDrive, Mathf.Clamp01(SwimDrive), dt * SwimBlendRate);
+            swimVertical = Mathf.MoveTowards(swimVertical, Mathf.Clamp(SwimVertical, -1f, 1f), dt * SwimBlendRate);
+            float w = weights[swimForward];
+            if (w <= 0f)
+            {
+                swimClock = 0f;
+                return;
+            }
+            swimClock += dt * Mathf.Max(0f, ActivityRate);
+            float still = w * (1f - swimDrive);
+            weights[swimForward] = w * swimDrive;
+            weights[swimDown] += still * Mathf.Max(0f, -swimVertical);
+            weights[swimUp] += still * Mathf.Max(0f, swimVertical);
+            weights[swimIdle] += still * (1f - Mathf.Abs(swimVertical));
+        }
+
+        void SwimTime(int clip)
+        {
+            if (clip >= 0 && clip != swimForward) times[clip] = Mathf.Repeat(swimClock, lengths[clip]);
+        }
+
         // 한 번만 하는 동작을 정의한다. clip의 from~to초(to가 0이면 끝까지)를 rate배로 튼다.
         // enter가 있으면 그 클립의 enterFrom~enterTo초를 먼저 튼다(쪼그려 앉기 등).
         void Once(Activity activity, string clip, float from, float to, float rate, string enter = null, float enterFrom = 0, float enterTo = 0, float fade = .3f)
@@ -552,6 +608,7 @@ namespace ProjectCE.Features.Hunting
                 weights[shown] += act * (1 - keep);
                 if (from >= 0) weights[from] += act * keep;
             }
+            SplitSwim(dt);
 
             SplitClimb();
 
@@ -579,6 +636,12 @@ namespace ProjectCE.Features.Hunting
             times[crouch] = Mathf.Repeat(crouchClock, lengths[crouch]);
             if (from >= 0) times[from] = fromTime;
             if (current != Activity.None) times[shown] = ShownTime();
+            if (swimForward >= 0)
+            {
+                SwimTime(swimIdle);
+                SwimTime(swimDown);
+                SwimTime(swimUp);
+            }
             if (flinchTime >= 0) times[flinch] = flinchTime;
             TimeClimb();
 
