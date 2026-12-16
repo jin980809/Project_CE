@@ -3,17 +3,22 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Xml;
 using System.Xml.Linq;
 
-namespace ProjectCE.Editor
+namespace ProjectCE.Shared.Tables
 {
     /// <summary>
     /// .xlsx 파일에서 시트별 칸 문자열을 꺼냅니다. 엑셀 라이브러리를 추가하지 않으려고 zip 안의 XML을 직접 읽습니다.
     /// 값만 읽고 서식·수식은 보지 않습니다(수식 칸은 엑셀이 저장해 둔 마지막 계산값).
     /// 구글 시트는 "파일 → 다운로드 → Microsoft Excel(.xlsx)"로 받은 파일을 그대로 읽을 수 있습니다.
     /// </summary>
-    internal static class XlsxSheetReader
+    public static class XlsxSheetReader
     {
+        // 서버 업로드에서도 쓰므로, 작은 파일로 메모리를 다 쓰게 만드는 파일을 막습니다. 기획 시트는 이보다 훨씬 작습니다.
+        private const int MaxRows = 20000, MaxColumns = 500;
+        private const long MaxXmlCharacters = 30_000_000;
+
         private static readonly XNamespace Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
         private static readonly XNamespace RelNs = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
         private static readonly XNamespace PackageRel = "http://schemas.openxmlformats.org/package/2006/relationships";
@@ -22,10 +27,8 @@ namespace ProjectCE.Editor
         /// 시트 이름 → cells[행][열](0부터). 시트 순서는 통합 문서 순서 그대로.
         /// 빈 칸과 "읽지 못한 칸"(오류 값, 계산 결과 없는 수식, 깨진 글자 번호)을 구분하려고, 읽지 못한 것은 problems에 "시트 칸주소: 이유"로 넣습니다.
         /// </summary>
-        public static List<KeyValuePair<string, string[][]>> Read(string path, List<string> problems)
+        public static List<KeyValuePair<string, string[][]>> Read(Stream stream, List<string> problems)
         {
-            // 엑셀이 파일을 열고 있어도 읽을 수 있게 공유 모드로 엽니다.
-            using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
             using (var zip = new ZipArchive(stream, ZipArchiveMode.Read))
             {
                 var shared = ReadSharedStrings(zip);
@@ -54,7 +57,9 @@ namespace ProjectCE.Editor
         {
             var entry = zip.GetEntry(entryPath);
             if (entry == null) return null;
-            using (var s = entry.Open()) return XDocument.Load(s);
+            var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, MaxCharactersInDocument = MaxXmlCharacters };
+            using (var s = entry.Open())
+            using (var reader = XmlReader.Create(s, settings)) return XDocument.Load(reader);
         }
 
         private static List<string> ReadSharedStrings(ZipArchive zip)
@@ -94,6 +99,8 @@ namespace ProjectCE.Editor
                 var value = CellValue(c, shared, out var problem);
                 if (problem != null) problems.Add($"시트 '{sheetName}' {reference}: {problem}");
                 if (string.IsNullOrEmpty(value)) continue;
+                if (row >= MaxRows || column >= MaxColumns)
+                    throw new InvalidDataException($"시트 '{sheetName}' {reference}: 표가 너무 큽니다(최대 {MaxRows}행, {MaxColumns}열).");
                 if (!rows.TryGetValue(row, out var line)) rows[row] = line = new SortedDictionary<int, string>();
                 line[column] = value;
             }
@@ -151,7 +158,7 @@ namespace ProjectCE.Editor
         {
             row = column = 0;
             var i = 0;
-            while (i < reference.Length && char.IsLetter(reference[i]))
+            while (i < reference.Length && i < 4 && char.IsLetter(reference[i]))
             {
                 column = column * 26 + (char.ToUpperInvariant(reference[i]) - 'A' + 1);
                 i++;

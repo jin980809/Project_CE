@@ -76,29 +76,9 @@ namespace ProjectCE.Editor
             }
 
             var issues = new List<TableIssue>();
-            var tables = new List<SheetTable>();
-            foreach (var file in files)
-            {
-                List<KeyValuePair<string, string[][]>> sheets;
-                try
-                {
-                    var problems = new List<string>();
-                    sheets = XlsxSheetReader.Read(file, problems);
-                    foreach (var problem in problems) issues.Add(new TableIssue(true, Path.GetFileName(file), 0, null, problem));
-                }
-                catch (Exception e) when (e is IOException || e is InvalidDataException || e is System.Xml.XmlException)
-                {
-                    issues.Add(new TableIssue(true, Path.GetFileName(file), 0, null, "파일을 읽지 못했습니다: " + e.Message));
-                    continue;
-                }
-
-                foreach (var sheet in sheets)
-                {
-                    var table = SheetTableParser.Parse(sheet.Key, sheet.Value, issues, strict);
-                    if (table != null) tables.Add(table);
-                }
-            }
-            SheetTableValidator.Validate(tables, issues, strict);
+            // 엑셀이 파일을 열고 있어도 읽을 수 있게 공유 모드로 엽니다.
+            var tables = SheetWorkbookSet.Read(files.Select(path => new KeyValuePair<string, Func<Stream>>(Path.GetFileName(path),
+                () => new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))), issues, strict);
             var code = SheetTableCodeGen.Generate(tables, issues);
 
             // 쓰기 전에 무엇을 쓰고 지울지 모두 정합니다. 여기서 문제가 나오면 아무것도 바꾸지 않습니다.
