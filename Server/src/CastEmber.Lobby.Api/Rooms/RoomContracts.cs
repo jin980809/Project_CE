@@ -36,6 +36,21 @@ public sealed record JoinRoomRequest(string? Password);
 /// <param name="Ticket">참가표. 방장 PC에 접속할 때 내밀면 방장이 로비 API로 확인한다(RoomOptions.TicketSeconds 동안).</param>
 public sealed record JoinRoomResponse(string Address, int Port, string Ticket, string? OnlineAddress = null);
 
+/// <summary>
+/// 섬에서 끊긴 참가자가 "돌아가도 되나요?"를 물었을 때의 답. 방장이 돌아올 때까지 몇 초마다 다시 묻는다.
+/// </summary>
+/// <param name="State">closed: 방장이 방을 닫았다(메인 화면으로). host_lost: 방장 소식이 끊겼다(기다린다).
+/// waiting: 방장이 같은 월드로 방을 다시 열었지만 아직 출발 전(기다린다). ready: 아래 주소와 참가표로 바로 접속한다.</param>
+/// <param name="RoomId">지금 방 번호. 방장이 게임을 다시 켜서 방이 바뀌었으면 새 방 번호다.</param>
+/// <param name="Address">ready일 때만. 나머지 값의 뜻은 JoinRoomResponse와 같다.</param>
+public sealed record ReturnRoomResponse(
+    string State,
+    long RoomId,
+    string? Address = null,
+    int Port = 0,
+    string? OnlineAddress = null,
+    string? Ticket = null);
+
 public sealed record VerifyTicketRequest(string? Ticket);
 
 /// <summary>방장이 확인한 참가표의 주인.</summary>
