@@ -43,6 +43,8 @@ namespace ProjectCE.Editor.Hunting
             if (assetPath == Models + "FieldWolf.fbx") return null;
             // 사슴(CastEmber Graze)도 자기 머티리얼 Deer_Coat를 그대로 쓴다.
             if (assetPath == Models + "FieldDeer.fbx") return null;
+            // 새끼 늑대(CastEmber 27-4)도 자기 털 텍스처(Textures/CE_WolfPup_*)를 그대로 쓴다.
+            if (assetPath == Models + "WolfPup/CE_WolfPup.fbx") return null;
             return AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Features/Hunting/Resources/Hunting/Materials/FieldPalette.mat");
         }
     }

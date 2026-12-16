@@ -33,6 +33,8 @@ namespace ProjectCE.Features.Inventory
         [SerializeField, Min(1)] private int _fewestStrikes = 3;
         [SerializeField, Min(1)] private int _mostStrikes = 8;
         [SerializeField, Min(0)] private float _respawnSeconds = 10f;
+        // 쓰러진 통나무를 자르는 횟수. 0이면 서 있을 때 찍는 횟수와 같다. 큰 나무(120회)는 통나무까지 120번 자르지 않게 따로 정한다.
+        [SerializeField, Min(0)] private int _logPieces;
         // 나무를 베면 남는 그루터기. 없으면 아무것도 남기지 않습니다.
         // 12-11: 벨 수 있는 나무는 이 모델 대신 나무 모델 자체의 아랫부분을 남긴다(_stumpFromModel). 잘라 만들지 못하면 이걸 쓴다.
         [SerializeField] private GameObject _depletedVisual;
@@ -88,6 +90,11 @@ namespace ProjectCE.Features.Inventory
         /// 다른 PC의 것을 적용할 때(<see cref="ApplyRemoteState"/>)는 오지 않는다.
         /// </summary>
         public static event System.Action<ResourceNode> Worked;
+        /// <summary>
+        /// 서 있던 나무가 쓰러졌다(쓰러진 쪽 °, 넘어가는 모습을 보이는지). 이 PC에서 벤 것, 다른 PC·저장본에서 받은 것 모두 온다.
+        /// 큰 나무 꼭대기 연료통을 떨어뜨리는 데 쓴다(<see cref="LandmarkTreeChopping"/>).
+        /// </summary>
+        public static event System.Action<ResourceNode, float, bool> Fallen;
         public ResourceType Type => _type;
         public int Amount => _amount;
         public bool RequiresChop => _chopSeconds > 0f;
@@ -115,7 +122,7 @@ namespace ProjectCE.Features.Inventory
             : IsTree ? (float)_strikes / StrikesNeeded
             : _pieces < 0 ? 0f : 1f - (float)_pieces / StrikesNeeded;
         /// <summary>쓰러진 통나무를 다 자르는 데 찍는 횟수. 서 있을 때와 같이 크기에 따라 다르다.</summary>
-        public int LogPieces => Mathf.Max(1, StrikesNeeded);
+        public int LogPieces => _logPieces > 0 ? _logPieces : Mathf.Max(1, StrikesNeeded);
         /// <summary>지금 찍고 있는 것을 다 캐는 데 찍는 횟수(진행 막대를 칸으로 나눌 때).</summary>
         public int ChopSegments => !RequiresChop ? 0 : _fall != null ? LogPieces : StrikesNeeded;
         public bool Available => _respawnAt < 0f;
@@ -131,6 +138,7 @@ namespace ProjectCE.Features.Inventory
             LargestRadius = 0f;
             Harvested = null;
             Worked = null;
+            Fallen = null;
         }
 
         private void Awake()
@@ -336,7 +344,13 @@ namespace ProjectCE.Features.Inventory
                 var away = transform.position - from;
                 away.y = 0f;
                 float yaw = away.sqrMagnitude > 1e-4f ? Mathf.Atan2(away.x, away.z) * Mathf.Rad2Deg : Random.Range(0f, 360f);
-                if (!Fell(yaw, true)) return StrikeOutcome.Gone;
+                if (!Fell(yaw, true))
+                {
+                    // 모양을 못 만들어 한꺼번에 사라져도, 쓰러진 것으로 알려 꼭대기에 걸린 것이 떨어지게 한다.
+                    _fallYaw = yaw;
+                    Fallen?.Invoke(this, yaw, false);
+                    return StrikeOutcome.Gone;
+                }
                 Worked?.Invoke(this);
                 return StrikeOutcome.Felled;
             }
@@ -430,6 +444,7 @@ namespace ProjectCE.Features.Inventory
                     if (notched) NotchStump(sources, CutHeight(StumpSources()) + NotchSplit);
                 }
                 SetAvailable(false);
+                if (IsTree) Fallen?.Invoke(this, yaw, false);
             }
             // 다른 PC에서 마지막 토막을 잘랐다: 그때부터 다시 자라는 시간을 센다.
             if (hadLog) _respawnAt = Time.time + _respawnSeconds;
@@ -456,6 +471,7 @@ namespace ProjectCE.Features.Inventory
             _pieces = LogPieces;
             // 누운 통나무 끝이 밑동에서 멀리 있어도 격자 검색(Near)에 걸리게 한다.
             LargestRadius = Mathf.Max(LargestRadius, fall.Reach);
+            Fallen?.Invoke(this, yaw, animate);
             return true;
         }
 
@@ -649,6 +665,29 @@ namespace ProjectCE.Features.Inventory
             node._interactRadius = Mathf.Max(.1f, radius);
             node._respawnSeconds = respawnSeconds;
             rock.SetActive(active);
+            return node;
+        }
+
+        /// <summary>
+        /// 섬 생성이 놓은 큰 구조물 나무(큰 나무 기믹)를 벨 수 있게 만든다. 크기와 상관없이 strikes번 찍어야 쓰러지고,
+        /// 통나무는 logPieces번 자르며, 다시 자라지 않는다. AddRock처럼 잠깐 끄고 붙인다.
+        /// </summary>
+        internal static ResourceNode AddLandmarkTree(GameObject tree, int strikes, int logPieces, float radius)
+        {
+            bool active = tree.activeSelf;
+            tree.SetActive(false);
+            var node = tree.AddComponent<ResourceNode>();
+            node._type = ResourceType.Wood;
+            node._amount = 1;
+            node._chopSeconds = 1f;
+            // 다른 나무의 크기별 횟수(가장 작은~가장 큰 나무)에 끼지 않게 크기로 재지 않는다.
+            node._chopBySize = false;
+            node._fewestStrikes = node._mostStrikes = Mathf.Max(1, strikes);
+            node._logPieces = Mathf.Max(1, logPieces);
+            node._interactRadius = Mathf.Max(.1f, radius);
+            // 섬에 하나뿐인 기믹이라 다시 자라지 않는다. 무한대는 저장 파일(JSON)에 못 쓰므로 아주 긴 시간으로 둔다.
+            node._respawnSeconds = 1e7f;
+            tree.SetActive(active);
             return node;
         }
 

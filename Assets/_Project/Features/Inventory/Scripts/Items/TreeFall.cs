@@ -147,7 +147,8 @@ namespace ProjectCE.Features.Inventory
         private void Update()
         {
             if (Landed || _root == null) return;
-            float dt = Mathf.Min(Time.deltaTime, .05f);
+            // 기믹 카메라 연출로 시간이 멈춰 있어도 쓰러지는 모습은 보여 준다(Core GimmickCutscene, 12-16).
+            float dt = Mathf.Min(GimmickCutscene.DeltaTime, .05f);
             // 밑동을 축으로 넘어가는 막대: 각가속도 = 3g/(2L)·sin(각). 키 큰 나무일수록 천천히 넘어가기 시작한다.
             float length = Mathf.Max(1f, Vector3.Distance(_root.TransformPoint(_pivot), _root.TransformPoint(_tip)));
             _speed += 1.5f * Physics.gravity.magnitude / length * Mathf.Sin(_angle * Mathf.Deg2Rad) * Mathf.Rad2Deg * dt;

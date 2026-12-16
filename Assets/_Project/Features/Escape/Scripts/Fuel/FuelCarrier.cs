@@ -124,6 +124,8 @@ namespace ProjectCE.Features.Escape
                 else PutDown(_carried, position + transform.forward * PutDownDistance);
                 return;
             }
+            // 기믹이 아직 안 끝난 통(늑대 굴 우두머리)은 들지 못한다. 까닭은 안내 문구로 보인다.
+            if (_nearCan != null && EscapeWorld.PickUpBlocked(_nearCan) != null) return;
             if (_nearCan != null)
             {
                 _pickingUp = _nearCan;
@@ -219,7 +221,7 @@ namespace ProjectCE.Features.Escape
                 if (_nearCaptain) return EscapeFuel.Full ? "[E] 기장에게 말 걸기 (탱크가 가득 찼어요)" : "[E] 기장에게 연료통 주기 (" + EscapeFuel.CansPoured + "/" + T.RequiredCans + ")";
                 return "[E] 연료통 내려놓기";
             }
-            if (_nearCan != null) return "[E] 연료통 들기";
+            if (_nearCan != null) return EscapeWorld.PickUpBlocked(_nearCan) ?? "[E] 연료통 들기";
             if (_nearCaptain && PlayerFocus.InteractTaken)
             {
                 var captain = CaptainNpc.Current;

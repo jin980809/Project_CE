@@ -102,6 +102,8 @@ namespace ProjectCE.Features.Hunting
         {
             this.field = field;
             this.habitat = habitat;
+            field.AlphaKilled += OnAlphaKilled;
+            field.PupHurt += OnPupHurt;
         }
 
         public void Tick(float dt)
@@ -110,6 +112,7 @@ namespace ProjectCE.Features.Hunting
             TickBoars(dt);
             TickBoarZones(dt);
             TickWolves(dt);
+            TickDen(dt);
             TickRoamingWolves(dt);
             TickDeer(dt);
             wait -= dt;
@@ -190,6 +193,9 @@ namespace ProjectCE.Features.Hunting
                 territoryWanted[t] = 0;
             }
             if (!AnyPlayerWithin(home, ResidentWake)) return;
+            TryPlacePups();
+            // 우두머리를 잡은 뒤로는 굴을 다시 채우지 않는다(달아난 무리는 통을 든 사람을 쫓으러 돌아올 뿐, TickDen).
+            if (GimmickStates.Get(GimmickKeys.WolfAlphaKilled) != 0) return;
             int living = field.CountWolves(home, radius * ZoneCore * 1.4f);
             if (territoryWanted[t] == 0) territoryWanted[t] = Random.Range(ResidentMin, ResidentMax + 1);
             if (living >= territoryWanted[t])
@@ -206,11 +212,146 @@ namespace ProjectCE.Features.Hunting
             {
                 if (!PickGather(territoryGather[t], first ? FirstNear : WolfNear, out var point)) return;
                 int count = Mathf.Min(Random.Range(ResidentPackMin, ResidentPackMax + 1), territoryWanted[t] - living);
-                if (!field.SpawnWolfPackNear(point, territoryGather[t], GatherRoam, count, true)) return;
+                // 굴에 살아 있는 우두머리가 없으면 이번 무리의 첫 마리가 우두머리다(GDD 4-1).
+                if (!field.SpawnWolfPackNear(point, territoryGather[t], GatherRoam, count, true, !field.AlphaAlive())) return;
                 living += count;
                 territoryRest[t] = ResidentRespawn;
             }
             while (first && living < territoryWanted[t]);
+        }
+
+        // ---- 늑대 굴 우두머리와 통 추격 (GDD 4-1, 12-16) ----
+        // 우두머리가 잡히면 굴 둘레 ScatterRadius(m) 안의 늑대가 모두 달아난다. 굴 안 통을 누가 들면 달아났던 무리(적어도 ChaseMin마리)가
+        // 돌아와 통을 든 사람을 쫓는다. 통을 든 사람이 굴에서 낮 100m·밤 150m(기획 표 WolfCanChaseDay·Night) 밖으로 나가면 그만둔다.
+        // 달아난 늑대가 이미 치워졌으면 굴 너머 ReturnFrom(m)에서 그만큼 다시 낸다(한 번 들 때마다 한 번).
+        const float ScatterRadius = 80, ReturnFrom = 45, DenCheck = .5f;
+        const float ChaseDayDefault = 100, ChaseNightDefault = 150;
+        const int ChaseMin = 2, ChaseMax = 4;
+        readonly List<FieldWolf> denWolves = new List<FieldWolf>();
+        int denFled;
+        bool denReturned;
+        float denWait;
+
+        // 늑대 서식지(상주 영역) 가운데. 없으면 false.
+        bool TryDen(out Vector3 centre)
+        {
+            centre = default;
+            if (territories == null) return false;
+            for (int t = 0; t < territories.Count; t++)
+                if (territoryResident[t])
+                {
+                    centre = territories[t];
+                    return true;
+                }
+            return false;
+        }
+
+        // ---- 새끼 늑대 (GDD 4-1, 12-16) ----
+        // 늑대 굴 안 통 둘레에 PupCount마리. 한 판에 한 번만 둔다(잡혀도 다시 채우지 않음). 새끼가 다치면 굴 둘레 늑대(우두머리가 잡혔으면
+        // 달아났던 무리)가 RallySeconds 동안 굴 입구로 몰려온다. 입구 가까이 오면 평소처럼 사람을 알아채고 덤빈다.
+        const int PupCount = 2;
+        const float RallySeconds = 20;
+        bool pupsPlaced, rallying;
+        float rallyLeft;
+
+        void TryPlacePups()
+        {
+            if (pupsPlaced) return;
+            foreach (var can in EscapeSites.FuelCans)
+            {
+                if (can.Site != FuelSite.WolfHabitat || can.Prop == null) continue;
+                pupsPlaced = true;
+                field.SpawnPups(can.Prop.transform.position, PupCount);
+                return;
+            }
+        }
+
+        // 굴 입구(상주 무리가 나오는 자리). 없으면 굴 가운데.
+        bool TryDenEntrance(out Vector3 entrance)
+        {
+            entrance = default;
+            if (territories == null) return false;
+            for (int t = 0; t < territories.Count; t++)
+                if (territoryResident[t])
+                {
+                    entrance = territoryGather != null && t < territoryGather.Count ? territoryGather[t] : territories[t];
+                    return true;
+                }
+            return false;
+        }
+
+        void OnPupHurt(FieldWolfPup pup)
+        {
+            if (!TryDen(out var den)) return;
+            rallyLeft = RallySeconds;
+            // 우두머리가 살아 있으면 굴 둘레에 머무는 무리를 부른다. 잡혔으면 달아났던 무리(denWolves)를 그대로 부른다.
+            if (GimmickStates.Get(GimmickKeys.WolfAlphaKilled) == 0) field.CollectWolves(den, ScatterRadius, denWolves);
+            else if (denWolves.Count < ChaseMin)
+            {
+                // 달아난 늑대가 이미 치워졌으면 굴 너머에서 다시 낸다.
+                var away = den - pup.Body.position; away.y = 0;
+                away = away.sqrMagnitude > 1e-4f ? away.normalized : Vector3.forward;
+                field.SpawnChasers(den + away * ReturnFrom, den, ScatterRadius, Mathf.Max(ChaseMin, denFled) - denWolves.Count, denWolves);
+            }
+            denWait = 0;
+        }
+
+        void OnAlphaKilled(FieldWolf alpha)
+        {
+            GimmickStates.Set(GimmickKeys.WolfAlphaKilled, 1);
+            GimmickStates.Set(GimmickKeys.WolfAlphaId, 0);
+            var den = TryDen(out var centre) ? centre : alpha.Body.position;
+            field.ScatterWolves(den, ScatterRadius, denWolves);
+            denFled = Mathf.Clamp(denWolves.Count, ChaseMin, ChaseMax);
+            denReturned = false;
+        }
+
+        void TickDen(float dt)
+        {
+            rallyLeft -= dt;
+            denWait -= dt;
+            if (denWait > 0) return;
+            denWait = DenCheck;
+            // 치워졌거나 잡힌 늑대는 뺀다(치운 늑대는 몸이 없어진다).
+            denWolves.RemoveAll(w => w == null || w.Dead || w.Body == null);
+            // 새끼가 다쳤다: 굴 입구로 몰려온다.
+            if (rallyLeft > 0 && TryDenEntrance(out var entrance))
+            {
+                rallying = true;
+                foreach (var w in denWolves) w.Summon(entrance);
+                return;
+            }
+            if (rallying)
+            {
+                rallying = false;
+                foreach (var w in denWolves) w.Summon(null);
+                // 우두머리가 살아 있을 때 부른 굴 둘레 무리는 다시 놓아준다(달아난 무리 목록과 섞이지 않게).
+                if (GimmickStates.Get(GimmickKeys.WolfAlphaKilled) == 0) denWolves.Clear();
+            }
+            if (GimmickStates.Get(GimmickKeys.WolfAlphaKilled) == 0 || !TryDen(out var den)) return;
+            bool night = WorldClock.Running && WorldClock.IsNight;
+            float reach = (night ? Tables.Config.WolfCanChaseNight : Tables.Config.WolfCanChaseDay) ?? (night ? ChaseNightDefault : ChaseDayDefault);
+            bool chase = FuelCanRelease.TryGetCarried(FuelSite.WolfHabitat, out var carrier) && Flat2(carrier - den) <= reach * reach;
+            if (!chase)
+            {
+                foreach (var w in denWolves) w.Summon(null);
+                // 통을 내려놓았다가 다시 들면 또 돌아온다.
+                if (!FuelCanRelease.TryGetCarried(FuelSite.WolfHabitat, out _)) denReturned = false;
+                return;
+            }
+            if (!denReturned)
+            {
+                denReturned = true;
+                int missing = Mathf.Max(ChaseMin, denFled) - denWolves.Count;
+                if (missing > 0)
+                {
+                    // 굴 너머(통을 든 사람 반대쪽)에서 돌아온다.
+                    var away = den - carrier; away.y = 0;
+                    away = away.sqrMagnitude > 1e-4f ? away.normalized : Vector3.forward;
+                    field.SpawnChasers(den + away * ReturnFrom, den, reach, missing, denWolves);
+                }
+            }
+            foreach (var w in denWolves) w.Summon(carrier);
         }
 
         // 굴 입구 앞 빈 땅 한 곳. 굴 뒤에서 나오지 않게 다른 자리로 넓혀 찾지 않는다.

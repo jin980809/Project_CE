@@ -61,6 +61,13 @@ namespace ProjectCE.Features.WorldGen
             // 연료통·기장 자리는 탈출 기능이 받아 쓴다(들기·급유·말풍선). 지난 섬의 자리를 먼저 지운다.
             EscapeSites.Begin(root);
             _fuelSockets.Clear();
+            _greatTreeDrop = null;
+            _ramRock = null;
+            _greatTreeShow = null;
+            _ramRockShow = null;
+            _denShow = null;
+            // 지난 섬의 기믹 상태(박치기 횟수 등)를 지운다. 저장본·늦게 들어온 사람의 값은 섬을 다 만든 뒤에 들어온다.
+            if (Application.isPlaying) GimmickStates.Clear();
             // 모양 선택만 시드에 묶습니다(배치 위치는 생성 데이터가 정함).
             var rng = new DeterministicRandom(SeedHash.Combine(Map.Seed, SeedHash.Id("landmark-props")));
             foreach (var l in Map.Landmarks)
@@ -130,10 +137,10 @@ namespace ProjectCE.Features.WorldGen
                         BuildStructure(root, l, LandmarkModels.CliffPlateau, "CliffPlateau", IslandLandmarks.PlateauSink);
                         break;
                     case IslandLandmarkKind.BigTree:
-                        BuildStructure(root, l, LandmarkModels.GreatTree, "BigTree", LandmarkModels.TreeSink);
+                        BuildGreatTree(BuildStructure(root, l, LandmarkModels.GreatTree, "BigTree", LandmarkModels.TreeSink));
                         break;
                     case IslandLandmarkKind.RamRock:
-                        BuildStructure(root, l, LandmarkModels.RamRock, "RamRock", LandmarkModels.RamRockSink);
+                        BuildRamRock(BuildStructure(root, l, LandmarkModels.RamRock, "RamRock", LandmarkModels.RamRockSink));
                         break;
                     case IslandLandmarkKind.Pond:
                     case IslandLandmarkKind.MudWallow:
@@ -172,6 +179,11 @@ namespace ProjectCE.Features.WorldGen
             if (go == null) return;
             var site = FuelSiteOf(l);
             go.name = "FuelCan_" + site;
+            if (site == FuelSite.BigTree && _greatTreeDrop != null) _greatTreeDrop.Can = go;
+            if (site == FuelSite.BoarHabitat && _ramRock != null) _ramRock.Can = go;
+            // 기믹 카메라 연출(도입: 구조물 → 연료통).
+            var show = site == FuelSite.BigTree ? _greatTreeShow : site == FuelSite.BoarHabitat ? _ramRockShow : site == FuelSite.WolfHabitat ? _denShow : null;
+            if (show != null) show.Can = go;
             EscapeSites.AddFuelCan(go, site);
         }
 
@@ -258,12 +270,117 @@ namespace ProjectCE.Features.WorldGen
             return go;
         }
 
+        // ---------------- 큰 나무 기믹 (GDD 4-1) ----------------
+
+        /// <summary>쓰러뜨리는 데 찍는 횟수(GDD 4-1: 120회, 여럿이 찍으면 합쳐짐).</summary>
+        public const int GreatTreeStrikes = 120;
+        /// <summary>쓰러진 통나무를 자르는 횟수(목재 수). 서 있을 때처럼 120번이면 너무 많아 보통 큰 나무의 최대(8번)에 맞춘다.</summary>
+        public const int GreatTreeLogPieces = 8;
+        // 줄기 굵기를 잴 높이(m, 도끼가 닿는 높이)와 재는 방향 수.
+        private const float TrunkProbeHeight = 1.1f;
+        private const int TrunkProbes = 8;
+
+        private GreatTreeFuelDrop _greatTreeDrop;
+
+        /// <summary>
+        /// 큰 나무를 도끼로 벨 수 있게 채집 쪽에 내놓고(Core ChoppableLandmarks), 쓰러지면 윗가지의 연료통이 떨어지게 한다.
+        /// 에디터 메뉴로 섬을 만들 때는 장식으로만 둔다.
+        /// </summary>
+        private void BuildGreatTree(GameObject tree)
+        {
+            _greatTreeDrop = null;
+            if (tree == null || !Application.isPlaying) return;
+            float radius = TrunkRadius(tree);
+            if (!ChoppableLandmarks.Offer(tree, GreatTreeStrikes, GreatTreeLogPieces, radius))
+            {
+                Debug.LogWarning("[IslandWorld] 큰 나무를 벨 수 있게 만들지 못했습니다(채집 기능 없음). 장식으로 둡니다.", this);
+                return;
+            }
+            _greatTreeDrop = tree.AddComponent<GreatTreeFuelDrop>();
+            var field = Map.Field;
+            _greatTreeDrop.Setup((x, z) => field.SampleHeight(x, z));
+            _greatTreeShow = tree.AddComponent<GimmickShowcase>();
+            _greatTreeShow.Setup("bigtree", GreatTreeIntroRadius, "섬에서 가장 큰 나무", "꼭대기에 연료통이 걸려 있어요. 도끼로 베어 쓰러뜨리세요");
+            _greatTreeShow.SetCanView(8f, 2.5f);
+        }
+
+        // ---------------- 박치기 바위 기믹 (GDD 4-1) ----------------
+
+        // 멧돼지 주둥이 높이쯤에서 바위 밑동 굵기를 잰다(m).
+        private const float RamProbeHeight = .6f;
+
+        private RamRockGimmick _ramRock;
+
+        /// <summary>멧돼지가 들이받을 수 있게 바위를 등록하고, 둥지가 떨어지게 한다. 에디터 메뉴로 섬을 만들 때는 장식으로만 둔다.</summary>
+        private void BuildRamRock(GameObject rock)
+        {
+            if (rock == null || !Application.isPlaying) return;
+            float radius = TrunkRadius(rock, RamProbeHeight);
+            _ramRock = rock.AddComponent<RamRockGimmick>();
+            var field = Map.Field;
+            _ramRock.Setup(radius, (x, z) => field.SampleHeight(x, z));
+            _ramRockShow = rock.AddComponent<GimmickShowcase>();
+            _ramRockShow.Setup("ramrock", RamRockIntroRadius, "목이 가는 바위", "둥지 속에 연료통이 있어요. 멧돼지가 바위를 들이받게 유도하세요");
+            _ramRockShow.SetCanView(6f, 1.5f);
+        }
+
+        // 도끼 높이에서 줄기 둘레를 여러 방향으로 재어 평균 반지름(m)을 구한다. 뿌리가 퍼진 모델이라 상자 크기로는 너무 크게 나온다.
+        private static float TrunkRadius(GameObject tree, float height = TrunkProbeHeight)
+        {
+            Physics.SyncTransforms();
+            var colliders = tree.GetComponentsInChildren<Collider>();
+            var center = tree.transform.position + Vector3.up * height;
+            const float From = 20f;
+            float sum = 0f;
+            int hits = 0;
+            for (int i = 0; i < TrunkProbes; i++)
+            {
+                var dir = Quaternion.Euler(0f, i * 360f / TrunkProbes, 0f) * Vector3.forward;
+                var ray = new Ray(center + dir * From, -dir);
+                float nearest = From;
+                foreach (var c in colliders)
+                    if (c.enabled && !c.isTrigger && c.Raycast(ray, out var hit, nearest)) nearest = hit.distance;
+                if (nearest >= From) continue;
+                sum += From - nearest;
+                hits++;
+            }
+            // 재지 못하면 예전 거목 줄기 굵기.
+            return hits > 0 ? Mathf.Clamp(sum / hits, .5f, 5f) : 2.6f;
+        }
+
         private void BuildWolfDen(Transform root, in IslandLandmark l)
         {
             var go = BuildStructure(root, l, LandmarkModels.WolfDen, "WolfDen", 0f);
             if (go == null) return;
             // 받은 프리팹은 모두 기본 레이어라, 길 찾기·건축이 알아보게 부딪히는 것만 장애물로 옮긴다.
             foreach (var c in go.GetComponentsInChildren<Collider>()) c.gameObject.layer = WorldLayers.Obstacle;
+            if (!Application.isPlaying) return;
+            // 기믹 카메라 연출: 입구 쪽(굴 방향 앞)에서 굴 안 연료통을 들여다본다. 우두머리를 잡으면 다시 보여 준다.
+            var entrance = Quaternion.Euler(0f, l.Yaw, 0f) * Vector3.forward;
+            _denShow = go.AddComponent<GimmickShowcase>();
+            _denShow.Setup("wolfden", WolfDenIntroRadius, "늑대 굴", "굴 안에 연료통이 있어요. 우두머리 늑대를 잡아야 꺼낼 수 있어요", entrance);
+            _denShow.WatchSolved(GimmickKeys.WolfAlphaKilled, "우두머리를 잡았어요. 이제 굴 안 연료통을 꺼낼 수 있어요");
+            if (_fuelSockets.TryGetValue(l.Site, out var socket)) _denShow.SetCanView(DenLookIn(go, socket.position, entrance), 1.4f);
+        }
+
+        // ---------------- 기믹 카메라 연출 (12-16) ----------------
+
+        // 처음 이만큼(m) 안에 들어오면 도입 연출을 보여 준다.
+        private const float GreatTreeIntroRadius = 40f, RamRockIntroRadius = 40f, WolfDenIntroRadius = 45f;
+
+        private GimmickShowcase _greatTreeShow, _ramRockShow, _denShow;
+
+        // 굴 안 통을 입구 밖에서 들여다볼 거리(m): 입구 쪽 멀리서 통으로 쏜 선이 굴 벽에 막히면 그 바로 바깥, 막히지 않으면 6m.
+        private static float DenLookIn(GameObject den, Vector3 socket, Vector3 entrance)
+        {
+            const float From = 25f;
+            Physics.SyncTransforms();
+            var start = socket + Vector3.up * 1.2f + entrance * From;
+            var ray = new Ray(start, -entrance);
+            float nearest = From;
+            foreach (var c in den.GetComponentsInChildren<Collider>())
+                if (c.enabled && !c.isTrigger && c.Raycast(ray, out var hit, nearest)) nearest = hit.distance;
+            return nearest < From - .5f ? Mathf.Clamp(From - nearest + .8f, 3f, 20f) : 6f;
         }
 
         /// <summary>지면에 붙이고 지면 기울기를 따라 눕힙니다(조금 더 흔들어 떨어진 느낌).</summary>
