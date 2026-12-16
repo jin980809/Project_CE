@@ -12,10 +12,10 @@ namespace ProjectCE.Core
         public int? MoveSpeedMinRate => global::ProjectCE.Core.GameTables.ConfigOrNull("MoveSpeedMinRate");
 
         /// <summary>GlobalConfig 1002.</summary>
-        public int? QuickSlotCount => global::ProjectCE.Core.GameTables.ConfigOrNull("QuickSlotCount");
+        public int? InventoryBaseSlots => global::ProjectCE.Core.GameTables.ConfigOrNull("InventoryBaseSlots");
 
         /// <summary>GlobalConfig 1003.</summary>
-        public int? BagSlots => global::ProjectCE.Core.GameTables.ConfigOrNull("BagSlots");
+        public int? InventoryBagSlots => global::ProjectCE.Core.GameTables.ConfigOrNull("InventoryBagSlots");
 
         /// <summary>GlobalConfig 1004.</summary>
         public int? MaterialMaxStack => global::ProjectCE.Core.GameTables.ConfigOrNull("MaterialMaxStack");
@@ -38,14 +38,23 @@ namespace ProjectCE.Core
         /// <summary>GlobalConfig 1010.</summary>
         public int? LocalSaveInterval => global::ProjectCE.Core.GameTables.ConfigOrNull("LocalSaveInterval");
 
-        /// <summary>GlobalConfig 1012.</summary>
-        public int? StormNightFaintTarget => global::ProjectCE.Core.GameTables.ConfigOrNull("StormNightFaintTarget");
+        /// <summary>GlobalConfig 1013.</summary>
+        public int? FuelMax => global::ProjectCE.Core.GameTables.ConfigOrNull("FuelMax");
+
+        /// <summary>GlobalConfig 1014.</summary>
+        public int? EscapeSuccessFuel => global::ProjectCE.Core.GameTables.ConfigOrNull("EscapeSuccessFuel");
+
+        /// <summary>GlobalConfig 1015.</summary>
+        public int? NormalAreaFuelTarget => global::ProjectCE.Core.GameTables.ConfigOrNull("NormalAreaFuelTarget");
 
         /// <summary>GlobalConfig 1016.</summary>
         public int? CaptainCareFood => global::ProjectCE.Core.GameTables.ConfigOrNull("CaptainCareFood");
 
         /// <summary>GlobalConfig 1017.</summary>
         public int? CaptainCareWater => global::ProjectCE.Core.GameTables.ConfigOrNull("CaptainCareWater");
+
+        /// <summary>GlobalConfig 1012.</summary>
+        public int? StormNightFaintTarget => global::ProjectCE.Core.GameTables.ConfigOrNull("StormNightFaintTarget");
 
         /// <summary>GlobalConfig 1018.</summary>
         public int? BodyTempBaseTarget => global::ProjectCE.Core.GameTables.ConfigOrNull("BodyTempBaseTarget");
@@ -61,92 +70,5 @@ namespace ProjectCE.Core
 
         /// <summary>GlobalConfig 1022.</summary>
         public int? IslandSaveMax => global::ProjectCE.Core.GameTables.ConfigOrNull("IslandSaveMax");
-
-        /// <summary>GlobalConfig 1023.</summary>
-        public int? FuelCanSmall => global::ProjectCE.Core.GameTables.ConfigOrNull("FuelCanSmall");
-
-        /// <summary>GlobalConfig 1024.</summary>
-        public int? FuelCanBigTree => global::ProjectCE.Core.GameTables.ConfigOrNull("FuelCanBigTree");
-
-        /// <summary>GlobalConfig 1025.</summary>
-        public int? FuelCanBoar => global::ProjectCE.Core.GameTables.ConfigOrNull("FuelCanBoar");
-
-        /// <summary>GlobalConfig 1026.</summary>
-        public int? FuelCanWolf => global::ProjectCE.Core.GameTables.ConfigOrNull("FuelCanWolf");
-
-        /// <summary>GlobalConfig 1027.</summary>
-        public int? FuelCanCliff => global::ProjectCE.Core.GameTables.ConfigOrNull("FuelCanCliff");
-
-        /// <summary>GlobalConfig 1028.</summary>
-        public int? EscapeCanCount => global::ProjectCE.Core.GameTables.ConfigOrNull("EscapeCanCount");
-
-        /// <summary>GlobalConfig 1029.</summary>
-        public int? EscapeCanCountFull => global::ProjectCE.Core.GameTables.ConfigOrNull("EscapeCanCountFull");
-
-        /// <summary>GlobalConfig 1030.</summary>
-        public int? RescueWaitTime => global::ProjectCE.Core.GameTables.ConfigOrNull("RescueWaitTime");
-
-        /// <summary>GlobalConfig 1031.</summary>
-        public int? WakeHPRate => global::ProjectCE.Core.GameTables.ConfigOrNull("WakeHPRate");
-
-        /// <summary>GlobalConfig 1032.</summary>
-        public int? WakeFullness => global::ProjectCE.Core.GameTables.ConfigOrNull("WakeFullness");
-
-        /// <summary>GlobalConfig 1033.</summary>
-        public int? WakeHydration => global::ProjectCE.Core.GameTables.ConfigOrNull("WakeHydration");
-
-        /// <summary>GlobalConfig 1034.</summary>
-        public int? DroppedItemLifetime => global::ProjectCE.Core.GameTables.ConfigOrNull("DroppedItemLifetime");
-
-        /// <summary>GlobalConfig 1035.</summary>
-        public int? FaintDropLifetime => global::ProjectCE.Core.GameTables.ConfigOrNull("FaintDropLifetime");
-
-        /// <summary>GlobalConfig 1036.</summary>
-        public int? AnimalHitBleedChance => global::ProjectCE.Core.GameTables.ConfigOrNull("AnimalHitBleedChance");
-
-        /// <summary>GlobalConfig 1037.</summary>
-        public int? FractureFallHeight => global::ProjectCE.Core.GameTables.ConfigOrNull("FractureFallHeight");
-
-        /// <summary>GlobalConfig 1038.</summary>
-        public int? ActivityRateIdle => global::ProjectCE.Core.GameTables.ConfigOrNull("ActivityRateIdle");
-
-        /// <summary>GlobalConfig 1039.</summary>
-        public int? ActivityRateWalk => global::ProjectCE.Core.GameTables.ConfigOrNull("ActivityRateWalk");
-
-        /// <summary>GlobalConfig 1040.</summary>
-        public int? ActivityRateRun => global::ProjectCE.Core.GameTables.ConfigOrNull("ActivityRateRun");
-
-        /// <summary>GlobalConfig 1041.</summary>
-        public int? ActivityRateLie => global::ProjectCE.Core.GameTables.ConfigOrNull("ActivityRateLie");
-
-        /// <summary>GlobalConfig 1042.</summary>
-        public int? DayHydrationRate => global::ProjectCE.Core.GameTables.ConfigOrNull("DayHydrationRate");
-
-        /// <summary>GlobalConfig 1043.</summary>
-        public int? HabitatCoreRadius => global::ProjectCE.Core.GameTables.ConfigOrNull("HabitatCoreRadius");
-
-        /// <summary>GlobalConfig 1044.</summary>
-        public int? HabitatRadius => global::ProjectCE.Core.GameTables.ConfigOrNull("HabitatRadius");
-
-        /// <summary>GlobalConfig 1045.</summary>
-        public int? WolfNightRange => global::ProjectCE.Core.GameTables.ConfigOrNull("WolfNightRange");
-
-        /// <summary>GlobalConfig 1046.</summary>
-        public int? WolfCanChaseDay => global::ProjectCE.Core.GameTables.ConfigOrNull("WolfCanChaseDay");
-
-        /// <summary>GlobalConfig 1047.</summary>
-        public int? WolfCanChaseNight => global::ProjectCE.Core.GameTables.ConfigOrNull("WolfCanChaseNight");
-
-        /// <summary>GlobalConfig 1048.</summary>
-        public int? PondGiveUpDay => global::ProjectCE.Core.GameTables.ConfigOrNull("PondGiveUpDay");
-
-        /// <summary>GlobalConfig 1049.</summary>
-        public int? PondGiveUpNight => global::ProjectCE.Core.GameTables.ConfigOrNull("PondGiveUpNight");
-
-        /// <summary>GlobalConfig 1050.</summary>
-        public int? WetDuration => global::ProjectCE.Core.GameTables.ConfigOrNull("WetDuration");
-
-        /// <summary>GlobalConfig 1051.</summary>
-        public int? WetDryNearFire => global::ProjectCE.Core.GameTables.ConfigOrNull("WetDryNearFire");
     }
 }

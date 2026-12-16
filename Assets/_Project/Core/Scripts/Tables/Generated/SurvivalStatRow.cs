@@ -55,10 +55,10 @@ namespace ProjectCE.Core
         /// <summary>실제 값: LowTempHPLossPerDegree ÷ 100 (예: 500 → 5.0).</summary>
         public float? LowTempHPLossPerDegreeValue => _row.ScaledOrNull("LowTempHPLossPerDegree");
 
-        /// <summary>Integer, x100 저장 (실제 값은 ÷100), 최소 0, 비어 있을 수 있음(null).</summary>
+        /// <summary>Integer, 단위 ms, 최소 0, 비어 있을 수 있음(null).</summary>
         public int? HPLossDelay => _row.IntOrNull("HPLossDelay");
-        /// <summary>실제 값: HPLossDelay ÷ 100 (예: 500 → 5.0).</summary>
-        public float? HPLossDelayValue => _row.ScaledOrNull("HPLossDelay");
+        /// <summary>초 단위: HPLossDelay ÷ 1000.</summary>
+        public float? HPLossDelaySeconds => HPLossDelay is int ms ? ms / 1000f : (float?)null;
 
         public override string ToString() => _row.ToString();
     }

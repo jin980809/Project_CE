@@ -9,8 +9,8 @@ namespace ProjectCE.Core
     public static class WorldClock
     {
         // 낮·밤 길이는 기획 DayPhase 표(7001 낮, 7002 밤)에서 읽는다. 표가 바뀌면 코드 수정 없이 따라간다.
-        public static float DaySeconds => Tables.DayPhase[7001].DurationValue;
-        public static float NightSeconds => Tables.DayPhase[7002].DurationValue;
+        public static float DaySeconds => Tables.DayPhase[7001].DurationSeconds;
+        public static float NightSeconds => Tables.DayPhase[7002].DurationSeconds;
         public static float CycleSeconds => DaySeconds + NightSeconds;
 
         /// <summary>며칠째(1부터).</summary>

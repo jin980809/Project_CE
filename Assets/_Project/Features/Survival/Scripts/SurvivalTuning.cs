@@ -210,7 +210,7 @@ namespace ProjectCE.Features.Survival
         public float MaxTarget => _maxTarget;
         public float HypothermiaAt => Hundredth(BodyTemp.LowThreshold) ?? float.NegativeInfinity;
         public float HyperthermiaAt => Hundredth(BodyTemp.HighThreshold) ?? float.PositiveInfinity;
-        public float HypothermiaDamageDelay => BodyTemp.HPLossDelayValue ?? 0;
+        public float HypothermiaDamageDelay => BodyTemp.HPLossDelaySeconds ?? 0;
         public float HypothermiaDamagePerDegree => BodyTemp.LowTempHPLossPerDegreeValue ?? 0;
         public float HyperthermiaDamageDelay => _hyperthermiaDamageDelay;
         /// <summary>고체온 초당 체력 감소. 시트 체온 줄의 HPLossPerSec(저체온은 LowTempHPLossPerDegree로 따로 계산).</summary>
@@ -224,28 +224,28 @@ namespace ProjectCE.Features.Survival
         private static StatusEffectRow Vomit => Tables.StatusEffect[4004];
         private static StatusEffectRow Stiff => Tables.StatusEffect[4005];
 
-        public float BleedSeconds => Bleed.DurationValue ?? 0;
+        public float BleedSeconds => Bleed.DurationSeconds;
         public float BleedDamage => Bleed.HPLossPerSecValue;
 
-        public float VenomSeconds => Poison.DurationValue ?? 0;
+        public float VenomSeconds => Poison.DurationSeconds;
         public float VenomDamage => Poison.HPLossPerSecValue;
         public float VenomFever => Poison.TargetTempAddValue;
 
-        public float FoodPoisonSeconds => FoodPoison.DurationValue ?? 0;
+        public float FoodPoisonSeconds => FoodPoison.DurationSeconds;
         public float FoodPoisonDamage => FoodPoison.HPLossPerSecValue;
         public float FoodPoisonFever => FoodPoison.TargetTempAddValue;
         public float FoodPoisonHungerCut => -FoodPoison.MaxFullnessAdd / 100f;
-        public float VomitEvery => Mathf.Max(1f, FoodPoison.ProcIntervalValue);
+        public float VomitEvery => Mathf.Max(1f, FoodPoison.ProcIntervalSeconds);
         public float VomitChance => FoodPoison.ProcChanceValue / 100f;
         public float VomitThirst => -Vomit.HydrationAdd / 100f;
         public float VomitHunger => -Vomit.FullnessAdd / 100f;
 
         public float SeaWindow => _seaWindow;
         public int SeaVomitCount => _seaVomitCount;
-        public float StiffSeconds => Stiff.DurationValue ?? 0;
+        public float StiffSeconds => Stiff.DurationSeconds;
 
         /// <summary>소금물(바닷물)로 씻으면 출혈 남은 시간에 곱하는 값(시트 StatusCure 4102, 5000 = 0.5).</summary>
-        public float SeaWashRemain => Tables.StatusCure[4102].Value / 10000f;
+        public float SeaWashRemain => Tables.StatusCure[4102].ValueValue / 100f;
 
         // ── 시트 SurvivalDebuff (경계는 SurvivalStat LowThreshold) ──
         public float HungerDebuffBelow => HungerLow;
@@ -263,8 +263,8 @@ namespace ProjectCE.Features.Survival
 
         /// <summary>쉴 때 병의 남은 시간이 줄어드는 배율(시트 StatusCure 4103 앉기 · 4104 눕기, 20000 = 2배).</summary>
         public float RestIllness(RestPose pose) =>
-            pose == RestPose.Sit ? Tables.StatusCure[4103].Value / 10000f
-            : pose == RestPose.Lie ? Tables.StatusCure[4104].Value / 10000f
+            pose == RestPose.Sit ? Tables.StatusCure[4103].ValueValue / 100f
+            : pose == RestPose.Lie ? Tables.StatusCure[4104].ValueValue / 100f
             : 1;
         public float RestHealthRegen(RestPose pose) => ByPose(pose, _restHealthRegen);
         public float RestStaminaRegen(RestPose pose) => ByPose(pose, _restStaminaRegen);

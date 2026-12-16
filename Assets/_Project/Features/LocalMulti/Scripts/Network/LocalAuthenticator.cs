@@ -7,6 +7,7 @@ using ProjectCE.Features.HostAuthority;
 using ProjectCE.Features.WorldGen;
 using UnityEngine;
 using Msg = ProjectCE.Features.LocalMulti.LocalMultiMessages;
+using TableMsg = ProjectCE.Features.LocalMulti.LocalTableMessages;
 
 namespace ProjectCE.Features.LocalMulti
 {
@@ -26,16 +27,33 @@ namespace ProjectCE.Features.LocalMulti
         // 참가표를 로비 API에 물어보는 중인 접속. 같은 요청을 두 번 보내도 한 번만 확인한다.
         private readonly HashSet<int> _verifying = new HashSet<int>();
 
+        // 표 버전을 맞추는 단계가 생긴 빌드끼리만 접속하게 접속 규칙 버전에 더한다.
+        // 예전 빌드는 이 단계를 몰라서, 더하지 않으면 이유 없이 끊긴다. 더하면 "게임 버전이 달라요"로 안내된다.
+        private const int TableStepVersion = 1000;
+
+        private static int Protocol => LocalSession.ProtocolVersion + TableStepVersion;
+
+        // 방장: 내 표와 같은 버전을 쓴다고 알려 온 접속.
+        private readonly HashSet<NetworkConnectionToClient> _tablesReady = new HashSet<NetworkConnectionToClient>();
+
         // ---- 방장 ----
 
         public override void OnStartServer()
         {
             NetworkServer.RegisterHandler<Msg.JoinRequest>(OnJoinRequest, false);
+            NetworkServer.RegisterHandler<TableMsg.TablesReady>(OnTablesReady, false);
         }
 
         public override void OnStopServer()
         {
             NetworkServer.UnregisterHandler<Msg.JoinRequest>();
+            NetworkServer.UnregisterHandler<TableMsg.TablesReady>();
+            _tablesReady.Clear();
+        }
+
+        private void OnTablesReady(NetworkConnectionToClient conn, TableMsg.TablesReady msg)
+        {
+            if (!conn.isAuthenticated && msg.Version == GameTables.Version) _tablesReady.Add(conn);
         }
 
         private void OnJoinRequest(NetworkConnectionToClient conn, Msg.JoinRequest msg)
@@ -57,9 +75,9 @@ namespace ProjectCE.Features.LocalMulti
 
             // 표가 다르면 같은 섬에서 사람마다 숫자가 달라진다. 방장 버전을 알려 주고, 맞춘 뒤 다시 요청하게 한다.
             // 참가표 확인보다 먼저 한다(로비 서버에 두 번 묻지 않게).
-            if (msg.TableVersion != GameTables.Version)
+            if (!(conn is LocalConnectionToClient) && !_tablesReady.Contains(conn))
             {
-                conn.Send(new Msg.UseTables { Version = GameTables.Version });
+                conn.Send(new TableMsg.UseTables { Version = GameTables.Version });
                 return;
             }
 
@@ -74,7 +92,7 @@ namespace ProjectCE.Features.LocalMulti
 
         private static string BasicReason(Msg.JoinRequest msg, bool checkFull = true)
         {
-            if (msg.Protocol != LocalSession.ProtocolVersion || msg.GenVersion != IslandMapGenerator.GenVersion)
+            if (msg.Protocol != Protocol || msg.GenVersion != IslandMapGenerator.GenVersion)
                 return "게임 버전이 달라요. 같은 빌드로 접속해 주세요.";
             if (LocalSession.Seed == 0)
                 return "방이 아직 준비 중이에요. 잠시 뒤 다시 참가해 주세요.";
@@ -163,6 +181,7 @@ namespace ProjectCE.Features.LocalMulti
 
         private void Reject(NetworkConnectionToClient conn, string reason)
         {
+            _tablesReady.Remove(conn);
             // 참가자 화면에만 뜨던 거절 이유를 방장 로그에도 남긴다(테스트 때 왜 못 들어왔는지 알 수 있게).
             Debug.Log($"[LocalMulti] 접속 {conn.connectionId} 거절: {reason}");
             conn.Send(new Msg.JoinReply { Accepted = false, Reason = reason });
@@ -174,6 +193,7 @@ namespace ProjectCE.Features.LocalMulti
         {
             var info = new LocalPlayerInfo { Nickname = UniqueNickname(nickname), Slot = FreeSlot(), AccountId = accountId };
             conn.authenticationData = info;
+            _tablesReady.Remove(conn);
             // 섬 세이브의 플레이어 칸 이름. 월드는 방장 계정 것이라 방장은 늘 "owner", 참가자는 참가표로 확인한 계정. 손님은 저장하지 않는다.
             HostPlayers.SetSaveKey(conn.connectionId, conn is LocalConnectionToClient ? HostPlayers.OwnerKey : HostPlayers.AccountKey(accountId));
             conn.Send(new Msg.JoinReply
@@ -238,13 +258,13 @@ namespace ProjectCE.Features.LocalMulti
         public override void OnStartClient()
         {
             NetworkClient.RegisterHandler<Msg.JoinReply>(OnJoinReply, false);
-            NetworkClient.RegisterHandler<Msg.UseTables>(OnUseTables, false);
+            NetworkClient.RegisterHandler<TableMsg.UseTables>(OnUseTables, false);
         }
 
         public override void OnStopClient()
         {
             NetworkClient.UnregisterHandler<Msg.JoinReply>();
-            NetworkClient.UnregisterHandler<Msg.UseTables>();
+            NetworkClient.UnregisterHandler<TableMsg.UseTables>();
         }
 
         public override void OnClientAuthenticate() => SendJoinRequest();
@@ -254,23 +274,20 @@ namespace ProjectCE.Features.LocalMulti
             NetworkClient.Send(new Msg.JoinRequest
             {
                 Nickname = LocalSession.Nickname,
-                Protocol = LocalSession.ProtocolVersion,
+                Protocol = Protocol,
                 GenVersion = IslandMapGenerator.GenVersion,
                 Ticket = LocalSession.JoinTicket,
-                TableVersion = GameTables.Version,
             });
         }
 
         // 방장과 같은 표를 받아 다시 요청한다. 섬 씬이 열리기 전이라 섬의 모든 기능이 처음부터 방장과 같은 숫자를 읽는다.
-        private async void OnUseTables(Msg.UseTables msg)
+        private async void OnUseTables(TableMsg.UseTables msg)
         {
             var connection = NetworkClient.connection;
             string problem = null;
             try
             {
-                // 이미 같은 버전인데 또 왔으면 서로 맞출 수 없는 상태다. 끝없이 주고받지 않게 멈춘다.
-                if (msg.Version == GameTables.Version) problem = "같은 버전인데 다시 요청받음";
-                else await GameTableSync.UseVersionAsync(LobbyApi.Current, msg.Version);
+                await GameTableSync.UseVersionAsync(LobbyApi.Current, msg.Version);
             }
             catch (System.Exception e)
             {
@@ -287,6 +304,7 @@ namespace ProjectCE.Features.LocalMulti
                 return;
             }
 
+            NetworkClient.Send(new TableMsg.TablesReady { Version = GameTables.Version });
             SendJoinRequest();
         }
 
