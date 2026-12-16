@@ -15,7 +15,7 @@ namespace ProjectCE.Core
             + (Has(Bottom) ? ColdReductionPerPiece : 0)) / 100f;
         public float DirectSunHeatMultiplier => Has(Hat) ? 1f - SunReduction / 100f : 1f;
 
-        public static string EffectText(ResourceType item) => item switch
+        public static string EffectText(ResourceType item) => CosmeticItems.Original(item) switch
         {
             ResourceType.Sneakers => $"지상 걷기·달리기 속도 +{SpeedBonus}%",
             ResourceType.HawaiianShirt or ResourceType.CottonShorts => $"추울 때 체온 하락 속도 -{ColdReductionPerPiece}%",

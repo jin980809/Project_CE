@@ -85,8 +85,10 @@ namespace ProjectCE.Features.Outgame
             // 게임을 켜자마자 만들면 EOS 로그인 전이라 인터넷 주소 없이 방이 올라간다. 로그인이 끝날 때까지 잠깐 기다린다.
             await OnlineSession.WaitUntilSettledAsync();
 
+            _flow.Wardrobe.LoadFromAccount();
+
             // 순서: Mirror 호스트를 먼저 켜고(포트가 열려야 사람들이 들어올 수 있음) → 서버에 방 등록
-            if (!_flow.Network.StartHost(_flow.HostPort, _flow.Me?.Nickname))
+            if (!_flow.Network.StartHost(_flow.HostPort, _flow.Me?.Nickname, _flow.Wardrobe.Look))
             {
                 throw new OutgameException(OutgameErrors.HostStartFailed, $"포트 {_flow.HostPort}에서 호스트를 열지 못했습니다.");
             }
@@ -143,7 +145,8 @@ namespace ProjectCE.Features.Outgame
                 return;
             }
 
-            _flow.Network.StartClient(Address, (ushort)target.Port, _flow.Me?.Nickname, _ticket);
+            _flow.Wardrobe.LoadFromAccount();
+            _flow.Network.StartClient(Address, (ushort)target.Port, _flow.Me?.Nickname, _ticket, _flow.Wardrobe.Look);
             await _flow.AfterEnterRoom();
         }
 

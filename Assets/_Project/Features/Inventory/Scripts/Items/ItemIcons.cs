@@ -12,7 +12,8 @@ namespace ProjectCE.Features.Inventory
         {
             if (!Icons.TryGetValue(type, out var icon))
             {
-                icon = Resources.Load<Texture2D>("InventoryIcons/" + type);
+                icon = CosmeticIcons.Of(type);
+                if (icon == null) icon = Resources.Load<Texture2D>("InventoryIcons/" + type);
                 Icons[type] = icon;
             }
 
