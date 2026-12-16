@@ -32,6 +32,7 @@ namespace ProjectCE.Features.Outgame
         public NicknameStep Nickname { get; private set; }
         public JoinStep Join { get; private set; }
         public CreateRoomStep CreateRoom { get; private set; }
+        public WardrobeStep Wardrobe { get; private set; }
         public RoomStep Room { get; private set; }
         public SettingsStep Settings { get; private set; }
 
@@ -69,6 +70,7 @@ namespace ProjectCE.Features.Outgame
             Nickname = new NicknameStep(this);
             Join = new JoinStep(this);
             CreateRoom = new CreateRoomStep(this);
+            Wardrobe = new WardrobeStep(this);
             Room = new RoomStep(this);
             Settings = new SettingsStep(this);
 

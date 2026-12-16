@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using ProjectCE.Core;
 
 namespace ProjectCE.Features.Outgame
 {
@@ -31,10 +32,10 @@ namespace ProjectCE.Features.Outgame
         event Action Disconnected;
 
         /// <summary>방장으로 켠다. 켜지 못하면 false.</summary>
-        bool StartHost(ushort port, string nickname);
+        bool StartHost(ushort port, string nickname, CharacterLook look);
 
         /// <summary>방장에게 접속을 시작한다. 실패는 나중에 Disconnected로 온다. ticket은 로비에서 받은 참가표.</summary>
-        void StartClient(string address, ushort port, string nickname, string ticket);
+        void StartClient(string address, ushort port, string nickname, string ticket, CharacterLook look);
 
         /// <summary>방장: 참가자가 대기실에 들어왔다(접속 번호, 참가표). 참가표는 아직 확인하지 않은 값이다.</summary>
         event Action<int, string> GuestArrived;
@@ -47,6 +48,9 @@ namespace ProjectCE.Features.Outgame
 
         /// <summary>준비 / 준비 취소를 방장에게 알린다.</summary>
         void SetReady(bool ready);
+
+        /// <summary>갈아입은 옷을 방장에게 알린다. 접속 전이면 접속할 때 같이 보낸다.</summary>
+        void SetLook(CharacterLook look);
 
         /// <summary>방장: 출발. 모두에게 알린다.</summary>
         void StartGame();
