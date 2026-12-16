@@ -4,7 +4,7 @@
 namespace ProjectCE.Core
 {
     /// <summary>Food 표의 한 행. 음식 회복량·부패 속도·날것·독 여부.</summary>
-    public sealed class FoodRow
+    public sealed partial class FoodRow
     {
         private readonly global::ProjectCE.Core.GameTableRow _row;
 

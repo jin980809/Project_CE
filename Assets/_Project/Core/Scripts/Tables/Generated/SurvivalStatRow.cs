@@ -4,7 +4,7 @@
 namespace ProjectCE.Core
 {
     /// <summary>SurvivalStat 표의 한 행. 생존 수치 최대·시작·변화 속도·디버프 기준·HP 감소.</summary>
-    public sealed class SurvivalStatRow
+    public sealed partial class SurvivalStatRow
     {
         private readonly global::ProjectCE.Core.GameTableRow _row;
 
@@ -55,10 +55,10 @@ namespace ProjectCE.Core
         /// <summary>실제 값: LowTempHPLossPerDegree ÷ 100 (예: 500 → 5.0).</summary>
         public float? LowTempHPLossPerDegreeValue => _row.ScaledOrNull("LowTempHPLossPerDegree");
 
-        /// <summary>Integer, 단위 ms, 최소 0, 비어 있을 수 있음(null).</summary>
+        /// <summary>Integer, x100 저장 (실제 값은 ÷100), 최소 0, 비어 있을 수 있음(null).</summary>
         public int? HPLossDelay => _row.IntOrNull("HPLossDelay");
-        /// <summary>초 단위: HPLossDelay ÷ 1000.</summary>
-        public float? HPLossDelaySeconds => HPLossDelay is int ms ? ms / 1000f : (float?)null;
+        /// <summary>실제 값: HPLossDelay ÷ 100 (예: 500 → 5.0).</summary>
+        public float? HPLossDelayValue => _row.ScaledOrNull("HPLossDelay");
 
         public override string ToString() => _row.ToString();
     }

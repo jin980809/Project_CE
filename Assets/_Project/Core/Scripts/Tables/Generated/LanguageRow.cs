@@ -4,7 +4,7 @@
 namespace ProjectCE.Core
 {
     /// <summary>Language 표의 한 행. 표시 문구 ID와 언어별 문구(KO·EN).</summary>
-    public sealed class LanguageRow
+    public sealed partial class LanguageRow
     {
         private readonly global::ProjectCE.Core.GameTableRow _row;
 

@@ -47,7 +47,7 @@ public class SheetTableCodeGenTests
         var code = files["SurvivalStatRow.cs"];
 
         Assert.StartsWith(SheetTableCodeGen.Marker, code);
-        Assert.Contains("public sealed class SurvivalStatRow", code);
+        Assert.Contains("public sealed partial class SurvivalStatRow", code);
         Assert.Contains("public int ID => checked((int)_row.Id);", code);
         Assert.Contains("public string StatKey => _row.Text(\"StatKey\");", code);
         Assert.Contains("public int? StartValue => _row.IntOrNull(\"StartValue\");", code);

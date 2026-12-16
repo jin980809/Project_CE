@@ -101,7 +101,7 @@ namespace ProjectCE.Shared.Tables
             used.UnionWith(ReservedRowMembers);
             var sb = Header();
             Summary(sb, "    ", $"{table.Name} 표의 한 행. {table.Description}");
-            sb.Append("    public sealed class ").Append(type).Append("\n    {\n");
+            sb.Append("    public sealed partial class ").Append(type).Append("\n    {\n");
             sb.Append("        private readonly ").Append(Q).Append("GameTableRow _row;\n\n");
             sb.Append("        internal ").Append(type).Append("(").Append(Q).Append("GameTableRow row) { _row = row; }\n\n");
             sb.Append("        /// <summary>열 이름(문자열)으로 직접 읽어야 할 때 쓰는 원본 행.</summary>\n");
