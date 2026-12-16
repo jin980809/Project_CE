@@ -332,6 +332,7 @@ namespace ProjectCE.Features.Inventory
             if (entry != null && entry.Prefab != null)
             {
                 var visual = Instantiate(entry.Prefab).transform;
+                CharacterDresser.DressItem(visual.gameObject, type);
                 // 손에 드는 모양일 뿐이라 부딪힘은 끈다.
                 foreach (var collider in visual.GetComponentsInChildren<Collider>()) collider.enabled = false;
                 if (HeldByHandle(type))

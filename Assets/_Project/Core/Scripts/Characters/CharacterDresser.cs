@@ -5,7 +5,8 @@ namespace ProjectCE.Core
 {
     /// <summary>
     /// 캐릭터 모델에 고른 꾸미기 옷을 입힌다. 모델·뼈대·옷 보이기/숨기기는 건드리지 않고 머터리얼만 바꾼다.
-    /// 옷·신발이 다 만들어진 모델에 <see cref="Dress"/>를 부른다. 여러 번 불러도 항상 원래 머터리얼에서 다시 고른다.
+    /// 여러 번 불러도 항상 원래 머터리얼에서 다시 고른다. 섬에서는 신발이 몸보다 늦게 생기므로, 신발이 생긴 뒤 <see cref="Dress"/>를 다시 부르면 신발도 입힌다.
+    /// 꾸밀 수 있는 옷·신발만 다룬다. 손에 든 도구처럼 같은 모델에 붙은 다른 것은 건드리지 않는다.
     /// </summary>
     public sealed class CharacterDresser : MonoBehaviour
     {
@@ -22,13 +23,48 @@ namespace ProjectCE.Core
             if (!model.TryGetComponent(out CharacterDresser dresser))
             {
                 dresser = model.AddComponent<CharacterDresser>();
-                foreach (var renderer in model.GetComponentsInChildren<Renderer>(true))
-                {
-                    dresser._renderers.Add((renderer, renderer.sharedMaterials));
-                }
             }
 
+            dresser.FindNew();
             dresser.Apply(look);
+        }
+
+        /// <summary>손에 들거나 바닥에 놓인 옷 모델에 그 아이템의 색을 입힌다. 색 옷이 아니면 아무것도 하지 않는다.</summary>
+        public static void DressItem(GameObject model, ResourceType item)
+        {
+            if (CosmeticItems.TryGet(item, out var part, out var id) && id.Length > 0)
+            {
+                Dress(model, default(CharacterLook).With(part, id));
+            }
+        }
+
+        // 아직 모르는 옷·신발을 찾아 원래 머터리얼과 함께 적어 둔다. 이미 갈아 끼운 것은 원래 이름이 아니라서 다시 잡히지 않는다.
+        private void FindNew()
+        {
+            var catalog = CosmeticCatalog.Current;
+            if (catalog == null)
+            {
+                return;
+            }
+
+            _renderers.RemoveAll(r => r.Renderer == null);
+            foreach (var renderer in GetComponentsInChildren<Renderer>(true))
+            {
+                if (_renderers.Exists(r => r.Renderer == renderer))
+                {
+                    continue;
+                }
+
+                var materials = renderer.sharedMaterials;
+                foreach (var material in materials)
+                {
+                    if (material != null && catalog.IsReplaceable(material.name))
+                    {
+                        _renderers.Add((renderer, materials));
+                        break;
+                    }
+                }
+            }
         }
 
         private void Apply(CharacterLook look)
@@ -55,11 +91,6 @@ namespace ProjectCE.Core
 
             foreach (var (renderer, originals) in _renderers)
             {
-                if (renderer == null)
-                {
-                    continue;
-                }
-
                 var materials = (Material[])originals.Clone();
                 for (var i = 0; i < materials.Length; i++)
                 {

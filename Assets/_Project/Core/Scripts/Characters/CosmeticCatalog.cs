@@ -16,6 +16,7 @@ namespace ProjectCE.Core
         [SerializeField] private CosmeticOption[] _options = Array.Empty<CosmeticOption>();
 
         private static CosmeticCatalog _current;
+        private HashSet<string> _sources;
 
         /// <summary>옷 목록. 에셋이 아직 없으면 null(그러면 모두 기본 옷).</summary>
         public static CosmeticCatalog Current => _current != null ? _current : _current = Resources.Load<CosmeticCatalog>(ResourcePath);
@@ -26,7 +27,15 @@ namespace ProjectCE.Core
         /// <summary>그 id의 옷. 없으면(지워졌거나 다른 버전의 옷) null → 기본 옷으로 보인다.</summary>
         public CosmeticOption Find(CosmeticPart part, string id) => _options.FirstOrDefault(o => o.Part == part && o.Id == id);
 
+        /// <summary>꾸미기 옷이 갈아 끼우는 원본 머터리얼의 이름인지.</summary>
+        public bool IsReplaceable(string materialName) =>
+            (_sources ??= new HashSet<string>(_options.SelectMany(o => o.Swaps).Select(s => s.Source))).Contains(materialName);
+
         /// <summary>에디터 빌더가 목록을 채울 때만 쓴다.</summary>
-        public void SetOptions(CosmeticOption[] options) => _options = options;
+        public void SetOptions(CosmeticOption[] options)
+        {
+            _options = options;
+            _sources = null;
+        }
     }
 }

@@ -17,13 +17,13 @@ namespace ProjectCE.Core
             new TravelWear(TravelWear.Hat | TravelWear.Top | TravelWear.Bottom | TravelWear.Shoes);
 
         private static Func<Transform, TravelWear, GameObject> _body;
-        private static Action<GameObject> _shoes;
+        private static Func<GameObject, GameObject> _shoes;
 
         /// <summary>몸과 옷을 만드는 방법을 등록한다. 모델을 못 만들면 null을 돌려준다.</summary>
         public static void RegisterBody(Func<Transform, TravelWear, GameObject> create) => _body = create;
 
-        /// <summary>만든 모델에 운동화를 신기는 방법을 등록한다.</summary>
-        public static void RegisterShoes(Action<GameObject> wear) => _shoes = wear;
+        /// <summary>만든 모델에 운동화를 신기는 방법을 등록한다. 신긴 신발을 돌려주고, 못 신기면 null.</summary>
+        public static void RegisterShoes(Func<GameObject, GameObject> wear) => _shoes = wear;
 
         /// <summary>parent 밑에 wear 차림의 모델을 만든다. 등록된 것이 없거나 모델이 없으면 null.</summary>
         public static GameObject Create(Transform parent, TravelWear wear)
@@ -31,10 +31,13 @@ namespace ProjectCE.Core
             var model = _body?.Invoke(parent, wear);
             if (model != null && wear.Has(TravelWear.Shoes))
             {
-                _shoes?.Invoke(model);
+                WearShoes(model);
             }
 
             return model;
         }
+
+        /// <summary>이미 있는 모델에 운동화를 신긴다. 신긴 신발(켜고 끌 수 있음)을 돌려주고, 못 신기면 null.</summary>
+        public static GameObject WearShoes(GameObject model) => _shoes?.Invoke(model);
     }
 }

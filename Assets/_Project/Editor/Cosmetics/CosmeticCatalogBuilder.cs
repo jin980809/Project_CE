@@ -57,6 +57,12 @@ namespace ProjectCE.Editor.Cosmetics
                         Source = m.Source, Material = AssetDatabase.LoadAssetAtPath<Material>(m.Path),
                     }).ToArray();
 
+                    // 아이템이 없는 옷은 대기실에서 골라도 섬에서 원래 옷이 된다.
+                    if (!CosmeticItems.TryGet(CosmeticItems.ItemOf(part.Part, variant.Key), out _, out var itemId) || itemId != variant.Key)
+                    {
+                        Debug.LogError($"[CosmeticCatalogBuilder] {part.Item}_{variant.Key} 옷의 아이템이 없습니다. ResourceType, CosmeticItems, items.json에 추가하세요.");
+                    }
+
                     var key = $"{part.Item}_{variant.Key}";
                     options.Add(new CosmeticOption(part.Part, variant.Key, Names.TryGetValue(key, out var name) ? name : variant.Key,
                         swaps, Icon(variant.Key, swaps)));
