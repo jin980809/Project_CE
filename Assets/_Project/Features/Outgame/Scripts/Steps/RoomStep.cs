@@ -264,7 +264,7 @@ namespace ProjectCE.Features.Outgame
             }
             else
             {
-                SessionLaunch.SetGuest(Address, nickname, _ticket);
+                SessionLaunch.SetGuest(Address, nickname, _ticket, RoomId);
             }
 
             _flow.Network.Release();

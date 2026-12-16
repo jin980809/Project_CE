@@ -36,6 +36,12 @@ public static class RoomEndpoints
             .Produces<ApiError>(StatusCodes.Status404NotFound)
             .Produces<ApiError>(StatusCodes.Status409Conflict);
 
+        rooms.MapPost("/{roomId:long}/return", async (long roomId, HttpContext http, RoomService service, CancellationToken ct) =>
+                Results.Ok(await service.ReturnAsync(AccountEndpoints.AccountId(http), roomId, ct)))
+            .WithSummary("섬에서 끊긴 참가자가 돌아가기. 방 상태(closed/host_lost/waiting/ready)를 돌려주고, ready면 비밀번호 없이 방장 주소와 참가표를 준다. 이 방에서 놀던 사람만.")
+            .Produces<ReturnRoomResponse>()
+            .Produces<ApiError>(StatusCodes.Status404NotFound);
+
         rooms.MapPost("/{roomId:long}/tickets/verify", async (long roomId, VerifyTicketRequest request, HttpContext http, RoomService service, CancellationToken ct) =>
                 Results.Ok(await service.VerifyTicketAsync(AccountEndpoints.AccountId(http), roomId, request, ct)))
             .WithSummary("참가표 확인 (방장). 접속해 온 사람이 내민 참가표의 주인(계정 번호, 닉네임)을 돌려주고 월드 참여 기록을 남긴다.")

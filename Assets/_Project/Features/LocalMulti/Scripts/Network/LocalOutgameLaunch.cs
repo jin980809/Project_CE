@@ -58,10 +58,12 @@ namespace ProjectCE.Features.LocalMulti
             var roomName = SessionLaunch.RoomName;
             // 계정 닉네임을 섬 이름표로 쓴다(2자 미만이면 저장된 닉네임 그대로).
             LocalSession.Nickname = SessionLaunch.Nickname;
-            LocalSession.SetLobby(SessionLaunch.LobbyRoomId, SessionLaunch.Ticket);
+            var lobbyRoomId = SessionLaunch.LobbyRoomId;
+            // 섬 접속 쪽의 방 번호는 "참가표를 확인할 방"이라 방장만 넣는다.
+            LocalSession.SetLobby(role == SessionLaunch.Kind.Host ? lobbyRoomId : 0, SessionLaunch.Ticket);
             SessionLaunch.Clear();
             // 섬에 있는 동안 같은 계정이 다른 곳에서 로그인하면 이 PC를 로그아웃시킨다(뒤에 로그인한 PC가 남음).
-            LocalSessionWatch.Begin();
+            LocalSessionWatch.Begin(lobbyRoomId, role == SessionLaunch.Kind.Host);
 
             var manager = LocalNetworkManager.Instance;
             if (manager == null)
