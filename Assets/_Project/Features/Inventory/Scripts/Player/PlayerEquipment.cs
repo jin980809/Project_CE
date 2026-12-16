@@ -31,7 +31,7 @@ namespace ProjectCE.Features.Inventory
 
         private void LateUpdate()
         {
-            bool worn = TryGet(Slot.Shoes, out var type) && type == ResourceType.Sneakers;
+            bool worn = TryGet(Slot.Shoes, out var type) && CosmeticItems.Original(type) == ResourceType.Sneakers;
             if (_shoes != null)
             {
                 if (_shoes.activeSelf != worn) _shoes.SetActive(worn);
@@ -113,7 +113,7 @@ namespace ProjectCE.Features.Inventory
         /// <summary>이 물건을 입을 칸. 복장 아이템만 true를 반환합니다.</summary>
         public static bool SlotOf(ResourceType type, out Slot slot)
         {
-            switch (type)
+            switch (CosmeticItems.Original(type))
             {
                 case ResourceType.IslandFedora: slot = Slot.Hat; return true;
                 case ResourceType.HawaiianShirt: slot = Slot.Top; return true;
@@ -131,11 +131,11 @@ namespace ProjectCE.Features.Inventory
             | (Wears(Slot.Bottom, ResourceType.CottonShorts) ? TravelWear.Bottom : 0)
             | (Wears(Slot.Shoes, ResourceType.Sneakers) ? TravelWear.Shoes : 0)));
 
-        bool Wears(Slot slot, ResourceType type) => TryGet(slot, out var worn) && worn == type;
+        bool Wears(Slot slot, ResourceType type) => TryGet(slot, out var worn) && CosmeticItems.Original(worn) == type;
 
         public static TravelWear TravelGearFromSnapshot(int[] worn)
         {
-            bool WearsAt(Slot slot, ResourceType type) => worn != null && (int)slot < worn.Length && worn[(int)slot] == (int)type;
+            bool WearsAt(Slot slot, ResourceType type) => worn != null && (int)slot < worn.Length && CosmeticItems.Original((ResourceType)worn[(int)slot]) == type;
             return new TravelWear((byte)(
                 (WearsAt(Slot.Hat, ResourceType.IslandFedora) ? TravelWear.Hat : 0)
                 | (WearsAt(Slot.Top, ResourceType.HawaiianShirt) ? TravelWear.Top : 0)

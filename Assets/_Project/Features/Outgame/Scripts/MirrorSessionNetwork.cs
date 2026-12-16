@@ -26,11 +26,12 @@ namespace ProjectCE.Features.Outgame
         private bool _created; // _manager를 여기서 만들었는지 (Release 때 없앨지)
         private string _nickname = "";
         private string _ticket = "";
+        private CharacterLook _look;
         private bool _clientExpected;
         private bool _helloSent;
 
-        // 방장 PC에서만 쓰는 대기실 명단: 연결 번호 → (닉네임, 준비)
-        private readonly Dictionary<int, (string Nickname, bool Ready)> _serverMembers = new Dictionary<int, (string, bool)>();
+        // 방장 PC에서만 쓰는 대기실 명단: 연결 번호 → (닉네임, 준비, 옷)
+        private readonly Dictionary<int, (string Nickname, bool Ready, CharacterLook Look)> _serverMembers = new Dictionary<int, (string, bool, CharacterLook)>();
         private bool _serverStarted;
 
         private IReadOnlyList<RoomMember> _members = Array.Empty<RoomMember>();
@@ -45,9 +46,10 @@ namespace ProjectCE.Features.Outgame
         public event Action<int, string> GuestArrived;
         public event Action<WaitingMap> MapReceived;
 
-        public bool StartHost(ushort port, string nickname)
+        public bool StartHost(ushort port, string nickname, CharacterLook look)
         {
             ResetState(nickname);
+            _look = look;
             // 같은 공유기용 IP. 인터넷 주소(EOS)는 따로 올린다(OnlineSession.LocalAddress).
             // 게임을 켠 뒤 Wi-Fi를 바꿨을 수도 있으니 방을 열 때마다 다시 찾는다.
             LocalAddress = FindLanAddress();
@@ -65,13 +67,15 @@ namespace ProjectCE.Features.Outgame
 
             NetworkServer.ReplaceHandler<Msg.Hello>(OnServerHello);
             NetworkServer.ReplaceHandler<Msg.SetReady>(OnServerSetReady);
+            NetworkServer.ReplaceHandler<Msg.SetLook>(OnServerSetLook);
             NetworkClient.ReplaceHandler<Msg.RoomState>(OnClientRoomState);
             return true;
         }
 
-        public void StartClient(string address, ushort port, string nickname, string ticket)
+        public void StartClient(string address, ushort port, string nickname, string ticket, CharacterLook look)
         {
             ResetState(nickname);
+            _look = look;
             _ticket = ticket ?? "";
             var manager = Manager();
             // 주소가 "eos:..."면 인터넷(EOS), IP면 LAN(KCP)으로 접속한다.
@@ -89,6 +93,16 @@ namespace ProjectCE.Features.Outgame
             if (NetworkClient.isConnected)
             {
                 NetworkClient.Send(new Msg.SetReady { Ready = ready });
+            }
+        }
+
+        public void SetLook(CharacterLook look)
+        {
+            _look = look;
+            // 인사(Hello) 전이면 그때 같이 간다.
+            if (NetworkClient.isConnected && _helloSent)
+            {
+                NetworkClient.Send(new Msg.SetLook { Look = look.Pack() });
             }
         }
 
@@ -140,7 +154,7 @@ namespace ProjectCE.Features.Outgame
             if (NetworkClient.isConnected && !_helloSent)
             {
                 _helloSent = true;
-                NetworkClient.Send(new Msg.Hello { Nickname = _nickname, Ticket = _ticket });
+                NetworkClient.Send(new Msg.Hello { Nickname = _nickname, Ticket = _ticket, Look = _look.Pack() });
             }
 
             // 방장: 나간 사람을 명단에서 뺀다.
@@ -174,7 +188,7 @@ namespace ProjectCE.Features.Outgame
             }
 
             var arrived = !_serverMembers.ContainsKey(conn.connectionId);
-            _serverMembers[conn.connectionId] = (name, false);
+            _serverMembers[conn.connectionId] = (name, false, CharacterLook.Unpack(msg.Look));
             BroadcastRoomState();
 
             // 한 접속에 한 번만. Hello를 여러 번 보내 방장이 서버에 계속 묻게 만들지 못하게 한다.
@@ -199,7 +213,17 @@ namespace ProjectCE.Features.Outgame
         {
             if (_serverMembers.TryGetValue(conn.connectionId, out var member))
             {
-                _serverMembers[conn.connectionId] = (member.Nickname, msg.Ready);
+                _serverMembers[conn.connectionId] = (member.Nickname, msg.Ready, member.Look);
+                BroadcastRoomState();
+            }
+        }
+
+        private void OnServerSetLook(NetworkConnectionToClient conn, Msg.SetLook msg)
+        {
+            var look = CharacterLook.Unpack(msg.Look);
+            if (_serverMembers.TryGetValue(conn.connectionId, out var member) && !member.Look.Equals(look))
+            {
+                _serverMembers[conn.connectionId] = (member.Nickname, member.Ready, look);
                 BroadcastRoomState();
             }
         }
@@ -213,6 +237,7 @@ namespace ProjectCE.Features.Outgame
                 Nicknames = ordered.Select(p => p.Value.Nickname).ToArray(),
                 Ready = ordered.Select(p => p.Value.Ready).ToArray(),
                 IsHost = ordered.Select(p => p.Key == 0).ToArray(),
+                Looks = ordered.Select(p => p.Value.Look.Pack()).ToArray(),
                 Started = _serverStarted,
             });
         }
@@ -225,7 +250,7 @@ namespace ProjectCE.Features.Outgame
             var members = new List<RoomMember>(count);
             for (var i = 0; i < count; i++)
             {
-                members.Add(new RoomMember(msg.Nicknames[i], msg.Ready?[i] ?? false, msg.IsHost?[i] ?? false));
+                members.Add(new RoomMember(msg.Nicknames[i], msg.Ready?[i] ?? false, msg.IsHost?[i] ?? false, CharacterLook.Unpack(msg.Looks?[i])));
             }
 
             _members = members;

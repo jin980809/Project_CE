@@ -5,7 +5,7 @@ namespace ProjectCE.Features.Outgame
 {
     /// <summary>
     /// 대기실(와이어프레임 5p): 방 이름, 참가자 n / 4, 공개/비공개 표시, 자리 4칸(+ 확장 자리 2칸은 꾸밈만), 내가 밝힌 지도(WaitingRoomMap),
-    /// 나가기, 아래 안내 문구, 오른쪽 아래 버튼(방장: 출발 / 참가자: 준비 ↔ 준비완료).
+    /// 옷 고르기(WardrobePanel), 나가기, 아래 안내 문구, 오른쪽 아래 버튼(방장: 출발 / 참가자: 준비 ↔ 준비완료).
     /// 공개/비공개는 표시만 한다(방을 열 때만 정함). 출발하면 "섬으로 넘어가는 중"을 보여 준다(InGame 단계도 이 화면).
     /// </summary>
     public sealed class WaitingRoomScreen : OutgameScreen
@@ -25,6 +25,8 @@ namespace ProjectCE.Features.Outgame
         [SerializeField] private Button _ready;
         [SerializeField] private GameObject _launching;
         [SerializeField] private WaitingRoomMap _map;
+        [SerializeField] private Button _wardrobeButton;
+        [SerializeField] private WardrobePanel _wardrobe;
 
         public override OutgameStep Step => OutgameStep.WaitingRoom;
 
@@ -35,6 +37,20 @@ namespace ProjectCE.Features.Outgame
             Click(_start, () => Flow.Room.StartGame());
             Click(_ready, () => Flow.Room.SetReady(!Flow.Room.IsReady));
             Click(_leave, () => Flow.Run(Flow.Room.LeaveAsync));
+            if (_wardrobe != null)
+            {
+                _wardrobe.Bind(Flow);
+                Click(_wardrobeButton, _wardrobe.Toggle);
+            }
+        }
+
+        // 다른 방에 들어왔을 때 지난번에 열어 둔 창이 남지 않게 한다.
+        public override void OnShow()
+        {
+            if (_wardrobe != null)
+            {
+                _wardrobe.Open(false);
+            }
         }
 
         public override void Refresh()
@@ -123,7 +139,26 @@ namespace ProjectCE.Features.Outgame
                 _leave.interactable = !launching;
             }
 
+            RefreshWardrobe(launching);
             SetActive(_launching, launching);
+        }
+
+        private void RefreshWardrobe(bool launching)
+        {
+            var usable = _wardrobe != null && _wardrobe.HasOptions;
+            SetActive(_wardrobeButton, usable);
+            if (!usable)
+            {
+                return;
+            }
+
+            _wardrobeButton.interactable = !launching;
+            if (launching)
+            {
+                _wardrobe.Open(false);
+            }
+
+            _wardrobe.Refresh();
         }
     }
 }

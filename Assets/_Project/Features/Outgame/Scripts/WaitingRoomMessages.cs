@@ -8,11 +8,18 @@ namespace ProjectCE.Features.Outgame
     /// </summary>
     public static class WaitingRoomMessages
     {
-        /// <summary>참가자 → 방장: 접속하면 한 번 보내는 내 닉네임과 참가표(방장이 내 지도를 찾을 때 누구인지 확인).</summary>
+        /// <summary>참가자 → 방장: 접속하면 한 번 보내는 내 닉네임, 참가표(방장이 내 지도를 찾을 때 누구인지 확인), 고른 옷(CharacterLook.Pack).</summary>
         public struct Hello : NetworkMessage
         {
             public string Nickname;
             public string Ticket;
+            public string Look;
+        }
+
+        /// <summary>참가자 → 방장: 대기실에서 옷을 갈아입었다(CharacterLook.Pack).</summary>
+        public struct SetLook : NetworkMessage
+        {
+            public string Look;
         }
 
         /// <summary>참가자 → 방장: 준비 / 준비 취소.</summary>
@@ -36,6 +43,7 @@ namespace ProjectCE.Features.Outgame
             public string[] Nicknames;
             public bool[] Ready;
             public bool[] IsHost;
+            public string[] Looks;
             public bool Started;
         }
     }

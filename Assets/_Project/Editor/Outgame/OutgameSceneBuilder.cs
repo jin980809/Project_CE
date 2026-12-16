@@ -584,9 +584,12 @@ namespace ProjectCE.Editor
             Wire(map, ("_revealed", revealed), ("_lock", lockRoot.gameObject), ("_status", mapStatus));
 
             var leave = MakeButton(frame, "LeaveButton", "나가기", 40, ButtonColor, Color.white, Bottom(-737, 40, 234, 110));
-            var hint = MakeLabel(frame, "Hint", "전원이 준비해야 출발할 수 있습니다", 30, _font, Muted, TextAnchor.MiddleCenter, Bottom(0, 70, 900, 50));
+            var hint = MakeLabel(frame, "Hint", "전원이 준비해야 출발할 수 있습니다", 30, _font, Muted, TextAnchor.MiddleCenter, Bottom(20, 70, 660, 50));
+            var wardrobeButton = MakeButton(frame, "WardrobeButton", "옷 고르기", 36, ButtonColor, Color.white, Bottom(-480, 40, 234, 110));
             var start = MakeButton(frame, "StartButton", "출발", 44, Accent, AccentText, Bottom(694, 40, 320, 110));
             var ready = MakeButton(frame, "ReadyButton", "준비", 44, ButtonColor, Color.white, Bottom(694, 40, 320, 110));
+
+            var wardrobe = Wardrobe(frame);
 
             var launching = MakePanel(screen, "Launching", new Color(0f, 0f, 0f, .8f), Stretch());
             MakeLabel(launching, "Text", "섬으로 넘어가는 중…", 44, _bold, Color.white, TextAnchor.MiddleCenter, Stretch());
@@ -594,8 +597,52 @@ namespace ProjectCE.Editor
 
             Wire(screen.gameObject.AddComponent<WaitingRoomScreen>(),
                 ("_title", title), ("_count", count), ("_access", access), ("_hint", hint),
-                ("_leave", leave), ("_start", start), ("_ready", ready), ("_launching", launching.gameObject), ("_map", map));
+                ("_leave", leave), ("_start", start), ("_ready", ready), ("_launching", launching.gameObject), ("_map", map),
+                ("_wardrobeButton", wardrobeButton), ("_wardrobe", wardrobe));
             WireArray(screen.GetComponent<WaitingRoomScreen>(), "_seats", seats);
+        }
+
+        // 옷 고르기 창: 부위마다 한 줄. 지도 자리 위에 떠서 왼쪽 캐릭터를 가리지 않는다. 칸은 실행 중에 옷 목록대로 채운다(WardrobePanel).
+        private static WardrobePanel Wardrobe(RectTransform frame)
+        {
+            var box = MakePanel(frame, "Wardrobe", new Color(PanelColor.r, PanelColor.g, PanelColor.b, 1f), Center(440, 55, 900, 640));
+            MakeLabel(box, "Title", "옷 고르기", 36, _bold, Color.white, TextAnchor.MiddleLeft, TopLeft(30, -18, 500, 56));
+            var close = MakeButton(box, "CloseButton", "닫기", 28, ButtonColor, Color.white, Make(new Vector2(1f, 1f), new Vector2(1f, 1f), -24, -18, 130, 56));
+
+            var titles = new[] { "모자", "셔츠", "바지", "신발" };
+            var rows = new RectTransform[titles.Length];
+            for (var i = 0; i < titles.Length; i++)
+            {
+                var y = -92 - i * 122;
+                MakeLabel(box, $"Label{i + 1}", titles[i], 28, _font, Muted, TextAnchor.MiddleLeft, TopLeft(30, y, 90, 112));
+                rows[i] = MakePanel(box, $"Row{i + 1}", Color.clear, TopLeft(124, y, 752, 112));
+                // 옷이 늘면 칸 너비를 나눠 갖는다.
+                var layout = rows[i].gameObject.AddComponent<HorizontalLayoutGroup>();
+                layout.spacing = 8;
+                layout.childControlWidth = true;
+                layout.childControlHeight = true;
+                layout.childForceExpandWidth = true;
+                layout.childForceExpandHeight = true;
+            }
+
+            var status = MakeLabel(box, "Status", "", 24, _font, Muted, TextAnchor.MiddleLeft, TopLeft(30, -586, 840, 40));
+
+            var cellButton = MakeButton(box, "CellTemplate", "", 22, ButtonColor, Color.white, TopLeft(0, 0, 144, 112));
+            var cellRect = (RectTransform)cellButton.transform;
+            var icon = MakePanel(cellRect, "Icon", Color.clear, Top(0, -3, 78, 78)).gameObject.AddComponent<RawImage>();
+            icon.raycastTarget = false;
+            var cellName = cellButton.GetComponentInChildren<Text>(true);
+            cellName.font = _font;
+            Place((RectTransform)cellName.transform, Bottom(0, 1, 140, 30));
+            var cell = cellButton.gameObject.AddComponent<CosmeticCell>();
+            Wire(cell, ("_button", cellButton), ("_icon", icon), ("_name", cellName));
+            cellButton.gameObject.SetActive(false);
+
+            var panel = box.gameObject.AddComponent<WardrobePanel>();
+            Wire(panel, ("_template", cell), ("_status", status), ("_close", close));
+            WireArray(panel, "_rows", rows);
+            box.gameObject.SetActive(false);
+            return panel;
         }
 
         // 자리 하나: 닉네임, 상태 표시, 캐릭터가 보일 빈 곳, 자리 번호. 비면 "빈 자리" 칸.

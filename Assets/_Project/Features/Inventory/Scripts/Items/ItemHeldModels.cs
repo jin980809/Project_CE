@@ -73,6 +73,9 @@ namespace ProjectCE.Features.Inventory
                 entry = _stoneKnife;
                 return entry != null;
             }
+            // 색 옷은 원래 옷과 모양이 같다. 색은 만든 뒤 CharacterDresser.DressItem으로 입힌다.
+            var original = CosmeticItems.Original(item);
+            if (original != item) return TryGet(original, out entry);
             entry = null;
             return false;
         }
