@@ -88,6 +88,7 @@ namespace ProjectCE.Shared.Tables
             var config = tables.FirstOrDefault(t => t.Name == "GlobalConfig");
             if (config != null) files["GlobalConfigValues.cs"] = ConfigClass(config, issues);
             files["Tables.cs"] = TablesClass(tables, config != null);
+            files["TableStructure.cs"] = StructureClass(tables);
             return files;
         }
 
@@ -226,6 +227,18 @@ namespace ProjectCE.Shared.Tables
             sb.Append("        /// <summary>지금 쓰는 표 버전(빌드 기본본이면 \"builtin\").</summary>\n");
             sb.Append("        public static string Version => ").Append(Q).Append("GameTables.Version;\n");
             sb.Append("    }\n}\n");
+            return sb.ToString();
+        }
+
+        // 이 빌드의 코드가 기대하는 구조. 서버에 보내 "이 빌드가 읽을 수 있는 표"만 받는다(SheetTableStructure).
+        private static string StructureClass(IReadOnlyList<SheetTable> tables)
+        {
+            var sb = Header();
+            Summary(sb, "    ", "이 빌드의 코드가 기대하는 표·열 목록. 서버에서 이 빌드가 읽을 수 있는 표를 받을 때 보냅니다.");
+            sb.Append("    public static class TableStructure\n    {\n        public static readonly string[] Lines =\n        {\n");
+            foreach (var line in SheetTableStructure.Describe(tables))
+                sb.Append("            \"").Append(line.Replace("\\", "\\\\").Replace("\"", "\\\"")).Append("\",\n");
+            sb.Append("        };\n    }\n}\n");
             return sb.ToString();
         }
 

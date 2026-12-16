@@ -18,10 +18,10 @@ namespace ProjectCE.Core
         /// <summary>Text, 허용 값 Day|Night, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
         public string PhaseKey => _row.Text("PhaseKey");
 
-        /// <summary>Integer, 단위 ms, 최소 1, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
+        /// <summary>Integer, x100 저장 (실제 값은 ÷100), 최소 1, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
         public int Duration => _row.Int("Duration");
-        /// <summary>초 단위: Duration ÷ 1000.</summary>
-        public float DurationSeconds => Duration / 1000f;
+        /// <summary>실제 값: Duration ÷ 100 (예: 500 → 5.0).</summary>
+        public float DurationValue => _row.Scaled("Duration");
 
         /// <summary>Integer, x100 저장 (실제 값은 ÷100), 최소 0, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
         public int EnemyActivityRate => _row.Int("EnemyActivityRate");

@@ -3,7 +3,7 @@
 // </auto-generated>
 namespace ProjectCE.Core
 {
-    /// <summary>StatusCure 표의 한 행. 붕대·소금물·휴식의 상태이상 해제 효과.</summary>
+    /// <summary>StatusCure 표의 한 행. 붕대·소금물·부목·휴식·모닥불의 상태이상 해제 효과.</summary>
     public sealed class StatusCureRow
     {
         private readonly global::ProjectCE.Core.GameTableRow _row;
@@ -15,7 +15,7 @@ namespace ProjectCE.Core
 
         public int ID => checked((int)_row.Id);
 
-        /// <summary>Text, 허용 값 Item|RestSit|RestLie, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
+        /// <summary>Text, 허용 값 Item|RestSit|RestLie|Campfire, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
         public string Source => _row.Text("Source");
 
         /// <summary>Integer, 최소 0, Item 표의 ID (0 = 없음), 비어 있으면(기획 미정) 읽을 때 오류.</summary>
@@ -28,13 +28,11 @@ namespace ProjectCE.Core
         /// <summary>TargetEffectID가 가리키는 StatusEffect 행. 없으면 null.</summary>
         public global::ProjectCE.Core.StatusEffectRow TargetEffect => TargetEffectID != 0 ? new global::ProjectCE.Core.StatusEffectRow(_row.Set.Row("StatusEffect", TargetEffectID)) : null;
 
-        /// <summary>Text, 허용 값 Remove|RemainRate|DecayRate, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
+        /// <summary>Text, 허용 값 Remove|RemainRate|DecayRate|SetRemain, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
         public string CureType => _row.Text("CureType");
 
-        /// <summary>Integer, x100 저장 (실제 값은 ÷100), 최소 0, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
+        /// <summary>Integer, 최소 0, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
         public int Value => _row.Int("Value");
-        /// <summary>실제 값: Value ÷ 100 (예: 500 → 5.0).</summary>
-        public float ValueValue => _row.Scaled("Value");
 
         public override string ToString() => _row.ToString();
     }

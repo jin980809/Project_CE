@@ -3,7 +3,7 @@
 // </auto-generated>
 namespace ProjectCE.Core
 {
-    /// <summary>Weather 표의 한 행. 날씨별 추위·폭풍우 확률·소모 배율.</summary>
+    /// <summary>Weather 표의 한 행. 날씨별 추위·발생 확률·소모 배율.</summary>
     public sealed class WeatherRow
     {
         private readonly global::ProjectCE.Core.GameTableRow _row;
@@ -45,6 +45,11 @@ namespace ProjectCE.Core
         public int? FirewoodBurnRate => _row.IntOrNull("FirewoodBurnRate");
         /// <summary>실제 값: FirewoodBurnRate ÷ 100 (예: 500 → 5.0).</summary>
         public float? FirewoodBurnRateValue => _row.ScaledOrNull("FirewoodBurnRate");
+
+        /// <summary>Integer, x100 저장 (실제 값은 ÷100), 최소 0, 최대 10000, 비어 있을 수 있음(null).</summary>
+        public int? MaxChance => _row.IntOrNull("MaxChance");
+        /// <summary>실제 값: MaxChance ÷ 100 (예: 500 → 5.0).</summary>
+        public float? MaxChanceValue => _row.ScaledOrNull("MaxChance");
 
         /// <summary>Flag, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
         public bool ContentEnabled => _row.Flag("ContentEnabled");
