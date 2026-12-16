@@ -4089,8 +4089,8 @@ namespace ProjectCE.Features.Hunting
         {
             bool wasBleeding = Vitals.Bleeding;
             if (!Vitals.TakeDamage(damage, from, canBleed: true)) return false;
-            // 맞으면 움찔한다(쓰러졌으면 기절 자세가 이어지므로 생략).
-            if (!Health.Fainted) playerMotion?.Flinch();
+            // 맞아도 움찔 동작(IP_hit)은 틀지 않는다(12-16 사용자). 1.97초짜리 온몸 동작이라 밀려난 뒤 걸으면서도
+            // 아파하는 자세가 이어져 발이 미끄러졌다. 맞은 것은 밀려남·빨간 번쩍임·체력 바로 보인다.
             if (!wasBleeding && Vitals.Bleeding) camp.Notify("피를 흘리고 있어요! " + TreatHint().Trim());
             if (aiming) SetAiming(false);
             butchering = false;
