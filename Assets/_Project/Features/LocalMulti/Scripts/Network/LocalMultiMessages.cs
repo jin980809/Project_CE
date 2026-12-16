@@ -34,6 +34,14 @@ namespace ProjectCE.Features.LocalMulti
             public int GenVersion;
             /// <summary>로비에서 받은 참가표(A1). 같은 공유기 방이면 빈 문자열.</summary>
             public string Ticket;
+            /// <summary>참가자가 지금 쓰는 기획 표 버전. 방장과 다르면 방장이 UseTables로 답한다.</summary>
+            public string TableVersion;
+        }
+
+        /// <summary>방장 → 참가자: 내 표 버전은 이것이니 받아서 JoinRequest를 다시 보내 달라. 거절이 아니라 접속은 그대로 둔다.</summary>
+        public struct UseTables : NetworkMessage
+        {
+            public string Version;
         }
 
         /// <summary>방장 → 참가자: 받아 줬는지, 섬 시드와 자리 번호. 거절이면 Reason에 문구.</summary>

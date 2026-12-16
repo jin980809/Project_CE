@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using Mirror;
+using ProjectCE.Core;
 using ProjectCE.Core.Api;
 using ProjectCE.Features.HostAuthority;
 using ProjectCE.Features.WorldGen;
@@ -51,6 +52,14 @@ namespace ProjectCE.Features.LocalMulti
             if (reason != null)
             {
                 Reject(conn, reason);
+                return;
+            }
+
+            // 표가 다르면 같은 섬에서 사람마다 숫자가 달라진다. 방장 버전을 알려 주고, 맞춘 뒤 다시 요청하게 한다.
+            // 참가표 확인보다 먼저 한다(로비 서버에 두 번 묻지 않게).
+            if (msg.TableVersion != GameTables.Version)
+            {
+                conn.Send(new Msg.UseTables { Version = GameTables.Version });
                 return;
             }
 
@@ -229,14 +238,18 @@ namespace ProjectCE.Features.LocalMulti
         public override void OnStartClient()
         {
             NetworkClient.RegisterHandler<Msg.JoinReply>(OnJoinReply, false);
+            NetworkClient.RegisterHandler<Msg.UseTables>(OnUseTables, false);
         }
 
         public override void OnStopClient()
         {
             NetworkClient.UnregisterHandler<Msg.JoinReply>();
+            NetworkClient.UnregisterHandler<Msg.UseTables>();
         }
 
-        public override void OnClientAuthenticate()
+        public override void OnClientAuthenticate() => SendJoinRequest();
+
+        private static void SendJoinRequest()
         {
             NetworkClient.Send(new Msg.JoinRequest
             {
@@ -244,7 +257,37 @@ namespace ProjectCE.Features.LocalMulti
                 Protocol = LocalSession.ProtocolVersion,
                 GenVersion = IslandMapGenerator.GenVersion,
                 Ticket = LocalSession.JoinTicket,
+                TableVersion = GameTables.Version,
             });
+        }
+
+        // 방장과 같은 표를 받아 다시 요청한다. 섬 씬이 열리기 전이라 섬의 모든 기능이 처음부터 방장과 같은 숫자를 읽는다.
+        private async void OnUseTables(Msg.UseTables msg)
+        {
+            var connection = NetworkClient.connection;
+            string problem = null;
+            try
+            {
+                // 이미 같은 버전인데 또 왔으면 서로 맞출 수 없는 상태다. 끝없이 주고받지 않게 멈춘다.
+                if (msg.Version == GameTables.Version) problem = "같은 버전인데 다시 요청받음";
+                else await GameTableSync.UseVersionAsync(LobbyApi.Current, msg.Version);
+            }
+            catch (System.Exception e)
+            {
+                problem = e.Message;
+            }
+
+            // 받는 동안 접속이 끊겼거나 다른 접속으로 바뀌었으면 아무것도 하지 않는다.
+            if (this == null || !NetworkClient.isConnected || NetworkClient.connection != connection) return;
+            if (problem != null)
+            {
+                Debug.LogWarning($"[LocalMulti] 방장의 수치표(버전 {msg.Version})를 쓰지 못했습니다: {problem}");
+                LocalSession.LastMessage = "방장과 같은 수치표를 받지 못했어요. 잠시 뒤 다시 참가해 주세요.";
+                ClientReject();
+                return;
+            }
+
+            SendJoinRequest();
         }
 
         private void OnJoinReply(Msg.JoinReply msg)

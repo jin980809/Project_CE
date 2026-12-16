@@ -55,6 +55,23 @@ public class TableApiTests(LobbyApiFactory factory) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task 게임_코드로_서버_응답을_읽으면_표가_그대로_나온다()
+    {
+        var token = await NewEditor();
+        var uploaded = await UploadOk(token, false, ("Item.xlsx", Items("100")), ("Food.xlsx", Foods("1")));
+        await Publish(token, uploaded.Version!.Value, null);
+
+        foreach (var response in new[] { await Find("Item"), await _client.GetAsync($"/api/v1/tables/versions/{uploaded.Version}") })
+        {
+            var package = ProjectCE.Core.Api.TablePackage.Parse(await response.Content.ReadAsStringAsync());
+            Assert.Equal(uploaded.Version, package.Version);
+            var set = new ProjectCE.Core.GameTableSet(package.Version.ToString(), package.Tables);
+            Assert.Equal(["Food", "Item"], set.TableNames.Order());
+            Assert.Equal(100, set.Rows("Item")[0].Int("Weight"));
+        }
+    }
+
+    [Fact]
     public async Task 바꾼_파일만_올리면_나머지는_지금_버전에서_채우고_차이를_알려_준다()
     {
         var token = await NewEditor();

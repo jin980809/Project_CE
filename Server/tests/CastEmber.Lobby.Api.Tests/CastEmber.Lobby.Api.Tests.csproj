@@ -27,6 +27,8 @@
     <!-- 방장 PC의 저장 시스템(저장 파일·로컬 저장소·열기 판단·업로드)도 Unity 없이 검사한다. Unity 시계 부분(WorldSaveRunner)만 뺀다. -->
     <Compile Include="..\..\..\Assets\_Project\Core\Scripts\Save\*.cs" Exclude="..\..\..\Assets\_Project\Core\Scripts\Save\WorldSaveRunner.cs" Link="CoreSave\%(Filename)%(Extension)" />
     <Compile Include="..\..\..\Assets\_Project\Core\Scripts\Api\Models\*.cs" Link="CoreApi\%(Filename)%(Extension)" />
+    <Compile Include="..\..\..\Assets\_Project\Core\Scripts\Tables\GameTableSet.cs" Link="CoreTables\GameTableSet.cs" />
+    <Compile Include="..\..\..\Assets\_Project\Core\Scripts\Tables\GameTableRow.cs" Link="CoreTables\GameTableRow.cs" />
     <Compile Include="..\..\..\Assets\_Project\Core\Scripts\Api\ILobbyApi.cs" Link="CoreApi\ILobbyApi.cs" />
     <Compile Include="..\..\..\Assets\_Project\Core\Scripts\Api\MockLobbyApi.cs" Link="CoreApi\MockLobbyApi.cs" />
     <Compile Include="..\..\..\Assets\_Project\Core\Scripts\Api\ApiException.cs" Link="CoreApi\ApiException.cs" />
