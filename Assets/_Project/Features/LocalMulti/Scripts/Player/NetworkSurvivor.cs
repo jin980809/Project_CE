@@ -114,7 +114,7 @@ namespace ProjectCE.Features.LocalMulti
         private float _nextAim;
         private IslandField _shotSource;
         private Vector3 _lastPosition;
-        private float _speed, _blend, _runBlend;
+        private float _speed, _blend, _runBlend, _riseSpeed;
         private GUIStyle _nameStyle, _shadowStyle;
 
         // 내 아바타: 보낸 값과 내 생존자 쪽 컴포넌트.
@@ -569,6 +569,9 @@ namespace ProjectCE.Features.LocalMulti
             if (_motion == null || dt <= 0f) return;
             var delta = transform.position - _lastPosition;
             _lastPosition = transform.position;
+            // 헤엄칠 때 그 자리에서 가라앉는지·떠오르는지 보려고 위아래 속도도 고른다(m/초).
+            float rise = Mathf.Abs(delta.y) < RunSpeed * 3f * Mathf.Max(dt, 0.02f) ? delta.y / dt : 0f;
+            _riseSpeed = Mathf.Lerp(_riseSpeed, rise, 1f - Mathf.Exp(-dt * 6f));
             delta.y = 0f;
             float distance = delta.magnitude;
             // 순간이동(기절 뒤 깨어남 등)이나 누워 있는 동안의 위치 보정은 걸음으로 치지 않는다.
@@ -591,6 +594,12 @@ namespace ProjectCE.Features.LocalMulti
             _motion.Crouch = _crouch / (float)CrouchSteps;
             // 헤엄은 움직이는 만큼 힘껏 젓는다(내 화면의 IslandField와 같은 규칙).
             _motion.ActivityRate = activity == SurvivorMotion.Activity.Swim ? Mathf.Lerp(.6f, 1f, Mathf.Clamp01(_speed / 1.5f)) : 1f;
+            // 헤엄 클립 섞기(내 화면은 입력으로 정하지만 여기서는 받은 위치로 짐작한다).
+            // 잠수(Ctrl)는 초당 1.4m, 빨리 떠오르기(Space)는 1.6m, 저절로 떠오르기는 0.35m라 그 사이로 가른다.
+            bool swimNow = activity == SurvivorMotion.Activity.Swim;
+            _motion.SwimDrive = swimNow ? Mathf.Clamp01(_speed / 1.5f) : 0f;
+            _motion.SwimVertical = !swimNow ? 0f
+                : _riseSpeed < 0f ? -Mathf.InverseLerp(.4f, 1.2f, -_riseSpeed) : Mathf.InverseLerp(.8f, 1.4f, _riseSpeed);
             // 오른 높이는 따로 받지 않는다. 사다리는 모든 PC의 같은 자리에 있으므로 받은 위치에서 잰다.
             // 한 번 잡은 사다리는 놓을 때까지 그대로 본다(올라서는 동안에는 사다리에서 멀어짐).
             if (!climbing) _ladder = null;
