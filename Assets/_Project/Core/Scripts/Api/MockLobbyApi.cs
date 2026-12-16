@@ -201,6 +201,13 @@ namespace ProjectCE.Core.Api
             return new JoinRoomResult { Address = "127.0.0.1", Port = 7777, Ticket = MockTicketPrefix + _session.Profile.AccountId + ":" + _session.Profile.Nickname };
         }
 
+        // 목업에서는 방장이 튕긴 상황을 만들 수 없어 늘 닫힌 방으로 답한다(바로 타이틀로 돌아감).
+        public async Task<RoomReturn> ReturnToRoomAsync(long roomId, CancellationToken ct = default)
+        {
+            await Begin(ct);
+            return new RoomReturn { State = RoomReturn.Closed, RoomId = roomId };
+        }
+
         // 목업은 PC마다 따로라 방장 쪽 목업이 참가자 쪽 목업의 표를 모른다. 그래서 표 안에 계정 번호·닉네임을 그대로 담는다.
         private const string MockTicketPrefix = "mock:";
 
