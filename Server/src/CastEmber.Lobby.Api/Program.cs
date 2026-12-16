@@ -4,6 +4,7 @@ using CastEmber.Lobby.Api.Accounts;
 using CastEmber.Lobby.Api.Infrastructure.Database;
 using CastEmber.Lobby.Api.Infrastructure.Errors;
 using CastEmber.Lobby.Api.Rooms;
+using CastEmber.Lobby.Api.SheetTables;
 using CastEmber.Lobby.Api.Worlds;
 using Microsoft.Extensions.Options;
 using Scalar.AspNetCore;
@@ -30,6 +31,8 @@ builder.Services.AddSingleton<RoomService>();
 builder.Services.Configure<WorldOptions>(builder.Configuration.GetSection(WorldOptions.SectionName));
 builder.Services.AddSingleton<ISaveStorage, FileSaveStorage>();
 builder.Services.AddSingleton<WorldService>();
+builder.Services.Configure<TableOptions>(builder.Configuration.GetSection(TableOptions.SectionName));
+builder.Services.AddSingleton<TableService>();
 
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddProblemDetails();
@@ -48,6 +51,13 @@ builder.Services.AddRateLimiter(limiter =>
     limiter.AddPolicy(WorldEndpoints.SaveRateLimitPolicy, http =>
     {
         var perMinute = http.RequestServices.GetRequiredService<IOptions<WorldOptions>>().Value.SaveRequestsPerMinute;
+        return RateLimitPartition.GetFixedWindowLimiter(
+            http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = perMinute, Window = TimeSpan.FromMinutes(1) });
+    });
+    limiter.AddPolicy(TableEndpoints.RateLimitPolicy, http =>
+    {
+        var perMinute = http.RequestServices.GetRequiredService<IOptions<TableOptions>>().Value.RequestsPerMinute;
         return RateLimitPartition.GetFixedWindowLimiter(
             http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
             _ => new FixedWindowRateLimiterOptions { PermitLimit = perMinute, Window = TimeSpan.FromMinutes(1) });
@@ -90,6 +100,7 @@ app.MapGet("/health", () => Results.Ok(new HealthResponse("ok", version, DateTim
 app.MapAccountEndpoints();
 app.MapRoomEndpoints();
 app.MapWorldEndpoints();
+app.MapTableEndpoints();
 
 app.Run();
 

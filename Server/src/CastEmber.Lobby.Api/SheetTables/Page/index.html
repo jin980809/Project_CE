@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>CAST EMBER 수치표</title>
+  <link rel="stylesheet" href="/tables/app.css">
+</head>
+<body>
+  <header>
+    <h1>CAST EMBER 수치표</h1>
+    <div id="who" hidden><span id="whoName"></span><button id="logout" class="quiet">로그아웃</button></div>
+  </header>
+  <main>
+    <p id="error" class="box error" role="alert" hidden></p>
+    <p id="done" class="box done" role="status" hidden></p>
+
+    <form id="login" class="card">
+      <h2>로그인</h2>
+      <p class="hint">게임 계정으로 로그인합니다. 같은 계정으로 게임을 하고 있으면 게임 쪽이 로그아웃됩니다.</p>
+      <label>아이디 <input id="loginId" autocomplete="username" required></label>
+      <label>비밀번호 <input id="password" type="password" autocomplete="current-password" required></label>
+      <button>로그인</button>
+    </form>
+
+    <div id="work" hidden>
+      <form id="upload" class="card">
+        <h2>1. 엑셀 올리기</h2>
+        <p class="hint">바꾼 파일만 올려도 됩니다. 나머지는 지금 쓰는 표에서 가져옵니다. 구글 드라이브에서 폴더째 받은 zip도 됩니다.</p>
+        <label>파일 <input id="files" type="file" accept=".xlsx,.zip" multiple required></label>
+        <label>메모 <input id="note" maxlength="200" placeholder="예: 낮 길이를 12분으로"></label>
+        <label class="check"><input id="replaceAll" type="checkbox"> 올린 파일만 사용 (빠진 파일의 표는 없어집니다)</label>
+        <button>검사하기</button>
+        <p class="hint">검사만 합니다. 배포를 누르기 전에는 게임에 반영되지 않습니다.</p>
+      </form>
+
+      <section id="review" class="card" hidden>
+        <h2 id="reviewTitle"></h2>
+        <div id="reviewBody"></div>
+        <button id="publish" hidden></button>
+      </section>
+
+      <section class="card">
+        <h2>버전 목록</h2>
+        <div class="scroll"><table>
+          <thead><tr><th>버전</th><th>상태</th><th>메모</th><th>올린 사람</th><th>배포</th><th></th></tr></thead>
+          <tbody id="versions"></tbody>
+        </table></div>
+      </section>
+    </div>
+  </main>
+  <script src="/tables/app.js"></script>
+</body>
+</html>
