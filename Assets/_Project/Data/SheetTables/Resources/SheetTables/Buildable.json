@@ -1,0 +1,13 @@
+{
+  "table": "Buildable",
+  "rows": [
+    { "ID": 9101, "KitItemID": 6703, "NeedHammer": false, "BuildTime": 800, "ReturnRate": null, "Scope": "MVP" },
+    { "ID": 9102, "KitItemID": 6702, "NeedHammer": false, "BuildTime": 550, "ReturnRate": null, "Scope": "MVP" },
+    { "ID": 9103, "KitItemID": 6701, "NeedHammer": false, "BuildTime": null, "ReturnRate": null, "Scope": "MVP" },
+    { "ID": 9104, "KitItemID": 6704, "NeedHammer": true, "BuildTime": null, "ReturnRate": null, "Scope": "MVP" },
+    { "ID": 9105, "KitItemID": 6705, "NeedHammer": true, "BuildTime": 300, "ReturnRate": null, "Scope": "MVP" },
+    { "ID": 9106, "KitItemID": 6706, "NeedHammer": true, "BuildTime": 300, "ReturnRate": null, "Scope": "MVP" },
+    { "ID": 9107, "KitItemID": 6707, "NeedHammer": false, "BuildTime": null, "ReturnRate": null, "Scope": "MVP" },
+    { "ID": 9108, "KitItemID": 6708, "NeedHammer": false, "BuildTime": null, "ReturnRate": null, "Scope": "MVP" }
+  ]
+}

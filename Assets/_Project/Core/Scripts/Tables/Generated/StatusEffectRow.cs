@@ -3,8 +3,8 @@
 // </auto-generated>
 namespace ProjectCE.Core
 {
-    /// <summary>StatusEffect 표의 한 행. 출혈·중독·식중독·구토·경직의 지속 시간과 효과.</summary>
-    public sealed class StatusEffectRow
+    /// <summary>StatusEffect 표의 한 행. 출혈·중독·식중독·구토·경직·골절·젖음의 지속 시간과 효과.</summary>
+    public sealed partial class StatusEffectRow
     {
         private readonly global::ProjectCE.Core.GameTableRow _row;
 
@@ -20,13 +20,13 @@ namespace ProjectCE.Core
         /// <summary>TextID가 가리키는 Language 글자(KO).</summary>
         public string Text => _row.Set.Text(TextID);
 
-        /// <summary>Text, 허용 값 Bleed|Poison|FoodPoison|Vomit|Stiff, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
+        /// <summary>Text, 허용 값 Bleed|Poison|FoodPoison|Vomit|Stiff|Fracture|Wet, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
         public string Category => _row.Text("Category");
 
-        /// <summary>Integer, 단위 ms, 최소 0, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
-        public int Duration => _row.Int("Duration");
-        /// <summary>초 단위: Duration ÷ 1000.</summary>
-        public float DurationSeconds => Duration / 1000f;
+        /// <summary>Integer, x100 저장 (실제 값은 ÷100), 최소 0, 비어 있을 수 있음(null).</summary>
+        public int? Duration => _row.IntOrNull("Duration");
+        /// <summary>실제 값: Duration ÷ 100 (예: 500 → 5.0).</summary>
+        public float? DurationValue => _row.ScaledOrNull("Duration");
 
         /// <summary>Integer, x100 저장 (실제 값은 ÷100), 최소 0, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
         public int HPLossPerSec => _row.Int("HPLossPerSec");
@@ -52,10 +52,10 @@ namespace ProjectCE.Core
         /// <summary>Integer, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
         public int FullnessAdd => _row.Int("FullnessAdd");
 
-        /// <summary>Integer, 단위 ms, 최소 0, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
+        /// <summary>Integer, x100 저장 (실제 값은 ÷100), 최소 0, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
         public int ProcInterval => _row.Int("ProcInterval");
-        /// <summary>초 단위: ProcInterval ÷ 1000.</summary>
-        public float ProcIntervalSeconds => ProcInterval / 1000f;
+        /// <summary>실제 값: ProcInterval ÷ 100 (예: 500 → 5.0).</summary>
+        public float ProcIntervalValue => _row.Scaled("ProcInterval");
 
         /// <summary>Integer, x100 저장 (실제 값은 ÷100), 최소 0, 최대 10000, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
         public int ProcChance => _row.Int("ProcChance");
@@ -75,6 +75,11 @@ namespace ProjectCE.Core
 
         /// <summary>Flag, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
         public bool RestCure => _row.Flag("RestCure");
+
+        /// <summary>Integer, x100 저장 (실제 값은 ÷100), 최소 0, 최대 10000, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
+        public int MoveSpeedRate => _row.Int("MoveSpeedRate");
+        /// <summary>실제 값: MoveSpeedRate ÷ 100 (예: 500 → 5.0).</summary>
+        public float MoveSpeedRateValue => _row.Scaled("MoveSpeedRate");
 
         public override string ToString() => _row.ToString();
     }

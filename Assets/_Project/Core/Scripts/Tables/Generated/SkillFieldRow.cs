@@ -4,7 +4,7 @@
 namespace ProjectCE.Core
 {
     /// <summary>SkillField 표의 한 행. 분야별 레벨 분야 목록.</summary>
-    public sealed class SkillFieldRow
+    public sealed partial class SkillFieldRow
     {
         private readonly global::ProjectCE.Core.GameTableRow _row;
 

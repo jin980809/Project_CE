@@ -3,8 +3,8 @@
 // </auto-generated>
 namespace ProjectCE.Core
 {
-    /// <summary>Item 표의 한 행. 아이템 종류·슬롯·겹침·내구도·이동속도 배율.</summary>
-    public sealed class ItemRow
+    /// <summary>Item 표의 한 행. 아이템 종류·슬롯·겹침·내구도·이동속도 배율·복장 체온 보정.</summary>
+    public sealed partial class ItemRow
     {
         private readonly global::ProjectCE.Core.GameTableRow _row;
 
@@ -20,10 +20,10 @@ namespace ProjectCE.Core
         /// <summary>TextID가 가리키는 Language 글자(KO).</summary>
         public string Text => _row.Set.Text(TextID);
 
-        /// <summary>Text, 허용 값 Clothing|Tool|Material|Food|Consumable|KeyItem, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
+        /// <summary>Text, 허용 값 Clothing|Tool|Weapon|Material|Food|Drink|Consumable|Kit|KeyItem, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
         public string ItemType => _row.Text("ItemType");
 
-        /// <summary>Text, 허용 값 None|Top|Bottom|Shoes|Hat|Gloves|Hand, 비어 있을 수 있음(null).</summary>
+        /// <summary>Text, 허용 값 None|Top|Bottom|Shoes|Hat|Gloves|Hand|BothHands, 비어 있을 수 있음(null).</summary>
         public string Slot => _row.TextOrNull("Slot");
 
         /// <summary>Integer, 최소 1, 비어 있을 수 있음(null).</summary>
@@ -39,6 +39,14 @@ namespace ProjectCE.Core
 
         /// <summary>Flag, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
         public bool StartEquipped => _row.Flag("StartEquipped");
+
+        /// <summary>Integer, x100 저장 (실제 값은 ÷100), 비어 있을 수 있음(null).</summary>
+        public int? TargetTempAdd => _row.IntOrNull("TargetTempAdd");
+        /// <summary>실제 값: TargetTempAdd ÷ 100 (예: 500 → 5.0).</summary>
+        public float? TargetTempAddValue => _row.ScaledOrNull("TargetTempAdd");
+
+        /// <summary>Text, 비어 있을 수 있음(null).</summary>
+        public string ClientKey => _row.TextOrNull("ClientKey");
 
         public override string ToString() => _row.ToString();
     }

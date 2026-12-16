@@ -4,7 +4,7 @@
 namespace ProjectCE.Core
 {
     /// <summary>SurvivalDebuff 표의 한 행. 생존 수치별 디버프 종류·배율.</summary>
-    public sealed class SurvivalDebuffRow
+    public sealed partial class SurvivalDebuffRow
     {
         private readonly global::ProjectCE.Core.GameTableRow _row;
 

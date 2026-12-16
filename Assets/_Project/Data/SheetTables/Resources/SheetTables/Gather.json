@@ -1,0 +1,12 @@
+{
+  "table": "Gather",
+  "rows": [
+    { "ID": 7201, "ToolItemID": 6206, "HitsMin": 2, "HitsMax": 4, "ProcessHits": 2, "Yield1ItemID": 6501, "Yield1Count": 3, "Yield2ItemID": 0, "Yield2Count": null, "Respawn": "Days", "RespawnDays": 3 },
+    { "ID": 7202, "ToolItemID": 6206, "HitsMin": 120, "HitsMax": 120, "ProcessHits": null, "Yield1ItemID": 6101, "Yield1Count": 1, "Yield2ItemID": 0, "Yield2Count": null, "Respawn": "Never", "RespawnDays": null },
+    { "ID": 7203, "ToolItemID": 6207, "HitsMin": 3, "HitsMax": 3, "ProcessHits": null, "Yield1ItemID": 6502, "Yield1Count": null, "Yield2ItemID": 0, "Yield2Count": null, "Respawn": "Days", "RespawnDays": 3 },
+    { "ID": 7204, "ToolItemID": 0, "HitsMin": 1, "HitsMax": 1, "ProcessHits": null, "Yield1ItemID": 6403, "Yield1Count": null, "Yield2ItemID": 0, "Yield2Count": null, "Respawn": "Morning", "RespawnDays": null },
+    { "ID": 7205, "ToolItemID": 0, "HitsMin": 1, "HitsMax": 1, "ProcessHits": null, "Yield1ItemID": 6504, "Yield1Count": null, "Yield2ItemID": 6505, "Yield2Count": null, "Respawn": null, "RespawnDays": null },
+    { "ID": 7206, "ToolItemID": 6209, "HitsMin": null, "HitsMax": null, "ProcessHits": null, "Yield1ItemID": 6407, "Yield1Count": 1, "Yield2ItemID": 0, "Yield2Count": null, "Respawn": "Always", "RespawnDays": null },
+    { "ID": 7207, "ToolItemID": 6210, "HitsMin": null, "HitsMax": null, "ProcessHits": null, "Yield1ItemID": 6452, "Yield1Count": 1, "Yield2ItemID": 0, "Yield2Count": null, "Respawn": "Always", "RespawnDays": null }
+  ]
+}
