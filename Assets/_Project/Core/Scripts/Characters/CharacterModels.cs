@@ -8,7 +8,7 @@ namespace ProjectCE.Core
     ///
     /// 몸·옷은 Hunting, 신발은 Inventory가 만들 줄 안다. 아웃게임이 그 기능들을 직접 참조하지 않도록
     /// 각자 여기에 만드는 방법을 등록하고, 쓰는 쪽은 <see cref="Create"/>만 부른다.
-    /// 커스터마이징이 생기면 여기서 받는 값(지금은 입은 옷)에 외형을 더하면 된다.
+    /// 꾸미기 옷(대기실에서 고른 색·무늬)은 만든 모델에 <see cref="CharacterDresser.Dress"/>로 입힌다.
     /// </summary>
     public static class CharacterModels
     {

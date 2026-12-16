@@ -1,0 +1,32 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+
+namespace ProjectCE.Core
+{
+    /// <summary>
+    /// 고를 수 있는 꾸미기 옷 전체. 에셋은 메뉴 ProjectCE/Cosmetics/옷 색상 머터리얼 만들기가 만든다(손으로 고치지 않음).
+    /// 대기실(Outgame)과 섬이 같이 쓰므로 Core에 둔다.
+    /// </summary>
+    public sealed class CosmeticCatalog : ScriptableObject
+    {
+        public const string ResourcePath = "Player/CosmeticCatalog";
+
+        [SerializeField] private CosmeticOption[] _options = Array.Empty<CosmeticOption>();
+
+        private static CosmeticCatalog _current;
+
+        /// <summary>옷 목록. 에셋이 아직 없으면 null(그러면 모두 기본 옷).</summary>
+        public static CosmeticCatalog Current => _current != null ? _current : _current = Resources.Load<CosmeticCatalog>(ResourcePath);
+
+        /// <summary>그 부위에서 고를 수 있는 옷. 기본 옷이 맨 앞.</summary>
+        public IEnumerable<CosmeticOption> For(CosmeticPart part) => _options.Where(o => o.Part == part);
+
+        /// <summary>그 id의 옷. 없으면(지워졌거나 다른 버전의 옷) null → 기본 옷으로 보인다.</summary>
+        public CosmeticOption Find(CosmeticPart part, string id) => _options.FirstOrDefault(o => o.Part == part && o.Id == id);
+
+        /// <summary>에디터 빌더가 목록을 채울 때만 쓴다.</summary>
+        public void SetOptions(CosmeticOption[] options) => _options = options;
+    }
+}
