@@ -9,7 +9,8 @@ namespace ProjectCE.Features.Inventory
     /// 나무 모델을 그루터기 높이에서 잘라 윗부분을 밑동 축으로 넘어뜨리고, 땅에 닿으면 한두 번 튕긴 뒤 눕는다.
     /// 누운 통나무는 다시 찍을 수 있다. 첫 번째에는 잎이 모두 떨어지고, 그다음부터 찍을 때마다 줄기가 끝부터 한 토막씩 줄어든다(12-15 사용자).
     /// 메시는 나무가 서 있던 자세 그대로(채집물 root 기준) 두고, 이 오브젝트를 밑동 축으로 돌려 눕힌다.
-    /// 충돌체는 붙이지 않는다: 누운 줄기에 걸려 못 지나가거나 떠밀리지 않게(맞아도 아무 일 없음, 12-15 사용자).
+    /// 누운 줄기에는 줄기 가운데 선을 따라 캡슐 충돌체를 이어 붙인다(12-16 사용자: 통나무를 그냥 뚫고 지나가는 것이 어색함).
+    /// 잎은 지나가고, 넘어가는 동안에는 꺼 두었다가(사람을 떠밀거나 가두지 않게) 땅에 누우면 켠다. 토막 날 때마다 남은 길이에 맞춘다.
     /// </summary>
     internal sealed class TreeFall : MonoBehaviour
     {
@@ -48,6 +49,18 @@ namespace ProjectCE.Features.Inventory
         private float _trunkTop, _trunkEnd = 1f;
         // 남은 줄기 끝의 자리(밑동 0 ~ 잎 끝 1). 토막 낼 때마다 줄어든다.
         private float _left = 1f;
+        // 띠마다 줄기 반지름(root 기준, 가운데 선에서 껍질까지 평균)과 띠 사이마다 하나씩 놓는 캡슐 충돌체.
+        private float[] _radii;
+        private CapsuleCollider[] _logColliders;
+        // 껍질 평균보다 조금 가늘게 잡아 옆을 스칠 때 허공에 걸리지 않게 한다. 너무 가는 줄기도 이보다는 굵게(m).
+        private const float LogRadiusScale = .9f, MinLogRadius = .08f;
+        // 땅에 닿기 이만큼(°) 전부터 누울 자리의 사람을 밀어낸다. 몸과 줄기 사이에 남길 틈(m), 찾을 때 더 넓게 볼 거리(m), 미는 빠르기(m/초).
+        private const float PushAngle = 30f, PushGap = .05f, PushMargin = .8f, MinPushSpeed = 2f, MaxPushSpeed = 8f;
+        // 누운 자세의 밑동 축(월드)과 회전. 밀어낼 자리를 미리 안다.
+        private Vector3 _restPivot;
+        private Quaternion _restTurn = Quaternion.identity;
+        private static readonly Collider[] _pushHits = new Collider[16];
+        private static readonly List<CharacterController> _pushed = new List<CharacterController>();
 
         /// <summary>땅에 누웠다. 이때부터 통나무를 찍을 수 있다.</summary>
         public bool Landed { get; private set; }
@@ -105,6 +118,7 @@ namespace ProjectCE.Features.Inventory
             _tip = tipCount > 0 ? tipSum / tipCount : _up * _top;
             _spine = BuildSpine(whole, vertices);
             _left = _trunkEnd;
+            BuildColliders();
 
             var away = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
             _axis = Vector3.Cross(Vector3.up, away).normalized;
@@ -113,6 +127,8 @@ namespace ProjectCE.Features.Inventory
             Reach = Vector2.Distance(new Vector2(pivot.x, pivot.z), new Vector2(root.position.x, root.position.z))
                 + Vector3.Distance(pivot, tip) + 1f;
             FindRest(pivot);
+            _restPivot = pivot;
+            _restTurn = Turn(pivot, _restAngle, _restRoll);
             _angle = StartAngle;
             _speed = StartSpeed;
             Pose(_angle);
@@ -125,6 +141,7 @@ namespace ProjectCE.Features.Inventory
             _speed = 0f;
             Landed = true;
             Pose(_angle);
+            SetSolid(true);
         }
 
         private void Update()
@@ -135,6 +152,7 @@ namespace ProjectCE.Features.Inventory
             float length = Mathf.Max(1f, Vector3.Distance(_root.TransformPoint(_pivot), _root.TransformPoint(_tip)));
             _speed += 1.5f * Physics.gravity.magnitude / length * Mathf.Sin(_angle * Mathf.Deg2Rad) * Mathf.Rad2Deg * dt;
             _angle += _speed * dt;
+            if (_bounces == 0 && _restAngle - _angle < PushAngle) PushAway(dt);
             if (_angle >= _restAngle)
             {
                 _angle = _restAngle;
@@ -145,6 +163,7 @@ namespace ProjectCE.Features.Inventory
                 {
                     _speed = 0f;
                     Landed = true;
+                    SetSolid(true);
                 }
             }
             Pose(_angle);
@@ -283,7 +302,148 @@ namespace ProjectCE.Features.Inventory
                 while (float.IsInfinity(spine[next].x)) next++;
                 spine[b] = Vector3.Lerp(spine[b - 1], spine[next], 1f / (next - b + 1));
             }
+            _radii = BuildRadii(vertices, used, any, spine, span);
             return spine;
+        }
+
+        // 띠마다 줄기 정점이 가운데 선에서 떨어진 평균 거리(서 있던 자세에서 수평으로 잼). 정점이 없는 띠는 가까운 띠 값을 쓴다.
+        private float[] BuildRadii(Vector3[] vertices, bool[] used, bool any, Vector3[] spine, float span)
+        {
+            var sums = new float[Spine + 1];
+            var counts = new int[Spine + 1];
+            for (int i = 0; i < vertices.Length; i++)
+            {
+                if (any && !used[i]) continue;
+                float h = Vector3.Dot(vertices[i], _up);
+                if (h > _trunkTop) continue;
+                int band = Mathf.Clamp(Mathf.RoundToInt((h - _base) / span * Spine), 0, Spine);
+                sums[band] += Vector3.ProjectOnPlane(vertices[i] - spine[band], _up).magnitude;
+                counts[band]++;
+            }
+            var radii = new float[Spine + 1];
+            float last = -1f;
+            for (int b = 0; b <= Spine; b++)
+                radii[b] = counts[b] > 0 ? last = sums[b] / counts[b] : last;
+            // 앞쪽에 빈 띠가 있으면 처음 찬 띠 값으로 채운다.
+            float first = System.Array.Find(radii, r => r > 0f);
+            for (int b = 0; b <= Spine; b++)
+                if (radii[b] <= 0f) radii[b] = first > 0f ? first : MinLogRadius;
+            return radii;
+        }
+
+        // 띠 사이마다 캡슐 하나. 넘어가는 동안에는 꺼 둔다.
+        private void BuildColliders()
+        {
+            _logColliders = new CapsuleCollider[Spine];
+            for (int i = 0; i < Spine; i++)
+            {
+                var holder = new GameObject("LogCollider") { layer = gameObject.layer };
+                holder.transform.SetParent(transform, false);
+                var capsule = holder.AddComponent<CapsuleCollider>();
+                capsule.direction = 1;
+                capsule.enabled = false;
+                _logColliders[i] = capsule;
+            }
+            FitColliders();
+        }
+
+        // 남은 줄기(밑동 ~ _left)를 따라 캡슐을 놓는다. 잘려 나간 띠의 캡슐은 끈다.
+        private void FitColliders()
+        {
+            if (_logColliders == null || _radii == null) return;
+            float end = _left * Spine;
+            for (int i = 0; i < Spine; i++)
+            {
+                var capsule = _logColliders[i];
+                float to = Mathf.Min(i + 1f, end) - i;
+                var a = _spine[i];
+                var b = Vector3.Lerp(_spine[i], _spine[i + 1], Mathf.Max(0f, to));
+                var segment = b - a;
+                float length = segment.magnitude;
+                if (to <= .05f || length < 1e-3f)
+                {
+                    capsule.gameObject.SetActive(false);
+                    continue;
+                }
+                float radius = Mathf.Max(MinLogRadius, (_radii[i] + _radii[i + 1]) * .5f * LogRadiusScale);
+                capsule.transform.localPosition = (a + b) * .5f;
+                capsule.transform.localRotation = Quaternion.FromToRotation(Vector3.up, segment / length);
+                capsule.radius = radius;
+                // 이웃 캡슐과 둥근 끝이 겹쳐 이음매에 틈이 없게 한다.
+                capsule.height = length + radius * 2f;
+                capsule.enabled = Landed;
+                capsule.gameObject.SetActive(true);
+            }
+        }
+
+        // 누운 자리에 서 있는 사람을 줄기에 맞기 직전에 옆으로 밀어낸다(12-16 사용자).
+        // 그대로 두면 땅에 닿아 충돌체가 켜지는 순간 몸이 줄기 밖으로 튕겨 나가 순간이동한 것처럼 보였다.
+        // 사람 몸(CharacterController)은 PC마다 자기 사람 하나뿐이라, 각 PC가 자기 사람만 민다.
+        private void PushAway(float dt)
+        {
+            if (_logColliders == null || dt <= 0f) return;
+            // 땅에 닿을 때까지 남은 시간(초). 그 안에 다 비키게 빠르기를 정한다.
+            float timeLeft = Mathf.Max(dt, (_restAngle - _angle) / Mathf.Max(_speed, 1f));
+            float scale = transform.lossyScale.x;
+            _pushed.Clear();
+            foreach (var capsule in _logColliders)
+            {
+                if (!capsule.gameObject.activeSelf) continue;
+                RestSegment(capsule, out var a, out var b);
+                float radius = capsule.radius * scale;
+                int count = Physics.OverlapCapsuleNonAlloc(a, b, radius + PushMargin, _pushHits, Physics.AllLayers, QueryTriggerInteraction.Ignore);
+                for (int i = 0; i < count; i++)
+                    if (_pushHits[i] is CharacterController body && body.enabled && !_pushed.Contains(body)) _pushed.Add(body);
+            }
+            foreach (var body in _pushed)
+            {
+                var center = body.transform.TransformPoint(body.center);
+                float bodyRadius = body.radius * Mathf.Max(body.transform.lossyScale.x, body.transform.lossyScale.z);
+                float feet = center.y - body.height * .5f * body.transform.lossyScale.y;
+                // 가장 많이 겹치는 줄기 구간에서 수평으로 비킬 방향과 거리.
+                float need = 0f;
+                var away = Vector3.zero;
+                foreach (var capsule in _logColliders)
+                {
+                    if (!capsule.gameObject.activeSelf) continue;
+                    RestSegment(capsule, out var a, out var b);
+                    float radius = capsule.radius * scale;
+                    var ab = b - a;
+                    float t = ab.sqrMagnitude > 1e-6f ? Mathf.Clamp01(Vector3.Dot(center - a, ab) / ab.sqrMagnitude) : 0f;
+                    var closest = a + ab * t;
+                    // 줄기 위쪽보다 높은 곳(바위 위 등)에 서 있으면 맞지 않는다.
+                    if (feet > closest.y + radius) continue;
+                    var off = Vector3.ProjectOnPlane(center - closest, Vector3.up);
+                    float distance = off.magnitude;
+                    float overlap = radius + bodyRadius + PushGap - distance;
+                    if (overlap <= need) continue;
+                    need = overlap;
+                    // 줄기 한가운데 서 있으면 줄기에 수직인 쪽 중 넘어오는 방향의 옆으로 비킨다.
+                    away = distance > 1e-3f ? off / distance : Vector3.Cross(Vector3.up, ab).normalized;
+                }
+                if (need <= 0f || away.sqrMagnitude < .5f) continue;
+                float speed = Mathf.Clamp(need / timeLeft, MinPushSpeed, MaxPushSpeed);
+                body.Move(away * Mathf.Min(need, speed * dt));
+            }
+        }
+
+        // 누운 자세에서 이 캡슐의 양 끝 가운데(월드). 둥근 끝은 뺀다.
+        private void RestSegment(CapsuleCollider capsule, out Vector3 a, out Vector3 b)
+        {
+            var local = capsule.transform;
+            float half = Mathf.Max(0f, capsule.height * .5f - capsule.radius);
+            var axis = local.localRotation * Vector3.up * half;
+            a = RestPoint(local.localPosition - axis);
+            b = RestPoint(local.localPosition + axis);
+        }
+
+        // 이 오브젝트 기준 점(= 서 있던 나무 root 기준)이 누운 자세에서 있을 자리(월드).
+        private Vector3 RestPoint(Vector3 local) => _restPivot + _restTurn * (_root.TransformPoint(local) - _restPivot);
+
+        private void SetSolid(bool solid)
+        {
+            if (_logColliders == null) return;
+            foreach (var capsule in _logColliders) capsule.enabled = solid;
         }
 
         // 밑동(0)에서 꼭대기(1)까지 줄기 위의 점(월드).
@@ -353,6 +513,7 @@ namespace ProjectCE.Features.Inventory
             _trimmed = part.Mesh != _whole.Mesh ? part.Mesh : null;
             TreeStumpBuilder.Show(gameObject, part);
             _left = keep * _trunkEnd;
+            FitColliders();
         }
 
         private void OnDestroy()
