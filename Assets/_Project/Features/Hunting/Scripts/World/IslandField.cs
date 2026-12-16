@@ -5144,7 +5144,9 @@ namespace ProjectCE.Features.Hunting
             for (int i = boars.Count - 1; i >= 0; i--)
             {
                 var b = boars[i];
-                if (!b.Dead && FarFromAll(b.Body.position, from, r2) && !InView(b.Body.position)) RemoveBoar(b);
+                // 서식지 멧돼지는 다가오는 길(120m 밖)에서 먼저 나오므로, 상주 늑대처럼 멀리 떠나야 치운다.
+                float limit = b.Home.HasValue ? Mathf.Max(r2, WolfPack.ResidentKeep * WolfPack.ResidentKeep) : r2;
+                if (!b.Dead && FarFromAll(b.Body.position, from, limit) && !InView(b.Body.position)) RemoveBoar(b);
             }
             DespawnWolvesBeyond(from, r2);
             DespawnDeerBeyond(from, r2);
@@ -5157,6 +5159,25 @@ namespace ProjectCE.Features.Hunting
             foreach (var b in boars)
                 if (!b.Dead && FlatGap(b.Body.position, around) < radius * radius) count++;
             return count;
+        }
+
+        /// <summary>home 서식지에 사는 살아 있는 멧돼지 수. 방장이 바뀌어 소속을 잃은 것도 세도록 중심부 안의 멧돼지는 모두 센다.</summary>
+        internal int CountHomeBoars(Vector3 home, float core)
+        {
+            int count = 0;
+            foreach (var b in boars)
+                if (!b.Dead && (b.Home == home || FlatGap(b.Body.position, home) < core * core)) count++;
+            return count;
+        }
+
+        /// <summary>point 근처에 서식지(가운데 home, 반지름 radius)에 사는 멧돼지를 내보낸다. 자리가 없으면 false.</summary>
+        internal bool SpawnBoarNear(Vector3 point, Vector3 home, float radius)
+        {
+            if (!OpenGround(point, out var ground, out _)) return false;
+            var boar = AddBoarAt(ground, Quaternion.Euler(0, Random.Range(0f, 360f), 0));
+            boar.Home = home;
+            boar.HomeRadius = radius;
+            return true;
         }
 
         /// <summary>point 근처의 탁 트인 땅에 멧돼지를 내보낸다. 자리가 없으면 false.</summary>

@@ -74,7 +74,7 @@ namespace ProjectCE.Editor.WorldGen
         }
 
         /// <summary>
-        /// 레벨 요청서 L01-02: 지형 전체 1.2km, 육지 900m. 예전 기본값(1024m, 반지름 0.62)일 때만 바꿔 직접 조정한 값은 지킵니다.
+        /// L01 2장: 지형 전체 2km, 육지 1.56km. 예전 기본값(1024m·1.2km, 반지름 0.62)일 때만 크기와 해상도를 바꿔 직접 조정한 값은 지킵니다.
         /// 시드 검증 메뉴도 이걸 먼저 부릅니다.
         /// </summary>
         public static void ApplyMapSize(IslandSeedSettings settings)
@@ -82,7 +82,14 @@ namespace ProjectCE.Editor.WorldGen
             var so = new SerializedObject(settings);
             var size = so.FindProperty("_size");
             var radius = so.FindProperty("_mainRadius");
-            if (size.intValue == 1024) size.intValue = 1200;
+            if (size.intValue == 1024 || size.intValue == 1200)
+            {
+                size.intValue = 2000;
+                // 섬이 커진 만큼 격자도 늘려 1~2m 간격을 지킨다.
+                so.FindProperty("_heightmap").intValue = (int)IslandSeedSettings.HeightmapQuality.Large2049;
+                so.FindProperty("_alphamapResolution").intValue = 1024;
+                so.FindProperty("_detailResolution").intValue = 1024;
+            }
             if (Mathf.Approximately(radius.floatValue, 0.62f)) radius.floatValue = 0.9f;
             if (so.ApplyModifiedPropertiesWithoutUndo()) EditorUtility.SetDirty(settings);
         }

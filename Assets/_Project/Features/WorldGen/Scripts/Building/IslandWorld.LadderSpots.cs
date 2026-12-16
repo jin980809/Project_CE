@@ -4,8 +4,9 @@ using UnityEngine;
 
 namespace ProjectCE.Features.WorldGen
 {
-    // 바위·절벽 고원의 사다리 자리(LadderSpotTable)를 섬에 놓인 프랍마다 실제 땅에 맞춰 등록한다(LadderAnchorMarker → Core LadderAnchors).
+    // 바위의 사다리 자리(LadderSpotTable)를 섬에 놓인 프랍마다 실제 땅에 맞춰 등록한다(LadderAnchorMarker → Core LadderAnchors).
     // 돌산은 바위 여러 개를 한 덩어리로 보고, 되는 자리를 모두 모은 뒤 둘레 방향으로 고르게 골라 쓴다(한쪽에 몰리지 않게).
+    // 절벽 고원은 정한 자리 없이 사람이 벽 앞 어디에나 세운다(LadderFitter.TryFindAt, L01 3-2).
     // Play 중에만 한다. 씬에 미리 배치된 섬도 다시 굽지 않고 쓸 수 있고, 자리는 프랍 배치로만 정해져 모든 PC가 같다.
     // 벽에 닿을 때까지 밀어 붙이고, 그래도 윗부분이 벽에서 뜨는 자리는 버린다(바위가 클수록 정한 자리의 틈도 벌어진다).
     // 발 놓을 땅이 없거나, 기둥이 바위에 걸리거나, 꼭대기가 막힌 자리는 등록하지 않는다(돌산처럼 바위가 겹쳐 있는 곳).
@@ -38,7 +39,7 @@ namespace ProjectCE.Features.WorldGen
             var root = new GameObject("LadderSpots").transform;
             root.SetParent(_generated, false);
             var feet = new List<Vector3>();
-            int rocks = 0, lower = 0, upper = 0;
+            int rocks = 0;
             var timer = System.Diagnostics.Stopwatch.StartNew();
             // 돌산마다 한 묶음, 홀로 선 바위는 저마다 한 묶음.
             var mountains = new List<LadderFit>[Map.Formations.Count];
@@ -64,24 +65,10 @@ namespace ProjectCE.Features.WorldGen
             foreach (var found in mountains)
                 if (found != null) mountainSpots += SpreadLadderSpots(root, found, FormationGroundSpots, FormationLedgeSpots, feet);
             foreach (var found in singles) rocks += SpreadLadderSpots(root, found, RockGroundSpots, RockLedgeSpots, feet);
-            var cliff = FindPlateau();
-            var model = LandmarkModels.CliffPlateau;
-            if (cliff != null && model != null)
-            {
-                // 모델 뿌리의 회전·배율(FBX 축 변환)은 정한 좌표에 이미 들어 있으므로 빼고 쓴다.
-                var pt = model.transform;
-                var rotation = cliff.rotation * Quaternion.Inverse(pt.localRotation);
-                float scale = cliff.localScale.x / pt.localScale.x;
-                lower = AddPlateauSpots(root, cliff.position, rotation, scale, LadderSpotTable.PlateauLower);
-                upper = AddPlateauSpots(root, cliff.position, rotation, scale, LadderSpotTable.PlateauUpper);
-                // 섬 생성이 벽을 재서 만든 예전 자리는 정한 모양이 아니라 끈다.
-                // 땅 모양 때문에 1단 자리가 하나도 안 잡혔을 때만 남긴다(고원에 오를 길이 없어지면 안 되므로).
-                if (lower > 0) HideMeasuredPlateauSpot(root);
-            }
-            Debug.Log($"[IslandWorld] 사다리 자리: 돌산 {Map.Formations.Count}개에 {mountainSpots}곳, 홀로 선 바위 {singles.Count}개에 {rocks}곳, 절벽 고원 1단 {lower}곳 · 2단 {upper}곳 ({timer.ElapsedMilliseconds}ms)", this);
+            Debug.Log($"[IslandWorld] 사다리 자리: 돌산 {Map.Formations.Count}개에 {mountainSpots}곳, 홀로 선 바위 {singles.Count}개에 {rocks}곳 ({timer.ElapsedMilliseconds}ms)", this);
         }
 
-        // 나무 줄기(큰 나무의 발판 포함). 큰 나무는 연료통을 꺼낼 수 있게 정해 둔 자리(LadderSpot_BigTree) 하나만 쓴다.
+        // 나무 줄기(큰 나무의 발판 포함). 큰 나무의 통은 베어 쓰러뜨려 얻는다(L01 5-3).
         private List<Collider> FindTreeColliders()
         {
             var trees = new List<Collider>();
@@ -93,24 +80,6 @@ namespace ProjectCE.Features.WorldGen
                     break;
                 }
             return trees;
-        }
-
-        private void HideMeasuredPlateauSpot(Transform keep)
-        {
-            foreach (var marker in _generated.GetComponentsInChildren<LadderAnchorMarker>())
-                if (marker.name == "LadderSpot_CliffPlateau" && !marker.transform.IsChildOf(keep)) marker.gameObject.SetActive(false);
-        }
-
-        private Transform FindPlateau()
-        {
-            if (_plateau != null) return _plateau.transform;
-            // 씬에 배치된 섬에서는 _plateau가 비어 있다.
-            foreach (Transform group in _generated)
-            {
-                var found = group.Find("CliffPlateau");
-                if (found != null) return found;
-            }
-            return null;
         }
 
         private int FormationAt(Vector3 position)
@@ -127,14 +96,6 @@ namespace ProjectCE.Features.WorldGen
                 best = i;
             }
             return best;
-        }
-
-        private int AddPlateauSpots(Transform root, Vector3 position, Quaternion rotation, float scale, IReadOnlyList<LadderSpotTable.Spot> spots)
-        {
-            var found = new List<LadderFit>();
-            CollectLadderSpots(found, "CliffPlateau", position, rotation, scale, spots, LadderAnchor.MinRise, position);
-            foreach (var fit in found) AddFittedAnchor(root, fit);
-            return found.Count;
         }
 
         // 이 바위에서 실제로 세울 수 있는 자리를 모두 모은다.
@@ -194,7 +155,10 @@ namespace ProjectCE.Features.WorldGen
         private static void AddFittedAnchor(Transform root, in LadderFit fit)
         {
             var anchor = fit.Fit.Anchor;
-            AddLadderAnchor(root, "LadderSpot_" + fit.Name, anchor.Foot, anchor.Top, anchor.Landing, anchor.Front);
+            var go = new GameObject("LadderSpot_" + fit.Name);
+            go.transform.SetParent(root, false);
+            go.transform.position = anchor.Foot;
+            go.AddComponent<LadderAnchorMarker>().Set(anchor.Foot, anchor.Top, anchor.Landing, anchor.Front);
         }
 
         private static bool TooClose(List<Vector3> feet, Vector3 foot)

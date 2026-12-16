@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 using ProjectCE.Shared.Procedural;
 
 namespace ProjectCE.Features.WorldGen
@@ -76,6 +79,14 @@ namespace ProjectCE.Features.WorldGen
                     else for (int l = 0; l < layers; l++) alpha[zi, xi, l] /= sum;
                 }
             }
+            ForMarkCells(map, resolution, (zi, xi, strength, kind) =>
+            {
+                for (int l = 0; l < layers; l++) alpha[zi, xi, l] *= 1f - strength;
+                // 마른 물길은 모래와 자갈, 짐승 길과 파헤친 땅은 흙.
+                bool channel = kind == IslandGroundKind.DryChannel;
+                Write(alpha, zi, xi, channel ? roles.Shells : roles.Mud, strength * (channel ? .35f : .6f), roles);
+                Write(alpha, zi, xi, roles.Rock, strength * (channel ? .65f : .4f), roles);
+            });
             ForPondCells(map, resolution, (zi, xi, edge, cell) =>
             {
                 float blend = IslandShapeBuilder.Saturate((edge + 1.35f + cell) / .75f);
@@ -90,13 +101,38 @@ namespace ProjectCE.Features.WorldGen
             return alpha;
         }
 
+        /// <summary>지면 자국이 덮는 칸마다 (z, x, 세기, 종류). 겹친 자국은 가장 센 값 하나만 넘깁니다(점을 이어 찍은 길이 얼룩지지 않게).</summary>
+        internal static void ForMarkCells(IslandMap map, int res, Action<int, int, float, IslandGroundKind> apply)
+        {
+            float cell = map.Field.Size / res, origin = map.Field.Origin + cell * .5f;
+            var strongest = new Dictionary<int, (float Strength, IslandGroundKind Kind)>();
+            foreach (var m in map.GroundMarks)
+            {
+                // 격자보다 좁은 길도 끊기지 않게 가장자리를 한 칸만큼 부드럽게 푼다.
+                float reach = m.Radius + cell;
+                int x0 = Math.Max(0, (int)Math.Floor((m.Center.x - reach - origin) / cell)), x1 = Math.Min(res - 1, (int)Math.Ceiling((m.Center.x + reach - origin) / cell));
+                int z0 = Math.Max(0, (int)Math.Floor((m.Center.y - reach - origin) / cell)), z1 = Math.Min(res - 1, (int)Math.Ceiling((m.Center.y + reach - origin) / cell));
+                for (int z = z0; z <= z1; z++)
+                    for (int x = x0; x <= x1; x++)
+                    {
+                        float dx = origin + x * cell - m.Center.x, dz = origin + z * cell - m.Center.y;
+                        float s = m.Strength * IslandShapeBuilder.Saturate((reach - (float)Math.Sqrt(dx * dx + dz * dz)) / (cell + m.Radius * .4f));
+                        if (s <= .02f) continue;
+                        int k = z * res + x;
+                        if (!strongest.TryGetValue(k, out var old) || s > old.Strength) strongest[k] = (s, m.Kind);
+                    }
+            }
+            foreach (var kv in strongest) apply(kv.Key / res, kv.Key % res, kv.Value.Strength, kv.Value.Kind);
+        }
+
         // 섬 전체를 매번 검색하지 않고 각 연못의 최대 외곽 안에서만 물가까지의 거리를 구한다.
-        internal static void ForPondCells(IslandMap map, int res, Action<int, int, float, float> apply)
+        internal static void ForPondCells(IslandMap map, int res, Action<int, int, float, float> apply, bool? mud = null)
         {
             float cell = map.Field.Size / res;
             float origin = map.Field.Origin + cell * .5f;
             foreach (var pond in map.Ponds)
             {
+                if (mud.HasValue && pond.Mud != mud.Value) continue;
                 float radius = pond.Radius;
                 float extent = radius * 1.85f + 5f;
                 int span = (int)Math.Ceiling(extent / cell) + 2;
@@ -105,8 +141,8 @@ namespace ProjectCE.Features.WorldGen
                 for (int z = Math.Max(0, cz - span); z <= Math.Min(res - 1, cz + span); z++)
                 for (int x = Math.Max(0, cx - span); x <= Math.Min(res - 1, cx + span); x++)
                 {
-                    float r = IslandLandmarks.ShapeRadius(pond.Seed, origin + x * cell - pond.Center.x,
-                        origin + z * cell - pond.Center.y, radius, .35f, pond.Stretch, pond.Turn, out float d);
+                    float r = IslandLandmarks.ShapeRadius(pond, origin + x * cell - pond.Center.x,
+                        origin + z * cell - pond.Center.y, out float d);
                     if (d <= r + 5f + cell) apply(z, x, r - d, cell);
                 }
             }
@@ -137,8 +173,10 @@ namespace ProjectCE.Features.WorldGen
             float campClear2 = map.Params.CampClearRadius * 0.5f;
             campClear2 *= campClear2;
             int filled = 0;
-            for (int zi = 0; zi < res; zi++)
+            // 풀 종류마다 섬 전체를 훑어 섬 세우기에서 가장 오래 걸리던 곳. 칸마다 따로 계산하므로 줄 단위로 나눈다.
+            Parallel.For(0, res, zi =>
             {
+                int row = 0;
                 float z = f.Origin + (zi + 0.5f) * cell;
                 for (int xi = 0; xi < res; xi++)
                 {
@@ -157,8 +195,31 @@ namespace ProjectCE.Features.WorldGen
                     int v = (int)(rule.Coverage * density * t);
                     if (v <= 0) continue;
                     buffer[zi, xi] = Math.Min(255, v);
-                    filled++;
+                    row++;
                 }
+                Interlocked.Add(ref filled, row);
+            });
+            IslandSurfacePainter.ForMarkCells(map, res, (z, x, strength, kind) =>
+            {
+                if (buffer[z, x] == 0) return;
+                // 짐승 길은 풀이 눌려 성기고, 파헤친 흙과 물길에는 거의 없다.
+                buffer[z, x] = (int)(buffer[z, x] * Math.Max(0f, 1f - strength * (kind == IslandGroundKind.Trail ? 1.15f : 1.4f)));
+                if (buffer[z, x] == 0) filled--;
+            });
+            // 속이 빈 늑대 굴 바닥을 뚫고 풀이 나지 않게.
+            foreach (var l in map.Landmarks)
+            {
+                if (l.Kind != IslandLandmarkKind.WolfDen) continue;
+                const float Inside = IslandLandmarks.WolfDenEntrance;
+                int cx = (int)((l.Position.x - f.Origin) / cell), cz = (int)((l.Position.z - f.Origin) / cell), span = (int)Math.Ceiling(Inside / cell) + 1;
+                for (int z = Math.Max(0, cz - span); z <= Math.Min(res - 1, cz + span); z++)
+                    for (int x = Math.Max(0, cx - span); x <= Math.Min(res - 1, cx + span); x++)
+                    {
+                        float dx = f.Origin + (x + .5f) * cell - l.Position.x, dz = f.Origin + (z + .5f) * cell - l.Position.z;
+                        if (buffer[z, x] == 0 || dx * dx + dz * dz > Inside * Inside) continue;
+                        buffer[z, x] = 0;
+                        filled--;
+                    }
             }
             IslandSurfacePainter.ForPondCells(map, res, (z, x, edge, size) =>
             {

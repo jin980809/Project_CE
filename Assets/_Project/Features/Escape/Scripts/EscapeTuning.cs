@@ -80,7 +80,7 @@ namespace ProjectCE.Features.Escape
         [TextArea] public string StatusWaitHostLine = "비행기는 고쳤어. 떠날지는 방장이 정해 줘. ({0}/{1})";
         [TextArea] public string FullLine = "탱크가 꽉 찼어. 더는 못 넣어.";
 
-        /// <summary>구조물에 놓인 통 하나에 든 연료(L). 기준 섬 합계: 1 + 6 + 8 + 16 + 16 + 16 + 1×5 = 68L.</summary>
+        /// <summary>구조물에 놓인 통 하나에 든 연료(L). L01 6장 합계: 6 + 16 + 16 + 16 + 1×3 = 57L(동굴 통은 다음 범위).</summary>
         public float LitersFor(FuelSite site) => site switch
         {
             FuelSite.Start => StartCanLiters,

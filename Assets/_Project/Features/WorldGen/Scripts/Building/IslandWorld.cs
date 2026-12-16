@@ -65,13 +65,35 @@ namespace ProjectCE.Features.WorldGen
                     foreach (var l in Map.Landmarks)
                     {
                         if (l.Kind == IslandLandmarkKind.BoarHabitat)
-                            _zones.Add(new WildlifeZone { Kind = WildlifeZoneKind.Boar, Center = l.Position, Radius = l.Radius });
+                            _zones.Add(new WildlifeZone { Kind = WildlifeZoneKind.Boar, Center = l.Position, Gather = Wallow(l.Position), Radius = l.Radius });
                         else if (l.Kind == IslandLandmarkKind.WolfHabitat)
-                            _zones.Add(new WildlifeZone { Kind = WildlifeZoneKind.Wolf, Center = l.Position, Radius = l.Radius });
+                            _zones.Add(new WildlifeZone { Kind = WildlifeZoneKind.Wolf, Center = l.Position, Gather = DenFront(l.Position), Radius = l.Radius });
                     }
                 }
                 return _zones;
             }
+        }
+
+        private Vector3 Wallow(Vector3 fallback)
+        {
+            foreach (var l in Map.Landmarks)
+                if (l.Kind == IslandLandmarkKind.MudWallow) return l.Position;
+            return fallback;
+        }
+
+        // 굴 입구(가운데에서 약 16m) 앞 트인 땅까지의 거리(m).
+        private const float DenFrontDistance = 28f;
+
+        private Vector3 DenFront(Vector3 fallback)
+        {
+            foreach (var l in Map.Landmarks)
+            {
+                if (l.Kind != IslandLandmarkKind.WolfDen) continue;
+                var p = l.Position + Quaternion.Euler(0f, l.Yaw, 0f) * Vector3.forward * DenFrontDistance;
+                p.y = Map.Field.SampleHeight(p.x, p.z);
+                return p;
+            }
+            return fallback;
         }
 
         /// <summary>배치 Id로 생성된 오브젝트를 찾습니다(채집 상태 동기화용).</summary>
@@ -162,6 +184,7 @@ namespace ProjectCE.Features.WorldGen
             }
             // 12-10 사용자: 시작 구역에는 비행기·기장 말고 아무것도 두지 않는다 → 시작 캠프 소품(텐트·모닥불 등)을 놓지 않는다.
             BuildLandmarks();
+            BuildSigns();
             BuildLadderSpots();
             long objectMs = sw.ElapsedMilliseconds;
 

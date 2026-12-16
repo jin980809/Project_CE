@@ -11,7 +11,7 @@ namespace ProjectCE.Features.WorldGen
     {
         static readonly Color DeepSea = Hex(0x24506a), ShallowSea = Hex(0x3a87a8);
         static readonly Color Sand = Hex(0xc9b48a), Grass = Hex(0x3f6a44), Rock = Hex(0x8a8478), Tree = Hex(0x2c4f33);
-        static readonly Color PondMark = Hex(0x6ec3ea), CaveMark = Hex(0x1e1b18);
+        static readonly Color PondMark = Hex(0x6ec3ea), CaveMark = Hex(0x1e1b18), MudMark = Hex(0x6b4f3a);
         static readonly Color PlaneMark = Hex(0xf2f2ea);
         // 밝히지 않은 곳: 빈 양피지 종이색.
         static readonly Color Parchment = Hex(0xd8c8a2);
@@ -40,7 +40,12 @@ namespace ProjectCE.Features.WorldGen
             IslandSurfacePainter.ForPondCells(map, res, (z, x, edge, cell) =>
             {
                 if (edge >= 0f) pixels[z * res + x] = PondMark;
-            });
+            }, mud: false);
+            // 멧돼지 진흙탕은 마실 수 없으므로 연못과 다른 색으로 그린다.
+            IslandSurfacePainter.ForPondCells(map, res, (z, x, edge, cell) =>
+            {
+                if (edge >= 0f) pixels[z * res + x] = MudMark;
+            }, mud: true);
             var scatter = map.Rules.Scatter;
             foreach (var t in map.TerrainTrees)
                 Dot(pixels, res, t.Position, 1.2f * t.Scale, f.Origin, metersPerPixel, Tree);

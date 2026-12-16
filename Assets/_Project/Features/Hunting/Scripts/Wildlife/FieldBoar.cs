@@ -142,6 +142,10 @@ namespace ProjectCE.Features.Hunting
             Kill(blow, point);
         }
 
+        /// <summary>서식지에 사는 멧돼지면 머무는 곳의 가운데와 반지름. null이면 떠도는 멧돼지.</summary>
+        public Vector3? Home { get; set; }
+        public float HomeRadius { get; set; }
+
         public FieldBoar(IslandField island, Transform body, GameObject model, PhysicsMaterial surface)
         {
             this.island = island;
@@ -314,6 +318,12 @@ namespace ProjectCE.Features.Hunting
                 if (moving)
                 {
                     heading = Quaternion.Euler(0, Random.Range(-70f, 70f), 0) * heading;
+                    // 서식지 중심부를 벗어나면 가운데 쪽으로 돌아온다.
+                    if (Home is Vector3 centre)
+                    {
+                        var back = centre - body.position; back.y = 0;
+                        if (back.magnitude > HomeRadius * .8f) heading = (Quaternion.Euler(0, Random.Range(-30f, 30f), 0) * back).normalized;
+                    }
                     timer = Random.Range(2f, 5f);
                 }
                 else timer = Random.Range(2f, 5f);
