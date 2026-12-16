@@ -101,5 +101,13 @@ namespace ProjectCE.Core.Api
 
         /// <summary>저장본 받기. 올린 적 없는 칸이면 SAVE_NOT_FOUND.</summary>
         Task<SaveDownload> DownloadSaveAsync(long worldId, SaveSlot slot, CancellationToken ct = default);
+
+        // ---- 기획 수치표 (로그인 필요 없음) ----
+
+        /// <summary>이 빌드의 구조(TableStructure.Lines)로 읽을 수 있는 가장 새 배포본. 없으면 null(빌드에 든 표를 쓴다).</summary>
+        Task<TablePackage> GetLatestTablesAsync(IReadOnlyList<string> structure, CancellationToken ct = default);
+
+        /// <summary>번호로 배포본 받기. 참가자가 방장과 같은 표를 쓸 때. 없으면 TABLES_NOT_FOUND.</summary>
+        Task<TablePackage> GetTablesAsync(long version, CancellationToken ct = default);
     }
 }

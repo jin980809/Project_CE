@@ -57,6 +57,14 @@ public class SheetTableCodeGenTests
     }
 
     [Fact]
+    public void 빌드에_넣는_구조_목록은_서버가_비교하는_목록과_같다()
+    {
+        var code = SheetTableCodeGen.Generate([Stat(), Debuff()], [])["TableStructure.cs"];
+        foreach (var line in SheetTableStructure.Describe([Stat(), Debuff()])) Assert.Contains($"            \"{line}\",\n", code);
+        Assert.Contains("\"SurvivalStat.HPLossDelay:Integer? ms\"", code);
+    }
+
+    [Fact]
     public void 단위와_참조가_있는_칸은_편의_속성을_더_만든다()
     {
         var files = SheetTableCodeGen.Generate([Stat(), Debuff()], []);
