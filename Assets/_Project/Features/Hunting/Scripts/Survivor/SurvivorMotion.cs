@@ -38,6 +38,7 @@ namespace ProjectCE.Features.Hunting
 
         public const string ModelResource = "Player/Survivor_Male";
         const string ClipResource = "Player/Animations";
+        const string PickUpDownClip = "HumanM@Loot01 - Begin", PickUpUpClip = "HumanM@Loot01 - Stop";
 
         // 걸음 클립이 클립 한 바퀴 동안 실제로 나아가는 거리(m). 변환한 클립은 제자리(IP) 클립이라 이동량이 없어서,
         // 같은 동작의 루트 모션 원본(RM_)에서 잰 값을 적어 둔다(2026-12-08). 클립 속도 = 거리 / 클립 길이.
@@ -259,8 +260,14 @@ namespace ProjectCE.Features.Hunting
             // 삽질(12-10): IP_Dig를 반복. 아직 휴머노이드로 변환하지 않았으면 서서 망치질(건설) 클립으로 대신한다.
             if (Define(Activity.Dig, null, "IP_Dig", null, .3f) == null)
                 Define(Activity.Dig, "IP_Build_Standing_Start", "IP_Build_Standing_Loop", "IP_Build_Standing_End", .25f);
-            // 재료 줍기: 허리 숙여 줍는 클립(나무 줍기)을 한 번. 골반으로 잰 움직임 1.0~3.5초.
-            Once(Activity.Gather, "IP_Pick_Up_Wood", .8f, 3.6f, 2.2f);
+            // 재료 줍기: 쪼그려 앉으며 오른손을 땅으로 뻗고(Kevin Iglesias Loot01 Begin) 그대로 일어선다(Stop). 원본 0.84초 + 0.92초(12-16 사용자).
+            // 원본에서 잰 높이: 골반 94→51cm, 오른손 손목 101→25cm, 왼손은 무릎 위(47cm)에 둔다.
+            // 나무 줍기 클립(IP_Pick_Up_Wood)은 두 팔로 장작을 끌어안고, PickUpObject01_R은 손이 허리 높이(101cm)까지만 내려가
+            // 땅에 있는 물건을 허공에서 집는 것처럼 보였다.
+            // 빠르기는 줍기 동안 멈춰 서는 시간(HuntingWorker._pickupDuration 0.8초)에 가깝게. 클립이 없으면 나무 줍기로 대신한다.
+            if (library.ContainsKey(PickUpDownClip) && library.ContainsKey(PickUpUpClip))
+                Once(Activity.Gather, PickUpUpClip, 0, 0, 1.8f, PickUpDownClip, 0, 0, .15f);
+            else Once(Activity.Gather, "IP_Pick_Up_Wood", .8f, 3.6f, 2.2f);
             Define(Activity.Faint, null, "IP_loot_body_looted_death_pose_01", null, .6f);
             // 한 번 동작들. 구간은 팔 근육 곡선·골반 높이로 잰 움직이는 부분(2026-12-08), 빠르기는 3~6초 안에 끝나게.
             Once(Activity.Eat, "IP_eat_standing_01", .8f, 8.2f, 2f);
