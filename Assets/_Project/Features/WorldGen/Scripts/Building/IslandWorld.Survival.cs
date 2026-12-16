@@ -138,7 +138,7 @@ namespace ProjectCE.Features.WorldGen
 
         /// <summary>
         /// 밝힌 곳 격자(Core MapReveal)를 이 섬에 맞추고, 절벽 고원 꼭대기를 넓게 밝히는 전망대로 등록합니다(기획서 9-3).
-        /// 고원은 두 단(단마다 약 7m)이라, 바닥보다 11m 이상 높고 가운데서 28m 안이면 꼭대기 단으로 봅니다.
+        /// 고원은 7단이라, 꼭대기 단(약 74m)에 올랐을 때만 밝힙니다.
         /// </summary>
         private void ConfigureMapReveal()
         {
@@ -152,7 +152,7 @@ namespace ProjectCE.Features.WorldGen
             }
         }
 
-        private const float PlateauLookoutReach = 28f, PlateauLookoutRise = 11f, PlateauLookoutRadius = 150f;
+        private const float PlateauLookoutReach = 28f, PlateauLookoutRise = IslandLandmarks.PlateauTop - 4f, PlateauLookoutRadius = 150f;
 
         /// <summary>지도 그림이 덮는 월드 XZ 영역. 높이 격자는 월드 (0,0)이 가운데입니다.</summary>
         public Rect MapArea => Map != null ? new Rect(Map.Field.Origin, Map.Field.Origin, Map.Field.Size, Map.Field.Size) : default;

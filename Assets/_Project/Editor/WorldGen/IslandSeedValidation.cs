@@ -12,15 +12,15 @@ using Debug = UnityEngine.Debug;
 namespace ProjectCE.Editor.WorldGen
 {
     /// <summary>
-    /// 레벨 요청서 L01-01: 시드를 많이 만들어 보고 필수 구조물·크기 조건(IslandValidator)을 통과한 것만 목록으로 저장합니다.
-    /// 생성 데이터만 만들고 Terrain·오브젝트는 만들지 않습니다(시드당 약 1초, CPU 코어 수만큼 동시에).
+    /// L01 8장: 시드를 많이 만들어 보고 배치·크기 조건(IslandValidator)을 모두 통과한 시드 10개를 목록으로 저장합니다.
+    /// 생성 데이터만 만들고 Terrain·오브젝트는 만들지 않습니다(CPU 코어 절반만큼 동시에).
     /// 생성 규칙(GenVersion)이나 설정 값을 바꾸면 목록이 맞지 않게 되므로 다시 돌립니다.
     /// </summary>
     public static class IslandSeedValidation
     {
         public const string ListPath = "Assets/_Project/Data/WorldGen/IslandValidatedSeeds.json";
-        private const int Target = 200;
-        private const int MaxTries = 1000;
+        private const int Target = 10;
+        private const int MaxTries = 600;
 
         [MenuItem("ProjectCE/WorldGen/연못 수심 및 바닥 검사")]
         public static void ValidatePonds()
@@ -90,7 +90,7 @@ namespace ProjectCE.Editor.WorldGen
             PureNatureProfileBuilder.ApplyMapSize(settings);
             AssetDatabase.SaveAssets();
             var p = settings.CreateParams();
-            // 절벽 위 연료통은 돌산을, 단서·사다리 자리는 나무·바위가 차지한 자리를 보므로 게임과 같은 규칙으로 돌립니다.
+            // 연료통과 화물 잔해는 나무·바위가 차지한 자리를 피하므로 게임과 같은 규칙으로 돌립니다.
             var profile = AssetDatabase.LoadAssetAtPath<IslandBiomeProfile>(PureNatureProfileBuilder.ProfilePath);
             if (profile == null)
             {
@@ -103,7 +103,7 @@ namespace ProjectCE.Editor.WorldGen
             var reasons = new Dictionary<string, int>();
             var seen = new HashSet<ulong>();
             int tried = 0;
-            int batch = Math.Max(1, Environment.ProcessorCount);
+            int batch = Math.Max(1, Environment.ProcessorCount / 2);
             var sw = Stopwatch.StartNew();
             try
             {

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using ProjectCE.Shared.Procedural;
 using UnityEngine;
 
@@ -11,7 +12,7 @@ namespace ProjectCE.Features.WorldGen
     public static class IslandMapGenerator
     {
         /// <summary>생성 규칙이 바뀌어 같은 시드에서 다른 섬이 나오면 올립니다. 저장된 섬과 맞지 않을 때 경고에 씁니다.</summary>
-        public const int GenVersion = 20;
+        public const int GenVersion = 21;
 
         public static IslandMap Generate(ulong seed, IslandShapeParams p, IslandRules rules)
         {
@@ -239,14 +240,17 @@ namespace ProjectCE.Features.WorldGen
             float half = f.Size * 0.5f;
             int nextId = 0;
             var rules = map.Rules.Scatter;
+            var zones = new IslandClearZones(map);
             // 필수 구조물 자리에는 나무·바위를 두지 않습니다.
             foreach (var l in map.Landmarks)
             {
                 float clear = LandmarkClearRadius(l);
                 if (clear > 0f) occupancy.Claim(l.Position.x, l.Position.z, clear);
             }
+            foreach (var o in map.Props) occupancy.Claim(o.Position.x, o.Position.z, o.Kind == IslandPropKind.FallenTree ? 5f * o.Scale : 1f);
+            PlantBushRing(map, occupancy, ref nextId);
             // 돌산이 가장 크므로 먼저 자리를 잡습니다.
-            IslandRockFormations.Build(map, occupancy.TryClaim, (rule, position, rotation, scale) =>
+            IslandRockFormations.Build(map, (x, z, radius) => zones.AllowFormation(x, z, radius) && occupancy.TryClaim(x, z, radius), (rule, position, rotation, scale) =>
                 map.Objects.Add(new IslandPlacement { Id = nextId++, Rule = rule, Position = position, Rotation = rotation, Scale = scale }));
             for (int k = 0; k < rules.Length; k++)
             {
@@ -254,7 +258,8 @@ namespace ProjectCE.Features.WorldGen
                 if (rule.Formation != IslandFormationPart.None || rule.Spacing <= 0f || rule.Chance <= 0f) continue;
                 var rng = new DeterministicRandom(SeedHash.Combine(map.Seed, SeedHash.Id("scatter"), (ulong)k));
                 ulong clusterSeed = SeedHash.Combine(map.Seed, SeedHash.Id("cluster"), (ulong)k);
-                float density = rule.AsTerrainTree || rule.Radius <= 0.6f ? p.ObjectDensity : p.ObjectDensity;
+                float density = p.ObjectDensity;
+                var kind = k < map.Rules.Kinds.Length ? map.Rules.Kinds[k] : IslandScatterKind.Other;
                 float spacing = rule.Spacing / (float)Math.Sqrt(Math.Max(0.05f, density));
                 int cells = (int)Math.Ceiling(f.Size / spacing);
                 for (int gz = 0; gz < cells; gz++)
@@ -280,6 +285,7 @@ namespace ProjectCE.Features.WorldGen
                         float cdx = x - map.CampPosition.x, cdz = z - map.CampPosition.z;
                         float clear = p.CampClearRadius + radius;
                         if (cdx * cdx + cdz * cdz < clear * clear) continue;
+                        if (!zones.Allow(kind, x, z, radius)) continue;
                         if (rule.FitRadius > 0f)
                         {
                             y = IslandRockFormations.MinGround(f, x, z, rule.FitRadius * scale, out float relief);
@@ -303,21 +309,72 @@ namespace ProjectCE.Features.WorldGen
             }
         }
 
+        /// <summary>
+        /// 멧돼지 서식지의 열매 덤불 고리(L01 5-1). 섬에 나는 덤불 종류를 섞어 촘촘히 심고, 짐승 길은 비웁니다.
+        /// </summary>
+        private static void PlantBushRing(IslandMap map, Occupancy occupancy, ref int nextId)
+        {
+            var bushes = new List<int>();
+            for (int k = 0; k < map.Rules.Kinds.Length; k++)
+                if (map.Rules.Kinds[k] == IslandScatterKind.Bush) bushes.Add(k);
+            if (bushes.Count == 0) return;
+            var f = map.Field;
+            var rng = new DeterministicRandom(SeedHash.Combine(map.Seed, SeedHash.Id("bush-ring")));
+            const float Step = 3.4f, Inner = IslandClearZones.BushRingInner, Outer = IslandClearZones.BushRingOuter;
+            foreach (var l in map.Landmarks)
+            {
+                if (l.Kind != IslandLandmarkKind.BoarHabitat) continue;
+                for (float dz = -Outer; dz <= Outer; dz += Step)
+                    for (float dx = -Outer; dx <= Outer; dx += Step)
+                    {
+                        float px = dx + rng.Range(-1.2f, 1.2f), pz = dz + rng.Range(-1.2f, 1.2f);
+                        int k = bushes[rng.Range(0, bushes.Count)];
+                        float scaleT = rng.NextFloat(), yaw = rng.Range(0f, 360f), roll = rng.NextFloat();
+                        float d = (float)Math.Sqrt(px * px + pz * pz), x = l.Position.x + px, z = l.Position.z + pz;
+                        if (d < Inner || d > Outer || roll > 0.85f || OnTrail(map, x, z)) continue;
+                        var rule = map.Rules.Scatter[k];
+                        float scale = rule.MinScale + (rule.MaxScale - rule.MinScale) * scaleT;
+                        if (!occupancy.TryClaim(x, z, Math.Min(1.4f, rule.Radius * scale))) continue;
+                        map.TerrainTrees.Add(new IslandPlacement
+                        {
+                            Id = nextId++,
+                            Rule = k,
+                            Position = new Vector3(x, f.SampleHeight(x, z) - rule.Sink * scale, z),
+                            Rotation = Quaternion.Euler(0f, yaw, 0f),
+                            Scale = scale,
+                        });
+                    }
+            }
+        }
+
+        private static bool OnTrail(IslandMap map, float x, float z)
+        {
+            const float Width = 2.5f;
+            foreach (var m in map.GroundMarks)
+            {
+                if (m.Kind != IslandGroundKind.Trail) continue;
+                float dx = m.Center.x - x, dz = m.Center.y - z;
+                if (dx * dx + dz * dz < Width * Width) return true;
+            }
+            return false;
+        }
+
         private static float LandmarkClearRadius(in IslandLandmark l)
         {
             switch (l.Kind)
             {
-                // 절벽 고원: 윗면과 절벽 둘레를 비워 바위가 절벽에 기대 계단이 되지 않게 합니다(노이즈로 흔든 반지름까지 덮음).
                 // 절벽 고원 모델: 긴 쪽 반지름(25m)에 둘레 여유. 나무가 벽에 기대 계단이 되거나 윗면을 뚫지 않게 합니다.
                 case IslandLandmarkKind.Plateau: return l.Radius + 6f;
-                case IslandLandmarkKind.WolfDen: return IslandLandmarks.WolfDenClear;
+                case IslandLandmarkKind.WolfDen: return l.Radius + 5f;
+                case IslandLandmarkKind.RamRock: return IslandLandmarks.RamRockClearing + 1f;
+                case IslandLandmarkKind.MudWallow: return l.Radius + 1f;
                 case IslandLandmarkKind.Cave: return l.Radius + 5f;
                 // 서식지는 숲 그대로 둡니다(안의 연못·연료통은 따로 비움).
                 case IslandLandmarkKind.BoarHabitat:
                 case IslandLandmarkKind.WolfHabitat: return 0f;
                 case IslandLandmarkKind.Pond: return l.Radius + 2f;
                 case IslandLandmarkKind.BaseSite: return 12f;
-                case IslandLandmarkKind.BigTree: return 16f;
+                case IslandLandmarkKind.BigTree: return IslandLandmarks.TreeClearing;
                 case IslandLandmarkKind.Ladder:
                 case IslandLandmarkKind.Cargo:
                 case IslandLandmarkKind.Pilot: return 3f;
@@ -357,6 +414,7 @@ namespace ProjectCE.Features.WorldGen
                     case IslandLandmarkKind.Pond: r = l.Radius; break;
                     case IslandLandmarkKind.Cave:
                     case IslandLandmarkKind.WolfDen: r = l.Radius + 2f; break;
+                    case IslandLandmarkKind.RamRock:
                     case IslandLandmarkKind.BigTree: r = 8f; break;
                     default: continue;
                 }
@@ -375,6 +433,8 @@ namespace ProjectCE.Features.WorldGen
             Add((uint)map.Objects.Count);
             Add((uint)map.TerrainTrees.Count);
             foreach (var o in map.Objects) Add((uint)BitConverter.SingleToInt32Bits(o.Position.x + o.Position.z));
+            Add((uint)map.Props.Count);
+            foreach (var o in map.Props) Add((uint)BitConverter.SingleToInt32Bits(o.Position.x + o.Position.z));
             Add((uint)map.Landmarks.Count);
             foreach (var l in map.Landmarks) Add((uint)BitConverter.SingleToInt32Bits(l.Position.x + l.Position.y + l.Position.z));
             return h;

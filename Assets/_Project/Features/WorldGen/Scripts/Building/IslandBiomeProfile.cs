@@ -110,11 +110,13 @@ namespace ProjectCE.Features.WorldGen
             _validObjects.Clear();
             _validDetails.Clear();
             var scatter = new List<IslandScatterRule>();
+            var kinds = new List<IslandScatterKind>();
             foreach (var o in Objects)
             {
                 if (o == null || o.Prefabs == null || o.Prefabs.Length == 0 || Array.TrueForAll(o.Prefabs, p => p == null)) continue;
                 _validObjects.Add(o);
                 scatter.Add(o.Rule);
+                kinds.Add(KindOf(o));
             }
             var details = new List<IslandDetailRule>();
             foreach (var d in Details)
@@ -126,10 +128,21 @@ namespace ProjectCE.Features.WorldGen
             return new IslandRules
             {
                 Scatter = scatter.ToArray(),
+                Kinds = kinds.ToArray(),
                 Details = details.ToArray(),
                 Surface = Roles,
                 LayerCount = Layers.Length,
             };
+        }
+
+        // 프로필에 갈래 칸을 따로 두면 에셋마다 다시 채워야 해서, 이미 있는 값에서 알아냅니다.
+        private static IslandScatterKind KindOf(ObjectEntry o)
+        {
+            if (o.Rule.AsTerrainTree) return IslandScatterKind.Bush;
+            if (!o.Obstacle || o.Rule.MaxHeight < 10f) return IslandScatterKind.Other;
+            foreach (var p in o.Prefabs)
+                if (p != null) return ColliderFit.LooksLikeTree(p.name) ? IslandScatterKind.Tree : IslandScatterKind.Rock;
+            return IslandScatterKind.Other;
         }
 
         /// <summary>배치 Id로 프리팹 하나를 고릅니다(시드와 Id가 같으면 항상 같은 것).</summary>

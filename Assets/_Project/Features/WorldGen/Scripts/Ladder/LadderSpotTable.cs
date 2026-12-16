@@ -207,20 +207,6 @@ namespace ProjectCE.Features.WorldGen
             new Spot(new Vector3(0.79f, -0.49f, 9.14f), new Vector3(0.000f, -0.707f, 0.707f), 6f),
         };
 
-        /// <summary>절벽 고원(CE_CliffPlateau): 땅에서 1단으로 두 곳.</summary>
-        public static readonly IReadOnlyList<Spot> PlateauLower = new[]
-        {
-            new Spot(new Vector3(22.306f, 8.176f, 4.660f), new Vector3(0.966f, 0f, 0.259f), 8f),
-            new Spot(new Vector3(11.341f, 7.645f, 12.830f), new Vector3(0.707f, 0f, 0.707f), 8f),
-        };
-
-        /// <summary>절벽 고원: 1단에서 2단으로 두 곳.</summary>
-        public static readonly IReadOnlyList<Spot> PlateauUpper = new[]
-        {
-            new Spot(new Vector3(14.005f, 15.753f, -4.269f), new Vector3(0.000f, 0f, -1.000f), 8f),
-            new Spot(new Vector3(9.505f, 15.292f, 8.346f), new Vector3(0.000f, 0f, 1.000f), 8f),
-        };
-
         // 프리팹 이름 → 자리. 모래용 프리팹은 같은 모델에 재질만 다르다(IslandClif2는 에셋 이름의 오타 그대로).
         private static readonly Dictionary<string, Spot[]> Rocks = new Dictionary<string, Spot[]>
         {
