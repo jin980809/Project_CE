@@ -30,6 +30,7 @@ public sealed class LobbyApiFactory : WebApplicationFactory<Program>, IAsyncLife
             ["Account:AuthRequestsPerMinute"] = "100000",
             ["World:SaveRoot"] = SaveRoot,
             ["World:SaveRequestsPerMinute"] = "100000",
+            ["Tables:RequestsPerMinute"] = "100000",
         }));
     }
 
@@ -47,7 +48,7 @@ public sealed class LobbyApiFactory : WebApplicationFactory<Program>, IAsyncLife
             await connection.OpenAsync();
             // 외래 키가 가리키는 테이블(account, world)보다 가리키는 쪽을 먼저 지운다.
             await connection.ExecuteAsync(
-                "DROP TABLE IF EXISTS room, world_save, world_participant, world, auth_session, account, schema_migrations");
+                "DROP TABLE IF EXISTS table_release, room, world_save, world_participant, world, auth_session, account, schema_migrations");
         }
 
         await Services.GetRequiredService<MigrationRunner>().RunAsync();

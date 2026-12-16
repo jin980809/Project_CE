@@ -8,6 +8,7 @@ EC2(Ubuntu)에서 실행하는 백엔드입니다. 로그인, 로비, 방 등록
 | 경로 | 내용 |
 | --- | --- |
 | `src/CastEmber.Lobby.Api/` | ASP.NET Core 로비 API (.NET 10) |
+| `src/CastEmber.SheetTables/` | Unity와 같이 쓰는 기획 시트 검사 코드 (원본은 `Assets/_Project/Shared/Scripts/Tables`) |
 | `tests/CastEmber.Lobby.Api.Tests/` | xUnit 통합 테스트 |
 | `CastEmber.Server.slnx` | 솔루션 |
 
@@ -99,9 +100,21 @@ powershell -ExecutionPolicy Bypass -File Server/deploy/deploy.ps1 -HostName <탄
 | DELETE 🔒 | `/api/v1/worlds/{worldId}` | 월드 삭제 (클라우드 저장본도 삭제, 열린 방은 닫힘) |
 | PUT 🔒 | `/api/v1/worlds/{worldId}/saves/{slot}` | 저장본 올리기 (`slot` = `latest` 또는 `morning`). 본문 = gzip 파일, 헤더 `X-Save-Index`, `X-Days-Survived`, `X-Gen-Version`(섬 생성기 버전) |
 | GET 🔒 | `/api/v1/worlds/{worldId}/saves/{slot}` | 저장본 받기. 헤더 `X-Save-Index`, `X-Days-Survived`, `X-Save-Sha256` |
+| GET | `/tables` | 기획 수치표 업로드 페이지 (브라우저) |
+| POST | `/api/v1/tables/current` | 이 빌드가 읽을 수 있는 가장 새 표. 없으면 204 |
+| GET | `/api/v1/tables/versions/{version}` | 번호로 표 받기 (참가자가 방장과 같은 표를 쓸 때) |
+| 🔒 기획자 | `/api/v1/tables/admin/...` | 엑셀 올리기·검사, 비교, 배포·되돌리기, 원본 받기 |
 
 방 설정(최대 인원 4, 하트비트 주기 10초, 끊김 판단 30초 등)은 `appsettings.json`의 `"Room"` 구역에서 바꿉니다 (`Rooms/RoomOptions.cs`).
 방을 만들 때 `worldId`를 넣으면 그 월드의 참여 기록이 남고, 방 목록의 `joined`·`lastPlayedAt`이 채워집니다. (지금은 비워도 됨: 임시 로비용)
+
+기획 수치표 배포:
+
+- 기획자는 브라우저에서 `/tables`를 열어 게임 계정으로 로그인하고 엑셀(.xlsx, 또는 드라이브에서 받은 .zip)을 올립니다. 검사 → 비교 → 배포 순서이고, 배포 전에는 게임에 나가지 않습니다.
+- 올릴 수 있는 계정은 `server.secret.json`에 **계정 번호**로 적고 서버를 재시작합니다. 번호는 그 계정으로 `/tables`에 로그인하면 보입니다.
+  `"Tables": { "EditorAccountIds": [12] }`
+- 게임은 자기 빌드의 구조(표·열·GlobalConfig Key)를 모두 갖춘 가장 새 표를 받습니다. 열이 지워진 표는 예전 빌드에 나가지 않습니다.
+- 예전 버전을 배포하면 되돌리기입니다. 그보다 새 버전들은 내려갑니다.
 
 월드 저장 규칙:
 

@@ -59,4 +59,14 @@ public static class ErrorCodes
     public const string SaveIndexStale = "SAVE_INDEX_STALE";
     /// <summary>그 칸에 아직 올린 저장본이 없다.</summary>
     public const string SaveNotFound = "SAVE_NOT_FOUND";
+
+    // 기획 수치표
+    /// <summary>표를 올릴 수 있는 계정이 아니다. (Tables:EditorAccountIds)</summary>
+    public const string TablesNotEditor = "TABLES_NOT_EDITOR";
+    /// <summary>엑셀이 아닌 파일, 깨진 zip 등. 표 내용의 오류는 실패가 아니라 검사 결과로 돌려준다.</summary>
+    public const string TablesInvalid = "TABLES_INVALID";
+    public const string TablesTooLarge = "TABLES_TOO_LARGE";
+    public const string TablesNotFound = "TABLES_NOT_FOUND";
+    /// <summary>비교해 보는 사이 다른 사람이 배포했다. 다시 비교한 뒤 배포해야 한다.</summary>
+    public const string TablesChanged = "TABLES_CHANGED";
 }
