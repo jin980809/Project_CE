@@ -5259,6 +5259,7 @@ namespace ProjectCE.Features.Hunting
             // 다시 시작한 직후에는 섬을 가로질러 날아가지 않게 카메라를 바로 옮긴다.
             cam.JumpBase = jumpBase;
             cam.TallView = LadderSpotHeightAbove();
+            cam.DropView = LadderSpotDrop();
             cam.Follow(snapCamera ? 1 : 1 - Mathf.Exp(-6 * dt), Mathf.Max(archer.Aim, spearRaise), kneelNow, pickFacing, archer.Draw);
             ApplyPinView(dt);
             snapCamera = false;

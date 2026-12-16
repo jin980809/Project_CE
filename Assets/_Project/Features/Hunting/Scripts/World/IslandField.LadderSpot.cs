@@ -6,6 +6,7 @@ namespace ProjectCE.Features.Hunting
     // 사다리 놓기(12-14 결정).
     // - 퀵슬롯에서 사다리 칸을 선택했을 때만 안내가 뜬다. 놓기는 다른 설치물처럼 좌클릭이다(퀵슬롯 → UseHeld → PlaceLadder).
     // - 바라보는 벽 어디든, 오를 수 있는 가장 높은 가장자리에 꼭대기를 맞춰 놓는다(Core LadderFitter).
+    // - 절벽 위에서 아래를 보고 있으면 발 앞 가장자리에 걸쳐 아래로 내려 놓는다(12-16 사용자, 내려갈 길 만들기).
     // - 벽에서 못 찾으면 섬이 정해 둔 자리(Core LadderAnchors, 큰 나무 등)가 발치에 있는지 본다. 나무에는 그 자리 말고는 놓지 않는다.
     // 놓일 모양을 윤곽으로 미리 보여 주고, 설치(아이템 쓰기·진행 막대·취소)는 가방의 놓기 화면이 한다(IFacilityInstaller).
     public sealed partial class IslandField
@@ -19,6 +20,8 @@ namespace ProjectCE.Features.Hunting
 
         IFacilityInstaller installer;
         LadderAnchor? wallSpot, shownSpot;
+        // wallSpot이 절벽 위에서 아래로 내려 놓는 자리인지(아니면 벽 앞에서 올려 놓는 자리).
+        bool wallFromTop;
         Vector3 probeFeet, probeLook;
         int probeSide;
         bool probeAgain = true;
@@ -60,8 +63,11 @@ namespace ProjectCE.Features.Hunting
             if (wallSpot.HasValue)
             {
                 var spot = wallSpot.Value;
-                if (FlatGap(spot.Foot, feet) > LadderFitter.Reach * LadderFitter.Reach || Vector3.Dot(spot.Front, look) > -.25f
-                    || FieldLadder.Occupied(spot.Foot, LadderClearance)) ForgetWall();
+                // 벽 앞에서는 사다리 발이 가까이 있고 벽을 봐야 한다. 위에서 내려 놓을 때는 꼭대기가 가까이 있고 절벽 아래쪽(사다리 앞쪽)을 봐야 한다.
+                bool stillOk = wallFromTop
+                    ? FlatGap(spot.Top, feet) <= LadderFitter.Reach * LadderFitter.Reach && Vector3.Dot(spot.Front, look) >= .25f
+                    : FlatGap(spot.Foot, feet) <= LadderFitter.Reach * LadderFitter.Reach && Vector3.Dot(spot.Front, look) <= -.25f;
+                if (!stillOk || FieldLadder.Occupied(spot.Foot, LadderClearance)) ForgetWall();
             }
             if (probeAgain || (feet - probeFeet).sqrMagnitude > WallProbeMove * WallProbeMove || Vector3.Angle(look, probeLook) > WallProbeTurn)
             {
@@ -71,9 +77,15 @@ namespace ProjectCE.Features.Hunting
                 probeSide = 0;
             }
             if (probeSide >= LadderFitter.Sides.Count) return;
-            if (LadderFitter.TryFindAt(probeFeet, probeLook, LadderFitter.Sides[probeSide], out var found) && !FieldLadder.Occupied(found.Foot, LadderClearance))
+            // 벽 앞에서 올려 놓을 자리를 먼저 보고, 없으면 절벽 위에서 아래로 내려 놓을 자리를 본다(12-16 사용자).
+            float side = LadderFitter.Sides[probeSide];
+            bool fromTop = false;
+            bool hit = LadderFitter.TryFindAt(probeFeet, probeLook, side, out var found) && !FieldLadder.Occupied(found.Foot, LadderClearance);
+            if (!hit) hit = fromTop = LadderFitter.TryFindFromTop(probeFeet, probeLook, side, out found) && !FieldLadder.Occupied(found.Foot, LadderClearance);
+            if (hit)
             {
                 wallSpot = found;
+                wallFromTop = fromTop;
                 probeSide = LadderFitter.Sides.Count;
             }
             // 다 봤는데 없으면 앞에서 찾은 자리도 지운다. 그 전까지는 남겨 둬야 걸을 때 안내가 깜빡이지 않는다.
@@ -108,9 +120,18 @@ namespace ProjectCE.Features.Hunting
             ladderBuilder.SetGhostColor(ladderPreview, LadderPreviewColor);
         }
 
-        // 놓을 자리를 보여 주는 동안 카메라가 담을 높이(발 → 꼭대기).
+        // 놓을 자리를 보여 주는 동안 카메라가 담을 높이(발 → 꼭대기). 위에서 내려 놓을 때는 LadderSpotDrop이 맡는다.
         float? LadderSpotHeightAbove() =>
-            nearLadderSpot.HasValue && !PlayerFocus.CursorWanted ? nearLadderSpot.Value.Top.y - _player.position.y : (float?)null;
+            nearLadderSpot.HasValue && !PlayerFocus.CursorWanted && !LadderSpotFromTop ? nearLadderSpot.Value.Top.y - _player.position.y : (float?)null;
+
+        // 절벽 위에서 내려 놓을 자리를 보여 주는 동안 카메라가 담을 것: 걸치는 가장자리와 그 아래 사다리 발까지의 깊이.
+        (Vector3 edge, float depth)? LadderSpotDrop() =>
+            nearLadderSpot.HasValue && !PlayerFocus.CursorWanted && LadderSpotFromTop
+                ? (nearLadderSpot.Value.Top, nearLadderSpot.Value.Top.y - nearLadderSpot.Value.Foot.y)
+                : ((Vector3, float)?)null;
+
+        // 지금 보여 주는 자리가 절벽 위에서 내려 놓는 자리인지.
+        bool LadderSpotFromTop => wallFromTop && wallSpot.HasValue && nearLadderSpot.HasValue && wallSpot.Value.Foot == nearLadderSpot.Value.Foot;
 
         LadderAnchor? NearestLadderSpot()
         {
@@ -133,7 +154,9 @@ namespace ProjectCE.Features.Hunting
         void DrawLadderSpot(float unit)
         {
             if (!nearLadderSpot.HasValue || PlayerFocus.CursorWanted || view == null) return;
-            var at = view.WorldToScreenPoint(nearLadderSpot.Value.Foot + Vector3.up * 1.2f);
+            // 위에서 내려 놓을 때는 사다리 발이 절벽 아래라 화면 밖일 수 있어, 걸치는 가장자리 위에 띄운다.
+            var spot = nearLadderSpot.Value;
+            var at = view.WorldToScreenPoint((LadderSpotFromTop ? spot.Top : spot.Foot) + Vector3.up * 1.2f);
             if (at.z <= 0) return;
             if (spotText == null)
             {

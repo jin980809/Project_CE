@@ -27,7 +27,7 @@ namespace ProjectCE.Features.Hunting
 
         public string Name => "사다리";
 
-        public string Guide => "바위·절벽 벽을 바라보고 [좌클릭]으로 사다리를 놓아요";
+        public string Guide => "바위·절벽 벽을 바라보거나 절벽 위에서 아래를 보고 [좌클릭]으로 사다리를 놓아요";
 
         public float BuildSeconds => 4f;
 
