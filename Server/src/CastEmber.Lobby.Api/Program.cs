@@ -28,6 +28,7 @@ builder.Services.AddSingleton<AccountService>();
 builder.Services.Configure<RoomOptions>(builder.Configuration.GetSection(RoomOptions.SectionName));
 builder.Services.AddSingleton<JoinTickets>();
 builder.Services.AddSingleton<RoomService>();
+builder.Services.AddHostedService<RoomCleanup>();
 builder.Services.Configure<WorldOptions>(builder.Configuration.GetSection(WorldOptions.SectionName));
 builder.Services.AddSingleton<ISaveStorage, FileSaveStorage>();
 builder.Services.AddSingleton<WorldService>();

@@ -283,6 +283,19 @@ public sealed class RoomService(
             new { Now = UtcNow, RoomId = roomId });
     }
 
+    /// <summary>
+    /// 닫히거나 방장이 사라진 지 오래된 방 기록을 지우고 지운 개수를 돌려준다. 월드(섬)와 저장본, 참여 기록은 그대로 남는다.
+    /// 방장 게임이 튕기면 닫힌 시각이 비어 있으므로 마지막 하트비트도 본다.
+    /// </summary>
+    public async Task<int> DeleteOldAsync(CancellationToken ct)
+    {
+        await using var connection = await db.OpenAsync(ct);
+        return await connection.ExecuteAsync(new CommandDefinition(
+            "DELETE FROM room WHERE last_heartbeat_at < @Before AND (closed_at IS NULL OR closed_at < @Before)",
+            new { Before = UtcNow.AddDays(-Math.Max(1, Options.KeepDays)) },
+            cancellationToken: ct));
+    }
+
     // 방장 본인의 열린 방. 하트비트가 잠깐 늦었어도(타임아웃 지남) 방장이 다시 보내면 살아나도록 하트비트 시각은 보지 않는다.
     private async Task<RoomRow> FindHostedAsync(MySqlConnection connection, long accountId, long roomId)
     {
