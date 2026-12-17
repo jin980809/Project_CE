@@ -108,6 +108,8 @@ namespace ProjectCE.Features.Hunting
         float timer, clock, phase, speed, travelSpeed, calm, stuck;
         // 막혀서 비껴 갈 때 지난번 고른 쪽(IslandField.SteerStep), 비껴 간 쪽으로 몸을 돌리는 빠르기(°/초).
         float steerSide;
+        // 걷는데도 나아가지 못하는 제자리걸음 감지(IslandField.Stalled).
+        IslandField.StallWatch stall;
         const float SteerTurn = 360f;
         // 물기를 시작하고 지난 시간. timer는 Tick마다 줄어들어서 따로 센다.
         float biteTime;
@@ -902,6 +904,12 @@ namespace ProjectCE.Features.Hunting
                 return false;
             }
             stuck = 0;
+            // 나무 사이 오목한 곳에서 왔다 갔다만 하면 반대쪽으로 돌아가 보고, 그래도 안 되면 빼낸다.
+            if (steer && island.Stalled(ref stall, next, ref steerSide) && island.Unwedge(next, out var away, out var awayUp))
+            {
+                next = away;
+                normal = awayUp;
+            }
             float dt = Time.deltaTime;
             velocity = dt > 0 ? (next - body.position) / dt : Vector3.zero;
             float travel = Vector3.Distance(next, body.position);

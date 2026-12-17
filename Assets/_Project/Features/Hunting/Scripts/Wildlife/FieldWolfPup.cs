@@ -40,6 +40,8 @@ namespace ProjectCE.Features.Hunting
         State state = State.Rest;
         Vector3 heading, threat;
         float timer, clock, phase, speed, travelSpeed, stuck, steerSide, actTime, run;
+        // 걷는데도 나아가지 못하는 제자리걸음 감지(IslandField.Stalled).
+        IslandField.StallWatch stall;
 
         public bool Dead => state == State.Dead;
         public bool Lying => Dead;
@@ -356,6 +358,12 @@ namespace ProjectCE.Features.Hunting
                 return false;
             }
             stuck = 0;
+            // 나무 사이 오목한 곳에서 왔다 갔다만 하면 반대쪽으로 돌아가 보고, 그래도 안 되면 빼낸다.
+            if (island.Stalled(ref stall, next, ref steerSide) && island.Unwedge(next, out var away, out var awayUp))
+            {
+                next = away;
+                normal = awayUp;
+            }
             float dt = Time.deltaTime;
             float travel = Vector3.Distance(next, body.position);
             travelSpeed = dt > 0 ? travel / dt : 0;

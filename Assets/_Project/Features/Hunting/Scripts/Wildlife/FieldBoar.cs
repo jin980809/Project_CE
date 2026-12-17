@@ -77,6 +77,8 @@ namespace ProjectCE.Features.Hunting
         float timer, clock, phase, speed, walk, gallop, travelled, calm, stuck;
         // 막혀서 비껴 갈 때 지난번 고른 쪽(IslandField.SteerStep), 비껴 간 쪽으로 몸을 돌리는 빠르기(°/초).
         float steerSide;
+        // 걷는데도 나아가지 못하는 제자리걸음 감지(IslandField.Stalled).
+        IslandField.StallWatch stall;
         // 거닐다 가려는 쪽이 몸 방향과 이만큼(°) 넘게 다르면 걷지 않고 제자리에서 TurnInPlace(°/초)로 먼저 돈다.
         const float TurnFirstAngle = 30, TurnInPlace = 180;
         const float SteerTurn = 360f;
@@ -499,9 +501,15 @@ namespace ProjectCE.Features.Hunting
                 return false;
             }
             stuck = 0;
+            // 나무 사이 오목한 곳에서 왔다 갔다만 하면 반대쪽으로 돌아가 보고, 그래도 안 되면 빼낸다.
+            if (steer && island.Stalled(ref stall, next, ref steerSide) && island.Unwedge(next, out var away, out var awayUp))
+            {
+                next = away;
+                normal = awayUp;
+            }
             float dt = Time.deltaTime;
             velocity = dt > 0 ? (next - body.position) / dt : Vector3.zero;
-            phase = Mathf.Repeat(phase + Vector3.Distance(next, body.position) / (Mathf.Lerp(WalkStride, GallopStride, gallop) * body.lossyScale.z), 1);
+            phase =Mathf.Repeat(phase + Vector3.Distance(next, body.position) / (Mathf.Lerp(WalkStride, GallopStride, gallop) * body.lossyScale.z), 1);
             body.position = next;
             // 경사를 절반만 따라 기운다(몸이 길어서 지면 법선을 그대로 쓰면 너무 기울어 보인다). 비껴 간 쪽으로 몸을 돌린다.
             var up = Vector3.Slerp(Vector3.up, normal, .5f);

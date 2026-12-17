@@ -719,7 +719,8 @@ namespace ProjectCE.Features.Hunting
                 for (int spoke = 0; spoke < UnwedgeSpokes; spoke++)
                 {
                     var way = Quaternion.Euler(0, (spoke + ring * .5f) * 360f / UnwedgeSpokes, 0) * Vector3.forward;
-                    if (!LandHit(from + way * reach, out var hit) || hit.normal.y < .76f || !OpenAround(hit.point) || RockOver(hit.point, BoarRock)) continue;
+                    // 몸통이 줄기와 겹치는 자리로 옮기면 또 끼므로 몸이 들어갈 자리(AnimalFits)만 고른다(12-17).
+                    if (!LandHit(from + way * reach, out var hit) || hit.normal.y < .76f || !OpenAround(hit.point) || RockOver(hit.point, BoarRock) || !AnimalFits(hit.point)) continue;
                     free = hit.point;
                     normal = hit.normal;
                     return true;
@@ -4083,11 +4084,72 @@ namespace ProjectCE.Features.Hunting
             {
                 var ray = delta.normalized;
                 float reach = delta.magnitude + BoarFront;
-                if (world.Obstacle(new Ray(from + Vector3.up * .3f, ray), reach) || world.Obstacle(new Ray(from + Vector3.up * .65f, ray), reach))
+                // (12-17) 예전에는 몸 한가운데로 레이 두 줄(.3m·.65m)만 쏴서, 줄기가 중심선에서 조금만 비켜 있어도 못 보고
+                // 몸통이 나무 속으로 들어갔다(몸보다 좁은 나무 사이도 지나가려 함). 이제 몸 폭(AnimalBody)만 한 구로 쓸어 본다.
+                // 구는 .3~.7m 높이를 덮어 예전 두 레이 높이와 같다(그보다 낮은 돌은 지금처럼 넘는다).
+                var center = from + Vector3.up * AnimalBodyLift;
+                if (Physics.SphereCast(center, AnimalBody, ray, out _, reach, world.ObstacleMask, QueryTriggerInteraction.Ignore))
                     return false;
+                if (!BodyLeaves(center, hit.point + Vector3.up * AnimalBodyLift)) return false;
             }
             next = hit.point;
             up = hit.normal;
+            return true;
+        }
+
+        // 짐승 몸통을 나타내는 구: 반지름(m)과 땅에서 띄운 중심 높이(m). 늑대(배율 1.5)·멧돼지·사슴의 몸통 반폭 정도.
+        const float AnimalBody = .2f, AnimalBodyLift = .5f;
+        static readonly Collider[] bodyOverlaps = new Collider[8];
+
+        // SphereCast는 처음부터 겹쳐 있는 충돌체를 못 본다. 이미 줄기에 몸이 걸쳐 있으면 그 줄기에서 멀어지거나
+        // 나란히 가는 걸음만 허락한다(더 파고들지 않고 빠져나오게). 모양이 오목한 메시(바위)는 가까운 점을 못 재므로
+        // 예전처럼 SceneryAt·RockOver에 맡긴다.
+        bool BodyLeaves(Vector3 at, Vector3 to)
+        {
+            int n = Physics.OverlapSphereNonAlloc(at, AnimalBody, bodyOverlaps, world.ObstacleMask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+            {
+                var c = bodyOverlaps[i];
+                if (c is MeshCollider mesh && !mesh.convex) continue;
+                float now = (c.ClosestPoint(at) - at).sqrMagnitude, then = (c.ClosestPoint(to) - to).sqrMagnitude;
+                if (then < now - 1e-5f) return false;
+            }
+            return true;
+        }
+
+        // 이 땅에 짐승 몸통이 들어갈 자리가 있으면 true(나무·바위와 겹치지 않음).
+        bool AnimalFits(Vector3 ground) =>
+            !Physics.CheckSphere(ground + Vector3.up * AnimalBodyLift, AnimalBody, world.ObstacleMask, QueryTriggerInteraction.Ignore);
+
+        // ---- 짐승 제자리걸음 감지 (12-17)
+        // 끼임 시간(StuckSeconds)은 한 걸음도 못 갈 때만 센다. 나무와 바위 사이 같은 오목한 곳에서는 SteerStep이
+        // 매번 조금씩 비껴 걸어 왔다 갔다만 하므로 끼임으로 세지지 않아 계속 제자리걸음을 했다.
+        // 이제 걷고 있는데 StallSeconds 동안 StallDistance만큼도 못 나아가면 반대쪽으로 돌아가 보고, 그래도 안 되면 빼낸다.
+        const float StallSeconds = 2, StallDistance = .3f;
+
+        internal struct StallWatch
+        {
+            internal Vector3 anchor;
+            internal float clock;
+            internal int strikes;
+        }
+
+        /// <summary>걸음을 옮긴 뒤 at(새 자리)으로 부른다. 제자리걸음이면 side를 뒤집고, 두 번째면 true(빼내야 함).</summary>
+        internal bool Stalled(ref StallWatch watch, Vector3 at, ref float side)
+        {
+            if ((at - watch.anchor).sqrMagnitude > StallDistance * StallDistance)
+            {
+                watch.anchor = at;
+                watch.clock = 0;
+                watch.strikes = 0;
+                return false;
+            }
+            watch.clock += Time.deltaTime;
+            if (watch.clock < StallSeconds) return false;
+            watch.clock = 0;
+            side = side < 0 ? 1 : -1;
+            if (++watch.strikes < 2) return false;
+            watch.strikes = 0;
             return true;
         }
 
