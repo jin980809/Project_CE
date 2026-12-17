@@ -10,9 +10,20 @@ namespace ProjectCE.Features.Hunting
     // - 상어: 섬에서 멀리 떨어진 깊은 바다(SharkDepth 이상)에만 산다. 생존자가 그 바다에서 헤엄치면 다가와 문다(출혈).
     //   화살·창에 SharkHealth번 맞으면 죽어 수면 가까이 떠오르고, 다가가 E로 고기를 얻는다.
     // - 개구리·달팽이·나비·거위·독사: 12-15 사용자 요청으로 보류(Counts 0). 움직임 코드는 다시 쓸 수 있게 남겨 둔다.
-    // 생존자 둘레에서만 만들고 멀어지면 없앤다. 멀티에서는 PC마다 따로 움직인다(나무 위 다람쥐·새처럼 맞추지 않음).
+    // 생존자 둘레에서만 만들고 멀어지면 없앤다. 게는 멀티에서 PC마다 따로 움직인다(나무 위 다람쥐·새처럼 맞추지 않음).
+    // 상어(12-17 플레이테스트: 사람마다 다른 상어가 보였다)는 방장이 만들고 움직인다. 방장은 모든 사람(SharkPrey) 둘레에 한 마리씩 두고,
+    // 바다에서 헤엄치거나 뗏목을 탄 사람 중 가까운 사람을 쫓는다. IslandField(Net)가 번호를 붙여 참가자에게 보내고(SharkSpawned),
+    // 참가자(RemoteSharks)는 상어를 직접 만들지 않고 받은 위치·동작(SetSharkPose)만 따라간다. 맞히기·고기 얻기는 다른 동물처럼 방장이 판정한다.
     public sealed class PackCritters : System.IDisposable
     {
+        /// <summary>방장이 상어에게 보여 주는 사람 한 명(자리 번호 -1 = 이 PC 생존자). atSea: 바다에서 헤엄치거나 뗏목을 타는 중.</summary>
+        public struct SharkPrey
+        {
+            public int Slot;
+            public Vector3 Position;
+            public bool AtSea;
+        }
+
         /// <summary>섬(IslandField)이 알려 주는 것. 기능 사이를 직접 묶지 않으려고 대리자로 받는다.</summary>
         public sealed class Hooks
         {
@@ -26,12 +37,18 @@ namespace ProjectCE.Features.Hunting
             public System.Action Venom;
             /// <summary>안내 문구.</summary>
             public System.Action<string> Notify;
+            /// <summary>방장: 상어가 다른 참가자(자리 번호)를 물었다(상어 위치, 밀려나는 방향·비율, 피해).</summary>
+            public System.Action<int, Vector3, Vector3, float> PeerBite;
+            /// <summary>방장: 상어를 새로 만들었다. 네트워크 번호를 돌려준다(혼자면 0).</summary>
+            public System.Func<Critter, long> SharkSpawned;
+            /// <summary>번호가 있는 상어를 장면에서 치웠다.</summary>
+            public System.Action<long> SharkGone;
         }
 
         /// <summary>E로 잡을 수 있는 것.</summary>
         public enum Catch { None, Crab, DeadCrab, Shark }
 
-        enum Kind { Crab, Frog, Snail, Butterfly, Goose, Viper, Shark }
+        internal enum Kind { Crab, Frog, Snail, Butterfly, Goose, Viper, Shark }
 
         // 종류마다 생존자 둘레에 두는 수. 개구리·달팽이·나비·거위·독사는 보류(0).
         static readonly int[] Counts = { 4, 0, 0, 0, 0, 0, 1 };
@@ -55,23 +72,43 @@ namespace ProjectCE.Features.Hunting
         // 죽은 상어가 떠오르는 깊이(수면 아래, m).
         const float SharkFloat = .5f;
 
-        sealed class Critter
+        /// <summary>한 마리. 밖(IslandField)에서는 상어를 네트워크 동물로 다룰 때만 쓴다.</summary>
+        public sealed class Critter
         {
-            public Kind kind;
-            public Transform body, model;
-            public PackMotion motion;
-            public Vector3 goal;
-            public float timer, cooldown, phase, size;
-            public int health;
-            public bool fleeing, floating, dead;
+            internal Kind kind;
+            internal Transform body, model;
+            internal PackMotion motion;
+            internal Vector3 goal;
+            internal float timer, cooldown, phase, size;
+            internal int health;
+            internal bool fleeing, floating, dead;
+            // 네트워크(상어만): 번호, 참가자 화면이면 remote(방장 위치를 따라감), 방장이 보낸 위치·방향·동작.
+            internal long netId;
+            internal bool remote, netSet;
+            internal Vector3 netPos;
+            internal Quaternion netRot = Quaternion.identity;
+            internal byte act;
+
+            public long NetId => netId;
+            public bool Dead => dead;
+            public Transform Body => body;
+            /// <summary>방장: 지금 동작(0 헤엄, 1 돌진, 2 물기). 참가자 화면이 같은 동작을 튼다.</summary>
+            public byte Act => act;
         }
+
+        // 상어 동작 번호(Act).
+        const byte SwimAct = 0, DashAct = 1, BiteAct = 2;
 
         readonly Transform parent;
         readonly IWaterMap water;
         readonly Hooks hooks;
         readonly List<Critter> critters = new List<Critter>();
+        readonly List<SharkPrey> prey = new List<SharkPrey>();
         float spawnClock;
         bool sharkWarned;
+
+        /// <summary>참가자: 상어는 방장이 보낸 것만 둔다(직접 만들거나 움직이지 않음).</summary>
+        public bool RemoteSharks { get; set; }
 
         public PackCritters(Transform parent, IWaterMap water, Hooks hooks)
         {
@@ -80,25 +117,36 @@ namespace ProjectCE.Features.Hunting
             this.hooks = hooks;
         }
 
-        /// <summary>player: 이 PC 생존자 위치. inSea: 바다에서 헤엄치는 중. night: 밤이면 나비가 없다.</summary>
-        public void Tick(float dt, Vector3 player, bool inSea, bool night)
+        /// <summary>
+        /// player: 이 PC 생존자 위치. inSea: 바다에서 헤엄치거나 뗏목을 타는 중. night: 밤이면 나비가 없다.
+        /// others: 방장이면 다른 참가자들(상어가 함께 본다). 혼자·참가자는 null.
+        /// </summary>
+        public void Tick(float dt, Vector3 player, bool inSea, bool night, List<SharkPrey> others = null)
         {
+            prey.Clear();
+            prey.Add(new SharkPrey { Slot = -1, Position = player, AtSea = inSea });
+            if (others != null && !RemoteSharks) prey.AddRange(others);
+            if (!inSea) sharkWarned = false;
             for (int i = critters.Count - 1; i >= 0; i--)
             {
                 var c = critters[i];
-                float far = c.kind == Kind.Shark ? SharkDespawn : Despawn;
-                if (!c.body || Flat(c.body.position - player).sqrMagnitude > far * far || night && c.kind == Kind.Butterfly)
+                bool shark = c.kind == Kind.Shark;
+                // 참가자 화면의 상어는 방장이 치울 때까지 둔다. 방장 상어는 모든 사람에게서 멀어야 치운다.
+                bool gone = !c.body || night && c.kind == Kind.Butterfly
+                    || !c.remote && (shark ? FarFromAll(c.body.position, SharkDespawn) : Flat(c.body.position - player).sqrMagnitude > Despawn * Despawn);
+                if (gone)
                 {
                     Remove(i);
                     continue;
                 }
-                if (c.dead) Dead(c, dt);
+                if (c.remote) FollowNet(c, dt, player, inSea);
+                else if (c.dead) Dead(c, dt);
                 else
                     switch (c.kind)
                     {
                         case Kind.Butterfly: Flutter(c, dt); break;
                         case Kind.Viper: Viper(c, dt, player); break;
-                        case Kind.Shark: Shark(c, dt, player, inSea); break;
+                        case Kind.Shark: Shark(c, dt); break;
                         default: Walk(c, dt, player); break;
                     }
                 c.motion.Tick(dt);
@@ -109,7 +157,32 @@ namespace ProjectCE.Features.Hunting
             {
                 var kind = (Kind)k;
                 if (kind == Kind.Butterfly && night) continue;
+                if (kind == Kind.Shark)
+                {
+                    if (!RemoteSharks) SpawnSharks();
+                    continue;
+                }
                 if (Count(kind) < Counts[k]) TrySpawn(kind, player);
+            }
+        }
+
+        bool FarFromAll(Vector3 at, float far)
+        {
+            foreach (var p in prey)
+                if (Flat(at - p.Position).sqrMagnitude <= far * far) return false;
+            return true;
+        }
+
+        // 방장·혼자: 사람마다 둘레(SharkSpawnFar)에 상어가 Counts만큼 있게 한다. 여럿이 모여 있으면 한 마리를 같이 본다.
+        void SpawnSharks()
+        {
+            int want = Counts[(int)Kind.Shark];
+            foreach (var p in prey)
+            {
+                int near = 0;
+                foreach (var c in critters)
+                    if (c.kind == Kind.Shark && !c.dead && c.body && Flat(c.body.position - p.Position).sqrMagnitude <= SharkSpawnFar * SharkSpawnFar) near++;
+                if (near < want) TrySpawn(Kind.Shark, p.Position);
             }
         }
 
@@ -194,6 +267,129 @@ namespace ProjectCE.Features.Hunting
             };
             c.motion.Play(kind == Kind.Butterfly ? "FLY" : kind == Kind.Shark ? "SWIM" : kind == Kind.Viper ? "SLEEP" : "IDLE", true, Random.value);
             critters.Add(c);
+            // 방장: 상어에 번호를 붙여 참가자에게 알린다.
+            if (kind == Kind.Shark && hooks.SharkSpawned != null) c.netId = hooks.SharkSpawned(c);
+        }
+
+        // ---- 상어 네트워크 (참가자: 방장이 보낸 상어)
+
+        /// <summary>참가자: 방장이 알려 준 상어를 같은 번호로 만든다. 이미 죽어 떠 있으면 dead.</summary>
+        public Critter AddRemoteShark(long id, Vector3 position, Quaternion rotation, bool dead)
+        {
+            var body = new GameObject("Pack " + Kind.Shark).transform;
+            body.SetParent(parent, false);
+            body.SetPositionAndRotation(position, rotation);
+            var model = PackModels.Spawn(PackSpecies.Shark, body, 1);
+            var c = new Critter
+            {
+                kind = Kind.Shark,
+                body = body,
+                model = model.transform,
+                motion = new PackMotion(model, PackSpecies.Shark),
+                goal = position,
+                size = PackModels.Scale(PackSpecies.Shark),
+                health = SharkHealth,
+                netId = id,
+                remote = true,
+                netPos = position,
+                netRot = rotation,
+                netSet = true,
+            };
+            critters.Add(c);
+            if (dead)
+            {
+                // 늦게 들어왔을 때 이미 떠 있는 몸: 안내 없이 쓰러진 채로 둔다.
+                c.dead = true;
+                c.health = 0;
+                c.motion.Play("DIE", true);
+            }
+            else c.motion.Play("SWIM", true, Random.value);
+            return c;
+        }
+
+        /// <summary>참가자: 방장 쪽 상어 위치·방향·동작.</summary>
+        public void SetSharkPose(Critter c, Vector3 position, Quaternion rotation, byte act)
+        {
+            if (c == null || c.dead) return;
+            c.netPos = position;
+            c.netRot = rotation;
+            c.netSet = true;
+            if (act == BiteAct && c.act != BiteAct) c.motion.Play("ATTACK", true);
+            c.act = act;
+        }
+
+        /// <summary>참가자: 방장이 이 상어가 죽었다고 알렸다.</summary>
+        public void KillShark(Critter c)
+        {
+            if (c == null || c.dead) return;
+            c.dead = true;
+            c.health = 0;
+            c.motion.Play("DIE", true);
+            SharkDownNotice(c);
+        }
+
+        // 상어가 잡혔다는 안내는 근처(SharkHunt × 2 안) 사람에게만 띄운다(멀리 있는 방장 화면에 뜨지 않게).
+        void SharkDownNotice(Critter c)
+        {
+            if (prey.Count > 0 && Flat(prey[0].Position - c.body.position).sqrMagnitude > 4 * SharkHunt * SharkHunt) return;
+            hooks.Notify("상어를 잡았어요! 떠오르면 다가가서 [E]");
+        }
+
+        /// <summary>방장·혼자: 상어가 맞았다(화살 1, 창 2). 죽었으면 true.</summary>
+        public bool HurtShark(Critter c, int damage, Vector3 from)
+        {
+            if (c == null || c.dead || c.remote) return false;
+            Hurt(c, damage, from);
+            return c.dead;
+        }
+
+        /// <summary>이 상어가 아직 장면에 있는지.</summary>
+        public bool Has(Critter c) => c != null && critters.Contains(c);
+
+        /// <summary>상어를 장면에서 치운다(고기를 얻었거나 방장이 치움).</summary>
+        public void RemoveShark(Critter c)
+        {
+            int i = critters.IndexOf(c);
+            if (i >= 0) Remove(i);
+        }
+
+        /// <summary>장면의 상어 전부(살아 있는 것과 떠 있는 죽은 것).</summary>
+        public void CollectSharks(List<Critter> into)
+        {
+            into.Clear();
+            foreach (var c in critters)
+                if (c.kind == Kind.Shark && c.body) into.Add(c);
+        }
+
+        /// <summary>손 닿는 곳(SharkReach)의 죽은 상어. 없으면 null.</summary>
+        public Critter NearestDeadShark(Vector3 player)
+        {
+            var found = Find(player, out _);
+            return found != null && found.kind == Kind.Shark ? found : null;
+        }
+
+        // 참가자 화면: 방장 위치로 부드럽게 옮기고 동작을 맞춘다. 죽은 상어는 이 PC에서 떠오른다.
+        void FollowNet(Critter c, float dt, Vector3 player, bool inSea)
+        {
+            if (c.dead)
+            {
+                Dead(c, dt);
+                return;
+            }
+            if (c.netSet)
+            {
+                float step = 1 - Mathf.Exp(-8 * dt);
+                c.body.position = (c.body.position - c.netPos).sqrMagnitude > 25 ? c.netPos : Vector3.Lerp(c.body.position, c.netPos, step);
+                c.body.rotation = Quaternion.Slerp(c.body.rotation, c.netRot, step);
+            }
+            if (c.motion.Current == "ATTACK" && !c.motion.Finished) return;
+            c.motion.Play(c.act == DashAct ? "DASH" : "SWIM");
+            // 방장 상어가 이 PC 생존자를 쫓아오면 여기서도 알린다.
+            if (inSea && c.act == DashAct && !sharkWarned && Flat(player - c.body.position).sqrMagnitude < SharkHunt * SharkHunt)
+            {
+                sharkWarned = true;
+                hooks.Notify("물속에 커다란 그림자가… 바다에서 나가세요!");
+            }
         }
 
         static PackSpecies Species(Kind kind)
@@ -213,13 +409,15 @@ namespace ProjectCE.Features.Hunting
         // ---- 사냥
 
         /// <summary>
-        /// 화살·창이 ray를 따라 length(m) 안에서 산 게·상어에 맞으면 피해(damage, 화살 1·창 2)를 주고 true.
+        /// 화살·창이 ray를 따라 length(m) 안에서 산 게·상어에 맞으면 true. 게는 여기서 피해(damage, 화살 1·창 2)를 주고,
+        /// 상어는 shark로 돌려준다(피해는 다른 동물처럼 방장이 판정: IslandField.HitAnimal → HurtShark).
         /// point: 맞은 자리, bone: 화살을 꽂을 곳(모델). 죽으면 그 자리에 쓰러진다.
         /// </summary>
-        public bool Strike(Ray ray, float length, int damage, out Vector3 point, out Transform bone)
+        public bool Strike(Ray ray, float length, int damage, out Vector3 point, out Transform bone, out Critter shark)
         {
             point = Vector3.zero;
             bone = null;
+            shark = null;
             Critter best = null;
             float nearest = length;
             foreach (var c in critters)
@@ -239,7 +437,8 @@ namespace ProjectCE.Features.Hunting
             if (best == null) return false;
             point = ray.GetPoint(nearest);
             bone = best.body;
-            Hurt(best, damage, ray.direction);
+            if (best.kind == Kind.Shark) shark = best;
+            else Hurt(best, damage, ray.direction);
             return true;
         }
 
@@ -250,7 +449,7 @@ namespace ProjectCE.Features.Hunting
             {
                 c.dead = true;
                 c.motion.Play("DIE", true);
-                if (c.kind == Kind.Shark) hooks.Notify("상어를 잡았어요! 떠오르면 다가가서 [E]");
+                if (c.kind == Kind.Shark) SharkDownNotice(c);
                 return;
             }
             if (c.kind != Kind.Shark) return;
@@ -452,19 +651,31 @@ namespace ProjectCE.Features.Hunting
             }
         }
 
-        // 상어: 먼바다 깊은 곳을 천천히 돌다가, 생존자가 그 바다에서 헤엄치면 쫓아와 문다.
+        // 상어: 먼바다 깊은 곳을 천천히 돌다가, 그 바다에서 헤엄치거나 뗏목을 탄 사람(prey 중 가장 가까운 사람)을 쫓아와 문다.
+        // 뗏목을 탄 사람도 쫓는다(12-17 플레이테스트: 뗏목에 오르면 쫓아오지 않았다).
         // 깊이가 SharkDepth의 0.8배보다 얕은 곳으로는 들어가지 않아서 섬 가까이에는 오지 않는다.
-        void Shark(Critter c, float dt, Vector3 player, bool inSea)
+        void Shark(Critter c, float dt)
         {
             c.cooldown -= dt;
+            int victim = -1;
+            float best = SharkHunt * SharkHunt;
+            for (int i = 0; i < prey.Count; i++)
+            {
+                if (!prey[i].AtSea) continue;
+                float gap = Flat(prey[i].Position - c.body.position).sqrMagnitude;
+                if (gap >= best) continue;
+                best = gap;
+                victim = i;
+            }
+            bool hunting = victim >= 0 && c.cooldown <= 0;
+            var player = hunting ? prey[victim].Position : c.body.position;
             var toPlayer = player - c.body.position;
-            bool hunting = inSea && Flat(toPlayer).sqrMagnitude < SharkHunt * SharkHunt && c.cooldown <= 0;
-            if (hunting && !sharkWarned)
+            if (hunting && prey[victim].Slot < 0 && !sharkWarned)
             {
                 sharkWarned = true;
                 hooks.Notify("물속에 커다란 그림자가… 바다에서 나가세요!");
             }
-            if (!inSea) sharkWarned = false;
+            c.act = c.motion.Current == "ATTACK" && !c.motion.Finished ? BiteAct : hunting || c.cooldown > SharkRest - 2 ? DashAct : SwimAct;
             Vector3 target;
             if (hunting)
             {
@@ -473,7 +684,10 @@ namespace ProjectCE.Features.Hunting
                 {
                     c.cooldown = SharkRest;
                     c.motion.Play("ATTACK", true);
-                    hooks.Bite(c.body.position, Flat(toPlayer).normalized * .5f, SharkDamage);
+                    c.act = BiteAct;
+                    var push = Flat(toPlayer).normalized * .5f;
+                    if (prey[victim].Slot < 0) hooks.Bite(c.body.position, push, SharkDamage);
+                    else hooks.PeerBite?.Invoke(prey[victim].Slot, c.body.position, push, SharkDamage);
                     // 물고 나서 반대쪽으로 빠진다.
                     c.goal = c.body.position - Flat(toPlayer).normalized * 15;
                     return;
@@ -506,9 +720,11 @@ namespace ProjectCE.Features.Hunting
             c.body.rotation = Quaternion.RotateTowards(c.body.rotation, Quaternion.LookRotation(dir.normalized), (hunting ? 90 : 35) * dt);
         }
 
-        void Remove(int i)
+        void Remove(int i, bool tell = true)
         {
             var c = critters[i];
+            // 번호가 있는 상어: 방장은 참가자에게서도 치우게 알리고, 모두 번호 목록에서 지운다(IslandField.Forget).
+            if (tell && c.netId != 0) hooks.SharkGone?.Invoke(c.netId);
             c.motion.Dispose();
             if (c.body)
             {
@@ -531,7 +747,7 @@ namespace ProjectCE.Features.Hunting
 
         public void Dispose()
         {
-            for (int i = critters.Count - 1; i >= 0; i--) Remove(i);
+            for (int i = critters.Count - 1; i >= 0; i--) Remove(i, false);
         }
     }
 }

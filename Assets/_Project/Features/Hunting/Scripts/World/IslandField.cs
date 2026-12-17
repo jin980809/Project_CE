@@ -93,6 +93,9 @@ namespace ProjectCE.Features.Hunting
         const float WaterReach = 1.2f, HandSip = .5f;
         RestPose rest;
         int restHits;
+        // 앉은 순간 몸 방향(도)과, 앉은 채 활을 겨눌 수 있는 한쪽 각도(도). 이보다 돌리면 앉은 다리·허리 위로 상체가 꼬인다.
+        float seatYaw;
+        const float SeatAimArc = 60;
         // 쉬기 좋은 곳: 이 거리 안에 살아 있는 멧돼지가 없고, 낮이면 그늘(나무·바위 곁), 밤이면 모닥불 곁.
         const float RestDanger = 20, ShadeRadius = 3;
         bool Resting => rest != RestPose.None;
@@ -963,6 +966,9 @@ namespace ProjectCE.Features.Hunting
             // 줍기·손질·건설·나무베기·치료 중에는 그쪽 코드가 몸을 돌리거나 멈춰 있으므로 건드리지 않는다.
             if (!Picking && !butchering && !treating && !reviving && !MovementLocked && !Health.Fainted && !Pinned && !Resting && !Effects.Stiff && !motionHold && !Climbing && !onRaft)
                 _player.rotation = Quaternion.RotateTowards(_player.rotation, Quaternion.Euler(0, yaw, 0), dt * 720);
+            // 앉아서 활을 겨누면 앉은 몸이 조준 쪽으로 돈다. 조준이 앉은 방향 ± SeatAimArc로 묶여 있어 그 밖으로는 돌지 않는다(Look).
+            else if (rest == RestPose.Sit && aiming && cam != null && !Health.Fainted && !Stunned)
+                _player.rotation = Quaternion.RotateTowards(_player.rotation, Quaternion.Euler(0, cam.AimYaw, 0), dt * 240);
             if (turnToWalk)
             {
                 // 몸 앞쪽으로만 간다. 덜 돌았으면 그만큼 느리게(90° 넘게 어긋나면 제자리에서 돌기만) 해서 "돌고 나서 직진"이 된다.
@@ -2126,6 +2132,7 @@ namespace ProjectCE.Features.Hunting
             : body is FieldWolf w ? w.Lying && wolves.Contains(w)
             : body is FieldDeer d ? d.Lying && deer.Contains(d)
             : body is FieldWolfPup pp ? pp.Lying && pups.Contains(pp)
+            : body is PackCritters.Critter shark ? shark.Dead && packCritters != null && packCritters.Has(shark)
             : body is TreeCritters.Critter c && !c.carried && critters.Has(c);
 
         // 손질 안내. 돌칼을 들지 않았으면 무엇이 필요한지 알려 준다.
@@ -2174,6 +2181,8 @@ namespace ProjectCE.Features.Hunting
             if (body is FieldDeer) return new[] { (Camp.Item.Meat, 4), (Camp.Item.Hide, 2) };
             // 새끼 늑대(GDD 동물 표에 손질 결과 없음). 임시 값.
             if (body is FieldWolfPup) return new[] { (Camp.Item.Meat, 1) };
+            // 죽은 상어: 손질 없이 E로 고기만 얻는다(IslandField.Pack TakeShark). 방장 장부도 이 표를 쓴다.
+            if (body is PackCritters.Critter) return new[] { (Camp.Item.Meat, SharkMeat) };
             return body is TreeCritters.Critter c && c.bird
                 ? new[] { (Camp.Item.Meat, 1), (Camp.Item.Feather, 2) }
                 : new[] { (Camp.Item.Meat, 1), (Camp.Item.Hide, 1) };
@@ -2224,6 +2233,7 @@ namespace ProjectCE.Features.Hunting
             else if (body is FieldWolf w) RemoveWolf(w);
             else if (body is FieldDeer d) RemoveDeer(d);
             else if (body is FieldWolfPup pp) RemovePup(pp);
+            else if (body is PackCritters.Critter shark) packCritters?.RemoveShark(shark);
             else
             {
                 var c = (TreeCritters.Critter)body;
@@ -2353,7 +2363,10 @@ namespace ProjectCE.Features.Hunting
             // 쿼터뷰에서 Alt로 카메라를 돌리는 동안은 조준하지 않는다(기획서 7-2). 3인칭의 Alt는 둘러보기라 조준과 상관없다.
             // 가방 창·건설 모드처럼 커서를 쓰는 UI가 떠 있으면 커서를 풀고 시점 회전·조준을 멈춘다(Alt 없이 바로 클릭).
             bool windowOpen = PlayerFocus.CursorWanted;
-            bool aim = !swimming && free && held && !aimBlocked && archer.Armed && !windowOpen && (heldItem == null || BowHeld) && (thirdPerson || !HuntInput.RotateHeld);
+            // 누워서는 쏘지 않는다. 앉아서는 앉은 방향 ± SeatAimArc 안에서만 겨눈다(12-17 플레이테스트: 뒤로 겨누면 앉은 몸과 허리·팔이 꼬여 동작이 뭉개짐).
+            bool aim = !swimming && free && held && !aimBlocked && archer.Armed && !windowOpen && (heldItem == null || BowHeld) && (thirdPerson || !HuntInput.RotateHeld)
+                && rest != RestPose.Lie;
+            cam?.LimitAim(rest == RestPose.Sit, seatYaw, SeatAimArc);
             if (aim != aiming) SetAiming(aim);
             // 3인칭, 조준, Alt 회전처럼 마우스 움직임을 쓰는 동안은 커서를 잠근다(화면 끝에서 멈추지 않게).
             // 쿼터뷰 평소에는 커서가 보이고, 몸이 커서 쪽을 보며 건축 배치도 커서 위치를 겨눈다(3인칭은 화면 가운데).
@@ -2379,19 +2392,21 @@ namespace ProjectCE.Features.Hunting
 
         sealed class MeleeStats
         {
-            // 휘두르는 시간(초), 맞는 순간(그 비율), 기력, 닿는 거리(m), 앞쪽 각도(한쪽, 도), 데미지(멧돼지·늑대·사슴 체력 3 기준).
+            // 휘두르는 시간(초), 맞는 순간(그 비율), 기력, 닿는 거리(m), 앞쪽 각도(한쪽, 도), 데미지(체력: 멧돼지·늑대 3, 사슴 2).
             public float seconds, hitAt, stamina, reach, arc, damage;
             // 짐승에게 주는 힘: 앞으로(m/s), 위로(m/s).
             public float push, lift;
         }
 
         // 창은 칼보다 멀고 좁게 찌른다. 도끼는 넓게 베고, 곡괭이는 느리지만 세게 찍는다(모두 임시값).
+        // 12-17 4인 플레이테스트: 장비마다 차이가 나게 벌리고 처음 받는 도끼를 올렸다. 칼 1 < 창·삽 1.5 < 도끼 2 < 곡괭이 2.5.
+        // (사슴 체력 2: 도끼·곡괭이 한 방, 칼·창·삽 두 번. 멧돼지·늑대 3: 칼 세 번, 나머지 두 번)
         static readonly MeleeStats KnifeMelee = new MeleeStats { seconds = .42f, hitAt = .45f, stamina = 4, reach = 1.15f, arc = 45, damage = 1, push = 4, lift = 1 };
-        static readonly MeleeStats SpearMelee = new MeleeStats { seconds = SwingSeconds, hitAt = SwingHitAt, stamina = SwingStamina, reach = 2.3f, arc = 30, damage = 1, push = 6, lift = 2 };
-        static readonly MeleeStats AxeMelee = new MeleeStats { seconds = ToolSwingSeconds, hitAt = ToolSwingHitAt, stamina = 14, reach = 2.0f, arc = 50, damage = 1.5f, push = 8.5f, lift = 3 };
-        static readonly MeleeStats PickaxeMelee = new MeleeStats { seconds = ToolSwingSeconds, hitAt = ToolSwingHitAt, stamina = 16, reach = 1.8f, arc = 40, damage = 2, push = 10.4f, lift = 3.6f };
-        // 삽(12-11): 곡괭이보다 넓게, 도끼보다 약간 약하게 친다. 힘의 크기(약 13m/s)로 방장이 삽으로 알아본다.
-        static readonly MeleeStats ShovelMelee = new MeleeStats { seconds = ToolSwingSeconds, hitAt = ToolSwingHitAt, stamina = 14, reach = 2.1f, arc = 45, damage = 1.25f, push = 12.4f, lift = 4 };
+        static readonly MeleeStats SpearMelee = new MeleeStats { seconds = SwingSeconds, hitAt = SwingHitAt, stamina = SwingStamina, reach = 2.3f, arc = 30, damage = 1.5f, push = 6, lift = 2 };
+        static readonly MeleeStats AxeMelee = new MeleeStats { seconds = ToolSwingSeconds, hitAt = ToolSwingHitAt, stamina = 14, reach = 2.0f, arc = 50, damage = 2, push = 8.5f, lift = 3 };
+        static readonly MeleeStats PickaxeMelee = new MeleeStats { seconds = ToolSwingSeconds, hitAt = ToolSwingHitAt, stamina = 16, reach = 1.8f, arc = 40, damage = 2.5f, push = 10.4f, lift = 3.6f };
+        // 삽(12-11): 곡괭이보다 넓게, 도끼보다 약하게 친다. 힘의 크기(약 13m/s)로 방장이 삽으로 알아본다.
+        static readonly MeleeStats ShovelMelee = new MeleeStats { seconds = ToolSwingSeconds, hitAt = ToolSwingHitAt, stamina = 14, reach = 2.1f, arc = 45, damage = 1.5f, push = 12.4f, lift = 4 };
         // 도끼·곡괭이 내려찍기 시간과 맞는 순간(비율). 다른 사람 아바타(SurvivorGear)도 같은 값으로 보인다.
         internal const float ToolSwingSeconds = .6f, ToolSwingHitAt = .55f;
         // 몸 바로 앞(이 거리 안)은 각도와 상관없이 맞는다.
@@ -2953,7 +2968,7 @@ namespace ProjectCE.Features.Hunting
         bool StrikeSpear(ThrownSpear s, Vector3 from, Vector3 to)
         {
             // 게·상어(PackCritters, 이 PC에서만 움직임): 창은 몸에 꽂지 않고 맞은 자리에 남긴다(상어가 끌고 가지 않게).
-            if (!s.ghost && PackStrike(from, to, 2, out var packPoint, out _))
+            if (!s.ghost && PackStrike(from, to, 2, s.velocity.normalized * SpearBlow, out var packPoint, out _))
             {
                 s.tip = packPoint + s.velocity.normalized * SpearDepth;
                 PlaceSpear(s);
@@ -3267,7 +3282,7 @@ namespace ProjectCE.Features.Hunting
         bool Strike(Arrow arrow, Vector3 from, Vector3 to)
         {
             // 게·상어(PackCritters, 이 PC에서만 움직임). 다른 사람 화살은 지나간다.
-            if (!arrow.ghost && PackStrike(from, to, 1, out var packPoint, out var packBone))
+            if (!arrow.ghost && PackStrike(from, to, 1, arrow.velocity, out var packPoint, out var packBone))
             {
                 arrow.stuck = true;
                 arrow.tip = packPoint + arrow.velocity.normalized * RatPierce;
@@ -3748,13 +3763,13 @@ namespace ProjectCE.Features.Hunting
         }
 
         // 몸이 굳었으면 다친 걸음(몸통을 감싸 쥠), 다리가 부러졌으면 절뚝이는 걸음(팔은 보통대로),
-        // 체력이 바닥에 가까우면 다친 걸음, 저체온이면 추운 걸음.
+        // 체력이 바닥에 가까우면 다친 걸음.
+        // 저체온의 추운 걸음·덜덜 떠는 서기(Style.Cold)는 12-17 플레이테스트 뒤 사용자 요청으로 뺐다(클립 표는 SurvivorMotion에 남겨 둠).
         SurvivorMotion.Style MotionMood()
         {
             if (Effects.Stiff) return SurvivorMotion.Style.Hurt;
             if (Effects.Fracture) return SurvivorMotion.Style.Limp;
             if (Health.Current <= HurtWalkHealth) return SurvivorMotion.Style.Hurt;
-            if (Warmth.Condition == SurvivorTemperature.State.Hypothermia) return SurvivorMotion.Style.Cold;
             return SurvivorMotion.Style.Normal;
         }
 
@@ -3805,6 +3820,13 @@ namespace ProjectCE.Features.Hunting
             }
             wasFainted = Health.Fainted;
             UpdateFaintWait();
+            // 물에서 쓰러지면(헤엄치던 중·동료가 업은 채 물에 들어가 내려놓음) 구조를 기다리지 않고 바로 사망한다(12-17 플레이테스트).
+            // 업혀 있는 동안은 업은 사람이 물에 들어가면 먼저 내려놓으므로 여기서는 보지 않는다.
+            if (Health.Fainted && (swimming || underwater) && !Carried && !Picking)
+            {
+                WakeAtBase(true);
+                return;
+            }
             // 줍던 짐승은 동작이 끝나야 허리띠에 정리되므로(약 2.7초, 기절 화면보다 짧음) 그 뒤에 깨운다.
             if (Health.WakeDue && !Picking) WakeAtBase();
         }
@@ -3812,9 +3834,10 @@ namespace ProjectCE.Features.Hunting
         // 솔로 기절(H-05): 거점(짓기 전에는 처음 자리)에서 깨어나고, 들고 있던 재료(음식 포함)를 잃고 장비는 유지한다.
         // 장비 = 한 칸에 하나 들어가는 도구·무기·방패(ResourceTypeNames.IsTool). 허리에 매단 짐승과 횃불도 잃는다.
         // 서 있는 동료가 있으면 구조 제한 시간이 다 됐을 때(사망)만 온다(H-03, IslandField.Rescue). 전원 기절 롤백(H-04)이 생기면 여기서 갈라진다.
-        void WakeAtBase()
+        // drowned: 물에서 쓰러져 바로 사망(12-17).
+        void WakeAtBase(bool drowned = false)
         {
-            bool died = awaitingRescue;
+            bool died = awaitingRescue || drowned;
             awaitingRescue = false;
             // 업혀 있다 깨어나도 업은 사람 자리로 되돌아가지 않게 한다.
             wasCarried = false;
@@ -3835,7 +3858,7 @@ namespace ProjectCE.Features.Hunting
             Vitals.WakeUp();
             wasFainted = false;
             snapCamera = true;
-            camp.Notify((died ? "구조되지 못해 사망했어요. " + WakePlaceName + "에서 다시 시작해요. 들고 있던" : WakePlaceName + "에서 깨어났어요. 들고 있던") + " 재료와 음식을 잃었어요");
+            camp.Notify((died ? (drowned ? "물에 빠져 사망했어요. " : "구조되지 못해 사망했어요. ") + WakePlaceName + "에서 다시 시작해요. 들고 있던" : WakePlaceName + "에서 깨어났어요. 들고 있던") + " 재료와 음식을 잃었어요");
         }
 
         // 장비만 남기고 가방을 비운다(남은 내구도를 잃지 않게 장비는 제자리에 둔다).
@@ -4841,6 +4864,7 @@ namespace ProjectCE.Features.Hunting
             if (aiming) SetAiming(false);
             rest = RestPose.Sit;
             restHits = Health.Hits;
+            seatYaw = _player.eulerAngles.y;
         }
 
         // 쉬는 곳이 어떤지(체온 목표). 위험한 짐승이 가까우면 정상 휴식이 아니다.

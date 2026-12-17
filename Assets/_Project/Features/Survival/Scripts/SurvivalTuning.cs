@@ -34,10 +34,12 @@ namespace ProjectCE.Features.Survival
         [SerializeField, Min(1f)] private float _allyRescueSeconds = 60;
         [Tooltip("기절한 동료를 업었을 때 이동속도 배율.")]
         [SerializeField, Range(0f, 1f)] private float _carryAllySpeed = .7f;
-        [Tooltip("거점에서 E를 이만큼(초) 누르고 있으면 동료가 깨어난다.")]
+        [Tooltip("쓰러진 동료 앞에서 E를 이만큼(초) 누르고 있으면 동료가 깨어난다.")]
         [SerializeField, Min(.1f)] private float _allyReviveSeconds = 4;
-        [Tooltip("동료가 깨웠을 때 HP 비율.")]
+        [Tooltip("동료가 거점에서 깨웠을 때 HP 비율.")]
         [SerializeField, Range(0f, 1f)] private float _allyReviveHealth = .5f;
+        [Tooltip("동료가 거점 밖(쓰러진 자리)에서 깨웠을 때 HP 비율. 12-17 플레이테스트로 추가.")]
+        [SerializeField, Range(0f, 1f)] private float _allyFieldReviveHealth = .2f;
 
         [Header("스태미나")]
         [Tooltip("달릴 때 초당 소모량.")]
@@ -148,6 +150,7 @@ namespace ProjectCE.Features.Survival
         public float CarryAllySpeed => _carryAllySpeed;
         public float AllyReviveSeconds => _allyReviveSeconds;
         public float AllyReviveHealth => _allyReviveHealth;
+        public float AllyFieldReviveHealth => _allyFieldReviveHealth;
 
         public float RunCost => _runCost;
         public float StaminaRegen => _staminaRegen;

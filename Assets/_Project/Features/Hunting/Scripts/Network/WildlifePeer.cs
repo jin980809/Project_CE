@@ -10,5 +10,7 @@ namespace ProjectCE.Features.Hunting
         public bool Down;
         // 늑대가 깔았을 때 누운 몸 방향(엉덩이 → 머리)을 알려고 쓴다. 모델이 아직 없으면 0.
         public Vector3 Head, Hips;
+        // 헤엄치는 중, 뗏목을 모는 중. 상어가 바다에 있는 사람을 쫓을 때 쓴다(12-17).
+        public bool Swimming, Rafting;
     }
 }
