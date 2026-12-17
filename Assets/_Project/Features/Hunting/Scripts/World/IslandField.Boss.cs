@@ -14,7 +14,8 @@ namespace ProjectCE.Features.Hunting
         const string BossName = "늑대 굴 우두머리";
 
         // 굴에서 이만큼(m) 안에 들어온 사람은 우두머리가 스스로 쫓는다(굴에서 가장 가까운 사람). GuardRange 안이면 그 사람만 노린다(12-17 사용자).
-        const float BossChaseRange = 30f, BossGuardRange = 10f;
+        // 쫓는 범위는 12-17 사용자 요청으로 30 → 45m.
+        const float BossChaseRange = 45f, BossGuardRange = 10f;
         // 공격·스킬은 우두머리에게서 BossEngage(m) 안의 사람 중 둘레 BossCrowd(m) 안에 사람이 가장 많은 쪽으로 쓴다.
         const float BossEngage = 22f, BossCrowd = 5f;
 

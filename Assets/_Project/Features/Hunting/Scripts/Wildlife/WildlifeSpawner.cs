@@ -41,10 +41,11 @@ namespace ProjectCE.Features.Hunting
         const float ResidentWake = 250;
         // 늑대 서식지 순찰 범위(굴에서, 낮·밤 m, 레벨 디자인 피드백 12-17). 아침 리스폰이 잡힌 늑대를 서식지에 셀 때 쓴다.
         const float PatrolDay = 100, PatrolNight = 150;
-        // 굴 둘레 순찰 구역(12-17 사용자: 60도씩 나눠 2마리씩). 구역 가운데는 굴에서 SectorCentre(m) 떨어진 갈래 한가운데이고,
-        // 무리는 그 둘레 낮 SectorDay·밤 SectorNight(m) 안을 돈다(굴에서 낮 약 100m·밤 약 130m까지). 처음 두는 자리는 SectorSpawn 안.
+        // 늑대 굴 순찰 고리(12-17 사용자): 굴 입구를 원점으로 반지름 DenClear(m) 원 바깥 ~ PatrolOuter(m) 안을 돈다. 낮·밤 같음.
+        // 구역(60도씩, 한 팀 2마리)은 처음 두는 방위만 정한다. 두는 자리는 굴에서 SectorSpawnAt(m) 떨어진 구역 가운데 둘레 SectorSpawn 안.
+        // 12-17 플레이테스트 뒤: 처음에는 사람이 다가오는 구역에 순찰 팀 하나만 두고, 나머지는 우두머리가 부를 때 한 팀씩(최대 Sectors 팀) 나온다.
         const int Sectors = 6, SectorWolves = 2;
-        const float SectorDegrees = 360f / Sectors, SectorCentre = 60, SectorDay = 40, SectorNight = 70, SectorSpawn = 20;
+        const float SectorDegrees = 360f / Sectors, DenClear = 60, PatrolOuter = 100, SectorSpawnAt = 80, SectorSpawn = 15;
         // 서식지가 있는 섬의 떠도는 늑대 영역: 늑대 서식지에서 WanderFromZone(m) 넘게 떨어진 곳에 Wanderers곳, 무리는 2마리.
         const int Wanderers = 2, WanderPack = 2;
         const float WanderFromZone = 120;
@@ -59,6 +60,8 @@ namespace ProjectCE.Features.Hunting
         // 멧돼지 서식지 무리: 생존자가 서식지 가운데에서 PackWake 안에 들어오고 서식지에 멧돼지가 없으면 BoarGroupMin~Max마리.
         // 잡힌 멧돼지는 다음 날 아침에 다시 채운다(12-17). 늑대처럼 생존자가 WolfPack.ResidentKeep(m)보다 멀어져야 치운다.
         const int BoarGroupMin = 2, BoarGroupMax = 3;
+        // 사냥감 풀밭(GDD 6-4)마다 하루에 사슴이나 토끼 MeadowMin~Max마리.
+        const int MeadowMin = 2, MeadowMax = 3;
 
         // 서식지 중심부(L01 5장: 활동 범위 100m 중 가운데 50m). 바위·굴에 다가간 사람에게 보이게 동물은 이 안에 내보내고 주로 머물게 한다.
         const float ZoneCore = .5f;
@@ -98,6 +101,8 @@ namespace ProjectCE.Features.Hunting
         // 서식지마다: 사람이 와서 한 번 채웠는지(그 뒤로는 눈앞에서 나오지 않게 멀리 둠), 머물 마릿수(0 = 아직 안 정함).
         bool[] boarZoneSeen;
         int[] boarZoneCount;
+        List<ZoneQuota> meadows;
+        float meadowRadius, meadowWait = WolfCheck;
         float boarZoneWait = WolfCheck;
         float roamWait = RoamFirstWait;
         Vector3 wolfStart;
@@ -112,6 +117,7 @@ namespace ProjectCE.Features.Hunting
             field.AlphaKilled += OnAlphaKilled;
             field.PupHurt += OnPupHurt;
             field.WildKilled += OnWildKilled;
+            field.ZoneGameKilled += OnGameKilled;
         }
 
         public void Tick(float dt)
@@ -119,6 +125,7 @@ namespace ProjectCE.Features.Hunting
             if (!habitat.HabitatReady) return;
             TickBoars(dt);
             TickBoarZones(dt);
+            TickMeadows(dt);
             TickWolves(dt);
             TickDen(dt);
             TickRoamingWolves(dt);
@@ -186,7 +193,7 @@ namespace ProjectCE.Features.Hunting
         // 늑대 서식지: 생존자가 다가오면 늑대를 채운다. 우두머리는 혼자 굴 입구를 지키고, 나머지 무리(2~3마리씩)는 서식지 안을
         // 돌아다닌다(가운데에서 낮 PatrolDay·밤 PatrolNight m, 레벨 디자인 피드백 12-17). 잡힌 늑대는 다음 날 아침에야 다시 채운다.
         // 모두 멀리 떠나 치워진 늑대는 돌아오면 바로 다시 둔다(오늘 잡힌 수만큼 덜).
-        // 순찰 구역 배치가 바뀌면 콘솔에 남긴다(구역마다 살아 있는 늑대 수, 굴 입구에서 구역 가운데까지 SectorCentre m). Unity에서 확인용.
+        // 순찰 구역 배치가 바뀌면 콘솔에 남긴다(구역마다 살아 있는 늑대 수, 굴 입구에서 DenClear~PatrolOuter m 고리). Unity에서 확인용.
         int sectorLogged = -1;
 
         void LogSectors(int t)
@@ -203,7 +210,7 @@ namespace ProjectCE.Features.Hunting
             int key = total * 10 + filled;
             if (key == sectorLogged) return;
             sectorLogged = key;
-            Debug.Log($"[늑대 굴] 순찰 늑대 {total}마리, {filled}/{Sectors}구역 (굴 입구에서 {SectorCentre}m 둘레) — {line}");
+            Debug.Log($"[늑대 굴] 순찰 늑대 {total}마리, {filled}/{Sectors}구역 (굴 입구에서 {DenClear}~{PatrolOuter}m 고리) — {line}");
         }
 
         void TickResident(int t)
@@ -219,31 +226,61 @@ namespace ProjectCE.Features.Hunting
             var den = territoryGather[t];
             // 우두머리는 굴 안(통 자리)에 숨어 있다가 도입 연출이나 사람이 다가오면 입구로 나온다(12-17 사용자).
             if (!field.AlphaAlive() && !field.SpawnAlphaInDen(den, GatherRoam)) return;
-            // 굴 둘레를 SectorDegrees씩 나눈 구역마다 순찰 무리(SectorWolves마리)를 하나씩 둔다(12-17 사용자).
-            // 잡힌 늑대는 다음 날 아침에 그 구역에 다시 채운다. 멀리 떠나 치워진 늑대는 돌아오면 바로 다시 둔다.
-            // 순찰 늑대를 모두(Sectors × SectorWolves마리) 잡았으면 더 내지 않는다(12-17 사용자). 잡은 수는 저장된다.
+            // 12-17 4인 플레이테스트 뒤 사용자: 서식지에 들어오면 순찰 무리 한 팀(GuardSlot)만 먼저 만나고, 그다음 우두머리를 만난다.
+            // 나머지 무리는 미리 두지 않고 우두머리가 하울링으로 부를 때만 한 팀씩 새로 나온다(TickBossHelp → SpawnHelpPack).
+            // 순찰 팀은 사람이 다가오는 쪽 구역 가운데(굴에서 SectorSpawnAt m)에 둔다. 잡힌 순찰 팀은 다음 날 아침에 다시 채우고,
+            // 멀리 떠나 치워졌으면 돌아왔을 때 바로 다시 둔다.
+            // 순찰 늑대를 모두(Sectors × SectorWolves마리, 부른 무리 포함) 잡았으면 더 내지 않는다(12-17 사용자). 잡은 수는 저장된다.
             if (GimmickStates.Get(GimmickKeys.WolfPatrolKilled) >= Sectors * SectorWolves) { territoryFilled[t] = true; return; }
-            if (sectorPacks[t] == null)
+            EnsureSectorArrays(t);
+            var guard = sectorPacks[t][GuardSlot];
+            int wanted = SectorWolves - KilledToday(sectorKilled[t], sectorKillDay[t], GuardSlot);
+            if (Living(guard) == 0 && wanted > 0)
             {
-                sectorPacks[t] = new WolfPack[Sectors];
-                sectorKilled[t] = new int[Sectors];
-                sectorKillDay[t] = new int[Sectors];
-            }
-            for (int s = 0; s < Sectors; s++)
-            {
-                var pack = sectorPacks[t][s];
-                int living = Living(pack);
-                int wanted = SectorWolves - KilledToday(sectorKilled[t], sectorKillDay[t], s);
-                if (living > 0 || wanted <= 0) continue;
+                int s = ApproachSector(den);
                 var way = Quaternion.Euler(0, (s + .5f) * SectorDegrees, 0) * Vector3.forward;
-                var centre = den + way * SectorCentre;
-                // 자리를 못 찾은 구역은 다음 확인 때 마저 채운다.
-                if (!PickInside(centre, SectorSpawn, near, out var point)) continue;
+                var centre = den + way * SectorSpawnAt;
+                // 자리를 못 찾으면 다음 확인 때 다시 본다.
+                if (!PickInside(centre, SectorSpawn, near, out var point)) return;
                 // 무리는 범위(Radius)의 70%를 넘으면 가운데로 돌아서므로(FieldWolf) 그만큼 넓혀 준다.
-                sectorPacks[t][s] = field.SpawnWolfPackAt(point, centre, SectorDay / .7f, wanted, SectorNight / .7f);
+                sectorPacks[t][GuardSlot] = PatrolRing(field.SpawnWolfPackAt(point, den, PatrolOuter / .7f, wanted, PatrolOuter / .7f));
             }
             LogSectors(t);
             territoryFilled[t] = true;
+        }
+
+        // 순찰 팀이 쓰는 자리. 나머지 자리(1 ~ Sectors-1)는 우두머리가 부른 무리가 쓴다.
+        const int GuardSlot = 0;
+
+        // 굴 둘레 고리(DenClear ~ PatrolOuter) 안을 돌게 한다. 범위(Radius)의 70%를 넘으면 돌아서므로(FieldWolf) Radius는 PatrolOuter / .7.
+        static WolfPack PatrolRing(WolfPack pack)
+        {
+            if (pack != null) pack.InnerRadius = DenClear;
+            return pack;
+        }
+
+        void EnsureSectorArrays(int t)
+        {
+            if (sectorPacks[t] != null) return;
+            sectorPacks[t] = new WolfPack[Sectors];
+            sectorKilled[t] = new int[Sectors];
+            sectorKillDay[t] = new int[Sectors];
+        }
+
+        // 굴에 가장 가까이 온 사람이 있는 구역(굴 입구에서 본 방위). 순찰 팀이 그 사람 앞을 막게 한다.
+        int ApproachSector(Vector3 den)
+        {
+            field.GetPlayerPositions(sectorPlayers);
+            float best = float.MaxValue;
+            var nearest = den + Vector3.forward;
+            foreach (var p in sectorPlayers)
+            {
+                float g = Flat2(p - den);
+                if (g >= best) continue;
+                best = g;
+                nearest = p;
+            }
+            return SectorOf(den, nearest);
         }
 
         // ---- 늑대 굴 우두머리와 통 추격 (GDD 4-1, 12-16) ----
@@ -341,8 +378,9 @@ namespace ProjectCE.Features.Hunting
         }
 
         // ---- 굴 순찰 늑대 지원 (12-17 사용자) ----
-        // 우두머리가 굴에 들어온 사람과 싸우는 동안 순찰 구역 무리(2마리)가 하나씩 거들러 온다. 그 무리가 모두 잡히면 다음 무리가 온다.
-        // 싸움이 끝나면 놓아주어 제 구역으로 돌아간다.
+        // 우두머리가 굴에 들어온 사람과 싸우는 동안 무리(2마리)가 한 팀씩 거든다. 순찰 팀이 아직 살아 있으면 그 팀이 먼저 거들고,
+        // 거들던 팀이 모두 잡히면 우두머리가 하울링 소환 패턴으로 새 팀을 부른다(12-17 플레이테스트 뒤: 미리 깔린 무리를 끌어오지 않고
+        // 부를 때만 새로 나옴). 싸움이 끝나면 놓아주어 제 자리로 돌아간다.
         WolfPack helpPack;
 
         void TickBossHelp()
@@ -355,17 +393,61 @@ namespace ProjectCE.Features.Hunting
                 return;
             }
             boss.HelpReady = false;
-            // 거들던 무리가 모두 잡혔으면 우두머리가 하울링 소환 패턴으로 다음 무리를 부른다(12-17 사용자: 스스로 오지 않음).
             if (Living(helpPack) == 0)
             {
                 helpPack = null;
-                var next = NextHelpPack(boss.Body.position);
-                boss.HelpReady = next != null;
-                if (next == null || !boss.TakeHelpCall()) return;
-                helpPack = next;
+                int t = ResidentTerritory();
+                if (t < 0) return;
+                EnsureSectorArrays(t);
+                // 순찰 팀이 아직 살아 있으면 따로 부르지 않고 그 팀이 거든다.
+                var guard = sectorPacks[t][GuardSlot];
+                if (Living(guard) > 0) helpPack = guard;
+                else
+                {
+                    int slot = FreeHelpSlot(t);
+                    boss.HelpReady = slot >= 0 && GimmickStates.Get(GimmickKeys.WolfPatrolKilled) < Sectors * SectorWolves;
+                    if (!boss.HelpReady || !boss.TakeHelpCall()) return;
+                    helpPack = SpawnHelpPack(t, slot, boss.Body.position);
+                    if (helpPack == null) return;
+                }
             }
             foreach (var w in helpPack.Members)
                 if (!w.Dead) w.Summon(boss.Body.position);
+        }
+
+        int ResidentTerritory()
+        {
+            if (territories == null) return -1;
+            for (int t = 0; t < territories.Count; t++)
+                if (territoryResident[t]) return t;
+            return -1;
+        }
+
+        // 부른 무리가 쓸 빈 자리(살아 있는 늑대가 없는 자리). 없으면 -1.
+        int FreeHelpSlot(int t)
+        {
+            for (int s = GuardSlot + 1; s < Sectors; s++)
+                if (Living(sectorPacks[t][s]) == 0) return s;
+            return -1;
+        }
+
+        // 하울링에 맞춰 굴 둘레(사람에게 보이지 않는 서식지 자리)에서 새 팀을 내보낸다. 우두머리 쪽으로 달려온다(Summon).
+        WolfPack SpawnHelpPack(int t, int slot, Vector3 boss)
+        {
+            var den = territoryGather[t];
+            int start = Random.Range(0, Sectors);
+            for (int i = 0; i < Sectors; i++)
+            {
+                var way = Quaternion.Euler(0, (start + i + .5f) * SectorDegrees, 0) * Vector3.forward;
+                var centre = den + way * SectorSpawnAt;
+                if (!PickInside(centre, SectorSpawn, WolfNear, out var point)) continue;
+                var pack = PatrolRing(field.SpawnWolfPackAt(point, den, PatrolOuter / .7f, SectorWolves, PatrolOuter / .7f));
+                if (pack == null) continue;
+                sectorPacks[t][slot] = pack;
+                LogSectors(t);
+                return pack;
+            }
+            return null;
         }
 
         void ReleaseHelp()
@@ -374,26 +456,6 @@ namespace ProjectCE.Features.Hunting
             foreach (var w in helpPack.Members)
                 if (!w.Dead) w.Summon(null);
             helpPack = null;
-        }
-
-        // 살아 있는 늑대가 있는 순찰 무리 중 우두머리에게 가장 가까운 무리.
-        WolfPack NextHelpPack(Vector3 boss)
-        {
-            WolfPack best = null;
-            float gap = float.MaxValue;
-            foreach (var packs in sectorPacks)
-            {
-                if (packs == null) continue;
-                foreach (var pack in packs)
-                {
-                    if (Living(pack) == 0) continue;
-                    float g = Flat2(pack.Leader.Body.position - boss);
-                    if (g >= gap) continue;
-                    gap = g;
-                    best = pack;
-                }
-            }
-            return best;
         }
 
         static int Living(WolfPack pack)
@@ -405,9 +467,10 @@ namespace ProjectCE.Features.Hunting
             return count;
         }
 
-        // ---- 순찰 구역 지키기 (12-17 사용자) ----
-        // 사람이 어느 순찰 구역(굴 입구에서 본 방위 SectorDegrees, 순찰 범위 안)에 들어오면 그 구역 무리가 스스로 덤벼든다.
-        // 멀면(SectorProvoke 밖) 그 사람 쪽으로 달려가고, 가까워지면 울부짖고 달려든다. 구역을 벗어나면 놓아주어 제 구역으로 돌아간다.
+        // ---- 순찰 팀 지키기 (12-17 사용자) ----
+        // 사람이 서식지 순찰 범위(굴 입구에서 PatrolOuter m, 낮·밤 같음) 안에 들어오면 순찰 팀(GuardSlot)이 스스로 덤벼든다.
+        // 멀면(SectorProvoke 밖) 그 사람 쪽으로 달려가고, 가까워지면 울부짖고 달려든다. 모두 범위를 벗어나면 놓아주어 제자리로 돌아간다.
+        // 우두머리가 부른 무리(나머지 자리)는 싸움이 끝나면 제자리를 돌아다니며 평소처럼 보이는 사람에게만 덤빈다.
         const float SectorProvoke = 25;
         bool[][] sectorAlerted;
         readonly List<Vector3> sectorPlayers = new List<Vector3>();
@@ -416,15 +479,14 @@ namespace ProjectCE.Features.Hunting
         {
             if (sectorPacks == null || territories == null) return;
             field.GetPlayerPositions(sectorPlayers);
-            bool night = WorldClock.Running && WorldClock.IsNight;
-            float reach = SectorCentre + (night ? SectorNight : SectorDay);
+            float reach = PatrolOuter;
             sectorAlerted ??= new bool[territories.Count][];
             for (int t = 0; t < territories.Count; t++)
             {
                 if (!territoryResident[t] || sectorPacks[t] == null) continue;
                 sectorAlerted[t] ??= new bool[Sectors];
                 var den = territoryGather[t];
-                for (int s = 0; s < Sectors; s++)
+                for (int s = GuardSlot; s <= GuardSlot; s++)
                 {
                     var pack = sectorPacks[t][s];
                     // 우두머리를 거들러 간 무리는 TickBossHelp가 맡는다.
@@ -434,7 +496,7 @@ namespace ProjectCE.Features.Hunting
                     float best = float.MaxValue;
                     foreach (var p in sectorPlayers)
                     {
-                        if (Flat2(p - den) > reach * reach || SectorOf(den, p) != s) continue;
+                        if (Flat2(p - den) > reach * reach) continue;
                         float g = Flat2(p - pack.Leader.Body.position);
                         if (g >= best) continue;
                         best = g;
@@ -743,6 +805,52 @@ namespace ProjectCE.Features.Hunting
                     return;
                 }
             }
+        }
+
+        // 사냥감 풀밭: 생존자가 다가오면 사슴 무리나 토끼 몇 마리를 둔다. 어느 쪽인지는 날마다 다르다.
+        void TickMeadows(float dt)
+        {
+            meadowWait -= dt;
+            if (meadowWait > 0) return;
+            meadowWait = WolfCheck;
+            if (meadows == null)
+            {
+                meadows = new List<ZoneQuota>();
+                foreach (var zone in habitat.Zones)
+                    if (zone.Kind == WildlifeZoneKind.Meadow)
+                    {
+                        meadows.Add(new ZoneQuota("wildlife.meadow" + meadows.Count, zone.Gather, MeadowMin, MeadowMax));
+                        meadowRadius = zone.Radius;
+                    }
+            }
+            if (meadows.Count == 0) return;
+            field.GetPlayerPositions(players);
+            foreach (var meadow in meadows)
+            {
+                if (!AnyPlayerWithin(meadow.Home, PackWake)) continue;
+                int missing = meadow.Wanted - field.CountMeadowGame(meadow.Home, meadowRadius);
+                if (missing <= 0) continue;
+                bool deer = meadow.Roll / 16 % 2 == 0;
+                for (int tries = 0; tries < 20 && missing > 0; tries++)
+                {
+                    var r = Random.insideUnitCircle * (meadowRadius * .8f);
+                    if (!field.GroundPoint(meadow.Home + new Vector3(r.x, 0f, r.y), out var point) || AnyPlayerWithin(point, DeerNear)) continue;
+                    int placed = field.SpawnMeadowGame(point, meadow.Home, deer ? missing : 1, deer);
+                    missing -= placed;
+                }
+            }
+        }
+
+        // 서식지에 사는 동물이 잡혔다. 방장이 바뀌어 소속을 잃은 동물은 잡힌 자리로 알아본다.
+        void OnGameKilled(WildlifeZoneKind kind, Vector3? home, Vector3 at)
+        {
+            if (kind != WildlifeZoneKind.Meadow || meadows == null) return;
+            foreach (var quota in meadows)
+                if (home == quota.Home || home == null && Flat2(at - quota.Home) < meadowRadius * meadowRadius)
+                {
+                    quota.NoteKill();
+                    return;
+                }
         }
 
         // home 둘레 radius 안 서식지 점 중 모든 생존자에게서 near 넘게 떨어진 점. 화면 밖 점을 먼저.

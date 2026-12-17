@@ -14,5 +14,7 @@ namespace ProjectCE.Features.Hunting
         // 사슴 무리의 수사슴(예전 CastEmber 사슴 모델), 박치기 바위 서식지의 대머리 멧돼지(12-17).
         Stag,
         BaldBoar,
+        // 먼바다 상어(12-17 플레이테스트: 사람마다 다른 상어가 보여서 방장 기준으로 맞춤).
+        Shark,
     }
 }

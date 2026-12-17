@@ -17,11 +17,11 @@ namespace ProjectCE.Features.Escape
         [Header("연료통 양 (L02 기준 섬 배치, 시트에 없는 값)")]
         [Tooltip("시작 안전 위치의 첫 연료통(L).")]
         [Min(0)] public float StartCanLiters = 1f;
-        [Tooltip("해안·작은 섬의 미량 연료통 하나(L). 섬에 5개.")]
+        [Tooltip("해안·작은 섬의 미량 연료통 하나(L). 섬에 3개.")]
         [Min(0)] public float TraceCanLiters = 1f;
         [Tooltip("큰 나무 꼭대기 연료통(L).")]
         [Min(0)] public float BigTreeCanLiters = 6f;
-        [Tooltip("동굴 연료통(L).")]
+        [Tooltip("동굴 연료통(L). 동굴 안은 다음 범위라 지금 섬에는 이 통이 없다.")]
         [Min(0)] public float CaveCanLiters = 8f;
         [Tooltip("멧돼지 서식지 연료통(L).")]
         [Min(0)] public float BoarHabitatCanLiters = 16f;

@@ -35,6 +35,14 @@ namespace ProjectCE.Features.WorldGen
         public static GameObject Track(string name) => Resources.Load<GameObject>(Folder + "HabitatTracks/" + name);
         public static Material Mud => Resources.Load<Material>(Folder + "MudWallow/CE_MudWallow");
 
+        public static Material River => Resources.Load<Material>(Folder + "River/CE_River");
+
+        /// <summary>강 안쪽에 깔린 바다를 가리는 셰이더.</summary>
+        public static Shader RiverSeaMask => Resources.Load<Shader>(Folder + "River/CE_RiverSeaMask");
+
+        /// <summary>강가 자갈 재질: 0 = 젖은 돌, 나머지는 마른 돌.</summary>
+        public static Material[] RiverStones => System.Array.ConvertAll(new[] { "Wet", "Grey", "Pale", "Brown" }, name => Resources.Load<Material>(Folder + "River/CE_RiverStone_" + name));
+
         public static Material CaveMaterial(Material source) => TexturedMaterial("CE_CaveEntrance", source);
 
         /// <summary>

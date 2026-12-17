@@ -49,7 +49,12 @@ namespace ProjectCE.Features.WorldGen
             Require(map, problems, IslandLandmarkKind.Plateau, IslandLandmarkKind.Plateau, "절벽 고원");
             Require(map, problems, IslandLandmarkKind.FuelCan, IslandLandmarkKind.Plateau, "절벽 고원 연료통");
 
+            Require(map, problems, IslandLandmarkKind.Mountain, IslandLandmarkKind.Mountain, "산줄기");
+            Require(map, problems, IslandLandmarkKind.River, IslandLandmarkKind.Mountain, "강");
+
             CheckWalks(map, problems);
+            CheckRidge(map, problems);
+            CheckRiver(map, problems);
             CheckOverlap(map, problems);
             CheckGround(map, problems);
             return problems;
@@ -58,7 +63,9 @@ namespace ProjectCE.Features.WorldGen
         // 거리대와 걸어서 닿는지. 연못 깊은 곳을 피해 걷는 길이라 연료통을 들고 돌아오는 길도 같다.
         private static void CheckWalks(IslandMap map, List<string> problems)
         {
+            CheckNeighbours(map, problems);
             var walk = IslandLandmarks.WalkAround(map);
+            CheckWaypoints(map, walk, problems);
             int ponds = 0, traces = 0, clues = 0;
             bool first = false;
             foreach (var l in map.Landmarks)
@@ -87,6 +94,132 @@ namespace ProjectCE.Features.WorldGen
             if (traces != IslandLandmarks.TraceCans) problems.Add($"자연배치 연료통 {traces}개(필요 {IslandLandmarks.TraceCans}개)");
             if (!first) problems.Add("시작 위치 200m 안에 자연배치 연료통이 없음");
             if (clues < RequiredClues) problems.Add($"화물 잔해 {clues}개 < {RequiredClues}개");
+        }
+
+        // 시작 위치에서 기믹으로 걷는 길마다 들를 곳이 고르게 있는지.
+        private static void CheckWaypoints(IslandMap map, IslandWalkDistance walk, List<string> problems)
+        {
+            var stops = new List<Vector2>();
+            foreach (var l in map.Landmarks)
+            {
+                if (!IslandLandmarks.IsWaypoint(l.Kind)) continue;
+                stops.Add(new Vector2(l.Position.x, l.Position.z));
+                if (float.IsPositiveInfinity(walk.At(IslandLandmarks.WalkTarget(map, l)))) problems.Add($"들를 곳: {l.Kind}에 걸어서 못 감");
+            }
+            if (stops.Count < IslandLandmarks.WaypointsMin || stops.Count > IslandLandmarks.WaypointsMax) problems.Add($"들를 곳 {stops.Count}곳");
+            foreach (var (to, path) in IslandLandmarks.GimmickPaths(map, walk))
+            {
+                var on = new List<float>();
+                foreach (var p in stops)
+                {
+                    float s = IslandLandmarks.AlongPath(path, p);
+                    if (s >= 0f) on.Add(s);
+                }
+                float gap = IslandLandmarks.LongestGap(on, path.Count * 4f);
+                if (gap > IslandLandmarks.WaypointGapMax) problems.Add($"들를 곳: {to} 가는 길에 {gap:0}m가 비어 있음");
+            }
+        }
+
+        // 기믹마다 걸어서 500m 안에 다른 기믹이 있는지.
+        private static void CheckNeighbours(IslandMap map, List<string> problems)
+        {
+            var gimmicks = new List<IslandLandmark>();
+            foreach (var l in map.Landmarks)
+                if (IslandLandmarks.IsGimmick(l.Kind)) gimmicks.Add(l);
+            var near = new float[gimmicks.Count];
+            for (int i = 0; i < near.Length; i++) near[i] = float.PositiveInfinity;
+            for (int i = 0; i + 1 < gimmicks.Count; i++)
+            {
+                var walk = IslandLandmarks.WalkFrom(map, IslandLandmarks.WalkTarget(map, gimmicks[i]));
+                for (int j = i + 1; j < gimmicks.Count; j++)
+                {
+                    float d = walk.At(IslandLandmarks.WalkTarget(map, gimmicks[j]));
+                    near[i] = Mathf.Min(near[i], d);
+                    near[j] = Mathf.Min(near[j], d);
+                }
+            }
+            for (int i = 0; i < near.Length; i++)
+                if (near[i] > IslandLandmarks.GimmickApart) problems.Add($"기믹 사이: {gimmicks[i].Kind}에서 가장 가까운 기믹까지 {near[i]:0}m > {IslandLandmarks.GimmickApart:0}m");
+        }
+
+        // 산줄기: 정상 높이, 섬에서 가장 높은 땅인지, 고개 둘 이상, 시작 위치에서 정상이 보이는지.
+        private static void CheckRidge(IslandMap map, List<string> problems)
+        {
+            var m = map.Mountain;
+            if (m == null) return;
+            var f = map.Field;
+            float summit = f.SampleHeight(m.Center.x, m.Center.y);
+            if (summit < IslandLandmarks.SummitMin || summit > IslandLandmarks.SummitMax) problems.Add($"산: 정상 높이 {summit:0}m");
+            foreach (var l in map.Landmarks)
+                if (l.Kind == IslandLandmarkKind.Plateau && l.Position.y + l.Height <= summit) problems.Add("산: 정상이 절벽 고원보다 높음");
+            float high = 0f;
+            for (int i = 0; i < f.Heights.Length; i += 7) high = Mathf.Max(high, f.Heights[i]);
+            if (high > summit + 1.5f) problems.Add($"산: 정상보다 {high - summit:0}m 높은 땅이 있음");
+            int passes = 0;
+            foreach (var p in m.Passes)
+                if (f.SampleHeight(p.x, p.y) < summit - IslandLandmarks.PassDrop) passes++;
+            if (passes < IslandLandmarks.MinPasses) problems.Add($"산: 고개 {passes}곳 < {IslandLandmarks.MinPasses}곳");
+            float hidden = IslandLandmarks.HiddenHeight(map, m.Center, summit + 1f, IslandLandmarks.SummitBald);
+            if (hidden > 0f) problems.Add($"산: 시작 위치에서 정상이 {hidden:0.0}m 가림");
+            // 비탈은 대부분 걸어서 오르고 급경사는 일부만.
+            int steep = 0, total = 0;
+            for (float z = -m.MaxReach; z <= m.MaxReach; z += 8f)
+                for (float x = -m.MaxReach; x <= m.MaxReach; x += 8f)
+                {
+                    if (m.Out(m.Center.x + x, m.Center.y + z) >= 1f) continue;
+                    total++;
+                    if (f.SampleSlope(m.Center.x + x, m.Center.y + z) > 40f) steep++;
+                }
+            if (steep > total * 0.1f) problems.Add($"산: 급경사가 {steep * 100f / Mathf.Max(1, total):0}%로 많음");
+        }
+
+        // 강이 끊기거나 거꾸로 흐르지 않고 바다까지 닿는지, 헤엄치지 않고 건널 수 있는지.
+        private static void CheckRiver(IslandMap map, List<string> problems)
+        {
+            if (map.River == null) return;
+            var points = map.River.Points;
+            var f = map.Field;
+            int wet = 0, land = 0, uphill = 0, firstDeep = -1, lastDeep = -1, middle = 0;
+            float length = 0f, mouth = 0f, shallow = float.MaxValue;
+            var run = new float[points.Count];
+            var depths = new float[points.Count];
+            for (int i = 0; i < points.Count; i++)
+            {
+                var p = points[i];
+                if (i > 0 && p.Surface > points[i - 1].Surface + 0.001f) uphill++;
+                if (i > 0) length += Vector2.Distance(p.At, points[i - 1].At);
+                run[i] = length;
+                depths[i] = -1f;
+                if (f.SampleCoast(p.At.x, p.At.y) <= 2f) continue;
+                // 폭포 턱은 지형 칸보다 가팔라 깊이를 재는 뜻이 없다.
+                if (i == 0 || i + 1 == points.Count || points[i - 1].Surface - points[i + 1].Surface > 0.5f) continue;
+                float depth = map.River.SurfaceAt(i, p.At.x, p.At.y) - f.SampleHeight(p.At.x, p.At.y);
+                land++;
+                if (depth > 0.1f) wet++;
+                depths[i] = depth;
+                mouth = length;
+                if (depth <= 1.2f) continue;
+                if (firstDeep < 0) firstDeep = i;
+                lastDeep = i;
+            }
+            float end = points[points.Count - 1].Surface;
+            if (uphill > 0) problems.Add($"강: 거꾸로 오르는 곳 {uphill}곳");
+            if (end > 0.3f) problems.Add($"강: 하구 수면이 {end:0.0}m로 바다와 이어지지 않음");
+            if (wet < land) problems.Add($"강: 물이 끊긴 곳 {land - wet}곳");
+            // 깊은 구간은 하구 쪽 끝에만 있고, 바로 위에 여울이 있다.
+            if (firstDeep < 0)
+            {
+                problems.Add("강: 하구에 헤엄치는 깊은 구간이 없음");
+                return;
+            }
+            for (int i = firstDeep; i <= lastDeep; i++)
+                if (depths[i] >= 2f) middle++;
+            if (middle < 6) problems.Add("강: 깊은 구간이 2m보다 얕음");
+            float deep = mouth - run[firstDeep];
+            if (deep > Mathf.Min(IslandLandmarks.RiverDeepMax, mouth * IslandLandmarks.RiverDeepShare) + 4f) problems.Add($"강: 깊은 구간이 {deep:0}m로 긺");
+            for (int i = firstDeep - 1; i >= 0 && run[firstDeep] - run[i] <= IslandLandmarks.FordReach; i--)
+                if (depths[i] > 0f) shallow = Mathf.Min(shallow, depths[i]);
+            if (shallow > IslandLandmarks.FordDepth + 0.1f) problems.Add("강: 깊은 구간 위 50m 안에 여울이 없음");
         }
 
         private static void Band(List<string> problems, string name, float d, float min, float max)

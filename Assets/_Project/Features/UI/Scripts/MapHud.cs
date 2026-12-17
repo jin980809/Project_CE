@@ -17,7 +17,7 @@ namespace ProjectCE.Features.UI
         const float Margin = 16, MapSize = 160, Pad = 7, Radius = 13, LegendHeight = 16;
         // 미니맵 한 변이 보여 주는 거리(m).
         const float MiniSpan = 90;
-        const float ArrowSize = 15, FireSize = 9, HomeSize = 12;
+        const float ArrowSize = 15, FireSize = 9, HomeSize = 12, SummitSize = 14;
 
         static readonly Color Sea = new Color(36 / 255f, 80 / 255f, 106 / 255f);
         static readonly Color FireColor = new Color(240 / 255f, 160 / 255f, 75 / 255f);
@@ -32,7 +32,7 @@ namespace ProjectCE.Features.UI
         ISurvivalStatus status;
         IIslandMap island;
         SurvivalHudArt art;
-        Texture2D arrow;
+        Texture2D arrow, peak;
         GUIStyle label, title;
         bool open;
 
@@ -57,6 +57,7 @@ namespace ProjectCE.Features.UI
                     break;
                 }
             arrow = MakeArrow(64);
+            peak = MakePeak(64);
             MapReveal.Shared += OnShared;
         }
 
@@ -67,6 +68,7 @@ namespace ProjectCE.Features.UI
         {
             MapReveal.Shared -= OnShared;
             if (arrow) Destroy(arrow);
+            if (peak) Destroy(peak);
             if (shown) Destroy(shown);
         }
 
@@ -191,6 +193,7 @@ namespace ProjectCE.Features.UI
             Solid(view, Sea);
             GUI.DrawTextureWithTexCoords(view, texture, ToUv(world, area), false);
             Inset(view, s);
+            DrawSummit(view, world, s, true);
             DrawFires(view, world, s, true);
             DrawArrow(view, world, me, s);
             label.alignment = TextAnchor.UpperRight;
@@ -226,6 +229,7 @@ namespace ProjectCE.Features.UI
             Solid(view, Sea);
             GUI.DrawTexture(view, texture, ScaleMode.StretchToFill, false);
             Inset(view, s);
+            DrawSummit(view, area, s, false);
             DrawFires(view, area, s, false);
             DrawArrow(view, area, status.Position, s);
             var legend = new Rect(view.x, view.yMax + 4 * s, view.width, foot - 4 * s);
@@ -236,6 +240,9 @@ namespace ProjectCE.Features.UI
             Text(new Rect(legend.x + 125 * s, legend.y, 140 * s, legend.height), "꺼진 모닥불", Muted, s);
             GUI.DrawTexture(new Rect(legend.x + 220 * s, legend.center.y - 6 * s, 12 * s, 12 * s), arrow, ScaleMode.StretchToFill, true, 0, Paper, 0, 0);
             Text(new Rect(legend.x + 237 * s, legend.y, 140 * s, legend.height), "나", Muted, s);
+            if (!island.Summit.HasValue) return;
+            GUI.DrawTexture(new Rect(legend.x + 270 * s, legend.center.y - 6 * s, 12 * s, 12 * s), peak, ScaleMode.StretchToFill, true, 0, Paper, 0, 0);
+            Text(new Rect(legend.x + 287 * s, legend.y, 140 * s, legend.height), "산꼭대기", Muted, s);
         }
 
         // ---- 표시
@@ -253,6 +260,19 @@ namespace ProjectCE.Features.UI
                 Rounded(new Rect(r.x - s, r.y - s, r.width + 2 * s, r.height + 2 * s), Texture2D.whiteTexture, Ink, 3 * s);
                 Rounded(r, Texture2D.whiteTexture, fire.Burning ? FireColor : OutColor, 2.5f * s);
             }
+        }
+
+        // 산꼭대기. 길을 찾는 기준이라 밝히지 않은 곳에도 처음부터 보인다.
+        void DrawSummit(Rect view, Rect world, float s, bool clip)
+        {
+            var summit = island.Summit;
+            if (!summit.HasValue) return;
+            var p = ToScreen(view, world, summit.Value);
+            if (clip && !view.Contains(p)) return;
+            float size = SummitSize * s;
+            var r = new Rect(p.x - size * .5f, p.y - size * .5f, size, size);
+            GUI.DrawTexture(new Rect(r.x - 1.5f * s, r.y - 1.5f * s, r.width + 3 * s, r.height + 3 * s), peak, ScaleMode.StretchToFill, true, 0, Ink, 0, 0);
+            GUI.DrawTexture(r, peak, ScaleMode.StretchToFill, true, 0, Paper, 0, 0);
         }
 
         void DrawArrow(Rect view, Rect world, Vector3 at, float s)
@@ -321,12 +341,19 @@ namespace ProjectCE.Features.UI
         }
 
         // 위를 가리키는 화살촉(시안의 내 위치 표시) 흰 마스크. 2x2 슈퍼샘플링으로 가장자리를 부드럽게.
-        static Texture2D MakeArrow(int size)
+        static Texture2D MakeArrow(int size) =>
+            // 24 단위 좌표: 꼭짓점 (12,2), 오른쪽 (20,21), 오목한 곳 (12,17), 왼쪽 (4,21).
+            MakeMask(size, new Vector2(12, 2), new Vector2(20, 21), new Vector2(12, 17), new Vector2(12, 2), new Vector2(12, 17), new Vector2(4, 21));
+
+        // 봉우리 둘이 겹친 산 모양 흰 마스크.
+        static Texture2D MakePeak(int size) =>
+            MakeMask(size, new Vector2(9, 3), new Vector2(17, 21), new Vector2(1, 21), new Vector2(17, 9), new Vector2(23, 21), new Vector2(11, 21));
+
+        // 세 점씩 묶은 삼각형들을 채운 마스크. 24 단위 좌표이고 y는 위에서 아래, 텍스처 y는 아래에서 위.
+        static Texture2D MakeMask(int size, params Vector2[] corners)
         {
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
             var pixels = new Color32[size * size];
-            // 24 단위 좌표: 꼭짓점 (12,2), 오른쪽 (20,21), 오목한 곳 (12,17), 왼쪽 (4,21). 텍스처 y는 아래에서 위.
-            var a = new Vector2(12, 2); var b = new Vector2(20, 21); var c = new Vector2(12, 17); var d = new Vector2(4, 21);
             for (int y = 0; y < size; y++)
                 for (int x = 0; x < size; x++)
                 {
@@ -335,7 +362,9 @@ namespace ProjectCE.Features.UI
                         for (int sx = 0; sx < 2; sx++)
                         {
                             var p = new Vector2((x + .25f + sx * .5f) / size * 24, 24 - (y + .25f + sy * .5f) / size * 24);
-                            if (InTriangle(p, a, b, c) || InTriangle(p, a, c, d)) hits++;
+                            bool inside = false;
+                            for (int k = 0; k + 2 < corners.Length; k += 3) inside |= InTriangle(p, corners[k], corners[k + 1], corners[k + 2]);
+                            if (inside) hits++;
                         }
                     pixels[y * size + x] = new Color32(255, 255, 255, (byte)(hits * 255 / 4));
                 }

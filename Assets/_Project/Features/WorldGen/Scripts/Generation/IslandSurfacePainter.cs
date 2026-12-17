@@ -84,8 +84,27 @@ namespace ProjectCE.Features.WorldGen
                 for (int l = 0; l < layers; l++) alpha[zi, xi, l] *= 1f - strength;
                 // 마른 물길은 모래와 자갈, 짐승 길과 파헤친 땅은 흙.
                 bool channel = kind == IslandGroundKind.DryChannel;
+                // 강가 자갈밭은 모래 섞인 흙.
+                if (kind == IslandGroundKind.Riverbed)
+                {
+                    Write(alpha, zi, xi, roles.Shells, strength * .4f, roles);
+                    Write(alpha, zi, xi, roles.Mud, strength * .6f, roles);
+                    return;
+                }
                 Write(alpha, zi, xi, channel ? roles.Shells : roles.Mud, strength * (channel ? .35f : .6f), roles);
                 Write(alpha, zi, xi, roles.Rock, strength * (channel ? .65f : .4f), roles);
+            });
+            // 자갈밭 자국은 굽이 안쪽으로 치우쳐 바깥쪽 물가가 비므로, 실제 물가 선을 따라 풀을 걷어 내고 자갈 바닥을 칠한다.
+            ForRiverCells(map, resolution, (zi, xi, edge, cell) =>
+            {
+                float patch = ValueNoise.Fbm(mudSeed, xi * cell * .35f, zi * cell * .35f, 2);
+                float blend = IslandShapeBuilder.Smooth(IslandShapeBuilder.Saturate((1.5f + patch * .9f + cell * .5f - edge) / 1.1f));
+                if (blend <= 0f) return;
+                // 물속으로 들어갈수록 모래가 줄고 젖은 흙이 는다. 바위 레이어는 이끼 낀 초록빛이라 물속에 쓰지 않는다.
+                float mud = IslandShapeBuilder.Saturate(.45f + .25f * IslandShapeBuilder.Saturate(-edge / 2f) + .5f * patch);
+                for (int l = 0; l < layers; l++) alpha[zi, xi, l] *= 1f - blend;
+                Write(alpha, zi, xi, roles.Shells, blend * (1f - mud), roles);
+                Write(alpha, zi, xi, roles.Mud, blend * mud, roles);
             });
             ForPondCells(map, resolution, (zi, xi, edge, cell) =>
             {
@@ -123,6 +142,25 @@ namespace ProjectCE.Features.WorldGen
                     }
             }
             foreach (var kv in strongest) apply(kv.Key / res, kv.Key % res, kv.Value.Strength, kv.Value.Kind);
+        }
+
+        private const float RiverShore = 3.2f;
+
+        /// <summary>강과 물가(RiverShore 안)의 칸마다 (z, x, 물가까지 거리(물속이면 음수), 칸 크기).</summary>
+        internal static void ForRiverCells(IslandMap map, int res, Action<int, int, float, float> apply)
+        {
+            if (map.River == null) return;
+            float cell = map.Field.Size / res, origin = map.Field.Origin + cell * .5f;
+            var seen = new HashSet<int>();
+            foreach (var p in map.River.Points)
+            {
+                float reach = p.HalfWidth + IslandRiver.MaxRagged + RiverShore + cell;
+                int x0 = Math.Max(0, (int)Math.Floor((p.At.x - reach - origin) / cell)), x1 = Math.Min(res - 1, (int)Math.Ceiling((p.At.x + reach - origin) / cell));
+                int z0 = Math.Max(0, (int)Math.Floor((p.At.y - reach - origin) / cell)), z1 = Math.Min(res - 1, (int)Math.Ceiling((p.At.y + reach - origin) / cell));
+                for (int z = z0; z <= z1; z++)
+                    for (int x = x0; x <= x1; x++)
+                        if (seen.Add(z * res + x) && map.River.Near(origin + x * cell, origin + z * cell, RiverShore, out _, out float edge)) apply(z, x, edge, cell);
+            }
         }
 
         // 섬 전체를 매번 검색하지 않고 각 연못의 최대 외곽 안에서만 물가까지의 거리를 구한다.
@@ -205,6 +243,13 @@ namespace ProjectCE.Features.WorldGen
                 // 짐승 길은 풀이 눌려 성기고, 파헤친 흙과 물길에는 거의 없다.
                 buffer[z, x] = (int)(buffer[z, x] * Math.Max(0f, 1f - strength * (kind == IslandGroundKind.Trail ? 1.15f : 1.4f)));
                 if (buffer[z, x] == 0) filled--;
+            });
+            // 물속에는 땅의 풀이 나지 않는다. 풀 한 칸이 물 위로 걸치지 않게 칸 크기만큼 더 비운다.
+            IslandSurfacePainter.ForRiverCells(map, res, (z, x, edge, size) =>
+            {
+                if (edge > .5f + size || buffer[z, x] == 0) return;
+                buffer[z, x] = 0;
+                filled--;
             });
             // 속이 빈 늑대 굴 바닥을 뚫고 풀이 나지 않게.
             foreach (var l in map.Landmarks)

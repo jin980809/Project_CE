@@ -9,7 +9,7 @@ namespace ProjectCE.Features.Inventory
     /// 나무는 도끼, 큰 바위는 곡괭이로 찍어야 하고(_chopSeconds > 0), 나머지는 바로 줍습니다.
     /// 12-15 찍는 횟수: 누르고 있는 시간 대신 도끼질 동작에서 날이 닿을 때마다 한 번 찍는다(<see cref="Strike"/>).
     /// - 나무: 크기에 따라 3~8번 찍으면 베는 사람 반대쪽으로 쓰러진다(TreeFall). 쓰러진 통나무를 다시 찍으면
-    ///   첫 번째에 잎이 모두 떨어지고, 그다음부터 끝부터 한 토막씩 준다. 통나무를 찍는 횟수도 크기에 따라 3~8번이고(LogPieces), 찍을 때마다 목재가 1개씩 나온다
+    ///   첫 번째에 잎이 모두 떨어지고, 가지가 있으면 두 번째에 가지가 떨어지고, 그다음부터 끝부터 한 토막씩 준다. 통나무를 찍는 횟수도 크기에 따라 3~8번이고(LogPieces), 찍을 때마다 목재가 1개씩 나온다
     ///   (큰 나무일수록 목재가 많다, 12-15 사용자).
     ///   통나무를 다 없애야 다시 자라기 시작한다(12-15 사용자).
     /// - 큰 바위(RockMining): 크기에 따라 3~8번 찍고, 찍을 때마다 돌이 1개 나온다. 모양은 그대로 있다가 마지막에 사라진다.
@@ -129,6 +129,10 @@ namespace ProjectCE.Features.Inventory
         /// <summary>다시 나타날 때까지 남은 시간(초). 있으면 0.</summary>
         public float RespawnRemaining => Available ? 0f : float.IsInfinity(_respawnAt) ? _respawnSeconds : Mathf.Max(0f, _respawnAt - Time.time);
         public float InteractRadius => _interactRadius;
+        /// <summary>E로 한 번 뒤지는 화물 잔해(<see cref="WreckageSearching"/>). 뒤진 뒤에도 사라지지 않는다.</summary>
+        public bool Searchable { get; private set; }
+        /// <summary>뒤질 때 Type 말고 하나 더 나오는 것. 대부분 없다.</summary>
+        public ResourceType? Extra { get; private set; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetRegistry()
@@ -378,7 +382,7 @@ namespace ProjectCE.Features.Inventory
             return Available ? StrikeOutcome.Piece : StrikeOutcome.Last;
         }
 
-        // 누운 통나무를 한 번 찍는다. 첫 번째에는 잎이 모두 떨어지고, 그다음부터 끝부터 한 토막씩 잘린다(TreeFall.SetPieces).
+        // 누운 통나무를 한 번 찍는다. 첫 번째에는 잎이 모두 떨어지고, 가지가 있는 나무는 두 번째에 가지가 떨어지고, 그다음부터 끝부터 한 토막씩 잘린다(TreeFall.SetPieces).
         private StrikeOutcome CutLog(Vector3 from, out Vector3 dropAt, out int drops)
         {
             drops = LogDrops(_pieces);
@@ -691,6 +695,26 @@ namespace ProjectCE.Features.Inventory
             return node;
         }
 
+        /// <summary>섬 생성이 놓은 화물 잔해를 한 번 뒤질 수 있게 만든다. 다시 채워지지 않는다. AddRock처럼 잠깐 끄고 붙인다.</summary>
+        internal static ResourceNode AddSearchable(GameObject wreckage, ResourceType type, int amount, ResourceType? extra)
+        {
+            bool active = wreckage.activeSelf;
+            float radius = .4f;
+            foreach (var r in wreckage.GetComponentsInChildren<Renderer>())
+                radius = Mathf.Max(radius, Mathf.Min(r.bounds.extents.x, r.bounds.extents.z));
+            wreckage.SetActive(false);
+            var node = wreckage.AddComponent<ResourceNode>();
+            node._type = type;
+            node._amount = Mathf.Max(1, amount);
+            node._chopSeconds = 0f;
+            node._interactRadius = Mathf.Min(radius, 1.2f);
+            node._respawnSeconds = 1e7f;
+            node.Searchable = true;
+            node.Extra = extra;
+            wreckage.SetActive(active);
+            return node;
+        }
+
         public Vector3 ChopTarget(Vector3 playerPosition)
         {
             // 누운 통나무는 줄기 위의 가장 가까운 점.
@@ -781,6 +805,8 @@ namespace ProjectCE.Features.Inventory
         private void SetAvailable(bool available)
         {
             _respawnAt = available ? -1f : Time.time + _respawnSeconds;
+            // 뒤진 잔해는 그 자리에 남아 계속 막는다.
+            if (Searchable) return;
             _strikes = 0;
             StopWobble();
             ClearDamage();

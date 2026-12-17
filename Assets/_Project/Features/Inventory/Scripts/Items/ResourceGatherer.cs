@@ -83,6 +83,7 @@ namespace ProjectCE.Features.Inventory
                     return !_groundFits ? "가방이 가득 차서 주울 수 없어요"
                         : _groundMixed ? "[E] 바닥 물건 " + _groundCount + "개 줍기"
                         : "[E] " + ResourceTypeNames.Korean(_groundType) + " 줍기" + (_groundCount > 1 ? " (" + _groundCount + "묶음)" : "");
+                if (_nearby != null && _nearby.Searchable) return "[E] 화물 뒤지기";
                 if (_nearby != null) return "[E] " + ResourceTypeNames.Korean(_nearby.Type) + " 줍기";
                 // 맨손이거나 다른 도구를 들고 나무·바위를 가리키면 무엇을 들어야 하는지 알려 준다.
                 if (_aimed != null && HandsFreeOrTool()) return NeedTool(_aimed);
@@ -306,11 +307,12 @@ namespace ProjectCE.Features.Inventory
             toPlayer.y = 0;
             float baseAngle = toPlayer.sqrMagnitude > .01f ? Mathf.Atan2(toPlayer.x, toPlayer.z) * Mathf.Rad2Deg : Random.Range(0f, 360f);
             float height = node.RequiresChop ? 1.2f : .4f;
-            for (int i = 0; i < amount; i++)
+            int extra = node.Extra.HasValue ? 1 : 0;
+            for (int i = 0; i < amount + extra; i++)
             {
                 var dir = Quaternion.Euler(0, baseAngle + Random.Range(-70f, 70f), 0) * Vector3.forward;
                 var at = center + dir * (node.InteractRadius + .15f) + Vector3.up * height;
-                GroundItem.Spawn(node.Type, 1, at, dir * Random.Range(1.2f, 2.4f) + Vector3.up * Random.Range(2f, 3.2f));
+                GroundItem.Spawn(i < amount ? node.Type : node.Extra.Value, 1, at, dir * Random.Range(1.2f, 2.4f) + Vector3.up * Random.Range(2f, 3.2f));
             }
         }
 

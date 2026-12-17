@@ -13,12 +13,14 @@ namespace ProjectCE.Features.WorldGen
         /// <summary>물가에서 걸어 들어갈 수 있는 얕은 물의 폭과 그 끝의 깊이, 가운데 깊이(m).</summary>
         public const float PondShallow = 4f, PondShallowDepth = 1f, PondDepth = 2.9f;
         private const float BankWidth = 10f;
+        /// <summary>연못 물가와 바다 사이에 두는 땅(m). 가까우면 둑 하나를 두고 바다와 맞붙어 보인다(12/16).</summary>
+        public const float PondSeaGap = 25f;
         // 바닥이 해수면보다 위에 있어야 바닷물로 잡히지 않는다. 낮은 땅은 둑까지 이 높이로 올린다.
         private const float PondMinGround = PondDepth + 0.6f;
 
         private static bool PondOk(IslandHeightField f, Vector2 p, float maxRelief)
         {
-            if (f.SampleRegion(p.x, p.y) != 1 || f.SampleCoast(p.x, p.y) < PondRadius + BankWidth - 2f) return false;
+            if (f.SampleRegion(p.x, p.y) != 1 || f.SampleCoast(p.x, p.y) < PondRadius * 1.1f + PondSeaGap) return false;
             float y = f.SampleHeight(p.x, p.y);
             if (y < 1.8f || y > 45f) return false;
             return Relief(f, p.x, p.y, PondRadius + 3f, out float low) < maxRelief && low > 1.2f;

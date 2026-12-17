@@ -136,6 +136,34 @@ namespace ProjectCE.Editor.WorldGen
                         if (l.Site == IslandLandmarkKind.FuelCan)
                             Add("자연배치 연료통", "연료통 " + Where(l.Position, start), l.Position, toStart, 2.5f);
                         break;
+                    case IslandLandmarkKind.Mountain:
+                        Add("산줄기와 강", "산꼭대기", l.Position, toStart, 1f);
+                        Add("산줄기와 강", "산 중턱 숲", l.Position, toStart, 60f);
+                        for (int i = 0; map.Mountain != null && i < map.Mountain.Passes.Count; i++)
+                        {
+                            var p = map.Mountain.Passes[i];
+                            Add("산줄기와 강", "고개 " + (i + 1), new Vector3(p.x, map.Field.SampleHeight(p.x, p.y), p.y), toStart, 1f);
+                        }
+                        break;
+                    case IslandLandmarkKind.CargoPile:
+                        Add("길 중간에 들를 곳", "화물 잔해 무리 " + Where(l.Position, start), l.Position, toStart, l.Radius + 2f);
+                        break;
+                    case IslandLandmarkKind.BananaSpring:
+                        Add("길 중간에 들를 곳", "바위틈 샘과 바나나 " + Where(l.Position, start), l.Position, toStart, l.Radius + 3f);
+                        break;
+                    case IslandLandmarkKind.GameMeadow:
+                        Add("길 중간에 들를 곳", "사냥감 풀밭 " + Where(l.Position, start), l.Position, toStart, l.Radius + 20f);
+                        break;
+                    case IslandLandmarkKind.River when map.River != null:
+                    {
+                        var points = map.River.Points;
+                        foreach (var (name, k) in new[] { ("강 상류", .08f), ("강 중류", .5f), ("강 하구(헤엄치는 곳)", .93f) })
+                        {
+                            var r = points[(int)((points.Count - 1) * k)];
+                            Add("산줄기와 강", name, new Vector3(r.At.x, r.Surface, r.At.y), toStart, r.HalfWidth + 3f);
+                        }
+                        break;
+                    }
                     case IslandLandmarkKind.Pond:
                         Add("연못", PondName(l.Site) + " " + Where(l.Position, start), l.Position, toStart, l.Radius + 3f);
                         break;

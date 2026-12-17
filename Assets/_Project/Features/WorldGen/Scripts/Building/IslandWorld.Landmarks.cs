@@ -114,7 +114,7 @@ namespace ProjectCE.Features.WorldGen
                             float a = rng.Range(0f, 360f) * Mathf.Deg2Rad, r = i == 0 ? 0f : rng.Range(1.2f, 2.6f);
                             var p = l.Position + new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r);
                             var go = OnGround(PickPrefab(_profile.CargoPrefabs, rng), root, p, rng.Range(0f, 360f), rng.Range(-8f, 8f));
-                            if (go != null) SetLayer(go.transform, WorldLayers.Obstacle);
+                            PrepareCargo(go);
                         }
                         break;
                     }
@@ -122,7 +122,7 @@ namespace ProjectCE.Features.WorldGen
                     {
                         // 단서 잔해는 다음 단서(연료통) 쪽을 향해 하나만 둡니다.
                         var go = OnGround(PickPrefab(_profile.CargoPrefabs, rng), root, l.Position, l.Yaw, rng.Range(-10f, 10f));
-                        if (go != null) SetLayer(go.transform, WorldLayers.Obstacle);
+                        PrepareCargo(go);
                         break;
                     }
                     case IslandLandmarkKind.FuelCan:
@@ -144,8 +144,12 @@ namespace ProjectCE.Features.WorldGen
                         BuildRamRock(BuildStructure(root, l, LandmarkModels.RamRock, "RamRock", LandmarkModels.RamRockSink));
                         break;
                     case IslandLandmarkKind.Pond:
+                    case IslandLandmarkKind.BananaSpring:
                     case IslandLandmarkKind.MudWallow:
                         BuildPondSurface(root, l);
+                        break;
+                    case IslandLandmarkKind.River:
+                        BuildRiver(root);
                         break;
                     case IslandLandmarkKind.Pilot:
                     {
@@ -430,6 +434,15 @@ namespace ProjectCE.Features.WorldGen
             return nearest < From - .5f ? Mathf.Clamp(From - nearest + .8f, 3f, 20f) : 6f;
         }
 
+        /// <summary>화물 잔해를 길을 막는 물체로 만들고, 한 번 뒤질 수 있게 채집 쪽에 내놓는다(Core SearchableWreckage).</summary>
+        private void PrepareCargo(GameObject go)
+        {
+            if (go == null) return;
+            SetLayer(go.transform, WorldLayers.Obstacle);
+            var p = go.transform.position;
+            SearchableWreckage.Offer(go, SeedHash.Combine(Seed, SeedHash.Id("wreckage-loot"), (ulong)(uint)Mathf.RoundToInt(p.x * 10f), (ulong)(uint)Mathf.RoundToInt(p.z * 10f)));
+        }
+
         /// <summary>지면에 붙이고 지면 기울기를 따라 눕힙니다(조금 더 흔들어 떨어진 느낌).</summary>
         private GameObject OnGround(GameObject prefab, Transform parent, Vector3 position, float yaw, float tilt)
         {
@@ -524,7 +537,8 @@ namespace ProjectCE.Features.WorldGen
                 return;
             }
             renderer.sharedMaterial = _profile.PondWaterMaterial != null ? _profile.PondWaterMaterial : PondMaterial();
-            if (_profile.PondShorePrefab != null)
+            // 물가 꾸미기 모델은 연못 크기에 맞춘 것이라 작은 샘에는 쓰지 않는다(바위로 둘러 있음).
+            if (_profile.PondShorePrefab != null && l.Kind == IslandLandmarkKind.Pond)
             Spawn(_profile.PondShorePrefab, go.transform.position, go.transform.rotation, go.transform);
         }
 
@@ -588,7 +602,7 @@ namespace ProjectCE.Features.WorldGen
                 if (position.y >= pond.Center.y + 2f) continue;
                 if (pond.Within(position.x, position.z, reach)) return true;
             }
-            return false;
+            return Map.River != null && Map.River.Near(position.x, position.z, reach, out float river, out _) && Mathf.Abs(position.y - river) < 2f;
         }
 
         private IslandMap _pondShapesMap;
@@ -602,7 +616,7 @@ namespace ProjectCE.Features.WorldGen
             _pondShapesMap = Map;
             if (Map == null) return _pondShapes;
             foreach (var l in Map.Landmarks)
-                if (l.Kind == IslandLandmarkKind.Pond) _pondShapes.Add(new PondShape(Map.Field, l));
+                if (l.Kind == IslandLandmarkKind.Pond || l.Kind == IslandLandmarkKind.BananaSpring) _pondShapes.Add(new PondShape(Map.Field, l));
             return _pondShapes;
         }
 

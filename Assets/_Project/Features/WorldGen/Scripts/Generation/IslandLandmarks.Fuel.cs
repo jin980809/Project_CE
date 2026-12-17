@@ -124,7 +124,8 @@ namespace ProjectCE.Features.WorldGen
         {
             var p = At(l);
             var front = Toward(p, Camp(map));
-            if (l.Kind == IslandLandmarkKind.ClueCargo) return p;
+            if (l.Kind == IslandLandmarkKind.ClueCargo || l.Kind == IslandLandmarkKind.CargoPile || l.Kind == IslandLandmarkKind.GameMeadow) return p;
+            if (l.Kind == IslandLandmarkKind.BananaSpring) return p + front * (SpringRadius + 2f);
             if (l.Kind == IslandLandmarkKind.Pond || l.Kind == IslandLandmarkKind.MudWallow) return p + front * (l.Radius + 1f);
             switch (l.Site)
             {
@@ -194,6 +195,8 @@ namespace ProjectCE.Features.WorldGen
                 var rules = map.Rules.Scatter;
                 foreach (var o in map.Objects)
                     Put(new Vector2(o.Position.x, o.Position.z), rules[o.Rule].Formation == IslandFormationPart.None ? rules[o.Rule].Radius * o.Scale * 0.5f : 5f);
+                if (map.River != null)
+                    foreach (var r in map.River.Points) Put(r.At, r.HalfWidth);
                 foreach (var o in map.TerrainTrees) Put(new Vector2(o.Position.x, o.Position.z), 0f);
                 foreach (var o in map.Props)
                     if (o.Kind != IslandPropKind.WolfPaw) Put(new Vector2(o.Position.x, o.Position.z), o.Kind == IslandPropKind.FallenTree ? 2.5f : -0.8f);

@@ -40,6 +40,8 @@ namespace ProjectCE.Features.Hunting
         // 공중에 떠 있는 것처럼 보인다. 질주는 적어도 이 빠르기(주기/초)로 돌린다(땅에 닿는 순간이 짧아 발 밀림은 거의 안 보임).
         const float GallopMinRate = 2.2f;
 
+        // 고리 순찰(WolfPack.InnerRadius) 무리가 안쪽·바깥 경계에 이만큼(m) 가까워지면 미리 돌아선다.
+        const float RingMargin = 8;
         // 체력: 몸통 화살 1, 머리 화살 2.
         public const int MaxHealth = 3;
         // 발견: 앞쪽 SightAngle(좌우 합 140°) 안 SightRange, 또는 HearRange 안에서 뛰고 있으면 알아챈다. GiveUp보다 멀어지면 포기.
@@ -618,7 +620,14 @@ namespace ProjectCE.Features.Hunting
                     if (Pack != null && leader == this)
                     {
                         var home = Pack.Home - body.position; home.y = 0;
-                        if (home.magnitude > Pack.Radius * .7f)
+                        // 고리 순찰(InnerRadius): 바깥에 닿으면 안쪽으로, 안쪽 원에 닿으면 바깥으로 비스듬히 돈다(가운데를 가로지르지 않음).
+                        if (Pack.InnerRadius > 0)
+                        {
+                            float d = home.magnitude;
+                            if (d > Pack.Radius * .7f - RingMargin) heading = Quaternion.Euler(0, Random.Range(-50f, 50f), 0) * home;
+                            else if (d < Pack.InnerRadius + RingMargin) heading = Quaternion.Euler(0, Random.Range(-50f, 50f), 0) * -home;
+                        }
+                        else if (home.magnitude > Pack.Radius * .7f)
                             heading = Quaternion.Euler(0, Random.Range(-30f, 30f), 0) * home;
                     }
                     // 대부분 천천히 걷고, 가끔 속보로 이동한다.
@@ -636,6 +645,13 @@ namespace ProjectCE.Features.Hunting
             }
             speed = moving ? wanderSpeed : 0;
             if (!moving) return;
+            // 고리 순찰: 걷는 도중에 안쪽 원으로 들어서면 바로 바깥으로 꺾는다(속보는 한 번에 20m 넘게 가므로).
+            if (Pack != null && Pack.InnerRadius > 0 && leader == this)
+            {
+                var away = body.position - Pack.Home; away.y = 0;
+                if (away.magnitude < Pack.InnerRadius && Vector3.Dot(heading, away) < 0)
+                    heading = Quaternion.Euler(0, Random.Range(-50f, 50f), 0) * away;
+            }
             Face(heading, 90 * dt);
             if (Move(Flat(body.forward), wanderSpeed * dt)) return;
             // 막히면 다른 방향을 고른다.

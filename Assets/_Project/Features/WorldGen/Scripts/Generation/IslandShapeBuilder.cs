@@ -86,7 +86,8 @@ namespace ProjectCE.Features.WorldGen
             // 낮은 섬과 높은 섬이 섞여 나오게 높이도 시드로 바꿉니다.
             var relief = new DeterministicRandom(SeedHash.Combine(seed, SeedHash.Id("relief")));
             var varied = p;
-            varied.MountainHeight *= relief.Range(0.5f, 1.35f);
+            // 높은 곳은 산줄기 하나뿐이다(IslandLandmarks.Ridge). 노이즈 산은 나지막한 언덕으로만 남긴다.
+            varied.MountainHeight *= relief.Range(0.5f, 1.35f) * 0.3f;
             varied.RollingHeight *= relief.Range(0.6f, 1.6f);
             varied.CliffCoverage = Saturate(varied.CliffCoverage * relief.Range(0.2f, 1.8f));
             FillHeights(seed, varied, field);

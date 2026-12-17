@@ -21,6 +21,11 @@ namespace ProjectCE.Features.Hunting
         public float NightRadius { get; }
         readonly float dayRadius;
         public float LastBite { get; set; } = -100;
+        /// <summary>
+        /// 0보다 크면 Home 둘레 이 반지름(m) 안으로는 돌아다니며 들어가지 않는다. 늑대 굴 순찰 팀이 굴에서 떨어진 고리
+        /// (InnerRadius ~ Radius × .7) 안을 돌게 한다(12-17 사용자). 덤빌 때(추격 등)는 상관없다.
+        /// </summary>
+        public float InnerRadius { get; set; }
         /// <summary>늑대 서식지에 머무는 무리(멀리 떠나도 바로 치우지 않음).</summary>
         public bool Resident { get; set; }
 
