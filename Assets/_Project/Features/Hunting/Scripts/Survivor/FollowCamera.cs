@@ -149,8 +149,26 @@ namespace ProjectCE.Features.Hunting
         // 조준을 시작할 때 겨누기 시작하는 방향. 3인칭은 몸과 카메라 방향이 다를 수 있어, 화면이 튀지 않게 카메라가 보는 방향에서 시작한다.
         public void StartAim(float bodyYaw)
         {
-            aimYaw = ThirdPerson ? thirdYaw : bodyYaw;
+            aimYaw = ClampAimYaw(ThirdPerson ? thirdYaw : bodyYaw);
             aimPitch = AimStartPitch;
+        }
+
+        // 조준 방향을 묶어 둘 가운데 방향과 한쪽 각도(도). 앉아서 쏠 때 허리·팔이 뒤로 꺾이지 않게 쓴다(12-17 플레이테스트).
+        bool aimLimited;
+        float aimLimitCenter, aimLimitHalf;
+
+        /// <summary>on이면 조준 방향을 center ± half(도) 안으로 묶는다. 매 프레임 불러도 된다.</summary>
+        public void LimitAim(bool on, float center, float half)
+        {
+            aimLimited = on;
+            aimLimitCenter = center;
+            aimLimitHalf = half;
+        }
+
+        float ClampAimYaw(float yaw)
+        {
+            if (!aimLimited) return yaw;
+            return aimLimitCenter + Mathf.Clamp(Mathf.DeltaAngle(aimLimitCenter, yaw), -aimLimitHalf, aimLimitHalf);
         }
 
         // 조준 중이면 마우스가 조준을 돌리고, 아니면 지금 시점의 조작을 따른다.
@@ -161,7 +179,7 @@ namespace ProjectCE.Features.Hunting
             if (aiming)
             {
                 Rotating = false;
-                aimYaw += look.x * AimSpeed;
+                aimYaw = ClampAimYaw(aimYaw + look.x * AimSpeed);
                 aimPitch = Mathf.Clamp(aimPitch - look.y * AimSpeed, -35, 50);
                 // 3인칭은 조준을 풀어도 조준하던 방향을 그대로 본다.
                 if (ThirdPerson) thirdYaw = aimYaw;

@@ -187,16 +187,16 @@ namespace ProjectCE.Features.Survival
         }
 
         /// <summary>
-        /// 동료가 거점에서 깨웠을 때(H-03). HP는 AllyReviveHealth 비율, 체온·상태이상은 처음으로.
+        /// 동료가 깨웠을 때(H-03). HP는 거점이면 AllyReviveHealth, 쓰러진 자리면 AllyFieldReviveHealth 비율(12-17), 체온·상태이상은 처음으로.
         /// 포만감·수분은 깨어날 때 값보다 많으면 그대로 둔다(굶어 쓰러진 사람이 바로 다시 쓰러지지 않을 만큼만 채움).
         /// </summary>
-        public void ReviveByAlly()
+        public void ReviveByAlly(bool atBase = true)
         {
             Hunger.Reset(Mathf.Max(Hunger.Current, Tuning.RespawnHunger));
             Thirst.Reset(Mathf.Max(Thirst.Current, Tuning.RespawnThirst));
             Warmth.Reset();
             Effects.Reset();
-            Health.Revive(Tuning.AllyReviveHealth);
+            Health.Revive(atBase ? Tuning.AllyReviveHealth : Tuning.AllyFieldReviveHealth);
             Stamina.Refill();
         }
     }

@@ -62,6 +62,77 @@ namespace ProjectCE.Features.Hunting
                 hind: new[] { "HindLeg_HipSHJnt", "HindLeg_Knee1SHJnt", "HindLeg_Knee2SHJnt", "HindLeg_BallSHJnt" }),
         };
 
+        // ---- CastEmber 모델(12-17). 뼈 이름이 팩과 다르다(Pelvis·Chest·Head ...). 위치는 Blender에서 IDLE 첫 프레임을 잰 값(모델 크기 1, 미터).
+
+        /// <summary>늑대 굴 우두머리(CastEmber 우두머리 늑대 156cm R1). 골반 높이 1m, 귀 끝 1.56m.</summary>
+        public static readonly Profile AlphaWolf = new Profile
+        {
+            species = PackSpecies.Wolf,
+            rump = new Vector3(0, 1.0f, -.5f),
+            snout = new Vector3(0, 1.12f, 1.0f),
+            bodyRadius = .3f,
+            headReach = .38f,
+            // 합계 약 95kg.
+            parts = CastEmber(neck: "Neck", head: "Head", headTo: "Jaw", headLength: .32f, tail: "Tail.01", tailTo: "Tail.03",
+                front: new[] { "UpperArm", "Forearm", "Carpus", "ForePaw" }, hind: new[] { "Thigh", "Shin", "Metatarsus", "HindPaw" },
+                trunkWidth: .34f, trunkHeight: .46f, trunkMass: 60, neckRadius: .15f, headRadius: .13f, upper: .1f, lower: .055f, legMass: 3.5f),
+        };
+
+        /// <summary>박치기 바위 서식지 대머리 멧돼지(CastEmber 대머리 멧돼지 R2, 길이 1.74m·높이 1.22m).</summary>
+        public static readonly Profile BaldBoar = new Profile
+        {
+            species = PackSpecies.Boar,
+            rump = new Vector3(0, .78f, -.6f),
+            snout = new Vector3(0, .62f, .92f),
+            bodyRadius = .32f,
+            headReach = .38f,
+            // 합계 약 120kg. 머리는 아래턱(Jaw)이 아래를 향해 있어 앞쪽으로 길이만 준다.
+            parts = CastEmber(neck: "Neck.Base", head: "Head", headTo: null, headLength: .42f, tail: "Tail.Base", tailTo: "Tail.Tip",
+                front: new[] { "UpperArm", "Forearm", "ForePastern", "ForeHoof" }, hind: new[] { "Thigh", "Shin", "HindPastern", "HindHoof" },
+                trunkWidth: .5f, trunkHeight: .56f, trunkMass: 85, neckRadius: .2f, headRadius: .16f, upper: .1f, lower: .055f, legMass: 3.5f),
+        };
+
+        // CastEmber 네발짐승: 골반(Pelvis→Chest)·가슴(Chest→목) 두 상자, 목 하나, 머리 하나, 꼬리 하나, 다리마다 세 마디. 좌우는 .L·.R.
+        static PackRagdoll.Part[] CastEmber(string neck, string head, string headTo, float headLength, string tail, string tailTo,
+            string[] front, string[] hind, float trunkWidth, float trunkHeight, float trunkMass, float neckRadius, float headRadius,
+            float upper, float lower, float legMass)
+        {
+            var parts = new List<PackRagdoll.Part>
+            {
+                new PackRagdoll.Part { bone = "Pelvis", toward = "Chest", role = PackRagdoll.Role.Pelvis,
+                    width = trunkWidth, height = trunkHeight, mass = trunkMass * .5f },
+                new PackRagdoll.Part { bone = "Chest", parent = "Pelvis", toward = neck, role = PackRagdoll.Role.Chest,
+                    width = trunkWidth * 1.05f, height = trunkHeight * 1.1f, mass = trunkMass * .5f, fold = 15, twist = 10, swing = 15 },
+                new PackRagdoll.Part { bone = neck, parent = "Chest", toward = head, role = PackRagdoll.Role.Neck,
+                    radius = neckRadius, mass = trunkMass * .06f, fold = 35, twist = 20, swing = 35 },
+                new PackRagdoll.Part { bone = head, parent = neck, toward = headTo, length = headLength, role = PackRagdoll.Role.Head,
+                    radius = headRadius, mass = trunkMass * .09f, fold = 30, twist = 15, swing = 25 },
+                new PackRagdoll.Part { bone = tail, parent = "Pelvis", toward = tailTo,
+                    radius = lower, mass = legMass * .2f, fold = 50, twist = 20, swing = 50 },
+            };
+            foreach (var side in new[] { ".L", ".R" })
+            {
+                CastEmberLeg(parts, front, side, "Chest", upper, lower, legMass);
+                CastEmberLeg(parts, hind, side, "Pelvis", upper, lower, legMass);
+            }
+            return parts.ToArray();
+        }
+
+        static void CastEmberLeg(List<PackRagdoll.Part> parts, string[] joints, string side, string trunk, float upper, float lower, float mass)
+        {
+            string parent = trunk;
+            for (int i = 0; i < 3; i++)
+            {
+                parts.Add(new PackRagdoll.Part
+                {
+                    bone = joints[i] + side, parent = parent, toward = joints[i + 1] + side,
+                    radius = i == 0 ? upper : lower, mass = mass * (i == 0 ? .55f : i == 1 ? .3f : .15f) * 2,
+                    fold = i == 0 ? 60 : 70, twist = 10, swing = i == 0 ? 20 : 15,
+                });
+                parent = joints[i] + side;
+            }
+        }
+
         // 몸통은 골반(ROOT→Spine_03)·가슴(Spine_03→Spine_Top) 두 상자, 목 하나, 머리 하나, 꼬리 하나, 다리마다 세 마디.
         // 사이에 낀 뼈(Spine_01·02·04, 쇄골)는 몸을 만들지 않고 부모를 따라간다.
         static PackRagdoll.Part[] Build(string p, float trunkWidth, float trunkHeight, float trunkMass, float neckRadius, float headRadius,
@@ -107,13 +178,19 @@ namespace ProjectCE.Features.Hunting
         /// <summary>모델이 몸(body)의 +Z를 보게 돌린다(팩 모델은 원래 +Z지만, 몸에 붙일 때 기울어진 경우를 위해 골반 → 머리로 맞춘다).</summary>
         public static void FaceForward(Transform body, Transform model, Profile profile)
         {
+            FaceForward(body, model, profile.prefix + "ROOTSHJnt", profile.prefix + "Neck_TopSHJnt");
+        }
+
+        /// <summary>골반 뼈(pelvisBone) → 머리 뼈(headBone)가 몸(body)의 +Z를 보게 모델을 돌린다. CastEmber 모델(Pelvis·Head)에도 쓴다.</summary>
+        public static void FaceForward(Transform body, Transform model, string pelvisBone, string headBone)
+        {
             Transform pelvis = null, head = null;
             foreach (var t in model.GetComponentsInChildren<Transform>())
             {
-                if (t.name == profile.prefix + "ROOTSHJnt") pelvis = t;
-                else if (t.name == profile.prefix + "Neck_TopSHJnt") head = t;
+                if (t.name == pelvisBone) pelvis = t;
+                else if (t.name == headBone) head = t;
             }
-            if (!pelvis || !head) throw new System.InvalidOperationException("Missing pack bone: ROOT/Neck_Top (" + profile.species + ")");
+            if (!pelvis || !head) throw new System.InvalidOperationException("Missing bone: " + pelvisBone + "/" + headBone + " (" + model.name + ")");
             var ahead = body.InverseTransformDirection(head.position - pelvis.position);
             ahead.y = 0;
             if (ahead.sqrMagnitude < 1e-6f) return;

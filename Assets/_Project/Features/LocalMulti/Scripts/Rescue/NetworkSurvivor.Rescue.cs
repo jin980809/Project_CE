@@ -121,8 +121,8 @@ namespace ProjectCE.Features.LocalMulti
             var target = Find(id);
             if (!started || _down || field == null || !CanTend(target, "동료 깨우기")) return;
             if (Time.unscaledTime - _reviveSince < field.SurvivalRules.AllyReviveSeconds * ReviveTimeGrace) return;
-            if (!RescueBase.Contains(target.transform.position, field)) return;
-            target.TargetRevived(_nickname);
+            // 12-17 플레이테스트: 거점 밖에서도 깨울 수 있다(쓰러진 자리면 HP를 적게 받음). 물에 빠진 사람은 쓰러지자마자 사망해서 여기 오지 않는다.
+            target.TargetRevived(_nickname, RescueBase.Contains(target.transform.position, field));
         }
 
         // 쓰러져 있고, 아무도 업지 않았고, 손이 닿는 동료인지.
@@ -166,10 +166,10 @@ namespace ProjectCE.Features.LocalMulti
         public override void OnStopServer() => ReleaseCarried();
 
         [TargetRpc]
-        private void TargetRevived(string rescuer)
+        private void TargetRevived(string rescuer, bool atBase)
         {
             var field = Field;
-            if (field != null) field.ReviveByAlly(rescuer);
+            if (field != null) field.ReviveByAlly(rescuer, atBase);
         }
 
         // ---- 남의 아바타: 업힌 모습

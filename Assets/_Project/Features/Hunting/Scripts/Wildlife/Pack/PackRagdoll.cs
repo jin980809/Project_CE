@@ -6,7 +6,7 @@ namespace ProjectCE.Features.Hunting
     // Animal pack 짐승(늑대·사슴·멧돼지)의 물리 몸. WolfRagdoll·DeerRagdoll·BoarRagdoll과 같은 방식이다:
     // 기본 자세에서 만들고, 살아 있는 동안은 kinematic으로 애니메이션을 따라가다가 죽으면 놓는다.
     // 팩 뼈는 뻗는 방향이 뼈마다 제각각이라(축이 y가 아님) 부위마다 "다음 뼈" 쪽으로 돌린 작은 자식에 충돌체를 붙인다.
-    public sealed class PackRagdoll
+    public sealed class PackRagdoll : IAnimalRagdoll
     {
         public enum Role { Limb, Pelvis, Chest, Neck, Head }
 
@@ -30,8 +30,10 @@ namespace ProjectCE.Features.Hunting
         readonly Transform neck, head;
         float age, quiet;
 
-        public PackRagdoll(Transform root, PhysicsMaterial surface, Part[] parts, string what)
+        // facing: 앞·위·옆 방향을 잴 기준(없으면 root). CastEmber 모델은 임포트 때 돌아가 있어 몸(body)을 준다(12-17).
+        public PackRagdoll(Transform root, PhysicsMaterial surface, Part[] parts, string what, Transform facing = null)
         {
+            var frame = facing ? facing : root;
             float scale = root.lossyScale.z;
             skins = root.GetComponentsInChildren<SkinnedMeshRenderer>();
             var bones = new Dictionary<string, Transform>();
@@ -53,7 +55,7 @@ namespace ProjectCE.Features.Hunting
                 var toward = part.toward != null ? bone.InverseTransformPoint(Bone(part.toward).position) : Vector3.zero;
                 float unit = 1 / bone.lossyScale.x;
                 float length = part.length > 0 ? part.length * scale * unit : toward.magnitude;
-                var axis = toward.sqrMagnitude > 1e-8f ? toward.normalized : bone.InverseTransformDirection(root.forward);
+                var axis = toward.sqrMagnitude > 1e-8f ? toward.normalized : bone.InverseTransformDirection(frame.forward);
                 var shape = new GameObject("Ragdoll " + part.bone).transform;
                 shape.SetParent(bone, false);
                 shape.localRotation = Quaternion.FromToRotation(Vector3.up, axis);
@@ -62,7 +64,7 @@ namespace ProjectCE.Features.Hunting
                 if (part.height > 0)
                 {
                     // 상자의 높이(배~등)는 기본 자세에서 위를 향한 쪽에 둔다(쓰러지면 옆으로 눕게 높이가 폭보다 크다).
-                    var up = shape.InverseTransformDirection(root.up);
+                    var up = shape.InverseTransformDirection(frame.up);
                     var box = shape.gameObject.AddComponent<BoxCollider>();
                     float w = part.width * scale * unit, h = part.height * scale * unit;
                     box.size = Mathf.Abs(up.x) > Mathf.Abs(up.z) ? new Vector3(h, length, w) : new Vector3(w, length, h);
@@ -85,7 +87,7 @@ namespace ProjectCE.Features.Hunting
                 body.maxDepenetrationVelocity = 2;
                 body.solverIterations = 16;
                 body.solverVelocityIterations = 6;
-                if (part.parent != null) Connect(part, bone, root, made[part.parent]);
+                if (part.parent != null) Connect(part, bone, frame, made[part.parent]);
                 made[part.bone] = body;
                 bodies.Add(body);
                 colliders.Add(collider);

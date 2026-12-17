@@ -43,12 +43,16 @@ namespace ProjectCE.Core
 
         internal void Enqueue(GimmickCutscene.Shot[] list, bool canSkip) => queue.Enqueue((list, canSkip));
 
+        const float SkipGrace = .4f;
+        float beganAt;
+
         void Begin()
         {
             var (list, canSkip) = queue.Dequeue();
             shots = list;
             skippable = canSkip;
             index = 0;
+            beganAt = Time.unscaledTime;
             shotTime = 0;
             outTime = -1;
             GimmickCutscene.Playing = true;
@@ -96,7 +100,8 @@ namespace ProjectCE.Core
         {
             if (shots == null && outTime < 0 && queue.Count > 0) Begin();
             if (shots == null) return;
-            if (skippable && Keyboard.current != null && (Keyboard.current.spaceKey.wasPressedThisFrame || Keyboard.current.escapeKey.wasPressedThisFrame))
+            // 막 시작한 순간 눌린 Space(뛰던 중)로 바로 건너뛰지 않게 잠깐은 받지 않는다.
+            if (skippable && Time.unscaledTime - beganAt > SkipGrace && Keyboard.current != null && (Keyboard.current.spaceKey.wasPressedThisFrame || Keyboard.current.escapeKey.wasPressedThisFrame))
                 index = shots.Length;
         }
 
@@ -145,7 +150,9 @@ namespace ProjectCE.Core
             float height = shot.HeightEnd > 0 ? Mathf.Lerp(shot.Height, shot.HeightEnd, push) : shot.Height;
             float turn = shot.Orbit * (progress - .5f);
             var side = Quaternion.Euler(0, turn, 0) * shotSide;
-            var eye = focus + side * distance + Vector3.up * height;
+            var eye = shot.Eye != null
+                ? (shot.EyeEnd != null ? Vector3.Lerp(shot.Eye(), shot.EyeEnd(), push) : shot.Eye())
+                : focus + side * distance + Vector3.up * height;
             var look = Quaternion.LookRotation(focus - eye, Vector3.up);
             float blend = Smooth(shotTime / (index == 0 ? BlendSeconds : CutBlendSeconds));
             lastPos = Vector3.Lerp(fromPos, eye, blend);

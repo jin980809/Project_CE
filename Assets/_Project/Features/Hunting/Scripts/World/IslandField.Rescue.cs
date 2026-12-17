@@ -9,7 +9,9 @@ namespace ProjectCE.Features.Hunting
     // 동료 구조(H-03, 통합기획서 5-3 "동료가 업어서 거점으로 옮긴 뒤 소생시킨다").
     // - 쓰러진 동료 앞에서 [E]: 업는다. 업은 동안 느려지고(SurvivalTuning.CarryAllySpeed) 달리기·점프·조준·퀵슬롯은 쓰지 못한다.
     // - 업은 채 [E]: 내려놓는다. 업은 사람이 기절하거나 나가면 저절로 내려놓는다(방장이 정함).
-    // - 거점 안에 눕힌 동료 앞에서 [E 길게]: 치료 동작(IP_healing_torso)으로 깨운다. 떼거나 움직이거나 맞으면 처음부터.
+    // - 쓰러진 동료 앞에서 [E 길게]: 치료 동작(IP_healing_torso)으로 깨운다. 떼거나 움직이거나 맞으면 처음부터.
+    //   거점 안이면 HP를 넉넉히(AllyReviveHealth), 쓰러진 자리면 적게(AllyFieldReviveHealth) 받는다(12-17 플레이테스트).
+    // - 물에서는 업기·깨우기 모두 못 한다. 헤엄치다 쓰러지면 바로 사망하고, 업은 채 물에 들어가면 동료를 내려놓는다(12-17).
     // - 서 있는 동료가 있으면 기절해도 저절로 깨어나지 않고 기다린다. 60초(SurvivalTuning.AllyRescueSeconds) 안에
     //   구조되지 않으면 사망: 재료·음식을 잃고 거점에서 다시 시작한다(12-14 결정). 업혀 있거나 깨우는 중에는 시간이 멈춘다.
     // - 모두 쓰러졌거나 혼자면 예전처럼 깨어난다(WakeAtBase).
@@ -154,18 +156,34 @@ namespace ProjectCE.Features.Hunting
             bool free = Application.isFocused && !PlayerFocus.CursorWanted && !Stunned && !Effects.Stiff && !ActionBusy;
             if (carrying)
             {
+                // 업은 채 물에 들어가면 내려놓는다(물에서는 업을 수 없음). 내려놓인 동료는 물에 빠져 사망한다(UpdateFaint).
+                if (swimming)
+                {
+                    if (!carryDropSent)
+                    {
+                        carryDropSent = true;
+                        LayDownRequested?.Invoke();
+                        camp.Notify("물에서는 동료를 업을 수 없어요");
+                    }
+                    return;
+                }
+                carryDropSent = false;
                 if (free && HuntInput.RescueTapped) LayDownRequested?.Invoke();
                 return;
             }
-            // 물에서 쓰러진 동료도 건져야 하므로 헤엄치는 중에는 공중 판정을 보지 않는다.
-            if (!free || PlayerFocus.FuelCanHeld || Resting || Picking || butchering || treating || MovementLocked || aiming
-                || Climbing || Airborne && !swimming) return;
+            carryDropSent = false;
+            // 물에서는 업기·깨우기를 하지 않는다(12-17).
+            if (!free || swimming || PlayerFocus.FuelCanHeld || Resting || Picking || butchering || treating || MovementLocked || aiming
+                || Climbing || Airborne) return;
             nearAlly = NearestDownAlly();
             if (!nearAlly.HasValue) return;
             PlayerFocus.AllyTargeted = true;
-            if (HuntInput.RescueHoldStarted && nearAlly.Value.AtBase && !swimming) StartRevive(nearAlly.Value);
+            if (HuntInput.RescueHoldStarted) StartRevive(nearAlly.Value);
             else if (HuntInput.RescueTapped) CarryRequested?.Invoke(nearAlly.Value.Id);
         }
+
+        // 업은 채 물에 들어가 내려놓기를 한 번만 보냈는지(방장 답이 올 때까지 매 프레임 보내지 않게).
+        bool carryDropSent;
 
         RescueAlly? NearestDownAlly()
         {
@@ -210,7 +228,7 @@ namespace ProjectCE.Features.Hunting
 
         void TickRevive(float dt)
         {
-            bool ready = TryAlly(reviveId, out var ally) && ally.Down && ally.Carrier == 0 && ally.AtBase;
+            bool ready = TryAlly(reviveId, out var ally) && ally.Down && ally.Carrier == 0;
             if (!ready || !HuntInput.RescueHeld || HuntInput.MovePressed || PlayerFocus.CursorWanted || !Application.isFocused
                 || Health.Hits != reviveHits || stunned > 0 || Pinned || Effects.Stiff || swimming)
             {
@@ -228,11 +246,11 @@ namespace ProjectCE.Features.Hunting
             ReviveFinished?.Invoke(reviveId);
         }
 
-        /// <summary>동료가 거점에서 나를 깨웠다. 그 자리에서 일어나고 가방은 그대로다.</summary>
-        public void ReviveByAlly(string rescuer)
+        /// <summary>동료가 나를 깨웠다. 그 자리에서 일어나고 가방은 그대로다. atBase가 아니면(쓰러진 자리) HP를 적게 받는다.</summary>
+        public void ReviveByAlly(string rescuer, bool atBase = true)
         {
             if (!Health.Fainted) return;
-            Vitals.ReviveByAlly();
+            Vitals.ReviveByAlly(atBase);
             knock = Vector3.zero;
             stunned = 0;
             ClearPin();
@@ -278,7 +296,7 @@ namespace ProjectCE.Features.Hunting
         {
             if (Carried && TryAlly(myCarrier, out var carrier)) return carrier.Name + " 님이 업고 있어요 (사망까지 " + Mathf.CeilToInt(Health.FaintLeft) + "초, 업힌 동안 멈춤)";
             if (awaitingRescue && BeingRevived) return "동료가 깨우고 있어요…";
-            if (awaitingRescue) return "기절했어요… " + Mathf.CeilToInt(Health.FaintLeft) + "초 안에 동료가 거점으로 업고 가 깨워 주지 않으면 사망해요";
+            if (awaitingRescue) return "기절했어요… " + Mathf.CeilToInt(Health.FaintLeft) + "초 안에 동료가 깨워 주지 않으면 사망해요";
             return "기절했어요… " + Mathf.CeilToInt(Health.FaintLeft) + "초 뒤 " + WakePlaceName + "에서 깨어납니다 (재료·음식을 잃고 장비는 남아요)";
         }
 
@@ -288,9 +306,9 @@ namespace ProjectCE.Features.Hunting
             if (allyHeld) return "[E] 동료 내려놓기";
             if (!nearAlly.HasValue) return null;
             var ally = nearAlly.Value;
-            return ally.AtBase && !swimming
+            return ally.AtBase
                 ? "[E 길게] " + ally.Name + " 님 깨우기   [E] 업기"
-                : "[E] " + ally.Name + " 님 업기   (거점으로 옮기면 깨울 수 있어요)";
+                : "[E 길게] " + ally.Name + " 님 깨우기 (HP 적게)   [E] 업기 (거점에서 깨우면 HP 넉넉히)";
         }
 
         void ClearRescue()

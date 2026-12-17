@@ -5,7 +5,7 @@ using Newtonsoft.Json.Linq;
 namespace ProjectCE.Core
 {
     /// <summary>
-    /// 고른 꾸미기 옷(부위마다 옷 id 하나). 빈 문자열은 기본 옷.
+    /// 고른 꾸미기 옷(부위마다 옷 id 하나). 빈 문자열은 기본 옷, <see cref="Bare"/>는 벗은 것.
     ///
     /// 번호가 아니라 id로 들고 있는 이유: 옷을 추가하거나 순서를 바꿔도 이미 저장한 차림이 다른 옷으로 바뀌지 않게.
     /// 계정(로비 서버)에는 JSON으로, 대기실에서는 문자열 하나로 주고받는다. 둘 다 밖에서 온 값이라 이상하면 기본 옷으로 읽는다.
@@ -13,6 +13,9 @@ namespace ProjectCE.Core
     public readonly struct CharacterLook : IEquatable<CharacterLook>
     {
         public const int PartCount = 4;
+        /// <summary>그 부위에 아무것도 입지 않는다는 id. 저장된 차림에도 들어가므로 바꾸지 않는다.</summary>
+        public const string Bare = "None";
+
         private const int MaxIdLength = 32;
         private const char Separator = '|';
 
@@ -45,6 +48,13 @@ namespace ProjectCE.Core
             part == CosmeticPart.Top ? id : _top,
             part == CosmeticPart.Bottom ? id : _bottom,
             part == CosmeticPart.Shoes ? id : _shoes);
+
+        /// <summary>벗은 부위를 뺀, 이 차림으로 입고 있는 것들.</summary>
+        public TravelWear Worn => new TravelWear((byte)(
+            (Get(CosmeticPart.Hat) != Bare ? TravelWear.Hat : 0)
+            | (Get(CosmeticPart.Top) != Bare ? TravelWear.Top : 0)
+            | (Get(CosmeticPart.Bottom) != Bare ? TravelWear.Bottom : 0)
+            | (Get(CosmeticPart.Shoes) != Bare ? TravelWear.Shoes : 0)));
 
         // ---- 계정 저장 ----
 

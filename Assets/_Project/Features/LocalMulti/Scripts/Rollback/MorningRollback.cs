@@ -18,7 +18,7 @@ namespace ProjectCE.Features.LocalMulti
     ///
     /// 방장 섬과 각자의 가방·장비·수치는 <see cref="WorldSaveRunner.RollbackToMorning"/>이 되돌린다(플레이어 칸이 참가자에게도 보냄).
     /// 시계·연료통·건축물은 원래 있던 동기화가 바뀐 것을 찾아 알린다. 여기서는 그 동기화가 알리지 않는 것만 참가자에게 맞춘다:
-    /// 채집물, 바닥 아이템, 판 땅, 모닥불, 사라진 덤불.
+    /// 채집물, 바닥 아이템, 판 땅, 모닥불, 모닥불·증류기 칸, 사라진 덤불.
     ///
     /// 아침 저장본이 없거나 실패하면 아무도 옮기지 않는다. 그러면 원래대로 각자 깨어난다(IslandField.WakeAtBase).
     /// 동물과 딴 열매는 저장본에 없어서 되돌리지 않는다.
@@ -30,6 +30,8 @@ namespace ProjectCE.Features.LocalMulti
 
         // 없어진 채집물은 되돌린 다음 프레임에 다시 나타난다. 그 뒤의 상태를 보낸다.
         private const float NodeSettleSeconds = .3f;
+        // LocalStationSync가 새 증류기를 찾는 간격(0.2초)보다 길게.
+        private const float StationSettleSeconds = .5f;
 
         // 새 섬의 첫 아침 저장본은 섬이 열리자마자 만들어져서, 그때는 가방을 보고한 사람이 없다.
         // 그대로 두면 첫날에는 사람이 되돌아가지 않는다. 처음 이 시간(초) 안에 들어온 사람까지 담아 다시 저장한다.
@@ -124,18 +126,21 @@ namespace ProjectCE.Features.LocalMulti
                 // 일부 칸만 되돌아갔을 수 있으므로 섬은 그래도 맞춘다.
                 SyncIsland(items);
                 StartCoroutine(SyncNodes(nodes));
+                StartCoroutine(SyncStations());
                 return;
             }
 
             LocalBuildSync.Instance?.RemoveFiresNotIn(SavedFires(runner));
             SyncIsland(items);
             StartCoroutine(SyncNodes(nodes));
+            StartCoroutine(SyncStations());
 
             var bushKeys = new List<Vector3Int>();
             var bushLefts = new List<float>();
             if (_field != null) _field.CollectClearedBushes(bushKeys, bushLefts);
             var keys = bushKeys.ToArray();
             var lefts = bushLefts.ToArray();
+            PlayerSpotKeeper.ResendRests();
             foreach (var pair in restores)
             {
                 if (pair.Key == null || pair.Key.connectionToClient == null) continue;
@@ -192,6 +197,16 @@ namespace ProjectCE.Features.LocalMulti
                 i++;
             }
             if (ids.Count > 0) SendToGuests(msg);
+        }
+
+        // 평소 동기화(LocalStationSync)는 내용이 있는 칸만 다시 보낸다. 되돌려서 빈 칸은 여기서 보내야 참가자 화면에서도 비워진다.
+        // 새로 놓은 증류기에 번호가 붙고 참가자에게 알려진 뒤에 보낸다.
+        private static IEnumerator SyncStations()
+        {
+            yield return new WaitForSecondsRealtime(StationSettleSeconds);
+            if (!NetworkServer.active) yield break;
+            foreach (var station in ProcessStation.All)
+                if (station != null && station.NetId != 0) SendToGuests(LocalStationSync.ContentsMessage(station));
         }
 
         // 저장 칸이 만드는 목록을 그대로 쓴다. 채집물 번호 규칙을 여기에 또 적으면 한쪽만 바뀔 수 있다.

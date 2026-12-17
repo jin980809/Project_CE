@@ -29,6 +29,9 @@ namespace ProjectCE.Features.WorldGen
         private Vector3 _nestHomeLocal;
         private Quaternion _nestHomeRotation;
         private GameObject _can;
+        // 둥지에 앉은 흰 앵무새(12-17). 둥지가 떨어지면 날아가고, 아침 되감기로 둥지가 다시 걸리면 새로 앉힌다.
+        private NestBird _bird;
+        private Transform _perch;
         private Func<float, float, float> _groundAt;
         private float _radius = 3f;
         private Quaternion _restRotation;
@@ -64,6 +67,15 @@ namespace ProjectCE.Features.WorldGen
             {
                 _nestHomeLocal = _nest.localPosition;
                 _nestHomeRotation = _nest.localRotation;
+                // 둥지 모델(CE_TwigNest)의 Bird_Perch에 새 발을 맞춘다. 없으면 둥지 위에 앉힌다.
+                foreach (var t in _nest.GetComponentsInChildren<Transform>(true))
+                    if (t.name == "Bird_Perch")
+                    {
+                        _perch = t;
+                        break;
+                    }
+                if (_perch == null) _perch = _nest;
+                if (GimmickStates.Get(DroppedKey) == 0) _bird = NestBird.Perch(_perch, transform.position);
             }
         }
 
@@ -148,6 +160,13 @@ namespace ProjectCE.Features.WorldGen
             if (_nest == null && _can == null) return;
             // 바위가 흔들려도 떨어진 둥지는 따라 움직이지 않게 바위에서 떼어 낸다.
             if (_nest != null) _nest.SetParent(transform.parent, true);
+            // 새는 둥지가 떨어질 때 놀라 날아가고, 이미 떨어진 채로 불러온 섬에는 없다.
+            if (_bird != null)
+            {
+                if (live) _bird.FlyOff(transform.position);
+                else Destroy(_bird.gameObject);
+                _bird = null;
+            }
             var from = _nest != null ? _nest.position : _can.transform.position;
             _landY = _groundAt != null ? _groundAt(from.x, from.z) : transform.position.y;
             if (live)
@@ -225,6 +244,7 @@ namespace ProjectCE.Features.WorldGen
             _nest.SetParent(transform, false);
             _nest.localPosition = _nestHomeLocal;
             _nest.localRotation = _nestHomeRotation;
+            if (_bird == null) _bird = NestBird.Perch(_perch, transform.position);
         }
     }
 }

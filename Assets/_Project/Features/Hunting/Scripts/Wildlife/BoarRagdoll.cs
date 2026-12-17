@@ -5,7 +5,7 @@ namespace ProjectCE.Features.Hunting
 {
     // 멧돼지 물리 몸. RatRagdoll과 같은 방식(기본 자세에서 만들고, 살아 있는 동안은 kinematic으로 애니메이션을 따라감)이지만
     // 멧돼지는 허리에 매달지 않으므로 꼬리 잡기·허리 고정은 없다.
-    public sealed class BoarRagdoll
+    public sealed class BoarRagdoll : IAnimalRagdoll
     {
         sealed class Part
         {

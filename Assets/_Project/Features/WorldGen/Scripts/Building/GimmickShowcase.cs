@@ -52,6 +52,37 @@ namespace ProjectCE.Features.WorldGen
             _canHeight = height;
         }
 
+        // 도입 컷을 직접 짜는 기믹(늑대 굴: 굴 → 우두머리 → 굴 안 연료통). null이면 기본(구조물 → 연료통).
+        private System.Func<GimmickShowcase, GimmickCutscene.Shot[]> _introShots;
+
+        /// <summary>도입 컷을 직접 짠다. 연출을 시작할 때 부른다.</summary>
+        public void SetIntro(System.Func<GimmickShowcase, GimmickCutscene.Shot[]> shots) => _introShots = shots;
+
+        /// <summary>연료통 모델(없으면 null).</summary>
+        public GameObject CanProp => _can;
+
+        /// <summary>도입 연출에 쓰는 글(구조물, 연료통).</summary>
+        public string StructureCaption => _structureCaption;
+        public string CanCaption => _canCaption;
+
+        /// <summary>구조물 전체를 넓게 보여 주며 조금씩 다가가는 컷.</summary>
+        public GimmickCutscene.Shot StructureShot(float seconds)
+        {
+            System.Func<Vector3> middle = () => transform.position + Vector3.up * (_height * .45f);
+            float wide = Mathf.Max(_height, _width) * 1.1f + 6f;
+            return new GimmickCutscene.Shot
+            {
+                Focus = middle,
+                Distance = wide,
+                DistanceEnd = wide * .85f,
+                Height = _height * .25f + 2f,
+                Seconds = seconds,
+                Orbit = 0f,
+                From = _viewFrom,
+                Caption = _structureCaption,
+            };
+        }
+
         /// <summary>이 기믹의 연료통 모델(섬 생성이 놓은 것).</summary>
         public GameObject Can
         {
@@ -120,6 +151,12 @@ namespace ProjectCE.Features.WorldGen
             if (GimmickCutscene.SeenIntro(_key)) return;
             GimmickCutscene.MarkIntro(_key);
             if (_can != null && !FuelCanRelease.IsAtHome(_can)) return;
+            GimmickCutscene.RaiseIntro(_key);
+            if (_introShots != null)
+            {
+                GimmickCutscene.Play(true, _introShots(this));
+                return;
+            }
             // 1) 구조물 전체를 넓게(조금씩 다가감). 2) 같은 자리에서 이어 연료통 쪽으로 시선을 옮기며 가까이 다가간다.
             // 두 컷 모두 돌지 않아(Orbit 0) 1의 끝 자리가 2의 처음 자리와 같아 끊기지 않는다.
             System.Func<Vector3> middle = () => transform.position + Vector3.up * (_height * .45f);

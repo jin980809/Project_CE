@@ -12,6 +12,8 @@ namespace ProjectCE.Features.Hunting
         const float PupScale = 1.5f;
         // 굴 가운데(통 자리)에서 새끼를 두는 거리(m).
         const float PupSpreadMin = 1.2f, PupSpreadMax = 2.6f;
+        // 둥지에 눕힐 때 둥지 가운데에서 떨어진 거리(m).
+        const float NestSpreadMin = .25f, NestSpreadMax = .55f;
         // 찾은 땅이 굴 바닥보다 이만큼(m) 넘게 높거나 낮으면 굴 지붕·바깥 비탈을 찾은 것으로 보고 굴 바닥 높이를 쓴다.
         const float PupFloorSlack = .8f;
 
@@ -63,16 +65,21 @@ namespace ProjectCE.Features.Hunting
         }
 
         /// <summary>방장(혼자): 늑대 굴 가운데(home, 굴 안 통 자리) 둘레에 새끼 count마리를 둔다. 둔 마릿수.</summary>
-        internal int SpawnPups(Vector3 home, int count)
+        // nested: 둥지 안(home = 둥지 바닥 가운데)에 바짝 붙여 눕혀 둔다. 다가가도 달아나지 않는다(12-17 사용자: 등을 돌려 어색했음).
+        internal int SpawnPups(Vector3 home, int count, bool nested = false)
         {
             int placed = 0;
             float yaw = Random.Range(0f, 360f);
             for (int i = 0; i < count; i++)
             {
+                float spread = nested ? Random.Range(NestSpreadMin, NestSpreadMax) : Random.Range(PupSpreadMin, PupSpreadMax);
                 var at = home + Quaternion.Euler(0, yaw + i * (360f / Mathf.Max(1, count)) + Random.Range(-25f, 25f), 0)
-                    * Vector3.forward * Random.Range(PupSpreadMin, PupSpreadMax);
+                    * Vector3.forward * spread;
                 if (!GroundPoint(at, out var ground) || Mathf.Abs(ground.y - home.y) > PupFloorSlack) ground = new Vector3(at.x, home.y, at.z);
-                if (AddPupAt(ground, Quaternion.Euler(0, Random.Range(0f, 360f), 0), home) != null) placed++;
+                var pup = AddPupAt(ground, Quaternion.Euler(0, Random.Range(0f, 360f), 0), home);
+                if (pup == null) continue;
+                if (nested) pup.Nest();
+                placed++;
             }
             return placed;
         }

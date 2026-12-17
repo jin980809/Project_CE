@@ -3,11 +3,11 @@ using UnityEngine;
 
 namespace ProjectCE.Features.Hunting
 {
-    // 전원 기절 되돌리기(H-04): 내 생존자를 처음 자리에 다시 세운다. 로컬 멀티(NetworkSurvivor.Rollback)가 부른다.
+    // 전원 기절 되돌리기(H-04): 내 생존자를 깨어나는 자리에 다시 세운다. 로컬 멀티(NetworkSurvivor.Rollback)가 부른다.
     public sealed partial class IslandField
     {
         /// <summary>
-        /// 아침 저장본의 가방·수치를 받은 뒤에 부른다. 아침에 서 있던 자리는 저장하지 않으므로 처음 자리로 옮긴다.
+        /// 아침 저장본의 가방·수치를 받은 뒤에 부른다. 아침에 서 있던 자리가 아니라 깨어나는 자리(WakePoint)로 옮긴다.
         /// WakeAtBase와 달리 가방은 그대로 둔다(이미 아침 것). 허리에 매단 짐승과 타던 횃불은 아침 뒤에 생긴 것이라 치운다.
         /// </summary>
         public void RollbackToStart()

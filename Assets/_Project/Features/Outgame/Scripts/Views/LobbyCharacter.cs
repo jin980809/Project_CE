@@ -1,3 +1,4 @@
+using ProjectCE.Core;
 using UnityEngine;
 using UnityEngine.Animations;
 using UnityEngine.Playables;
@@ -8,7 +9,7 @@ namespace ProjectCE.Features.Outgame
     /// 대기실에 서 있는 캐릭터 한 명의 동작: 서 있기를 반복하다가, 시키면 몸짓(인사·환호)을 한 번 하고 돌아온다.
     /// 클립 두 개만 섞으면 돼서 Animator Controller 에셋 없이 코드로 연결한다.
     /// </summary>
-    public sealed class LobbyCharacter : MonoBehaviour
+    public sealed class LobbyCharacter : MonoBehaviour, ITravelWear
     {
         // 서 있기 ↔ 몸짓이 넘어가는 시간(초)
         private const float Blend = .25f;
@@ -19,6 +20,22 @@ namespace ProjectCE.Features.Outgame
         private AnimationClipPlayable _gesture;
         private float _gestureTime;
         private float _gestureLength;
+        private GameObject _shoes;
+
+        /// <summary>입고 있는 옷. 모자·셔츠·바지는 모델의 옷(SurvivorOutfit)이 이 값을 보고 스스로 켜고 끈다.</summary>
+        public TravelWear WornTravelGear { get; private set; }
+
+        /// <summary>벗을 수 있게 따로 받아 두는 신발. 못 만들었으면 null.</summary>
+        public void SetShoes(GameObject shoes) => _shoes = shoes;
+
+        public void Wear(TravelWear wear)
+        {
+            WornTravelGear = wear;
+            if (_shoes != null)
+            {
+                _shoes.SetActive(wear.Has(TravelWear.Shoes));
+            }
+        }
 
         /// <summary>서 있는 동작을 시작한다. offset(초)만큼 앞선 곳부터 틀어 여러 명이 똑같이 움직이지 않게 한다.</summary>
         public void Init(Animator animator, AnimationClip idle, float offset)
