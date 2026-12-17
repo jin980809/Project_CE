@@ -4938,14 +4938,13 @@ namespace ProjectCE.Features.Hunting
             return false;
         }
 
-        // 솔로 기절 뒤 깨어나는 자리. 거점(쉼터 키트)을 짓기 전에는 처음 선 자리에서 깨어난다(12-07 확정 K03).
-        // 본진 모닥불은 쉼터가 아니라서 깨어나는 자리가 되지 않는다.
+        // 기절 뒤 깨어나는 자리. 마지막으로 앉은 모닥불이 있으면 그 곁(12-17, IslandField.Respawn), 없으면 처음 선 자리.
         // 쉼터 키트(K07-03)와 거점 시스템이 생기면 HasShelter·IBaseZone.WakeUpPoint로 바꾼다(docs/INVENTORY_INTERFACE.md 7장).
         bool HasShelter => false;
 
-        string WakePlaceName => HasShelter ? "거점" : "처음 자리";
+        string WakePlaceName => HasShelter ? "거점" : RespawnFireStands ? "마지막에 앉은 모닥불" : "처음 자리";
 
-        Vector3 WakePoint() => GroundAt(spawnPoint, out var ground) ? ground : spawnPoint;
+        Vector3 WakePoint() => TryRespawnPoint(out var seat) ? seat : GroundAt(spawnPoint, out var ground) ? ground : spawnPoint;
 
         // 모닥불 세트를 놓을 수 있는 자리인지(기획서 5-3: 평평한 땅, 물 위 제외, 다른 모닥불과 최소 거리, 개수 상한).
         internal bool CheckCampfireSpot(Vector3 at, Transform person, out Vector3 floor, out string reason)
