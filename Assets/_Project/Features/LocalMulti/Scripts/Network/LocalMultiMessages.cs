@@ -642,5 +642,18 @@ namespace ProjectCE.Features.LocalMulti
             public string With;
             public byte[] Map;
         }
+
+        // ---- 연료통 기믹 상태 (12-16, LocalGimmickSync) ----
+
+        /// <summary>
+        /// 방장 → 참가자: 기믹 상태 값 하나(Core GimmickStates). 박치기 바위 횟수, 둥지가 떨어졌는지, 늑대 우두머리 등.
+        /// Live = 지금 일어난 일(흔들림·떨어지는 연출을 보임). 늦게 들어온 사람·아침 되감기는 false.
+        /// </summary>
+        public struct GimmickState : NetworkMessage
+        {
+            public string Key;
+            public int Value;
+            public bool Live;
+        }
     }
 }

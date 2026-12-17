@@ -1,3 +1,4 @@
+using ProjectCE.Core;
 using UnityEngine;
 
 namespace ProjectCE.Features.WorldGen
@@ -25,15 +26,29 @@ namespace ProjectCE.Features.WorldGen
         {
             if (_canopy == null || _canopy.Length == 0) return;
             float target = 1f;
-            if (FocusPoint(out var focus))
+            // 기믹 카메라 연출 중 카메라가 나무 가까이 있으면 수관을 흐려 윗가지의 연료통이 보이게 한다(12-16).
+            if (GimmickCutscene.Playing && CameraNear(CutsceneNear)) target = FadedAlpha;
+            else if (FocusPoint(out var focus))
             {
                 var d = focus - transform.position;
                 d.y = 0f;
                 float t = Mathf.InverseLerp(Near, Far, d.magnitude);
                 target = Mathf.Lerp(FadedAlpha, 1f, t);
             }
-            _alpha = Mathf.MoveTowards(_alpha, target, Speed * Time.deltaTime);
+            // 연출로 시간이 멈춰 있어도 흐려지게 멈추지 않는 시간으로 센다.
+            _alpha = Mathf.MoveTowards(_alpha, target, Speed * Time.unscaledDeltaTime);
             Apply();
+        }
+
+        private const float CutsceneNear = 60f;
+
+        private bool CameraNear(float range)
+        {
+            var cam = Camera.main;
+            if (cam == null) return false;
+            var d = cam.transform.position - transform.position;
+            d.y = 0f;
+            return d.sqrMagnitude <= range * range;
         }
 
         // 쿼터뷰 카메라는 생존자를 화면 가운데에 둡니다. 가운데 광선이 나무 밑동 높이 평면과 만나는 점을 생존자 자리로 봅니다.

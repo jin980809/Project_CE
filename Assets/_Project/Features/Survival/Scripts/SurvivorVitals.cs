@@ -39,6 +39,8 @@ namespace ProjectCE.Features.Survival
         /// </summary>
         public bool TakeDamage(float amount, Vector3 source, bool canBleed = true)
         {
+            // 기믹 카메라 연출을 보는 동안은 다치지 않는다(멀티는 시간을 멈추지 않으므로, 12-16).
+            if (GimmickCutscene.Protecting) return false;
             if (!Health.TakeDamage(amount, source)) return false;
             if (canBleed && Health.Alive) Effects.TryApply(SurvivorStatusEffects.Effect.Bleeding, Tuning.HitBleedChance);
             return true;
@@ -113,6 +115,8 @@ namespace ProjectCE.Features.Survival
         public bool TickNeeds(float dt, RestPose pose, bool running, bool walking, bool night, bool nearFire, bool torchHeld, SurvivorTemperature.Rest restPlace,
             SurvivorTemperature.Weather weather = SurvivorTemperature.Weather.Clear, TravelWear clothing = default, bool inWater = false)
         {
+            // 기믹 카메라 연출을 보는 동안은 허기·출혈·체온이 흐르지 않는다(12-16).
+            if (GimmickCutscene.Protecting) return false;
             if (Health.Fainted) return false;
             float activity = Activity(pose, running, walking);
             Hunger.Tick(dt, activity, Effects.HungerCap);

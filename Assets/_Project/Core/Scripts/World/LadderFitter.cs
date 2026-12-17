@@ -42,6 +42,8 @@ namespace ProjectCE.Core
         private static readonly float[] TopBacks = { .35f, .9f, 1.6f, 2.4f, 3.3f };
         private static readonly float[] Leans = { 3f, 7f, 11f, 15f, 19f, 23f, 27f };
         private const float WallReach = 2.8f, MinWallRise = 1.5f;
+        // 위에서 내려 놓을 때 가장자리가 발에서 이만큼(m, 평면) 안이어야 한다. 사다리 발이 Reach(3m) 안에 오게 한다.
+        private const float TopEdgeReach = 2f;
         private const int MaxEdges = 12;
         // 사람 쪽으로 걸어 나올 때 한 걸음(.2m)에 이만큼(m) 낮아지면 가장자리로 본다. 바위 끝은 둥글어서 뚝 끊기지 않는다.
         private const float EdgeDrop = .35f;
@@ -106,6 +108,31 @@ namespace ProjectCE.Core
                 if (best < float.MaxValue) return true;
             }
             return false;
+        }
+
+        /// <summary>
+        /// feet에 서서 look(수평)으로 절벽 아래를 내려다보는 사람 앞 가장자리에 사다리를 걸쳐 아래로 내려 놓을 자리를 찾는다(12-16 사용자).
+        /// 위에 올라선 뒤 내려갈 길을 만들 때 쓴다. 가장자리에서 아래로 맞추는 방법은 벽 앞에서 놓을 때(TryFindAt)와 같다.
+        /// side는 사람에서 옆으로 옮긴 거리(Sides).
+        /// </summary>
+        public static bool TryFindFromTop(Vector3 feet, Vector3 look, float side, out LadderAnchor spot)
+        {
+            spot = default;
+            var origin = feet + Vector3.Cross(Vector3.up, look) * side;
+            // 서 있는(옆으로 옮긴) 자리의 땅에서 바라보는 쪽으로 걸어 나가 끊기는 곳.
+            if (!Physics.Raycast(origin + Vector3.up * .8f, Vector3.down, out var ground, 1.6f, Mask, QueryTriggerInteraction.Ignore)
+                || ground.normal.y < .65f || Trees.Contains(ground.collider)) return false;
+            if (!WalkToEdge(ground.point, look, out var edge)) return false;
+            var gap = edge - feet;
+            if (gap.x * gap.x + gap.z * gap.z > TopEdgeReach * TopEdgeReach) return false;
+            float best = float.MaxValue;
+            foreach (float lean in Leans)
+            {
+                if (!TryFit(edge + look * .4f, look, lean, MinWallRise, out var fit) || fit.UpperGap >= best) continue;
+                best = fit.UpperGap;
+                spot = fit.Anchor;
+            }
+            return best < float.MaxValue;
         }
 
         private static float Rank(in Edge edge) => Mathf.Round(edge.Point.y / .4f) * .4f - (edge.Turn == 0 ? 0f : .05f);

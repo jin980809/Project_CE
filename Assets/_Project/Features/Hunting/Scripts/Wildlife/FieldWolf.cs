@@ -11,7 +11,16 @@ namespace ProjectCE.Features.Hunting
     public sealed class FieldWolf : System.IDisposable
     {
         // Dead는 맨 끝이어야 한다(SetAct가 Dead 이상은 받지 않음).
-        enum State { Wander, Howl, Growl, Chase, Bite, Retreat, Flinch, Pin, Thrown, Track, Circle, Dead }
+        enum State { Wander, Howl, Growl, Chase, Bite, Retreat, Flinch, Pin, Thrown, Track, Circle, Flee, Dead }
+
+        // ---- 늑대 굴 우두머리(GDD 4-1, 12-16) ----
+        // 우두머리는 몸집이 크고 털 색이 다르다. 맞는 피해를 이 비율로 줄여 보통 늑대보다 두 배 버틴다.
+        const float AlphaSize = 1.3f, AlphaToughness = .5f;
+        static readonly Color AlphaFur = new Color(.36f, .33f, .31f, 1f);
+        // 우두머리가 잡혀 달아날 때 빠르기(추격 최고 속도 비율). 달아나는 동안은 생존자를 노리지 않는다.
+        const float FleeShare = .9f;
+        // 쫓아오라고 부른 자리(Lure)에서 이만큼(m)보다 멀면 그쪽으로 달려가고, 가까우면 평소처럼 노린다.
+        const float LureNear = 14f, LureShare = .8f;
 
         // 클립 순서(FieldMotion 입력). 0 IDLE, 1~3 걸음(같은 박자로 섞음), 4~ 한 번 하는 동작.
         const int AttackClip = 4, HitClip = 5, HowlClip = 6, GrowlClip = 7;
@@ -220,12 +229,61 @@ namespace ProjectCE.Features.Hunting
             return v.sqrMagnitude > 1e-6f ? v.normalized : Vector3.forward;
         }
 
+        /// <summary>늑대 굴 우두머리(크고 털 색이 다르며 더 버팀). 방장이 정하고 참가자 화면은 모습만 따라 한다.</summary>
+        public bool Alpha { get; private set; }
+
+        // 방장이 쫓아오라고 부른 자리(늑대 굴 통을 든 사람). 없으면 null.
+        Vector3? lure;
+
+        /// <summary>
+        /// 늑대 굴 통을 든 사람 쪽으로 부른다(at). 돌아다니는 대신 그쪽으로 달려가다 가까워지면 평소처럼 알아채고 덤빈다.
+        /// null이면 부르기를 그만둔다(통을 내려놓았거나 쫓는 거리 밖으로 나감). 방장 PC에서만 쓴다.
+        /// </summary>
+        public void Summon(Vector3? at)
+        {
+            lure = at;
+            if (at == null || Dead) return;
+            // 달아난 뒤 쉬던 늑대도 바로 돌아온다.
+            calm = 0;
+            if (state == State.Flee || state == State.Howl || state == State.Track) BeginWander();
+        }
+
+        public bool Summoned => lure != null;
+
+        /// <summary>우두머리로 만든다: 몸을 키우고 털을 어둡게 칠한다. 두 번 불러도 한 번만 바뀐다.</summary>
+        public void MakeAlpha()
+        {
+            if (Alpha) return;
+            Alpha = true;
+            body.localScale *= AlphaSize;
+            // 재질은 그대로 두고(맞으면 깜빡이는 HitFlash가 재질 목록을 바꿨다 되돌림) 렌더러 속성으로만 칠한다.
+            var block = new MaterialPropertyBlock();
+            foreach (var r in body.GetComponentsInChildren<Renderer>(true))
+            {
+                r.GetPropertyBlock(block);
+                block.SetColor("_BaseColor", AlphaFur);
+                block.SetColor("_Color", AlphaFur);
+                r.SetPropertyBlock(block);
+            }
+        }
+
+        /// <summary>우두머리가 잡혔다: from(굴)에서 멀어지는 쪽으로 seconds초 달아난 뒤, calmSeconds 동안 사람을 노리지 않고 돌아다닌다.</summary>
+        public void Flee(Vector3 from, float seconds, float calmSeconds)
+        {
+            if (Dead) return;
+            state = State.Flee;
+            heading = Flat(body.position - from);
+            timer = seconds;
+            calm = Mathf.Max(calm, calmSeconds);
+            moving = true;
+        }
+
         // 화살·창에 맞음. 머리면 2, 몸통이면 1. 체력이 남으면 움찔한 뒤 쏜 쪽으로 달려든다. 죽었으면 true.
         public bool Hit(Vector3 blow, Vector3 point, float damage = 1)
         {
             if (Dead) return false;
             bool headShot = (point - Nose).sqrMagnitude < HeadReach * HeadReach * body.lossyScale.z * body.lossyScale.z;
-            if (wound.Hurt((headShot ? 2 : 1) * damage))
+            if (wound.Hurt((headShot ? 2 : 1) * damage * (Alpha ? AlphaToughness : 1f)))
             {
                 Kill(blow, point);
                 return true;
@@ -417,6 +475,13 @@ namespace ProjectCE.Features.Hunting
                     if (calm <= 0 && targetable && distance < GiveUp) BeginGrowl(GrowlAgain);
                     else BeginWander();
                     break;
+                case State.Flee:
+                    // 우두머리가 잡혔다: 굴에서 멀어지는 쪽으로 달아난다. 막히면 조금 틀어 계속 달아난다.
+                    speed = Mathf.MoveTowards(speed, ChaseSpeed * FleeShare, ChaseSpeed / ChaseRamp * dt);
+                    Face(heading, 360 * dt);
+                    if (!Move(Flat(body.forward), speed * dt)) heading = Quaternion.Euler(0, Random.Range(-70f, 70f), 0) * heading;
+                    if (timer <= 0) BeginWander();
+                    break;
             }
             Animate(dt);
         }
@@ -435,6 +500,21 @@ namespace ProjectCE.Features.Hunting
 
         void Wander(float dt)
         {
+            // 늑대 굴 통을 든 사람 쪽으로 불렸다: 가까워질 때까지 달려간다. 가까우면 아래 평소 돌아다니기에서 알아채고 덤빈다.
+            if (lure is Vector3 target)
+            {
+                var toLure = target - body.position; toLure.y = 0;
+                if (toLure.magnitude > LureNear)
+                {
+                    moving = true;
+                    heading = toLure;
+                    timer = Mathf.Max(timer, .5f);
+                    speed = wanderSpeed = ChaseSpeed * LureShare;
+                    Face(heading, 360 * dt);
+                    if (!Move(Flat(body.forward), wanderSpeed * dt)) heading = Quaternion.Euler(0, Random.Range(-70f, 70f), 0) * heading;
+                    return;
+                }
+            }
             var leader = Pack?.Leader;
             if (leader != null && leader != this)
             {

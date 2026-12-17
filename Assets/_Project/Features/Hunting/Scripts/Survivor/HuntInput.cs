@@ -12,8 +12,9 @@ namespace ProjectCE.Features.Hunting
         // 예전 Input Manager의 "Mouse X/Y" 감도(0.1)와 같은 크기로 맞춘다.
         const float MouseSensitivity = .1f;
 
-        static Keyboard Keys => Keyboard.current;
-        static Mouse Pointer => Mouse.current;
+        // 기믹 카메라 연출 중에는 조작을 받지 않는다(키보드·마우스가 없는 것처럼, 12-16).
+        static Keyboard Keys => GimmickCutscene.Playing ? null : Keyboard.current;
+        static Mouse Pointer => GimmickCutscene.Playing ? null : Mouse.current;
 
         // WASD와 화살표: 예전 GetAxisRaw("Horizontal"/"Vertical")처럼 -1, 0, 1.
         public static Vector2 Move

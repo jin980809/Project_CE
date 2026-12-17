@@ -547,16 +547,15 @@ namespace ProjectCE.Editor
             var frame = MakePanel(screen, "Frame", Color.clear, Center(0, -10, 1820, 1000));
             MakePanel(frame, "Header", PanelColor, TopLeft(30, -24, 930, 130));
             var title = MakeLabel(frame, "Title", "방 이름", 40, _font, Color.white, TextAnchor.MiddleLeft, TopLeft(56, -40, 900, 56));
-            var count = MakeLabel(frame, "Count", "참가자 0 / 4", 28, _font, Muted, TextAnchor.MiddleLeft, TopLeft(56, -96, 600, 40));
+            var count = MakeLabel(frame, "Count", "참가자 0 / 6", 28, _font, Muted, TextAnchor.MiddleLeft, TopLeft(56, -96, 600, 40));
             var accessBadge = MakePanel(frame, "Access", RowColor, Make(new Vector2(1f, 1f), new Vector2(1f, 1f), -56, -40, 200, 70));
             var access = MakeLabel(accessBadge, "Text", "공개", 32, _font, Muted, TextAnchor.MiddleCenter, Stretch());
 
-            // 자리 4칸 + 미니맵 자리. 그 사이(와이어프레임의 "확장")는 알파에서 늘릴 자리라 비워 둔다. x는 틀 가운데 기준.
-            var seatX = new[] { -759f, -543f, -327f, -111f };
-            var seats = new SeatView[seatX.Length];
+            // 자리 칸 + 미니맵 자리. x는 틀 가운데 기준.
+            var seats = new SeatView[LobbySeatLayout.Count];
             for (var i = 0; i < seats.Length; i++)
             {
-                seats[i] = Seat(frame, i, seatX[i]);
+                seats[i] = Seat(frame, i, LobbySeatLayout.X(i));
             }
 
             // 빈 지도 위에 내가 밝힌 곳을 겹쳐 그린다(WaitingRoomMap). 처음 가는 섬이면 자물쇠.

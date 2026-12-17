@@ -103,6 +103,9 @@ namespace ProjectCE.Core.Api
         public Task<JoinRoomResult> JoinRoomAsync(long roomId, string password = null, CancellationToken ct = default) =>
             SendJsonAsync<JoinRoomResult>("POST", $"/api/v1/rooms/{roomId}/join", new { password }, ct);
 
+        public Task<RoomReturn> ReturnToRoomAsync(long roomId, CancellationToken ct = default) =>
+            SendJsonAsync<RoomReturn>("POST", $"/api/v1/rooms/{roomId}/return", null, ct);
+
         public Task<JoinTicketOwner> VerifyJoinTicketAsync(long roomId, string ticket, CancellationToken ct = default) =>
             SendJsonAsync<JoinTicketOwner>("POST", $"/api/v1/rooms/{roomId}/tickets/verify", new { ticket }, ct);
 

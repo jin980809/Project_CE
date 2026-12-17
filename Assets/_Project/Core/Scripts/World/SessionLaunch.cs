@@ -31,7 +31,7 @@ namespace ProjectCE.Core
         /// <summary>방 이름(방장).</summary>
         public static string RoomName { get; private set; } = "";
 
-        /// <summary>방장: 로비 서버의 방 번호. 섬에서 참가자의 참가표를 확인할 때 쓴다.</summary>
+        /// <summary>로비 서버의 방 번호. 방장은 섬에서 참가자의 참가표를 확인할 때, 참가자는 방장이 튕겼을 때 돌아갈 방을 물을 때 쓴다.</summary>
         public static long LobbyRoomId { get; private set; }
 
         /// <summary>참가자: 로비에서 받은 참가표. 섬 방장에게 접속할 때 낸다.</summary>
@@ -84,13 +84,13 @@ namespace ProjectCE.Core
             Ticket = "";
         }
 
-        public static void SetGuest(string address, string nickname, string ticket = null)
+        public static void SetGuest(string address, string nickname, string ticket = null, long lobbyRoomId = 0)
         {
             Role = Kind.Guest;
             Address = address ?? "";
             RoomName = "";
             Nickname = nickname ?? "";
-            LobbyRoomId = 0;
+            LobbyRoomId = lobbyRoomId;
             Ticket = ticket ?? "";
         }
 

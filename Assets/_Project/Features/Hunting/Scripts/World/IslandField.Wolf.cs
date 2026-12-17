@@ -68,7 +68,11 @@ namespace ProjectCE.Features.Hunting
         }
 
         // 무리 한 떼: point 둘레에 count마리. 첫 마리가 우두머리. home·radius는 무리가 돌아다니는 영역.
-        internal int AddWolfPack(Vector3 point, Vector3 home, float radius, int count, bool resident = false)
+        // alpha면 첫 마리를 늑대 굴 우두머리(크고 털 색이 다름, GDD 4-1)로 만들고 참가자에게 번호를 알린다.
+        internal int AddWolfPack(Vector3 point, Vector3 home, float radius, int count, bool resident = false, bool alpha = false) =>
+            MakeWolfPack(point, home, radius, count, resident, alpha).Members.Count;
+
+        WolfPack MakeWolfPack(Vector3 point, Vector3 home, float radius, int count, bool resident, bool alpha)
         {
             var pack = new WolfPack(home, radius) { Resident = resident };
             float yaw = Random.Range(0f, 360f);
@@ -79,8 +83,87 @@ namespace ProjectCE.Features.Hunting
                 var wolf = AddWolfAt(ground, Quaternion.Euler(0, yaw + Random.Range(-25f, 25f), 0));
                 wolf.Pack = pack;
                 pack.Members.Add(wolf);
+                if (!alpha || pack.Members.Count != 1) continue;
+                wolf.MakeAlpha();
+                // 혼자 플레이는 번호가 0이라 알릴 것이 없다.
+                if (wolf.NetId != 0) GimmickStates.Set(GimmickKeys.WolfAlphaId, (int)wolf.NetId);
             }
-            return pack.Members.Count;
+            return pack;
+        }
+
+        // ---- 늑대 굴 우두머리 (GDD 4-1, 12-16) ----
+
+        /// <summary>방장(혼자): 우두머리 늑대가 잡혔다.</summary>
+        internal event System.Action<FieldWolf> AlphaKilled;
+
+        void RaiseAlphaKilled(FieldWolf wolf) => AlphaKilled?.Invoke(wolf);
+
+        /// <summary>살아 있는 우두머리 늑대가 있는지.</summary>
+        internal bool AlphaAlive()
+        {
+            foreach (var w in wolves)
+                if (w.Alpha && !w.Dead) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// 우두머리가 잡혔다: den에서 radius 안의 살아 있는 늑대가 모두 굴에서 멀어지는 쪽으로 달아난다.
+        /// 달아난 늑대는 굴에서 FleeHome(m) 떨어진 곳을 새 영역으로 삼아 머물고, 멀리 떠나면 보통 동물처럼 치운다. fled에 담는다.
+        /// </summary>
+        internal void ScatterWolves(Vector3 den, float radius, List<FieldWolf> fled)
+        {
+            const float FleeSeconds = 7f, FleeCalm = 45f, FleeHome = 130f, FleeHomeRadius = 40f;
+            fled.Clear();
+            var packs = new Dictionary<WolfPack, WolfPack>();
+            foreach (var w in wolves)
+            {
+                if (w.Dead || FlatGap(w.Body.position, den) > radius * radius) continue;
+                w.Flee(den, FleeSeconds, FleeCalm);
+                fled.Add(w);
+                // 무리째 굴 반대쪽 새 영역으로 옮긴다(우두머리가 다시 굴로 데려가지 않게).
+                var old = w.Pack;
+                if (old == null || !packs.TryGetValue(old, out var moved))
+                {
+                    var away = w.Body.position - den; away.y = 0;
+                    away = away.sqrMagnitude > 1e-4f ? away.normalized : Vector3.forward;
+                    moved = new WolfPack(den + away * FleeHome, FleeHomeRadius);
+                    if (old != null) packs[old] = moved;
+                }
+                old?.Members.Remove(w);
+                w.Pack = moved;
+                moved.Members.Add(w);
+            }
+        }
+
+        /// <summary>around에서 radius 안의 살아 있는 늑대를 into에 담는다(새끼가 다쳐 굴 둘레 무리를 부를 때).</summary>
+        internal void CollectWolves(Vector3 around, float radius, List<FieldWolf> into)
+        {
+            into.Clear();
+            foreach (var w in wolves)
+                if (!w.Dead && FlatGap(w.Body.position, around) <= radius * radius) into.Add(w);
+        }
+
+        /// <summary>
+        /// 늑대 굴 통을 든 사람을 쫓는 무리를 point 근처에 count마리 내보낸다(영역 = 굴 둘레 radius). 내보낸 늑대를 into에 더한다.
+        /// </summary>
+        internal void SpawnChasers(Vector3 point, Vector3 den, float radius, int count, List<FieldWolf> into)
+        {
+            if (!OpenGround(point, out var ground, out _)) return;
+            into.AddRange(MakeWolfPack(ground, den, radius, count, true, false).Members);
+        }
+
+        // 참가자: 방장이 정한 우두머리 번호가 오면 그 늑대를 우두머리 모습으로 바꾼다.
+        void OnGimmickChanged(string key, int value, bool live)
+        {
+            if (key != GimmickKeys.WolfAlphaId || value == 0 || !RemoteWildlife) return;
+            foreach (var w in wolves)
+                if (w.NetId == value) w.MakeAlpha();
+        }
+
+        void MarkRemoteAlpha(FieldWolf wolf)
+        {
+            int alpha = GimmickStates.Get(GimmickKeys.WolfAlphaId);
+            if (alpha != 0 && wolf.NetId == alpha) wolf.MakeAlpha();
         }
 
         // 무리를 처음 둘 때 늑대 사이 거리(m).
@@ -142,10 +225,10 @@ namespace ProjectCE.Features.Hunting
         }
 
         /// <summary>point 근처에 count마리 무리를 내보낸다(영역 home·radius, resident면 늑대 서식지 상주 무리). 한 마리도 못 두면 false.</summary>
-        internal bool SpawnWolfPackNear(Vector3 point, Vector3 home, float radius, int count, bool resident = false)
+        internal bool SpawnWolfPackNear(Vector3 point, Vector3 home, float radius, int count, bool resident = false, bool alpha = false)
         {
             if (!OpenGround(point, out var ground, out _)) return false;
-            return AddWolfPack(ground, home, radius, count, resident) > 0;
+            return AddWolfPack(ground, home, radius, count, resident, alpha) > 0;
         }
 
         void DespawnWolvesBeyond(Vector3 from, float r2)

@@ -28,6 +28,9 @@ namespace ProjectCE.Core
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics() => body = null;
 
+        /// <summary>이 PC에서 조작하는 몸(없으면 null). 기믹 연출처럼 내 생존자 자리가 필요한 곳이 읽는다.</summary>
+        public static Transform Body => body;
+
         /// <summary>이 PC에서 조작하는 몸. 없으면(등록 전) 방향을 보지 않는다.</summary>
         public static void SetBody(Transform t) => body = t;
 

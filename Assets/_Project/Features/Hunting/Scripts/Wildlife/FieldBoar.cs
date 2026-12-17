@@ -24,6 +24,13 @@ namespace ProjectCE.Features.Hunting
         const float Overshoot = 1.5f, SkidDistance = 3, RecoverSeconds = 1.5f;
         // 나무·바위에 들이받으면 더 오래 멍하다.
         const float StunSeconds = 2.5f;
+        // 박치기 바위 유도(GDD 4-1, 12-16): 돌진하다 주둥이가 바위 둘레 RamCommit(m) 안에 들어왔을 때 생존자가 아직 바위 둘레
+        // RamLureNear(m) 안에 있으면(바위 앞에서 기다리는 중), 그때부터 바위를 노려 끝까지 달려 들이받는다. 생존자가 막판에 비켜도 박는다(간발의 차).
+        // 그보다 먼저 멀리 비켰으면 생존자를 따라 꺾고 바위는 비껴 간다(우연히 박지 않음). 앞쪽 RamAngle° 안의 바위만 본다.
+        // 주둥이에서 바위 둘레까지 RamReach(m) 안이면 닿은 것. 노린 뒤로는 바위 쪽으로 RamLockTurn(°/초)까지 꺾는다.
+        const float RamCommit = 6, RamLureNear = 3, RamAngle = 40, RamReach = .8f, RamLockTurn = 240;
+        // 노린 바위 가운데(null이면 생존자를 쫓는 보통 돌진).
+        Vector3? ramLock;
         // 들이받기 판정: 주둥이에서 생존자까지 평면 거리와 높이 차.
         const float GoreReach = .9f, GoreHeight = 1.2f;
         public const float GoreDamage = 25;
@@ -221,6 +228,7 @@ namespace ProjectCE.Features.Hunting
             state = State.Charge;
             heading = Flat(player - body.position);
             travelled = 0;
+            ramLock = null;
             speed = Mathf.Max(speed, 1);
         }
 
@@ -229,6 +237,7 @@ namespace ProjectCE.Features.Hunting
             state = crashed ? State.Recover : State.Skid;
             timer = crashed ? StunSeconds : RecoverSeconds;
             if (crashed) speed = 0;
+            ramLock = null;
         }
 
         // player: 생존자 발 위치. running: 뛰는 중(소리로 알아챔). targetable: 생존자를 때릴 수 있는 상태(쓰러져 있지 않음).
@@ -368,11 +377,26 @@ namespace ProjectCE.Features.Hunting
         void Charge(float dt, Vector3 player)
         {
             speed = Mathf.MoveTowards(speed, ChargeSpeed, ChargeSpeed / ChargeRamp * dt);
-            // 아주 조금만 꺾는다. 옆으로 비키면 피할 수 있어야 한다.
-            var want = Flat(player - body.position);
-            heading = Vector3.RotateTowards(heading, want, ChargeTurn * Mathf.Deg2Rad * dt, 0);
+            // 박치기 바위 유도: 바위 앞에서 기다리던 생존자를 향해 바위 가까이 왔으면 바위를 노린다(한 번 노리면 돌진이 끝날 때까지).
+            if (ramLock == null && island.RamLure(Nose, heading, player, RamCommit, RamLureNear, RamAngle, out var rock)) ramLock = rock;
+            if (ramLock is Vector3 target)
+            {
+                heading = Vector3.RotateTowards(heading, Flat(target - body.position), RamLockTurn * Mathf.Deg2Rad * dt, 0);
+            }
+            else
+            {
+                // 아주 조금만 꺾는다. 옆으로 비키면 피할 수 있어야 한다.
+                var want = Flat(player - body.position);
+                heading = Vector3.RotateTowards(heading, want, ChargeTurn * Mathf.Deg2Rad * dt, 0);
+            }
             Face(heading, 720 * dt);
             float step = speed * dt;
+            // 노린 바위에 닿으면 비껴 가지 않고 들이받아 멍해진다. 비껴 가는 길 찾기(Move)가 바위를 돌아가 버리기 전에 먼저 본다.
+            if (ramLock != null && island.RamInto(Nose, heading, step + RamReach))
+            {
+                EndCharge(true);
+                return;
+            }
             if (!Move(heading, step))
             {
                 EndCharge(true);
@@ -388,7 +412,8 @@ namespace ProjectCE.Features.Hunting
                 EndCharge(false);
                 return;
             }
-            // 생존자를 지나쳤거나 너무 멀리 달렸으면 멈춘다.
+            // 생존자를 지나쳤거나 너무 멀리 달렸으면 멈춘다. 바위를 노린 뒤로는 생존자를 지나쳐도 바위까지 달린다.
+            if (ramLock != null) { if (travelled > ChargeReach + RamCommit * 2) EndCharge(false); return; }
             if (Vector3.Dot(player - body.position, heading) < -Overshoot || travelled > ChargeReach) EndCharge(false);
         }
 

@@ -9,5 +9,7 @@ namespace ProjectCE.Features.Hunting
         // 뒤에 붙였다(이미 쓰는 번호가 바뀌지 않게).
         Wolf,
         Deer,
+        // 늑대 굴 새끼 늑대(GDD 4-1, 12-16).
+        WolfPup,
     }
 }

@@ -69,6 +69,12 @@ namespace ProjectCE.Core.Api
         /// <summary>참가 허락을 받고 방장 주소와 참가표를 받는다. 받은 주소로 Mirror StartClient, 접속할 때 참가표를 방장에게 낸다.</summary>
         Task<JoinRoomResult> JoinRoomAsync(long roomId, string password = null, CancellationToken ct = default);
 
+        /// <summary>
+        /// 섬에서 끊긴 참가자: 놀던 방으로 돌아갈 수 있는지 묻는다(<see cref="RoomReturn.State"/>). Ready면 비밀번호 없이 주소와 참가표를 받는다.
+        /// 방장이 게임을 다시 켜서 방 번호가 바뀌었어도 예전 번호로 물으면 이어 준다. 그 방에서 논 적이 없으면 ROOM_NOT_FOUND.
+        /// </summary>
+        Task<RoomReturn> ReturnToRoomAsync(long roomId, CancellationToken ct = default);
+
         /// <summary>방장: 접속해 온 사람이 낸 참가표를 확인하고 주인(계정 번호, 닉네임)을 받는다. 틀리거나 만료됐으면 ROOM_TICKET_INVALID.</summary>
         Task<JoinTicketOwner> VerifyJoinTicketAsync(long roomId, string ticket, CancellationToken ct = default);
 

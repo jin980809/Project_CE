@@ -63,6 +63,8 @@ namespace ProjectCE.Features.LocalMulti
                 gameObject.AddComponent<LocalCampSync>();
                 // 연료통 들기·기장 급유(방장 판정). 연료통은 섬을 만들 때(위 Build) 이미 붙어 있다.
                 gameObject.AddComponent<LocalEscapeSync>();
+                // 연료통 기믹 상태(박치기 바위·늑대 굴, 방장이 정함).
+                gameObject.AddComponent<LocalGimmickSync>();
                 // 같은 모닥불에 함께 앉으면 밝힌 지도를 서로 합친다(12-11).
                 gameObject.AddComponent<LocalMapSync>();
                 // 동물 역할(방장/참가자)은 IslandField.Start 전에 정해야 해서 여기(Awake)에서 붙인다.

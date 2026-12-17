@@ -20,6 +20,10 @@ namespace ProjectCE.Features.Outgame
         private readonly List<CosmeticCell> _cells = new List<CosmeticCell>();
         private OutgameFlow _flow;
 
+        // 5번 자리 왼쪽 끝(-30)까지 비는 가로 위치. 창 너비는 900.
+        private const float LeftX = -485f;
+        private float? _homeX;
+
         /// <summary>고를 옷이 있는지. 옷 목록 에셋이 없으면 false라서 여는 버튼을 숨긴다.</summary>
         public bool HasOptions => _cells.Count > 0;
 
@@ -47,6 +51,15 @@ namespace ProjectCE.Features.Outgame
                     _cells.Add(cell);
                 }
             }
+        }
+
+        /// <summary>내 자리가 창이 뜨는 오른쪽이면 창을 왼쪽으로 옮긴다. 갈아입는 내 캐릭터가 창에 가리지 않게.</summary>
+        public void KeepClearOf(int seat)
+        {
+            var rect = (RectTransform)transform;
+            _homeX ??= rect.anchoredPosition.x;
+            var covered = LobbySeatLayout.X(seat) > 0f;
+            rect.anchoredPosition = new Vector2(covered ? LeftX : _homeX.Value, rect.anchoredPosition.y);
         }
 
         public void Toggle() => Open(!gameObject.activeSelf);
