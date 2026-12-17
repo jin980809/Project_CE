@@ -8,7 +8,7 @@ using UnityEngine;
 namespace ProjectCE.Features.LocalMulti
 {
     /// <summary>
-    /// 저장 칸 "players.spots": 사람마다 마지막으로 서 있던 자리와 보던 방향. 이름은 "players" 칸과 같다("owner", "account:번호").
+    /// 저장 칸 "players.spots": 사람마다 마지막으로 서 있던 자리와 보던 방향, 마지막으로 앉은 모닥불(기절하면 깨어나는 곳). 이름은 "players" 칸과 같다("owner", "account:번호").
     /// 자리를 적고 돌려보내는 것은 <see cref="PlayerSpotKeeper"/>가 한다. 여기는 기억과 파일만 맡는다.
     /// </summary>
     public sealed class PlayerSpotSaveSection : ISaveSection
@@ -25,9 +25,23 @@ namespace ProjectCE.Features.LocalMulti
             public float Yaw { get; }
         }
 
+        /// <summary>마지막으로 앉은 모닥불: 앉았던 자리와 불의 자리.</summary>
+        public readonly struct Rest
+        {
+            public Rest(Vector3 seat, Vector3 fire)
+            {
+                Seat = seat;
+                Fire = fire;
+            }
+
+            public Vector3 Seat { get; }
+            public Vector3 Fire { get; }
+        }
+
         public static readonly PlayerSpotSaveSection Instance = new PlayerSpotSaveSection();
 
         private readonly Dictionary<string, Spot> _spots = new Dictionary<string, Spot>(StringComparer.Ordinal);
+        private readonly Dictionary<string, Rest> _rests = new Dictionary<string, Rest>(StringComparer.Ordinal);
         private long _worldId;
 
         public string Id => "players.spots";
@@ -40,6 +54,7 @@ namespace ProjectCE.Features.LocalMulti
         private static void RegisterOnLoad()
         {
             Instance._spots.Clear();
+            Instance._rests.Clear();
             Instance._worldId = 0;
             SaveRegistry.Register(Instance);
         }
@@ -56,21 +71,40 @@ namespace ProjectCE.Features.LocalMulti
             _spots[key] = spot;
         }
 
+        public bool TryGetRest(string key, out Rest rest)
+        {
+            ForgetOtherWorld();
+            return _rests.TryGetValue(key, out rest);
+        }
+
+        public void SetRest(string key, Rest rest)
+        {
+            ForgetOtherWorld();
+            _rests[key] = rest;
+        }
+
         public JToken Capture()
         {
             ForgetOtherWorld();
             var save = new SpotsSave();
             foreach (var pair in _spots)
                 save.Players[pair.Key] = new SpotEntry { P = SaveVectors.Write(pair.Value.Feet), Yaw = pair.Value.Yaw };
+            foreach (var pair in _rests)
+                save.Rests[pair.Key] = new RestEntry { P = SaveVectors.Write(pair.Value.Seat), Fire = SaveVectors.Write(pair.Value.Fire) };
             return JToken.FromObject(save);
         }
 
         public void Restore(JToken data, int version)
         {
-            var players = data?.ToObject<SpotsSave>()?.Players ?? new Dictionary<string, SpotEntry>();
+            var save = data?.ToObject<SpotsSave>() ?? new SpotsSave();
             ForgetOtherWorld();
             _spots.Clear();
-            foreach (var pair in players)
+            _rests.Clear();
+            foreach (var pair in save.Rests ?? new Dictionary<string, RestEntry>())
+                if (!string.IsNullOrEmpty(pair.Key) && pair.Value != null
+                    && SaveVectors.TryRead(pair.Value.P, out Vector3 seat) && SaveVectors.TryRead(pair.Value.Fire, out Vector3 fire))
+                    _rests[pair.Key] = new Rest(seat, fire);
+            foreach (var pair in save.Players ?? new Dictionary<string, SpotEntry>())
             {
                 if (string.IsNullOrEmpty(pair.Key) || pair.Value == null || !SaveVectors.TryRead(pair.Value.P, out Vector3 feet)) continue;
                 _spots[pair.Key] = new Spot(feet, SaveVectors.Finite(pair.Value.Yaw) ? pair.Value.Yaw : 0f);
@@ -85,13 +119,26 @@ namespace ProjectCE.Features.LocalMulti
             if (world == 0 || world == _worldId) return;
             _worldId = world;
             _spots.Clear();
+            _rests.Clear();
         }
 
-        /// <summary>파일 모양: {"players":{"owner":{"p":[x,y,z],"yaw":90}}}</summary>
+        /// <summary>파일 모양: {"players":{"owner":{"p":[x,y,z],"yaw":90}}, "rests":{"owner":{"p":[x,y,z],"fire":[x,y,z]}}}</summary>
         private sealed class SpotsSave
         {
             [JsonProperty("players")]
             public Dictionary<string, SpotEntry> Players { get; set; } = new Dictionary<string, SpotEntry>(StringComparer.Ordinal);
+
+            [JsonProperty("rests")]
+            public Dictionary<string, RestEntry> Rests { get; set; } = new Dictionary<string, RestEntry>(StringComparer.Ordinal);
+        }
+
+        private sealed class RestEntry
+        {
+            [JsonProperty("p")]
+            public float[] P { get; set; }
+
+            [JsonProperty("fire")]
+            public float[] Fire { get; set; }
         }
 
         private sealed class SpotEntry

@@ -140,6 +140,7 @@ namespace ProjectCE.Features.LocalMulti
             if (_field != null) _field.CollectClearedBushes(bushKeys, bushLefts);
             var keys = bushKeys.ToArray();
             var lefts = bushLefts.ToArray();
+            PlayerSpotKeeper.ResendRests();
             foreach (var pair in restores)
             {
                 if (pair.Key == null || pair.Key.connectionToClient == null) continue;
