@@ -129,7 +129,7 @@ namespace ProjectCE.Features.Hunting
             float best = RaftReach * RaftReach;
             foreach (var raft in FieldRaft.All)
             {
-                if (raft == null || raft.Driver >= 0) continue;
+                if (raft == null || (raft.Occupied && !swimming)) continue;
                 var local = raft.transform.InverseTransformPoint(_player.position);
                 var nearest = raft.transform.TransformPoint(new Vector3(Mathf.Clamp(local.x,-1.48f,1.48f), FieldRaft.DeckHeight,
                     Mathf.Clamp(local.z,-2.06f,2.06f)));
@@ -140,6 +140,14 @@ namespace ProjectCE.Features.Hunting
             }
             if (nearRaft == null || !HuntInput.InteractTapped) return false;
             HuntInput.ConsumeInteract();
+            if (nearRaft.Occupied)
+            {
+                Physics.SyncTransforms();
+                TeleportPlayer(nearRaft.StandPoint);
+                nearRaft = null;
+                return false;
+            }
+
             ridingRaft = nearRaft;
             ridingRaft.IsControlledLocally = true;
             ridingRaft.Halt();
@@ -158,6 +166,6 @@ namespace ProjectCE.Features.Hunting
         }
 
         string RaftHint() => ridingRaft != null ? "[W/S] 전진·후진  [A/D] 방향 전환  [E] 내리기"
-            : nearRaft != null ? "[E] 뗏목 타기" : null;
+            : nearRaft != null ? (nearRaft.Occupied ? "[E] 갑판 오르기" : "[E] 뗏목 타기") : null;
     }
 }
