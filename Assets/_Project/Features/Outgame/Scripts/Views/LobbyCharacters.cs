@@ -75,6 +75,8 @@ namespace ProjectCE.Features.Outgame
                 }
 
                 var member = members[seat];
+                // 내 옷은 방장을 거쳐 돌아오기를 기다리지 않고 고른 즉시 보여 준다.
+                var look = member.Nickname == me ? _flow.Wardrobe.Look : member.Look;
                 // 닉네임은 겹치지 않지만, 이름을 못 받은 손님 등으로 겹쳐도 한 명씩 서게 번호를 붙인다.
                 var key = member.Nickname ?? "";
                 while (!_present.Add(key))
@@ -84,7 +86,7 @@ namespace ProjectCE.Features.Outgame
 
                 if (!_entries.TryGetValue(key, out var entry))
                 {
-                    entry = Spawn(seat);
+                    entry = Spawn(seat, look.Worn);
                     if (entry == null)
                     {
                         return;
@@ -106,11 +108,10 @@ namespace ProjectCE.Features.Outgame
 
                 entry.Ready = member.Ready;
 
-                // 내 옷은 방장을 거쳐 돌아오기를 기다리지 않고 고른 즉시 보여 준다.
-                var look = member.Nickname == me ? _flow.Wardrobe.Look : member.Look;
                 if (!look.Equals(entry.Look))
                 {
                     entry.Look = look;
+                    entry.Character.Wear(look.Worn);
                     CharacterDresser.Dress(entry.Model, look);
                 }
             }
@@ -118,7 +119,7 @@ namespace ProjectCE.Features.Outgame
             RemoveGone();
         }
 
-        private Entry Spawn(int seat)
+        private Entry Spawn(int seat, TravelWear wear)
         {
             if (_modelMissing)
             {
@@ -127,7 +128,7 @@ namespace ProjectCE.Features.Outgame
 
             var root = new GameObject("LobbyCharacter");
             root.transform.SetParent(transform, false);
-            var model = CharacterModels.Create(root.transform, CharacterModels.StarterWear);
+            var model = CharacterModels.Create(root.transform, new TravelWear((byte)(wear.Mask & ~TravelWear.Shoes)));
             if (model == null)
             {
                 // 모델이 없어도 대기실은 쓸 수 있어야 한다. 상태가 바뀔 때마다 경고가 쌓이지 않게 한 번만 알린다.
@@ -139,6 +140,8 @@ namespace ProjectCE.Features.Outgame
 
             var character = root.AddComponent<LobbyCharacter>();
             character.Init(model.GetComponentInChildren<Animator>(), _idle, seat * 3.1f);
+            character.SetShoes(CharacterModels.WearShoes(model));
+            character.Wear(wear);
             return new Entry { Root = root, Model = model, Character = character };
         }
 
