@@ -24,6 +24,7 @@ namespace ProjectCE.Editor.WorldGen
             BuildRamRock();
             BuildFallenTree();
             BuildMud();
+            BuildRiver();
             AssetDatabase.SaveAssets();
             Debug.Log("[LandmarkPrefabBuilder] 구조물 프리팹 완료: " + Folder);
         }
@@ -107,6 +108,25 @@ namespace ProjectCE.Editor.WorldGen
             m.SetColor("_BaseColor", new Color(.6f, .47f, .36f));
             m.SetFloat("_Smoothness", .45f);
             EditorUtility.SetDirty(m);
+        }
+
+        private static void BuildRiver()
+        {
+            const string Path = Folder + "River/CE_River.mat";
+            var shader = AssetDatabase.LoadAssetAtPath<Shader>(Folder + "River/CE_River.shader");
+            if (shader == null) throw new InvalidOperationException("강 셰이더가 없습니다: " + Folder + "River/CE_River.shader");
+            if (AssetDatabase.LoadAssetAtPath<Material>(Path) == null) AssetDatabase.CreateAsset(new Material(shader), Path);
+            foreach (var (name, color, smooth) in new[]
+            {
+                ("Wet", new Color(.33f, .33f, .3f), .42f), ("Grey", new Color(.47f, .47f, .45f), .12f),
+                ("Pale", new Color(.66f, .62f, .54f), .1f), ("Brown", new Color(.42f, .35f, .28f), .12f),
+            })
+            {
+                var m = Lit(Folder + "River/CE_RiverStone_" + name + ".mat", null, null);
+                m.SetColor("_BaseColor", color);
+                m.SetFloat("_Smoothness", smooth);
+                EditorUtility.SetDirty(m);
+            }
         }
 
         // ---------------- 도구 ----------------

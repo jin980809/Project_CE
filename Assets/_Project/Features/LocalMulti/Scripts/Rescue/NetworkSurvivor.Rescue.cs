@@ -195,6 +195,14 @@ namespace ProjectCE.Features.LocalMulti
                 _model.SetPositionAndRotation(pose.position, pose.rotation);
                 return;
             }
+            if (_remoteDeck != null)
+            {
+                var deck = _remoteDeck.transform;
+                var facing = deck.rotation * Quaternion.Euler(0f, _shownDeckYaw, 0f);
+                _model.SetPositionAndRotation(deck.TransformPoint(_shownDeckPoint) + facing * _modelPosition,
+                    facing * _modelRotation);
+                return;
+            }
             if (_model.localPosition == _modelPosition && _model.localRotation == _modelRotation) return;
             float step = 1f - Mathf.Exp(-dt * LaySharpness);
             _model.localPosition = Vector3.Lerp(_model.localPosition, _modelPosition, step);

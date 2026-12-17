@@ -105,6 +105,16 @@ namespace ProjectCE.Features.LocalMulti
 
         private SurvivorMotion _motion;
         private BloodTrail _blood;
+        [SyncVar] private long _deckId;
+        [SyncVar] private Vector3 _deckPoint;
+        [SyncVar] private float _deckYaw;
+        private long _sentDeckId;
+        private Vector3 _sentDeckPoint;
+        private float _sentDeckYaw, _nextDeckReport;
+        private FieldRaft _remoteDeck;
+        private Vector3 _shownDeckPoint;
+        private float _shownDeckYaw;
+        private FieldRaft _lastMotionDeck;
         private IslandField _field;
         private bool _sentDown;
         private byte _sentActivity, _sentMood, _sentCrouch;
@@ -164,6 +174,7 @@ namespace ProjectCE.Features.LocalMulti
                 FollowLocalSurvivor();
                 ReportDown();
                 ReportMotion();
+                ReportDeck();
                 ReportGear();
                 ReportItems();
                 WatchShots();
@@ -183,10 +194,54 @@ namespace ProjectCE.Features.LocalMulti
                 ApplyAskedItems();
                 RefreshTravelWear();
             }
+            ResolveDeck(Time.deltaTime);
             Animate(Time.deltaTime);
             PlaceModel(Time.deltaTime);
             Bleed(Time.deltaTime);
             ShowInstall(Time.deltaTime);
+        }
+
+        private void ReportDeck()
+        {
+            var deck = Field?.PlayerDeck;
+            long id = deck != null ? deck.NetId : 0;
+            var point = id != 0 ? deck.transform.InverseTransformPoint(transform.position) : Vector3.zero;
+            float yaw = id != 0 ? Mathf.DeltaAngle(deck.transform.eulerAngles.y, transform.eulerAngles.y) : 0f;
+            if (id == _sentDeckId && (id == 0 || Time.unscaledTime < _nextDeckReport ||
+                (point - _sentDeckPoint).sqrMagnitude < .0004f && Mathf.Abs(Mathf.DeltaAngle(_sentDeckYaw, yaw)) < 2f)) return;
+            _sentDeckId = id;
+            _sentDeckPoint = point;
+            _sentDeckYaw = yaw;
+            _nextDeckReport = Time.unscaledTime + .05f;
+            CmdSetDeck(id, point, yaw);
+        }
+
+        [Command]
+        private void CmdSetDeck(long id, Vector3 point, float yaw)
+        {
+            _deckId = id != 0 && FieldRaft.IsDeckPoint(point) && Finite(new Vector3(yaw, 0f, 0f)) ? id : 0;
+            _deckPoint = _deckId != 0 ? point : Vector3.zero;
+            _deckYaw = _deckId != 0 ? yaw : 0f;
+        }
+
+        private void ResolveDeck(float dt)
+        {
+            var previous = _remoteDeck;
+            if (_remoteDeck == null || !_remoteDeck.isActiveAndEnabled || _remoteDeck.NetId != _deckId)
+            {
+                _remoteDeck = null;
+                if (_deckId != 0)
+                    foreach (var raft in FieldRaft.All)
+                    {
+                        if (raft.NetId != _deckId) continue;
+                        _remoteDeck = raft;
+                        break;
+                    }
+            }
+            if (_remoteDeck == null) return;
+            float blend = previous == _remoteDeck ? 1f - Mathf.Exp(-20f * dt) : 1f;
+            _shownDeckPoint = Vector3.Lerp(_shownDeckPoint, _deckPoint, blend);
+            _shownDeckYaw = Mathf.LerpAngle(_shownDeckYaw, _deckYaw, blend);
         }
 
         private void FollowLocalSurvivor()
@@ -570,8 +625,12 @@ namespace ProjectCE.Features.LocalMulti
         private void Animate(float dt)
         {
             if (_motion == null || dt <= 0f) return;
-            var delta = transform.position - _lastPosition;
-            _lastPosition = transform.position;
+            var motionPoint = _remoteDeck != null ? _shownDeckPoint : transform.position;
+            var delta = _lastMotionDeck == _remoteDeck ? motionPoint - _lastPosition : Vector3.zero;
+            _lastPosition = motionPoint;
+            _lastMotionDeck = _remoteDeck;
+            var motionDirection = _remoteDeck != null
+                ? Quaternion.Euler(0f, -_shownDeckYaw, 0f) * delta : transform.InverseTransformDirection(delta);
             // 헤엄칠 때 그 자리에서 가라앉는지·떠오르는지 보려고 위아래 속도도 고른다(m/초).
             float rise = Mathf.Abs(delta.y) < RunSpeed * 3f * Mathf.Max(dt, 0.02f) ? delta.y / dt : 0f;
             _riseSpeed = Mathf.Lerp(_riseSpeed, rise, 1f - Mathf.Exp(-dt * 6f));
@@ -613,7 +672,7 @@ namespace ProjectCE.Features.LocalMulti
             var gear = ReceivedGear;
             if (_down) gear.Held = SurvivorGear.Hand.None;
             _gear?.BeforeMotion(dt, _motion, gear, walking, _runBlend, swimming || climbing);
-            _motion.Tick(dt, transform.InverseTransformDirection(delta), _blend, _runBlend, false);
+            _motion.Tick(dt, distance > 0f ? motionDirection : Vector3.zero, _blend, _runBlend, false);
             _gear?.AfterMotion(dt, _motion, gear, swimming);
 
             // 손에 든 아이템·퀵슬롯 도구는 자세가 정해진 뒤에 붙인다.
@@ -653,7 +712,10 @@ namespace ProjectCE.Features.LocalMulti
                 int mask = field != null && field.StandMask != 0 ? field.StandMask : Physics.DefaultRaycastLayers;
                 _blood = new BloodTrail(mask);
             }
-            _blood.Tick(dt, transform.position, _bleeding && !_down, true);
+            var deck = _remoteDeck != null ? _remoteDeck.transform : null;
+            var feet = deck != null ? deck.TransformPoint(_shownDeckPoint) : transform.position;
+            var activity = (SurvivorMotion.Activity)_activity;
+            _blood.Tick(dt, feet, _bleeding && !_down, activity != SurvivorMotion.Activity.Swim, deck, FieldRaft.DeckHeight);
         }
 
         private void OnGUI()

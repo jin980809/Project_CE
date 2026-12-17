@@ -11,11 +11,15 @@ namespace ProjectCE.Features.WorldGen
         private readonly List<IslandLandmark> _zones = new List<IslandLandmark>();
         private readonly ulong _clumpSeed;
 
-        // 시작 해안에서 큰 나무 꼭대기를 보는 선(L01 5-3). 숲이 가리지 않게 선보다 높이 솟는 것만 비운다.
+        // 시작 해안에서 큰 나무 꼭대기와 산 정상을 보는 선(L01 5-3, GDD 6-4). 숲이 가리지 않게 선보다 높이 솟는 것만 비운다.
         private const float SightHalfWidth = 6f, TreeTop = 16f, FormationTop = 32f;
         private readonly IslandHeightField _field;
-        private readonly bool _sight;
-        private readonly Vector3 _eye, _top;
+        private readonly IslandMountain _mountain;
+        private readonly Vector3 _eye;
+        private readonly List<Vector3> _tops = new List<Vector3>();
+        // 시작 위치에서 봉우리가 꼭대기에서 이만큼(m) 아래까지 보이게 한다.
+        private const float SummitShown = 12f;
+        private readonly Vector3? _summit;
 
         private readonly List<IslandGroundMark> _channel = new List<IslandGroundMark>();
 
@@ -27,23 +31,30 @@ namespace ProjectCE.Features.WorldGen
             foreach (var m in map.GroundMarks)
                 if (m.Kind == IslandGroundKind.DryChannel) _channel.Add(m);
             _field = map.Field;
+            _mountain = map.Mountain;
             _eye = map.SpawnPosition + Vector3.up * 1.6f;
             foreach (var l in map.Landmarks)
-                if (l.Kind == IslandLandmarkKind.BigTree)
-                {
-                    _sight = true;
-                    _top = l.Position + Vector3.up * (IslandLandmarks.TreeHeight - IslandLandmarks.TreeShown);
-                }
+                if (l.Kind == IslandLandmarkKind.BigTree) _tops.Add(l.Position + Vector3.up * (IslandLandmarks.TreeHeight - IslandLandmarks.TreeShown));
+                else if (l.Kind == IslandLandmarkKind.Mountain) _summit = l.Position + Vector3.down * SummitShown;
         }
 
         private bool BlocksSight(float x, float z, float radius, float height)
         {
-            if (!_sight) return false;
-            float vx = _top.x - _eye.x, vz = _top.z - _eye.z, px = x - _eye.x, pz = z - _eye.z, length2 = vx * vx + vz * vz;
+            foreach (var top in _tops)
+                if (Blocks(top, x, z, SightHalfWidth + radius, height)) return true;
+            if (!_summit.HasValue || _mountain != null && _mountain.Out(x, z) < 1f) return false;
+            // 산은 멀고 넓어 길쭉한 틈으로는 안 보인다. 멀어질수록 넓게 튼다. 산비탈의 숲은 산 모습이라 그대로 둔다.
+            float far = Math.Min(1f, Vector2.Distance(new Vector2(x, z), new Vector2(_eye.x, _eye.z)) / 300f);
+            return Blocks(_summit.Value, x, z, 5f + 20f * far + radius, height);
+        }
+
+        private bool Blocks(Vector3 top, float x, float z, float half, float height)
+        {
+            float vx = top.x - _eye.x, vz = top.z - _eye.z, px = x - _eye.x, pz = z - _eye.z, length2 = vx * vx + vz * vz;
             float t = (px * vx + pz * vz) / length2;
             if (t <= 0f || t >= 1f) return false;
             float across = Math.Abs(px * vz - pz * vx) / (float)Math.Sqrt(length2);
-            return across < SightHalfWidth + radius && _field.SampleHeight(x, z) + height > _eye.y + (_top.y - _eye.y) * t;
+            return across < half && _field.SampleHeight(x, z) + height > _eye.y + (top.y - _eye.y) * t;
         }
 
         private bool OnChannel(float x, float z, float room)
@@ -59,6 +70,8 @@ namespace ProjectCE.Features.WorldGen
         /// <summary>돌산은 서식지와 빈터, 동굴 앞 물길에 들어오지 못합니다(시야와 평지를 막음).</summary>
         public bool AllowFormation(float x, float z, float radius)
         {
+            // 높은 산은 바위산이 아니라 숲으로 덮는다.
+            if (_mountain != null && _mountain.Out(x, z) < 1.05f) return false;
             if (OnChannel(x, z, radius + 6f) || BlocksSight(x, z, radius, FormationTop)) return false;
             foreach (var l in _zones)
             {

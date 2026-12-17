@@ -25,7 +25,7 @@ namespace ProjectCE.Features.Hunting
         const float SpawnNear = 2f, SpawnFar = 8f, DespawnRange = 25f, WaterSearch = 8f;
         // 수면 바로 아래(.1m)에 있으면 바다 셰이더의 물가 거품(_FoamDistance)에 덮여 하얗게 보여서(12-09) 조금 깊이 헤엄친다.
         // 헤엄 빠르기·놀라 달아나는 빠르기(m/s), 달아나는 시간(초), 수면 아래 깊이(m).
-        const float SwimSpeed = .5f, FleeSpeed = 3f, FleeSeconds = 2.5f, SwimDepth = .35f, MinSeaDepth = .8f;
+        const float SwimSpeed = .5f, FleeSpeed = 3f, FleeSeconds = 2.5f, SwimDepth = .35f, MinSeaDepth = .8f, MinFreshDepth = .5f;
         // 바다 물고기(Animal pack, 길이 0.6~0.8m)는 몸이 커서 더 깊이 헤엄친다. 그래서 바다는 MinSeaDepth(0.8m) 이상인 곳에만 산다(12-15).
         // 너무 깊게 잡으면 물가에 선 생존자 둘레로 모여들 자리가 없어서 이 정도로 둔다.
         const float SeaSwimDepth = .45f;
@@ -37,7 +37,7 @@ namespace ProjectCE.Features.Hunting
         const float FearRange = 4f, StillSpeed = .35f, FleeRun = 5f;
         const float GatherDelay = 1.5f, GatherBuild = 6f, GatherChance = .85f, GatherRange = 9f, CuriousNear = 2f, CuriousFar = 5f;
         // 이 지점과 앞뒤·좌우 InWaterProbe(m) 모두 바로 옆이 물이어야 물 안으로 본다(물가 땅에 걸치지 않게).
-        const float InWaterProbe = .3f, SpawnEvery = .5f;
+        const float InWaterProbe = .3f, SpawnEvery = .5f, GoalRetry = .3f;
         // 참가자 PC에서 방장이 보낸 위치를 따라가는 빠르기(클수록 바로).
         const float Follow = 12f;
         static readonly Vector3[] Probes = { Vector3.zero, Vector3.forward, Vector3.back, Vector3.left, Vector3.right };
@@ -50,6 +50,8 @@ namespace ProjectCE.Features.Hunting
 
         sealed class Fish
         {
+            // 갈 곳을 못 찾았을 때 다시 찾기까지 남은 시간(초).
+            public float retry;
             public long id;
             public Transform body;
             // Animal pack 물고기면 헤엄 동작(없으면 null: 예전 코드 모양·인벤토리 모델).
@@ -263,7 +265,7 @@ namespace ProjectCE.Features.Hunting
             // 미끼를 물러 가는 물고기는 찌에 닿을 때까지 목표를 바꾸지 않는다(예전에는 찌 0.2m 앞에서 다른 곳을 골라 입질이 오지 않았다).
             if (gap.sqrMagnitude < .05f && !f.bait)
             {
-                PickGoal(f, lures);
+                if ((f.retry -= dt) <= 0) PickGoal(f, lures);
                 return;
             }
             float speed = f.flee > 0 ? FleeSpeed : f.speed;
@@ -392,6 +394,8 @@ namespace ProjectCE.Features.Hunting
                 f.speed = SwimSpeed * Random.Range(.6f, 1.3f);
                 return;
             }
+            // 좁은 강에서는 갈 곳을 자주 못 찾는다. 바로 다음 프레임에 또 찾지 않고 잠깐 머문다.
+            f.retry = GoalRetry;
         }
 
         // 생존자마다 이번 프레임 빠르기와 가만히 있은 시간을 잰다.
@@ -581,10 +585,11 @@ namespace ProjectCE.Features.Hunting
         public bool SwimPoint(Vector3 at, float nearY, out Vector3 point)
         {
             point = at;
-            if (!TrySurface(at, nearY, out float surface)) return false;
-            float depth = Sea(at) ? SeaSwimDepth : SwimDepth;
+            // 둘레가 물인지부터 본다. 땅에서 TrySurface를 부르면 5m 둘레의 물가를 다 뒤져서, 강가에서 프레임마다 15ms까지 썼다(12-17 프로파일러).
             foreach (var probe in Probes)
                 if (!water.TryFindShore(new Vector3(at.x, nearY, at.z) + probe * InWaterProbe, .15f, out _, out _)) return false;
+            if (!TrySurface(at, nearY, out float surface)) return false;
+            float depth = Sea(at) ? SeaSwimDepth : SwimDepth;
             point = new Vector3(at.x, surface - depth, at.z);
             return true;
         }
@@ -595,6 +600,8 @@ namespace ProjectCE.Features.Hunting
         public bool TrySurface(Vector3 at, float nearY, out float surface)
         {
             surface = 0;
+            // 강은 자리마다 수면 높이가 다르므로 섬이 아는 민물 수면을 먼저 쓴다. 얕은 여울에는 물고기가 없다.
+            if (water.TryGetPondColumn(new Vector3(at.x, nearY, at.z), out surface, out float fresh)) return fresh >= MinFreshDepth;
             // 바다는 물고기가 잠길 만큼(MinSeaDepth) 깊어야 한다.
             if (water.TryGetWaterColumn(at, out surface, out float depth) && depth > 0) return depth >= MinSeaDepth;
             if (!water.TryFindShore(new Vector3(at.x, nearY, at.z), WanderRange * 2, out var edge, out _)) return false;

@@ -898,6 +898,7 @@ namespace ProjectCE.Features.Hunting
 #endif
             UpdateFaint();
             // 수심과 발 높이를 함께 검사해 다리 위와 공중에서는 걷기 상태를 유지한다.
+            if (ridingRaft == null) CarryDeckPassenger();
             bool onRaft = UpdateRaft(dt);
             bool wasSwimming = swimming;
             float minDepth = swimming ? SwimExitDepth : SwimEnterDepth;
@@ -984,7 +985,7 @@ namespace ProjectCE.Features.Hunting
             Stamina.Tick(dt, playerRunning, Vitals.StaminaRegenScale(rest));
             UpdateNeeds(dt, walking);
             // 물속·공중에서는 바닥에 떨어지지 않는다. 기절해 누워 있어도 출혈이면 그 자리에 고인다.
-            bloodTrail?.Tick(dt, _player.position, Vitals.Bleeding, !swimming && !Airborne);
+            bloodTrail?.Tick(dt, _player.position, Vitals.Bleeding, !swimming && !Airborne, PlayerDeck?.transform, FieldRaft.DeckHeight);
             remains?.Tick(dt);
             UnsettleDugBodies();
             runBlend = Mathf.MoveTowards(runBlend, walking && runRequested ? 1f : 0f, dt * 6f);
@@ -1096,6 +1097,7 @@ namespace ProjectCE.Features.Hunting
             if (!RemoteWildlife) Repopulate(dt);
             wildlife?.Tick(dt);
             if (!RemoteWildlife) ClearBodies();
+            RememberDeck();
         }
 
         // 몸이 볼 방향(도). 조준 중이면 조준 방향, 3인칭이면 가는 쪽(멈추면 그대로). 쿼터뷰에서는 달리면 가는 쪽, 그 밖에는 마우스 커서가 가리키는 땅 쪽.

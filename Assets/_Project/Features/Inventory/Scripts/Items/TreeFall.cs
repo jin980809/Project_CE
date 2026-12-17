@@ -8,8 +8,10 @@ namespace ProjectCE.Features.Inventory
     /// 다 벤 나무가 쓰러지는 연출과 쓰러진 통나무(12-15). <see cref="ResourceNode"/>가 만든다.
     /// 나무 모델을 그루터기 높이에서 잘라 윗부분을 밑동 축으로 넘어뜨리고, 땅에 닿으면 한두 번 튕긴 뒤 눕는다.
     /// 누운 통나무는 다시 찍을 수 있다. 첫 번째에는 잎이 모두 떨어지고, 그다음부터 찍을 때마다 줄기가 끝부터 한 토막씩 줄어든다(12-15 사용자).
+    /// 가지가 있는 나무(참나무·판다누스)는 두 번째에 가지가 모두 떨어지고, 세 번째부터 줄기를 자른다(12-17 사용자).
     /// 메시는 나무가 서 있던 자세 그대로(채집물 root 기준) 두고, 이 오브젝트를 밑동 축으로 돌려 눕힌다.
     /// 누운 줄기에는 줄기 가운데 선을 따라 캡슐 충돌체를 이어 붙인다(12-16 사용자: 통나무를 그냥 뚫고 지나가는 것이 어색함).
+    /// 가지가 있는 나무는 땅에서 올라온 줄기에만 붙인다(12-17 사용자). 가지는 지나간다.
     /// 잎은 지나가고, 넘어가는 동안에는 꺼 두었다가(사람을 떠밀거나 가두지 않게) 땅에 누우면 켠다. 토막 날 때마다 남은 길이에 맞춘다.
     /// </summary>
     internal sealed class TreeFall : MonoBehaviour
@@ -27,7 +29,11 @@ namespace ProjectCE.Features.Inventory
         private TreeStumpBuilder.Part _whole;
         // 잎을 쳐 낸 줄기. 처음 찍을 때 만든다.
         private TreeStumpBuilder.Part _trunk;
+        // 가지까지 쳐 낸 줄기. 두 번째 찍을 때 만든다.
+        private TreeStumpBuilder.Part _stemsOnly;
         private Mesh _trimmed;
+        // 줄기에 붙은 가지가 따로 있는 나무인지, 그 가지를 이미 쳐 냈는지.
+        private bool _oak, _branched, _branchesCut;
         private Material _chips;
         // root 기준: 위쪽 방향, 잘린 곳·꼭대기 높이, 밑동 축(잘린 단면 가운데), 꼭대기 쪽 줄기 끝(잎 뭉치 가운데).
         private Vector3 _up, _pivot, _tip;
@@ -51,6 +57,16 @@ namespace ProjectCE.Features.Inventory
         private float _left = 1f;
         // 띠마다 줄기 반지름(root 기준, 가운데 선에서 껍질까지 평균)과 띠 사이마다 하나씩 놓는 캡슐 충돌체.
         private float[] _radii;
+        // 충돌체가 따라가는 줄기들(키 큰 순서). 가지가 없는 나무는 _spine 하나이고, 가지가 있으면 가지를 뺀 줄기마다 따로 잰다.
+        private readonly List<Stem> _stems = new List<Stem>();
+
+        // 줄기 하나: 밑동(Base)~꼭대기(Top)를 같은 높이 간격으로 나눈 가운데 선과 반지름(root 기준).
+        private sealed class Stem
+        {
+            public Vector3[] Line;
+            public float[] Radii;
+            public float Base, Top;
+        }
         private CapsuleCollider[] _logColliders;
         // 껍질 평균보다 조금 가늘게 잡아 옆을 스칠 때 허공에 걸리지 않게 한다. 너무 가는 줄기도 이보다는 굵게(m).
         private const float LogRadiusScale = .9f, MinLogRadius = .08f;
@@ -91,6 +107,7 @@ namespace ProjectCE.Features.Inventory
         private void Setup(Transform root, TreeStumpBuilder.Part whole, float yaw, Material chips)
         {
             _root = root;
+            _oak = root.name.IndexOf("oak", System.StringComparison.OrdinalIgnoreCase) >= 0;
             _whole = whole;
             _chips = chips;
             TreeStumpBuilder.Show(gameObject, whole);
@@ -118,6 +135,16 @@ namespace ProjectCE.Features.Inventory
             _tip = tipCount > 0 ? tipSum / tipCount : _up * _top;
             _spine = BuildSpine(whole, vertices);
             _left = _trunkEnd;
+            var stems = TreeStumpBuilder.Stems(whole, _up, out _branched);
+            // 가지까지 평균 내면 충돌체가 반지름 1m 넘게 부풀고 줄기에서도 벗어난다.
+            if (_branched)
+                foreach (var points in stems)
+                    if (Measure(points) is Stem stem) _stems.Add(stem);
+            if (_stems.Count == 0)
+            {
+                _branched = false;
+                _stems.Add(new Stem { Line = _spine, Radii = _radii, Base = _base, Top = _top });
+            }
             BuildColliders();
 
             var away = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
@@ -332,11 +359,54 @@ namespace ProjectCE.Features.Inventory
             return radii;
         }
 
-        // 띠 사이마다 캡슐 하나. 넘어가는 동안에는 꺼 둔다.
+        // 줄기 하나의 정점들에서 가운데 선과 반지름을 잰다. 너무 짧으면 null.
+        private Stem Measure(List<Vector3> points)
+        {
+            float bottom = float.PositiveInfinity, top = float.NegativeInfinity;
+            foreach (var p in points)
+            {
+                float h = Vector3.Dot(p, _up);
+                bottom = Mathf.Min(bottom, h);
+                top = Mathf.Max(top, h);
+            }
+            float span = top - bottom;
+            if (span < .5f) return null;
+            var sums = new Vector3[Spine + 1];
+            var counts = new int[Spine + 1];
+            int Band(Vector3 p) => Mathf.Clamp(Mathf.RoundToInt((Vector3.Dot(p, _up) - bottom) / span * Spine), 0, Spine);
+            foreach (var p in points)
+            {
+                int band = Band(p);
+                sums[band] += p;
+                counts[band]++;
+            }
+            var spine = new Vector3[Spine + 1];
+            var radii = new float[Spine + 1];
+            for (int b = 0; b <= Spine; b++)
+                if (counts[b] > 0) spine[b] = sums[b] / counts[b];
+            foreach (var p in points)
+            {
+                int band = Band(p);
+                radii[band] += Vector3.ProjectOnPlane(p - spine[band], _up).magnitude / counts[band];
+            }
+            // 빈 띠는 앞뒤의 찬 띠 사이로 잇는다.
+            for (int b = 1; b < Spine; b++)
+            {
+                if (counts[b] > 0) continue;
+                int next = b + 1;
+                while (counts[next] == 0) next++;
+                float t = 1f / (next - b + 1);
+                spine[b] = Vector3.Lerp(spine[b - 1], spine[next], t);
+                radii[b] = Mathf.Lerp(radii[b - 1], radii[next], t);
+            }
+            return new Stem { Line = spine, Radii = radii, Base = bottom, Top = top };
+        }
+
+        // 줄기마다, 띠 사이마다 캡슐 하나. 넘어가는 동안에는 꺼 둔다.
         private void BuildColliders()
         {
-            _logColliders = new CapsuleCollider[Spine];
-            for (int i = 0; i < Spine; i++)
+            _logColliders = new CapsuleCollider[Spine * _stems.Count];
+            for (int i = 0; i < _logColliders.Length; i++)
             {
                 var holder = new GameObject("LogCollider") { layer = gameObject.layer };
                 holder.transform.SetParent(transform, false);
@@ -351,14 +421,19 @@ namespace ProjectCE.Features.Inventory
         // 남은 줄기(밑동 ~ _left)를 따라 캡슐을 놓는다. 잘려 나간 띠의 캡슐은 끈다.
         private void FitColliders()
         {
-            if (_logColliders == null || _radii == null) return;
-            float end = _left * Spine;
+            if (_logColliders == null) return;
+            for (int s = 0; s < _stems.Count; s++) FitColliders(_stems[s], s * Spine);
+        }
+
+        private void FitColliders(Stem stem, int first)
+        {
+            float end = OnStem(stem, _left) * Spine;
             for (int i = 0; i < Spine; i++)
             {
-                var capsule = _logColliders[i];
+                var capsule = _logColliders[first + i];
                 float to = Mathf.Min(i + 1f, end) - i;
-                var a = _spine[i];
-                var b = Vector3.Lerp(_spine[i], _spine[i + 1], Mathf.Max(0f, to));
+                var a = stem.Line[i];
+                var b = Vector3.Lerp(stem.Line[i], stem.Line[i + 1], Mathf.Max(0f, to));
                 var segment = b - a;
                 float length = segment.magnitude;
                 if (to <= .05f || length < 1e-3f)
@@ -366,7 +441,7 @@ namespace ProjectCE.Features.Inventory
                     capsule.gameObject.SetActive(false);
                     continue;
                 }
-                float radius = Mathf.Max(MinLogRadius, (_radii[i] + _radii[i + 1]) * .5f * LogRadiusScale);
+                float radius = Mathf.Max(MinLogRadius, (stem.Radii[i] + stem.Radii[i + 1]) * .5f * LogRadiusScale);
                 capsule.transform.localPosition = (a + b) * .5f;
                 capsule.transform.localRotation = Quaternion.FromToRotation(Vector3.up, segment / length);
                 capsule.radius = radius;
@@ -441,18 +516,26 @@ namespace ProjectCE.Features.Inventory
         // 이 오브젝트 기준 점(= 서 있던 나무 root 기준)이 누운 자세에서 있을 자리(월드).
         private Vector3 RestPoint(Vector3 local) => _restPivot + _restTurn * (_root.TransformPoint(local) - _restPivot);
 
+        // 가장 큰 줄기의 끝 자리(밑동 0 ~ 잎 끝 1).
+        private float StemEnd => Mathf.Clamp01((_stems[0].Top - _base) / Mathf.Max(1e-3f, _top - _base));
+
         private void SetSolid(bool solid)
         {
             if (_logColliders == null) return;
             foreach (var capsule in _logColliders) capsule.enabled = solid;
         }
 
-        // 밑동(0)에서 꼭대기(1)까지 줄기 위의 점(월드).
+        // 나무 전체(밑동 0 ~ 잎 끝 1)로 잰 자리를 그 줄기만의 비율(0~1)로 바꾼다.
+        private float OnStem(Stem stem, float along) =>
+            Mathf.Clamp01((_base + along * (_top - _base) - stem.Base) / Mathf.Max(1e-3f, stem.Top - stem.Base));
+
+        // 밑동(0)에서 꼭대기(1)까지 줄기 위의 점(월드). 가지를 쳐 낸 뒤에는 남아 있는 큰 줄기 위의 점.
         private Vector3 PointAt(float along)
         {
-            float f = Mathf.Clamp01(along) * Spine;
+            var line = _branchesCut ? _stems[0].Line : _spine;
+            float f = (_branchesCut ? OnStem(_stems[0], along) : Mathf.Clamp01(along)) * Spine;
             int i = Mathf.Min(Mathf.FloorToInt(f), Spine - 1);
-            return transform.TransformPoint(Vector3.Lerp(_spine[i], _spine[i + 1], f - i));
+            return transform.TransformPoint(Vector3.Lerp(line[i], line[i + 1], f - i));
         }
 
         /// <summary>통나무 줄기(밑동~남은 끝) 위에서 from에 가장 가까운 점.</summary>
@@ -481,16 +564,19 @@ namespace ProjectCE.Features.Inventory
 
         /// <summary>
         /// 남은 횟수가 left일 때 방금 떨어진 것의 자리(월드). 첫 번째(left = total - 1)는 잎이 있던 줄기 끝, 그다음은 잘린 토막의 가운데.
+        /// 가지가 있는 나무의 두 번째는 가지가 붙어 있던 줄기 윗부분.
         /// </summary>
         public Vector3 PiecePoint(int left, int total)
         {
+            if (_branched && left < total - 1)
+                return PointAt((left == total - 2 ? .7f : (left + .5f) / Mathf.Max(1, total - 2)) * StemEnd);
             int cuts = Mathf.Max(1, total - 1);
             return PointAt(Mathf.Min(1f, (left + .5f) / cuts) * _trunkEnd);
         }
 
         /// <summary>
         /// total번 중 left번 남은 모양으로 맞춘다. 첫 번째에 잎이 모두 떨어지고(줄기는 그대로), 나머지 total - 1번에 줄기가 끝부터
-        /// 같은 길이로 줄어든다. 0이면 사라진다. 저장 불러오기·다른 PC에서 한꺼번에 줄어든 것도 이것 하나로 맞춘다.
+        /// 같은 길이로 줄어든다. 가지가 있는 나무는 두 번째에 가지가 모두 떨어지고 나머지 total - 2번에 줄기가 줄어든다(나오는 목재 수는 같음). 0이면 사라진다. 저장 불러오기·다른 PC에서 한꺼번에 줄어든 것도 이것 하나로 맞춘다.
         /// </summary>
         public void SetPieces(int left, int total)
         {
@@ -503,17 +589,32 @@ namespace ProjectCE.Features.Inventory
             var part = _whole;
             if (left < total)
             {
-                if (_trunk.Mesh == null) _trunk = TreeStumpBuilder.TrunkOnly(_whole, _up);
+                if (_trunk.Mesh == null)
+                {
+                    _trunk = TreeStumpBuilder.TrunkOnly(_whole, _up);
+                    if (_oak && _trunk.Mesh != null) TreeStumpBuilder.PruneOakTwigs(_trunk.Mesh);
+                }
                 // 줄기 재질을 못 알아보는 나무는 예전처럼 통째로 토막 낸다.
                 var log = _trunk.Mesh != null ? _trunk : _whole;
-                keep = Mathf.Clamp01((float)left / Mathf.Max(1, total - 1));
-                part = TreeStumpBuilder.Trim(log, _up, Mathf.Lerp(_base, _trunkTop, keep * TrunkTrim), CutMaterials.Wood(log.Materials));
+                bool cutBranches = _branched && _trunk.Mesh != null && left < total - 1;
+                if (cutBranches)
+                {
+                    if (_stemsOnly.Mesh == null) _stemsOnly = TreeStumpBuilder.WithoutBranches(_trunk, _up);
+                    log = _stemsOnly;
+                }
+                _branchesCut = cutBranches;
+                keep = Mathf.Clamp01((float)left / Mathf.Max(1, total - (cutBranches ? 2 : 1)));
+                float end = cutBranches ? _stems[0].Top : _trunkTop;
+                // 참나무 첫 타격은 잎과 잔가지만 쳐 낸다. 끝을 자르면 가는 가지마다 잘린 단면이 드러난다.
+                part = _oak && left == total - 1 && _trunk.Mesh != null
+                    ? _trunk
+                    : TreeStumpBuilder.Trim(log, _up, Mathf.Lerp(_base, end, keep * TrunkTrim), CutMaterials.Wood(log.Materials));
             }
             if (part.Mesh == null) return;
             if (_trimmed != null) Destroy(_trimmed);
-            _trimmed = part.Mesh != _whole.Mesh ? part.Mesh : null;
+            _trimmed = part.Mesh != _whole.Mesh && part.Mesh != _trunk.Mesh ? part.Mesh : null;
             TreeStumpBuilder.Show(gameObject, part);
-            _left = keep * _trunkEnd;
+            _left = keep * (_branchesCut ? StemEnd : _trunkEnd);
             FitColliders();
         }
 
@@ -521,6 +622,7 @@ namespace ProjectCE.Features.Inventory
         {
             if (_trimmed != null) Destroy(_trimmed);
             if (_trunk.Mesh != null) Destroy(_trunk.Mesh);
+            if (_stemsOnly.Mesh != null) Destroy(_stemsOnly.Mesh);
             if (_whole.Mesh != null) Destroy(_whole.Mesh);
         }
     }

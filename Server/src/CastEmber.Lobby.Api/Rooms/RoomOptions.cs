@@ -25,6 +25,9 @@ public sealed class RoomOptions
     /// <summary>참가표가 살아 있는 시간(초). 대기실에서 기다리다 섬으로 넘어갈 때까지 쓸 수 있을 만큼.</summary>
     public int TicketSeconds { get; set; } = 1800;
 
+    /// <summary>닫히거나 방장이 사라진 방 기록을 남겨 두는 날 수. 지나면 지운다. 1보다 작게 적어도 1일은 남긴다.</summary>
+    public int KeepDays { get; set; } = 7;
+
     /// <summary>방 목록 한 번에 돌려줄 최대 개수.</summary>
     public int ListLimit { get; set; } = 100;
 }

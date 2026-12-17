@@ -60,6 +60,8 @@ namespace ProjectCE.Features.Hunting
         // 멧돼지 서식지 무리: 생존자가 서식지 가운데에서 PackWake 안에 들어오고 서식지에 멧돼지가 없으면 BoarGroupMin~Max마리.
         // 잡힌 멧돼지는 다음 날 아침에 다시 채운다(12-17). 늑대처럼 생존자가 WolfPack.ResidentKeep(m)보다 멀어져야 치운다.
         const int BoarGroupMin = 2, BoarGroupMax = 3;
+        // 사냥감 풀밭(GDD 6-4)마다 하루에 사슴이나 토끼 MeadowMin~Max마리.
+        const int MeadowMin = 2, MeadowMax = 3;
 
         // 서식지 중심부(L01 5장: 활동 범위 100m 중 가운데 50m). 바위·굴에 다가간 사람에게 보이게 동물은 이 안에 내보내고 주로 머물게 한다.
         const float ZoneCore = .5f;
@@ -99,6 +101,8 @@ namespace ProjectCE.Features.Hunting
         // 서식지마다: 사람이 와서 한 번 채웠는지(그 뒤로는 눈앞에서 나오지 않게 멀리 둠), 머물 마릿수(0 = 아직 안 정함).
         bool[] boarZoneSeen;
         int[] boarZoneCount;
+        List<ZoneQuota> meadows;
+        float meadowRadius, meadowWait = WolfCheck;
         float boarZoneWait = WolfCheck;
         float roamWait = RoamFirstWait;
         Vector3 wolfStart;
@@ -113,6 +117,7 @@ namespace ProjectCE.Features.Hunting
             field.AlphaKilled += OnAlphaKilled;
             field.PupHurt += OnPupHurt;
             field.WildKilled += OnWildKilled;
+            field.ZoneGameKilled += OnGameKilled;
         }
 
         public void Tick(float dt)
@@ -120,6 +125,7 @@ namespace ProjectCE.Features.Hunting
             if (!habitat.HabitatReady) return;
             TickBoars(dt);
             TickBoarZones(dt);
+            TickMeadows(dt);
             TickWolves(dt);
             TickDen(dt);
             TickRoamingWolves(dt);
@@ -799,6 +805,52 @@ namespace ProjectCE.Features.Hunting
                     return;
                 }
             }
+        }
+
+        // 사냥감 풀밭: 생존자가 다가오면 사슴 무리나 토끼 몇 마리를 둔다. 어느 쪽인지는 날마다 다르다.
+        void TickMeadows(float dt)
+        {
+            meadowWait -= dt;
+            if (meadowWait > 0) return;
+            meadowWait = WolfCheck;
+            if (meadows == null)
+            {
+                meadows = new List<ZoneQuota>();
+                foreach (var zone in habitat.Zones)
+                    if (zone.Kind == WildlifeZoneKind.Meadow)
+                    {
+                        meadows.Add(new ZoneQuota("wildlife.meadow" + meadows.Count, zone.Gather, MeadowMin, MeadowMax));
+                        meadowRadius = zone.Radius;
+                    }
+            }
+            if (meadows.Count == 0) return;
+            field.GetPlayerPositions(players);
+            foreach (var meadow in meadows)
+            {
+                if (!AnyPlayerWithin(meadow.Home, PackWake)) continue;
+                int missing = meadow.Wanted - field.CountMeadowGame(meadow.Home, meadowRadius);
+                if (missing <= 0) continue;
+                bool deer = meadow.Roll / 16 % 2 == 0;
+                for (int tries = 0; tries < 20 && missing > 0; tries++)
+                {
+                    var r = Random.insideUnitCircle * (meadowRadius * .8f);
+                    if (!field.GroundPoint(meadow.Home + new Vector3(r.x, 0f, r.y), out var point) || AnyPlayerWithin(point, DeerNear)) continue;
+                    int placed = field.SpawnMeadowGame(point, meadow.Home, deer ? missing : 1, deer);
+                    missing -= placed;
+                }
+            }
+        }
+
+        // 서식지에 사는 동물이 잡혔다. 방장이 바뀌어 소속을 잃은 동물은 잡힌 자리로 알아본다.
+        void OnGameKilled(WildlifeZoneKind kind, Vector3? home, Vector3 at)
+        {
+            if (kind != WildlifeZoneKind.Meadow || meadows == null) return;
+            foreach (var quota in meadows)
+                if (home == quota.Home || home == null && Flat2(at - quota.Home) < meadowRadius * meadowRadius)
+                {
+                    quota.NoteKill();
+                    return;
+                }
         }
 
         // home 둘레 radius 안 서식지 점 중 모든 생존자에게서 near 넘게 떨어진 점. 화면 밖 점을 먼저.

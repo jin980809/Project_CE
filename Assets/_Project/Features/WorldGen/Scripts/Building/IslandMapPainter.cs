@@ -11,7 +11,7 @@ namespace ProjectCE.Features.WorldGen
     {
         static readonly Color DeepSea = Hex(0x24506a), ShallowSea = Hex(0x3a87a8);
         static readonly Color Sand = Hex(0xc9b48a), Grass = Hex(0x3f6a44), Rock = Hex(0x8a8478), Tree = Hex(0x2c4f33);
-        static readonly Color PondMark = Hex(0x6ec3ea), CaveMark = Hex(0x1e1b18), MudMark = Hex(0x6b4f3a);
+        static readonly Color PondMark = Hex(0x6ec3ea), DeepRiverMark = Hex(0x1d4f9c), CaveMark = Hex(0x1e1b18), MudMark = Hex(0x6b4f3a);
         static readonly Color PlaneMark = Hex(0xf2f2ea);
         // 밝히지 않은 곳: 빈 양피지 종이색.
         static readonly Color Parchment = Hex(0xd8c8a2);
@@ -58,12 +58,22 @@ namespace ProjectCE.Features.WorldGen
                 float radius = Mathf.Max(rock ? 2f : 1.2f, rule.Radius * o.Scale);
                 Dot(pixels, res, o.Position, radius, f.Origin, metersPerPixel, rock ? Rock : Tree);
             }
+            // 강은 물가의 돌과 나무에 덮여 끊겨 보이지 않게 그 위에 그린다.
+            if (map.River != null)
+                foreach (var r in map.River.Points)
+                {
+                    if (f.SampleCoast(r.At.x, r.At.y) <= 0f) continue;
+                    // 헤엄쳐야 하는 깊은 구간은 짙은 파랑.
+                    bool deep = r.Depth > IslandLandmarks.RiverWadeDepth;
+                    Dot(pixels, res, new Vector3(r.At.x, 0f, r.At.y), Mathf.Max(r.HalfWidth, 3f), f.Origin, metersPerPixel, deep ? DeepRiverMark : PondMark);
+                }
 
             // 필수 구조물(레벨 요청서 L01). 확인하기 쉽게 지도에 표시합니다.
             foreach (var l in map.Landmarks)
             {
                 switch (l.Kind)
                 {
+                    case IslandLandmarkKind.BananaSpring: Dot(pixels, res, l.Position, 3f, f.Origin, metersPerPixel, PondMark); break;
                     case IslandLandmarkKind.Cave: Dot(pixels, res, l.Position, l.Radius, f.Origin, metersPerPixel, CaveMark); break;
                     case IslandLandmarkKind.BigTree: Dot(pixels, res, l.Position, 5f, f.Origin, metersPerPixel, Tree); break;
                     case IslandLandmarkKind.Plane: Dot(pixels, res, l.Position, 5f, f.Origin, metersPerPixel, PlaneMark); break;

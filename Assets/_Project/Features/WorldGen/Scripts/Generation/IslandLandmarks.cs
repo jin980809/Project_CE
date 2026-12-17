@@ -10,17 +10,20 @@ namespace ProjectCE.Features.WorldGen
     /// 1) 시작 위치(남쪽 해변): 비행기·기장·거점 터·수원
     /// 2) 시작 위치에서 걷는 길(얕은 물 포함)의 길이를 잼
     /// 3) 큰 구조물 다섯 곳(큰 나무, 동굴, 멧돼지·늑대 서식지, 절벽 고원)의 자리를 한꺼번에 정한 뒤 지형을 다듬음
-    /// 4) 수원 → 자연배치 연료통 → 화물 잔해
+    /// 4) 섬 안쪽을 가로지르는 산줄기와 바다까지 흐르는 강
+    /// 5) 수원 → 자연배치 연료통 → 화물 잔해
     /// 자리를 하나씩 정하면 앞에서 놓은 것이 뒤의 큰 서식지 자리를 막는 일이 많아, 다 맞는 조합을 찾은 다음에만 지형을 바꿉니다.
     /// 자리를 끝내 못 찾으면 LandmarkErrors에 적고, IslandValidator가 그 시드를 떨어뜨립니다.
-    /// 나눈 파일: Sites(자리 고르기), Terrain(큰 구조물 지형), Ponds(연못·진흙탕), Signs(서식지 표지), Fuel(연료통·잔해).
+    /// 나눈 파일: Sites(자리 고르기), Terrain(큰 구조물 지형), Ridge(산줄기), River(강), Waypoints(길 중간에 들를 곳), Ponds(연못·진흙탕), Signs(서식지 표지), Fuel(연료통·잔해).
     /// </summary>
     public static partial class IslandLandmarks
     {
-        // ---- 거리대: 시작 위치에서 걷는 길의 길이(m, L01 5장) ----
-        public const float NearMin = 400f, NearMax = 700f;
-        public const float MidMin = 700f, MidMax = 1200f;
-        public const float FarMin = 1200f, FarMax = 1600f;
+        // ---- 거리대: 시작 위치에서 걷는 길의 길이(m, GDD 6-4의 이번 범위 값) ----
+        public const float NearMin = 300f, NearMax = 500f;
+        public const float MidMin = 500f, MidMax = 800f;
+        public const float FarMin = 800f, FarMax = 1100f;
+        /// <summary>기믹 하나에서 걸어서 이 거리(m) 안에 다른 기믹이 하나 이상 있다.</summary>
+        public const float GimmickApart = 500f;
 
         // ---- 시작 위치 ----
         public const float BaseSiteRadius = 12f;
@@ -80,8 +83,16 @@ namespace ProjectCE.Features.WorldGen
             var walk = new IslandWalkDistance(map.Field, Camp(map), IslandWalkDistance.Wading);
             var plan = ChooseSites(map, rng, sites, walk);
             ShapeSites(map, rng, sites, plan);
-            PlaceGapPonds(map, sites, walk, rng);
+            PlaceRidge(map, sites);
+            PlaceRiver(map, sites);
+            // 연못은 산비탈을 피하고, 길 중간에 들를 곳은 고개에도 둘 수 있다.
+            var level = new List<Site>(sites);
+            ReserveRidge(map, level);
+            int slopes = level.Count;
+            PlaceGapPonds(map, level, walk, rng);
+            sites.AddRange(level.GetRange(slopes, level.Count - slopes));
             PlaceSigns(map);
+            PlaceWaypoints(map, sites);
         }
 
         /// <summary>나무·바위를 뿌린 뒤: 자연배치 연료통, 화물 잔해.</summary>
@@ -95,11 +106,15 @@ namespace ProjectCE.Features.WorldGen
         }
 
         /// <summary>연못 깊은 곳과 모델을 피해 걷는 길. 통을 들고는 헤엄칠 수 없으므로 귀환 길도 이것으로 봅니다.</summary>
-        public static IslandWalkDistance WalkAround(IslandMap map) =>
-            new IslandWalkDistance(map.Field, Camp(map), IslandWalkDistance.Wading, p => Blocked(map, p));
+        public static IslandWalkDistance WalkAround(IslandMap map) => WalkFrom(map, Camp(map));
+
+        public static IslandWalkDistance WalkFrom(IslandMap map, Vector2 start) =>
+            new IslandWalkDistance(map.Field, start, IslandWalkDistance.Wading, p => Blocked(map, p));
 
         private static bool Blocked(IslandMap map, Vector2 p)
         {
+            // 하구 쪽 깊은 강은 헤엄쳐야 한다.
+            if (map.River != null && map.River.Near(p.x, p.y, -0.8f, out _, out _, out float deep) && deep > RiverWadeDepth) return true;
             foreach (var l in map.Landmarks)
             {
                 float r;

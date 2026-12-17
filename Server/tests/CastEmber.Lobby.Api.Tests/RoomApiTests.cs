@@ -5,6 +5,7 @@ using CastEmber.Lobby.Api.Accounts;
 using CastEmber.Lobby.Api.Infrastructure.Errors;
 using CastEmber.Lobby.Api.Rooms;
 using CastEmber.Lobby.Api.Worlds;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace CastEmber.Lobby.Api.Tests;
 
@@ -331,6 +332,48 @@ public class RoomApiTests(LobbyApiFactory factory)
             await Send(HttpMethod.Post, $"/api/v1/rooms/{first.RoomId}/heartbeat", host.Token, new RoomHeartbeatRequest(1, 0)),
             HttpStatusCode.NotFound, ErrorCodes.RoomNotFound);
     }
+
+    [Fact]
+    public async Task 일주일_지난_방_기록만_지우고_월드는_남긴다()
+    {
+        var host = await NewPlayer();
+        var worldId = await CreateWorld(host.Token);
+
+        // 방장 한 명은 방 하나만 열 수 있어서 방마다 방장을 따로 둔다.
+        var closedOld = (await CreateRoom(host.Token, "오래전에 닫힌 방", null, worldId)).RoomId;
+        var closedRecently = (await CreateRoom((await NewPlayer()).Token, "며칠 전에 닫힌 방")).RoomId;
+        var lostOld = (await CreateRoom((await NewPlayer()).Token, "오래전에 튕긴 방")).RoomId;
+        var closedLate = (await CreateRoom((await NewPlayer()).Token, "오래전에 튕기고 방금 닫힌 방")).RoomId;
+        var open = (await CreateRoom((await NewPlayer()).Token, "열린 지 오래된 방")).RoomId;
+        await Age(closedOld, heartbeatDays: 8, closedDays: 8);
+        await Age(closedRecently, heartbeatDays: 6, closedDays: 6);
+        await Age(lostOld, heartbeatDays: 8, closedDays: null);
+        await Age(closedLate, heartbeatDays: 8, closedDays: 0);
+        await Age(open, heartbeatDays: 0, closedDays: null);
+
+        var deleted = await factory.Services.GetRequiredService<RoomService>().DeleteOldAsync(CancellationToken.None);
+
+        Assert.Equal(2, deleted);
+        Assert.False(await Exists(closedOld));
+        Assert.False(await Exists(lostOld));
+        Assert.True(await Exists(closedRecently));
+        Assert.True(await Exists(closedLate));
+        Assert.True(await Exists(open));
+        Assert.Equal(1, await factory.QueryScalarAsync("SELECT COUNT(*) FROM world WHERE world_id = @WorldId", new { WorldId = worldId }));
+        Assert.Equal(1, await factory.QueryScalarAsync("SELECT COUNT(*) FROM world_participant WHERE world_id = @WorldId", new { WorldId = worldId }));
+    }
+
+    // 만든 지 30일 된 방으로 바꾼다. closedDays가 null이면 닫히지 않은 방.
+    private Task Age(long roomId, int heartbeatDays, int? closedDays) => factory.ExecuteSqlAsync(
+        """
+        UPDATE room SET created_at = created_at - INTERVAL 30 DAY, last_heartbeat_at = last_heartbeat_at - INTERVAL @Heartbeat DAY,
+                        closed_at = UTC_TIMESTAMP(6) - INTERVAL @Closed DAY
+        WHERE room_id = @RoomId
+        """,
+        new { RoomId = roomId, Heartbeat = heartbeatDays, Closed = closedDays });
+
+    private async Task<bool> Exists(long roomId) =>
+        await factory.QueryScalarAsync("SELECT COUNT(*) FROM room WHERE room_id = @RoomId", new { RoomId = roomId }) == 1;
 
     [Fact]
     public async Task 방_만들기_입력을_검사한다()

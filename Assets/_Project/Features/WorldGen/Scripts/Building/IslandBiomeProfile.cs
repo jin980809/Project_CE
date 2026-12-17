@@ -111,12 +111,15 @@ namespace ProjectCE.Features.WorldGen
             _validDetails.Clear();
             var scatter = new List<IslandScatterRule>();
             var kinds = new List<IslandScatterKind>();
+            var species = new List<IslandTreeSpecies>();
             foreach (var o in Objects)
             {
                 if (o == null || o.Prefabs == null || o.Prefabs.Length == 0 || Array.TrueForAll(o.Prefabs, p => p == null)) continue;
                 _validObjects.Add(o);
                 scatter.Add(o.Rule);
-                kinds.Add(KindOf(o));
+                var kind = KindOf(o);
+                kinds.Add(kind);
+                species.Add(kind == IslandScatterKind.Tree ? SpeciesOf(o) : IslandTreeSpecies.None);
             }
             var details = new List<IslandDetailRule>();
             foreach (var d in Details)
@@ -129,6 +132,7 @@ namespace ProjectCE.Features.WorldGen
             {
                 Scatter = scatter.ToArray(),
                 Kinds = kinds.ToArray(),
+                Species = species.ToArray(),
                 Details = details.ToArray(),
                 Surface = Roles,
                 LayerCount = Layers.Length,
@@ -143,6 +147,13 @@ namespace ProjectCE.Features.WorldGen
             foreach (var p in o.Prefabs)
                 if (p != null) return ColliderFit.LooksLikeTree(p.name) ? IslandScatterKind.Tree : IslandScatterKind.Rock;
             return IslandScatterKind.Other;
+        }
+
+        private static IslandTreeSpecies SpeciesOf(ObjectEntry o)
+        {
+            foreach (var p in o.Prefabs)
+                if (p != null) return IslandTreeZones.SpeciesOf(p.name);
+            return IslandTreeSpecies.None;
         }
 
         /// <summary>배치 Id로 프리팹 하나를 고릅니다(시드와 Id가 같으면 항상 같은 것).</summary>

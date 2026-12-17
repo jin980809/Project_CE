@@ -68,6 +68,8 @@ namespace ProjectCE.Features.WorldGen
                             _zones.Add(new WildlifeZone { Kind = WildlifeZoneKind.Boar, Center = l.Position, Gather = Wallow(l.Position), Radius = l.Radius });
                         else if (l.Kind == IslandLandmarkKind.WolfHabitat)
                             _zones.Add(new WildlifeZone { Kind = WildlifeZoneKind.Wolf, Center = l.Position, Gather = DenFront(l.Position), Radius = l.Radius });
+                        else if (l.Kind == IslandLandmarkKind.GameMeadow)
+                            _zones.Add(new WildlifeZone { Kind = WildlifeZoneKind.Meadow, Center = l.Position, Gather = l.Position, Radius = l.Radius });
                     }
                 }
                 return _zones;
@@ -485,9 +487,21 @@ namespace ProjectCE.Features.WorldGen
             }
             // 심는 동안 새 나무가 레이를 막지 않도록 자리를 모두 찾은 뒤에 만듭니다.
             var staging = NewStaging();
+            // 나무는 그 자리 구역에 맞는 종류만 얹습니다(안쪽 돌산에 야자가 서지 않게).
+            var zones = new IslandTreeZones(Map);
+            var bySpecies = new Dictionary<IslandTreeSpecies, List<GameObject>>();
+            foreach (var plant in plants)
+            {
+                if (plant == null) continue;
+                var species = IslandTreeZones.SpeciesOf(plant.name);
+                if (!bySpecies.TryGetValue(species, out var same)) bySpecies[species] = same = new List<GameObject>();
+                same.Add(plant);
+            }
             foreach (var hit in spots)
             {
-                var prefab = plants[rng.Range(0, plants.Length)];
+                bool bush = rng.NextFloat() < FormationBushShare;
+                var wanted = bush ? IslandTreeSpecies.None : zones.Choose(hit.point.x, hit.point.z, rng.NextFloat());
+                var prefab = bySpecies.TryGetValue(wanted, out var choices) ? choices[rng.Range(0, choices.Count)] : null;
                 // 생존자(1.75m)와 크기를 맞춰 덤불·판다누스·야자를 실제 크기 안쪽으로 둔다(예전 0.8~1.4).
                 float yaw = rng.Range(0f, 360f), scale = rng.Range(0.45f, 0.8f);
                 if (prefab == null) continue;
@@ -562,6 +576,9 @@ namespace ProjectCE.Features.WorldGen
             }
             if (staging != null) Remove(staging.gameObject);
         }
+
+        /// <summary>돌산 위 식생 중 덤불의 비율. 나머지는 나무입니다.</summary>
+        private const float FormationBushShare = 0.43f;
 
         private const string HarvestPrefix = "PN_", HarvestSuffix = "_Harvest";
 
