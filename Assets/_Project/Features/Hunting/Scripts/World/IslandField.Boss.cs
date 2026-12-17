@@ -118,6 +118,7 @@ namespace ProjectCE.Features.Hunting
             // 혼자 플레이는 번호가 0이라 알릴 것이 없다.
             if (wolf.NetId != 0) GimmickStates.Set(GimmickKeys.WolfAlphaId, (int)wolf.NetId);
             wolf.Lurk(gate);
+            wolf.ScaleBossHealth(1 + peers.Count);
             return true;
         }
 

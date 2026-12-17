@@ -119,6 +119,7 @@ namespace ProjectCE.Features.Hunting
                 pack.Members.Add(wolf);
                 if (!alpha || pack.Members.Count != 1) continue;
                 wolf.MakeAlpha(AlphaModel());
+                wolf.ScaleBossHealth(1 + peers.Count);
                 GimmickStates.Set(GimmickKeys.WolfAlphaHurt, 0);
                 // 혼자 플레이는 번호가 0이라 알릴 것이 없다.
                 if (wolf.NetId != 0) GimmickStates.Set(GimmickKeys.WolfAlphaId, (int)wolf.NetId);

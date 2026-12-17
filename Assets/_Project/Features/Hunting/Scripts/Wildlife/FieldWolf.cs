@@ -336,7 +336,7 @@ namespace ProjectCE.Features.Hunting
         {
             if (Dead) return false;
             bool headShot = (point - Nose).sqrMagnitude < HeadReach * HeadReach * body.lossyScale.z * body.lossyScale.z;
-            if (wound.Hurt((headShot ? 2 : 1) * damage * (Alpha ? AlphaToughness : 1f)))
+            if (wound.Hurt((headShot ? 2 : 1) * damage * (Alpha ? AlphaToughness / bossHealthScale : 1f)))
             {
                 Kill(blow, point);
                 return true;

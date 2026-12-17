@@ -49,6 +49,14 @@ namespace ProjectCE.Features.Hunting
             return called;
         }
 
+        // 인원수에 따른 보스 체력 배율(12-17 사용자: 1명 1.0 · 2명 1.6 · 3명 2.2 · 4명 2.8, 한 명마다 +0.6). 나올 때 정하고 싸우는 중에는 바꾸지 않는다.
+        // 받는 피해를 이만큼 나눠 적용한다(체력 바는 비율이라 그대로 맞음).
+        const float BossHealthPerPlayer = .6f;
+        float bossHealthScale = 1;
+
+        /// <summary>방장: 지금 인원(players)에 맞춰 보스 체력 배율을 정한다.</summary>
+        public void ScaleBossHealth(int players) => bossHealthScale = 1 + BossHealthPerPlayer * Mathf.Max(0, players - 1);
+
         /// <summary>체력 비율(0~1). 보스 체력 바에 쓴다.</summary>
         public float HealthShare => Mathf.Clamp01(wound.Health / MaxHealth);
 
