@@ -11,5 +11,8 @@ namespace ProjectCE.Features.Hunting
         Deer,
         // 늑대 굴 새끼 늑대(GDD 4-1, 12-16).
         WolfPup,
+        // 사슴 무리의 수사슴(예전 CastEmber 사슴 모델), 박치기 바위 서식지의 대머리 멧돼지(12-17).
+        Stag,
+        BaldBoar,
     }
 }

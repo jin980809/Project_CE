@@ -33,8 +33,12 @@ namespace ProjectCE.Features.Hunting
             var loaded = Resources.LoadAll<AnimationClip>("Hunting/Models/" + resource);
             AnimationClip Find(string name)
             {
-                var clip = Array.Find(loaded, c =>
-                    !c.name.StartsWith("__") && c.name.EndsWith(name, StringComparison.OrdinalIgnoreCase));
+                // 이름이 딱 맞는 클립을 먼저 찾는다. 끝만 맞추면 우두머리 늑대의 "IDLE"이 "COMBAT_IDLE"에 걸린다(12-17).
+                var clip = Array.Find(loaded, c => !c.name.StartsWith("__") &&
+                    (c.name.Equals(name, StringComparison.OrdinalIgnoreCase) || c.name.EndsWith("|" + name, StringComparison.OrdinalIgnoreCase)));
+                if (!clip)
+                    clip = Array.Find(loaded, c =>
+                        !c.name.StartsWith("__") && c.name.EndsWith(name, StringComparison.OrdinalIgnoreCase));
                 if (!clip) throw new InvalidOperationException("Missing " + resource + " clip: " + name);
                 return clip;
             }
@@ -102,6 +106,9 @@ namespace ProjectCE.Features.Hunting
             }
             graph.Evaluate(0);
         }
+
+        // 입력 input 클립의 길이(초).
+        public float Seconds(int input) => (float)durations[input];
 
         // Leaves the skeleton as it is and stops driving it, so physics can take over.
         public void Stop()

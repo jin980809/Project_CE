@@ -58,6 +58,7 @@ namespace ProjectCE.Features.WorldGen
             Physics.SyncTransforms();
             var root = new GameObject("Landmarks").transform;
             root.SetParent(_generated, false);
+            GimmickSpots.Clear();
             // 연료통·기장 자리는 탈출 기능이 받아 쓴다(들기·급유·말풍선). 지난 섬의 자리를 먼저 지운다.
             EscapeSites.Begin(root);
             _fuelSockets.Clear();
@@ -272,9 +273,9 @@ namespace ProjectCE.Features.WorldGen
 
         // ---------------- 큰 나무 기믹 (GDD 4-1) ----------------
 
-        /// <summary>쓰러뜨리는 데 찍는 횟수(GDD 4-1: 120회, 여럿이 찍으면 합쳐짐).</summary>
-        public const int GreatTreeStrikes = 120;
-        /// <summary>쓰러진 통나무를 자르는 횟수(목재 수). 서 있을 때처럼 120번이면 너무 많아 보통 큰 나무의 최대(8번)에 맞춘다.</summary>
+        /// <summary>쓰러뜨리는 데 찍는 횟수(레벨 디자인 피드백 12-17: 40회, 여럿이 찍으면 합쳐짐. 좌클릭을 누르고 있으면 계속 찍는다).</summary>
+        public const int GreatTreeStrikes = 40;
+        /// <summary>쓰러진 통나무를 자르는 횟수(목재 수). 서 있을 때처럼 40번이면 너무 많아 보통 큰 나무의 최대(8번)에 맞춘다.</summary>
         public const int GreatTreeLogPieces = 8;
         // 줄기 굵기를 잴 높이(m, 도끼가 닿는 높이)와 재는 방향 수.
         private const float TrunkProbeHeight = 1.1f;
@@ -359,14 +360,60 @@ namespace ProjectCE.Features.WorldGen
             var entrance = Quaternion.Euler(0f, l.Yaw, 0f) * Vector3.forward;
             _denShow = go.AddComponent<GimmickShowcase>();
             _denShow.Setup("wolfden", WolfDenIntroRadius, "늑대 굴", "굴 안에 연료통이 있어요. 우두머리 늑대를 잡아야 꺼낼 수 있어요", entrance);
-            _denShow.WatchSolved(GimmickKeys.WolfAlphaKilled, "우두머리를 잡았어요. 이제 굴 안 연료통을 꺼낼 수 있어요");
-            if (_fuelSockets.TryGetValue(l.Site, out var socket)) _denShow.SetCanView(DenLookIn(go, socket.position, entrance), 1.4f);
+            // 우두머리를 잡았을 때 굴을 비추는 해결 연출은 두지 않는다(12-17 사용자).
+            // 굴 안 둥지: 새끼 늑대를 눕혀 둘 자리(사냥 기능이 읽음).
+            foreach (var t in go.GetComponentsInChildren<Transform>())
+            {
+                if (!t.name.EndsWith("Nest")) continue;
+                var bounds = new Bounds(t.position, Vector3.zero);
+                foreach (var r in t.GetComponentsInChildren<Renderer>()) bounds.Encapsulate(r.bounds);
+                GimmickSpots.Set(GimmickSpots.WolfDenNest, new Vector3(bounds.center.x, bounds.min.y, bounds.center.z));
+                break;
+            }
+            if (_fuelSockets.TryGetValue(l.Site, out var socket))
+            {
+                float lookIn = DenLookIn(go, socket.position, entrance);
+                _denShow.SetCanView(lookIn, 1.4f);
+                // 도입: 굴 → 걸어 나오는 우두머리 → 입구를 따라 굴 안으로 들어가 연료통(12-17 사용자: 예전에는 위에서 굴 지붕을 뚫고 들어갔음).
+                var inside = socket.position;
+                float mouth = Mathf.Max(1f, lookIn - .8f);
+                _denShow.SetIntro(show => DenIntro(show, inside, entrance, mouth));
+            }
         }
 
         // ---------------- 기믹 카메라 연출 (12-16) ----------------
 
+        // 늑대 굴 도입 컷 시간(초)과 자리(m): 우두머리를 입구 밖 DenBossView에서 보고, 입구 밖 DenEnterFrom에서 굴 안 통 앞 DenCanGap까지 들어간다.
+        private const float DenWideSeconds = 2.2f, DenBossSeconds = 3.4f, DenEnterSeconds = 3.6f;
+        private const float DenBossView = 7f, DenBossHeight = 2.2f, DenEnterFrom = 3f, DenEnterHeight = 1.5f, DenCanGap = 2.2f, DenCanHeight = 1.1f;
+
+        private GimmickCutscene.Shot[] DenIntro(GimmickShowcase show, Vector3 inside, Vector3 entrance, float mouth)
+        {
+            // 입구(바닥 높이는 통 자리). 입구 밖 자리는 땅이 더 높으면 땅 위로.
+            var door = inside + entrance * mouth;
+            System.Func<Vector3> boss = () => (GimmickCutscene.SubjectAt("wolfden.boss") ?? door) + Vector3.up;
+            var watch = Above(door + entrance * DenBossView, DenBossHeight);
+            var enter = Above(door + entrance * DenEnterFrom, DenEnterHeight);
+            var near = inside + entrance * DenCanGap + Vector3.up * DenCanHeight;
+            var can = show.CanProp;
+            System.Func<Vector3> canAt = () => (can != null ? can.transform.position : inside) + Vector3.up * .4f;
+            return new[]
+            {
+                show.StructureShot(DenWideSeconds),
+                new GimmickCutscene.Shot { Focus = boss, Eye = () => watch, Seconds = DenBossSeconds, Caption = "굴을 지키는 우두머리 늑대" },
+                new GimmickCutscene.Shot { Focus = canAt, Eye = () => enter, EyeEnd = () => near, Seconds = DenEnterSeconds, Caption = show.CanCaption },
+            };
+        }
+
+        private Vector3 Above(Vector3 p, float height)
+        {
+            p.y = Mathf.Max(p.y, Map.Field.SampleHeight(p.x, p.z)) + height;
+            return p;
+        }
+
         // 처음 이만큼(m) 안에 들어오면 도입 연출을 보여 준다.
-        private const float GreatTreeIntroRadius = 40f, RamRockIntroRadius = 40f, WolfDenIntroRadius = 45f;
+        // 12-17 사용자: 모두 60m.
+        private const float GreatTreeIntroRadius = 60f, RamRockIntroRadius = 60f, WolfDenIntroRadius = 60f;
 
         private GimmickShowcase _greatTreeShow, _ramRockShow, _denShow;
 

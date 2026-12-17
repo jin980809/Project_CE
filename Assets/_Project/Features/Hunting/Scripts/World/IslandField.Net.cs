@@ -211,6 +211,7 @@ namespace ProjectCE.Features.Hunting
             }
             long id = IdOf(animal);
             if (died && id != 0 && wildlifeRole == WildlifeRole.Host) AnimalKilled?.Invoke(id, blow, point);
+            if (died) WildKilled?.Invoke(animal);
             // 늑대 굴 우두머리(GDD 4-1): 잡히면 남은 늑대가 달아나고 굴 안 통을 꺼낼 수 있게 된다(WildlifeSpawner).
             if (died && animal is FieldWolf killed && killed.Alpha) RaiseAlphaKilled(killed);
         }
@@ -314,7 +315,7 @@ namespace ProjectCE.Features.Hunting
             foreach (var b in boars)
             {
                 if (b.NetId == 0 || takenIds.Contains(b.NetId)) continue;
-                list.Add(new WildlifeAnimal { Id = b.NetId, Kind = WildlifeKind.Boar, Dead = b.Dead,
+                list.Add(new WildlifeAnimal { Id = b.NetId, Kind = b.Bald ? WildlifeKind.BaldBoar : WildlifeKind.Boar, Dead = b.Dead,
                     Position = b.Dead ? b.Center : b.Body.position, Rotation = b.Body.rotation });
             }
             foreach (var w in wolves)
@@ -326,7 +327,7 @@ namespace ProjectCE.Features.Hunting
             foreach (var d in deer)
             {
                 if (d.NetId == 0 || takenIds.Contains(d.NetId)) continue;
-                list.Add(new WildlifeAnimal { Id = d.NetId, Kind = WildlifeKind.Deer, Dead = d.Dead,
+                list.Add(new WildlifeAnimal { Id = d.NetId, Kind = d.Stag ? WildlifeKind.Stag : WildlifeKind.Deer, Dead = d.Dead,
                     Position = d.Dead ? d.Center : d.Body.position, Rotation = d.Body.rotation });
             }
             foreach (var p in pups)
@@ -368,7 +369,8 @@ namespace ProjectCE.Features.Hunting
                     animal = w;
                     break;
                 case WildlifeKind.Deer:
-                    var d = AddDeerAt(a.Position, a.Rotation);
+                case WildlifeKind.Stag:
+                    var d = AddDeerAt(a.Position, a.Rotation, a.Kind == WildlifeKind.Stag);
                     d.NetId = a.Id;
                     d.SetTarget(a.Position, a.Rotation);
                     animal = d;
@@ -381,7 +383,7 @@ namespace ProjectCE.Features.Hunting
                     animal = p;
                     break;
                 default:
-                    var b = AddBoarAt(a.Position, a.Rotation);
+                    var b = AddBoarAt(a.Position, a.Rotation, a.Kind == WildlifeKind.BaldBoar);
                     b.NetId = a.Id;
                     b.SetTarget(a.Position, a.Rotation);
                     animal = b;

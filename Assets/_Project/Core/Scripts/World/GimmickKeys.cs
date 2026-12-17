@@ -17,5 +17,11 @@ namespace ProjectCE.Core
 
         /// <summary>지금 살아 있는 우두머리 늑대의 동물 번호(참가자 화면에서 같은 늑대를 우두머리 모습으로 보이게). 없으면 0.</summary>
         public const string WolfAlphaId = "wolfden.alphaId";
+
+        /// <summary>우두머리 늑대가 잃은 체력(%, 0 = 가득). 참가자 화면의 보스 체력 바에 쓴다(12-17).</summary>
+        public const string WolfAlphaHurt = "wolfden.alphaHurt";
+
+        /// <summary>늑대 굴 순찰 늑대를 잡은 수(누적). 12마리를 모두 잡으면 더 나오지 않는다(12-17).</summary>
+        public const string WolfPatrolKilled = "wolfden.patrolKilled";
     }
 }

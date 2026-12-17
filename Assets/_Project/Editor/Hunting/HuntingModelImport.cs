@@ -28,12 +28,13 @@ namespace ProjectCE.Editor.Hunting
 
         void OnPreprocessTexture()
         {
-            if (!assetPath.StartsWith(Textures)) return;
+            // CastEmber 모델 폴더(Models/AlphaWolf/Textures 등)에 같이 둔 텍스처도 같은 규칙을 따른다.
+            if (!assetPath.StartsWith(Textures) && !Mine) return;
             var texture = (TextureImporter)assetImporter;
             var name = Path.GetFileNameWithoutExtension(assetPath);
             if (name.EndsWith("_Normal")) texture.textureType = TextureImporterType.NormalMap;
             // 차폐·거칠기·금속은 색이 아니라 숫자라서 sRGB를 끈다.
-            else if (name.EndsWith("_ORM")) texture.sRGBTexture = false;
+            else if (name.EndsWith("_ORM") || name.EndsWith("_Metallic") || name.EndsWith("_metallic") || name.EndsWith("_Roughness")) texture.sRGBTexture = false;
         }
 
         Material OnAssignMaterialModel(Material source, Renderer renderer)
@@ -45,6 +46,8 @@ namespace ProjectCE.Editor.Hunting
             if (assetPath == Models + "FieldDeer.fbx") return null;
             // 새끼 늑대(CastEmber 27-4)도 자기 털 텍스처(Textures/CE_WolfPup_*)를 그대로 쓴다.
             if (assetPath == Models + "WolfPup/CE_WolfPup.fbx") return null;
+            // 우두머리 늑대·대머리 멧돼지·흰 앵무새(CastEmber, 12-17)도 자기 텍스처 머티리얼을 쓴다. 텍스처는 같은 폴더(또는 Textures/)에 있다.
+            if (assetPath.StartsWith(Models + "AlphaWolf/") || assetPath.StartsWith(Models + "BaldBoar/") || assetPath.StartsWith(Models + "Cockatoo/")) return null;
             return AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Features/Hunting/Resources/Hunting/Materials/FieldPalette.mat");
         }
     }

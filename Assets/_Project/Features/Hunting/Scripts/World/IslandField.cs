@@ -407,6 +407,8 @@ namespace ProjectCE.Features.Hunting
             WorldHazards.Impact += OnWorldImpact;
             // 늑대 굴 우두머리 번호(참가자 화면에서 같은 늑대를 우두머리 모습으로).
             GimmickStates.Changed += OnGimmickChanged;
+            GimmickCutscene.IntroStarted += OnIntroStarted;
+            GimmickCutscene.Subject = CutsceneSubject;
             // E 대상은 이 몸의 정면 기준으로 고른다(12-11, Core InteractFacing).
             InteractFacing.SetBody(_player);
             // landscape is the island; another level leaves it empty and brings its own colliders on the hunting layers.
@@ -3990,6 +3992,8 @@ namespace ProjectCE.Features.Hunting
 
         // preview/animal(12-15): Animal pack 멧돼지(자기 텍스처 머티리얼). 예전 코드 모델은 "Hunting/Models/FieldBoar"(팔레트 머티리얼).
         const string BoarModel = "Hunting/Models/Pack/Boar/WildBoar_Rig";
+        // 박치기 바위 서식지의 대머리 멧돼지(CastEmber 대머리 멧돼지 R2, 12-17).
+        const string BaldBoarModel = "Hunting/Models/BaldBoar/CastEmber_BaldBoar_1p8x_R2";
 
         // 장면에 둔 멧돼지 자리(HuntSpot Boar)마다 한 마리. 서식지 모드에서는 WildlifeSpawner가 가끔 내보낸다.
         void SpawnBoars()
@@ -4012,15 +4016,18 @@ namespace ProjectCE.Features.Hunting
             AddBoarAt(point, Quaternion.LookRotation(Vector3.ProjectOnPlane(forward, Vector3.up), Vector3.up));
         }
 
-        FieldBoar AddBoarAt(Vector3 point, Quaternion rotation)
+        FieldBoar AddBoarAt(Vector3 point, Quaternion rotation, bool bald = false)
         {
             var body = new GameObject("Boar " + (++boarCount)).transform;
             body.SetParent(boarRoot, false);
             body.SetPositionAndRotation(point, rotation);
-            var model = Instantiate(Resources.Load<GameObject>(BoarModel), body, false);
-            var boar = new FieldBoar(this, body, model, fur);
+            var baldPrefab = bald ? Resources.Load<GameObject>(BaldBoarModel) : null;
+            if (bald && !baldPrefab) Debug.LogWarning("[Boar] 대머리 멧돼지 모델(" + BaldBoarModel + ")이 없어 보통 멧돼지로 둡니다.");
+            bald = baldPrefab != null;
+            var model = Instantiate(bald ? baldPrefab : Resources.Load<GameObject>(BoarModel), body, false);
+            var boar = new FieldBoar(this, body, model, fur, bald);
             boars.Add(boar);
-            boar.NetId = Announce(WildlifeKind.Boar, boar, body);
+            boar.NetId = Announce(bald ? WildlifeKind.BaldBoar : WildlifeKind.Boar, boar, body);
             return boar;
         }
 
@@ -5210,10 +5217,11 @@ namespace ProjectCE.Features.Hunting
         }
 
         /// <summary>point 근처에 서식지(가운데 home, 반지름 radius)에 사는 멧돼지를 내보낸다. 자리가 없으면 false.</summary>
-        internal bool SpawnBoarNear(Vector3 point, Vector3 home, float radius)
+        // bald면 대머리 멧돼지(박치기 바위 서식지).
+        internal bool SpawnBoarNear(Vector3 point, Vector3 home, float radius, bool bald = false)
         {
             if (!OpenGround(point, out var ground, out _)) return false;
-            var boar = AddBoarAt(ground, Quaternion.Euler(0, Random.Range(0f, 360f), 0));
+            var boar = AddBoarAt(ground, Quaternion.Euler(0, Random.Range(0f, 360f), 0), bald);
             boar.Home = home;
             boar.HomeRadius = radius;
             return true;
@@ -5251,6 +5259,7 @@ namespace ProjectCE.Features.Hunting
             // 시야 제한·흐림 같은 화면 덮개가 HUD·가방 창을 덮지 않게 다른 OnGUI(기본 0)보다 뒤에 그린다.
             GUI.depth = 10;
             DrawHints();
+            DrawBossBar();
             if (archer.Aim < .5f)
             {
                 DrawSpearCross();
@@ -5381,6 +5390,8 @@ namespace ProjectCE.Features.Hunting
             InteractFacing.ClearBody(_player);
             WorldHazards.Impact -= OnWorldImpact;
             GimmickStates.Changed -= OnGimmickChanged;
+            GimmickCutscene.IntroStarted -= OnIntroStarted;
+            if (GimmickCutscene.Subject == (System.Func<string, Vector3?>)CutsceneSubject) GimmickCutscene.Subject = null;
             foreach (var rat in rats) rat.Dispose();
             foreach (var boar in boars) boar.Dispose();
             foreach (var wolf in wolves) wolf.Dispose();
