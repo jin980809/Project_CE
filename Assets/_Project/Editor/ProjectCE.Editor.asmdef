@@ -4,7 +4,9 @@
     "references": [
         "ProjectCE.Core",
         "ProjectCE.Shared",
-        "ProjectCE.Features"
+        "ProjectCE.Features",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime"
     ],
     "includePlatforms": [
         "Editor"

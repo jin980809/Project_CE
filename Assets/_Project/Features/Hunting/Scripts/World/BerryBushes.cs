@@ -54,6 +54,11 @@ namespace ProjectCE.Features.Hunting
         }
 
         readonly List<Bush> list = new List<Bush>();
+        // 덤불 번호를 CellSize(m) 칸으로 나눈 것. 매 프레임 섬 전체 덤불을 훑지 않고 근처 칸만 본다(12-17 프로파일러).
+        const float CellSize = 8f;
+        readonly Dictionary<Vector2Int, List<int>> cells = new Dictionary<Vector2Int, List<int>>();
+        readonly List<int> near = new List<int>();
+        float largestRadius;
         // 덤불 위치(반올림) → 다시 열리는 시각. 섬을 다시 만들어 순서가 바뀌어도 같은 덤불을 찾게 위치로 기억한다.
         readonly Dictionary<Vector3Int, float> pickedUntil = new Dictionary<Vector3Int, float>();
         Terrain source;
@@ -75,7 +80,8 @@ namespace ProjectCE.Features.Hunting
             Refresh();
             int best = -1;
             float bestGap = reach;
-            for (int i = 0; i < list.Count; i++)
+            CollectNear(position, reach);
+            foreach (int i in near)
             {
                 var b = list[i];
                 if (Cleared(i)) continue;
@@ -99,7 +105,8 @@ namespace ProjectCE.Features.Hunting
             Refresh();
             int best = -1;
             float bestDistance = float.MaxValue;
-            for (int i = 0; i < list.Count; i++)
+            CollectNear(position, reach);
+            foreach (int i in near)
             {
                 var b = list[i];
                 if (Cleared(i)) continue;
@@ -117,6 +124,35 @@ namespace ProjectCE.Features.Hunting
                 best = i;
             }
             return best;
+        }
+
+        // position에서 가장자리까지 수평 거리가 reach 안일 수 있는 덤불 번호를 near에 담는다. 번호 순서를 지켜 전체를 훑을 때와 같은 덤불이 골라진다.
+        void CollectNear(Vector3 position, float reach)
+        {
+            near.Clear();
+            float r = reach + largestRadius;
+            var min = CellOf(position.x - r, position.z - r);
+            var max = CellOf(position.x + r, position.z + r);
+            for (int x = min.x; x <= max.x; x++)
+                for (int y = min.y; y <= max.y; y++)
+                    if (cells.TryGetValue(new Vector2Int(x, y), out var cell)) near.AddRange(cell);
+            near.Sort();
+        }
+
+        static Vector2Int CellOf(float x, float z) => new Vector2Int(Mathf.FloorToInt(x / CellSize), Mathf.FloorToInt(z / CellSize));
+
+        void IndexCells()
+        {
+            cells.Clear();
+            largestRadius = 0;
+            for (int i = 0; i < list.Count; i++)
+            {
+                var b = list[i];
+                largestRadius = Mathf.Max(largestRadius, b.radius);
+                var key = CellOf(b.center.x, b.center.z);
+                if (!cells.TryGetValue(key, out var cell)) cells[key] = cell = new List<int>();
+                cell.Add(i);
+            }
         }
 
         public Vector3 Center(int bush) => list[bush].center;
@@ -565,6 +601,7 @@ namespace ProjectCE.Features.Hunting
                 if (list.Count > 0) shapesDirty = true;
                 list.Clear();
                 indexOf.Clear();
+                cells.Clear();
                 source = null;
                 return;
             }
@@ -639,6 +676,7 @@ namespace ProjectCE.Features.Hunting
                     obj = go,
                 });
             }
+            IndexCells();
         }
 
         // 프리팹(크기 1)의 가로 반지름(뿌리에서 가장 먼 곳)과 높이. 가장 가까운 LOD 메시로 잰다. 못 재면 0.
