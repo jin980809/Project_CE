@@ -30,8 +30,11 @@ namespace ProjectCE.Features.HostAuthority
         /// <summary>화살 최고 속도 55m/s + 여유. 이보다 세면 조작.</summary>
         public const float ArrowBlowMax = 70f;
 
-        /// <summary>맞은 자리와 동물 몸 사이 최대 거리(m). 가장 큰 짐승 크기 + 움직이는 중 여유.</summary>
-        public const float PointGap = 4f;
+        /// <summary>
+        /// 맞은 자리와 동물 몸 사이 최대 거리(m). 가장 큰 짐승 크기 + 움직이는 중 여유. 참가자 화면의 동물은 방장보다 조금 늦게 따라가서,
+        /// 늑대 굴 우두머리의 돌진(16m/s)·덮치기 중에는 4m를 넘어 참가자 화살이 거절됐다(12-17 플레이테스트). 그만큼 넓힌다.
+        /// </summary>
+        public const float PointGap = 8f;
 
         /// <summary>같은 사람이 같은 동물을 다시 맞히기까지 최소 시간(초). 창 휘두르기·활 당기기보다 짧게.</summary>
         public const float MinHitGap = .3f;

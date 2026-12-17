@@ -132,6 +132,19 @@ namespace ProjectCE.Features.Hunting
         public Vector3 Tail => body.TransformPoint(Rump);
         public Vector3 Nose => body.TransformPoint(Snout);
         public float Radius => BodyRadius * body.lossyScale.z;
+        // 화살 판정 캡슐(12-17). Tail·Nose는 몸(body) 기준 고정 자리라 애니메이션(웅크리기·덮치기·달리기·물기)으로 몸이 움직이면
+        // 판정이 보이는 몸에서 떨어져 화살이 허공에 박히거나 몸을 지나갔다. 골반·머리 뼈가 쉬는 자세에서 움직인 만큼 끝을 옮긴다.
+        public Vector3 HitTail => ragdoll is PackRagdoll r ? Tail + (r.PelvisPoint - body.TransformPoint(restPelvis)) : Tail;
+        public Vector3 HitNose => ragdoll is PackRagdoll r ? Nose + (r.HeadPoint - body.TransformPoint(restHead)) : Nose;
+        Vector3 restPelvis, restHead;
+
+        // 모델을 붙인 직후(애니메이션이 뼈를 움직이기 전, 쉬는 자세)의 골반·머리 뼈 자리를 몸 기준으로 기억한다.
+        void NoteRestPose()
+        {
+            if (ragdoll is not PackRagdoll r) return;
+            restPelvis = body.InverseTransformPoint(r.PelvisPoint);
+            restHead = body.InverseTransformPoint(r.HeadPoint);
+        }
         float Scale => body.lossyScale.z;
         public Vector3 Center => ragdoll.Center;
 
@@ -229,6 +242,7 @@ namespace ProjectCE.Features.Hunting
             PackBodies.FaceForward(body, model.transform, PackBodies.Wolf);
             // 첫 클립이 뼈를 움직이기 전에 만들어야 관절 한계가 기본 자세에 맞는다.
             ragdoll = new PackRagdoll(model.transform, surface, PackBodies.Wolf.parts, "wolf");
+            NoteRestPose();
             heading = Flat(body.forward);
             clock = Random.Range(0f, 3f);
             timer = Random.Range(.5f, 2f);
@@ -316,6 +330,7 @@ namespace ProjectCE.Features.Hunting
             RunStride = 1.45f * Fit;
             GallopStride = 3.24f * Fit;
             ragdoll = new PackRagdoll(t, surface, profile.parts, "alpha wolf", body);
+            NoteRestPose();
             motion = new FieldMotion(next, "AlphaWolf", 3, "IDLE", "WALK", "TROT", "RUN", "ATTACK", "COMBAT_IDLE", "HOWL", "COMBAT_IDLE");
             flash = new HitFlash(next, new Color(1, 1, 1, .85f));
             hitSpan = Mathf.Min(1, HitSeconds / motion.Seconds(HitClip));
@@ -337,7 +352,7 @@ namespace ProjectCE.Features.Hunting
         public bool Hit(Vector3 blow, Vector3 point, float damage = 1)
         {
             if (Dead) return false;
-            bool headShot = (point - Nose).sqrMagnitude < HeadReach * HeadReach * body.lossyScale.z * body.lossyScale.z;
+            bool headShot = (point - HitNose).sqrMagnitude < HeadReach * HeadReach * body.lossyScale.z * body.lossyScale.z;
             if (wound.Hurt((headShot ? 2 : 1) * damage * (Alpha ? AlphaToughness / bossHealthScale : 1f)))
             {
                 Kill(blow, point);
@@ -616,8 +631,10 @@ namespace ProjectCE.Features.Hunting
                 if (moving)
                 {
                     heading = Quaternion.Euler(0, Random.Range(-70f, 70f), 0) * heading;
-                    // 우두머리는 영역 밖으로 나가면 영역 가운데 쪽으로 돌아온다.
-                    if (Pack != null && leader == this)
+                    // 우두머리는 영역 밖으로 나가면 영역 가운데 쪽으로 돌아온다. 불려 간 중(lure)에는 하지 않는다: 영역 가장자리 밖으로
+                    // 불려 가면 "부른 쪽으로 달림(LureNear 밖) ↔ 영역 쪽으로 돌아섬(안)"이 매 프레임 번갈아 제자리에서 덜덜 떨고,
+                    // 사람 쪽을 보지 못해 알아채지도 못했다(12-17 플레이 영상: 순찰 구역 가장자리에 선 사람 앞).
+                    if (Pack != null && leader == this && lure == null)
                     {
                         var home = Pack.Home - body.position; home.y = 0;
                         // 고리 순찰(InnerRadius): 바깥에 닿으면 안쪽으로, 안쪽 원에 닿으면 바깥으로 비스듬히 돈다(가운데를 가로지르지 않음).
@@ -646,7 +663,9 @@ namespace ProjectCE.Features.Hunting
             speed = moving ? wanderSpeed : 0;
             if (!moving) return;
             // 고리 순찰: 걷는 도중에 안쪽 원으로 들어서면 바로 바깥으로 꺾는다(속보는 한 번에 20m 넘게 가므로).
-            if (Pack != null && Pack.InnerRadius > 0 && leader == this)
+            // 불려 간 중(lure, 보스 거들기·순찰 지키기)에는 하지 않는다. 하면 굴 가까이 부른 자리에서 LureNear 경계를
+            // 사이에 두고 "부름 쪽으로 달림 ↔ 바깥으로 꺾음"이 매 프레임 번갈아 제자리에서 덜덜 떤다.
+            if (Pack != null && Pack.InnerRadius > 0 && leader == this && lure == null)
             {
                 var away = body.position - Pack.Home; away.y = 0;
                 if (away.magnitude < Pack.InnerRadius && Vector3.Dot(heading, away) < 0)

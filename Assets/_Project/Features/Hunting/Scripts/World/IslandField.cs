@@ -3458,7 +3458,7 @@ namespace ProjectCE.Features.Hunting
             // 살아 있는 늑대. 죽은 몸은 화살을 막지 않는다.
             foreach (var w in wolves)
             {
-                if (w.Dead || !CapsuleHit(ray, w.Tail, w.Nose, w.Radius, nearest, out float at)) continue;
+                if (w.Dead || !CapsuleHit(ray, w.HitTail, w.HitNose, w.Radius, nearest, out float at)) continue;
                 found = true;
                 nearest = at;
                 point = ray.GetPoint(at);

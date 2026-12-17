@@ -144,6 +144,8 @@ namespace ProjectCE.Features.Hunting
         // 몸통(골반과 가슴 사이)의 무게 중심. 손질할 때 다가가는 자리이고, 쓰러진 몸을 찾는 기준이다.
         public Vector3 Center => (pelvis.worldCenterOfMass + chest.worldCenterOfMass) * .5f;
         public Vector3 HeadPoint => head.position;
+        // 골반 뼈 자리(애니메이션을 따라감). 화살 판정이 몸의 움직임을 따라가게 쓴다.
+        public Vector3 PelvisPoint => pelvis.transform.position;
 
         // 화살이 박힐 뼈: 머리·목·몸통 중 가장 가까운 것.
         public Transform Nearest(Vector3 point)

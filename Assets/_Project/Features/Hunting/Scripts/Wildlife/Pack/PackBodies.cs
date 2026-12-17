@@ -70,7 +70,8 @@ namespace ProjectCE.Features.Hunting
             species = PackSpecies.Wolf,
             rump = new Vector3(0, 1.0f, -.5f),
             snout = new Vector3(0, 1.12f, 1.0f),
-            bodyRadius = .3f,
+            // 몸통(폭 .34·높이 .46)보다 판정이 두꺼우면 화살이 털 밖 허공에 박혀 보여서 높이에 맞춘다(12-17).
+            bodyRadius = .24f,
             headReach = .38f,
             // 합계 약 95kg.
             parts = CastEmber(neck: "Neck", head: "Head", headTo: "Jaw", headLength: .32f, tail: "Tail.01", tailTo: "Tail.03",
