@@ -122,7 +122,7 @@ namespace ProjectCE.Features.WorldGen
         }
 
         /// <summary>(칸 번호, 거리) 최소 힙. 같은 칸이 여러 번 들어갈 수 있고, 꺼낼 때 오래된 값은 건너뜁니다.</summary>
-        private sealed class MinHeap
+        internal sealed class MinHeap
         {
             private readonly List<int> _keys;
             private readonly List<float> _values;

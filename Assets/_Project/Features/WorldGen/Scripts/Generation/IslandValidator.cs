@@ -49,7 +49,11 @@ namespace ProjectCE.Features.WorldGen
             Require(map, problems, IslandLandmarkKind.Plateau, IslandLandmarkKind.Plateau, "절벽 고원");
             Require(map, problems, IslandLandmarkKind.FuelCan, IslandLandmarkKind.Plateau, "절벽 고원 연료통");
 
+            Require(map, problems, IslandLandmarkKind.Mountain, IslandLandmarkKind.Mountain, "높은 산");
+            Require(map, problems, IslandLandmarkKind.River, IslandLandmarkKind.Mountain, "강");
+
             CheckWalks(map, problems);
+            CheckRiver(map, problems);
             CheckOverlap(map, problems);
             CheckGround(map, problems);
             return problems;
@@ -87,6 +91,33 @@ namespace ProjectCE.Features.WorldGen
             if (traces != IslandLandmarks.TraceCans) problems.Add($"자연배치 연료통 {traces}개(필요 {IslandLandmarks.TraceCans}개)");
             if (!first) problems.Add("시작 위치 200m 안에 자연배치 연료통이 없음");
             if (clues < RequiredClues) problems.Add($"화물 잔해 {clues}개 < {RequiredClues}개");
+        }
+
+        // 강이 끊기거나 거꾸로 흐르지 않고 바다까지 닿는지, 헤엄치지 않고 건널 수 있는지.
+        private static void CheckRiver(IslandMap map, List<string> problems)
+        {
+            if (map.River == null) return;
+            var points = map.River.Points;
+            var f = map.Field;
+            float deep = 0f;
+            int wet = 0, land = 0, uphill = 0;
+            for (int i = 0; i < points.Count; i++)
+            {
+                var p = points[i];
+                if (i > 0 && p.Surface > points[i - 1].Surface + 0.001f) uphill++;
+                if (f.SampleCoast(p.At.x, p.At.y) <= 2f) continue;
+                // 폭포 턱은 지형 칸보다 가팔라 깊이를 재는 뜻이 없다.
+                if (i == 0 || i + 1 == points.Count || points[i - 1].Surface - points[i + 1].Surface > 0.5f) continue;
+                float depth = map.River.SurfaceAt(i, p.At.x, p.At.y) - f.SampleHeight(p.At.x, p.At.y);
+                land++;
+                if (depth > 0.1f) wet++;
+                deep = Mathf.Max(deep, depth);
+            }
+            float end = points[points.Count - 1].Surface;
+            if (uphill > 0) problems.Add($"강: 거꾸로 오르는 곳 {uphill}곳");
+            if (end > 0.3f) problems.Add($"강: 하구 수면이 {end:0.0}m로 바다와 이어지지 않음");
+            if (wet < land) problems.Add($"강: 물이 끊긴 곳 {land - wet}곳");
+            if (deep > 1.2f) problems.Add($"강: 깊이 {deep:0.0}m로 걸어서 못 건넘");
         }
 
         private static void Band(List<string> problems, string name, float d, float min, float max)

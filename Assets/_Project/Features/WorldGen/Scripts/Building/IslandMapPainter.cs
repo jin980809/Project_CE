@@ -41,6 +41,9 @@ namespace ProjectCE.Features.WorldGen
             {
                 if (edge >= 0f) pixels[z * res + x] = PondMark;
             }, mud: false);
+            if (map.River != null)
+                foreach (var r in map.River.Points)
+                    if (f.SampleCoast(r.At.x, r.At.y) > 0f) Dot(pixels, res, new Vector3(r.At.x, 0f, r.At.y), Mathf.Max(r.HalfWidth, 3f), f.Origin, metersPerPixel, PondMark);
             // 멧돼지 진흙탕은 마실 수 없으므로 연못과 다른 색으로 그린다.
             IslandSurfacePainter.ForPondCells(map, res, (z, x, edge, cell) =>
             {

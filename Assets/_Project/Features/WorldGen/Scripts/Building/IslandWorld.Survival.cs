@@ -56,7 +56,22 @@ namespace ProjectCE.Features.WorldGen
                 depth = surfaceY - Map.Field.SampleHeight(position.x, position.z);
                 return depth > 0f;
             }
-            return false;
+            if (!RiverAt(position.x, position.z, position.y, out surfaceY)) return false;
+            float bed = Map.Field.SampleHeight(position.x, position.z);
+            // 강은 어디서나 걸어서 건널 깊이다. 폭포 턱에서는 지형 칸이 물보다 급하게 꺼져 깊게 재이므로, 떨어지는 물에서 헤엄치지 않게 막는다.
+            depth = Mathf.Min(surfaceY - bed, 1.1f);
+            surfaceY = bed + depth;
+            return depth > 0f;
+        }
+
+        // (x, z)가 강물 위면 그 자리의 수면 높이. 강은 위에서 아래로 기울어 자리마다 수면이 다르다.
+        private bool RiverAt(float x, float z, float nearY, out float surface)
+        {
+            surface = 0f;
+            if (Map.River == null || !Map.River.Near(x, z, 0f, out surface, out float edge)) return false;
+            // 급류에서는 물을 땅에 붙여 그린다(BuildRiverWater). 보이는 물에서 마시고 뜰 수 있게 판정도 강바닥보다 낮아지지 않게 한다.
+            if (edge < -0.4f) surface = Mathf.Max(surface, Map.Field.SampleHeight(x, z) + 0.22f);
+            return nearY < surface + 2f;
         }
 
         // 물가 찾기: 둘레를 ShoreRays 방향으로 나눠 ShoreStep 간격으로 걸어 나가며, 처음 물이 나오는 곳 중 가장 가까운 것을 고른다.
@@ -101,7 +116,7 @@ namespace ProjectCE.Features.WorldGen
                 if (Mathf.Abs(nearY - pond.Center.y) > 2f) continue;
                 if (ground < pond.Center.y - ScoopDepth && pond.Contains(x, z)) return true;
             }
-            return false;
+            return RiverAt(x, z, nearY, out float river) && nearY > river - 2f && ground < river - ScoopDepth;
         }
 
         /// <summary>섬 지도 그림. 섬을 새로 만들면 다음에 읽을 때 다시 그립니다.</summary>

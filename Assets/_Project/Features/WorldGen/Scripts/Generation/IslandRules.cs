@@ -56,6 +56,8 @@ namespace ProjectCE.Features.WorldGen
         public IslandScatterRule[] Scatter = Array.Empty<IslandScatterRule>();
         /// <summary>Scatter와 같은 번호의 갈래.</summary>
         public IslandScatterKind[] Kinds = Array.Empty<IslandScatterKind>();
+        /// <summary>Scatter와 같은 번호의 나무 종류(나무가 아니면 None).</summary>
+        public IslandTreeSpecies[] Species = Array.Empty<IslandTreeSpecies>();
         public IslandDetailRule[] Details = Array.Empty<IslandDetailRule>();
         public IslandSurfaceRoles Surface;
         public int LayerCount;

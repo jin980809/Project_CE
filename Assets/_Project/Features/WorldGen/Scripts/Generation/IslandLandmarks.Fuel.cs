@@ -194,6 +194,8 @@ namespace ProjectCE.Features.WorldGen
                 var rules = map.Rules.Scatter;
                 foreach (var o in map.Objects)
                     Put(new Vector2(o.Position.x, o.Position.z), rules[o.Rule].Formation == IslandFormationPart.None ? rules[o.Rule].Radius * o.Scale * 0.5f : 5f);
+                if (map.River != null)
+                    foreach (var r in map.River.Points) Put(r.At, r.HalfWidth);
                 foreach (var o in map.TerrainTrees) Put(new Vector2(o.Position.x, o.Position.z), 0f);
                 foreach (var o in map.Props)
                     if (o.Kind != IslandPropKind.WolfPaw) Put(new Vector2(o.Position.x, o.Position.z), o.Kind == IslandPropKind.FallenTree ? 2.5f : -0.8f);

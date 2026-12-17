@@ -12,7 +12,7 @@ namespace ProjectCE.Features.WorldGen
     public static class IslandMapGenerator
     {
         /// <summary>생성 규칙이 바뀌어 같은 시드에서 다른 섬이 나오면 올립니다. 저장된 섬과 맞지 않을 때 경고에 씁니다.</summary>
-        public const int GenVersion = 21;
+        public const int GenVersion = 27;
 
         public static IslandMap Generate(ulong seed, IslandShapeParams p, IslandRules rules)
         {
@@ -248,13 +248,25 @@ namespace ProjectCE.Features.WorldGen
                 if (clear > 0f) occupancy.Claim(l.Position.x, l.Position.z, clear);
             }
             foreach (var o in map.Props) occupancy.Claim(o.Position.x, o.Position.z, o.Kind == IslandPropKind.FallenTree ? 5f * o.Scale : 1f);
+            if (map.River != null)
+                foreach (var r in map.River.Points) occupancy.Claim(r.At.x, r.At.y, r.HalfWidth + 1.4f);
             PlantBushRing(map, occupancy, ref nextId);
+            PlaceRiverStones(map, occupancy, ref nextId);
+            PlantForest(map, occupancy, ref nextId);
             // 돌산이 가장 크므로 먼저 자리를 잡습니다.
             IslandRockFormations.Build(map, (x, z, radius) => zones.AllowFormation(x, z, radius) && occupancy.TryClaim(x, z, radius), (rule, position, rotation, scale) =>
                 map.Objects.Add(new IslandPlacement { Id = nextId++, Rule = rule, Position = position, Rotation = rotation, Scale = scale }));
+            bool treesPlanted = false;
             for (int k = 0; k < rules.Length; k++)
             {
                 var rule = rules[k];
+                // 나무는 종류마다 따로 뿌리지 않고, 첫 나무 규칙 차례에 구역 비율대로 한꺼번에 심습니다.
+                if (k < map.Rules.Species.Length && map.Rules.Species[k] != IslandTreeSpecies.None)
+                {
+                    if (!treesPlanted) PlantTrees(map, zones, occupancy, ref nextId);
+                    treesPlanted = true;
+                    continue;
+                }
                 if (rule.Formation != IslandFormationPart.None || rule.Spacing <= 0f || rule.Chance <= 0f) continue;
                 var rng = new DeterministicRandom(SeedHash.Combine(map.Seed, SeedHash.Id("scatter"), (ulong)k));
                 ulong clusterSeed = SeedHash.Combine(map.Seed, SeedHash.Id("cluster"), (ulong)k);
@@ -309,6 +321,48 @@ namespace ProjectCE.Features.WorldGen
             }
         }
 
+        /// <summary>나무를 심는 격자 간격(m)과, 칸마다 심을 확률·무리 문턱(바닷가 / 나머지).</summary>
+        private const float TreeStep = 9f, CoastTreeChance = 0.8f, CoastTreeThreshold = -0.25f, InlandTreeChance = 0.45f, InlandTreeThreshold = -0.05f;
+
+        /// <summary>
+        /// 산 숲을 뺀 섬 전체의 나무. 자리를 먼저 정하고 구역 비율(IslandTreeZones)로 종류를 골라야 종류마다 간격이 달라도 비율이 지켜집니다.
+        /// 높이·경사·크기는 고른 종류의 프로필 규칙을 따릅니다.
+        /// </summary>
+        private static void PlantTrees(IslandMap map, IslandClearZones clear, Occupancy occupancy, ref int nextId)
+        {
+            var f = map.Field;
+            var zones = new IslandTreeZones(map);
+            var rng = new DeterministicRandom(SeedHash.Combine(map.Seed, SeedHash.Id("trees")));
+            ulong clusterSeed = SeedHash.Combine(map.Seed, SeedHash.Id("tree-cluster"));
+            float half = f.Size * 0.5f, step = TreeStep / (float)Math.Sqrt(Math.Max(0.05f, map.Params.ObjectDensity));
+            int cells = (int)Math.Ceiling(f.Size / step);
+            for (int gz = 0; gz < cells; gz++)
+                for (int gx = 0; gx < cells; gx++)
+                {
+                    // 칸마다 난수를 같은 개수만큼 뽑습니다(흩뿌리기와 같은 이유).
+                    float jx = rng.NextFloat(), jz = rng.NextFloat(), roll = rng.NextFloat(), pick = rng.NextFloat();
+                    float yaw = rng.NextFloat() * 360f, scaleT = rng.NextFloat();
+                    float x = -half + (gx + jx) * step, z = -half + (gz + jz) * step;
+                    if (!f.Contains(x, z) || f.SampleCoast(x, z) <= 0f) continue;
+                    bool coast = zones.OnCoast(x, z);
+                    if (roll >= (coast ? CoastTreeChance : InlandTreeChance)) continue;
+                    if (ValueNoise.Fbm(clusterSeed, x / 90f, z / 90f, 2) < (coast ? CoastTreeThreshold : InlandTreeThreshold)) continue;
+                    int k = Array.IndexOf(map.Rules.Species, zones.Choose(x, z, pick));
+                    if (k < 0) continue;
+                    var rule = map.Rules.Scatter[k];
+                    float shore = f.SampleCoast(x, z), y = f.SampleHeight(x, z), slope = f.SampleSlope(x, z);
+                    if (shore < rule.MinCoast || shore > rule.MaxCoast || y < rule.MinHeight || y > rule.MaxHeight || slope < rule.MinSlope || slope > rule.MaxSlope) continue;
+                    float scale = rule.MinScale + (rule.MaxScale - rule.MinScale) * scaleT, radius = rule.Radius * Math.Max(0.5f, scale);
+                    float cdx = x - map.CampPosition.x, cdz = z - map.CampPosition.z, camp = map.Params.CampClearRadius + radius;
+                    if (cdx * cdx + cdz * cdz < camp * camp) continue;
+                    if (!clear.Allow(IslandScatterKind.Tree, x, z, radius) || !occupancy.TryClaim(x, z, radius)) continue;
+                    map.Objects.Add(new IslandPlacement
+                    {
+                        Id = nextId++, Rule = k, Position = new Vector3(x, y - rule.Sink * scale, z), Rotation = Quaternion.Euler(0f, yaw, 0f), Scale = scale,
+                    });
+                }
+        }
+
         /// <summary>
         /// 멧돼지 서식지의 열매 덤불 고리(L01 5-1). 섬에 나는 덤불 종류를 섞어 촘촘히 심고, 짐승 길은 비웁니다.
         /// </summary>
@@ -347,6 +401,132 @@ namespace ProjectCE.Features.WorldGen
             }
         }
 
+        // 샘 웅덩이 뒤쪽을 두른 바위: (맨 뒤에서 돌아간 각도, 웅덩이 가에서 떨어진 거리 m, 크기). 앞쪽은 물가 바위가 이어 준다.
+        private static readonly (float Turn, float Away, float Scale)[] SpringRocks =
+        {
+            (6f, 2.8f, 1.7f), (-30f, 2.7f, 1.8f), (40f, 2.6f, 1.4f), (-62f, 2.4f, 1.2f), (74f, 2.5f, 1.3f),
+            (-4f, 0.7f, 1.3f), (-21f, 0.8f, 1.7f), (17f, 0.6f, 1f), (34f, 0.8f, 1.6f), (-43f, 0.6f, 1.1f), (54f, 0.6f, 1.2f), (-64f, 0.7f, 1.4f), (73f, 0.5f, 0.8f), (-84f, 0.5f, 0.9f),
+        };
+
+        // 물가와 물속의 바위. 물살이 급한 산 쪽에 더 많고, 샘은 큰 바위로 둘러싼다. 손바닥만 한 자갈은 그리기 쪽(IslandWorld.River)이 깐다.
+        private static void PlaceRiverStones(IslandMap map, Occupancy occupancy, ref int nextId)
+        {
+            int rule = Array.FindIndex(map.Rules.Scatter, r => r.Formation == IslandFormationPart.Boulder);
+            if (map.River == null || rule < 0) return;
+            var points = map.River.Points;
+            var rng = new DeterministicRandom(SeedHash.Combine(map.Seed, SeedHash.Id("river-stones")));
+            int id = nextId;
+
+            // 샘: 웅덩이 뒤쪽에 큰 바위를 겹쳐 두르고 앞(흐르는 쪽)만 튼다.
+            var down = (points[2].At - points[0].At).normalized;
+            float pool = points[0].Surface;
+            foreach (var (turn, away, scale) in SpringRocks)
+            {
+                float a = (turn + rng.Range(-6f, 6f)) * Mathf.Deg2Rad, cos = (float)Math.Cos(a), sin = (float)Math.Sin(a), size = scale * rng.Range(0.88f, 1.12f);
+                var at = points[0].At + new Vector2(-down.x * cos + down.y * sin, -down.x * sin - down.y * cos) * (points[0].HalfWidth + away + rng.Range(-0.15f, 0.15f));
+                // 가파른 벽에 파묻히지 않게 그 자리 땅 위에 얹는다.
+                float ground = map.Field.SampleHeight(at.x, at.y);
+                PutAt(at, Math.Max(ground, pool - 0.1f) - 0.2f * size, size);
+            }
+            for (int i = 1; i < points.Count - 6; i++)
+            {
+                var flow = (points[i + 1].At - points[i - 1].At).normalized;
+                var across = new Vector2(-flow.y, flow.x);
+                float steep = Math.Min(1f, (points[i - 1].Surface - points[i + 1].Surface) / 2.5f);
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    float chance = 0.34f + 0.4f * steep + 0.2f * Math.Max(0f, side * points[i].Bend);
+                    while (rng.NextFloat() < chance)
+                    {
+                        chance *= 0.6f;
+                        float size = rng.NextFloat();
+                        Put(points[i].At + flow * rng.Range(-1f, 1f) + across * (side * (points[i].HalfWidth + rng.Range(-0.5f, 2.2f))), 0.25f + 1.25f * size * size * size + 0.3f * steep);
+                    }
+                }
+                // 큰 폭포의 턱과 발치에만 바위를 흩어 물이 바위 사이로 갈라져 떨어지게 한다.
+                if (points[i].Drop > 0.35f)
+                    for (int row = 0; row < 2; row++)
+                        for (float s = -points[i].HalfWidth - 1.6f; s <= points[i].HalfWidth + 1.6f; s += rng.Range(0.8f, 1.5f))
+                        {
+                            bool middle = Math.Abs(s) < points[i].HalfWidth * 0.7f;
+                            if (rng.NextFloat() < (middle ? 0.75f : 0.4f)) continue;
+                            Put(points[i].At + flow * (row == 0 ? rng.Range(-1.2f, 1.2f) : rng.Range(1.4f, 3.6f)) + across * s, (middle ? 0.6f : 0.95f) * rng.Range(0.7f, 1.35f));
+                        }
+                // 강바닥에 잠기거나 반쯤 드러난 돌. 폭이 넓을수록 여러 개가 흩어진다.
+                for (float left = points[i].HalfWidth * 0.2f; left > 0f; left -= 1f)
+                {
+                    if (rng.NextFloat() > left) continue;
+                    float size = rng.NextFloat();
+                    Put(points[i].At + flow * rng.Range(-1f, 1f) + across * (points[i].HalfWidth * rng.Range(-0.9f, 0.9f)), 0.22f + 0.5f * size * size);
+                }
+                // 물 위로 드러난 바위. 물길을 막지 않게 가운데는 비운다.
+                if (rng.NextFloat() < 0.1f + 0.8f * steep)
+                    Put(points[i].At + across * (points[i].HalfWidth * rng.Range(0.35f, 0.85f) * (rng.NextFloat() < 0.5f ? -1f : 1f)), rng.Range(0.45f, 1.1f));
+            }
+            nextId = id;
+
+            // 비탈에서는 아래쪽이 뜨지 않게 낮은 쪽 땅에 맞춘다.
+            void Put(Vector2 at, float scale) =>
+                PutAt(at, Mathf.Lerp(map.Field.SampleHeight(at.x, at.y), IslandRockFormations.MinGround(map.Field, at.x, at.y, 0.8f * scale, out _), 0.6f) - 0.15f * scale, scale);
+
+            void PutAt(Vector2 at, float y, float scale)
+            {
+                occupancy.Claim(at.x, at.y, 1.2f * scale);
+                map.Objects.Add(new IslandPlacement
+                {
+                    Id = id++, Rule = rule,
+                    Position = new Vector3(at.x, y, at.y),
+                    Rotation = Quaternion.Euler(rng.Range(-18f, 18f), rng.Range(0f, 360f), 0f), Scale = scale,
+                });
+            }
+        }
+
+        /// <summary>
+        /// 높은 산의 빽빽한 숲. 참나무(벨 수 있음)만 촘촘히 심고 사이를 덤불로 메웁니다.
+        /// 경사 조건이 있는 일반 배치로는 비탈이 비어서 따로 심습니다.
+        /// </summary>
+        private static void PlantForest(IslandMap map, Occupancy occupancy, ref int nextId)
+        {
+            var m = map.Mountain;
+            if (m == null) return;
+            var trees = new List<int>();
+            var bushes = new List<int>();
+            for (int k = 0; k < map.Rules.Kinds.Length; k++)
+                if (k < map.Rules.Species.Length && map.Rules.Species[k] == IslandTreeSpecies.Oak) trees.Add(k);
+                else if (map.Rules.Kinds[k] == IslandScatterKind.Bush) bushes.Add(k);
+            var rng = new DeterministicRandom(SeedHash.Combine(map.Seed, SeedHash.Id("forest")));
+            Plant(trees, ForestTreeStep, 0.94f, 1.6f, map.Objects, ref nextId);
+            Plant(bushes, ForestBushStep, 0.6f, 1f, map.TerrainTrees, ref nextId);
+
+            void Plant(List<int> kinds, float step, float chance, float room, List<IslandPlacement> to, ref int id)
+            {
+                if (kinds.Count == 0) return;
+                for (float dz = -m.MaxReach; dz <= m.MaxReach; dz += step)
+                    for (float dx = -m.MaxReach; dx <= m.MaxReach; dx += step)
+                    {
+                        float px = dx + rng.Range(-0.42f, 0.42f) * step, pz = dz + rng.Range(-0.42f, 0.42f) * step;
+                        int k = kinds[rng.Range(0, kinds.Count)];
+                        float scaleT = rng.NextFloat(), yaw = rng.Range(0f, 360f), roll = rng.NextFloat();
+                        float x = m.Center.x + px, z = m.Center.y + pz, t = m.Out(x, z);
+                        // 산자락 끝에서는 성겨지며 둘레 숲과 이어지고, 꼭대기는 둘러볼 수 있게 조금 튼다.
+                        if (t >= 1f || roll > chance * Math.Min(1f, (1f - t) * 6f)) continue;
+                        if (px * px + pz * pz < ForestSummitClearing * ForestSummitClearing) continue;
+                        if (map.Field.SampleSlope(x, z) > ForestMaxSlope || !occupancy.TryClaim(x, z, room)) continue;
+                        var rule = map.Rules.Scatter[k];
+                        float scale = rule.MinScale + (rule.MaxScale - rule.MinScale) * (0.25f + 0.75f * scaleT);
+                        // 비탈 아래쪽 밑동이 뜨지 않게 둘레의 낮은 땅에 맞춘다.
+                        float y = IslandRockFormations.MinGround(map.Field, x, z, 0.5f, out _);
+                        to.Add(new IslandPlacement
+                        {
+                            Id = id++, Rule = k, Position = new Vector3(x, y - rule.Sink * scale, z), Rotation = Quaternion.Euler(0f, yaw, 0f), Scale = scale,
+                        });
+                    }
+            }
+        }
+
+        /// <summary>산 숲의 나무·덤불 간격, 꼭대기 빈터 반지름(m), 나무가 서는 가장 가파른 경사(도).</summary>
+        private const float ForestTreeStep = 5f, ForestBushStep = 4.5f, ForestSummitClearing = 7f, ForestMaxSlope = 48f;
+
         private static bool OnTrail(IslandMap map, float x, float z)
         {
             const float Width = 2.5f;
@@ -371,6 +551,8 @@ namespace ProjectCE.Features.WorldGen
                 case IslandLandmarkKind.Cave: return l.Radius + 5f;
                 // 서식지는 숲 그대로 둡니다(안의 연못·연료통은 따로 비움).
                 case IslandLandmarkKind.BoarHabitat:
+                case IslandLandmarkKind.Mountain:
+                case IslandLandmarkKind.River:
                 case IslandLandmarkKind.WolfHabitat: return 0f;
                 case IslandLandmarkKind.Pond: return l.Radius + 2f;
                 case IslandLandmarkKind.BaseSite: return 12f;
@@ -398,7 +580,7 @@ namespace ProjectCE.Features.WorldGen
                     float x = -half + (gx + rng.NextFloat()) * Step, z = -half + (gz + rng.NextFloat()) * Step;
                     if (f.SampleCoast(x, z) < 35f || f.SampleSlope(x, z) > 25f) continue;
                     // 절벽 고원·바위 굴·큰 나무 모델 밑에는 동물이 생기지 않게 합니다(모델 안에 갇힘).
-                    if (UnderModel(map, x, z)) continue;
+                    if (UnderModel(map, x, z) || map.River != null && map.River.Near(x, z, 1f, out _, out _)) continue;
                     map.Habitat.Add(new Vector3(x, f.SampleHeight(x, z), z));
                 }
         }
@@ -435,6 +617,8 @@ namespace ProjectCE.Features.WorldGen
             foreach (var o in map.Objects) Add((uint)BitConverter.SingleToInt32Bits(o.Position.x + o.Position.z));
             Add((uint)map.Props.Count);
             foreach (var o in map.Props) Add((uint)BitConverter.SingleToInt32Bits(o.Position.x + o.Position.z));
+            if (map.River != null)
+                foreach (var r in map.River.Points) Add((uint)BitConverter.SingleToInt32Bits(r.At.x + r.Surface + r.At.y));
             Add((uint)map.Landmarks.Count);
             foreach (var l in map.Landmarks) Add((uint)BitConverter.SingleToInt32Bits(l.Position.x + l.Position.y + l.Position.z));
             return h;

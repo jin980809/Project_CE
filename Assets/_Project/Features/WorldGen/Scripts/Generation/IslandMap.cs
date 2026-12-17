@@ -33,10 +33,14 @@ namespace ProjectCE.Features.WorldGen
         RamRock,
         /// <summary>멧돼지 서식지의 진흙탕. 사람이 마실 수 없어 Pond와 따로 둡니다.</summary>
         MudWallow,
+        /// <summary>숲이 우거진 높은 산의 꼭대기. Radius = 가장 좁은 쪽 산자락까지의 거리, Height = 솟은 높이.</summary>
+        Mountain,
+        /// <summary>강이 시작하는 산 위 샘. 물길 전체는 IslandMap.River.</summary>
+        River,
     }
 
     /// <summary>지면에 그리는 자국의 종류. 칠하기와 풀 비우기가 같이 읽습니다.</summary>
-    public enum IslandGroundKind { Trail, Earth, DryChannel }
+    public enum IslandGroundKind { Trail, Earth, DryChannel, Riverbed }
 
     /// <summary>지면 자국 한 점(짐승 길·맨땅·마른 물길). 점을 이어 찍어 띠를 만듭니다.</summary>
     public struct IslandGroundMark
@@ -106,6 +110,10 @@ namespace ProjectCE.Features.WorldGen
         /// <summary>필수 구조물(시작 구역, 절벽 고원, 동굴, 연못, 서식지, 큰 나무, 연료통, 단서 잔해).</summary>
         public readonly List<IslandLandmark> Landmarks = new List<IslandLandmark>();
         internal readonly List<IslandPondShape> Ponds = new List<IslandPondShape>();
+        /// <summary>숲이 우거진 높은 산. 자리가 없으면 null(검증에서 떨어짐).</summary>
+        public IslandMountain Mountain;
+        /// <summary>산에서 바다까지 흐르는 강. 없으면 null(검증에서 떨어짐).</summary>
+        public IslandRiver River;
         public readonly List<IslandGroundMark> GroundMarks = new List<IslandGroundMark>();
         public readonly List<IslandProp> Props = new List<IslandProp>();
         /// <summary>필수 구조물 자리를 찾지 못한 이유. 비어 있지 않으면 검증에서 떨어집니다.</summary>

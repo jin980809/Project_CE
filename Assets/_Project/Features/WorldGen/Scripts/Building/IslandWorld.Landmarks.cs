@@ -139,6 +139,9 @@ namespace ProjectCE.Features.WorldGen
                     case IslandLandmarkKind.MudWallow:
                         BuildPondSurface(root, l);
                         break;
+                    case IslandLandmarkKind.River:
+                        BuildRiver(root);
+                        break;
                     case IslandLandmarkKind.Pilot:
                     {
                         // 기장 모델은 탈출 기능이 놓습니다(대화·말풍선이 그쪽에 있음). 여기서는 땅 높이와 방향만 알립니다.
@@ -424,7 +427,7 @@ namespace ProjectCE.Features.WorldGen
                 if (position.y >= pond.Center.y + 2f) continue;
                 if (pond.Within(position.x, position.z, reach)) return true;
             }
-            return false;
+            return Map.River != null && Map.River.Near(position.x, position.z, reach, out float river, out _) && Mathf.Abs(position.y - river) < 2f;
         }
 
         private IslandMap _pondShapesMap;

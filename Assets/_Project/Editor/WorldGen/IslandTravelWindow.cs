@@ -136,6 +136,20 @@ namespace ProjectCE.Editor.WorldGen
                         if (l.Site == IslandLandmarkKind.FuelCan)
                             Add("자연배치 연료통", "연료통 " + Where(l.Position, start), l.Position, toStart, 2.5f);
                         break;
+                    case IslandLandmarkKind.Mountain:
+                        Add("높은 산과 강", "산꼭대기", l.Position, toStart, 1f);
+                        Add("높은 산과 강", "산 중턱 숲", l.Position, toStart, l.Radius * .5f);
+                        break;
+                    case IslandLandmarkKind.River when map.River != null:
+                    {
+                        var points = map.River.Points;
+                        foreach (var (name, k) in new[] { ("강 상류", .08f), ("강 중류", .5f), ("강 하구", .93f) })
+                        {
+                            var r = points[(int)((points.Count - 1) * k)];
+                            Add("높은 산과 강", name, new Vector3(r.At.x, r.Surface, r.At.y), toStart, r.HalfWidth + 3f);
+                        }
+                        break;
+                    }
                     case IslandLandmarkKind.Pond:
                         Add("연못", PondName(l.Site) + " " + Where(l.Position, start), l.Position, toStart, l.Radius + 3f);
                         break;

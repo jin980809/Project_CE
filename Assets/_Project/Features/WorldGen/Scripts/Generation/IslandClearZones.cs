@@ -14,6 +14,7 @@ namespace ProjectCE.Features.WorldGen
         // 시작 해안에서 큰 나무 꼭대기를 보는 선(L01 5-3). 숲이 가리지 않게 선보다 높이 솟는 것만 비운다.
         private const float SightHalfWidth = 6f, TreeTop = 16f, FormationTop = 32f;
         private readonly IslandHeightField _field;
+        private readonly IslandMountain _mountain;
         private readonly bool _sight;
         private readonly Vector3 _eye, _top;
 
@@ -27,6 +28,7 @@ namespace ProjectCE.Features.WorldGen
             foreach (var m in map.GroundMarks)
                 if (m.Kind == IslandGroundKind.DryChannel) _channel.Add(m);
             _field = map.Field;
+            _mountain = map.Mountain;
             _eye = map.SpawnPosition + Vector3.up * 1.6f;
             foreach (var l in map.Landmarks)
                 if (l.Kind == IslandLandmarkKind.BigTree)
@@ -59,6 +61,8 @@ namespace ProjectCE.Features.WorldGen
         /// <summary>돌산은 서식지와 빈터, 동굴 앞 물길에 들어오지 못합니다(시야와 평지를 막음).</summary>
         public bool AllowFormation(float x, float z, float radius)
         {
+            // 높은 산은 바위산이 아니라 숲으로 덮는다.
+            if (_mountain != null && _mountain.Out(x, z) < 1.05f) return false;
             if (OnChannel(x, z, radius + 6f) || BlocksSight(x, z, radius, FormationTop)) return false;
             foreach (var l in _zones)
             {

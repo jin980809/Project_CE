@@ -10,10 +10,11 @@ namespace ProjectCE.Features.WorldGen
     /// 1) 시작 위치(남쪽 해변): 비행기·기장·거점 터·수원
     /// 2) 시작 위치에서 걷는 길(얕은 물 포함)의 길이를 잼
     /// 3) 큰 구조물 다섯 곳(큰 나무, 동굴, 멧돼지·늑대 서식지, 절벽 고원)의 자리를 한꺼번에 정한 뒤 지형을 다듬음
-    /// 4) 수원 → 자연배치 연료통 → 화물 잔해
+    /// 4) 남은 넓은 땅에 높은 산과 바다까지 흐르는 강
+    /// 5) 수원 → 자연배치 연료통 → 화물 잔해
     /// 자리를 하나씩 정하면 앞에서 놓은 것이 뒤의 큰 서식지 자리를 막는 일이 많아, 다 맞는 조합을 찾은 다음에만 지형을 바꿉니다.
     /// 자리를 끝내 못 찾으면 LandmarkErrors에 적고, IslandValidator가 그 시드를 떨어뜨립니다.
-    /// 나눈 파일: Sites(자리 고르기), Terrain(큰 구조물 지형), Ponds(연못·진흙탕), Signs(서식지 표지), Fuel(연료통·잔해).
+    /// 나눈 파일: Sites(자리 고르기), Terrain(큰 구조물 지형), River(높은 산·강), Ponds(연못·진흙탕), Signs(서식지 표지), Fuel(연료통·잔해).
     /// </summary>
     public static partial class IslandLandmarks
     {
@@ -80,6 +81,8 @@ namespace ProjectCE.Features.WorldGen
             var walk = new IslandWalkDistance(map.Field, Camp(map), IslandWalkDistance.Wading);
             var plan = ChooseSites(map, rng, sites, walk);
             ShapeSites(map, rng, sites, plan);
+            PlaceMountain(map, sites);
+            PlaceRiver(map, sites);
             PlaceGapPonds(map, sites, walk, rng);
             PlaceSigns(map);
         }
