@@ -109,12 +109,12 @@ namespace ProjectCE.Features.Inventory
             var equipment = (_inventoryBehaviour as Component)?.GetComponent<PlayerEquipment>();
             if (equipment != null)
             {
-                // 대기실에서 고른 색의 옷을 입고 시작한다(고르지 않았으면 원래 옷).
-                equipment.TryWearNew(CosmeticItems.Chosen(ResourceType.IslandFedora));
-                equipment.TryWearNew(CosmeticItems.Chosen(ResourceType.HawaiianShirt));
-                equipment.TryWearNew(CosmeticItems.Chosen(ResourceType.CottonShorts));
+                // 대기실에서 고른 색의 옷을 입고 시작한다(고르지 않았으면 원래 옷, 벗기를 고른 부위는 없이).
+                if (CosmeticItems.TryChosen(ResourceType.IslandFedora, out var hat)) equipment.TryWearNew(hat);
+                if (CosmeticItems.TryChosen(ResourceType.HawaiianShirt, out var top)) equipment.TryWearNew(top);
+                if (CosmeticItems.TryChosen(ResourceType.CottonShorts, out var bottom)) equipment.TryWearNew(bottom);
             }
-            var sneakers = CosmeticItems.Chosen(ResourceType.Sneakers);
+            if (!CosmeticItems.TryChosen(ResourceType.Sneakers, out var sneakers)) return;
             bool wearing = equipment != null && equipment.TryGet(PlayerEquipment.Slot.Shoes, out var shoes) && CosmeticItems.Original(shoes) == ResourceType.Sneakers;
             if (!wearing && _inventory.Get(sneakers) == 0 && (equipment == null || !equipment.TryWearNew(sneakers)))
                 _inventory.Add(sneakers, 1);

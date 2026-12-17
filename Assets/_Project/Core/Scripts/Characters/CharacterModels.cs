@@ -12,10 +12,6 @@ namespace ProjectCE.Core
     /// </summary>
     public static class CharacterModels
     {
-        /// <summary>게임을 시작할 때 입고 있는 차림(모자·셔츠·반바지·운동화).</summary>
-        public static readonly TravelWear StarterWear =
-            new TravelWear(TravelWear.Hat | TravelWear.Top | TravelWear.Bottom | TravelWear.Shoes);
-
         private static Func<Transform, TravelWear, GameObject> _body;
         private static Func<GameObject, GameObject> _shoes;
 

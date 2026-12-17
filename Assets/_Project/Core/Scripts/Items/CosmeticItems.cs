@@ -69,11 +69,18 @@ namespace ProjectCE.Core
             return default;
         }
 
-        /// <summary>처음 섬에 올 때 원래 옷 대신 입을 것: 대기실에서 고른 색의 옷. 로그인하지 않았으면 원래 옷 그대로.</summary>
-        public static ResourceType Chosen(ResourceType original) =>
-            TryGet(original, out var part, out _)
-                ? ItemOf(part, CharacterLook.FromJson(LobbyApi.Current.Me?.Appearance).Get(part))
-                : original;
+        /// <summary>
+        /// 처음 섬에 올 때 원래 옷 대신 입을 것: 대기실에서 고른 색의 옷. 벗기를 골랐으면 false(입지도 받지도 않는다).
+        /// 로그인하지 않았으면 원래 옷 그대로.
+        /// </summary>
+        public static bool TryChosen(ResourceType original, out ResourceType item)
+        {
+            item = original;
+            if (!TryGet(original, out var part, out _)) return true;
+            string id = CharacterLook.FromJson(LobbyApi.Current.Me?.Appearance).Get(part);
+            item = ItemOf(part, id);
+            return id != CharacterLook.Bare;
+        }
 
         /// <summary>입고 있는 것들(ResourceType 번호, 빈 칸은 -1)의 겉모습.</summary>
         public static CharacterLook LookOf(int[] worn)
