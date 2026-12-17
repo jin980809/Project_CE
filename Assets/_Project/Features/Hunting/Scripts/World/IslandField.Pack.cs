@@ -46,10 +46,10 @@ namespace ProjectCE.Features.Hunting
             {
                 sharkPrey.Clear();
                 foreach (var p in peers)
-                    sharkPrey.Add(new PackCritters.SharkPrey { Slot = p.Slot, Position = p.Position, AtSea = !p.Down && AtSea(p.Position, p.Swimming, p.Rafting) });
+                    sharkPrey.Add(new PackCritters.SharkPrey { Slot = p.Slot, Position = p.Position, AtSea = !p.Down && AtSea(p.Position, p.Swimming, p.Rafting), Rafting = p.Rafting && !p.Swimming });
                 others = sharkPrey;
             }
-            packCritters.Tick(dt, _player.position, inSea, WorldClock.Running && WorldClock.IsNight, others);
+            packCritters.Tick(dt, _player.position, inSea, WorldClock.Running && WorldClock.IsNight, others, ridingRaft != null && !swimming);
             bool free = !Health.Fainted && !PlayerFocus.CursorWanted && !MovementLocked && !Stunned && !Picking && !aiming && !butchering;
             packCatch = free ? packCritters.Nearest(_player.position) : PackCritters.Catch.None;
             if (packCatch != PackCritters.Catch.None && HuntInput.InteractTapped && !ActionBusy) TakePackCatch();

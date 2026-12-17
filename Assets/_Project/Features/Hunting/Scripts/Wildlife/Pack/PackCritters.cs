@@ -22,6 +22,8 @@ namespace ProjectCE.Features.Hunting
             public int Slot;
             public Vector3 Position;
             public bool AtSea;
+            // 뗏목 위(12-17 GDD: 뗏목 위는 안전). 상어가 둘레를 맴돌며 따라오기만 하고 물지 않는다.
+            public bool Rafting;
         }
 
         /// <summary>섬(IslandField)이 알려 주는 것. 기능 사이를 직접 묶지 않으려고 대리자로 받는다.</summary>
@@ -64,6 +66,8 @@ namespace ProjectCE.Features.Hunting
         const float ViperWarn = 4, ViperStrike = 1.3f, ViperDamage = 8, ViperRest = 3;
         // 상어: 바다 수심이 이만큼은 돼야 산다(물가에서 대략 50m 밖), 수면 아래 깊이, 생존자를 쫓는 거리, 무는 거리, 피해, 다시 물 때까지(초).
         const float SharkDepth = 8, SharkSwimDepth = 1.1f, SharkHunt = 22, SharkBiteReach = 2.2f, SharkDamage = 20, SharkRest = 5;
+        // 뗏목 탄 사람 둘레를 맴도는 거리(m).
+        const float SharkCircle = 5;
         // 사냥: 체력(화살 1, 창 2), 맨손으로 잡는 거리, 산 게를 잡다 찔릴 확률, 죽은 상어에게서 고기를 얻는 거리.
         const int CrabHealth = 1, SharkHealth = 6;
         public const float CatchReach = 1.4f, SharkReach = 4f, CrabPinch = .05f;
@@ -119,12 +123,12 @@ namespace ProjectCE.Features.Hunting
 
         /// <summary>
         /// player: 이 PC 생존자 위치. inSea: 바다에서 헤엄치거나 뗏목을 타는 중. night: 밤이면 나비가 없다.
-        /// others: 방장이면 다른 참가자들(상어가 함께 본다). 혼자·참가자는 null.
+        /// others: 방장이면 다른 참가자들(상어가 함께 본다). 혼자·참가자는 null. rafting: 이 PC 생존자가 뗏목 위(물지 않음).
         /// </summary>
-        public void Tick(float dt, Vector3 player, bool inSea, bool night, List<SharkPrey> others = null)
+        public void Tick(float dt, Vector3 player, bool inSea, bool night, List<SharkPrey> others = null, bool rafting = false)
         {
             prey.Clear();
-            prey.Add(new SharkPrey { Slot = -1, Position = player, AtSea = inSea });
+            prey.Add(new SharkPrey { Slot = -1, Position = player, AtSea = inSea, Rafting = rafting && inSea });
             if (others != null && !RemoteSharks) prey.AddRange(others);
             if (!inSea) sharkWarned = false;
             for (int i = critters.Count - 1; i >= 0; i--)
@@ -388,7 +392,7 @@ namespace ProjectCE.Features.Hunting
             if (inSea && c.act == DashAct && !sharkWarned && Flat(player - c.body.position).sqrMagnitude < SharkHunt * SharkHunt)
             {
                 sharkWarned = true;
-                hooks.Notify("물속에 커다란 그림자가… 바다에서 나가세요!");
+                hooks.Notify(prey.Count > 0 && prey[0].Rafting ? "뗏목 아래로 커다란 그림자가… 물에 빠지지 마세요!" : "물속에 커다란 그림자가… 바다에서 나가세요!");
             }
         }
 
@@ -651,8 +655,8 @@ namespace ProjectCE.Features.Hunting
             }
         }
 
-        // 상어: 먼바다 깊은 곳을 천천히 돌다가, 그 바다에서 헤엄치거나 뗏목을 탄 사람(prey 중 가장 가까운 사람)을 쫓아와 문다.
-        // 뗏목을 탄 사람도 쫓는다(12-17 플레이테스트: 뗏목에 오르면 쫓아오지 않았다).
+        // 상어: 먼바다 깊은 곳을 천천히 돌다가, 그 바다에서 헤엄치는 사람(prey 중 가장 가까운 사람)을 쫓아와 문다.
+        // 뗏목을 탄 사람은 따라와 둘레를 맴돌기만 하고 물지 않는다(12-17 플레이테스트: 쫓아오지 않았다 → 물기까지 했다, GDD: 뗏목 위는 안전).
         // 깊이가 SharkDepth의 0.8배보다 얕은 곳으로는 들어가지 않아서 섬 가까이에는 오지 않는다.
         void Shark(Critter c, float dt)
         {
@@ -673,11 +677,17 @@ namespace ProjectCE.Features.Hunting
             if (hunting && prey[victim].Slot < 0 && !sharkWarned)
             {
                 sharkWarned = true;
-                hooks.Notify("물속에 커다란 그림자가… 바다에서 나가세요!");
+                hooks.Notify(prey[victim].Rafting ? "뗏목 아래로 커다란 그림자가… 물에 빠지지 마세요!" : "물속에 커다란 그림자가… 바다에서 나가세요!");
             }
             c.act = c.motion.Current == "ATTACK" && !c.motion.Finished ? BiteAct : hunting || c.cooldown > SharkRest - 2 ? DashAct : SwimAct;
             Vector3 target;
-            if (hunting)
+            if (hunting && prey[victim].Rafting)
+            {
+                // 뗏목 위는 안전하다(GDD 7-2): 둘레 SharkCircle(m)을 맴돌며 따라오기만 한다. 물에 빠지면 바로 덤빈다.
+                var round = Vector3.Cross(Vector3.up, Flat(toPlayer).normalized);
+                target = player - Flat(toPlayer).normalized * SharkCircle + round * SharkCircle;
+            }
+            else if (hunting)
             {
                 target = player;
                 if (toPlayer.magnitude < SharkBiteReach)
