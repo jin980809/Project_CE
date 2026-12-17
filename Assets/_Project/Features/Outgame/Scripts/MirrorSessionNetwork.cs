@@ -20,7 +20,7 @@ namespace ProjectCE.Features.Outgame
     /// </summary>
     public sealed class MirrorSessionNetwork : ISessionNetwork
     {
-        private const int MaxConnections = 4;
+        private const int MaxConnections = RoomLimits.MaxPlayers;
 
         private NetworkManager _manager;
         private bool _created; // _manager를 여기서 만들었는지 (Release 때 없앨지)

@@ -39,7 +39,7 @@ namespace ProjectCE.Core.Api
         public MockLobbyApi()
         {
             // 진행 중 방, 대기 중 잠긴 방, 다 찬 방(목록에 안 보임) 하나씩
-            var others = new[] { ("모닥불지기", 3, 4, 12, false, true), ("섬탈출단", 1, 4, 3, true, false), ("늦게자는곰", 4, 4, 27, false, true) };
+            var others = new[] { ("모닥불지기", 3, RoomLimits.MaxPlayers, 12, false, true), ("섬탈출단", 1, RoomLimits.MaxPlayers, 3, true, false), ("늦게자는곰", RoomLimits.MaxPlayers, RoomLimits.MaxPlayers, 27, false, true) };
             foreach (var (host, players, max, days, locked, inProgress) in others)
             {
                 _rooms.Add(new MockRoom
@@ -175,7 +175,7 @@ namespace ProjectCE.Core.Api
                 Summary = new RoomSummary
                 {
                     RoomId = NextId(), Name = name, HostNickname = _session.Profile.Nickname,
-                    CurrentPlayers = 1, MaxPlayers = 4, DaysSurvived = days, Locked = !string.IsNullOrEmpty(password),
+                    CurrentPlayers = 1, MaxPlayers = RoomLimits.MaxPlayers, DaysSurvived = days, Locked = !string.IsNullOrEmpty(password),
                 },
             };
             _rooms.Add(room);
