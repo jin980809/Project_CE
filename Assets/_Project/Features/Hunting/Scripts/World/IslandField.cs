@@ -4171,6 +4171,26 @@ namespace ProjectCE.Features.Hunting
             return true;
         }
 
+        /// <summary>ground에 선 짐승이 갈래 나무의 갈래 폭 안이면 true와 빠져나갈 수평 방향(나무 축에서 바깥쪽).</summary>
+        internal bool ForkAway(Vector3 ground, out Vector3 away)
+        {
+            away = Vector3.zero;
+            int n = Physics.OverlapSphereNonAlloc(ground + Vector3.up * AnimalBodyLift, AnimalBody + ForkReach, forkOverlaps, world.ObstacleMask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+            {
+                var c = forkOverlaps[i];
+                float spread = ForkSpreadOf(c);
+                if (spread <= 0) continue;
+                var outward = ground - c.bounds.center;
+                outward.y = 0;
+                if (outward.magnitude >= spread + AnimalBody) continue;
+                away += outward.sqrMagnitude > 1e-4f ? outward.normalized : Vector3.forward;
+            }
+            if (away.sqrMagnitude < 1e-6f) return false;
+            away.Normalize();
+            return true;
+        }
+
         float ForkSpreadOf(Collider c)
         {
             if (forkSpreads.TryGetValue(c, out float known)) return known;
@@ -5409,7 +5429,8 @@ namespace ProjectCE.Features.Hunting
         // 서식지 점은 지형 높이라서 그대로 쓰면 바위·나무 안일 수 있다. 땅을 다시 찾고, 막혀 있으면 가까운 빈 땅으로 옮긴다.
         bool OpenGround(Vector3 near, out Vector3 ground, out Vector3 normal)
         {
-            if (LandHit(near, out var hit) && hit.normal.y >= .76f && hit.point.y >= SpawnMinHeight && OpenAround(hit.point))
+            // 판다누스 갈래 밑이나 줄기에 몸이 걸치는 자리에서 생겨나면 풀을 뜯는 동안 계속 갈래 속에 박혀 보였다(12-17 영상).
+            if (LandHit(near, out var hit) && hit.normal.y >= .76f && hit.point.y >= SpawnMinHeight && OpenAround(hit.point) && AnimalFits(hit.point))
             {
                 ground = hit.point;
                 normal = hit.normal;

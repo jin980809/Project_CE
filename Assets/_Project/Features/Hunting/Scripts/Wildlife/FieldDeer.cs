@@ -326,6 +326,14 @@ namespace ProjectCE.Features.Hunting
         // 다음 할 일: 대부분 풀을 뜯고, 가끔 둘러보거나 조금 걸어 옮긴다. 우두머리는 걸을 때 방향을 정하고, 나머지는 따라간다.
         void Next()
         {
+            // 판다누스 갈래 밑에 들어가 있으면 그 자리에서 풀을 뜯지 않고 먼저 걸어 나온다(12-17 영상: 갈래 속에 박힌 채 쉼).
+            if (island.ForkAway(body.position, out var away))
+            {
+                state = State.Walk;
+                timer = Random.Range(2f, 3f);
+                heading = away;
+                return;
+            }
             float roll = Random.value;
             if (roll < .55f)
             {
