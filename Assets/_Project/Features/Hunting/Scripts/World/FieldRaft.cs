@@ -12,7 +12,37 @@ namespace ProjectCE.Features.Hunting
     public sealed class FieldRaft : MonoBehaviour, IDemolishable
     {
         public const float DeckHeight = .30f;
+        public const string SailModel = "raft_flax_sail";
+        // 뗏목 모델(island_raft) 가운데 기둥(Mooring post) 자리. 돛대 밑동을 기둥 밑동(뗏목 기준 높이 .335)에 맞춰 기둥 안에 끼워 세운다.
+        // 돛 모델은 바람을 받아 뒤(-Z)로 볼록하게 만들어져 있어, 뱃머리(+Z)로 부풀도록 180° 돌리고 그만큼 돛대 중심이 어긋난 것을 보정한 값이다.
+        public static readonly Vector3 MastLocalPosition = new Vector3(.013f, .416f, -.207f);
+        public static readonly Quaternion SailLocalRotation = Quaternion.Euler(0f, 180f, 0f);
+        public static System.Func<FieldRaft, bool> RequestNetworkSail { private get; set; }
+        public bool HasSail { get; private set; }
+        public bool SailPending { get; set; }
+        public Vector3 MastPosition => transform.TransformPoint(MastLocalPosition);
+        public Quaternion SailRotation => transform.rotation * SailLocalRotation;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetSailRequests() => RequestNetworkSail = null;
+
+        internal void InstallSail()
+        {
+            if (HasSail || SailPending) return;
+            if (RequestNetworkSail?.Invoke(this) != true) ApplySail();
+        }
+
+        public void ApplySail()
+        {
+            SailPending = false;
+            if (HasSail) return;
+            var sail = WorldPropModels.Create(SailModel, transform);
+            if (sail != null) sail.SetLocalPositionAndRotation(MastLocalPosition, SailLocalRotation);
+            HasSail = true;
+        }
         public const float ForwardSpeed = 3.4f, ReverseSpeed = 1.45f, TurnSpeed = 55f;
+        // 돛을 달면 앞으로 갈 때만 빨라진다(바람은 뒤에서 받으므로 후진은 그대로).
+        public const float SailForwardSpeed = 5.6f;
         // TurnEase: 도는 속도가 붙고 빠지는 정도(°/초²). 키를 누르고 떼는 순간 뱃머리가 툭툭 꺾이지 않게.
         const float Acceleration = 1.8f, Friction = 1.1f, TurnEase = 160f;
         // 위치 소식(LocalBuildSync가 .2초마다)보다 조금 길게 이어, 다음 소식이 올 때까지 멈추지 않고 흐르게 한다.
@@ -54,21 +84,24 @@ namespace ProjectCE.Features.Hunting
         void OnEnable() => rafts.Add(this);
         void OnDisable() => rafts.Remove(this);
 
-        public static FieldRaft Build(Vector3 position, Quaternion rotation)
+        public static FieldRaft Build(Vector3 position, Quaternion rotation, bool hasSail = false)
         {
             var root = new GameObject("Island raft");
             root.transform.SetPositionAndRotation(position, rotation);
             WorldPropModels.Create("island_raft", root.transform);
             LookoutBuilder.Box(root.transform, new Vector3(0f, DeckHeight - .175f, 0f), new Vector3(2.95f, .35f, 4.16f));
-            return root.AddComponent<FieldRaft>();
+            var raft = root.AddComponent<FieldRaft>();
+            if (hasSail) raft.ApplySail();
+            return raft;
         }
 
-        public static float ThrottleSpeed(float throttle) => throttle >= 0f ? throttle * ForwardSpeed : throttle * ReverseSpeed;
+        public static float ThrottleSpeed(float throttle, bool hasSail = false) =>
+            throttle >= 0f ? throttle * (hasSail ? SailForwardSpeed : ForwardSpeed) : throttle * ReverseSpeed;
 
         internal void Steer(IslandField field, Vector2 input, float dt)
         {
             following = false;
-            speed = Mathf.MoveTowards(speed, ThrottleSpeed(input.y), dt * (Mathf.Abs(input.y) > .01f ? Acceleration : Friction));
+            speed = Mathf.MoveTowards(speed, ThrottleSpeed(input.y, HasSail), dt * (Mathf.Abs(input.y) > .01f ? Acceleration : Friction));
             turn = Mathf.MoveTowards(turn, input.x * TurnSpeed * (speed < -.1f ? -1 : 1), dt * TurnEase);
             var rotation = transform.rotation * Quaternion.Euler(0f, turn * dt, 0f);
             var next = transform.position + (rotation * Vector3.forward) * (speed * dt);

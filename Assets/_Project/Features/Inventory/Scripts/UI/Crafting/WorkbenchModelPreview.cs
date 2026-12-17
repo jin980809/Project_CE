@@ -87,6 +87,7 @@ namespace ProjectCE.Features.Inventory
             string name = item switch
             {
                 ResourceType.RaftKit => "island_raft",
+                ResourceType.RaftSailKit => "raft_flax_sail",
                 ResourceType.LookoutKit => "forest_lookout",
                 ResourceType.WorkbenchKit => "workbench",
                 ResourceType.StorageChestKit => "storage_chest",

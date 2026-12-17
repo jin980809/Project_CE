@@ -268,6 +268,14 @@ namespace ProjectCE.Features.LocalMulti
             public UnityEngine.Vector3 Position;
             public UnityEngine.Quaternion Rotation;
             public int Driver;
+            public bool HasSail;
+        }
+
+        public struct RaftSail : NetworkMessage
+        {
+            public long Id;
+            public int Requester;
+            public bool Accepted;
         }
 
         public struct RaftMotion : NetworkMessage

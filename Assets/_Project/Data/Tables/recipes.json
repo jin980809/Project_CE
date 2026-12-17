@@ -2,6 +2,14 @@
   "table": "recipes",
   "rows": [
     {
+      "id": "raft_sail",
+      "name": "뗏목 돛",
+      "place": "workbench",
+      "seconds": 6,
+      "output": { "id": "raft_sail_kit", "count": 1 },
+      "costs": [ { "id": "wood", "count": 3 }, { "id": "cloth", "count": 3 }, { "id": "rope", "count": 2 } ]
+    },
+    {
       "id": "raft",
       "name": "뗏목",
       "place": "workbench",

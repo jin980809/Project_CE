@@ -26,6 +26,7 @@ namespace ProjectCE.Core
         Torch,
         Raft,
         Lookout,
+        RaftSail,
     }
 
     /// <summary>시설 하나를 미리보기·검사·짓는 방법. 그 시설을 가진 기능이 만들어 Facilities에 등록합니다.</summary>
@@ -148,6 +149,7 @@ namespace ProjectCE.Core
             ResourceType.DistillKit => FacilityKind.Distiller,
             ResourceType.Torch => FacilityKind.Torch,
             ResourceType.RaftKit => FacilityKind.Raft,
+            ResourceType.RaftSailKit => FacilityKind.RaftSail,
             ResourceType.LookoutKit => FacilityKind.Lookout,
             _ => FacilityKind.None,
         };

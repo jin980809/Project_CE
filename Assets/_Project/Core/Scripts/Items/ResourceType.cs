@@ -85,6 +85,7 @@ namespace ProjectCE.Core
         CottonShorts,
         RaftKit,
         LookoutKit,
+        RaftSailKit,
         // ▲ 새 아이템은 여기(위 줄 바로 다음)에 번호 없이 추가한다. 아래 색 옷 뒤에 붙이면 번호가 6900번대로 이어진다.
 
         // 색·무늬만 다른 옷(12-16). 일반 아이템 번호와 섞이지 않게 6901번부터, 부위마다 20칸씩 쓴다.

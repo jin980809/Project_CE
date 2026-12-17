@@ -13,6 +13,19 @@ MonoBehaviour:
   m_Name: RecipeDatabase
   m_EditorClassIdentifier: ProjectCE.Features::ProjectCE.Features.Inventory.RecipeDatabase
   _recipes:
+  - _id: raft_sail
+    _name: "\uB5CF\uBAA9 \uB3DB"
+    _where: 1
+    _seconds: 6
+    _output: 58
+    _outputAmount: 1
+    _costs:
+    - _type: 0
+      _amount: 3
+    - _type: 2
+      _amount: 3
+    - _type: 47
+      _amount: 2
   - _id: raft
     _name: "\uB5CF\uBAA9"
     _where: 1

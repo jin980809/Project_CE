@@ -26,6 +26,7 @@ namespace ProjectCE.Features.Hunting
         LadderBuilder ladderBuilder;
         LookoutBuilder lookoutBuilder;
         RaftBuilder raftBuilder;
+        RaftSailBuilder raftSailBuilder;
         FieldLadder nearLadder, climbLadder;
         bool nearLadderTop;
         float climbHeight;
@@ -64,6 +65,8 @@ namespace ProjectCE.Features.Hunting
             raftBuilder = new RaftBuilder(this);
             Facilities.Register(FacilityKind.Lookout, lookoutBuilder);
             Facilities.Register(FacilityKind.Raft, raftBuilder);
+            raftSailBuilder = new RaftSailBuilder();
+            Facilities.Register(FacilityKind.RaftSail, raftSailBuilder);
         }
 
         void UnregisterLadder()
@@ -71,6 +74,7 @@ namespace ProjectCE.Features.Hunting
             if (ladderBuilder != null) Facilities.Unregister(FacilityKind.Ladder, ladderBuilder);
             if (lookoutBuilder != null) Facilities.Unregister(FacilityKind.Lookout, lookoutBuilder);
             if (raftBuilder != null) Facilities.Unregister(FacilityKind.Raft, raftBuilder);
+            if (raftSailBuilder != null) Facilities.Unregister(FacilityKind.RaftSail, raftSailBuilder);
             if (ladderPreview != null) Destroy(ladderPreview);
         }
 

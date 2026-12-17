@@ -21,7 +21,8 @@ namespace ProjectCE.Editor.Inventory
         {
             if (!IsOutfit && !assetPath.EndsWith("/WorldProps/stone_knife.fbx", System.StringComparison.Ordinal)
                 && !assetPath.EndsWith("/WorldProps/forest_lookout.fbx", System.StringComparison.Ordinal)
-                && !assetPath.EndsWith("/WorldProps/island_raft.fbx", System.StringComparison.Ordinal))
+                && !assetPath.EndsWith("/WorldProps/island_raft.fbx", System.StringComparison.Ordinal)
+                && !assetPath.EndsWith("/WorldProps/raft_flax_sail.fbx", System.StringComparison.Ordinal))
                 return;
             var shader = Shader.Find("Universal Render Pipeline/Lit");
             if (shader == null) return;

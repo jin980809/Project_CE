@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using Mirror;
 using ProjectCE.Features.Hunting;
+using ProjectCE.Features.Inventory;
+using ProjectCE.Core;
 using UnityEngine;
 using Msg = ProjectCE.Features.LocalMulti.LocalMultiMessages;
 
@@ -10,6 +12,7 @@ namespace ProjectCE.Features.LocalMulti
     {
         readonly Dictionary<long, FieldRaft> _rafts = new Dictionary<long, FieldRaft>();
         readonly HashSet<long> _drivenRafts = new HashSet<long>();
+        readonly Dictionary<long, Vector3> _pendingSails = new Dictionary<long, Vector3>();
         IslandField _waterField;
         IslandField WaterField => _waterField != null ? _waterField : _waterField = FindFirstObjectByType<IslandField>();
 
@@ -65,7 +68,7 @@ namespace ProjectCE.Features.LocalMulti
 
         static Msg.RaftBuilt RaftMessage(FieldRaft raft) => new Msg.RaftBuilt
         {
-            Id = raft.NetId, Position = raft.NetPose.position, Rotation = raft.NetPose.rotation, Driver = raft.Driver,
+            Id = raft.NetId, Position = raft.NetPose.position, Rotation = raft.NetPose.rotation, Driver = raft.Driver, HasSail = raft.HasSail,
         };
 
         static Msg.RaftMotion RaftPose(FieldRaft raft, bool driving) => new Msg.RaftMotion
@@ -83,7 +86,7 @@ namespace ProjectCE.Features.LocalMulti
         void ApplyRaftBuilt(Msg.RaftBuilt message)
         {
             if (_rafts.ContainsKey(message.Id)) return;
-            var raft = FieldRaft.Build(message.Position, message.Rotation);
+            var raft = FieldRaft.Build(message.Position, message.Rotation, message.HasSail);
             raft.NetId = message.Id;
             raft.Driver = message.Driver;
             _rafts.Add(message.Id, raft);
@@ -122,8 +125,22 @@ namespace ProjectCE.Features.LocalMulti
                 }
                 message.From = LocalWorldSync.SlotOf(conn);
                 message.Driver = -1;
+                message.HasSail = false;
                 Instance.ApplyRaftBuilt(message);
                 NetworkServer.SendToReady(message);
+            });
+            NetworkServer.ReplaceHandler<Msg.RaftSail>((conn, message) =>
+            {
+                message.Requester = LocalWorldSync.SlotOf(conn);
+                message.Accepted = false;
+                if (Instance != null && Instance._rafts.TryGetValue(message.Id, out var raft) && raft != null
+                    && !raft.HasSail && !raft.Occupied && CanPlace(conn, raft.MastPosition, "뗏목 돛 설치"))
+                {
+                    raft.ApplySail();
+                    message.Accepted = true;
+                    NetworkServer.SendToReady(message);
+                }
+                else conn.Send(message);
             });
             NetworkServer.ReplaceHandler<Msg.RaftMotion>((conn, message) =>
             {
@@ -162,8 +179,31 @@ namespace ProjectCE.Features.LocalMulti
             });
         }
 
+        void ApplySailResult(Msg.RaftSail message)
+        {
+            _rafts.TryGetValue(message.Id, out var raft);
+            if (message.Accepted && raft != null) raft.ApplySail();
+            if (!Mine(message.Requester) || !_pendingSails.TryGetValue(message.Id, out var at)) return;
+            _pendingSails.Remove(message.Id);
+            if (raft != null) raft.SailPending = false;
+            if (message.Accepted) return;
+            var bag = HostAuthority.HostAuthorityClient.Bag;
+            if (bag == null || bag.Add(ResourceType.RaftSailKit, 1) < 1)
+                GroundItem.Spawn(ResourceType.RaftSailKit, 1, at + Vector3.up * .1f, Vector3.zero);
+        }
+
         static void RegisterRaftClientHandlers()
         {
+            FieldRaft.RequestNetworkSail = raft =>
+            {
+                if (!Online || Instance == null || raft.NetId == 0) return false;
+                if (Instance._pendingSails.ContainsKey(raft.NetId)) return true;
+                Instance._pendingSails.Add(raft.NetId, raft.MastPosition);
+                raft.SailPending = true;
+                NetworkClient.Send(new Msg.RaftSail { Id = raft.NetId });
+                return true;
+            };
+            NetworkClient.ReplaceHandler<Msg.RaftSail>(message => Instance?.ApplySailResult(message));
             NetworkClient.ReplaceHandler<Msg.RaftBuilt>(message =>
             {
                 if (!Mine(message.From)) Instance?.ApplyRaftBuilt(message);

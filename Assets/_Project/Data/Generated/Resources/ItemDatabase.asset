@@ -13,6 +13,14 @@ MonoBehaviour:
   m_Name: ItemDatabase
   m_EditorClassIdentifier: ProjectCE.Core::ProjectCE.Core.ItemDatabase
   _items:
+  - _id: raft_sail_kit
+    _type: 58
+    _name: "\uB5CF\uBAA9 \uB3DB \uD0A4\uD2B8"
+    _category: 6
+    _stack: 1
+    _hold: 0
+    _sheet: 0
+    _durability: 0
   - _id: wood
     _type: 0
     _name: 

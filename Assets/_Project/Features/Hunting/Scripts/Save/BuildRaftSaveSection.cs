@@ -22,6 +22,7 @@ namespace ProjectCE.Features.Hunting
                 {
                     ["p"] = JToken.FromObject(SaveVectors.Write(raft.transform.position)),
                     ["r"] = JToken.FromObject(SaveVectors.Write(raft.transform.rotation)),
+                    ["sail"] = raft.HasSail,
                 });
             return entries;
         }
@@ -34,7 +35,7 @@ namespace ProjectCE.Features.Hunting
             foreach (var entry in entries)
                 if (SaveVectors.TryRead(entry["p"]?.ToObject<float[]>(), out Vector3 position)
                     && SaveVectors.TryRead(entry["r"]?.ToObject<float[]>(), out Quaternion rotation))
-                    FieldRaft.Build(position, rotation);
+                    FieldRaft.Build(position, rotation, entry.Value<bool?>("sail") == true);
         }
     }
 }
