@@ -8,31 +8,34 @@ namespace ProjectCE.Features.Hunting
     // 모델·모션은 Animal pack deluxe 늑대(Resources/Hunting/Models/Pack/Wolf, preview/animal 12-15. 예전 CastEmber R4는 FieldWolf.fbx).
     // 몸(body)은 예전처럼 1.5배라 속도·거리 값은 그대로 두고, 모델만 1/1.5로 줄여 팩 원래 크기(몸길이 약 1.7m)로 보이게 한다.
     // 팩 늑대에는 피격·으르렁·질주 클립이 없어서 피격은 IDLE2(고개 돌림), 으르렁은 IDLE3, 질주는 RUN으로 대신한다.
-    public sealed class FieldWolf : System.IDisposable
+    public sealed partial class FieldWolf : System.IDisposable
     {
         // Dead는 맨 끝이어야 한다(SetAct가 Dead 이상은 받지 않음).
-        enum State { Wander, Howl, Growl, Chase, Bite, Retreat, Flinch, Pin, Thrown, Track, Circle, Flee, Dead }
+        enum State { Wander, Howl, Growl, Chase, Bite, Retreat, Flinch, Pin, Thrown, Track, Circle, Flee, LeapAim, Leap, SpinAim, Spin, DashAim, Dash, Call, Rally, Dead }
 
         // ---- 늑대 굴 우두머리(GDD 4-1, 12-16) ----
-        // 우두머리는 몸집이 크고 털 색이 다르다. 맞는 피해를 이 비율로 줄여 보통 늑대보다 두 배 버틴다.
-        const float AlphaSize = 1.3f, AlphaToughness = .5f;
+        // 우두머리는 몸집이 크고 털 색이 다르다. 맞는 피해를 이 비율로 줄여 보통 늑대보다 일곱 배 버틴다(보스, 12-17 사용자).
+        const float AlphaSize = 1.3f, AlphaToughness = 1f / 7;
         static readonly Color AlphaFur = new Color(.36f, .33f, .31f, 1f);
         // 우두머리가 잡혀 달아날 때 빠르기(추격 최고 속도 비율). 달아나는 동안은 생존자를 노리지 않는다.
         const float FleeShare = .9f;
         // 쫓아오라고 부른 자리(Lure)에서 이만큼(m)보다 멀면 그쪽으로 달려가고, 가까우면 평소처럼 노린다.
-        const float LureNear = 14f, LureShare = .8f;
+        const float LureNear = 14f, LureShare = .9f;
 
         // 클립 순서(FieldMotion 입력). 0 IDLE, 1~3 걸음(같은 박자로 섞음), 4~ 한 번 하는 동작.
         const int AttackClip = 4, HitClip = 5, HowlClip = 6, GrowlClip = 7;
         // 클립 길이(초)와 한 주기에 나가는 거리(m, 몸 크기 1 기준 = 팩 크기 ÷ 1.5). 팩 WALK 0.93초·0.82m, RUN 0.53초·2.35m
         // (Blender에서 앞발이 땅을 미는 거리를 재서 디딤 비율 0.6·0.4로 나눔). 질주도 RUN 클립이다.
         const float AttackSeconds = .8f, HitSeconds = .367f, HowlSeconds = 3, GrowlSeconds = 1.8f;
-        const float WalkStride = .82f * Fit, RunStride = 2.35f * Fit, GallopStride = 2.35f * Fit;
+        // 우두머리 모델로 바꾸면(MakeAlpha) 그 모델 값으로 바뀐다.
+        float WalkStride = .82f * Fit, RunStride = 2.35f * Fit, GallopStride = 2.35f * Fit;
         // 팩 모델을 몸 크기 1.5에 맞추는 비율.
         const float Fit = 1 / 1.5f;
         // 발이 미끄러지지 않는 기준 속도(m/s, 모델 크기 1 기준). 실제 속도는 몸 크기(Scale)를 곱한다:
         // 크기를 키우면 보폭도 커지므로 같은 속도로 움직이면 다리가 느리게 움직여 허공을 걷는 것처럼 보인다.
-        const float WalkSpeed = .5f, TrotSpeed = 1.97f;
+        // 12-17 사용자: 늑대는 걸어도 사람(걷기 2.6·달리기 5.6m/s)보다 빠르게. 몸 크기 1.5배라 걷기 약 2.85·속보 약 3.9m/s
+        // (예전 0.75·2.96). 이 빠르기면 걸음 클립보다 속보 클립이 고른다(Animate).
+        const float WalkSpeed = 1.9f, TrotSpeed = 2.6f;
         // 질주 클립은 한 주기(0.4초)에 3.4m를 날아가는 큰 도약이라, 추격 속도(7m/s)에 보폭을 맞추면 다리가 반 속도로 느려져
         // 공중에 떠 있는 것처럼 보인다. 질주는 적어도 이 빠르기(주기/초)로 돌린다(땅에 닿는 순간이 짧아 발 밀림은 거의 안 보임).
         const float GallopMinRate = 2.2f;
@@ -80,8 +83,8 @@ namespace ProjectCE.Features.Hunting
         // 생존자가 쓰러져 있으면 이 시간 동안 관심을 끄고 돌아다닌다.
         const float CalmSeconds = 6;
         // 모델 기준(크기 1, 미터) 화살 판정 캡슐: 엉덩이~주둥이와 두께. 머리 판정은 주둥이에서 HeadReach 안.
-        static readonly Vector3 Rump = PackBodies.Wolf.rump * Fit, Snout = PackBodies.Wolf.snout * Fit;
-        static readonly float BodyRadius = PackBodies.Wolf.bodyRadius * Fit, HeadReach = PackBodies.Wolf.headReach * Fit;
+        Vector3 Rump = PackBodies.Wolf.rump * Fit, Snout = PackBodies.Wolf.snout * Fit;
+        float BodyRadius = PackBodies.Wolf.bodyRadius * Fit, HeadReach = PackBodies.Wolf.headReach * Fit;
         // 죽을 때 랙돌에 더하는 것: 달리던 속도 유지 비율, 화살 방향 밀기, 구르기(라디안/초), 충격.
         const float KeptSpeed = .6f, KnockSpeed = .8f, RollSpin = 3f, KnockImpulse = 12;
         const float StuckSeconds = 2;
@@ -90,9 +93,14 @@ namespace ProjectCE.Features.Hunting
 
         readonly IslandField island;
         readonly Transform body;
-        readonly FieldMotion motion;
-        readonly HitFlash flash;
-        readonly PackRagdoll ragdoll;
+        // 모델에 딸린 것들. 우두머리가 되면 모델째 바꾼다(MakeAlpha).
+        GameObject model;
+        FieldMotion motion;
+        HitFlash flash;
+        IAnimalRagdoll ragdoll;
+        readonly PhysicsMaterial surface;
+        // 피격 클립을 HitSeconds 동안 얼마만큼(0~1) 틀지, 으르렁 클립 한 바퀴 시간. 팩 클립은 짧아서 통째로 튼다.
+        float hitSpan = 1, growlLoop = GrowlSeconds;
         State state = State.Wander;
         Vector3 heading, velocity, push;
         float timer, clock, phase, speed, travelSpeed, calm, stuck;
@@ -154,8 +162,8 @@ namespace ProjectCE.Features.Hunting
             var next = (State)act;
             if (next == state) return;
             state = next;
-            biteTime = pinTime = 0;
-            timer = next == State.Flinch ? HitSeconds : next == State.Howl ? HowlSeconds : next == State.Thrown ? ThrownSeconds : 0;
+            biteTime = pinTime = skillTime = 0;
+            timer = next == State.Flinch ? HitSeconds : next == State.Howl ? HowlSeconds : next == State.Call ? CallSeconds : next == State.Thrown ? ThrownSeconds : 0;
             if (next == State.Thrown) flash.Trigger(.22f);
         }
         Vector3 netPos;
@@ -183,6 +191,7 @@ namespace ProjectCE.Features.Hunting
             timer -= dt;
             biteTime += dt;
             pinTime += dt;
+            skillTime += dt;
             var before = body.position;
             if (netSet)
             {
@@ -197,6 +206,7 @@ namespace ProjectCE.Features.Hunting
             speed = Mathf.Lerp(speed, travel / dt, 1 - Mathf.Exp(-10 * dt));
             travelSpeed = speed;
             Advance(travel);
+            BossVisuals(dt);
             Animate(dt);
         }
 
@@ -211,6 +221,8 @@ namespace ProjectCE.Features.Hunting
         {
             this.island = island;
             this.body = body;
+            this.model = model;
+            this.surface = surface;
             model.transform.localScale = Vector3.one * Fit;
             PackBodies.FaceForward(body, model.transform, PackBodies.Wolf);
             // 첫 클립이 뼈를 움직이기 전에 만들어야 관절 한계가 기본 자세에 맞는다.
@@ -250,11 +262,23 @@ namespace ProjectCE.Features.Hunting
 
         public bool Summoned => lure != null;
 
-        /// <summary>우두머리로 만든다: 몸을 키우고 털을 어둡게 칠한다. 두 번 불러도 한 번만 바뀐다.</summary>
-        public void MakeAlpha()
+        /// <summary>
+        /// 우두머리로 만든다. alphaModel(CastEmber 우두머리 늑대 156cm, 12-17)을 주면 모델째 바꾸고, 없으면 지금 모델을 키우고 털을 어둡게 칠한다.
+        /// 두 번 불러도 한 번만 바뀐다. 살아 있을 때만 모델을 바꾼다(쓰러진 몸은 랙돌이 움직이고 있음).
+        /// </summary>
+        public void MakeAlpha(GameObject alphaModel = null)
         {
-            if (Alpha) return;
+            if (Alpha || Dead)
+            {
+                if (alphaModel) Object.Destroy(alphaModel);
+                if (Alpha) return;
+            }
             Alpha = true;
+            if (alphaModel && !Dead)
+            {
+                Redress(alphaModel);
+                return;
+            }
             body.localScale *= AlphaSize;
             // 재질은 그대로 두고(맞으면 깜빡이는 HitFlash가 재질 목록을 바꿨다 되돌림) 렌더러 속성으로만 칠한다.
             var block = new MaterialPropertyBlock();
@@ -265,6 +289,35 @@ namespace ProjectCE.Features.Hunting
                 block.SetColor("_Color", AlphaFur);
                 r.SetPropertyBlock(block);
             }
+        }
+
+        // 우두머리 모델로 갈아입는다. 몸(body) 크기는 그대로 두고(속도·거리 값을 바꾸지 않게) 모델을 1/1.5로 줄여 원래 크기(귀 끝 1.56m)로 보이게 한다.
+        // 걸음 보폭은 Blender에서 잰 값: WALK 1.07초·1.13m, TROT 0.73초·1.45m, RUN 0.5초·3.24m. 피격·으르렁 클립이 없어 COMBAT_IDLE로 대신한다.
+        void Redress(GameObject next)
+        {
+            motion.Dispose();
+            flash.Dispose();
+            Object.Destroy(model);
+            model = next;
+            var t = next.transform;
+            t.SetParent(body, false);
+            t.localPosition = Vector3.zero;
+            t.localRotation = Quaternion.identity;
+            t.localScale = Vector3.one * Fit;
+            PackBodies.FaceForward(body, t, "Pelvis", "Head");
+            var profile = PackBodies.AlphaWolf;
+            Rump = profile.rump * Fit;
+            Snout = profile.snout * Fit;
+            BodyRadius = profile.bodyRadius * Fit;
+            HeadReach = profile.headReach * Fit;
+            WalkStride = 1.13f * Fit;
+            RunStride = 1.45f * Fit;
+            GallopStride = 3.24f * Fit;
+            ragdoll = new PackRagdoll(t, surface, profile.parts, "alpha wolf", body);
+            motion = new FieldMotion(next, "AlphaWolf", 3, "IDLE", "WALK", "TROT", "RUN", "ATTACK", "COMBAT_IDLE", "HOWL", "COMBAT_IDLE");
+            flash = new HitFlash(next, new Color(1, 1, 1, .85f));
+            hitSpan = Mathf.Min(1, HitSeconds / motion.Seconds(HitClip));
+            growlLoop = motion.Seconds(GrowlClip);
         }
 
         /// <summary>우두머리가 잡혔다: from(굴)에서 멀어지는 쪽으로 seconds초 달아난 뒤, calmSeconds 동안 사람을 노리지 않고 돌아다닌다.</summary>
@@ -292,7 +345,8 @@ namespace ProjectCE.Features.Hunting
             Pack?.Alarm(this);
             if (state == State.Pin) return false;
             push = Flat(blow) * (2 * HitPush / HitPushSeconds);
-            if (state != State.Bite && state != State.Thrown)
+            // 보스 패턴 중에는 움찔하지 않는다.
+            if (state != State.Bite && state != State.Thrown && !InSkill)
             {
                 state = State.Flinch;
                 timer = HitSeconds;
@@ -308,6 +362,7 @@ namespace ProjectCE.Features.Hunting
             wound.Kill();
             settled = false;
             motion.Stop();
+            marker?.Hide();
             var way = blow.normalized;
             float across = Vector3.Dot(way, body.right);
             float side = Mathf.Abs(across) > .3f ? -Mathf.Sign(across) : Random.value < .5f ? -1 : 1;
@@ -320,17 +375,23 @@ namespace ProjectCE.Features.Hunting
             if ((state == State.Wander || state == State.Howl || state == State.Track) && calm <= 0) BeginGrowl(GrowlFirst);
         }
 
-        /// <summary>무리의 다른 늑대가 생존자를 알아챘다. 돌아다니던 중이면 조금 늦게 따라 으르렁거린다.</summary>
+        /// <summary>무리의 다른 늑대가 생존자를 알아챘다. 돌아다니던 중이면 잠깐 으르렁거린 뒤 바로 달려든다.</summary>
         public void Alert()
         {
             if ((state == State.Wander || state == State.Howl || state == State.Track) && calm <= 0)
-                BeginGrowl(GrowlFirst + Random.Range(.1f, .5f));
+                BeginGrowl(Random.Range(.3f, .7f));
         }
 
-        // 생존자를 알아챔: 으르렁거리고 무리에게 알린다.
+        // 생존자를 알아챔: 그 자리에서 울부짖어 무리에게 알리고 바로 달려든다(12-17 사용자: 예전에는 1.6초 으르렁거린 뒤).
+        // 울부짖는 클립(약 3초)을 CallSeconds에 맞춰 조금 빠르게 튼다.
+        const float CallSeconds = 1.8f;
+
         void Spotted()
         {
-            BeginGrowl(GrowlFirst);
+            state = State.Call;
+            timer = CallSeconds;
+            moving = false;
+            speed = 0;
             Pack?.Alarm(this);
         }
 
@@ -423,7 +484,7 @@ namespace ProjectCE.Features.Hunting
                 case State.Growl:
                 {
                     Face(toPlayer, GrowlTurn * dt);
-                    if (distance > GiveUp) { BeginWander(); break; }
+                    if (distance > GiveUp && !hunting) { BeginWander(); break; }
                     bool inWater = sheltered && island.DeepWater(player);
                     // 물에 숨은 생존자: 물가(깊은 물 앞)까지 다가와 기다린다.
                     if (inWater && distance > ShoreWait && !island.DeepWater(body.position + Flat(toPlayer).normalized))
@@ -475,6 +536,20 @@ namespace ProjectCE.Features.Hunting
                     if (calm <= 0 && targetable && distance < GiveUp) BeginGrowl(GrowlAgain);
                     else BeginWander();
                     break;
+                case State.LeapAim:
+                case State.Leap:
+                case State.SpinAim:
+                case State.Spin:
+                case State.DashAim:
+                case State.Dash:
+                case State.Rally:
+                    BossTick(dt, player);
+                    break;
+                case State.Call:
+                    Face(toPlayer, GrowlTurn * dt);
+                    if (distance > GiveUp && !hunting) { BeginWander(); break; }
+                    if (timer <= 0) BeginChase();
+                    break;
                 case State.Flee:
                     // 우두머리가 잡혔다: 굴에서 멀어지는 쪽으로 달아난다. 막히면 조금 틀어 계속 달아난다.
                     speed = Mathf.MoveTowards(speed, ChaseSpeed * FleeShare, ChaseSpeed / ChaseRamp * dt);
@@ -483,6 +558,7 @@ namespace ProjectCE.Features.Hunting
                     if (timer <= 0) BeginWander();
                     break;
             }
+            BossVisuals(dt);
             Animate(dt);
         }
 
@@ -619,8 +695,11 @@ namespace ProjectCE.Features.Hunting
 
         void Chase(float dt, Vector3 player, float distance)
         {
-            if (distance > GiveUp || timer <= 0) { BeginWander(); return; }
+            if (hunting) timer = Mathf.Max(timer, 1);
+            if (distance > GiveUp && !hunting || timer <= 0) { BeginWander(); return; }
             if (island.Repels(player)) { BeginGrowl(GrowlAgain); return; }
+            // 굴 우두머리(보스)는 거리에 맞는 패턴(덮치기·휩쓸기·돌진)을 쓴다.
+            if (TryBossSkill(player, distance)) return;
             speed = Mathf.MoveTowards(speed, ChaseSpeed, ChaseSpeed / ChaseRamp * dt);
             var want = Flat(player - body.position);
             heading = Vector3.RotateTowards(Flat(body.forward), want, ChaseTurn * Mathf.Deg2Rad * dt, 0);
@@ -672,8 +751,8 @@ namespace ProjectCE.Features.Hunting
                 }
             }
             if (biteTime < AttackSeconds) return;
-            // 등을 돌리지 않고 그 자리에서 노려보며 으르렁거리다 다시 달려든다.
-            BeginGrowl(GrowlAgain);
+            // 등을 돌리지 않고 그 자리에서 노려보며 으르렁거리다 다시 달려든다. 문 뒤 멈춰 있는 시간은 12-17에 절반으로.
+            BeginGrowl(GrowlAgain * .5f);
         }
 
         void BeginPin(Vector3 player)
@@ -826,18 +905,20 @@ namespace ProjectCE.Features.Hunting
             // 한 번 하는 동작. 바뀔 때는 이전 동작을 잠깐 빼고 새 동작을 넣는다.
             int clip = -1;
             float time = 0;
+            if (!BossClip(out clip, out time))
             switch (state)
             {
-                case State.Growl: clip = GrowlClip; time = Mathf.Repeat(clock / GrowlSeconds, 1); break;
+                case State.Growl: clip = GrowlClip; time = Mathf.Repeat(clock / growlLoop, 1); break;
                 case State.Bite: clip = AttackClip; time = biteTime / AttackSeconds; break;
-                case State.Flinch: clip = HitClip; time = 1 - Mathf.Clamp01(timer / HitSeconds); break;
+                case State.Flinch: clip = HitClip; time = (1 - Mathf.Clamp01(timer / HitSeconds)) * hitSpan; break;
                 case State.Howl: clip = HowlClip; time = 1 - Mathf.Clamp01(timer / HowlSeconds); break;
-                case State.Thrown: clip = HitClip; time = Mathf.Clamp01((ThrownSeconds - timer) / HitSeconds); break;
+                case State.Call: clip = HowlClip; time = 1 - Mathf.Clamp01(timer / CallSeconds); break;
+                case State.Thrown: clip = HitClip; time = Mathf.Clamp01((ThrownSeconds - timer) / HitSeconds) * hitSpan; break;
                 case State.Pin:
                     // 한 주기: ATTACK 한 번, 남는 시간은 으르렁.
                     float cycle = Mathf.Repeat(pinTime, PinBiteEvery);
                     if (cycle < AttackSeconds) { clip = AttackClip; time = cycle / AttackSeconds; }
-                    else { clip = GrowlClip; time = Mathf.Repeat(clock / GrowlSeconds, 1); }
+                    else { clip = GrowlClip; time = Mathf.Repeat(clock / growlLoop, 1); }
                     break;
             }
             float fade = dt * (state == State.Flinch || state == State.Bite || state == State.Thrown || state == State.Pin ? 20 : 8);
@@ -845,7 +926,7 @@ namespace ProjectCE.Features.Hunting
             {
                 // 동작이 없거나 다른 동작으로 바뀌는 중: 먼저 지금 것을 뺀다.
                 actWeight = Mathf.MoveTowards(actWeight, 0, fade * 1.5f);
-                if (actClip == GrowlClip) actTime = Mathf.Repeat(clock / GrowlSeconds, 1);
+                if (actClip == GrowlClip) actTime = Mathf.Repeat(clock / growlLoop, 1);
                 if (clip >= 0 && actWeight <= 0) actClip = clip;
             }
             else
@@ -866,6 +947,7 @@ namespace ProjectCE.Features.Hunting
             motion.Dispose();
             flash.Dispose();
             wound.Dispose();
+            DisposeBoss();
         }
     }
 }

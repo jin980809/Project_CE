@@ -30,6 +30,18 @@ namespace ProjectCE.Core
 
         public static void Remove(ITarget target) => Targets.Remove(target);
 
+        /// <summary>point에서 평면 거리 range 안에 들이받을 구조물이 있으면 true. 그 서식지 멧돼지를 대머리 멧돼지로 낼지 정할 때 쓴다(12-17).</summary>
+        public static bool AnyNear(Vector3 point, float range)
+        {
+            foreach (var t in Targets)
+            {
+                var d = t.Center - point;
+                d.y = 0;
+                if (d.sqrMagnitude <= range * range) return true;
+            }
+            return false;
+        }
+
         /// <summary>
         /// 주둥이(nose)가 heading(수평) 쪽 구조물 둘레에서 reach(m) 안에 닿았으면 그 구조물에 들이받았다고 알리고 true.
         /// 비스듬히 스치는 것(앞이 아닌 쪽)은 들이받은 것으로 보지 않는다.

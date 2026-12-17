@@ -20,8 +20,8 @@ namespace ProjectCE.Features.Hunting
         const float AlertSeconds = .8f, AlertTurn = 300;
         // 돌진: 최고 속도, 거기까지 걸리는 시간, 돌진 중 꺾는 속도(도/초), 최대 거리.
         const float ChargeSpeed = 7, ChargeRamp = .4f, ChargeTurn = 25, ChargeReach = 25;
-        // 생존자를 이만큼 지나치면 돌진을 끝내고 SkidDistance 동안 미끄러지며 선다. 그 뒤 RecoverSeconds 숨 고르기.
-        const float Overshoot = 1.5f, SkidDistance = 3, RecoverSeconds = 1.5f;
+        // 생존자를 이만큼 지나치면 돌진을 끝내고 SkidDistance 동안 미끄러지며 선다. 그 뒤 RecoverSeconds 숨 고르기(12-17: 1.5초에서 절반으로).
+        const float Overshoot = 1.5f, SkidDistance = 3, RecoverSeconds = .75f;
         // 나무·바위에 들이받으면 더 오래 멍하다.
         const float StunSeconds = 2.5f;
         // 박치기 바위 유도(GDD 4-1, 12-16): 돌진하다 주둥이가 바위 둘레 RamCommit(m) 안에 들어왔을 때 생존자가 아직 바위 둘레
@@ -37,16 +37,24 @@ namespace ProjectCE.Features.Hunting
         // 맞았을 때 멈칫하는 시간.
         const float FlinchSeconds = .3f;
         // 들이받기(ATTACK, 21프레임): 돌진 중 주둥이가 생존자에게 GoreReach + TossLead 안으로 들어오면 시작해 닿는 순간 머리가 올라가게 한다.
-        const float TossSeconds = .7f, TossLead = 1.6f;
+        // 대머리 멧돼지는 HEADBUTT(1.3초, 0.67초에 주둥이가 가장 앞)를 쓰고, 닿는 순간 머리가 올라가게 TossFrom초부터 튼다.
+        readonly float TossSeconds = .7f, TossFrom = 0;
+        const float TossLead = 1.6f;
+        // 대머리 멧돼지(박치기 바위 서식지, 12-17)는 바위를 들이받으면 ROCK_HIT_STAGGER(5.2초, 이마가 0.63초에 닿음)를 닿은 순간부터 튼다.
+        // 그동안이 멍한 시간이다. 비틀거리는 동안은 움직이지 않는다.
+        const float StaggerSeconds = 5.2f, StaggerContact = .63f;
+        float stagger = -1;
+        bool Staggering => stagger >= 0;
         // 생존자가 쓰러져 있으면 이 시간 동안 관심을 끄고 돌아다닌다.
         const float CalmSeconds = 6;
         // 걷기 속도와 걸음 한 주기에 나가는 거리(m). 팩 WALK 0.93초·0.93m, RUN 0.47초·1.38m(Blender에서 앞발이 땅을 미는 거리로 잼) × Fit.
-        const float WalkSpeed = 1.2f, WalkStride = .93f * Fit, GallopStride = 1.38f * Fit;
+        const float WalkSpeed = 1.2f;
+        readonly float WalkStride = .93f * Fit, GallopStride = 1.38f * Fit;
         // 팩 모델 크기 비율(몸 크기는 1).
         const float Fit = .8f;
         // 모델 기준(크기 1, 미터) 화살 판정 캡슐: 엉덩이~주둥이와 두께. 머리 판정은 주둥이에서 HeadReach 안.
-        static readonly Vector3 Rump = PackBodies.Boar.rump * Fit, Snout = PackBodies.Boar.snout * Fit;
-        static readonly float BodyRadius = PackBodies.Boar.bodyRadius * Fit, HeadReach = PackBodies.Boar.headReach * Fit;
+        readonly Vector3 Rump = PackBodies.Boar.rump * Fit, Snout = PackBodies.Boar.snout * Fit;
+        readonly float BodyRadius = PackBodies.Boar.bodyRadius * Fit, HeadReach = PackBodies.Boar.headReach * Fit;
         // 죽을 때 랙돌에 더하는 것: 달리던 속도 유지 비율, 화살 방향 밀기, 구르기(라디안/초), 충격.
         const float KeptSpeed = .6f, KnockSpeed = .6f, RollSpin = 2.5f, KnockImpulse = 25;
         const float StuckSeconds = 2;
@@ -61,7 +69,7 @@ namespace ProjectCE.Features.Hunting
         readonly Transform body;
         readonly FieldMotion motion;
         readonly HitFlash flash;
-        readonly PackRagdoll ragdoll;
+        readonly IAnimalRagdoll ragdoll;
         // 들이받기 동작 진행 시간(초, 안 하면 -1)과 섞는 비율.
         float toss = -1, tossWeight;
         State state = State.Wander;
@@ -76,6 +84,8 @@ namespace ProjectCE.Features.Hunting
 
         // 체력과 출혈(AnimalWound). 출혈로 줄었다가 저절로 차므로 소수다.
         readonly AnimalWound wound;
+        /// <summary>박치기 바위 서식지의 대머리 멧돼지(CastEmber 대머리 멧돼지 R2 모델).</summary>
+        public bool Bald { get; }
         public float Health => wound.Health;
         public bool Bleeding => wound.Bleeding;
         public bool Dead => state == State.Dead;
@@ -101,10 +111,14 @@ namespace ProjectCE.Features.Hunting
         public long NetId { get; set; }
 
         /// <summary>방장: 참가자 화면에 보낼 동작 번호. 멧돼지는 출혈 여부만 싣는다.</summary>
-        public byte Act => wound.WriteAct(0);
+        public byte Act => wound.WriteAct((byte)(Staggering ? 1 : 0));
 
-        /// <summary>참가자: 방장 멧돼지의 출혈 여부(핏자국).</summary>
-        public void SetAct(byte act) => wound.ReadAct(act);
+        /// <summary>참가자: 방장 멧돼지의 출혈 여부(핏자국)와 바위에 박고 비틀거리는지.</summary>
+        public void SetAct(byte act)
+        {
+            bool reeling = wound.ReadAct(act) == 1;
+            if (reeling && !Staggering && Bald) stagger = StaggerContact;
+        }
         Vector3 netPos;
         Quaternion netRot;
         bool netSet;
@@ -153,18 +167,39 @@ namespace ProjectCE.Features.Hunting
         public Vector3? Home { get; set; }
         public float HomeRadius { get; set; }
 
-        public FieldBoar(IslandField island, Transform body, GameObject model, PhysicsMaterial surface)
+        // bald: model이 대머리 멧돼지(Hunting/Models/BaldBoar)다. 원래 크기(길이 1.74m) 그대로 쓴다.
+        public FieldBoar(IslandField island, Transform body, GameObject model, PhysicsMaterial surface, bool bald = false)
         {
             this.island = island;
             this.body = body;
+            Bald = bald;
             // 첫 클립이 뼈를 움직이기 전에 만들어야 관절 한계가 기본 자세에 맞는다.
-            model.transform.localScale = Vector3.one * Fit;
-            PackBodies.FaceForward(body, model.transform, PackBodies.Boar);
-            ragdoll = new PackRagdoll(model.transform, surface, PackBodies.Boar.parts, "boar");
+            if (bald)
+            {
+                // 걸음은 설명서 값: WALK 1초에 0.729m, RUN 0.6초에 1.566m(초당 2.61m).
+                var p = PackBodies.BaldBoar;
+                WalkStride = .729f;
+                GallopStride = 1.566f;
+                Rump = p.rump;
+                Snout = p.snout;
+                BodyRadius = p.bodyRadius;
+                HeadReach = p.headReach;
+                TossSeconds = 1.3f;
+                TossFrom = .67f - TossLead / ChargeSpeed;
+                PackBodies.FaceForward(body, model.transform, "Pelvis", "Head");
+                ragdoll = new PackRagdoll(model.transform, surface, p.parts, "bald boar", body);
+                motion = new FieldMotion(model, "BaldBoar", "IDLE", "WALK", "RUN", "HEADBUTT", "ROCK_HIT_STAGGER");
+            }
+            else
+            {
+                model.transform.localScale = Vector3.one * Fit;
+                PackBodies.FaceForward(body, model.transform, PackBodies.Boar);
+                ragdoll = new PackRagdoll(model.transform, surface, PackBodies.Boar.parts, "boar");
+                motion = new FieldMotion(model, PackModels.Folder(PackSpecies.Boar), "IDLE", "WALK", "RUN", "ATTACK");
+            }
             heading = Flat(body.forward);
             clock = Random.Range(0f, 2f);
             timer = Random.Range(.5f, 2f);
-            motion = new FieldMotion(model, PackModels.Folder(PackSpecies.Boar), "IDLE", "WALK", "RUN", "ATTACK");
             flash = new HitFlash(model, new Color(1, 1, 1, .85f));
             wound = new AnimalWound(island, MaxHealth);
         }
@@ -187,7 +222,8 @@ namespace ProjectCE.Features.Hunting
             }
             calm = 0;
             push = Flat(blow) * (2 * HitPush / HitPushSeconds);
-            if (state != State.Charge)
+            // 바위에 박고 비틀거리는 동안은 맞아도 멍한 채로 있다(사냥할 틈).
+            if (state != State.Charge && !Staggering)
             {
                 state = State.Flinch;
                 timer = FlinchSeconds;
@@ -395,6 +431,12 @@ namespace ProjectCE.Features.Hunting
             if (ramLock != null && island.RamInto(Nose, heading, step + RamReach))
             {
                 EndCharge(true);
+                // 대머리 멧돼지는 이마가 닿은 순간부터 비틀거리는 동작을 끝까지 하고, 그동안 멍하다.
+                if (Bald)
+                {
+                    stagger = StaggerContact;
+                    timer = StaggerSeconds - StaggerContact;
+                }
                 return;
             }
             if (!Move(heading, step))
@@ -406,7 +448,7 @@ namespace ProjectCE.Features.Hunting
             var nose = Nose;
             var gap = player - nose; float up = gap.y; gap.y = 0;
             // 한 번 들이받으면 그대로 지나쳐 미끄러진다(밀려난 생존자를 연달아 들이받지 않게).
-            if (toss < 0 && gap.magnitude < GoreReach + TossLead) toss = 0;
+            if (toss < 0 && gap.magnitude < GoreReach + TossLead) toss = TossFrom;
             if (gap.magnitude < GoreReach && Mathf.Abs(up) < GoreHeight && island.Gore(body.position, heading, GoreDamage, player))
             {
                 EndCharge(false);
@@ -477,7 +519,9 @@ namespace ProjectCE.Features.Hunting
             // 들이받기 머리 치켜들기(toss)를 한 번 재생한다.
             if (toss >= 0 && (toss += dt) > TossSeconds) toss = -1;
             tossWeight = Mathf.MoveTowards(tossWeight, toss >= 0 ? 1 : 0, dt * 10);
-            motion.Act(3, toss >= 0 ? toss / TossSeconds : 1, Mathf.Max(tossWeight, action));
+            if (Staggering && (stagger += dt) > StaggerSeconds) stagger = -1;
+            if (Staggering) motion.Act(4, stagger / StaggerSeconds, 1);
+            else motion.Act(3, toss >= 0 ? toss / TossSeconds : 1, Mathf.Max(tossWeight, action));
             motion.Pose(clock, phase, walk, gallop);
         }
 

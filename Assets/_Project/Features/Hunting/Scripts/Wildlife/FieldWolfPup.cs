@@ -14,8 +14,9 @@ namespace ProjectCE.Features.Hunting
 
         // 클립 순서(FieldMotion 입력). 0 REST, 1 RUN_AWAY(걸음), 2 HIT, 3 DIE.
         const int HitClip = 2, DieClip = 3;
-        // RUN_AWAY 한 주기에 나가는 거리(m). 몸길이 약 0.46m라 한 번 뛰면 몸길이쯤. Unity에서 발 미끄러짐을 보고 맞춘다.
-        const float RunStride = .5f;
+        // RUN_AWAY 한 주기에 나가는 거리(m, 몸 크기 1 기준). 0.5m로 두었더니 달아날 때 한 주기(0.467초)를 초당 4.8번 돌려
+        // 다리가 원래보다 2배 넘게 빨랐다(12-17). 달아나는 빠르기(FleeSpeed)에서 클립 원래 빠르기로 돌게 FleeSpeed × 0.467초로 맞춘다.
+        const float RunStride = FleeSpeed * .467f;
         // 달아날 때 빠르기(m/s, 몸 크기 1 기준. 1.5배면 약 3.6m/s). 생존자 달리기(5.6)보다 느려 쫓아가면 잡을 수 있다(GDD "피하며 사냥할 수 있다").
         const float FleeSpeed = 2.4f, FleeRamp = .25f, WanderSpeed = .6f;
         // 생존자가 FleeNear(m) 안에 보이거나 뛰어서 HearRange 안에 오면 피한다. SafeDistance보다 멀어지면 다시 쉰다.
@@ -130,7 +131,8 @@ namespace ProjectCE.Features.Hunting
             this.island = island;
             this.body = body;
             this.home = home;
-            pelvis = FindBone(model.transform, "pelvis", "hips", "hip");
+            // 새끼 늑대 리그(CE_WolfPup)에는 골반 뼈가 없다(Root·Spine·Head·Tail…). 그때는 꼬리 → 머리를 앞으로 본다(12-17: 옆·뒤로 달려 보였음).
+            pelvis = FindBone(model.transform, "pelvis", "hips", "hip", "tail", "spine");
             head = FindBone(model.transform, "head");
             FaceForward(body, model.transform, pelvis, head);
             StandOnGround(body, model.transform);
@@ -158,7 +160,7 @@ namespace ProjectCE.Features.Hunting
         {
             if (!pelvis || !head)
             {
-                Debug.LogWarning("FieldWolfPup: Pelvis/Head 뼈를 못 찾아 모델 방향을 그대로 둡니다.");
+                Debug.LogWarning("FieldWolfPup: 골반(꼬리)/머리 뼈를 못 찾아 모델 방향을 그대로 둡니다.");
                 return;
             }
             var ahead = body.InverseTransformDirection(head.position - pelvis.position);
@@ -208,11 +210,20 @@ namespace ProjectCE.Features.Hunting
         /// <summary>근처에 화살이 떨어지거나 누가 다가옴: 움찔한 뒤 그 자리에서 피한다.</summary>
         public void Scare(Vector3 from)
         {
-            if (Dead || state == State.Flee || state == State.Startle) return;
+            if (Dead || nested || state == State.Flee || state == State.Startle) return;
             threat = from;
             state = State.Startle;
             timer = StartleSeconds;
             actTime = 0;
+        }
+
+        // 굴 둥지에 눕혀 둔 새끼(12-17): 돌아다니거나 달아나지 않고 그 자리에서 쉰다(REST).
+        bool nested;
+
+        public void Nest()
+        {
+            nested = true;
+            BeginRest();
         }
 
         // player: 가장 가까운 생존자 발 위치, running: 뛰는 중.
@@ -232,6 +243,12 @@ namespace ProjectCE.Features.Hunting
             {
                 case State.Rest:
                 case State.Wander:
+                    if (nested)
+                    {
+                        state = State.Rest;
+                        speed = 0;
+                        break;
+                    }
                     if (running && distance < HearRange || distance < FleeNear && Sees(player))
                     {
                         Scare(player);

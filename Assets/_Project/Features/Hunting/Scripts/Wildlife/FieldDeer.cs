@@ -14,9 +14,9 @@ namespace ProjectCE.Features.Hunting
 
         // 클립 순서(FieldMotion 입력). 0 IDLE, 1~2 걸음(같은 박자로 섞음), 3 풀 뜯기.
         const int GrazeClip = 3;
-        const float GrazeSeconds = 4f;
+        readonly float GrazeSeconds = 4f;
         // 한 주기에 나가는 거리(m, 몸 크기 1 = 팩 크기 ÷ 1.5). 팩 WALK 0.93초·0.9m, RUN 0.6초·1.63m(Blender에서 앞발이 땅을 미는 거리로 잼).
-        const float WalkStride = .9f * Fit, RunStride = 1.63f * Fit;
+        readonly float WalkStride = .9f * Fit, RunStride = 1.63f * Fit;
         // 팩 모델을 몸 크기 1.5에 맞추는 비율.
         const float Fit = 1 / 1.5f;
         // 발이 미끄러지지 않는 기준 속도(m/s, 모델 크기 1). 실제 속도는 몸 크기(Scale)를 곱한다.
@@ -36,8 +36,8 @@ namespace ProjectCE.Features.Hunting
         // 무리: 따라다니는 사슴이 우두머리 둘레 HerdGap(m) 자리에서 HerdFar보다 멀면 걸어서 다가간다.
         const float HerdGap = 3.5f, HerdFar = 7;
         // 모델 기준(크기 1, 미터) 화살 판정 캡슐: 엉덩이~주둥이와 두께. 머리 판정은 주둥이에서 HeadReach 안.
-        static readonly Vector3 Rump = PackBodies.Deer.rump * Fit, Snout = PackBodies.Deer.snout * Fit;
-        static readonly float BodyRadius = PackBodies.Deer.bodyRadius * Fit, HeadReach = PackBodies.Deer.headReach * Fit;
+        readonly Vector3 Rump = PackBodies.Deer.rump * Fit, Snout = PackBodies.Deer.snout * Fit;
+        readonly float BodyRadius = PackBodies.Deer.bodyRadius * Fit, HeadReach = PackBodies.Deer.headReach * Fit;
         // 죽을 때 랙돌에 더하는 것: 달리던 속도 유지 비율, 화살 방향 밀기, 구르기(라디안/초), 충격.
         const float KeptSpeed = .6f, KnockSpeed = .8f, RollSpin = 3f, KnockImpulse = 10;
         const float StuckSeconds = 2;
@@ -46,7 +46,7 @@ namespace ProjectCE.Features.Hunting
         readonly Transform body;
         readonly FieldMotion motion;
         readonly HitFlash flash;
-        readonly PackRagdoll ragdoll;
+        readonly IAnimalRagdoll ragdoll;
         State state = State.Graze;
         Vector3 heading, velocity, threat;
         float timer, clock, phase, speed, travelSpeed, stuck, delay, grazeTime;
@@ -64,6 +64,8 @@ namespace ProjectCE.Features.Hunting
 
         // 체력과 출혈(AnimalWound). 출혈로 줄었다가 저절로 차므로 소수다.
         readonly AnimalWound wound;
+        /// <summary>무리의 수사슴(예전 CastEmber 사슴 모델, 뿔 달린 수컷). 무리마다 한 마리(12-17).</summary>
+        public bool Stag { get; }
         public float Health => wound.Health;
         public bool Bleeding => wound.Bleeding;
         public bool Dead => state == State.Dead;
@@ -146,19 +148,39 @@ namespace ProjectCE.Features.Hunting
             Kill(blow, point);
         }
 
-        public FieldDeer(IslandField island, Transform body, GameObject model, PhysicsMaterial surface)
+        // stag: 수사슴이면 model은 예전 CastEmber 사슴(Hunting/Models/FieldDeer)이다. 모델 크기 1 그대로 몸 크기(1.5)를 따른다.
+        public FieldDeer(IslandField island, Transform body, GameObject model, PhysicsMaterial surface, bool stag = false)
         {
             this.island = island;
             this.body = body;
-            model.transform.localScale = Vector3.one * Fit;
-            PackBodies.FaceForward(body, model.transform, PackBodies.Deer);
-            // 첫 클립이 뼈를 움직이기 전에 만들어야 관절 한계가 기본 자세에 맞는다.
-            ragdoll = new PackRagdoll(model.transform, surface, PackBodies.Deer.parts, "deer");
+            Stag = stag;
+            if (stag)
+            {
+                // 예전 CastEmber 사슴 값(Graze 패키지, Blender에서 잰 값): WALK 1.07초·0.626m, RUN 0.53초·1.36m, GRAZE 6.8초.
+                GrazeSeconds = 6.8f;
+                WalkStride = .626f;
+                RunStride = 1.36f;
+                Rump = new Vector3(0, .55f, -.38f);
+                Snout = new Vector3(0, .80f, .42f);
+                BodyRadius = .15f;
+                HeadReach = .2f;
+                // 사슴 FBX는 -Y를 보고 있어서 골반 → 머리를 앞으로 맞춘다. 랙돌은 첫 클립이 뼈를 움직이기 전에 만든다.
+                PackBodies.FaceForward(body, model.transform, "Pelvis", "Head");
+                ragdoll = new DeerRagdoll(body, surface);
+                motion = new FieldMotion(model, "FieldDeer", 2, "IDLE", "WALK", "RUN", "GRAZE");
+            }
+            else
+            {
+                model.transform.localScale = Vector3.one * Fit;
+                PackBodies.FaceForward(body, model.transform, PackBodies.Deer);
+                // 첫 클립이 뼈를 움직이기 전에 만들어야 관절 한계가 기본 자세에 맞는다.
+                ragdoll = new PackRagdoll(model.transform, surface, PackBodies.Deer.parts, "deer");
+                motion = new FieldMotion(model, PackModels.Folder(PackSpecies.Deer), 2, "IDLE", "WALK", "RUN", "EAT");
+            }
             heading = Flat(body.forward);
             clock = Random.Range(0f, 3f);
             grazeTime = Random.Range(0f, GrazeSeconds);
             timer = Random.Range(2f, 8f);
-            motion = new FieldMotion(model, PackModels.Folder(PackSpecies.Deer), 2, "IDLE", "WALK", "RUN", "EAT");
             flash = new HitFlash(model, new Color(1, 1, 1, .85f));
             wound = new AnimalWound(island, MaxHealth);
         }

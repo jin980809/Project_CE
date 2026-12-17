@@ -35,7 +35,20 @@ namespace ProjectCE.Core
 
             /// <summary>컷이 끝날 때 거리·높이(m). 0 이하면 처음 값 그대로. 주면 컷 동안 다가간다.</summary>
             public float DistanceEnd, HeightEnd;
+
+            /// <summary>
+            /// 카메라 자리를 직접 줄 때(굴 입구를 따라 들어가기처럼 정해진 길). 주면 Distance·Height·From·Orbit 대신 이 자리에서 Focus를 본다.
+            /// EyeEnd도 주면 컷 동안 Eye에서 EyeEnd로 곧게 옮긴다.
+            /// </summary>
+            public Func<Vector3> Eye, EyeEnd;
         }
+
+        /// <summary>
+        /// 연출이 비출 대상의 지금 자리(다른 기능이 채움). 예: "wolfden.boss" = 늑대 굴 우두머리(사냥 기능). 없으면 null.
+        /// </summary>
+        public static Func<string, Vector3?> Subject;
+
+        public static Vector3? SubjectAt(string key) => Subject?.Invoke(key);
 
         /// <summary>연출이 화면을 가져가 있는 동안 true.</summary>
         public static bool Playing { get; internal set; }
@@ -64,13 +77,32 @@ namespace ProjectCE.Core
         }
 
         /// <summary>이 월드(시드)에서 이 PC가 도입 연출 key를 이미 봤는지.</summary>
-        public static bool SeenIntro(string key) => PlayerPrefs.GetInt(IntroKey(key), 0) != 0;
+        /// <remarks>월드 없이 섬 씬을 바로 켠 테스트(시드 0)는 모든 섬이 같은 키를 써서 한 번 본 연출이 어느 섬에서도 다시 나오지 않았다(12-17).
+        /// 그때는 이번 플레이 동안만 기억한다.</remarks>
+        /// <summary>기믹 도입 연출이 막 시작된다(구조물 key: bigtree·ramrock·wolfden). 다른 기능이 연출에 맞춰 움직일 때 쓴다(늑대 굴 우두머리가 걸어 나옴, 12-17).</summary>
+        public static event Action<string> IntroStarted;
+
+        public static void RaiseIntro(string key) => IntroStarted?.Invoke(key);
+
+        public static bool SeenIntro(string key) =>
+            WorldLaunch.HasWorld ? PlayerPrefs.GetInt(IntroKey(key), 0) != 0 : SeenThisPlay.Contains(key);
 
         public static void MarkIntro(string key)
         {
+            if (!WorldLaunch.HasWorld)
+            {
+                SeenThisPlay.Add(key);
+                return;
+            }
             PlayerPrefs.SetInt(IntroKey(key), 1);
             PlayerPrefs.Save();
         }
+
+        static readonly System.Collections.Generic.HashSet<string> SeenThisPlay = new System.Collections.Generic.HashSet<string>();
+
+        // 도메인 리로드를 끈 에디터에서도 이전 플레이에서 본 것이 남지 않게.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetSeen() => SeenThisPlay.Clear();
 
         static string IntroKey(string key) => "gimmick.intro." + WorldLaunch.Seed + "." + key;
 

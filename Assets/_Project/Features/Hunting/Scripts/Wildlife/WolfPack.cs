@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using ProjectCE.Core;
 using UnityEngine;
 
 namespace ProjectCE.Features.Hunting
@@ -15,15 +16,19 @@ namespace ProjectCE.Features.Hunting
 
         public readonly List<FieldWolf> Members = new List<FieldWolf>();
         public Vector3 Home { get; }
-        public float Radius { get; }
+        /// <summary>돌아다니는 범위(m). 밤 범위(NightRadius)를 따로 주면 밤에는 그만큼 넓게 돈다(늑대 서식지 순찰, 12-17).</summary>
+        public float Radius => WorldClock.Running && WorldClock.IsNight ? NightRadius : dayRadius;
+        public float NightRadius { get; }
+        readonly float dayRadius;
         public float LastBite { get; set; } = -100;
         /// <summary>늑대 서식지에 머무는 무리(멀리 떠나도 바로 치우지 않음).</summary>
         public bool Resident { get; set; }
 
-        public WolfPack(Vector3 home, float radius)
+        public WolfPack(Vector3 home, float radius, float nightRadius = 0)
         {
             Home = home;
-            Radius = radius;
+            dayRadius = radius;
+            NightRadius = nightRadius > 0 ? nightRadius : radius;
         }
 
         /// <summary>살아 있는 첫 늑대. 없으면 null.</summary>
