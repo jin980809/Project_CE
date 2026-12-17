@@ -353,6 +353,9 @@ namespace ProjectCE.Features.WorldGen
             return hits > 0 ? Mathf.Clamp(sum / hits, .5f, 5f) : 2.6f;
         }
 
+        // 늑대 굴 바위 위에 설 수 있는 가장 높은 발 높이(굴 바닥에서 m). 굴 안 바닥·입구 턱·밑동의 낮은 바위는 이 아래다.
+        private const float DenStandHeight = 1.5f;
+
         private void BuildWolfDen(Transform root, in IslandLandmark l)
         {
             var go = BuildStructure(root, l, LandmarkModels.WolfDen, "WolfDen", 0f);
@@ -374,6 +377,12 @@ namespace ProjectCE.Features.WorldGen
                 GimmickSpots.Set(GimmickSpots.WolfDenNest, new Vector3(bounds.center.x, bounds.min.y, bounds.center.z));
                 break;
             }
+            // 굴 지붕(바위 언덕 겉면) 위로는 올라가지 못하게 한다(12-17 사용자). 굴 바닥에서 DenStandHeight까지만 설 수 있어
+            // 굴 안·밑동 바위는 걸어 다니고, 그보다 높이 오르면 미끄러져 바깥으로 내려온다(사냥 기능의 생존자 이동이 읽음).
+            float floor = go.transform.position.y;
+            if (GimmickSpots.TryGet(GimmickSpots.WolfDenNest, out var nest)) floor = Mathf.Max(floor, nest.y);
+            foreach (var c in go.GetComponentsInChildren<Collider>())
+                if (!c.isTrigger) GimmickSpots.SetNoStand(c, go.transform.position, floor + DenStandHeight);
             if (_fuelSockets.TryGetValue(l.Site, out var socket))
             {
                 float lookIn = DenLookIn(go, socket.position, entrance);

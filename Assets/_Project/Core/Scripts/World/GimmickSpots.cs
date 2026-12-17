@@ -18,10 +18,37 @@ namespace ProjectCE.Core
 
         public static bool TryGet(string key, out Vector3 point) => Spots.TryGetValue(key, out point);
 
-        public static void Clear() => Spots.Clear();
+        // 생존자가 올라서지 못하는 구조물 겉면(12-17 사용자: 늑대 굴 위로 못 올라가게). 충돌체마다 구조물 가운데와 설 수 있는 가장 높은 발 높이(월드 y).
+        private static readonly Dictionary<Collider, (Vector3 Center, float Top)> NoStands = new Dictionary<Collider, (Vector3, float)>();
+
+        /// <summary>이 충돌체 위에서는 top(월드 y)보다 높이 서지 못하게 한다. 생존자는 center에서 바깥쪽으로 미끄러져 내려온다.</summary>
+        public static void SetNoStand(Collider surface, Vector3 center, float top)
+        {
+            if (surface != null) NoStands[surface] = (center, top);
+        }
+
+        /// <summary>올라서지 못하는 면이면 true와 구조물 가운데, 설 수 있는 가장 높은 발 높이.</summary>
+        public static bool TryGetNoStand(Collider surface, out Vector3 center, out float top)
+        {
+            if (surface != null && NoStands.TryGetValue(surface, out var v))
+            {
+                center = v.Center;
+                top = v.Top;
+                return true;
+            }
+            center = default;
+            top = 0f;
+            return false;
+        }
+
+        public static void Clear()
+        {
+            Spots.Clear();
+            NoStands.Clear();
+        }
 
         // 도메인 리로드를 끈 에디터에서도 이전 플레이의 섬 자리가 남지 않게 한다.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void Reset() => Spots.Clear();
+        private static void Reset() => Clear();
     }
 }

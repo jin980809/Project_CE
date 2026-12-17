@@ -826,11 +826,24 @@ namespace ProjectCE.Features.Hunting
             Collider surface = bodyContact != null && bodyContact.HasGround ? bodyContact.GroundCollider : null;
             var center = _player.position + body.center;
             var half = Vector3.up * (BodyHeight * .5f - BodyRadius);
+            var at = _player.position;
             if (Physics.CapsuleCast(center + half, center - half, BodyRadius, step.normalized, out var hit, step.magnitude + BodySkin * 2,
                     standMask, QueryTriggerInteraction.Ignore))
+            {
                 surface = hit.collider;
-            return Mathf.Acos(StandLimit(surface)) * Mathf.Rad2Deg;
+                at.y = Mathf.Max(at.y, hit.point.y);
+            }
+            return Mathf.Acos(Mathf.Min(1f, StandLimitAt(surface, at))) * Mathf.Rad2Deg;
         }
+
+        // 올라서지 못하는 구조물(늑대 굴 지붕, Core GimmickSpots.SetNoStand) 위 높은 곳에서의 한도. 1보다 커서 어떤 면에도 서지 못한다.
+        const float NoStandLimit = 1.01f;
+        // 서지 못하는 면에서 미끄러지는 방향(바깥쪽, 위쪽 비율): 약 53° 비탈처럼 빠르게 가장자리로 내려간다.
+        static readonly Vector2 NoStandTilt = new Vector2(.8f, .6f);
+
+        // at(발 높이)에서 surface 위에 설 수 있는 가장 낮은 법선 y값. 늑대 굴처럼 올라서지 못하게 한 면은 정한 높이 위에서는 서지 못한다(12-17 사용자).
+        float StandLimitAt(Collider surface, Vector3 at) =>
+            GimmickSpots.TryGetNoStand(surface, out _, out float top) && at.y > top ? NoStandLimit : StandLimit(surface);
 
         // 다 짓지 않은 건축 부지는 지나갈 수 있다(예전 판정과 같음). 몸 가까운 부품마다 충돌을 켜고 끈다.
         void IgnoreUnfinishedConstruction()
@@ -1233,14 +1246,23 @@ namespace ProjectCE.Features.Hunting
                 touched = hit.normal;
                 surface = hit.collider;
             }
-            float limit = StandLimit(surface);
+            float limit = StandLimitAt(surface, feet);
             if (touched.y >= limit) return false;
             if (Physics.Raycast(feet + Vector3.up * .1f, Vector3.down, out var flat, .35f, standMask, QueryTriggerInteraction.Ignore)
-                && flat.normal.y >= StandLimit(flat.collider))
+                && flat.normal.y >= StandLimitAt(flat.collider, feet))
                 return false;
             // 거의 수직이거나 뒤집힌 면(튀어나온 바위 밑)은 법선이 수평에 가까워 미끄러질 방향이 없으므로 아래로만 떨어진다.
             normal = touched;
-            standAngle = Mathf.Acos(limit) * Mathf.Rad2Deg;
+            // 늑대 굴 지붕처럼 평평해도 서지 못하는 면은 그대로 두면 미끄러질 방향이 없어 위에 머문다.
+            // 구조물 가운데에서 바깥쪽으로 기운 면처럼 다뤄 가장자리로 미끄러져 내려오게 한다.
+            if (limit > 1f && GimmickSpots.TryGetNoStand(surface, out var middle, out _))
+            {
+                var outward = feet - middle;
+                outward.y = 0;
+                if (outward.sqrMagnitude < 1e-4f) outward = _player.forward;
+                normal = (outward.normalized * NoStandTilt.x + Vector3.up * NoStandTilt.y).normalized;
+            }
+            standAngle = Mathf.Acos(Mathf.Min(1f, limit)) * Mathf.Rad2Deg;
             return true;
         }
 
@@ -4091,6 +4113,7 @@ namespace ProjectCE.Features.Hunting
                 if (Physics.SphereCast(center, AnimalBody, ray, out _, reach, world.ObstacleMask, QueryTriggerInteraction.Ignore))
                     return false;
                 if (!BodyLeaves(center, hit.point + Vector3.up * AnimalBodyLift)) return false;
+                if (!ForkClear(from, hit.point)) return false;
             }
             next = hit.point;
             up = hit.normal;
@@ -4113,7 +4136,6 @@ namespace ProjectCE.Features.Hunting
                 if (c is MeshCollider mesh && !mesh.convex) continue;
                 float now = (c.ClosestPoint(at) - at).sqrMagnitude, then = (c.ClosestPoint(to) - to).sqrMagnitude;
                 if (then < now - 1e-5f) return false;
-                if (!ForkClear(from, hit.point)) return false;
             }
             return true;
         }
