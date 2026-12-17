@@ -23,6 +23,9 @@ namespace ProjectCE.Features.Survival
         struct Drop
         {
             public Vector3 Position;
+            public Transform Surface;
+            public Matrix4x4 SurfacePose;
+            public bool Attached;
             public Vector3 Normal;
             public float Angle;
             public float Size;
@@ -43,6 +46,7 @@ namespace ProjectCE.Features.Survival
         readonly Material material;
 
         Vector3 lastPosition;
+        Transform lastSurface;
         bool hasLast;
         float walked;
         float idle;
@@ -93,9 +97,11 @@ namespace ProjectCE.Features.Survival
             {
                 var d = drops[i];
                 if (d.Age >= youngerThan) continue;
-                float dx = d.Position.x - around.x, dz = d.Position.z - around.z;
+                if (d.Attached && d.Surface == null) continue;
+                var point = d.Attached ? d.Surface.TransformPoint(d.Position) : d.Position;
+                float dx = point.x - around.x, dz = point.z - around.z;
                 if (dx * dx + dz * dz > range2) continue;
-                position = d.Position;
+                position = point;
                 age = d.Age;
                 return true;
             }
@@ -107,13 +113,16 @@ namespace ProjectCE.Features.Survival
         /// <summary>
         /// 매 프레임 부른다. feet는 발 위치, canDrop이 false면(헤엄·잠수 중 등) 떨어뜨리지 않고 있는 자국만 흐려진다.
         /// </summary>
-        public void Tick(float dt, Vector3 feet, bool bleeding, bool canDrop)
+        public void Tick(float dt, Vector3 feet, bool bleeding, bool canDrop, Transform surface = null, float surfaceHeight = 0f)
         {
             if (drops.Count > 0) Age(dt);
             WipeDug();
 
-            Vector3 step = hasLast ? feet - lastPosition : Vector3.zero;
-            lastPosition = feet;
+            var position = surface != null ? surface.InverseTransformPoint(feet) : feet;
+            if (lastSurface != surface) walked = idle = 0f;
+            Vector3 step = hasLast && lastSurface == surface ? position - lastPosition : Vector3.zero;
+            lastSurface = surface;
+            lastPosition = position;
             hasLast = true;
             if (!bleeding || !canDrop)
             {
@@ -130,13 +139,13 @@ namespace ProjectCE.Features.Survival
             {
                 walked = Random.Range(-.2f, .1f);
                 idle = 0;
-                Spill(feet, .2f, Random.Range(.07f, .14f));
+                Spill(feet, .2f, Random.Range(.07f, .14f), surface, surfaceHeight);
             }
             else if (idle >= IdleInterval)
             {
                 // 가만히 있으면 같은 자리에 고여 웅덩이처럼 커진다.
                 idle = Random.Range(-.4f, 0f);
-                Spill(feet, .12f, Random.Range(.13f, .22f));
+                Spill(feet, .12f, Random.Range(.13f, .22f), surface, surfaceHeight);
             }
         }
 
@@ -162,7 +171,7 @@ namespace ProjectCE.Features.Survival
             for (int d = seenDigs; d < count && drops.Count > 0; d++)
             {
                 var at = digs[d];
-                drops.RemoveAll(drop => (new Vector2(drop.Position.x, drop.Position.z) - at).sqrMagnitude < reach * reach);
+                drops.RemoveAll(drop => !drop.Attached && (new Vector2(drop.Position.x, drop.Position.z) - at).sqrMagnitude < reach * reach);
             }
             seenDigs = count;
             if (drops.Count != before)
@@ -188,18 +197,31 @@ namespace ProjectCE.Features.Survival
             if (material != null) Object.Destroy(material);
         }
 
-        void Spill(Vector3 feet, float spread, float size)
+        void Spill(Vector3 feet, float spread, float size, Transform surface = null, float surfaceHeight = 0f)
         {
             var offset = Random.insideUnitCircle * spread;
-            var from = feet + new Vector3(offset.x, .6f, offset.y);
-            if (!Physics.Raycast(from, Vector3.down, out var hit, 1.6f, groundMask, QueryTriggerInteraction.Ignore)) return;
-            // 너무 가파른 면(벽·바위 옆면)에는 묻히지 않는다.
-            if (hit.normal.y < .55f) return;
+            Vector3 point, normal;
+            if (surface != null)
+            {
+                point = surface.InverseTransformPoint(feet);
+                point.y = surfaceHeight;
+                normal = Vector3.up;
+            }
+            else
+            {
+                var from = feet + new Vector3(offset.x, .6f, offset.y);
+                if (!Physics.Raycast(from, Vector3.down, out var hit, 1.6f, groundMask, QueryTriggerInteraction.Ignore)
+                    || hit.normal.y < .55f) return;
+                point = hit.point;
+                normal = hit.normal;
+            }
             if (drops.Count >= MaxDrops) drops.RemoveAt(0);
             drops.Add(new Drop
             {
-                Position = hit.point,
-                Normal = hit.normal,
+                Position = point,
+                Normal = normal,
+                Surface = surface,
+                Attached = surface != null,
                 Angle = Random.Range(0f, 360f),
                 Size = size,
                 Seed = Random.value,
@@ -213,6 +235,13 @@ namespace ProjectCE.Features.Survival
             for (int i = drops.Count - 1; i >= 0; i--)
             {
                 var d = drops[i];
+                if (d.Attached && d.Surface == null)
+                {
+                    drops.RemoveAt(i);
+                    dirty = true;
+                    continue;
+                }
+                if (d.Attached && d.Surface.localToWorldMatrix != d.SurfacePose) dirty = true;
                 d.Age += dt;
                 if (d.Age >= lifeSeconds)
                 {
@@ -235,18 +264,22 @@ namespace ProjectCE.Features.Survival
             vertices.Clear();
             uvs.Clear();
             colors.Clear();
-            foreach (var d in drops)
+            for (int i = 0; i < drops.Count; i++)
             {
+                var d = drops[i];
+                var pose = d.Attached ? d.Surface.localToWorldMatrix : Matrix4x4.identity;
+                d.SurfacePose = pose;
+                drops[i] = d;
                 var rotation = Quaternion.FromToRotation(Vector3.up, d.Normal) * Quaternion.Euler(0, d.Angle, 0);
                 var right = rotation * Vector3.right * d.Size;
                 var forward = rotation * Vector3.forward * d.Size;
                 var center = d.Position + d.Normal * .015f;
                 float alpha = Mathf.Clamp01((lifeSeconds - d.Age) / FadeSeconds);
                 var color = new Color(0, 0, d.Seed, alpha);
-                vertices.Add(center - right - forward);
-                vertices.Add(center - right + forward);
-                vertices.Add(center + right + forward);
-                vertices.Add(center + right - forward);
+                vertices.Add(pose.MultiplyPoint3x4(center - right - forward));
+                vertices.Add(pose.MultiplyPoint3x4(center - right + forward));
+                vertices.Add(pose.MultiplyPoint3x4(center + right + forward));
+                vertices.Add(pose.MultiplyPoint3x4(center + right - forward));
                 uvs.Add(new Vector2(0, 0));
                 uvs.Add(new Vector2(0, 1));
                 uvs.Add(new Vector2(1, 1));

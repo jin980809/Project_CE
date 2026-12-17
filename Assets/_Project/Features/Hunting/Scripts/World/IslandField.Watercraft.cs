@@ -18,7 +18,31 @@ namespace ProjectCE.Features.Hunting
         };
 
         readonly Collider[] raftOverlaps = new Collider[24];
-        FieldRaft nearRaft, ridingRaft;
+        FieldRaft nearRaft, ridingRaft, deckRaft;
+        Matrix4x4 lastDeckPose;
+
+        public FieldRaft PlayerDeck =>
+            ridingRaft != null ? ridingRaft :
+            !Airborne && !swimming && !Climbing && !Carried ? FieldRaft.DeckUnder(_player.position) : null;
+
+        void CarryDeckPassenger()
+        {
+            if (deckRaft == null || !deckRaft.isActiveAndEnabled || Airborne || Climbing || Carried) return;
+            var feet = lastDeckPose.inverse.MultiplyPoint3x4(_player.position);
+            if (!FieldRaft.IsDeckPoint(feet)) return;
+            var destination = deckRaft.transform.TransformPoint(feet);
+            if ((destination - _player.position).sqrMagnitude <= 1e-10f) return;
+
+            // 움직인 갑판의 충돌 위치를 이번 프레임의 CharacterController 이동에도 사용한다.
+            Physics.SyncTransforms();
+            TeleportPlayer(destination);
+        }
+
+        void RememberDeck()
+        {
+            deckRaft = PlayerDeck;
+            if (deckRaft != null) lastDeckPose = deckRaft.transform.localToWorldMatrix;
+        }
 
         internal bool CheckLookoutFootprint(Vector3 at, Quaternion rotation, out Vector3 floor, out string reason)
         {
@@ -124,20 +148,13 @@ namespace ProjectCE.Features.Hunting
             return true;
         }
 
-        void LeaveRaft(bool placeBeside)
+        void LeaveRaft(bool standOnDeck)
         {
             var raft = ridingRaft;
             ridingRaft = null;
             raft.IsControlledLocally = false;
-            if (!placeBeside) return;
-            var side = raft.transform.right;
-            var left = raft.Seat - side * 1.77f;
-            var right = raft.Seat + side * 1.77f;
-            if (LandHit(left, out var ground) && Mathf.Abs(ground.point.y - left.y) < .75f)
-                TeleportPlayer(ground.point);
-            else if (LandHit(right, out ground) && Mathf.Abs(ground.point.y - right.y) < .75f)
-                TeleportPlayer(ground.point);
-            else TeleportPlayer(right);
+            raft.Halt();
+            if (standOnDeck) TeleportPlayer(raft.StandPoint);
         }
 
         string RaftHint() => ridingRaft != null ? "[W/S] 전진·후진  [A/D] 방향 전환  [E] 내리기"

@@ -8,6 +8,7 @@ namespace ProjectCE.Features.Hunting
     /// 물에 띄운 뗏목. 타고 있는 PC만 직접 움직이고(Steer), 다른 PC는 드문드문 오는 위치를 부드럽게 이어 따라간다(Follow).
     /// 도끼를 들고 바라보며 우클릭을 길게 누르면 회수한다(IDemolishable). 누가 타고 있으면 안 된다.
     /// </summary>
+    [DefaultExecutionOrder(-50)]
     public sealed class FieldRaft : MonoBehaviour, IDemolishable
     {
         public const float DeckHeight = .30f;
@@ -30,6 +31,19 @@ namespace ProjectCE.Features.Hunting
         Pose from, to;
 
         public Vector3 Seat => transform.TransformPoint(new Vector3(0, DeckHeight, -.68f));
+        internal Vector3 StandPoint => transform.TransformPoint(new Vector3(0f, DeckHeight, .45f));
+
+        public static bool IsDeckPoint(Vector3 local) =>
+            Mathf.Abs(local.x) <= Half.x && Mathf.Abs(local.z) <= Half.y
+            && Mathf.Abs(local.y - DeckHeight) <= .15f;
+
+        internal static FieldRaft DeckUnder(Vector3 feet)
+        {
+            foreach (var raft in rafts)
+                if (IsDeckPoint(raft.transform.InverseTransformPoint(feet))) return raft;
+            return null;
+        }
+
         public long NetId { get; set; }
         public bool IsControlledLocally { get; set; }
         public int Driver { get; set; } = -1;
@@ -45,7 +59,7 @@ namespace ProjectCE.Features.Hunting
             var root = new GameObject("Island raft");
             root.transform.SetPositionAndRotation(position, rotation);
             WorldPropModels.Create("island_raft", root.transform);
-            LookoutBuilder.Box(root.transform, new Vector3(0f, .12f, 0f), new Vector3(2.95f, .35f, 4.16f));
+            LookoutBuilder.Box(root.transform, new Vector3(0f, DeckHeight - .175f, 0f), new Vector3(2.95f, .35f, 4.16f));
             return root.AddComponent<FieldRaft>();
         }
 
