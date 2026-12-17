@@ -10,13 +10,12 @@ namespace ProjectCE.Features
         public Toggle[] slotToggles;
 
         private readonly Key[] hotkeys = new Key[]
-            {
-                Key.Digit1, Key.Digit2,
-                Key.Digit3, Key.Digit4, Key.Digit5,
-                Key.Digit6, Key.Digit7, Key.Digit8,
-                Key.Digit9, Key.Digit0
-            };
-
+        {
+            Key.Digit1, Key.Digit2,
+            Key.Digit3, Key.Digit4, Key.Digit5,
+            Key.Digit6, Key.Digit7, Key.Digit8,
+            Key.Digit9, Key.Digit0
+        };
 
         private void Awake()
         {
@@ -44,11 +43,11 @@ namespace ProjectCE.Features
                 {
                     if (slotToggles[i] != null)
                     {
-                        slotToggles[i].isOn = true;
+                        // [수정됨] 현재 상태의 반대로 전환 (켜짐 <-> 꺼짐)
+                        slotToggles[i].isOn = !slotToggles[i].isOn;
                     }
                 }
             }
-
         }
     }
 }

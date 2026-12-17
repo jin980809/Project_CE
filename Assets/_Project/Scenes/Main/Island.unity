@@ -468,6 +468,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: ProjectCE.Features::ProjectCE.Features.Inventory.FacilityPlacement
   _reach: 3
   _font: {fileID: 0}
+  _workbenchSeconds: 4
+  _storageChestSeconds: 3
+  _campfireSeconds: 2
+  _defaultSeconds: 3
 --- !u!114 &673033972
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -481,6 +485,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: ProjectCE.Features::ProjectCE.Features.Inventory.Quickbar
   _font: {fileID: 0}
+  _hintSeconds: 0.15
 --- !u!114 &673033973
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -523,8 +528,9 @@ MonoBehaviour:
   _inventoryBehaviour: {fileID: 673033968}
   _workerBehaviour: {fileID: 673033969}
   _range: 1.2
+  _chopReach: 2.2
   _pickupMoment: 0.45
-  _autoPickupRadius: 2
+  _pickupRadius: 2
   _dropBlockSeconds: 3
   _starterAxe: 1
 --- !u!114 &673033976
@@ -584,8 +590,10 @@ MonoBehaviour:
   _habitatBehaviour: {fileID: 383213754}
   _butcherFromBelt: 0
   _survivalTuning: {fileID: 0}
-  _campfireGap: 60
   _campfireLimit: 3
+  _homeCampfireOnIsland: 0
+  _berryFruitChance: 0.6
+  _berryRegrowSeconds: 300
 --- !u!4 &1117146429
 Transform:
   m_ObjectHideFlags: 0
