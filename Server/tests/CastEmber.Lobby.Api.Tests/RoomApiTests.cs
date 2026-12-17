@@ -33,7 +33,7 @@ public class RoomApiTests(LobbyApiFactory factory)
         Assert.Equal("불꽃 방", summary.Name);
         Assert.Equal(host.Nickname, summary.HostNickname);
         Assert.Equal(1, summary.CurrentPlayers);
-        Assert.Equal(4, summary.MaxPlayers);
+        Assert.Equal(ProjectCE.Core.RoomLimits.MaxPlayers, summary.MaxPlayers); // 게임 쪽 값과 어긋나면 방장의 하트비트가 거절된다
         Assert.False(summary.Locked);
 
         var join = await Send(HttpMethod.Post, $"/api/v1/rooms/{created.RoomId}/join", guest.Token, new JoinRoomRequest(null));
@@ -145,20 +145,20 @@ public class RoomApiTests(LobbyApiFactory factory)
         var created = await CreateRoom(host.Token, "꽉 찬 방");
         var heartbeat = $"/api/v1/rooms/{created.RoomId}/heartbeat";
 
-        Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Post, heartbeat, host.Token, new RoomHeartbeatRequest(3, 12))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Post, heartbeat, host.Token, new RoomHeartbeatRequest(5, 12))).StatusCode);
         var summary = (await FindInList(guest.Token, created.RoomId))!;
-        Assert.Equal(3, summary.CurrentPlayers);
+        Assert.Equal(5, summary.CurrentPlayers);
         Assert.Equal(12, summary.DaysSurvived);
 
         // 다 차면 목록에서 빠진다. 목록을 늦게 받은 사람이 참가를 눌러도 막힌다.
-        Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Post, heartbeat, host.Token, new RoomHeartbeatRequest(4, 12))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Post, heartbeat, host.Token, new RoomHeartbeatRequest(6, 12))).StatusCode);
         Assert.Null(await FindInList(guest.Token, created.RoomId));
         await AssertError(
             await Send(HttpMethod.Post, $"/api/v1/rooms/{created.RoomId}/join", guest.Token, new JoinRoomRequest(null)),
             HttpStatusCode.Conflict, ErrorCodes.RoomFull);
 
         // 최대 인원을 넘는 값은 받지 않는다.
-        await AssertError(await Send(HttpMethod.Post, heartbeat, host.Token, new RoomHeartbeatRequest(5, 12)), HttpStatusCode.BadRequest, ErrorCodes.InvalidRequest);
+        await AssertError(await Send(HttpMethod.Post, heartbeat, host.Token, new RoomHeartbeatRequest(7, 12)), HttpStatusCode.BadRequest, ErrorCodes.InvalidRequest);
 
         // 자리가 나면 다시 보인다.
         Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Post, heartbeat, host.Token, new RoomHeartbeatRequest(2, 12))).StatusCode);

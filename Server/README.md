@@ -106,7 +106,7 @@ powershell -ExecutionPolicy Bypass -File Server/deploy/deploy.ps1 -HostName <탄
 | GET | `/api/v1/tables/versions/{version}` | 번호로 표 받기 (참가자가 방장과 같은 표를 쓸 때) |
 | 🔒 기획자 | `/api/v1/tables/admin/...` | 엑셀 올리기·검사, 비교, 배포·되돌리기, 원본 받기 |
 
-방 설정(최대 인원 4, 하트비트 주기 10초, 끊김 판단 30초 등)은 `appsettings.json`의 `"Room"` 구역에서 바꿉니다 (`Rooms/RoomOptions.cs`).
+방 설정(최대 인원 6, 하트비트 주기 10초, 끊김 판단 30초 등)은 `appsettings.json`의 `"Room"` 구역에서 바꿉니다 (`Rooms/RoomOptions.cs`).
 방을 만들 때 `worldId`를 넣으면 그 월드의 참여 기록이 남고, 방 목록의 `joined`·`lastPlayedAt`이 채워집니다. (지금은 비워도 됨: 임시 로비용)
 
 기획 수치표 배포:

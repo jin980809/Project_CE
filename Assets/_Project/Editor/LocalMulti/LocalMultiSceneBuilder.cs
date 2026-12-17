@@ -257,7 +257,7 @@ namespace ProjectCE.Editor.LocalMulti
             var row = MakePanel(content, "RoomRowTemplate", RowColor, default);
             row.gameObject.AddComponent<LayoutElement>().preferredHeight = 96;
             var name = MakeLabel(row, "Name", "방 이름", 32, _bold, Color.white, TextAnchor.LowerLeft, Left(24, 14, 700, 44));
-            var detail = MakeLabel(row, "Detail", "방장 · 1/4명", 22, _font, Muted, TextAnchor.UpperLeft, Left(24, -26, 700, 34));
+            var detail = MakeLabel(row, "Detail", "방장 · 1/6명", 22, _font, Muted, TextAnchor.UpperLeft, Left(24, -26, 700, 34));
             var join = MakeButton(row, "JoinButton", "참가", 30, Accent, AccentText, Right(-16, 0, 180, 64));
             var component = row.gameObject.AddComponent<LocalRoomRow>();
             var so = new SerializedObject(component);

@@ -1,3 +1,4 @@
+using ProjectCE.Core;
 using UnityEngine;
 
 namespace ProjectCE.Features.LocalMulti
@@ -8,8 +9,8 @@ namespace ProjectCE.Features.LocalMulti
     /// </summary>
     public static class LocalSession
     {
-        /// <summary>한 방 최대 인원(MVP 1~4인).</summary>
-        public const int MaxPlayers = 4;
+        /// <summary>한 방 최대 인원.</summary>
+        public const int MaxPlayers = RoomLimits.MaxPlayers;
 
         /// <summary>게임 접속 포트(KCP, UDP). 방 찾기 포트(47777)와 다르다.</summary>
         public const ushort GamePort = 7777;
