@@ -4113,13 +4113,68 @@ namespace ProjectCE.Features.Hunting
                 if (c is MeshCollider mesh && !mesh.convex) continue;
                 float now = (c.ClosestPoint(at) - at).sqrMagnitude, then = (c.ClosestPoint(to) - to).sqrMagnitude;
                 if (then < now - 1e-5f) return false;
+                if (!ForkClear(from, hit.point)) return false;
             }
             return true;
         }
 
         // 이 땅에 짐승 몸통이 들어갈 자리가 있으면 true(나무·바위와 겹치지 않음).
         bool AnimalFits(Vector3 ground) =>
-            !Physics.CheckSphere(ground + Vector3.up * AnimalBodyLift, AnimalBody, world.ObstacleMask, QueryTriggerInteraction.Ignore);
+            !Physics.CheckSphere(ground + Vector3.up * AnimalBodyLift, AnimalBody, world.ObstacleMask, QueryTriggerInteraction.Ignore)
+            && ForkClear(ground, ground);
+
+        // ---- 갈래 나무(판다누스) (12-17 사용자: "판다누스 나무에 자주 껴")
+        // 판다누스는 1m 높이부터 줄기가 2~3갈래로 갈라져 바깥으로 기운다(원본 모델을 재 보니 1.25~1.5m 높이에서
+        // 밑동 충돌체 반지름의 약 2배까지 벌어짐). 충돌체는 밑동만 막아서, 짐승이 밑동에 붙어 지나가면 등·머리가 갈래 속에 박혔다.
+        // 충돌체를 넓히면 화살·도끼도 보이지 않는 벽에 막히므로, 짐승 걸음만 갈래 폭(밑동 반지름 × ForkSpread)만큼 비껴가게 한다.
+        const float ForkSpread = 2f, ForkReach = 2.5f;
+        static readonly string[] ForkTrees = { "pandan" };
+        static readonly Collider[] forkOverlaps = new Collider[32];
+        // 줄기 충돌체마다 갈래 폭(m, 축에서). 갈래 나무가 아니면 0.
+        readonly Dictionary<Collider, float> forkSpreads = new Dictionary<Collider, float>();
+
+        // to(땅)에 선 짐승 몸이 갈래 나무의 갈래 폭 안에 들어가지 않으면 true. 이미 안에 있으면(밀려 들어감 등) 멀어지는 걸음은 허락한다.
+        bool ForkClear(Vector3 from, Vector3 to)
+        {
+            int n = Physics.OverlapSphereNonAlloc(to + Vector3.up * AnimalBodyLift, AnimalBody + ForkReach, forkOverlaps, world.ObstacleMask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+            {
+                var c = forkOverlaps[i];
+                float spread = ForkSpreadOf(c);
+                if (spread <= 0) continue;
+                var axis = c.bounds.center;
+                float there = FlatDistance(to, axis), here = FlatDistance(from, axis);
+                if (there < spread + AnimalBody && there < here - 1e-4f) return false;
+            }
+            return true;
+        }
+
+        float ForkSpreadOf(Collider c)
+        {
+            if (forkSpreads.TryGetValue(c, out float known)) return known;
+            float spread = 0;
+            if (c is CapsuleCollider capsule && capsule.direction == 1)
+            {
+                var tree = c.transform.parent;
+                string name = tree != null ? tree.name.ToLowerInvariant() : "";
+                foreach (var word in ForkTrees)
+                    if (name.Contains(word))
+                    {
+                        var s = c.transform.lossyScale;
+                        spread = capsule.radius * Mathf.Max(Mathf.Abs(s.x), Mathf.Abs(s.z)) * ForkSpread;
+                        break;
+                    }
+            }
+            forkSpreads[c] = spread;
+            return spread;
+        }
+
+        static float FlatDistance(Vector3 a, Vector3 b)
+        {
+            a.y = 0;
+            b.y = 0;
+            return Vector3.Distance(a, b);
+        }
 
         // ---- 짐승 제자리걸음 감지 (12-17)
         // 끼임 시간(StuckSeconds)은 한 걸음도 못 갈 때만 센다. 나무와 바위 사이 같은 오목한 곳에서는 SteerStep이
