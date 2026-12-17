@@ -7,7 +7,7 @@ namespace ProjectCE.Features.Hunting
     public sealed partial class IslandField
     {
         /// <summary>
-        /// 아침 저장본의 가방·수치를 받은 뒤에 부른다. 아침에 서 있던 자리는 저장하지 않으므로 처음 자리로 옮긴다.
+        /// 아침 저장본의 가방·수치를 받은 뒤에 부른다. 쓰러진 뒤이므로 나갔던 자리가 아니라 처음 자리로 옮긴다.
         /// WakeAtBase와 달리 가방은 그대로 둔다(이미 아침 것). 허리에 매단 짐승과 타던 횃불은 아침 뒤에 생긴 것이라 치운다.
         /// </summary>
         public void RollbackToStart()
