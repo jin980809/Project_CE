@@ -4143,7 +4143,8 @@ namespace ProjectCE.Features.Hunting
         // 이 땅에 짐승 몸통이 들어갈 자리가 있으면 true(나무·바위와 겹치지 않음).
         bool AnimalFits(Vector3 ground) =>
             !Physics.CheckSphere(ground + Vector3.up * AnimalBodyLift, AnimalBody, world.ObstacleMask, QueryTriggerInteraction.Ignore)
-            && ForkClear(ground, ground);
+            // ForkClear(ground, ground)는 "더 가까워지는 걸음"만 막아서 같은 점이면 늘 통과했다(갈래 밑에서 생겨남, 12-17). 갈래 폭 안인지 직접 본다.
+            && !ForkAway(ground, out _);
 
         // ---- 갈래 나무(판다누스) (12-17 사용자: "판다누스 나무에 자주 껴")
         // 판다누스는 1m 높이부터 줄기가 2~3갈래로 갈라져 바깥으로 기운다(원본 모델을 재 보니 1.25~1.5m 높이에서

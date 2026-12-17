@@ -360,6 +360,8 @@ namespace ProjectCE.Features.Hunting
             if (leader == null || leader == this) return;
             int index = Herd.IndexOf(this);
             var spot = leader.Body.position + Quaternion.Euler(0, 90 * index + 45, 0) * Vector3.forward * (HerdGap * Scale / 1.5f);
+            // 자리가 판다누스 갈래 밑이면 그 바깥으로 옮긴다. 안 그러면 들어가지 못할 자리로 계속 걸으려다 갈래 가에서 막혀 서 있었다(12-17 영상).
+            for (int i = 0; i < 4 && island.ForkAway(spot, out var outward); i++) spot += outward * .75f;
             var gap = Flat(spot - body.position);
             if (gap.magnitude < HerdFar) return;
             state = State.Walk;
