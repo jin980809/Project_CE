@@ -7,8 +7,8 @@ public sealed class RoomOptions
 {
     public const string SectionName = "Room";
 
-    /// <summary>방 최대 인원. 지금은 4인 고정, 나중에 6으로 늘린다. (기획 답변 12/03)</summary>
-    public int MaxPlayers { get; set; } = 4;
+    /// <summary>방 최대 인원. 게임 쪽 RoomLimits.MaxPlayers와 같아야 한다. (12/17 4 → 6)</summary>
+    public int MaxPlayers { get; set; } = 6;
 
     /// <summary>방 이름 최대 글자 수.</summary>
     public int NameMaxChars { get; set; } = 24;

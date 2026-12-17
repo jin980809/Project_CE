@@ -52,7 +52,7 @@ namespace ProjectCE.Features.Outgame
         /// <summary>최대 인원. 서버 RoomOptions.MaxPlayers와 같다(방장은 방 목록을 받지 않아 여기 값을 쓴다).</summary>
         public int MaxPlayers { get; private set; } = DefaultMaxPlayers;
 
-        public const int DefaultMaxPlayers = 4;
+        public const int DefaultMaxPlayers = RoomLimits.MaxPlayers;
 
         /// <summary>방장이 출발했는지. 참가자는 출발 뒤에 들어와도 준비하면 합류한다.</summary>
         public bool GameStarted => _flow.Network.GameStarted;
