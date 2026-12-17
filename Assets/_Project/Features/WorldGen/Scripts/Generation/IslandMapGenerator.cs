@@ -9,10 +9,10 @@ namespace ProjectCE.Features.WorldGen
     /// 시드 → 섬 데이터(높이, 시작 캠프, 나무·바위 배치, 동물 서식지). Unity 오브젝트를 만들지 않으므로
     /// 호스트·클라이언트가 같은 시드로 각자 불러 같은 결과를 얻습니다.
     /// </summary>
-    public static class IslandMapGenerator
+    public static partial class IslandMapGenerator
     {
         /// <summary>생성 규칙이 바뀌어 같은 시드에서 다른 섬이 나오면 올립니다. 저장된 섬과 맞지 않을 때 경고에 씁니다.</summary>
-        public const int GenVersion = 27;
+        public const int GenVersion = 29;
 
         public static IslandMap Generate(ulong seed, IslandShapeParams p, IslandRules rules)
         {
@@ -213,6 +213,17 @@ namespace ProjectCE.Features.WorldGen
                     }
             }
 
+            /// <summary>차지하지 않고 비었는지만 봅니다.</summary>
+            public bool Taken(float x, float z, float radius)
+            {
+                int r = Math.Max(0, (int)Math.Ceiling(radius / CellSize));
+                int cx = (int)((x - _origin) / CellSize), cz = (int)((z - _origin) / CellSize);
+                for (int j = Math.Max(0, cz - r); j <= Math.Min(_n - 1, cz + r); j++)
+                    for (int i = Math.Max(0, cx - r); i <= Math.Min(_n - 1, cx + r); i++)
+                        if (_cells[j * _n + i]) return true;
+                return false;
+            }
+
             public bool TryClaim(float x, float z, float radius)
             {
                 int r = Math.Max(0, (int)Math.Ceiling(radius / CellSize));
@@ -252,6 +263,8 @@ namespace ProjectCE.Features.WorldGen
                 foreach (var r in map.River.Points) occupancy.Claim(r.At.x, r.At.y, r.HalfWidth + 1.4f);
             PlantBushRing(map, occupancy, ref nextId);
             PlaceRiverStones(map, occupancy, ref nextId);
+            PlaceSpringStones(map, ref nextId);
+            PlantBananas(map, zones, occupancy, ref nextId);
             PlantForest(map, occupancy, ref nextId);
             // 돌산이 가장 크므로 먼저 자리를 잡습니다.
             IslandRockFormations.Build(map, (x, z, radius) => zones.AllowFormation(x, z, radius) && occupancy.TryClaim(x, z, radius), (rule, position, rotation, scale) =>
@@ -481,6 +494,32 @@ namespace ProjectCE.Features.WorldGen
             }
         }
 
+        /// <summary>바위틈 샘 둘레의 바위. 길 쪽(시작 위치 방향) 한쪽은 물을 뜨러 다가갈 수 있게 틉니다.</summary>
+        private static void PlaceSpringStones(IslandMap map, ref int nextId)
+        {
+            int rule = Array.FindIndex(map.Rules.Scatter, r => r.Formation == IslandFormationPart.Boulder);
+            if (rule < 0) return;
+            var rng = new DeterministicRandom(SeedHash.Combine(map.Seed, SeedHash.Id("rock-spring-stones")));
+            foreach (var l in map.Landmarks)
+            {
+                if (l.Kind != IslandLandmarkKind.BananaSpring) continue;
+                float open = (float)Math.Atan2(map.CampPosition.z - l.Position.z, map.CampPosition.x - l.Position.x);
+                for (int k = 0; k < 11; k++)
+                {
+                    // 뒤로 갈수록 큰 바위가 겹친다.
+                    float turn = 0.75f + k * (6.2832f - 1.5f) / 10f, back = 0.5f - 0.5f * (float)Math.Cos(turn);
+                    float a = open + turn + rng.Range(-0.12f, 0.12f), size = (0.5f + 0.95f * back) * rng.Range(0.8f, 1.2f), r = IslandLandmarks.SpringRadius + 0.35f + 0.75f * size;
+                    float x = l.Position.x + (float)Math.Cos(a) * r, z = l.Position.z + (float)Math.Sin(a) * r;
+                    float y = IslandRockFormations.MinGround(map.Field, x, z, 0.6f * size, out _);
+                    map.Objects.Add(new IslandPlacement
+                    {
+                        Id = nextId++, Rule = rule, Scale = size, Position = new Vector3(x, Math.Max(y, l.Position.y - 0.1f) + 0.12f * size, z),
+                        Rotation = Quaternion.Euler(rng.Range(-28f, 28f), rng.Range(0f, 360f), rng.Range(-14f, 14f)),
+                    });
+                }
+            }
+        }
+
         /// <summary>
         /// 높은 산의 빽빽한 숲. 참나무(벨 수 있음)만 촘촘히 심고 사이를 덤불로 메웁니다.
         /// 경사 조건이 있는 일반 배치로는 비탈이 비어서 따로 심습니다.
@@ -525,7 +564,7 @@ namespace ProjectCE.Features.WorldGen
         }
 
         /// <summary>산 숲의 나무·덤불 간격, 꼭대기 빈터 반지름(m), 나무가 서는 가장 가파른 경사(도).</summary>
-        private const float ForestTreeStep = 5f, ForestBushStep = 4.5f, ForestSummitClearing = 7f, ForestMaxSlope = 48f;
+        private const float ForestTreeStep = 5f, ForestBushStep = 4.5f, ForestSummitClearing = IslandLandmarks.SummitBald + 2f, ForestMaxSlope = 48f;
 
         private static bool OnTrail(IslandMap map, float x, float z)
         {
@@ -551,10 +590,15 @@ namespace ProjectCE.Features.WorldGen
                 case IslandLandmarkKind.Cave: return l.Radius + 5f;
                 // 서식지는 숲 그대로 둡니다(안의 연못·연료통은 따로 비움).
                 case IslandLandmarkKind.BoarHabitat:
-                case IslandLandmarkKind.Mountain:
                 case IslandLandmarkKind.River:
                 case IslandLandmarkKind.WolfHabitat: return 0f;
+                // 정상은 나무도 바위도 없는 민둥 봉우리.
+                case IslandLandmarkKind.Mountain: return IslandLandmarks.SummitBald;
                 case IslandLandmarkKind.Pond: return l.Radius + 2f;
+                case IslandLandmarkKind.CargoPile: return IslandLandmarks.PileRadius + 2f;
+                case IslandLandmarkKind.BananaSpring: return IslandLandmarks.SpringRadius + 3f;
+                // 풀만 자라는 트인 땅이라 멀리서도 사냥감이 보인다.
+                case IslandLandmarkKind.GameMeadow: return IslandLandmarks.MeadowRadius;
                 case IslandLandmarkKind.BaseSite: return 12f;
                 case IslandLandmarkKind.BigTree: return IslandLandmarks.TreeClearing;
                 case IslandLandmarkKind.Ladder:

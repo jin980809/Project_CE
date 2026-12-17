@@ -263,6 +263,30 @@ MonoBehaviour:
       MainIslandOnly: 0
       FitRadius: 0
       Formation: 0
+  - Name: "\uBC14\uB098\uB098 \uB098\uBB34 (\uB098\uBB34 \uCC44\uC9D1)"
+    Prefabs:
+    - {fileID: 6168608322523637187, guid: 5461fc4ec6c3f594b874d0ef6174c539, type: 3}
+    Obstacle: 1
+    Rule:
+      AsTerrainTree: 0
+      Spacing: 9
+      Chance: 0
+      MinHeight: 0.9
+      MaxHeight: 140
+      MinCoast: 8
+      MaxCoast: 1000
+      MinSlope: 0
+      MaxSlope: 24
+      ClusterScale: 0
+      ClusterThreshold: 0
+      MinScale: 0.85
+      MaxScale: 1.15
+      AlignToNormal: 0
+      Sink: 0.08
+      Radius: 1.2
+      MainIslandOnly: 0
+      FitRadius: 0
+      Formation: 0
   - Name: "\uD070 \uBC14\uC704"
     Prefabs:
     - {fileID: 8888003951610112524, guid: d85b0b99ba2541fc8d1d67b661fcae64, type: 3}

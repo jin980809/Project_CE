@@ -124,7 +124,8 @@ namespace ProjectCE.Features.WorldGen
         {
             var p = At(l);
             var front = Toward(p, Camp(map));
-            if (l.Kind == IslandLandmarkKind.ClueCargo) return p;
+            if (l.Kind == IslandLandmarkKind.ClueCargo || l.Kind == IslandLandmarkKind.CargoPile || l.Kind == IslandLandmarkKind.GameMeadow) return p;
+            if (l.Kind == IslandLandmarkKind.BananaSpring) return p + front * (SpringRadius + 2f);
             if (l.Kind == IslandLandmarkKind.Pond || l.Kind == IslandLandmarkKind.MudWallow) return p + front * (l.Radius + 1f);
             switch (l.Site)
             {

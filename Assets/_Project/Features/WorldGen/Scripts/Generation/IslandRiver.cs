@@ -46,9 +46,12 @@ namespace ProjectCE.Features.WorldGen
         private static long Key(int x, int z) => ((long)x << 32) ^ (uint)z;
 
         /// <summary>(x, z)에서 물 가장자리까지의 거리(edge, 물 위면 음수)가 reach(최대 약 10m)보다 가까우면 true. surface는 가장 가까운 곳의 수면 높이.</summary>
-        public bool Near(float x, float z, float reach, out float surface, out float edge)
+        public bool Near(float x, float z, float reach, out float surface, out float edge) => Near(x, z, reach, out surface, out edge, out _);
+
+        /// <summary>depth는 가장 가까운 물길 가운데의 깊이(m)입니다.</summary>
+        public bool Near(float x, float z, float reach, out float surface, out float edge, out float depth)
         {
-            surface = 0f;
+            surface = depth = 0f;
             edge = float.MaxValue;
             float width = 0f, along = 0f;
             int cx = (int)Math.Floor(x / CellSize), cz = (int)Math.Floor(z / CellSize);
@@ -65,6 +68,7 @@ namespace ProjectCE.Features.WorldGen
                         edge = gap;
                         width = half;
                         along = s + t;
+                        depth = a.Depth + (b.Depth - a.Depth) * t;
                     }
                 }
             if (edge > reach + MaxRagged) return false;

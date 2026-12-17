@@ -19,5 +19,8 @@ namespace ProjectCE.Core
 
         /// <summary>그림이 덮는 월드 XZ 범위(x = 최소 X, y = 최소 Z, width·height = m).</summary>
         Rect MapArea { get; }
+
+        /// <summary>산꼭대기(월드 좌표). 길을 찾는 기준이라 밝히지 않은 지도에도 처음부터 표시한다. 산이 없는 섬이면 null.</summary>
+        Vector3? Summit { get; }
     }
 }

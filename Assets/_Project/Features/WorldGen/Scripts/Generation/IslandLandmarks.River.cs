@@ -5,130 +5,32 @@ using UnityEngine;
 
 namespace ProjectCE.Features.WorldGen
 {
-    // 숲이 우거진 높은 산과, 그 산에서 바다까지 흐르는 강. 다른 큰 구조물 자리를 모두 정한 뒤 남은 땅에 넣는다.
+    // 산줄기에서 바다까지 흐르는 강(GDD 6-4). 다른 큰 구조물 자리와 산줄기를 정한 뒤 남은 땅에 넣는다.
     public static partial class IslandLandmarks
     {
-        /// <summary>산이 원래 땅 위로 솟는 높이(m).</summary>
-        public const float MountainMinRise = 60f, MountainMaxRise = 110f;
-        private const int MountainRays = 24;
-        private const float MountainMinReach = 105f, MountainMaxReach = 230f, MountainCampGap = 130f;
-        // 물가 바로 앞은 모래밭으로 남긴다.
-        private const float MountainShore = 30f;
-
-        private static void PlaceMountain(IslandMap map, List<Site> sites)
-        {
-            var f = map.Field;
-            var camp = Camp(map);
-            // 산이 가로막으면 안 되는 것: 다른 구조물, 시작 구역, 시작 해안에서 큰 나무를 보는 선.
-            var keepOut = new List<Site>(sites) { new Site { Center = camp, Radius = MountainCampGap } };
-            if (TryGet(map, IslandLandmarkKind.BigTree, out var tree))
-                for (float t = 0f; t <= 1f; t += 0.04f) keepOut.Add(new Site { Center = Vector2.Lerp(camp, At(tree), t), Radius = 14f });
-
-            const float Step = 20f;
-            int cells = (int)Math.Ceiling(f.Size / Step);
-            float best = 0f;
-            Vector2 at = default;
-            float[] reach = null;
-            for (int j = 0; j < cells; j++)
-                for (int i = 0; i < cells; i++)
-                {
-                    var p = new Vector2(f.Origin + (i + 0.5f) * Step, f.Origin + (j + 0.5f) * Step);
-                    if (!f.Contains(p.x, p.y) || f.SampleRegion(p.x, p.y) != 1 || f.SampleCoast(p.x, p.y) < MountainMinReach * 0.8f) continue;
-                    if (!Clear(keepOut, p, MountainMinReach, 0f)) continue;
-                    var r = MountainRoom(f, keepOut, p);
-                    Span(r, out float low, out float mean);
-                    if (low < MountainMinReach) continue;
-                    float score = (low + 0.35f * mean) * (0.94f + 0.06f * Hash01(map.Seed ^ 0x30UL, j * cells + i));
-                    if (score <= best) continue;
-                    best = score;
-                    at = p;
-                    reach = r;
-                }
-            if (reach == null)
-            {
-                map.LandmarkErrors.Add("높은 산: 자리가 없음");
-                return;
-            }
-
-            // 자리가 넉넉하면 모든 방향이 최대 거리로 같아져 원뿔이 되므로, 방향마다 산자락을 들쭉날쭉하게 줄인다.
-            ulong outline = SeedHash.Combine(map.Seed, SeedHash.Id("mountain-outline"));
-            for (int k = 0; k < reach.Length; k++)
-            {
-                var dir = Polar(k * 6.2832f / reach.Length, 1.3f);
-                float keep = IslandShapeBuilder.Saturate(0.5f + 1.1f * ValueNoise.Fbm(outline, dir.x + 9f, dir.y + 9f, 2));
-                reach[k] = Math.Max(MountainMinReach, reach[k] * (0.64f + 0.36f * keep));
-            }
-            Span(reach, out float narrow, out float wide);
-            // 가장 좁은 쪽 비탈도 걸어 오를 수 있는 경사(약 38도)를 크게 넘지 않는 높이.
-            float rise = Mathf.Clamp(Math.Min(narrow * 0.62f, wide * 0.55f), MountainMinRise, MountainMaxRise);
-            var mountain = map.Mountain = new IslandMountain(at, reach, rise);
-            f.MaxY = Math.Max(f.MaxY, f.SampleHeight(at.x, at.y) + rise + 30f);
-            ulong ridge = SeedHash.Combine(map.Seed, SeedHash.Id("mountain-ridge")), rough = SeedHash.Combine(map.Seed, SeedHash.Id("mountain-rough"));
-            Stamp(f, at.x, at.y, mountain.MaxReach, (x, z, h) =>
-            {
-                float t = mountain.Out(x, z);
-                if (t >= 1f) return h;
-                // 등성이와 골은 꼭대기와 산자락 끝에서 사라진다. 꼭대기 가까이는 골 사이가 좁아 절벽이 되므로 천천히 키운다.
-                float mid = Math.Min(1f, t * 1.6f) * Math.Min(1f, (1f - t) * 4f);
-                float dx = x - at.x, dz = z - at.y, d = Math.Max(1f, (float)Math.Sqrt(dx * dx + dz * dz));
-                float folds = ValueNoise.Fbm(ridge, dx / d * 2.6f + 20f, dz / d * 2.6f + d / 260f + 20f, 2);
-                return h + rise * MountainProfile(t) + mid * (rise * 0.18f * folds + 3f * ValueNoise.Fbm(rough, x / 34f, z / 34f, 3));
-            });
-            AddAt(map, IslandLandmarkKind.Mountain, IslandLandmarkKind.Mountain, new Vector3(at.x, f.SampleHeight(at.x, at.y), at.y), 0f, narrow, rise);
-            sites.Add(new Site { Center = at, Radius = wide });
-        }
-
-        private static void Span(float[] values, out float low, out float mean)
-        {
-            low = float.MaxValue;
-            mean = 0f;
-            foreach (float v in values)
-            {
-                low = Math.Min(low, v);
-                mean += v / values.Length;
-            }
-        }
-
-        /// <summary>비탈이 고른 원뿔에 둥근 꼭대기와 완만한 산자락을 붙인 모양(꼭대기 1, 산자락 0).</summary>
-        private static float MountainProfile(float t)
-        {
-            const float Top = 0.16f, Foot = 0.68f, Slope = 1f / (1f - Top * 0.5f - (1f - Foot) * 0.5f);
-            if (t < Top) return 1f - Slope * t * t / (2f * Top);
-            if (t < Foot) return 1f - Slope * (t - Top * 0.5f);
-            return Slope * (1f - t) * (1f - t) / (2f * (1f - Foot));
-        }
-
-        // 방향마다 바다나 다른 구조물에 닿기 전까지의 거리. 이웃 방향과 섞어 산자락이 매끄럽게 돈다.
-        private static float[] MountainRoom(IslandHeightField f, List<Site> keepOut, Vector2 p)
-        {
-            var raw = new float[MountainRays];
-            for (int k = 0; k < MountainRays; k++)
-            {
-                var dir = Polar(k * 6.2832f / MountainRays, 1f);
-                float r = MountainMinReach * 0.6f;
-                for (; r < MountainMaxReach; r += 8f)
-                {
-                    var q = p + dir * r;
-                    if (f.SampleCoast(q.x, q.y) < MountainShore || !Clear(keepOut, q, 0f, 0f)) break;
-                }
-                raw[k] = r;
-            }
-            float Low(int k) => Math.Min(Raw(k), Math.Min(Raw(k + 1), Raw(k - 1)));
-            float Raw(int k) => raw[(k + MountainRays) % MountainRays];
-            var smooth = new float[MountainRays];
-            for (int k = 0; k < MountainRays; k++)
-                smooth[k] = Math.Min(raw[k], (Low(k - 2) + Low(k - 1) + Low(k) + Low(k + 1) + Low(k + 2)) / 5f);
-            return smooth;
-        }
+        /// <summary>강이 시작 위치에서 떨어져야 하는 거리(m).</summary>
+        private const float RiverCampGap = 130f;
 
         // ---------------- 강 ----------------
 
         private const float RiverGrid = 6f, RiverStep = 2f, RiverMargin = 16f;
-        /// <summary>강이 시작하는 샘의 자리(꼭대기 0, 산자락 1).</summary>
-        private const float SpringOut = 0.2f;
-        /// <summary>강의 가장 짧은 길이(m). 산 위 샘에서 바다까지.</summary>
-        public const float RiverMinLength = 180f;
-        private const float RiverSourceHalf = 1.3f, RiverMouthHalf = 4.2f, RiverMaxHalf = 8.5f;
+        /// <summary>강이 시작하는 샘의 자리: 정상에서 떨어진 거리(m). 민둥 봉우리 바로 아래 비탈이다.</summary>
+        private const float SpringMin = 42f, SpringMax = 52f;
+        /// <summary>산 위 샘에서 바다까지 강의 길이(m, GDD 6-4).</summary>
+        public const float RiverMinLength = 400f, RiverMaxLength = 800f;
+        // 길을 찾을 때의 길이 범위. 굽이를 넣으면 조금 길어진다.
+        private const float RouteMin = 415f, RouteMax = 720f;
+        /// <summary>강폭의 절반(m). 폭 6~12m이고, 상류 일부만 이보다 좁다.</summary>
+        public const float RiverMinHalf = 3f, RiverMaxHalf = 6f;
+        private const float RiverSourceHalf = 1.4f;
+        /// <summary>폭이 좁아도 되는 상류의 비율.</summary>
+        public const float RiverNarrowShare = 0.22f;
+        /// <summary>하구 쪽 헤엄 구간: 강 길이의 비율과 최대 길이(m), 물 깊이(m).</summary>
+        public const float RiverDeepShare = 0.2f, RiverDeepMax = 150f, RiverDeepDepth = 2.7f;
+        /// <summary>물길 가운데가 이보다(m) 깊으면 걸어서 못 건너는 깊은 구간으로 봅니다.</summary>
+        public const float RiverWadeDepth = 1.4f;
+        /// <summary>깊은 구간 바로 위 여울의 깊이와, 여울이 있어야 하는 거리(m).</summary>
+        public const float FordDepth = 0.5f, FordReach = 50f;
         /// <summary>샘 웅덩이가 차지하는 점 수.</summary>
         internal const int SpringPoints = 5;
 
@@ -168,6 +70,7 @@ namespace ProjectCE.Features.WorldGen
             var blocked = new bool[n * n];
             var cost = new float[n * n];
             var height = new float[n * n];
+            var wet = new bool[n * n];
             var camp = Camp(map);
             for (int j = 0; j < n; j++)
                 for (int i = 0; i < n; i++)
@@ -175,8 +78,12 @@ namespace ProjectCE.Features.WorldGen
                     int k = j * n + i;
                     var p = Cell(i, j);
                     height[k] = f.SampleHeight(p.x, p.y);
+                    float coast = f.SampleCoast(p.x, p.y);
+                    wet[k] = coast <= 0f;
                     cost[k] = 1f + 2.4f * IslandShapeBuilder.N01(ValueNoise.Fbm(bend, p.x / 75f, p.y / 75f, 2)) + Math.Max(0f, height[k] - 3f) * 0.03f;
-                    blocked[k] = !f.Contains(p.x, p.y) || (p - camp).sqrMagnitude < MountainCampGap * MountainCampGap;
+                    // 바닷가를 따라 흐르면 하구가 여럿처럼 보이고 굽이가 바다를 스친다. 안쪽을 지나다 곧게 빠져나가게 한다.
+                    if (coast > 0f) cost[k] += 7f * IslandShapeBuilder.Saturate((48f - coast) / 24f);
+                    blocked[k] = !f.Contains(p.x, p.y) || (p - camp).sqrMagnitude < RiverCampGap * RiverCampGap;
                 }
             foreach (var s in sites)
                 if ((s.Center - m.Center).sqrMagnitude > 1f) Block(s.Center, s.Radius + RiverMargin);
@@ -185,19 +92,21 @@ namespace ProjectCE.Features.WorldGen
             // 샘 자리 후보를 산 둘레에 두고 한꺼번에 시작해, 바다까지 가장 자연스럽게 내려가는 쪽을 쓴다.
             var dist = new float[n * n];
             var from = new int[n * n];
+            var length = new float[n * n];
             for (int k = 0; k < dist.Length; k++)
             {
                 dist[k] = float.PositiveInfinity;
                 from[k] = -1;
             }
             var heap = new IslandWalkDistance.MinHeap(n * 4);
-            for (int a = 0; a < 48; a++)
+            for (int a = 0; a < 96; a++)
             {
                 var dir = Polar(a * 6.2832f / 48f, 1f);
-                float r = 4f;
-                while (m.Out(m.Center.x + dir.x * r, m.Center.y + dir.y * r) < SpringOut) r += 2f;
-                int k = Index(m.Center + dir * r);
-                if (blocked[k] || dist[k] == 0f) continue;
+                var spring = m.Center + dir * (a < 48 ? SpringMin : SpringMax);
+                // 등성이 위가 아니라 비탈에서 솟는다.
+                float o = m.Out(spring.x, spring.y);
+                int k = Index(spring);
+                if (o < 0.3f || o > 0.66f || blocked[k] || dist[k] == 0f) continue;
                 dist[k] = 0f;
                 heap.Push(k, 0f);
             }
@@ -219,12 +128,15 @@ namespace ProjectCE.Features.WorldGen
                         int ii = i + di, jj = j + dj;
                         if (di == 0 && dj == 0 || ii < 0 || jj < 0 || ii >= n || jj >= n) continue;
                         int q = jj * n + ii;
-                        if (blocked[q]) continue;
+                        if (blocked[q] || wet[k] && !wet[q]) continue;
+                        // 너무 가깝거나 먼 바다로는 빠지지 않고, 길이가 맞는 하구를 찾을 때까지 뭍으로만 간다.
+                        if (wet[q] && !wet[k] && (length[k] < RouteMin || length[k] > RouteMax)) continue;
                         float step = di != 0 && dj != 0 ? 1.41421356f : 1f;
                         float nd = d + step * cost[q] + Math.Max(0f, height[q] - height[k] + 0.05f) * 6f;
                         if (nd >= dist[q]) continue;
                         dist[q] = nd;
                         from[q] = k;
+                        length[q] = length[k] + step * RiverGrid;
                         heap.Push(q, nd);
                     }
             }
@@ -265,7 +177,8 @@ namespace ProjectCE.Features.WorldGen
             for (int i = 0; i < n; i++)
             {
                 float far = IslandShapeBuilder.Saturate((map.Mountain.Out(path[i].x, path[i].y) - 0.35f) * 1.6f);
-                float r = Math.Min(MeanderReach * (0.35f + 0.65f * far), Vector2.Distance(path[i], camp) - MountainCampGap * 0.8f);
+                float r = Math.Min(MeanderReach * (0.35f + 0.65f * far), Vector2.Distance(path[i], camp) - RiverCampGap * 0.8f);
+                r = Math.Min(r, Math.Abs(map.Field.SampleCoast(path[i].x, path[i].y)) * 0.5f);
                 foreach (var s in sites)
                     if ((s.Center - map.Mountain.Center).sqrMagnitude > 1f) r = Math.Min(r, Vector2.Distance(path[i], s.Center) - s.Radius - RiverMargin * 0.7f);
                 foreach (var g in map.GroundMarks) r = Math.Min(r, Vector2.Distance(path[i], g.Center) - g.Radius - RiverMargin * 0.7f);
@@ -317,7 +230,8 @@ namespace ProjectCE.Features.WorldGen
             // 해안선을 처음 지나는 곳 = 하구. 그 뒤는 바닷속으로 잠긴다.
             int mouth = path.FindIndex(p => f.SampleCoast(p.x, p.y) <= 0f);
             if (mouth < 0) mouth = n - 1;
-            if (mouth * RiverStep < RiverMinLength) map.LandmarkErrors.Add($"강: 길이 {mouth * RiverStep:0}m < {RiverMinLength:0}m");
+            float total = mouth * RiverStep;
+            if (total < RiverMinLength || total > RiverMaxLength) map.LandmarkErrors.Add($"강: 길이 {total:0}m가 {RiverMinLength:0}~{RiverMaxLength:0}m 밖");
             // 해안을 조금 지난 곳까지만 강물로 친다.
             n = Math.Min(n, mouth + 6);
             var points = new List<IslandRiverPoint>(n);
@@ -325,10 +239,11 @@ namespace ProjectCE.Features.WorldGen
             for (int i = 0; i < n; i++)
             {
                 float t = Math.Min(1f, i / (float)Math.Max(1, mouth)), along = i * RiverStep;
-                float half = RiverSourceHalf + (RiverMouthHalf - RiverSourceHalf) * t;
-                // 좁은 여울과 넓은 소가 번갈아 나온다.
+                // 상류는 좁은 개울이고, 아래로는 폭 6~12m 안에서 좁은 여울과 넓은 소가 번갈아 나온다.
                 float wide = ValueNoise.Fbm(seed, along / 31f, 0.5f, 2) * 1.5f + 0.5f * ValueNoise.Fbm(seed, along / 11f, 3.5f, 1);
-                half *= (float)Math.Pow(2.5, Mathf.Clamp(wide * 1.3f, -1f, 1f));
+                float narrowest = RiverSourceHalf + (RiverMinHalf - RiverSourceHalf) * Math.Min(1f, t / RiverNarrowShare);
+                float widest = 2.6f + (RiverMaxHalf - 2.6f) * Math.Min(1f, t / 0.5f);
+                float half = narrowest + Math.Max(0f, widest - narrowest) * IslandShapeBuilder.Saturate(0.45f + 0.15f * t + 0.75f * wide);
                 // 샘은 물이 솟아 고인 넓은 웅덩이이고, 좁은 목으로 흘러 나간다.
                 if (i < SpringPoints) half = 4.4f - 0.28f * (i - 1.5f) * (i - 1.5f);
                 else if (i < SpringPoints + 3) half = 1.2f;
@@ -355,12 +270,54 @@ namespace ProjectCE.Features.WorldGen
                 for (int k = Math.Max(0, i - Blend); k <= Math.Min(n - 1, i + Blend); k++, count++) sum += level[k];
                 run = Math.Min(run, Math.Min(sum / count, bank[i]));
                 var p = points[i];
-                // 해수면(0m)과 겹쳐 깜빡이지 않게 조금 위에서 끝난다.
-                p.Surface = p.Grade = Math.Max(0.07f, run);
+                // 해변 앞에서 한꺼번에 떨어져 폭포가 되지 않게, 하구로 갈수록 바다 높이로 천천히 내려간다.
+                run = Math.Min(run, MouthLevel((mouth - i) * RiverStep));
+                p.Surface = p.Grade = Math.Max(RiverSeaLevel, run);
                 points[i] = p;
             }
             Cascade(points, new DeterministicRandom(SeedHash.Combine(seed, 0xFA11UL)));
+            DeepenMouth(points, mouth);
             return points;
+        }
+
+        /// <summary>하구의 수면 높이(m). 바다 파도(±0.12m)보다 낮으면 파도가 강물을 뚫고 올라와 구멍처럼 보인다.</summary>
+        private const float RiverSeaLevel = 0.2f;
+
+        // 하구에서 away(m)만큼 올라간 곳의 가장 높은 수면.
+        private static float MouthLevel(float away)
+        {
+            const float Slope = 0.025f, Calm = 80f;
+            float up = Math.Max(0f, away), over = Math.Max(0f, up - Calm);
+            return RiverSeaLevel + up * Slope + over * over * 0.0008f;
+        }
+
+        // 하구 쪽 끝은 헤엄쳐야 건너는 깊은 물이고, 바로 위에 걸어서 건너는 얕은 여울이 있다.
+        private static void DeepenMouth(List<IslandRiverPoint> points, int mouth)
+        {
+            const int Ramp = 4, Ford = 8, Gap = 3, Flare = 12;
+            int end = Math.Min(points.Count - 1, mouth - 2);
+            int start = end - (int)(Math.Min(RiverDeepMax, mouth * RiverStep * RiverDeepShare) * 0.92f / RiverStep);
+            for (int i = SpringPoints + 3; i < points.Count; i++)
+            {
+                var p = points[i];
+                if (i >= mouth * RiverNarrowShare) p.HalfWidth = Mathf.Clamp(p.HalfWidth, RiverMinHalf, RiverMaxHalf);
+                if (i >= start && i <= end)
+                {
+                    float k = Math.Min(1f, Math.Min(i - start + 1, end - i + 1) / (float)Ramp);
+                    p.Depth += (RiverDeepDepth - p.Depth) * k;
+                    p.HalfWidth = Math.Max(p.HalfWidth, RiverMinHalf + 1.6f * k);
+                    // 굽이 안쪽에 얕은 자갈밭이 생기면 깊은 물이 끊긴다.
+                    p.Bend *= 1f - k;
+                }
+                else if (i < start - Gap && i >= start - Gap - Ford)
+                {
+                    p.Depth = Math.Min(p.Depth, FordDepth);
+                    p.HalfWidth = Math.Max(p.HalfWidth, 4.6f);
+                }
+                // 바다로 나가며 넓어진다.
+                p.HalfWidth += Math.Max(0f, RiverMaxHalf - p.HalfWidth) * IslandShapeBuilder.Smooth(IslandShapeBuilder.Saturate((i - (points.Count - 1 - Flare)) / (float)Flare));
+                points[i] = p;
+            }
         }
 
         private static float BendAt(List<Vector2> path, int i)
@@ -383,7 +340,7 @@ namespace ProjectCE.Features.WorldGen
             for (int i = SpringPoints; i < n - 3; i++)
             {
                 var p = points[i];
-                float narrow = 2.1f + 6.4f * (1f - IslandShapeBuilder.Saturate((grade[i - 3] - grade[i + 3]) / 6f / 0.8f));
+                float narrow = (i > n * RiverNarrowShare ? RiverMinHalf : 1.9f) + 4f * (1f - IslandShapeBuilder.Saturate((grade[i - 3] - grade[i + 3]) / 6f / 0.8f));
                 p.HalfWidth = Math.Min(p.HalfWidth, narrow);
                 points[i] = p;
             }

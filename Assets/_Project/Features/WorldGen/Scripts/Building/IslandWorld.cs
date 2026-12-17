@@ -68,6 +68,8 @@ namespace ProjectCE.Features.WorldGen
                             _zones.Add(new WildlifeZone { Kind = WildlifeZoneKind.Boar, Center = l.Position, Gather = Wallow(l.Position), Radius = l.Radius });
                         else if (l.Kind == IslandLandmarkKind.WolfHabitat)
                             _zones.Add(new WildlifeZone { Kind = WildlifeZoneKind.Wolf, Center = l.Position, Gather = DenFront(l.Position), Radius = l.Radius });
+                        else if (l.Kind == IslandLandmarkKind.GameMeadow)
+                            _zones.Add(new WildlifeZone { Kind = WildlifeZoneKind.Meadow, Center = l.Position, Gather = l.Position, Radius = l.Radius });
                     }
                 }
                 return _zones;

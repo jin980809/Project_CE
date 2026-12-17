@@ -5,5 +5,7 @@ namespace ProjectCE.Core
     {
         Boar,
         Wolf,
+        /// <summary>사슴·토끼가 모이는 트인 풀밭.</summary>
+        Meadow,
     }
 }

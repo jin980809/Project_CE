@@ -25,7 +25,7 @@ namespace ProjectCE.Features.WorldGen
         {
             ("coconut1", 0.20f), ("coconut2", 0.37f), ("coconut3", 0.50f), ("coconut4", 0.46f), ("coconut5", 0.55f), ("coconut6", 0.55f),
             ("pandanace1", 0.55f), ("pandanace2", 0.45f), ("pandanace3", 0.42f),
-            ("oak_broad", 0.40f), ("oak_ridge", 0.33f), ("oak_tall", 0.33f),
+            ("oak_broad", 0.40f), ("oak_ridge", 0.33f), ("oak_tall", 0.33f), ("bananatree", 0.26f),
         };
         // 줄기 캡슐 높이: 사람이 부딪히는 아래쪽만 막으면 된다(야자는 위로 갈수록 기울어 길게 세우면 줄기에서 벗어난다).
         private const float KnownTrunkHeight = 3f;

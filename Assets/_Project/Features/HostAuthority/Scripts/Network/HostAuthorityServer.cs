@@ -396,6 +396,8 @@ namespace ProjectCE.Features.HostAuthority
             else if (!node.Available) reason = RejectReasons.Depleted;
             else if (!InReach(conn, node.transform.position, ReachRule.Harvest, "채집")) reason = RejectReasons.TooFar;
             if (node != null) HostPlayers.GetOrCreate(conn.connectionId)?.ExpectSpawn(node.Type, node.Amount, Time.unscaledTime, reason == null);
+            // 화물 잔해에서 하나 더 나오는 붕대·옷.
+            if (node != null && node.Extra.HasValue) HostPlayers.GetOrCreate(conn.connectionId)?.ExpectSpawn(node.Extra.Value, 1, Time.unscaledTime, reason == null);
             if (reason != null && reason != RejectReasons.TooFar)
                 Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 채집 거절: {reason}");
             return reason == null;

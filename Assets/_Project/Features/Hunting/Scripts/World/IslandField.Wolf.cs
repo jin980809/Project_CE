@@ -207,6 +207,15 @@ namespace ProjectCE.Features.Hunting
             Destroy(w.Body.gameObject);
         }
 
+        /// <summary>늑대 서식지에 사는 살아 있는 늑대 수. 사람을 쫓아 멀리 간 것도 세고, 방장이 바뀌어 소속을 잃은 것은 굴 둘레에서 센다.</summary>
+        internal int CountResidentWolves(Vector3 den, float radius)
+        {
+            int count = 0;
+            foreach (var w in wolves)
+                if (!w.Dead && (w.Pack != null && w.Pack.Resident || FlatGap(w.Body.position, den) < radius * radius)) count++;
+            return count;
+        }
+
         /// <summary>살아 있는 늑대 수 (평면 거리 radius 안).</summary>
         internal int CountWolves(Vector3 around, float radius)
         {

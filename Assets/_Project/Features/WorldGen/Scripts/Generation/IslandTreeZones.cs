@@ -4,11 +4,11 @@ using ProjectCE.Shared.Procedural;
 namespace ProjectCE.Features.WorldGen
 {
     /// <summary>나무의 종류. 구역마다 섞는 비율이 다릅니다.</summary>
-    public enum IslandTreeSpecies { None, Palm, Pandan, Oak }
+    public enum IslandTreeSpecies { None, Palm, Pandan, Oak, Banana }
 
     /// <summary>
     /// 자리마다 어떤 나무가 자라는지(12-16 사용자): 바닷가는 야자가 많고 판다누스가 조금, 산은 참나무만,
-    /// 나머지는 야자 없이 참나무와 판다누스가 7대 3. 흩뿌리기·산 숲·돌산 위 식생이 같이 씁니다.
+    /// 나머지는 야자 없이 참나무와 판다누스가 7대 3. 바나나는 물가에만 따로 심습니다(IslandMapGenerator.Banana). 흩뿌리기·산 숲·돌산 위 식생이 같이 씁니다.
     /// </summary>
     public readonly struct IslandTreeZones
     {
@@ -42,11 +42,12 @@ namespace ProjectCE.Features.WorldGen
             return roll < InlandOakShare ? IslandTreeSpecies.Oak : IslandTreeSpecies.Pandan;
         }
 
-        /// <summary>모델 이름으로 종류를 알아냅니다(Pure Nature 야자·판다누스, CE_Oak).</summary>
+        /// <summary>모델 이름으로 종류를 알아냅니다(Pure Nature 야자·판다누스, CE_Oak, CE_BananaTree).</summary>
         public static IslandTreeSpecies SpeciesOf(string prefabName)
         {
             if (string.IsNullOrEmpty(prefabName)) return IslandTreeSpecies.None;
             if (Has("coconut") || Has("palm")) return IslandTreeSpecies.Palm;
+            if (Has("banana")) return IslandTreeSpecies.Banana;
             if (Has("pandan")) return IslandTreeSpecies.Pandan;
             return Has("oak") ? IslandTreeSpecies.Oak : IslandTreeSpecies.None;
 

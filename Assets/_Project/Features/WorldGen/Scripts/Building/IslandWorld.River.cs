@@ -15,6 +15,7 @@ namespace ProjectCE.Features.WorldGen
             river.SetParent(root, false);
             var points = Map.River.Points;
             BuildRiverWater(river, points);
+            BuildRiverSeaMask(river, points);
             BuildRiverPebbles(river, points);
             BuildRiverPlants(river, points);
         }
@@ -24,6 +25,7 @@ namespace ProjectCE.Features.WorldGen
         /// <summary>
         /// 강 가운데 선을 따라 띠 모양 물 메시를 만듭니다. 띠를 물가보다 넓게 펴고 실제 물가는 지형이 가리게 해서 들쭉날쭉한 강가가 그대로 보입니다.
         /// uv = (흐르는 방향 거리, 가운데에서 옆으로 거리) m, uv2 = (끝에서 옅어지는 정도, 경사 = 물거품, 수심 m, 물가 안쪽으로 들어온 거리 m).
+        /// 정점 색 r = 하류일수록 1(물이 탁해져 바닥이 덜 비침).
         /// </summary>
         private void BuildRiverWater(Transform root, IReadOnlyList<IslandRiverPoint> points)
         {
@@ -34,6 +36,7 @@ namespace ProjectCE.Features.WorldGen
             var normals = new Vector3[vertices.Length];
             var uv = new Vector2[vertices.Length];
             var uv2 = new Vector4[vertices.Length];
+            var murk = new Color[vertices.Length];
             var triangles = new int[(rows - 1) * Across * 6];
             float[] inside = new float[vertices.Length], steep = new float[vertices.Length], bed = new float[vertices.Length];
             var flows = new Vector2[vertices.Length];
@@ -66,7 +69,10 @@ namespace ProjectCE.Features.WorldGen
                     vertices[v] = new Vector3(x, Hug(v, Map.River.SurfaceAt(i + f, x, z)), z);
                     flows[v] = flow;
                     uv[v] = new Vector2(length, s);
-                    uv2[v].x = Mathf.Clamp01((n - 1 - i - f) / 7f);
+                    // 바다 위에서는 둑이 물 띠를 가려 주지 않으므로 옆 가장자리도 넓게 옅어진다.
+                    float offshore = Mathf.Clamp01((i + f - (n - 11)) / 5f);
+                    uv2[v].x = Mathf.Clamp01((n - 1 - i - f) / 7f) * Mathf.Lerp(1f, Mathf.Clamp01(inside[v] / 2.6f), offshore);
+                    murk[v] = new Color(Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.5f, 0.75f, (i + f) / (n - 1))), 0f, 0f, 1f);
                     if (row == 0 || k == 0) continue;
                     int q = v - columns;
                     triangles[t++] = q - 1;
@@ -99,7 +105,7 @@ namespace ProjectCE.Features.WorldGen
                 normals[v] = new Vector3(flows[v].x * slope, 1f, flows[v].y * slope).normalized;
                 uv2[v] = new Vector4(uv2[v].x, slope, vertices[v].y - bed[v], inside[v]);
             }
-            WaterMesh(root, "RiverWater", vertices, normals, uv, uv2, triangles);
+            WaterMesh(root, "RiverWater", vertices, normals, uv, uv2, murk, triangles);
 
             float Hug(int v, float y)
             {
@@ -108,9 +114,65 @@ namespace ProjectCE.Features.WorldGen
             }
         }
 
-        private void WaterMesh(Transform root, string name, Vector3[] vertices, Vector3[] normals, Vector2[] uv, Vector4[] uv2, int[] triangles)
+        /// <summary>
+        /// 강바닥이 해수면보다 낮은 하류에서 바다 수면이 강 속에 한 겹 더 보이지 않게, 해수면 높이에 바다를 가리는 얇은 덩어리를 깝니다.
+        /// 강물이 옅어지며 바다로 바뀌는 하구 끝에서는 바다가 보여야 하므로 그 앞에서 끝납니다.
+        /// </summary>
+        private void BuildRiverSeaMask(Transform root, IReadOnlyList<IslandRiverPoint> points)
         {
-            var mesh = new Mesh { name = name, indexFormat = vertices.Length > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16, vertices = vertices, normals = normals, uv = uv };
+            const float Overlap = 2f;
+            var shader = LandmarkModels.RiverSeaMask;
+            if (shader == null) return;
+            int last = points.Count - 8, first = last;
+            // 바깥 굽이는 가운데보다 깊게 파여 있어 넉넉히 위쪽부터 덮는다.
+            while (first > 1 && points[first - 1].Surface - points[first - 1].Depth * 1.3f < 0.4f) first--;
+            if (last - first < 1) return;
+            // 네모난 관 모양 덩어리. y = ±1은 셰이더가 해수면 위아래 두께로 바꾼다.
+            int rows = last - first + 1, t = 0;
+            var vertices = new Vector3[rows * 4];
+            var triangles = new int[(rows - 1) * 24 + 12];
+            for (int row = 0; row < rows; row++)
+            {
+                var p = points[first + row];
+                var flow = (points[first + row + 1].At - points[first + row - 1].At).normalized;
+                var side = new Vector2(-flow.y, flow.x) * (p.HalfWidth + Overlap);
+                int v = row * 4;
+                vertices[v] = new Vector3(p.At.x - side.x, -1f, p.At.y - side.y);
+                vertices[v + 1] = new Vector3(p.At.x - side.x, 1f, p.At.y - side.y);
+                vertices[v + 2] = new Vector3(p.At.x + side.x, 1f, p.At.y + side.y);
+                vertices[v + 3] = new Vector3(p.At.x + side.x, -1f, p.At.y + side.y);
+                for (int k = 0; row > 0 && k < 4; k++) Quad(v - 4 + (k + 1) % 4, v + (k + 1) % 4, v + k, v - 4 + k);
+            }
+            Quad(3, 2, 1, 0);
+            int end = (rows - 1) * 4;
+            Quad(end, end + 1, end + 2, end + 3);
+            var mesh = new Mesh { name = "RiverSeaMask", vertices = vertices, triangles = triangles };
+            mesh.RecalculateBounds();
+            var bounds = mesh.bounds;
+            bounds.Expand(1f);
+            mesh.bounds = bounds;
+            // 바다(3000) 바로 앞에서 가리고 바로 뒤에서 되돌려야, 강물(3010)과 물방울은 그대로 그려진다.
+            var hide = new Material(shader) { name = "RiverSeaHide", renderQueue = 2999 };
+            hide.SetShaderPassEnabled("SRPDefaultUnlit", false);
+            var restore = new Material(shader) { name = "RiverSeaRestore", renderQueue = 3001 };
+            restore.SetShaderPassEnabled("UniversalForward", false);
+            Part(root, "RiverSeaHide", mesh, new[] { hide }).shadowCastingMode = ShadowCastingMode.Off;
+            Part(root, "RiverSeaRestore", mesh, new[] { restore }).shadowCastingMode = ShadowCastingMode.Off;
+
+            void Quad(int a, int b, int c, int d)
+            {
+                triangles[t++] = a;
+                triangles[t++] = b;
+                triangles[t++] = c;
+                triangles[t++] = a;
+                triangles[t++] = c;
+                triangles[t++] = d;
+            }
+        }
+
+        private void WaterMesh(Transform root, string name, Vector3[] vertices, Vector3[] normals, Vector2[] uv, Vector4[] uv2, Color[] colors, int[] triangles)
+        {
+            var mesh = new Mesh { name = name, indexFormat = vertices.Length > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16, vertices = vertices, normals = normals, uv = uv, colors = colors };
             mesh.SetUVs(1, uv2);
             mesh.triangles = triangles;
             mesh.RecalculateBounds();

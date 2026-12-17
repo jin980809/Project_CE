@@ -209,6 +209,7 @@ namespace ProjectCE.Features.Hunting
                 // 새끼가 다치면 달아났던 무리가 굴 입구로 몰려온다(GDD 4-1, WildlifeSpawner).
                 if (died) RaisePupHurt(p);
             }
+            if (died) NoteZoneKill(animal);
             long id = IdOf(animal);
             if (died && id != 0 && wildlifeRole == WildlifeRole.Host) AnimalKilled?.Invoke(id, blow, point);
             // 늑대 굴 우두머리(GDD 4-1): 잡히면 남은 늑대가 달아나고 굴 안 통을 꺼낼 수 있게 된다(WildlifeSpawner).

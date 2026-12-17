@@ -32,13 +32,31 @@ namespace ProjectCE.Features.WorldGen
             (172f, 126f, 50f, -25f), (164f, 118f, 35f, -25f), (125f, 95f, 25f, 60f), (95f, 80f, 12f, 250f), (70f, 60f, 0f, 1200f),
         };
 
+        // 기믹끼리 곧은 거리. 걷는 길은 이보다 조금 길다.
+        private const float GimmickStraight = GimmickApart - 70f;
+        // 산줄기까지 들어가는 조합을 몇 개까지 견줘 볼지.
+        private const int PlansToCompare = 5;
+
+        private static bool Neighbours(List<(Vector2 At, float Room)> used)
+        {
+            for (int i = 0; i < used.Count; i++)
+            {
+                float near = float.MaxValue;
+                for (int j = 0; j < used.Count; j++)
+                    if (i != j) near = Math.Min(near, Vector2.Distance(used[i].At, used[j].At));
+                if (near > GimmickStraight) return false;
+            }
+            return true;
+        }
+
         private static Plan ChooseSites(IslandMap map, DeterministicRandom rng, List<Site> sites, IslandWalkDistance walk)
         {
             var f = map.Field;
             var camp = Camp(map);
             var spots = Scan(map, walk);
             var best = new Plan();
-            int bestCount = -1;
+            int bestCount = -1, compared = 0;
+            float bestRidge = 0f;
             foreach (var level in Loosen)
             {
                 float slack = level.Slack;
@@ -77,24 +95,36 @@ namespace ProjectCE.Features.WorldGen
                     }
                 }
                 foreach (var list in new[] { wolf, boar, cave, tree, plateau }) list.Sort((a, b) => a.Cost.CompareTo(b.Cost));
-                for (int attempt = 0; attempt < 240; attempt++)
+                for (int attempt = 0; attempt < 720; attempt++)
                 {
                     var plan = new Plan();
                     var used = new List<(Vector2 At, float Room)>();
                     var mid = new List<float>();
                     // 고를 수 있는 자리가 가장 적은 늑대 서식지부터.
-                    plan.Wolf = Pick(wolf, rng, used, WolfRoom, mid, level.Angle, attempt);
-                    plan.Boar = Pick(boar, rng, used, BoarRoom, mid, level.Angle, attempt);
-                    plan.Cave = Pick(cave, rng, used, CaveRoom, mid, level.Angle, attempt);
-                    plan.Tree = Pick(tree, rng, used, TreeRoom, null, 0f, attempt);
-                    plan.Plateau = Pick(plateau, rng, used, PlateauRoom, null, 0f, attempt);
-                    if (used.Count > bestCount)
+                    plan.Wolf = Pick(wolf, rng, used, WolfRoom, mid, level.Angle, attempt / 3);
+                    plan.Boar = Pick(boar, rng, used, BoarRoom, mid, level.Angle, attempt / 3);
+                    plan.Cave = Pick(cave, rng, used, CaveRoom, mid, level.Angle, attempt / 3);
+                    plan.Tree = Pick(tree, rng, used, TreeRoom, null, 0f, attempt / 3);
+                    plan.Plateau = Pick(plateau, rng, used, PlateauRoom, null, 0f, attempt / 3);
+                    if (bestRidge <= 0f && used.Count > bestCount)
                     {
                         bestCount = used.Count;
                         best = plan;
                     }
-                    if (bestCount == 5) return best;
+                    if (used.Count < 5 || !Neighbours(used)) continue;
+                    // 다 놓이는 조합 몇 개 중에서 산줄기가 가장 길게 들어가는 것을 쓴다.
+                    var all = new List<Site>(sites);
+                    foreach (var u in used) all.Add(new Site { Center = u.At, Radius = u.Room });
+                    var ridge = PlanRidge(map, all);
+                    if (ridge == null) continue;
+                    if (ridge.Score > bestRidge)
+                    {
+                        bestRidge = ridge.Score;
+                        best = plan;
+                    }
+                    if (++compared == PlansToCompare) return best;
                 }
+                if (bestRidge > 0f) return best;
             }
             if (best.Wolf == null) map.LandmarkErrors.Add("늑대 서식지: 자리가 없음");
             if (best.Boar == null) map.LandmarkErrors.Add("멧돼지 서식지: 자리가 없음");
@@ -156,18 +186,23 @@ namespace ProjectCE.Features.WorldGen
         public const float TreeShown = 8f;
 
         /// <summary>시작 위치에 선 사람 눈에서 큰 나무 윗부분까지의 선을 땅과 그 위 덤불이 얼마나(m) 가리는지. 0이면 보입니다. 자리를 고를 때는 땅을 다듬으며 달라질 몫을 margin(m)으로 더 봅니다.</summary>
-        public static float HiddenHeight(IslandMap map, Vector2 tree, float margin = 0f)
+        public static float HiddenHeight(IslandMap map, Vector2 tree, float margin = 0f) =>
+            HiddenHeight(map, tree, map.Field.SampleHeight(tree.x, tree.y) + TreeHeight - TreeShown - margin, 0f);
+
+        /// <summary>시작 위치에 선 사람 눈에서 (at, top 높이)까지의 선을 땅과 덤불이 가리는 높이(m). 끝의 near(m) 안은 목표가 선 봉우리 자신이라 보지 않습니다.</summary>
+        public static float HiddenHeight(IslandMap map, Vector2 at, float top, float near)
         {
             var f = map.Field;
             var eye = new Vector2(map.SpawnPosition.x, map.SpawnPosition.z);
-            float from = map.SpawnPosition.y + 1.6f, to = f.SampleHeight(tree.x, tree.y) + TreeHeight - TreeShown - margin;
-            float length = Vector2.Distance(eye, tree);
+            float from = map.SpawnPosition.y + 1.6f, to = top;
+            float length = Vector2.Distance(eye, at);
             float worst = 0f;
             const int Steps = 60;
             for (int i = 1; i < Steps; i++)
             {
                 float t = i / (float)Steps;
-                var p = Vector2.Lerp(eye, tree, t);
+                if ((1f - t) * length < near) break;
+                var p = Vector2.Lerp(eye, at, t);
                 // 모래밭을 벗어나면 덤불이 있다.
                 float brush = 2.5f * IslandShapeBuilder.Saturate((t * length - 30f) / 30f);
                 worst = Math.Max(worst, f.SampleHeight(p.x, p.y) + brush - (from + (to - from) * t));

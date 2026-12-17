@@ -102,7 +102,7 @@ namespace ProjectCE.Editor.WorldGen
         public static void RefillProfileOnly()
         {
             var harvest = new Dictionary<string, GameObject>();
-            foreach (var name in TreeHarvestNames.Concat(OakNames).Concat(StoneHarvestNames))
+            foreach (var name in TreeHarvestNames.Concat(OakNames).Append(BananaName).Concat(StoneHarvestNames))
             {
                 var prefab = AssetDatabase.LoadAssetAtPath<GameObject>($"{HarvestDir}/PN_{name}_Harvest.prefab");
                 if (prefab != null) harvest[name] = prefab;
@@ -153,6 +153,7 @@ namespace ProjectCE.Editor.WorldGen
                 result[name] = MakeHarvest(name, BkPrefab("Trees/" + name), ResourceType.Wood, 3, 3f, 0.5f, 60f, stump);
             }
             BuildOakHarvest(result);
+            result[BananaName] = MakeBananaHarvest();
             foreach (var name in StoneHarvestNames)
             {
                 // 작은 바위: E로 바로 주워 돌 2.
@@ -172,6 +173,52 @@ namespace ProjectCE.Editor.WorldGen
         private static IslandBiomeProfile.ObjectEntry OakEntry(Func<string, GameObject> harvest) =>
             Obj(OakEntryName, Rule(spacing: 9f, chance: 0.45f, minY: 1.5f, maxY: 140f, minCoast: 6f, maxCoast: 1000f, maxSlope: 30f, scale: (0.85f, 1.35f), radius: 2.2f, sink: 0.25f),
                 Array.ConvertAll(OakNames, name => harvest(name)));
+
+        // 우리 바나나 나무(Art/BananaTree). 열매 따기는 아직 없고 벨 수만 있다.
+        private const string BananaName = "CE_BananaTree";
+        private const string BananaEntryName = "바나나 나무 (나무 채집)";
+        private const string BananaPath = "Assets/_Project/Features/WorldGen/Art/BananaTree/Prefabs/CE_BananaTree.prefab";
+
+        private static GameObject MakeBananaHarvest()
+        {
+            var stump = AssetDatabase.LoadAssetAtPath<GameObject>(IslandArtDir + "/TreeStump_01.fbx");
+            var prefab = MakeHarvest(BananaName, AssetDatabase.LoadAssetAtPath<GameObject>(BananaPath), ResourceType.Wood, 1, 1.5f, 0.35f, 60f, stump);
+            if (prefab == null) return null;
+            // 줄기가 무른 풀이라 크기와 상관없이 두 번이면 쓰러진다(GDD 6-4).
+            var node = new SerializedObject(prefab.GetComponent<ResourceNode>());
+            node.FindProperty("_chopBySize").boolValue = false;
+            node.FindProperty("_fewestStrikes").intValue = 2;
+            node.FindProperty("_mostStrikes").intValue = 2;
+            node.FindProperty("_logPieces").intValue = 1;
+            node.ApplyModifiedPropertiesWithoutUndo();
+            PrefabUtility.SavePrefabAsset(prefab);
+            return prefab;
+        }
+
+        // 숲에는 흩지 않고 물가에만 심는다. 자리는 IslandMapGenerator.PlantBananas가 정하고 여기 값은 땅에 박는 깊이만 쓴다.
+        private static IslandBiomeProfile.ObjectEntry BananaEntry(GameObject harvest) =>
+            Obj(BananaEntryName, Rule(spacing: 9f, chance: 0f, minY: 0.9f, maxY: 140f, minCoast: 8f, maxCoast: 1000f, maxSlope: 24f, scale: (0.85f, 1.15f), radius: 1.2f, sink: 0.08f), harvest);
+
+        /// <summary>이미 있는 프로필에 바나나 나무만 넣습니다(다른 나무의 조정한 크기는 그대로).</summary>
+        [MenuItem("ProjectCE/WorldGen/Add Bananas To Biome Profile")]
+        public static void AddBananas()
+        {
+            var profile = AssetDatabase.LoadAssetAtPath<IslandBiomeProfile>(ProfilePath);
+            var harvest = MakeBananaHarvest();
+            if (profile == null || harvest == null)
+            {
+                Debug.LogError("[PureNatureProfileBuilder] 프로필이나 바나나 프리팹 없음");
+                return;
+            }
+            var objects = new List<IslandBiomeProfile.ObjectEntry>(profile.Objects);
+            objects.RemoveAll(o => o.Name == BananaEntryName);
+            int after = objects.FindLastIndex(o => Array.Exists(o.Prefabs, p => p != null && IslandTreeZones.SpeciesOf(p.name) != IslandTreeSpecies.None));
+            objects.Insert(after + 1, BananaEntry(harvest));
+            profile.Objects = objects.ToArray();
+            EditorUtility.SetDirty(profile);
+            AssetDatabase.SaveAssets();
+            foreach (var m in harvest.GetComponentsInChildren<MeshFilter>(true)) Debug.Log($"T| banana {m.name} {m.sharedMesh.bounds}");
+        }
 
         private const string OakEntryName = "참나무 (나무 채집)";
 
@@ -611,6 +658,7 @@ namespace ProjectCE.Editor.WorldGen
                 Obj("판다누스 (나무 채집)", Rule(spacing: 11f, chance: 0.45f, minY: 1.5f, maxY: 95f, minCoast: 15f, maxCoast: 1000f, maxSlope: 30f, cluster: (120f, 0f), scale: (0.4f, 0.7f), radius: 2.2f),
                     H("Pandanace1"), H("Pandanace2"), H("Pandanace3")),
                 OakEntry(H),
+                BananaEntry(H(BananaName)),
                 Obj("큰 바위", Rule(spacing: 8f, chance: 0.35f, minY: -22f, maxY: 95f, minCoast: -40f, maxCoast: 1000f, maxSlope: 50f, cluster: (60f, 0.1f), scale: (0.5f, 2.4f), align: 0.6f, sink: 0.3f, radius: 2.5f),
                     BkPrefab("Rocks/Boulder_8"), BkPrefab("Rocks/Boulder_9"), BkPrefab("Rocks/Boulder_10"), BkPrefab("Rocks/Boulder_11"), BkPrefab("Rocks/Boulder_14"), BkPrefab("Rocks/Boulder_15")),
                 Obj("작은 바위 (돌 채집)", Rule(spacing: 20f, chance: 0.4f, minY: 0.5f, maxY: 60f, minCoast: 8f, maxCoast: 1000f, maxSlope: 30f, scale: (0.55f, 0.85f), align: 0.5f, radius: 1.2f),

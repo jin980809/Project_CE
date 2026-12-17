@@ -33,10 +33,16 @@ namespace ProjectCE.Features.WorldGen
         RamRock,
         /// <summary>멧돼지 서식지의 진흙탕. 사람이 마실 수 없어 Pond와 따로 둡니다.</summary>
         MudWallow,
-        /// <summary>숲이 우거진 높은 산의 꼭대기. Radius = 가장 좁은 쪽 산자락까지의 거리, Height = 솟은 높이.</summary>
+        /// <summary>산줄기의 정상. Radius = 나무 없는 봉우리 반지름, Height = 해발 높이. 등성이와 고개는 IslandMap.Mountain.</summary>
         Mountain,
         /// <summary>강이 시작하는 산 위 샘. 물길 전체는 IslandMap.River.</summary>
         River,
+        /// <summary>기믹으로 가는 길 중간의 화물 잔해 무리. 뒤질 수 있는 짐은 같은 Site의 ClueCargo로 하나씩 적습니다.</summary>
+        CargoPile,
+        /// <summary>바위틈의 작은 민물 샘과 둘레의 바나나 나무. Position.y = 수면.</summary>
+        BananaSpring,
+        /// <summary>사슴·토끼가 모이는 트인 풀밭.</summary>
+        GameMeadow,
     }
 
     /// <summary>지면에 그리는 자국의 종류. 칠하기와 풀 비우기가 같이 읽습니다.</summary>
@@ -110,7 +116,7 @@ namespace ProjectCE.Features.WorldGen
         /// <summary>필수 구조물(시작 구역, 절벽 고원, 동굴, 연못, 서식지, 큰 나무, 연료통, 단서 잔해).</summary>
         public readonly List<IslandLandmark> Landmarks = new List<IslandLandmark>();
         internal readonly List<IslandPondShape> Ponds = new List<IslandPondShape>();
-        /// <summary>숲이 우거진 높은 산. 자리가 없으면 null(검증에서 떨어짐).</summary>
+        /// <summary>섬 안쪽을 가로지르는 산줄기. 자리가 없으면 null(검증에서 떨어짐).</summary>
         public IslandMountain Mountain;
         /// <summary>산에서 바다까지 흐르는 강. 없으면 null(검증에서 떨어짐).</summary>
         public IslandRiver River;

@@ -129,6 +129,10 @@ namespace ProjectCE.Features.Inventory
         /// <summary>다시 나타날 때까지 남은 시간(초). 있으면 0.</summary>
         public float RespawnRemaining => Available ? 0f : float.IsInfinity(_respawnAt) ? _respawnSeconds : Mathf.Max(0f, _respawnAt - Time.time);
         public float InteractRadius => _interactRadius;
+        /// <summary>E로 한 번 뒤지는 화물 잔해(<see cref="WreckageSearching"/>). 뒤진 뒤에도 사라지지 않는다.</summary>
+        public bool Searchable { get; private set; }
+        /// <summary>뒤질 때 Type 말고 하나 더 나오는 것. 대부분 없다.</summary>
+        public ResourceType? Extra { get; private set; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetRegistry()
@@ -691,6 +695,26 @@ namespace ProjectCE.Features.Inventory
             return node;
         }
 
+        /// <summary>섬 생성이 놓은 화물 잔해를 한 번 뒤질 수 있게 만든다. 다시 채워지지 않는다. AddRock처럼 잠깐 끄고 붙인다.</summary>
+        internal static ResourceNode AddSearchable(GameObject wreckage, ResourceType type, int amount, ResourceType? extra)
+        {
+            bool active = wreckage.activeSelf;
+            float radius = .4f;
+            foreach (var r in wreckage.GetComponentsInChildren<Renderer>())
+                radius = Mathf.Max(radius, Mathf.Min(r.bounds.extents.x, r.bounds.extents.z));
+            wreckage.SetActive(false);
+            var node = wreckage.AddComponent<ResourceNode>();
+            node._type = type;
+            node._amount = Mathf.Max(1, amount);
+            node._chopSeconds = 0f;
+            node._interactRadius = Mathf.Min(radius, 1.2f);
+            node._respawnSeconds = 1e7f;
+            node.Searchable = true;
+            node.Extra = extra;
+            wreckage.SetActive(active);
+            return node;
+        }
+
         public Vector3 ChopTarget(Vector3 playerPosition)
         {
             // 누운 통나무는 줄기 위의 가장 가까운 점.
@@ -781,6 +805,8 @@ namespace ProjectCE.Features.Inventory
         private void SetAvailable(bool available)
         {
             _respawnAt = available ? -1f : Time.time + _respawnSeconds;
+            // 뒤진 잔해는 그 자리에 남아 계속 막는다.
+            if (Searchable) return;
             _strikes = 0;
             StopWobble();
             ClearDamage();
