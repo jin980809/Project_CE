@@ -484,6 +484,8 @@ namespace ProjectCE.Features.Hunting
         bool Move(Vector3 way, float distance, bool steer = true)
         {
             if (distance <= 0) { velocity = Vector3.zero; return true; }
+            // 판다누스 갈래 밑에 들어가 있으면 가려던 쪽 대신 먼저 바깥으로 나온다(12-17 사용자: 모든 짐승이 갈래에 걸림).
+            if (steer && island.ForkAway(body.position, out var forkOut)) way = forkOut;
             Vector3 next, normal, used = way;
             bool stepped = steer
                 ? island.SteerStep(body.position, way, distance, ref steerSide, false, out next, out normal, out used)
