@@ -3416,7 +3416,12 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "[E] \uAC74\uB124\uC8FC\uAE30"
+  m_text: "(\uD574\uB2F9 \uCC3D\uC740 \uC6D0\uB798 [E] \uC90D\uAE30 \uAC19\uC740
+    \uC0C1\uD638\uC791\uC6A9 \uBB38\uAD6C\uB97C \uC704\uD55C \uAD6C\uC5ED\uC785\uB2C8\uB2E4.)\n[Space]
+    \uC810\uD504 \uD1B5\uD55C \uC2A4\uD14C\uBBF8\uB098 \uAC10\uC18C\n[\uB9C8\uC6B0\uC2A4
+    \uB3CC\uB9AC\uAE30] \uBBF8\uB2C8\uB9F5 \uC5F0\uB3D9\n[\uB9C8\uC6B0\uC2A4 \uC88C\uD074\uB9AD]
+    PEAK\uC2DD \uD1B5\uD569 \uCCB4\uB825\uBC14 \uAD6C\uD604\n\n[\uC67C\uCABD \uC704]
+    \uB0AE/\uBC24 \uB530\uB77C \uB3CC\uC544\uAC10, \uC2DC\uAC04 \uC870\uC815 \uAC00\uB2A5"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 52177a692d53f544d87401fd41cb1375, type: 2}
   m_sharedMaterial: {fileID: -3838518436969743117, guid: 52177a692d53f544d87401fd41cb1375, type: 2}
@@ -3443,8 +3448,8 @@ MonoBehaviour:
   m_faceColor:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontSize: 36
-  m_fontSizeBase: 36
+  m_fontSize: 43
+  m_fontSizeBase: 43
   m_fontWeight: 400
   m_enableAutoSizing: 0
   m_fontSizeMin: 18
