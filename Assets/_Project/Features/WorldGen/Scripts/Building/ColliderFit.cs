@@ -14,7 +14,7 @@ namespace ProjectCE.Features.WorldGen
     public static class ColliderFit
     {
         // Pure Nature·우리 모델 이름 기준. 덤불(Bush)은 지나갈 수 있어야 해서 나무로 보지 않는다.
-        private static readonly string[] TreeWords = { "coconut", "palm", "pandan", "tree", "banana", "bamboo", "trunk" };
+        private static readonly string[] TreeWords = { "coconut", "palm", "pandan", "oak", "tree", "banana", "bamboo", "trunk" };
         private static readonly string[] TrunkMaterialWords = { "bark", "trunk", "wood", "stem", "stalk" };
         private const string TrunkName = "TrunkCollider";
 
@@ -25,6 +25,7 @@ namespace ProjectCE.Features.WorldGen
         {
             ("coconut1", 0.20f), ("coconut2", 0.37f), ("coconut3", 0.50f), ("coconut4", 0.46f), ("coconut5", 0.55f), ("coconut6", 0.55f),
             ("pandanace1", 0.55f), ("pandanace2", 0.45f), ("pandanace3", 0.42f),
+            ("oak_broad", 0.40f), ("oak_ridge", 0.33f), ("oak_tall", 0.33f),
         };
         // 줄기 캡슐 높이: 사람이 부딪히는 아래쪽만 막으면 된다(야자는 위로 갈수록 기울어 길게 세우면 줄기에서 벗어난다).
         private const float KnownTrunkHeight = 3f;
