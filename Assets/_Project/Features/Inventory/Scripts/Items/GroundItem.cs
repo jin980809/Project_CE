@@ -7,6 +7,7 @@ namespace ProjectCE.Features.Inventory
     /// <summary>
     /// 바닥에 떨어진 재료(기획서 5장 채집·줍기). 채집하거나 가방에서 버리면 생깁니다.
     /// 튀어 올랐다 땅에 떨어지고, 아무도 줍지 않으면 3분 뒤 사라집니다(죽어서 쏟은 가방은 5분). 가까이 있어도 합치지 않습니다.
+    /// 누운 뒤에도 가끔 발밑을 살펴, 받치던 것(땅·판자·바위·통나무)이 없어지면 다시 떨어집니다(12-17).
     /// 줍기는 ResourceGatherer가 반경 2m 안의 것을 끌어당겨 가방에 넣습니다.
     /// 손에 드는 모델을 눕혀 보여 주고, 모델이 없으면 재료 색의 기본 도형으로 보여 줍니다.
     /// 풀에 묻히지 않게 작은 것은 최소 크기로 키우고, 땅에 닿으면 살짝 떠서 천천히 돕니다(12-14). 보이는 모양만 바뀌고 줍기 거리·저장 위치는 그대로입니다.
@@ -22,12 +23,15 @@ namespace ProjectCE.Features.Inventory
         private const float MinVisualSize = .35f, MaxEnlarge = 3f;
         // 땅에 닿은 뒤 떠오르는 높이(m)·걸리는 시간(초)·도는 빠르기(초당 도).
         private const float HoverHeight = .15f, HoverSeconds = .4f, SpinSpeed = 60f;
+        // 받침을 살피는 간격(초), 이보다(m) 아래에 닿는 것이 없으면 떨어진다, 다시 떨어질 바닥을 찾는 깊이(m).
+        private const float SupportEvery = .4f, SupportGap = .12f, FallReach = 80f;
         private static readonly int GroundMask = 1 | (1 << WorldLayers.Ground) | (1 << WorldLayers.Obstacle);
 
         private Vector3 _velocity;
         // 보이는 모양의 뿌리. 이 오브젝트의 위치는 땅에 둔 채 모양만 띄우고 돌린다.
         private Transform _visual;
         private bool _landed;
+        private float _nextSupport;
         private float _dieAt;
         private Transform _flyTo;
         private float _flyTime;
@@ -185,6 +189,7 @@ namespace ProjectCE.Features.Inventory
             if (_landed)
             {
                 Hover(dt);
+                if (Time.time >= _nextSupport) CheckSupport();
                 return;
             }
             _velocity += Vector3.down * Gravity * dt;
@@ -201,6 +206,19 @@ namespace ProjectCE.Features.Inventory
             transform.position += step;
             // 땅 밑으로 빠졌거나 바다로 떨어지면 거기서 멈춘다.
             if (transform.position.y < -20) _landed = true;
+        }
+
+        // 물리 몸체(Rigidbody)를 쓰지 않는 까닭: 굴러간 자리가 PC마다 달라져 멀티에서 줍는 자리가 어긋난다. 곧장 아래로만 떨어뜨린다.
+        private void CheckSupport()
+        {
+            // 한꺼번에 떨어진 아이템들이 같은 프레임에 몰리지 않게 조금씩 어긋나게 한다.
+            _nextSupport = Time.time + SupportEvery * Random.Range(.8f, 1.2f);
+            var from = transform.position + Vector3.up * .1f;
+            // 아래에 바닥이 전혀 없으면(땅에 묻혔거나 섬이 아직 없음) 끝없이 떨어지므로 그대로 둔다.
+            if (!Physics.Raycast(from, Vector3.down, out var hit, FallReach, GroundMask, QueryTriggerInteraction.Ignore)) return;
+            if (hit.distance <= .1f + SupportGap) return;
+            _landed = false;
+            _velocity = Vector3.zero;
         }
 
         private void Hover(float dt)

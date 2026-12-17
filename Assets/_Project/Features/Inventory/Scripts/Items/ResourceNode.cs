@@ -9,7 +9,7 @@ namespace ProjectCE.Features.Inventory
     /// 나무는 도끼, 큰 바위는 곡괭이로 찍어야 하고(_chopSeconds > 0), 나머지는 바로 줍습니다.
     /// 12-15 찍는 횟수: 누르고 있는 시간 대신 도끼질 동작에서 날이 닿을 때마다 한 번 찍는다(<see cref="Strike"/>).
     /// - 나무: 크기에 따라 3~8번 찍으면 베는 사람 반대쪽으로 쓰러진다(TreeFall). 쓰러진 통나무를 다시 찍으면
-    ///   첫 번째에 잎이 모두 떨어지고, 그다음부터 끝부터 한 토막씩 준다. 통나무를 찍는 횟수도 크기에 따라 3~8번이고(LogPieces), 찍을 때마다 목재가 1개씩 나온다
+    ///   첫 번째에 잎이 모두 떨어지고, 가지가 있으면 두 번째에 가지가 떨어지고, 그다음부터 끝부터 한 토막씩 준다. 통나무를 찍는 횟수도 크기에 따라 3~8번이고(LogPieces), 찍을 때마다 목재가 1개씩 나온다
     ///   (큰 나무일수록 목재가 많다, 12-15 사용자).
     ///   통나무를 다 없애야 다시 자라기 시작한다(12-15 사용자).
     /// - 큰 바위(RockMining): 크기에 따라 3~8번 찍고, 찍을 때마다 돌이 1개 나온다. 모양은 그대로 있다가 마지막에 사라진다.
@@ -364,7 +364,7 @@ namespace ProjectCE.Features.Inventory
             return Available ? StrikeOutcome.Piece : StrikeOutcome.Last;
         }
 
-        // 누운 통나무를 한 번 찍는다. 첫 번째에는 잎이 모두 떨어지고, 그다음부터 끝부터 한 토막씩 잘린다(TreeFall.SetPieces).
+        // 누운 통나무를 한 번 찍는다. 첫 번째에는 잎이 모두 떨어지고, 가지가 있는 나무는 두 번째에 가지가 떨어지고, 그다음부터 끝부터 한 토막씩 잘린다(TreeFall.SetPieces).
         private StrikeOutcome CutLog(Vector3 from, out Vector3 dropAt, out int drops)
         {
             drops = LogDrops(_pieces);

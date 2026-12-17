@@ -231,6 +231,228 @@ namespace ProjectCE.Features.Inventory
             return Trim(trunk, up, float.MaxValue);
         }
 
+        // 이어진 삼각형끼리 묶은 부재(줄기·가지 하나하나). 위치가 같은 정점은 UV 경계여도 같은 부재로 센다.
+        // 돌려주는 값은 정점마다의 부재 번호, sizes는 부재 번호마다의 정점 수(겹친 정점은 하나로 셈).
+        private static int[] Members(Vector3[] vertices, IEnumerable<int[]> triangles, out int[] sizes)
+        {
+            var welded = new int[vertices.Length];
+            var keys = new Dictionary<Vector3Int, int>();
+            var parents = new List<int>();
+            for (int i = 0; i < vertices.Length; i++)
+            {
+                var p = vertices[i] * 2000f;
+                var key = new Vector3Int(Mathf.RoundToInt(p.x), Mathf.RoundToInt(p.y), Mathf.RoundToInt(p.z));
+                if (!keys.TryGetValue(key, out int id))
+                {
+                    id = parents.Count;
+                    keys.Add(key, id);
+                    parents.Add(id);
+                }
+                welded[i] = id;
+            }
+            int Find(int id)
+            {
+                while (parents[id] != id)
+                {
+                    parents[id] = parents[parents[id]];
+                    id = parents[id];
+                }
+                return id;
+            }
+            foreach (var indices in triangles)
+            {
+                for (int i = 0; i < indices.Length; i += 3)
+                {
+                    int a = Find(welded[indices[i]]);
+                    parents[Find(welded[indices[i + 1]])] = a;
+                    parents[Find(welded[indices[i + 2]])] = a;
+                }
+            }
+            sizes = new int[parents.Count];
+            for (int i = 0; i < sizes.Length; i++) sizes[Find(i)]++;
+            var members = new int[vertices.Length];
+            for (int i = 0; i < members.Length; i++) members[i] = Find(welded[i]);
+            return members;
+        }
+
+        // 밑동에 닿아 있는 부재(땅에서 올라온 줄기)마다 true. 나머지는 줄기 중간에 붙은 가지다. heights는 부재의 키, 쓰지 않는 번호는 -1.
+        private static bool[] Rooted(Vector3[] vertices, List<int[]> triangles, Vector3 up, out int[] members, out float[] heights)
+        {
+            members = Members(vertices, triangles, out var sizes);
+            var low = new float[sizes.Length];
+            heights = new float[sizes.Length];
+            for (int i = 0; i < sizes.Length; i++)
+            {
+                low[i] = float.PositiveInfinity;
+                heights[i] = float.NegativeInfinity;
+            }
+            float bottom = float.PositiveInfinity, top = float.NegativeInfinity;
+            foreach (var indices in triangles)
+                foreach (int i in indices)
+                {
+                    float h = Vector3.Dot(vertices[i], up);
+                    int m = members[i];
+                    low[m] = Mathf.Min(low[m], h);
+                    heights[m] = Mathf.Max(heights[m], h);
+                    bottom = Mathf.Min(bottom, h);
+                    top = Mathf.Max(top, h);
+                }
+            float near = bottom + (top - bottom) * .1f;
+            var rooted = new bool[sizes.Length];
+            for (int m = 0; m < sizes.Length; m++)
+            {
+                rooted[m] = low[m] <= near;
+                heights[m] = float.IsInfinity(low[m]) ? -1f : heights[m] - low[m];
+            }
+            return rooted;
+        }
+
+        /// <summary>
+        /// 땅에서 올라온 줄기마다의 정점(키 큰 순서). branched는 줄기에 붙은 가지가 따로 있는지(야자는 없음). 줄기 재질이 없으면 빈 목록.
+        /// </summary>
+        internal static List<List<Vector3>> Stems(Part whole, Vector3 up, out bool branched)
+        {
+            branched = false;
+            var stems = new List<List<Vector3>>();
+            var bark = new List<int[]>();
+            for (int sub = 0; sub < whole.Mesh.subMeshCount && sub < whole.Materials.Length; sub++)
+                if (IsTrunk(whole.Materials[sub])) bark.Add(whole.Mesh.GetTriangles(sub));
+            if (bark.Count == 0) return stems;
+            var vertices = whole.Mesh.vertices;
+            var rooted = Rooted(vertices, bark, up, out var members, out var heights);
+            float tallest = 0f;
+            for (int m = 0; m < rooted.Length; m++)
+                if (rooted[m]) tallest = Mathf.Max(tallest, heights[m]);
+            var order = new List<int>();
+            for (int m = 0; m < rooted.Length; m++)
+            {
+                if (heights[m] < 0f) continue;
+                if (!rooted[m]) branched = true;
+                // 밑동에 남은 뿌리 토막은 줄기로 세지 않는다.
+                else if (heights[m] >= tallest * .4f) order.Add(m);
+            }
+            order.Sort((a, b) => heights[b].CompareTo(heights[a]));
+            foreach (int m in order)
+            {
+                var points = new List<Vector3>();
+                for (int i = 0; i < vertices.Length; i++)
+                    if (members[i] == m) points.Add(vertices[i]);
+                // 찍은 자국이 밑동에서 여러 줄기를 한 덩어리로 이어 놓기도 한다(판다누스).
+                stems.AddRange(SplitAboveBase(vertices, bark, members, m, points, up));
+            }
+            return stems;
+        }
+
+        // 부재 하나가 밑동 위에서 여러 줄기로 갈라지면 줄기마다 나눈다. 밑동 정점은 가장 가까운 줄기에 붙인다. 한 줄기면 그대로.
+        private static List<List<Vector3>> SplitAboveBase(Vector3[] vertices, List<int[]> triangles, int[] members, int member, List<Vector3> points, Vector3 up)
+        {
+            float bottom = float.PositiveInfinity, top = float.NegativeInfinity;
+            foreach (var p in points)
+            {
+                bottom = Mathf.Min(bottom, Vector3.Dot(p, up));
+                top = Mathf.Max(top, Vector3.Dot(p, up));
+            }
+            float level = bottom + (top - bottom) * .1f;
+            var above = new List<int>();
+            foreach (var indices in triangles)
+                for (int i = 0; i < indices.Length; i += 3)
+                {
+                    if (members[indices[i]] != member) continue;
+                    if (Vector3.Dot(vertices[indices[i]], up) <= level || Vector3.Dot(vertices[indices[i + 1]], up) <= level
+                        || Vector3.Dot(vertices[indices[i + 2]], up) <= level) continue;
+                    above.Add(indices[i]);
+                    above.Add(indices[i + 1]);
+                    above.Add(indices[i + 2]);
+                }
+            var parts = Members(vertices, new[] { above.ToArray() }, out _);
+            var byPart = new Dictionary<int, List<Vector3>>();
+            foreach (int i in new HashSet<int>(above))
+            {
+                if (!byPart.TryGetValue(parts[i], out var list)) byPart[parts[i]] = list = new List<Vector3>();
+                list.Add(vertices[i]);
+            }
+            var split = new List<List<Vector3>>();
+            var feet = new List<Vector3>();
+            foreach (var list in byPart.Values)
+            {
+                list.Sort((a, b) => Vector3.Dot(a, up).CompareTo(Vector3.Dot(b, up)));
+                if (Vector3.Dot(list[list.Count - 1] - list[0], up) < (top - bottom) * .4f) continue;
+                split.Add(list);
+                var foot = Vector3.zero;
+                int count = Mathf.Min(8, list.Count);
+                for (int i = 0; i < count; i++) foot += list[i] / count;
+                feet.Add(foot);
+            }
+            if (split.Count < 2) return new List<List<Vector3>> { points };
+            foreach (var p in points)
+            {
+                if (Vector3.Dot(p, up) > level) continue;
+                int best = 0;
+                for (int k = 1; k < feet.Count; k++)
+                    if (Vector3.ProjectOnPlane(p - feet[k], up).sqrMagnitude < Vector3.ProjectOnPlane(p - feet[best], up).sqrMagnitude) best = k;
+                split[best].Add(p);
+            }
+            split.Sort((a, b) => Highest(b, up).CompareTo(Highest(a, up)));
+            return split;
+        }
+
+        private static float Highest(List<Vector3> points, Vector3 up)
+        {
+            float top = float.NegativeInfinity;
+            foreach (var p in points) top = Mathf.Max(top, Vector3.Dot(p, up));
+            return top;
+        }
+
+        /// <summary>TrunkOnly로 만든 줄기에서 가지를 모두 떼어 낸 새 모양.</summary>
+        internal static Part WithoutBranches(Part trunk, Vector3 up)
+        {
+            var mesh = UnityEngine.Object.Instantiate(trunk.Mesh);
+            var triangles = new List<int[]>();
+            for (int sub = 0; sub < mesh.subMeshCount; sub++) triangles.Add(mesh.GetTriangles(sub));
+            var rooted = Rooted(mesh.vertices, triangles, up, out var members, out _);
+            for (int sub = 0; sub < triangles.Count; sub++)
+            {
+                var indices = triangles[sub];
+                var kept = new List<int>(indices.Length);
+                for (int i = 0; i < indices.Length; i += 3)
+                {
+                    if (!rooted[members[indices[i]]]) continue;
+                    kept.Add(indices[i]);
+                    kept.Add(indices[i + 1]);
+                    kept.Add(indices[i + 2]);
+                }
+                mesh.SetTriangles(kept, sub, false);
+            }
+            trunk.Mesh = mesh;
+            return trunk;
+        }
+
+        // 가지 끝과 얇은 잔가지를 걷어 낸 벌목 상태.
+        internal static void PruneOakTwigs(Mesh mesh)
+        {
+            const int branchVertexMinimum = 26;
+            var triangles = new int[mesh.subMeshCount][];
+            for (int sub = 0; sub < triangles.Length; sub++) triangles[sub] = mesh.GetTriangles(sub);
+            var members = Members(mesh.vertices, triangles, out var sizes);
+            int largest = 0;
+            for (int i = 0; i < sizes.Length; i++)
+                if (sizes[i] > sizes[largest]) largest = i;
+            for (int sub = 0; sub < triangles.Length; sub++)
+            {
+                var indices = triangles[sub];
+                var kept = new List<int>(indices.Length);
+                for (int i = 0; i < indices.Length; i += 3)
+                {
+                    int component = members[indices[i]];
+                    if (component != largest && sizes[component] < branchVertexMinimum) continue;
+                    kept.Add(indices[i]);
+                    kept.Add(indices[i + 1]);
+                    kept.Add(indices[i + 2]);
+                }
+                mesh.SetTriangles(kept, sub, false);
+            }
+        }
+
         /// <summary>오브젝트에 메시·재질을 붙인다(그림자 설정은 원래 나무를 따른다).</summary>
         internal static void Show(GameObject go, Part part)
         {
