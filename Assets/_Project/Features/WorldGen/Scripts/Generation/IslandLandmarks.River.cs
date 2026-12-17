@@ -385,13 +385,32 @@ namespace ProjectCE.Features.WorldGen
 
         // 둑 비탈: 높이 1m마다 수평 거리(m), 그 폭의 범위(m).
         private const float RiverBankSlope = 2.4f, RiverBankMin = 3f, RiverBankMax = 34f;
+        /// <summary>둑이 고른 폭·높이를 따르는 데 걸리는 물가로부터의 거리(m)와, 고르게 펼 때 앞뒤로 보는 점 수(2m 간격).</summary>
+        private const float BankSettle = 5f;
+        private const int BankCalm = 8;
 
         /// <summary>강바닥을 파고, 물가에서 원래 땅까지 비탈을 이어 줍니다.</summary>
         private static void CarveRiver(IslandMap map, IslandRiver river)
         {
             var f = map.Field;
             int n = f.Resolution, r = (int)Math.Ceiling((RiverMaxHalf * 1.3f + RiverBankMax) / f.Cell);
-            var near = new Dictionary<int, (float Edge, float Half, float Surface, float Depth, float Inner, float Grade)>();
+            // 강폭은 몇 m마다 여울·소로 바뀌고 수면은 급류·폭포로 층이 진다. 둑 비탈이 이걸 그대로 따르면
+            // 물가의 들쭉날쭉함이 산비탈 끝까지 번져 주름(지그재그)이 생긴다. 물가에서 조금만 벗어나면 고른 폭·높이를 따른다.
+            int count = river.Points.Count;
+            var calmHalf = new float[count];
+            var calmGrade = new float[count];
+            for (int i = 0; i < count; i++)
+            {
+                float sumHalf = 0f, sumGrade = 0f;
+                int c = 0;
+                for (int k = Math.Max(0, i - BankCalm); k <= Math.Min(count - 1, i + BankCalm); k++, c++) sumHalf += river.Points[k].HalfWidth;
+                calmHalf[i] = sumHalf / c;
+                // 위쪽 점만 평균 내면 수면이 하류로 낮아지기만 하므로 늘 그 자리 수면보다 높다(둑이 물보다 낮아지지 않는다).
+                c = 0;
+                for (int k = Math.Max(0, i - BankCalm); k <= i; k++, c++) sumGrade += river.Points[k].Grade;
+                calmGrade[i] = sumGrade / c;
+            }
+            var near = new Dictionary<int, (float Edge, float Half, float Surface, float Depth, float Inner, float Grade, float Calm)>();
             for (int s = 0; s + 1 < river.Points.Count; s++)
             {
                 IslandRiverPoint a = river.Points[s], b = river.Points[s + 1];
@@ -403,19 +422,27 @@ namespace ProjectCE.Features.WorldGen
                         if (f.Coast[i] <= 0f) continue;
                         float d = river.Distance(s, f.Origin + x * f.Cell, f.Origin + z * f.Cell, out float t);
                         float half = a.HalfWidth + (b.HalfWidth - a.HalfWidth) * t, edge = d - half;
-                        if (edge > RiverBankMax || near.TryGetValue(i, out var old) && old.Edge <= edge) continue;
+                        // 고른 폭으로 잰 거리는 실제보다 조금 짧을 수 있어, 둑 끝에 턱이 남지 않게 조금 더 넓게 본다.
+                        if (edge > RiverBankMax + 4f || near.TryGetValue(i, out var old) && old.Edge <= edge) continue;
                         // 굽이 안쪽이면 +, 바깥쪽이면 -.
                         Vector2 ab = b.At - a.At;
                         float side = ab.x * (f.Origin + z * f.Cell - a.At.y) - ab.y * (f.Origin + x * f.Cell - a.At.x);
                         float inner = Math.Sign(side) * Math.Min(1f, d / half) * (a.Bend + (b.Bend - a.Bend) * t);
-                        near[i] = (edge, half, river.SurfaceAt(s + t, f.Origin + x * f.Cell, f.Origin + z * f.Cell), a.Depth + (b.Depth - a.Depth) * t, inner, a.Grade + (b.Grade - a.Grade) * t);
+                        // 물가에서 멀어질수록 고른 강폭에서 잰 거리로 바꾼다. 안쪽으로 너무 당겨지지 않게 실제 거리의 절반 아래로는 내리지 않는다.
+                        float calm = d - (calmHalf[s] + (calmHalf[s + 1] - calmHalf[s]) * t);
+                        calm = edge > 0f ? Math.Max(edge * 0.5f, edge + (calm - edge) * IslandShapeBuilder.Smooth(IslandShapeBuilder.Saturate(edge / BankSettle))) : edge;
+                        float grade = calmGrade[s] + (calmGrade[s + 1] - calmGrade[s]) * t;
+                        near[i] = (edge, half, river.SurfaceAt(s + t, f.Origin + x * f.Cell, f.Origin + z * f.Cell), a.Depth + (b.Depth - a.Depth) * t, inner, grade, calm);
                     }
             }
             foreach (var kv in near)
             {
                 var c = kv.Value;
                 float h = f.Heights[kv.Key], to;
-                c.Edge -= river.Ragged(f.Origin + kv.Key % n * f.Cell, f.Origin + kv.Key / n * f.Cell, c.Half);
+                // 물가만 들쭉날쭉하게 하고, 둑 위로 올라갈수록 흔들림을 줄인다.
+                float ragged = river.Ragged(f.Origin + kv.Key % n * f.Cell, f.Origin + kv.Key / n * f.Cell, c.Half);
+                c.Edge -= ragged;
+                if (c.Edge > 0f) c.Edge = c.Calm - ragged * (1f - IslandShapeBuilder.Saturate(c.Calm / BankSettle));
                 if (c.Edge <= 0f)
                 {
                     // 굽이 안쪽은 얕은 자갈밭, 바깥쪽은 깊게 파인 물길.
@@ -425,7 +452,8 @@ namespace ProjectCE.Features.WorldGen
                 else
                 {
                     // 물가는 폭포 턱을 따르고, 조금만 벗어나면 턱 없는 고른 비탈로 이어진다.
-                    float lip = c.Surface + 0.12f + Math.Max(0f, c.Grade - c.Surface) * IslandShapeBuilder.Smooth(IslandShapeBuilder.Saturate(c.Edge / 2.6f)), width = Mathf.Clamp(Math.Abs(h - lip) * RiverBankSlope * (1f + 0.9f * Math.Max(0f, c.Inner) - 0.35f * Math.Max(0f, -c.Inner)), RiverBankMin, RiverBankMax);
+                    // 고르게 편 높이가 낮은 쪽 둑의 원래 땅보다 높으면 강가에 둑이 솟으므로 원래 땅 높이를 넘지 않는다.
+                    float lip = c.Surface + 0.12f + Math.Max(0f, Math.Min(c.Grade, h) - c.Surface) * IslandShapeBuilder.Smooth(IslandShapeBuilder.Saturate(c.Edge / BankSettle)), width = Mathf.Clamp(Math.Abs(h - lip) * RiverBankSlope * (1f + 0.9f * Math.Max(0f, c.Inner) - 0.35f * Math.Max(0f, -c.Inner)), RiverBankMin, RiverBankMax);
                     if (c.Edge >= width) continue;
                     to = lip + (h - lip) * IslandShapeBuilder.Smooth(c.Edge / width);
                 }
