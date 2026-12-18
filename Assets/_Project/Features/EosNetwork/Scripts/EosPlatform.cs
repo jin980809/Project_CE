@@ -28,6 +28,10 @@ namespace ProjectCE.Features.EosNetwork
         public bool IsStarting => _starting && !IsLoggedIn;
 
         private bool _starting;
+        // 로그인 갱신 알림 등록 번호. 0이면 아직 등록 안 함.
+        private ulong _expiryNotify;
+        private ulong _statusNotify;
+        private bool _refreshing;
 
         /// <summary>내 P2P 주소(ProductUserId 문자열). 로그인 전이면 빈 문자열.</summary>
         public string LocalAddress => IsLoggedIn ? LocalUserId.ToString() : "";
@@ -191,14 +195,62 @@ namespace ProjectCE.Features.EosNetwork
 
         private void Succeed(ProductUserId id)
         {
+            bool refreshed = _refreshing && IsLoggedIn;
+            _refreshing = false;
             LocalUserId = id;
             Status = "로그인됨";
+            if (refreshed)
+            {
+                // 같은 기기 ID라 P2P 주소는 그대로다. 방·접속은 건드리지 않는다.
+                Debug.Log($"[EOS] 로그인을 갱신했습니다. P2P 주소: {LocalAddress}");
+                return;
+            }
+
             Debug.Log($"[EOS] 로그인됨. 내 P2P 주소: {LocalAddress}");
+            WatchExpiry();
             LoggedIn?.Invoke();
+        }
+
+        // EOS 로그인(Connect)은 약 1시간 뒤 만료된다. 만료되면 P2P가 InvalidAuth로 모두 멈춰서,
+        // 1시간쯤 놀면 방장·참가자 연결이 다 끊겼다(12-18 빌드 테스트). 만료 약 10분 전에 오는 알림을 받아 같은 기기 ID로 다시 로그인한다.
+        // 알림을 놓쳐 로그인이 풀린 경우(절전 등)도 상태 변경 알림으로 한 번 더 시도한다.
+        private void WatchExpiry()
+        {
+            var connect = Platform.GetConnectInterface();
+            if (_expiryNotify == 0)
+            {
+                var expiry = new AddNotifyAuthExpirationOptions();
+                _expiryNotify = connect.AddNotifyAuthExpiration(ref expiry, null, (ref AuthExpirationCallbackInfo info) => Refresh("만료 전 갱신"));
+            }
+
+            if (_statusNotify == 0)
+            {
+                var status = new AddNotifyLoginStatusChangedOptions();
+                _statusNotify = connect.AddNotifyLoginStatusChanged(ref status, null, (ref LoginStatusChangedCallbackInfo info) =>
+                {
+                    if (info.CurrentStatus == LoginStatus.NotLoggedIn) Refresh("로그인이 풀림");
+                });
+            }
+        }
+
+        private void Refresh(string why)
+        {
+            if (Platform == null || _refreshing) return;
+            _refreshing = true;
+            Debug.Log($"[EOS] 로그인을 다시 합니다 ({why}).");
+            Login();
         }
 
         private void Fail(string message)
         {
+            if (_refreshing)
+            {
+                // 갱신 실패: 지금 로그인은 아직 남아 있을 수 있다. 다음 알림(만료·상태 변경) 때 다시 시도한다.
+                _refreshing = false;
+                Debug.LogWarning("[EOS] 로그인 갱신 실패: " + message);
+                return;
+            }
+
             _starting = false;
             Status = message;
             Debug.LogError("[EOS] " + message);
@@ -212,6 +264,10 @@ namespace ProjectCE.Features.EosNetwork
             }
 
             _starting = false;
+            var connect = Platform.GetConnectInterface();
+            if (_expiryNotify != 0) connect.RemoveNotifyAuthExpiration(_expiryNotify);
+            if (_statusNotify != 0) connect.RemoveNotifyLoginStatusChanged(_statusNotify);
+            _expiryNotify = _statusNotify = 0;
             Platform.Release();
             Platform = null;
             LocalUserId = null;

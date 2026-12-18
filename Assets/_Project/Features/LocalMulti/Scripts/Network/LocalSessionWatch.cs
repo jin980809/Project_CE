@@ -28,8 +28,9 @@ namespace ProjectCE.Features.LocalMulti
     public sealed class LocalSessionWatch : MonoBehaviour
     {
         private const float CheckSeconds = 15f;
-        // 섬에 접속하기까지 기다리는 시간(LocalOutgameLaunch는 20초까지 다시 시도한다).
-        private const float ConnectWaitSeconds = 40f;
+        // 섬에 접속하기까지 기다리는 시간. 빌드에서 섬 생성이 1분 넘게 걸려, 40초면 방장이 섬에 들어가자마자 방을 닫고 나왔다(12-18).
+        // 출발 화면(IslandLoadingScreen)과 같은 3분.
+        private const float ConnectWaitSeconds = 180f;
         // 섬에서 나온 뒤 로비 씬이 열릴 때까지 기다리는 최대 시간.
         private const float LeaveWaitSeconds = 5f;
         private const string LobbyScene = "LocalLobby";
