@@ -1,4 +1,8 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
 using Mirror;
+using ProjectCE.Core;
 using ProjectCE.Features.WorldGen;
 using UnityEngine;
 
@@ -11,6 +15,10 @@ namespace ProjectCE.Features.LocalMulti
     /// 왜 Awake에서 먼저 도나: 사냥·생존·인벤토리 같은 기능이 Start에서 섬(지형·물·서식지)을 읽는다.
     /// 싱글 테스트 씬(IslandWorld의 Build On Awake)과 같은 순서를 맞추려고 실행 순서를 가장 앞으로 당겼다.
     /// 그래서 이 씬의 IslandWorld는 Build On Awake를 끈다(빌더가 끔).
+    ///
+    /// 섬 만들기는 여러 프레임에 나눠 돈다(<see cref="IslandWorld.BuildSteps"/>, 12-18). 그 사이 출발 화면이 로딩바를 그린다(<see cref="IslandLoadProgress"/>).
+    /// 섬을 읽는 기능이 섬보다 먼저 켜지지 않게, 이 오브젝트·섬·카메라·환경 말고 씬의 다른 최상위 오브젝트는 다 만들 때까지 꺼 둔다.
+    /// 접속 준비(Ready)도 섬이 다 될 때까지 미룬다(<see cref="LocalNetworkManager"/>).
     ///
     /// 로비를 거치지 않고 이 씬을 바로 Play하면 무작위 시드로 혼자 플레이한다.
     /// </summary>
@@ -25,6 +33,12 @@ namespace ProjectCE.Features.LocalMulti
 
         /// <summary>이 씬의 내 생존자. 네트워크 아바타가 이 위치를 따라가서 다른 사람에게 보낸다.</summary>
         public static Transform LocalSurvivor { get; private set; }
+
+        // 섬을 만드는 동안 꺼 둔 최상위 오브젝트. 생존자가 든 것은 맨 뒤(다른 기능을 Awake에서 찾으므로 마지막에 켠다).
+        private readonly List<GameObject> _parked = new List<GameObject>();
+        private SimulationMode _simulation;
+        private bool _networked;
+        private bool _building;
 
         private void Awake()
         {
@@ -48,7 +62,57 @@ namespace ProjectCE.Features.LocalMulti
                 LocalSession.Seed = _world.NewSeed();
             }
 
-            _world.Build(LocalSession.Seed);
+            _networked = networked;
+            // 섬 만들기를 여러 프레임에 나눠 출발 화면의 로딩바가 움직이게 한다(12-18).
+            // 그동안 섬을 읽는 기능(생존자·사냥·건설)은 꺼 둔다. 예전처럼 섬이 다 된 뒤에 켜지게(Awake·Start 순서를 지키려고).
+            IslandLoadProgress.Begin();
+            ParkOthers();
+            // 섬을 짓는 도중에 물리가 돌면 방금 놓은 것들이 움직일 수 있다. 예전처럼 다 지은 뒤에 돌게 멈춰 둔다.
+            _simulation = Physics.simulationMode;
+            Physics.simulationMode = SimulationMode.Script;
+            _building = true;
+            StartCoroutine(BuildIsland());
+        }
+
+        private IEnumerator BuildIsland()
+        {
+            var steps = _world.BuildSteps(LocalSession.Seed);
+            bool finishing = false;
+            while (true)
+            {
+                bool more;
+                try
+                {
+                    more = steps.MoveNext();
+                }
+                catch (Exception e)
+                {
+                    // 섬을 다 못 만들어도 화면이 영영 멈추지 않게 남은 일을 마친다.
+                    Debug.LogException(e, this);
+                    more = false;
+                }
+                if (!more) break;
+                var step = steps.Current;
+                IslandLoadProgress.Report(step.Progress, step.Label);
+                if (step.Finishing && !finishing)
+                {
+                    // 마무리(랜드마크·탈출 자리·Built)는 생존자가 켜져 있어야 찾을 수 있다. 켠 뒤로는 쉬지 않고 끝까지 만든다.
+                    finishing = true;
+                    Unpark();
+                }
+                // 한 프레임 쉬어 로딩바를 그린다. 마무리부터는 쉬면 켜 둔 기능의 Start가 섬보다 먼저 돌아 쉬지 않는다.
+                if (!finishing) yield return null;
+            }
+            Unpark();
+            // 동기화를 다 붙인 뒤에 "다 됨"을 알린다. 그래야 미뤄 둔 접속 준비(Ready)·섬 상태 받기가 받을 곳이 생긴 뒤에 돈다.
+            AfterBuilt();
+            EndBuilding();
+        }
+
+        // 섬이 다 된 뒤(예전에는 Awake에서 Build 바로 뒤에) 하던 일.
+        private void AfterBuilt()
+        {
+            bool networked = _networked;
             if (!networked) Debug.Log("[LocalMulti] 로비를 거치지 않아 혼자 플레이합니다. 시드 " + LocalSession.Seed);
             SpreadSpawn();
             // 섬 상태 동기화(시계·채집물·바닥 아이템 …). 혼자 플레이할 때는 붙이지 않아 싱글과 똑같이 돈다.
@@ -67,7 +131,7 @@ namespace ProjectCE.Features.LocalMulti
                 gameObject.AddComponent<LocalGimmickSync>();
                 // 같은 모닥불에 함께 앉으면 밝힌 지도를 서로 합친다(12-11).
                 gameObject.AddComponent<LocalMapSync>();
-                // 동물 역할(방장/참가자)은 IslandField.Start 전에 정해야 해서 여기(Awake)에서 붙인다.
+                // 동물 역할(방장/참가자)은 IslandField.Start 전에 정해야 한다. 꺼 둔 사냥을 켠 같은 프레임에 붙여 Start보다 앞선다.
                 gameObject.AddComponent<LocalWildlifeSync>();
             }
         }
@@ -75,6 +139,39 @@ namespace ProjectCE.Features.LocalMulti
         private void OnDestroy()
         {
             if (LocalSurvivor == _survivor) LocalSurvivor = null;
+            // 다 만들기 전에 씬을 나갔으면(방 나가기 등) 물리·진행 상황을 되돌린다. 안 그러면 다음 방이 계속 "만드는 중"으로 남는다.
+            EndBuilding();
+        }
+
+        private void EndBuilding()
+        {
+            if (!_building) return;
+            _building = false;
+            Physics.simulationMode = _simulation;
+            IslandLoadProgress.Finish();
+        }
+
+        // 이 오브젝트·섬·카메라(섬 만들기가 Camera.main을 씀)·환경(IslandAtmosphere를 찾음)이 든 최상위 오브젝트만 켜 두고 나머지를 끈다.
+        private void ParkOthers()
+        {
+            var keep = new HashSet<GameObject> { transform.root.gameObject, _world.transform.root.gameObject };
+            GameObject survivorRoot = _survivor != null ? _survivor.root.gameObject : null;
+            foreach (var root in gameObject.scene.GetRootGameObjects())
+            {
+                if (keep.Contains(root) || !root.activeSelf) continue;
+                if (root.GetComponentInChildren<Camera>(true) != null || root.GetComponentInChildren<IslandAtmosphere>(true) != null) continue;
+                root.SetActive(false);
+                _parked.Add(root);
+            }
+            // 생존자의 HuntingWorker가 Awake에서 IslandField(사냥)를 찾으므로 생존자를 맨 마지막에 켠다.
+            if (survivorRoot != null && _parked.Remove(survivorRoot)) _parked.Add(survivorRoot);
+        }
+
+        private void Unpark()
+        {
+            foreach (var root in _parked)
+                if (root != null) root.SetActive(true);
+            _parked.Clear();
         }
 
         // 모두 캠프 앞 같은 자리에 서지 않게 자리 번호대로 좌우로 벌린다: 0, +1칸, -1칸, +2칸 …

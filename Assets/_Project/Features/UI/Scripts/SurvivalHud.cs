@@ -47,6 +47,8 @@ namespace ProjectCE.Features.UI
             {
                 hooked = true;
                 SceneManager.sceneLoaded += (_, _) => Ensure();
+                // 멀티 섬 씬은 섬을 여러 프레임에 나눠 만들며 그동안 생존 기능을 꺼 둔다(12-18). 씬이 열릴 때는 못 찾으므로 다 만든 뒤 다시 찾는다.
+                ProjectCE.Core.IslandLoadProgress.Finished += Ensure;
             }
             Ensure();
         }

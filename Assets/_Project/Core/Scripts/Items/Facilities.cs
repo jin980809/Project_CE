@@ -14,7 +14,7 @@ namespace ProjectCE.Core
         FencePost,
         FencePanel,
         Ladder,
-        // 통나무 묶음(12-10): 3m×1m 묶음을 눕히거나 세운다. 건설(Construction)이 등록한다.
+        // 통나무 묶음(12-10): 1m×1m 묶음(12-18)을 눕히거나 세운다. 건설(Construction)이 등록한다.
         Board,
         // 문(12-10): 폭 1m·높이 3m, 통나무 벽과 같은 자리에 세우고 E로 여닫는다. 건설(Construction)이 등록한다.
         Door,

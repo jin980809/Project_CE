@@ -47,11 +47,11 @@ namespace ProjectCE.Core
         /// <summary>건설 모드(B)라 화면 아래에 설계도 칸이 떠 있음. 퀵슬롯은 그동안 숨습니다.</summary>
         public static bool BuildMenuOpen { get; set; }
 
-        /// <summary>작업대처럼 제작한 시설을 놓을 자리를 커서로 고르는 중. 좌클릭·우클릭은 그쪽 것입니다.</summary>
+        /// <summary>퀵슬롯에 든 설치물의 미리보기가 떠 있음(12-18부터 마인크래프트처럼 움직이며 조준점으로 고르고, 커서를 풀지 않습니다).</summary>
         public static bool Placing { get; set; }
 
-        /// <summary>커서가 보여야 하는 UI(가방 창·건설 모드·시설 놓기)가 떠 있음. 사냥은 커서 잠금을 풀고 마우스 시점 회전·조준을 멈춥니다.</summary>
-        public static bool CursorWanted => CursorNeeded || BuildMenuOpen || Placing;
+        /// <summary>커서가 보여야 하는 UI(가방 창·건설 모드)가 떠 있음. 사냥은 커서 잠금을 풀고 마우스 시점 회전·조준을 멈춥니다.</summary>
+        public static bool CursorWanted => CursorNeeded || BuildMenuOpen;
 
         /// <summary>
         /// 작업(제작·건설·나무 베기·손질 등) 중에 이동 키를 새로 눌러 "그만두고 움직이겠다"고 한 순간.

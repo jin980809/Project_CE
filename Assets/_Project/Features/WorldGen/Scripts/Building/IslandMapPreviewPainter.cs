@@ -9,8 +9,11 @@ namespace ProjectCE.Features.WorldGen
     /// <summary>
     /// 섬을 만들지 않고 지도 그림만 그린다(대기실 미니맵). 생성 데이터(IslandMap)는 순수 계산이라 다른 스레드에서 돌려 화면이 멈추지 않는다.
     /// 설정·프로필은 인게임 섬과 같은 에셋이어야 같은 그림이 나온다. 씬에는 아웃게임 씬 빌더가 둔다.
+    ///
+    /// 대기실에서 섬 데이터를 미리 계산해 두는 일(<see cref="IslandPrebuild"/>)도 맡는다. 계산 결과는 <see cref="IslandMapCache"/>에 두고
+    /// 섬 씬이 꺼내 쓴다. 미니맵과 미리 계산이 같은 결과를 함께 써서 같은 seed를 두 번 계산하지 않는다.
     /// </summary>
-    public sealed class IslandMapPreviewPainter : MonoBehaviour, IIslandMapPreview
+    public sealed class IslandMapPreviewPainter : MonoBehaviour, IIslandMapPreview, IIslandPrebuilder
     {
         [SerializeField] private IslandSeedSettings _settings;
         [SerializeField] private IslandBiomeProfile _profile;
@@ -19,11 +22,22 @@ namespace ProjectCE.Features.WorldGen
         private long _seed;
         private Task<IslandMapPicture> _last;
 
-        private void OnEnable() => IslandMapPreview.Painter = this;
+        private void OnEnable()
+        {
+            IslandMapPreview.Painter = this;
+            IslandPrebuild.Builder = this;
+        }
 
         private void OnDisable()
         {
             if (ReferenceEquals(IslandMapPreview.Painter, this)) IslandMapPreview.Painter = null;
+            if (ReferenceEquals(IslandPrebuild.Builder, this)) IslandPrebuild.Builder = null;
+        }
+
+        public void Prebuild(long seed)
+        {
+            if (seed <= 0) return;
+            IslandMapCache.Start((ulong)seed, _settings, _profile);
         }
 
         public Task<IslandMapPicture> PaintAsync(long seed)
@@ -38,17 +52,20 @@ namespace ProjectCE.Features.WorldGen
 
         private async Task<IslandMapPicture> Paint(long seed)
         {
-            // 에셋은 메인 스레드에서만 읽는다. 넘기는 것은 값 복사본이다.
-            var shape = _settings.CreateParams();
-            var rules = _profile.CreateRules();
             var clock = Stopwatch.StartNew();
-            var picture = await Task.Run(() =>
+            // 미리 계산 중인 섬 데이터가 있으면 그걸 기다려 쓴다(없으면 여기서 계산을 시작한다).
+            var source = IslandMapCache.Start((ulong)seed, _settings, _profile);
+            if (source == null) throw new System.InvalidOperationException("IslandMapPreviewPainter에 Settings와 Profile을 연결하세요.");
+            var painting = source.ContinueWith(t =>
             {
-                var map = IslandMapGenerator.Generate((ulong)seed, shape, rules);
+                var map = t.Result;
                 var pixels = IslandMapPainter.PaintPixels(map, out int size);
                 var f = map.Field;
                 return new IslandMapPicture(pixels, size, new Rect(f.Origin, f.Origin, f.Size, f.Size));
-            });
+            }, TaskScheduler.Default);
+            // 섬 씬이 이 데이터를 꺼내 고치기 전에 그림이 끝나기를 기다리게 알린다.
+            IslandMapCache.AddReader(source, painting);
+            var picture = await painting;
             Debug.Log($"[IslandMapPreview] 시드 {seed} 지도 그림 {clock.ElapsedMilliseconds}ms");
             return picture;
         }
