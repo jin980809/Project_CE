@@ -642,9 +642,11 @@ namespace ProjectCE.Features.Inventory
             }
             if (IsTree)
             {
-                if (_fall == null || _pieces <= 0) return false;
-                drops = LogDrops(_pieces);
-                return !standing && pieces == _pieces - 1;
+                if (_fall == null || _pieces <= 0 || standing || pieces < 0 || pieces >= _pieces) return false;
+                // 12-18: 한 토막씩만 받으면, 방장 판정과 알림이 엇갈려 하나를 거절할 때 방장 상태로 되돌리고 그 뒤로 계속 어긋나
+                // 마지막 토막이 사라지지 않고 목재만 계속 나왔다. 줄어든 쪽이면 몇 토막이든 받아 방장도 그 수로 맞춘다.
+                for (int cut = _pieces; cut > pieces; cut--) drops += LogDrops(cut);
+                return true;
             }
             if (!Available) return false;
             drops = 1;
