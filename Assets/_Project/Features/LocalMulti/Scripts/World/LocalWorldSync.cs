@@ -285,6 +285,10 @@ namespace ProjectCE.Features.LocalMulti
                 return;
             }
             msg.From = SlotOf(conn);
+            // 12-18: 방장 섬에도 바로 적용한다. 전에는 방장 PC가 모두에게 보낸 이 소식을 다음 프레임에 받아서야 바뀌어서,
+            // 그 사이 같은 채집물의 다음 소식이 오면 옛 상태로 판정해 거절하고 옛 상태를 되돌려 보냈다(통나무 마지막 토막이 다시 생김).
+            // 방장 자신이 찍은 것은 이미 바뀌었고, 아래 소식을 방장 PC가 다시 받아도 같은 상태라 아무것도 바뀌지 않는다.
+            if (node != null && !(conn is LocalConnectionToClient)) node.ApplyRemoteState(msg.Standing, msg.Pieces, msg.Yaw, animate: true);
             NetworkServer.SendToReady(msg);
         }
 

@@ -6,7 +6,7 @@ namespace ProjectCE.Features.Inventory
 {
     /// <summary>
     /// 보관 상자 창. 상자 가까이서 E를 짧게 누르면 가방 창과 함께 열려, 가방 오른쪽에 상자 16칸이 붙는다.
-    /// - 가방 칸 좌클릭: 그 칸을 통째로 상자에 넣기 (또는 상자 창으로 드래그, Shift는 절반)
+    /// - 가방 칸 좌클릭: 그 칸을 통째로 상자에 넣기, 우클릭: 1개만 넣기 (또는 상자 창으로 드래그, Shift는 절반)
     /// - 상자 칸 좌클릭: 통째로 가방에 꺼내기, 우클릭: 1개만 꺼내기 (또는 가방·퀵슬롯으로 드래그)
     ///   드래그를 놓는 판정은 InventoryWindow가 한다(ItemDrag).
     /// - 가방 창을 닫거나 상자에서 멀어지면 닫힌다.
@@ -81,22 +81,33 @@ namespace ProjectCE.Features.Inventory
             _pressedAt = -1;
             // 연료통을 줍거나 들고 있는 중이면 E는 그쪽 것이다.
             if (!tap || PlayerFocus.CursorWanted || PlayerFocus.InteractTaken || (_worker != null && _worker.IsBusy)) return;
+            // 작업대도 가까이 있으면 E는 작업대 몫이다. WorkbenchWindow가 작업대를 열면서 이 상자도 옆에 붙인다(12-18).
+            if (WorkbenchWindow.Nearest(transform.position) != null) return;
             var chest = StorageChest.Nearest(transform.position);
             if (chest != null) Open(chest);
         }
 
         private void Open(StorageChest chest)
         {
+            Attach(chest);
+            _window.Open();
+        }
+
+        /// <summary>가방 창 탭은 그대로 두고 상자 칸만 붙인다(작업대를 열 때 옆 상자를 같이 띄우는 데 씀).</summary>
+        public void Attach(StorageChest chest)
+        {
+            if (chest == null) return;
             _chest = chest;
             StorageChest.LocalBag = _bag;
             InventoryWindow.BagSlotClick = PutFromBag;
-            _window.Open();
+            InventoryWindow.BagSlotRightClick = PutOneFromBag;
         }
 
         private void Close()
         {
             _chest = null;
             if (InventoryWindow.BagSlotClick == (System.Func<PlayerInventory, int, bool>)PutFromBag) InventoryWindow.BagSlotClick = null;
+            if (InventoryWindow.BagSlotRightClick == (System.Func<PlayerInventory, int, bool>)PutOneFromBag) InventoryWindow.BagSlotRightClick = null;
             InventoryWindow.ExtraWidth = 0;
         }
 
@@ -104,6 +115,13 @@ namespace ProjectCE.Features.Inventory
         {
             if (_chest == null) return false;
             _chest.PutFromBag(bag, index);
+            return true;
+        }
+
+        private bool PutOneFromBag(PlayerInventory bag, int index)
+        {
+            if (_chest == null) return false;
+            _chest.PutFromBag(bag, index, 1);
             return true;
         }
 
@@ -128,7 +146,11 @@ namespace ProjectCE.Features.Inventory
                 if (!ReferenceEquals(_chest, null)) return;
                 if (Event.current.type != EventType.Repaint || PlayerFocus.CursorWanted || (_worker != null && _worker.IsBusy)) return;
                 bool nearChest = StorageChest.Nearest(transform.position) != null;
-                string prompt = nearChest ? "[E 짧게] 보관 상자 열기"
+                var bench = WorkbenchWindow.Nearest(transform.position);
+                bool nearBench = bench != null;
+                bool besideChest = nearBench && WorkbenchWindow.ChestBeside(bench, transform.position) != null;
+                string prompt = nearBench ? (besideChest ?"[E 짧게] 작업대 쓰기 (옆 보관 상자도 같이 열림)" : "[E 짧게] 작업대 쓰기")
+                    : nearChest ? "[E 짧게] 보관 상자 열기"
                     : Workbench.Near(transform.position) ? "[E 짧게] 작업대 쓰기" : null;
                 if (prompt == null) return;
                 MakeStyles();
@@ -141,7 +163,8 @@ namespace ProjectCE.Features.Inventory
             }
             if (!_window.IsOpen) return;
             MakeStyles();
-            float s = Scale;
+            // 가방 창과 같은 배율(화면이 좁으면 가방 창이 둘 다 들어가게 줄인 값)로 그린다.
+            float s = InventoryWindow.WindowScale;
             _title.fontSize = Mathf.RoundToInt(18 * s);
             _count.fontSize = Mathf.RoundToInt(15 * s);
             _name.fontSize = Mathf.RoundToInt(12 * s);
@@ -182,7 +205,9 @@ namespace ProjectCE.Features.Inventory
                 DurabilityBar.Draw(rect, slot.Type, slot.Durability, s);
                 if (!over) continue;
                 string wear = DurabilityBar.Text(slot.Type, slot.Durability);
-                hover = ResourceTypeNames.Korean(slot.Type) + " " + slot.Count + (wear != null ? "  ·  " + wear : "") + "   ·   좌클릭: 모두 꺼내기   ·   우클릭: 1개 꺼내기   ·   드래그: 가방으로";
+                hover = ResourceTypeNames.Korean(slot.Type) + " " + slot.Count + (wear != null ? "  ·  " + wear : "")
+                    + (_window.CraftTabOpen ? "   ·   좌클릭: 재료 1개 넣기 (Shift: 모자란 만큼)" : "   ·   좌클릭: 모두 꺼내기")
+                    + "   ·   우클릭: 1개 꺼내기   ·   드래그: 가방으로";
                 if (e.type != EventType.MouseDown || (e.button != 0 && e.button != 1)) continue;
                 // 좌클릭은 눌러 두고 뗄 때 판정한다(그냥 떼면 모두 꺼내기, 끌면 드래그). 우클릭은 바로 1개.
                 if (e.button == 0) ItemDrag.Press(ItemDrag.Source.Chest, i, slot.Type, slot.Count, e.shift, e.mousePosition);
@@ -190,7 +215,7 @@ namespace ProjectCE.Features.Inventory
                 e.Use();
             }
             GUI.Label(new Rect(panel.x, panel.yMax - pad - 34 * s, width, 40 * s),
-                hover ?? "가방 칸 좌클릭·드래그: 상자에 넣기\n상자에서 멀어지거나 Tab: 닫기", _footer);
+                hover ?? "가방 칸 좌클릭·드래그: 상자에 넣기 · 우클릭: 1개 넣기\n상자에서 멀어지거나 Tab: 닫기", _footer);
         }
 
         private void MakeStyles()

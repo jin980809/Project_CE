@@ -19,12 +19,11 @@ namespace ProjectCE.Features.Hunting
             if (visual == null) return null;
             var box = LocalBox(root);
             int axis = Longest(box.size);
-            // 꼬리지느러미가 길게 뻗어 있어서, 원점(몸 가운데)에서 더 가까운 끝이 머리다.
-            var head = Vector3.zero;
-            head[axis] = Mathf.Abs(box.max[axis]) <= Mathf.Abs(box.min[axis]) ? 1 : -1;
             // 나머지 두 축 중 높이가 더 크다(등지느러미). 등지느러미가 배보다 더 튀어나와 있다.
             int a1 = (axis + 1) % 3, a2 = (axis + 2) % 3;
             int upAxis = box.size[a1] >= box.size[a2] ? a1 : a2;
+            var head = Vector3.zero;
+            head[axis] = HeadSign(root, box, axis, upAxis == a1 ? a2 : a1);
             var up = Vector3.zero;
             up[upAxis] = Mathf.Abs(box.max[upAxis]) >= Mathf.Abs(box.min[upAxis]) ? 1 : -1;
             var turn = Quaternion.Inverse(Quaternion.LookRotation(head, up));
@@ -95,6 +94,33 @@ namespace ProjectCE.Features.Hunting
                 }
             }
             return box;
+        }
+
+        // 물고기 머리 쪽(+1이면 길이 축 +쪽). 꼬리지느러미는 얇은 판이라, 양 끝 HeadEnd(길이 비율)의 몸 두께(widthAxis 폭)가 두꺼운 쪽이 머리다.
+        // 예전에는 "원점(몸 가운데)에서 더 가까운 끝이 머리"로 봤는데, 날생선 모델을 팩 농어(PackFishItem)로 바꾸며 몸 한가운데를 원점으로
+        // 옮기고 앞으로 조금 밀어(Nudge) 둬서 머리가 더 멀어졌다. 그래서 헤엄치는 물고기·작살·낚싯바늘 물고기가 모두 뒤를 보고 있었다(12-18 사용자).
+        // 메시를 읽을 수 없으면 예전 방식으로 본다.
+        const float HeadEnd = .15f;
+        private static float HeadSign(Transform root, Bounds box, int axis, int widthAxis)
+        {
+            float length = box.size[axis], lowEnd = box.min[axis] + length * HeadEnd, highEnd = box.max[axis] - length * HeadEnd;
+            float lowMin = float.MaxValue, lowMax = float.MinValue, highMin = float.MaxValue, highMax = float.MinValue;
+            var vertices = new System.Collections.Generic.List<Vector3>();
+            foreach (var filter in root.GetComponentsInChildren<MeshFilter>())
+            {
+                var mesh = filter.sharedMesh;
+                if (mesh == null || !mesh.isReadable) continue;
+                mesh.GetVertices(vertices);
+                foreach (var v in vertices)
+                {
+                    var p = root.InverseTransformPoint(filter.transform.TransformPoint(v));
+                    float w = p[widthAxis];
+                    if (p[axis] <= lowEnd) { lowMin = Mathf.Min(lowMin, w); lowMax = Mathf.Max(lowMax, w); }
+                    else if (p[axis] >= highEnd) { highMin = Mathf.Min(highMin, w); highMax = Mathf.Max(highMax, w); }
+                }
+            }
+            if (lowMax >= lowMin && highMax >= highMin) return highMax - highMin >= lowMax - lowMin ? 1 : -1;
+            return Mathf.Abs(box.max[axis]) <= Mathf.Abs(box.min[axis]) ? 1 : -1;
         }
 
         private static int Longest(Vector3 size) => size.x >= size.y && size.x >= size.z ? 0 : size.y >= size.z ? 1 : 2;

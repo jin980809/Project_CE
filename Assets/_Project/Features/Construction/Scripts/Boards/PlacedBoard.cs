@@ -209,7 +209,8 @@ namespace ProjectCE.Features.Construction
         {
             gameObject.SetActive(false);
             Destroy(gameObject);
-            return IsDoor ? DoorRefund : Refund;
+            // 킷 대신 만들 때 든 재료 전부(12-18).
+            return Salvage.Breakdown(IsDoor ? DoorRefund : Refund);
         }
 
         // ---- 재질
