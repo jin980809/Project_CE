@@ -18,7 +18,7 @@ namespace ProjectCE.Features.Outgame
 
         public Kind State { get; }
 
-        /// <summary>섬 seed와 생성기 버전. Visited일 때만 있다.</summary>
+        /// <summary>섬 seed와 생성기 버전. 방장이 알려 주면 상태와 상관없이 있다(참가자가 대기실에서 섬 데이터를 미리 계산하는 데 씀). 모르면 0.</summary>
         public long Seed { get; }
         public int GenVersion { get; }
 

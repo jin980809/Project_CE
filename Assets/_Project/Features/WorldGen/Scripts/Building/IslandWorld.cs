@@ -130,9 +130,14 @@ namespace ProjectCE.Features.WorldGen
             var total = Stopwatch.StartNew();
 
             var sw = Stopwatch.StartNew();
+            // 프로필의 유효 항목 목록(ValidObjects 등)을 채우므로 미리 계산한 데이터를 써도 부른다.
             var rules = _profile.CreateRules();
-            Map = IslandMapGenerator.Generate(seed, _settings.CreateParams(), rules);
+            // 대기실에서 같은 seed로 미리 계산해 두었으면 그걸 쓴다(덜 끝났으면 기다림). 없으면 지금 계산한다.
+            IslandMap cached = null;
+            bool prebuilt = Application.isPlaying && IslandMapCache.TryTake(seed, _settings, _profile, out cached, out _);
+            Map = prebuilt ? cached : IslandMapGenerator.Generate(seed, _settings.CreateParams(), rules);
             long genMs = sw.ElapsedMilliseconds;
+            if (prebuilt) Debug.Log($"[IslandWorld] 시드 {seed} 대기실에서 미리 계산한 섬 데이터를 씁니다(기다린 시간 {genMs}ms).", this);
             ReportValidation();
 
             if (mayAdopt)
