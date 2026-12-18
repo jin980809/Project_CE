@@ -328,7 +328,8 @@ namespace ProjectCE.Features.Hunting
                     break;
                 case State.Flinch:
                     Face(toPlayer, AlertTurn * dt);
-                    if (timer <= 0) BeginCharge(player);
+                    // 물속 생존자에게는 돌진하지 않고 경계로 돌아가 물가에서 기다린다(WaitAtShore).
+                    if (timer <= 0) { if (island.DeepWater(player)) BeginAlert(); else BeginCharge(player); }
                     break;
                 case State.Charge:
                     Charge(dt, player);
@@ -414,6 +415,12 @@ namespace ProjectCE.Features.Hunting
 
         void Charge(float dt, Vector3 player)
         {
+            // 돌진 중에 생존자가 물에 들어가면(노린 바위가 없을 때) 미끄러지며 멈춘다. 그대로 달리면 물가에 부딪혀 멍해졌다(12-18 사용자).
+            if (ramLock == null && island.DeepWater(player))
+            {
+                EndCharge(false);
+                return;
+            }
             speed = Mathf.MoveTowards(speed, ChargeSpeed, ChargeSpeed / ChargeRamp * dt);
             // 박치기 바위 유도: 바위 앞에서 기다리던 생존자를 향해 바위 가까이 왔으면 바위를 노린다(한 번 노리면 돌진이 끝날 때까지).
             if (ramLock == null && island.RamLure(Nose, heading, player, RamCommit, RamLureNear, RamAngle, out var rock)) ramLock = rock;

@@ -592,11 +592,13 @@ namespace ProjectCE.Features.Hunting
         }
 
         /// <summary>
-        /// 짐승이 들어가지 못하는 깊은 연못 물인지(물가 바닥 기준 수심이 AnimalWadeDepth 넘음).
-        /// 늑대는 불 곁처럼 이런 곳의 생존자를 쫓아 들어가지 않고 가장자리에서 기다린다(Repels).
+        /// 짐승이 들어가지 못하는 물인지: 깊은 연못 물(물가 바닥 기준 수심이 AnimalWadeDepth 넘음)이나 바다(땅이 해수면 아래, GroundHit 못 함).
+        /// 늑대는 불 곁처럼 이런 곳의 생존자를 쫓아 들어가지 않고 가장자리에서 기다리고(Repels), 멧돼지는 물가에서 앞발을 구르며 기다린다.
+        /// 예전에는 연못만 봐서, 바다에 들어간 생존자에게 멧돼지가 계속 돌진해 물가에 부딪혀 멍해지기를 되풀이했다(12-18 사용자).
         /// </summary>
         internal bool DeepWater(Vector3 point) =>
-            waterMap != null && waterMap.TryGetPondColumn(point, out _, out float depth) && depth > AnimalWadeDepth;
+            (waterMap != null && waterMap.TryGetPondColumn(point, out _, out float depth) && depth > AnimalWadeDepth)
+            || !GroundHit(point, out _);
 
         // 물이 아닌 땅. 바다는 해수면 높이로 거르고, 연못은 해수면보다 높아서 섬의 물 지도(IWaterMap)에 따로 묻는다.
         // 예전에는 연못을 걸러 내지 않아 짐승이 연못 속으로 그냥 걸어 들어가고, 연못 바닥에 짐승·모닥불이 놓이기도 했다.
