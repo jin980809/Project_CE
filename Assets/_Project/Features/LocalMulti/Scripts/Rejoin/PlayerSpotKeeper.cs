@@ -17,8 +17,8 @@ namespace ProjectCE.Features.LocalMulti
         private const float RecordSeconds = .25f;
         // 보낸 자리에 이만큼(m) 가까워지면 도착한 것으로 본다. 자리가 막히면 몇 m 옆에 설 수 있다.
         private const float ArriveDistance = 6f;
-        // 이 시간(초)이 지나도 도착하지 않으면 포기하고 지금 자리를 적는다.
-        private const float ArriveSeconds = 10f;
+        // 이 시간(초)이 지나도 도착하지 않으면 포기하고 지금 자리를 적는다. 참가자가 섬을 만드는 데 1분 넘게 걸려서 넉넉히 둔다.
+        private const float ArriveSeconds = 180f;
         // 첫 가방 보고 뒤 그 사람의 위치가 방장에게 도착할 여유(초). 그 전의 아바타는 원점에 있다.
         private const float SettleSeconds = 1f;
         // 모닥불에서 이만큼(수평 m) 안에 앉아야 그 불에 앉은 것으로 본다(지도 맞춰 보기 LocalMapSync와 같은 거리).

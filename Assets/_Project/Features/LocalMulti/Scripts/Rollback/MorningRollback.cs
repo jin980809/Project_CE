@@ -35,7 +35,8 @@ namespace ProjectCE.Features.LocalMulti
 
         // 새 섬의 첫 아침 저장본은 섬이 열리자마자 만들어져서, 그때는 가방을 보고한 사람이 없다.
         // 그대로 두면 첫날에는 사람이 되돌아가지 않는다. 처음 이 시간(초) 안에 들어온 사람까지 담아 다시 저장한다.
-        private const float FirstMorningSeconds = 60f;
+        // 참가자는 자기 PC에서 섬을 만드는 데 1분 넘게 걸려서 넉넉히 둔다(12-18).
+        private const float FirstMorningSeconds = 180f;
         // 들어온 직후의 시작 옷·가방이 보고될 시간.
         private const float ReportSettleSeconds = 3f;
 

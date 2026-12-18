@@ -56,7 +56,16 @@ namespace ProjectCE.Features.LocalMulti
             LocalSession.RoomName = roomName;
             Discovery.StopSearching();
             SetPort(LocalSession.GamePort);
-            StartHost();
+            try
+            {
+                StartHost();
+            }
+            catch (System.Exception e)
+            {
+                // 포트가 이미 쓰이면 KCP가 예외를 던진다. 아래에서 반쯤 켜진 상태를 끈다(안 끄면 다음 시도가 "already started"로 막힘).
+                Debug.LogWarning("[LocalMulti] 방을 열지 못했습니다: " + e.Message);
+            }
+
             if (!NetworkServer.active)
             {
                 StopHost();
