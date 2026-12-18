@@ -25,6 +25,8 @@ namespace ProjectCE.Features.Construction
         private const float MinBottom = .15f;
         // 묶음끼리 겹침을 볼 때 상자를 이만큼(m) 줄인다. 두께(.33)의 반보다 커서, 맞닿거나 모서리에서 엇갈리는 건 겹침이 아니다.
         private const float Shrink = .18f;
+        // 1m 쪽(폭·길이)은 조금만 줄인다. 1/3m 격자라 1/3·2/3m 어긋나게 겹친 것도 잡아야 한다(12-18, 전엔 1m 쪽도 Shrink만큼 줄여 2/3m 겹침을 놓침).
+        private const float EdgeShrink = .05f;
         private const float L = PlacedBoard.Length;
         // 이 놓기의 길이(문 3m, 묶음 1m).
         private float Span => PlacedBoard.LengthOf(_door);
@@ -289,16 +291,19 @@ namespace ProjectCE.Features.Construction
             return new Vector3(Mathf.Abs(size.x), Mathf.Abs(size.y), Mathf.Abs(size.z)) * .5f;
         }
 
-        // 두 묶음이 같은 자리를 차지하는지: 각 축을 Shrink만큼 줄인 상자끼리 겹치는지.
+        // 두 묶음이 같은 자리를 차지하는지: 두께 축은 Shrink, 1m 이상인 축은 EdgeShrink만큼 줄인 상자끼리 겹치는지.
         internal static bool Overlap(Vector3 a, Vector3 aHalf, Vector3 b, Vector3 bHalf)
         {
             for (int i = 0; i < 3; i++)
             {
-                float ra = Mathf.Max(0f, aHalf[i] - Shrink), rb = Mathf.Max(0f, bHalf[i] - Shrink);
+                float ra = Mathf.Max(0f, aHalf[i] - ShrinkOf(aHalf[i])), rb = Mathf.Max(0f, bHalf[i] - ShrinkOf(bHalf[i]));
                 if (Mathf.Abs(a[i] - b[i]) > ra + rb + 1e-3f) return false;
             }
             return true;
         }
+
+        // 두께 축(반 크기가 두께의 반 .165)만 크게 줄여, 맞닿거나 모서리에서 엇갈리는 건 겹침이 아니게.
+        private static float ShrinkOf(float half) => half < T ? Shrink : EdgeShrink;
 
         private static bool Validate(Vector3 center, Quaternion rotation, Transform person, bool door, out string reason)
         {
