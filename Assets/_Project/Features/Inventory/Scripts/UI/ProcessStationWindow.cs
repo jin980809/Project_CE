@@ -370,13 +370,19 @@ namespace ProjectCE.Features.Inventory
                 Fill(Shrink(lower, 3 * s), vesselInside);
                 var waterRect = new Rect(ux + 12 * s, lower.y + 8 * s, cell, cell);
                 // 관: 위 통 오른쪽에서 나와 소금 칸 위로 내려간다.
+                // 12-18 사용자: 연못물은 소금이 안 나오므로 관과 소금 칸을 아예 그리지 않는다.
+                var held = _station.GetSlot(i);
+                bool salty = held.Empty || held.Type != ResourceType.PondWater;
                 var saltRect = new Rect(upper.xMax + pipeGap, lower.y + (lower.height - saltSize) * .5f, saltSize, saltSize);
-                float pipeY = upper.y + upper.height * .45f, pipeX = saltRect.center.x;
-                var pipe = new Color(.62f, .5f, .32f);
-                Fill(new Rect(upper.xMax, pipeY - 2 * s, pipeX - upper.xMax + 2 * s, 4 * s), pipe);
-                Fill(new Rect(pipeX - 2 * s, pipeY, 4 * s, saltRect.y - pipeY), pipe);
+                if (salty)
+                {
+                    float pipeY = upper.y + upper.height * .45f, pipeX = saltRect.center.x;
+                    var pipe = new Color(.62f, .5f, .32f);
+                    Fill(new Rect(upper.xMax, pipeY - 2 * s, pipeX - upper.xMax + 2 * s, 4 * s), pipe);
+                    Fill(new Rect(pipeX - 2 * s, pipeY, 4 * s, saltRect.y - pipeY), pipe);
+                }
                 hover = DrawOutput(waterRect, i, ResourceType.PureWater, "정제수", s, e) ?? hover;
-                hover = DrawOutput(saltRect, i, ResourceType.Salt, "소금", s, e) ?? hover;
+                if (salty) hover = DrawOutput(saltRect, i, ResourceType.Salt, "소금", s, e) ?? hover;
             }
             return hover;
         }
@@ -455,6 +461,8 @@ namespace ProjectCE.Features.Inventory
                 case ProcessStation.Stage.Burnt:
                     return name + " · 탔어요 · 좌클릭: 꺼내기";
                 case ProcessStation.Stage.Done:
+                    if (ProcessStation.Vanishes(_station.GetSlot(i).Recipe))
+                        return name + " · 다 됐어요(" + Mathf.CeilToInt(_station.Remaining(i)) + "초 뒤 졸아 없어짐)" + paused + " · 좌클릭: 꺼내기";
                     return _station.GetSlot(i).Recipe.BurnSeconds > 0f
                         ? name + " · 다 됐어요(" + Mathf.CeilToInt(_station.Remaining(i)) + "초 뒤 탐)" + paused + " · 좌클릭: 꺼내기"
                         : name + " · 다 됐어요 · 좌클릭: 꺼내기";

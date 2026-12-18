@@ -107,8 +107,17 @@ namespace ProjectCE.Core
         {
             if (!IsRunning) return;
             float dt = Time.deltaTime;
+            bool gone = false;
             for (int i = 0; i < _slots.Length; i++)
-                if (!_slots[i].Empty) _slots[i].Elapsed += dt;
+            {
+                if (_slots[i].Empty) continue;
+                _slots[i].Elapsed += dt;
+                // 다 졸아 없어지는 것은 꺼내지 않아도 칸을 비운다. 시간으로 정해지므로 방장·참가자가 따로 비워도 같다.
+                if (!Vanishes(_slots[i].Recipe) || StageOf(i) != Stage.Burnt) continue;
+                _slots[i] = default;
+                gone = true;
+            }
+            if (gone) Changed?.Invoke();
         }
 
         public void Setup(string title, string accepts, int slots, params Recipe[] recipes)
@@ -126,6 +135,13 @@ namespace ProjectCE.Core
         /// <summary>다 된 뒤 burnSeconds가 더 지나면 burnt가 나오는 바꾸는 법(모닥불 고기).</summary>
         public static Recipe MakeBurnable(ResourceType input, float seconds, ResourceCost done, float burnSeconds, ResourceCost burnt) =>
             new Recipe { Input = input, InputCount = 1, Seconds = seconds, Outputs = new[] { done }, BurnSeconds = burnSeconds, Burnt = new[] { burnt } };
+
+        /// <summary>다 된 뒤 goneSeconds가 더 지나면 아무것도 남지 않고 칸이 저절로 비는 바꾸는 법(모닥불에 끓인 물이 다 졸아 없어짐, 12-18).</summary>
+        public static Recipe MakeVanishing(ResourceType input, float seconds, ResourceCost done, float goneSeconds) =>
+            new Recipe { Input = input, InputCount = 1, Seconds = seconds, Outputs = new[] { done }, BurnSeconds = goneSeconds, Burnt = Array.Empty<ResourceCost>() };
+
+        /// <summary>다 지나면 저절로 없어지는 것인지(타서 남는 것이 없음).</summary>
+        public static bool Vanishes(Recipe recipe) => recipe != null && recipe.BurnSeconds > 0f && recipe.Burnt != null && recipe.Burnt.Length == 0;
 
         /// <summary>position에서 가장 가까운, 쓸 수 있는 거리 안의 시설. 없으면 null.</summary>
         public static ProcessStation Nearest(Vector3 position)
