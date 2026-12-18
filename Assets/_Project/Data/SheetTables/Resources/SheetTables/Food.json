@@ -13,6 +13,6 @@
     { "ID": 6610, "ItemID": 6451, "FullnessAdd": 0, "HydrationAdd": -1000, "SpoilPer10s": 0, "Raw": false, "Poisonous": false },
     { "ID": 6611, "ItemID": 6452, "FullnessAdd": 0, "HydrationAdd": 2500, "SpoilPer10s": 0, "Raw": false, "Poisonous": false },
     { "ID": 6612, "ItemID": 6453, "FullnessAdd": 0, "HydrationAdd": 2500, "SpoilPer10s": 0, "Raw": false, "Poisonous": false },
-    { "ID": 6613, "ItemID": 6454, "FullnessAdd": 0, "HydrationAdd": 3000, "SpoilPer10s": 0, "Raw": false, "Poisonous": false }
+    { "ID": 6613, "ItemID": 6454, "FullnessAdd": 0, "HydrationAdd": 5000, "SpoilPer10s": 0, "Raw": false, "Poisonous": false }
   ]
 }

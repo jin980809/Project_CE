@@ -49,7 +49,7 @@ namespace ProjectCE.Core
                 case ResourceType.SeaWater: return -10;
                 case ResourceType.PondWater: return 25;
                 case ResourceType.BoiledWater: return 25;
-                case ResourceType.PureWater: return 30;
+                case ResourceType.PureWater: return 50;
                 case ResourceType.RoastMeat:
                 case ResourceType.Meat: return 5;
                 case ResourceType.SmallRoastMeat:
