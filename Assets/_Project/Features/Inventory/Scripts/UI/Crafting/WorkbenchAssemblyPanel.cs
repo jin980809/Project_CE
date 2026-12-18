@@ -21,8 +21,9 @@ namespace ProjectCE.Features.Inventory
     /// </summary>
     internal sealed class WorkbenchAssemblyPanel : ICraftPanel
     {
-        public const float PreferredWidth = 600;
-        public static float PreferredHeight(float s) => 470 * s;
+        // 12-18 사용자: 작업대 옆에 보관 상자까지 같이 띄우면 1080p 이하 16:9 화면에서 넘쳐서 600 → 480, 470 → 430으로 줄였다.
+        public const float PreferredWidth = 480;
+        public static float PreferredHeight(float s) => 430 * s;
 
         private static readonly Color ListColor = new Color(.09f, .115f, .11f, 1f);
         private static readonly Color HeaderColor = new Color(.11f, .14f, .13f, 1f);
@@ -129,6 +130,22 @@ namespace ProjectCE.Features.Inventory
             if (!_store.TrySpend(new[] { new ResourceCost(type, add) }, null)) return true;
             _placed[type] = placed + add;
             return true;
+        }
+
+        /// <summary>고른 제작법에 type이 아직 몇 개 더 들어가야 하는지(재료가 아니거나 고른 것이 없으면 0). 옆 상자에서 꺼낼 개수를 정할 때 쓴다.</summary>
+        public int Missing(ResourceType type)
+        {
+            if (_selected == null) return 0;
+            return Mathf.Max(0, Need(_selected, type) * _batch - Placed(type));
+        }
+
+        /// <summary>type을 더 넣을 수 없을 때 까닭을 띄운다(고른 것 없음·재료 아님·다 넣음).</summary>
+        public void Explain(ResourceType type)
+        {
+            string name = ResourceTypeNames.Korean(type);
+            if (_selected == null) Notice("왼쪽 목록에서 만들 것을 먼저 고르세요");
+            else if (Need(_selected, type) <= 0) Notice(name + "은(는) " + _selected.Name + " 재료가 아니에요");
+            else Notice(name + "은(는) 다 넣었어요");
         }
 
         private static int Need(CraftingRecipe recipe, ResourceType type)

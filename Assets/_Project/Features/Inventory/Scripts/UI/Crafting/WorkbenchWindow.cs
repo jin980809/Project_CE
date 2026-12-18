@@ -7,7 +7,7 @@ namespace ProjectCE.Features.Inventory
     /// <summary>
     /// 작업대 가까이서 E를 짧게 누르면 가방 창을 작업대 탭으로 연다(작업대 제작법만 만드는 "ㅁ + ㅁ = ㅇ" 패널).
     /// - 작업대에서 멀어지거나, 작업대가 철거되거나, 가방 창을 닫으면 작업대 탭이 닫힌다.
-    /// - 보관 상자도 E를 쓰므로, 상자가 가까이 있으면 상자가 먼저다(둘이 같이 열리지 않게).
+    /// - 보관 상자도 가까이 있으면 작업대가 먼저 열리고 그 상자를 가방 오른쪽에 같이 띄운다(12-18). 작업대 탭에서 상자 칸을 누르면 재료로 넣는다.
     /// - E는 사냥(줍기·손질·모닥불)·건설·연료통도 쓰므로 StorageChestWindow와 같은 조건으로 양보한다.
     /// 화면 아래 "[E 짧게] 작업대 쓰기" 안내는 StorageChestWindow가 상자 안내와 같이 그린다.
     /// </summary>
@@ -20,6 +20,7 @@ namespace ProjectCE.Features.Inventory
         private const float CloseRange = 3f;
 
         private InventoryWindow _window;
+        private StorageChestWindow _chestWindow;
         private IConstructionWorker _worker;
         private Workbench _bench;
         private float _pressedAt = -1;
@@ -29,6 +30,7 @@ namespace ProjectCE.Features.Inventory
         private void Awake()
         {
             _window = GetComponent<InventoryWindow>();
+            _chestWindow = GetComponent<StorageChestWindow>();
             _worker = GetComponent<IConstructionWorker>();
         }
 
@@ -38,13 +40,12 @@ namespace ProjectCE.Features.Inventory
             Close();
         }
 
-        // E로 열 수 있는 가장 가까운 작업대에 흰 테두리(12-11). 보관 상자가 가까우면 E는 상자 몫이라 그리지 않는다.
+        // E로 열 수 있는 가장 가까운 작업대에 흰 테두리(12-11). 옆에 보관 상자가 있어도 E는 작업대가 먼저다(12-18).
         private readonly OutlineMarker _outline = new OutlineMarker();
 
         private void LateUpdate()
         {
-            bool can = ReferenceEquals(_bench, null) && !PlayerFocus.CursorWanted && !PlayerFocus.InteractTaken && !(_worker != null && _worker.IsBusy)
-                && StorageChest.Nearest(transform.position) == null;
+            bool can = ReferenceEquals(_bench, null) && !PlayerFocus.CursorWanted && !PlayerFocus.InteractTaken && !(_worker != null && _worker.IsBusy);
             var bench = can ? Nearest(transform.position) : null;
             _outline.Set(bench != null ? bench.gameObject : null);
         }
@@ -66,7 +67,6 @@ namespace ProjectCE.Features.Inventory
             bool tap = Time.unscaledTime - _pressedAt <= TapSeconds;
             _pressedAt = -1;
             if (!tap || PlayerFocus.CursorWanted || PlayerFocus.InteractTaken || (_worker != null && _worker.IsBusy)) return;
-            if (StorageChest.Nearest(transform.position) != null) return;
             var bench = Nearest(transform.position);
             if (bench != null) Open(bench);
         }
@@ -90,6 +90,9 @@ namespace ProjectCE.Features.Inventory
         {
             _bench = bench;
             _window.OpenWorkbench();
+            // 옆에 보관 상자가 있으면 같이 띄워 그 안의 재료도 쓰게 한다(12-18).
+            if (_chestWindow == null) _chestWindow = GetComponent<StorageChestWindow>();
+            if (_chestWindow != null && ReferenceEquals(_chestWindow.Current, null)) _chestWindow.Attach(StorageChest.Nearest(transform.position));
         }
 
         private void Close()
