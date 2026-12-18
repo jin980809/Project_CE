@@ -4113,14 +4113,33 @@ namespace ProjectCE.Features.Hunting
                 // 몸통이 나무 속으로 들어갔다(몸보다 좁은 나무 사이도 지나가려 함). 이제 몸 폭(AnimalBody)만 한 구로 쓸어 본다.
                 // 구는 .3~.7m 높이를 덮어 예전 두 레이 높이와 같다(그보다 낮은 돌은 지금처럼 넘는다).
                 var center = from + Vector3.up * AnimalBodyLift;
-                if (Physics.SphereCast(center, AnimalBody, ray, out _, reach, world.ObstacleMask, QueryTriggerInteraction.Ignore))
-                    return false;
+                if (BodyBlocked(center, ray, delta.magnitude, reach)) return false;
                 if (!BodyLeaves(center, hit.point + Vector3.up * AnimalBodyLift)) return false;
-                if (!ForkClear(from, hit.point, ray)) return false;
+                if (!ForkClear(from, hit.point)) return false;
             }
             next = hit.point;
             up = hit.normal;
             return true;
+        }
+
+        // 몸통 구를 걸음 방향으로 reach만큼 쓸어 막는 것이 있으면 true.
+        // 나무 둘레(TreeRing)가 있는 줄기는 둘레 판정이 몸을 떼어 놓으므로, 몸 앞(BoarFront 0.8m)까지 미리 보지 않고 RingFront만 본다.
+        // 0.8m를 미리 보면 기둥에 붙은 생존자에게서 0.8m 앞에서 멈춰 늑대가 물지 못했다(12-18 영상).
+        const float RingFront = .3f;
+        static readonly RaycastHit[] bodyHits = new RaycastHit[16];
+
+        bool BodyBlocked(Vector3 center, Vector3 ray, float step, float reach)
+        {
+            int n = Physics.SphereCastNonAlloc(center, AnimalBody, ray, bodyHits, reach, world.ObstacleMask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+            {
+                var h = bodyHits[i];
+                // 처음부터 겹쳐 있던 것(거리 0)은 SphereCast처럼 보지 않는다. 겹쳐 있는 몸은 BodyLeaves가 다룬다.
+                if (h.distance <= 0 && h.point == Vector3.zero) continue;
+                if (h.distance > step + RingFront && RingOf(h.collider).Radius > 0) continue;
+                return true;
+            }
+            return false;
         }
 
         // 짐승 몸통을 나타내는 구: 반지름(m)과 땅에서 띄운 중심 높이(m). 늑대(배율 1.5)·멧돼지·사슴의 몸통 반폭 정도.
@@ -4155,16 +4174,19 @@ namespace ProjectCE.Features.Hunting
         // 생존자가 뿌리 사이에 서 있으면 다가오지 못했다. 사슴·멧돼지·늑대·새끼 늑대 모두 이 걸음 판정(BoarStep)을 쓴다.
         // (12-17·12-18 오전의 갈래 판정은 밑동 세운 캡슐만 나무로 알아봤는데, 그 캡슐은 ResourceNode가 지워 한 번도 돌지 않았다.)
         // 그래서 짐승에게는 나무를 매끈한 원기둥으로 보게 한다: 줄기 메시에서 짐승 키 높이까지 뿌리·가지가 가장 멀리 뻗은 거리를
-        // 반지름으로 잡고, 몸통·머리가 그 원 안으로 들어가는 걸음만 막는다. 물리 충돌체가 아니라 계산이라 화살·생존자는 그대로다.
+        // 반지름으로 잡고, 몸통이 그 원 안으로 들어가는 걸음만 막는다. 물리 충돌체가 아니라 계산이라 화살·생존자는 그대로다.
         const string TrunkHolderName = "TrunkCollider";
         // 원을 잴 높이: 줄기 메시 맨 아래(땅속에 조금 묻힘)부터 이만큼(m). 짐승 머리(약 1m)와 땅속 0.3~0.5m를 덮는다.
         const float RingBand = 1.6f;
         // 원 안쪽을 볼 범위(m): 가장 큰 원(기운 판다누스 약 1.5m) + 몸 반폭 + 머리 앞 거리보다 넉넉히.
         const float RingSearch = 3f;
-        // 머리 점: 몸 중심에서 앞쪽 거리와 둘레에 둘 여유(m). 늑대·사슴 주둥이(PackBodies × 배율)가 0.6~0.7m 앞.
-        const float RingHead = .65f, RingHeadGap = .1f;
+        // 생겨나는 자리처럼 보는 쪽을 모를 때 둘레에 더 둘 여유(m): 머리가 어느 쪽을 봐도 원 밖이게(주둥이가 0.6~0.7m 앞).
+        const float RingHead = .65f;
+        // 걷는 짐승이 "바깥으로 빠져나오기"를 시작할 깊이(m). 둘레를 따라 미끄러지는 걸음은 원 가장자리에서 아주 조금 안으로
+        // 들 수 있는데, 조금만 들어도 빠져나오기를 켜면 "바깥으로 ↔ 가려던 쪽"이 매 프레임 바뀌어 버벅거렸다(12-18 영상).
+        const float RingEscape = .12f;
         static readonly Collider[] ringOverlaps = new Collider[64];
-        // 줄기 충돌체마다 원(세계 좌표 축 x·z, 원 높이 범위 y(아래)·w(위), 반지름은 따로). 나무 줄기가 아니면 반지름 0.
+        // 줄기 충돌체마다 둘레. 나무 줄기가 아니면 반지름 0.
         readonly Dictionary<Collider, TreeRing> treeRings = new Dictionary<Collider, TreeRing>();
 
         struct TreeRing
@@ -4173,40 +4195,37 @@ namespace ProjectCE.Features.Hunting
             internal float Radius, Bottom, Top;
         }
 
-        // to(땅)에서 dir을 보고 선 짐승 몸통·머리가 나무 둘레 안에 들지 않으면 true.
-        // 이미 들어 있으면(밀려 들어감·돌아서다 머리가 들어감) 더 깊이 들어가지 않는 걸음은 허락한다(둘레를 따라 미끄러지며 빠져나오게).
-        bool ForkClear(Vector3 from, Vector3 to, Vector3 dir)
+        // to(땅)에 선 짐승 몸통이 나무 둘레 안에 들지 않으면 true. 이미 들어 있으면(밀려 들어감 등) 더 깊이 들어가지 않는 걸음은
+        // 허락한다(둘레를 따라 미끄러지며 빠져나오게).
+        // 몸통만 본다: 12-18 오전에는 머리(앞 0.65m)도 원 밖에 두게 해서, 기둥에 붙은 생존자에게 늑대 주둥이가 닿지 못해 물지 못했다.
+        // 머리가 갈래 쪽으로 조금 들어가 보이는 것은 줄기 충돌체(몸통 높이)가 막아 줄기 속까지는 들어가지 않는다.
+        bool ForkClear(Vector3 from, Vector3 to)
         {
-            float there = RingDepth(to, dir, false, out _);
+            float there = RingDepth(to, 0, out _);
             if (there <= 0) return true;
-            return there <= RingDepth(from, dir, false, out _) + 1e-4f;
+            return there <= RingDepth(from, 0, out _) + 1e-4f;
         }
 
         /// <summary>
         /// ground에 선 짐승이 나무 둘레 안에 들어 있으면 true와 빠져나갈 수평 방향(나무 축에서 바깥쪽).
-        /// facing이 있으면(걷는 짐승) 몸통만 본다: 머리까지 보면 돌아서다 머리가 원에 닿을 때마다 "바깥으로"가 되고, 바깥을 보면
-        /// 다시 가려던 쪽으로 돌아 매 프레임 방향이 뒤집혀 떨었다. 머리는 걸음 판정(ForkClear)이 막는다.
-        /// facing이 zero면 어느 쪽을 보든 머리까지 들어가는지 본다(생겨나는 자리·무리 자리처럼 방향이 정해지지 않은 곳).
+        /// facing이 있으면(걷는 짐승) 몸통이 RingEscape보다 깊이 들었을 때만 true(가장자리에서 버벅거리지 않게).
+        /// facing이 zero면 머리가 어느 쪽을 봐도 원 밖인지 본다(생겨나는 자리·무리 자리처럼 방향이 정해지지 않은 곳).
         /// </summary>
         internal bool ForkAway(Vector3 ground, Vector3 facing, out Vector3 away)
         {
             facing.y = 0;
-            bool body = facing.sqrMagnitude > 1e-6f;
-            RingDepth(ground, body ? facing : Vector3.forward, body, out away, anyFacing: !body);
-            if (away.sqrMagnitude < 1e-6f) return false;
+            bool walking = facing.sqrMagnitude > 1e-6f;
+            float depth = RingDepth(ground, walking ? -RingEscape : RingHead, out away);
+            if (depth <= 0 || away.sqrMagnitude < 1e-6f) return false;
             away.Normalize();
             return true;
         }
 
-        // 몸이 나무 둘레 안으로 가장 깊이 든 정도(m, 안 들면 0 이하)와 빠져나갈 수평 방향(든 만큼 더한 것).
-        // bodyOnly: 몸통만 본다. anyFacing: 머리가 어느 쪽에 있든(몸통 원에 머리 거리를 더해) 본다.
-        float RingDepth(Vector3 ground, Vector3 dir, bool bodyOnly, out Vector3 push, bool anyFacing = false)
+        // 몸통이 나무 둘레(반지름 + margin) 안으로 가장 깊이 든 정도(m, 안 들면 0 이하)와 빠져나갈 수평 방향(든 만큼 더한 것).
+        float RingDepth(Vector3 ground, float margin, out Vector3 push)
         {
             push = Vector3.zero;
             float deepest = -1;
-            dir.y = 0;
-            dir = dir.sqrMagnitude > 1e-6f ? dir.normalized : Vector3.forward;
-            var head = ground + dir * RingHead;
             int n = Physics.OverlapSphereNonAlloc(ground + Vector3.up * AnimalBodyLift, RingSearch, ringOverlaps, world.ObstacleMask, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < n; i++)
             {
@@ -4217,17 +4236,10 @@ namespace ProjectCE.Features.Hunting
                 var outward = ground - ring.Axis;
                 outward.y = 0;
                 float distance = outward.magnitude;
-                float depth = ring.Radius + AnimalBody - distance;
-                if (anyFacing) depth += RingHead;
-                else if (!bodyOnly)
-                {
-                    var nose = head - ring.Axis;
-                    nose.y = 0;
-                    depth = Mathf.Max(depth, ring.Radius + RingHeadGap - nose.magnitude);
-                }
+                float depth = ring.Radius + AnimalBody + margin - distance;
                 if (depth <= 0) continue;
                 deepest = Mathf.Max(deepest, depth);
-                push += (distance > 1e-3f ? outward / distance : -dir) * depth;
+                push += (distance > 1e-3f ? outward / distance : Vector3.forward) * depth;
             }
             return deepest;
         }
