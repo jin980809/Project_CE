@@ -124,7 +124,7 @@ namespace ProjectCE.Features.Construction
             leaf.name = "Leaf";
             leaf.transform.SetParent(hinge, false);
             leaf.transform.localPosition = new Vector3(Width * .5f, 0f, 0f);
-            if (leaf.transform.Find("log_door") != null) return root;
+            if (leaf.transform.Find("Fit/log_door") != null) return root;
             // 가운데 띠와 양면 손잡이(세우면 아래에서 1.1m쯤, 경첩 반대쪽).
             AddBox(leaf.transform, "Band", band, Vector3.zero, new Vector3(Width * 1.02f, Thickness * 1.04f, .08f));
             for (int s = -1; s <= 1; s += 2)
@@ -158,15 +158,13 @@ namespace ProjectCE.Features.Construction
                 var box = root.AddComponent<BoxCollider>();
                 box.size = new Vector3(Width, Thickness, LengthOf(door));
             }
-            var model = WorldPropModels.Create(door ? "log_door" : "log_panel", root.transform);
-            if (model != null)
-            {
-                // 모델은 3m 길이라 묶음(1m)은 길이 방향(로컬 z)으로 줄인다.
-                var scale = model.localScale;
-                scale.z *= LengthOf(door) / ModelLength;
-                model.localScale = scale;
-                return root;
-            }
+            // 모델은 3m 길이라 묶음(1m)은 길이 방향(묶음의 로컬 z)으로만 줄인다.
+            // 모델 파일 안의 축이 묶음 축과 달라(돌려 들어옴) 모델 자체가 아니라 감싸는 부모를 줄인다.
+            var fit = new GameObject("Fit") { layer = root.layer };
+            fit.transform.SetParent(root.transform, false);
+            fit.transform.localScale = new Vector3(1f, 1f, LengthOf(door) / ModelLength);
+            if (WorldPropModels.Create(door ? "log_door" : "log_panel", fit.transform) != null) return root;
+            Object.Destroy(fit);
             float span = LengthOf(door);
             float diameter = Width / LogCount;
             for (int i = 0; i < LogCount; i++)
