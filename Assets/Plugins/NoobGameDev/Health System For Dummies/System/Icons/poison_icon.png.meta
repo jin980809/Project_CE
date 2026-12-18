@@ -1,10 +1,10 @@
 fileFormatVersion: 2
-guid: ddb87ef38b9559545ab32fbd1eeb3b26
+guid: 7ba18c9dc7c7cec44be424bdd0c12817
 TextureImporter:
   internalIDToNameTable:
   - first:
-      213: 5776670422125793218
-    second: vomit_bar_icon_0
+      213: -8869388097604236549
+    second: poison_icon_0
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -113,13 +113,13 @@ TextureImporter:
     serializedVersion: 2
     sprites:
     - serializedVersion: 2
-      name: vomit_bar_icon_0
+      name: poison_icon_0
       rect:
         serializedVersion: 2
         x: 0
         y: 0
-        width: 300
-        height: 62
+        width: 1469
+        height: 1086
       alignment: 0
       pivot: {x: 0, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -128,8 +128,8 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 2cf405f842bda2050800000000000000
-      internalID: 5776670422125793218
+      spriteID: bfac83b648a99e480800000000000000
+      internalID: -8869388097604236549
       vertices: []
       indices: 
       edges: []

@@ -1,10 +1,10 @@
 fileFormatVersion: 2
-guid: f9feca66ff72b5d48b6492bf18453207
+guid: 2ac8dc8b65f97fc4c9d492db47c574d2
 TextureImporter:
   internalIDToNameTable:
   - first:
-      213: 6783853985167323245
-    second: stomach_bar_icon_0
+      213: -5633561393553620639
+    second: stomach_0
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -113,13 +113,13 @@ TextureImporter:
     serializedVersion: 2
     sprites:
     - serializedVersion: 2
-      name: stomach_bar_icon_0
+      name: stomach_0
       rect:
         serializedVersion: 2
         x: 0
         y: 0
-        width: 300
-        height: 62
+        width: 1298
+        height: 1290
       alignment: 0
       pivot: {x: 0, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -128,8 +128,8 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: d603402d147152e50800000000000000
-      internalID: 6783853985167323245
+      spriteID: 161c1eca2c191d1b0800000000000000
+      internalID: -5633561393553620639
       vertices: []
       indices: 
       edges: []
