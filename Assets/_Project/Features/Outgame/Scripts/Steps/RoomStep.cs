@@ -353,8 +353,8 @@ namespace ProjectCE.Features.Outgame
         private bool _launchServerSeen;
         private DateTime _launchedAt;
 
-        // 섬 서버가 30초 안에 한 번도 안 켜지면(방 다시 열기 실패) 그것도 나감으로 본다.
-        private const int LaunchTimeoutSeconds = 30;
+        // 섬 서버가 3분 안에 한 번도 안 켜지면(방 다시 열기 실패) 그것도 나감으로 본다. 출발 화면이 기다리는 시간과 같다.
+        private const int LaunchTimeoutSeconds = 180;
 
         private bool LaunchServerGone()
         {
