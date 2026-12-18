@@ -131,9 +131,12 @@ namespace ProjectCE.Features.Inventory
             var distiller = root.AddComponent<Distiller>();
             distiller._renderers = root.GetComponentsInChildren<Renderer>();
             distiller.Station = root.AddComponent<ProcessStation>();
-            distiller.Station.Setup("증류기", "바닷물만 넣을 수 있어요 (1잔 → 정제수 1 + 소금 1)", SlotCount,
+            // 연못물은 소금이 없어 정제수만 나온다(12-18 사용자 결정, 시간은 바닷물과 같게).
+            distiller.Station.Setup("증류기", "바닷물·연못물을 넣을 수 있어요 (바닷물 1잔 → 정제수 1 + 소금 1, 연못물 1잔 → 정제수 1)", SlotCount,
                 ProcessStation.Make(ResourceType.SeaWater, 1, DistillSeconds,
-                    new ResourceCost(ResourceType.PureWater, 1), new ResourceCost(ResourceType.Salt, 1)));
+                    new ResourceCost(ResourceType.PureWater, 1), new ResourceCost(ResourceType.Salt, 1)),
+                ProcessStation.Make(ResourceType.PondWater, 1, DistillSeconds,
+                    new ResourceCost(ResourceType.PureWater, 1)));
             distiller.Station.UseRange = Size.x * .5f + 1.4f;
             distiller.Station.Style = ProcessStation.Look.Still;
             distiller.Station.Kind = ProcessStation.NetKind.Distiller;
