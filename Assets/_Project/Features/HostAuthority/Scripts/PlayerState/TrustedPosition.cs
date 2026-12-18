@@ -30,6 +30,9 @@ namespace ProjectCE.Features.HostAuthority
         /// <summary>쓰러졌다 깨어난 뒤 바로 따르는 시간(초). 깨어나며 거점으로 옮겨진다.</summary>
         public const float WakeSeconds = 3f;
 
+        /// <summary>테스트 이동(에디터·개발 빌드) 뒤 바로 따르는 시간(초).</summary>
+        public const float DebugTravelSeconds = 3f;
+
         public bool Known { get; private set; }
         public float X { get; private set; }
         public float Y { get; private set; }

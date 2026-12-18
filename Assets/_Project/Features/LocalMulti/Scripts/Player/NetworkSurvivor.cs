@@ -117,6 +117,9 @@ namespace ProjectCE.Features.LocalMulti
         private FieldRaft _lastMotionDeck;
         private IslandField _field;
         private bool _sentDown;
+#if UNITY_EDITOR
+        private int _sentDebugTravel;
+#endif
         private byte _sentActivity, _sentMood, _sentCrouch;
         private bool _sentBleeding;
         private SurvivorGear _gear;
@@ -173,6 +176,9 @@ namespace ProjectCE.Features.LocalMulti
             {
                 FollowLocalSurvivor();
                 ReportDown();
+#if UNITY_EDITOR
+                ReportDebugTravel();
+#endif
                 ReportMotion();
                 ReportDeck();
                 ReportGear();
@@ -278,6 +284,24 @@ namespace ProjectCE.Features.LocalMulti
             _down = down;
             RescueDownChanged();
         }
+
+#if UNITY_EDITOR
+        // 테스트 이동(구조물 이동 창)으로 옮겨졌으면 방장에게 알린다.
+        // 그러지 않으면 방장이 믿는 위치가 초당 9m씩 따라오는 동안 연료통 내려놓기·채집·놓기가 모두 거절된다.
+        private void ReportDebugTravel()
+        {
+            var field = Field;
+            if (field == null || field.DebugTravelCount == _sentDebugTravel) return;
+            _sentDebugTravel = field.DebugTravelCount;
+            CmdDebugTravel();
+        }
+#endif
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        // 출시 빌드에는 넣지 않는다. 있으면 아무 참가자나 이걸 보내 거리 판정을 넘을 수 있다.
+        [Command]
+        private void CmdDebugTravel() => HostAuthority.HostAuthorityServer.NoteDebugTravel(connectionToClient);
+#endif
 
         // 내 생존자의 동작·걸음 종류·쪼그린 정도·출혈이 바뀔 때만 방장에게 알린다(방장이 SyncVar로 모두에게 퍼뜨림).
         private void ReportMotion()
