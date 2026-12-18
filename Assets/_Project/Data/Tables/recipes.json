@@ -207,7 +207,7 @@
       "place": "workbench",
       "seconds": 4,
       "output": { "id": "board_kit", "count": 1 },
-      "costs": [ { "id": "wood", "count": 3 } ]
+      "costs": [ { "id": "wood", "count": 2 } ]
     },
     {
       "id": "door",

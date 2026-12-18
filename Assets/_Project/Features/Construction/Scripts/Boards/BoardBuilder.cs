@@ -4,12 +4,12 @@ using UnityEngine;
 namespace ProjectCE.Features.Construction
 {
     /// <summary>
-    /// 통나무 묶음 놓기(12-10). 묶음은 길이 3m × 폭 1m(PlacedBoard). 놓기 화면(FacilityPlacement)이 커서가 가리킨 곳을 주면
+    /// 통나무 묶음 놓기(12-10). 묶음은 1m × 1m(12-18, PlacedBoard), 문만 폭 1m·높이 3m. 놓기 화면(FacilityPlacement)이 커서가 가리킨 곳을 주면
     /// 1m 격자와 다른 묶음에 맞춘 자리를 돌려준다. 모든 묶음은 x·z 축에 나란해서(90° 단위) 겹침을 상자로 셀 수 있다.
-    /// - 눕히기(기본): 땅을 가리키면 커서 칸을 가운데로 1m 칸 세 개를 길게 덮는다. 길이 방향은 R로 90° 돌린다.
+    /// - 눕히기(기본): 땅을 가리키면 커서 칸 하나를 덮는다. 통나무 방향은 R로 90° 돌린다.
     ///   받치는 땅이 평평해야 한다(높낮이 차 <see cref="FlatTolerance"/>m 안, 삽으로 고르면 됨).
-    ///   눕힌 묶음의 옆면을 가리키면 그쪽에 맞붙여 같은 높이, 윗면이면 그 위에 한 겹 더, 세운 묶음을 가리키면 그 위(내 반대쪽)에 얹는다.
-    /// - 세우기(T): 통나무가 세로로 선 폭 1m·높이 3m 벽. 땅을 가리키면 가까운 칸 경계선 위에 선다(방향은 나를 가로막는 쪽, R로 90°).
+    ///   눕힌 묶음의 옆면을 가리키면 그쪽에 맞붙여 같은 높이, 윗면이면 그 위에 한 겹 더, 세운 묶음을 가리키면 그 위 양쪽 중 커서가 있는 쪽에 얹는다(12-18).
+    /// - 세우기(T): 통나무가 세로로 선 폭 1m·높이 1m 벽(문은 3m). 땅을 가리키면 가까운 칸 경계선 위에 선다(방향은 나를 가로막는 쪽, R로 90°).
     ///   눕힌 묶음을 가리키면 그 칸 가장자리 위에, 세운 묶음 옆면을 가리키면 커서 쪽 옆에 이어 세우고, 윗면이면 그 위에 쌓는다.
     /// 묶음끼리는 맞닿거나 모서리에서 엇갈려도 되고, 같은 자리를 차지하면 안 된다. 사람·동물·건물·바위와 겹치면 안 된다.
     /// 문(12-10)도 이 클래스로 놓는다(door: true): 세우기 규칙 그대로, T 전환 없음.
@@ -26,6 +26,8 @@ namespace ProjectCE.Features.Construction
         // 묶음끼리 겹침을 볼 때 상자를 이만큼(m) 줄인다. 두께(.33)의 반보다 커서, 맞닿거나 모서리에서 엇갈리는 건 겹침이 아니다.
         private const float Shrink = .18f;
         private const float L = PlacedBoard.Length;
+        // 이 놓기의 길이(문 3m, 묶음 1m).
+        private float Span => PlacedBoard.LengthOf(_door);
         private const float W = PlacedBoard.Width;
         private const float T = PlacedBoard.Thickness;
         private static readonly Collider[] Overlaps = new Collider[32];
@@ -77,7 +79,7 @@ namespace ProjectCE.Features.Construction
         public bool CheckSpot(Vector3 at, Quaternion rotation, Transform person, out Vector3 floor, out string reason)
         {
             floor = at;
-            return Validate(at, rotation, person, out reason);
+            return Validate(at, rotation, person, _door, out reason);
         }
 
         public void Build(Vector3 position, Quaternion rotation) => PlacedBoard.Build(position, rotation, _door);
@@ -94,7 +96,7 @@ namespace ProjectCE.Features.Construction
             var board = hit.collider != null ? hit.collider.GetComponentInParent<PlacedBoard>() : null;
             if (board != null) SnapToBoard(board, hit, person, !alongX, out pose);
             else if (!SnapToGround(hit, alongX, out pose, out reason)) return false;
-            return Validate(pose.position, pose.rotation, person, out reason);
+            return Validate(pose.position, pose.rotation, person, _door, out reason);
         }
 
         // ---- 회전·자리
@@ -108,8 +110,8 @@ namespace ProjectCE.Features.Construction
         private static Pose Flat(float x, float z, float floor, bool lengthAlongX) =>
             new Pose(new Vector3(x, floor + T * .5f, z), FlatRotation(lengthAlongX));
 
-        private static Pose Standing(float x, float z, float floor, bool wallAlongX) =>
-            new Pose(new Vector3(x, floor + L * .5f, z), UprightRotation(wallAlongX));
+        private Pose Standing(float x, float z, float floor, bool wallAlongX) =>
+            new Pose(new Vector3(x, floor + Span * .5f, z), UprightRotation(wallAlongX));
 
         // 눕힌 묶음의 반 크기(x, z).
         private static Vector2 FlatHalf(bool lengthAlongX) => lengthAlongX ? new Vector2(L * .5f, W * .5f) : new Vector2(W * .5f, L * .5f);
@@ -130,7 +132,7 @@ namespace ProjectCE.Features.Construction
             Vector3[] samples;
             if (!_upright)
             {
-                // 커서 칸을 가운데로 길이 3칸.
+                // 커서 칸 하나.
                 bool lengthAlongX = !alongX;
                 center = new Vector3(CellCenter(p.x), 0f, CellCenter(p.z));
                 var half = FlatHalf(lengthAlongX) - new Vector2(.1f, .1f);
@@ -207,7 +209,7 @@ namespace ProjectCE.Features.Construction
                 if (hit.normal.y > .7f)
                 {
                     // 윗면: 그 위에 한 개 더(같은 선, 같은 방향).
-                    pose = new Pose(bp + Vector3.up * L, board.transform.rotation);
+                    pose = new Pose(new Vector3(bp.x, board.Top + Span * .5f, bp.z), board.transform.rotation);
                     return;
                 }
                 // 옆면: 커서가 있는 쪽 옆에 이어 세운다(끝면을 가리키면 그쪽).
@@ -215,11 +217,18 @@ namespace ProjectCE.Features.Construction
                     ? Mathf.Sign(Vector3.Dot(hit.normal, line))
                     : Mathf.Sign(Vector3.Dot(hit.point - bp, line));
                 if (dir == 0f) dir = 1f;
-                pose = new Pose(bp + line * dir * W, board.transform.rotation);
+                // 아랫변을 옆 것과 맞춘다(문 3m 옆에 1m 묶음을 세워도 땅에 닿게).
+                var next = bp + line * dir * W;
+                next.y = board.Bottom + Span * .5f;
+                pose = new Pose(next, board.transform.rotation);
                 return;
             }
-            // 눕히기: 벽 위에 얹는다. 나에게서 먼 쪽으로(벽으로 둘러싼 안쪽을 덮기 좋게), 묶음 가장자리가 벽 선에 오게.
-            float away = person != null ? Mathf.Sign(Vector3.Dot(bp - person.position, normal)) : 1f;
+            // 눕히기: 벽 위에 얹는다. 묶음 가장자리가 벽 선에 오게, 벽 양쪽 중 커서가 있는 쪽으로(12-18 사용자).
+            // 옆면을 가리키면 그 면 쪽, 윗면을 가리키면 윗면의 어느 반쪽인지로 정한다.
+            float away = Mathf.Abs(Vector3.Dot(hit.normal, normal)) > .7f
+                ? Mathf.Sign(Vector3.Dot(hit.normal, normal))
+                : Mathf.Sign(Vector3.Dot(hit.point - bp, normal));
+            if (away == 0f) away = person != null ? Mathf.Sign(Vector3.Dot(bp - person.position, normal)) : 1f;
             if (away == 0f) away = 1f;
             var flatHalf = FlatHalf(lengthAlongX);
             float reach = Mathf.Abs(normal.x) > .5f ? flatHalf.x : flatHalf.y;
@@ -240,9 +249,9 @@ namespace ProjectCE.Features.Construction
         // ---- 검사
 
         // 묶음이 차지하는 월드 상자의 반 크기(축에 나란한 회전만 쓰므로 회전한 크기의 절댓값).
-        internal static Vector3 HalfSize(Quaternion rotation)
+        internal static Vector3 HalfSize(Quaternion rotation, bool door = false)
         {
-            var size = rotation * new Vector3(W, T, L);
+            var size = rotation * new Vector3(W, T, PlacedBoard.LengthOf(door));
             return new Vector3(Mathf.Abs(size.x), Mathf.Abs(size.y), Mathf.Abs(size.z)) * .5f;
         }
 
@@ -257,10 +266,10 @@ namespace ProjectCE.Features.Construction
             return true;
         }
 
-        private static bool Validate(Vector3 center, Quaternion rotation, Transform person, out string reason)
+        private static bool Validate(Vector3 center, Quaternion rotation, Transform person, bool door, out string reason)
         {
             reason = null;
-            var half = HalfSize(rotation);
+            var half = HalfSize(rotation, door);
             float bottom = center.y - half.y;
             if (bottom < MinBottom)
             {
@@ -276,14 +285,14 @@ namespace ProjectCE.Features.Construction
             {
                 if (other == null) continue;
                 var t = other.transform;
-                if (Overlap(center, half, t.position, HalfSize(t.rotation)))
+                if (Overlap(center, half, t.position, HalfSize(t.rotation, other.IsDoor)))
                 {
                     reason = "이미 통나무 묶음이 있어요";
                     return false;
                 }
             }
             // 묶음보다 조금 작은 상자로 다른 물체와의 겹침을 본다.
-            reason = BlockedBy(center, new Vector3(W * .5f - .06f, T * .5f - .01f, L * .5f - .06f), rotation);
+            reason = BlockedBy(center, new Vector3(W * .5f - .06f, T * .5f - .01f, PlacedBoard.LengthOf(door) * .5f - .06f), rotation);
             return reason == null;
         }
 

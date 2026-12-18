@@ -6,9 +6,10 @@ namespace ProjectCE.Features.Construction
 {
     /// <summary>
     /// 놓은 통나무 묶음 한 개(12-10). 길이 <see cref="Length"/>m × 폭 <see cref="Width"/>m, 두께는 통나무 지름(<see cref="Thickness"/>m).
-    /// 처음엔 1m 판자 → 3m×3m 묶음 → 사용자 결정으로 3m×1m 묶음(통나무 3개)이 됐다. 놓는 격자는 1m.
-    /// - 눕힌 것(바닥): 1m 칸 세 개를 길게 덮는다. 생존자가 올라설 수 있다(기본 레이어 = 딛고 서는 건축물).
-    /// - 세운 것(벽): 통나무가 세로로 서서 칸 경계선 위에 폭 1m·높이 3m로 선다(울타리처럼). 옆으로 이어 세워 벽을 만든다.
+    /// 처음엔 1m 판자 → 3m×3m 묶음 → 3m×1m 묶음 → 12-18 사용자 결정으로 1m×1m 묶음(짧은 통나무 3개)이 됐다. 놓는 격자는 1m.
+    /// 문만 폭 1m·높이 3m(DoorLength) 그대로다(1m 벽 세 칸 높이).
+    /// - 눕힌 것(바닥): 1m 칸 하나를 덮는다. 생존자가 올라설 수 있다(기본 레이어 = 딛고 서는 건축물).
+    /// - 세운 것(벽): 통나무가 세로로 서서 칸 경계선 위에 폭 1m·높이 1m로 선다(울타리처럼). 옆으로 잇고 위로 쌓아 벽을 만든다.
     /// 모양의 로컬 축: x = 폭, y = 두께, z = 길이(통나무 방향).
     /// 눕힌 것은 y축으로만 돌고(길이가 x 또는 z), 세운 것은 x축으로 -90° 세워 길이가 위를 본 뒤 y축으로 돈다.
     /// 그래서 회전만 보면 눕혔는지 세웠는지 알 수 있다(멀티에 따로 담지 않음).
@@ -20,7 +21,11 @@ namespace ProjectCE.Features.Construction
     /// </summary>
     public sealed class PlacedBoard : MonoBehaviour, IDemolishable
     {
-        public const float Length = 3f;
+        public const float Length = 1f;
+        // 문 높이(세우면). 묶음 벽 세 칸 높이.
+        public const float DoorLength = 3f;
+        // 통나무 모델(log_panel·log_door)의 길이(m). 묶음 길이에 맞춰 줄인다.
+        private const float ModelLength = 3f;
         public const float Width = 1f;
         public const float Thickness = .33f;
         // 통나무 개수(지름 = Width / LogCount = Thickness).
@@ -40,6 +45,8 @@ namespace ProjectCE.Features.Construction
 
         private Renderer[] _renderers;
         private MaterialPropertyBlock _block;
+        // 문인지(Door는 AddComponent 뒤에 붙어서, 크기를 바로 알 수 있게 따로 둔다).
+        private bool _door;
 
         /// <summary>로컬 멀티 번호. 0이면 아직 알리지 않은 새 묶음.</summary>
         public long NetId { get; set; }
@@ -47,7 +54,12 @@ namespace ProjectCE.Features.Construction
         public bool Upright => IsUpright(transform.rotation);
 
         /// <summary>위아래 반 높이: 눕힌 것은 두께의 반, 세운 것은 길이의 반.</summary>
-        public float HalfHeight => Upright ? Length * .5f : Thickness * .5f;
+        public float HalfHeight => Upright ? Span * .5f : Thickness * .5f;
+
+        /// <summary>길이(문 3m, 묶음 1m). 세우면 높이.</summary>
+        public float Span => LengthOf(_door);
+
+        public static float LengthOf(bool door) => door ? DoorLength : Length;
 
         /// <summary>윗면(눕힌 것) 또는 윗변(세운 것)의 높이.</summary>
         public float Top => transform.position.y + HalfHeight;
@@ -88,6 +100,7 @@ namespace ProjectCE.Features.Construction
             go.name = door ? "Log Door" : "Log Bundle";
             go.transform.SetPositionAndRotation(position, rotation);
             var board = go.AddComponent<PlacedBoard>();
+            board._door = door;
             board._renderers = go.GetComponentsInChildren<Renderer>();
             if (door)
             {
@@ -143,9 +156,18 @@ namespace ProjectCE.Features.Construction
             if (collider)
             {
                 var box = root.AddComponent<BoxCollider>();
-                box.size = new Vector3(Width, Thickness, Length);
+                box.size = new Vector3(Width, Thickness, LengthOf(door));
             }
-            if (WorldPropModels.Create(door ? "log_door" : "log_panel", root.transform) != null) return root;
+            var model = WorldPropModels.Create(door ? "log_door" : "log_panel", root.transform);
+            if (model != null)
+            {
+                // 모델은 3m 길이라 묶음(1m)은 길이 방향(로컬 z)으로 줄인다.
+                var scale = model.localScale;
+                scale.z *= LengthOf(door) / ModelLength;
+                model.localScale = scale;
+                return root;
+            }
+            float span = LengthOf(door);
             float diameter = Width / LogCount;
             for (int i = 0; i < LogCount; i++)
             {
@@ -158,7 +180,7 @@ namespace ProjectCE.Features.Construction
                 piece.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
                 piece.transform.localPosition = new Vector3(-Width * .5f + diameter * (i + .5f), 0f, 0f);
                 // 가운데 통나무만 조금 짧게 해 묶음처럼 보이게.
-                float length = Length * (i == 1 ? .97f : 1f);
+                float length = span * (i == 1 ? .97f : 1f);
                 piece.transform.localScale = new Vector3(diameter * .98f, length * .5f, diameter * .98f);
                 piece.GetComponent<Renderer>().sharedMaterial = log;
                 piece.layer = root.layer;
@@ -170,7 +192,7 @@ namespace ProjectCE.Features.Construction
                 Object.DestroyImmediate(strap.GetComponent<Collider>());
                 strap.name = "Band";
                 strap.transform.SetParent(root.transform, false);
-                strap.transform.localPosition = new Vector3(0f, 0f, s * Length * .32f);
+                strap.transform.localPosition = new Vector3(0f, 0f, s * span * .32f);
                 strap.transform.localScale = new Vector3(Width * 1.02f, Thickness * 1.04f, .08f);
                 strap.GetComponent<Renderer>().sharedMaterial = band;
                 strap.layer = root.layer;
@@ -185,7 +207,7 @@ namespace ProjectCE.Features.Construction
             var clamped = new Vector3(
                 Mathf.Clamp(local.x, -Width * .5f, Width * .5f),
                 Mathf.Clamp(local.y, -Thickness * .5f, Thickness * .5f),
-                Mathf.Clamp(local.z, -Length * .5f, Length * .5f));
+                Mathf.Clamp(local.z, -Span * .5f, Span * .5f));
             var near = transform.TransformPoint(clamped);
             if (position.y - Top > 2.5f || Bottom - position.y > 3.7f) return float.MaxValue;
             return Vector2.Distance(new Vector2(near.x, near.z), new Vector2(position.x, position.z));

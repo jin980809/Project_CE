@@ -6,7 +6,7 @@ namespace ProjectCE.Features.Construction
 {
     /// <summary>
     /// 집 설계도(12-10). 평평한 땅에 놓고 망치질하면 6m×6m 통나무 집이 통나무 묶음·문 부품(PlacedBoard)으로 한 번에 선다.
-    /// - 바닥: 눕힌 묶음 12개(3m 길이 2줄 × 1m 6줄). 벽: 세운 묶음 23개 + 문 1개, 높이 3m. 지붕: 눕힌 묶음 12개(벽 위).
+    /// - 바닥: 눕힌 1m 묶음 36개(6×6). 벽: 세운 1m 묶음 세 단(69개) + 문 1개, 높이 3m. 지붕: 눕힌 묶음 36개(벽 위).
     /// - 부품이라 하나씩 회수·여닫기·받침(떨어지기)·로컬 멀티 동기화가 낱개로 놓은 것과 똑같다.
     /// - 가운데는 1m 격자 교점에 맞추고, 방향은 90° 단위. 문은 나를 보는 쪽 벽 가운데쯤에 달린다(R로 돌리면 다른 벽으로).
     /// - 땅 7×7 군데를 재서 가장 높은 곳에 바닥을 깐다. 높낮이 차가 크면 못 놓는다(삽으로 고르게).
@@ -14,8 +14,12 @@ namespace ProjectCE.Features.Construction
     /// </summary>
     internal sealed class HouseBuilder : IFacilityBuilder, IFacilityBuildTime, IFacilityPose, IFacilityReach
     {
-        // 집 한 변(m). 묶음 길이의 두 배.
-        private const float Side = PlacedBoard.Length * 2f;
+        // 집 한 변(m)과 칸 수(1m 묶음 기준).
+        private const float Side = 6f;
+        private const int Cells = 6;
+        // 벽 높이 = 문 높이(3m), 1m 묶음 세 단.
+        private const float WallHeight = PlacedBoard.DoorLength;
+        private const int Levels = 3;
         private const float HalfSide = Side * .5f;
         // 받치는 땅 높낮이 차 허용(m). 6m 칸이라 묶음 하나보다 넉넉하게.
         private const float FlatTolerance = .5f;
@@ -55,23 +59,28 @@ namespace ProjectCE.Features.Construction
         {
             if (_pieces != null) return _pieces;
             _pieces = new List<Piece>();
+            // 12-18: 묶음이 1m×1m라 바닥·지붕은 6×6칸, 벽은 1m 묶음을 세 단 쌓는다(문 칸은 3m 문 하나).
             var flat = BoardBuilder.FlatRotation(true);
-            for (int s = -1; s <= 1; s += 2)
-                for (int row = 0; row < 6; row++)
+            for (int row = 0; row < Cells; row++)
+                for (int col = 0; col < Cells; col++)
                 {
-                    float x = s * L * .5f, z = -HalfSide + .5f + row;
+                    float x = -HalfSide + .5f + col, z = -HalfSide + .5f + row;
                     _pieces.Add(new Piece { Position = new Vector3(x, T * .5f, z), Rotation = flat });
-                    _pieces.Add(new Piece { Position = new Vector3(x, T + L + T * .5f, z), Rotation = flat });
+                    _pieces.Add(new Piece { Position = new Vector3(x, T + WallHeight + T * .5f, z), Rotation = flat });
                 }
-            float wallY = T + L * .5f;
-            for (int i = 0; i < 6; i++)
+            for (int i = 0; i < Cells; i++)
             {
                 float along = -HalfSide + .5f + i;
                 // 앞 벽(+z)의 가운데 왼쪽 칸이 문.
-                _pieces.Add(new Piece { Position = new Vector3(along, wallY, HalfSide), Rotation = BoardBuilder.UprightRotation(true), Door = i == 2 });
-                _pieces.Add(new Piece { Position = new Vector3(along, wallY, -HalfSide), Rotation = BoardBuilder.UprightRotation(true) });
-                _pieces.Add(new Piece { Position = new Vector3(HalfSide, wallY, along), Rotation = BoardBuilder.UprightRotation(false) });
-                _pieces.Add(new Piece { Position = new Vector3(-HalfSide, wallY, along), Rotation = BoardBuilder.UprightRotation(false) });
+                if (i == 2) _pieces.Add(new Piece { Position = new Vector3(along, T + WallHeight * .5f, HalfSide), Rotation = BoardBuilder.UprightRotation(true), Door = true });
+                for (int level = 0; level < Levels; level++)
+                {
+                    float y = T + L * (level + .5f);
+                    if (i != 2) _pieces.Add(new Piece { Position = new Vector3(along, y, HalfSide), Rotation = BoardBuilder.UprightRotation(true) });
+                    _pieces.Add(new Piece { Position = new Vector3(along, y, -HalfSide), Rotation = BoardBuilder.UprightRotation(true) });
+                    _pieces.Add(new Piece { Position = new Vector3(HalfSide, y, along), Rotation = BoardBuilder.UprightRotation(false) });
+                    _pieces.Add(new Piece { Position = new Vector3(-HalfSide, y, along), Rotation = BoardBuilder.UprightRotation(false) });
+                }
             }
             return _pieces;
         }
@@ -160,18 +169,18 @@ namespace ProjectCE.Features.Construction
             foreach (var piece in Pieces())
             {
                 var at = position + rotation * piece.Position;
-                var half = BoardBuilder.HalfSize(rotation * piece.Rotation);
+                var half = BoardBuilder.HalfSize(rotation * piece.Rotation, piece.Door);
                 foreach (var other in PlacedBoard.All)
                 {
                     if (other == null) continue;
                     var t = other.transform;
-                    if (!BoardBuilder.Overlap(at, half, t.position, BoardBuilder.HalfSize(t.rotation))) continue;
+                    if (!BoardBuilder.Overlap(at, half, t.position, BoardBuilder.HalfSize(t.rotation, other.IsDoor))) continue;
                     reason = "이미 통나무 묶음이 있어요";
                     return false;
                 }
             }
             // 집 전체 부피(바닥 아래 조금은 빼고)에 바위·나무·건물·사람이 있으면 안 된다.
-            float height = T + L + T;
+            float height = T + WallHeight + T;
             var center = position + Vector3.up * (height * .5f + .05f);
             reason = BoardBuilder.BlockedBy(center, new Vector3(HalfSide + .1f, height * .5f - .05f, HalfSide + .1f), rotation);
             return reason == null;

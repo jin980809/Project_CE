@@ -21,8 +21,8 @@ namespace ProjectCE.Features.Construction
         private const float Touch = .03f;
         private const float Gravity = 9.8f;
         private const float MaxDrop = 80f;
-        // 맞닿음을 찾을 때 나누는 칸 크기(묶음 길이와 같게: 맞닿은 묶음은 가운데끼리 길이보다 멀지 않아 이웃 칸까지만 보면 됨).
-        private const float Cell = PlacedBoard.Length;
+        // 맞닿음을 찾을 때 나누는 칸 크기(가장 긴 문 길이와 같게: 맞닿은 묶음은 가운데끼리 이보다 멀지 않아 이웃 칸까지만 보면 됨).
+        private const float Cell = PlacedBoard.DoorLength;
 
         private sealed class Fall
         {
@@ -223,7 +223,7 @@ namespace ProjectCE.Features.Construction
         // 묶음이 차지하는 상자(회전은 90° 단위라 축에 나란함). 충돌체로 재지 않는 건 문짝이 열려 돌아가도 문 자리는 그대로라서.
         private static Bounds BoundsOf(PlacedBoard board)
         {
-            var size = board.transform.rotation * new Vector3(PlacedBoard.Width, PlacedBoard.Thickness, PlacedBoard.Length);
+            var size = board.transform.rotation * new Vector3(PlacedBoard.Width, PlacedBoard.Thickness, board.Span);
             return new Bounds(board.transform.position, new Vector3(Mathf.Abs(size.x), Mathf.Abs(size.y), Mathf.Abs(size.z)));
         }
 
