@@ -5,8 +5,8 @@ namespace ProjectCE.Features.Construction
 {
     /// <summary>
     /// 통나무 묶음 놓기(12-10). 묶음은 1m × 1m(12-18, PlacedBoard), 문만 폭 1m·높이 3m. 놓기 화면(FacilityPlacement)이 커서가 가리킨 곳을 주면
-    /// 1m 격자와 다른 묶음에 맞춘 자리를 돌려준다. 모든 묶음은 x·z 축에 나란해서(90° 단위) 겹침을 상자로 셀 수 있다.
-    /// - 눕히기(기본): 땅을 가리키면 커서 칸 하나를 덮는다. 통나무 방향은 R로 90° 돌린다.
+    /// 1/3m 격자(12-18, 전에는 1m)와 다른 묶음에 맞춘 자리를 돌려준다. 모든 묶음은 x·z 축에 나란해서(90° 단위) 겹침을 상자로 셀 수 있다.
+    /// - 눕히기(기본): 땅을 가리키면 커서 자리 1m×1m를 덮는다. 자리는 통나무 한 개 굵기(1/3m) 격자로 옮겨진다(12-18). 통나무 방향은 R로 90° 돌린다.
     ///   받치는 땅이 평평해야 한다(높낮이 차 <see cref="FlatTolerance"/>m 안, 삽으로 고르면 됨).
     ///   눕힌 묶음의 옆면을 가리키면 그쪽에 맞붙여 같은 높이, 윗면이면 그 위에 한 겹 더, 세운 묶음을 가리키면 그 위 양쪽 중 커서가 있는 쪽에 얹는다(12-18).
     /// - 세우기(T): 통나무가 세로로 선 폭 1m·높이 1m 벽(문은 3m). 땅을 가리키면 가까운 칸 경계선 위에 선다(방향은 나를 가로막는 쪽, R로 90°).
@@ -117,7 +117,14 @@ namespace ProjectCE.Features.Construction
         // 눕힌 묶음의 반 크기(x, z).
         private static Vector2 FlatHalf(bool lengthAlongX) => lengthAlongX ? new Vector2(L * .5f, W * .5f) : new Vector2(W * .5f, L * .5f);
 
-        private static float CellCenter(float v) => Mathf.Floor(v) + .5f;
+        // 놓는 격자(12-18 사용자): 통나무 한 개 굵기(1/3m) 단위로 옮긴다. 1m 칸 가운데·경계도 이 격자 위에 있어 예전 자리와 맞물린다.
+        private const float Step = 1f / 3f;
+
+        // 묶음 가운데 자리: 1m 칸 가운데(정수 + 0.5)에서 1/3m씩.
+        private static float CellCenter(float v) => Mathf.Round((v - .5f) / Step) * Step + .5f;
+
+        // 세운 벽이 서는 선: 1m 칸 경계(정수)에서 1/3m씩.
+        private static float GridLine(float v) => Mathf.Round(v / Step) * Step;
 
         private bool SnapToGround(RaycastHit hit, bool alongX, out Pose pose, out string reason)
         {
@@ -144,9 +151,9 @@ namespace ProjectCE.Features.Construction
             }
             else
             {
-                // 칸 경계선 위, 폭 1칸.
+                // 격자선 위, 폭 1m.
                 var along = alongX ? Vector3.right : Vector3.forward;
-                center = alongX ? new Vector3(CellCenter(p.x), 0f, Mathf.Round(p.z)) : new Vector3(Mathf.Round(p.x), 0f, CellCenter(p.z));
+                center = alongX ? new Vector3(CellCenter(p.x), 0f, GridLine(p.z)) : new Vector3(GridLine(p.x), 0f, CellCenter(p.z));
                 samples = new[] { center, center + along * .4f, center - along * .4f };
             }
             float low = float.PositiveInfinity, high = float.NegativeInfinity;
@@ -193,9 +200,8 @@ namespace ProjectCE.Features.Construction
                     pose = Flat(x, z, board.Bottom, lengthAlongX);
                     return;
                 }
-                // 세우기: 커서가 있는 칸의 가장자리(윗면이면 커서에 가까운 변, 옆면이면 그 변) 위에 선다.
-                var inside = hit.point - hit.normal * .05f;
-                var cell = new Vector3(CellCenter(inside.x), 0f, CellCenter(inside.z));
+                // 세우기: 묶음(1m×1m)의 가장자리(윗면이면 커서에 가까운 변, 옆면이면 그 변) 위에 선다.
+                var cell = new Vector3(bp.x, 0f, bp.z);
                 var edge = topFace ? NearestEdge(hit.point - cell) : FlatAxis(hit.normal);
                 bool wallAlongX = Mathf.Abs(edge.z) > .5f;
                 pose = Standing(cell.x + edge.x * .5f, cell.z + edge.z * .5f, board.Top, wallAlongX);
