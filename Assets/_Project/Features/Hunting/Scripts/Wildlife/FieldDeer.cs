@@ -356,7 +356,7 @@ namespace ProjectCE.Features.Hunting
         void Next()
         {
             // 판다누스 갈래 밑에 들어가 있으면 그 자리에서 풀을 뜯지 않고 먼저 걸어 나온다(12-17 영상: 갈래 속에 박힌 채 쉼).
-            if (island.ForkAway(body.position, out var away))
+            if (island.ForkAway(body.position, body.forward, out var away))
             {
                 state = State.Walk;
                 timer = Random.Range(2f, 3f);
@@ -390,7 +390,7 @@ namespace ProjectCE.Features.Hunting
             int index = Herd.IndexOf(this);
             var spot = leader.Body.position + Quaternion.Euler(0, 90 * index + 45, 0) * Vector3.forward * (HerdGap * Scale / 1.5f);
             // 자리가 판다누스 갈래 밑이면 그 바깥으로 옮긴다. 안 그러면 들어가지 못할 자리로 계속 걸으려다 갈래 가에서 막혀 서 있었다(12-17 영상).
-            for (int i = 0; i < 4 && island.ForkAway(spot, out var outward); i++) spot += outward * .75f;
+            for (int i = 0; i < 4 && island.ForkAway(spot, Vector3.zero, out var outward); i++) spot += outward * .75f;
             var gap = Flat(spot - body.position);
             if (gap.magnitude < HerdFar) return;
             state = State.Walk;
@@ -450,7 +450,7 @@ namespace ProjectCE.Features.Hunting
         {
             if (distance <= 0) { velocity = Vector3.zero; return true; }
             // 판다누스 갈래 밑에 들어가 있으면 가려던 쪽 대신 먼저 바깥으로 나온다(12-17 사용자: 모든 짐승이 갈래에 걸림).
-            if (island.ForkAway(body.position, out var forkOut)) way = forkOut;
+            if (island.ForkAway(body.position, body.forward, out var forkOut)) way = forkOut;
             if (!island.SteerStep(body.position, way, distance, ref steerSide, false, out var next, out var normal, out var used))
             {
                 velocity = Vector3.zero;
