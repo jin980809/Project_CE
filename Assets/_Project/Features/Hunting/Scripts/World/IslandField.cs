@@ -4146,265 +4146,162 @@ namespace ProjectCE.Features.Hunting
         // 이 땅에 짐승 몸통이 들어갈 자리가 있으면 true(나무·바위와 겹치지 않음).
         bool AnimalFits(Vector3 ground) =>
             !Physics.CheckSphere(ground + Vector3.up * AnimalBodyLift, AnimalBody, world.ObstacleMask, QueryTriggerInteraction.Ignore)
-            // 어느 쪽을 보고 서도 몸·머리가 판다누스 가지에 걸리지 않는 자리만 고른다(생겨난 뒤 방향은 아무렇게나 정해진다).
+            // 어느 쪽을 보고 서도 몸·머리가 나무 둘레(TreeRing) 안에 들지 않는 자리만 고른다(생겨난 뒤 방향은 아무렇게나 정해진다).
             && !ForkAway(ground, Vector3.zero, out _);
 
-        // ---- 갈래 나무(판다누스) 가지 (12-17 처음, 12-18 다시)
-        // 판다누스는 1m 높이부터 줄기가 갈라져 바깥으로 기운다. 충돌체는 밑동만 막아서 짐승 등·머리가 가지 속에 박혔다.
-        // 12-17에는 "밑동 반지름 × 2" 원 안으로 짐승 몸 중심이 못 들어가게 했는데, 원본 모델을 다시 재 보니(12-18)
-        // - Pandanace1은 한쪽으로 크게 기울어, 짐승 머리 높이에서 가지가 축에서 1.1~1.4m(배율 0.55)까지 뻗어 원 밖에서도 박혔고
-        // - 몸 중심만 봐서 0.6~0.7m 앞의 머리는 원 안으로 들어갔고
-        // - 원을 키우면 가지가 없는 쪽까지 막혀 나무 곁·나무 사이를 지나가지 못한다.
-        // 그래서 Blender로 잰 가지 모양(구 여러 개)을 나무마다 놓고, 짐승 엉덩이·몸통·목·머리 점이 그 구에 겹치는 걸음만 막는다.
-        // 물리 충돌체가 아니라 계산이라 화살·도끼·생존자는 그대로 지나간다.
-        const float ForkReach = 3.6f;
-        static readonly Collider[] forkOverlaps = new Collider[64];
-        // 줄기 충돌체마다 가지 구(세계 좌표 xyz + 반지름 w). 갈래 나무가 아니면 빈 배열.
-        readonly Dictionary<Collider, Vector4[]> forkShapes = new Dictionary<Collider, Vector4[]>();
-        static readonly Vector4[] NoFork = new Vector4[0];
+        // ---- 나무 둘레: 짐승만 나무를 둥글게 비껴간다 (12-17 처음, 12-18 다시)
+        // 벨 수 있는 나무는 ResourceNode가 보이는 줄기·가지 모양 그대로의 메시 충돌체(TrunkCollider, 오목함)를 쓴다(12-14, 화살용).
+        // 판다누스는 받침뿌리와 갈래 사이가 오목해서, 짐승이 그 틈에 몸을 걸치면 어느 쪽으로 가도 안쪽 면에 막혀 덜덜 떨었고(12-18 영상),
+        // 생존자가 뿌리 사이에 서 있으면 다가오지 못했다. 사슴·멧돼지·늑대·새끼 늑대 모두 이 걸음 판정(BoarStep)을 쓴다.
+        // (12-17·12-18 오전의 갈래 판정은 밑동 세운 캡슐만 나무로 알아봤는데, 그 캡슐은 ResourceNode가 지워 한 번도 돌지 않았다.)
+        // 그래서 짐승에게는 나무를 매끈한 원기둥으로 보게 한다: 줄기 메시에서 짐승 키 높이까지 뿌리·가지가 가장 멀리 뻗은 거리를
+        // 반지름으로 잡고, 몸통·머리가 그 원 안으로 들어가는 걸음만 막는다. 물리 충돌체가 아니라 계산이라 화살·생존자는 그대로다.
+        const string TrunkHolderName = "TrunkCollider";
+        // 원을 잴 높이: 줄기 메시 맨 아래(땅속에 조금 묻힘)부터 이만큼(m). 짐승 머리(약 1m)와 땅속 0.3~0.5m를 덮는다.
+        const float RingBand = 1.6f;
+        // 원 안쪽을 볼 범위(m): 가장 큰 원(기운 판다누스 약 1.5m) + 몸 반폭 + 머리 앞 거리보다 넉넉히.
+        const float RingSearch = 3f;
+        // 머리 점: 몸 중심에서 앞쪽 거리와 둘레에 둘 여유(m). 늑대·사슴 주둥이(PackBodies × 배율)가 0.6~0.7m 앞.
+        const float RingHead = .65f, RingHeadGap = .1f;
+        static readonly Collider[] ringOverlaps = new Collider[64];
+        // 줄기 충돌체마다 원(세계 좌표 축 x·z, 원 높이 범위 y(아래)·w(위), 반지름은 따로). 나무 줄기가 아니면 반지름 0.
+        readonly Dictionary<Collider, TreeRing> treeRings = new Dictionary<Collider, TreeRing>();
 
-        // 짐승 몸을 나타내는 점: (앞쪽 거리, 높이, 반지름) m. 늑대·사슴·멧돼지의 PackBodies 엉덩이~주둥이를 덮는 정도.
-        static readonly Vector3[] ForkBodyPoints =
+        struct TreeRing
         {
-            new Vector3(-.3f, .55f, .17f), new Vector3(0, AnimalBodyLift, AnimalBody), new Vector3(.35f, .65f, .17f), new Vector3(.65f, .8f, .15f),
-        };
-        // 보는 쪽을 모를 때(생겨나는 자리 등) 돌려 보는 방향 수.
-        const int ForkLookAround = 8;
+            internal Vector3 Axis;
+            internal float Radius, Bottom, Top;
+        }
 
-        // to(땅)에서 dir을 보고 선 짐승 몸이 가지에 겹치지 않으면 true. 이미 겹쳐 있으면(밀려 들어감·돌아서다 머리가 닿음 등)
-        // 더 깊이 들어가지 않는 걸음은 허락한다. 예전에는 "덜 겹치는" 걸음만 허락해, 가지를 따라 옆으로 도는 걸음까지 막혀
-        // 늑대가 판다누스 곁에서 끼어 떨었다(12-18 영상).
+        // to(땅)에서 dir을 보고 선 짐승 몸통·머리가 나무 둘레 안에 들지 않으면 true.
+        // 이미 들어 있으면(밀려 들어감·돌아서다 머리가 들어감) 더 깊이 들어가지 않는 걸음은 허락한다(둘레를 따라 미끄러지며 빠져나오게).
         bool ForkClear(Vector3 from, Vector3 to, Vector3 dir)
         {
-            float there = ForkDepth(to, dir, false, out _);
+            float there = RingDepth(to, dir, false, out _);
             if (there <= 0) return true;
-            return there <= ForkDepth(from, dir, false, out _) + 1e-4f;
+            return there <= RingDepth(from, dir, false, out _) + 1e-4f;
         }
 
         /// <summary>
-        /// ground에 선 짐승이 갈래 나무 가지에 겹치면 true와 빠져나갈 수평 방향.
-        /// facing이 있으면(걷는 짐승) 몸통 가운데만 본다: 머리까지 보면 돌아서다 머리가 가지에 닿을 때마다 "바깥으로"가 되고,
-        /// 바깥을 보면 머리가 떨어져 다시 가려던 쪽으로 돌아, 매 프레임 방향이 뒤집혀 덜덜 떨었다(12-18 영상). 머리는 걸음 판정(ForkClear)이 막는다.
-        /// facing이 zero면 어느 쪽을 보든 몸 전체가 겹치는지 본다(생겨나는 자리·무리 자리처럼 방향이 정해지지 않은 곳).
+        /// ground에 선 짐승이 나무 둘레 안에 들어 있으면 true와 빠져나갈 수평 방향(나무 축에서 바깥쪽).
+        /// facing이 있으면(걷는 짐승) 몸통만 본다: 머리까지 보면 돌아서다 머리가 원에 닿을 때마다 "바깥으로"가 되고, 바깥을 보면
+        /// 다시 가려던 쪽으로 돌아 매 프레임 방향이 뒤집혀 떨었다. 머리는 걸음 판정(ForkClear)이 막는다.
+        /// facing이 zero면 어느 쪽을 보든 머리까지 들어가는지 본다(생겨나는 자리·무리 자리처럼 방향이 정해지지 않은 곳).
         /// </summary>
         internal bool ForkAway(Vector3 ground, Vector3 facing, out Vector3 away)
         {
-            away = Vector3.zero;
             facing.y = 0;
-            if (facing.sqrMagnitude > 1e-6f) ForkDepth(ground, facing.normalized, true, out away);
-            else
-                for (int i = 0; i < ForkLookAround; i++)
-                {
-                    ForkDepth(ground, Quaternion.Euler(0, i * 360f / ForkLookAround, 0) * Vector3.forward, false, out var push);
-                    away += push;
-                }
+            bool body = facing.sqrMagnitude > 1e-6f;
+            RingDepth(ground, body ? facing : Vector3.forward, body, out away, anyFacing: !body);
             if (away.sqrMagnitude < 1e-6f) return false;
             away.Normalize();
             return true;
         }
 
-        // 몸이 가지에 가장 깊이 겹친 정도(m, 안 겹치면 0 이하)와 빠져나갈 수평 방향(겹친 만큼 더한 것). core: 몸통 가운데 점만 본다.
-        float ForkDepth(Vector3 ground, Vector3 dir, bool core, out Vector3 push)
+        // 몸이 나무 둘레 안으로 가장 깊이 든 정도(m, 안 들면 0 이하)와 빠져나갈 수평 방향(든 만큼 더한 것).
+        // bodyOnly: 몸통만 본다. anyFacing: 머리가 어느 쪽에 있든(몸통 원에 머리 거리를 더해) 본다.
+        float RingDepth(Vector3 ground, Vector3 dir, bool bodyOnly, out Vector3 push, bool anyFacing = false)
         {
             push = Vector3.zero;
             float deepest = -1;
             dir.y = 0;
             dir = dir.sqrMagnitude > 1e-6f ? dir.normalized : Vector3.forward;
-            int n = Physics.OverlapSphereNonAlloc(ground + Vector3.up * AnimalBodyLift, ForkReach, forkOverlaps, world.ObstacleMask, QueryTriggerInteraction.Ignore);
+            var head = ground + dir * RingHead;
+            int n = Physics.OverlapSphereNonAlloc(ground + Vector3.up * AnimalBodyLift, RingSearch, ringOverlaps, world.ObstacleMask, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < n; i++)
             {
-                var spheres = ForkShapeOf(forkOverlaps[i]);
-                if (spheres.Length == 0) continue;
-                foreach (var part in ForkBodyPoints)
+                var ring = RingOf(ringOverlaps[i]);
+                if (ring.Radius <= 0) continue;
+                // 원 높이 범위 밖(바위 위·아래 비탈)에 선 짐승은 이 나무 둘레와 상관없다.
+                if (ground.y + 1.2f < ring.Bottom || ground.y > ring.Top) continue;
+                var outward = ground - ring.Axis;
+                outward.y = 0;
+                float distance = outward.magnitude;
+                float depth = ring.Radius + AnimalBody - distance;
+                if (anyFacing) depth += RingHead;
+                else if (!bodyOnly)
                 {
-                    if (core && part.x != 0) continue;
-                    var point = ground + dir * part.x + Vector3.up * part.y;
-                    foreach (var s in spheres)
-                    {
-                        var gap = point - (Vector3)s;
-                        float depth = s.w + part.z - gap.magnitude;
-                        if (depth <= 0) continue;
-                        deepest = Mathf.Max(deepest, depth);
-                        gap.y = 0;
-                        push += (gap.sqrMagnitude > 1e-6f ? gap.normalized : -dir) * depth;
-                    }
+                    var nose = head - ring.Axis;
+                    nose.y = 0;
+                    depth = Mathf.Max(depth, ring.Radius + RingHeadGap - nose.magnitude);
                 }
+                if (depth <= 0) continue;
+                deepest = Mathf.Max(deepest, depth);
+                push += (distance > 1e-3f ? outward / distance : -dir) * depth;
             }
             return deepest;
         }
 
-        Vector4[] ForkShapeOf(Collider c)
+        // 나무 줄기 메시 충돌체(TrunkColliders가 만든 것)의 둘레. 처음 볼 때 한 번 재 둔다.
+        TreeRing RingOf(Collider c)
         {
-            if (forkShapes.TryGetValue(c, out var known)) return known;
-            var shape = NoFork;
-            if (c is CapsuleCollider capsule && capsule.direction == 1 && c.transform.parent != null)
-            {
-                var tree = c.transform.parent;
-                string name = tree.name.ToLowerInvariant();
-                for (int m = 0; m < ForkModels.Length; m++)
-                {
-                    if (!name.Contains(ForkModels[m].Key)) continue;
-                    shape = BuildForkShape(tree, ForkModels[m]);
-                    break;
-                }
-            }
-            forkShapes[c] = shape;
-            return shape;
+            if (treeRings.TryGetValue(c, out var known)) return known;
+            var ring = default(TreeRing);
+            if (c is MeshCollider mesh && !mesh.convex && c.name == TrunkHolderName && mesh.sharedMesh != null && mesh.sharedMesh.isReadable)
+                ring = MeasureRing(mesh);
+            treeRings[c] = ring;
+            return ring;
         }
 
-        // Blender로 잰 가지 구(모델 LOD1 메시 좌표, cm)를 이 나무의 세계 좌표로 옮긴다.
-        // Unity와 Blender는 FBX 축을 다르게 바꿔 들여오므로(오른손/왼손, Z-up/Y-up), 두 쪽에서 본 LOD1 메시 경계 상자를 맞춰
-        // 축 순서·부호·단위를 정한다(판다누스 경계 상자는 가지가 한쪽으로 쏠려 중심이 비껴 있어 하나로 정해진다).
-        // 맞지 않으면 경고만 남기고 가지 판정 없이 둔다(밑동 충돌체는 그대로 막는다).
-        static Vector4[] BuildForkShape(Transform tree, ForkModel model)
+        static readonly List<Vector3> ringVertices = new List<Vector3>();
+
+        // 축: 줄기 메시 맨 아래 0.3m 정점들의 가운데(받침뿌리가 고르게 퍼진 밑동 한가운데).
+        // 반지름: 맨 아래부터 RingBand까지 정점이 축에서 가장 멀리 떨어진 거리(받침뿌리·갈래·기운 줄기 모두).
+        static TreeRing MeasureRing(MeshCollider mesh)
         {
-            MeshFilter filter = null;
-            foreach (var f in tree.GetComponentsInChildren<MeshFilter>(true))
+            ringVertices.Clear();
+            mesh.sharedMesh.GetVertices(ringVertices);
+            var toWorld = mesh.transform.localToWorldMatrix;
+            float bottom = float.MaxValue;
+            for (int i = 0; i < ringVertices.Count; i++)
             {
-                var mesh = f.sharedMesh;
-                if (mesh == null) continue;
-                // 메시 이름은 보통 FBX 노드 이름(Pandanace1_LOD1)이지만, 다르면 그 메시를 든 오브젝트 이름으로도 본다.
-                string meshName = mesh.name.ToLowerInvariant(), holder = f.gameObject.name.ToLowerInvariant();
-                if ((meshName.Contains(model.Key) && meshName.Contains("lod1")) || (holder.Contains(model.Key) && holder.Contains("lod1"))) { filter = f; break; }
+                ringVertices[i] = toWorld.MultiplyPoint3x4(ringVertices[i]);
+                bottom = Mathf.Min(bottom, ringVertices[i].y);
             }
-            if (filter == null)
+            if (ringVertices.Count == 0) return default;
+            var axis = Vector3.zero;
+            int count = 0;
+            foreach (var v in ringVertices)
+                if (v.y <= bottom + .3f) { axis += v; count++; }
+            axis /= Mathf.Max(count, 1);
+            float top = bottom + RingBand, radius = 0;
+            foreach (var v in ringVertices)
             {
-                Debug.LogWarning($"[IslandField] {tree.name}: 판다누스 LOD1 메시를 못 찾아 가지 판정을 하지 않습니다.");
-                return NoFork;
+                if (v.y > top) continue;
+                radius = Mathf.Max(radius, Mathf.Sqrt((v.x - axis.x) * (v.x - axis.x) + (v.z - axis.z) * (v.z - axis.z)));
             }
-            var bounds = filter.sharedMesh.bounds;
-            if (!MatchAxes(model.Center, model.Size, bounds.center, bounds.size, out var axes, out var signs, out float unit))
-            {
-                Debug.LogWarning($"[IslandField] {tree.name}: 메시 경계 상자({bounds.center}, {bounds.size})가 Blender 값과 맞지 않아 가지 판정을 하지 않습니다.");
-                return NoFork;
-            }
-            var t = filter.transform;
-            var ls = t.lossyScale;
-            float scale = unit * Mathf.Max(Mathf.Abs(ls.x), Mathf.Abs(ls.y), Mathf.Abs(ls.z));
-            var data = model.Branches;
-            var shape = new Vector4[data.Length / 4];
-            for (int i = 0; i < shape.Length; i++)
-            {
-                var blender = new Vector3(data[i * 4], data[i * 4 + 1], data[i * 4 + 2]);
-                var local = new Vector3(signs.x * blender[axes[0]], signs.y * blender[axes[1]], signs.z * blender[axes[2]]) * unit;
-                var world = t.TransformPoint(local);
-                shape[i] = new Vector4(world.x, world.y, world.z, data[i * 4 + 3] * scale);
-            }
+            ringVertices.Clear();
 #if UNITY_EDITOR
-            // 축 맞춤이 맞았는지 확인용(모델마다 한 번). 가지 구 자리는 Scene·Game 뷰 Gizmos를 켜면 초록 선으로 보인다(OnDrawGizmos).
-            if (forkLogged.Add(model.Key))
-                Debug.Log($"[IslandField] {model.Key} 가지 판정: 축 ({axes[0]},{axes[1]},{axes[2]}) 부호 {signs} 단위 {unit:0.####}, 구 {shape.Length}개");
+            // 둘레를 잰 나무 확인용(같은 모델은 한 번). Gizmos를 켜면 둘레가 초록 원으로 보인다(OnDrawGizmos).
+            if (ringLogged.Add(mesh.sharedMesh.name))
+                Debug.Log($"[IslandField] 짐승용 나무 둘레: {mesh.sharedMesh.name} 반지름 {radius:0.00}m (축 {axis}, 높이 {bottom:0.0}~{top:0.0})");
 #endif
-            return shape;
+            return new TreeRing { Axis = axis, Radius = radius, Bottom = bottom, Top = top };
         }
 
 #if UNITY_EDITOR
-        static readonly HashSet<string> forkLogged = new HashSet<string>();
+        static readonly HashSet<string> ringLogged = new HashSet<string>();
 
-        // 판다누스 가지 판정 구를 그린다(한 번이라도 짐승 곁에서 판정한 나무만).
+        // 짐승이 한 번이라도 곁에서 판정한 나무의 둘레를 그린다.
         void OnDrawGizmos()
         {
-            if (forkShapes.Count == 0) return;
-            Gizmos.color = new Color(.2f, 1f, .3f, .8f);
-            foreach (var pair in forkShapes)
+            if (treeRings.Count == 0) return;
+            Gizmos.color = new Color(.2f, 1f, .3f, .9f);
+            foreach (var pair in treeRings)
             {
-                if (pair.Key == null) continue;
-                foreach (var s in pair.Value) Gizmos.DrawWireSphere(s, s.w);
+                var ring = pair.Value;
+                if (pair.Key == null || ring.Radius <= 0) continue;
+                const int Segments = 32;
+                for (int k = 0; k < Segments; k++)
+                {
+                    float a = k * Mathf.PI * 2 / Segments, b = (k + 1) * Mathf.PI * 2 / Segments;
+                    for (float y = ring.Bottom + .3f; y <= ring.Top; y += .6f)
+                        Gizmos.DrawLine(ring.Axis + new Vector3(Mathf.Cos(a) * ring.Radius, y - ring.Axis.y, Mathf.Sin(a) * ring.Radius),
+                            ring.Axis + new Vector3(Mathf.Cos(b) * ring.Radius, y - ring.Axis.y, Mathf.Sin(b) * ring.Radius));
+                }
             }
         }
 #endif
-
-        static readonly int[][] AxisOrders = { new[] { 0, 1, 2 }, new[] { 0, 2, 1 }, new[] { 1, 0, 2 }, new[] { 1, 2, 0 }, new[] { 2, 0, 1 }, new[] { 2, 1, 0 } };
-
-        // unity[k] = signs[k] * blender[axes[k]] * unit 가 되는 축 순서·부호·단위를 경계 상자로 고른다. 어긋남이 상자 크기의 5%를 넘으면 false.
-        static bool MatchAxes(Vector3 bCenter, Vector3 bSize, Vector3 uCenter, Vector3 uSize, out int[] axes, out Vector3 signs, out float unit)
-        {
-            axes = null;
-            signs = Vector3.one;
-            float bSum = bSize.x + bSize.y + bSize.z, uSum = uSize.x + uSize.y + uSize.z;
-            unit = bSum > 1e-6f ? uSum / bSum : 0;
-            if (unit <= 0) return false;
-            float best = float.MaxValue;
-            foreach (var order in AxisOrders)
-                for (int mask = 0; mask < 8; mask++)
-                {
-                    var sign = new Vector3((mask & 1) != 0 ? -1 : 1, (mask & 2) != 0 ? -1 : 1, (mask & 4) != 0 ? -1 : 1);
-                    float error = 0;
-                    for (int k = 0; k < 3; k++)
-                        error += Mathf.Abs(sign[k] * bCenter[order[k]] * unit - uCenter[k]) + Mathf.Abs(bSize[order[k]] * unit - uSize[k]);
-                    if (error >= best) continue;
-                    best = error;
-                    axes = order;
-                    signs = sign;
-                }
-            return axes != null && best < uSum * .05f;
-        }
-
-        struct ForkModel
-        {
-            internal string Key;
-            internal Vector3 Center, Size;
-            internal short[] Branches;
-        }
-
-        static readonly short[] ForkBranches1 =
-        {
-            -281,-107,250,13,-261,-219,314,12,-240,-181,242,12,-251,-184,285,17,-249,-175,241,12,
-            -250,-179,278,14,-247,-123,192,12,-252,-113,196,12,-260,-116,218,12,-230,-159,201,14,
-            -227,-157,216,16,-238,-168,247,12,-239,-121,197,12,-196,-133,175,17,-203,-131,185,14,
-            -200,-114,174,12,-187,-43,315,12,-170,-100,166,19,-154,-61,204,12,-161,-74,265,14,
-            -166,-69,284,17,-162,-64,302,12,-156,-51,206,12,-158,-56,269,12,-156,-58,285,12,
-            -146,-68,205,12,-142,-73,237,12,-142,-68,267,12,-145,-69,286,12,-123,-46,148,12,
-            -131,-49,162,23,-150,-43,210,12,-134,-50,213,15,-145,-57,266,12,-147,-58,274,12,
-            -127,-28,164,12,-115,-71,302,12,-99,-31,118,12,-113,-49,164,19,-100,-20,123,12,
-            -117,-30,170,12,-69,-38,115,12,-63,-32,124,12,-77,-7,118,12,-74,-18,134,17,
-            -49,-14,77,17,56,9,92,12,52,15,129,12,71,-8,115,12,78,-8,145,12,
-            69,5,152,12,118,0,187,12,92,6,129,12,104,22,156,12,114,16,188,12,
-            126,-4,179,12,134,8,169,12,127,54,313,12,136,60,316,12,168,15,224,22,
-            170,22,256,18,163,34,224,16,171,37,251,19,196,23,286,15,193,38,258,22,
-            195,44,281,17,212,30,280,12,211,40,278,12,236,100,289,12,247,88,292,15,
-            251,103,293,21,280,135,315,14,
-        };
-        static readonly short[] ForkBranches2 =
-        {
-            -156,-101,276,12,-162,-87,276,12,-132,-97,253,12,-137,-95,284,12,-146,-100,310,12,
-            -130,-76,226,23,-146,-73,253,12,-142,-81,285,12,-146,-86,311,12,-113,-75,236,12,
-            -92,-43,163,12,-81,-61,164,12,-78,-47,172,22,-69,-42,181,12,-66,-22,145,12,
-            -64,102,253,12,-73,111,296,12,-73,115,303,12,-45,-34,109,12,-50,-48,145,12,
-            -52,-19,110,12,-48,55,308,13,-36,76,234,15,-51,68,269,12,-46,65,308,12,
-            -55,103,250,12,-33,195,298,12,-34,203,318,12,-10,51,87,12,-28,89,198,12,
-            -25,75,228,19,-8,102,141,12,-9,102,168,19,-6,126,179,12,-5,135,256,20,
-            -2,142,274,12,-27,173,294,12,-22,194,306,14,6,51,82,12,2,85,159,12,
-            7,98,132,16,13,101,170,15,2,101,184,12,4,113,223,12,13,123,175,12,
-            3,131,182,12,12,135,260,23,10,131,287,19,41,-36,113,12,51,-47,149,12,
-            51,-23,112,12,34,67,301,12,59,136,306,12,83,-58,168,12,73,-40,183,16,
-            66,-20,148,12,118,-70,241,12,92,-45,166,12,138,-92,257,12,144,-91,288,12,
-            137,-75,227,15,145,-81,290,12,165,-97,282,15,157,-77,263,17,164,-79,284,23,
-            236,-99,317,12,239,-85,314,12,245,-95,299,12,242,-105,304,12,244,-86,304,12,
-        };
-        static readonly short[] ForkBranches3 =
-        {
-            -232,-46,318,12,-182,-94,317,12,-185,-80,302,12,-156,-92,262,12,-170,-104,305,19,
-            -159,-82,265,12,-160,-79,280,17,-169,-82,311,18,-140,-99,271,12,-121,-85,231,12,
-            -131,-78,271,12,-119,-59,245,12,-80,-49,176,18,-65,-50,194,18,-63,-55,263,12,
-            -71,-29,184,12,-49,-60,204,12,-50,-64,257,12,-30,-60,310,12,-48,-41,176,12,
-            -57,-42,184,18,-48,-46,260,16,-41,-25,109,12,-34,141,291,12,-38,137,319,12,
-            -37,158,317,12,-14,-66,299,12,-11,46,154,12,-13,84,174,12,-6,139,254,22,
-            -10,127,273,12,-10,162,265,17,6,45,154,12,0,68,138,12,13,84,173,12,
-            0,119,196,12,6,98,215,12,4,138,266,12,9,168,260,18,6,156,278,12,
-            33,-36,119,12,48,-9,119,12,55,-25,152,12,66,-44,135,12,72,-29,137,12,
-            106,-70,215,12,131,-94,239,12,130,-72,204,13,130,-73,224,26,141,-81,283,15,
-            156,-95,273,12,162,-82,273,12,
-        };
-
-        // Blender 5.2로 원본 FBX(LOD1)를 재 둔 값(12-18). Center·Size: LOD1 메시 전체 경계 상자(cm, Blender 메시 좌표, Z가 위).
-        // Branches: 줄기 재질 정점 중 높이 0.6~3.2m, 밑동 충돌체(반지름 × 0.9) 바깥에 있는 것을 30cm 칸으로 묶은 구 (x, y, z, 반지름) cm.
-        static readonly ForkModel[] ForkModels =
-        {
-            new ForkModel { Key = "pandanace1", Center = new Vector3(66, -28, 420), Size = new Vector3(1006, 720, 1013), Branches = ForkBranches1 },
-            new ForkModel { Key = "pandanace2", Center = new Vector3(59, -34, 408), Size = new Vector3(1044, 868, 950), Branches = ForkBranches2 },
-            new ForkModel { Key = "pandanace3", Center = new Vector3(-90, 18, 602), Size = new Vector3(1028, 1145, 1299), Branches = ForkBranches3 },
-        };
 
         // ---- 짐승 제자리걸음 감지 (12-17)
         // 끼임 시간(StuckSeconds)은 한 걸음도 못 갈 때만 센다. 나무와 바위 사이 같은 오목한 곳에서는 SteerStep이

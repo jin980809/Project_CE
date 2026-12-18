@@ -355,7 +355,7 @@ namespace ProjectCE.Features.Hunting
         // 다음 할 일: 대부분 풀을 뜯고, 가끔 둘러보거나 조금 걸어 옮긴다. 우두머리는 걸을 때 방향을 정하고, 나머지는 따라간다.
         void Next()
         {
-            // 판다누스 갈래 밑에 들어가 있으면 그 자리에서 풀을 뜯지 않고 먼저 걸어 나온다(12-17 영상: 갈래 속에 박힌 채 쉼).
+            // 나무 둘레(판다누스 뿌리·갈래 등, IslandField.ForkAway) 안에 들어가 있으면 그 자리에서 풀을 뜯지 않고 먼저 걸어 나온다(12-17 영상: 갈래 속에 박힌 채 쉼).
             if (island.ForkAway(body.position, body.forward, out var away))
             {
                 state = State.Walk;
@@ -449,7 +449,7 @@ namespace ProjectCE.Features.Hunting
         bool Move(Vector3 way, float distance)
         {
             if (distance <= 0) { velocity = Vector3.zero; return true; }
-            // 판다누스 갈래 밑에 들어가 있으면 가려던 쪽 대신 먼저 바깥으로 나온다(12-17 사용자: 모든 짐승이 갈래에 걸림).
+            // 나무 둘레(판다누스 뿌리·갈래 등, IslandField.ForkAway) 안에 들어가 있으면 가려던 쪽 대신 먼저 바깥으로 나온다(12-17 사용자: 모든 짐승이 갈래에 걸림).
             if (island.ForkAway(body.position, body.forward, out var forkOut)) way = forkOut;
             if (!island.SteerStep(body.position, way, distance, ref steerSide, false, out var next, out var normal, out var used))
             {
