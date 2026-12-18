@@ -13,6 +13,8 @@ namespace ProjectCE.Features.Hunting
     public sealed class SurvivorTorch : System.IDisposable
     {
         public const float BurnSeconds = 300, LightRadius = 6;
+        // 12-18 사용자: 든 횃불·세운 횃불 모두 시간이 지나도 꺼지지 않는다. 연료를 늘 가득 채워 불꽃·빛도 줄지 않는다. 되돌리려면 false.
+        public static readonly bool Endless = true;
 
         readonly Transform root, owner;
         readonly TorchVisual visual;
@@ -69,7 +71,8 @@ namespace ProjectCE.Features.Hunting
         public bool Tick(float dt, Vector3 hand, Vector3 forward)
         {
             if (!Held) return false;
-            if (fire.Tick(dt))
+            if (Endless) fire.SetFuel(BurnSeconds);
+            else if (fire.Tick(dt))
             {
                 Stow();
                 return true;
