@@ -4927,12 +4927,12 @@ MonoBehaviour:
   - {fileID: 7914424275785591671}
   - {fileID: 6395974218234534092}
   - {fileID: 8507139965128222933}
-  totalBarWidth: 533
+  totalBarWidth: 533.322
   damagePerClick: 0.1
   penaltyPerClick: 0.12
   recoverDelay: 1.5
   hpRecoverSpeed: 0.15
-  statusRecoverSpeed: 0.15
+  statusRecoverSpeed: 0.08
   smoothSpeed: 10
 --- !u!114 &4307072854921593737
 MonoBehaviour:
@@ -7233,7 +7233,7 @@ MonoBehaviour:
   m_IgnoreLayout: 0
   m_MinWidth: -1
   m_MinHeight: -1
-  m_PreferredWidth: 0
+  m_PreferredWidth: 100
   m_PreferredHeight: -1
   m_FlexibleWidth: -1
   m_FlexibleHeight: -1
@@ -8868,7 +8868,7 @@ MonoBehaviour:
   m_IgnoreLayout: 0
   m_MinWidth: -1
   m_MinHeight: -1
-  m_PreferredWidth: 0
+  m_PreferredWidth: 100
   m_PreferredHeight: -1
   m_FlexibleWidth: -1
   m_FlexibleHeight: -1
@@ -9478,7 +9478,7 @@ MonoBehaviour:
   m_IgnoreLayout: 0
   m_MinWidth: -1
   m_MinHeight: -1
-  m_PreferredWidth: 0
+  m_PreferredWidth: 100
   m_PreferredHeight: -1
   m_FlexibleWidth: -1
   m_FlexibleHeight: -1
