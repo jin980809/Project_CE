@@ -20,11 +20,11 @@ namespace ProjectCE.Features.Hunting
             }
         }
 
-        /// <summary>한 마리가 threat에 놀랐다: 나머지도 조금씩 늦게 같은 쪽에서 달아난다.</summary>
-        public void Panic(FieldDeer from, Vector3 threat)
+        /// <summary>한 마리가 threat에 놀랐다: 나머지도 조금씩 늦게 같은 쪽에서 달아난다. unseen: 화살 소리에만 놀람(FieldDeer.Flee).</summary>
+        public void Panic(FieldDeer from, Vector3 threat, bool unseen = false)
         {
             foreach (var d in Members)
-                if (d != from && !d.Dead) d.Flee(threat, Random.Range(.05f, .4f));
+                if (d != from && !d.Dead) d.Flee(threat, Random.Range(.05f, .4f), unseen);
         }
 
         public int IndexOf(FieldDeer deer) => Members.IndexOf(deer);

@@ -23,6 +23,8 @@ namespace ProjectCE.Features.Hunting
         const float MaxLead = .05f;
         // A missed arrow landing close by sends it running for this long, away from where the arrow struck.
         const float ScareSeconds = 2;
+        // 놀라 달아나는 동안 생존자가 이만큼(m) 안에서 보이면 화살 자리 대신 생존자에게서 달아난다(달아나는 쥐가 생존자를 피하는 거리와 같음).
+        const float ScareSpot = 4.2f;
 
         readonly IslandField island;
         readonly Transform body;
@@ -239,6 +241,9 @@ namespace ProjectCE.Features.Hunting
             clock += dt;
             timer -= dt;
             scare -= dt;
+            // 화살 자리에서 달아나는 사이에 생존자가 가까이 보이면 생존자에게서 달아난다(12-18 사용자: 화살 쪽에서 달아나다 사람 쪽으로 옴).
+            if (scare > 0 && Vector3.ProjectOnPlane(player - body.position, Vector3.up).sqrMagnitude < ScareSpot * ScareSpot
+                && island.ClearLine(body.position + Vector3.up * .2f, player + Vector3.up * 1.2f)) scare = 0;
             var away = body.position - (scare > 0 ? scareFrom : player);
             away.y = 0;
             bool alarm = scare > 0 || away.sqrMagnitude < (fleeing ? 4.2f * 4.2f : 2.5f * 2.5f);
