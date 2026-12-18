@@ -132,7 +132,8 @@ namespace ProjectCE.Features.Outgame
                     Show(IslandDone, "생존자를 깨우는 중");
                 }
             }
-            else if (NetworkClient.isConnected)
+            // 참가자는 접속해도 방장이 섬을 다 열 때까지 참가 확인(인증)을 기다린다. 그동안은 아래 "방장이 섬을 여는 중"을 보여 준다.
+            else if (NetworkClient.isConnected && (host || (NetworkClient.connection != null && NetworkClient.connection.isAuthenticated)))
             {
                 Show(Creep(elapsed, host ? HostBeforeIsland : GuestBeforeIsland, 1f), "섬으로 이동하는 중");
             }

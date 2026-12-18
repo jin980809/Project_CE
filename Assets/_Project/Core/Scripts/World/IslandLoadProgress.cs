@@ -36,14 +36,22 @@ namespace ProjectCE.Core
             if (!string.IsNullOrEmpty(step)) Step = step;
         }
 
+        /// <summary>
+        /// 섬을 다 만들었다. 섬을 만드는 동안 꺼 두었던 기능(사냥·생존자 등)이 이제 켜져 있다.
+        /// 씬이 열릴 때(sceneLoaded) 그 기능들을 찾던 코드는 그때 못 찾으므로 여기서 다시 찾는다.
+        /// </summary>
+        public static event System.Action Finished;
+
         public static void Finish()
         {
+            bool wasBuilding = Building;
             Building = false;
             Fraction = 1f;
             Step = "생존자를 깨우는 중";
 #if UNITY_5_3_OR_NEWER
             FinishedAt = UnityEngine.Time.realtimeSinceStartup;
 #endif
+            if (wasBuilding) Finished?.Invoke();
         }
 
 #if UNITY_5_3_OR_NEWER
@@ -54,6 +62,8 @@ namespace ProjectCE.Core
             Fraction = 0f;
             Step = "";
             FinishedAt = -1f;
+            // 도메인 다시 읽기를 끄고 Play하면 지난 Play의 구독이 남는다.
+            Finished = null;
         }
 #endif
     }
