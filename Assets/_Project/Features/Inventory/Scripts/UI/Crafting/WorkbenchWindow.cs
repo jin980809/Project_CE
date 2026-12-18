@@ -92,7 +92,27 @@ namespace ProjectCE.Features.Inventory
             _window.OpenWorkbench();
             // 옆에 보관 상자가 있으면 같이 띄워 그 안의 재료도 쓰게 한다(12-18).
             if (_chestWindow == null) _chestWindow = GetComponent<StorageChestWindow>();
-            if (_chestWindow != null && ReferenceEquals(_chestWindow.Current, null)) _chestWindow.Attach(StorageChest.Nearest(transform.position));
+            if (_chestWindow != null && ReferenceEquals(_chestWindow.Current, null)) _chestWindow.Attach(ChestBeside(bench, transform.position));
+        }
+
+        // 작업대 옆 보관 상자로 치는 거리(m): 작업대 가운데에서 상자 가장자리까지.
+        private const float ChestBesideRange = 3f;
+
+        // 작업대를 열 때 같이 띄울 상자: 작업대 가까이 있고, 상자 창이 멀어서 바로 닫히지 않을 만큼 나와도 가까운 것 중 작업대에 가장 가까운 것.
+        // E로 상자를 열 때(StorageChest.Nearest)처럼 1.4m 안·바라보는 쪽을 요구하면, 작업대를 보고 서 있을 때 옆 상자를 못 찾는다(12-18).
+        internal static StorageChest ChestBeside(Workbench bench, Vector3 person)
+        {
+            StorageChest best = null;
+            float bestGap = ChestBesideRange;
+            foreach (var chest in StorageChest.All)
+            {
+                if (chest == null || !chest.isActiveAndEnabled || chest.DistanceTo(person) > CloseRange) continue;
+                float gap = chest.DistanceTo(bench.transform.position);
+                if (gap > bestGap) continue;
+                bestGap = gap;
+                best = chest;
+            }
+            return best;
         }
 
         private void Close()

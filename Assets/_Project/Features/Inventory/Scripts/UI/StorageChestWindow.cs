@@ -146,8 +146,10 @@ namespace ProjectCE.Features.Inventory
                 if (!ReferenceEquals(_chest, null)) return;
                 if (Event.current.type != EventType.Repaint || PlayerFocus.CursorWanted || (_worker != null && _worker.IsBusy)) return;
                 bool nearChest = StorageChest.Nearest(transform.position) != null;
-                bool nearBench = WorkbenchWindow.Nearest(transform.position) != null;
-                string prompt = nearBench ? (nearChest ? "[E 짧게] 작업대 쓰기 (옆 보관 상자도 같이 열림)" : "[E 짧게] 작업대 쓰기")
+                var bench = WorkbenchWindow.Nearest(transform.position);
+                bool nearBench = bench != null;
+                bool besideChest = nearBench && WorkbenchWindow.ChestBeside(bench, transform.position) != null;
+                string prompt = nearBench ? (besideChest ?"[E 짧게] 작업대 쓰기 (옆 보관 상자도 같이 열림)" : "[E 짧게] 작업대 쓰기")
                     : nearChest ? "[E 짧게] 보관 상자 열기"
                     : Workbench.Near(transform.position) ? "[E 짧게] 작업대 쓰기" : null;
                 if (prompt == null) return;
