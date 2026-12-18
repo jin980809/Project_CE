@@ -68,6 +68,8 @@ namespace ProjectCE.Features.Inventory
         private int _strikesNeeded;
         // 같은 종류 중 이 나무 크기가 어디쯤인지(0 = 가장 작음, 1 = 가장 큼). 찍는 횟수를 잴 때 같이 정한다(-1 = 아직).
         private float _sizeRank = -1f;
+        // 크기로 정한 이 나무의 목재 총량(12-18 기획 6~12개). 0 = 나무가 아니거나 아직 안 잼.
+        private int _woodTotal;
         // 이 비율 아래(가장 작은 쪽 1/3)의 나무는 도끼 없이 맨손으로 벨 수 있다(12-18 사용자).
         private const float SmallTreeRank = 1f / 3f;
         // 쓰러진 통나무의 남은 토막 수 / 캐다 만 바위의 남은 돌 수. -1 = 손대지 않음(통나무 없음).
@@ -278,8 +280,12 @@ namespace ProjectCE.Features.Inventory
             float t = mine > 0f && max - min > .1f ? Mathf.InverseLerp(min, max, mine) : .5f;
             _sizeRank = t;
             _strikesNeeded = Mathf.RoundToInt(Mathf.Lerp(fewest, most, t));
-            // 12-18 사용자: 나무는 찍는 횟수를 절반으로(3~8번 → 2~4번). 프리팹 값은 그대로 두고 여기서 줄인다. 통나무 토막 수도 이를 따른다.
-            if (_type == ResourceType.Wood) _strikesNeeded = Mathf.Max(1, Mathf.CeilToInt(_strikesNeeded * .5f));
+            // 12-18 기획: 나무는 크기에 따라 쓰러뜨리기 2~5번 + 토막 2~5번(합쳐 4~10), 목재 6~12개. 프리팹 값은 그대로 두고 여기서 정한다.
+            if (_type == ResourceType.Wood)
+            {
+                _strikesNeeded = Mathf.RoundToInt(Mathf.Lerp(TreeFewestStrikes, TreeMostStrikes, t));
+                _woodTotal = Mathf.RoundToInt(Mathf.Lerp(TreeFewestWood, TreeMostWood, t));
+            }
             return _strikesNeeded;
         }
 
@@ -419,9 +425,16 @@ namespace ProjectCE.Features.Inventory
         }
 
         // 토막이 left개 남았을 때 한 번 더 자르면 나오는 목재 수. 큰 나무일수록 많이 나오게 토막마다 같은 수(12-15 사용자).
-        // 12-18 사용자: 횟수를 절반으로 줄인 대신 토막마다 2개(큰 구조물 나무는 크기로 재지 않아 그대로 1개).
-        private int LogDrops(int left) => left <= 0 ? 0 : _chopBySize ? WoodPerPiece : 1;
-        private const int WoodPerPiece = 2;
+        // 12-18 기획: 크기로 재는 나무는 목재 총량(_woodTotal, 6~12개)을 토막마다 고르게 나눠 준다.
+        private int LogDrops(int left)
+        {
+            if (left <= 0) return 0;
+            if (!_chopBySize || _woodTotal <= 0) return 1;
+            int pieces = LogPieces;
+            left = Mathf.Min(left, pieces);
+            return _woodTotal * left / pieces - _woodTotal * (left - 1) / pieces;
+        }
+        private const int TreeFewestStrikes = 2, TreeMostStrikes = 5, TreeFewestWood = 6, TreeMostWood = 12;
 
         /// <summary>
         /// 다른 PC가 찍은 상태를 이 PC에도 적용한다(<see cref="Worked"/>를 보내지 않음). 저장 불러오기·늦게 들어온 사람도 이것으로 맞춘다.

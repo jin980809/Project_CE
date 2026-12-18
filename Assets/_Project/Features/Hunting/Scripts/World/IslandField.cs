@@ -2450,27 +2450,31 @@ namespace ProjectCE.Features.Hunting
 
         sealed class MeleeStats
         {
-            // 휘두르는 시간(초), 맞는 순간(그 비율), 기력, 닿는 거리(m), 앞쪽 각도(한쪽, 도), 데미지(체력: 멧돼지·늑대 3, 사슴 2).
+            // 휘두르는 시간(초), 맞는 순간(그 비율), 기력, 닿는 거리(m), 앞쪽 각도(한쪽, 도), 데미지(체력: 사슴 40 · 늑대 60 · 멧돼지 90).
             public float seconds, hitAt, stamina, reach, arc, damage;
             // 짐승에게 주는 힘: 앞으로(m/s), 위로(m/s).
             public float push, lift;
         }
 
         // 창은 칼보다 멀고 좁게 찌른다. 도끼는 넓게 베고, 곡괭이는 느리지만 세게 찍는다(모두 임시값).
-        // 12-17 4인 플레이테스트: 장비마다 차이가 나게 벌리고 처음 받는 도끼를 올렸다. 칼 1 < 창·삽 1.5 < 도끼 2 < 곡괭이 2.5.
-        // (사슴 체력 2: 도끼·곡괭이 한 방, 칼·창·삽 두 번. 멧돼지·늑대 3: 칼 세 번, 나머지 두 번)
-        static readonly MeleeStats KnifeMelee = new MeleeStats { seconds = .42f, hitAt = .45f, stamina = 4, reach = 1.15f, arc = 45, damage = 1, push = 4, lift = 1 };
-        static readonly MeleeStats SpearMelee = new MeleeStats { seconds = SwingSeconds, hitAt = SwingHitAt, stamina = SwingStamina, reach = 2.3f, arc = 30, damage = 1.5f, push = 6, lift = 2 };
-        static readonly MeleeStats AxeMelee = new MeleeStats { seconds = ToolSwingSeconds, hitAt = ToolSwingHitAt, stamina = 14, reach = 2.0f, arc = 50, damage = 2, push = 8.5f, lift = 3 };
-        static readonly MeleeStats PickaxeMelee = new MeleeStats { seconds = ToolSwingSeconds, hitAt = ToolSwingHitAt, stamina = 16, reach = 1.8f, arc = 40, damage = 2.5f, push = 10.4f, lift = 3.6f };
+        // 12-18 기획 수치(100 단위): 돌칼 10 · 도끼·곡괭이·삽 15 · 창 찌르기 20. 화살 20 · 던진 창 25(MeleeDamage), 머리는 짐승 쪽에서 두 배.
+        // (동물 체력도 같은 날 100 단위로: 사슴 40 · 늑대 60 · 멧돼지 90)
+        static readonly MeleeStats KnifeMelee = new MeleeStats { seconds = .42f, hitAt = .45f, stamina = 4, reach = 1.15f, arc = 45, damage = 10, push = 4, lift = 1 };
+        static readonly MeleeStats SpearMelee = new MeleeStats { seconds = SwingSeconds, hitAt = SwingHitAt, stamina = SwingStamina, reach = 2.3f, arc = 30, damage = 20, push = 6, lift = 2 };
+        static readonly MeleeStats AxeMelee = new MeleeStats { seconds = ToolSwingSeconds, hitAt = ToolSwingHitAt, stamina = 14, reach = 2.0f, arc = 50, damage = 15, push = 8.5f, lift = 3 };
+        static readonly MeleeStats PickaxeMelee = new MeleeStats { seconds = ToolSwingSeconds, hitAt = ToolSwingHitAt, stamina = 16, reach = 1.8f, arc = 40, damage = 15, push = 10.4f, lift = 3.6f };
         // 삽(12-11): 곡괭이보다 넓게, 도끼보다 약하게 친다. 힘의 크기(약 13m/s)로 방장이 삽으로 알아본다.
-        static readonly MeleeStats ShovelMelee = new MeleeStats { seconds = ToolSwingSeconds, hitAt = ToolSwingHitAt, stamina = 14, reach = 2.1f, arc = 45, damage = 1.5f, push = 12.4f, lift = 4 };
+        static readonly MeleeStats ShovelMelee = new MeleeStats { seconds = ToolSwingSeconds, hitAt = ToolSwingHitAt, stamina = 14, reach = 2.1f, arc = 45, damage = 15, push = 12.4f, lift = 4 };
         // 도끼·곡괭이 내려찍기 시간과 맞는 순간(비율). 다른 사람 아바타(SurvivorGear)도 같은 값으로 보인다.
         internal const float ToolSwingSeconds = .6f, ToolSwingHitAt = .55f;
         // 몸 바로 앞(이 거리 안)은 각도와 상관없이 맞는다.
         const float MeleeClose = .5f;
         // 힘의 크기 → 무기 경계(m/s). HuntRule과 같은 값.
-        const float SpearBlowTop = 7.5f, AxeBlowTop = 10f, PickaxeBlowTop = 12f, MeleeBlowTop = 15f;
+        const float KnifeBlowTop = 5f, SpearBlowTop = 7.5f, AxeBlowTop = 10f, PickaxeBlowTop = 12f, MeleeBlowTop = 15f;
+        // 던진 창은 근접보다 세고 화살(가장 약한 것 33m/s)보다 약하다(SharkDamageOf와 같은 경계).
+        const float ThrownSpearBlowTop = 32f;
+        // 화살·던진 창 데미지(12-18).
+        const float ArrowDamage = 20, ThrownSpearDamage = 25;
 
         MeleeWeapon HeldMelee
         {
@@ -2485,12 +2489,12 @@ namespace ProjectCE.Features.Hunting
         static MeleeStats StatsOf(MeleeWeapon weapon) => weapon == MeleeWeapon.Axe ? AxeMelee : weapon == MeleeWeapon.Pickaxe ? PickaxeMelee
             : weapon == MeleeWeapon.Shovel ? ShovelMelee : weapon == MeleeWeapon.Knife ? KnifeMelee : SpearMelee;
 
-        /// <summary>맞힌 힘의 크기로 정하는 데미지. 근접 무기는 무기마다, 화살·던진 창은 1(머리면 짐승 쪽에서 두 배).</summary>
+        /// <summary>맞힌 힘의 크기로 정하는 데미지. 근접 무기는 무기마다, 던진 창 25·화살 20(머리면 짐승 쪽에서 두 배).</summary>
         static float MeleeDamage(Vector3 blow)
         {
             float speed = blow.magnitude;
-            if (speed > MeleeBlowTop) return 1;
-            return speed <= SpearBlowTop ? SpearMelee.damage : speed <= AxeBlowTop ? AxeMelee.damage
+            if (speed > MeleeBlowTop) return speed <= ThrownSpearBlowTop ? ThrownSpearDamage : ArrowDamage;
+            return speed <= KnifeBlowTop ? KnifeMelee.damage : speed <= SpearBlowTop ? SpearMelee.damage : speed <= AxeBlowTop ? AxeMelee.damage
                 : speed <= PickaxeBlowTop ? PickaxeMelee.damage : ShovelMelee.damage;
         }
 
@@ -4621,8 +4625,12 @@ namespace ProjectCE.Features.Hunting
         {
             float full = Food.Hunger(food) * share, wet = Food.Thirst(food) * share;
             Vitals.Consume(full, wet);
+            // 12-18 기획: 음식은 먹으면 HP도 바로 찬다(물은 없음).
+            float heal = Food.Heal(food) * share;
+            Health.Heal(heal);
             hungerStage = Vitals.HungerStage;
             var text = new System.Text.StringBuilder(what).Append(" (");
+            if (heal > 0) text.Append("HP +").Append(Mathf.RoundToInt(heal)).Append(full > 0 || wet != 0 ? ", " : "");
             if (full > 0) text.Append("포만감 +").Append(Mathf.RoundToInt(full)).Append(wet != 0 ? ", " : "");
             if (wet != 0) text.Append("수분 ").Append(wet > 0 ? "+" : "").Append(Mathf.RoundToInt(wet));
             text.Append(')');

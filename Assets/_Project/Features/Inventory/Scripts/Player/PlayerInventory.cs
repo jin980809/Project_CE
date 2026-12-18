@@ -28,7 +28,7 @@ namespace ProjectCE.Features.Inventory
         public const int QuickCount = 5;
         // 가방 칸 수(퀵슬롯 제외).
         [SerializeField, Min(1)] private int _slotCount = 20;
-        [SerializeField, Min(1)] private int _stackSize = 20;
+        [SerializeField, Min(1)] private int _stackSize = 30;
         private Slot[] _slots;
 
         public static IReadOnlyList<ResourceType> Types => AllTypes;

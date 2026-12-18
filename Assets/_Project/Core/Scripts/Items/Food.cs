@@ -62,6 +62,26 @@ namespace ProjectCE.Core
             }
         }
 
+        /// <summary>먹으면 바로 차는 HP(12-18 기획). 날것·열매·버섯·작은 날고기·탄 음식 10, 구운 고기·생선 20, 물은 없음.</summary>
+        public static float Heal(ResourceType type)
+        {
+            switch (type)
+            {
+                case ResourceType.RoastMeat:
+                case ResourceType.RoastFish:
+                case ResourceType.SmallRoastMeat: return 20;
+                case ResourceType.Meat:
+                case ResourceType.Fish:
+                case ResourceType.SmallMeat:
+                case ResourceType.BurntMeat:
+                case ResourceType.Berry:
+                case ResourceType.PoisonBerry:
+                case ResourceType.Mushroom:
+                case ResourceType.PoisonMushroom: return 10;
+                default: return 0;
+            }
+        }
+
         /// <summary>먹거나 마셨을 때 식중독에 걸릴 확률(신선도는 아직 반영하지 않음).</summary>
         public static float SickChance(ResourceType type)
         {

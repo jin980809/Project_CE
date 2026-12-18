@@ -38,8 +38,8 @@ namespace ProjectCE.Features.Survival
         [SerializeField, Min(.1f)] private float _allyReviveSeconds = 4;
         [Tooltip("동료가 거점에서 깨웠을 때 HP 비율.")]
         [SerializeField, Range(0f, 1f)] private float _allyReviveHealth = .5f;
-        [Tooltip("동료가 거점 밖(쓰러진 자리)에서 깨웠을 때 HP 비율. 12-17 플레이테스트로 추가.")]
-        [SerializeField, Range(0f, 1f)] private float _allyFieldReviveHealth = .2f;
+        [Tooltip("동료가 거점 밖(쓰러진 자리)에서 깨웠을 때 HP 비율. 12-17 플레이테스트로 추가, 12-18 기획으로 거점과 같은 50%.")]
+        [SerializeField, Range(0f, 1f)] private float _allyFieldReviveHealth = .5f;
 
         [Header("스태미나")]
         [Tooltip("달릴 때 초당 소모량.")]

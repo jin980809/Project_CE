@@ -61,6 +61,13 @@ namespace ProjectCE.Features.Survival
             if (Fainted) faintTime = tuning.FaintSeconds;
         }
 
+        // 음식을 먹어 HP가 바로 찬다(12-18 기획). 쓰러진 동안은 먹을 수 없으니 무시한다.
+        public void Heal(float amount)
+        {
+            if (Fainted || amount <= 0) return;
+            Current = Mathf.Min(Max, Current + amount);
+        }
+
         // 남은 기절 시간을 정한다. 동료의 구조를 기다리는 동안은 구조 제한 시간을 넣는다(H-03).
         public void SetFaintLeft(float seconds)
         {
