@@ -121,7 +121,7 @@ namespace ProjectCE.Features
                 displayHp = targetHp;
             }
 
-            // 줄어든 체력 구간(1 - displayHp)을 기준으로 상태이상 칸 너비 분배
+            // [핵심] 현재 비어있는 공간(1 - displayHp)을 상태이상 칸들이 꽉 채우도록 분배
             float reducedHpGap = Mathf.Clamp01(1f - displayHp);
             float availableWidth = reducedHpGap * totalBarWidth;
 
@@ -129,13 +129,13 @@ namespace ProjectCE.Features
             {
                 if (statusSegments[i] != null)
                 {
-                    if (reducedHpGap <= Epsilon || totalPenaltyDisplay <= Epsilon)
+                    if (reducedHpGap <= Epsilon)
                     {
                         statusSegments[i].preferredWidth = 0f;
                     }
                     else
                     {
-                        // 상태이상 비율 합계 중 이 칸이 차지하는 비중만큼 줄어든 구간에 배분
+                        // 상태이상이 아예 없을 때는 0, 있을 때는 비어있는 구간(availableWidth)을 비중에 맞게 꽉 채움
                         float share = totalPenaltyDisplay > Epsilon ? displayRatios[i] / totalPenaltyDisplay : 0f;
                         float width = availableWidth * share;
                         statusSegments[i].preferredWidth = width < Epsilon ? 0f : width;
