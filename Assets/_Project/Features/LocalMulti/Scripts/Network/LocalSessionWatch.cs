@@ -208,8 +208,15 @@ namespace ProjectCE.Features.LocalMulti
 
             // 섬 접속 관리자는 씬이 바뀌어도 남는다. 남아 있으면 아웃게임 대기실이 이걸 대기실 접속으로 잘못 쓰므로 없앤다.
             // (다음에 로비 씬이 열리면 씬에 있는 관리자가 다시 생긴다)
+            // 5초 안에 안 꺼졌으면(섬 생성 중 멈춤 등) 직접 끈다. 켜진 채 없애면 Mirror 연결이 남아,
+            // 아웃게임 대기실이 그 연결에 대기실 메시지를 보내 섬 서버가 끊었다(12-18 로그 "Unknown message id").
             var manager = LocalNetworkManager.Instance;
-            if (manager != null) Destroy(manager.gameObject);
+            if (manager != null)
+            {
+                if (NetworkServer.active) manager.StopHost();
+                else if (NetworkClient.active) manager.StopClient();
+                Destroy(manager.gameObject);
+            }
             yield return null;
 
             SceneManager.LoadScene(SessionLaunch.OutgameScene);
