@@ -164,6 +164,13 @@ namespace ProjectCE.Features.Outgame
             }
         }
 
+        /// <summary>실패는 아니지만 알려야 할 것(예: 인터넷으로만 방을 엶). 실패 문구 자리에 보인다.</summary>
+        internal void ShowNotice(string text)
+        {
+            Notice = text;
+            NotifyChanged();
+        }
+
         /// <summary>화면에서 실패 문구를 닫을 때.</summary>
         public void ClearError()
         {

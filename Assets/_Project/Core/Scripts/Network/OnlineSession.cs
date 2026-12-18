@@ -92,6 +92,15 @@ namespace ProjectCE.Core
             _install(manager);
         }
 
+        /// <summary>
+        /// 방장이 같은 공유기용 포트(KCP)를 못 열고 인터넷(EOS)으로만 방을 열었는지. 방을 열 때마다 다시 정해진다.
+        /// 왜: 유니티 에디터나 다른 게임 창이 7777번을 쓰고 있으면 예전에는 방 자체가 안 열렸다(12-18 빌드 테스트).
+        /// </summary>
+        public static bool LanBlocked { get; private set; }
+
+        /// <summary>EosNetwork가 방을 열 때 부른다.</summary>
+        public static void ReportLanBlocked(bool blocked) => LanBlocked = blocked;
+
         /// <summary>EosNetwork가 부른다.</summary>
         public static void Register(Func<string> localAddress, Func<bool> starting, Action<NetworkManager> install)
         {
@@ -108,6 +117,7 @@ namespace ProjectCE.Core
             _localAddress = null;
             _starting = null;
             _install = null;
+            LanBlocked = false;
         }
     }
 }

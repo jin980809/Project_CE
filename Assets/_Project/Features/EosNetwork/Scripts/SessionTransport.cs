@@ -14,6 +14,8 @@ namespace ProjectCE.Features.EosNetwork
     {
         private Transport _lan;
         private EosTransport _eos;
+        // LAN을 못 열어 EOS만 쓰는 동안 원래 목록. 서버를 끄면 되돌린다.
+        private Transport[] _full;
 
         // Multiplex.Awake는 붙이는 순간 "하위 Transport 없음" 에러를 낸다. 실행 중에 붙인 뒤 채우므로 막는다.
         private new void Awake()
@@ -61,6 +63,39 @@ namespace ProjectCE.Features.EosNetwork
             if (NetworkManager.singleton == manager)
             {
                 Transport.active = session;
+            }
+        }
+
+        /// <summary>
+        /// 방장: LAN과 EOS를 같이 연다. LAN 포트를 다른 프로그램(유니티 에디터, 다른 게임 창)이 쓰고 있으면
+        /// 예전에는 SocketException으로 방 전체가 안 열렸다. 이제 EOS가 되면 EOS만으로 연다(같은 공유기 사람도 EOS로 들어온다).
+        /// EOS도 안 되면 예외를 그대로 넘겨 방 열기를 실패시킨다.
+        /// </summary>
+        public override void ServerStart()
+        {
+            ProjectCE.Core.OnlineSession.ReportLanBlocked(false);
+            try
+            {
+                base.ServerStart();
+            }
+            catch (System.Net.Sockets.SocketException e) when (_eos != null && _eos.Available())
+            {
+                Debug.LogWarning($"[EOS] 같은 공유기용 포트를 열지 못해 인터넷(EOS)으로만 방을 엽니다: {e.Message}");
+                // 연결 번호는 목록 순서로 나눠지므로, 서버가 켜져 있는 동안은 EOS 하나만 둔다.
+                _full = transports;
+                transports = new Transport[] { _eos };
+                base.ServerStart();
+                ProjectCE.Core.OnlineSession.ReportLanBlocked(true);
+            }
+        }
+
+        public override void ServerStop()
+        {
+            base.ServerStop();
+            if (_full != null)
+            {
+                transports = _full;
+                _full = null;
             }
         }
 
