@@ -96,6 +96,7 @@ namespace ProjectCE.Features.Construction
             var board = hit.collider != null ? hit.collider.GetComponentInParent<PlacedBoard>() : null;
             if (board != null) SnapToBoard(board, hit, person, !alongX, out pose);
             else if (!SnapToGround(hit, alongX, out pose, out reason)) return false;
+            if (_door) pose.rotation = HingeTowardWall(pose.position, pose.rotation);
             return Validate(pose.position, pose.rotation, person, _door, out reason);
         }
 
@@ -234,6 +235,33 @@ namespace ProjectCE.Features.Construction
             float reach = Mathf.Abs(normal.x) > .5f ? flatHalf.x : flatHalf.y;
             var at = bp + normal * away * reach;
             pose = Flat(at.x, at.z, board.Top, lengthAlongX);
+        }
+
+        // 문(12-18 사용자): 한쪽 옆에만 벽(묶음)이 붙어 있으면 경첩(로컬 -x 변)이 그 벽 쪽에 오게 y축으로 180° 돌린다.
+        // 양쪽 다 있거나 다 없으면 그대로.
+        private static Quaternion HingeTowardWall(Vector3 center, Quaternion rotation)
+        {
+            var right = rotation * Vector3.right;
+            right.y = 0f;
+            right.Normalize();
+            // 문 아래쪽 1m 높이에서, 옆 칸 안쪽을 본다.
+            float y = center.y - PlacedBoard.DoorLength * .5f + .5f;
+            bool wallRight = WallAt(new Vector3(center.x, y, center.z) + right * (W * .75f));
+            bool wallLeft = WallAt(new Vector3(center.x, y, center.z) - right * (W * .75f));
+            return wallRight && !wallLeft ? Quaternion.Euler(0f, 180f, 0f) * rotation : rotation;
+        }
+
+        private static bool WallAt(Vector3 point)
+        {
+            foreach (var board in PlacedBoard.All)
+            {
+                if (board == null || !board.Upright) continue;
+                var t = board.transform;
+                var half = HalfSize(t.rotation, board.IsDoor) + Vector3.one * .05f;
+                var d = point - t.position;
+                if (Mathf.Abs(d.x) <= half.x && Mathf.Abs(d.y) <= half.y && Mathf.Abs(d.z) <= half.z) return true;
+            }
+            return false;
         }
 
         // 수평 방향을 가장 가까운 x·z 축 단위 벡터로.
