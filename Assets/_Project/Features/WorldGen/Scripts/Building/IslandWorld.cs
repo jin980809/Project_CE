@@ -38,6 +38,10 @@ namespace ProjectCE.Features.WorldGen
         private TerrainData _terrainData;
         private Transform _generated;
         private Action<TerrainData> _persistTerrain;
+        // 이번 Build에 쓸 검증 결과·지형 배열(대기실에서 미리 계산했거나 Build가 계산함). Build가 끝나면 놓는다.
+        private IslandPrebuilt _prebuilt;
+        // 아직 지형에 넣지 않은 풀 배열. 바위 밑 식물을 지운 뒤 한 번만 넣는다(ClearPlantsUnderRocks).
+        private byte[][] _pendingDetails;
 
         public static IslandWorld Current { get; private set; }
         public event Action<IslandWorld> Built;
@@ -133,12 +137,19 @@ namespace ProjectCE.Features.WorldGen
             // 프로필의 유효 항목 목록(ValidObjects 등)을 채우므로 미리 계산한 데이터를 써도 부른다.
             var rules = _profile.CreateRules();
             // 대기실에서 같은 seed로 미리 계산해 두었으면 그걸 쓴다(덜 끝났으면 기다림). 없으면 지금 계산한다.
-            IslandMap cached = null;
-            bool prebuilt = Application.isPlaying && IslandMapCache.TryTake(seed, _settings, _profile, out cached, out _);
-            Map = prebuilt ? cached : IslandMapGenerator.Generate(seed, _settings.CreateParams(), rules);
+            // 미리 계산한 것에는 섬 데이터와 함께 검증 결과·지형 배열(높이·지면 색·풀)이 들어 있다.
+            _prebuilt = null;
+            _pendingDetails = null;
+            bool prebuilt = Application.isPlaying && IslandMapCache.TryTake(seed, _settings, _profile, out _prebuilt);
+            Map = prebuilt ? _prebuilt.Map : IslandMapGenerator.Generate(seed, _settings.CreateParams(), rules);
             long genMs = sw.ElapsedMilliseconds;
-            if (prebuilt) Debug.Log($"[IslandWorld] 시드 {seed} 대기실에서 미리 계산한 섬 데이터를 씁니다(기다린 시간 {genMs}ms).", this);
-            ReportValidation();
+            if (prebuilt) Debug.Log($"[IslandWorld] 시드 {seed} 대기실에서 미리 계산한 섬 데이터·지형 배열을 씁니다(기다린 시간 {genMs}ms).", this);
+            // 새로 세울 섬이면 검증·지형 배열을 여기서 한꺼번에(동시에) 계산한다. 섬을 세우며 데이터를 고치기 전이어야 한다.
+            // 배치된 섬을 쓸 수 있으면 지형 배열이 필요 없으므로 검증만 한다(ReportValidation).
+            sw.Restart();
+            if (!prebuilt && !mayAdopt) _prebuilt = ComputePrebuilt();
+            long arraysMs = sw.ElapsedMilliseconds;
+            ReportValidation(_prebuilt?.Problems);
 
             if (mayAdopt)
             {
@@ -156,6 +167,7 @@ namespace ProjectCE.Features.WorldGen
                     BuildLadderSpots();
                     Debug.Log($"[IslandWorld] 시드 {seed} {IslandShapeBuilder.ShapeName(seed)} (v{IslandMapGenerator.GenVersion}, 체크섬 {Map.Checksum:X8}) 씬에 배치된 섬 사용 {total.ElapsedMilliseconds}ms · 오브젝트 {_objects.Count}, 돌산 {Map.Formations.Count}", this);
                     ConfigureMapReveal();
+                    _prebuilt = null;
                     Built?.Invoke(this);
                     return;
                 }
@@ -201,10 +213,17 @@ namespace ProjectCE.Features.WorldGen
             if (atmosphere != null && Application.isPlaying) atmosphere.RefreshReflections();
 
             Debug.Log($"[IslandWorld] 시드 {seed} {IslandShapeBuilder.ShapeName(seed)} (v{IslandMapGenerator.GenVersion}, 체크섬 {Map.Checksum:X8}) 완료 {total.ElapsedMilliseconds}ms " +
-                      $"(데이터 {genMs}ms, 지형 {terrainMs}ms, 오브젝트 {objectMs}ms) · 오브젝트 {Map.Objects.Count}, 지형 나무 {Map.TerrainTrees.Count}, 돌산 {Map.Formations.Count}", this);
+                      $"(데이터 {genMs}ms, 검증·지형 배열 {(prebuilt ? "미리 계산" : arraysMs + "ms")}, 지형 {terrainMs}ms, 오브젝트 {objectMs}ms) · 오브젝트 {Map.Objects.Count}, 지형 나무 {Map.TerrainTrees.Count}, 돌산 {Map.Formations.Count}", this);
             ConfigureMapReveal();
+            // 지형 배열은 80MB쯤이라 다 넣은 뒤 바로 놓아 준다.
+            _prebuilt = null;
+            _pendingDetails = null;
             Built?.Invoke(this);
         }
+
+        // 섬 데이터(Map)로 검증·지형 배열을 계산한다. 에셋 값은 여기(메인 스레드)에서 읽어 넘긴다.
+        private IslandPrebuilt ComputePrebuilt() =>
+            IslandPrebuilt.Compute(Map, _settings.AlphamapResolution, _profile.Layers != null && _profile.Layers.Length > 0, _settings.DetailResolution);
 
         /// <summary>씬에 배치된 섬을 생성 결과로 받아들입니다. 손으로 옮기거나 지운 것도 그대로 유지됩니다.</summary>
         private bool TryAdoptPlaced()
@@ -303,37 +322,30 @@ namespace ProjectCE.Features.WorldGen
             var f = Map.Field;
             int n = f.Resolution;
             float range = f.MaxY - f.MinY;
+            // 높이·지면 색·풀 배열은 계산만 하는 일이라 대기실에서 미리 해 둔다. 여기서는 넣기만 한다.
+            var arrays = _prebuilt ??= ComputePrebuilt();
             var td = new TerrainData { name = "IslandTerrain_" + Map.Seed };
             _persistTerrain?.Invoke(td);
             td.heightmapResolution = n;
             td.size = new Vector3(f.Size, range, f.Size);
-            var heights = new float[n, n];
-            for (int z = 0; z < n; z++)
-                for (int x = 0; x < n; x++)
-                    heights[z, x] = (f.Heights[f.Index(x, z)] - f.MinY) / range;
-            td.SetHeights(0, 0, heights);
+            td.SetHeights(0, 0, arrays.Heights);
 
             // 지면 텍스처
             td.terrainLayers = _profile.Layers;
-            int alphaRes = _settings.AlphamapResolution;
+            int alphaRes = arrays.AlphaResolution;
             td.alphamapResolution = alphaRes;
             td.baseMapResolution = Mathf.Min(1024, alphaRes * 2);
-            if (_profile.Layers.Length > 0) td.SetAlphamaps(0, 0, IslandSurfacePainter.Paint(Map, alphaRes));
+            if (_profile.Layers.Length > 0 && arrays.Alphas != null) td.SetAlphamaps(0, 0, arrays.Alphas);
 
-            // 풀·해초
-            int detailRes = _settings.DetailResolution;
+            // 풀·해초. 배열은 바위 밑 식물을 지운 뒤 한 번에 넣는다(ClearPlantsUnderRocks). 넣었다 꺼내 다시 넣으면 그만큼 느리다.
+            int detailRes = arrays.DetailResolution;
             td.SetDetailResolution(detailRes, 32);
             td.SetDetailScatterMode(DetailScatterMode.CoverageMode);
             var details = _profile.ValidDetails;
             var prototypes = new DetailPrototype[details.Count];
             for (int i = 0; i < details.Count; i++) prototypes[i] = ToPrototype(details[i]);
             td.detailPrototypes = prototypes;
-            var buffer = new int[detailRes, detailRes];
-            for (int i = 0; i < details.Count; i++)
-            {
-                IslandDetailPainter.Fill(Map, i, buffer);
-                td.SetDetailLayer(0, 0, i, buffer);
-            }
+            _pendingDetails = arrays.Details;
             td.wavingGrassTint = _profile.WavingGrassTint;
             td.wavingGrassStrength = 0.5f;
             td.wavingGrassAmount = 0.5f;

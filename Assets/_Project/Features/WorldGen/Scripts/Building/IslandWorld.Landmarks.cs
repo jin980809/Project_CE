@@ -40,9 +40,10 @@ namespace ProjectCE.Features.WorldGen
             return IslandSeeds.NewRandom();
         }
 
-        private void ReportValidation()
+        // problems: 미리 계산한 검증 결과(IslandPrebuilt). 없으면 여기서 검사한다.
+        private void ReportValidation(System.Collections.Generic.List<string> problems = null)
         {
-            var problems = IslandValidator.Check(Map);
+            problems ??= IslandValidator.Check(Map);
             if (problems.Count == 0) Debug.Log($"[IslandWorld] 시드 {Map.Seed} 필수 구조물 검증 통과 (구조물 {Map.Landmarks.Count}개)", this);
             else Debug.LogWarning($"[IslandWorld] 시드 {Map.Seed} 필수 구조물 검증 실패 {problems.Count}건: " + string.Join(" / ", problems), this);
         }
