@@ -304,7 +304,7 @@ MonoBehaviour:
     _outputAmount: 1
     _costs:
     - _type: 0
-      _amount: 3
+      _amount: 2
   - _id: door
     _name: "\uBB38"
     _where: 1
