@@ -4171,27 +4171,31 @@ namespace ProjectCE.Features.Hunting
         // 보는 쪽을 모를 때(생겨나는 자리 등) 돌려 보는 방향 수.
         const int ForkLookAround = 8;
 
-        // to(땅)에서 dir을 보고 선 짐승 몸이 가지에 겹치지 않으면 true. 이미 겹쳐 있으면(밀려 들어감 등) 덜 겹치는 걸음은 허락한다.
+        // to(땅)에서 dir을 보고 선 짐승 몸이 가지에 겹치지 않으면 true. 이미 겹쳐 있으면(밀려 들어감·돌아서다 머리가 닿음 등)
+        // 더 깊이 들어가지 않는 걸음은 허락한다. 예전에는 "덜 겹치는" 걸음만 허락해, 가지를 따라 옆으로 도는 걸음까지 막혀
+        // 늑대가 판다누스 곁에서 끼어 떨었다(12-18 영상).
         bool ForkClear(Vector3 from, Vector3 to, Vector3 dir)
         {
-            float there = ForkDepth(to, dir, out _);
+            float there = ForkDepth(to, dir, false, out _);
             if (there <= 0) return true;
-            return there < ForkDepth(from, dir, out _) - 1e-4f;
+            return there <= ForkDepth(from, dir, false, out _) + 1e-4f;
         }
 
         /// <summary>
-        /// ground에 선 짐승 몸이 갈래 나무 가지에 겹치면 true와 빠져나갈 수평 방향. facing은 짐승이 보는 쪽이고,
-        /// zero면 어느 쪽을 보든 겹치는지 본다(생겨나는 자리·무리 자리처럼 방향이 정해지지 않은 곳).
+        /// ground에 선 짐승이 갈래 나무 가지에 겹치면 true와 빠져나갈 수평 방향.
+        /// facing이 있으면(걷는 짐승) 몸통 가운데만 본다: 머리까지 보면 돌아서다 머리가 가지에 닿을 때마다 "바깥으로"가 되고,
+        /// 바깥을 보면 머리가 떨어져 다시 가려던 쪽으로 돌아, 매 프레임 방향이 뒤집혀 덜덜 떨었다(12-18 영상). 머리는 걸음 판정(ForkClear)이 막는다.
+        /// facing이 zero면 어느 쪽을 보든 몸 전체가 겹치는지 본다(생겨나는 자리·무리 자리처럼 방향이 정해지지 않은 곳).
         /// </summary>
         internal bool ForkAway(Vector3 ground, Vector3 facing, out Vector3 away)
         {
             away = Vector3.zero;
             facing.y = 0;
-            if (facing.sqrMagnitude > 1e-6f) ForkDepth(ground, facing.normalized, out away);
+            if (facing.sqrMagnitude > 1e-6f) ForkDepth(ground, facing.normalized, true, out away);
             else
                 for (int i = 0; i < ForkLookAround; i++)
                 {
-                    ForkDepth(ground, Quaternion.Euler(0, i * 360f / ForkLookAround, 0) * Vector3.forward, out var push);
+                    ForkDepth(ground, Quaternion.Euler(0, i * 360f / ForkLookAround, 0) * Vector3.forward, false, out var push);
                     away += push;
                 }
             if (away.sqrMagnitude < 1e-6f) return false;
@@ -4199,8 +4203,8 @@ namespace ProjectCE.Features.Hunting
             return true;
         }
 
-        // 몸이 가지에 가장 깊이 겹친 정도(m, 안 겹치면 0 이하)와 빠져나갈 수평 방향(겹친 만큼 더한 것).
-        float ForkDepth(Vector3 ground, Vector3 dir, out Vector3 push)
+        // 몸이 가지에 가장 깊이 겹친 정도(m, 안 겹치면 0 이하)와 빠져나갈 수평 방향(겹친 만큼 더한 것). core: 몸통 가운데 점만 본다.
+        float ForkDepth(Vector3 ground, Vector3 dir, bool core, out Vector3 push)
         {
             push = Vector3.zero;
             float deepest = -1;
@@ -4213,6 +4217,7 @@ namespace ProjectCE.Features.Hunting
                 if (spheres.Length == 0) continue;
                 foreach (var part in ForkBodyPoints)
                 {
+                    if (core && part.x != 0) continue;
                     var point = ground + dir * part.x + Vector3.up * part.y;
                     foreach (var s in spheres)
                     {
@@ -4285,8 +4290,29 @@ namespace ProjectCE.Features.Hunting
                 var world = t.TransformPoint(local);
                 shape[i] = new Vector4(world.x, world.y, world.z, data[i * 4 + 3] * scale);
             }
+#if UNITY_EDITOR
+            // 축 맞춤이 맞았는지 확인용(모델마다 한 번). 가지 구 자리는 Scene·Game 뷰 Gizmos를 켜면 초록 선으로 보인다(OnDrawGizmos).
+            if (forkLogged.Add(model.Key))
+                Debug.Log($"[IslandField] {model.Key} 가지 판정: 축 ({axes[0]},{axes[1]},{axes[2]}) 부호 {signs} 단위 {unit:0.####}, 구 {shape.Length}개");
+#endif
             return shape;
         }
+
+#if UNITY_EDITOR
+        static readonly HashSet<string> forkLogged = new HashSet<string>();
+
+        // 판다누스 가지 판정 구를 그린다(한 번이라도 짐승 곁에서 판정한 나무만).
+        void OnDrawGizmos()
+        {
+            if (forkShapes.Count == 0) return;
+            Gizmos.color = new Color(.2f, 1f, .3f, .8f);
+            foreach (var pair in forkShapes)
+            {
+                if (pair.Key == null) continue;
+                foreach (var s in pair.Value) Gizmos.DrawWireSphere(s, s.w);
+            }
+        }
+#endif
 
         static readonly int[][] AxisOrders = { new[] { 0, 1, 2 }, new[] { 0, 2, 1 }, new[] { 1, 0, 2 }, new[] { 1, 2, 0 }, new[] { 2, 0, 1 }, new[] { 2, 1, 0 } };
 
