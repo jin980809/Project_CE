@@ -908,7 +908,6 @@ namespace ProjectCE.Features.Hunting
 #if UNITY_EDITOR
             DebugHurt();
             DebugWeather();
-            DebugSummonWolf();
 #endif
             UpdateFaint();
             // 수심과 발 높이를 함께 검사해 다리 위와 공중에서는 걷기 상태를 유지한다.

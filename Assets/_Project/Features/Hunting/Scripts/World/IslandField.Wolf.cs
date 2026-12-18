@@ -335,24 +335,5 @@ namespace ProjectCE.Features.Hunting
             }
             return any;
         }
-
-#if UNITY_EDITOR
-        // 테스트용(에디터에서만 F7): 바라보는 쪽 앞 DebugWolfDistance 떨어진 땅에 늑대 무리(DebugPackSize마리).
-        const float DebugWolfDistance = 12;
-        const int DebugPackSize = 3;
-
-        void DebugSummonWolf()
-        {
-            if (!HuntInput.DebugWolfPressed || RemoteWildlife) return;
-            var point = _player.position + Flat(_player.forward) * DebugWolfDistance;
-            if (!OpenGround(point, out var ground, out _))
-            {
-                camp.Notify("[테스트] 늑대를 둘 땅이 없어요");
-                return;
-            }
-            AddWolfPack(ground, ground, 40, DebugPackSize);
-            camp.Notify("[테스트] 늑대 무리 소환");
-        }
-#endif
     }
 }

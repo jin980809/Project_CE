@@ -2,9 +2,6 @@ using System;
 using System.Collections.Generic;
 using ProjectCE.Core;
 using UnityEngine;
-#if UNITY_EDITOR
-using UnityEngine.InputSystem;
-#endif
 
 namespace ProjectCE.Features.Inventory
 {
@@ -281,45 +278,5 @@ namespace ProjectCE.Features.Inventory
                 if (slots[i].Count <= 0) slots[i] = default;
             }
         }
-
-#if UNITY_EDITOR
-        // 테스트용 치트: 에디터에서만 F9로 생존 테스트에 쓰는 물건 묶음을 얻습니다(가방에 들어가는 만큼). 빌드에는 들어가지 않습니다.
-        // 모든 재료를 넣으면 한 칸에 하나씩 들어가는 도구(돌도끼 등)가 가방을 다 채워서, 필요한 것만 골랐다.
-        // 장비(쌓이지 않는 것)는 이미 있으면 더 주지 않는다.
-        private static readonly ResourceCost[] CheatKit =
-        {
-            new ResourceCost(ResourceType.Bow, 1),
-            new ResourceCost(ResourceType.Arrow, 20),
-            new ResourceCost(ResourceType.Spear, 1),
-            new ResourceCost(ResourceType.FishingRod, 1),
-            new ResourceCost(ResourceType.Shovel, 1),
-            new ResourceCost(ResourceType.StonePickaxe, 1),
-            new ResourceCost(ResourceType.StoneKnife, 1),
-            new ResourceCost(ResourceType.RaftKit, 1),
-            new ResourceCost(ResourceType.RaftSailKit, 1),
-            new ResourceCost(ResourceType.LookoutKit, 1),
-            new ResourceCost(ResourceType.LadderKit, 5),
-            new ResourceCost(ResourceType.BoardKit, 10),
-            new ResourceCost(ResourceType.DoorKit, 2),
-            new ResourceCost(ResourceType.HousePlan, 1),
-            new ResourceCost(ResourceType.Torch, 1),
-            new ResourceCost(ResourceType.Bandage, 5),
-            new ResourceCost(ResourceType.RoastMeat, 5),
-            new ResourceCost(ResourceType.PureWater, 5),
-            new ResourceCost(ResourceType.Wood, 20),
-            new ResourceCost(ResourceType.Stone, 20),
-        };
-
-        private void Update()
-        {
-            var keyboard = Keyboard.current;
-            if (keyboard == null || !keyboard.f9Key.wasPressedThisFrame) return;
-            foreach (var item in CheatKit)
-            {
-                if (StackFor(item.Type) == 1 && Get(item.Type) > 0) continue;
-                Add(item.Type, item.Amount);
-            }
-        }
-#endif
     }
 }
