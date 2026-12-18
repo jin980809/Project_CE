@@ -121,6 +121,8 @@ namespace ProjectCE.Features.Construction
 
         // 놓는 격자(12-18 사용자): 통나무 한 개 굵기(1/3m) 단위로 옮긴다. 1m 칸 가운데·경계도 이 격자 위에 있어 예전 자리와 맞물린다.
         private const float Step = 1f / 3f;
+        // 윗면에 얹을 때 커서가 이만큼(m) 벗어날 때마다 1/3m씩 더 어긋난다(묶음 반 폭 .5 안에서 0·1/3·2/3).
+        private const float TopZone = .25f;
 
         // 묶음 가운데 자리: 1m 칸 가운데(정수 + 0.5)에서 1/3m씩.
         private static float CellCenter(float v) => Mathf.Round((v - .5f) / Step) * Step + .5f;
@@ -190,8 +192,11 @@ namespace ProjectCE.Features.Construction
                 {
                     if (topFace)
                     {
-                        // 윗면: 그 위에 한 겹 더(커서 칸을 가운데로, 지금 방향으로).
-                        pose = Flat(CellCenter(hit.point.x), CellCenter(hit.point.z), board.Top, lengthAlongX);
+                        // 윗면: 그 위에 한 겹 더(지금 방향으로). 12-18 사용자: 아래 묶음에서 1/3m 단위로 2/3m까지 어긋나게 얹을 수 있다.
+                        // 2/3m 어긋난 자리는 아래 묶음 밖이라 커서로 가리킬 수 없으니, 윗면을 4등분해 가운데 0 · 안쪽 1/3 · 가장자리 2/3으로 고른다.
+                        float ox = Mathf.Clamp(Mathf.Round((hit.point.x - bp.x) / TopZone), -2f, 2f) * Step;
+                        float oz = Mathf.Clamp(Mathf.Round((hit.point.z - bp.z) / TopZone), -2f, 2f) * Step;
+                        pose = Flat(bp.x + ox, bp.z + oz, board.Top, lengthAlongX);
                         return;
                     }
                     // 옆면: 그쪽에 맞붙인다. 맞붙는 축은 두 묶음 반 크기의 합만큼 떨어지고, 다른 축은 커서 칸.
