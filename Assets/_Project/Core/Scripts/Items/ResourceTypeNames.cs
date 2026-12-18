@@ -42,6 +42,16 @@ namespace ProjectCE.Core
         /// </summary>
         public static int StackLimit(ResourceType type, int normal)
         {
+            int limit = BaseStackLimit(type, normal);
+            // 12-18 사용자: 쌓이는 아이템은 한 칸에 30개까지(시트·items.json의 5·10·20보다 우선). 도구·복장처럼 1개짜리는 그대로.
+            return limit > 1 ? System.Math.Max(limit, SlotStack) : limit;
+        }
+
+        /// <summary>쌓이는 아이템(한도 2 이상)의 한 칸 한도(12-18 사용자).</summary>
+        public const int SlotStack = 30;
+
+        private static int BaseStackLimit(ResourceType type, int normal)
+        {
             int? sheetStack = Sheet(type)?.MaxStack;
             if (sheetStack.HasValue && sheetStack.Value > 0) return sheetStack.Value;
             var def = ItemDatabase.Find(type);

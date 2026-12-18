@@ -15,8 +15,8 @@ namespace ProjectCE.Features.Inventory
     public class StorageChest : MonoBehaviour, IDemolishable
     {
         public const int SlotCount = 16;
-        // 가방 기본 쌓기 한도와 같게 둔다(PlayerInventory._stackSize 기본값).
-        private const int StackSize = 20;
+        // 가방 쌓기 한도와 같게 둔다(12-18: 쌓이는 것은 30, ResourceTypeNames.SlotStack).
+        private const int StackSize = ResourceTypeNames.SlotStack;
         public static readonly Vector3 Size = new Vector3(1f, .6f, .62f);
         /// <summary>상자를 열 수 있는 거리(상자 가장자리에서).</summary>
         public const float UseRange = 1.4f;
