@@ -49,6 +49,10 @@ namespace ProjectCE.Features.Inventory
         private Vector3 _chopPoint;
         // 찍기 시작할 때 작업자가 센 횟수. 늘어난 만큼 찍는다. 작업자가 셀 수 없으면(-1) 일정한 간격으로 대신 센다.
         private int _lastStrikes;
+        // 맨손으로 작은 나무를 베는 중인지, 그리고 아직 안 센 손질 수. 맨손은 도끼의 2배를 쳐야 한 번 찍은 것으로 센다(12-18 사용자).
+        private bool _bareHanded;
+        private int _handHits;
+        private const int HandHitsPerStrike = 2;
         private float _nextStrikeAt;
         private const float FallbackStrikeSeconds = 1.6f;
         private ResourceNode _pickingUp;
@@ -78,7 +82,8 @@ namespace ProjectCE.Features.Inventory
                 if (Time.unscaledTime < _messageUntil) return _message;
                 if (_chopping != null) return ChopVerb(_chopping) + " 중  ·  좌클릭에서 손을 떼면 멈춥니다";
                 if (_pickingUp != null || _pickingItems.Count > 0) return null;
-                if (_aimed != null && HasTool(_aimed)) return "[좌클릭 길게] " + ChopVerb(_aimed) + "   [좌클릭] 공격";
+                if (_aimed != null && HasTool(_aimed))
+                    return HoldsTool(_aimed) ? "[좌클릭 길게] " + ChopVerb(_aimed) + "   [좌클릭] 공격" : "[좌클릭 길게] 맨손으로 " + ChopVerb(_aimed) + " (도끼보다 느려요)";
                 if (_groundCount > 0)
                     return !_groundFits ? "가방이 가득 차서 주울 수 없어요"
                         : _groundMixed ? "[E] 바닥 물건 " + _groundCount + "개 줍기"
@@ -158,7 +163,15 @@ namespace ProjectCE.Features.Inventory
                 }
                 // 멀티에서 다른 사람이 같은 통나무를 잘라 짧아져도 멈추게, 찍을 때만이 아니라 매 프레임 본다.
                 if (StopIfLogGone()) return;
-                if (CountStrikes() > 0) Strike(_chopping);
+                int hits = CountStrikes();
+                if (hits <= 0) return;
+                if (_bareHanded)
+                {
+                    _handHits += hits;
+                    if (_handHits < HandHitsPerStrike) return;
+                    _handHits = 0;
+                }
+                Strike(_chopping);
                 return;
             }
 
@@ -173,6 +186,8 @@ namespace ProjectCE.Features.Inventory
             {
                 _chopping = _aimed;
                 _lastStrikes = _worker.ChopStrikes;
+                _bareHanded = !HoldsTool(_aimed);
+                _handHits = 0;
                 _nextStrikeAt = Time.time + FallbackStrikeSeconds;
                 _chopPoint = TargetOf(_aimed);
                 _worker.BeginChop(_chopPoint);
@@ -404,8 +419,18 @@ namespace ProjectCE.Features.Inventory
 
         private static ResourceType ToolFor(ResourceNode node) => node.Type == ResourceType.Wood ? ResourceType.StoneAxe : ResourceType.StonePickaxe;
 
+        // 벨 수 있는지: 알맞은 도구를 들었거나, 작은 나무를 맨손으로(12-18 사용자).
+        private bool HasTool(ResourceNode node) => HoldsTool(node) || node.SmallTree && BareHanded();
+
+        // 아무것도 들지 않았는지(퀵슬롯이 없는 씬은 늘 맨손으로 본다).
+        private bool BareHanded()
+        {
+            if (_quickbar == null) _quickbar = GetComponent<Quickbar>();
+            return _quickbar == null || !_quickbar.TryGetHeld(out _);
+        }
+
         // 퀵슬롯이 있으면 그 도구를 손에 들어야 하고, 없는 씬(예전 Player)에서는 가방에 있으면 된다.
-        private bool HasTool(ResourceNode node)
+        private bool HoldsTool(ResourceNode node)
         {
             var tool = ToolFor(node);
             if (_quickbar == null) _quickbar = GetComponent<Quickbar>();

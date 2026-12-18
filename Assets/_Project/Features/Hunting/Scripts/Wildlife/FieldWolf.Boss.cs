@@ -49,9 +49,9 @@ namespace ProjectCE.Features.Hunting
             return called;
         }
 
-        // 인원수에 따른 보스 체력 배율(12-17 사용자: 1명 1.0 · 2명 1.6 · 3명 2.2 · 4명 2.8, 한 명마다 +0.6). 나올 때 정하고 싸우는 중에는 바꾸지 않는다.
+        // 인원수에 따른 보스 체력 배율(12-18 기획: 1인 240, 한 명마다 +96 → 6인 720, 한 명마다 +0.4). 나올 때 정하고 싸우는 중에는 바꾸지 않는다.
         // 받는 피해를 이만큼 나눠 적용한다(체력 바는 비율이라 그대로 맞음).
-        const float BossHealthPerPlayer = .6f;
+        const float BossHealthPerPlayer = .4f;
         float bossHealthScale = 1;
 
         /// <summary>방장: 지금 인원(players)에 맞춰 보스 체력 배율을 정한다.</summary>
@@ -196,12 +196,28 @@ namespace ProjectCE.Features.Hunting
             if (next == State.LeapAim) AimLeap(player);
         }
 
+        // 덮칠 자리가 바위 밑·속이면 우두머리 쪽으로 이만큼(m)씩 당겨 가며 내려앉을 땅을 찾는다.
+        // 가는 길이 막혔는지 볼 높이(m, 몸통쯤).
+        const float LeapPullBack = .5f, LeapSight = .6f;
+
         void AimLeap(Vector3 player)
         {
             leapFrom = body.position;
             var toward = Flat(player - body.position);
             var spot = player - toward * LeapShort;
-            leapTo = island.GroundPoint(spot, out var ground) ? ground : new Vector3(spot.x, player.y, spot.z);
+            // 12-18 사용자: 우두머리가 늑대 굴에 계속 낌. 굴 옆 턱에 선 사람을 덮치면 그 밑 땅(굴 벽 속)에 내려앉아 한 걸음도 못 나왔다.
+            // 내려앉을 수 있는 땅이 나올 때까지 우두머리 쪽으로 당기고, 끝까지 없으면 제자리에서 덮친다.
+            // 굴 벽·바위 너머로는 뛰어 넘지 않는다(굴 밖에서 벽을 뚫고 굴 안에 내려앉지 않게).
+            var gap = spot - body.position; gap.y = 0;
+            float reach = gap.magnitude;
+            var from = body.position + Vector3.up * LeapSight;
+            leapTo = body.position;
+            for (float back = 0; back < reach; back += LeapPullBack)
+                if (island.LandingPoint(spot - toward * back, out var ground) && island.ClearLine(from, ground + Vector3.up * LeapSight))
+                {
+                    leapTo = ground;
+                    break;
+                }
             leapKnown = true;
         }
 

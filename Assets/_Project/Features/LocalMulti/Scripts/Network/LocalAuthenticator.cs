@@ -60,6 +60,15 @@ namespace ProjectCE.Features.LocalMulti
         {
             if (conn.isAuthenticated || _verifying.Contains(conn.connectionId)) return;
 
+            // 방장이 섬을 여러 프레임에 나눠 만드는 동안(12-18)에는 섬 상태를 보낼 수 없다. 거절하면 참가자가 끊겼다 다시 붙어야 해서
+            // (예전에는 방장 게임이 멈춰 있어 접속이 그냥 기다렸다) 요청을 붙잡아 두었다가 섬이 다 되면 이어서 처리한다.
+            if (!(conn is LocalConnectionToClient) && ProjectCE.Core.IslandLoadProgress.Building)
+            {
+                _verifying.Add(conn.connectionId);
+                StartCoroutine(JoinWhenIslandBuilt(conn, msg));
+                return;
+            }
+
             // 로비 서버를 거쳐 연 방이면 참가자는 참가표를 내야 한다. 방장 자신의 접속은 확인할 필요가 없다.
             // 같은 공유기 방(LobbyRoomId 0)은 로비를 거치지 않아서 손님(계정 0)으로 받는다.
             bool needsTicket = LocalSession.LobbyRoomId != 0 && !(conn is LocalConnectionToClient);
@@ -205,6 +214,15 @@ namespace ProjectCE.Features.LocalMulti
                 RoomName = LocalSession.RoomName,
             });
             ServerAccept(conn);
+        }
+
+        private IEnumerator JoinWhenIslandBuilt(NetworkConnectionToClient conn, Msg.JoinRequest msg)
+        {
+            while (ProjectCE.Core.IslandLoadProgress.Building) yield return null;
+            _verifying.Remove(conn.connectionId);
+            // 기다리는 동안 참가자가 나갔으면 할 일이 없다.
+            if (!NetworkServer.active || !NetworkServer.connections.ContainsKey(conn.connectionId)) yield break;
+            OnJoinRequest(conn, msg);
         }
 
         private IEnumerator DisconnectLater(NetworkConnectionToClient conn)

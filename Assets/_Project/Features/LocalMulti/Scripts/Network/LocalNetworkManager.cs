@@ -56,7 +56,16 @@ namespace ProjectCE.Features.LocalMulti
             LocalSession.RoomName = roomName;
             Discovery.StopSearching();
             SetPort(LocalSession.GamePort);
-            StartHost();
+            try
+            {
+                StartHost();
+            }
+            catch (System.Exception e)
+            {
+                // 포트가 이미 쓰이면 KCP가 예외를 던진다. 아래에서 반쯤 켜진 상태를 끈다(안 끄면 다음 시도가 "already started"로 막힘).
+                Debug.LogWarning("[LocalMulti] 방을 열지 못했습니다: " + e.Message);
+            }
+
             if (!NetworkServer.active)
             {
                 StopHost();
@@ -93,8 +102,47 @@ namespace ProjectCE.Features.LocalMulti
 
         public override void OnClientConnect()
         {
-            base.OnClientConnect();
             Joining = false;
+            // 방장: 섬 씬이 열린 뒤 여기서 접속 준비(Ready)·내 아바타 요청을 한다. 섬을 만드는 중이면 다 될 때까지 미룬다.
+            if (ProjectCE.Core.IslandLoadProgress.Building)
+            {
+                StartCoroutine(WhenIslandBuilt(ClientConnectNow));
+                return;
+            }
+            ClientConnectNow();
+        }
+
+        private void ClientConnectNow() => base.OnClientConnect();
+
+        public override void OnClientSceneChanged()
+        {
+            // 참가자: 섬 씬이 열리면 여기서 준비(Ready)한다. 섬을 여러 프레임에 나눠 만드는 동안(12-18) 준비하면 방장이 보내는
+            // 섬 상태(스냅샷)를 받을 곳이 아직 없다. 다 될 때까지 준비를 미루고 받은 메시지도 쌓아 둔다(예전에 섬을 만드느라 멈춰 있던 때와 같게).
+            if (ProjectCE.Core.IslandLoadProgress.Building)
+            {
+                NetworkClient.isLoadingScene = true;
+                StartCoroutine(WhenIslandBuilt(ClientSceneChangedNow));
+                return;
+            }
+            base.OnClientSceneChanged();
+        }
+
+        private void ClientSceneChangedNow()
+        {
+            NetworkClient.isLoadingScene = false;
+            base.OnClientSceneChanged();
+        }
+
+        private System.Collections.IEnumerator WhenIslandBuilt(System.Action then)
+        {
+            while (ProjectCE.Core.IslandLoadProgress.Building) yield return null;
+            // 기다리는 동안 끊겼으면(방 나가기 등) 하지 않는다. 쌓아 두던 메시지 처리는 다시 켠다.
+            if (!NetworkClient.isConnected)
+            {
+                NetworkClient.isLoadingScene = false;
+                yield break;
+            }
+            then();
         }
 
         public override void OnClientDisconnect()
@@ -141,6 +189,23 @@ namespace ProjectCE.Features.LocalMulti
             base.OnServerReady(conn);
             // 늦게(또는 방금) 들어온 참가자에게 지금 섬 상태를 보낸다. 방장 자신은 이미 같은 섬에 있다.
             if (conn is LocalConnectionToClient) return;
+            // 방장 섬이 아직 만드는 중이면(12-18, 여러 프레임에 나눠 만듦) 보낼 섬 상태가 없다. 다 된 뒤에 보낸다.
+            if (ProjectCE.Core.IslandLoadProgress.Building)
+            {
+                StartCoroutine(SnapshotWhenIslandBuilt(conn));
+                return;
+            }
+            SendSnapshots(conn);
+        }
+
+        private System.Collections.IEnumerator SnapshotWhenIslandBuilt(NetworkConnectionToClient conn)
+        {
+            while (ProjectCE.Core.IslandLoadProgress.Building) yield return null;
+            if (conn != null && conn.isReady && NetworkServer.connections.ContainsKey(conn.connectionId)) SendSnapshots(conn);
+        }
+
+        private static void SendSnapshots(NetworkConnectionToClient conn)
+        {
             LocalWorldSync.Instance?.SendSnapshot(conn);
             LocalBuildSync.Instance?.SendSnapshot(conn);
             // 모닥불을 먼저 알린 뒤 증류기·칸 내용(12-11).

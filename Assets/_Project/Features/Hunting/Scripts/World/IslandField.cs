@@ -592,11 +592,13 @@ namespace ProjectCE.Features.Hunting
         }
 
         /// <summary>
-        /// 짐승이 들어가지 못하는 깊은 연못 물인지(물가 바닥 기준 수심이 AnimalWadeDepth 넘음).
-        /// 늑대는 불 곁처럼 이런 곳의 생존자를 쫓아 들어가지 않고 가장자리에서 기다린다(Repels).
+        /// 짐승이 들어가지 못하는 물인지: 깊은 연못 물(물가 바닥 기준 수심이 AnimalWadeDepth 넘음)이나 바다(땅이 해수면 아래, GroundHit 못 함).
+        /// 늑대는 불 곁처럼 이런 곳의 생존자를 쫓아 들어가지 않고 가장자리에서 기다리고(Repels), 멧돼지는 물가에서 앞발을 구르며 기다린다.
+        /// 예전에는 연못만 봐서, 바다에 들어간 생존자에게 멧돼지가 계속 돌진해 물가에 부딪혀 멍해지기를 되풀이했다(12-18 사용자).
         /// </summary>
         internal bool DeepWater(Vector3 point) =>
-            waterMap != null && waterMap.TryGetPondColumn(point, out _, out float depth) && depth > AnimalWadeDepth;
+            (waterMap != null && waterMap.TryGetPondColumn(point, out _, out float depth) && depth > AnimalWadeDepth)
+            || !GroundHit(point, out _);
 
         // 물이 아닌 땅. 바다는 해수면 높이로 거르고, 연못은 해수면보다 높아서 섬의 물 지도(IWaterMap)에 따로 묻는다.
         // 예전에는 연못을 걸러 내지 않아 짐승이 연못 속으로 그냥 걸어 들어가고, 연못 바닥에 짐승·모닥불이 놓이기도 했다.
@@ -607,8 +609,19 @@ namespace ProjectCE.Features.Hunting
         {
             Bounds bounds = world.Area;
             var ray = new Ray(new Vector3(at.x, bounds.max.y + 1, at.z), Vector3.down);
-            return world.Ground(ray, out hit, bounds.size.y + 2) && hit.point.y > -.04f;
+            bool found = world.Ground(ray, out hit, bounds.size.y + 2) && hit.point.y > -.04f;
+            // 늑대 굴 안: 지형은 굴 바닥 판 속에 있다. 짐승이 굴 바닥 위를 걷게 바닥 높이로 올린다(12-18, Core GimmickSpots).
+            if (found && GimmickSpots.TryGetHollowFloor(hit.point, AnimalHeadroom, out var floor, out var up))
+            {
+                hit.point = floor;
+                hit.normal = up;
+            }
+            return found;
         }
+
+        // 속 빈 구조물(늑대 굴) 안을 짐승이 지나가려면 바닥에서 천장까지 있어야 하는 높이(m). 우두머리 늑대 키에 여유를 둔다.
+        // 벽과 바닥이 만나 천장이 낮아지는 곳은 굴 안으로 치지 않아 벽처럼 막힌다.
+        const float AnimalHeadroom = 1.3f;
 
         // 연못 물 안인지(물가선 그대로, 여유 없음).
         bool InPond(Vector3 point) => waterMap != null && waterMap.TryGetPondColumn(point, out _, out _);
@@ -744,8 +757,15 @@ namespace ProjectCE.Features.Hunting
         {
             float top = Mathf.Max(world.Area.max.y, ground.y) + 60f;
             var ray = new Ray(new Vector3(ground.x, top, ground.z), Vector3.down);
-            return world.Obstacle(ray, out var hit, top - ground.y) && hit.point.y - ground.y > clearance;
+            if (!world.Obstacle(ray, out var hit, top - ground.y) || hit.point.y - ground.y <= clearance) return false;
+            // 속 빈 늑대 굴 안(천장 밑 빈 곳)은 지붕이 덮고 있어도 바위 속이 아니다(12-18 사용자: 우두머리가 굴에 끼임).
+            // 예전에는 굴 안 어디서도 걸음이 막혀, 굴로 따라 들어가거나 덮치기로 내려앉으면 빠져나오지 못했다.
+            return !GimmickSpots.TryGetHollowFloor(ground, AnimalHeadroom, out _, out _);
         }
+
+        /// <summary>짐승이 내려앉을 수 있는 땅(바위 속·밑이 아니고 몸이 들어감). 우두머리 덮치기 자리를 고를 때 쓴다.</summary>
+        internal bool LandingPoint(Vector3 at, out Vector3 point) =>
+            GroundAt(at, out point) && !RockOver(point, BoarRock) && AnimalFits(point);
 
         // ---- 생존자 이동: CharacterController(캡슐)로 물리 충돌한다.
         // 예전에는 레이 몇 줄로 설 곳·막힘을 직접 판정했는데, 둥근 바위·비스듬한 면에서 걸리거나 빠지는 문제가 계속 생겨 바꿨다.
@@ -841,9 +861,20 @@ namespace ProjectCE.Features.Hunting
         // 서지 못하는 면에서 미끄러지는 방향(바깥쪽, 위쪽 비율): 약 53° 비탈처럼 빠르게 가장자리로 내려간다.
         static readonly Vector2 NoStandTilt = new Vector2(.8f, .6f);
 
+        // 굴 안으로 보려면 발 위로 같은 구조물 천장까지 있어야 하는 높이(m). 겉면의 작은 턱 밑(몸이 들어가지 않음)은 굴 안으로 치지 않는다.
+        const float NoStandRoof = 1f;
+        // 천장 밑이라도 겉면 한도(top)보다 이만큼(m)까지만 선다. 굴 안 바닥은 벽 쪽에서 굴 바닥+0.5m까지 오른다.
+        // 12-18 사용자: 입구 양옆 바위(굴 바닥에서 1.1~1.3m, 위를 입구 아치가 덮음)가 천장 밑으로 쳐져 올라설 수 있었다.
+        const float NoStandRoofRise = .4f;
+
         // at(발 높이)에서 surface 위에 설 수 있는 가장 낮은 법선 y값. 늑대 굴처럼 올라서지 못하게 한 면은 정한 높이 위에서는 서지 못한다(12-17 사용자).
-        float StandLimitAt(Collider surface, Vector3 at) =>
-            GimmickSpots.TryGetNoStand(surface, out _, out float top) && at.y > top ? NoStandLimit : StandLimit(surface);
+        // 같은 구조물 천장 밑(굴 안)은 조금 더 높이까지 선다(12-18: 겉면 한도를 낮추면서 굴 안 바닥이 막히지 않게).
+        float StandLimitAt(Collider surface, Vector3 at)
+        {
+            if (!GimmickSpots.TryGetNoStand(surface, out _, out float top) || at.y <= top) return StandLimit(surface);
+            bool inside = at.y <= top + NoStandRoofRise && GimmickSpots.UnderRoof(surface, at, NoStandRoof);
+            return inside ? StandLimit(surface) : NoStandLimit;
+        }
 
         // 다 짓지 않은 건축 부지는 지나갈 수 있다(예전 판정과 같음). 몸 가까운 부품마다 충돌을 켜고 끈다.
         void IgnoreUnfinishedConstruction()
@@ -908,7 +939,6 @@ namespace ProjectCE.Features.Hunting
 #if UNITY_EDITOR
             DebugHurt();
             DebugWeather();
-            DebugSummonWolf();
 #endif
             UpdateFaint();
             // 수심과 발 높이를 함께 검사해 다리 위와 공중에서는 걷기 상태를 유지한다.
@@ -1343,7 +1373,10 @@ namespace ProjectCE.Features.Hunting
         void Think(Hare h, Vector3 p)
         {
             // A missed arrow that landed nearby is fled from instead of the player for a while.
-            var away = p - (h.scare > 0 ? h.scareFrom : NearestPlayer(p)); away.y = 0;
+            // 그 사이에 생존자가 가까이 보이면 화살 자리 대신 생존자에게서 달아난다(12-18 사용자: 화살 쪽에서 달아나다 사람 쪽으로 옴).
+            var survivor = NearestPlayer(p);
+            if (h.scare > 0 && FlatGap(p, survivor) < HareSafe * HareSafe && ClearLine(p + Vector3.up * .3f, survivor + Vector3.up * 1.2f)) h.scare = 0;
+            var away = p - (h.scare > 0 ? h.scareFrom : survivor); away.y = 0;
             float distance = away.magnitude;
             bool alarmed = distance < HareAlarm || h.scare > 0;
             var flee = distance > .03f ? away / distance : Flat(h.body.forward);
@@ -2417,27 +2450,31 @@ namespace ProjectCE.Features.Hunting
 
         sealed class MeleeStats
         {
-            // 휘두르는 시간(초), 맞는 순간(그 비율), 기력, 닿는 거리(m), 앞쪽 각도(한쪽, 도), 데미지(체력: 멧돼지·늑대 3, 사슴 2).
+            // 휘두르는 시간(초), 맞는 순간(그 비율), 기력, 닿는 거리(m), 앞쪽 각도(한쪽, 도), 데미지(체력: 사슴 40 · 늑대 60 · 멧돼지 90).
             public float seconds, hitAt, stamina, reach, arc, damage;
             // 짐승에게 주는 힘: 앞으로(m/s), 위로(m/s).
             public float push, lift;
         }
 
         // 창은 칼보다 멀고 좁게 찌른다. 도끼는 넓게 베고, 곡괭이는 느리지만 세게 찍는다(모두 임시값).
-        // 12-17 4인 플레이테스트: 장비마다 차이가 나게 벌리고 처음 받는 도끼를 올렸다. 칼 1 < 창·삽 1.5 < 도끼 2 < 곡괭이 2.5.
-        // (사슴 체력 2: 도끼·곡괭이 한 방, 칼·창·삽 두 번. 멧돼지·늑대 3: 칼 세 번, 나머지 두 번)
-        static readonly MeleeStats KnifeMelee = new MeleeStats { seconds = .42f, hitAt = .45f, stamina = 4, reach = 1.15f, arc = 45, damage = 1, push = 4, lift = 1 };
-        static readonly MeleeStats SpearMelee = new MeleeStats { seconds = SwingSeconds, hitAt = SwingHitAt, stamina = SwingStamina, reach = 2.3f, arc = 30, damage = 1.5f, push = 6, lift = 2 };
-        static readonly MeleeStats AxeMelee = new MeleeStats { seconds = ToolSwingSeconds, hitAt = ToolSwingHitAt, stamina = 14, reach = 2.0f, arc = 50, damage = 2, push = 8.5f, lift = 3 };
-        static readonly MeleeStats PickaxeMelee = new MeleeStats { seconds = ToolSwingSeconds, hitAt = ToolSwingHitAt, stamina = 16, reach = 1.8f, arc = 40, damage = 2.5f, push = 10.4f, lift = 3.6f };
+        // 12-18 기획 수치(100 단위): 돌칼 10 · 도끼·곡괭이·삽 15 · 창 찌르기 20. 화살 20 · 던진 창 25(MeleeDamage), 머리는 짐승 쪽에서 두 배.
+        // (동물 체력도 같은 날 100 단위로: 사슴 40 · 늑대 60 · 멧돼지 90)
+        static readonly MeleeStats KnifeMelee = new MeleeStats { seconds = .42f, hitAt = .45f, stamina = 4, reach = 1.15f, arc = 45, damage = 10, push = 4, lift = 1 };
+        static readonly MeleeStats SpearMelee = new MeleeStats { seconds = SwingSeconds, hitAt = SwingHitAt, stamina = SwingStamina, reach = 2.3f, arc = 30, damage = 20, push = 6, lift = 2 };
+        static readonly MeleeStats AxeMelee = new MeleeStats { seconds = ToolSwingSeconds, hitAt = ToolSwingHitAt, stamina = 14, reach = 2.0f, arc = 50, damage = 15, push = 8.5f, lift = 3 };
+        static readonly MeleeStats PickaxeMelee = new MeleeStats { seconds = ToolSwingSeconds, hitAt = ToolSwingHitAt, stamina = 16, reach = 1.8f, arc = 40, damage = 15, push = 10.4f, lift = 3.6f };
         // 삽(12-11): 곡괭이보다 넓게, 도끼보다 약하게 친다. 힘의 크기(약 13m/s)로 방장이 삽으로 알아본다.
-        static readonly MeleeStats ShovelMelee = new MeleeStats { seconds = ToolSwingSeconds, hitAt = ToolSwingHitAt, stamina = 14, reach = 2.1f, arc = 45, damage = 1.5f, push = 12.4f, lift = 4 };
+        static readonly MeleeStats ShovelMelee = new MeleeStats { seconds = ToolSwingSeconds, hitAt = ToolSwingHitAt, stamina = 14, reach = 2.1f, arc = 45, damage = 15, push = 12.4f, lift = 4 };
         // 도끼·곡괭이 내려찍기 시간과 맞는 순간(비율). 다른 사람 아바타(SurvivorGear)도 같은 값으로 보인다.
         internal const float ToolSwingSeconds = .6f, ToolSwingHitAt = .55f;
         // 몸 바로 앞(이 거리 안)은 각도와 상관없이 맞는다.
         const float MeleeClose = .5f;
         // 힘의 크기 → 무기 경계(m/s). HuntRule과 같은 값.
-        const float SpearBlowTop = 7.5f, AxeBlowTop = 10f, PickaxeBlowTop = 12f, MeleeBlowTop = 15f;
+        const float KnifeBlowTop = 5f, SpearBlowTop = 7.5f, AxeBlowTop = 10f, PickaxeBlowTop = 12f, MeleeBlowTop = 15f;
+        // 던진 창은 근접보다 세고 화살(가장 약한 것 33m/s)보다 약하다(SharkDamageOf와 같은 경계).
+        const float ThrownSpearBlowTop = 32f;
+        // 화살·던진 창 데미지(12-18).
+        const float ArrowDamage = 20, ThrownSpearDamage = 25;
 
         MeleeWeapon HeldMelee
         {
@@ -2452,12 +2489,12 @@ namespace ProjectCE.Features.Hunting
         static MeleeStats StatsOf(MeleeWeapon weapon) => weapon == MeleeWeapon.Axe ? AxeMelee : weapon == MeleeWeapon.Pickaxe ? PickaxeMelee
             : weapon == MeleeWeapon.Shovel ? ShovelMelee : weapon == MeleeWeapon.Knife ? KnifeMelee : SpearMelee;
 
-        /// <summary>맞힌 힘의 크기로 정하는 데미지. 근접 무기는 무기마다, 화살·던진 창은 1(머리면 짐승 쪽에서 두 배).</summary>
+        /// <summary>맞힌 힘의 크기로 정하는 데미지. 근접 무기는 무기마다, 던진 창 25·화살 20(머리면 짐승 쪽에서 두 배).</summary>
         static float MeleeDamage(Vector3 blow)
         {
             float speed = blow.magnitude;
-            if (speed > MeleeBlowTop) return 1;
-            return speed <= SpearBlowTop ? SpearMelee.damage : speed <= AxeBlowTop ? AxeMelee.damage
+            if (speed > MeleeBlowTop) return speed <= ThrownSpearBlowTop ? ThrownSpearDamage : ArrowDamage;
+            return speed <= KnifeBlowTop ? KnifeMelee.damage : speed <= SpearBlowTop ? SpearMelee.damage : speed <= AxeBlowTop ? AxeMelee.damage
                 : speed <= PickaxeBlowTop ? PickaxeMelee.damage : ShovelMelee.damage;
         }
 
@@ -4099,8 +4136,9 @@ namespace ProjectCE.Features.Hunting
             up = Vector3.up;
             var end = from + direction * distance;
             if (!StepHit(from, end, out var hit) || hit.normal.y < .7f || hit.point.y - from.y > BoarClimb) return false;
-            if (SceneryAt(hit.point, .8f, out var rock) && rock.point.y - hit.point.y > BoarRock) return false;
-            if (RockOver(hit.point, BoarRock)) return false;
+            // 나무 줄기 메시(갈래·받침뿌리)는 바위로 보지 않는다(짐승은 가운데 기둥만 막힘, TreeRing).
+            if (AnimalSceneryBelow(hit.point + Vector3.up * .8f, .8f, out var rock) && rock.point.y - hit.point.y > BoarRock) return false;
+            if (AnimalRockOver(hit.point, BoarRock)) return false;
             var delta = hit.point - from;
             if (delta.sqrMagnitude > 1e-6f)
             {
@@ -4110,14 +4148,57 @@ namespace ProjectCE.Features.Hunting
                 // 몸통이 나무 속으로 들어갔다(몸보다 좁은 나무 사이도 지나가려 함). 이제 몸 폭(AnimalBody)만 한 구로 쓸어 본다.
                 // 구는 .3~.7m 높이를 덮어 예전 두 레이 높이와 같다(그보다 낮은 돌은 지금처럼 넘는다).
                 var center = from + Vector3.up * AnimalBodyLift;
-                if (Physics.SphereCast(center, AnimalBody, ray, out _, reach, world.ObstacleMask, QueryTriggerInteraction.Ignore))
-                    return false;
+                if (BodyBlocked(center, ray, reach)) return false;
                 if (!BodyLeaves(center, hit.point + Vector3.up * AnimalBodyLift)) return false;
                 if (!ForkClear(from, hit.point)) return false;
             }
             next = hit.point;
             up = hit.normal;
             return true;
+        }
+
+        // 몸통 구를 걸음 방향으로 reach만큼 쓸어 막는 것이 있으면 true.
+        // 벨 수 있는 나무의 줄기 메시(뿌리·갈래까지 그대로, TreeRing이 있는 것)는 보지 않는다: 짐승은 가운데 기둥(TreeRing)만 막힌다.
+        static readonly RaycastHit[] bodyHits = new RaycastHit[16];
+
+        bool BodyBlocked(Vector3 center, Vector3 ray, float reach)
+        {
+            int n = Physics.SphereCastNonAlloc(center, AnimalBody, ray, bodyHits, reach, world.ObstacleMask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+            {
+                var h = bodyHits[i];
+                // 처음부터 겹쳐 있던 것(거리 0)은 SphereCast처럼 보지 않는다. 겹쳐 있는 몸은 BodyLeaves가 다룬다.
+                if (h.distance <= 0 && h.point == Vector3.zero) continue;
+                if (RingOf(h.collider).Radius > 0) continue;
+                return true;
+            }
+            return false;
+        }
+
+        // 짐승용 SceneryAt·RockOver: from에서 아래로 distance만큼 본 가장 위의 장애물. 나무 줄기 메시는 빼고 본다
+        // (갈래·받침뿌리를 바위로 보고 그 밑·그 위로 못 가게 막았다).
+        static readonly RaycastHit[] downHits = new RaycastHit[16];
+
+        bool AnimalSceneryBelow(Vector3 from, float distance, out RaycastHit hit)
+        {
+            hit = default;
+            bool found = false;
+            int n = Physics.RaycastNonAlloc(new Ray(from, Vector3.down), downHits, distance, world.ObstacleMask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+            {
+                var h = downHits[i];
+                if (RingOf(h.collider).Radius > 0) continue;
+                if (found && h.distance >= hit.distance) continue;
+                hit = h;
+                found = true;
+            }
+            return found;
+        }
+
+        bool AnimalRockOver(Vector3 ground, float clearance)
+        {
+            float top = Mathf.Max(world.Area.max.y, ground.y) + 60f;
+            return AnimalSceneryBelow(new Vector3(ground.x, top, ground.z), top - ground.y, out var hit) && hit.point.y - ground.y > clearance;
         }
 
         // 짐승 몸통을 나타내는 구: 반지름(m)과 땅에서 띄운 중심 높이(m). 늑대(배율 1.5)·멧돼지·사슴의 몸통 반폭 정도.
@@ -4143,81 +4224,160 @@ namespace ProjectCE.Features.Hunting
         // 이 땅에 짐승 몸통이 들어갈 자리가 있으면 true(나무·바위와 겹치지 않음).
         bool AnimalFits(Vector3 ground) =>
             !Physics.CheckSphere(ground + Vector3.up * AnimalBodyLift, AnimalBody, world.ObstacleMask, QueryTriggerInteraction.Ignore)
-            // ForkClear(ground, ground)는 "더 가까워지는 걸음"만 막아서 같은 점이면 늘 통과했다(갈래 밑에서 생겨남, 12-17). 갈래 폭 안인지 직접 본다.
-            && !ForkAway(ground, out _);
+            // 어느 쪽을 보고 서도 몸·머리가 나무 둘레(TreeRing) 안에 들지 않는 자리만 고른다(생겨난 뒤 방향은 아무렇게나 정해진다).
+            && !ForkAway(ground, Vector3.zero, out _);
 
-        // ---- 갈래 나무(판다누스) (12-17 사용자: "판다누스 나무에 자주 껴")
-        // 판다누스는 1m 높이부터 줄기가 2~3갈래로 갈라져 바깥으로 기운다(원본 모델을 재 보니 1.25~1.5m 높이에서
-        // 밑동 충돌체 반지름의 약 2배까지 벌어짐). 충돌체는 밑동만 막아서, 짐승이 밑동에 붙어 지나가면 등·머리가 갈래 속에 박혔다.
-        // 충돌체를 넓히면 화살·도끼도 보이지 않는 벽에 막히므로, 짐승 걸음만 갈래 폭(밑동 반지름 × ForkSpread)만큼 비껴가게 한다.
-        const float ForkSpread = 2f, ForkReach = 2.5f;
-        static readonly string[] ForkTrees = { "pandan" };
-        static readonly Collider[] forkOverlaps = new Collider[32];
-        // 줄기 충돌체마다 갈래 폭(m, 축에서). 갈래 나무가 아니면 0.
-        readonly Dictionary<Collider, float> forkSpreads = new Dictionary<Collider, float>();
+        // ---- 나무 가운데 기둥: 짐승은 기둥만 막히고 뿌리·갈래는 지나간다 (12-17 처음, 12-18 다시)
+        // 벨 수 있는 나무는 ResourceNode가 보이는 줄기·가지 모양 그대로의 메시 충돌체(TrunkCollider, 오목함)를 쓴다(12-14, 화살용).
+        // 판다누스는 받침뿌리와 갈래 사이가 오목해서, 짐승이 그 틈에 몸을 걸치면 어느 쪽으로 가도 안쪽 면에 막혀 덜덜 떨었고(12-18 영상),
+        // 생존자가 뿌리 사이에 서 있으면 다가오지 못했다. 사슴·멧돼지·늑대·새끼 늑대 모두 이 걸음 판정(BoarStep)을 쓴다.
+        // (12-17·12-18 오전의 갈래 판정은 밑동 세운 캡슐만 나무로 알아봤는데, 그 캡슐은 ResourceNode가 지워 한 번도 돌지 않았다.)
+        // 뿌리·가지까지 덮는 큰 원(12-18 낮)은 기운 판다누스에서 원이 커져 늑대가 기둥에 붙은 생존자를 물지 못했다.
+        // 그래서 짐승 걸음에서는 줄기 메시를 아예 보지 않고(BodyBlocked·AnimalSceneryBelow), 짐승 몸통 높이의
+        // 기둥 굵기만 원기둥으로 막는다(사용자 12-18: "짐승은 중심 기둥만 인지하고 나머지는 통과"). 다리가 뿌리를, 머리가 갈래를
+        // 조금 지나가 보일 수 있다. 물리 충돌체가 아니라 계산이라 화살·도끼·생존자는 그대로 실제 줄기 모양에 막힌다.
+        const string TrunkHolderName = "TrunkCollider";
+        // 기둥 굵기를 잴 높이: 나무 원점(땅)에서 RingLow~RingHigh(m). 짐승 몸통 구(0.3~0.7m)가 부딪히는 높이.
+        // 받침뿌리는 대부분 이보다 낮고 갈래는 대부분 이보다 높아, 이 높이의 줄기만 짐승을 막는다.
+        const float RingLow = .15f, RingHigh = .65f;
+        // 기둥 원이 짐승 판정에 쓰이는 높이: 원점 0.5m 아래부터 원점 위 이만큼(m)까지. 바위 위처럼 이보다 높이 선 짐승은 상관없다.
+        const float RingBand = 2f;
+        // 기둥을 찾을 범위(m): 줄기 메시 충돌체가 이 안에 걸리면 본다(기운 줄기·넓은 뿌리 메시 경계까지 넉넉히).
+        const float RingSearch = 3f;
+        // 생겨나는 자리처럼 보는 쪽을 모를 때 둘레에 더 둘 여유(m): 머리가 어느 쪽을 봐도 원 밖이게(주둥이가 0.6~0.7m 앞).
+        const float RingHead = .65f;
+        // 걷는 짐승이 "바깥으로 빠져나오기"를 시작할 깊이(m). 둘레를 따라 미끄러지는 걸음은 원 가장자리에서 아주 조금 안으로
+        // 들 수 있는데, 조금만 들어도 빠져나오기를 켜면 "바깥으로 ↔ 가려던 쪽"이 매 프레임 바뀌어 버벅거렸다(12-18 영상).
+        const float RingEscape = .12f;
+        static readonly Collider[] ringOverlaps = new Collider[64];
+        // 줄기 충돌체마다 둘레. 나무 줄기가 아니면 반지름 0.
+        readonly Dictionary<Collider, TreeRing> treeRings = new Dictionary<Collider, TreeRing>();
 
-        // to(땅)에 선 짐승 몸이 갈래 나무의 갈래 폭 안에 들어가지 않으면 true. 이미 안에 있으면(밀려 들어감 등) 멀어지는 걸음은 허락한다.
-        bool ForkClear(Vector3 from, Vector3 to)
+        struct TreeRing
         {
-            int n = Physics.OverlapSphereNonAlloc(to + Vector3.up * AnimalBodyLift, AnimalBody + ForkReach, forkOverlaps, world.ObstacleMask, QueryTriggerInteraction.Ignore);
-            for (int i = 0; i < n; i++)
-            {
-                var c = forkOverlaps[i];
-                float spread = ForkSpreadOf(c);
-                if (spread <= 0) continue;
-                var axis = c.bounds.center;
-                float there = FlatDistance(to, axis), here = FlatDistance(from, axis);
-                if (there < spread + AnimalBody && there < here - 1e-4f) return false;
-            }
-            return true;
+            internal Vector3 Axis;
+            internal float Radius, Bottom, Top;
         }
 
-        /// <summary>ground에 선 짐승이 갈래 나무의 갈래 폭 안이면 true와 빠져나갈 수평 방향(나무 축에서 바깥쪽).</summary>
-        internal bool ForkAway(Vector3 ground, out Vector3 away)
+        // to(땅)에 선 짐승 몸통이 나무 둘레 안에 들지 않으면 true. 이미 들어 있으면(밀려 들어감 등) 더 깊이 들어가지 않는 걸음은
+        // 허락한다(둘레를 따라 미끄러지며 빠져나오게).
+        // 몸통만 본다: 12-18 오전에는 머리(앞 0.65m)도 원 밖에 두게 해서, 기둥에 붙은 생존자에게 늑대 주둥이가 닿지 못해 물지 못했다.
+        bool ForkClear(Vector3 from, Vector3 to)
         {
-            away = Vector3.zero;
-            int n = Physics.OverlapSphereNonAlloc(ground + Vector3.up * AnimalBodyLift, AnimalBody + ForkReach, forkOverlaps, world.ObstacleMask, QueryTriggerInteraction.Ignore);
-            for (int i = 0; i < n; i++)
-            {
-                var c = forkOverlaps[i];
-                float spread = ForkSpreadOf(c);
-                if (spread <= 0) continue;
-                var outward = ground - c.bounds.center;
-                outward.y = 0;
-                if (outward.magnitude >= spread + AnimalBody) continue;
-                away += outward.sqrMagnitude > 1e-4f ? outward.normalized : Vector3.forward;
-            }
-            if (away.sqrMagnitude < 1e-6f) return false;
+            float there = RingDepth(to, 0, out _);
+            if (there <= 0) return true;
+            return there <= RingDepth(from, 0, out _) + 1e-4f;
+        }
+
+        /// <summary>
+        /// ground에 선 짐승이 나무 둘레 안에 들어 있으면 true와 빠져나갈 수평 방향(나무 축에서 바깥쪽).
+        /// facing이 있으면(걷는 짐승) 몸통이 RingEscape보다 깊이 들었을 때만 true(가장자리에서 버벅거리지 않게).
+        /// facing이 zero면 머리가 어느 쪽을 봐도 원 밖인지 본다(생겨나는 자리·무리 자리처럼 방향이 정해지지 않은 곳).
+        /// </summary>
+        internal bool ForkAway(Vector3 ground, Vector3 facing, out Vector3 away)
+        {
+            facing.y = 0;
+            bool walking = facing.sqrMagnitude > 1e-6f;
+            float depth = RingDepth(ground, walking ? -RingEscape : RingHead, out away);
+            if (depth <= 0 || away.sqrMagnitude < 1e-6f) return false;
             away.Normalize();
             return true;
         }
 
-        float ForkSpreadOf(Collider c)
+        // 몸통이 나무 둘레(반지름 + margin) 안으로 가장 깊이 든 정도(m, 안 들면 0 이하)와 빠져나갈 수평 방향(든 만큼 더한 것).
+        float RingDepth(Vector3 ground, float margin, out Vector3 push)
         {
-            if (forkSpreads.TryGetValue(c, out float known)) return known;
-            float spread = 0;
-            if (c is CapsuleCollider capsule && capsule.direction == 1)
+            push = Vector3.zero;
+            float deepest = -1;
+            int n = Physics.OverlapSphereNonAlloc(ground + Vector3.up * AnimalBodyLift, RingSearch, ringOverlaps, world.ObstacleMask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
             {
-                var tree = c.transform.parent;
-                string name = tree != null ? tree.name.ToLowerInvariant() : "";
-                foreach (var word in ForkTrees)
-                    if (name.Contains(word))
-                    {
-                        var s = c.transform.lossyScale;
-                        spread = capsule.radius * Mathf.Max(Mathf.Abs(s.x), Mathf.Abs(s.z)) * ForkSpread;
-                        break;
-                    }
+                var ring = RingOf(ringOverlaps[i]);
+                if (ring.Radius <= 0) continue;
+                // 원 높이 범위 밖(바위 위·아래 비탈)에 선 짐승은 이 나무 둘레와 상관없다.
+                if (ground.y + 1.2f < ring.Bottom || ground.y > ring.Top) continue;
+                var outward = ground - ring.Axis;
+                outward.y = 0;
+                float distance = outward.magnitude;
+                float depth = ring.Radius + AnimalBody + margin - distance;
+                if (depth <= 0) continue;
+                deepest = Mathf.Max(deepest, depth);
+                push += (distance > 1e-3f ? outward / distance : Vector3.forward) * depth;
             }
-            forkSpreads[c] = spread;
-            return spread;
+            return deepest;
         }
 
-        static float FlatDistance(Vector3 a, Vector3 b)
+        // 나무 줄기 메시 충돌체(TrunkColliders가 만든 것)의 둘레. 처음 볼 때 한 번 재 둔다.
+        TreeRing RingOf(Collider c)
         {
-            a.y = 0;
-            b.y = 0;
-            return Vector3.Distance(a, b);
+            if (treeRings.TryGetValue(c, out var known)) return known;
+            var ring = default(TreeRing);
+            if (c is MeshCollider mesh && !mesh.convex && c.name == TrunkHolderName && mesh.sharedMesh != null && mesh.sharedMesh.isReadable)
+                ring = MeasureRing(mesh);
+            treeRings[c] = ring;
+            return ring;
         }
+
+        static readonly List<Vector3> ringVertices = new List<Vector3>();
+
+        // 기둥 반지름의 최소값(m)과, 몸통 높이에 줄기 정점이 하나도 없을 때 쓸 반지름(m).
+        const float RingMinRadius = .12f, RingFallbackRadius = .25f;
+
+        // 축: 나무 모델 원점(판다누스·코코넛·참나무 모두 원점이 밑동 한가운데, 높이는 땅 — Blender로 확인, 12-18).
+        // 반지름: 원점 높이에서 RingLow~RingHigh(짐승 몸통 높이)에 있는 줄기 정점이 축에서 가장 멀리 떨어진 거리.
+        // 12-18 낮에는 높이를 얇은 칸으로 잘라 칸마다 정점 가운데를 축으로 잡았는데, 코코넛 LOD0 줄기는 정점이 145개뿐이라
+        // 한 칸에 둘레 고리의 반쪽만 걸려 축이 한쪽으로 비껴나고 반지름도 작게 재졌다(실제 기둥과 원이 어긋남).
+        static TreeRing MeasureRing(MeshCollider mesh)
+        {
+            ringVertices.Clear();
+            mesh.sharedMesh.GetVertices(ringVertices);
+            if (ringVertices.Count == 0) return default;
+            var toWorld = mesh.transform.localToWorldMatrix;
+            var axis = mesh.transform.position;
+            float radius = 0;
+            bool found = false;
+            foreach (var local in ringVertices)
+            {
+                var v = toWorld.MultiplyPoint3x4(local);
+                if (v.y < axis.y + RingLow || v.y > axis.y + RingHigh) continue;
+                radius = Mathf.Max(radius, Mathf.Sqrt((v.x - axis.x) * (v.x - axis.x) + (v.z - axis.z) * (v.z - axis.z)));
+                found = true;
+            }
+            ringVertices.Clear();
+            if (!found) radius = RingFallbackRadius;
+            radius = Mathf.Max(radius, RingMinRadius);
+            float bottom = axis.y - .5f, top = axis.y + RingBand;
+#if UNITY_EDITOR
+            // 기둥을 잰 나무 확인용(같은 모델은 한 번). Gizmos를 켜면 기둥이 초록 원으로 보인다(OnDrawGizmos).
+            if (ringLogged.Add(mesh.sharedMesh.name))
+                Debug.Log($"[IslandField] 짐승용 나무 기둥: {mesh.sharedMesh.name} 반지름 {radius:0.00}m (축 {axis}{(found ? "" : ", 몸통 높이에 줄기 없음")})");
+#endif
+            return new TreeRing { Axis = axis, Radius = radius, Bottom = bottom, Top = top };
+        }
+
+#if UNITY_EDITOR
+        static readonly HashSet<string> ringLogged = new HashSet<string>();
+
+        // 짐승이 한 번이라도 곁에서 판정한 나무의 둘레를 그린다.
+        void OnDrawGizmos()
+        {
+            if (treeRings.Count == 0) return;
+            Gizmos.color = new Color(.2f, 1f, .3f, .9f);
+            foreach (var pair in treeRings)
+            {
+                var ring = pair.Value;
+                if (pair.Key == null || ring.Radius <= 0) continue;
+                const int Segments = 32;
+                for (int k = 0; k < Segments; k++)
+                {
+                    float a = k * Mathf.PI * 2 / Segments, b = (k + 1) * Mathf.PI * 2 / Segments;
+                    for (float y = ring.Bottom + .3f; y <= ring.Top; y += .6f)
+                        Gizmos.DrawLine(ring.Axis + new Vector3(Mathf.Cos(a) * ring.Radius, y - ring.Axis.y, Mathf.Sin(a) * ring.Radius),
+                            ring.Axis + new Vector3(Mathf.Cos(b) * ring.Radius, y - ring.Axis.y, Mathf.Sin(b) * ring.Radius));
+                }
+            }
+        }
+#endif
 
         // ---- 짐승 제자리걸음 감지 (12-17)
         // 끼임 시간(StuckSeconds)은 한 걸음도 못 갈 때만 센다. 나무와 바위 사이 같은 오목한 곳에서는 SteerStep이
@@ -4465,8 +4625,12 @@ namespace ProjectCE.Features.Hunting
         {
             float full = Food.Hunger(food) * share, wet = Food.Thirst(food) * share;
             Vitals.Consume(full, wet);
+            // 12-18 기획: 음식은 먹으면 HP도 바로 찬다(물은 없음).
+            float heal = Food.Heal(food) * share;
+            Health.Heal(heal);
             hungerStage = Vitals.HungerStage;
             var text = new System.Text.StringBuilder(what).Append(" (");
+            if (heal > 0) text.Append("HP +").Append(Mathf.RoundToInt(heal)).Append(full > 0 || wet != 0 ? ", " : "");
             if (full > 0) text.Append("포만감 +").Append(Mathf.RoundToInt(full)).Append(wet != 0 ? ", " : "");
             if (wet != 0) text.Append("수분 ").Append(wet > 0 ? "+" : "").Append(Mathf.RoundToInt(wet));
             text.Append(')');
@@ -4740,7 +4904,7 @@ namespace ProjectCE.Features.Hunting
         {
             if (bushAim == BushAim.Berries) return "[E] 열매 따기";
             if (bushes.CanStrip(bush)) return "[E] 덤불 가지·풀 꺾기";
-            return "가지를 다 꺾은 덤불이에요 (" + Mathf.CeilToInt(bushes.StripLeft(bush) / 60f) + "분 뒤 다시 자라요)";
+            return BerryBushes.NoRegrow ? "가지를 다 꺾은 덤불이에요" : "가지를 다 꺾은 덤불이에요 (" + Mathf.CeilToInt(bushes.StripLeft(bush) / 60f) + "분 뒤 다시 자라요)";
         }
 
         // ---- 덤불 가지·풀 꺾기 (12-10, 12-11부터 E): 덤불을 가리키고 E를 누르면 덤불 가지와 풀잎을 얻는다(줄의 재료).
@@ -4864,7 +5028,7 @@ namespace ProjectCE.Features.Hunting
             int bush = bushes.IndexOf(key);
             if (!bushes.ShouldClear(bush)) return;
             bushes.ClearKey(key, BerryBushes.ClearSeconds);
-            camp.Notify("덤불을 다 따서 사라졌어요 (" + Mathf.RoundToInt(BerryBushes.ClearSeconds / 60f) + "분 뒤 다시 자라요)");
+            camp.Notify(BerryBushes.NoRegrow ? "덤불을 다 따서 사라졌어요" : "덤불을 다 따서 사라졌어요 (" + Mathf.RoundToInt(BerryBushes.ClearSeconds / 60f) + "분 뒤 다시 자라요)");
             if (wildlifeRole != WildlifeRole.Solo) BushCleared?.Invoke(key, BerryBushes.ClearSeconds);
         }
 

@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using UnityEngine;
 
 namespace ProjectCE.Features.WorldGen
@@ -20,6 +21,9 @@ namespace ProjectCE.Features.WorldGen
         {
             var td = Terrain.terrainData;
             var prototypes = td.detailPrototypes;
+            // 새로 세운 섬이면 풀 배열이 아직 지형에 들어가지 않고 메모리에 있다(BuildTerrain). 거기서 지우고 한 번만 넣는다.
+            var pending = _pendingDetails;
+            _pendingDetails = null;
             if (prototypes.Length == 0) return;
             Physics.SyncTransforms();
 
@@ -34,6 +38,11 @@ namespace ProjectCE.Features.WorldGen
                 if (go == null || !IsRockName(BaseName(go.name))) continue;
                 foreach (var c in go.GetComponentsInChildren<Collider>())
                     if (!c.isTrigger) any |= MarkRock(c, origin, cell, near, cover);
+            }
+            if (pending != null)
+            {
+                ApplyPendingDetails(OwnTerrainData(td), prototypes, pending, any, near, cover);
+                return;
             }
             if (!any) return;
 
@@ -51,6 +60,47 @@ namespace ProjectCE.Features.WorldGen
                         changed = true;
                     }
                 if (changed) td.SetDetailLayer(0, 0, l, layer);
+            }
+        }
+
+        // 메모리에 있는 풀 배열에서 바위 자리를 지우고(규칙마다 동시에) 지형에 넣는다. 빈 규칙은 넣지 않는다(새 지형은 처음부터 비어 있음).
+        private static void ApplyPendingDetails(TerrainData td, DetailPrototype[] prototypes, byte[][] pending, bool any, bool[,] near, float[,] cover)
+        {
+            int res = td.detailResolution;
+            int count = Math.Min(prototypes.Length, pending.Length);
+            // 프리팹 이름은 Unity 오브젝트라 메인 스레드에서 미리 읽어 둔다.
+            var grass = new bool[count];
+            for (int l = 0; l < count; l++) grass[l] = IsGrass(prototypes[l].prototype);
+            if (any)
+            {
+                Parallel.For(0, count, l =>
+                {
+                    var layer = pending[l];
+                    if (layer == null) return;
+                    bool isGrass = grass[l];
+                    for (int z = 0; z < res; z++)
+                    {
+                        int row = z * res;
+                        for (int x = 0; x < res; x++)
+                        {
+                            if (layer[row + x] == 0 || !(isGrass ? cover[z, x] > RockGrassCover : near[z, x])) continue;
+                            layer[row + x] = 0;
+                        }
+                    }
+                });
+            }
+
+            var buffer = new int[res, res];
+            for (int l = 0; l < count; l++)
+            {
+                var layer = pending[l];
+                if (layer == null) continue;
+                for (int z = 0; z < res; z++)
+                {
+                    int row = z * res;
+                    for (int x = 0; x < res; x++) buffer[z, x] = layer[row + x];
+                }
+                td.SetDetailLayer(0, 0, l, buffer);
             }
         }
 

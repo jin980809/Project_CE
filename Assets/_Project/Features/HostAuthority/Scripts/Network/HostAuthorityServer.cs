@@ -425,7 +425,7 @@ namespace ProjectCE.Features.HostAuthority
             for (int i = 0; node != null && i < drops; i++)
                 HostPlayers.GetOrCreate(conn.connectionId)?.ExpectSpawn(node.Type, 1, Time.unscaledTime, reason == null);
             if (reason != null && reason != RejectReasons.TooFar)
-                Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 찍기 거절: {reason}");
+                Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 찍기 거절: {reason} (받은 상태 서 있음 {standing}·남은 {pieces}, 방장 남은 {(node != null ? node.Pieces : -1)})");
             return reason == null;
         }
 

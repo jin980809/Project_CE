@@ -40,9 +40,10 @@ namespace ProjectCE.Features.WorldGen
             return IslandSeeds.NewRandom();
         }
 
-        private void ReportValidation()
+        // problems: 미리 계산한 검증 결과(IslandPrebuilt). 없으면 여기서 검사한다.
+        private void ReportValidation(System.Collections.Generic.List<string> problems = null)
         {
-            var problems = IslandValidator.Check(Map);
+            problems ??= IslandValidator.Check(Map);
             if (problems.Count == 0) Debug.Log($"[IslandWorld] 시드 {Map.Seed} 필수 구조물 검증 통과 (구조물 {Map.Landmarks.Count}개)", this);
             else Debug.LogWarning($"[IslandWorld] 시드 {Map.Seed} 필수 구조물 검증 실패 {problems.Count}건: " + string.Join(" / ", problems), this);
         }
@@ -353,8 +354,9 @@ namespace ProjectCE.Features.WorldGen
             return hits > 0 ? Mathf.Clamp(sum / hits, .5f, 5f) : 2.6f;
         }
 
-        // 늑대 굴 바위 위에 설 수 있는 가장 높은 발 높이(굴 바닥에서 m). 굴 안 바닥·입구 턱·밑동의 낮은 바위는 이 아래다.
-        private const float DenStandHeight = 1.5f;
+        // 늑대 굴 겉면에 설 수 있는 가장 높은 발 높이(굴 바닥에서 m). 굴 안 바닥은 천장 밑이라 높이와 상관없이 선다(GimmickSpots.UnderRoof).
+        // 12-18 사용자: 1.5m였을 때 굴 옆쪽 1~1.5m 높이의 넓은 턱에 올라설 수 있었다. 입구 턱(0.1~0.3m)만 넘게 0.5m로 낮춘다.
+        private const float DenStandHeight = .5f;
 
         private void BuildWolfDen(Transform root, in IslandLandmark l)
         {
@@ -377,8 +379,8 @@ namespace ProjectCE.Features.WorldGen
                 GimmickSpots.Set(GimmickSpots.WolfDenNest, new Vector3(bounds.center.x, bounds.min.y, bounds.center.z));
                 break;
             }
-            // 굴 지붕(바위 언덕 겉면) 위로는 올라가지 못하게 한다(12-17 사용자). 굴 바닥에서 DenStandHeight까지만 설 수 있어
-            // 굴 안·밑동 바위는 걸어 다니고, 그보다 높이 오르면 미끄러져 바깥으로 내려온다(사냥 기능의 생존자 이동이 읽음).
+            // 굴 지붕(바위 언덕 겉면) 위로는 올라가지 못하게 한다(12-17 사용자). 겉면은 굴 바닥에서 DenStandHeight까지만 설 수 있고
+            // 그보다 높이 오르면 미끄러져 바깥으로 내려온다. 굴 안은 천장 밑이라 걸어 다닌다(사냥 기능의 생존자·짐승 이동이 읽음).
             float floor = go.transform.position.y;
             if (GimmickSpots.TryGet(GimmickSpots.WolfDenNest, out var nest)) floor = Mathf.Max(floor, nest.y);
             foreach (var c in go.GetComponentsInChildren<Collider>())

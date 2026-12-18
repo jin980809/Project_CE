@@ -22,7 +22,8 @@ namespace ProjectCE.Features.Inventory
         private const float PersonGap = .3f;
         private static readonly Color Wood = new Color(.5f, .34f, .2f);
         // 철거하면 돌려받는 재료(제작 재료 나무 8·돌 4의 절반).
-        private static readonly ResourceCost[] Refund = { new ResourceCost(ResourceType.Wood, 4), new ResourceCost(ResourceType.Stone, 2) };
+        // 회수하면 만들 때 든 재료 전부(12-18).
+        private static readonly ResourceCost[] Refund = { new ResourceCost(ResourceType.WorkbenchKit, 1) };
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private static readonly int ColorId = Shader.PropertyToID("_Color");
         private Renderer[] _renderers;
@@ -210,7 +211,7 @@ namespace ProjectCE.Features.Inventory
         {
             gameObject.SetActive(false);
             Destroy(gameObject);
-            return Refund;
+            return Salvage.Breakdown(Refund);
         }
 
         internal static void Part(Transform parent, Vector3 localPosition, Vector3 size, Color color)

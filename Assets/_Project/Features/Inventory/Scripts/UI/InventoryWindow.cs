@@ -68,6 +68,12 @@ namespace ProjectCE.Features.Inventory
         private ProcessStationWindow _stationWindow;
         private bool _benchOpen;
         private StorageChestWindow _chestWindow;
+        // 작업대 탭에서 옆 상자 칸을 눌러 재료로 넣을 때(12-18): 상자 → 가방으로 꺼낸 뒤 가방에 들어오면 조립 패널에 넣는다.
+        // 멀티에서는 꺼내기가 방장을 거쳐 늦게 들어오므로 잠깐 기다린다.
+        private const float ChestMaterialWait = 2f;
+        private ResourceType _chestMaterial;
+        private int _chestMaterialAmount;
+        private float _chestMaterialUntil = -1f;
         // 드래그를 놓을 곳 판정용: 이번에 그린 가방 칸(PlayerInventory 칸 번호별)과 장비 칸 자리.
         private Rect[] _slotRects = new Rect[0];
         private readonly Rect[] _equipRects = new Rect[PlayerEquipment.All.Length];
@@ -77,6 +83,8 @@ namespace ProjectCE.Features.Inventory
         // ---- 보관 상자(StorageChestWindow)와 같이 열 때 쓰는 것. 상자 창이 없으면 아무 일도 하지 않는다.
         /// <summary>가방 칸 좌클릭을 가로챈다(상자에 넣기). true를 돌려주면 그 클릭은 다른 동작을 하지 않는다.</summary>
         public static Func<PlayerInventory, int, bool> BagSlotClick { get; set; }
+        /// <summary>가방 칸 우클릭을 가로챈다(상자에 1개 넣기). true를 돌려주면 버리지 않는다.</summary>
+        public static Func<PlayerInventory, int, bool> BagSlotRightClick { get; set; }
         /// <summary>오른쪽에 붙일 창 너비(픽셀). 가방 창을 그만큼 왼쪽으로 민다.</summary>
         public static float ExtraWidth { get; set; }
         /// <summary>
@@ -118,7 +126,14 @@ namespace ProjectCE.Features.Inventory
         private bool CraftTab => _tab != Tab.Bag;
         private ICraftPanel ActivePanel => _tab == Tab.Bench ? _benchPanel : _tab == Tab.Craft ? _craftPanel : null;
 
-        private float Scale => Mathf.Clamp(Screen.height / 720f, .7f, 1.6f);
+        private float Scale => BaseScale * _fit;
+        private static float BaseScale => Mathf.Clamp(Screen.height / 720f, .7f, 1.6f);
+        // 가방 창과 오른쪽에 붙는 창(보관 상자)을 합친 너비가 화면보다 넓으면 둘 다 이만큼 줄인다(12-18). 넉넉하면 1.
+        private float _fit = 1f;
+        // 화면 양쪽에 남길 여백(배율 1 기준).
+        private const float SideMargin = 16f;
+        /// <summary>가방 창이 지금 쓰는 배율. 오른쪽에 붙는 창도 이 값으로 그려야 너비가 맞는다.</summary>
+        public static float WindowScale { get; private set; } = 1f;
 
         private void Awake()
         {
@@ -164,6 +179,45 @@ namespace ProjectCE.Features.Inventory
             }
             if (keyboard != null && IsOpen && keyboard.escapeKey.wasPressedThisFrame) SetOpen(false);
             if (IsOpen && Time.unscaledTime >= _nextRefresh) Refresh();
+            PlaceChestMaterial();
+        }
+
+        /// <summary>작업대·제작 탭이 열려 있는지(옆 상자 창이 칸 클릭을 재료 넣기로 안내할 때 씀).</summary>
+        public bool CraftTabOpen => IsOpen && CraftTab;
+
+        // 옆 상자 칸 좌클릭(작업대 탭): 고른 제작법에 모자란 만큼만 상자에서 꺼내고, 가방에 들어오면 조립 패널에 넣는다.
+        private void TakeChestMaterial(int index, bool one)
+        {
+            var chest = _chestWindow != null ? _chestWindow.Current : null;
+            if (chest == null || !(ActivePanel is WorkbenchAssemblyPanel assembly)) return;
+            var slot = chest.GetSlot(index);
+            if (slot.Empty) return;
+            int take = Mathf.Min(one ? 1 : int.MaxValue, assembly.Missing(slot.Type), slot.Count);
+            if (take <= 0)
+            {
+                // 재료가 아니거나 다 넣었으면 그 안내만 띄운다.
+                assembly.Explain(slot.Type);
+                return;
+            }
+            _chestMaterial = slot.Type;
+            _chestMaterialAmount = take;
+            _chestMaterialUntil = Time.unscaledTime + ChestMaterialWait;
+            _chestWindow.TakeDragged(index, take);
+            PlaceChestMaterial();
+        }
+
+        private void PlaceChestMaterial()
+        {
+            if (_chestMaterialUntil < 0) return;
+            if (!IsOpen || !CraftTab || Time.unscaledTime > _chestMaterialUntil)
+            {
+                // 못 넣은 것은 가방에 남는다(꺼내기는 이미 됨).
+                _chestMaterialUntil = -1f;
+                return;
+            }
+            if (_inventory.Get(_chestMaterial) <= 0) return;
+            _chestMaterialUntil = -1f;
+            ActivePanel?.Add(_chestMaterial, _chestMaterialAmount);
         }
 
         private void SetOpen(bool open)
@@ -242,6 +296,7 @@ namespace ProjectCE.Features.Inventory
             GUI.depth = -1;
             if (_title == null) MakeStyles();
             float s = Scale;
+            WindowScale = s;
             _title.fontSize = Mathf.RoundToInt(18 * s);
             _name.fontSize = _value.fontSize = _muted.fontSize = Mathf.RoundToInt(16 * s);
             _footer.fontSize = Mathf.RoundToInt(13 * s);
@@ -263,6 +318,15 @@ namespace ProjectCE.Features.Inventory
             float tabsHeight = station ? 0f : TabsHeight * s;
             float craftWidth = WorkbenchAssemblyPanel.PreferredWidth * s;
             float width = station ? pad * 2 + bagWidth : craftTab ? pad * 3 + craftWidth + bagWidth : pad * 5 + characterWidth + cell + bagWidth;
+            // 오른쪽 창까지 합쳐 화면에 들어가는 배율을 다음 그리기부터 쓴다(오른쪽 창 너비는 그 창이 그릴 때 정해져 한 번 늦다).
+            // 크기는 모두 배율에 비례하므로 배율 1 너비로 바꿔 잰다.
+            if (!station)
+            {
+                float units = (width + ExtraWidth) / s;
+                float room = Screen.width - 2 * SideMargin * BaseScale;
+                _fit = units * BaseScale > room ? Mathf.Max(.5f, room / (units * BaseScale)) : 1f;
+            }
+            else _fit = 1f;
             float characterHeight = header + previewHeight + 6 * s + (StatRows + TagRows) * statRow;
             int equipCount = PlayerEquipment.All.Length;
             float equipHeight = header + equipCount * cell + (equipCount - 1) * gap;
@@ -418,7 +482,7 @@ namespace ProjectCE.Features.Inventory
             if (wear != null) text += "  ·  " + wear;
             if (PlayerInventory.IsQuickSlot(index)) text = "퀵슬롯 " + (index + 1) + "번  ·  " + text;
             if (CraftTab) text += "   ·   좌클릭: 재료 1개 넣기 (Shift: 모두)";
-            else if (BagSlotClick != null) text += "   ·   좌클릭: 상자에 넣기";
+            else if (BagSlotClick != null) text += "   ·   좌클릭: 상자에 넣기   ·   우클릭: 1개 넣기";
             else if (_equipment != null && PlayerEquipment.CanEquip(slot.Type)) text += "   ·   좌클릭: 입기";
             return text;
         }
@@ -429,6 +493,12 @@ namespace ProjectCE.Features.Inventory
             if (e.type == EventType.MouseDown && e.button == 0)
             {
                 ItemDrag.Press(ItemDrag.Source.Inventory, index, slot.Type, slot.Count, e.shift, e.mousePosition);
+                e.Use();
+                return;
+            }
+            // 상자가 열려 있으면 우클릭은 버리기 대신 상자에 1개 넣기(상자 칸 우클릭 = 1개 꺼내기와 짝).
+            if (e.type == EventType.MouseDown && e.button == 1 && BagSlotRightClick != null && BagSlotRightClick(_inventory, index))
+            {
                 e.Use();
                 return;
             }
@@ -502,8 +572,9 @@ namespace ProjectCE.Features.Inventory
                     if (_equipment != null && PlayerEquipment.CanEquip(_inventory.GetSlot(index).Type)) _equipment.TryEquip(_inventory, index);
                     break;
                 case ItemDrag.Source.Chest:
-                    // 상자 칸 클릭: 모두 꺼내기.
-                    _chestWindow?.TakeDragged(index, int.MaxValue);
+                    // 작업대·제작 탭: 옆 상자의 재료를 조립 패널에 1개(Shift+클릭이면 모자란 만큼) 넣기(12-18). 아니면 모두 꺼내기.
+                    if (CraftTab) TakeChestMaterial(index, ItemDrag.Whole);
+                    else _chestWindow?.TakeDragged(index, int.MaxValue);
                     break;
             }
         }
@@ -534,6 +605,8 @@ namespace ProjectCE.Features.Inventory
                     break;
                 case ItemDrag.Source.Chest:
                     if (target >= 0) _chestWindow?.TakeDragged(index, ItemDrag.Amount);
+                    // 조립 패널에 끌어 놓으면 가방 칸처럼 1개만 넣는다.
+                    else if (CraftTab && ActivePanel.Contains(at)) TakeChestMaterial(index, true);
                     break;
                 case ItemDrag.Source.Equipment:
                     if (target >= 0 && _equipment != null) _equipment.TryUnequip(_inventory, PlayerEquipment.All[index]);

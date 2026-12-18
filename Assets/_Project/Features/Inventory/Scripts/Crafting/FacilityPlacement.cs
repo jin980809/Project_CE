@@ -6,10 +6,11 @@ using UnityEngine.InputSystem;
 namespace ProjectCE.Features.Inventory
 {
     /// <summary>
-    /// 시설 놓기(작업대·모닥불·보관 상자·텐트·목책·판자). 가방 창에서 고르면 창이 닫히고, 건설 모드처럼 커서 자리에 반투명 미리보기가 따라다닙니다.
-    /// - 초록이면 놓을 수 있고, 빨강이면 안 되는 까닭을 화면 아래에 보여 줍니다(멀다, 경사, 겹침 등).
-    /// - 좌클릭: 그 자리에서 설치 시작. R: 90° 돌리기. 우클릭·Esc: 취소(재료는 그대로).
-    /// - 설치하는 동안에는 그 자리에 옅은 윤곽이 남고, 그 안이 진짜 모델 색으로 바닥부터 차오르며 위에 진행 막대가 뜹니다.
+    /// 시설 놓기(작업대·모닥불·보관 상자·텐트·목책·판자). 12-18 사용자(마인크래프트처럼): 퀵슬롯에 설치물을 들면 조준점(쿼터뷰는 커서) 자리에
+    /// 흰 아웃라인 미리보기가 따라다니고, 움직임·시점은 막지 않습니다.
+    /// - 놓을 수 있는 곳에서만 아웃라인이 보이고, 안 되는 곳이면 까닭을 화면 아래에 보여 줍니다(멀다, 경사, 겹침 등).
+    /// - 좌클릭: 놓을 수 있으면 바로 설치(설치 시간 없음), 아니면 든 것의 평소 좌클릭. R: 90° 돌리기. 다른 칸을 들면 미리보기가 사라집니다.
+    /// - 모닥불(불 피우기, IFacilityInstallWork)만 예전처럼 시간이 듭니다: 그 자리에 옅은 윤곽이 남고, 그 안이 진짜 모델 색으로 바닥부터 차오르며 위에 진행 막대가 뜹니다.
     ///   그동안 움직이지 못하고, 이동 키를 누르거나 쓰러지면 그만두고 아이템을 돌려받습니다(제작 취소와 같은 규칙).
     ///   다 지으면 그때 진짜 시설을 짓습니다(멀티에서도 이때 다른 PC에 나타남).
     /// 시설을 짓는 쪽은 Core의 Facilities에 등록된 IFacilityBuilder라서 이 화면은 시설 기능을 모릅니다.
@@ -42,6 +43,10 @@ namespace ProjectCE.Features.Inventory
         private Quaternion _rotation;
         private int _startFrame;
         private GUIStyle _style;
+        // 12-18 사용자: 미리보기는 반투명 초록·빨강 대신 흰 아웃라인만 그린다(놓을 수 있는 곳에서만 보임).
+        private readonly OutlineMarker _outline = new OutlineMarker();
+        private Renderer[] _ghostRenderers;
+        private bool _outlined;
 
         // ---- 설치 중
         private IFacilityBuilder _installBuilder;
@@ -95,6 +100,7 @@ namespace ProjectCE.Features.Inventory
             _valid = false;
             _startFrame = Time.frameCount;
             _ghost = builder.BuildGhost();
+            OutlineGhost();
             _ghost.SetActive(false);
             PlayerFocus.Placing = true;
             return true;
@@ -121,12 +127,13 @@ namespace ProjectCE.Features.Inventory
             _rotation = rotation;
             // 미리보기는 자리 검사가 잰 길이·기울기로 만들어지므로 검사 뒤에 만든다.
             _ghost = builder.BuildGhost();
+            OutlineGhost();
             _ghost.transform.SetPositionAndRotation(_spot, _rotation);
             builder.SetGhostColor(_ghost, Valid);
-            ConfirmPlacement();
-            if (Installing) return true;
+            bool placed = ConfirmPlacement();
+            // 시간이 드는 설치면 미리보기가 윤곽으로 넘어가 _builder가 이미 비었다.
             Cancel();
-            return false;
+            return placed;
         }
 
         public void Cancel()
@@ -147,9 +154,10 @@ namespace ProjectCE.Features.Inventory
             if (_builder == null) return;
             var keyboard = Keyboard.current;
             var mouse = Mouse.current;
+            // 12-18 사용자(마인크래프트처럼): 퀵슬롯에 설치물을 든 동안 늘 미리보기가 뜨고(Quickbar가 시작·끝냄), 움직임·시점은 막지 않는다.
+            // 우클릭·Esc로 끄지 않고, 다른 칸을 들면 사라진다.
             if (keyboard == null || mouse == null || PlayerFocus.CursorNeeded || _worker?.IsDown == true ||
-                _worker?.IsBusy == true || keyboard.escapeKey.wasPressedThisFrame ||
-                mouse.rightButton.wasPressedThisFrame || _store.Get(_item) <= 0)
+                _worker?.IsBusy == true || _store.Get(_item) <= 0)
             {
                 Cancel();
                 return;
@@ -157,17 +165,33 @@ namespace ProjectCE.Features.Inventory
             if (keyboard.rKey.wasPressedThisFrame) _turn = Mathf.Repeat(_turn + 90, 360);
             // T: 놓는 모양 바꾸기(판자 눕히기 ↔ 세우기). 모양을 고를 수 있는 시설만.
             if (keyboard.tKey.wasPressedThisFrame && _builder is IFacilityPose shaped) shaped.Toggle();
-            UpdateSpot(mouse.position.ReadValue());
+            // 커서가 잠겨 있으면(3인칭) 화면 가운데 조준점, 아니면(쿼터뷰) 커서 자리.
+            var pointer = Cursor.lockState == CursorLockMode.Locked ? new Vector2(Screen.width * .5f, Screen.height * .5f) : mouse.position.ReadValue();
+            UpdateSpot(pointer);
+            // 놓을 수 없는 곳의 좌클릭은 여기서 쓰지 않는다(든 것의 평소 좌클릭으로 넘어감).
             if (Time.frameCount == _startFrame || !mouse.leftButton.wasPressedThisFrame || !_valid) return;
 
             ConfirmPlacement();
         }
 
-        // 아이템은 설치를 시작할 때 뺀다(그만두면 돌려줌). 진짜 시설은 다 지었을 때 짓는다.
-        private void ConfirmPlacement()
+        /// <summary>지금 미리보기 중인 아이템(Active일 때만 뜻이 있음).</summary>
+        public ResourceType Item => _item;
+
+        /// <summary>지금 조준한 자리에 놓을 수 있는지(좌클릭을 설치가 가져가는지).</summary>
+        public bool CanPlaceHere => Active && _valid;
+
+        // 아이템을 빼고 바로 짓는다(12-18 사용자: 설치 시간 없이). 모닥불처럼 설치하는 동안 할 일이 있는 시설만 예전처럼 시간을 들인다.
+        private bool ConfirmPlacement()
         {
-            if (!_store.TrySpend(new[] { new ResourceCost(_item, 1) }, null)) return;
-            BeginInstall();
+            if (!_store.TrySpend(new[] { new ResourceCost(_item, 1) }, null)) return false;
+            if (_builder is IFacilityInstallWork)
+            {
+                BeginInstall();
+                return true;
+            }
+            _builder.Build(_spot, _rotation);
+            ShowMessage(_label + " 설치 완료");
+            return true;
         }
 
         private void BeginInstall()
@@ -182,6 +206,7 @@ namespace ProjectCE.Features.Inventory
             _installElapsed = 0f;
 
             // 놓기 미리보기를 그대로 옅은 윤곽으로 남기고, 같은 모양이 바닥에서 위로 차오른다.
+            RestoreGhost();
             var outline = _ghost;
             _ghost = null;
             _builder = null;
@@ -330,7 +355,7 @@ namespace ProjectCE.Features.Inventory
                 _valid = false;
                 _reason = "너무 멀어요 (" + reach.ToString("0.#") + "m 안에 놓기)";
             }
-            _ghost.SetActive(true);
+            _ghost.SetActive(_valid || !_outlined);
             _ghost.transform.SetPositionAndRotation(_spot, _rotation);
             _builder.SetGhostColor(_ghost, _valid ? Valid : Invalid);
         }
@@ -344,8 +369,33 @@ namespace ProjectCE.Features.Inventory
 
         private void ClearGhost()
         {
+            _outline.Clear();
+            _outlined = false;
             if (_ghost != null) Destroy(_ghost);
             _ghost = null;
+        }
+
+        // 미리보기 모양은 숨기고 흰 아웃라인만 그린다. 아웃라인 재질이 없으면 예전처럼 반투명 모양을 보인다.
+        private void OutlineGhost()
+        {
+            _outline.Clear();
+            _outlined = false;
+            if (_ghost == null || !OutlineMaterials.Ready) return;
+            _ghostRenderers = _ghost.GetComponentsInChildren<Renderer>(true);
+            _outline.Set(_ghost, includeHidden: true);
+            if (_outline.Target == null) return;
+            foreach (var renderer in _ghostRenderers) if (renderer != null) renderer.enabled = false;
+            _outlined = true;
+        }
+
+        // 시간이 드는 설치(모닥불)는 미리보기를 설치 중 윤곽으로 넘기므로 모양을 되살린다.
+        private void RestoreGhost()
+        {
+            _outline.Clear();
+            if (_outlined && _ghostRenderers != null)
+                foreach (var renderer in _ghostRenderers) if (renderer != null) renderer.enabled = true;
+            _outlined = false;
+            _ghostRenderers = null;
         }
 
         private void OnGUI()
@@ -367,9 +417,9 @@ namespace ProjectCE.Features.Inventory
             if (_builder != null)
             {
                 string toggle = (_builder as IFacilityPose)?.ToggleHint;
-                string keys = "R 돌리기" + (toggle != null ? "  ·  " + toggle : string.Empty) + "  ·  우클릭/Esc 취소";
+                string keys = "R 돌리기" + (toggle != null ? "  ·  " + toggle : string.Empty) + "";
                 string text = _valid
-                    ? _label + " 놓기  ·  좌클릭 여기에 설치  ·  " + keys
+                    ? _label + " 놓기  ·  좌클릭 설치  ·  " + keys
                     : _reason + "  ·  " + keys;
                 DrawBottomLine(s, text, _valid ? Color.white : new Color(1, .7f, .65f));
                 return;

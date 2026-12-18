@@ -28,8 +28,9 @@ namespace ProjectCE.Features.LocalMulti
     public sealed class LocalSessionWatch : MonoBehaviour
     {
         private const float CheckSeconds = 15f;
-        // 섬에 접속하기까지 기다리는 시간(LocalOutgameLaunch는 20초까지 다시 시도한다).
-        private const float ConnectWaitSeconds = 40f;
+        // 섬에 접속하기까지 기다리는 시간. 빌드에서 섬 생성이 1분 넘게 걸려, 40초면 방장이 섬에 들어가자마자 방을 닫고 나왔다(12-18).
+        // 출발 화면(IslandLoadingScreen)과 같은 3분.
+        private const float ConnectWaitSeconds = 180f;
         // 섬에서 나온 뒤 로비 씬이 열릴 때까지 기다리는 최대 시간.
         private const float LeaveWaitSeconds = 5f;
         private const string LobbyScene = "LocalLobby";
@@ -207,8 +208,15 @@ namespace ProjectCE.Features.LocalMulti
 
             // 섬 접속 관리자는 씬이 바뀌어도 남는다. 남아 있으면 아웃게임 대기실이 이걸 대기실 접속으로 잘못 쓰므로 없앤다.
             // (다음에 로비 씬이 열리면 씬에 있는 관리자가 다시 생긴다)
+            // 5초 안에 안 꺼졌으면(섬 생성 중 멈춤 등) 직접 끈다. 켜진 채 없애면 Mirror 연결이 남아,
+            // 아웃게임 대기실이 그 연결에 대기실 메시지를 보내 섬 서버가 끊었다(12-18 로그 "Unknown message id").
             var manager = LocalNetworkManager.Instance;
-            if (manager != null) Destroy(manager.gameObject);
+            if (manager != null)
+            {
+                if (NetworkServer.active) manager.StopHost();
+                else if (NetworkClient.active) manager.StopClient();
+                Destroy(manager.gameObject);
+            }
             yield return null;
 
             SceneManager.LoadScene(SessionLaunch.OutgameScene);

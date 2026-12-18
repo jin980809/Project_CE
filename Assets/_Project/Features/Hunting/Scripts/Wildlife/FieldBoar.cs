@@ -13,7 +13,7 @@ namespace ProjectCE.Features.Hunting
         enum State { Wander, Alert, Charge, Skid, Recover, Flinch, Dead }
 
         // 체력: 몸통 화살 1, 머리 화살 2.
-        public const int MaxHealth = 3;
+        public const int MaxHealth = 90;
         // 발견: 앞쪽 SightAngle(좌우 합 120°) 안 SightRange, 또는 HearRange 안에서 뛰고 있으면 알아챈다. GiveUp보다 멀어지면 포기.
         const float SightRange = 18, SightAngle = 60, HearRange = 10, GiveUp = 25;
         // 경계(앞발 구르기) 시간, 그동안 생존자 쪽으로 도는 속도(도/초).
@@ -328,7 +328,8 @@ namespace ProjectCE.Features.Hunting
                     break;
                 case State.Flinch:
                     Face(toPlayer, AlertTurn * dt);
-                    if (timer <= 0) BeginCharge(player);
+                    // 물속 생존자에게는 돌진하지 않고 경계로 돌아가 물가에서 기다린다(WaitAtShore).
+                    if (timer <= 0) { if (island.DeepWater(player)) BeginAlert(); else BeginCharge(player); }
                     break;
                 case State.Charge:
                     Charge(dt, player);
@@ -414,6 +415,12 @@ namespace ProjectCE.Features.Hunting
 
         void Charge(float dt, Vector3 player)
         {
+            // 돌진 중에 생존자가 물에 들어가면(노린 바위가 없을 때) 미끄러지며 멈춘다. 그대로 달리면 물가에 부딪혀 멍해졌다(12-18 사용자).
+            if (ramLock == null && island.DeepWater(player))
+            {
+                EndCharge(false);
+                return;
+            }
             speed = Mathf.MoveTowards(speed, ChargeSpeed, ChargeSpeed / ChargeRamp * dt);
             // 박치기 바위 유도: 바위 앞에서 기다리던 생존자를 향해 바위 가까이 왔으면 바위를 노린다(한 번 노리면 돌진이 끝날 때까지).
             if (ramLock == null && island.RamLure(Nose, heading, player, RamCommit, RamLureNear, RamAngle, out var rock)) ramLock = rock;
@@ -484,8 +491,8 @@ namespace ProjectCE.Features.Hunting
         bool Move(Vector3 way, float distance, bool steer = true)
         {
             if (distance <= 0) { velocity = Vector3.zero; return true; }
-            // 판다누스 갈래 밑에 들어가 있으면 가려던 쪽 대신 먼저 바깥으로 나온다(12-17 사용자: 모든 짐승이 갈래에 걸림).
-            if (steer && island.ForkAway(body.position, out var forkOut)) way = forkOut;
+            // 나무 둘레(판다누스 뿌리·갈래 등, IslandField.ForkAway) 안에 들어가 있으면 가려던 쪽 대신 먼저 바깥으로 나온다(12-17 사용자: 모든 짐승이 갈래에 걸림).
+            if (steer && island.ForkAway(body.position, body.forward, out var forkOut)) way = forkOut;
             Vector3 next, normal, used = way;
             bool stepped = steer
                 ? island.SteerStep(body.position, way, distance, ref steerSide, false, out next, out normal, out used)

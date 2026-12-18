@@ -14,8 +14,9 @@ namespace ProjectCE.Features.Hunting
         enum State { Wander, Howl, Growl, Chase, Bite, Retreat, Flinch, Pin, Thrown, Track, Circle, Flee, LeapAim, Leap, SpinAim, Spin, DashAim, Dash, Call, Rally, Dead }
 
         // ---- 늑대 굴 우두머리(GDD 4-1, 12-16) ----
-        // 우두머리는 몸집이 크고 털 색이 다르다. 맞는 피해를 이 비율로 줄여 보통 늑대보다 일곱 배 버틴다(보스, 12-17 사용자).
-        const float AlphaSize = 1.3f, AlphaToughness = 1f / 7;
+        // 우두머리는 몸집이 크고 털 색이 다르다. 체력 1인 240(12-18 기획, 피해 배율 없음).
+        // 체력 칸(AnimalWound)은 보통 늑대와 같은 MaxHealth라, 받는 피해를 MaxHealth / AlphaHealth로 줄여 같은 결과를 낸다.
+        const float AlphaSize = 1.3f, AlphaHealth = 240, AlphaToughness = MaxHealth / AlphaHealth;
         static readonly Color AlphaFur = new Color(.36f, .33f, .31f, 1f);
         // 우두머리가 잡혀 달아날 때 빠르기(추격 최고 속도 비율). 달아나는 동안은 생존자를 노리지 않는다.
         const float FleeShare = .9f;
@@ -43,7 +44,7 @@ namespace ProjectCE.Features.Hunting
         // 고리 순찰(WolfPack.InnerRadius) 무리가 안쪽·바깥 경계에 이만큼(m) 가까워지면 미리 돌아선다.
         const float RingMargin = 8;
         // 체력: 몸통 화살 1, 머리 화살 2.
-        public const int MaxHealth = 3;
+        public const int MaxHealth = 60;
         // 발견: 앞쪽 SightAngle(좌우 합 140°) 안 SightRange, 또는 HearRange 안에서 뛰고 있으면 알아챈다. GiveUp보다 멀어지면 포기.
         const float SightRange = 20, SightAngle = 70, HearRange = 12, GiveUp = 30;
         // 으르렁거리며 노려보는 시간(처음 발견, 물러난 뒤), 그동안 생존자 쪽으로 도는 속도(도/초).
@@ -880,8 +881,8 @@ namespace ProjectCE.Features.Hunting
         bool Move(Vector3 way, float distance, bool steer = true)
         {
             if (distance <= 0) { velocity = Vector3.zero; return true; }
-            // 판다누스 갈래 밑에 들어가 있으면 가려던 쪽 대신 먼저 바깥으로 나온다(12-17 사용자: 모든 짐승이 갈래에 걸림).
-            if (steer && island.ForkAway(body.position, out var forkOut)) way = forkOut;
+            // 나무 둘레(판다누스 뿌리·갈래 등, IslandField.ForkAway) 안에 들어가 있으면 가려던 쪽 대신 먼저 바깥으로 나온다(12-17 사용자: 모든 짐승이 갈래에 걸림).
+            if (steer && island.ForkAway(body.position, body.forward, out var forkOut)) way = forkOut;
             bool stepped = island.BoarStep(body.position, way, distance, out var next, out var normal);
             var used = way;
             // 불·텐트 곁으로는 들어가지 않는다(이미 안에 있으면 빠져나갈 수 있게 막지 않음). 끼인 것이 아니므로 빼내기 시간은 세지 않는다.

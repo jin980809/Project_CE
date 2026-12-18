@@ -82,6 +82,10 @@ namespace ProjectCE.Features.Outgame
 
         internal async Task EnterAsHostAsync(WorldSummary world, string roomName, string password)
         {
+            // 출발할 때 섬 만들기 시간을 줄이려고 대기실에 있는 동안 섬 데이터를 미리 계산한다(다른 스레드).
+            // 방 등록이 실패해도 계산해 둔 것은 같은 월드로 다시 열 때 그대로 쓴다.
+            IslandPrebuild.Request(WorldLaunch.Seed);
+
             // 게임을 켜자마자 만들면 EOS 로그인 전이라 인터넷 주소 없이 방이 올라간다. 로그인이 끝날 때까지 잠깐 기다린다.
             await OnlineSession.WaitUntilSettledAsync();
 
@@ -118,6 +122,10 @@ namespace ProjectCE.Features.Outgame
             Map = FindMap(SavedIslandMaps.Owner);
             StartHeartbeat(created.RoomId, created.HeartbeatIntervalSeconds);
             await _flow.AfterEnterRoom();
+            if (OnlineSession.LanBlocked)
+            {
+                _flow.ShowNotice(OutgameTexts.LanBlockedNotice(_flow.HostPort));
+            }
         }
 
         internal async Task EnterAsGuestAsync(RoomSummary room, JoinRoomResult target)
@@ -162,21 +170,26 @@ namespace ProjectCE.Features.Outgame
                 var found = SavedIslandMaps.Find(WorldLaunch.Save, accountId);
                 return found.Visited
                     ? new WaitingMap(WaitingMap.Kind.Visited, WorldLaunch.Seed, WorldLaunch.GenVersion, found.Map)
-                    : new WaitingMap(WaitingMap.Kind.New);
+                    : WithSeed(WaitingMap.Kind.New);
             }
             catch (Exception e)
             {
                 // 지도는 꾸밈이라 못 읽어도 방은 그대로 연다.
                 Debug.LogWarning($"[Outgame] 저장본에서 지도를 읽지 못했습니다: {e.Message}");
-                return new WaitingMap(WaitingMap.Kind.Unknown);
+                return WithSeed(WaitingMap.Kind.Unknown);
             }
         }
+
+        // 밝힌 곳은 없어도 seed는 알려 준다. 참가자가 대기실에서 섬 데이터를 미리 계산해 출발 시간을 줄인다.
+        // (seed는 어차피 섬에 접속할 때 받는 값이라 미리 알려도 달라지는 것이 없다)
+        private static WaitingMap WithSeed(WaitingMap.Kind kind) =>
+            new WaitingMap(kind, WorldLaunch.Seed, WorldLaunch.GenVersion);
 
         // 방장: 참가표로 누구인지 확인한 뒤 본인 지도만 보낸다. 닉네임은 바꾸거나 속일 수 있어서 쓰지 않는다.
         private async void OnGuestArrived(int connectionId, string ticket)
         {
             var room = RoomId;
-            var map = new WaitingMap(WaitingMap.Kind.Unknown);
+            var map = WithSeed(WaitingMap.Kind.Unknown);
             if (room != 0 && !string.IsNullOrEmpty(ticket))
             {
                 try
@@ -212,6 +225,12 @@ namespace ProjectCE.Features.Outgame
             }
 
             Map = map;
+            // 방장이 알려 준 seed로 섬 데이터를 미리 계산한다. 생성기 버전이 다르면 같은 seed라도 다른 섬이라 하지 않는다.
+            if (map != null && map.GenVersion == WorldLaunch.GenVersion)
+            {
+                IslandPrebuild.Request(map.Seed);
+            }
+
             _flow.NotifyChanged();
         }
 
@@ -353,8 +372,8 @@ namespace ProjectCE.Features.Outgame
         private bool _launchServerSeen;
         private DateTime _launchedAt;
 
-        // 섬 서버가 30초 안에 한 번도 안 켜지면(방 다시 열기 실패) 그것도 나감으로 본다.
-        private const int LaunchTimeoutSeconds = 30;
+        // 섬 서버가 3분 안에 한 번도 안 켜지면(방 다시 열기 실패) 그것도 나감으로 본다. 출발 화면이 기다리는 시간과 같다.
+        private const int LaunchTimeoutSeconds = 180;
 
         private bool LaunchServerGone()
         {

@@ -93,11 +93,11 @@ namespace ProjectCE.Features.Construction
                     if (_demolishTarget == null && _otherTarget != null)
                     {
                         var other = (IDemolishable)_otherTarget;
-                        return InWorkRange(other) ? "좌클릭 " + other.DisplayName + " 철거 (재료 절반 돌려받음)  ·  C 해제" : "가까이 가서 좌클릭으로 철거하세요";
+                        return InWorkRange(other) ? "좌클릭 " + other.DisplayName + " 철거 (만들 때 든 재료 전부 돌려받음)  ·  C 해제" : "가까이 가서 좌클릭으로 철거하세요";
                     }
                     if (_demolishTarget == null) return "철거 모드  ·  철거할 구조물에 마우스를 올리세요  ·  C 해제";
                     if (!_demolishTarget.IsComplete) return "좌클릭 즉시 철거 (미완성, 낸 재료 모두 돌려받음)  ·  C 해제";
-                    return InWorkRange(_demolishTarget) ? "좌클릭 철거 (재료 절반 돌려받음)  ·  C 해제" : "가까이 가서 좌클릭으로 철거하세요";
+                    return InWorkRange(_demolishTarget) ? "좌클릭 철거 (만들 때 든 재료 전부 돌려받음)  ·  C 해제" : "가까이 가서 좌클릭으로 철거하세요";
                 }
                 if (_selection >= 0)
                 {
@@ -153,7 +153,7 @@ namespace ProjectCE.Features.Construction
             {
                 var kind = CampFacilityKind(_blueprints[i]);
                 if (kind == FacilityKind.None || _campFacilities.ContainsKey(kind)) continue;
-                var builder = new CampFacilityBuilder(this, i);
+                var builder = _blueprints[i].IsPlank ? new PlankFacilityBuilder(this, i) : new CampFacilityBuilder(this, i);
                 _campFacilities.Add(kind, builder);
                 Facilities.Register(kind, builder);
             }
@@ -180,11 +180,11 @@ namespace ProjectCE.Features.Construction
         }
 
         // 아이템으로 놓을 때도 설계도의 건설 시간만큼 망치질하게 한다(IFacilityBuildTime).
-        private sealed class CampFacilityBuilder : IFacilityBuilder, IFacilityBuildTime
+        private class CampFacilityBuilder : IFacilityBuilder, IFacilityBuildTime
         {
-            private readonly ConstructionController _owner;
-            private readonly int _index;
-            private ConstructionBlueprint Blueprint => _owner._blueprints[_index];
+            protected readonly ConstructionController _owner;
+            protected readonly int _index;
+            protected ConstructionBlueprint Blueprint => _owner._blueprints[_index];
 
             public CampFacilityBuilder(ConstructionController owner, int index)
             {
@@ -211,7 +211,7 @@ namespace ProjectCE.Features.Construction
                 }
             }
 
-            public bool CheckSpot(Vector3 at, Quaternion rotation, Transform person, out Vector3 floor, out string reason)
+            public virtual bool CheckSpot(Vector3 at, Quaternion rotation, Transform person, out Vector3 floor, out string reason)
             {
                 floor = at;
                 if (!ConstructionPlacement.TryGround(new Ray(at + Vector3.up * 2f, Vector3.down), 4f, out var ground))
@@ -223,10 +223,87 @@ namespace ProjectCE.Features.Construction
                 return ConstructionPlacement.CanPlace(Blueprint, floor, rotation, out reason);
             }
 
-            public void Build(Vector3 position, Quaternion rotation)
+            public virtual void Build(Vector3 position, Quaternion rotation)
             {
                 var site = _owner.PlaceRemote(_index, position, rotation, 0f, 0f, null, null, null);
                 if (site != null) site.ApplyRemoteState(site.StageCount, true, 1f);
+            }
+        }
+
+        // 울타리 판자 아이템(12-18): 땅 아무 데나 놓이던 것을 건설 모드처럼 다 지은 목책 두 개 사이(가이드)에만 걸게 한다.
+        // 자리와 방향은 커서에 가장 가까운 가이드가 정하므로 IFacilityPose로 놓기 화면에 돌려준다.
+        private sealed class PlankFacilityBuilder : CampFacilityBuilder, IFacilityPose
+        {
+            // 다 지을 때 다시 볼 때 자리가 가이드 가운데에서 이만큼(m) 안이면 같은 가이드로 본다.
+            private const float SameSpot = .25f;
+
+            public PlankFacilityBuilder(ConstructionController owner, int index) : base(owner, index)
+            {
+            }
+
+            public string ToggleHint => null;
+
+            public void Toggle()
+            {
+            }
+
+            public bool CheckPose(RaycastHit hit, Quaternion rotation, Transform person, out Pose pose, out string reason)
+            {
+                pose = new Pose(hit.point, rotation);
+                if (!TryGuide(hit.point, out var guide, out reason)) return false;
+                FenceConnections.SpanPose(guide.A.transform.position, guide.B.transform.position, out var position, out var spanRotation, out _);
+                pose = new Pose(position, spanRotation);
+                return true;
+            }
+
+            public override bool CheckSpot(Vector3 at, Quaternion rotation, Transform person, out Vector3 floor, out string reason)
+            {
+                floor = at;
+                if (!TryGuide(at, out var guide, out reason)) return false;
+                FenceConnections.SpanPose(guide.A.transform.position, guide.B.transform.position, out var position, out _, out _);
+                if ((position - at).sqrMagnitude > SameSpot * SameSpot)
+                {
+                    reason = "판자를 놓을 목책 사이가 바뀌었어요";
+                    return false;
+                }
+                floor = position;
+                return true;
+            }
+
+            public override void Build(Vector3 position, Quaternion rotation)
+            {
+                if (!TryGuide(position, out var guide, out _)) return;
+                FenceConnections.SpanPose(guide.A.transform.position, guide.B.transform.position, out var at, out var spanRotation, out float length);
+                var site = _owner.PlaceRemote(_index, at, spanRotation, length, 0f, null, guide.A, guide.B);
+                if (site != null) site.ApplyRemoteState(site.StageCount, true, 1f);
+            }
+
+            private bool TryGuide(Vector3 point, out FenceConnections.Guide guide, out string reason)
+            {
+                guide = default;
+                var fences = _owner._fences;
+                if (fences == null)
+                {
+                    reason = "울타리 연결 설정이 없습니다";
+                    return false;
+                }
+                if (fences.Guides.Count == 0)
+                {
+                    reason = "목책 두 개 사이에만 놓을 수 있어요 (목책을 3m 안에 두 개 이상 세우세요)";
+                    return false;
+                }
+                if (!fences.PickGuide(point, out guide, out _))
+                {
+                    reason = "목책 두 개 사이를 가리켜 주세요";
+                    return false;
+                }
+                if (!guide.A.IsComplete || !guide.B.IsComplete)
+                {
+                    reason = "양쪽 목책을 먼저 완성하세요";
+                    return false;
+                }
+                reason = null;
+                return true;
             }
         }
 
@@ -722,18 +799,26 @@ namespace ProjectCE.Features.Construction
         private void SetOtherTarget(MonoBehaviour target)
         {
             if (_otherTarget == target) return;
-            if (_otherTarget != null) ((IDemolishable)_otherTarget).SetHighlight(false);
+            // 12-18 사용자: 철거·회수 대상은 붉게 칠하지 않고 흰 아웃라인으로 보인다.
             _otherTarget = target;
-            if (_otherTarget != null) ((IDemolishable)_otherTarget).SetHighlight(true);
+            UpdateDemolishOutline();
         }
 
         private void SetDemolishTarget(ConstructionSite site)
         {
             if (_demolishTarget == site) return;
-            if (_demolishTarget != null) _demolishTarget.SetHighlight(false);
+            // 흰 아웃라인(SetOtherTarget과 같은 규칙).
             _demolishTarget = site;
-            if (_demolishTarget != null) _demolishTarget.SetHighlight(true);
+            UpdateDemolishOutline();
             ShowDemolishPreview(site);
+        }
+
+        private readonly OutlineMarker _demolishOutline = new OutlineMarker();
+
+        private void UpdateDemolishOutline()
+        {
+            var target = _demolishTarget != null ? _demolishTarget.gameObject : _otherTarget != null ? _otherTarget.gameObject : null;
+            _demolishOutline.Set(target);
         }
 
         // 목책·판자를 허물면 같이 사라질 판자·가이드는 빨강, 새로 생길 가이드는 초록으로 보여 줍니다.
@@ -799,6 +884,8 @@ namespace ProjectCE.Features.Construction
         {
             StopWork();
             _doorOutline.Clear();
+            _reclaimOutline.Clear();
+            _demolishOutline.Clear();
             ClearPreview();
             SetDemolishMode(false);
             _buildMode = false;

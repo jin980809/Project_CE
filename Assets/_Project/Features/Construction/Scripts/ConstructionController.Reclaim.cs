@@ -8,9 +8,9 @@ namespace ProjectCE.Features.Construction
     // 건축물 회수(12-09, 12-10 바뀜). 도끼를 들고 건축물을 바라본 채 우클릭을 누르고 있으면 회수한다.
     // (처음엔 가까이 서서 B 길게였는데, 집처럼 부품이 빽빽하면 어느 것이 잡힐지 몰라 불편해서 바라보는 것으로 바꿨다)
     // - 대상: 다 지은 구조물(텐트·목책·울타리 판자 등 ConstructionSite)과 다른 기능이 만든 시설(작업대·보관 상자·통나무 묶음·문 등 IDemolishable).
-    //   화면 가운데(커서가 보이면 커서)가 가리키는 첫 물체의 부모에서 찾고, 손이 닿는 거리(InWorkRange)여야 한다. 노리는 것은 붉게 강조한다.
+    //   화면 가운데(커서가 보이면 커서)가 가리키는 첫 물체의 부모에서 찾고, 손이 닿는 거리(InWorkRange)여야 한다. 노리는 것은 흰 아웃라인으로 보인다(12-18, 전에는 붉게).
     // - 우클릭을 HoldSeconds 동안 누르고 있으면 회수한다(실수로 지우지 않게). 떼거나 다른 곳을 보면 처음부터.
-    // - 돌려받는 재료는 철거 모드와 같다: 구조물은 DemolitionRefund(다 지은 것은 절반), 시설은 그 시설이 정한 값.
+    // - 돌려받는 재료는 철거 모드와 같다: 구조물은 DemolitionRefund(다 지은 것도 전부), 시설은 만들 때 든 재료 전부(Salvage).
     //   목책을 회수하면 붙은 판자도 같이 회수한다. 위에 다른 부품이 올라간 구조물은 그것부터 회수해야 한다.
     // - 로컬 멀티: 없어진 것을 LocalBuildSync가 훑어서 다른 PC에 알린다.
     public partial class ConstructionController
@@ -28,6 +28,7 @@ namespace ProjectCE.Features.Construction
         private float _reclaimMessageUntil;
         private GUIStyle _reclaimStyle;
         private readonly RaycastHit[] _lookHits = new RaycastHit[16];
+        private readonly OutlineMarker _reclaimOutline = new OutlineMarker();
 
         private void Update()
         {
@@ -123,14 +124,14 @@ namespace ProjectCE.Features.Construction
             _reclaimSite = site;
             _reclaimOther = other;
             _reclaimHeld = 0;
-            // 도끼로 노리는 동안 붉게 강조해 무엇이 회수될지 보이게.
+            // 도끼로 노리는 동안 흰 아웃라인으로 무엇이 회수될지 보이게(12-18 사용자: 붉은 강조는 뺌).
             SetReclaimHighlight(true);
         }
 
         private void SetReclaimHighlight(bool on)
         {
-            if (_reclaimSite != null) _reclaimSite.SetHighlight(on);
-            if (_reclaimOther != null) ((IDemolishable)_reclaimOther).SetHighlight(on);
+            var target = _reclaimSite != null ? _reclaimSite.gameObject : _reclaimOther != null ? _reclaimOther.gameObject : null;
+            _reclaimOutline.Set(on ? target : null);
         }
 
         private void Reclaim()

@@ -49,7 +49,7 @@ namespace ProjectCE.Core
                 case ResourceType.SeaWater: return -10;
                 case ResourceType.PondWater: return 25;
                 case ResourceType.BoiledWater: return 25;
-                case ResourceType.PureWater: return 30;
+                case ResourceType.PureWater: return 50;
                 case ResourceType.RoastMeat:
                 case ResourceType.Meat: return 5;
                 case ResourceType.SmallRoastMeat:
@@ -58,6 +58,26 @@ namespace ProjectCE.Core
                 case ResourceType.Fish: return 4;
                 case ResourceType.Berry:
                 case ResourceType.PoisonBerry: return 4;
+                default: return 0;
+            }
+        }
+
+        /// <summary>먹으면 바로 차는 HP(12-18 기획). 날것·열매·버섯·작은 날고기·탄 음식 10, 구운 고기·생선 20, 물은 없음.</summary>
+        public static float Heal(ResourceType type)
+        {
+            switch (type)
+            {
+                case ResourceType.RoastMeat:
+                case ResourceType.RoastFish:
+                case ResourceType.SmallRoastMeat: return 20;
+                case ResourceType.Meat:
+                case ResourceType.Fish:
+                case ResourceType.SmallMeat:
+                case ResourceType.BurntMeat:
+                case ResourceType.Berry:
+                case ResourceType.PoisonBerry:
+                case ResourceType.Mushroom:
+                case ResourceType.PoisonMushroom: return 10;
                 default: return 0;
             }
         }

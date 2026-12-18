@@ -38,8 +38,8 @@ namespace ProjectCE.Features.Survival
         [SerializeField, Min(.1f)] private float _allyReviveSeconds = 4;
         [Tooltip("동료가 거점에서 깨웠을 때 HP 비율.")]
         [SerializeField, Range(0f, 1f)] private float _allyReviveHealth = .5f;
-        [Tooltip("동료가 거점 밖(쓰러진 자리)에서 깨웠을 때 HP 비율. 12-17 플레이테스트로 추가.")]
-        [SerializeField, Range(0f, 1f)] private float _allyFieldReviveHealth = .2f;
+        [Tooltip("동료가 거점 밖(쓰러진 자리)에서 깨웠을 때 HP 비율. 12-17 플레이테스트로 추가, 12-18 기획으로 거점과 같은 50%.")]
+        [SerializeField, Range(0f, 1f)] private float _allyFieldReviveHealth = .5f;
 
         [Header("스태미나")]
         [Tooltip("달릴 때 초당 소모량.")]
@@ -208,6 +208,9 @@ namespace ProjectCE.Features.Survival
         public float SunnyRestTarget => _sunnyRestTarget;
         public float ColdRestOffset => _coldRestOffset;
         public float WarmPerSecond => (BodyTemp.WarmPerMinValue ?? 0) / 60f;
+        /// <summary>저체온일 때 데워지는 빠르기의 배율(12-18 사용자 "저체온에서 회복되는 시간 빠르게"). 시트에 없는 값이라 코드에 둔다.</summary>
+        public const float HypothermiaWarmScale = 2f;
+        public float HypothermiaWarmPerSecond => WarmPerSecond * HypothermiaWarmScale;
         public float CoolPerSecond => (BodyTemp.ChangePerMinValue ?? 0) / 60f;
         public float MinTarget => _minTarget;
         public float MaxTarget => _maxTarget;
