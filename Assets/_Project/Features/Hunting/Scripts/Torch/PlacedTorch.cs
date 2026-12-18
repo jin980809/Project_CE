@@ -113,7 +113,9 @@ namespace ProjectCE.Features.Hunting
 
         void Update()
         {
-            if (fire.Tick(Time.deltaTime))
+            // 꺼지지 않는 횃불(SurvivorTorch.Endless)이면 연료를 늘 가득 둔다.
+            if (SurvivorTorch.Endless) fire.SetFuel(SurvivorTorch.BurnSeconds);
+            else if (fire.Tick(Time.deltaTime))
             {
                 BurnedOut = true;
                 Remove();

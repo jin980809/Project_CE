@@ -137,9 +137,11 @@ namespace ProjectCE.Features.Hunting
             // 로컬 멀티(방장)에서는 사람마다 주변을 따로 본다. 혼자면 나 하나.
             field.GetPlayerPositions(players);
             if (players.Count > 0) field.DespawnBeyond(players[0], DespawnRadius);
-            foreach (var player in players)
+            GroupPlayers();
+            for (int g = 0; g < groupAt.Count; g++)
             {
-                field.CountLiving(player, CountRadius, out int rabbits, out int rats);
+                var player = Member(g);
+                field.CountLiving(groupAt[g], CountRadius + groupReach[g], out int rabbits, out int rats);
                 bool wantRabbit = rabbits < MaxRabbits, wantRat = rats < MaxRats;
                 if (!wantRabbit && !wantRat) continue;
                 bool rabbit = wantRabbit && (!wantRat || Random.value < RabbitShare);
@@ -155,9 +157,11 @@ namespace ProjectCE.Features.Hunting
             if (boarWait > 0) return;
             boarWait = Random.Range(BoarMinWait, BoarMaxWait);
             field.GetPlayerPositions(players);
-            foreach (var player in players)
+            GroupPlayers();
+            for (int g = 0; g < groupAt.Count; g++)
             {
-                if (field.CountBoars(player, CountRadius) >= MaxBoars) continue;
+                var player = Member(g);
+                if (field.CountBoars(groupAt[g], CountRadius + groupReach[g]) >= MaxBoars) continue;
                 if (!PickPoint(player, BoarNear, out var point) || !field.SpawnBoarNear(point)) boarWait = RetryWait;
             }
         }
@@ -605,9 +609,11 @@ namespace ProjectCE.Features.Hunting
             if (roamWait > 0) return;
             roamWait = Random.Range(RoamMinWait, RoamMaxWait);
             field.GetPlayerPositions(players);
-            foreach (var player in players)
+            GroupPlayers();
+            for (int g = 0; g < groupAt.Count; g++)
             {
-                if (field.CountWolves(player, RoamClear) > 0) continue;
+                var player = Member(g);
+                if (field.CountWolves(groupAt[g], RoamClear + groupReach[g]) > 0) continue;
                 if (!PickPoint(player, RoamNear, out var point) || Flat2(point - wolfStart) < RoamFromStart * RoamFromStart)
                 {
                     roamWait = RetryWait;
@@ -616,6 +622,49 @@ namespace ProjectCE.Features.Hunting
                 int count = Random.Range(RoamPackMin, RoamPackMax + 1);
                 if (!field.SpawnWolfPackNear(point, point, RoamRadius, count)) roamWait = RetryWait;
             }
+        }
+
+        // 12-18 사용자: 거점에 여럿이 모여 있으면 사람마다 주변을 따로 채워 한곳에 동물이 너무 많았다.
+        // GroupRadius(m) 안에 모인 사람은 한 무리로 보고 무리 주변을 1인분으로 채운다. 멀리 떨어진 사람은 따로 무리가 되어 그 사람 주변에도 나온다.
+        const float GroupRadius = 80f;
+        // 무리마다 처음 사람 자리(가운데)와 가장 먼 사람까지 거리. 무리 주변은 CountRadius에 이 거리를 더해 센다.
+        readonly List<Vector3> groupAt = new List<Vector3>();
+        readonly List<float> groupReach = new List<float>();
+        // 사람마다 속한 무리(players와 같은 순서).
+        readonly List<int> groupOf = new List<int>();
+
+        // players(막 GetPlayerPositions로 채운 목록)를 가까운 사람끼리 묶는다.
+        void GroupPlayers()
+        {
+            groupAt.Clear();
+            groupReach.Clear();
+            groupOf.Clear();
+            foreach (var player in players)
+            {
+                int found = -1;
+                for (int g = 0; g < groupAt.Count && found < 0; g++)
+                    if (Flat2(player - groupAt[g]) < GroupRadius * GroupRadius) found = g;
+                if (found < 0)
+                {
+                    found = groupAt.Count;
+                    groupAt.Add(player);
+                    groupReach.Add(0f);
+                }
+                else groupReach[found] = Mathf.Max(groupReach[found], Mathf.Sqrt(Flat2(player - groupAt[found])));
+                groupOf.Add(found);
+            }
+        }
+
+        // 무리 g 안의 사람 하나(아무나). 그 사람 둘레에 내보내 매번 같은 쪽에만 나오지 않게 한다.
+        Vector3 Member(int g)
+        {
+            int pick = Random.Range(0, players.Count);
+            for (int i = 0; i < players.Count; i++)
+            {
+                int at = (pick + i) % players.Count;
+                if (groupOf[at] == g) return players[at];
+            }
+            return groupAt[g];
         }
 
         bool AnyPlayerWithin(Vector3 point, float range)
@@ -892,9 +941,11 @@ namespace ProjectCE.Features.Hunting
             if (deerWait > 0) return;
             deerWait = Random.Range(DeerMinWait, DeerMaxWait);
             field.GetPlayerPositions(players);
-            foreach (var player in players)
+            GroupPlayers();
+            for (int g = 0; g < groupAt.Count; g++)
             {
-                if (field.CountDeerHerds(player, CountRadius) >= MaxHerds) continue;
+                var player = Member(g);
+                if (field.CountDeerHerds(groupAt[g], CountRadius + groupReach[g]) >= MaxHerds) continue;
                 // 늑대 영역 밖 서식지만 쓴다.
                 if (!PickPoint(player, DeerNear, out var point) || InWolfTerritory(point)
                     || !field.SpawnDeerHerdNear(point, Random.Range(HerdMin, HerdMax + 1)))
@@ -915,7 +966,8 @@ namespace ProjectCE.Features.Hunting
             {
                 var p = points[i];
                 float dx = p.x - player.x, dz = p.z - player.z, d2 = dx * dx + dz * dz;
-                if (d2 < near2 || d2 > far2 || field.LivingAnimalNear(p, Apart)) continue;
+                // 같은 무리의 다른 사람 바로 옆에서 튀어나오지 않게, 누구에게서든 near보다 가까운 점은 뺀다(12-18).
+                if (d2 > far2 || AnyPlayerWithin(p, near) || d2 < near2 || field.LivingAnimalNear(p, Apart)) continue;
                 (field.InView(p) ? seen : hidden).Add(p);
             }
             var pool = hidden.Count > 0 ? hidden : seen;

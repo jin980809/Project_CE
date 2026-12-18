@@ -118,6 +118,10 @@ namespace ProjectCE.Features.Outgame
             Map = FindMap(SavedIslandMaps.Owner);
             StartHeartbeat(created.RoomId, created.HeartbeatIntervalSeconds);
             await _flow.AfterEnterRoom();
+            if (OnlineSession.LanBlocked)
+            {
+                _flow.ShowNotice(OutgameTexts.LanBlockedNotice(_flow.HostPort));
+            }
         }
 
         internal async Task EnterAsGuestAsync(RoomSummary room, JoinRoomResult target)

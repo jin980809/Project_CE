@@ -208,6 +208,9 @@ namespace ProjectCE.Features.Survival
         public float SunnyRestTarget => _sunnyRestTarget;
         public float ColdRestOffset => _coldRestOffset;
         public float WarmPerSecond => (BodyTemp.WarmPerMinValue ?? 0) / 60f;
+        /// <summary>저체온일 때 데워지는 빠르기의 배율(12-18 사용자 "저체온에서 회복되는 시간 빠르게"). 시트에 없는 값이라 코드에 둔다.</summary>
+        public const float HypothermiaWarmScale = 2f;
+        public float HypothermiaWarmPerSecond => WarmPerSecond * HypothermiaWarmScale;
         public float CoolPerSecond => (BodyTemp.ChangePerMinValue ?? 0) / 60f;
         public float MinTarget => _minTarget;
         public float MaxTarget => _maxTarget;

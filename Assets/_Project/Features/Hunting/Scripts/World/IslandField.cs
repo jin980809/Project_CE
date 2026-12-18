@@ -4896,7 +4896,7 @@ namespace ProjectCE.Features.Hunting
         {
             if (bushAim == BushAim.Berries) return "[E] 열매 따기";
             if (bushes.CanStrip(bush)) return "[E] 덤불 가지·풀 꺾기";
-            return "가지를 다 꺾은 덤불이에요 (" + Mathf.CeilToInt(bushes.StripLeft(bush) / 60f) + "분 뒤 다시 자라요)";
+            return BerryBushes.NoRegrow ? "가지를 다 꺾은 덤불이에요" : "가지를 다 꺾은 덤불이에요 (" + Mathf.CeilToInt(bushes.StripLeft(bush) / 60f) + "분 뒤 다시 자라요)";
         }
 
         // ---- 덤불 가지·풀 꺾기 (12-10, 12-11부터 E): 덤불을 가리키고 E를 누르면 덤불 가지와 풀잎을 얻는다(줄의 재료).
@@ -5020,7 +5020,7 @@ namespace ProjectCE.Features.Hunting
             int bush = bushes.IndexOf(key);
             if (!bushes.ShouldClear(bush)) return;
             bushes.ClearKey(key, BerryBushes.ClearSeconds);
-            camp.Notify("덤불을 다 따서 사라졌어요 (" + Mathf.RoundToInt(BerryBushes.ClearSeconds / 60f) + "분 뒤 다시 자라요)");
+            camp.Notify(BerryBushes.NoRegrow ? "덤불을 다 따서 사라졌어요" : "덤불을 다 따서 사라졌어요 (" + Mathf.RoundToInt(BerryBushes.ClearSeconds / 60f) + "분 뒤 다시 자라요)");
             if (wildlifeRole != WildlifeRole.Solo) BushCleared?.Invoke(key, BerryBushes.ClearSeconds);
         }
 

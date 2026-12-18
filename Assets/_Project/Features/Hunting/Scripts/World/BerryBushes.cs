@@ -24,10 +24,14 @@ namespace ProjectCE.Features.Hunting
         // 다시 열리는 시간과 열매가 열리는 덤불 비율. 기획 수치표에 없는 값이라 IslandField 인스펙터에서 정한다(12-08 "우선 60%·5분").
         public readonly float RegrowSeconds, FruitChance;
 
+        // 12-18 사용자: 딴 열매·꺾은 가지·잎, 다 따서 사라진 덤불은 다시 자라지 않는다. 아주 긴 시간으로 둔다(무한대는 저장 파일에 못 씀).
+        public const bool NoRegrow = true;
+        const float Never = 1e7f;
+
         public BerryBushes(float fruitChance = .6f, float regrowSeconds = 300f)
         {
             FruitChance = Mathf.Clamp01(fruitChance);
-            RegrowSeconds = Mathf.Max(1f, regrowSeconds);
+            RegrowSeconds = NoRegrow ? Never : Mathf.Max(1f, regrowSeconds);
         }
         // 열매 모양을 다시 맞추는 간격(초). 다시 열리는 것은 분 단위라 자주 볼 필요가 없다.
         const float ShowInterval = .5f;
@@ -467,7 +471,7 @@ namespace ProjectCE.Features.Hunting
         // 멀티는 IslandField(Net)가 방장을 거쳐 모두에게 알리고, 방장은 저장한다(BushSaveSection).
 
         /// <summary>사라진 덤불이 다시 자라기까지(초).</summary>
-        public const float ClearSeconds = 600f;
+        public const float ClearSeconds = NoRegrow ? Never : 600f;
         // 다시 자랄 자리가 막혀 있으면 이만큼(초) 뒤에 다시 본다.
         const float RegrowRetry = 60f;
         readonly Dictionary<Vector3Int, float> clearedUntil = new Dictionary<Vector3Int, float>();

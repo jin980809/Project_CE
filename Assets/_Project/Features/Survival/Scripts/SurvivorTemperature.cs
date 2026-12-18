@@ -22,6 +22,8 @@ namespace ProjectCE.Features.Survival
         public enum Weather { Clear, Rain, Storm }
 
         readonly SurvivalTuning tuning;
+        // 횃불을 들었을 때 체온을 붙잡아 두는 높이: 저체온 경계(이하면 저체온)보다 이만큼(°C) 위.
+        const float TorchFloorMargin = .05f;
         // 저체온·고체온이 이어진 시간. 정상으로 돌아오면 0.
         float abnormalTime;
 
@@ -103,7 +105,11 @@ namespace ProjectCE.Features.Survival
             if (inWater) target += tuning.InWaterOffset(night);
             else if (Wet) target += tuning.WetOffset(night);
             Target = Mathf.Clamp(target + fever, tuning.MinTarget, tuning.MaxTarget);
+            // 12-18 사용자: 횃불을 들고 있으면 비·밤·물속이어도 저체온 경계 아래로 내려가지 않는다. 이미 저체온이면 경계 바로 위까지 데워진다.
+            if (torch) Target = Mathf.Max(Target, tuning.HypothermiaAt + TorchFloorMargin);
             float rate = Target > Current ? tuning.WarmPerSecond : tuning.CoolPerSecond;
+            // 12-18 사용자: 저체온에서 데워질 때는 더 빨리 회복한다.
+            if (Target > Current && Current <= tuning.HypothermiaAt) rate = tuning.HypothermiaWarmPerSecond;
             if (Target < tuning.BaseTarget && Target < Current) rate *= clothing.CoolingMultiplier;
             // 물속에서는 빨리 식는다. 방장이 믿어 주는 체온 변화 빠르기(데워짐·식음 중 빠른 쪽, HostVitalsServer)를 넘지 않게 그 값까지만.
             if (inWater && Target < Current) rate = Mathf.Max(tuning.WarmPerSecond, tuning.CoolPerSecond);

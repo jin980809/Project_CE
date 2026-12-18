@@ -29,8 +29,8 @@ namespace ProjectCE.Features.LocalMulti
         private const float AskInterval = 3f;
         // 꺼진 방장에게 접속을 시도하면 30초나 매달린다. 이 시간 안에 이어지지 않으면 그만두고 서버에 다시 묻는다.
         private const float ConnectSeconds = 12f;
-        // 접속한 뒤 섬 씬이 열릴 때까지 기다리는 최대 시간.
-        private const float EnterSeconds = 60f;
+        // 접속한 뒤 섬 씬이 열릴 때까지 기다리는 최대 시간. 섬 생성이 1분 넘게 걸려 60초에서 늘렸다(12-18).
+        private const float EnterSeconds = 180f;
         private const float LobbySceneSeconds = 10f;
         private const string LobbyScene = "LocalLobby";
 

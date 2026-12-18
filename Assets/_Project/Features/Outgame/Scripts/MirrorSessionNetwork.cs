@@ -29,6 +29,10 @@ namespace ProjectCE.Features.Outgame
         private CharacterLook _look;
         private bool _clientExpected;
         private bool _helloSent;
+        // 내가 켠 대기실 연결이 살아 있는지. 섬 접속(다른 NetworkManager)도 같은 Mirror 정적 상태(NetworkClient)를 쓰므로,
+        // 이게 false면 그 연결은 내 것이 아니다. 예전에는 섬에서 아웃게임으로 돌아오는 순간 남은 섬 연결에 대기실 Hello를 보내
+        // 섬 서버가 "모르는 메시지"로 방장 자신을 끊었다(12-18 로그 "Unknown message id").
+        private bool _started;
 
         // 방장 PC에서만 쓰는 대기실 명단: 연결 번호 → (닉네임, 준비, 옷)
         private readonly Dictionary<int, (string Nickname, bool Ready, CharacterLook Look)> _serverMembers = new Dictionary<int, (string, bool, CharacterLook)>();
@@ -57,13 +61,25 @@ namespace ProjectCE.Features.Outgame
             // 방장은 LAN과 인터넷을 같이 듣는다.
             OnlineSession.Prepare(manager);
             SetPort(manager, port);
-            manager.StartHost();
-            // 포트가 이미 쓰이는 등으로 실패하면 Mirror가 에러를 남기고 서버가 꺼진 채로 있다.
+            try
+            {
+                manager.StartHost();
+            }
+            catch (Exception e)
+            {
+                // 포트가 이미 쓰이면 KCP가 SocketException을 던진다. 반쯤 켜진 상태를 끄지 않으면
+                // 다음 시도가 "Server already started"로 막혀 게임을 껐다 켜야 했다.
+                Debug.LogWarning($"[Outgame] 호스트를 켜지 못했습니다: {e.Message}");
+            }
+
+            // 포트가 이미 쓰이는 등으로 실패하면 서버가 꺼진 채로 있다.
             if (!NetworkServer.active)
             {
-                manager.StopHost();
+                StopQuietly(manager);
                 return false;
             }
+
+            _started = true;
 
             NetworkServer.ReplaceHandler<Msg.Hello>(OnServerHello);
             NetworkServer.ReplaceHandler<Msg.SetReady>(OnServerSetReady);
@@ -82,9 +98,19 @@ namespace ProjectCE.Features.Outgame
             OnlineSession.Prepare(manager);
             manager.networkAddress = address;
             SetPort(manager, port);
-            manager.StartClient();
+            try
+            {
+                manager.StartClient();
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"[Outgame] 접속을 시작하지 못했습니다: {e.Message}");
+                StopQuietly(manager);
+            }
+
             NetworkClient.ReplaceHandler<Msg.RoomState>(OnClientRoomState);
             NetworkClient.ReplaceHandler<Msg.MyMap>(OnClientMap);
+            _started = true;
             _clientExpected = true;
         }
 
@@ -120,7 +146,10 @@ namespace ProjectCE.Features.Outgame
         public void Stop()
         {
             _clientExpected = false;
-            if (_manager != null)
+            // 내가 켠 것만 끈다. 섬 접속이 켜져 있을 때 끄면 섬이 닫힌다.
+            var mine = _started && _manager != null;
+            _started = false;
+            if (mine)
             {
                 if (NetworkServer.active)
                 {
@@ -150,6 +179,12 @@ namespace ProjectCE.Features.Outgame
 
         public void Tick()
         {
+            // 내가 켠 대기실 연결이 아니면(섬 접속 등) 아무것도 하지 않는다.
+            if (!_started)
+            {
+                return;
+            }
+
             // 접속되면 내 닉네임을 한 번 보낸다. (방장 자신의 로컬 클라이언트도 같은 길로 명단에 들어간다)
             if (NetworkClient.isConnected && !_helloSent)
             {
@@ -296,6 +331,32 @@ namespace ProjectCE.Features.Outgame
             go.SetActive(true);
             _created = true;
             return _manager;
+        }
+
+        // 실패한 시작을 정리한다. 반쯤 켜진 서버·클라이언트가 남지 않게 둘 다 끈다.
+        private static void StopQuietly(NetworkManager manager)
+        {
+            try
+            {
+                if (NetworkServer.active || NetworkClient.active)
+                {
+                    manager.StopHost();
+                }
+
+                if (NetworkClient.active)
+                {
+                    manager.StopClient();
+                }
+
+                if (NetworkServer.active)
+                {
+                    manager.StopServer();
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"[Outgame] 연결 정리 중 오류(무시): {e.Message}");
+            }
         }
 
         private static void SetPort(NetworkManager manager, ushort port)
