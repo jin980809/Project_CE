@@ -799,18 +799,26 @@ namespace ProjectCE.Features.Construction
         private void SetOtherTarget(MonoBehaviour target)
         {
             if (_otherTarget == target) return;
-            if (_otherTarget != null) ((IDemolishable)_otherTarget).SetHighlight(false);
+            // 12-18 사용자: 철거·회수 대상은 붉게 칠하지 않고 흰 아웃라인으로 보인다.
             _otherTarget = target;
-            if (_otherTarget != null) ((IDemolishable)_otherTarget).SetHighlight(true);
+            UpdateDemolishOutline();
         }
 
         private void SetDemolishTarget(ConstructionSite site)
         {
             if (_demolishTarget == site) return;
-            if (_demolishTarget != null) _demolishTarget.SetHighlight(false);
+            // 흰 아웃라인(SetOtherTarget과 같은 규칙).
             _demolishTarget = site;
-            if (_demolishTarget != null) _demolishTarget.SetHighlight(true);
+            UpdateDemolishOutline();
             ShowDemolishPreview(site);
+        }
+
+        private readonly OutlineMarker _demolishOutline = new OutlineMarker();
+
+        private void UpdateDemolishOutline()
+        {
+            var target = _demolishTarget != null ? _demolishTarget.gameObject : _otherTarget != null ? _otherTarget.gameObject : null;
+            _demolishOutline.Set(target);
         }
 
         // 목책·판자를 허물면 같이 사라질 판자·가이드는 빨강, 새로 생길 가이드는 초록으로 보여 줍니다.
@@ -876,6 +884,8 @@ namespace ProjectCE.Features.Construction
         {
             StopWork();
             _doorOutline.Clear();
+            _reclaimOutline.Clear();
+            _demolishOutline.Clear();
             ClearPreview();
             SetDemolishMode(false);
             _buildMode = false;

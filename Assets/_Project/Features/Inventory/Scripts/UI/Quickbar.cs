@@ -128,6 +128,7 @@ namespace ProjectCE.Features.Inventory
                 if (scroll < 0) Cycle(1);
                 else if (scroll > 0) Cycle(-1);
             }
+            UpdatePlacement(free);
             if (mouse != null && free && !PlayerFocus.LeftClickTaken && mouse.leftButton.wasPressedThisFrame && TryGetHeld(out var held))
                 UseHeld(held);
             if (Time.unscaledTime >= _nextHint)
@@ -156,12 +157,31 @@ namespace ProjectCE.Features.Inventory
                 EatFrom(type);
                 return;
             }
+            // 미리보기가 떠 있는 설치물은 FacilityPlacement가 좌클릭을 받는다(놓을 수 없는 곳이면 아무것도 하지 않음).
+            if (AutoPlaced(type)) return;
             if (Facilities.KindFor(type) != FacilityKind.None)
             {
                 if (_placement == null) _placement = GetComponent<FacilityPlacement>();
                 _placement?.BeginItem(type);
             }
         }
+
+        // 12-18 사용자(마인크래프트처럼): 설치물을 들면 바로 미리보기가 뜨고, 내려놓거나 다른 것을 들면 사라진다.
+        // 정해진 자리에만 놓는 것(사다리)은 그쪽 기능이 따로 고른다.
+        private void UpdatePlacement(bool free)
+        {
+            if (_placement == null) _placement = GetComponent<FacilityPlacement>();
+            if (_placement == null || _placement.Installing) return;
+            if (!free || !TryGetHeld(out var type) || !AutoPlaced(type))
+            {
+                if (_placement.Active) _placement.Cancel();
+                return;
+            }
+            if (!_placement.Active || _placement.Item != type) _placement.BeginItem(type);
+        }
+
+        private static bool AutoPlaced(ResourceType type) =>
+            Facilities.KindFor(type) is var kind && kind != FacilityKind.None && Facilities.TryGet(kind, out var builder) && !(builder is IFacilityFixedSpot);
 
         // 지금 든 것으로 좌클릭하면 무엇을 하는지(화면 아래 안내). 할 것이 없으면 null.
         private string HintFor(ResourceType type)
@@ -172,7 +192,7 @@ namespace ProjectCE.Features.Inventory
             if (Food.IsFood(type)) return Food.IsDrink(type) ? "[좌클릭] 마시기" : "[좌클릭] 먹기";
             var facility = Facilities.KindFor(type);
             if (facility != FacilityKind.None)
-                return Facilities.TryGet(facility, out var builder) && builder is IFacilityFixedSpot spot ? spot.Guide : "[좌클릭] 놓을 자리 고르기";
+                return Facilities.TryGet(facility, out var builder) && builder is IFacilityFixedSpot spot ? spot.Guide : null; // 미리보기 안내는 FacilityPlacement가 띄운다
             return null;
         }
 
