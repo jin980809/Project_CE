@@ -33,6 +33,10 @@ namespace ProjectCE.Features.Inventory
         [SerializeField, Min(1)] private int _fewestStrikes = 3;
         [SerializeField, Min(1)] private int _mostStrikes = 8;
         [SerializeField, Min(0)] private float _respawnSeconds = 10f;
+        // 12-18 사용자: 나무·바위·줍는 돌·열매 등 캐거나 주운 것은 다시 나타나지 않는다. 되돌리려면 false로.
+        public static readonly bool NoRegrow = true;
+        // 다시 나타나기까지 걸리는 시간. 다시 안 나타나면 아주 긴 시간(무한대는 저장 파일(JSON)에 못 씀).
+        private float RegrowSeconds => NoRegrow ? 1e7f : _respawnSeconds;
         // 쓰러진 통나무를 자르는 횟수. 0이면 서 있을 때 찍는 횟수와 같다. 큰 나무(120회)는 통나무까지 120번 자르지 않게 따로 정한다.
         [SerializeField, Min(0)] private int _logPieces;
         // 나무를 베면 남는 그루터기. 없으면 아무것도 남기지 않습니다.
@@ -62,6 +66,10 @@ namespace ProjectCE.Features.Inventory
         private List<Renderer> _sources;
         // 크기에 맞춘 찍는 횟수. 섬에 놓인 뒤 크기가 정해지므로 처음 찍을 때 잰다(0 = 아직 안 잼).
         private int _strikesNeeded;
+        // 같은 종류 중 이 나무 크기가 어디쯤인지(0 = 가장 작음, 1 = 가장 큼). 찍는 횟수를 잴 때 같이 정한다(-1 = 아직).
+        private float _sizeRank = -1f;
+        // 이 비율 아래(가장 작은 쪽 1/3)의 나무는 도끼 없이 맨손으로 벨 수 있다(12-18 사용자).
+        private const float SmallTreeRank = 1f / 3f;
         // 쓰러진 통나무의 남은 토막 수 / 캐다 만 바위의 남은 돌 수. -1 = 손대지 않음(통나무 없음).
         private int _pieces = -1;
         // 쓰러진 쪽(°, 월드 y축). 멀티·저장으로 같은 쪽에 눕힌다.
@@ -115,6 +123,8 @@ namespace ProjectCE.Features.Inventory
         public int ShapeVersion { get; private set; }
         /// <summary>이 나무·바위를 다 캐는 데 찍는 횟수. 크기에 따라 다르다.</summary>
         public int StrikesNeeded => RequiresChop ? SizedStrikes() : 0;
+        /// <summary>도끼 없이 맨손으로 벨 수 있는 작은 나무(서 있는 것·쓰러진 통나무 모두). 섬의 나무 중 가장 작은 쪽 1/3.</summary>
+        public bool SmallTree => IsTree && _chopBySize && StrikesNeeded > 0 && _sizeRank >= 0f && _sizeRank <= SmallTreeRank;
         /// <summary>지금 찍고 있는 것의 진행도(0~1): 서 있는 나무, 누운 통나무, 바위 각각.</summary>
         public float ChopProgress =>
             !RequiresChop ? 0f
@@ -127,7 +137,7 @@ namespace ProjectCE.Features.Inventory
         public int ChopSegments => !RequiresChop ? 0 : _fall != null ? LogPieces : StrikesNeeded;
         public bool Available => _respawnAt < 0f;
         /// <summary>다시 나타날 때까지 남은 시간(초). 있으면 0.</summary>
-        public float RespawnRemaining => Available ? 0f : float.IsInfinity(_respawnAt) ? _respawnSeconds : Mathf.Max(0f, _respawnAt - Time.time);
+        public float RespawnRemaining => Available ? 0f : float.IsInfinity(_respawnAt) ? RegrowSeconds : Mathf.Max(0f, _respawnAt - Time.time);
         public float InteractRadius => _interactRadius;
         /// <summary>E로 한 번 뒤지는 화물 잔해(<see cref="WreckageSearching"/>). 뒤진 뒤에도 사라지지 않는다.</summary>
         public bool Searchable { get; private set; }
@@ -236,6 +246,7 @@ namespace ProjectCE.Features.Inventory
                 if (DugHere()) stump.SetActive(false);
             }
             if (Time.time < _respawnAt) return;
+            if (NoRegrow) return;
             if (DugHere()) _respawnAt = Time.time + RegrowRetry;
             else SetAvailable(true);
         }
@@ -247,7 +258,11 @@ namespace ProjectCE.Features.Inventory
         {
             if (_strikesNeeded > 0) return _strikesNeeded;
             int fewest = Mathf.Max(1, _fewestStrikes), most = Mathf.Max(fewest, _mostStrikes);
-            if (!_chopBySize) return _strikesNeeded = Mathf.RoundToInt((fewest + most) * .5f);
+            if (!_chopBySize)
+            {
+                _sizeRank = 1f;
+                return _strikesNeeded = Mathf.RoundToInt((fewest + most) * .5f);
+            }
             // 같은 종류의 베는 채집물 중 가장 작은 키·가장 큰 키 사이에서 이 나무가 어디쯤인지.
             float min = float.PositiveInfinity, max = float.NegativeInfinity;
             foreach (var node in Nodes)
@@ -261,7 +276,10 @@ namespace ProjectCE.Features.Inventory
             float mine = Height();
             // 크기가 다 같거나 잴 수 없으면 가운데 값.
             float t = mine > 0f && max - min > .1f ? Mathf.InverseLerp(min, max, mine) : .5f;
+            _sizeRank = t;
             _strikesNeeded = Mathf.RoundToInt(Mathf.Lerp(fewest, most, t));
+            // 12-18 사용자: 나무는 찍는 횟수를 절반으로(3~8번 → 2~4번). 프리팹 값은 그대로 두고 여기서 줄인다. 통나무 토막 수도 이를 따른다.
+            if (_type == ResourceType.Wood) _strikesNeeded = Mathf.Max(1, Mathf.CeilToInt(_strikesNeeded * .5f));
             return _strikesNeeded;
         }
 
@@ -393,15 +411,17 @@ namespace ProjectCE.Features.Inventory
             {
                 ClearFall();
                 // 통나무를 다 없앴다: 이제부터 다시 자라는 시간을 센다.
-                _respawnAt = Time.time + _respawnSeconds;
+                _respawnAt = Time.time + RegrowSeconds;
             }
             else _fall.SetPieces(_pieces, LogPieces);
             Worked?.Invoke(this);
             return _pieces > 0 ? StrikeOutcome.Piece : StrikeOutcome.Last;
         }
 
-        // 토막이 left개 남았을 때 한 번 더 자르면 나오는 목재 수. 큰 나무일수록 많이 나오게 한 토막마다 1개(12-15 사용자).
-        private int LogDrops(int left) => left > 0 ? 1 : 0;
+        // 토막이 left개 남았을 때 한 번 더 자르면 나오는 목재 수. 큰 나무일수록 많이 나오게 토막마다 같은 수(12-15 사용자).
+        // 12-18 사용자: 횟수를 절반으로 줄인 대신 토막마다 2개(큰 구조물 나무는 크기로 재지 않아 그대로 1개).
+        private int LogDrops(int left) => left <= 0 ? 0 : _chopBySize ? WoodPerPiece : 1;
+        private const int WoodPerPiece = 2;
 
         /// <summary>
         /// 다른 PC가 찍은 상태를 이 PC에도 적용한다(<see cref="Worked"/>를 보내지 않음). 저장 불러오기·늦게 들어온 사람도 이것으로 맞춘다.
@@ -451,7 +471,7 @@ namespace ProjectCE.Features.Inventory
                 if (IsTree) Fallen?.Invoke(this, yaw, false);
             }
             // 다른 PC에서 마지막 토막을 잘랐다: 그때부터 다시 자라는 시간을 센다.
-            if (hadLog) _respawnAt = Time.time + _respawnSeconds;
+            if (hadLog) _respawnAt = Time.time + RegrowSeconds;
             if (respawnSeconds >= 0f) _respawnAt = Time.time + respawnSeconds;
         }
 
@@ -806,7 +826,7 @@ namespace ProjectCE.Features.Inventory
 
         private void SetAvailable(bool available)
         {
-            _respawnAt = available ? -1f : Time.time + _respawnSeconds;
+            _respawnAt = available ? -1f : Time.time + RegrowSeconds;
             // 뒤진 잔해는 그 자리에 남아 계속 막는다.
             if (Searchable) return;
             _strikes = 0;
