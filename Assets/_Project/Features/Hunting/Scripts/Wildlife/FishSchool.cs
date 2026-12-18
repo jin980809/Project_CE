@@ -31,6 +31,17 @@ namespace ProjectCE.Features.Hunting
         const float SeaSwimDepth = .45f;
         // 다음 목표까지 거리(m), 낚시 중 겨누는 곳으로 가는 비율, 그 둘레(m), 이보다 먼 낚시 자리에는 끌리지 않음.
         const float WanderRange = 2.5f, LureChance = .5f, LureRange = .8f, LurePull = 12f;
+        // 헤엄 방향 바꾸기(12-18): 예전에는 목표에 닿으면 그 자리에 딱 서서 0.3초 쉬고, 새 목표(뒤쪽일 수도)로 초당 360°로 홱 돌며
+        // 몸이 돌기도 전에 새 방향으로 미끄러져 갔다. 좁은 강에서는 둘레 2.5m 아무 데나 고른 목표가 자주 땅이라 서고 돌기를 더 자주 했다.
+        // 이제 몸이 향한 쪽으로만 나아가며 CruiseTurn(°/s, 달아날 때 FleeTurn)으로 천천히 돌고, 목표 쪽과 몸 방향이 많이 다르면 느려진다.
+        // 빠르기는 Accel(m/s², 달아날 때 FleeAccel)로 붙거나 줄고, 목표에 Arrive(m)만큼 다가오면 서지 않고 다음 목표로 이어 간다.
+        // 다음 목표는 지금 가는 쪽(±WanderSpread°)부터 WanderMin~WanderRange(m) 앞에서 찾아서, 강에서는 물길을 따라간다.
+        // RestChance 확률로만 RestMin~RestMax(초) 천천히 멈춰 떠 있다.
+        const float CruiseTurn = 110f, FleeTurn = 320f, Accel = 1.2f, FleeAccel = 8f, Arrive = .4f;
+        const float WanderMin = 1.2f, WanderSpread = 50f, RestChance = .25f, RestMin = .8f, RestMax = 2.5f;
+        // 땅 속으로 헤엄치지 않게(12-18): 목표만 물인지 봐서 연못 물가가 굽은 곳에서는 가는 길이 땅을 지나갔다.
+        // 목표까지 PathStep(m)마다 물이 충분히 깊은지 보고, 헤엄치는 동안에도 몸 앞 LookAhead(m)가 물인지 본다.
+        const float PathStep = .4f, LookAhead = .35f;
         // 사람 경계(12-15): FearRange(m) 안에서 생존자가 StillSpeed(m/s)보다 빨리 움직이면 FleeRun만큼 달아난다.
         // 생존자가 GatherDelay(초) 넘게 가만히 있으면 GatherRange 안 물고기가 점점(GatherBuild초에 걸쳐 최대 GatherChance) 그 둘레
         // CuriousNear~CuriousFar(m)로 모여든다. 낚시하며 가만히 기다리면 물고기가 찌 가까이 온다.
@@ -57,7 +68,10 @@ namespace ProjectCE.Features.Hunting
             // Animal pack 물고기면 헤엄 동작(없으면 null: 예전 코드 모양·인벤토리 모델).
             public PackMotion motion;
             public Vector3 goal;
-            public float speed, flee, wiggle;
+            // speed: 이번 목표로 갈 빠르기(m/s), pace: 지금 빠르기(m/s, speed로 천천히 붙음), rest: 멈춰 떠 있을 남은 시간(초).
+            public float speed, pace, rest, flee, wiggle;
+            // 몸이 향한 수평 방향(헤엄쳐 나아가는 쪽).
+            public Vector3 heading;
             // 낚싯대 찌를 물러 가는 물고기면 true. baitDir: 찌 쪽 방향(입이 찌를 향함).
             public bool bait;
             public Vector3 baitDir;
@@ -223,6 +237,7 @@ namespace ProjectCE.Features.Hunting
             body.position = position;
             body.rotation = rotation;
             var f = new Fish { id = id, body = body, motion = motion, shownAt = position, shownFacing = rotation, mouth = motion != null ? PackMouth : BaitMouth };
+            f.heading = FlatDir(rotation * Vector3.forward);
             fish.Add(f);
             return f;
         }
@@ -259,24 +274,64 @@ namespace ProjectCE.Features.Hunting
         {
             f.flee -= dt;
             if (f.bait && Nibble(f, dt)) return;
-            f.wiggle += dt * (f.flee > 0 ? 14 : 6);
-            var gap = f.goal - f.body.position;
+            bool fleeing = f.flee > 0;
+            var pos = f.body.position;
+            var gap = f.goal - pos;
             gap.y = 0;
+            float dist = gap.magnitude;
+            // 멈춰 떠 있기가 끝나면 다음 목표로. 목표에 다 오면 서지 않고 바로 다음 목표를 고른다(가끔만 쉰다).
             // 미끼를 물러 가는 물고기는 찌에 닿을 때까지 목표를 바꾸지 않는다(예전에는 찌 0.2m 앞에서 다른 곳을 골라 입질이 오지 않았다).
-            if (gap.sqrMagnitude < .05f && !f.bait)
+            bool resting = f.rest > 0;
+            if (resting && (f.rest -= dt) <= 0)
             {
-                if ((f.retry -= dt) <= 0) PickGoal(f, lures);
-                return;
+                resting = false;
+                PickGoal(f, lures);
             }
-            float speed = f.flee > 0 ? FleeSpeed : f.speed;
-            var dir = gap.normalized;
-            var step = dir * Mathf.Min(gap.magnitude, speed * dt);
-            var next = f.body.position + step;
-            next.y = Mathf.MoveTowards(f.body.position.y, f.goal.y, dt);
+            else if (!resting && !f.bait && dist < Arrive && (f.retry -= dt) <= 0)
+            {
+                if (!fleeing && Random.value < RestChance) { f.rest = Random.Range(RestMin, RestMax); resting = true; }
+                else PickGoal(f, lures);
+            }
+            gap = f.goal - pos;
+            gap.y = 0;
+            dist = gap.magnitude;
+            // 갈 곳이 없으면(쉬는 중, 새 목표를 못 찾음) 천천히 선다.
+            bool stop = resting || (!f.bait && dist < Arrive);
+            var want = dist > 1e-3f ? gap / dist : f.heading;
+            f.heading = Vector3.RotateTowards(f.heading, want, (fleeing ? FleeTurn : CruiseTurn) * Mathf.Deg2Rad * dt, 0);
+            // 목표가 옆·뒤면 느려져서 제자리에서 돌듯 방향을 바꾼다(큰 원을 그리며 빙빙 돌지 않게).
+            float target = stop ? 0 : (fleeing ? FleeSpeed : f.speed) * Mathf.Lerp(.2f, 1, Mathf.Clamp01(Vector3.Dot(f.heading, want)));
+            if (f.bait) target *= Mathf.Clamp(dist / .6f, .25f, 1);
+            f.pace = Mathf.MoveTowards(f.pace, target, (fleeing ? FleeAccel : Accel) * dt);
+            // 찌 바로 앞에서는 입이 찌에 닿게 곧장 다가간다.
+            var move = f.bait && dist < .4f ? want : f.heading;
+            var step = move * (f.bait ? Mathf.Min(dist, f.pace * dt) : f.pace * dt);
+            float swimY = f.goal.y;
+            bool here = Column(pos, pos.y, out float hereY);
+            if (here) swimY = hereY;
+            // 물 안에 있는 물고기는 땅·얕은 물로 나아가지 않는다(앞을 보는 거리는 물가 가까운 목표를 넘지 않게).
+            // 목표까지 길이 막혔거나, 목표를 바라보는데도 막혔으면 새 목표를 고른다. 목표 쪽으로 돌아서는 중이면 그대로 돈다.
+            if (here && !f.bait && step.sqrMagnitude > 0 && !Column(pos + f.heading * Mathf.Min(LookAhead, dist) + step, pos.y, out _))
+            {
+                step = Vector3.zero;
+                f.pace = Mathf.MoveTowards(f.pace, 0, FleeAccel * dt);
+                if ((f.retry -= dt) <= 0)
+                {
+                    f.retry = GoalRetry;
+                    if (Vector3.Dot(f.heading, want) > .95f || !PathClear(pos, f.goal))
+                    {
+                        f.rest = 0;
+                        PickGoal(f, lures);
+                    }
+                }
+            }
+            var next = pos + step;
+            next.y = Mathf.MoveTowards(pos.y, swimY, .5f * dt);
             f.body.position = next;
-            // 몸을 좌우로 흔들며 나아간다.
-            var face = Quaternion.LookRotation(dir) * Quaternion.Euler(0, Mathf.Sin(f.wiggle) * 12, 0);
-            f.body.rotation = Quaternion.RotateTowards(f.body.rotation, face, 360 * dt);
+            // 몸을 좌우로 흔들며 나아간다(헤엄 동작이 있는 팩 물고기는 조금만). 느릴수록 덜 흔든다.
+            f.wiggle += dt * (fleeing ? 14 : 6) * Mathf.Clamp01(f.pace / SwimSpeed + .4f);
+            float sway = Mathf.Sin(f.wiggle) * (f.motion != null ? 4 : 10) * Mathf.Clamp01(f.pace / SwimSpeed + .3f);
+            f.body.rotation = Quaternion.LookRotation(f.heading) * Quaternion.Euler(0, sway, 0);
         }
 
         // 미끼를 물러 간 물고기가 찌에 닿았으면 그 자리에서 찌를 쪼며 머문다(true). 아직 가는 중이면 false(평소처럼 헤엄).
@@ -290,6 +345,8 @@ namespace ProjectCE.Features.Hunting
             f.body.position = Vector3.MoveTowards(f.body.position, at, dt);
             var face = Quaternion.LookRotation(f.baitDir) * Quaternion.Euler(0, Mathf.Sin(f.wiggle * .5f) * 6, 0);
             f.body.rotation = Quaternion.RotateTowards(f.body.rotation, face, 360 * dt);
+            f.heading = f.baitDir;
+            f.pace = 0;
             return true;
         }
 
@@ -374,7 +431,7 @@ namespace ProjectCE.Features.Hunting
                 lure = l;
             }
             bool gather = Curious(from, out var still);
-            for (int tries = 0; tries < 4; tries++)
+            for (int tries = 0; tries < 6; tries++)
             {
                 Vector3 at;
                 if (lure.HasValue && Random.value < LureChance)
@@ -388,8 +445,14 @@ namespace ProjectCE.Features.Hunting
                     at = still + side * Random.Range(CuriousNear, CuriousFar);
                 }
                 else
-                    at = from + Flat(Random.insideUnitCircle * WanderRange);
-                if (!SwimPoint(at, from.y, out var point)) continue;
+                {
+                    // 지금 가는 쪽 앞부터 보고(좁은 강에서는 물길을 따라가고, 뒤로 홱 돌지 않게), 안 되면 점점 넓게 본다.
+                    float spread = tries < 3 ? WanderSpread : tries < 5 ? WanderSpread * 2.4f : 180f;
+                    var dir = Quaternion.Euler(0, Random.Range(-spread, spread), 0) * f.heading;
+                    at = from + dir * Random.Range(WanderMin, WanderRange);
+                }
+                // 가벼운 검사(수심·가는 길)를 먼저 하고 물가 검사(SwimPoint)는 마지막에.
+                if (!Column(at, from.y, out _) || !PathClear(from, at) || !SwimPoint(at, from.y, out var point)) continue;
                 f.goal = point;
                 f.speed = SwimSpeed * Random.Range(.6f, 1.3f);
                 return;
@@ -440,7 +503,7 @@ namespace ProjectCE.Features.Hunting
                 for (int tries = 0; tries < 4; tries++)
                 {
                     var dir = Quaternion.Euler(0, (tries % 2 == 0 ? 1 : -1) * tries * 35f, 0) * away.normalized;
-                    if (!SwimPoint(f.body.position + dir * FleeRun, f.body.position.y, out var p)) continue;
+                    if (!SwimPoint(f.body.position + dir * FleeRun, f.body.position.y, out var p) || !PathClear(f.body.position, p)) continue;
                     f.goal = p;
                     break;
                 }
@@ -484,7 +547,7 @@ namespace ProjectCE.Features.Hunting
                 if (away.sqrMagnitude < 1e-4f) away = Random.insideUnitSphere;
                 away.y = 0;
                 var at = f.body.position + away.normalized * WanderRange;
-                if (SwimPoint(at, f.body.position.y, out var p)) f.goal = p;
+                if (SwimPoint(at, f.body.position.y, out var p) && PathClear(f.body.position, p)) f.goal = p;
                 f.flee = FleeSeconds;
             }
         }
@@ -590,7 +653,40 @@ namespace ProjectCE.Features.Hunting
                 if (!water.TryFindShore(new Vector3(at.x, nearY, at.z) + probe * InWaterProbe, .15f, out _, out _)) return false;
             if (!TrySurface(at, nearY, out float surface)) return false;
             float depth = Sea(at) ? SeaSwimDepth : SwimDepth;
-            point = new Vector3(at.x, surface - depth, at.z);
+            point = new Vector3(at.x, Column(at, nearY, out float swimY) ? swimY : surface - depth, at.z);
+            return true;
+        }
+
+        // at에 물고기가 헤엄칠 만큼 깊은 물이 있으면 헤엄칠 높이(true). 물가 찾기(TryFindShore)를 하지 않아 매 프레임 불러도 가볍다.
+        // 얕은 곳에서는 수면과 바닥 가운데쯤으로 올라와 바닥에 묻히지 않는다(연못은 수심 0.5m부터 사는데 0.35m 아래로 헤엄쳐 바닥에 닿았다).
+        bool Column(Vector3 at, float nearY, out float swimY)
+        {
+            swimY = 0;
+            if (water.TryGetPondColumn(new Vector3(at.x, nearY, at.z), out float surface, out float depth))
+            {
+                if (depth < MinFreshDepth) return false;
+                swimY = surface - Mathf.Min(SwimDepth, depth * .5f);
+                return true;
+            }
+            if (!water.TryGetWaterColumn(at, out surface, out depth) || depth < MinSeaDepth) return false;
+            swimY = surface - Mathf.Min(SeaSwimDepth, depth * .5f);
+            return true;
+        }
+
+        // from에서 to까지 곧장 헤엄쳐 가는 길이 PathStep마다 물(Column)인지. 물 밖(얕은 찌 아래 등)에서 시작했으면
+        // 물에 들어갈 때까지는 보지 않는다(물 밖에 갇히지 않게).
+        bool PathClear(Vector3 from, Vector3 to)
+        {
+            var gap = to - from;
+            gap.y = 0;
+            int steps = Mathf.CeilToInt(gap.magnitude / PathStep);
+            bool entered = Column(from, from.y, out _);
+            for (int i = 1; i < steps; i++)
+            {
+                bool ok = Column(from + gap * (i / (float)steps), from.y, out _);
+                if (ok) entered = true;
+                else if (entered) return false;
+            }
             return true;
         }
 
@@ -610,6 +706,12 @@ namespace ProjectCE.Features.Hunting
         }
 
         static Vector3 Flat(Vector2 v) => new Vector3(v.x, 0, v.y);
+
+        static Vector3 FlatDir(Vector3 v)
+        {
+            v.y = 0;
+            return v.sqrMagnitude > 1e-6f ? v.normalized : Vector3.forward;
+        }
 
         // 방장·혼자가 없애면 모두에게 알린다(참가자는 방장 소식으로만 없앤다).
         void Remove(int i)
