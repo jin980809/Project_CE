@@ -1343,7 +1343,10 @@ namespace ProjectCE.Features.Hunting
         void Think(Hare h, Vector3 p)
         {
             // A missed arrow that landed nearby is fled from instead of the player for a while.
-            var away = p - (h.scare > 0 ? h.scareFrom : NearestPlayer(p)); away.y = 0;
+            // 그 사이에 생존자가 가까이 보이면 화살 자리 대신 생존자에게서 달아난다(12-18 사용자: 화살 쪽에서 달아나다 사람 쪽으로 옴).
+            var survivor = NearestPlayer(p);
+            if (h.scare > 0 && FlatGap(p, survivor) < HareSafe * HareSafe && ClearLine(p + Vector3.up * .3f, survivor + Vector3.up * 1.2f)) h.scare = 0;
+            var away = p - (h.scare > 0 ? h.scareFrom : survivor); away.y = 0;
             float distance = away.magnitude;
             bool alarmed = distance < HareAlarm || h.scare > 0;
             var flee = distance > .03f ? away / distance : Flat(h.body.forward);

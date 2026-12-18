@@ -225,19 +225,47 @@ namespace ProjectCE.Features.Hunting
         public void Scare(Vector3 point)
         {
             if (Dead || state == State.Flee) return;
-            Flee(point, 0);
-            Herd?.Panic(this, point);
+            Flee(point, 0, true);
+            Herd?.Panic(this, point, true);
         }
 
-        /// <summary>from에서 달아난다. after초 뒤에 뛰기 시작한다(무리가 한꺼번에 똑같이 움직이지 않게).</summary>
-        public void Flee(Vector3 from, float after)
+        // 화살이 떨어진 소리에만 놀라 달아나는 중(생존자가 어디 있는지는 모름).
+        // 처음부터 생존자 자리를 아는 건 이상해서 화살 자리에서만 멀어지는데, 그 쪽이 생존자 쪽이면 사람을 향해 달려왔다(12-18 사용자).
+        // 이 동안에도 생존자를 살펴서, 보이면 그때부터 생존자에게서 달아난다.
+        bool startled;
+
+        /// <summary>
+        /// from에서 달아난다. after초 뒤에 뛰기 시작한다(무리가 한꺼번에 똑같이 움직이지 않게).
+        /// unseen: 화살 소리처럼 위협을 보지 못하고 놀란 것. 이미 본 위협(생존자·늑대)에게서 달아나는 중이면 그쪽을 그대로 피한다.
+        /// </summary>
+        public void Flee(Vector3 from, float after, bool unseen = false)
         {
             if (Dead) return;
+            if (state == State.Flee)
+            {
+                if (unseen && !startled) return;
+                threat = from;
+                if (!unseen && startled)
+                {
+                    // 소리에 놀라 달리다 위협을 봤다: 이제 그것을 피해 처음부터 다시 멀리 달아난다.
+                    startled = false;
+                    timer = FleeSeconds;
+                }
+                return;
+            }
             threat = from;
-            if (state == State.Flee) return;
+            startled = unseen;
             state = State.Flee;
             timer = FleeSeconds;
             delay = after;
+        }
+
+        // 소리에 놀라 달아나는 동안 생존자가 보이면 생존자에게서 달아난다(무리도 같이).
+        void SpotWhileStartled(Vector3 player)
+        {
+            if (Flat(player - body.position).magnitude >= SightRange || !Sees(player)) return;
+            Flee(player, 0);
+            Herd?.Panic(this, player);
         }
 
         // player: 노릴 만한 가장 가까운 생존자 발 위치, running: 뛰는 중. 늑대는 IslandField.NearestWolf로 따로 본다.
@@ -258,6 +286,7 @@ namespace ProjectCE.Features.Hunting
             timer -= dt;
             travelSpeed = 0;
             if (state != State.Flee) Watch(player, running);
+            else if (startled) SpotWhileStartled(player);
             switch (state)
             {
                 case State.Graze:
