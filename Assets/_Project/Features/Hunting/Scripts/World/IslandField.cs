@@ -4102,8 +4102,9 @@ namespace ProjectCE.Features.Hunting
             up = Vector3.up;
             var end = from + direction * distance;
             if (!StepHit(from, end, out var hit) || hit.normal.y < .7f || hit.point.y - from.y > BoarClimb) return false;
-            if (SceneryAt(hit.point, .8f, out var rock) && rock.point.y - hit.point.y > BoarRock) return false;
-            if (RockOver(hit.point, BoarRock)) return false;
+            // 나무 줄기 메시(갈래·받침뿌리)는 바위로 보지 않는다(짐승은 가운데 기둥만 막힘, TreeRing).
+            if (AnimalSceneryBelow(hit.point + Vector3.up * .8f, .8f, out var rock) && rock.point.y - hit.point.y > BoarRock) return false;
+            if (AnimalRockOver(hit.point, BoarRock)) return false;
             var delta = hit.point - from;
             if (delta.sqrMagnitude > 1e-6f)
             {
@@ -4113,7 +4114,7 @@ namespace ProjectCE.Features.Hunting
                 // 몸통이 나무 속으로 들어갔다(몸보다 좁은 나무 사이도 지나가려 함). 이제 몸 폭(AnimalBody)만 한 구로 쓸어 본다.
                 // 구는 .3~.7m 높이를 덮어 예전 두 레이 높이와 같다(그보다 낮은 돌은 지금처럼 넘는다).
                 var center = from + Vector3.up * AnimalBodyLift;
-                if (BodyBlocked(center, ray, delta.magnitude, reach)) return false;
+                if (BodyBlocked(center, ray, reach)) return false;
                 if (!BodyLeaves(center, hit.point + Vector3.up * AnimalBodyLift)) return false;
                 if (!ForkClear(from, hit.point)) return false;
             }
@@ -4123,12 +4124,10 @@ namespace ProjectCE.Features.Hunting
         }
 
         // 몸통 구를 걸음 방향으로 reach만큼 쓸어 막는 것이 있으면 true.
-        // 나무 둘레(TreeRing)가 있는 줄기는 둘레 판정이 몸을 떼어 놓으므로, 몸 앞(BoarFront 0.8m)까지 미리 보지 않고 RingFront만 본다.
-        // 0.8m를 미리 보면 기둥에 붙은 생존자에게서 0.8m 앞에서 멈춰 늑대가 물지 못했다(12-18 영상).
-        const float RingFront = .3f;
+        // 벨 수 있는 나무의 줄기 메시(뿌리·갈래까지 그대로, TreeRing이 있는 것)는 보지 않는다: 짐승은 가운데 기둥(TreeRing)만 막힌다.
         static readonly RaycastHit[] bodyHits = new RaycastHit[16];
 
-        bool BodyBlocked(Vector3 center, Vector3 ray, float step, float reach)
+        bool BodyBlocked(Vector3 center, Vector3 ray, float reach)
         {
             int n = Physics.SphereCastNonAlloc(center, AnimalBody, ray, bodyHits, reach, world.ObstacleMask, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < n; i++)
@@ -4136,10 +4135,36 @@ namespace ProjectCE.Features.Hunting
                 var h = bodyHits[i];
                 // 처음부터 겹쳐 있던 것(거리 0)은 SphereCast처럼 보지 않는다. 겹쳐 있는 몸은 BodyLeaves가 다룬다.
                 if (h.distance <= 0 && h.point == Vector3.zero) continue;
-                if (h.distance > step + RingFront && RingOf(h.collider).Radius > 0) continue;
+                if (RingOf(h.collider).Radius > 0) continue;
                 return true;
             }
             return false;
+        }
+
+        // 짐승용 SceneryAt·RockOver: from에서 아래로 distance만큼 본 가장 위의 장애물. 나무 줄기 메시는 빼고 본다
+        // (갈래·받침뿌리를 바위로 보고 그 밑·그 위로 못 가게 막았다).
+        static readonly RaycastHit[] downHits = new RaycastHit[16];
+
+        bool AnimalSceneryBelow(Vector3 from, float distance, out RaycastHit hit)
+        {
+            hit = default;
+            bool found = false;
+            int n = Physics.RaycastNonAlloc(new Ray(from, Vector3.down), downHits, distance, world.ObstacleMask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+            {
+                var h = downHits[i];
+                if (RingOf(h.collider).Radius > 0) continue;
+                if (found && h.distance >= hit.distance) continue;
+                hit = h;
+                found = true;
+            }
+            return found;
+        }
+
+        bool AnimalRockOver(Vector3 ground, float clearance)
+        {
+            float top = Mathf.Max(world.Area.max.y, ground.y) + 60f;
+            return AnimalSceneryBelow(new Vector3(ground.x, top, ground.z), top - ground.y, out var hit) && hit.point.y - ground.y > clearance;
         }
 
         // 짐승 몸통을 나타내는 구: 반지름(m)과 땅에서 띄운 중심 높이(m). 늑대(배율 1.5)·멧돼지·사슴의 몸통 반폭 정도.
@@ -4168,17 +4193,21 @@ namespace ProjectCE.Features.Hunting
             // 어느 쪽을 보고 서도 몸·머리가 나무 둘레(TreeRing) 안에 들지 않는 자리만 고른다(생겨난 뒤 방향은 아무렇게나 정해진다).
             && !ForkAway(ground, Vector3.zero, out _);
 
-        // ---- 나무 둘레: 짐승만 나무를 둥글게 비껴간다 (12-17 처음, 12-18 다시)
+        // ---- 나무 가운데 기둥: 짐승은 기둥만 막히고 뿌리·갈래는 지나간다 (12-17 처음, 12-18 다시)
         // 벨 수 있는 나무는 ResourceNode가 보이는 줄기·가지 모양 그대로의 메시 충돌체(TrunkCollider, 오목함)를 쓴다(12-14, 화살용).
         // 판다누스는 받침뿌리와 갈래 사이가 오목해서, 짐승이 그 틈에 몸을 걸치면 어느 쪽으로 가도 안쪽 면에 막혀 덜덜 떨었고(12-18 영상),
         // 생존자가 뿌리 사이에 서 있으면 다가오지 못했다. 사슴·멧돼지·늑대·새끼 늑대 모두 이 걸음 판정(BoarStep)을 쓴다.
         // (12-17·12-18 오전의 갈래 판정은 밑동 세운 캡슐만 나무로 알아봤는데, 그 캡슐은 ResourceNode가 지워 한 번도 돌지 않았다.)
-        // 그래서 짐승에게는 나무를 매끈한 원기둥으로 보게 한다: 줄기 메시에서 짐승 키 높이까지 뿌리·가지가 가장 멀리 뻗은 거리를
-        // 반지름으로 잡고, 몸통이 그 원 안으로 들어가는 걸음만 막는다. 물리 충돌체가 아니라 계산이라 화살·생존자는 그대로다.
+        // 뿌리·가지까지 덮는 큰 원(12-18 낮)은 기운 판다누스에서 원이 커져 늑대가 기둥에 붙은 생존자를 물지 못했다.
+        // 그래서 짐승 걸음에서는 줄기 메시를 아예 보지 않고(BodyBlocked·AnimalSceneryBelow), 받침뿌리 위·갈래 아래에서 가장 가는
+        // 기둥 굵기만 원기둥으로 막는다(사용자 12-18: "짐승은 중심 기둥만 인지하고 나머지는 통과"). 다리가 뿌리를, 머리가 갈래를
+        // 조금 지나가 보일 수 있다. 물리 충돌체가 아니라 계산이라 화살·도끼·생존자는 그대로 실제 줄기 모양에 막힌다.
         const string TrunkHolderName = "TrunkCollider";
-        // 원을 잴 높이: 줄기 메시 맨 아래(땅속에 조금 묻힘)부터 이만큼(m). 짐승 머리(약 1m)와 땅속 0.3~0.5m를 덮는다.
-        const float RingBand = 1.6f;
-        // 원 안쪽을 볼 범위(m): 가장 큰 원(기운 판다누스 약 1.5m) + 몸 반폭 + 머리 앞 거리보다 넉넉히.
+        // 기둥 굵기를 잴 높이: 줄기 메시 맨 아래(땅속에 조금 묻힘)부터 RingLow~RingHigh(m)를 RingSlice씩 잘라, 가장 가는 칸을 기둥으로 본다.
+        const float RingLow = .3f, RingHigh = 1.5f, RingSlice = .1f;
+        // 기둥 원이 짐승 판정에 쓰이는 높이: 맨 아래부터 이만큼(m). 바위 위처럼 이보다 높이 선 짐승은 상관없다.
+        const float RingBand = 2f;
+        // 기둥을 찾을 범위(m): 줄기 메시 충돌체가 이 안에 걸리면 본다(기운 줄기·넓은 뿌리 메시 경계까지 넉넉히).
         const float RingSearch = 3f;
         // 생겨나는 자리처럼 보는 쪽을 모를 때 둘레에 더 둘 여유(m): 머리가 어느 쪽을 봐도 원 밖이게(주둥이가 0.6~0.7m 앞).
         const float RingHead = .65f;
@@ -4198,7 +4227,6 @@ namespace ProjectCE.Features.Hunting
         // to(땅)에 선 짐승 몸통이 나무 둘레 안에 들지 않으면 true. 이미 들어 있으면(밀려 들어감 등) 더 깊이 들어가지 않는 걸음은
         // 허락한다(둘레를 따라 미끄러지며 빠져나오게).
         // 몸통만 본다: 12-18 오전에는 머리(앞 0.65m)도 원 밖에 두게 해서, 기둥에 붙은 생존자에게 늑대 주둥이가 닿지 못해 물지 못했다.
-        // 머리가 갈래 쪽으로 조금 들어가 보이는 것은 줄기 충돌체(몸통 높이)가 막아 줄기 속까지는 들어가지 않는다.
         bool ForkClear(Vector3 from, Vector3 to)
         {
             float there = RingDepth(to, 0, out _);
@@ -4257,12 +4285,18 @@ namespace ProjectCE.Features.Hunting
 
         static readonly List<Vector3> ringVertices = new List<Vector3>();
 
-        // 축: 줄기 메시 맨 아래 0.3m 정점들의 가운데(받침뿌리가 고르게 퍼진 밑동 한가운데).
-        // 반지름: 맨 아래부터 RingBand까지 정점이 축에서 가장 멀리 떨어진 거리(받침뿌리·갈래·기운 줄기 모두).
+        // 정점이 이보다 적은 칸은 줄기 한쪽만 걸렸을 수 있어 기둥으로 보지 않는다.
+        const int RingSliceMinVertices = 6;
+        // 기둥 반지름의 최소값(m)과, 기둥 칸을 못 찾았을 때 밑동 가운데에 둘 반지름(m).
+        const float RingMinRadius = .12f, RingFallbackRadius = .25f;
+
+        // 맨 아래부터 RingLow~RingHigh를 RingSlice씩 잘라 칸마다 정점의 가운데와 거기서 가장 먼 거리를 잰다.
+        // 받침뿌리 칸과 갈래 칸은 여러 덩어리가 벌어져 있어 그 거리가 크고, 그 사이의 기둥 칸이 가장 가늘다. 그 칸을 기둥으로 쓴다.
         static TreeRing MeasureRing(MeshCollider mesh)
         {
             ringVertices.Clear();
             mesh.sharedMesh.GetVertices(ringVertices);
+            if (ringVertices.Count == 0) return default;
             var toWorld = mesh.transform.localToWorldMatrix;
             float bottom = float.MaxValue;
             for (int i = 0; i < ringVertices.Count; i++)
@@ -4270,23 +4304,41 @@ namespace ProjectCE.Features.Hunting
                 ringVertices[i] = toWorld.MultiplyPoint3x4(ringVertices[i]);
                 bottom = Mathf.Min(bottom, ringVertices[i].y);
             }
-            if (ringVertices.Count == 0) return default;
             var axis = Vector3.zero;
-            int count = 0;
-            foreach (var v in ringVertices)
-                if (v.y <= bottom + .3f) { axis += v; count++; }
-            axis /= Mathf.Max(count, 1);
-            float top = bottom + RingBand, radius = 0;
-            foreach (var v in ringVertices)
+            float radius = float.MaxValue;
+            for (float low = bottom + RingLow; low < bottom + RingHigh; low += RingSlice)
             {
-                if (v.y > top) continue;
-                radius = Mathf.Max(radius, Mathf.Sqrt((v.x - axis.x) * (v.x - axis.x) + (v.z - axis.z) * (v.z - axis.z)));
+                float high = low + RingSlice;
+                var middle = Vector3.zero;
+                int count = 0;
+                foreach (var v in ringVertices)
+                    if (v.y >= low && v.y < high) { middle += v; count++; }
+                if (count < RingSliceMinVertices) continue;
+                middle /= count;
+                float reach = 0;
+                foreach (var v in ringVertices)
+                    if (v.y >= low && v.y < high)
+                        reach = Mathf.Max(reach, Mathf.Sqrt((v.x - middle.x) * (v.x - middle.x) + (v.z - middle.z) * (v.z - middle.z)));
+                if (reach >= radius) continue;
+                radius = reach;
+                axis = middle;
             }
+            if (radius == float.MaxValue)
+            {
+                // 기둥 칸을 못 찾음(정점이 아주 적은 메시): 맨 아래 정점들 가운데에 작은 기둥을 둔다.
+                int count = 0;
+                foreach (var v in ringVertices)
+                    if (v.y <= bottom + RingLow) { axis += v; count++; }
+                axis /= Mathf.Max(count, 1);
+                radius = RingFallbackRadius;
+            }
+            radius = Mathf.Max(radius, RingMinRadius);
+            float top = bottom + RingBand;
             ringVertices.Clear();
 #if UNITY_EDITOR
-            // 둘레를 잰 나무 확인용(같은 모델은 한 번). Gizmos를 켜면 둘레가 초록 원으로 보인다(OnDrawGizmos).
+            // 기둥을 잰 나무 확인용(같은 모델은 한 번). Gizmos를 켜면 기둥이 초록 원으로 보인다(OnDrawGizmos).
             if (ringLogged.Add(mesh.sharedMesh.name))
-                Debug.Log($"[IslandField] 짐승용 나무 둘레: {mesh.sharedMesh.name} 반지름 {radius:0.00}m (축 {axis}, 높이 {bottom:0.0}~{top:0.0})");
+                Debug.Log($"[IslandField] 짐승용 나무 기둥: {mesh.sharedMesh.name} 반지름 {radius:0.00}m (축 {axis}, 높이 {bottom:0.0}~{top:0.0})");
 #endif
             return new TreeRing { Axis = axis, Radius = radius, Bottom = bottom, Top = top };
         }
