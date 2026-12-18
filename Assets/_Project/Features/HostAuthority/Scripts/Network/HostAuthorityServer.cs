@@ -136,6 +136,15 @@ namespace ProjectCE.Features.HostAuthority
             if (Positions.TryGetValue(conn.connectionId, out var trusted)) trusted.Release(TrustedPosition.WakeSeconds);
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        /// <summary>방장: 그 사람이 테스트 이동(구조물 이동 창)으로 옮겨졌다. 잠깐 보고 위치를 바로 믿는다. 출시 빌드에는 없다.</summary>
+        public static void NoteDebugTravel(NetworkConnectionToClient conn)
+        {
+            if (conn == null || conn is LocalConnectionToClient) return;
+            if (Positions.TryGetValue(conn.connectionId, out var trusted)) trusted.Release(TrustedPosition.DebugTravelSeconds);
+        }
+#endif
+
         /// <summary>방장이 믿는 그 사람 위치. 아바타가 없으면(접속 직후) null.</summary>
         public static Vector3? PositionOf(NetworkConnectionToClient conn)
         {

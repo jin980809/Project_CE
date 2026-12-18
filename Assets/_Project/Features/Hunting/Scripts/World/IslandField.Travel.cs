@@ -20,11 +20,17 @@ namespace ProjectCE.Features.Hunting
             ahead.y = 0f;
             knock = Vector3.zero;
             TeleportPlayer(point);
+            // 멀티 참가자면 방장이 믿는 위치가 초당 9m씩만 따라와 그동안 연료통 내려놓기·채집 등이 거절된다.
+            // 로컬 멀티(NetworkSurvivor)가 이 숫자가 바뀐 것을 보고 방장에게 알린다.
+            DebugTravelCount++;
             if (ahead.sqrMagnitude > .01f) _player.rotation = Quaternion.LookRotation(ahead);
             // 수백 m를 카메라가 미끄러지듯 따라가지 않게 바로 붙인다.
             snapCamera = true;
             return true;
         }
+
+        /// <summary>테스트 이동을 한 횟수. 바뀌면 순간이동한 것이다.</summary>
+        public int DebugTravelCount { get; private set; }
 
         /// <summary>내 생존자의 지금 자리(돌아가기용).</summary>
         public Vector3 DebugPosition => _player != null ? _player.position : default;
