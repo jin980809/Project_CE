@@ -607,8 +607,19 @@ namespace ProjectCE.Features.Hunting
         {
             Bounds bounds = world.Area;
             var ray = new Ray(new Vector3(at.x, bounds.max.y + 1, at.z), Vector3.down);
-            return world.Ground(ray, out hit, bounds.size.y + 2) && hit.point.y > -.04f;
+            bool found = world.Ground(ray, out hit, bounds.size.y + 2) && hit.point.y > -.04f;
+            // 늑대 굴 안: 지형은 굴 바닥 판 속에 있다. 짐승이 굴 바닥 위를 걷게 바닥 높이로 올린다(12-18, Core GimmickSpots).
+            if (found && GimmickSpots.TryGetHollowFloor(hit.point, AnimalHeadroom, out var floor, out var up))
+            {
+                hit.point = floor;
+                hit.normal = up;
+            }
+            return found;
         }
+
+        // 속 빈 구조물(늑대 굴) 안을 짐승이 지나가려면 바닥에서 천장까지 있어야 하는 높이(m). 우두머리 늑대 키에 여유를 둔다.
+        // 벽과 바닥이 만나 천장이 낮아지는 곳은 굴 안으로 치지 않아 벽처럼 막힌다.
+        const float AnimalHeadroom = 1.3f;
 
         // 연못 물 안인지(물가선 그대로, 여유 없음).
         bool InPond(Vector3 point) => waterMap != null && waterMap.TryGetPondColumn(point, out _, out _);
@@ -744,8 +755,15 @@ namespace ProjectCE.Features.Hunting
         {
             float top = Mathf.Max(world.Area.max.y, ground.y) + 60f;
             var ray = new Ray(new Vector3(ground.x, top, ground.z), Vector3.down);
-            return world.Obstacle(ray, out var hit, top - ground.y) && hit.point.y - ground.y > clearance;
+            if (!world.Obstacle(ray, out var hit, top - ground.y) || hit.point.y - ground.y <= clearance) return false;
+            // 속 빈 늑대 굴 안(천장 밑 빈 곳)은 지붕이 덮고 있어도 바위 속이 아니다(12-18 사용자: 우두머리가 굴에 끼임).
+            // 예전에는 굴 안 어디서도 걸음이 막혀, 굴로 따라 들어가거나 덮치기로 내려앉으면 빠져나오지 못했다.
+            return !GimmickSpots.TryGetHollowFloor(ground, AnimalHeadroom, out _, out _);
         }
+
+        /// <summary>짐승이 내려앉을 수 있는 땅(바위 속·밑이 아니고 몸이 들어감). 우두머리 덮치기 자리를 고를 때 쓴다.</summary>
+        internal bool LandingPoint(Vector3 at, out Vector3 point) =>
+            GroundAt(at, out point) && !RockOver(point, BoarRock) && AnimalFits(point);
 
         // ---- 생존자 이동: CharacterController(캡슐)로 물리 충돌한다.
         // 예전에는 레이 몇 줄로 설 곳·막힘을 직접 판정했는데, 둥근 바위·비스듬한 면에서 걸리거나 빠지는 문제가 계속 생겨 바꿨다.
@@ -841,9 +859,20 @@ namespace ProjectCE.Features.Hunting
         // 서지 못하는 면에서 미끄러지는 방향(바깥쪽, 위쪽 비율): 약 53° 비탈처럼 빠르게 가장자리로 내려간다.
         static readonly Vector2 NoStandTilt = new Vector2(.8f, .6f);
 
+        // 굴 안으로 보려면 발 위로 같은 구조물 천장까지 있어야 하는 높이(m). 겉면의 작은 턱 밑(몸이 들어가지 않음)은 굴 안으로 치지 않는다.
+        const float NoStandRoof = 1f;
+        // 천장 밑이라도 겉면 한도(top)보다 이만큼(m)까지만 선다. 굴 안 바닥은 벽 쪽에서 굴 바닥+0.5m까지 오른다.
+        // 12-18 사용자: 입구 양옆 바위(굴 바닥에서 1.1~1.3m, 위를 입구 아치가 덮음)가 천장 밑으로 쳐져 올라설 수 있었다.
+        const float NoStandRoofRise = .4f;
+
         // at(발 높이)에서 surface 위에 설 수 있는 가장 낮은 법선 y값. 늑대 굴처럼 올라서지 못하게 한 면은 정한 높이 위에서는 서지 못한다(12-17 사용자).
-        float StandLimitAt(Collider surface, Vector3 at) =>
-            GimmickSpots.TryGetNoStand(surface, out _, out float top) && at.y > top ? NoStandLimit : StandLimit(surface);
+        // 같은 구조물 천장 밑(굴 안)은 조금 더 높이까지 선다(12-18: 겉면 한도를 낮추면서 굴 안 바닥이 막히지 않게).
+        float StandLimitAt(Collider surface, Vector3 at)
+        {
+            if (!GimmickSpots.TryGetNoStand(surface, out _, out float top) || at.y <= top) return StandLimit(surface);
+            bool inside = at.y <= top + NoStandRoofRise && GimmickSpots.UnderRoof(surface, at, NoStandRoof);
+            return inside ? StandLimit(surface) : NoStandLimit;
+        }
 
         // 다 짓지 않은 건축 부지는 지나갈 수 있다(예전 판정과 같음). 몸 가까운 부품마다 충돌을 켜고 끈다.
         void IgnoreUnfinishedConstruction()
