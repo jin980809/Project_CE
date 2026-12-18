@@ -11,7 +11,7 @@ namespace ProjectCE.Features.WorldGen
     {
         static readonly Color DeepSea = Hex(0x24506a), ShallowSea = Hex(0x3a87a8);
         static readonly Color Sand = Hex(0xc9b48a), Grass = Hex(0x3f6a44), Rock = Hex(0x8a8478), Tree = Hex(0x2c4f33);
-        static readonly Color PondMark = Hex(0x6ec3ea), CaveMark = Hex(0x1e1b18);
+        static readonly Color PondMark = Hex(0x6ec3ea), DeepRiverMark = Hex(0x1d4f9c), CaveMark = Hex(0x1e1b18), MudMark = Hex(0x6b4f3a);
         static readonly Color PlaneMark = Hex(0xf2f2ea);
         // 밝히지 않은 곳: 빈 양피지 종이색.
         static readonly Color Parchment = Hex(0xd8c8a2);
@@ -19,24 +19,36 @@ namespace ProjectCE.Features.WorldGen
 
         public static Texture2D Paint(IslandMap map)
         {
+            var pixels = PaintPixels(map, out int size);
+            return MakeTexture("IslandMap", size, pixels);
+        }
+
+        /// <summary>그림의 색 배열만 만듭니다. 텍스처를 만들지 않아 다른 스레드에서도 돌릴 수 있습니다(대기실 미니맵).</summary>
+        public static Color32[] PaintPixels(IslandMap map, out int size)
+        {
             var f = map.Field;
             float metersPerPixel = PixelSize(f);
-            int size = Mathf.Max(1, Mathf.RoundToInt(f.Size / metersPerPixel));
-            var pixels = new Color32[size * size];
-            for (int y = 0; y < size; y++)
+            int res = Mathf.Max(1, Mathf.RoundToInt(f.Size / metersPerPixel));
+            var pixels = new Color32[res * res];
+            for (int y = 0; y < res; y++)
             {
                 float z = f.Origin + (y + .5f) * metersPerPixel;
-                for (int x = 0; x < size; x++)
-                    pixels[y * size + x] = Ground(map, f.Origin + (x + .5f) * metersPerPixel, z, metersPerPixel);
+                for (int x = 0; x < res; x++)
+                    pixels[y * res + x] = Ground(map, f.Origin + (x + .5f) * metersPerPixel, z, metersPerPixel);
             }
 
-            IslandSurfacePainter.ForPondCells(map, size, (z, x, edge, cell) =>
+            IslandSurfacePainter.ForPondCells(map, res, (z, x, edge, cell) =>
             {
-                if (edge >= 0f) pixels[z * size + x] = PondMark;
-            });
+                if (edge >= 0f) pixels[z * res + x] = PondMark;
+            }, mud: false);
+            // 멧돼지 진흙탕은 마실 수 없으므로 연못과 다른 색으로 그린다.
+            IslandSurfacePainter.ForPondCells(map, res, (z, x, edge, cell) =>
+            {
+                if (edge >= 0f) pixels[z * res + x] = MudMark;
+            }, mud: true);
             var scatter = map.Rules.Scatter;
             foreach (var t in map.TerrainTrees)
-                Dot(pixels, size, t.Position, 1.2f * t.Scale, f.Origin, metersPerPixel, Tree);
+                Dot(pixels, res, t.Position, 1.2f * t.Scale, f.Origin, metersPerPixel, Tree);
             foreach (var o in map.Objects)
             {
                 var rule = scatter[o.Rule];
@@ -44,21 +56,32 @@ namespace ProjectCE.Features.WorldGen
                 if (rule.Formation == IslandFormationPart.None && rule.Radius < 1f) continue;
                 bool rock = rule.Formation != IslandFormationPart.None;
                 float radius = Mathf.Max(rock ? 2f : 1.2f, rule.Radius * o.Scale);
-                Dot(pixels, size, o.Position, radius, f.Origin, metersPerPixel, rock ? Rock : Tree);
+                Dot(pixels, res, o.Position, radius, f.Origin, metersPerPixel, rock ? Rock : Tree);
             }
+            // 강은 물가의 돌과 나무에 덮여 끊겨 보이지 않게 그 위에 그린다.
+            if (map.River != null)
+                foreach (var r in map.River.Points)
+                {
+                    if (f.SampleCoast(r.At.x, r.At.y) <= 0f) continue;
+                    // 헤엄쳐야 하는 깊은 구간은 짙은 파랑.
+                    bool deep = r.Depth > IslandLandmarks.RiverWadeDepth;
+                    Dot(pixels, res, new Vector3(r.At.x, 0f, r.At.y), Mathf.Max(r.HalfWidth, 3f), f.Origin, metersPerPixel, deep ? DeepRiverMark : PondMark);
+                }
 
             // 필수 구조물(레벨 요청서 L01). 확인하기 쉽게 지도에 표시합니다.
             foreach (var l in map.Landmarks)
             {
                 switch (l.Kind)
                 {
-                    case IslandLandmarkKind.Cave: Dot(pixels, size, l.Position, l.Radius, f.Origin, metersPerPixel, CaveMark); break;
-                    case IslandLandmarkKind.BigTree: Dot(pixels, size, l.Position, 5f, f.Origin, metersPerPixel, Tree); break;
-                    case IslandLandmarkKind.Plane: Dot(pixels, size, l.Position, 5f, f.Origin, metersPerPixel, PlaneMark); break;
+                    case IslandLandmarkKind.BananaSpring: Dot(pixels, res, l.Position, 3f, f.Origin, metersPerPixel, PondMark); break;
+                    case IslandLandmarkKind.Cave: Dot(pixels, res, l.Position, l.Radius, f.Origin, metersPerPixel, CaveMark); break;
+                    case IslandLandmarkKind.BigTree: Dot(pixels, res, l.Position, 5f, f.Origin, metersPerPixel, Tree); break;
+                    case IslandLandmarkKind.Plane: Dot(pixels, res, l.Position, 5f, f.Origin, metersPerPixel, PlaneMark); break;
                 }
             }
             // 연료통·화물 잔해는 그리지 않는다(기획서 9-3: 연료통은 섬에 놓인 단서로 찾는다, 12-11 사용자 결정).
-            return MakeTexture("IslandMap", size, pixels);
+            size = res;
+            return pixels;
         }
 
         /// <summary>

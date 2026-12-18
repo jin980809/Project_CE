@@ -7,7 +7,8 @@ namespace ProjectCE.Features.Hunting
     // 사슴만의 목록·만들기·치우기는 여기에 모은다. 서식지 모드에서는 WildlifeSpawner가 늑대 영역 밖에 무리를 낸다.
     public sealed partial class IslandField
     {
-        const string DeerModel = "Hunting/Models/FieldDeer";
+        // preview/animal(12-15): Animal pack 사슴. 무리마다 한 마리(우두머리)는 예전 CastEmber 사슴을 수사슴으로 쓴다(12-17).
+        const string DeerModel = "Hunting/Models/Pack/Deer/Deer_Rig", StagModel = "Hunting/Models/FieldDeer";
         // CastEmber 사슴은 원본이 작아서(머리 높이 약 1m) 1.5배로 키운다. 걸음 박자·화살 판정·랙돌은 몸 크기를 따라간다.
         const float DeerScale = 1.5f;
         // 무리를 처음 둘 때 사슴 사이 거리(m).
@@ -38,21 +39,24 @@ namespace ProjectCE.Features.Hunting
             }
         }
 
-        FieldDeer AddDeerAt(Vector3 point, Quaternion rotation)
+        FieldDeer AddDeerAt(Vector3 point, Quaternion rotation, bool stag = false)
         {
             var body = new GameObject("Deer " + (++deerCount)).transform;
             body.SetParent(deerRoot, false);
             body.SetPositionAndRotation(point, rotation);
             body.localScale = Vector3.one * DeerScale;
-            // 사슴은 자기 머티리얼(Deer_Coat, 텍스처 털)을 그대로 쓴다.
-            var model = Instantiate(Resources.Load<GameObject>(DeerModel), body, false);
-            var d = new FieldDeer(this, body, model, fur);
+            // 사슴은 자기 머티리얼(텍스처 털)을 그대로 쓴다. 수사슴 모델이 없으면 보통 사슴으로 둔다.
+            var stagPrefab = stag ? Resources.Load<GameObject>(StagModel) : null;
+            if (stag && !stagPrefab) Debug.LogWarning("[Deer] 수사슴 모델(" + StagModel + ")이 없어 보통 사슴으로 둡니다.");
+            stag = stagPrefab != null;
+            var model = Instantiate(stag ? stagPrefab : Resources.Load<GameObject>(DeerModel), body, false);
+            var d = new FieldDeer(this, body, model, fur, stag);
             deer.Add(d);
-            d.NetId = Announce(WildlifeKind.Deer, d, body);
+            d.NetId = Announce(stag ? WildlifeKind.Stag : WildlifeKind.Deer, d, body);
             return d;
         }
 
-        // point 둘레에 count마리 무리. 첫 마리가 우두머리.
+        // point 둘레에 count마리 무리. 첫 마리가 우두머리이고 수사슴이다(12-17: 무리마다 한 마리).
         int AddDeerHerd(Vector3 point, int count)
         {
             var herd = new DeerHerd();
@@ -61,7 +65,7 @@ namespace ProjectCE.Features.Hunting
             {
                 var at = i == 0 ? point : point + Quaternion.Euler(0, yaw + i * 95, 0) * Vector3.forward * HerdSpread;
                 if (!OpenGround(at, out var ground, out _)) continue;
-                var d = AddDeerAt(ground, Quaternion.Euler(0, yaw + Random.Range(-40f, 40f), 0));
+                var d = AddDeerAt(ground, Quaternion.Euler(0, yaw + Random.Range(-40f, 40f), 0), herd.Members.Count == 0);
                 d.Herd = herd;
                 herd.Members.Add(d);
             }

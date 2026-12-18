@@ -17,11 +17,11 @@ namespace ProjectCE.Features.Escape
         [Header("연료통 양 (L02 기준 섬 배치, 시트에 없는 값)")]
         [Tooltip("시작 안전 위치의 첫 연료통(L).")]
         [Min(0)] public float StartCanLiters = 1f;
-        [Tooltip("해안·작은 섬의 미량 연료통 하나(L). 섬에 5개.")]
+        [Tooltip("해안·작은 섬의 미량 연료통 하나(L). 섬에 3개.")]
         [Min(0)] public float TraceCanLiters = 1f;
         [Tooltip("큰 나무 꼭대기 연료통(L).")]
         [Min(0)] public float BigTreeCanLiters = 6f;
-        [Tooltip("동굴 연료통(L).")]
+        [Tooltip("동굴 연료통(L). 동굴 안은 다음 범위라 지금 섬에는 이 통이 없다.")]
         [Min(0)] public float CaveCanLiters = 8f;
         [Tooltip("멧돼지 서식지 연료통(L).")]
         [Min(0)] public float BoarHabitatCanLiters = 16f;
@@ -80,7 +80,7 @@ namespace ProjectCE.Features.Escape
         [TextArea] public string StatusWaitHostLine = "비행기는 고쳤어. 떠날지는 방장이 정해 줘. ({0}/{1})";
         [TextArea] public string FullLine = "탱크가 꽉 찼어. 더는 못 넣어.";
 
-        /// <summary>구조물에 놓인 통 하나에 든 연료(L). 기준 섬 합계: 1 + 6 + 8 + 16 + 16 + 16 + 1×5 = 68L.</summary>
+        /// <summary>구조물에 놓인 통 하나에 든 연료(L). L01 6장 합계: 6 + 16 + 16 + 16 + 1×3 = 57L(동굴 통은 다음 범위).</summary>
         public float LitersFor(FuelSite site) => site switch
         {
             FuelSite.Start => StartCanLiters,
@@ -93,8 +93,8 @@ namespace ProjectCE.Features.Escape
             _ => StartCanLiters,
         };
 
-        /// <summary>최대 급유량(L). 시트 FuelMax(10000 = 100L).</summary>
-        public float Max => Tables.Config.FuelMax is int v ? v / 100f : FallbackMax;
+        /// <summary>최대 급유량(L). 시트의 FuelMax가 없어져서(12/16, 통 개수 기준으로 바뀜) 여기 값을 쓴다.</summary>
+        public float Max => FallbackMax;
 
         private static EscapeTuning _current;
 

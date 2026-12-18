@@ -76,7 +76,7 @@ namespace ProjectCE.Features.Survival
         /// <summary>지금 물속에 있는지(Tick에 넘긴 값). 젖음보다 목표 체온이 더 내려간다.</summary>
         public bool InWater { get; private set; }
 
-        // inWater: 물속에 서 있거나 헤엄치는 중(연못에 숨기 페널티, 12-15). 나오면 WetSeconds 동안 젖어 있고 불 곁에서는 빨리 마른다.
+        // inWater: 물속에 서 있거나 헤엄치는 중(연못에 숨기 페널티, 12-15). 낮에는 목표가 조금만, 밤에는 크게 내려간다. 나오면 WetSeconds 동안 젖어 있고 불 곁에서는 빨리 마른다.
         public void Tick(float dt, bool night, bool nearFire, bool torch, Rest rest, float fever, Weather weather = Weather.Clear, TravelWear clothing = default, bool inWater = false)
         {
             InWater = inWater;
@@ -99,8 +99,9 @@ namespace ProjectCE.Features.Survival
                     else if (torch) target += tuning.TorchBonus;
                     break;
             }
-            if (inWater) target += tuning.InWaterOffset;
-            else if (Wet) target += tuning.WetOffset;
+            // 낮에는 물에 들어가도 조금만 내려간다(12-15). 밤 값은 예전 그대로.
+            if (inWater) target += tuning.InWaterOffset(night);
+            else if (Wet) target += tuning.WetOffset(night);
             Target = Mathf.Clamp(target + fever, tuning.MinTarget, tuning.MaxTarget);
             float rate = Target > Current ? tuning.WarmPerSecond : tuning.CoolPerSecond;
             if (Target < tuning.BaseTarget && Target < Current) rate *= clothing.CoolingMultiplier;

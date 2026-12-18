@@ -103,6 +103,9 @@ namespace ProjectCE.Core.Api
         public Task<JoinRoomResult> JoinRoomAsync(long roomId, string password = null, CancellationToken ct = default) =>
             SendJsonAsync<JoinRoomResult>("POST", $"/api/v1/rooms/{roomId}/join", new { password }, ct);
 
+        public Task<RoomReturn> ReturnToRoomAsync(long roomId, CancellationToken ct = default) =>
+            SendJsonAsync<RoomReturn>("POST", $"/api/v1/rooms/{roomId}/return", null, ct);
+
         public Task<JoinTicketOwner> VerifyJoinTicketAsync(long roomId, string ticket, CancellationToken ct = default) =>
             SendJsonAsync<JoinTicketOwner>("POST", $"/api/v1/rooms/{roomId}/tickets/verify", new { ticket }, ct);
 
@@ -160,6 +163,21 @@ namespace ProjectCE.Core.Api
 
         private static string SavePath(long worldId, SaveSlot slot) =>
             $"/api/v1/worlds/{worldId}/saves/{(slot == SaveSlot.Morning ? "morning" : "latest")}";
+
+        // ---- 기획 수치표 ----
+
+        public async Task<TablePackage> GetLatestTablesAsync(IReadOnlyList<string> structure, CancellationToken ct = default)
+        {
+            var body = Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(new { structure }, Json));
+            return ReadTables(await SendAsync("POST", "/api/v1/tables/current", body, "application/json", null, DefaultTimeoutSeconds, ct));
+        }
+
+        public async Task<TablePackage> GetTablesAsync(long version, CancellationToken ct = default) =>
+            ReadTables(await SendAsync("GET", $"/api/v1/tables/versions/{version}", null, null, null, DefaultTimeoutSeconds, ct));
+
+        // 204(이 빌드에 맞는 배포본 없음)면 본문이 비어 있다.
+        private static TablePackage ReadTables(Response response) =>
+            response.Body.Length == 0 ? null : TablePackage.Parse(Encoding.UTF8.GetString(response.Body));
 
         // ---- 공통 ----
 

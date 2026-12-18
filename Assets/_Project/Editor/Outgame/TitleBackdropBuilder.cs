@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using ProjectCE.Features.Outgame;
 using ProjectCE.Features.WorldGen;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -34,8 +35,8 @@ namespace ProjectCE.Editor
         private const string TerrainDataPath = "Assets/_Project/Features/Outgame/Backdrop/TitleBackdrop_Terrain.asset";
 
         // WorldGen 에셋(메뉴 ProjectCE/WorldGen의 프로필 빌더가 만든 것). 그 빌더는 다른 에디터 어셈블리라 경로만 같게 둔다.
-        private const string SettingsPath = "Assets/_Project/Data/WorldGen/IslandSeedSettings_Default.asset";
-        private const string ProfilePath = "Assets/_Project/Data/WorldGen/IslandBiomeProfile_PureNature.asset";
+        internal const string SettingsPath = "Assets/_Project/Data/WorldGen/IslandSeedSettings_Default.asset";
+        internal const string ProfilePath = "Assets/_Project/Data/WorldGen/IslandBiomeProfile_PureNature.asset";
 
         /// <summary>배경 섬 시드. 서버 기본 시드와 같은 섬. 바꾸면 다른 섬이 배경이 된다.</summary>
         public const ulong Seed = 12345;
@@ -53,8 +54,7 @@ namespace ProjectCE.Editor
         public const string LobbyCameraPoseName = "LobbyCameraPose";
         public const string LobbyStageName = "LobbyStage";
 
-        // 대기실 자리 4칸의 가운데 x와 발밑 y(1920x1080 화면, 왼쪽 아래가 0). OutgameSceneBuilder.WaitingRoomScreen의 자리 칸과 맞춘다.
-        private static readonly float[] LobbySeatScreenX = { 960f - 759f, 960f - 543f, 960f - 327f, 960f - 111f };
+        // 대기실 자리 칸의 발밑 y(1920x1080 화면, 왼쪽 아래가 0). 가로 위치는 자리 칸과 같이 LobbySeatLayout에서 받는다.
         private const float LobbyFeetScreenY = 310f;
 
         // 타이틀에서도 움직여야 하는 꾸밈 스크립트만 남긴다(모닥불 깜빡임, 바다에 뜬 것 흔들림). 나머지 게임 스크립트는 지운다.
@@ -220,17 +220,17 @@ namespace ProjectCE.Editor
             return t;
         }
 
-        // 대기실 자리 4칸 아래 땅에 설 자리(LobbyStage/Spot1~4)를 둔다. 나중에 캐릭터 모델을 여기에 세운다.
+        // 대기실 자리 칸 아래 땅에 설 자리(LobbyStage/Spot1~6)를 둔다. 나중에 캐릭터 모델을 여기에 세운다.
         // 자리 칸 발밑(1920x1080 기준 화면 좌표)에서 카메라 광선을 쏴 땅에 닿는 곳. 캐릭터는 카메라를 본다.
         private static List<Transform> PlaceLobbySpots(Transform root, Camera lobbyCam, Terrain terrain)
         {
             var stage = new GameObject(LobbyStageName).transform;
             stage.SetParent(root, false);
             var spots = new List<Transform>();
-            for (var i = 0; i < LobbySeatScreenX.Length; i++)
+            for (var i = 0; i < LobbySeatLayout.Count; i++)
             {
                 // 에디터에서는 Game 창 크기가 제각각이라 화면 비율(0~1)로 쏜다.
-                var ray = lobbyCam.ViewportPointToRay(new Vector3(LobbySeatScreenX[i] / 1920f, LobbyFeetScreenY / 1080f, 0f));
+                var ray = lobbyCam.ViewportPointToRay(new Vector3((960f + LobbySeatLayout.X(i)) / 1920f, LobbyFeetScreenY / 1080f, 0f));
                 var point = HitGround(ray, terrain) ?? ray.GetPoint(8f);
                 var spot = new GameObject($"Spot{i + 1}").transform;
                 spot.SetParent(stage, false);

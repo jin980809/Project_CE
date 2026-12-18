@@ -1,6 +1,7 @@
 {
   "table": "items",
   "rows": [
+    { "id": "raft_sail_kit", "name": "뗏목 돛 키트", "category": "placeable", "stack": 1, "hold": false, "legacy": "RaftSailKit" },
     { "id": "wood", "sheet": 6501, "category": "material", "hold": false, "legacy": "Wood" },
     { "id": "stone", "sheet": 6502, "category": "material", "hold": false, "legacy": "Stone" },
     { "id": "cloth", "name": "천", "category": "material", "stack": 0, "hold": false, "legacy": "Cloth" },
@@ -54,6 +55,24 @@
     { "id": "stone_knife", "name": "돌칼", "category": "tool", "stack": 1, "hold": true, "durability": 60, "legacy": "StoneKnife" },
     { "id": "island_fedora", "name": "밀짚 모자", "category": "equipment", "stack": 1, "hold": false, "legacy": "IslandFedora" },
     { "id": "hawaiian_shirt", "name": "하와이안 셔츠", "category": "equipment", "stack": 1, "hold": false, "legacy": "HawaiianShirt" },
-    { "id": "cotton_shorts", "name": "면 반바지", "category": "equipment", "stack": 1, "hold": false, "legacy": "CottonShorts" }
+    { "id": "cotton_shorts", "name": "면 반바지", "category": "equipment", "stack": 1, "hold": false, "legacy": "CottonShorts" },
+    { "id": "raft_kit", "name": "뗏목 키트", "category": "placeable", "stack": 1, "hold": false, "legacy": "RaftKit" },
+    { "id": "lookout_kit", "name": "정찰 망루 키트", "category": "placeable", "stack": 1, "hold": false, "legacy": "LookoutKit" },
+    { "id": "hat_red", "name": "빨간 띠 모자", "category": "equipment", "stack": 1, "hold": false, "legacy": "HatRed" },
+    { "id": "hat_navy", "name": "남색 띠 모자", "category": "equipment", "stack": 1, "hold": false, "legacy": "HatNavy" },
+    { "id": "hat_white", "name": "흰 모자", "category": "equipment", "stack": 1, "hold": false, "legacy": "HatWhite" },
+    { "id": "hat_dark", "name": "짙은 갈색 모자", "category": "equipment", "stack": 1, "hold": false, "legacy": "HatDark" },
+    { "id": "shirt_sunset_palm", "name": "노을 야자 셔츠", "category": "equipment", "stack": 1, "hold": false, "legacy": "ShirtSunsetPalm" },
+    { "id": "shirt_navy_wave", "name": "남색 파도 셔츠", "category": "equipment", "stack": 1, "hold": false, "legacy": "ShirtNavyWave" },
+    { "id": "shirt_cream_leaf", "name": "크림 잎 셔츠", "category": "equipment", "stack": 1, "hold": false, "legacy": "ShirtCreamLeaf" },
+    { "id": "shirt_mint_pineapple", "name": "파인애플 셔츠", "category": "equipment", "stack": 1, "hold": false, "legacy": "ShirtMintPineapple" },
+    { "id": "shorts_navy", "name": "남색 반바지", "category": "equipment", "stack": 1, "hold": false, "legacy": "ShortsNavy" },
+    { "id": "shorts_olive", "name": "올리브 반바지", "category": "equipment", "stack": 1, "hold": false, "legacy": "ShortsOlive" },
+    { "id": "shorts_brick", "name": "벽돌색 반바지", "category": "equipment", "stack": 1, "hold": false, "legacy": "ShortsBrick" },
+    { "id": "shorts_stripe", "name": "줄무늬 반바지", "category": "equipment", "stack": 1, "hold": false, "legacy": "ShortsStripe" },
+    { "id": "sneakers_white", "name": "흰 운동화", "category": "equipment", "stack": 1, "hold": false, "durability": 100, "legacy": "SneakersWhite" },
+    { "id": "sneakers_black", "name": "검은 운동화", "category": "equipment", "stack": 1, "hold": false, "durability": 100, "legacy": "SneakersBlack" },
+    { "id": "sneakers_red", "name": "빨간 운동화", "category": "equipment", "stack": 1, "hold": false, "durability": 100, "legacy": "SneakersRed" },
+    { "id": "sneakers_navy", "name": "남색 운동화", "category": "equipment", "stack": 1, "hold": false, "durability": 100, "legacy": "SneakersNavy" }
   ]
 }

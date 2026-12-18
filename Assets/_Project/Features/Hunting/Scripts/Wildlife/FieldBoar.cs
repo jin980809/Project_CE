@@ -5,6 +5,9 @@ namespace ProjectCE.Features.Hunting
     // 첫 적대 동물. 숲을 천천히 돌아다니다 생존자를 발견하면 머리를 숙이고 앞발을 구른 뒤(피할 틈) 곧게 돌진한다.
     // 돌진은 출발할 때 방향을 정하고 거의 꺾지 않아서, 옆으로 비키면 지나쳐 미끄러지고 숨을 고른다.
     // 화살을 맞으면 도망 대신 바로 돌진하고, 체력이 다하면 RatRagdoll처럼 뼈 랙돌로 쓰러진다. 손질은 쓰러진 자리에서만 한다.
+    // 모델·모션은 Animal pack deluxe 멧돼지(Resources/Hunting/Models/Pack/Boar, preview/animal 12-15. 예전 코드 모델은 FieldBoar.fbx).
+    // 팩 멧돼지는 몸길이가 1.9m 가까이 되어서 0.8배로 줄인다. 질주는 RUN. 앞발 구르기 클립이 없어 경계 때는 서서 노려보기만 하고,
+    // ATTACK(머리 치켜들기)은 돌진하다 생존자에게 닿을 때 들이받는 동작으로 쓴다(12-15 사용자 요청).
     public sealed class FieldBoar : System.IDisposable
     {
         enum State { Wander, Alert, Charge, Skid, Recover, Flinch, Dead }
@@ -17,22 +20,41 @@ namespace ProjectCE.Features.Hunting
         const float AlertSeconds = .8f, AlertTurn = 300;
         // 돌진: 최고 속도, 거기까지 걸리는 시간, 돌진 중 꺾는 속도(도/초), 최대 거리.
         const float ChargeSpeed = 7, ChargeRamp = .4f, ChargeTurn = 25, ChargeReach = 25;
-        // 생존자를 이만큼 지나치면 돌진을 끝내고 SkidDistance 동안 미끄러지며 선다. 그 뒤 RecoverSeconds 숨 고르기.
-        const float Overshoot = 1.5f, SkidDistance = 3, RecoverSeconds = 1.5f;
+        // 생존자를 이만큼 지나치면 돌진을 끝내고 SkidDistance 동안 미끄러지며 선다. 그 뒤 RecoverSeconds 숨 고르기(12-17: 1.5초에서 절반으로).
+        const float Overshoot = 1.5f, SkidDistance = 3, RecoverSeconds = .75f;
         // 나무·바위에 들이받으면 더 오래 멍하다.
         const float StunSeconds = 2.5f;
+        // 박치기 바위 유도(GDD 4-1, 12-16): 돌진하다 주둥이가 바위 둘레 RamCommit(m) 안에 들어왔을 때 생존자가 아직 바위 둘레
+        // RamLureNear(m) 안에 있으면(바위 앞에서 기다리는 중), 그때부터 바위를 노려 끝까지 달려 들이받는다. 생존자가 막판에 비켜도 박는다(간발의 차).
+        // 그보다 먼저 멀리 비켰으면 생존자를 따라 꺾고 바위는 비껴 간다(우연히 박지 않음). 앞쪽 RamAngle° 안의 바위만 본다.
+        // 주둥이에서 바위 둘레까지 RamReach(m) 안이면 닿은 것. 노린 뒤로는 바위 쪽으로 RamLockTurn(°/초)까지 꺾는다.
+        const float RamCommit = 6, RamLureNear = 3, RamAngle = 40, RamReach = .8f, RamLockTurn = 240;
+        // 노린 바위 가운데(null이면 생존자를 쫓는 보통 돌진).
+        Vector3? ramLock;
         // 들이받기 판정: 주둥이에서 생존자까지 평면 거리와 높이 차.
         const float GoreReach = .9f, GoreHeight = 1.2f;
         public const float GoreDamage = 25;
         // 맞았을 때 멈칫하는 시간.
         const float FlinchSeconds = .3f;
+        // 들이받기(ATTACK, 21프레임): 돌진 중 주둥이가 생존자에게 GoreReach + TossLead 안으로 들어오면 시작해 닿는 순간 머리가 올라가게 한다.
+        // 대머리 멧돼지는 HEADBUTT(1.3초, 0.67초에 주둥이가 가장 앞)를 쓰고, 닿는 순간 머리가 올라가게 TossFrom초부터 튼다.
+        readonly float TossSeconds = .7f, TossFrom = 0;
+        const float TossLead = 1.6f;
+        // 대머리 멧돼지(박치기 바위 서식지, 12-17)는 바위를 들이받으면 ROCK_HIT_STAGGER(5.2초, 이마가 0.63초에 닿음)를 닿은 순간부터 튼다.
+        // 그동안이 멍한 시간이다. 비틀거리는 동안은 움직이지 않는다.
+        const float StaggerSeconds = 5.2f, StaggerContact = .63f;
+        float stagger = -1;
+        bool Staggering => stagger >= 0;
         // 생존자가 쓰러져 있으면 이 시간 동안 관심을 끄고 돌아다닌다.
         const float CalmSeconds = 6;
-        // 걷기 속도와 걸음 한 주기에 나가는 거리(Tools/Blender/field_boar.py의 Walk 32프레임, Gallop 16프레임 기준).
-        const float WalkSpeed = 1.2f, WalkStride = 1.2f, GallopStride = 3.2f;
+        // 걷기 속도와 걸음 한 주기에 나가는 거리(m). 팩 WALK 0.93초·0.93m, RUN 0.47초·1.38m(Blender에서 앞발이 땅을 미는 거리로 잼) × Fit.
+        const float WalkSpeed = 1.2f;
+        readonly float WalkStride = .93f * Fit, GallopStride = 1.38f * Fit;
+        // 팩 모델 크기 비율(몸 크기는 1).
+        const float Fit = .8f;
         // 모델 기준(크기 1, 미터) 화살 판정 캡슐: 엉덩이~주둥이와 두께. 머리 판정은 주둥이에서 HeadReach 안.
-        static readonly Vector3 Rump = new Vector3(0, .58f, -.40f), Snout = new Vector3(0, .48f, .86f);
-        const float BodyRadius = .26f, HeadReach = .45f;
+        readonly Vector3 Rump = PackBodies.Boar.rump * Fit, Snout = PackBodies.Boar.snout * Fit;
+        readonly float BodyRadius = PackBodies.Boar.bodyRadius * Fit, HeadReach = PackBodies.Boar.headReach * Fit;
         // 죽을 때 랙돌에 더하는 것: 달리던 속도 유지 비율, 화살 방향 밀기, 구르기(라디안/초), 충격.
         const float KeptSpeed = .6f, KnockSpeed = .6f, RollSpin = 2.5f, KnockImpulse = 25;
         const float StuckSeconds = 2;
@@ -47,12 +69,16 @@ namespace ProjectCE.Features.Hunting
         readonly Transform body;
         readonly FieldMotion motion;
         readonly HitFlash flash;
-        readonly BoarRagdoll ragdoll;
+        readonly IAnimalRagdoll ragdoll;
+        // 들이받기 동작 진행 시간(초, 안 하면 -1)과 섞는 비율.
+        float toss = -1, tossWeight;
         State state = State.Wander;
         Vector3 heading, velocity, push;
         float timer, clock, phase, speed, walk, gallop, travelled, calm, stuck;
         // 막혀서 비껴 갈 때 지난번 고른 쪽(IslandField.SteerStep), 비껴 간 쪽으로 몸을 돌리는 빠르기(°/초).
         float steerSide;
+        // 걷는데도 나아가지 못하는 제자리걸음 감지(IslandField.Stalled).
+        IslandField.StallWatch stall;
         // 거닐다 가려는 쪽이 몸 방향과 이만큼(°) 넘게 다르면 걷지 않고 제자리에서 TurnInPlace(°/초)로 먼저 돈다.
         const float TurnFirstAngle = 30, TurnInPlace = 180;
         const float SteerTurn = 360f;
@@ -60,6 +86,8 @@ namespace ProjectCE.Features.Hunting
 
         // 체력과 출혈(AnimalWound). 출혈로 줄었다가 저절로 차므로 소수다.
         readonly AnimalWound wound;
+        /// <summary>박치기 바위 서식지의 대머리 멧돼지(CastEmber 대머리 멧돼지 R2 모델).</summary>
+        public bool Bald { get; }
         public float Health => wound.Health;
         public bool Bleeding => wound.Bleeding;
         public bool Dead => state == State.Dead;
@@ -85,10 +113,14 @@ namespace ProjectCE.Features.Hunting
         public long NetId { get; set; }
 
         /// <summary>방장: 참가자 화면에 보낼 동작 번호. 멧돼지는 출혈 여부만 싣는다.</summary>
-        public byte Act => wound.WriteAct(0);
+        public byte Act => wound.WriteAct((byte)(Staggering ? 1 : 0));
 
-        /// <summary>참가자: 방장 멧돼지의 출혈 여부(핏자국).</summary>
-        public void SetAct(byte act) => wound.ReadAct(act);
+        /// <summary>참가자: 방장 멧돼지의 출혈 여부(핏자국)와 바위에 박고 비틀거리는지.</summary>
+        public void SetAct(byte act)
+        {
+            bool reeling = wound.ReadAct(act) == 1;
+            if (reeling && !Staggering && Bald) stagger = StaggerContact;
+        }
         Vector3 netPos;
         Quaternion netRot;
         bool netSet;
@@ -133,16 +165,43 @@ namespace ProjectCE.Features.Hunting
             Kill(blow, point);
         }
 
-        public FieldBoar(IslandField island, Transform body, GameObject model, PhysicsMaterial surface)
+        /// <summary>서식지에 사는 멧돼지면 머무는 곳의 가운데와 반지름. null이면 떠도는 멧돼지.</summary>
+        public Vector3? Home { get; set; }
+        public float HomeRadius { get; set; }
+
+        // bald: model이 대머리 멧돼지(Hunting/Models/BaldBoar)다. 원래 크기(길이 1.74m) 그대로 쓴다.
+        public FieldBoar(IslandField island, Transform body, GameObject model, PhysicsMaterial surface, bool bald = false)
         {
             this.island = island;
             this.body = body;
+            Bald = bald;
             // 첫 클립이 뼈를 움직이기 전에 만들어야 관절 한계가 기본 자세에 맞는다.
-            ragdoll = new BoarRagdoll(body, surface);
+            if (bald)
+            {
+                // 걸음은 설명서 값: WALK 1초에 0.729m, RUN 0.6초에 1.566m(초당 2.61m).
+                var p = PackBodies.BaldBoar;
+                WalkStride = .729f;
+                GallopStride = 1.566f;
+                Rump = p.rump;
+                Snout = p.snout;
+                BodyRadius = p.bodyRadius;
+                HeadReach = p.headReach;
+                TossSeconds = 1.3f;
+                TossFrom = .67f - TossLead / ChargeSpeed;
+                PackBodies.FaceForward(body, model.transform, "Pelvis", "Head");
+                ragdoll = new PackRagdoll(model.transform, surface, p.parts, "bald boar", body);
+                motion = new FieldMotion(model, "BaldBoar", "IDLE", "WALK", "RUN", "HEADBUTT", "ROCK_HIT_STAGGER");
+            }
+            else
+            {
+                model.transform.localScale = Vector3.one * Fit;
+                PackBodies.FaceForward(body, model.transform, PackBodies.Boar);
+                ragdoll = new PackRagdoll(model.transform, surface, PackBodies.Boar.parts, "boar");
+                motion = new FieldMotion(model, PackModels.Folder(PackSpecies.Boar), "IDLE", "WALK", "RUN", "ATTACK");
+            }
             heading = Flat(body.forward);
             clock = Random.Range(0f, 2f);
             timer = Random.Range(.5f, 2f);
-            motion = new FieldMotion(model, "FieldBoar", "Idle", "Walk", "Gallop", "Paw");
             flash = new HitFlash(model, new Color(1, 1, 1, .85f));
             wound = new AnimalWound(island, MaxHealth);
         }
@@ -165,7 +224,8 @@ namespace ProjectCE.Features.Hunting
             }
             calm = 0;
             push = Flat(blow) * (2 * HitPush / HitPushSeconds);
-            if (state != State.Charge)
+            // 바위에 박고 비틀거리는 동안은 맞아도 멍한 채로 있다(사냥할 틈).
+            if (state != State.Charge && !Staggering)
             {
                 state = State.Flinch;
                 timer = FlinchSeconds;
@@ -206,6 +266,7 @@ namespace ProjectCE.Features.Hunting
             state = State.Charge;
             heading = Flat(player - body.position);
             travelled = 0;
+            ramLock = null;
             speed = Mathf.Max(speed, 1);
         }
 
@@ -214,6 +275,7 @@ namespace ProjectCE.Features.Hunting
             state = crashed ? State.Recover : State.Skid;
             timer = crashed ? StunSeconds : RecoverSeconds;
             if (crashed) speed = 0;
+            ramLock = null;
         }
 
         // player: 생존자 발 위치. running: 뛰는 중(소리로 알아챔). targetable: 생존자를 때릴 수 있는 상태(쓰러져 있지 않음).
@@ -254,7 +316,7 @@ namespace ProjectCE.Features.Hunting
                     break;
                 case State.Alert:
                     Face(toPlayer, AlertTurn * dt);
-                    action = 1;
+                    // 경계: 머리 치켜들기는 들이받을 때 쓰므로 여기서는 노려보기만 한다.
                     if (distance > GiveUp) { besiege = 0; state = State.Wander; timer = 0; break; }
                     if (island.DeepWater(player))
                     {
@@ -303,6 +365,12 @@ namespace ProjectCE.Features.Hunting
                 if (moving)
                 {
                     heading = Quaternion.Euler(0, Random.Range(-70f, 70f), 0) * heading;
+                    // 서식지 중심부를 벗어나면 가운데 쪽으로 돌아온다.
+                    if (Home is Vector3 centre)
+                    {
+                        var back = centre - body.position; back.y = 0;
+                        if (back.magnitude > HomeRadius * .8f) heading = (Quaternion.Euler(0, Random.Range(-30f, 30f), 0) * back).normalized;
+                    }
                     timer = Random.Range(2f, 5f);
                 }
                 else timer = Random.Range(2f, 5f);
@@ -347,11 +415,32 @@ namespace ProjectCE.Features.Hunting
         void Charge(float dt, Vector3 player)
         {
             speed = Mathf.MoveTowards(speed, ChargeSpeed, ChargeSpeed / ChargeRamp * dt);
-            // 아주 조금만 꺾는다. 옆으로 비키면 피할 수 있어야 한다.
-            var want = Flat(player - body.position);
-            heading = Vector3.RotateTowards(heading, want, ChargeTurn * Mathf.Deg2Rad * dt, 0);
+            // 박치기 바위 유도: 바위 앞에서 기다리던 생존자를 향해 바위 가까이 왔으면 바위를 노린다(한 번 노리면 돌진이 끝날 때까지).
+            if (ramLock == null && island.RamLure(Nose, heading, player, RamCommit, RamLureNear, RamAngle, out var rock)) ramLock = rock;
+            if (ramLock is Vector3 target)
+            {
+                heading = Vector3.RotateTowards(heading, Flat(target - body.position), RamLockTurn * Mathf.Deg2Rad * dt, 0);
+            }
+            else
+            {
+                // 아주 조금만 꺾는다. 옆으로 비키면 피할 수 있어야 한다.
+                var want = Flat(player - body.position);
+                heading = Vector3.RotateTowards(heading, want, ChargeTurn * Mathf.Deg2Rad * dt, 0);
+            }
             Face(heading, 720 * dt);
             float step = speed * dt;
+            // 노린 바위에 닿으면 비껴 가지 않고 들이받아 멍해진다. 비껴 가는 길 찾기(Move)가 바위를 돌아가 버리기 전에 먼저 본다.
+            if (ramLock != null && island.RamInto(Nose, heading, step + RamReach))
+            {
+                EndCharge(true);
+                // 대머리 멧돼지는 이마가 닿은 순간부터 비틀거리는 동작을 끝까지 하고, 그동안 멍하다.
+                if (Bald)
+                {
+                    stagger = StaggerContact;
+                    timer = StaggerSeconds - StaggerContact;
+                }
+                return;
+            }
             if (!Move(heading, step))
             {
                 EndCharge(true);
@@ -361,12 +450,14 @@ namespace ProjectCE.Features.Hunting
             var nose = Nose;
             var gap = player - nose; float up = gap.y; gap.y = 0;
             // 한 번 들이받으면 그대로 지나쳐 미끄러진다(밀려난 생존자를 연달아 들이받지 않게).
+            if (toss < 0 && gap.magnitude < GoreReach + TossLead) toss = TossFrom;
             if (gap.magnitude < GoreReach && Mathf.Abs(up) < GoreHeight && island.Gore(body.position, heading, GoreDamage, player))
             {
                 EndCharge(false);
                 return;
             }
-            // 생존자를 지나쳤거나 너무 멀리 달렸으면 멈춘다.
+            // 생존자를 지나쳤거나 너무 멀리 달렸으면 멈춘다. 바위를 노린 뒤로는 생존자를 지나쳐도 바위까지 달린다.
+            if (ramLock != null) { if (travelled > ChargeReach + RamCommit * 2) EndCharge(false); return; }
             if (Vector3.Dot(player - body.position, heading) < -Overshoot || travelled > ChargeReach) EndCharge(false);
         }
 
@@ -393,6 +484,8 @@ namespace ProjectCE.Features.Hunting
         bool Move(Vector3 way, float distance, bool steer = true)
         {
             if (distance <= 0) { velocity = Vector3.zero; return true; }
+            // 판다누스 갈래 밑에 들어가 있으면 가려던 쪽 대신 먼저 바깥으로 나온다(12-17 사용자: 모든 짐승이 갈래에 걸림).
+            if (steer && island.ForkAway(body.position, out var forkOut)) way = forkOut;
             Vector3 next, normal, used = way;
             bool stepped = steer
                 ? island.SteerStep(body.position, way, distance, ref steerSide, false, out next, out normal, out used)
@@ -410,9 +503,15 @@ namespace ProjectCE.Features.Hunting
                 return false;
             }
             stuck = 0;
+            // 나무 사이 오목한 곳에서 왔다 갔다만 하면 반대쪽으로 돌아가 보고, 그래도 안 되면 빼낸다.
+            if (steer && island.Stalled(ref stall, next, ref steerSide) && island.Unwedge(next, out var away, out var awayUp))
+            {
+                next = away;
+                normal = awayUp;
+            }
             float dt = Time.deltaTime;
             velocity = dt > 0 ? (next - body.position) / dt : Vector3.zero;
-            phase = Mathf.Repeat(phase + Vector3.Distance(next, body.position) / (Mathf.Lerp(WalkStride, GallopStride, gallop) * body.lossyScale.z), 1);
+            phase =Mathf.Repeat(phase + Vector3.Distance(next, body.position) / (Mathf.Lerp(WalkStride, GallopStride, gallop) * body.lossyScale.z), 1);
             body.position = next;
             // 경사를 절반만 따라 기운다(몸이 길어서 지면 법선을 그대로 쓰면 너무 기울어 보인다). 비껴 간 쪽으로 몸을 돌린다.
             var up = Vector3.Slerp(Vector3.up, normal, .5f);
@@ -427,8 +526,12 @@ namespace ProjectCE.Features.Hunting
             float moved = speed > .05f && velocity.sqrMagnitude > .01f ? 1 : 0;
             gallop = Mathf.MoveTowards(gallop, moved * fast, dt * 6);
             walk = Mathf.MoveTowards(walk, moved * (1 - fast), dt * 6);
-            // Paw는 경계 동안 한 번 재생한다.
-            motion.Act(3, state == State.Alert ? 1 - Mathf.Clamp01(timer / AlertSeconds) : 0, action);
+            // 들이받기 머리 치켜들기(toss)를 한 번 재생한다.
+            if (toss >= 0 && (toss += dt) > TossSeconds) toss = -1;
+            tossWeight = Mathf.MoveTowards(tossWeight, toss >= 0 ? 1 : 0, dt * 10);
+            if (Staggering && (stagger += dt) > StaggerSeconds) stagger = -1;
+            if (Staggering) motion.Act(4, stagger / StaggerSeconds, 1);
+            else motion.Act(3, toss >= 0 ? toss / TossSeconds : 1, Mathf.Max(tossWeight, action));
             motion.Pose(clock, phase, walk, gallop);
         }
 

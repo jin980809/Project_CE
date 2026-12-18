@@ -16,6 +16,8 @@ namespace ProjectCE.Features.Hunting
         const float CarryRaise = 60;
         // 두 손이 이보다 가까우면(m) 두 손 선으로 방향을 정하지 못한다.
         const float HandsApart = .1f;
+        // 잡힌 물고기 크기(바다 물고기 기본 크기 대비). 창 끝에서 너무 커 보이지 않게 조금 줄인다.
+        const float CaughtScale = .8f;
 
         readonly Transform spear, fishOnTip;
         readonly Mesh spearMesh, fishMesh;
@@ -26,7 +28,9 @@ namespace ProjectCE.Features.Hunting
             spear = ItemModelShape.Spear("Spear", parent, Length);
             if (spear != null)
             {
-                fishOnTip = ItemModelShape.Fish(ProjectCE.Core.ResourceType.Fish, "Speared fish", spear)
+                // 잡힌 물고기는 바다 물고기와 같은 Animal pack 모델(preview/animal 12-15), 없으면 인벤토리 모델.
+                fishOnTip = PackModels.Caught("Speared fish", spear, CaughtScale)
+                            ?? ItemModelShape.Fish(ProjectCE.Core.ResourceType.Fish, "Speared fish", spear)
                             ?? Part("Speared fish", fishMesh = FishSchool.BuildMesh(1), spear, paint);
                 fishOnTip.localPosition = new Vector3(0, 0, Length - .22f);
                 fishOnTip.localRotation = Quaternion.Euler(0, 90, 0);

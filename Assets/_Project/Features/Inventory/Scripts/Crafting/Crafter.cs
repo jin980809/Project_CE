@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using ProjectCE.Core;
 using UnityEngine;
 
@@ -18,6 +19,36 @@ namespace ProjectCE.Features.Inventory
         private float _elapsed;
         private string _message;
         private float _messageUntil;
+
+        // 한 번이라도 만들어 본 제작법(12-15 사용자: 만들어 본 것은 + - 로 여러 개 만들 수 있다). 섬 세이브에 사람마다 남는다.
+        private readonly HashSet<string> _known = new HashSet<string>();
+
+        /// <summary>만들어 본 제작법이 늘거나 저장본으로 바뀔 때마다 오른다(방장에게 보고할 때를 안다).</summary>
+        public int KnownVersion { get; private set; }
+
+        public bool Knows(CraftingRecipe recipe) => recipe != null && _known.Contains(recipe.Id);
+
+        public string[] CaptureKnown()
+        {
+            var ids = new string[_known.Count];
+            _known.CopyTo(ids);
+            return ids;
+        }
+
+        /// <summary>저장본의 만들어 본 제작법으로 바꾼다. 표에서 없어진 제작법은 건너뛴다.</summary>
+        public void RestoreKnown(string[] ids)
+        {
+            _known.Clear();
+            if (ids != null)
+                foreach (string id in ids)
+                    if (RecipeDatabase.Get(id) != null) _known.Add(id);
+            KnownVersion++;
+        }
+
+        private void Learn(CraftingRecipe recipe)
+        {
+            if (_known.Add(recipe.Id)) KnownVersion++;
+        }
 
         public CraftingRecipe Current { get; private set; }
         public float Progress => Current == null ? 0 : Mathf.Clamp01(_elapsed / Current.Seconds);
@@ -47,11 +78,11 @@ namespace ProjectCE.Features.Inventory
         }
 
         /// <summary>지금 이 제작법을 시작할 수 있는지와, 안 되면 그 까닭.</summary>
-        public bool CanCraft(CraftingRecipe recipe, out string reason)
+        public bool CanCraft(CraftingRecipe recipe, out string reason, int count = 1)
         {
             if (!CanStart(recipe, out reason)) return false;
             {
-                foreach (var cost in recipe.Costs)
+                foreach (var cost in recipe.CostsFor(count))
                     if (_store.Get(cost.Type) < cost.Amount)
                     {
                         reason = "재료가 모자라요";
@@ -80,7 +111,7 @@ namespace ProjectCE.Features.Inventory
                 return false;
             }
             // 로컬 멀티 참가자: 방장 사본에 재료가 있는지 먼저 묻는다(방장 판정 C8). 허락이 오면 그때 재료를 빼고 시작한다.
-            if (HostAuthority.HostAuthorityClient.RequestCraft(recipe.Id,
+            if (HostAuthority.HostAuthorityClient.RequestCraft(recipe.Id, 1,
                     () => { if (this != null && Current == null && CanCraft(recipe, out _)) Begin(recipe); },
                     denied => { if (this != null) ShowMessage(HostAuthority.RejectReasons.Korean(denied)); }))
                 return true;
@@ -89,36 +120,43 @@ namespace ProjectCE.Features.Inventory
 
         /// <summary>
         /// 바로 만들기(작업대 조립 창의 "만들기", 12-10 사용자 요청): 재료를 다 넣은 뒤 누르면 기다리지 않고 바로 가방에 들어간다.
-        /// 멀티 참가자는 TryStart처럼 방장 허락을 먼저 받는다.
+        /// 멀티 참가자는 TryStart처럼 방장 허락을 먼저 받는다. count는 한 번에 만들 횟수이고, 재료도 그 배수만큼 든다.
         /// </summary>
-        public bool TryCraftNow(CraftingRecipe recipe)
+        public bool TryCraftNow(CraftingRecipe recipe, int count = 1)
         {
-            if (!CanCraft(recipe, out var reason))
+            count = Mathf.Clamp(count, 1, CraftingRecipe.MaxBatch);
+            if (!CanCraft(recipe, out var reason, count))
             {
                 ShowMessage(reason ?? "재료가 모자라요");
                 return false;
             }
-            if (HostAuthority.HostAuthorityClient.RequestCraft(recipe.Id,
-                    () => { if (this != null && Current == null && CanCraft(recipe, out _)) CompleteNow(recipe); },
+            if (HostAuthority.HostAuthorityClient.RequestCraft(recipe.Id, count,
+                    () => { if (this != null && Current == null && CanCraft(recipe, out _, count)) CompleteNow(recipe, count); },
                     denied => { if (this != null) ShowMessage(HostAuthority.RejectReasons.Korean(denied)); }))
                 return true;
-            return CompleteNow(recipe);
+            return CompleteNow(recipe, count);
         }
 
-        private bool CompleteNow(CraftingRecipe recipe)
+        private bool CompleteNow(CraftingRecipe recipe, int count)
         {
-            if (!_store.TrySpend(recipe.Costs, null))
+            if (!_store.TrySpend(recipe.CostsFor(count), null))
             {
                 ShowMessage("재료가 모자라요");
                 return false;
             }
-            int added = _store.Add(recipe.Output, recipe.OutputAmount);
-            if (added < recipe.OutputAmount)
+            Learn(recipe);
+            int amount = recipe.OutputAmount * count;
+            string made = count > 1 ? recipe.Name + " " + amount + "개 완성" : recipe.Name + " 완성";
+            int left = amount - _store.Add(recipe.Output, amount);
+            if (left > 0)
             {
-                GroundItem.Spawn(recipe.Output, recipe.OutputAmount - added, transform.position + transform.forward * .4f + Vector3.up, Vector3.up * 2);
-                ShowMessage(recipe.Name + " 완성 · 가방이 가득 차 바닥에 놓았어요");
+                // 도구처럼 한 칸에 하나인 것이 한 덩어리로 떨어지지 않게, 한 칸에 쌓이는 만큼씩 나눠 놓는다.
+                int stack = Mathf.Max(1, ResourceTypeNames.StackLimit(recipe.Output, left));
+                for (; left > 0; left -= stack)
+                    GroundItem.Spawn(recipe.Output, Mathf.Min(left, stack), transform.position + transform.forward * .4f + Vector3.up, Vector3.up * 2);
+                ShowMessage(made + " · 가방이 가득 차 바닥에 놓았어요");
             }
-            else ShowMessage(recipe.Name + " 완성");
+            else ShowMessage(made);
             Crafted?.Invoke(recipe);
             return true;
         }
@@ -160,6 +198,7 @@ namespace ProjectCE.Features.Inventory
             if (_elapsed < Current.Seconds) return;
             var done = Current;
             Finish();
+            Learn(done);
             int added = _store.Add(done.Output, done.OutputAmount);
             if (added < done.OutputAmount)
             {

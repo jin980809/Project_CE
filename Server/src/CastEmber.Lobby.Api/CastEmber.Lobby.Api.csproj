@@ -9,6 +9,8 @@
   <ItemGroup>
     <!-- 마이그레이션 SQL을 실행 파일 안에 넣어서, 배포할 때 파일을 따로 챙기지 않아도 되게 한다. -->
     <EmbeddedResource Include="Infrastructure/Database/Migrations/*.sql" LogicalName="migrations/%(Filename)%(Extension)" />
+    <!-- 기획 표 업로드 페이지(/tables)도 같은 이유로 안에 넣는다. -->
+    <EmbeddedResource Include="SheetTables/Page/*" LogicalName="tables-page/%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>
@@ -16,6 +18,10 @@
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
     <PackageReference Include="MySqlConnector" Version="3.0.0" />
     <PackageReference Include="Scalar.AspNetCore" Version="3.4.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CastEmber.SheetTables\CastEmber.SheetTables.csproj" />
   </ItemGroup>
 
 </Project>

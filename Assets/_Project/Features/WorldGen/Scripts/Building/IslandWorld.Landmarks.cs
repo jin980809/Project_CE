@@ -58,9 +58,17 @@ namespace ProjectCE.Features.WorldGen
             Physics.SyncTransforms();
             var root = new GameObject("Landmarks").transform;
             root.SetParent(_generated, false);
+            GimmickSpots.Clear();
             // 연료통·기장 자리는 탈출 기능이 받아 쓴다(들기·급유·말풍선). 지난 섬의 자리를 먼저 지운다.
             EscapeSites.Begin(root);
-            _plateau = null;
+            _fuelSockets.Clear();
+            _greatTreeDrop = null;
+            _ramRock = null;
+            _greatTreeShow = null;
+            _ramRockShow = null;
+            _denShow = null;
+            // 지난 섬의 기믹 상태(박치기 횟수 등)를 지운다. 저장본·늦게 들어온 사람의 값은 섬을 다 만든 뒤에 들어온다.
+            if (Application.isPlaying) GimmickStates.Clear();
             // 모양 선택만 시드에 묶습니다(배치 위치는 생성 데이터가 정함).
             var rng = new DeterministicRandom(SeedHash.Combine(Map.Seed, SeedHash.Id("landmark-props")));
             foreach (var l in Map.Landmarks)
@@ -106,7 +114,7 @@ namespace ProjectCE.Features.WorldGen
                             float a = rng.Range(0f, 360f) * Mathf.Deg2Rad, r = i == 0 ? 0f : rng.Range(1.2f, 2.6f);
                             var p = l.Position + new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r);
                             var go = OnGround(PickPrefab(_profile.CargoPrefabs, rng), root, p, rng.Range(0f, 360f), rng.Range(-8f, 8f));
-                            if (go != null) SetLayer(go.transform, WorldLayers.Obstacle);
+                            PrepareCargo(go);
                         }
                         break;
                     }
@@ -114,7 +122,7 @@ namespace ProjectCE.Features.WorldGen
                     {
                         // 단서 잔해는 다음 단서(연료통) 쪽을 향해 하나만 둡니다.
                         var go = OnGround(PickPrefab(_profile.CargoPrefabs, rng), root, l.Position, l.Yaw, rng.Range(-10f, 10f));
-                        if (go != null) SetLayer(go.transform, WorldLayers.Obstacle);
+                        PrepareCargo(go);
                         break;
                     }
                     case IslandLandmarkKind.FuelCan:
@@ -127,16 +135,21 @@ namespace ProjectCE.Features.WorldGen
                         BuildWolfDen(root, l);
                         break;
                     case IslandLandmarkKind.Plateau:
-                        BuildCliffPlateau(root, l);
+                        BuildStructure(root, l, LandmarkModels.CliffPlateau, "CliffPlateau", IslandLandmarks.PlateauSink);
                         break;
                     case IslandLandmarkKind.BigTree:
-                        BuildBigTree(root, l, rng);
+                        BuildGreatTree(BuildStructure(root, l, LandmarkModels.GreatTree, "BigTree", LandmarkModels.TreeSink));
                         break;
-                    case IslandLandmarkKind.Ladder:
-                        if (l.Site == IslandLandmarkKind.Plateau) BuildCliffLadderAnchor(root, l);
+                    case IslandLandmarkKind.RamRock:
+                        BuildRamRock(BuildStructure(root, l, LandmarkModels.RamRock, "RamRock", LandmarkModels.RamRockSink));
                         break;
                     case IslandLandmarkKind.Pond:
+                    case IslandLandmarkKind.BananaSpring:
+                    case IslandLandmarkKind.MudWallow:
                         BuildPondSurface(root, l);
+                        break;
+                    case IslandLandmarkKind.River:
+                        BuildRiver(root);
                         break;
                     case IslandLandmarkKind.Pilot:
                     {
@@ -159,21 +172,10 @@ namespace ProjectCE.Features.WorldGen
             if (prefab == null) return;
             float yaw = rng.Range(0f, 360f);
             GameObject go;
-            if (l.Site == IslandLandmarkKind.BigTree)
+            if (_fuelSockets.TryGetValue(l.Site, out var socket))
             {
-                // 큰 나무 둥지 발판 위(사다리로 올라감). 줄기가 발판 가운데를 지나므로 사다리 쪽에서 옆으로 돌린 자리에 둡니다.
-                var p = l.Position;
-                var toCamp = Map.CampPosition - p;
-                toCamp.y = 0f;
-                if (toCamp.sqrMagnitude < 1e-4f) toCamp = Vector3.back;
-                p += Quaternion.Euler(0f, 70f, 0f) * toCamp.normalized * LandmarkModels.TreeCanRadius;
-                p.y = Map.Field.SampleHeight(p.x, p.z) - LandmarkModels.TreeSink + LandmarkModels.TreePlatformTop;
-                go = Place(prefab, root, p, Quaternion.Euler(0f, yaw, 0f), 1f);
-            }
-            else if (l.Site == IslandLandmarkKind.Plateau && _plateau != null && SurfaceUnder(l.Position, out var top))
-            {
-                // 절벽 고원 모델 아래층 윗면 위(사다리로 올라감).
-                go = Place(prefab, root, top, Quaternion.Euler(0f, yaw, 0f), 1f);
+                // 나무 꼭대기, 고원 꼭대기, 바위 옆 둥지, 굴 안: 구조물 모델에 정해 둔 자리.
+                go = Place(prefab, root, socket.position, Quaternion.Euler(0f, yaw, 0f), 1f);
             }
             else
             {
@@ -182,6 +184,11 @@ namespace ProjectCE.Features.WorldGen
             if (go == null) return;
             var site = FuelSiteOf(l);
             go.name = "FuelCan_" + site;
+            if (site == FuelSite.BigTree && _greatTreeDrop != null) _greatTreeDrop.Can = go;
+            if (site == FuelSite.BoarHabitat && _ramRock != null) _ramRock.Can = go;
+            // 기믹 카메라 연출(도입: 구조물 → 연료통).
+            var show = site == FuelSite.BigTree ? _greatTreeShow : site == FuelSite.BoarHabitat ? _ramRockShow : site == FuelSite.WolfHabitat ? _denShow : null;
+            if (show != null) show.Can = go;
             EscapeSites.AddFuelCan(go, site);
         }
 
@@ -245,184 +252,204 @@ namespace ProjectCE.Features.WorldGen
             BuildCaveDark(go.transform, new Vector3(0f, size.y * 0.5f - 0.3f, _profile.CaveDarkDepth), size);
         }
 
-        // ---------------- 늑대 굴 ----------------
+        // ---------------- 통 자리가 있는 구조물 (늑대 굴·고원·큰 나무·박치기 바위) ----------------
+
+        private const string FuelSocketName = "FuelSocket";
+        private readonly System.Collections.Generic.Dictionary<IslandLandmarkKind, Transform> _fuelSockets = new System.Collections.Generic.Dictionary<IslandLandmarkKind, Transform>();
 
         /// <summary>
-        /// 늑대 서식지 가운데의 뼈 굴(예전 동굴 입구 모델)을 세웁니다. 입구(+Z)가 시작 위치 쪽을 보고, 뒤쪽은 생성 단계에서 둔덕을 올려 두었습니다.
-        /// 입구 안쪽은 검은 막으로 가리고, 모델 모양대로 부딪히게 메시 충돌체를 붙입니다.
+        /// 재질·충돌이 갖춰진 구조물 프리팹을 생성 단계가 고르게 편 땅에 세우고, 프리팹 안의 연료통 자리(이름이 FuelSocket으로 끝남)를 적어 둡니다.
+        /// 프리팹은 메뉴 ProjectCE > WorldGen > 구조물 프리팹 만들기가 만듭니다(늑대 굴은 받은 것 그대로).
         /// </summary>
+        private GameObject BuildStructure(Transform root, in IslandLandmark l, GameObject prefab, string name, float sink)
+        {
+            if (prefab == null)
+            {
+                Debug.LogWarning($"[IslandWorld] {name} 프리팹이 없습니다. 메뉴 ProjectCE > WorldGen > 구조물 프리팹 만들기를 실행하세요.", this);
+                return null;
+            }
+            var go = Place(prefab, root, l.Position + Vector3.down * sink, Quaternion.Euler(0f, l.Yaw, 0f), 1f);
+            go.name = name;
+            foreach (var t in go.GetComponentsInChildren<Transform>())
+                if (t.name.EndsWith(FuelSocketName)) _fuelSockets[l.Site] = t;
+            return go;
+        }
+
+        // ---------------- 큰 나무 기믹 (GDD 4-1) ----------------
+
+        /// <summary>쓰러뜨리는 데 찍는 횟수(레벨 디자인 피드백 12-17: 40회, 여럿이 찍으면 합쳐짐. 좌클릭을 누르고 있으면 계속 찍는다).</summary>
+        public const int GreatTreeStrikes = 40;
+        /// <summary>쓰러진 통나무를 자르는 횟수(목재 수). 서 있을 때처럼 40번이면 너무 많아 보통 큰 나무의 최대(8번)에 맞춘다.</summary>
+        public const int GreatTreeLogPieces = 8;
+        // 줄기 굵기를 잴 높이(m, 도끼가 닿는 높이)와 재는 방향 수.
+        private const float TrunkProbeHeight = 1.1f;
+        private const int TrunkProbes = 8;
+
+        private GreatTreeFuelDrop _greatTreeDrop;
+
+        /// <summary>
+        /// 큰 나무를 도끼로 벨 수 있게 채집 쪽에 내놓고(Core ChoppableLandmarks), 쓰러지면 윗가지의 연료통이 떨어지게 한다.
+        /// 에디터 메뉴로 섬을 만들 때는 장식으로만 둔다.
+        /// </summary>
+        private void BuildGreatTree(GameObject tree)
+        {
+            _greatTreeDrop = null;
+            if (tree == null || !Application.isPlaying) return;
+            float radius = TrunkRadius(tree);
+            if (!ChoppableLandmarks.Offer(tree, GreatTreeStrikes, GreatTreeLogPieces, radius))
+            {
+                Debug.LogWarning("[IslandWorld] 큰 나무를 벨 수 있게 만들지 못했습니다(채집 기능 없음). 장식으로 둡니다.", this);
+                return;
+            }
+            _greatTreeDrop = tree.AddComponent<GreatTreeFuelDrop>();
+            var field = Map.Field;
+            _greatTreeDrop.Setup((x, z) => field.SampleHeight(x, z));
+            _greatTreeShow = tree.AddComponent<GimmickShowcase>();
+            _greatTreeShow.Setup("bigtree", GreatTreeIntroRadius, "섬에서 가장 큰 나무", "꼭대기에 연료통이 걸려 있어요. 도끼로 베어 쓰러뜨리세요");
+            _greatTreeShow.SetCanView(8f, 2.5f);
+        }
+
+        // ---------------- 박치기 바위 기믹 (GDD 4-1) ----------------
+
+        // 멧돼지 주둥이 높이쯤에서 바위 밑동 굵기를 잰다(m).
+        private const float RamProbeHeight = .6f;
+
+        private RamRockGimmick _ramRock;
+
+        /// <summary>멧돼지가 들이받을 수 있게 바위를 등록하고, 둥지가 떨어지게 한다. 에디터 메뉴로 섬을 만들 때는 장식으로만 둔다.</summary>
+        private void BuildRamRock(GameObject rock)
+        {
+            if (rock == null || !Application.isPlaying) return;
+            float radius = TrunkRadius(rock, RamProbeHeight);
+            _ramRock = rock.AddComponent<RamRockGimmick>();
+            var field = Map.Field;
+            _ramRock.Setup(radius, (x, z) => field.SampleHeight(x, z));
+            _ramRockShow = rock.AddComponent<GimmickShowcase>();
+            _ramRockShow.Setup("ramrock", RamRockIntroRadius, "목이 가는 바위", "둥지 속에 연료통이 있어요. 멧돼지가 바위를 들이받게 유도하세요");
+            _ramRockShow.SetCanView(6f, 1.5f);
+        }
+
+        // 도끼 높이에서 줄기 둘레를 여러 방향으로 재어 평균 반지름(m)을 구한다. 뿌리가 퍼진 모델이라 상자 크기로는 너무 크게 나온다.
+        private static float TrunkRadius(GameObject tree, float height = TrunkProbeHeight)
+        {
+            Physics.SyncTransforms();
+            var colliders = tree.GetComponentsInChildren<Collider>();
+            var center = tree.transform.position + Vector3.up * height;
+            const float From = 20f;
+            float sum = 0f;
+            int hits = 0;
+            for (int i = 0; i < TrunkProbes; i++)
+            {
+                var dir = Quaternion.Euler(0f, i * 360f / TrunkProbes, 0f) * Vector3.forward;
+                var ray = new Ray(center + dir * From, -dir);
+                float nearest = From;
+                foreach (var c in colliders)
+                    if (c.enabled && !c.isTrigger && c.Raycast(ray, out var hit, nearest)) nearest = hit.distance;
+                if (nearest >= From) continue;
+                sum += From - nearest;
+                hits++;
+            }
+            // 재지 못하면 예전 거목 줄기 굵기.
+            return hits > 0 ? Mathf.Clamp(sum / hits, .5f, 5f) : 2.6f;
+        }
+
+        // 늑대 굴 바위 위에 설 수 있는 가장 높은 발 높이(굴 바닥에서 m). 굴 안 바닥·입구 턱·밑동의 낮은 바위는 이 아래다.
+        private const float DenStandHeight = 1.5f;
+
         private void BuildWolfDen(Transform root, in IslandLandmark l)
         {
-            var model = LandmarkModels.WolfDen;
-            if (model == null) return;
-            var p = l.Position;
-            p.y = Map.Field.SampleHeight(p.x, p.z) - 0.15f;
-            var go = Place(model, root, p, Quaternion.Euler(0f, l.Yaw, 0f), 1f);
+            var go = BuildStructure(root, l, LandmarkModels.WolfDen, "WolfDen", 0f);
             if (go == null) return;
-            go.name = "WolfDen";
-            Texture(go, LandmarkModels.WolfDenMaterial);
-            SetLayer(go.transform, WorldLayers.Obstacle);
-            BuildCaveDark(go.transform, LandmarkModels.WolfDenDarkCenter, LandmarkModels.WolfDenDarkSize);
+            // 받은 프리팹은 모두 기본 레이어라, 길 찾기·건축이 알아보게 부딪히는 것만 장애물로 옮긴다.
+            foreach (var c in go.GetComponentsInChildren<Collider>()) c.gameObject.layer = WorldLayers.Obstacle;
+            if (!Application.isPlaying) return;
+            // 기믹 카메라 연출: 입구 쪽(굴 방향 앞)에서 굴 안 연료통을 들여다본다. 우두머리를 잡으면 다시 보여 준다.
+            var entrance = Quaternion.Euler(0f, l.Yaw, 0f) * Vector3.forward;
+            _denShow = go.AddComponent<GimmickShowcase>();
+            _denShow.Setup("wolfden", WolfDenIntroRadius, "늑대 굴", "굴 안에 연료통이 있어요. 우두머리 늑대를 잡아야 꺼낼 수 있어요", entrance);
+            // 우두머리를 잡았을 때 굴을 비추는 해결 연출은 두지 않는다(12-17 사용자).
+            // 굴 안 둥지: 새끼 늑대를 눕혀 둘 자리(사냥 기능이 읽음).
+            foreach (var t in go.GetComponentsInChildren<Transform>())
+            {
+                if (!t.name.EndsWith("Nest")) continue;
+                var bounds = new Bounds(t.position, Vector3.zero);
+                foreach (var r in t.GetComponentsInChildren<Renderer>()) bounds.Encapsulate(r.bounds);
+                GimmickSpots.Set(GimmickSpots.WolfDenNest, new Vector3(bounds.center.x, bounds.min.y, bounds.center.z));
+                break;
+            }
+            // 굴 지붕(바위 언덕 겉면) 위로는 올라가지 못하게 한다(12-17 사용자). 굴 바닥에서 DenStandHeight까지만 설 수 있어
+            // 굴 안·밑동 바위는 걸어 다니고, 그보다 높이 오르면 미끄러져 바깥으로 내려온다(사냥 기능의 생존자 이동이 읽음).
+            float floor = go.transform.position.y;
+            if (GimmickSpots.TryGet(GimmickSpots.WolfDenNest, out var nest)) floor = Mathf.Max(floor, nest.y);
+            foreach (var c in go.GetComponentsInChildren<Collider>())
+                if (!c.isTrigger) GimmickSpots.SetNoStand(c, go.transform.position, floor + DenStandHeight);
+            if (_fuelSockets.TryGetValue(l.Site, out var socket))
+            {
+                float lookIn = DenLookIn(go, socket.position, entrance);
+                _denShow.SetCanView(lookIn, 1.4f);
+                // 도입: 굴 → 걸어 나오는 우두머리 → 입구를 따라 굴 안으로 들어가 연료통(12-17 사용자: 예전에는 위에서 굴 지붕을 뚫고 들어갔음).
+                var inside = socket.position;
+                float mouth = Mathf.Max(1f, lookIn - .8f);
+                _denShow.SetIntro(show => DenIntro(show, inside, entrance, mouth));
+            }
         }
 
-        // ---------------- 절벽 고원 ----------------
+        // ---------------- 기믹 카메라 연출 (12-16) ----------------
 
-        private GameObject _plateau;
+        // 늑대 굴 도입 컷 시간(초)과 자리(m): 우두머리를 입구 밖 DenBossView에서 보고, 입구 밖 DenEnterFrom에서 굴 안 통 앞 DenCanGap까지 들어간다.
+        private const float DenWideSeconds = 2.2f, DenBossSeconds = 3.4f, DenEnterSeconds = 3.6f;
+        private const float DenBossView = 7f, DenBossHeight = 2.2f, DenEnterFrom = 3f, DenEnterHeight = 1.5f, DenCanGap = 2.2f, DenCanHeight = 1.1f;
 
-        /// <summary>
-        /// 절벽 고원 모델(12-10 사용자 모델)을 생성 단계가 고르게 편 땅에 세웁니다. 밑동은 PlateauSink만큼 묻고, 사다리 쪽(+Z)이 시작 위치를 봅니다.
-        /// 올라서고 부딪히게 모델 모양 그대로 메시 충돌체를 붙입니다. 연료통·사다리 자리는 이 모델 윗면에 맞춥니다(SurfaceUnder).
-        /// </summary>
-        private void BuildCliffPlateau(Transform root, in IslandLandmark l)
+        private GimmickCutscene.Shot[] DenIntro(GimmickShowcase show, Vector3 inside, Vector3 entrance, float mouth)
         {
-            _plateau = null;
-            var model = LandmarkModels.CliffPlateau;
-            if (model == null)
+            // 입구(바닥 높이는 통 자리). 입구 밖 자리는 땅이 더 높으면 땅 위로.
+            var door = inside + entrance * mouth;
+            System.Func<Vector3> boss = () => (GimmickCutscene.SubjectAt("wolfden.boss") ?? door) + Vector3.up;
+            var watch = Above(door + entrance * DenBossView, DenBossHeight);
+            var enter = Above(door + entrance * DenEnterFrom, DenEnterHeight);
+            var near = inside + entrance * DenCanGap + Vector3.up * DenCanHeight;
+            var can = show.CanProp;
+            System.Func<Vector3> canAt = () => (can != null ? can.transform.position : inside) + Vector3.up * .4f;
+            return new[]
             {
-                Debug.LogWarning("[IslandWorld] 절벽 고원 모델(CE_CliffPlateau)이 없습니다. Resources/WorldGen/Landmarks에 넣으세요.", this);
-                return;
-            }
-            var p = l.Position;
-            p.y -= IslandLandmarks.PlateauSink;
-            var go = Place(model, root, p, Quaternion.Euler(0f, l.Yaw, 0f), 1f);
-            if (go == null) return;
-            go.name = "CliffPlateau";
-            Texture(go, LandmarkModels.CliffPlateauMaterial);
-            SetLayer(go.transform, WorldLayers.Obstacle);
-            _plateau = go;
+                show.StructureShot(DenWideSeconds),
+                new GimmickCutscene.Shot { Focus = boss, Eye = () => watch, Seconds = DenBossSeconds, Caption = "굴을 지키는 우두머리 늑대" },
+                new GimmickCutscene.Shot { Focus = canAt, Eye = () => enter, EyeEnd = () => near, Seconds = DenEnterSeconds, Caption = show.CanCaption },
+            };
+        }
+
+        private Vector3 Above(Vector3 p, float height)
+        {
+            p.y = Mathf.Max(p.y, Map.Field.SampleHeight(p.x, p.z)) + height;
+            return p;
+        }
+
+        // 처음 이만큼(m) 안에 들어오면 도입 연출을 보여 준다.
+        // 12-17 사용자: 모두 60m.
+        private const float GreatTreeIntroRadius = 60f, RamRockIntroRadius = 60f, WolfDenIntroRadius = 60f;
+
+        private GimmickShowcase _greatTreeShow, _ramRockShow, _denShow;
+
+        // 굴 안 통을 입구 밖에서 들여다볼 거리(m): 입구 쪽 멀리서 통으로 쏜 선이 굴 벽에 막히면 그 바로 바깥, 막히지 않으면 6m.
+        private static float DenLookIn(GameObject den, Vector3 socket, Vector3 entrance)
+        {
+            const float From = 25f;
             Physics.SyncTransforms();
+            var start = socket + Vector3.up * 1.2f + entrance * From;
+            var ray = new Ray(start, -entrance);
+            float nearest = From;
+            foreach (var c in den.GetComponentsInChildren<Collider>())
+                if (c.enabled && !c.isTrigger && c.Raycast(ray, out var hit, nearest)) nearest = hit.distance;
+            return nearest < From - .5f ? Mathf.Clamp(From - nearest + .8f, 3f, 20f) : 6f;
         }
 
-        /// <summary>at 위에서 아래로 쏴 절벽 고원 모델 윗면을 찾습니다.</summary>
-        private bool SurfaceUnder(Vector3 at, out Vector3 point)
+        /// <summary>화물 잔해를 길을 막는 물체로 만들고, 한 번 뒤질 수 있게 채집 쪽에 내놓는다(Core SearchableWreckage).</summary>
+        private void PrepareCargo(GameObject go)
         {
-            point = at;
-            if (_plateau == null) return false;
-            var ray = new Ray(new Vector3(at.x, at.y + 60f, at.z), Vector3.down);
-            foreach (var c in _plateau.GetComponentsInChildren<Collider>())
-                if (c.Raycast(ray, out var hit, 200f))
-                {
-                    point = hit.point;
-                    return true;
-                }
-            return false;
-        }
-
-        /// <summary>모델 재질에 텍스처를 넣고, 모양 그대로 부딪히게 메시 충돌체를 붙입니다.</summary>
-        private static void Texture(GameObject go, Func<Material, Material> material)
-        {
-            foreach (var renderer in go.GetComponentsInChildren<MeshRenderer>())
-            {
-                var m = material(renderer.sharedMaterial);
-                if (m != null) renderer.sharedMaterial = m;
-                var filter = renderer.GetComponent<MeshFilter>();
-                if (filter != null && filter.sharedMesh != null && renderer.GetComponent<Collider>() == null)
-                    renderer.gameObject.AddComponent<MeshCollider>().sharedMesh = filter.sharedMesh;
-            }
-        }
-
-        // ---------------- 큰 나무 ----------------
-
-        /// <summary>
-        /// 큰 나무 모델(배율 1)을 세웁니다. 둥지 발판에 올라설 수 있게 충돌체를 붙이고, 사다리 걸 쪽(가지 사이)이 시작 위치를 보게 돌립니다.
-        /// 사다리 자리를 남기고, 수관은 가까이 가면 반투명해집니다. 모델이 없으면 프로필의 큰 나무(야자수 확대)를 씁니다.
-        /// </summary>
-        private void BuildBigTree(Transform root, in IslandLandmark l, DeterministicRandom rng)
-        {
-            var model = LandmarkModels.BigTree;
-            var p = l.Position;
-            p.y = Map.Field.SampleHeight(p.x, p.z) - LandmarkModels.TreeSink;
-            if (model == null)
-            {
-                var old = Place(PickPrefab(_profile.BigTreePrefabs, rng), root, p, Quaternion.Euler(0f, l.Yaw, 0f), _profile.BigTreeScale);
-                if (old == null) return;
-                old.name = "BigTree";
-                SetLayer(old.transform, WorldLayers.Obstacle);
-                return;
-            }
-            var toCamp = Map.CampPosition - p;
-            toCamp.y = 0f;
-            if (toCamp.sqrMagnitude < 1e-4f) toCamp = Vector3.back;
-            toCamp.Normalize();
-            float campBearing = Mathf.Atan2(toCamp.x, toCamp.z) * Mathf.Rad2Deg;
-            var go = Place(model, root, p, Quaternion.Euler(0f, campBearing - LandmarkModels.TreeLadderBearing, 0f), 1f);
             if (go == null) return;
-            go.name = "BigTree";
             SetLayer(go.transform, WorldLayers.Obstacle);
-
-            // 충돌: 줄기(판뿌리·가지 포함)와 발판은 모델 모양 그대로 둡니다. 수관·잔가지는 부딪히지 않습니다.
-            // 12-11 사용자: 캡슐(반지름 2.6m)이 밑동(3~3.4m)·판뿌리보다 가늘어 줄기 안으로 들어가서 줄기 메시로 바꿨다(모델은 읽기 켬, LandmarkModelImport).
-            bool trunkMesh = false;
-            var canopy = new System.Collections.Generic.List<Renderer>();
-            foreach (var filter in go.GetComponentsInChildren<MeshFilter>())
-            {
-                string part = filter.gameObject.name;
-                if (part.StartsWith("Trunk") && filter.sharedMesh != null && filter.sharedMesh.isReadable)
-                {
-                    filter.gameObject.AddComponent<MeshCollider>().sharedMesh = filter.sharedMesh;
-                    trunkMesh = true;
-                }
-                if (part.StartsWith("Platform") && filter.sharedMesh != null)
-                    filter.gameObject.AddComponent<MeshCollider>().sharedMesh = filter.sharedMesh;
-                if (part.StartsWith("Canopy"))
-                {
-                    var r = filter.GetComponent<Renderer>();
-                    if (r != null) canopy.Add(r);
-                }
-            }
-            if (canopy.Count > 0) go.AddComponent<BigTreeCanopyFade>().SetCanopy(canopy.ToArray());
-            if (!trunkMesh)
-            {
-                // 줄기 메시를 못 읽으면 예전처럼 캡슐.
-                var trunk = go.AddComponent<CapsuleCollider>();
-                trunk.radius = LandmarkModels.TreeTrunkRadius;
-                trunk.height = LandmarkModels.TreeTrunkHeight;
-                trunk.center = new Vector3(0f, LandmarkModels.TreeTrunkHeight * 0.5f, 0f);
-            }
-
-            // 사다리 자리: 시작 위치 쪽 발판 가장자리에 윗부분을 걸치고, 발은 높이에 맞춰 줄기에서 떨어뜨립니다(사다리 기울기와 같은 비율).
-            float topY = p.y + LandmarkModels.TreePlatformTop;
-            var top = p + toCamp * LandmarkModels.TreePlatformEdge;
-            top.y = topY;
-            var foot = top;
-            for (int i = 0; i < 2; i++)
-            {
-                float rise = topY - foot.y;
-                foot = p + toCamp * (LandmarkModels.TreePlatformEdge + Mathf.Max(0.3f, rise * 0.27f));
-                foot.y = Map.Field.SampleHeight(foot.x, foot.z);
-            }
-            var landing = p + toCamp * (LandmarkModels.TreePlatformEdge - 1f);
-            landing.y = topY;
-            AddLadderAnchor(root, "LadderSpot_BigTree", foot, top, landing, toCamp);
-        }
-
-        /// <summary>절벽 고원 사다리 자리: 생성 단계가 잰 벽 밑(발)과 가장자리까지의 거리로 만들고, 높이는 모델 윗면에서 잽니다.</summary>
-        private void BuildCliffLadderAnchor(Transform root, in IslandLandmark l)
-        {
-            var front = Quaternion.Euler(0f, l.Yaw, 0f) * Vector3.forward;
-            var foot = l.Position;
-            foot.y = Map.Field.SampleHeight(foot.x, foot.z);
-            var top = foot - front * l.Radius;
-            var landing = top - front * 1.2f;
-            if (_plateau != null && SurfaceUnder(top, out var topHit) && SurfaceUnder(landing, out var landHit))
-            {
-                top = topHit;
-                landing = landHit;
-            }
-            else
-            {
-                top.y = Map.Field.SampleHeight(top.x, top.z);
-                landing.y = Map.Field.SampleHeight(landing.x, landing.z);
-            }
-            AddLadderAnchor(root, "LadderSpot_CliffPlateau", foot, top, landing, front);
-        }
-
-        private static void AddLadderAnchor(Transform root, string name, Vector3 foot, Vector3 top, Vector3 landing, Vector3 front)
-        {
-            var go = new GameObject(name);
-            go.transform.SetParent(root, false);
-            go.transform.position = foot;
-            go.AddComponent<LadderAnchorMarker>().Set(foot, top, landing, front);
+            var p = go.transform.position;
+            SearchableWreckage.Offer(go, SeedHash.Combine(Seed, SeedHash.Id("wreckage-loot"), (ulong)(uint)Mathf.RoundToInt(p.x * 10f), (ulong)(uint)Mathf.RoundToInt(p.z * 10f)));
         }
 
         /// <summary>지면에 붙이고 지면 기울기를 따라 눕힙니다(조금 더 흔들어 떨어진 느낌).</summary>
@@ -502,9 +529,25 @@ namespace ProjectCE.Features.WorldGen
             go.transform.position = l.Position;
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var renderer = go.AddComponent<MeshRenderer>();
-            renderer.sharedMaterial = _profile.PondWaterMaterial != null ? _profile.PondWaterMaterial : PondMaterial();
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            if (_profile.PondShorePrefab != null)
+            if (l.Kind == IslandLandmarkKind.MudWallow)
+            {
+                go.name = "MudWallow";
+                renderer.sharedMaterial = LandmarkModels.Mud;
+                // 둘레 진흙땅과 이어져 보이게 지면 진흙 그림을 같이 쓴다.
+                int mud = Map.Rules.Surface.Mud;
+                if (mud >= 0 && mud < _profile.Layers.Length && _profile.Layers[mud] != null)
+                {
+                    var look = new MaterialPropertyBlock();
+                    look.SetTexture("_BaseMap", _profile.Layers[mud].diffuseTexture);
+                    look.SetVector("_BaseMap_ST", new Vector4(2f, 2f, 0f, 0f));
+                    renderer.SetPropertyBlock(look);
+                }
+                return;
+            }
+            renderer.sharedMaterial = _profile.PondWaterMaterial != null ? _profile.PondWaterMaterial : PondMaterial();
+            // 물가 꾸미기 모델은 연못 크기에 맞춘 것이라 작은 샘에는 쓰지 않는다(바위로 둘러 있음).
+            if (_profile.PondShorePrefab != null && l.Kind == IslandLandmarkKind.Pond)
             Spawn(_profile.PondShorePrefab, go.transform.position, go.transform.rotation, go.transform);
         }
 
@@ -518,8 +561,10 @@ namespace ProjectCE.Features.WorldGen
         {
             var dark = RuntimeMaterials.CreatePrimitive(PrimitiveType.Quad);
             dark.name = "CaveDark";
-            // 충돌 없음: 지금은 막기만 하고, 들어가는 기믹은 나중에 트리거로 만듭니다.
+            // 안으로 들어가지 못하게 막는다(L01 3-2). 얇은 판은 뚫릴 수 있어 두께가 있는 상자로 바꾼다.
             Remove(dark.GetComponent<Collider>());
+            dark.AddComponent<BoxCollider>().size = new Vector3(1f, 1f, .6f);
+            dark.layer = WorldLayers.Obstacle;
             var t = dark.transform;
             t.SetParent(entrance, false);
             // 아래 가장자리는 땅속으로 조금 넣어 바닥 틈이 보이지 않게 합니다.
@@ -566,7 +611,7 @@ namespace ProjectCE.Features.WorldGen
                 if (position.y >= pond.Center.y + 2f) continue;
                 if (pond.Within(position.x, position.z, reach)) return true;
             }
-            return false;
+            return Map.River != null && Map.River.Near(position.x, position.z, reach, out float river, out _) && Mathf.Abs(position.y - river) < 2f;
         }
 
         private IslandMap _pondShapesMap;
@@ -580,7 +625,7 @@ namespace ProjectCE.Features.WorldGen
             _pondShapesMap = Map;
             if (Map == null) return _pondShapes;
             foreach (var l in Map.Landmarks)
-                if (l.Kind == IslandLandmarkKind.Pond) _pondShapes.Add(new PondShape(Map.Field, l));
+                if (l.Kind == IslandLandmarkKind.Pond || l.Kind == IslandLandmarkKind.BananaSpring) _pondShapes.Add(new PondShape(Map.Field, l));
             return _pondShapes;
         }
 

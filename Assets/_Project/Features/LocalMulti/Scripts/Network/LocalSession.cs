@@ -1,3 +1,4 @@
+using ProjectCE.Core;
 using UnityEngine;
 
 namespace ProjectCE.Features.LocalMulti
@@ -8,8 +9,8 @@ namespace ProjectCE.Features.LocalMulti
     /// </summary>
     public static class LocalSession
     {
-        /// <summary>한 방 최대 인원(MVP 1~4인).</summary>
-        public const int MaxPlayers = 4;
+        /// <summary>한 방 최대 인원.</summary>
+        public const int MaxPlayers = RoomLimits.MaxPlayers;
 
         /// <summary>게임 접속 포트(KCP, UDP). 방 찾기 포트(47777)와 다르다.</summary>
         public const ushort GamePort = 7777;
@@ -18,7 +19,7 @@ namespace ProjectCE.Features.LocalMulti
         /// 접속 규칙이 바뀌면 올린다. 버전이 다른 빌드끼리는 방 목록에 보이지 않고 참가도 거절된다.
         /// 섬 생성 규칙(IslandMapGenerator.GenVersion)이 다르면 같은 시드라도 섬이 달라지므로 그것도 함께 비교한다.
         /// </summary>
-        public const int ProtocolVersion = 6; // 2: 방장 판정 메시지(참가표, 물고기 잡기 등) 추가, 3: 바닥 아이템 남은 시간, 땅 파기·판자 건축, 4: 동물 종별 뼈 무더기, 남은 내구도, 5: 땅에 세운 횃불, 6: 찍어서 쓰러지는 나무·캐는 바위
+        public const int ProtocolVersion = 10; // 2: 방장 판정 메시지(참가표, 물고기 잡기 등) 추가, 3: 바닥 아이템 남은 시간, 땅 파기·판자 건축, 4: 동물 종별 뼈 무더기, 남은 내구도, 5: 땅에 세운 횃불, 6: 찍어서 쓰러지는 나무·캐는 바위, 7: 찍을 때마다 파이는 나무·깨지는 바위, 8: 여러 개 한 번에 제작·만들어 본 제작법, 9: 정찰 망루·뗏목, 10: 뗏목 돛
 
         private const string NicknameKey = "ProjectCE.LocalMulti.Nickname";
 

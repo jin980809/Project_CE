@@ -4,7 +4,7 @@ using UnityEngine.UI;
 namespace ProjectCE.Features.Outgame
 {
     /// <summary>
-    /// 대기실 자리 하나(와이어프레임 5p): 위에 닉네임과 상태(방장 / 준비완료 / 준비 중), 가운데 사람 모양, 아래 자리 번호.
+    /// 대기실 자리 하나(와이어프레임 5p): 위에 닉네임과 상태(방장 / 준비완료 / 준비 중), 가운데는 뒤에 선 캐릭터(LobbyCharacters)가 보이는 빈 곳, 아래 자리 번호.
     /// 비어 있으면 "빈 자리"만 보인다.
     /// </summary>
     public sealed class SeatView : MonoBehaviour

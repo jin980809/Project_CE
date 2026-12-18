@@ -70,21 +70,21 @@ namespace ProjectCE.Features.LocalMulti
             public int NodeId;
         }
 
-        /// <summary>방장 → 늦게 들어온 사람: 지금 숨어 있는 채집물과 다시 나타날 때까지 남은 시간, 쓰러진 통나무·캐다 만 바위.</summary>
+        /// <summary>방장 → 늦게 들어온 사람: 지금 숨어 있는 채집물과 다시 나타날 때까지 남은 시간, 쓰러진 통나무·캐다 만 바위·베다 만 나무.</summary>
         public struct NodeSnapshot : NetworkMessage
         {
             public int[] NodeIds;
             public float[] Remaining;
-            /// <summary>아직 서 있음(캐다 만 바위).</summary>
+            /// <summary>아직 서 있음(캐다 만 바위·베다 만 나무).</summary>
             public bool[] Standing;
-            /// <summary>통나무 남은 토막 / 바위 남은 돌. 0 = 없음.</summary>
+            /// <summary>통나무 남은 토막 / 바위 남은 돌 / 서 있는 나무의 남은 횟수. 0 = 없음.</summary>
             public int[] Pieces;
-            /// <summary>나무가 쓰러진 쪽(°).</summary>
+            /// <summary>나무가 쓰러진 쪽. 서 있으면 처음 찍은 쪽(°).</summary>
             public float[] Yaws;
         }
 
         /// <summary>
-        /// 나무를 쓰러뜨림·통나무 한 토막·바위 한 번(12-15). 찍은 사람 → 방장 → 모두. 방장이 거절하면 방장 섬의 상태를 찍은 사람에게 돌려준다(From -1).
+        /// 서 있는 나무 한 번·쓰러뜨림·통나무 한 토막·바위 한 번(12-15). 찍은 사람 → 방장 → 모두. 방장이 거절하면 방장 섬의 상태를 찍은 사람에게 돌려준다(From -1).
         /// </summary>
         public struct NodeWorked : NetworkMessage
         {
@@ -258,6 +258,38 @@ namespace ProjectCE.Features.LocalMulti
             public float Length;
             public float Lean;
             public UnityEngine.Vector3 Landing;
+            public bool Lookout;
+        }
+
+        public struct RaftBuilt : NetworkMessage
+        {
+            public long Id;
+            public int From;
+            public UnityEngine.Vector3 Position;
+            public UnityEngine.Quaternion Rotation;
+            public int Driver;
+            public bool HasSail;
+        }
+
+        public struct RaftSail : NetworkMessage
+        {
+            public long Id;
+            public int Requester;
+            public bool Accepted;
+        }
+
+        public struct RaftMotion : NetworkMessage
+        {
+            public long Id;
+            public int Driver;
+            public bool Driving;
+            public UnityEngine.Vector3 Position;
+            public float Yaw;
+        }
+
+        public struct RaftRemoved : NetworkMessage
+        {
+            public long Id;
         }
 
         public struct LadderRemoved : NetworkMessage
@@ -617,6 +649,19 @@ namespace ProjectCE.Features.LocalMulti
         {
             public string With;
             public byte[] Map;
+        }
+
+        // ---- 연료통 기믹 상태 (12-16, LocalGimmickSync) ----
+
+        /// <summary>
+        /// 방장 → 참가자: 기믹 상태 값 하나(Core GimmickStates). 박치기 바위 횟수, 둥지가 떨어졌는지, 늑대 우두머리 등.
+        /// Live = 지금 일어난 일(흔들림·떨어지는 연출을 보임). 늦게 들어온 사람·아침 되감기는 false.
+        /// </summary>
+        public struct GimmickState : NetworkMessage
+        {
+            public string Key;
+            public int Value;
+            public bool Live;
         }
     }
 }

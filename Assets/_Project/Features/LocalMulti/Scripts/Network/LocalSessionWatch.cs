@@ -18,6 +18,8 @@ namespace ProjectCE.Features.LocalMulti
     /// - 섬 연결이 끊기면 한 번 더 묻는다. 같은 섬에 같은 계정이 들어오면 방장이 옛 접속을 끊는데(LocalAuthenticator),
     ///   그때 "방장이 방을 닫음"이 아니라 "다른 곳에서 로그인"으로 알리려고.
     /// - 로그인이 끊겼으면: 방장이면 섬을 저장하고, 섬에서 나와 아웃게임 로그인 화면으로 간다. 이유는 <see cref="SessionLaunch.SetLoggedOut"/>로 넘긴다.
+    /// - 참가자가 스스로 나가지 않았는데 끊기면 방장을 최대 3분 기다렸다가 다시 들어간다(<see cref="HostReturnWait"/>).
+    ///   방장이 방을 닫은 것이면 기다리지 않도록, 방장 PC는 섬을 닫는 즉시 로비 서버의 방도 닫는다.
     /// - 섬 연결이 끝나면(ESC 나가기, 엔딩 뒤 나가기, 방장이 나감, 접속 실패) 아웃게임 타이틀로 돌아간다(T03).
     ///   스스로 나간 게 아니면 이유(<see cref="LocalSession.LastMessage"/>)를 <see cref="SessionLaunch.SetReturnNotice"/>로 넘겨 타이틀에서 보여 준다.
     /// - ESC 메뉴의 "나가기"는 <see cref="IslandExit.LeaveToTitle"/>로 들어온다(<see cref="LeaveIsland"/>).
@@ -38,6 +40,9 @@ namespace ProjectCE.Features.LocalMulti
         private bool _loggingOut;
         private bool _checking;
         private bool _leftByMe;
+        private long _roomId;
+        private bool _host;
+        private bool _roomClosed;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics() => _instance = null;
@@ -66,12 +71,15 @@ namespace ProjectCE.Features.LocalMulti
         }
 
         /// <summary>아웃게임에서 섬으로 넘어올 때 부른다. 로그인하지 않았으면(목업·임시 로비) 아무것도 하지 않는다.</summary>
-        public static void Begin()
+        /// <param name="lobbyRoomId">로비 서버의 방 번호. 모르면 0(방장을 기다리지 않음).</param>
+        public static void Begin(long lobbyRoomId, bool host)
         {
             if (_instance != null || !LobbyApi.Current.IsLoggedIn) return;
             var go = new GameObject(nameof(LocalSessionWatch));
             DontDestroyOnLoad(go);
             _instance = go.AddComponent<LocalSessionWatch>();
+            _instance._roomId = lobbyRoomId;
+            _instance._host = host;
         }
 
         private void Awake()
@@ -91,22 +99,71 @@ namespace ProjectCE.Features.LocalMulti
             float giveUpAt = Time.realtimeSinceStartup + ConnectWaitSeconds;
             while (!NetworkClient.isConnected && Time.realtimeSinceStartup < giveUpAt) yield return null;
 
-            while (NetworkClient.active && !_loggingOut)
+            string notice;
+            while (true)
             {
-                float next = Time.realtimeSinceStartup + CheckSeconds;
-                while (NetworkClient.active && Time.realtimeSinceStartup < next) yield return null;
-                yield return Check();
+                // 섬에 한 번이라도 들어갔는지. 들어가지도 못한 접속 실패는 기다리지 않는다.
+                bool entered = false;
+                while (NetworkClient.active && !_loggingOut)
+                {
+                    float next = Time.realtimeSinceStartup + CheckSeconds;
+                    while (NetworkClient.active && Time.realtimeSinceStartup < next)
+                    {
+                        entered |= NetworkClient.ready && SceneManager.GetActiveScene().name != LobbyScene;
+                        yield return null;
+                    }
+                    if (NetworkClient.active) yield return Check();
+                }
+
+                // 섬 연결이 끊겼다(직접 나감, 엔딩 뒤 나감, 방장이 닫음, 방장이 튕김, 접속 실패, 방장이 같은 계정의 옛 접속으로 끊음).
+                // 이유는 끊긴 순간에 읽어 둔다(로비 씬이 열리면 지워질 수 있음).
+                notice = _leftByMe ? null : LocalSession.LastMessage;
+                if (_host) CloseLobbyRoom();
+                // 끊긴 이유가 로그인 대체인지 한 번 더 본다. 그렇다면 OnSessionLost가 로그인 화면으로 데려간다.
+                if (!_loggingOut && (_host || _leftByMe || !entered || _roomId == 0)) yield return Check();
+                if (_loggingOut) yield break;
+                if (_host || _leftByMe || !entered || _roomId == 0) break;
+
+                // 참가자: 방장이 튕겼거나 내 인터넷이 끊겼을 수 있다. 로그인 대체는 방 상태를 물을 때 같이 드러난다(SessionLost).
+                var wait = new HostReturnWait(_api, _roomId, () => _loggingOut);
+                yield return wait.Run(transform);
+                if (_loggingOut) yield break;
+                if (!wait.Returned)
+                {
+                    notice = wait.Notice;
+                    break;
+                }
+                _roomId = wait.RoomId;
             }
 
-            // 섬 연결이 끊겼다(직접 나감, 엔딩 뒤 나감, 방장이 닫음, 접속 실패, 방장이 같은 계정의 옛 접속으로 끊음).
-            // 이유는 끊긴 순간에 읽어 둔다(로비 씬이 열리면 지워질 수 있음).
-            string notice = _leftByMe ? null : LocalSession.LastMessage;
-            // 끊긴 이유가 로그인 대체인지 한 번 더 본다. 그렇다면 OnSessionLost가 로그인 화면으로 데려간다.
-            if (!_loggingOut) yield return Check();
-            if (_loggingOut) yield break;
             _loggingOut = true;
             SessionLaunch.SetReturnNotice(notice);
             yield return ReturnToOutgame();
+        }
+
+        // 방장: 섬을 닫았으면 로비 서버의 방도 바로 닫는다. 아웃게임 하트비트도 닫지만 최대 10초 늦어서,
+        // 그동안 참가자가 "방장이 튕겼다"고 보고 기다리게 된다. 둘 다 닫아도 두 번째는 "방 없음"으로 끝날 뿐이다.
+        private async void CloseLobbyRoom()
+        {
+            if (_roomClosed || _roomId == 0 || !_api.IsLoggedIn) return;
+            _roomClosed = true;
+            try
+            {
+                await _api.CloseRoomAsync(_roomId);
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogWarning("[LocalMulti] 로비 서버의 방을 닫지 못했습니다(참가자가 잠시 기다릴 수 있음): " + e.Message);
+            }
+        }
+
+        // 방장이 섬에서 게임을 꺼도 직접 닫은 것이다. 요청이 나갈 시간을 조금 준다(저장·올리기는 WorldSaveRunner가 끝낸 뒤라 여기서 멈춰도 된다).
+        // 튕긴 상황을 시험하려면 작업 관리자로 방장 게임을 강제로 끝낸다(그때는 여기가 불리지 않는다).
+        private void OnApplicationQuit()
+        {
+            if (!_host || _roomClosed) return;
+            CloseLobbyRoom();
+            System.Threading.Thread.Sleep(300);
         }
 
         // 로그인이 끊겼으면 로비 API가 SessionLost를 알린다(OnSessionLost). 서버에 닿지 못한 실패는 다음에 다시 묻는다.

@@ -24,6 +24,9 @@ namespace ProjectCE.Core
         Distiller,
         // 땅에 세우거나 벽에 거는 횃불(12-14): 손에 드는 횃불 아이템을 그대로 쓴다. 사냥(횃불을 가진 쪽)이 등록한다.
         Torch,
+        Raft,
+        Lookout,
+        RaftSail,
     }
 
     /// <summary>시설 하나를 미리보기·검사·짓는 방법. 그 시설을 가진 기능이 만들어 Facilities에 등록합니다.</summary>
@@ -145,6 +148,9 @@ namespace ProjectCE.Core
             ResourceType.HousePlan => FacilityKind.House,
             ResourceType.DistillKit => FacilityKind.Distiller,
             ResourceType.Torch => FacilityKind.Torch,
+            ResourceType.RaftKit => FacilityKind.Raft,
+            ResourceType.RaftSailKit => FacilityKind.RaftSail,
+            ResourceType.LookoutKit => FacilityKind.Lookout,
             _ => FacilityKind.None,
         };
 

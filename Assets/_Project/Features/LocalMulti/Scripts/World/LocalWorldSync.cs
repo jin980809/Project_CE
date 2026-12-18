@@ -110,7 +110,7 @@ namespace ProjectCE.Features.LocalMulti
             if (_nodeIds.TryGetValue(node, out int id)) NetworkClient.Send(new Msg.NodeHarvested { NodeId = id });
         }
 
-        // 12-15: 나무를 쓰러뜨림·통나무 한 토막·바위 한 번. 바뀐 상태를 통째로 보낸다(방장이 판정해 모두에게).
+        // 12-15: 서 있는 나무 한 번·쓰러뜨림·통나무 한 토막·바위 한 번. 바뀐 상태를 통째로 보낸다(방장이 판정해 모두에게).
         private void OnLocalWorked(ResourceNode node)
         {
             if (!NetworkClient.isConnected) return;
@@ -120,7 +120,7 @@ namespace ProjectCE.Features.LocalMulti
 
         private static Msg.NodeWorked StateOf(int id, ResourceNode node) => new Msg.NodeWorked
         {
-            NodeId = id, Standing = node.Available, Pieces = node.Pieces > 0 ? node.Pieces : 0, Yaw = node.FallYaw, From = -1,
+            NodeId = id, Standing = node.Available, Pieces = node.Pieces > 0 ? node.Pieces : 0, Yaw = node.StateYaw, From = -1,
         };
 
         private void OnLocalSpawn(GroundItem item, Vector3 velocity)
@@ -172,7 +172,7 @@ namespace ProjectCE.Features.LocalMulti
                 remaining.Add(pair.Key.RespawnRemaining);
                 standing.Add(pair.Key.Available);
                 pieces.Add(pair.Key.Pieces > 0 ? pair.Key.Pieces : 0);
-                yaws.Add(pair.Key.FallYaw);
+                yaws.Add(pair.Key.StateYaw);
             }
             conn.Send(new Msg.NodeSnapshot
             {

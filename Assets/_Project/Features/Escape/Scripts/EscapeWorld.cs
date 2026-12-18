@@ -18,6 +18,47 @@ namespace ProjectCE.Features.Escape
         {
             EscapeSites.Built -= OnBuilt;
             EscapeSites.Built += OnBuilt;
+            FuelCanRelease.AtHome = AtHome;
+            FuelCanRelease.Rest = Release;
+            FuelCanRelease.Carried = Carried;
+        }
+
+        private static bool Carried(FuelSite site, out Vector3 position)
+        {
+            foreach (var can in FuelCan.All)
+                if (can != null && can.Site == site && can.State == FuelCanState.Carried)
+                {
+                    position = can.transform.position;
+                    return true;
+                }
+            position = default;
+            return false;
+        }
+
+        /// <summary>
+        /// 기믹이 아직 끝나지 않아 들 수 없는 통이면 그 까닭(안내 문구), 들 수 있으면 null.
+        /// 늑대 굴(GDD 4-1): 우두머리를 잡아야 굴 안 통을 꺼낼 수 있다. 우두머리 결과는 모든 PC가 같게 받는다(Core GimmickStates).
+        /// </summary>
+        internal static string PickUpBlocked(FuelCan can)
+        {
+            if (can != null && can.Site == FuelSite.WolfHabitat && !can.Moved && GimmickStates.Get(GimmickKeys.WolfAlphaKilled) == 0)
+                return "우두머리 늑대가 굴을 지키고 있어요. 우두머리를 잡아야 통을 꺼낼 수 있어요";
+            return null;
+        }
+
+        // 기믹(큰 나무·둥지 등)이 걸려 있던 통을 떨어뜨린다. 모든 PC가 같은 기믹 결과로 같은 자리에 놓으므로 방장에게 묻지 않는다.
+        // 이미 누가 옮긴 통(저장본·늦게 들어와 받은 자리)은 그대로 둔다.
+        private static bool AtHome(GameObject prop)
+        {
+            var can = prop != null ? prop.GetComponent<FuelCan>() : null;
+            return can == null || can.State == FuelCanState.Resting && !can.Moved;
+        }
+
+        private static void Release(GameObject prop, Vector3 ground, float yaw)
+        {
+            var can = prop != null ? prop.GetComponent<FuelCan>() : null;
+            if (can == null || can.State != FuelCanState.Resting || can.Moved) return;
+            can.SetResting(ground, yaw);
         }
 
         private static void OnBuilt()

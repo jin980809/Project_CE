@@ -129,6 +129,7 @@ namespace ProjectCE.Features.LocalMulti
                 {
                     Slot = avatar.Slot, Position = avatar.transform.position, Down = avatar.Down,
                     Head = head ? head.position : Vector3.zero, Hips = hips ? hips.position : Vector3.zero,
+                    Swimming = avatar.Swimming, Rafting = Drives(avatar.Slot),
                 });
             }
             _field.SetPeers(_peers);
@@ -149,6 +150,14 @@ namespace ProjectCE.Features.LocalMulti
                 }, Channels.Unreliable);
             }
             SendFishPoses();
+        }
+
+        // 이 자리 번호의 사람이 뗏목을 몰고 있는지(방장 화면의 상어가 뗏목 탄 사람도 쫓게, 12-17).
+        private static bool Drives(int slot)
+        {
+            foreach (var raft in FieldRaft.All)
+                if (raft != null && raft.Driver == slot) return true;
+            return false;
         }
 
         // ================= 헤엄치는 물고기(12-09) =================

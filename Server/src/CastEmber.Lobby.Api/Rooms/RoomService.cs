@@ -181,6 +181,61 @@ public sealed class RoomService(
     }
 
     /// <summary>
+    /// 섬에서 끊긴 참가자가 돌아갈 수 있는지 본다. 방장이 게임을 다시 켜면 방 번호가 바뀌므로, 이어서 연 방까지 따라간다.
+    ///
+    /// 비밀번호를 다시 묻지 않는 대신, 그 방에서 실제로 놀던 사람(방장이 참가표를 확인해 준 사람)만 쓸 수 있다.
+    /// 인원은 보지 않는다: 방금 끊긴 내 자리가 아직 인원에 들어 있을 수 있다. 최종 인원 제한은 방장이 한다.
+    /// </summary>
+    public async Task<ReturnRoomResponse> ReturnAsync(long accountId, long roomId, CancellationToken ct)
+    {
+        await using var connection = await db.OpenAsync(ct);
+        var room = await connection.QuerySingleOrDefaultAsync<ReturnRoomRow>(
+            ReturnRoomSelect +
+            """
+             JOIN world_participant p ON p.world_id = r.world_id AND p.account_id = @AccountId AND p.last_played_at >= r.created_at
+            WHERE r.room_id = @RoomId
+            """,
+            new { RoomId = roomId, AccountId = accountId })
+            ?? throw new ApiException(404, ErrorCodes.RoomNotFound, "방이 없거나 이 방에서 플레이한 기록이 없습니다.");
+
+        // 방장이 튕긴 뒤 같은 월드로 새 방을 만들면 이전 방은 그 순간에 닫힌다(CreateAsync가 같은 시각을 적음).
+        // 방장이 직접 닫은 방은 시각이 같은 새 방이 없어서 여기서 이어지지 않는다. 방장이 여러 번 튕겼으면 여러 번 따라간다.
+        while (room.ClosedAt is not null)
+        {
+            var next = await connection.QueryFirstOrDefaultAsync<ReturnRoomRow>(
+                ReturnRoomSelect +
+                """
+                 JOIN room prev ON prev.room_id = @RoomId
+                WHERE r.room_id > prev.room_id AND r.host_account_id = prev.host_account_id
+                  AND r.world_id = prev.world_id AND r.created_at = prev.closed_at
+                """,
+                new { room.RoomId });
+            if (next is null)
+            {
+                return new ReturnRoomResponse(ReturnStates.Closed, room.RoomId);
+            }
+
+            room = next;
+        }
+
+        if (room.LastHeartbeatAt < AliveSince)
+        {
+            return new ReturnRoomResponse(ReturnStates.HostLost, room.RoomId);
+        }
+
+        if (!room.Started)
+        {
+            return new ReturnRoomResponse(ReturnStates.Waiting, room.RoomId);
+        }
+
+        var nickname = await connection.ExecuteScalarAsync<string?>(
+            "SELECT nickname FROM account WHERE account_id = @AccountId",
+            new { AccountId = accountId });
+        return new ReturnRoomResponse(ReturnStates.Ready, room.RoomId, room.Address, room.Port, room.OnlineAddress,
+            tickets.Issue(room.RoomId, accountId, nickname ?? string.Empty));
+    }
+
+    /// <summary>
     /// 방장: 접속해 온 사람이 내민 참가표를 확인한다. 이 방의 살아 있는 참가표면 주인(계정 번호, 닉네임)을 돌려주고 참여 기록을 남긴다.
     /// 하트비트가 잠깐 늦은 방도 방장 본인이면 확인할 수 있다.
     /// </summary>
@@ -228,6 +283,19 @@ public sealed class RoomService(
             new { Now = UtcNow, RoomId = roomId });
     }
 
+    /// <summary>
+    /// 닫히거나 방장이 사라진 지 오래된 방 기록을 지우고 지운 개수를 돌려준다. 월드(섬)와 저장본, 참여 기록은 그대로 남는다.
+    /// 방장 게임이 튕기면 닫힌 시각이 비어 있으므로 마지막 하트비트도 본다.
+    /// </summary>
+    public async Task<int> DeleteOldAsync(CancellationToken ct)
+    {
+        await using var connection = await db.OpenAsync(ct);
+        return await connection.ExecuteAsync(new CommandDefinition(
+            "DELETE FROM room WHERE last_heartbeat_at < @Before AND (closed_at IS NULL OR closed_at < @Before)",
+            new { Before = UtcNow.AddDays(-Math.Max(1, Options.KeepDays)) },
+            cancellationToken: ct));
+    }
+
     // 방장 본인의 열린 방. 하트비트가 잠깐 늦었어도(타임아웃 지남) 방장이 다시 보내면 살아나도록 하트비트 시각은 보지 않는다.
     private async Task<RoomRow> FindHostedAsync(MySqlConnection connection, long accountId, long roomId)
     {
@@ -264,6 +332,33 @@ public sealed class RoomService(
         public int Port { get; init; }
         public int MaxPlayers { get; init; }
         public int CurrentPlayers { get; init; }
+    }
+
+    private const string ReturnRoomSelect =
+        """
+        SELECT r.room_id AS RoomId, r.address AS Address, r.online_address AS OnlineAddress, r.port AS Port,
+               r.started_at IS NOT NULL AS Started, r.last_heartbeat_at AS LastHeartbeatAt, r.closed_at AS ClosedAt
+        FROM room r
+        """;
+
+    /// <summary>ReturnRoomResponse.State 값. 클라이언트와 약속한 글자라 바꾸지 않는다.</summary>
+    private static class ReturnStates
+    {
+        public const string Closed = "closed";
+        public const string HostLost = "host_lost";
+        public const string Waiting = "waiting";
+        public const string Ready = "ready";
+    }
+
+    private sealed class ReturnRoomRow
+    {
+        public long RoomId { get; init; }
+        public string Address { get; init; } = string.Empty;
+        public string? OnlineAddress { get; init; }
+        public int Port { get; init; }
+        public bool Started { get; init; }
+        public DateTime LastHeartbeatAt { get; init; }
+        public DateTime? ClosedAt { get; init; }
     }
 
     private sealed class RoomListRow

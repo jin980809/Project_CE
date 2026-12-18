@@ -4,7 +4,7 @@
 namespace ProjectCE.Core
 {
     /// <summary>InteractionRule 표의 한 행. 상호작용 규칙의 조건·확률·결과.</summary>
-    public sealed class InteractionRuleRow
+    public sealed partial class InteractionRuleRow
     {
         private readonly global::ProjectCE.Core.GameTableRow _row;
 
@@ -18,10 +18,10 @@ namespace ProjectCE.Core
         /// <summary>Text, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
         public string RuleCode => _row.Text("RuleCode");
 
-        /// <summary>Text, 허용 값 Food|Meat|ShellStone|VenomSnake|Snake|BerryMushroom, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
+        /// <summary>Text, 허용 값 Food|Meat|ShellStone|VenomSnake|Snake|BerryMushroom|PoisonPond|PoisonPondFish, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
         public string Target => _row.Text("Target");
 
-        /// <summary>Text, 허용 값 Eat|StepOn|Bite, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
+        /// <summary>Text, 허용 값 Eat|StepOn|Bite|Enter, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
         public string Trigger => _row.Text("Trigger");
 
         /// <summary>Text, 허용 값 None|Spoiled|Raw|Barefoot|BarefootShorts|Poisonous, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
@@ -55,7 +55,7 @@ namespace ProjectCE.Core
         /// <summary>실제 값: ExtraChance ÷ 100 (예: 500 → 5.0).</summary>
         public float? ExtraChanceValue => _row.ScaledOrNull("ExtraChance");
 
-        /// <summary>Text, 허용 값 MVP|EXT, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
+        /// <summary>Text, 허용 값 MVP|EXT|NEXT, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
         public string Scope => _row.Text("Scope");
 
         /// <summary>Flag, 비어 있으면(기획 미정) 읽을 때 오류.</summary>

@@ -56,7 +56,22 @@ namespace ProjectCE.Features.WorldGen
                 depth = surfaceY - Map.Field.SampleHeight(position.x, position.z);
                 return depth > 0f;
             }
-            return false;
+            if (!RiverAt(position.x, position.z, position.y, out surfaceY, out float centre)) return false;
+            float bed = Map.Field.SampleHeight(position.x, position.z);
+            // 하구 쪽 깊은 구간만 헤엄치고 나머지는 걸어서 건넌다. 폭포 턱에서는 지형 칸이 물보다 급하게 꺼져 깊게 재이므로, 떨어지는 물에서 헤엄치지 않게 막는다.
+            depth = Mathf.Min(surfaceY - bed, centre > IslandLandmarks.RiverWadeDepth ? centre * 1.3f : 1.1f);
+            surfaceY = bed + depth;
+            return depth > 0f;
+        }
+
+        // (x, z)가 강물 위면 그 자리의 수면 높이. 강은 위에서 아래로 기울어 자리마다 수면이 다르다.
+        private bool RiverAt(float x, float z, float nearY, out float surface, out float centre)
+        {
+            surface = centre = 0f;
+            if (Map.River == null || !Map.River.Near(x, z, 0f, out surface, out float edge, out centre)) return false;
+            // 급류에서는 물을 땅에 붙여 그린다(BuildRiverWater). 보이는 물에서 마시고 뜰 수 있게 판정도 강바닥보다 낮아지지 않게 한다.
+            if (edge < -0.4f) surface = Mathf.Max(surface, Map.Field.SampleHeight(x, z) + 0.22f);
+            return nearY < surface + 2f;
         }
 
         // 물가 찾기: 둘레를 ShoreRays 방향으로 나눠 ShoreStep 간격으로 걸어 나가며, 처음 물이 나오는 곳 중 가장 가까운 것을 고른다.
@@ -101,7 +116,7 @@ namespace ProjectCE.Features.WorldGen
                 if (Mathf.Abs(nearY - pond.Center.y) > 2f) continue;
                 if (ground < pond.Center.y - ScoopDepth && pond.Contains(x, z)) return true;
             }
-            return false;
+            return RiverAt(x, z, nearY, out float river, out _) && nearY > river - 2f && ground < river - ScoopDepth;
         }
 
         /// <summary>섬 지도 그림. 섬을 새로 만들면 다음에 읽을 때 다시 그립니다.</summary>
@@ -138,7 +153,7 @@ namespace ProjectCE.Features.WorldGen
 
         /// <summary>
         /// 밝힌 곳 격자(Core MapReveal)를 이 섬에 맞추고, 절벽 고원 꼭대기를 넓게 밝히는 전망대로 등록합니다(기획서 9-3).
-        /// 고원은 두 단(단마다 약 7m)이라, 바닥보다 11m 이상 높고 가운데서 28m 안이면 꼭대기 단으로 봅니다.
+        /// 고원은 7단이라, 꼭대기 단(약 74m)에 올랐을 때만 밝힙니다.
         /// </summary>
         private void ConfigureMapReveal()
         {
@@ -146,13 +161,28 @@ namespace ProjectCE.Features.WorldGen
             MapReveal.Configure(MapArea, Seed);
             foreach (var l in Map.Landmarks)
             {
+                if (l.Kind == IslandLandmarkKind.Mountain) MapReveal.AddLookout(l.Position, SummitLookoutReach, l.Position.y - SummitLookoutDrop, SummitLookoutRadius);
                 if (l.Kind != IslandLandmarkKind.Plateau) continue;
                 float ground = Map.Field.SampleHeight(l.Position.x, l.Position.z);
                 MapReveal.AddLookout(l.Position, PlateauLookoutReach, ground + PlateauLookoutRise, PlateauLookoutRadius);
             }
         }
 
-        private const float PlateauLookoutReach = 28f, PlateauLookoutRise = 11f, PlateauLookoutRadius = 150f;
+        private const float PlateauLookoutReach = 28f, PlateauLookoutRise = IslandLandmarks.PlateauTop - 4f, PlateauLookoutRadius = 150f;
+
+        // 정상에 서면 둘레 300m가 그 사람 지도에 밝혀진다(동료에게는 모닥불에서 보여 준다).
+        private const float SummitLookoutReach = 10f, SummitLookoutDrop = 4f, SummitLookoutRadius = 300f;
+
+        public Vector3? Summit
+        {
+            get
+            {
+                if (Map == null) return null;
+                foreach (var l in Map.Landmarks)
+                    if (l.Kind == IslandLandmarkKind.Mountain) return l.Position;
+                return null;
+            }
+        }
 
         /// <summary>지도 그림이 덮는 월드 XZ 영역. 높이 격자는 월드 (0,0)이 가운데입니다.</summary>
         public Rect MapArea => Map != null ? new Rect(Map.Field.Origin, Map.Field.Origin, Map.Field.Size, Map.Field.Size) : default;

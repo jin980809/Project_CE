@@ -52,6 +52,11 @@ namespace ProjectCE.Features.Hunting
         // 벽을 따라 걸으면 자리가 나타났다 사라졌다 하므로, 사라져도 이만큼(초)은 물러난 채로 둔다. 높이가 바뀌면 이 속도(m/s)로 따라간다.
         const float TallHold = 1f, TallFollow = 8f;
         float tall, tallHeight, tallLeft;
+        // 절벽 위에서 아래로 사다리를 놓을 때(12-16): 걸치는 가장자리를 가운데 두고 뒤 위에서 가파르게 내려다보며,
+        // 아래 사다리 발까지 들어올 만큼 물러난다. 가장자리 쪽으로 보면 바위에 막히므로 낮게 보지 않는다.
+        const float DropPitch = 55, DropReach = 3f, DropPerDepth = 1.1f;
+        float drop, dropDepth, dropLeft;
+        Vector3 dropEdge;
 
         // 가림 처리: 생존자 가슴 높이를 본다.
         const float OccludeTargetHeight = 1.2f;
@@ -144,8 +149,26 @@ namespace ProjectCE.Features.Hunting
         // 조준을 시작할 때 겨누기 시작하는 방향. 3인칭은 몸과 카메라 방향이 다를 수 있어, 화면이 튀지 않게 카메라가 보는 방향에서 시작한다.
         public void StartAim(float bodyYaw)
         {
-            aimYaw = ThirdPerson ? thirdYaw : bodyYaw;
+            aimYaw = ClampAimYaw(ThirdPerson ? thirdYaw : bodyYaw);
             aimPitch = AimStartPitch;
+        }
+
+        // 조준 방향을 묶어 둘 가운데 방향과 한쪽 각도(도). 앉아서 쏠 때 허리·팔이 뒤로 꺾이지 않게 쓴다(12-17 플레이테스트).
+        bool aimLimited;
+        float aimLimitCenter, aimLimitHalf;
+
+        /// <summary>on이면 조준 방향을 center ± half(도) 안으로 묶는다. 매 프레임 불러도 된다.</summary>
+        public void LimitAim(bool on, float center, float half)
+        {
+            aimLimited = on;
+            aimLimitCenter = center;
+            aimLimitHalf = half;
+        }
+
+        float ClampAimYaw(float yaw)
+        {
+            if (!aimLimited) return yaw;
+            return aimLimitCenter + Mathf.Clamp(Mathf.DeltaAngle(aimLimitCenter, yaw), -aimLimitHalf, aimLimitHalf);
         }
 
         // 조준 중이면 마우스가 조준을 돌리고, 아니면 지금 시점의 조작을 따른다.
@@ -156,7 +179,7 @@ namespace ProjectCE.Features.Hunting
             if (aiming)
             {
                 Rotating = false;
-                aimYaw += look.x * AimSpeed;
+                aimYaw = ClampAimYaw(aimYaw + look.x * AimSpeed);
                 aimPitch = Mathf.Clamp(aimPitch - look.y * AimSpeed, -35, 50);
                 // 3인칭은 조준을 풀어도 조준하던 방향을 그대로 본다.
                 if (ThirdPerson) thirdYaw = aimYaw;
@@ -225,7 +248,21 @@ namespace ProjectCE.Features.Hunting
             }
             else tallLeft -= dt;
             tall = Mathf.MoveTowards(tall, tallLeft > 0 ? 1 : 0, dt / TallSeconds);
+            if (DropView.HasValue)
+            {
+                var (edge, depth) = DropView.Value;
+                dropEdge = drop <= 0 ? edge : Vector3.MoveTowards(dropEdge, edge, TallFollow * dt);
+                dropDepth = drop <= 0 ? depth : Mathf.MoveTowards(dropDepth, depth, TallFollow * dt);
+                dropLeft = TallHold;
+            }
+            else dropLeft -= dt;
+            drop = Mathf.MoveTowards(drop, dropLeft > 0 ? 1 : 0, dt / TallSeconds);
         }
+
+        /// <summary>
+        /// 절벽 위에서 아래로 놓을 사다리: 걸치는 가장자리(월드)와 그 아래 사다리 발까지의 깊이(m). 없으면 null. 3인칭 백뷰에서만 쓴다.
+        /// </summary>
+        public (Vector3 edge, float depth)? DropView { get; set; }
 
         /// <summary>공중에 떠 있는 동안 뛰어오른 자리의 발 높이. 땅에 있으면 null.</summary>
         public float? JumpBase { get; set; }
@@ -250,6 +287,12 @@ namespace ProjectCE.Features.Hunting
                 // 각도는 기본값과의 차이만 더해, 마우스로 위아래를 보는 조작은 그대로 먹는다.
                 basePitch = Mathf.Max(MinPitch, basePitch + (TallPitch - ThirdPitch) * tallMix);
             }
+            float dropMix = Mathf.SmoothStep(0, 1, drop) * mode * (1 - topMix);
+            if (dropMix > 0)
+            {
+                basePitch = Mathf.Lerp(basePitch, Mathf.Max(basePitch, DropPitch), dropMix);
+                baseDistance = Mathf.Lerp(baseDistance, Mathf.Clamp(dropDepth * DropPerDepth + DropReach, baseDistance, TallMaxDistance), dropMix);
+            }
             // 지붕 아래면 가까운 3인칭(탑뷰여도 낮게 백뷰처럼). 천장·벽에 카메라가 박히지 않게 건축물에도 당겨진다.
             indoor = Mathf.MoveTowards(indoor, Covered() ? 1 : 0, Time.deltaTime / IndoorSeconds);
             float inMix = Mathf.SmoothStep(0, 1, indoor) * mode;
@@ -261,7 +304,10 @@ namespace ProjectCE.Features.Hunting
             // 일정한 속도로 떠 있는 것처럼 보이기 때문. 그보다 아래로 떨어지면(턱에서 떨어짐) 따라 내려간다.
             var followAt = player.position;
             if (JumpBase.HasValue) followAt.y = Mathf.Min(followAt.y, JumpBase.Value);
-            focus = Vector3.Lerp(focus, followAt + Vector3.up * height, factor);
+            var focusAt = followAt + Vector3.up * height;
+            // 아래로 놓을 사다리를 담는 동안은 몸 대신 걸치는 가장자리(조금 위)를 가운데 둔다.
+            if (dropMix > 0) focusAt = Vector3.Lerp(focusAt, dropEdge + Vector3.up * .5f, dropMix);
+            focus = Vector3.Lerp(focus, focusAt, factor);
             aimPivot = player.position + Quaternion.Euler(0, aimYaw, 0) * AimShoulder + Vector3.down * (CloseDrop * kneel);
             // 평소 시점과 어깨 시점 사이를 활을 드는 정도만큼 섞는다. 몸 주위를 돌아 들어가는 움직임이 된다.
             var from = Vector3.Lerp(focus, aimPivot, aim);

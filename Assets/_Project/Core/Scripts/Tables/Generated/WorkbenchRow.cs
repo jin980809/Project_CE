@@ -4,7 +4,7 @@
 namespace ProjectCE.Core
 {
     /// <summary>Workbench 표의 한 행. 작업대 단계.</summary>
-    public sealed class WorkbenchRow
+    public sealed partial class WorkbenchRow
     {
         private readonly global::ProjectCE.Core.GameTableRow _row;
 
@@ -15,7 +15,7 @@ namespace ProjectCE.Core
 
         public int ID => checked((int)_row.Id);
 
-        /// <summary>Integer, 최소 1, 최대 3, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
+        /// <summary>Integer, 최소 1, 최대 2, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
         public int Level => _row.Int("Level");
 
         public override string ToString() => _row.ToString();

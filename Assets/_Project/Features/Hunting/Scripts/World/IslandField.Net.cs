@@ -127,8 +127,24 @@ namespace ProjectCE.Features.Hunting
         /// <summary>참가자: 방장 화면의 멧돼지에게 들이받혔다.</summary>
         public void ApplyGore(Vector3 from, Vector3 push, float damage) => Gore(from, push, damage);
 
+        // 박치기 바위(GDD 4-1, Core RamTargets). 멧돼지는 방장에서만 움직이므로 방장에서만 불린다. 결과는 섬 생성 쪽이 모두에게 맞춘다.
+        internal bool RamInto(Vector3 nose, Vector3 heading, float reach) => RamTargets.TryRam(nose, heading, reach);
+
+        // 박치기 바위 유도(12-16): 바위 앞에서 기다리던 생존자를 향해 달려오면 바위를 노려 끝까지 들이받는다.
+        internal bool RamLure(Vector3 nose, Vector3 heading, Vector3 player, float commitGap, float playerNear, float maxAngle, out Vector3 rock) =>
+            RamTargets.TryLure(nose, heading, player, commitGap, playerNear, maxAngle, out rock);
+
+        // 구조물에서 떨어진 것(둥지)이 땅에 부딪혔다(Core WorldHazards). 모든 PC에서 같이 일어나므로 내 생존자만 본다.
+        void OnWorldImpact(Vector3 point, float radius, float damage)
+        {
+            if (_player == null || FlatGap(_player.position, point) > radius * radius) return;
+            if (Mathf.Abs(_player.position.y - point.y) > 2.5f) return;
+            Gore(point, Vector3.zero, damage);
+        }
+
         static long IdOf(object animal) =>
-            animal is Hare h ? h.netId : animal is FieldRat r ? r.NetId : animal is FieldBoar b ? b.NetId : animal is FieldWolf w ? w.NetId : animal is FieldDeer d ? d.NetId : 0;
+            animal is Hare h ? h.netId : animal is FieldRat r ? r.NetId : animal is FieldBoar b ? b.NetId : animal is FieldWolf w ? w.NetId : animal is FieldDeer d ? d.NetId : animal is FieldWolfPup p ? p.NetId
+            : animal is PackCritters.Critter sc ? sc.NetId : 0;
 
         // 방장: 새로 만든 동물에 번호를 붙여 알린다. 그 밖에는 0(번호 없음, 참가자는 SpawnRemote에서 받은 번호를 씀).
         long Announce(WildlifeKind kind, object animal, Transform body)
@@ -156,6 +172,7 @@ namespace ProjectCE.Features.Hunting
             if (animal is FieldBoar fb && !fb.Dead) fb.Flash();
             else if (animal is FieldWolf fw && !fw.Dead) fw.Flash();
             else if (animal is FieldDeer fd && !fd.Dead) fd.Flash();
+            else if (animal is FieldWolfPup fp && !fp.Dead) fp.Flash();
             if (RemoteWildlife)
             {
                 long id = IdOf(animal);
@@ -187,8 +204,20 @@ namespace ProjectCE.Features.Hunting
             else if (animal is FieldBoar b) died = b.Hit(blow, point, MeleeDamage(blow));
             else if (animal is FieldWolf w) died = w.Hit(blow, point, MeleeDamage(blow));
             else if (animal is FieldDeer d) died = d.Hit(blow, point, MeleeDamage(blow));
+            else if (animal is FieldWolfPup p)
+            {
+                died = p.Hit(blow, point);
+                // 새끼가 다치면 달아났던 무리가 굴 입구로 몰려온다(GDD 4-1, WildlifeSpawner).
+                if (died) RaisePupHurt(p);
+            }
+            // 상어(12-17): 던진 창 2, 화살 1.
+            else if (animal is PackCritters.Critter shark) died = packCritters != null && packCritters.HurtShark(shark, SharkDamageOf(blow), blow);
             long id = IdOf(animal);
             if (died && id != 0 && wildlifeRole == WildlifeRole.Host) AnimalKilled?.Invoke(id, blow, point);
+            if (died) WildKilled?.Invoke(animal);
+            if (died && (animal is FieldDeer || animal is Hare)) NoteZoneKill(animal);
+            // 늑대 굴 우두머리(GDD 4-1): 잡히면 남은 늑대가 달아나고 굴 안 통을 꺼낼 수 있게 된다(WildlifeSpawner).
+            if (died && animal is FieldWolf killed && killed.Alpha) RaiseAlphaKilled(killed);
         }
 
         /// <summary>방장 판정용: 번호로 동물(살아 있거나 쓰러진 몸)의 지금 자리. 없으면 false.</summary>
@@ -197,7 +226,8 @@ namespace ProjectCE.Features.Hunting
             position = default;
             if (!netAnimals.TryGetValue(id, out var animal)) return false;
             Transform body = animal is Hare h ? h.body : animal is FieldRat r ? r.Body : animal is FieldBoar b ? b.Body
-                : animal is FieldWolf w ? w.Body : animal is FieldDeer d ? d.Body : null;
+                : animal is FieldWolf w ? w.Body : animal is FieldDeer d ? d.Body : animal is FieldWolfPup p ? p.Body
+                : animal is PackCritters.Critter sc ? sc.Body : null;
             if (body == null) return false;
             position = body.position;
             return true;
@@ -215,7 +245,8 @@ namespace ProjectCE.Features.Hunting
         /// <summary>방장 판정용: 이 동물이 이미 죽었는지(쓰러진 몸). 모르는 번호면 false.</summary>
         public bool IsAnimalDead(long id) =>
             netAnimals.TryGetValue(id, out var animal) && (animal is Hare h ? h.state == HareState.Dead : animal is FieldRat r ? r.Dead
-                : animal is FieldBoar b ? b.Dead : animal is FieldWolf w ? w.Dead : animal is FieldDeer d && d.Dead);
+                : animal is FieldBoar b ? b.Dead : animal is FieldWolf w ? w.Dead : animal is FieldDeer d ? d.Dead : animal is FieldWolfPup p ? p.Dead
+                : animal is PackCritters.Critter sc && sc.Dead);
 
         /// <summary>
         /// 참가자: 방장이 이 몸을 가져가지 못하게 했다(너무 멂 등). 다시 물을 수 있게 기다리던 것을 지운다.
@@ -258,7 +289,15 @@ namespace ProjectCE.Features.Hunting
                 if (w.NetId != 0 && !w.Dead) AddPose(w.NetId, w.Body, w.Act, ids, positions, rotations, acts);
             foreach (var d in deer)
                 if (d.NetId != 0 && !d.Dead) AddPose(d.NetId, d.Body, d.Act, ids, positions, rotations, acts);
+            foreach (var p in pups)
+                if (p.NetId != 0 && !p.Dead) AddPose(p.NetId, p.Body, p.Act, ids, positions, rotations, acts);
+            if (packCritters == null) return;
+            packCritters.CollectSharks(netSharks);
+            foreach (var s in netSharks)
+                if (s.NetId != 0 && !s.Dead) AddPose(s.NetId, s.Body, s.Act, ids, positions, rotations, acts);
         }
+
+        readonly List<PackCritters.Critter> netSharks = new List<PackCritters.Critter>();
 
         static void AddPose(long id, Transform body, byte act, List<long> ids, List<Vector3> positions, List<Quaternion> rotations, List<byte> acts)
         {
@@ -288,7 +327,7 @@ namespace ProjectCE.Features.Hunting
             foreach (var b in boars)
             {
                 if (b.NetId == 0 || takenIds.Contains(b.NetId)) continue;
-                list.Add(new WildlifeAnimal { Id = b.NetId, Kind = WildlifeKind.Boar, Dead = b.Dead,
+                list.Add(new WildlifeAnimal { Id = b.NetId, Kind = b.Bald ? WildlifeKind.BaldBoar : WildlifeKind.Boar, Dead = b.Dead,
                     Position = b.Dead ? b.Center : b.Body.position, Rotation = b.Body.rotation });
             }
             foreach (var w in wolves)
@@ -300,8 +339,22 @@ namespace ProjectCE.Features.Hunting
             foreach (var d in deer)
             {
                 if (d.NetId == 0 || takenIds.Contains(d.NetId)) continue;
-                list.Add(new WildlifeAnimal { Id = d.NetId, Kind = WildlifeKind.Deer, Dead = d.Dead,
+                list.Add(new WildlifeAnimal { Id = d.NetId, Kind = d.Stag ? WildlifeKind.Stag : WildlifeKind.Deer, Dead = d.Dead,
                     Position = d.Dead ? d.Center : d.Body.position, Rotation = d.Body.rotation });
+            }
+            foreach (var p in pups)
+            {
+                if (p.NetId == 0 || takenIds.Contains(p.NetId)) continue;
+                list.Add(new WildlifeAnimal { Id = p.NetId, Kind = WildlifeKind.WolfPup, Dead = p.Dead,
+                    Position = p.Body.position, Rotation = p.Body.rotation });
+            }
+            if (packCritters == null) return;
+            packCritters.CollectSharks(netSharks);
+            foreach (var s in netSharks)
+            {
+                if (s.NetId == 0 || takenIds.Contains(s.NetId)) continue;
+                list.Add(new WildlifeAnimal { Id = s.NetId, Kind = WildlifeKind.Shark, Dead = s.Dead,
+                    Position = s.Body.position, Rotation = s.Body.rotation });
             }
         }
 
@@ -331,17 +384,31 @@ namespace ProjectCE.Features.Hunting
                 case WildlifeKind.Wolf:
                     var w = AddWolfAt(a.Position, a.Rotation);
                     w.NetId = a.Id;
+                    MarkRemoteAlpha(w);
                     w.SetTarget(a.Position, a.Rotation);
                     animal = w;
                     break;
                 case WildlifeKind.Deer:
-                    var d = AddDeerAt(a.Position, a.Rotation);
+                case WildlifeKind.Stag:
+                    var d = AddDeerAt(a.Position, a.Rotation, a.Kind == WildlifeKind.Stag);
                     d.NetId = a.Id;
                     d.SetTarget(a.Position, a.Rotation);
                     animal = d;
                     break;
+                case WildlifeKind.Shark:
+                    // 상어는 물 지도가 있는 섬(PackCritters)에서만 산다.
+                    if (packCritters == null) return;
+                    animal = packCritters.AddRemoteShark(a.Id, a.Position, a.Rotation, a.Dead);
+                    break;
+                case WildlifeKind.WolfPup:
+                    var p = AddPupAt(a.Position, a.Rotation, a.Position);
+                    if (p == null) return;
+                    p.NetId = a.Id;
+                    p.SetTarget(a.Position, a.Rotation);
+                    animal = p;
+                    break;
                 default:
-                    var b = AddBoarAt(a.Position, a.Rotation);
+                    var b = AddBoarAt(a.Position, a.Rotation, a.Kind == WildlifeKind.BaldBoar);
                     b.NetId = a.Id;
                     b.SetTarget(a.Position, a.Rotation);
                     animal = b;
@@ -378,6 +445,12 @@ namespace ProjectCE.Features.Hunting
                 d.SetTarget(position, rotation);
                 d.SetAct(act);
             }
+            else if (animal is FieldWolfPup p)
+            {
+                p.SetTarget(position, rotation);
+                p.SetAct(act);
+            }
+            else if (animal is PackCritters.Critter shark) packCritters?.SetSharkPose(shark, position, rotation, act);
         }
 
         /// <summary>참가자: 방장이 이 동물이 죽었다고 알렸다.</summary>
@@ -392,6 +465,8 @@ namespace ProjectCE.Features.Hunting
             else if (animal is FieldBoar b) b.KillNow(blow, point);
             else if (animal is FieldWolf w) w.KillNow(blow, point);
             else if (animal is FieldDeer d) d.KillNow(blow, point);
+            else if (animal is FieldWolfPup p) p.KillNow();
+            else if (animal is PackCritters.Critter shark) packCritters?.KillShark(shark);
         }
 
         /// <summary>참가자: 방장이 이 동물을 치웠다(멀어졌거나 오래된 몸).</summary>
@@ -416,6 +491,13 @@ namespace ProjectCE.Features.Hunting
             else if (animal is FieldBoar b && boars.Contains(b)) RemoveBoar(b);
             else if (animal is FieldWolf w && wolves.Contains(w)) RemoveWolf(w);
             else if (animal is FieldDeer d && deer.Contains(d)) RemoveDeer(d);
+            else if (animal is FieldWolfPup p && pups.Contains(p)) RemovePup(p);
+            // 상어를 치우면 PackCritters가 SharkGone으로 번호도 지운다(Forget).
+            else if (animal is PackCritters.Critter shark)
+            {
+                if (packCritters != null && packCritters.Has(shark)) packCritters.RemoveShark(shark);
+                else Forget(shark.NetId);
+            }
         }
 
         // 살아 있는 토끼(참가자 화면): 방장 위치로 부드럽게 옮기고, 움직인 거리만큼 걷기·뛰기 애니메이션을 넘긴다.
@@ -525,7 +607,10 @@ namespace ProjectCE.Features.Hunting
 
         void NotifySpearSettled(ThrownSpear s)
         {
-            if (wildlifeRole != WildlifeRole.Solo && s.body) SpearSettled?.Invoke(s.id, s.body.position, s.body.rotation, s.fish);
+            if (wildlifeRole == WildlifeRole.Solo || !s.body) return;
+            // 떨어지는 중이면 지금 모습이 아니라 누울 자리를 알린다.
+            var rest = s.perch != null && s.perch.falling ? s.perch.to : new Pose(s.body.position, s.body.rotation);
+            SpearSettled?.Invoke(s.id, rest.position, rest.rotation, s.fish);
         }
 
         void NotifySpearGone(ThrownSpear s)
@@ -556,6 +641,7 @@ namespace ProjectCE.Features.Hunting
         {
             var s = FindRemoteSpear(key);
             if (s == null || !s.body) return;
+            bool wasStuck = s.stuck && s.host == null;
             s.stuck = true;
             // 이 PC에서도 짐승에 꽂혀 보이고 주인이 알린 자리와 가까우면 그대로 짐승을 따라가게 둔다(12-11).
             // 멀면(이 PC에서는 빗나갔거나, 주인이 짐승에서 뽑아 내려놓음) 몸에서 빼서 알린 자리로 옮긴다.
@@ -566,7 +652,9 @@ namespace ProjectCE.Features.Hunting
             }
             s.host = null;
             s.body.SetParent(null, true);
-            s.body.SetPositionAndRotation(position, rotation);
+            // 박혀 있던 창이 아래로 옮겨졌다: 박힌 나무가 쓰러졌다. 순간이동하지 않고 떨어지게 한다.
+            s.perch = wasStuck && s.body.position.y - position.y > .3f ? FallTo(s.body, new Pose(position, rotation), position) : null;
+            if (s.perch == null) s.body.SetPositionAndRotation(position, rotation);
             s.tip = position + rotation * Vector3.forward * SurvivorBlade.Length;
             SurvivorBlade.ShowFish(s.body, fish);
         }
@@ -642,6 +730,7 @@ namespace ProjectCE.Features.Hunting
             float reach = PickRange * 1.5f;
             if (body is Hare h && !belt.Full && Gap(h.ragdoll.Center) < reach * reach) PickUp(h);
             else if (body is FieldRat r && carriedRats.Count < RatCapacity && Gap(r.TailTip) < reach * reach) PickUp(r);
+            else if (body is PackCritters.Critter shark && Gap(shark.Body.position) < PackCritters.SharkReach * PackCritters.SharkReach * 2.25f) TakeShark(shark);
         }
 
         // ================= 모닥불 =================

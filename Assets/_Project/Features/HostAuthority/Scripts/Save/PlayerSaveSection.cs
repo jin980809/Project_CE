@@ -38,6 +38,27 @@ namespace ProjectCE.Features.HostAuthority
         {
             Kept.Clear();
             SaveRegistry.Register(Instance);
+            SavedIslandMaps.Register(FindMap);
+        }
+
+        // 섬을 열기 전(대기실)에 저장본에서 한 사람의 지도만 꺼낸다. 되살리기 기억(Kept)은 건드리지 않는다.
+        private static SavedIslandMap FindMap(WorldSaveData save, long accountId)
+        {
+            bool owner = accountId == SavedIslandMaps.Owner;
+            string key = owner ? HostPlayers.OwnerKey : HostPlayers.AccountKey(accountId);
+            SavedPlayer saved = null;
+            if (key != null && save.Sections.TryGetValue(Instance.Id, out var section))
+                section?.Data?.ToObject<PlayersSave>()?.Players?.TryGetValue(key, out saved);
+            // 저장본이 있으면 주인은 섬에 들어간 적이 있다.
+            if (saved == null) return new SavedIslandMap(owner, null);
+
+            byte[] map = null;
+            if (!string.IsNullOrEmpty(saved.Map))
+            {
+                try { map = Convert.FromBase64String(saved.Map); }
+                catch (FormatException) { Debug.LogWarning("[PlayerSaveSection] 밝힌 지도가 깨져 있어 건너뜀"); }
+            }
+            return new SavedIslandMap(true, map);
         }
 
         /// <summary>새 방을 열면 부른다(방장 서버가 켜질 때). 이전 섬의 사람들을 잊는다.</summary>
@@ -131,6 +152,8 @@ namespace ProjectCE.Features.HostAuthority
             player.Worn = worn;
             player.WornDurability = wornDurability;
             if (map != null) player.Map = map;
+            var recipes = saved.Recipes?.ToArray();
+            if (recipes != null) player.Recipes = recipes;
             int seq = player.Restored(types, counts, vitals, Time.unscaledTime, durabilities);
             conn.Send(new Msg.PlayerRestore
             {
@@ -143,6 +166,7 @@ namespace ProjectCE.Features.HostAuthority
                 HasVitals = vitals.HasValue,
                 Vitals = vitals ?? default,
                 Map = map,
+                Recipes = recipes,
             });
             Debug.Log($"[Save] {HostPlayers.SaveKeyOf(conn.connectionId)}에게 섬 저장본의 가방·수치를 보냄 (접속 {conn.connectionId})");
         }
@@ -167,6 +191,7 @@ namespace ProjectCE.Features.HostAuthority
             }
             if (player.Vitals.Known) saved.Vitals = SavedVitals.From(player.Vitals.Value);
             if (player.Map != null) saved.Map = Convert.ToBase64String(player.Map);
+            if (player.Recipes != null) saved.Recipes = new List<string>(player.Recipes);
             return saved;
         }
 
@@ -208,6 +233,10 @@ namespace ProjectCE.Features.HostAuthority
             /// <summary>밝힌 지도(Core MapReveal 형식, base64). 12-11 전 저장본에는 없다.</summary>
             [JsonProperty("map", NullValueHandling = NullValueHandling.Ignore)]
             public string Map { get; set; }
+
+            /// <summary>만들어 본 제작법 id. 12-15 전 저장본에는 없다.</summary>
+            [JsonProperty("recipes", NullValueHandling = NullValueHandling.Ignore)]
+            public List<string> Recipes { get; set; }
         }
 
         private sealed class SavedItem

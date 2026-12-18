@@ -17,7 +17,7 @@ namespace ProjectCE.Editor.WorldGen
 {
     /// <summary>
     /// Pure Nature 2: Islands 에셋을 시드 섬 생성에 연결합니다. WorldGenTest 씬 빌더가 실행할 때 아래를 만들거나 덮어씁니다.
-    /// 1) 채집 프리팹: 코코넛·판다누스 = 나무, 작은 바위 = 돌 (Features/WorldGen/Prefabs/Harvest)
+    /// 1) 채집 프리팹: 코코넛·판다누스·참나무 = 나무, 작은 바위 = 돌 (Features/WorldGen/Prefabs/Harvest)
     /// 2) 시작 캠프 프리팹 (텐트·모닥불·천 꾸러미·돌무더기·통)
     /// 3) 환경 프리팹: Islands_Demo 씬의 해·바다·수중 볼륨·포스트프로세스·Environment Manager를 해수면 0m에 맞춰 옮기고 밤낮을 붙임
     /// 4) 생성 설정(IslandSeedSettings)과 배치 프로필(IslandBiomeProfile) 에셋 (Data/WorldGen)
@@ -74,7 +74,7 @@ namespace ProjectCE.Editor.WorldGen
         }
 
         /// <summary>
-        /// 레벨 요청서 L01-02: 지형 전체 1.2km, 육지 900m. 예전 기본값(1024m, 반지름 0.62)일 때만 바꿔 직접 조정한 값은 지킵니다.
+        /// L01 2장: 지형 전체 2km, 육지 1.56km. 예전 기본값(1024m·1.2km, 반지름 0.62)일 때만 크기와 해상도를 바꿔 직접 조정한 값은 지킵니다.
         /// 시드 검증 메뉴도 이걸 먼저 부릅니다.
         /// </summary>
         public static void ApplyMapSize(IslandSeedSettings settings)
@@ -82,7 +82,14 @@ namespace ProjectCE.Editor.WorldGen
             var so = new SerializedObject(settings);
             var size = so.FindProperty("_size");
             var radius = so.FindProperty("_mainRadius");
-            if (size.intValue == 1024) size.intValue = 1200;
+            if (size.intValue == 1024 || size.intValue == 1200)
+            {
+                size.intValue = 2000;
+                // 섬이 커진 만큼 격자도 늘려 1~2m 간격을 지킨다.
+                so.FindProperty("_heightmap").intValue = (int)IslandSeedSettings.HeightmapQuality.Large2049;
+                so.FindProperty("_alphamapResolution").intValue = 1024;
+                so.FindProperty("_detailResolution").intValue = 1024;
+            }
             if (Mathf.Approximately(radius.floatValue, 0.62f)) radius.floatValue = 0.9f;
             if (so.ApplyModifiedPropertiesWithoutUndo()) EditorUtility.SetDirty(settings);
         }
@@ -95,7 +102,7 @@ namespace ProjectCE.Editor.WorldGen
         public static void RefillProfileOnly()
         {
             var harvest = new Dictionary<string, GameObject>();
-            foreach (var name in TreeHarvestNames.Concat(StoneHarvestNames))
+            foreach (var name in TreeHarvestNames.Concat(OakNames).Append(BananaName).Concat(StoneHarvestNames))
             {
                 var prefab = AssetDatabase.LoadAssetAtPath<GameObject>($"{HarvestDir}/PN_{name}_Harvest.prefab");
                 if (prefab != null) harvest[name] = prefab;
@@ -116,6 +123,10 @@ namespace ProjectCE.Editor.WorldGen
 
         // 채집 프리팹으로 만드는 BK 나무·작은 바위 이름.
         private static readonly string[] TreeHarvestNames = { "Coconut1", "Coconut2", "Coconut3", "Coconut4", "Coconut5", "Coconut6", "Pandanace1", "Pandanace2", "Pandanace3" };
+        // 우리 참나무(Art/MountainOaks). 채집 프리팹은 PN_CE_Oak_*_Harvest.
+        private const string OakDir = "Assets/_Project/Features/WorldGen/Art/MountainOaks/Prefabs";
+        private static readonly string[] OakNames = { "CE_Oak_Broad", "CE_Oak_Ridge", "CE_Oak_Tall" };
+        private static GameObject Oak(string name) => AssetDatabase.LoadAssetAtPath<GameObject>($"{OakDir}/{name}.prefab");
         private static readonly string[] StoneHarvestNames = { "Boulder_12", "Boulder_13" };
 
         /// <summary>높이는 돌산이 맡으므로 흙산은 낮고 완만하게 바꿉니다. 예전 기본값일 때만 바꿔 직접 조정한 값은 지킵니다.</summary>
@@ -141,12 +152,100 @@ namespace ProjectCE.Editor.WorldGen
                 // 나무: E를 길게 눌러 베면 나무 3. 그루터기만 남았다가 다시 자랍니다.
                 result[name] = MakeHarvest(name, BkPrefab("Trees/" + name), ResourceType.Wood, 3, 3f, 0.5f, 60f, stump);
             }
+            BuildOakHarvest(result);
+            result[BananaName] = MakeBananaHarvest();
             foreach (var name in StoneHarvestNames)
             {
                 // 작은 바위: E로 바로 주워 돌 2.
                 result[name] = MakeHarvest(name, BkPrefab("Rocks/" + name), ResourceType.Stone, 2, 0f, 0.9f, 45f, null);
             }
             return result;
+        }
+
+        // 참나무: 야자·판다누스와 똑같이 베어지고 다시 자랍니다.
+        private static void BuildOakHarvest(Dictionary<string, GameObject> result)
+        {
+            var stump = AssetDatabase.LoadAssetAtPath<GameObject>(IslandArtDir + "/TreeStump_01.fbx");
+            foreach (var name in OakNames)
+                result[name] = MakeHarvest(name, Oak(name), ResourceType.Wood, 3, 3f, 0.5f, 60f, stump);
+        }
+
+        private static IslandBiomeProfile.ObjectEntry OakEntry(Func<string, GameObject> harvest) =>
+            Obj(OakEntryName, Rule(spacing: 9f, chance: 0.45f, minY: 1.5f, maxY: 140f, minCoast: 6f, maxCoast: 1000f, maxSlope: 30f, scale: (0.85f, 1.35f), radius: 2.2f, sink: 0.25f),
+                Array.ConvertAll(OakNames, name => harvest(name)));
+
+        // 우리 바나나 나무(Art/BananaTree). 열매 따기는 아직 없고 벨 수만 있다.
+        private const string BananaName = "CE_BananaTree";
+        private const string BananaEntryName = "바나나 나무 (나무 채집)";
+        private const string BananaPath = "Assets/_Project/Features/WorldGen/Art/BananaTree/Prefabs/CE_BananaTree.prefab";
+
+        private static GameObject MakeBananaHarvest()
+        {
+            var stump = AssetDatabase.LoadAssetAtPath<GameObject>(IslandArtDir + "/TreeStump_01.fbx");
+            var prefab = MakeHarvest(BananaName, AssetDatabase.LoadAssetAtPath<GameObject>(BananaPath), ResourceType.Wood, 1, 1.5f, 0.35f, 60f, stump);
+            if (prefab == null) return null;
+            // 줄기가 무른 풀이라 크기와 상관없이 두 번이면 쓰러진다(GDD 6-4).
+            var node = new SerializedObject(prefab.GetComponent<ResourceNode>());
+            node.FindProperty("_chopBySize").boolValue = false;
+            node.FindProperty("_fewestStrikes").intValue = 2;
+            node.FindProperty("_mostStrikes").intValue = 2;
+            node.FindProperty("_logPieces").intValue = 1;
+            node.ApplyModifiedPropertiesWithoutUndo();
+            PrefabUtility.SavePrefabAsset(prefab);
+            return prefab;
+        }
+
+        // 숲에는 흩지 않고 물가에만 심는다. 자리는 IslandMapGenerator.PlantBananas가 정하고 여기 값은 땅에 박는 깊이만 쓴다.
+        private static IslandBiomeProfile.ObjectEntry BananaEntry(GameObject harvest) =>
+            Obj(BananaEntryName, Rule(spacing: 9f, chance: 0f, minY: 0.9f, maxY: 140f, minCoast: 8f, maxCoast: 1000f, maxSlope: 24f, scale: (0.85f, 1.15f), radius: 1.2f, sink: 0.08f), harvest);
+
+        /// <summary>이미 있는 프로필에 바나나 나무만 넣습니다(다른 나무의 조정한 크기는 그대로).</summary>
+        [MenuItem("ProjectCE/WorldGen/Add Bananas To Biome Profile")]
+        public static void AddBananas()
+        {
+            var profile = AssetDatabase.LoadAssetAtPath<IslandBiomeProfile>(ProfilePath);
+            var harvest = MakeBananaHarvest();
+            if (profile == null || harvest == null)
+            {
+                Debug.LogError("[PureNatureProfileBuilder] 프로필이나 바나나 프리팹 없음");
+                return;
+            }
+            var objects = new List<IslandBiomeProfile.ObjectEntry>(profile.Objects);
+            objects.RemoveAll(o => o.Name == BananaEntryName);
+            int after = objects.FindLastIndex(o => Array.Exists(o.Prefabs, p => p != null && IslandTreeZones.SpeciesOf(p.name) != IslandTreeSpecies.None));
+            objects.Insert(after + 1, BananaEntry(harvest));
+            profile.Objects = objects.ToArray();
+            EditorUtility.SetDirty(profile);
+            AssetDatabase.SaveAssets();
+            foreach (var m in harvest.GetComponentsInChildren<MeshFilter>(true)) Debug.Log($"T| banana {m.name} {m.sharedMesh.bounds}");
+        }
+
+        private const string OakEntryName = "참나무 (나무 채집)";
+
+        /// <summary>
+        /// 이미 있는 프로필에 참나무만 넣습니다. 프로필을 통째로 다시 채우면 에셋에서 직접 조정한 야자·판다누스 크기가 되돌아가서 따로 둡니다.
+        /// 배치 간격·비율은 IslandMapGenerator.PlantTrees와 IslandTreeZones가 정합니다.
+        /// </summary>
+        [MenuItem("ProjectCE/WorldGen/Add Oaks To Biome Profile")]
+        public static void AddOaks()
+        {
+            var profile = AssetDatabase.LoadAssetAtPath<IslandBiomeProfile>(ProfilePath);
+            if (profile == null)
+            {
+                Debug.LogError("[PureNatureProfileBuilder] 프로필 없음: " + ProfilePath);
+                return;
+            }
+            var harvest = new Dictionary<string, GameObject>();
+            BuildOakHarvest(harvest);
+            var objects = new List<IslandBiomeProfile.ObjectEntry>(profile.Objects);
+            objects.RemoveAll(o => o.Name == OakEntryName);
+            int after = objects.FindLastIndex(o => Array.Exists(o.Prefabs, p => p != null && IslandTreeZones.SpeciesOf(p.name) != IslandTreeSpecies.None));
+            objects.Insert(after + 1, OakEntry(name => harvest[name]));
+            profile.Objects = objects.ToArray();
+            profile.FormationPlants = Array.FindAll(profile.FormationPlants, p => p != null && IslandTreeZones.SpeciesOf(p.name) != IslandTreeSpecies.Oak)
+                .Concat(OakNames.Select(Oak).Where(p => p != null)).ToArray();
+            EditorUtility.SetDirty(profile);
+            AssetDatabase.SaveAssets();
         }
 
         private static GameObject MakeHarvest(string name, GameObject basePrefab, ResourceType type, int amount, float chop, float radius, float respawn, GameObject stumpModel)
@@ -558,6 +657,8 @@ namespace ProjectCE.Editor.WorldGen
                     H("Coconut1"), H("Coconut2"), H("Coconut3"), H("Coconut4"), H("Coconut5"), H("Coconut6")),
                 Obj("판다누스 (나무 채집)", Rule(spacing: 11f, chance: 0.45f, minY: 1.5f, maxY: 95f, minCoast: 15f, maxCoast: 1000f, maxSlope: 30f, cluster: (120f, 0f), scale: (0.4f, 0.7f), radius: 2.2f),
                     H("Pandanace1"), H("Pandanace2"), H("Pandanace3")),
+                OakEntry(H),
+                BananaEntry(H(BananaName)),
                 Obj("큰 바위", Rule(spacing: 8f, chance: 0.35f, minY: -22f, maxY: 95f, minCoast: -40f, maxCoast: 1000f, maxSlope: 50f, cluster: (60f, 0.1f), scale: (0.5f, 2.4f), align: 0.6f, sink: 0.3f, radius: 2.5f),
                     BkPrefab("Rocks/Boulder_8"), BkPrefab("Rocks/Boulder_9"), BkPrefab("Rocks/Boulder_10"), BkPrefab("Rocks/Boulder_11"), BkPrefab("Rocks/Boulder_14"), BkPrefab("Rocks/Boulder_15")),
                 Obj("작은 바위 (돌 채집)", Rule(spacing: 20f, chance: 0.4f, minY: 0.5f, maxY: 60f, minCoast: 8f, maxCoast: 1000f, maxSlope: 30f, scale: (0.55f, 0.85f), align: 0.5f, radius: 1.2f),
@@ -579,7 +680,7 @@ namespace ProjectCE.Editor.WorldGen
             profile.FormationPlants = Array.FindAll(new[]
             {
                 BkPrefab("Trees/Bush1"), BkPrefab("Trees/Bush2"), BkPrefab("Trees/Bush3"), BkPrefab("Trees/Pandanace1"), BkPrefab("Trees/Pandanace3"),
-                BkPrefab("Trees/Coconut1"), BkPrefab("Trees/Coconut5"),
+                BkPrefab("Trees/Coconut1"), BkPrefab("Trees/Coconut5"), Oak("CE_Oak_Broad"), Oak("CE_Oak_Ridge"), Oak("CE_Oak_Tall"),
             }, plant => plant != null);
 
             var details = new List<IslandBiomeProfile.DetailEntry>();

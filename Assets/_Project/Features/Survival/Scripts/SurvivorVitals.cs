@@ -39,6 +39,8 @@ namespace ProjectCE.Features.Survival
         /// </summary>
         public bool TakeDamage(float amount, Vector3 source, bool canBleed = true)
         {
+            // 기믹 카메라 연출을 보는 동안은 다치지 않는다(멀티는 시간을 멈추지 않으므로, 12-16).
+            if (GimmickCutscene.Protecting) return false;
             if (!Health.TakeDamage(amount, source)) return false;
             if (canBleed && Health.Alive) Effects.TryApply(SurvivorStatusEffects.Effect.Bleeding, Tuning.HitBleedChance);
             return true;
@@ -92,12 +94,12 @@ namespace ProjectCE.Features.Survival
 
         /// <summary>
         /// 이동속도 배율(통합기획서 6-5). 감소 요인은 곱하고(복리), MinSpeed 아래로는 내려가지 않는다.
-        /// 지금 요인: 저체온·고체온, 연료통, 업은 동료.
+        /// 지금 요인: 저체온·고체온, 골절, 연료통, 업은 동료.
         /// </summary>
         public float MoveSpeedScale(bool carryingFuelCan = false, bool carryingAlly = false)
         {
-            float scale = (Warmth.Abnormal ? Tuning.TemperatureSpeed : 1) * (carryingFuelCan ? Tuning.FuelCanSpeed : 1)
-                * (carryingAlly ? Tuning.CarryAllySpeed : 1);
+            float scale = (Warmth.Abnormal ? Tuning.TemperatureSpeed : 1) * (Effects.Fracture ? Tuning.FractureSpeed : 1)
+                * (carryingFuelCan ? Tuning.FuelCanSpeed : 1) * (carryingAlly ? Tuning.CarryAllySpeed : 1);
             return Mathf.Max(Tuning.MinSpeed, scale);
         }
 
@@ -113,6 +115,8 @@ namespace ProjectCE.Features.Survival
         public bool TickNeeds(float dt, RestPose pose, bool running, bool walking, bool night, bool nearFire, bool torchHeld, SurvivorTemperature.Rest restPlace,
             SurvivorTemperature.Weather weather = SurvivorTemperature.Weather.Clear, TravelWear clothing = default, bool inWater = false)
         {
+            // 기믹 카메라 연출을 보는 동안은 허기·출혈·체온이 흐르지 않는다(12-16).
+            if (GimmickCutscene.Protecting) return false;
             if (Health.Fainted) return false;
             float activity = Activity(pose, running, walking);
             Hunger.Tick(dt, activity, Effects.HungerCap);
@@ -183,16 +187,16 @@ namespace ProjectCE.Features.Survival
         }
 
         /// <summary>
-        /// 동료가 거점에서 깨웠을 때(H-03). HP는 AllyReviveHealth 비율, 체온·상태이상은 처음으로.
+        /// 동료가 깨웠을 때(H-03). HP는 거점이면 AllyReviveHealth, 쓰러진 자리면 AllyFieldReviveHealth 비율(12-17), 체온·상태이상은 처음으로.
         /// 포만감·수분은 깨어날 때 값보다 많으면 그대로 둔다(굶어 쓰러진 사람이 바로 다시 쓰러지지 않을 만큼만 채움).
         /// </summary>
-        public void ReviveByAlly()
+        public void ReviveByAlly(bool atBase = true)
         {
             Hunger.Reset(Mathf.Max(Hunger.Current, Tuning.RespawnHunger));
             Thirst.Reset(Mathf.Max(Thirst.Current, Tuning.RespawnThirst));
             Warmth.Reset();
             Effects.Reset();
-            Health.Revive(Tuning.AllyReviveHealth);
+            Health.Revive(atBase ? Tuning.AllyReviveHealth : Tuning.AllyFieldReviveHealth);
             Stamina.Refill();
         }
     }

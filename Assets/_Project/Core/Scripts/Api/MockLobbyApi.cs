@@ -39,7 +39,7 @@ namespace ProjectCE.Core.Api
         public MockLobbyApi()
         {
             // 진행 중 방, 대기 중 잠긴 방, 다 찬 방(목록에 안 보임) 하나씩
-            var others = new[] { ("모닥불지기", 3, 4, 12, false, true), ("섬탈출단", 1, 4, 3, true, false), ("늦게자는곰", 4, 4, 27, false, true) };
+            var others = new[] { ("모닥불지기", 3, RoomLimits.MaxPlayers, 12, false, true), ("섬탈출단", 1, RoomLimits.MaxPlayers, 3, true, false), ("늦게자는곰", RoomLimits.MaxPlayers, RoomLimits.MaxPlayers, 27, false, true) };
             foreach (var (host, players, max, days, locked, inProgress) in others)
             {
                 _rooms.Add(new MockRoom
@@ -175,7 +175,7 @@ namespace ProjectCE.Core.Api
                 Summary = new RoomSummary
                 {
                     RoomId = NextId(), Name = name, HostNickname = _session.Profile.Nickname,
-                    CurrentPlayers = 1, MaxPlayers = 4, DaysSurvived = days, Locked = !string.IsNullOrEmpty(password),
+                    CurrentPlayers = 1, MaxPlayers = RoomLimits.MaxPlayers, DaysSurvived = days, Locked = !string.IsNullOrEmpty(password),
                 },
             };
             _rooms.Add(room);
@@ -199,6 +199,13 @@ namespace ProjectCE.Core.Api
             room.Summary.Joined = true;
             room.Summary.LastPlayedAt = DateTimeOffset.UtcNow;
             return new JoinRoomResult { Address = "127.0.0.1", Port = 7777, Ticket = MockTicketPrefix + _session.Profile.AccountId + ":" + _session.Profile.Nickname };
+        }
+
+        // 목업에서는 방장이 튕긴 상황을 만들 수 없어 늘 닫힌 방으로 답한다(바로 타이틀로 돌아감).
+        public async Task<RoomReturn> ReturnToRoomAsync(long roomId, CancellationToken ct = default)
+        {
+            await Begin(ct);
+            return new RoomReturn { State = RoomReturn.Closed, RoomId = roomId };
         }
 
         // 목업은 PC마다 따로라 방장 쪽 목업이 참가자 쪽 목업의 표를 모른다. 그래서 표 안에 계정 번호·닉네임을 그대로 담는다.
@@ -232,6 +239,14 @@ namespace ProjectCE.Core.Api
             await Begin(ct);
             _rooms.Remove(HostedRoom(roomId));
         }
+
+        // ---- 기획 수치표 ---- (목업에는 배포본이 없어 늘 빌드에 든 표를 쓴다)
+
+        public Task<TablePackage> GetLatestTablesAsync(IReadOnlyList<string> structure, CancellationToken ct = default) =>
+            Task.FromResult<TablePackage>(null);
+
+        public Task<TablePackage> GetTablesAsync(long version, CancellationToken ct = default) =>
+            Task.FromResult<TablePackage>(null);
 
         // ---- 월드 ----
 

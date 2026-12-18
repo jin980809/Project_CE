@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using ProjectCE.Shared.Procedural;
 using UnityEngine;
 
@@ -9,7 +10,7 @@ namespace ProjectCE.Features.WorldGen
     /// 시드 → 섬 높이 격자. 실제 섬처럼 보이게 도형(원·별·아령·고리)을 이어 붙이지 않고,
     /// 조금 늘인 땅덩이를 큰 노이즈(반도·만)·좁은 노이즈(깊은 후미)·잔 노이즈(해안 굴곡)로 깎아 만듭니다.
     /// 작은 섬은 본섬 해안 가까운 앞바다에 불규칙한 모양으로 무리 지어 둡니다.
-    /// 레벨 요청서 조건(육지 900m, 작은 섬 2개)은 거친 격자로 먼저 확인하고, 안 맞으면 같은 시드에서 정해진 순서로 다른 모양을 고릅니다.
+    /// L01 조건(육지 1.56km, 본섬 70% 이상, 작은 섬 2개)은 거친 격자로 먼저 확인하고, 안 맞으면 같은 시드에서 정해진 순서로 다른 모양을 고릅니다.
     /// UnityEngine.Random·Mathf.PerlinNoise를 쓰지 않으므로 같은 시드·같은 설정이면 호스트와 클라이언트가 같은 섬을 얻습니다.
     /// </summary>
     public static class IslandShapeBuilder
@@ -32,11 +33,14 @@ namespace ProjectCE.Features.WorldGen
             public readonly List<Blob> Islets = new List<Blob>();
         }
 
-        /// <summary>영역 가장자리(반 변 대비) 이 밖은 바다로 깎습니다. 1.2km 기준 0.9 = 540m, 바깥 60m는 늘 바다.</summary>
+        /// <summary>영역 가장자리(반 변 대비) 이 밖은 바다로 깎습니다. 2km 기준 0.9 = 900m, 바깥 100m는 늘 바다.</summary>
         private const float EdgeSea = 0.9f;
 
-        /// <summary>육지 900m(L01-02)를 정규화 좌표로 바꾼 값에 여유를 조금 둔 것. 반 변 600m 기준 1.5.</summary>
-        private const float MinSpan = 1.53f;
+        /// <summary>육지 1.56km(L01 2장)를 정규화 좌표로 바꾼 값(반 변 1,000m 기준 1.56)에 거친 격자 오차만큼 여유를 둔 것.</summary>
+        private const float MinSpan = 1.59f;
+
+        /// <summary>본섬이 전체 육지에서 차지해야 하는 비율(L01 8장 70%)에 여유를 둔 것.</summary>
+        private const float MinMainShare = 0.73f;
 
         private const int MaxAttempts = 40;
 
@@ -55,8 +59,8 @@ namespace ProjectCE.Features.WorldGen
             var signedField = new float[count];
             float half = p.Size * 0.5f;
 
-            // 1) 땅/물 마스크
-            for (int z = 0; z < n; z++)
+            // 1) 땅/물 마스크. 칸마다 따로 계산하는 일이라 줄 단위로 나눠 여러 코어에서 돌린다(결과는 같다).
+            Parallel.For(0, n, z =>
             {
                 for (int x = 0; x < n; x++)
                 {
@@ -65,7 +69,7 @@ namespace ProjectCE.Features.WorldGen
                     signedField[field.Index(x, z)] = d;
                     land[field.Index(x, z)] = d > 0f;
                 }
-            }
+            });
 
             // 섬 안에 갇힌 물(바다와 이어지지 않은 웅덩이)은 땅으로 메웁니다. 해수면 높이의 호수는 바다처럼 그려져 어색합니다.
             FillEnclosedWater(land, signedField, n);
@@ -82,10 +86,12 @@ namespace ProjectCE.Features.WorldGen
             // 낮은 섬과 높은 섬이 섞여 나오게 높이도 시드로 바꿉니다.
             var relief = new DeterministicRandom(SeedHash.Combine(seed, SeedHash.Id("relief")));
             var varied = p;
-            varied.MountainHeight *= relief.Range(0.5f, 1.35f);
+            // 높은 곳은 산줄기 하나뿐이다(IslandLandmarks.Ridge). 노이즈 산은 나지막한 언덕으로만 남긴다.
+            varied.MountainHeight *= relief.Range(0.5f, 1.35f) * 0.3f;
             varied.RollingHeight *= relief.Range(0.6f, 1.6f);
             varied.CliffCoverage = Saturate(varied.CliffCoverage * relief.Range(0.2f, 1.8f));
             FillHeights(seed, varied, field);
+            IslandFords.Build(seed, field);
 
             // 4) 시작 캠프 자리 평탄화는 IslandMapGenerator가 위치를 고른 뒤 합니다.
             return field;
@@ -152,7 +158,7 @@ namespace ProjectCE.Features.WorldGen
             {
                 Cos = (float)Math.Cos(angle),
                 Sin = (float)Math.Sin(angle),
-                // 실제 섬은 한쪽으로 조금 긴 경우가 많습니다. 육지 900m를 양쪽 모두 채워야 해서 크게 늘이지는 않습니다.
+                // 실제 섬은 한쪽으로 조금 긴 경우가 많습니다. 육지 범위를 양쪽 모두 채워야 해서 크게 늘이지는 않습니다.
                 Stretch = rng.Range(1f, 1.22f),
                 Radius = p.MainRadius * rng.Range(0.7f, 0.84f),
                 WarpX = SeedHash.Combine(s, SeedHash.Id("warp-x")),
@@ -266,10 +272,16 @@ namespace ProjectCE.Features.WorldGen
             float cell = 2f / (N - 1);
             float span = Math.Min(maxX - minX, maxZ - minZ) * cell;
             // 작은 섬: 해안에서 5m 넘게 들어간 땅이 있으려면 거친 칸으로 최소 6칸은 되어야 합니다.
-            int small = 0;
-            foreach (var kv in sizes) if (kv.Key != 1 && kv.Value >= 6) small++;
-            ok = span >= MinSpan && small >= MinSmallIslands;
-            return Math.Min(0f, span - MinSpan) * 10f + Math.Min(0, small - MinSmallIslands);
+            int small = 0, main = 0, total = 0;
+            foreach (var kv in sizes) 
+            {
+                total += kv.Value;
+                if (kv.Key == 1) main = kv.Value;
+                else if (kv.Value >= 6) small++;
+            }
+            float share = total > 0 ? main / (float)total : 0f;
+            ok = span >= MinSpan && small >= MinSmallIslands && share >= MinMainShare;
+            return Math.Min(0f, span - MinSpan) * 10f + Math.Min(0, small - MinSmallIslands) + Math.Min(0f, share - MinMainShare) * 5f;
         }
 
         // ---------------- 땅 함수 ----------------
@@ -335,7 +347,7 @@ namespace ProjectCE.Features.WorldGen
             return d;
         }
 
-        private static void FillHeights(ulong seed, in IslandShapeParams p, IslandHeightField f)
+        private static void FillHeights(ulong seed, IslandShapeParams p, IslandHeightField f)
         {
             ulong beachSeed = SeedHash.Combine(seed, SeedHash.Id("beach"));
             ulong cliffSeed = SeedHash.Combine(seed, SeedHash.Id("cliff"));
@@ -353,7 +365,7 @@ namespace ProjectCE.Features.WorldGen
             // 해안 근처 높이도 칸 단위 거리의 꺾임이 턱으로 보이지 않게 살짝 흐린 거리로 계산합니다.
             var near = Blur(Blur(f.Coast, n, 3), n, 3);
 
-            for (int z = 0; z < n; z++)
+            Parallel.For(0, n, z =>
             {
                 float wz = f.Origin + z * f.Cell;
                 for (int x = 0; x < n; x++)
@@ -393,7 +405,7 @@ namespace ProjectCE.Features.WorldGen
                     }
                     f.Heights[i] = Mathf.Clamp(y, minY + 0.5f, maxY - 0.5f);
                 }
-            }
+            });
             SmoothShoreHeights(f, near);
         }
 

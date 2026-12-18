@@ -13,6 +13,47 @@ MonoBehaviour:
   m_Name: RecipeDatabase
   m_EditorClassIdentifier: ProjectCE.Features::ProjectCE.Features.Inventory.RecipeDatabase
   _recipes:
+  - _id: raft_sail
+    _name: "\uB5CF\uBAA9 \uB3DB"
+    _where: 1
+    _seconds: 6
+    _output: 58
+    _outputAmount: 1
+    _costs:
+    - _type: 0
+      _amount: 3
+    - _type: 2
+      _amount: 3
+    - _type: 47
+      _amount: 2
+  - _id: raft
+    _name: "\uB5CF\uBAA9"
+    _where: 1
+    _seconds: 8
+    _output: 56
+    _outputAmount: 1
+    _costs:
+    - _type: 43
+      _amount: 2
+    - _type: 47
+      _amount: 6
+    - _type: 0
+      _amount: 3
+  - _id: lookout
+    _name: "\uC815\uCC30 \uB9DD\uB8E8"
+    _where: 1
+    _seconds: 12
+    _output: 57
+    _outputAmount: 1
+    _costs:
+    - _type: 0
+      _amount: 8
+    - _type: 43
+      _amount: 2
+    - _type: 47
+      _amount: 4
+    - _type: 41
+      _amount: 1
   - _id: stone_knife
     _name: "\uB3CC\uCE7C"
     _where: 0

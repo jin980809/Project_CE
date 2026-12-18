@@ -82,8 +82,7 @@ namespace ProjectCE.Features.Hunting
             stunned = 0;
             if (aiming) SetAiming(false);
             butchering = false;
-            // 덮친 순간 맞은 것처럼 움찔한다.
-            playerMotion?.Flinch();
+            // 움찔 동작(IP_hit)은 틀지 않는다(12-16 사용자). 덮친 순간은 화면 흔들림(pinShake)으로 보인다.
         }
 
         /// <summary>이 늑대가 지금 누군가(나 또는 참가자)를 깔고 있으면 true.</summary>

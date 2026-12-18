@@ -7,8 +7,8 @@ public sealed class RoomOptions
 {
     public const string SectionName = "Room";
 
-    /// <summary>방 최대 인원. 지금은 4인 고정, 나중에 6으로 늘린다. (기획 답변 12/03)</summary>
-    public int MaxPlayers { get; set; } = 4;
+    /// <summary>방 최대 인원. 게임 쪽 RoomLimits.MaxPlayers와 같아야 한다. (12/17 4 → 6)</summary>
+    public int MaxPlayers { get; set; } = 6;
 
     /// <summary>방 이름 최대 글자 수.</summary>
     public int NameMaxChars { get; set; } = 24;
@@ -24,6 +24,9 @@ public sealed class RoomOptions
 
     /// <summary>참가표가 살아 있는 시간(초). 대기실에서 기다리다 섬으로 넘어갈 때까지 쓸 수 있을 만큼.</summary>
     public int TicketSeconds { get; set; } = 1800;
+
+    /// <summary>닫히거나 방장이 사라진 방 기록을 남겨 두는 날 수. 지나면 지운다. 1보다 작게 적어도 1일은 남긴다.</summary>
+    public int KeepDays { get; set; } = 7;
 
     /// <summary>방 목록 한 번에 돌려줄 최대 개수.</summary>
     public int ListLimit { get; set; } = 100;

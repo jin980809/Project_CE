@@ -24,6 +24,9 @@ namespace ProjectCE.Features.Hunting
         const float LadderTopLimit = 4f;
 
         LadderBuilder ladderBuilder;
+        LookoutBuilder lookoutBuilder;
+        RaftBuilder raftBuilder;
+        RaftSailBuilder raftSailBuilder;
         FieldLadder nearLadder, climbLadder;
         bool nearLadderTop;
         float climbHeight;
@@ -58,11 +61,20 @@ namespace ProjectCE.Features.Hunting
         {
             ladderBuilder = new LadderBuilder();
             Facilities.Register(FacilityKind.Ladder, ladderBuilder);
+            lookoutBuilder = new LookoutBuilder(this);
+            raftBuilder = new RaftBuilder(this);
+            Facilities.Register(FacilityKind.Lookout, lookoutBuilder);
+            Facilities.Register(FacilityKind.Raft, raftBuilder);
+            raftSailBuilder = new RaftSailBuilder();
+            Facilities.Register(FacilityKind.RaftSail, raftSailBuilder);
         }
 
         void UnregisterLadder()
         {
             if (ladderBuilder != null) Facilities.Unregister(FacilityKind.Ladder, ladderBuilder);
+            if (lookoutBuilder != null) Facilities.Unregister(FacilityKind.Lookout, lookoutBuilder);
+            if (raftBuilder != null) Facilities.Unregister(FacilityKind.Raft, raftBuilder);
+            if (raftSailBuilder != null) Facilities.Unregister(FacilityKind.RaftSail, raftSailBuilder);
             if (ladderPreview != null) Destroy(ladderPreview);
         }
 
@@ -166,7 +178,12 @@ namespace ProjectCE.Features.Hunting
             if (t < 1f) return;
             ladderMove = null;
             if (move.Step == LadderStep.TopStand) StartLadderMove(LadderStep.TopEnter, climbLadder.ClimbPoint(climbLadder.TopHold), SurvivorMotion.LadderTopSeconds);
-            else if (move.Step == LadderStep.TopExit || move.Step == LadderStep.Leave) climbLadder = null;
+            else if (move.Step == LadderStep.TopExit || move.Step == LadderStep.Leave)
+            {
+                if (move.Step == LadderStep.TopExit && climbLadder.IsLookout)
+                    MapReveal.Reveal(climbLadder.Landing, MapReveal.WalkRadius * 2f);
+                climbLadder = null;
+            }
         }
 
         // 사다리에서 지금 보일 동작. 사다리 앞에서 자리를 잡거나 바닥에 내려서는 동안은 선 자세라 None.
@@ -272,6 +289,7 @@ namespace ProjectCE.Features.Hunting
         // 이미 활·창을 겨누거나 낚싯줄을 던져 둔 채 사다리 곁을 지나갈 때는 그 우클릭을 빼앗지 않는다.
         bool UpdateLadderReclaim(float dt)
         {
+            if (nearLadder.IsLookout) return false;
             if (HuntInput.AimPressed && !aiming && !SpearAimView && !RodLineOut)
             {
                 ladderGrip = true;
@@ -318,7 +336,7 @@ namespace ProjectCE.Features.Hunting
             if (nearLadder == null) return null;
             if (reclaimLadder == nearLadder && ladderReclaim > 0f)
                 return "사다리 회수 중 " + Mathf.RoundToInt(100 * Mathf.Clamp01(ladderReclaim / LadderReclaimSeconds)) + "%";
-            return (nearLadderTop ? "[E] 사다리 잡고 내려가기" : "[E] 사다리 잡기") + "   [우클릭 길게] 회수";
+            return (nearLadderTop ? "[E] 사다리 잡고 내려가기" : "[E] 사다리 잡기") + (nearLadder.IsLookout ? "" : "   [우클릭 길게] 회수");
         }
     }
 }

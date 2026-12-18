@@ -1,0 +1,28 @@
+:root { color-scheme: light dark; --bg: #f5f3ef; --card: #fff; --ink: #24211d; --soft: #6b645b; --line: #ddd6cb; --main: #b4511e; --bad: #b3261e; --good: #2e6b3a; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #1b1917; --card: #262320; --ink: #f0ebe4; --soft: #aaa196; --line: #423c35; --main: #e58a54; --bad: #ff8a80; --good: #8fd19e; }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, "Malgun Gothic", sans-serif; }
+header, main { max-width: 960px; margin: 0 auto; padding: 16px; }
+header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+h1 { font-size: 22px; margin: 0; }
+h2 { font-size: 18px; margin: 0 0 8px; }
+h3 { font-size: 16px; margin: 16px 0 4px; }
+.card, .box { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 20px; margin: 0 0 16px; }
+.hint { color: var(--soft); font-size: 14px; margin: 4px 0 12px; }
+label { display: block; margin: 0 0 12px; }
+input:not([type=checkbox]) { display: block; width: 100%; max-width: 480px; padding: 8px; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
+button { font: inherit; padding: 8px 16px; border: 1px solid var(--main); border-radius: 6px; background: var(--main); color: var(--card); cursor: pointer; }
+button.quiet { background: transparent; color: var(--main); padding: 4px 10px; font-size: 14px; margin: 0 0 0 8px; }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 3px solid var(--main); outline-offset: 2px; }
+.error, .bad { color: var(--bad); }
+.done, .good { color: var(--good); }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; padding: 6px 10px 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+th, td:last-child { white-space: nowrap; }
+ul { margin: 4px 0; padding-left: 20px; }
+#publish { margin-top: 12px; }

@@ -21,20 +21,24 @@ namespace ProjectCE.Features.WorldGen
         private readonly int _n;
         private readonly bool[] _walk;
         private readonly float[] _dist;
+        private readonly int[] _from;
 
-        public IslandWalkDistance(IslandHeightField f, Vector2 start, float minHeight)
+        /// <param name="blocked">걸을 수 없는 자리(연못 깊은 곳, 모델 밑). 없으면 높이만 봅니다.</param>
+        public IslandWalkDistance(IslandHeightField f, Vector2 start, float minHeight, Func<Vector2, bool> blocked = null)
         {
             _f = f;
             _n = (int)Math.Ceiling(f.Size / Step) + 1;
             _walk = new bool[_n * _n];
             _dist = new float[_n * _n];
+            _from = new int[_n * _n];
             for (int j = 0; j < _n; j++)
                 for (int i = 0; i < _n; i++)
                 {
                     var p = Cell(i, j);
                     int k = j * _n + i;
-                    _walk[k] = f.Contains(p.x, p.y) && f.SampleHeight(p.x, p.y) > minHeight;
+                    _walk[k] = f.Contains(p.x, p.y) && f.SampleHeight(p.x, p.y) > minHeight && (blocked == null || !blocked(p));
                     _dist[k] = float.PositiveInfinity;
+                    _from[k] = -1;
                 }
             int s = Nearest(start);
             if (s < 0) return;
@@ -51,6 +55,16 @@ namespace ProjectCE.Features.WorldGen
         }
 
         public bool Reachable(Vector2 p) => !float.IsPositiveInfinity(At(p));
+
+        /// <summary>목표에서 시작 위치까지 거꾸로 이은 길(목표 쪽이 0번). 못 가면 false.</summary>
+        public bool PathTo(Vector2 target, List<Vector2> path)
+        {
+            path.Clear();
+            int k = Nearest(target);
+            if (k < 0 || float.IsPositiveInfinity(_dist[k])) return false;
+            for (; k >= 0; k = _from[k]) path.Add(Cell(k % _n, k / _n));
+            return true;
+        }
 
         private Vector2 Cell(int i, int j) => new Vector2(_f.Origin + i * Step, _f.Origin + j * Step);
 
@@ -101,13 +115,14 @@ namespace ProjectCE.Features.WorldGen
                         float nd = d + (diagonal ? Diagonal : Step);
                         if (nd >= _dist[q]) continue;
                         _dist[q] = nd;
+                        _from[q] = k;
                         heap.Push(q, nd);
                     }
             }
         }
 
         /// <summary>(칸 번호, 거리) 최소 힙. 같은 칸이 여러 번 들어갈 수 있고, 꺼낼 때 오래된 값은 건너뜁니다.</summary>
-        private sealed class MinHeap
+        internal sealed class MinHeap
         {
             private readonly List<int> _keys;
             private readonly List<float> _values;

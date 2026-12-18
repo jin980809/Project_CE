@@ -47,13 +47,21 @@ public class SheetTableCodeGenTests
         var code = files["SurvivalStatRow.cs"];
 
         Assert.StartsWith(SheetTableCodeGen.Marker, code);
-        Assert.Contains("public sealed class SurvivalStatRow", code);
+        Assert.Contains("public sealed partial class SurvivalStatRow", code);
         Assert.Contains("public int ID => checked((int)_row.Id);", code);
         Assert.Contains("public string StatKey => _row.Text(\"StatKey\");", code);
         Assert.Contains("public int? StartValue => _row.IntOrNull(\"StartValue\");", code);
         Assert.Contains("public int ChangePerMin => _row.Int(\"ChangePerMin\");", code);
         Assert.Contains("public bool? Raw => _row.FlagOrNull(\"Raw\");", code);
         Assert.Contains("테스트 표", code); // B2 설명이 주석으로
+    }
+
+    [Fact]
+    public void 빌드에_넣는_구조_목록은_서버가_비교하는_목록과_같다()
+    {
+        var code = SheetTableCodeGen.Generate([Stat(), Debuff()], [])["TableStructure.cs"];
+        foreach (var line in SheetTableStructure.Describe([Stat(), Debuff()])) Assert.Contains($"            \"{line}\",\n", code);
+        Assert.Contains("\"SurvivalStat.HPLossDelay:Integer? ms\"", code);
     }
 
     [Fact]

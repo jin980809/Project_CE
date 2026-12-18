@@ -60,6 +60,8 @@ namespace ProjectCE.Features.HostAuthority
             public PlayerVitals Vitals;
             /// <summary>밝힌 지도(Core MapReveal 형식). 저장본에 없으면 null이고, 그러면 지금 지도를 그대로 둔다.</summary>
             public byte[] Map;
+            /// <summary>만들어 본 제작법. 저장본에 없으면 null이고, 그러면 지금 것을 그대로 둔다.</summary>
+            public string[] Recipes;
         }
 
         // ---- 밝힌 지도 (12-11) ----
@@ -69,6 +71,15 @@ namespace ProjectCE.Features.HostAuthority
         {
             public int Restored;
             public byte[] Map;
+        }
+
+        // ---- 만들어 본 제작법 (12-15) ----
+
+        /// <summary>참가자 → 방장: 내가 만들어 본 제작법 전체(바뀌었을 때만). 방장은 섬 세이브에 쓰려고 기억만 한다.</summary>
+        public struct RecipesReport : NetworkMessage
+        {
+            public int Restored;
+            public string[] Ids;
         }
 
         // ---- 바닥에 버리기 (B6) ----
@@ -109,6 +120,8 @@ namespace ProjectCE.Features.HostAuthority
             Chest = 2,
             // 3은 사다리였다(#44에서 사다리 회수를 각자 PC로 되돌림). 번호가 겹치지 않게 비워 둔다.
             Board = 4,
+            Lookout = 5,
+            Raft = 6,
         }
 
         /// <summary>참가자 → 방장: 이걸 회수하고 싶다. 참가자는 결과가 올 때까지 아무것도 지우지 않는다.</summary>
@@ -138,6 +151,8 @@ namespace ProjectCE.Features.HostAuthority
         {
             public int RequestId;
             public string RecipeId;
+            /// <summary>한 번에 만들 횟수(1 이상). 재료와 결과가 이 배수만큼이다.</summary>
+            public int Count;
         }
 
         /// <summary>방장 → 그 참가자: 제작 결과. 허락이면 방장 사본에서 재료를 이미 뺐고, 참가자는 재료를 빼고 만들기 시작한다.</summary>

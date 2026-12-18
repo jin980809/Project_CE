@@ -10,10 +10,11 @@ namespace ProjectCE.Features.Survival
     // - 중독: 체력 감소, 열. 독 열매·버섯·독사(아직 발생 조건 없음).
     // - 식중독: 체력 감소, 열, 최대 포만감 감소, 일정 간격마다 확률로 구토.
     // - 경직: 잠깐 움직일 수 없음. 바닷물 규칙으로 걸린다. HP 0이 되는 기절과는 다르다.
-    // 다시 걸리면 남은 시간이 처음으로 돌아간다. 쉬면 출혈·중독·식중독이 빨리 끝난다(경직은 그대로).
+    // - 골절: 높은 곳에서 떨어져 다치면 걸린다(12-15). 이동이 느려지고 다친 걸음으로 걷는다. 시트에 없어 시간·배율은 SurvivalTuning.
+    // 다시 걸리면 남은 시간이 처음으로 돌아간다. 쉬면 출혈·중독·식중독·골절이 빨리 끝난다(경직은 그대로).
     public sealed class SurvivorStatusEffects
     {
-        public enum Effect { Bleeding, Venom, FoodPoisoning, Stiff }
+        public enum Effect { Bleeding, Venom, FoodPoisoning, Stiff, Fracture }
 
         static readonly int Count = System.Enum.GetValues(typeof(Effect)).Length;
 
@@ -42,6 +43,7 @@ namespace ProjectCE.Features.Survival
         public bool Venom => Has(Effect.Venom);
         public bool FoodPoisoning => Has(Effect.FoodPoisoning);
         public bool Stiff => Has(Effect.Stiff);
+        public bool Fracture => Has(Effect.Fracture);
 
         // 초당 줄어드는 체력(걸린 것의 합).
         public float HealthDrain => (Bleeding ? tuning.BleedDamage : 0) + (Venom ? tuning.VenomDamage : 0) + (FoodPoisoning ? tuning.FoodPoisonDamage : 0);
@@ -59,6 +61,7 @@ namespace ProjectCE.Features.Survival
                 case Effect.Bleeding: return tuning.BleedSeconds;
                 case Effect.Venom: return tuning.VenomSeconds;
                 case Effect.FoodPoisoning: return tuning.FoodPoisonSeconds;
+                case Effect.Fracture: return tuning.FractureSeconds;
                 default: return tuning.StiffSeconds;
             }
         }

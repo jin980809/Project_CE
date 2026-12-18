@@ -5,7 +5,7 @@ namespace ProjectCE.Features.Hunting
 {
     // 사슴 물리 몸. WolfRagdoll과 같은 방식(기본 자세에서 만들고, 살아 있는 동안은 kinematic으로 애니메이션을 따라감).
     // 몸통은 골반·허리·가슴 세 덩어리, 목은 두 마디(Neck.Base·Neck.Upper). 어깨뼈·발목 아래(Pastern·Hoof)·꼬리 끝·귀는 몸을 만들지 않는다.
-    public sealed class DeerRagdoll
+    public sealed class DeerRagdoll : IAnimalRagdoll
     {
         sealed class Part
         {

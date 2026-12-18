@@ -67,12 +67,15 @@ namespace ProjectCE.Features.Inventory
                 {
                     var prefab = Resources.Load<GameObject>("WorldProps/stone_knife");
                     if (prefab != null)
-                        _stoneKnife = new Entry { Item = item, Prefab = prefab, Stow = StowPlace.HipRight,
-                            HeldPosition = new Vector3(0, 0, .03f), HandOffset = new Vector3(0, .055f, 0) };
+                        _stoneKnife = new Entry { Item = item, Prefab = prefab, Scale = KnifeScale, Stow = StowPlace.HipRight,
+                            HeldPosition = new Vector3(0, 0, .03f), HandOffset = new Vector3(0, .055f * KnifeScale, 0) };
                 }
                 entry = _stoneKnife;
                 return entry != null;
             }
+            // 색 옷은 원래 옷과 모양이 같다. 색은 만든 뒤 CharacterDresser.DressItem으로 입힌다.
+            var original = CosmeticItems.Original(item);
+            if (original != item) return TryGet(original, out entry);
             entry = null;
             return false;
         }
@@ -125,6 +128,8 @@ namespace ProjectCE.Features.Inventory
 
             return Instantiate(entry.Prefab, parent, false).transform;
         }
+        // 원래 크기(31cm)는 몸에 비해 작아 잘 안 보여 키운다(약 43cm, 12-15 사용자). 쥐는 자리도 같은 비율로 옮겨 손잡이 가운데를 쥔다.
+        private const float KnifeScale = 1.4f;
         private static Entry _stoneKnife;
         private static ItemHeldModels _loaded;
         private static bool _tried;

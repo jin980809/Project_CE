@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Unity와 같이 쓰는 기획 시트 코드(엑셀 읽기·검사·JSON 쓰기). 원본은 Assets/_Project/Shared/Scripts/Tables에 있고 여기서는 가져와 빌드만 한다.
+    Unity에 맞춰 nullable 표기가 없는 코드라서 API 프로젝트와 나눴다.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>9.0</LangVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\..\Assets\_Project\Shared\Scripts\Tables\*.cs" Link="%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>

@@ -8,8 +8,8 @@ namespace ProjectCE.Features.Inventory
     /// 나무·돌무더기·천 꾸러미처럼 재료를 얻는 곳. 다 쓰면 숨겼다가 일정 시간 뒤 다시 나타납니다.
     /// 나무는 도끼, 큰 바위는 곡괭이로 찍어야 하고(_chopSeconds > 0), 나머지는 바로 줍습니다.
     /// 12-15 찍는 횟수: 누르고 있는 시간 대신 도끼질 동작에서 날이 닿을 때마다 한 번 찍는다(<see cref="Strike"/>).
-    /// - 나무: 크기에 따라 3~8번 찍으면 베는 사람 반대쪽으로 쓰러진다(TreeFall). 쓰러진 통나무는 다시 찍을 때마다
-    ///   끝부터 한 토막씩 준다. 통나무를 찍는 횟수도 크기에 따라 3~8번이고(LogPieces), 한 토막마다 목재가 1개씩 나온다
+    /// - 나무: 크기에 따라 3~8번 찍으면 베는 사람 반대쪽으로 쓰러진다(TreeFall). 쓰러진 통나무를 다시 찍으면
+    ///   첫 번째에 잎이 모두 떨어지고, 가지가 있으면 두 번째에 가지가 떨어지고, 그다음부터 끝부터 한 토막씩 준다. 통나무를 찍는 횟수도 크기에 따라 3~8번이고(LogPieces), 찍을 때마다 목재가 1개씩 나온다
     ///   (큰 나무일수록 목재가 많다, 12-15 사용자).
     ///   통나무를 다 없애야 다시 자라기 시작한다(12-15 사용자).
     /// - 큰 바위(RockMining): 크기에 따라 3~8번 찍고, 찍을 때마다 돌이 1개 나온다. 모양은 그대로 있다가 마지막에 사라진다.
@@ -33,12 +33,18 @@ namespace ProjectCE.Features.Inventory
         [SerializeField, Min(1)] private int _fewestStrikes = 3;
         [SerializeField, Min(1)] private int _mostStrikes = 8;
         [SerializeField, Min(0)] private float _respawnSeconds = 10f;
+        // 쓰러진 통나무를 자르는 횟수. 0이면 서 있을 때 찍는 횟수와 같다. 큰 나무(120회)는 통나무까지 120번 자르지 않게 따로 정한다.
+        [SerializeField, Min(0)] private int _logPieces;
         // 나무를 베면 남는 그루터기. 없으면 아무것도 남기지 않습니다.
         // 12-11: 벨 수 있는 나무는 이 모델 대신 나무 모델 자체의 아랫부분을 남긴다(_stumpFromModel). 잘라 만들지 못하면 이걸 쓴다.
         [SerializeField] private GameObject _depletedVisual;
         // 따로 만든 그루터기 모델은 나무마다 굵기·기울기·방향이 안 맞아 어색해서, 베인 나무 모델을 땅에서 _stumpHeight(m) 높이로 잘라 남긴다.
         [SerializeField] private bool _stumpFromModel = true;
         [SerializeField, Min(.05f)] private float _stumpHeight = .45f;
+        // 도끼가 찍는 높이에 맞춘 그루터기의 가장 낮은 높이(m). 파이던 자리에서 부러져야 해서 프리팹의 _stumpHeight가 더 낮으면 이것을 쓴다.
+        private const float NotchHeight = .8f;
+        // 파인 모양을 둘로 나눌 때 V자 끝보다 이만큼(m) 위를 자른다. 똑같은 높이면 자르는 면이 V자 끝선과 겹쳐 단면에 틈이 생긴다.
+        private const float NotchSplit = .004f;
         [SerializeField, Min(.1f)] private float _interactRadius = .6f;
         private Renderer[] _renderers;
         private Collider[] _colliders;
@@ -46,8 +52,14 @@ namespace ProjectCE.Features.Inventory
         private Collider[] _trunk;
         private Vector3 _trunkCenter;
         private float _trunkCenterAt = float.NaN;
-        // 서 있는 나무를 이 PC에서 찍은 횟수. 손을 뗐다 다시 찍어도 이어진다(저장·멀티로는 보내지 않음).
+        // 서 있는 나무를 찍은 횟수. 손을 뗐다 다시 찍어도, 저장을 불러와도 이어지고 멀티에서는 모두 같다.
         private int _strikes;
+        // 서 있는 나무·바위를 처음 찍은 쪽(°, 월드 y축). 그쪽부터 파이고 깨진다. 멀티·저장으로 같이 보낸다.
+        private float _struckYaw;
+        // 찍은 만큼 파이거나 깨진 모양. 처음 찍을 때 만든다.
+        private StrikeDamage _damage;
+        private float _rockGround = float.NaN;
+        private List<Renderer> _sources;
         // 크기에 맞춘 찍는 횟수. 섬에 놓인 뒤 크기가 정해지므로 처음 찍을 때 잰다(0 = 아직 안 잼).
         private int _strikesNeeded;
         // 쓰러진 통나무의 남은 토막 수 / 캐다 만 바위의 남은 돌 수. -1 = 손대지 않음(통나무 없음).
@@ -74,10 +86,15 @@ namespace ProjectCE.Features.Inventory
         /// </summary>
         public static event System.Action<ResourceNode> Harvested;
         /// <summary>
-        /// 이 PC에서 찍어 상태가 바뀌었을 때(12-15): 나무가 쓰러짐, 통나무 한 토막, 바위 한 번. 멀티에서는 이 상태를 다른 PC에 보낸다.
+        /// 이 PC에서 찍어 상태가 바뀌었을 때(12-15): 서 있는 나무가 파임, 나무가 쓰러짐, 통나무 한 토막, 바위 한 번. 멀티에서는 이 상태를 다른 PC에 보낸다.
         /// 다른 PC의 것을 적용할 때(<see cref="ApplyRemoteState"/>)는 오지 않는다.
         /// </summary>
         public static event System.Action<ResourceNode> Worked;
+        /// <summary>
+        /// 서 있던 나무가 쓰러졌다(쓰러진 쪽 °, 넘어가는 모습을 보이는지). 이 PC에서 벤 것, 다른 PC·저장본에서 받은 것 모두 온다.
+        /// 큰 나무 꼭대기 연료통을 떨어뜨리는 데 쓴다(<see cref="LandmarkTreeChopping"/>).
+        /// </summary>
+        public static event System.Action<ResourceNode, float, bool> Fallen;
         public ResourceType Type => _type;
         public int Amount => _amount;
         public bool RequiresChop => _chopSeconds > 0f;
@@ -88,12 +105,14 @@ namespace ProjectCE.Features.Inventory
         public bool Workable => RequiresChop && (Available || _fall != null && _fall.Landed && _pieces > 0);
         /// <summary>쓰러진 통나무가 있다(넘어가는 중 포함).</summary>
         public bool Felled => _fall != null;
-        /// <summary>쓰러진 통나무의 남은 토막 / 캐다 만 바위의 남은 돌. -1 = 손대지 않음.</summary>
-        public int Pieces => _pieces;
-        /// <summary>쓰러진 쪽(°, 월드 y축).</summary>
-        public float FallYaw => _fallYaw;
-        /// <summary>저장·멀티로 알릴 상태가 있는지: 사라졌거나, 캐다 만 바위.</summary>
-        public bool Changed => !Available || _pieces >= 0;
+        /// <summary>베다 만 나무를 쓰러뜨리기까지 남은 횟수 / 쓰러진 통나무의 남은 토막 / 캐다 만 바위의 남은 돌. -1 = 손대지 않음.</summary>
+        public int Pieces => IsTree && Available ? (_strikes > 0 ? Mathf.Max(1, StrikesNeeded - _strikes) : -1) : _pieces;
+        /// <summary>저장·멀티로 같이 보내는 방향(°, 월드 y축): 서 있으면 처음 찍은 쪽, 쓰러졌으면 쓰러진 쪽.</summary>
+        public float StateYaw => Available ? _struckYaw : _fallYaw;
+        /// <summary>저장·멀티로 알릴 상태가 있는지: 사라졌거나, 베다 만 나무·캐다 만 바위.</summary>
+        public bool Changed => !Available || Pieces >= 0;
+        /// <summary>보이는 모양이 바뀔 때마다 오른다. 모양을 베껴 쓰는 쪽(아웃라인)이 다시 만들 때를 안다.</summary>
+        public int ShapeVersion { get; private set; }
         /// <summary>이 나무·바위를 다 캐는 데 찍는 횟수. 크기에 따라 다르다.</summary>
         public int StrikesNeeded => RequiresChop ? SizedStrikes() : 0;
         /// <summary>지금 찍고 있는 것의 진행도(0~1): 서 있는 나무, 누운 통나무, 바위 각각.</summary>
@@ -103,13 +122,17 @@ namespace ProjectCE.Features.Inventory
             : IsTree ? (float)_strikes / StrikesNeeded
             : _pieces < 0 ? 0f : 1f - (float)_pieces / StrikesNeeded;
         /// <summary>쓰러진 통나무를 다 자르는 데 찍는 횟수. 서 있을 때와 같이 크기에 따라 다르다.</summary>
-        public int LogPieces => Mathf.Max(1, StrikesNeeded);
+        public int LogPieces => _logPieces > 0 ? _logPieces : Mathf.Max(1, StrikesNeeded);
         /// <summary>지금 찍고 있는 것을 다 캐는 데 찍는 횟수(진행 막대를 칸으로 나눌 때).</summary>
         public int ChopSegments => !RequiresChop ? 0 : _fall != null ? LogPieces : StrikesNeeded;
         public bool Available => _respawnAt < 0f;
         /// <summary>다시 나타날 때까지 남은 시간(초). 있으면 0.</summary>
         public float RespawnRemaining => Available ? 0f : float.IsInfinity(_respawnAt) ? _respawnSeconds : Mathf.Max(0f, _respawnAt - Time.time);
         public float InteractRadius => _interactRadius;
+        /// <summary>E로 한 번 뒤지는 화물 잔해(<see cref="WreckageSearching"/>). 뒤진 뒤에도 사라지지 않는다.</summary>
+        public bool Searchable { get; private set; }
+        /// <summary>뒤질 때 Type 말고 하나 더 나오는 것. 대부분 없다.</summary>
+        public ResourceType? Extra { get; private set; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetRegistry()
@@ -119,6 +142,7 @@ namespace ProjectCE.Features.Inventory
             LargestRadius = 0f;
             Harvested = null;
             Worked = null;
+            Fallen = null;
         }
 
         private void Awake()
@@ -157,8 +181,8 @@ namespace ProjectCE.Features.Inventory
 
         private void OnDestroy()
         {
-            if (_cutStump != null && _cutStump.TryGetComponent<MeshFilter>(out var filter) && filter.sharedMesh != null)
-                Destroy(filter.sharedMesh);
+            _damage?.Free();
+            DestroyCutStump();
         }
 
         private void OnEnable()
@@ -311,35 +335,54 @@ namespace ProjectCE.Features.Inventory
             if (_fall != null) return CutLog(from, out dropAt, out drops);
             if (IsTree)
             {
+                if (_strikes == 0) _struckYaw = YawTo(from);
                 _strikes++;
                 Chips(ChopTarget(from), from, 5);
                 if (_strikes < StrikesNeeded)
                 {
+                    ShowDamage();
                     Wobble(from);
+                    Worked?.Invoke(this);
                     return StrikeOutcome.Hit;
                 }
                 var away = transform.position - from;
                 away.y = 0f;
                 float yaw = away.sqrMagnitude > 1e-4f ? Mathf.Atan2(away.x, away.z) * Mathf.Rad2Deg : Random.Range(0f, 360f);
-                if (!Fell(yaw, true)) return StrikeOutcome.Gone;
+                if (!Fell(yaw, true))
+                {
+                    // 모양을 못 만들어 한꺼번에 사라져도, 쓰러진 것으로 알려 꼭대기에 걸린 것이 떨어지게 한다.
+                    _fallYaw = yaw;
+                    Fallen?.Invoke(this, yaw, false);
+                    return StrikeOutcome.Gone;
+                }
                 Worked?.Invoke(this);
                 return StrikeOutcome.Felled;
             }
 
-            // 바위: 찍을 때마다 돌 하나. 모양은 그대로 두고 마지막에 사라진다(12-15 사용자).
-            if (_pieces < 0) _pieces = StrikesNeeded;
+            // 바위: 찍을 때마다 돌 하나. 처음 찍은 쪽 모서리부터 깨져 나가고 마지막에 사라진다(12-15 사용자: 통째로 줄어들지는 않게).
+            if (_pieces < 0)
+            {
+                _pieces = StrikesNeeded;
+                _struckYaw = YawTo(from);
+            }
             var hit = ChopTarget(from);
             Chips(hit, from, 6);
+            // 떨어져 나간 덩어리.
+            StrikeChips.Burst(hit, from - hit, ChipMaterial(), 3, .16f);
             dropAt = hit;
             drops = 1;
             _pieces--;
             if (_pieces <= 0) SetAvailable(false);
-            else Wobble(from);
+            else
+            {
+                ShowDamage();
+                Wobble(from);
+            }
             Worked?.Invoke(this);
             return Available ? StrikeOutcome.Piece : StrikeOutcome.Last;
         }
 
-        // 누운 통나무를 끝부터 한 토막 잘라 낸다.
+        // 누운 통나무를 한 번 찍는다. 첫 번째에는 잎이 모두 떨어지고, 가지가 있는 나무는 두 번째에 가지가 떨어지고, 그다음부터 끝부터 한 토막씩 잘린다(TreeFall.SetPieces).
         private StrikeOutcome CutLog(Vector3 from, out Vector3 dropAt, out int drops)
         {
             drops = LogDrops(_pieces);
@@ -362,7 +405,7 @@ namespace ProjectCE.Features.Inventory
 
         /// <summary>
         /// 다른 PC가 찍은 상태를 이 PC에도 적용한다(<see cref="Worked"/>를 보내지 않음). 저장 불러오기·늦게 들어온 사람도 이것으로 맞춘다.
-        /// standing: 서 있는지(사라지지 않았는지). pieces: 통나무 토막·바위 남은 돌(-1·0 = 없음).
+        /// standing: 서 있는지(사라지지 않았는지). pieces·yaw: <see cref="Pieces"/>·<see cref="StateYaw"/>(pieces -1·0 = 손대지 않음).
         /// respawnSeconds가 0 이상이면 그 시간 뒤 다시 나타난다. animate면 나무가 넘어가는 모습을 보인다.
         /// </summary>
         public void ApplyRemoteState(bool standing, int pieces, float yaw, float respawnSeconds = -1f, bool animate = false)
@@ -370,7 +413,12 @@ namespace ProjectCE.Features.Inventory
             if (standing)
             {
                 if (!Available) SetAvailable(true);
+                int before = Pieces;
                 if (IsRock) _pieces = pieces > 0 ? pieces : -1;
+                else if (IsTree) _strikes = pieces > 0 ? Mathf.Clamp(StrikesNeeded - pieces, 0, StrikesNeeded - 1) : 0;
+                _struckYaw = yaw;
+                ShowDamage();
+                if (animate && Pieces != before) Wobble(transform.position + Quaternion.Euler(0f, yaw, 0f) * Vector3.forward);
                 return;
             }
             if (IsTree && pieces > 0)
@@ -389,7 +437,19 @@ namespace ProjectCE.Features.Inventory
             }
             bool hadLog = _fall != null;
             ClearFall();
-            if (Available) SetAvailable(false);
+            if (Available)
+            {
+                // 통나무까지 다 치운 나무(저장 불러오기·늦게 들어온 사람): 그루터기에 벤 자국을 남긴다.
+                if (IsTree)
+                {
+                    StopWobble();
+                    _fallYaw = yaw;
+                    var sources = NotchedSources(yaw, out bool notched);
+                    if (notched) NotchStump(sources, CutHeight(StumpSources()) + NotchSplit);
+                }
+                SetAvailable(false);
+                if (IsTree) Fallen?.Invoke(this, yaw, false);
+            }
             // 다른 PC에서 마지막 토막을 잘랐다: 그때부터 다시 자라는 시간을 센다.
             if (hadLog) _respawnAt = Time.time + _respawnSeconds;
             if (respawnSeconds >= 0f) _respawnAt = Time.time + respawnSeconds;
@@ -399,11 +459,15 @@ namespace ProjectCE.Features.Inventory
         private bool Fell(float yaw, bool animate)
         {
             StopWobble();
-            var sources = StumpSources();
-            var fall = TreeFall.Create(transform, sources, CutHeight(sources), yaw, animate, ChipMaterial());
+            var sources = NotchedSources(yaw, out bool notched);
+            float cut = CutHeight(StumpSources()) + (notched ? NotchSplit : 0f);
+            var fall = TreeFall.Create(transform, sources, cut, yaw, animate, ChipMaterial(), notched ? StumpSources() : null);
             if (fall == null) return false;
             ClearFall();
+            // 파인 모양을 치우기 전에 그루터기도 그 모양에서 만든다.
+            if (notched) NotchStump(sources, cut);
             if (Available) SetAvailable(false);
+            else ClearDamage();
             // 통나무를 다 없앨 때까지 다시 자라지 않는다(마지막 토막을 자르면 CutLog가 시간을 센다).
             _respawnAt = float.PositiveInfinity;
             _fall = fall;
@@ -411,7 +475,97 @@ namespace ProjectCE.Features.Inventory
             _pieces = LogPieces;
             // 누운 통나무 끝이 밑동에서 멀리 있어도 격자 검색(Near)에 걸리게 한다.
             LargestRadius = Mathf.Max(LargestRadius, fall.Reach);
+            Fallen?.Invoke(this, yaw, animate);
             return true;
+        }
+
+        // 이 채집물에서 from이 있는 쪽(°, 월드 y축).
+        private float YawTo(Vector3 from)
+        {
+            var toward = from - transform.position;
+            return new Vector2(toward.x, toward.z).sqrMagnitude > 1e-4f ? Mathf.Atan2(toward.x, toward.z) * Mathf.Rad2Deg : 0f;
+        }
+
+        // 찍은 횟수에 맞는 모양으로 바꾼다. 손대지 않았으면 원래 모양.
+        private void ShowDamage()
+        {
+            int strikes = !RequiresChop || !Available ? 0 : IsTree ? _strikes : _pieces > 0 ? StrikesNeeded - _pieces : 0;
+            if (strikes <= 0)
+            {
+                ClearDamage();
+                return;
+            }
+            // 흔들려 기운 채로 만들면 PC마다 모양이 달라진다.
+            StopWobble();
+            var sources = StumpSources();
+            _damage ??= new StrikeDamage(sources, _renderers, GetComponentInChildren<LODGroup>(true));
+            if (IsTree) _damage.Notch(_struckYaw, CutHeight(sources), strikes, StrikesNeeded);
+            else
+            {
+                if (float.IsNaN(_rockGround)) _rockGround = GroundUnderRock();
+                _damage.Break(_struckYaw, _rockGround, strikes, StrikesNeeded);
+                // 깨져 나간 자리에 안 보이는 벽이 남지 않게 충돌체도 바꾼다.
+                if (_damage.Colliders.Count > 0)
+                    foreach (var c in _colliders) c.enabled = c.isTrigger;
+            }
+            ShapeVersion++;
+        }
+
+        // 쓰러뜨릴 때 나눌 모양: 끝까지 파인 나무. 벤 자국이 통나무 밑동과 그루터기에 그대로 남는다(12-15 사용자).
+        // 어느 쪽을 찍었는지 모르면(저장·늦게 들어온 사람은 쓰러진 쪽만 안다) 쓰러진 반대쪽으로 본다. 못 파면 원래 모양.
+        private List<Renderer> NotchedSources(float fallYaw, out bool notched)
+        {
+            var sources = StumpSources();
+            _damage ??= new StrikeDamage(sources, _renderers, GetComponentInChildren<LODGroup>(true));
+            _damage.Notch(_strikes > 0 ? _struckYaw : fallYaw + 180f, CutHeight(sources), Mathf.Max(1, StrikesNeeded - 1), StrikesNeeded);
+            var bodies = _damage.Bodies();
+            notched = bodies.Count > 0;
+            return notched ? bodies : sources;
+        }
+
+        // 벨 때마다 찍은 쪽이 달라서 그루터기를 새로 만든다.
+        private void NotchStump(List<Renderer> notched, float cut)
+        {
+            if (!_stumpFromModel) return;
+            var stump = TreeStumpBuilder.Build(transform, notched, cut, StumpSources());
+            if (stump == null) return;
+            DestroyCutStump();
+            _cutStump = stump;
+            _cutStumpTried = true;
+            // 서 있던 나무면 SetAvailable이 켠다.
+            if (!Available) stump.SetActive(!DugHere());
+        }
+
+        private void DestroyCutStump()
+        {
+            if (_cutStump == null) return;
+            if (_cutStump.TryGetComponent<MeshFilter>(out var filter) && filter.sharedMesh != null) Destroy(filter.sharedMesh);
+            _cutStump.SetActive(false);
+            Destroy(_cutStump);
+            _cutStump = null;
+        }
+
+        private void ClearDamage()
+        {
+            if (_damage == null) return;
+            _damage.Clear();
+            // Clear는 원래 모양을 다시 켜므로, 사라져 있는 동안이면 도로 숨긴다.
+            foreach (var r in _renderers) if (r != null) r.enabled = Available;
+            foreach (var c in _colliders) if (c != null) c.enabled = Available;
+            ShapeVersion++;
+        }
+
+        // 찍거나 가리킬 때 쓰는 충돌체: 깨진 바위는 깨진 모양의 것.
+        private IReadOnlyList<Collider> Solid => _damage != null && _damage.Colliders.Count > 0 ? _damage.Colliders : _colliders;
+
+        // 바위가 묻힌 땅 높이(월드 y). 바위 위로 기운 나무 같은 것을 땅으로 보지 않게 바위 꼭대기에서 쏘고, 바위 키의 60% 위로는 보지 않는다.
+        private float GroundUnderRock()
+        {
+            var bounds = _renderers[0].bounds;
+            for (int i = 1; i < _renderers.Length; i++) bounds.Encapsulate(_renderers[i].bounds);
+            var top = new Vector3(bounds.center.x, bounds.max.y + .2f, bounds.center.z);
+            if (!TreeFall.GroundBelow(transform, top, out float ground)) return bounds.min.y;
+            return Mathf.Clamp(ground, bounds.min.y, bounds.min.y + bounds.size.y * .6f);
         }
 
         private void ClearFall()
@@ -481,7 +635,11 @@ namespace ProjectCE.Features.Inventory
         {
             drops = 0;
             if (!RequiresChop) return false;
-            if (IsTree && Available) return !standing && pieces == LogPieces;
+            if (IsTree && Available)
+            {
+                int more = StrikesNeeded - _strikes - 1;
+                return more <= 0 ? !standing && pieces == LogPieces : standing && pieces == more;
+            }
             if (IsTree)
             {
                 if (_fall == null || _pieces <= 0) return false;
@@ -514,6 +672,49 @@ namespace ProjectCE.Features.Inventory
             return node;
         }
 
+        /// <summary>
+        /// 섬 생성이 놓은 큰 구조물 나무(큰 나무 기믹)를 벨 수 있게 만든다. 크기와 상관없이 strikes번 찍어야 쓰러지고,
+        /// 통나무는 logPieces번 자르며, 다시 자라지 않는다. AddRock처럼 잠깐 끄고 붙인다.
+        /// </summary>
+        internal static ResourceNode AddLandmarkTree(GameObject tree, int strikes, int logPieces, float radius)
+        {
+            bool active = tree.activeSelf;
+            tree.SetActive(false);
+            var node = tree.AddComponent<ResourceNode>();
+            node._type = ResourceType.Wood;
+            node._amount = 1;
+            node._chopSeconds = 1f;
+            // 다른 나무의 크기별 횟수(가장 작은~가장 큰 나무)에 끼지 않게 크기로 재지 않는다.
+            node._chopBySize = false;
+            node._fewestStrikes = node._mostStrikes = Mathf.Max(1, strikes);
+            node._logPieces = Mathf.Max(1, logPieces);
+            node._interactRadius = Mathf.Max(.1f, radius);
+            // 섬에 하나뿐인 기믹이라 다시 자라지 않는다. 무한대는 저장 파일(JSON)에 못 쓰므로 아주 긴 시간으로 둔다.
+            node._respawnSeconds = 1e7f;
+            tree.SetActive(active);
+            return node;
+        }
+
+        /// <summary>섬 생성이 놓은 화물 잔해를 한 번 뒤질 수 있게 만든다. 다시 채워지지 않는다. AddRock처럼 잠깐 끄고 붙인다.</summary>
+        internal static ResourceNode AddSearchable(GameObject wreckage, ResourceType type, int amount, ResourceType? extra)
+        {
+            bool active = wreckage.activeSelf;
+            float radius = .4f;
+            foreach (var r in wreckage.GetComponentsInChildren<Renderer>())
+                radius = Mathf.Max(radius, Mathf.Min(r.bounds.extents.x, r.bounds.extents.z));
+            wreckage.SetActive(false);
+            var node = wreckage.AddComponent<ResourceNode>();
+            node._type = type;
+            node._amount = Mathf.Max(1, amount);
+            node._chopSeconds = 0f;
+            node._interactRadius = Mathf.Min(radius, 1.2f);
+            node._respawnSeconds = 1e7f;
+            node.Searchable = true;
+            node.Extra = extra;
+            wreckage.SetActive(active);
+            return node;
+        }
+
         public Vector3 ChopTarget(Vector3 playerPosition)
         {
             // 누운 통나무는 줄기 위의 가장 가까운 점.
@@ -524,7 +725,7 @@ namespace ProjectCE.Features.Inventory
                 && RockSurface(playerPosition, _renderers[0].bounds.center - playerPosition, float.PositiveInfinity, out var side)) return side;
             Vector3 target = transform.position;
             float nearest = float.PositiveInfinity;
-            foreach (var collider in _colliders)
+            foreach (var collider in Solid)
             {
                 if (!collider.enabled || collider.isTrigger) continue;
                 // ClosestPoint supports primitive colliders and convex meshes.
@@ -557,7 +758,7 @@ namespace ProjectCE.Features.Inventory
             foreach (float height in RockProbeHeights)
             {
                 var ray = new Ray(from + Vector3.up * height, direction.normalized);
-                foreach (var c in _colliders)
+                foreach (var c in Solid)
                 {
                     if (!c.enabled || c.isTrigger || !c.Raycast(ray, out var hit, nearest)) continue;
                     nearest = hit.distance;
@@ -604,8 +805,11 @@ namespace ProjectCE.Features.Inventory
         private void SetAvailable(bool available)
         {
             _respawnAt = available ? -1f : Time.time + _respawnSeconds;
+            // 뒤진 잔해는 그 자리에 남아 계속 막는다.
+            if (Searchable) return;
             _strikes = 0;
             StopWobble();
+            ClearDamage();
             // 다시 자라면 누운 통나무는 치운다.
             if (available)
             {
@@ -639,12 +843,14 @@ namespace ProjectCE.Features.Inventory
             float bottom = float.PositiveInfinity;
             foreach (var r in sources) bottom = Mathf.Min(bottom, r.bounds.min.y);
             float ground = Mathf.Max(transform.position.y, bottom);
-            return ground + _stumpHeight;
+            return ground + Mathf.Max(_stumpHeight, NotchHeight);
         }
 
         // 가장 자세한 모양(LOD0)만 자른다. 멀리서 쓰는 낮은 LOD·빌보드는 겹쳐 보이므로 쓰지 않는다.
+        // 찍는 동안에는 LOD 묶음이 바뀌어 있으므로(StrikeDamage) 처음에 찾은 것을 계속 쓴다.
         private List<Renderer> StumpSources()
         {
+            if (_sources != null) return _sources;
             var sources = new List<Renderer>();
             var lodGroup = GetComponentInChildren<LODGroup>(true);
             if (lodGroup != null)
@@ -655,7 +861,7 @@ namespace ProjectCE.Features.Inventory
                         if (r != null && !IsDepletedPart(r.transform)) sources.Add(r);
             }
             if (sources.Count == 0) sources.AddRange(_renderers);
-            return sources;
+            return _sources = sources;
         }
     }
 }

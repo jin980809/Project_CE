@@ -26,6 +26,7 @@ namespace ProjectCE.Features.HostAuthority
             NetworkServer.ReplaceHandler<Msg.CraftRequest>(OnCraftRequest);
             NetworkServer.ReplaceHandler<Msg.VitalsReport>(HostVitalsServer.OnVitalsReport);
             NetworkServer.ReplaceHandler<Msg.MapReport>(OnMapReport);
+            NetworkServer.ReplaceHandler<Msg.RecipesReport>(OnRecipesReport);
         }
 
         // 밝힌 지도가 이보다 크면(다른 섬 크기의 수십 배) 잘못 온 것으로 보고 버린다.
@@ -39,6 +40,18 @@ namespace ProjectCE.Features.HostAuthority
             // 저장본 지도를 보냈는데 그걸 적용하기 전에 보낸 보고(옛 지도)다.
             if (msg.Restored < player.RestoreSeq) return;
             player.Map = msg.Map;
+        }
+
+        // 만들어 본 제작법도 판정하지 않고 섬 세이브에 쓰려고 기억만 한다. 표에 있는 것만 받으므로 커지지 않는다.
+        private static void OnRecipesReport(NetworkConnectionToClient conn, Msg.RecipesReport msg)
+        {
+            var player = HostPlayers.GetOrCreate(conn.connectionId);
+            if (player == null || msg.Ids == null || msg.Restored < player.RestoreSeq) return;
+            var known = new HashSet<string>();
+            foreach (string id in msg.Ids)
+                if (RecipeDatabase.Get(id) != null) known.Add(id);
+            player.Recipes = new string[known.Count];
+            known.CopyTo(player.Recipes);
         }
 
         private static void OnBagReport(NetworkConnectionToClient conn, Msg.BagReport msg)
@@ -275,6 +288,23 @@ namespace ProjectCE.Features.HostAuthority
                     refund.AddRange(board.Demolish());
                     return null;
                 }
+                case Msg.RemoveKind.Lookout:
+                {
+                    var ladder = Find(FieldLadder.All, msg.TargetId);
+                    if (ladder == null || !ladder.TryGetComponent<PlacedLookout>(out var lookout)) return RejectReasons.NotFound;
+                    if (!Reach(conn, lookout.DistanceTo, ReachRule.Remove)) return RejectReasons.TooFar;
+                    refund.AddRange(lookout.Demolish());
+                    return null;
+                }
+                case Msg.RemoveKind.Raft:
+                {
+                    var raft = Find(FieldRaft.All, msg.TargetId);
+                    if (raft == null) return RejectReasons.NotFound;
+                    if (raft.Occupied) return RejectReasons.Occupied;
+                    if (!Reach(conn, raft.DistanceTo, ReachRule.Remove)) return RejectReasons.TooFar;
+                    refund.AddRange(raft.Demolish());
+                    return null;
+                }
                 default:
                     return RejectReasons.BadValue;
             }
@@ -294,6 +324,8 @@ namespace ProjectCE.Features.HostAuthority
             Workbench bench => bench.NetId,
             StorageChest chest => chest.NetId,
             PlacedBoard board => board.NetId,
+            FieldLadder ladder => ladder.NetId,
+            FieldRaft raft => raft.NetId,
             _ => 0,
         };
 
@@ -318,17 +350,20 @@ namespace ProjectCE.Features.HostAuthority
             if (player != null && !player.TryBegin(msg.RequestId)) return;
 
             var recipe = string.IsNullOrEmpty(msg.RecipeId) ? null : RecipeDatabase.Get(msg.RecipeId);
-            var verdict = recipe == null
+            int count = msg.Count;
+            // 여러 개를 한 번에 만들면 재료도 그 배수만큼 있어야 한다.
+            var costs = recipe == null || count < 1 || count > CraftingRecipe.MaxBatch ? null : recipe.CostsFor(count);
+            var verdict = costs == null
                 ? Verdict.Deny(RejectReasons.BadRecipe)
-                : CraftRule.Check(player, recipe.Costs, recipe.Where == CraftingRecipe.Place.Workbench, NearestBench(conn));
+                : CraftRule.Check(player, costs, recipe.Where == CraftingRecipe.Place.Workbench, NearestBench(conn));
             if (verdict.Ok)
             {
-                CraftRule.Apply(player, recipe.Costs);
+                CraftRule.Apply(player, costs);
                 float now = Time.unscaledTime;
                 float wait = recipe.Seconds + CraftExtraSeconds;
                 // 다 만들면 결과가, 그만두면 재료가 돌아온다. 둘 중 하나만 오는 게 정상이지만 지금 장부는 둘 다 적어 둔다.
-                player.Grant(recipe.Output, recipe.OutputAmount, now, wait);
-                foreach (var cost in recipe.Costs) player.Grant(cost.Type, cost.Amount, now, wait);
+                player.Grant(recipe.Output, recipe.OutputAmount * count, now, wait);
+                foreach (var cost in costs) player.Grant(cost.Type, cost.Amount, now, wait);
             }
             else
             {
@@ -361,13 +396,15 @@ namespace ProjectCE.Features.HostAuthority
             else if (!node.Available) reason = RejectReasons.Depleted;
             else if (!InReach(conn, node.transform.position, ReachRule.Harvest, "채집")) reason = RejectReasons.TooFar;
             if (node != null) HostPlayers.GetOrCreate(conn.connectionId)?.ExpectSpawn(node.Type, node.Amount, Time.unscaledTime, reason == null);
+            // 화물 잔해에서 하나 더 나오는 붕대·옷.
+            if (node != null && node.Extra.HasValue) HostPlayers.GetOrCreate(conn.connectionId)?.ExpectSpawn(node.Extra.Value, 1, Time.unscaledTime, reason == null);
             if (reason != null && reason != RejectReasons.TooFar)
                 Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 채집 거절: {reason}");
             return reason == null;
         }
 
         /// <summary>
-        /// 방장: 참가자가 나무를 쓰러뜨리거나 통나무 토막·바위를 한 번 캔 것(12-15)을 받아들일지.
+        /// 방장: 참가자가 나무를 한 번 찍거나 쓰러뜨리거나 통나무 토막·바위를 한 번 캔 것(12-15)을 받아들일지.
         /// 방장 섬의 그 채집물에서 한 번 찍어 될 수 있는 상태이고, 찍은 자리(누운 통나무는 줄기 위 가장 가까운 점)에 손이 닿아야 한다.
         /// 재료가 떨어지는 찍기면 그 사람이 곧 바닥에 만들 재료를 기다린다(거절했으면 막는다, AllowSpawn).
         /// </summary>

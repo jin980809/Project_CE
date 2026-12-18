@@ -6,7 +6,7 @@ namespace ProjectCE.Features.Hunting
     // 늑대 물리 몸. BoarRagdoll과 같은 방식(기본 자세에서 만들고, 살아 있는 동안은 kinematic으로 애니메이션을 따라감).
     // 멧돼지는 몸통이 상자 하나지만 늑대는 허리가 길고 잘 휘어서 골반·허리·가슴 세 덩어리로 나눈다.
     // 어깨뼈(Scapula)·꼬리 중간(Tail.02·04)·귀는 몸을 만들지 않는다. 그 뼈는 죽는 순간 자세 그대로 부모를 따라간다.
-    public sealed class WolfRagdoll
+    public sealed class WolfRagdoll : IAnimalRagdoll
     {
         sealed class Part
         {

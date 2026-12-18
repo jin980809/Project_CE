@@ -14,7 +14,7 @@ namespace ProjectCE.Features.Hunting
     /// 그래서 FieldMotion처럼 "클립 평가 → 그 위에 Archer의 활·손 자세"라는 순서를 호출하는 쪽이 정할 수 있다.
     /// - 이동: 걸음 클립은 원래 걷는 속도(ClipTravel)와 실제 이동 속도를 견줘 빠르기를 정한다(너무 빠르면 MaxCadence에서 멈춤).
     ///   조준·방패 중 옆걸음·뒷걸음은 몸 기준 이동 방향으로 앞·뒤·옆 클립을 나눠 섞는다. Steady면 서기 자세를 고정한다(조준).
-    /// - 상태(Style): 저체온이면 추운 걸음, 크게 다쳤거나 몸이 굳으면 다친 걸음으로 바꾼다.
+    /// - 상태(Style): 저체온이면 추운 걸음, 크게 다쳤거나 몸이 굳으면 다친 걸음, 다리가 부러지면 다리만 절뚝이는 걸음으로 바꾼다.
     /// - 활동(Activity): 앉기·잠·수영·치료·손질·작업·기절. 시작·반복·끝 클립이 있으면 차례로 틀고, 없으면 부드럽게 넘어간다.
     /// - 사다리(Climb): 시계가 아니라 오른 높이로 클립을 돌린다(SurvivorMotion.Climb).
     /// - Crouch: 줍기처럼 무릎 꿇는 정도(0~1)를 호출하는 쪽이 정하면 그만큼 쪼그린 자세를 섞는다.
@@ -32,10 +32,20 @@ namespace ProjectCE.Features.Hunting
             Dig,
             Climb, ClimbExit, ClimbEnter,
         }
-        public enum Style : byte { Normal, Cold, Hurt }
+        // Limp: 다리 골절. 몸은 보통 걸음 그대로 두고 다리만 부상 걸음 클립으로 덮는다(12-15).
+        // 부상 걸음(Hurt)은 몸통을 팔로 감싸 쥐는 동작이라 다리만 다친 모습과 맞지 않았다.
+        public enum Style : byte { Normal, Cold, Hurt, Limp }
 
         public const string ModelResource = "Player/Survivor_Male";
         const string ClipResource = "Player/Animations";
+        const string PickUpDownClip = "HumanM@Loot01 - Begin", PickUpUpClip = "HumanM@Loot01 - Stop";
+        const string SwimIdleClip = "HumanM@SwimIdle01", SwimForwardClip = "HumanM@Swim01_Forward",
+            SwimDownClip = "HumanM@Swim01_Down", SwimUpClip = "HumanM@Swim01_Up";
+        // 헤엄 클립 번호(없으면 -1)와 함께 쓰는 시계, 부드럽게 따라가는 나아가기·위아래 정도.
+        int swimForward = -1, swimIdle = -1, swimDown = -1, swimUp = -1;
+        float swimClock, swimDrive, swimVertical;
+        // 헤엄 섞기가 SwimDrive·SwimVertical을 따라가는 빠르기(초당).
+        const float SwimBlendRate = 3f;
 
         // 걸음 클립이 클립 한 바퀴 동안 실제로 나아가는 거리(m). 변환한 클립은 제자리(IP) 클립이라 이동량이 없어서,
         // 같은 동작의 루트 모션 원본(RM_)에서 잰 값을 적어 둔다(2026-12-08). 클립 속도 = 거리 / 클립 길이.
@@ -114,6 +124,11 @@ namespace ProjectCE.Features.Hunting
         float sitBodyClock, sitBodyWeight;
         const float SitBodyBlend = .25f, StandUpBlend = .1f;
         const float TorchArmBlend = .3f;
+        // 다리 골절(Limp): 두 다리만 부상 서기·걷기 클립으로 덮는 층. 걷기 클립은 자기 박자로 돈다.
+        const string LimpIdleClip = "IP_Hurt_Idle", LimpWalkClip = "IP_Walk_Hurt_Front_Loop";
+        readonly AnimationMixerPlayable limpLegs;
+        readonly AnimationClipPlayable limpIdle, limpWalk;
+        float limpWeight, limpWalkClock, limpWalkSpeed;
         readonly List<AnimationClipPlayable> playables = new List<AnimationClipPlayable>();
         readonly List<float> lengths = new List<float>();
         readonly Dictionary<string, int> index = new Dictionary<string, int>();
@@ -160,6 +175,10 @@ namespace ProjectCE.Features.Hunting
         public float Crouch { get; set; }
         /// <summary>활동 반복 클립의 재생 빠르기(수영할 때 얼마나 힘껏 젓는지 등).</summary>
         public float ActivityRate { get; set; } = 1;
+        /// <summary>헤엄쳐 나아가는 정도(0 = 제자리에 떠 있음, 1 = 힘껏 헤엄).</summary>
+        public float SwimDrive { get; set; }
+        /// <summary>제자리에서 위아래로 움직이는 정도(-1 = 가라앉음, 0 = 떠 있음, 1 = 떠오름).</summary>
+        public float SwimVertical { get; set; }
         /// <summary>지금 화면에 보이는 활동(끝 클립을 트는 동안은 아직 그 활동).</summary>
         public Activity Shown => current;
         /// <summary>true면 서 있을 때 숨쉬기·두리번거림 없이 고정된 자세로 선다(활 조준 중).</summary>
@@ -173,10 +192,10 @@ namespace ProjectCE.Features.Hunting
         public static readonly Vector3 ChopPoint = new Vector3(-.70f, .95f, .48f);
         /// <summary>
         /// 도끼질 반복 클립(IP_Chop_Loop_01, 3.23초)에서 날이 줄기에 닿는 순간(초). 한 바퀴에 한 번 찍는다.
-        /// 두 팔이 가장 아래로 내려오고 몸이 가장 숙여지는 프레임으로 쟀다(12-15, 1.87~1.90초).
-        /// 1.08초의 작은 내림은 박힌 날을 빼는 동작이라 세지 않는다(같이 세면 한 번 찍을 때 두 번 올랐다, 12-15 사용자).
+        /// 프레임마다 몸통·팔이 도는 속도로 쟀다(12-15): .90초에 휘두르기 시작해 1.03초에 가장 빠르고 1.07초에 멈춘다(날이 박힘).
+        /// 1.70~1.90초의 큰 움직임은 박힌 날을 빼는 동작이라 세지 않는다(예전 값 1.88은 도끼를 뺄 때 나무가 파였다, 12-15 사용자).
         /// </summary>
-        static readonly float[] ChopImpacts = { 1.88f };
+        static readonly float[] ChopImpacts = { 1.07f };
         /// <summary>도끼질하며 날이 닿은 횟수. 찍을 때마다 1씩 오른다(나무 베기·바위 캐기가 이것으로 센다).</summary>
         public int ChopStrikes { get; private set; }
         /// <summary>엎드려 마실 때 땅을 짚은 두 손의 가운데(모델 기준, m). 이 점이 물가 끝에 오도록 엎드린다. 머리는 이보다 .3m쯤 더 앞이다.</summary>
@@ -241,7 +260,19 @@ namespace ProjectCE.Features.Hunting
                 Trim(sleep, 1.0f, 3.3f, 3.4f, 5.6f, RestRate);
                 if (sit != null) sleep.via = Activity.Sit;
             }
-            Define(Activity.Swim, null, "Swim", null, .4f);
+            // 헤엄(12-16 사용자): Kevin Iglesias 수영 클립. 앞으로 헤엄(Swim01_Forward)을 반복 클립으로 두고,
+            // 멈춰 있으면 선 채 떠 있기(SwimIdle01), 그 자리에서 가라앉거나 떠오르면 Swim01_Down·Up으로 섞는다(SwimDrive·SwimVertical).
+            // 예전 클립(모델 FBX의 Swim)은 클립 안에서 몸이 1m 넘게 앞으로 나아가다 반복될 때 제자리로 돌아와서,
+            // 몸이 발 뒤쪽 점을 축으로 돌고 5.7초마다 뒤로 튀었다. Kevin 클립은 모두 제자리 클립이다. 없으면 예전 클립을 쓴다.
+            var swim = library.ContainsKey(SwimIdleClip) ? Define(Activity.Swim, null, SwimForwardClip, null, .4f) : null;
+            if (swim != null)
+            {
+                swimForward = swim.loop;
+                swimIdle = Add(SwimIdleClip, swimForward);
+                swimDown = Add(SwimDownClip, swimIdle);
+                swimUp = Add(SwimUpClip, swimIdle);
+            }
+            else Define(Activity.Swim, null, "Swim", null, .4f);
             Define(Activity.Treat, null, "IP_healing_torso", null, .3f);
             Define(Activity.Butcher, "IP_butcher_start", "IP_butcher_loop", "IP_butcher_end", .25f);
             // 도끼질은 반복 클립만 쓴다. 시작·끝 클립은 골반이 60~70° 돌아간 자세에서 끝나·시작해서(반복 클립은 10° 안팎)
@@ -252,8 +283,14 @@ namespace ProjectCE.Features.Hunting
             // 삽질(12-10): IP_Dig를 반복. 아직 휴머노이드로 변환하지 않았으면 서서 망치질(건설) 클립으로 대신한다.
             if (Define(Activity.Dig, null, "IP_Dig", null, .3f) == null)
                 Define(Activity.Dig, "IP_Build_Standing_Start", "IP_Build_Standing_Loop", "IP_Build_Standing_End", .25f);
-            // 재료 줍기: 허리 숙여 줍는 클립(나무 줍기)을 한 번. 골반으로 잰 움직임 1.0~3.5초.
-            Once(Activity.Gather, "IP_Pick_Up_Wood", .8f, 3.6f, 2.2f);
+            // 재료 줍기: 쪼그려 앉으며 오른손을 땅으로 뻗고(Kevin Iglesias Loot01 Begin) 그대로 일어선다(Stop). 원본 0.84초 + 0.92초(12-16 사용자).
+            // 원본에서 잰 높이: 골반 94→51cm, 오른손 손목 101→25cm, 왼손은 무릎 위(47cm)에 둔다.
+            // 나무 줍기 클립(IP_Pick_Up_Wood)은 두 팔로 장작을 끌어안고, PickUpObject01_R은 손이 허리 높이(101cm)까지만 내려가
+            // 땅에 있는 물건을 허공에서 집는 것처럼 보였다.
+            // 빠르기는 줍기 동안 멈춰 서는 시간(HuntingWorker._pickupDuration 0.8초)에 가깝게. 클립이 없으면 나무 줍기로 대신한다.
+            if (library.ContainsKey(PickUpDownClip) && library.ContainsKey(PickUpUpClip))
+                Once(Activity.Gather, PickUpUpClip, 0, 0, 1.8f, PickUpDownClip, 0, 0, .15f);
+            else Once(Activity.Gather, "IP_Pick_Up_Wood", .8f, 3.6f, 2.2f);
             Define(Activity.Faint, null, "IP_loot_body_looted_death_pose_01", null, .6f);
             // 한 번 동작들. 구간은 팔 근육 곡선·골반 높이로 잰 움직이는 부분(2026-12-08), 빠르기는 3~6초 안에 끝나게.
             Once(Activity.Eat, "IP_eat_standing_01", .8f, 8.2f, 2f);
@@ -317,7 +354,7 @@ namespace ProjectCE.Features.Hunting
             weights = new float[playables.Count];
             times = new float[playables.Count];
             // 횃불을 든 오른팔: 온몸 자세(mixer) 위에 오른팔만 횃불 든 클립으로 덮는다(걸으면서도 횃불을 들고 있게).
-            layers = AnimationLayerMixerPlayable.Create(graph, 3);
+            layers = AnimationLayerMixerPlayable.Create(graph, 4);
             graph.Connect(mixer, 0, layers, 0);
             layers.SetInputWeight(0, 1);
             if (library.TryGetValue(TorchArmClip, out var torchClip))
@@ -342,6 +379,19 @@ namespace ProjectCE.Features.Hunting
                 layers.SetLayerMaskFromAvatarMask(2, LowerBodyMask());
             }
             layers.SetInputWeight(2, 0);
+            // 다리 골절: 두 다리만 부상 서기·걷기로 덮는다. 클립이 없으면 보통 걸음으로 걷는다(이동속도만 느림).
+            if (library.TryGetValue(LimpIdleClip, out var limpIdleClip) && library.TryGetValue(LimpWalkClip, out var limpWalkClip))
+            {
+                limpIdle = LayerClip(limpIdleClip);
+                limpWalk = LayerClip(limpWalkClip);
+                limpLegs = AnimationMixerPlayable.Create(graph, 2);
+                graph.Connect(limpIdle, 0, limpLegs, 0);
+                graph.Connect(limpWalk, 0, limpLegs, 1);
+                graph.Connect(limpLegs, 0, layers, 3);
+                layers.SetLayerMaskFromAvatarMask(3, LegsMask());
+                limpWalkSpeed = ClipTravel.TryGetValue(LimpWalkClip, out float limpTravel) ? limpTravel / Mathf.Max(.01f, limpWalkClip.length) : 0;
+            }
+            layers.SetInputWeight(3, 0);
             AnimationPlayableOutput.Create(graph, "Pose", animator).SetSourcePlayable(layers);
             graph.Play();
         }
@@ -398,6 +448,26 @@ namespace ProjectCE.Features.Hunting
             return mask;
         }
 
+        // 두 다리만 켠 휴머노이드 마스크. 엉덩이·몸통·팔·머리는 아래 층(보통 걸음)을 그대로 쓴다.
+        static AvatarMask LegsMask()
+        {
+            var mask = new AvatarMask();
+            for (var part = (AvatarMaskBodyPart)0; part < AvatarMaskBodyPart.LastBodyPart; part++) mask.SetHumanoidBodyPartActive(part, false);
+            mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.LeftLeg, true);
+            mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.RightLeg, true);
+            return mask;
+        }
+
+        // 층에 따로 거는 클립(메인 믹서에는 넣지 않음). 시간은 직접 맞춘다.
+        AnimationClipPlayable LayerClip(AnimationClip clip)
+        {
+            var playable = AnimationClipPlayable.Create(graph, clip);
+            playable.SetApplyFootIK(false);
+            playable.SetApplyPlayableIK(false);
+            playable.Pause();
+            return playable;
+        }
+
         // 오른팔(어깨~손가락)만 켠 휴머노이드 마스크.
         static AvatarMask RightArmMask()
         {
@@ -406,6 +476,32 @@ namespace ProjectCE.Features.Hunting
             mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.RightArm, true);
             mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.RightFingers, true);
             return mask;
+        }
+
+        // 헤엄 클립(앞으로 헤엄)에 간 몫을 나아가는 정도·위아래 움직임에 따라 떠 있기·가라앉기·떠오르기 클립과 나눈다.
+        // 셋은 같은 시계로 돌고(ActivityRate만큼 빠르게), 앞으로 헤엄 클립은 활동 시계(ShownTime)를 그대로 쓴다.
+        void SplitSwim(float dt)
+        {
+            if (swimForward < 0) return;
+            swimDrive = Mathf.MoveTowards(swimDrive, Mathf.Clamp01(SwimDrive), dt * SwimBlendRate);
+            swimVertical = Mathf.MoveTowards(swimVertical, Mathf.Clamp(SwimVertical, -1f, 1f), dt * SwimBlendRate);
+            float w = weights[swimForward];
+            if (w <= 0f)
+            {
+                swimClock = 0f;
+                return;
+            }
+            swimClock += dt * Mathf.Max(0f, ActivityRate);
+            float still = w * (1f - swimDrive);
+            weights[swimForward] = w * swimDrive;
+            weights[swimDown] += still * Mathf.Max(0f, -swimVertical);
+            weights[swimUp] += still * Mathf.Max(0f, swimVertical);
+            weights[swimIdle] += still * (1f - Mathf.Abs(swimVertical));
+        }
+
+        void SwimTime(int clip)
+        {
+            if (clip >= 0 && clip != swimForward) times[clip] = Mathf.Repeat(swimClock, lengths[clip]);
         }
 
         // 한 번만 하는 동작을 정의한다. clip의 from~to초(to가 0이면 끝까지)를 rate배로 튼다.
@@ -460,7 +556,10 @@ namespace ProjectCE.Features.Hunting
             }
             idleClock += dt;
             crouchClock += dt;
-            int mood = (int)Mood;
+            // 골절은 몸 전체로는 보통 걸음이고, 다리만 아래(limpLegs 층)에서 덮는다.
+            bool limp = Mood == Style.Limp;
+            int mood = limp ? (int)Style.Normal : (int)Mood;
+            limpWeight = Mathf.MoveTowards(limpWeight, limp ? 1 : 0, dt / StyleBlend);
             for (int s = 0; s < 3; s++)
                 styleWeights[s] = Mathf.MoveTowards(styleWeights[s], s == mood ? 1 : 0, dt / StyleBlend);
             TickActivity(dt);
@@ -509,6 +608,7 @@ namespace ProjectCE.Features.Hunting
                 weights[shown] += act * (1 - keep);
                 if (from >= 0) weights[from] += act * keep;
             }
+            SplitSwim(dt);
 
             SplitClimb();
 
@@ -536,6 +636,12 @@ namespace ProjectCE.Features.Hunting
             times[crouch] = Mathf.Repeat(crouchClock, lengths[crouch]);
             if (from >= 0) times[from] = fromTime;
             if (current != Activity.None) times[shown] = ShownTime();
+            if (swimForward >= 0)
+            {
+                SwimTime(swimIdle);
+                SwimTime(swimDown);
+                SwimTime(swimUp);
+            }
             if (flinchTime >= 0) times[flinch] = flinchTime;
             TimeClimb();
 
@@ -565,6 +671,22 @@ namespace ProjectCE.Features.Hunting
                 sitBodyClock = sitLoop ? ShownTime() : sitBodyClock + dt;
                 sitBody.SetTime(Mathf.Repeat(sitBodyClock, sitBody.GetAnimationClip().length));
                 layers.SetInputWeight(2, sitBodyWeight);
+            }
+            // 다리 골절: 서 있거나 앞으로 걸을 때만 다리를 덮는다(활동·쪼그림·옆걸음·조준 고정 자세는 그대로).
+            if (limpLegs.IsValid())
+            {
+                float legIdle = idleWeight * (1 - steady), legWalk = moveWeight * front;
+                float legs = legIdle + legWalk;
+                if (!frozen && limpWalkSpeed > 0)
+                    limpWalkClock += dt * Mathf.Clamp(speed / limpWalkSpeed, MinCadence, MaxCadence);
+                limpIdle.SetTime(Mathf.Repeat(idleClock, Mathf.Max(.01f, limpIdle.GetAnimationClip().length)));
+                limpWalk.SetTime(Mathf.Repeat(limpWalkClock, Mathf.Max(.01f, limpWalk.GetAnimationClip().length)));
+                if (legs > 1e-4f)
+                {
+                    limpLegs.SetInputWeight(0, legIdle / legs);
+                    limpLegs.SetInputWeight(1, legWalk / legs);
+                }
+                layers.SetInputWeight(3, limpWeight * Mathf.Clamp01(legs));
             }
             graph.Evaluate(0);
             PlaceClimb(dt);

@@ -5,6 +5,9 @@ namespace ProjectCE.Features.WorldGen
     /// <summary>돌산을 이루는 조각의 역할. None이면 보통 배치 규칙입니다.</summary>
     public enum IslandFormationPart { None, Pillar, Base, Boulder }
 
+    /// <summary>배치 규칙이 놓는 것의 갈래. 서식지·빈터에서 무엇을 뺄지 정할 때 씁니다.</summary>
+    public enum IslandScatterKind { Other, Tree, Rock, Bush }
+
     /// <summary>물건 하나를 어디에 얼마나 둘지. 높이는 해수면 기준 m, 해안 거리는 땅 + / 물 - (m).</summary>
     [Serializable]
     public struct IslandScatterRule
@@ -51,6 +54,10 @@ namespace ProjectCE.Features.WorldGen
     public sealed class IslandRules
     {
         public IslandScatterRule[] Scatter = Array.Empty<IslandScatterRule>();
+        /// <summary>Scatter와 같은 번호의 갈래.</summary>
+        public IslandScatterKind[] Kinds = Array.Empty<IslandScatterKind>();
+        /// <summary>Scatter와 같은 번호의 나무 종류(나무가 아니면 None).</summary>
+        public IslandTreeSpecies[] Species = Array.Empty<IslandTreeSpecies>();
         public IslandDetailRule[] Details = Array.Empty<IslandDetailRule>();
         public IslandSurfaceRoles Surface;
         public int LayerCount;

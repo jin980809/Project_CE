@@ -18,6 +18,14 @@ namespace ProjectCE.Editor
     /// </summary>
     public static class OutgameSceneBuilder
     {
+        // 대기실 캐릭터 동작: 서 있기(인게임과 같은 클립), 들어올 때 인사, 준비할 때 환호
+        private const string IdleClipPath = "Assets/_Project/Features/Player/Resources/Player/Animations/505 Survival Mocap - UE5/IP/Idle/IP_idle_normal.anim";
+        private const string SocialClipDir = "Assets/Kevin Iglesias/Human Animations/Animations/Male/Social/";
+        private const string GreetClipPath = SocialClipDir + "Conversation/HumanM@HandWave01.fbx";
+        private const string ReadyClipPath = SocialClipDir + "Emotions/HumanM@Cheer01.fbx";
+
+        private const string BlankMapPath = "Assets/_Project/Features/Outgame/UI/Art/BlankMap.png";
+        private const string LockIconPath = "Assets/_Project/Features/Outgame/UI/Art/LockIcon.png";
         private const string ScenePath = "Assets/_Project/Scenes/Main/Outgame.unity";
         private const string FontPath = "Assets/_Project/Shared/Art/Fonts/Pretendard/public/static/Pretendard-Regular.otf";
         private const string BoldFontPath = "Assets/_Project/Shared/Art/Fonts/Pretendard/public/static/Pretendard-Bold.otf";
@@ -30,6 +38,8 @@ namespace ProjectCE.Editor
         private static readonly Color Accent = new Color(.93f, .76f, .42f, 1f);
         private static readonly Color AccentText = new Color(.12f, .09f, .04f, 1f);
         private static readonly Color Muted = new Color(1f, 1f, 1f, .55f);
+        // 양피지 지도 위 글자색(짙은 갈색)
+        private static readonly Color MapInk = new Color(.29f, .2f, .11f, 1f);
         private static readonly Color Warning = new Color(1f, .62f, .45f, 1f);
         private static readonly Color Danger = new Color(.55f, .18f, .14f, 1f);
 
@@ -65,11 +75,21 @@ namespace ProjectCE.Editor
             var debug = outgame.AddComponent<OutgameDebugView>();
             Wire(debug, ("_visible", false));
             PlaceBackdrop(camera, flow);
+            PlaceMapPreview();
 
             BuildUi(flow);
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             Debug.Log($"아웃게임 씬을 만들었습니다: {ScenePath} (Build Settings에는 넣지 않았습니다. 개발용 화면은 F1)");
+        }
+
+        // 대기실 미니맵용 섬 지도 계산. 인게임 섬과 같은 설정·프로필을 연결해야 같은 지도가 나온다.
+        private static void PlaceMapPreview()
+        {
+            var painter = new GameObject("IslandMapPreview").AddComponent<ProjectCE.Features.WorldGen.IslandMapPreviewPainter>();
+            Wire(painter,
+                ("_settings", AssetDatabase.LoadAssetAtPath<ProjectCE.Features.WorldGen.IslandSeedSettings>(TitleBackdropBuilder.SettingsPath)),
+                ("_profile", AssetDatabase.LoadAssetAtPath<ProjectCE.Features.WorldGen.IslandBiomeProfile>(TitleBackdropBuilder.ProfilePath)));
         }
 
         // 구워 둔 타이틀 배경(섬 일부)이 있으면 깔고 카메라를 그 자리에 둔다. 없으면 지금처럼 단색 배경.
@@ -102,6 +122,7 @@ namespace ProjectCE.Editor
             Wire(rig, ("_flow", flow), ("_titlePose", pose),
                 ("_lobbyPose", backdrop.transform.Find(TitleBackdropBuilder.LobbyCameraPoseName)));
             WireArray(rig, "_lobbySpots", spots);
+            PlaceLobbyCharacters(flow, rig);
 
             camera.clearFlags = CameraClearFlags.Skybox;
             camera.nearClipPlane = .3f;
@@ -115,6 +136,29 @@ namespace ProjectCE.Editor
             {
                 atmosphere.Apply();
             }
+        }
+
+        // 대기실 명단대로 캐릭터를 세우는 것. 모델은 실행 중에 만들고(CharacterModels), 동작 클립만 여기서 연결한다.
+        private static void PlaceLobbyCharacters(OutgameFlow flow, OutgameCameraRig rig)
+        {
+            var characters = flow.gameObject.AddComponent<LobbyCharacters>();
+            Wire(characters, ("_flow", flow), ("_rig", rig),
+                ("_idle", LoadClip(IdleClipPath)), ("_greet", LoadClip(GreetClipPath)), ("_ready", LoadClip(ReadyClipPath)));
+        }
+
+        // .anim은 그대로, FBX는 안에 든 클립(미리보기용 제외)을 꺼낸다.
+        private static AnimationClip LoadClip(string path)
+        {
+            foreach (var asset in AssetDatabase.LoadAllAssetsAtPath(path))
+            {
+                if (asset is AnimationClip clip && !clip.name.StartsWith("__preview__", System.StringComparison.Ordinal))
+                {
+                    return clip;
+                }
+            }
+
+            Debug.LogWarning($"[OutgameSceneBuilder] 대기실 동작 클립을 찾지 못했습니다: {path}");
+            return null;
         }
 
         // 환경 프리팹의 Global Volume(블룸·톤매핑)이 보이게 카메라 포스트프로세싱을 켠다. 이 어셈블리는 URP를 참조하지 않아 이름으로 찾는다.
@@ -499,29 +543,52 @@ namespace ProjectCE.Editor
         private static void WaitingRoomScreen(RectTransform parent)
         {
             var screen = MakeScreen(parent, "WaitingRoomScreen");
-            // 틀은 비워 뒤의 땅(대기실 카메라)이 보이게 한다. 자리 칸 아래에 나중에 캐릭터가 선다.
+            // 틀은 비워 뒤의 땅(대기실 카메라)이 보이게 한다. 자리 칸 아래에 캐릭터가 선다(LobbyCharacters).
             var frame = MakePanel(screen, "Frame", Color.clear, Center(0, -10, 1820, 1000));
             MakePanel(frame, "Header", PanelColor, TopLeft(30, -24, 930, 130));
             var title = MakeLabel(frame, "Title", "방 이름", 40, _font, Color.white, TextAnchor.MiddleLeft, TopLeft(56, -40, 900, 56));
-            var count = MakeLabel(frame, "Count", "참가자 0 / 4", 28, _font, Muted, TextAnchor.MiddleLeft, TopLeft(56, -96, 600, 40));
+            var count = MakeLabel(frame, "Count", "참가자 0 / 6", 28, _font, Muted, TextAnchor.MiddleLeft, TopLeft(56, -96, 600, 40));
             var accessBadge = MakePanel(frame, "Access", RowColor, Make(new Vector2(1f, 1f), new Vector2(1f, 1f), -56, -40, 200, 70));
             var access = MakeLabel(accessBadge, "Text", "공개", 32, _font, Muted, TextAnchor.MiddleCenter, Stretch());
 
-            // 자리 4칸 + 미니맵 자리. 그 사이(와이어프레임의 "확장")는 알파에서 늘릴 자리라 비워 둔다. x는 틀 가운데 기준.
-            var seatX = new[] { -759f, -543f, -327f, -111f };
-            var seats = new SeatView[seatX.Length];
+            // 자리 칸 + 미니맵 자리. x는 틀 가운데 기준.
+            var seats = new SeatView[LobbySeatLayout.Count];
             for (var i = 0; i < seats.Length; i++)
             {
-                seats[i] = Seat(frame, i, seatX[i]);
+                seats[i] = Seat(frame, i, LobbySeatLayout.X(i));
             }
 
-            var minimap = MakePanel(frame, "Minimap", RowColor, Center(624, 103, 460, 514));
-            MakeLabel(minimap, "Text", "미니맵", 40, _font, Muted, TextAnchor.MiddleCenter, Stretch());
+            // 빈 지도 위에 내가 밝힌 곳을 겹쳐 그린다(WaitingRoomMap). 처음 가는 섬이면 자물쇠.
+            var minimap = MakePanel(frame, "Minimap", Color.clear, Center(624, 103, 460, 514));
+            var blankMap = minimap.gameObject.AddComponent<RawImage>();
+            blankMap.raycastTarget = false;
+            blankMap.texture = AssetDatabase.LoadAssetAtPath<Texture2D>(BlankMapPath);
+            if (blankMap.texture == null)
+            {
+                blankMap.color = RowColor;
+                Debug.LogWarning($"[OutgameSceneBuilder] 빈 지도 그림을 찾지 못했습니다: {BlankMapPath}");
+            }
+
+            var revealed = MakePanel(minimap, "Revealed", Color.clear, Center(0, 0, 410, 410)).gameObject.AddComponent<RawImage>();
+            revealed.raycastTarget = false;
+            revealed.enabled = false;
+            var lockRoot = MakePanel(minimap, "Lock", Color.clear, Stretch());
+            var lockIcon = MakePanel(lockRoot, "Icon", Color.clear, Center(0, 30, 130, 160)).gameObject.AddComponent<RawImage>();
+            lockIcon.raycastTarget = false;
+            lockIcon.texture = AssetDatabase.LoadAssetAtPath<Texture2D>(LockIconPath);
+            MakeLabel(lockRoot, "Text", "아직 가 보지 않은 섬", 28, _font, MapInk, TextAnchor.MiddleCenter, Center(0, -90, 400, 44));
+            lockRoot.gameObject.SetActive(false);
+            var mapStatus = MakeLabel(minimap, "Status", "", 26, _font, MapInk, TextAnchor.MiddleCenter, Center(0, 0, 400, 44));
+            var map = minimap.gameObject.AddComponent<WaitingRoomMap>();
+            Wire(map, ("_revealed", revealed), ("_lock", lockRoot.gameObject), ("_status", mapStatus));
 
             var leave = MakeButton(frame, "LeaveButton", "나가기", 40, ButtonColor, Color.white, Bottom(-737, 40, 234, 110));
-            var hint = MakeLabel(frame, "Hint", "전원이 준비해야 출발할 수 있습니다", 30, _font, Muted, TextAnchor.MiddleCenter, Bottom(0, 70, 900, 50));
+            var hint = MakeLabel(frame, "Hint", "전원이 준비해야 출발할 수 있습니다", 30, _font, Muted, TextAnchor.MiddleCenter, Bottom(20, 70, 660, 50));
+            var wardrobeButton = MakeButton(frame, "WardrobeButton", "옷 고르기", 36, ButtonColor, Color.white, Bottom(-480, 40, 234, 110));
             var start = MakeButton(frame, "StartButton", "출발", 44, Accent, AccentText, Bottom(694, 40, 320, 110));
             var ready = MakeButton(frame, "ReadyButton", "준비", 44, ButtonColor, Color.white, Bottom(694, 40, 320, 110));
+
+            var wardrobe = Wardrobe(frame);
 
             var launching = MakePanel(screen, "Launching", new Color(0f, 0f, 0f, .8f), Stretch());
             MakeLabel(launching, "Text", "섬으로 넘어가는 중…", 44, _bold, Color.white, TextAnchor.MiddleCenter, Stretch());
@@ -529,11 +596,55 @@ namespace ProjectCE.Editor
 
             Wire(screen.gameObject.AddComponent<WaitingRoomScreen>(),
                 ("_title", title), ("_count", count), ("_access", access), ("_hint", hint),
-                ("_leave", leave), ("_start", start), ("_ready", ready), ("_launching", launching.gameObject));
+                ("_leave", leave), ("_start", start), ("_ready", ready), ("_launching", launching.gameObject), ("_map", map),
+                ("_wardrobeButton", wardrobeButton), ("_wardrobe", wardrobe));
             WireArray(screen.GetComponent<WaitingRoomScreen>(), "_seats", seats);
         }
 
-        // 자리 하나: 닉네임, 상태 표시, 사람 모양(머리·몸), 자리 번호. 비면 "빈 자리" 칸.
+        // 옷 고르기 창: 부위마다 한 줄. 지도 자리 위에 떠서 왼쪽 캐릭터를 가리지 않는다. 칸은 실행 중에 옷 목록대로 채운다(WardrobePanel).
+        private static WardrobePanel Wardrobe(RectTransform frame)
+        {
+            var box = MakePanel(frame, "Wardrobe", new Color(PanelColor.r, PanelColor.g, PanelColor.b, 1f), Center(440, 55, 900, 640));
+            MakeLabel(box, "Title", "옷 고르기", 36, _bold, Color.white, TextAnchor.MiddleLeft, TopLeft(30, -18, 500, 56));
+            var close = MakeButton(box, "CloseButton", "닫기", 28, ButtonColor, Color.white, Make(new Vector2(1f, 1f), new Vector2(1f, 1f), -24, -18, 130, 56));
+
+            var titles = new[] { "모자", "셔츠", "바지", "신발" };
+            var rows = new RectTransform[titles.Length];
+            for (var i = 0; i < titles.Length; i++)
+            {
+                var y = -92 - i * 122;
+                MakeLabel(box, $"Label{i + 1}", titles[i], 28, _font, Muted, TextAnchor.MiddleLeft, TopLeft(30, y, 90, 112));
+                rows[i] = MakePanel(box, $"Row{i + 1}", Color.clear, TopLeft(124, y, 752, 112));
+                // 옷이 늘면 칸 너비를 나눠 갖는다.
+                var layout = rows[i].gameObject.AddComponent<HorizontalLayoutGroup>();
+                layout.spacing = 8;
+                layout.childControlWidth = true;
+                layout.childControlHeight = true;
+                layout.childForceExpandWidth = true;
+                layout.childForceExpandHeight = true;
+            }
+
+            var status = MakeLabel(box, "Status", "", 24, _font, Muted, TextAnchor.MiddleLeft, TopLeft(30, -586, 840, 40));
+
+            var cellButton = MakeButton(box, "CellTemplate", "", 22, ButtonColor, Color.white, TopLeft(0, 0, 144, 112));
+            var cellRect = (RectTransform)cellButton.transform;
+            var icon = MakePanel(cellRect, "Icon", Color.clear, Top(0, -3, 78, 78)).gameObject.AddComponent<RawImage>();
+            icon.raycastTarget = false;
+            var cellName = cellButton.GetComponentInChildren<Text>(true);
+            cellName.font = _font;
+            Place((RectTransform)cellName.transform, Bottom(0, 1, 140, 30));
+            var cell = cellButton.gameObject.AddComponent<CosmeticCell>();
+            Wire(cell, ("_button", cellButton), ("_icon", icon), ("_name", cellName));
+            cellButton.gameObject.SetActive(false);
+
+            var panel = box.gameObject.AddComponent<WardrobePanel>();
+            Wire(panel, ("_template", cell), ("_status", status), ("_close", close));
+            WireArray(panel, "_rows", rows);
+            box.gameObject.SetActive(false);
+            return panel;
+        }
+
+        // 자리 하나: 닉네임, 상태 표시, 캐릭터가 보일 빈 곳, 자리 번호. 비면 "빈 자리" 칸.
         private static SeatView Seat(RectTransform frame, int index, float x)
         {
             var seat = MakePanel(frame, $"Seat{index + 1}", Color.clear, Center(x, 40, 190, 640));
@@ -542,8 +653,7 @@ namespace ProjectCE.Editor
             var name = MakeLabel(nameBox, "Text", "플레이어", 28, _font, Color.white, TextAnchor.MiddleCenter, Stretch(4));
             var badge = MakePanel(filled, "Badge", RowColor, Top(0, -78, 190, 56));
             var badgeText = MakeLabel(badge, "Text", "준비 중", 28, _font, Color.white, TextAnchor.MiddleCenter, Stretch());
-            MakePanel(filled, "Head", RowColor, Top(0, -170, 90, 90));
-            MakePanel(filled, "Body", RowColor, Top(0, -280, 96, 236));
+            // 이 아래는 비워 둔다. 뒤의 땅에 선 캐릭터(LobbyCharacters)가 보이는 자리.
             var number = MakeLabel(seat, "Number", "1", 30, _font, Color.white, TextAnchor.MiddleCenter, Bottom(0, 0, 190, 50));
 
             var empty = MakePanel(seat, "Empty", new Color(RowColor.r, RowColor.g, RowColor.b, .6f), Stretch());

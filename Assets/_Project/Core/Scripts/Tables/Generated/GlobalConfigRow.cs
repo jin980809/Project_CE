@@ -4,7 +4,7 @@
 namespace ProjectCE.Core
 {
     /// <summary>GlobalConfig 표의 한 행. 게임 전역 설정 값(인벤토리 칸, 인원, 저장 간격, 이동속도 하한 등).</summary>
-    public sealed class GlobalConfigRow
+    public sealed partial class GlobalConfigRow
     {
         private readonly global::ProjectCE.Core.GameTableRow _row;
 

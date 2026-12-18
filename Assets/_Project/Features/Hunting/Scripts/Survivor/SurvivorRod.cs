@@ -19,6 +19,8 @@ namespace ProjectCE.Features.Hunting
         const float Bob = .015f, BiteDip = .06f;
         // 대 방향이 손을 따라가는 빠르기(클 수록 바로).
         const float Follow = 18;
+        // 걸린 물고기 크기(바다 물고기 기본 크기 대비).
+        const float CaughtScale = .8f;
 
         readonly Transform rod, bobber, fish;
         readonly Transform rodTip, floatTie;
@@ -88,10 +90,12 @@ namespace ProjectCE.Features.Hunting
 
             // 걸린 물고기는 인벤토리의 물고기 모델(fish.fbx)이 있으면 그것을 쓴다.
             // 대와 찌에 배치된 연결점 사이를 LineRenderer가 잇는다.
-            fish = ItemModelShape.Fish(ProjectCE.Core.ResourceType.Fish, "Hooked fish", bobber)
+            // 바다 물고기와 같은 Animal pack 모델을 먼저 쓴다(preview/animal 12-15).
+            fish = PackModels.Caught("Hooked fish", bobber, CaughtScale)
+                   ?? ItemModelShape.Fish(ProjectCE.Core.ResourceType.Fish, "Hooked fish", bobber)
                    ?? Part("Hooked fish", fishMesh = FishSchool.BuildMesh(1), bobber, paint);
             // 찌 아래 줄 끝에 머리를 위로 매단다.
-            fish.localPosition = new Vector3(0, -.28f, 0);
+            fish.localPosition = new Vector3(0, -.34f, 0);
             fish.localRotation = Quaternion.Euler(-90, 0, 0);
 
             line = new GameObject("Fishing line").AddComponent<LineRenderer>();

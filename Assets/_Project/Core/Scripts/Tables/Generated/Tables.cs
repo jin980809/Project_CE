@@ -6,8 +6,11 @@ namespace ProjectCE.Core
     /// <summary>기획 표 입구. Tables.SurvivalStat[2003].StartValue처럼 표 이름 → [ID] → 열 이름 순서로 점을 찍어 씁니다. foreach로 표 전체를 돌 수도 있습니다.</summary>
     public static class Tables
     {
-        /// <summary>Animal 표. 야생동물 분류·능력치·행동 플래그.</summary>
+        /// <summary>Animal 표. 야생동물 분류·능력치·행동 플래그·손질 결과.</summary>
         public static readonly global::ProjectCE.Core.GameTableView<global::ProjectCE.Core.AnimalRow> Animal = new global::ProjectCE.Core.GameTableView<global::ProjectCE.Core.AnimalRow>("Animal", row => new global::ProjectCE.Core.AnimalRow(row));
+
+        /// <summary>AnimalSpawn 표. 동물별 출현 장소·인원별 마릿수·다시 나오는 규칙.</summary>
+        public static readonly global::ProjectCE.Core.GameTableView<global::ProjectCE.Core.AnimalSpawnRow> AnimalSpawn = new global::ProjectCE.Core.GameTableView<global::ProjectCE.Core.AnimalSpawnRow>("AnimalSpawn", row => new global::ProjectCE.Core.AnimalSpawnRow(row));
 
         /// <summary>GlobalConfig 표. 게임 전역 설정 값(인벤토리 칸, 인원, 저장 간격, 이동속도 하한 등).</summary>
         public static readonly global::ProjectCE.Core.GameTableView<global::ProjectCE.Core.GlobalConfigRow> GlobalConfig = new global::ProjectCE.Core.GameTableView<global::ProjectCE.Core.GlobalConfigRow>("GlobalConfig", row => new global::ProjectCE.Core.GlobalConfigRow(row));
@@ -21,19 +24,28 @@ namespace ProjectCE.Core
         /// <summary>InteractionRule 표. 상호작용 규칙의 조건·확률·결과.</summary>
         public static readonly global::ProjectCE.Core.GameTableView<global::ProjectCE.Core.InteractionRuleRow> InteractionRule = new global::ProjectCE.Core.GameTableView<global::ProjectCE.Core.InteractionRuleRow>("InteractionRule", row => new global::ProjectCE.Core.InteractionRuleRow(row));
 
-        /// <summary>Item 표. 아이템 종류·슬롯·겹침·내구도·이동속도 배율.</summary>
+        /// <summary>Item 표. 아이템 종류·슬롯·겹침·내구도·이동속도 배율·복장 체온 보정.</summary>
         public static readonly global::ProjectCE.Core.GameTableView<global::ProjectCE.Core.ItemRow> Item = new global::ProjectCE.Core.GameTableView<global::ProjectCE.Core.ItemRow>("Item", row => new global::ProjectCE.Core.ItemRow(row));
 
         /// <summary>Food 표. 음식 회복량·부패 속도·날것·독 여부.</summary>
         public static readonly global::ProjectCE.Core.GameTableView<global::ProjectCE.Core.FoodRow> Food = new global::ProjectCE.Core.GameTableView<global::ProjectCE.Core.FoodRow>("Food", row => new global::ProjectCE.Core.FoodRow(row));
 
+        /// <summary>Recipe 표. 제작물별 재료·개수·만드는 곳.</summary>
+        public static readonly global::ProjectCE.Core.GameTableView<global::ProjectCE.Core.RecipeRow> Recipe = new global::ProjectCE.Core.GameTableView<global::ProjectCE.Core.RecipeRow>("Recipe", row => new global::ProjectCE.Core.RecipeRow(row));
+
+        /// <summary>Buildable 표. 설치물별 설치 시간·돌망치 필요 여부·회수 비율.</summary>
+        public static readonly global::ProjectCE.Core.GameTableView<global::ProjectCE.Core.BuildableRow> Buildable = new global::ProjectCE.Core.GameTableView<global::ProjectCE.Core.BuildableRow>("Buildable", row => new global::ProjectCE.Core.BuildableRow(row));
+
+        /// <summary>Weapon 표. 무기·도구별 공격력·거리·스태미나.</summary>
+        public static readonly global::ProjectCE.Core.GameTableView<global::ProjectCE.Core.WeaponRow> Weapon = new global::ProjectCE.Core.GameTableView<global::ProjectCE.Core.WeaponRow>("Weapon", row => new global::ProjectCE.Core.WeaponRow(row));
+
         /// <summary>Language 표. 표시 문구 ID와 언어별 문구(KO·EN).</summary>
         public static readonly global::ProjectCE.Core.GameTableView<global::ProjectCE.Core.LanguageRow> Language = new global::ProjectCE.Core.GameTableView<global::ProjectCE.Core.LanguageRow>("Language", row => new global::ProjectCE.Core.LanguageRow(row));
 
-        /// <summary>StatusEffect 표. 출혈·중독·식중독·구토·경직의 지속 시간과 효과.</summary>
+        /// <summary>StatusEffect 표. 출혈·중독·식중독·구토·경직·골절·젖음의 지속 시간과 효과.</summary>
         public static readonly global::ProjectCE.Core.GameTableView<global::ProjectCE.Core.StatusEffectRow> StatusEffect = new global::ProjectCE.Core.GameTableView<global::ProjectCE.Core.StatusEffectRow>("StatusEffect", row => new global::ProjectCE.Core.StatusEffectRow(row));
 
-        /// <summary>StatusCure 표. 붕대·소금물·휴식의 상태이상 해제 효과.</summary>
+        /// <summary>StatusCure 표. 붕대·소금물·부목·휴식·모닥불의 상태이상 해제 효과.</summary>
         public static readonly global::ProjectCE.Core.GameTableView<global::ProjectCE.Core.StatusCureRow> StatusCure = new global::ProjectCE.Core.GameTableView<global::ProjectCE.Core.StatusCureRow>("StatusCure", row => new global::ProjectCE.Core.StatusCureRow(row));
 
         /// <summary>SurvivalStat 표. 생존 수치 최대·시작·변화 속도·디버프 기준·HP 감소.</summary>
@@ -45,8 +57,11 @@ namespace ProjectCE.Core
         /// <summary>DayPhase 표. 낮·밤 길이와 적·추위 배율.</summary>
         public static readonly global::ProjectCE.Core.GameTableView<global::ProjectCE.Core.DayPhaseRow> DayPhase = new global::ProjectCE.Core.GameTableView<global::ProjectCE.Core.DayPhaseRow>("DayPhase", row => new global::ProjectCE.Core.DayPhaseRow(row));
 
-        /// <summary>Weather 표. 날씨별 추위·폭풍우 확률·소모 배율.</summary>
+        /// <summary>Weather 표. 날씨별 추위·발생 확률·소모 배율.</summary>
         public static readonly global::ProjectCE.Core.GameTableView<global::ProjectCE.Core.WeatherRow> Weather = new global::ProjectCE.Core.GameTableView<global::ProjectCE.Core.WeatherRow>("Weather", row => new global::ProjectCE.Core.WeatherRow(row));
+
+        /// <summary>Gather 표. 채집물별 도구·횟수·얻는 양·다시 생기는 시간.</summary>
+        public static readonly global::ProjectCE.Core.GameTableView<global::ProjectCE.Core.GatherRow> Gather = new global::ProjectCE.Core.GameTableView<global::ProjectCE.Core.GatherRow>("Gather", row => new global::ProjectCE.Core.GatherRow(row));
 
         /// <summary>GlobalConfig 값을 Key 이름으로. 예: Tables.Config.InventoryBaseSlots</summary>
         public static readonly global::ProjectCE.Core.GlobalConfigValues Config = new global::ProjectCE.Core.GlobalConfigValues();
