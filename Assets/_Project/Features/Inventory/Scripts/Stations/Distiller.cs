@@ -8,7 +8,7 @@ namespace ProjectCE.Features.Inventory
     /// 증류기(시설, 12-10 사용자 요청). 증류 장치(증류 장치 세트)를 들고 놓으면 세워진다.
     /// 가까이서 E를 짧게 누르면 가방 창 옆에 칸이 열리고, 바닷물을 넣으면 넣은 때부터 정해진 시간 뒤 정제수와 소금이 나온다(ProcessStation).
     /// 12-11 사용자: 바닷물 1잔 → 60초 → 정제수 1잔 + 소금 1(빈 그릇은 나오지 않음). 창은 사용자 그림대로 위 통 하나(칸 1개).
-    /// 불은 필요 없다(가마 안에 불씨가 있는 모양). 건설 모드 철거(X)로 치우면 안의 것은 바닥에 쏟고 장치를 돌려받는다.
+    /// 불은 필요 없다(가마 안에 불씨가 있는 모양). 건설 모드 철거(X)로 치우면 안의 것은 바닥에 쏟고 장치를 만들 때 든 재료를 돌려받는다.
     /// 모델이 없어서 기본 도형(가마·솥·관·받침 그릇)으로 만든다.
     /// </summary>
     public class Distiller : MonoBehaviour, IDemolishable
@@ -188,7 +188,7 @@ namespace ProjectCE.Features.Inventory
             }
         }
 
-        /// <summary>철거: 칸 안의 것(다 된 것은 나온 것으로)을 바닥에 쏟고 증류 장치를 돌려준다.</summary>
+        /// <summary>철거: 칸 안의 것(다 된 것은 나온 것으로)을 바닥에 쏟고 증류 장치를 만들 때 든 재료를 돌려준다.</summary>
         public IReadOnlyList<ResourceCost> Demolish()
         {
             if (Station != null)
@@ -203,7 +203,7 @@ namespace ProjectCE.Features.Inventory
             }
             gameObject.SetActive(false);
             Destroy(gameObject);
-            return Refund;
+            return Salvage.Breakdown(Refund);
         }
     }
 }

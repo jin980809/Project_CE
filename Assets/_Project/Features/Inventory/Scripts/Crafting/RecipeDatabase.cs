@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using ProjectCE.Core;
 using UnityEngine;
 
 namespace ProjectCE.Features.Inventory
@@ -68,6 +69,15 @@ namespace ProjectCE.Features.Inventory
         {
             _current = null;
             _missingLogged = false;
+            // 회수할 때 킷을 재료로 분해하려면 제작법이 필요하다(Core는 이 클래스를 모르므로 넘겨준다).
+            Salvage.RecipeOf = RecipeFor;
+        }
+
+        private static (IReadOnlyList<ResourceCost> Costs, int Makes) RecipeFor(ResourceType item)
+        {
+            foreach (var recipe in All)
+                if (recipe.Output == item) return (recipe.Costs, recipe.OutputAmount);
+            return (null, 1);
         }
     }
 }

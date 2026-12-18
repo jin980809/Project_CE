@@ -93,11 +93,11 @@ namespace ProjectCE.Features.Construction
                     if (_demolishTarget == null && _otherTarget != null)
                     {
                         var other = (IDemolishable)_otherTarget;
-                        return InWorkRange(other) ? "좌클릭 " + other.DisplayName + " 철거 (재료 절반 돌려받음)  ·  C 해제" : "가까이 가서 좌클릭으로 철거하세요";
+                        return InWorkRange(other) ? "좌클릭 " + other.DisplayName + " 철거 (만들 때 든 재료 전부 돌려받음)  ·  C 해제" : "가까이 가서 좌클릭으로 철거하세요";
                     }
                     if (_demolishTarget == null) return "철거 모드  ·  철거할 구조물에 마우스를 올리세요  ·  C 해제";
                     if (!_demolishTarget.IsComplete) return "좌클릭 즉시 철거 (미완성, 낸 재료 모두 돌려받음)  ·  C 해제";
-                    return InWorkRange(_demolishTarget) ? "좌클릭 철거 (재료 절반 돌려받음)  ·  C 해제" : "가까이 가서 좌클릭으로 철거하세요";
+                    return InWorkRange(_demolishTarget) ? "좌클릭 철거 (만들 때 든 재료 전부 돌려받음)  ·  C 해제" : "가까이 가서 좌클릭으로 철거하세요";
                 }
                 if (_selection >= 0)
                 {

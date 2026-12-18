@@ -24,7 +24,8 @@ namespace ProjectCE.Features.Inventory
         private static readonly Color Wood = new Color(.55f, .38f, .22f);
         private static readonly Color Band = new Color(.35f, .24f, .15f);
         // 철거하면 돌려받는 재료(제작 재료 나무 10의 절반).
-        private static readonly ResourceCost[] Refund = { new ResourceCost(ResourceType.Wood, 5) };
+        // 회수하면 만들 때 든 재료 전부(12-18).
+        private static readonly ResourceCost[] Refund = { new ResourceCost(ResourceType.StorageChestKit, 1) };
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private static readonly int ColorId = Shader.PropertyToID("_Color");
         private static readonly List<StorageChest> Chests = new List<StorageChest>();
@@ -329,7 +330,7 @@ namespace ProjectCE.Features.Inventory
             }
         }
 
-        /// <summary>철거(이 PC). 안의 물건을 바닥에 쏟고 재료 절반을 돌려준다. 바닥 물건은 멀티에서도 모두에게 보인다.</summary>
+        /// <summary>철거(이 PC). 안의 물건을 바닥에 쏟고 만들 때 든 재료를 전부 돌려준다. 바닥 물건은 멀티에서도 모두에게 보인다.</summary>
         public IReadOnlyList<ResourceCost> Demolish()
         {
             var center = transform.position + Vector3.up * (Size.y + .2f);
@@ -342,7 +343,7 @@ namespace ProjectCE.Features.Inventory
                 _slots[i] = default;
             }
             RemoveSilently();
-            return Refund;
+            return Salvage.Breakdown(Refund);
         }
 
         /// <summary>물건을 쏟지 않고 없앤다(멀티: 다른 PC가 철거했을 때. 쏟은 물건은 그 PC에서 바닥 아이템으로 온다).</summary>

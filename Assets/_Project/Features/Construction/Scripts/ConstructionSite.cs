@@ -284,7 +284,7 @@ namespace ProjectCE.Features.Construction
         }
 
         /// <summary>
-        /// 철거할 때 돌려받을 재료. 완성품은 전체 재료의 절반(내림), 미완성은 이미 낸 재료 전부입니다.
+        /// 철거할 때 돌려받을 재료. 완성품은 전체 재료 전부(12-18 사용자 결정, 전에는 절반), 미완성은 이미 낸 재료 전부입니다.
         /// </summary>
         public List<ResourceCost> DemolitionRefund()
         {
@@ -292,7 +292,7 @@ namespace ProjectCE.Features.Construction
             if (IsComplete)
             {
                 foreach (var cost in _blueprint.TotalCosts())
-                    if (cost.Amount / 2 > 0) result.Add(new ResourceCost(cost.Type, cost.Amount / 2));
+                    if (cost.Amount > 0) result.Add(new ResourceCost(cost.Type, cost.Amount));
                 return result;
             }
             int paidStages = _stage + (_stagePaid ? 1 : 0);

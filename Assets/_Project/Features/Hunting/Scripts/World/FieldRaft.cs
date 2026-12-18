@@ -47,11 +47,9 @@ namespace ProjectCE.Features.Hunting
         const float Acceleration = 1.8f, Friction = 1.1f, TurnEase = 160f;
         // 위치 소식(LocalBuildSync가 .2초마다)보다 조금 길게 이어, 다음 소식이 올 때까지 멈추지 않고 흐르게 한다.
         const float FollowSeconds = .25f, FollowJump = 8f;
-        // 제작 재료(통나무 묶음 2·줄 6·통나무 3)의 절반(내림).
-        static readonly ResourceCost[] Refund =
-        {
-            new ResourceCost(ResourceType.BoardKit, 1), new ResourceCost(ResourceType.Rope, 3), new ResourceCost(ResourceType.Wood, 1),
-        };
+        // 회수하면 만들 때 든 재료 전부(12-18). 돛을 달았으면 돛 재료도.
+        static readonly ResourceCost[] Refund = { new ResourceCost(ResourceType.RaftKit, 1) };
+        static readonly ResourceCost[] RefundWithSail = { new ResourceCost(ResourceType.RaftKit, 1), new ResourceCost(ResourceType.RaftSailKit, 1) };
         static readonly Vector2 Half = new Vector2(1.48f, 2.08f);
         static readonly List<FieldRaft> rafts = new List<FieldRaft>();
         public static IReadOnlyList<FieldRaft> All => rafts;
@@ -161,8 +159,9 @@ namespace ProjectCE.Features.Hunting
 
         public IReadOnlyList<ResourceCost> Demolish()
         {
+            bool sail = HasSail;
             Clear();
-            return Refund;
+            return Salvage.Breakdown(sail ? RefundWithSail : Refund);
         }
 
         public void Clear()
