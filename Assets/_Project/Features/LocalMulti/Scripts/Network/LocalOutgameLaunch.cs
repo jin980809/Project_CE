@@ -20,7 +20,8 @@ namespace ProjectCE.Features.LocalMulti
         // 방장이 대기실을 닫고 섬 방을 다시 여는 시간(약 1~2초)을 기다린 뒤 참가를 시작한다.
         private const float FirstJoinDelay = 2f;
         private const float RetryDelay = 1.5f;
-        private const float GiveUpSeconds = 20f;
+        // 방장이 섬을 만드는 동안(빌드에서 50초 넘게) 방장 게임이 멈춰 접속을 못 받는다. 출발 화면(3분)보다 조금 짧게.
+        private const float GiveUpSeconds = 170f;
 
         private static bool _hooked;
 
