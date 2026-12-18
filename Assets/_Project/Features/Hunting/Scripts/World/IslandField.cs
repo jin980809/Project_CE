@@ -4199,13 +4199,14 @@ namespace ProjectCE.Features.Hunting
         // 생존자가 뿌리 사이에 서 있으면 다가오지 못했다. 사슴·멧돼지·늑대·새끼 늑대 모두 이 걸음 판정(BoarStep)을 쓴다.
         // (12-17·12-18 오전의 갈래 판정은 밑동 세운 캡슐만 나무로 알아봤는데, 그 캡슐은 ResourceNode가 지워 한 번도 돌지 않았다.)
         // 뿌리·가지까지 덮는 큰 원(12-18 낮)은 기운 판다누스에서 원이 커져 늑대가 기둥에 붙은 생존자를 물지 못했다.
-        // 그래서 짐승 걸음에서는 줄기 메시를 아예 보지 않고(BodyBlocked·AnimalSceneryBelow), 받침뿌리 위·갈래 아래에서 가장 가는
+        // 그래서 짐승 걸음에서는 줄기 메시를 아예 보지 않고(BodyBlocked·AnimalSceneryBelow), 짐승 몸통 높이의
         // 기둥 굵기만 원기둥으로 막는다(사용자 12-18: "짐승은 중심 기둥만 인지하고 나머지는 통과"). 다리가 뿌리를, 머리가 갈래를
         // 조금 지나가 보일 수 있다. 물리 충돌체가 아니라 계산이라 화살·도끼·생존자는 그대로 실제 줄기 모양에 막힌다.
         const string TrunkHolderName = "TrunkCollider";
-        // 기둥 굵기를 잴 높이: 줄기 메시 맨 아래(땅속에 조금 묻힘)부터 RingLow~RingHigh(m)를 RingSlice씩 잘라, 가장 가는 칸을 기둥으로 본다.
-        const float RingLow = .3f, RingHigh = 1.5f, RingSlice = .1f;
-        // 기둥 원이 짐승 판정에 쓰이는 높이: 맨 아래부터 이만큼(m). 바위 위처럼 이보다 높이 선 짐승은 상관없다.
+        // 기둥 굵기를 잴 높이: 나무 원점(땅)에서 RingLow~RingHigh(m). 짐승 몸통 구(0.3~0.7m)가 부딪히는 높이.
+        // 받침뿌리는 대부분 이보다 낮고 갈래는 대부분 이보다 높아, 이 높이의 줄기만 짐승을 막는다.
+        const float RingLow = .15f, RingHigh = .65f;
+        // 기둥 원이 짐승 판정에 쓰이는 높이: 원점 0.5m 아래부터 원점 위 이만큼(m)까지. 바위 위처럼 이보다 높이 선 짐승은 상관없다.
         const float RingBand = 2f;
         // 기둥을 찾을 범위(m): 줄기 메시 충돌체가 이 안에 걸리면 본다(기운 줄기·넓은 뿌리 메시 경계까지 넉넉히).
         const float RingSearch = 3f;
@@ -4285,60 +4286,37 @@ namespace ProjectCE.Features.Hunting
 
         static readonly List<Vector3> ringVertices = new List<Vector3>();
 
-        // 정점이 이보다 적은 칸은 줄기 한쪽만 걸렸을 수 있어 기둥으로 보지 않는다.
-        const int RingSliceMinVertices = 6;
-        // 기둥 반지름의 최소값(m)과, 기둥 칸을 못 찾았을 때 밑동 가운데에 둘 반지름(m).
+        // 기둥 반지름의 최소값(m)과, 몸통 높이에 줄기 정점이 하나도 없을 때 쓸 반지름(m).
         const float RingMinRadius = .12f, RingFallbackRadius = .25f;
 
-        // 맨 아래부터 RingLow~RingHigh를 RingSlice씩 잘라 칸마다 정점의 가운데와 거기서 가장 먼 거리를 잰다.
-        // 받침뿌리 칸과 갈래 칸은 여러 덩어리가 벌어져 있어 그 거리가 크고, 그 사이의 기둥 칸이 가장 가늘다. 그 칸을 기둥으로 쓴다.
+        // 축: 나무 모델 원점(판다누스·코코넛·참나무 모두 원점이 밑동 한가운데, 높이는 땅 — Blender로 확인, 12-18).
+        // 반지름: 원점 높이에서 RingLow~RingHigh(짐승 몸통 높이)에 있는 줄기 정점이 축에서 가장 멀리 떨어진 거리.
+        // 12-18 낮에는 높이를 얇은 칸으로 잘라 칸마다 정점 가운데를 축으로 잡았는데, 코코넛 LOD0 줄기는 정점이 145개뿐이라
+        // 한 칸에 둘레 고리의 반쪽만 걸려 축이 한쪽으로 비껴나고 반지름도 작게 재졌다(실제 기둥과 원이 어긋남).
         static TreeRing MeasureRing(MeshCollider mesh)
         {
             ringVertices.Clear();
             mesh.sharedMesh.GetVertices(ringVertices);
             if (ringVertices.Count == 0) return default;
             var toWorld = mesh.transform.localToWorldMatrix;
-            float bottom = float.MaxValue;
-            for (int i = 0; i < ringVertices.Count; i++)
+            var axis = mesh.transform.position;
+            float radius = 0;
+            bool found = false;
+            foreach (var local in ringVertices)
             {
-                ringVertices[i] = toWorld.MultiplyPoint3x4(ringVertices[i]);
-                bottom = Mathf.Min(bottom, ringVertices[i].y);
+                var v = toWorld.MultiplyPoint3x4(local);
+                if (v.y < axis.y + RingLow || v.y > axis.y + RingHigh) continue;
+                radius = Mathf.Max(radius, Mathf.Sqrt((v.x - axis.x) * (v.x - axis.x) + (v.z - axis.z) * (v.z - axis.z)));
+                found = true;
             }
-            var axis = Vector3.zero;
-            float radius = float.MaxValue;
-            for (float low = bottom + RingLow; low < bottom + RingHigh; low += RingSlice)
-            {
-                float high = low + RingSlice;
-                var middle = Vector3.zero;
-                int count = 0;
-                foreach (var v in ringVertices)
-                    if (v.y >= low && v.y < high) { middle += v; count++; }
-                if (count < RingSliceMinVertices) continue;
-                middle /= count;
-                float reach = 0;
-                foreach (var v in ringVertices)
-                    if (v.y >= low && v.y < high)
-                        reach = Mathf.Max(reach, Mathf.Sqrt((v.x - middle.x) * (v.x - middle.x) + (v.z - middle.z) * (v.z - middle.z)));
-                if (reach >= radius) continue;
-                radius = reach;
-                axis = middle;
-            }
-            if (radius == float.MaxValue)
-            {
-                // 기둥 칸을 못 찾음(정점이 아주 적은 메시): 맨 아래 정점들 가운데에 작은 기둥을 둔다.
-                int count = 0;
-                foreach (var v in ringVertices)
-                    if (v.y <= bottom + RingLow) { axis += v; count++; }
-                axis /= Mathf.Max(count, 1);
-                radius = RingFallbackRadius;
-            }
-            radius = Mathf.Max(radius, RingMinRadius);
-            float top = bottom + RingBand;
             ringVertices.Clear();
+            if (!found) radius = RingFallbackRadius;
+            radius = Mathf.Max(radius, RingMinRadius);
+            float bottom = axis.y - .5f, top = axis.y + RingBand;
 #if UNITY_EDITOR
             // 기둥을 잰 나무 확인용(같은 모델은 한 번). Gizmos를 켜면 기둥이 초록 원으로 보인다(OnDrawGizmos).
             if (ringLogged.Add(mesh.sharedMesh.name))
-                Debug.Log($"[IslandField] 짐승용 나무 기둥: {mesh.sharedMesh.name} 반지름 {radius:0.00}m (축 {axis}, 높이 {bottom:0.0}~{top:0.0})");
+                Debug.Log($"[IslandField] 짐승용 나무 기둥: {mesh.sharedMesh.name} 반지름 {radius:0.00}m (축 {axis}{(found ? "" : ", 몸통 높이에 줄기 없음")})");
 #endif
             return new TreeRing { Axis = axis, Radius = radius, Bottom = bottom, Top = top };
         }
