@@ -24,8 +24,8 @@ namespace ProjectCE.Features.Outgame
         private const string OutgameScene = "Outgame";
         // 생존자가 생긴 뒤 화면이 자리 잡을 시간(카메라·HUD 첫 프레임).
         private const float SettleSeconds = .5f;
-        // 이 시간이 지나도 섬에 못 들어가면 실패로 본다(참가자는 방장이 방을 다시 여는 동안 20초까지 다시 시도한다).
-        private const float GiveUpSeconds = 40f;
+        // 이 시간이 지나도 섬에 못 들어가면 실패로 본다. 빌드에서 섬 생성이 50초 넘게 걸려 40초에서 3분으로 늘렸다(12-18).
+        private const float GiveUpSeconds = 180f;
 
         private static IslandLoadingScreen _instance;
 
