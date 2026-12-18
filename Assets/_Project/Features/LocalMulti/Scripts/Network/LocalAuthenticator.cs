@@ -66,7 +66,7 @@ namespace ProjectCE.Features.LocalMulti
 
             // 참가표를 내는 사람은 인원을 여기서 보지 않는다. 방이 가득 차 있어도 같은 계정의 옛 접속일 수 있어서,
             // 참가표로 계정을 확인하고 옛 접속을 끊은 뒤에 인원을 본다(VerifyThenAccept).
-            string reason = BasicReason(msg, checkFull: !needsTicket);
+            string reason = BasicReason(msg, checkFull: !needsTicket, remote: !(conn is LocalConnectionToClient));
             if (reason != null)
             {
                 Reject(conn, reason);
@@ -90,12 +90,17 @@ namespace ProjectCE.Features.LocalMulti
             Accept(conn, msg.Nickname, 0);
         }
 
-        private static string BasicReason(Msg.JoinRequest msg, bool checkFull = true)
+        // remote: 방장 자신의 접속이 아님. 방장 접속은 섬을 만드는 도중에 인증되므로 "섬 여는 중"으로 막지 않는다.
+        private static string BasicReason(Msg.JoinRequest msg, bool checkFull = true, bool remote = true)
         {
             if (msg.Protocol != Protocol || msg.GenVersion != IslandMapGenerator.GenVersion)
                 return "게임 버전이 달라요. 같은 빌드로 접속해 주세요.";
             if (LocalSession.Seed == 0)
                 return "방이 아직 준비 중이에요. 잠시 뒤 다시 참가해 주세요.";
+            // 방장이 섬을 여러 프레임에 나눠 만드는 동안(12-18)에는 받지 않는다. 섬이 다 되기 전이라 보낼 섬 상태가 없다.
+            // 참가자는 잠시 뒤 다시 시도해 들어온다(LocalOutgameLaunch). 예전에는 그동안 방장 게임이 멈춰 접속 자체를 못 받았다.
+            if (remote && ProjectCE.Core.IslandLoadProgress.Building)
+                return "방장이 섬을 여는 중이에요. 잠시 뒤 다시 참가해 주세요.";
             if (checkFull && CountPlayers() >= LocalSession.MaxPlayers)
                 return "방이 가득 찼어요.";
             return null;

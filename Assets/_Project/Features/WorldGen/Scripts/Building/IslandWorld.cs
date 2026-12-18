@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Threading.Tasks;
 using ProjectCE.Core;
 using ProjectCE.Shared.Procedural;
 using UnityEngine;
@@ -120,13 +121,49 @@ namespace ProjectCE.Features.WorldGen
             if (_terrainData != null) Destroy(_terrainData);
         }
 
-        /// <summary>이전 섬을 지우고 시드로 새 섬을 만듭니다.</summary>
+        /// <summary>
+        /// 섬 만들기 한 단계가 끝났다는 알림(<see cref="BuildSteps"/>). Progress(0~1)·Label은 다음에 할 일이다.
+        /// 다음 단계는 한 프레임 안에 끝나므로, 그 프레임 동안 화면에 이 글을 보여 주면 된다.
+        /// </summary>
+        public readonly struct BuildStep
+        {
+            public BuildStep(float progress, string label, bool finishing = false)
+            {
+                Progress = progress;
+                Label = label;
+                Finishing = finishing;
+            }
+
+            public float Progress { get; }
+            public string Label { get; }
+
+            /// <summary>
+            /// 이 뒤로는 멈추지 않고 끝(Built)까지 이어서 만든다. 섬 씬의 다른 기능을 꺼 두었다면 지금 켠다.
+            /// 마무리(랜드마크·탈출 자리·Built)는 생존자 등이 켜져 있어야 찾을 수 있고, 그 기능들의 Start는 Built 뒤여야 한다.
+            /// </summary>
+            public bool Finishing { get; }
+        }
+
+        /// <summary>이전 섬을 지우고 시드로 새 섬을 만듭니다(한 번에, 멈추지 않고).</summary>
         public void Build(ulong seed)
+        {
+            var steps = BuildSteps(seed, false);
+            while (steps.MoveNext()) { }
+        }
+
+        /// <summary>
+        /// 같은 섬을 여러 프레임에 나눠 만듭니다. MoveNext 한 번이 한 단계이고, 부르는 쪽이 단계 사이에 한 프레임씩 쉬면 그 사이 화면이 그려집니다.
+        /// 섬 데이터·지형 배열은 다른 스레드에서 계산하고(대기실에서 미리 계산했으면 그걸 기다림), 끝날 때까지 같은 단계를 계속 돌려줍니다.
+        /// <see cref="BuildStep.Finishing"/>을 받은 뒤로는 끝까지 멈추지 않으므로 쉬지 말고 바로 MoveNext를 이어 부릅니다.
+        /// </summary>
+        public IEnumerator<BuildStep> BuildSteps(ulong seed) => BuildSteps(seed, true);
+
+        private IEnumerator<BuildStep> BuildSteps(ulong seed, bool spread)
         {
             if (_settings == null || _profile == null)
             {
                 Debug.LogError("[IslandWorld] Settings와 Profile을 연결하세요. 메뉴 ProjectCE > WorldGen > Pure Nature 섬 프로필 만들기를 먼저 실행합니다.", this);
-                return;
+                yield break;
             }
             bool mayAdopt = Application.isPlaying && _placed != null && (ulong)_seed == seed;
             if (!mayAdopt) Clear();
@@ -140,19 +177,45 @@ namespace ProjectCE.Features.WorldGen
             // 미리 계산한 것에는 섬 데이터와 함께 검증 결과·지형 배열(높이·지면 색·풀)이 들어 있다.
             _prebuilt = null;
             _pendingDetails = null;
-            bool prebuilt = Application.isPlaying && IslandMapCache.TryTake(seed, _settings, _profile, out _prebuilt);
-            Map = prebuilt ? _prebuilt.Map : IslandMapGenerator.Generate(seed, _settings.CreateParams(), rules);
+            bool prebuilt = false;
+            long arraysMs = 0;
+            if (spread)
+            {
+                var task = Application.isPlaying ? IslandMapCache.Take(seed, _settings, _profile) : null;
+                prebuilt = task != null;
+                if (task == null) task = ComputeAsync(seed, rules, mayAdopt);
+                // 다른 스레드가 계산하는 동안 화면을 그린다. 얼마나 남았는지 모르므로 진행률은 조금씩 느려지며 차오른다.
+                float waitStart = Time.realtimeSinceStartup;
+                while (!task.IsCompleted)
+                    yield return new BuildStep(Creep(Time.realtimeSinceStartup - waitStart, 0.02f, DataDone), "섬 모양을 계산하는 중");
+                _prebuilt = prebuilt ? IslandMapCache.Result(seed, task) : OwnResult(seed, task);
+                if (_prebuilt == null)
+                {
+                    // 다른 스레드 계산이 실패했다. 여기서 다시 계산한다(멈추지만 섬은 만든다).
+                    prebuilt = false;
+                    Map = IslandMapGenerator.Generate(seed, _settings.CreateParams(), rules);
+                    _prebuilt = mayAdopt ? IslandPrebuilt.ValidateOnly(Map) : ComputePrebuilt();
+                }
+                else Map = _prebuilt.Map;
+            }
+            else
+            {
+                prebuilt = Application.isPlaying && IslandMapCache.TryTake(seed, _settings, _profile, out _prebuilt);
+                Map = prebuilt ? _prebuilt.Map : IslandMapGenerator.Generate(seed, _settings.CreateParams(), rules);
+            }
             long genMs = sw.ElapsedMilliseconds;
             if (prebuilt) Debug.Log($"[IslandWorld] 시드 {seed} 대기실에서 미리 계산한 섬 데이터·지형 배열을 씁니다(기다린 시간 {genMs}ms).", this);
             // 새로 세울 섬이면 검증·지형 배열을 여기서 한꺼번에(동시에) 계산한다. 섬을 세우며 데이터를 고치기 전이어야 한다.
             // 배치된 섬을 쓸 수 있으면 지형 배열이 필요 없으므로 검증만 한다(ReportValidation).
             sw.Restart();
-            if (!prebuilt && !mayAdopt) _prebuilt = ComputePrebuilt();
-            long arraysMs = sw.ElapsedMilliseconds;
+            if (!prebuilt && !mayAdopt && _prebuilt == null) _prebuilt = ComputePrebuilt();
+            arraysMs = sw.ElapsedMilliseconds;
             ReportValidation(_prebuilt?.Problems);
 
             if (mayAdopt)
             {
+                // 배치된 섬은 고칠 것이 적어 나누지 않고 한 번에 마무리한다.
+                yield return new BuildStep(DataDone, "섬을 마무리하는 중", finishing: true);
                 // 맵은 툴(Build WorldGen Test Scene)로만 만듭니다. 생성 규칙이 바뀌어 체크섬이 달라도 Play에서 섬을 새로 만들지 않고 배치된 섬을 씁니다.
                 if (TryAdoptPlaced())
                 {
@@ -169,7 +232,7 @@ namespace ProjectCE.Features.WorldGen
                     ConfigureMapReveal();
                     _prebuilt = null;
                     Built?.Invoke(this);
-                    return;
+                    yield break;
                 }
                 // 배치된 섬이 깨진 경우(지형이나 Objects가 없음)에만 새로 만듭니다.
                 Debug.LogWarning("[IslandWorld] 씬에 배치된 섬에 지형이나 Objects가 없어 새로 만듭니다. Build WorldGen Test Scene을 다시 실행하세요.", this);
@@ -181,13 +244,20 @@ namespace ProjectCE.Features.WorldGen
             _generated = new GameObject("Generated").transform;
             _generated.SetParent(transform, false);
 
+            // 진행률은 빌드에서 잰 단계별 시간(12-18)에 맞춰 나눴다. 글은 다음 단계에서 하는 일이다.
+            yield return new BuildStep(DataDone, "땅을 다지는 중");
             sw.Restart();
             EnsureEnvironment();
             BuildTerrain();
             long terrainMs = sw.ElapsedMilliseconds;
 
+            yield return new BuildStep(.47f, "나무와 바위를 심는 중");
             sw.Restart();
             BuildObjects();
+            long objectMs = sw.ElapsedMilliseconds;
+
+            yield return new BuildStep(.55f, "돌산과 바위를 다듬는 중");
+            sw.Restart();
             BuildFormationPlants();
             if (Application.isPlaying)
             {
@@ -195,25 +265,34 @@ namespace ProjectCE.Features.WorldGen
                 RaiseRocks();
                 ReplaceFieldRocks();
             }
+            objectMs += sw.ElapsedMilliseconds;
+
+            yield return new BuildStep(.60f, "바위 밑 풀을 정리하는 중");
+            sw.Restart();
             ClearPlantsUnderRocks();
             if (Application.isPlaying)
             {
                 PrepareFormationPlants();
                 PrepareRocks();
             }
+            objectMs += sw.ElapsedMilliseconds;
+
+            // 여기부터는 끝까지 한 프레임에 이어서 만든다(BuildStep.Finishing).
+            yield return new BuildStep(.72f, "표지판과 사다리 자리를 정하는 중", finishing: true);
+            sw.Restart();
             // 12-10 사용자: 시작 구역에는 비행기·기장 말고 아무것도 두지 않는다 → 시작 캠프 소품(텐트·모닥불 등)을 놓지 않는다.
             BuildLandmarks();
             BuildSigns();
             BuildLadderSpots();
-            long objectMs = sw.ElapsedMilliseconds;
+            objectMs += sw.ElapsedMilliseconds;
 
             MoveSpawnTarget();
             ConfigureCamera();
             var atmosphere = FindFirstObjectByType<IslandAtmosphere>();
             if (atmosphere != null && Application.isPlaying) atmosphere.RefreshReflections();
 
-            Debug.Log($"[IslandWorld] 시드 {seed} {IslandShapeBuilder.ShapeName(seed)} (v{IslandMapGenerator.GenVersion}, 체크섬 {Map.Checksum:X8}) 완료 {total.ElapsedMilliseconds}ms " +
-                      $"(데이터 {genMs}ms, 검증·지형 배열 {(prebuilt ? "미리 계산" : arraysMs + "ms")}, 지형 {terrainMs}ms, 오브젝트 {objectMs}ms) · 오브젝트 {Map.Objects.Count}, 지형 나무 {Map.TerrainTrees.Count}, 돌산 {Map.Formations.Count}", this);
+            Debug.Log($"[IslandWorld] 시드 {seed} {IslandShapeBuilder.ShapeName(seed)} (v{IslandMapGenerator.GenVersion}, 체크섬 {Map.Checksum:X8}) 완료 {total.ElapsedMilliseconds}ms{(spread ? "(나눠 만들어 화면 그린 시간 포함)" : "")} " +
+                      $"(데이터 {genMs}ms, 검증·지형 배열 {(prebuilt ? "미리 계산" : spread ? "데이터와 함께 다른 스레드" : arraysMs + "ms")},지형 {terrainMs}ms, 오브젝트 {objectMs}ms) · 오브젝트 {Map.Objects.Count}, 지형 나무 {Map.TerrainTrees.Count}, 돌산 {Map.Formations.Count}", this);
             ConfigureMapReveal();
             // 지형 배열은 80MB쯤이라 다 넣은 뒤 바로 놓아 준다.
             _prebuilt = null;
@@ -221,9 +300,43 @@ namespace ProjectCE.Features.WorldGen
             Built?.Invoke(this);
         }
 
+        // 섬 데이터 계산이 끝났을 때의 진행률. 섬 데이터는 미리 계산이 없으면 가장 오래 걸려서 앞쪽 40%를 준다.
+        private const float DataDone = .40f;
+
         // 섬 데이터(Map)로 검증·지형 배열을 계산한다. 에셋 값은 여기(메인 스레드)에서 읽어 넘긴다.
         private IslandPrebuilt ComputePrebuilt() =>
             IslandPrebuilt.Compute(Map, _settings.AlphamapResolution, _profile.Layers != null && _profile.Layers.Length > 0, _settings.DetailResolution);
+
+        // 섬 데이터부터 검증·지형 배열까지 다른 스레드에서 계산한다. 에셋 값은 여기(메인 스레드)에서 읽어 넘긴다.
+        private Task<IslandPrebuilt> ComputeAsync(ulong seed, IslandRules rules, bool validateOnly)
+        {
+            var shape = _settings.CreateParams();
+            int alphaResolution = _settings.AlphamapResolution;
+            int detailResolution = _settings.DetailResolution;
+            bool paintAlphas = _profile.Layers != null && _profile.Layers.Length > 0;
+            return Task.Run(() =>
+            {
+                var map = IslandMapGenerator.Generate(seed, shape, rules);
+                return validateOnly ? IslandPrebuilt.ValidateOnly(map) : IslandPrebuilt.Compute(map, alphaResolution, paintAlphas, detailResolution);
+            });
+        }
+
+        private IslandPrebuilt OwnResult(ulong seed, Task<IslandPrebuilt> task)
+        {
+            try
+            {
+                return task.Result;
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"[IslandWorld] 시드 {seed} 섬 데이터를 다른 스레드에서 계산하지 못해 다시 계산합니다: {(e as AggregateException)?.InnerException?.Message ?? e.Message}", this);
+                return null;
+            }
+        }
+
+        // 얼마나 남았는지 모르는 기다림의 진행률: from에서 시작해 to에 가까워질수록 느려진다(닿지는 않음).
+        private static float Creep(float seconds, float from, float to) =>
+            from + (to - from) * (1f - Mathf.Exp(-seconds / 4f));
 
         /// <summary>씬에 배치된 섬을 생성 결과로 받아들입니다. 손으로 옮기거나 지운 것도 그대로 유지됩니다.</summary>
         private bool TryAdoptPlaced()
@@ -323,7 +436,8 @@ namespace ProjectCE.Features.WorldGen
             int n = f.Resolution;
             float range = f.MaxY - f.MinY;
             // 높이·지면 색·풀 배열은 계산만 하는 일이라 대기실에서 미리 해 둔다. 여기서는 넣기만 한다.
-            var arrays = _prebuilt ??= ComputePrebuilt();
+            if (_prebuilt == null || !_prebuilt.HasTerrain) _prebuilt = ComputePrebuilt();
+            var arrays = _prebuilt;
             var td = new TerrainData { name = "IslandTerrain_" + Map.Seed };
             _persistTerrain?.Invoke(td);
             td.heightmapResolution = n;

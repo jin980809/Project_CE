@@ -82,36 +82,56 @@ namespace ProjectCE.Features.WorldGen
         public static bool TryTake(ulong seed, IslandSeedSettings settings, IslandBiomeProfile profile, out IslandPrebuilt prebuilt)
         {
             prebuilt = null;
-            if (_task == null) return false;
+            var task = Take(seed, settings, profile);
+            if (task == null) return false;
+            // Task.Run은 메인 스레드로 돌아오지 않으므로 여기서 기다려도 서로 막히지 않는다.
+            prebuilt = Result(seed, task);
+            return prebuilt != null;
+        }
+
+        /// <summary>
+        /// 미리 계산한 섬을 기다리지 않고 꺼낸다(한 번만). 미니맵 그림이 끝나야 끝나는 작업을 돌려준다. 없으면 null.
+        /// 섬을 여러 프레임에 나눠 만들 때 쓴다: 끝날 때까지 화면을 그리며 기다린 뒤 <see cref="Result"/>로 받는다.
+        /// </summary>
+        public static Task<IslandPrebuilt> Take(ulong seed, IslandSeedSettings settings, IslandBiomeProfile profile)
+        {
+            if (_task == null) return null;
             if (!Matches(seed, settings, profile))
             {
                 // seed는 같은데 에셋이 다르면 미리 계산한 것을 못 쓴다. 씬마다 다른 설정을 연결했는지 확인할 수 있게 남긴다.
                 if (_seed == seed)
                     Debug.LogWarning($"[IslandMapCache] 시드 {seed}를 미리 계산했지만 설정·프로필 에셋이 달라 다시 계산합니다. (미리 계산: {_settings?.name}/{_profile?.name}, 섬: {settings?.name}/{profile?.name})");
-                return false;
+                return null;
             }
 
             var task = _task;
             var readers = _readers.ToArray();
             // 섬을 만들면서 데이터(바위 목록 등)를 고치므로 같은 것을 다시 내주지 않는다.
             Forget();
-            try
+            if (readers.Length == 0) return task;
+            // 미니맵 그림이 아직 이 데이터를 읽는 중이면 끝날 때까지 기다린다(그림이 실패해도 섬은 만든다).
+            return task.ContinueWith(t =>
             {
-                // Task.Run은 메인 스레드로 돌아오지 않으므로 여기서 기다려도 서로 막히지 않는다.
-                prebuilt = task.Result;
-                // 미니맵 그림이 아직 이 데이터를 읽는 중이면 끝날 때까지 기다린다(그림이 실패해도 섬은 만든다).
                 foreach (var r in readers)
                 {
                     try { r.Wait(); }
                     catch (Exception) { }
                 }
-                return prebuilt != null;
+                return t.Result;
+            }, TaskScheduler.Default);
+        }
+
+        /// <summary>꺼낸 작업의 결과. 실패했으면 경고를 남기고 null(부르는 쪽이 직접 계산한다). 끝나지 않았으면 끝날 때까지 기다린다.</summary>
+        public static IslandPrebuilt Result(ulong seed, Task<IslandPrebuilt> task)
+        {
+            try
+            {
+                return task.Result;
             }
             catch (Exception e)
             {
                 Debug.LogWarning($"[IslandMapCache] 시드 {seed} 미리 계산이 실패해 다시 계산합니다: {(e as AggregateException)?.InnerException?.Message ?? e.Message}");
-                prebuilt = null;
-                return false;
+                return null;
             }
         }
 

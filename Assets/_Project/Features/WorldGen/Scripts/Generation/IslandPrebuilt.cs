@@ -54,6 +54,13 @@ namespace ProjectCE.Features.WorldGen
             return result;
         }
 
+        /// <summary>검증만 한다(씬에 배치된 섬을 쓸 때는 지형 배열이 필요 없다). 아무 스레드에서나 불러도 된다.</summary>
+        public static IslandPrebuilt ValidateOnly(IslandMap map) =>
+            new IslandPrebuilt { Map = map, Problems = IslandValidator.Check(map) };
+
+        /// <summary>지형 배열까지 들어 있는지. <see cref="ValidateOnly"/>로 만든 것이면 false.</summary>
+        public bool HasTerrain => Heights != null;
+
         private static float[,] HeightsOf(IslandMap map)
         {
             var f = map.Field;
