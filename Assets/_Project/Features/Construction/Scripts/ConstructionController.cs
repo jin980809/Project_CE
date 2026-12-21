@@ -66,8 +66,6 @@ namespace ProjectCE.Features.Construction
         private bool _previousValid;
         private FenceConnections.Guide _guide;
         private string _placementReason;
-        private string _message;
-        private float _messageUntil;
 
         public ConstructionBlueprint[] Blueprints => _blueprints;
         public int Selection => _selection;
@@ -82,44 +80,43 @@ namespace ProjectCE.Features.Construction
         {
             get
             {
-                if (Time.unscaledTime < _messageUntil) return _message;
                 if (_activeSite != null)
                 {
-                    if (_activeIsDemolition) return "철거 중  ·  C 취소";
-                    return StageLabel(_activeSite) + " 짓는 중  ·  C 중단";
+                    if (_activeIsDemolition) return "철거 중  ·  [C] 취소";
+                    return StageLabel(_activeSite) + " 짓는 중  ·  [C] 중단";
                 }
                 if (_demolishMode)
                 {
                     if (_demolishTarget == null && _otherTarget != null)
                     {
                         var other = (IDemolishable)_otherTarget;
-                        return InWorkRange(other) ? "좌클릭 " + other.DisplayName + " 철거 (만들 때 든 재료 전부 돌려받음)  ·  C 해제" : "가까이 가서 좌클릭으로 철거하세요";
+                        return InWorkRange(other) ? "[좌클릭] " + other.DisplayName + " 철거 (만들 때 든 재료 전부 돌려받음)  ·  [C] 해제" : "가까이 가서 [좌클릭]으로 철거하세요";
                     }
-                    if (_demolishTarget == null) return "철거 모드  ·  철거할 구조물에 마우스를 올리세요  ·  C 해제";
-                    if (!_demolishTarget.IsComplete) return "좌클릭 즉시 철거 (미완성, 낸 재료 모두 돌려받음)  ·  C 해제";
-                    return InWorkRange(_demolishTarget) ? "좌클릭 철거 (만들 때 든 재료 전부 돌려받음)  ·  C 해제" : "가까이 가서 좌클릭으로 철거하세요";
+                    if (_demolishTarget == null) return "철거 모드  ·  철거할 구조물에 마우스를 올리세요  ·  [C] 해제";
+                    if (!_demolishTarget.IsComplete) return "[좌클릭] 즉시 철거 (미완성, 낸 재료 모두 돌려받음)  ·  [C] 해제";
+                    return InWorkRange(_demolishTarget) ? "[좌클릭] 철거 (만들 때 든 재료 전부 돌려받음)  ·  [C] 해제" : "가까이 가서 [좌클릭]으로 철거하세요";
                 }
                 if (_selection >= 0)
                 {
                     if (!_valid) return _placementReason;
                     string costs = ResourceTypeNames.Format(_blueprints[_selection].TotalCosts());
                     return _blueprints[_selection].IsPlank
-                        ? "좌클릭 판자 착공  ·  " + costs + "  ·  C 취소"
-                        : "좌클릭 착공  ·  R 회전  ·  전체 재료: " + costs + "  ·  C 취소";
+                        ? "[좌클릭] 판자 착공  ·  " + costs + "  ·  [C] 취소"
+                        : "[좌클릭] 착공  ·  [R] 회전  ·  전체 재료: " + costs + "  ·  [C] 취소";
                 }
                 if (_nearbySite != null)
                 {
                     var stage = _nearbySite.CurrentStage;
                     return _nearbySite.StagePaid
-                        ? "E 이어서 건설  ·  " + StageLabel(_nearbySite)
-                        : "E 이어서 건설  ·  다음: " + stage.Name + " (" + ResourceTypeNames.Format(stage.Costs) + ")";
+                        ? "[E] 이어서 건설  ·  " + StageLabel(_nearbySite)
+                        : "[E] 이어서 건설  ·  다음: " + stage.Name + " (" + ResourceTypeNames.Format(stage.Costs) + ")";
                 }
-                if (!_buildMode) return "B 건설 모드";
+                if (!_buildMode) return "[B] 건설 모드";
                 // 3인칭은 커서가 잠겨 가운데 조준점으로 고른다. Alt를 누르면 커서가 풀려 칸을 클릭할 수 있다.
                 if (Cursor.lockState == CursorLockMode.Locked)
-                    return "숫자 부품 선택  ·  Alt 누른 채 칸·탭 클릭  ·  X 철거  ·  B 닫기";
-                return HasCampTab ? "숫자·클릭 부품 선택  ·  위 탭 클릭 전환  ·  X 철거  ·  B 닫기"
-                    : "숫자·클릭 부품 선택  ·  X 철거  ·  B 닫기";
+                    return "숫자 부품 선택  ·  [Alt] 누른 채 칸·탭 클릭  ·  [X] 철거  ·  [B] 닫기";
+                return HasCampTab ? "숫자·클릭 부품 선택  ·  위 탭 클릭 전환  ·  [X] 철거  ·  [B] 닫기"
+                    : "숫자·클릭 부품 선택  ·  [X] 철거  ·  [B] 닫기";
             }
         }
 
@@ -284,7 +281,7 @@ namespace ProjectCE.Features.Construction
                 var fences = _owner._fences;
                 if (fences == null)
                 {
-                    reason = "울타리 연결 설정이 없습니다";
+                    reason = "울타리 연결 설정이 없어요";
                     return false;
                 }
                 if (fences.Guides.Count == 0)
@@ -312,7 +309,7 @@ namespace ProjectCE.Features.Construction
             if (!InWorkRange(_activeSite))
             {
                 StopWork();
-                ShowMessage("현장에서 멀어져 작업을 중단했습니다");
+                ShowMessage("현장에서 멀어져 작업을 멈췄어요");
                 return;
             }
             if (_activeIsDemolition)
@@ -329,7 +326,7 @@ namespace ProjectCE.Features.Construction
                 if (!site.TryPayStage(_resources, _missing))
                 {
                     StopWork();
-                    ShowMessage(stage.Name + ": " + ResourceTypeNames.Format(_missing) + " 부족  ·  재료를 모아 와서 E", 4f);
+                    ShowMessage(stage.Name + ": " + ResourceTypeNames.Format(_missing) + " 부족  ·  재료를 모아 와서 [E]", 4f);
                     return;
                 }
                 ShowMessage(StageLabel(site) + " 시작  ·  " + ResourceTypeNames.Format(stage.Costs) + " 사용", 2f);
@@ -345,7 +342,7 @@ namespace ProjectCE.Features.Construction
             {
                 // 단계마다 끊어서, 다음 단계는 E로 다시 시작합니다.
                 StopWork();
-                ShowMessage(finishedStage + " 완료  ·  E 다음 단계: " + site.CurrentStage.Name
+                ShowMessage(finishedStage + " 완료  ·  [E] 다음 단계: " + site.CurrentStage.Name
                     + " (" + ResourceTypeNames.Format(site.CurrentStage.Costs) + ")", 3f);
             }
         }
@@ -362,7 +359,6 @@ namespace ProjectCE.Features.Construction
             ClearPreview();
             _activeSite = site;
             _activeIsDemolition = false;
-            _messageUntil = 0;
             site.SetWorking(true);
             _worker.BeginConstruction(site.transform.position);
             return true;
@@ -373,7 +369,7 @@ namespace ProjectCE.Features.Construction
         {
             if (_buildMode == on) return;
             _buildMode = on;
-            if (on) ShowMessage("건설 모드 · 숫자키나 아래 칸 클릭으로 고르세요 (B 닫기)");
+            if (on) ShowMessage("건설 모드 · 숫자키나 아래 칸 클릭으로 고르세요 ([B] 닫기)");
             else
             {
                 ClearPreview();
@@ -387,7 +383,7 @@ namespace ProjectCE.Features.Construction
             {
                 bool demolition = _activeIsDemolition;
                 StopWork();
-                ShowMessage(demolition ? "철거를 취소했습니다" : "건설 중단 · 가까이에서 E를 누르면 이어서 진행합니다");
+                ShowMessage(demolition ? "철거를 취소했어요" : "건설 중단 · 가까이에서 [E]를 누르면 이어서 진행해요");
                 return;
             }
             if (_demolishMode)
@@ -424,7 +420,6 @@ namespace ProjectCE.Features.Construction
             _selection = index;
             _yaw = 0f;
             _valid = false;
-            _messageUntil = 0;
             if (_blueprints[index].IsPlank) return;
             _ghost = Instantiate(_blueprints[index].CompletedPrefab);
             _ghost.name = "PlacementPreview";
@@ -536,7 +531,7 @@ namespace ProjectCE.Features.Construction
             int index = -1;
             if (_fences == null)
             {
-                _placementReason = "울타리 연결 설정이 없습니다";
+                _placementReason = "울타리 연결 설정이 없어요";
                 return;
             }
             if (!IsOverHud(mouse) && ConstructionPlacement.TryGround(_camera.ScreenPointToRay(Pointer(mouse)), 300f, out var hit)
@@ -615,11 +610,11 @@ namespace ProjectCE.Features.Construction
         {
             if (site.Blueprint.Piece != ConstructionPiece.Legacy)
             {
-                ShowMessage("설계도를 배치했습니다. 가까이 가서 F로 망치질하세요", 5f);
+                ShowMessage("설계도를 놓았어요. 가까이 가서 [F]로 망치질하세요", 5f);
                 return;
             }
             if (InWorkRange(site)) BeginWork(site);
-            else ShowMessage("착공 위치를 표시했습니다. 가까이 가서 E로 건설하세요", 5f);
+            else ShowMessage("착공 자리를 표시했어요. 가까이 가서 [E]로 건설하세요", 5f);
         }
 
         // ---------------- 철거 ----------------
@@ -640,7 +635,6 @@ namespace ProjectCE.Features.Construction
                 SetDemolishTarget(null);
                 SetOtherTarget(null);
             }
-            _messageUntil = 0;
         }
 
         private void UpdateDemolition(Mouse mouse)
@@ -688,7 +682,6 @@ namespace ProjectCE.Features.Construction
             if (!target.BeginDemolition()) return;
             _activeSite = target;
             _activeIsDemolition = true;
-            _messageUntil = 0;
             _worker.BeginConstruction(target.transform.position);
         }
 
@@ -874,11 +867,8 @@ namespace ProjectCE.Features.Construction
             _fences?.HidePreview();
         }
 
-        private void ShowMessage(string message, float seconds = 3f)
-        {
-            _message = message;
-            _messageUntil = Time.unscaledTime + seconds;
-        }
+        // 12-21: 건설 알림도 생존·채집 알림과 같은 자리·모양(Shared GameNotice). 아래 안내 줄은 조작 안내만.
+        private void ShowMessage(string message, float seconds = 3f) => ProjectCE.Shared.UI.GameNotice.Post(message, seconds);
 
         private void OnDisable()
         {

@@ -153,7 +153,7 @@ namespace ProjectCE.Features.Hunting
                 TickRevive(dt);
                 return;
             }
-            bool free = Application.isFocused && !PlayerFocus.CursorWanted && !Stunned && !Effects.Stiff && !ActionBusy;
+            bool free = Application.isFocused && !PlayerFocus.CursorWanted && !Stunned && !ActionBusy;
             if (carrying)
             {
                 // 업은 채 물에 들어가면 내려놓는다(물에서는 업을 수 없음). 내려놓인 동료는 바로 거점에서 깨어난다(UpdateFaint).
@@ -230,7 +230,7 @@ namespace ProjectCE.Features.Hunting
         {
             bool ready = TryAlly(reviveId, out var ally) && ally.Down && ally.Carrier == 0;
             if (!ready || !HuntInput.RescueHeld || HuntInput.MovePressed || PlayerFocus.CursorWanted || !Application.isFocused
-                || Health.Hits != reviveHits || stunned > 0 || Pinned || Effects.Stiff || swimming)
+                || Health.Hits != reviveHits || stunned > 0 || Pinned || swimming)
             {
                 reviving = false;
                 return;
@@ -240,7 +240,7 @@ namespace ProjectCE.Features.Hunting
             to.y = 0;
             if (to.sqrMagnitude > 1e-4f)
                 _player.rotation = Quaternion.RotateTowards(_player.rotation, Quaternion.LookRotation(to), dt * 540);
-            reviveTime += dt * Vitals.WorkSpeedScale;
+            reviveTime += dt;
             if (reviveTime < Vitals.Tuning.AllyReviveSeconds) return;
             reviving = false;
             ReviveFinished?.Invoke(reviveId);
@@ -254,7 +254,7 @@ namespace ProjectCE.Features.Hunting
             knock = Vector3.zero;
             stunned = 0;
             ClearPin();
-            hungerStage = Vitals.HungerStage;
+            hungerStage = Vitals.HungerNoticeStage;
             wasFainted = false;
             wakeAlone = false;
             awaitingRescue = false;
@@ -291,6 +291,24 @@ namespace ProjectCE.Features.Hunting
         }
 
         // ---- 안내
+
+        // 가운데 기절 상자(UI 시안 22)에 보낼 내용. UI 기능이 Core FaintScreen으로 읽는다.
+        FaintScreen.Info FaintInfo()
+        {
+            if (this == null || Health == null || !Health.Fainted) return default;
+            string state = Carried && TryAlly(myCarrier, out var carrier) ? carrier.Name + " 님이 업고 있어요"
+                : awaitingRescue && BeingRevived ? "동료가 깨우는 중"
+                : awaitingRescue ? "동료 구조 대기"
+                : WakePlaceName + "에서 깨어나는 중";
+            return new FaintScreen.Info
+            {
+                Active = true,
+                State = state,
+                SecondsLeft = BeingRevived ? 0 : Health.FaintLeft,
+                Rescue = awaitingRescue,
+                Note = awaitingRescue ? "시간 안에 동료가 깨워 주지 않으면 재료·음식을 잃고 거점에서 깨어나요" : "들고 있던 재료·음식은 잃고 장비는 남아요",
+            };
+        }
 
         string FaintLine()
         {

@@ -49,6 +49,18 @@ namespace ProjectCE.Core
         /// <summary>커서가 보여야 하는 UI(가방 창·건설 모드)가 떠 있음. 사냥은 커서 잠금을 풀고 마우스 시점 회전·조준을 멈춥니다.</summary>
         public static bool CursorWanted => CursorNeeded || BuildMenuOpen;
 
+        /// <summary>큰 지도(N)가 떠 있음(지도 기능이 적음). 지도를 끌려고 커서를 켜지만, 지도를 보면서도 걷고 헤엄칠 수 있다(12-21).</summary>
+        public static bool MapOpen { get; set; }
+
+        /// <summary>Esc 메뉴가 떠 있음(UI 기능이 적음). 시간은 흐르고(12-21) 내 캐릭터만 멈춘다.</summary>
+        public static bool MenuOpen { get; set; }
+
+        /// <summary>
+        /// 이동(걷기·헤엄·사다리·뗏목)을 막아야 하는 커서 UI가 떠 있음. 큰 지도만 떠 있으면 막지 않는다.
+        /// 클릭·상호작용·시점 회전은 지도가 떠 있어도 <see cref="CursorWanted"/>로 막는다.
+        /// </summary>
+        public static bool MoveBlocked => CursorWanted && !(MapOpen && !BuildMenuOpen);
+
         /// <summary>
         /// 작업(제작·건설·나무 베기·손질 등) 중에 이동 키를 새로 눌러 "그만두고 움직이겠다"고 한 순간.
         /// 생존자 쪽이 RequestCancelWork로 알리고, 작업을 가진 기능은 CancelWorkRequested를 보고 스스로 멈춥니다.

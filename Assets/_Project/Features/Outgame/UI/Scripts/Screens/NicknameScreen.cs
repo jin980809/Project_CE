@@ -12,8 +12,8 @@ namespace ProjectCE.Features.Outgame
     /// </summary>
     public sealed class NicknameScreen : OutgameScreen
     {
-        private static readonly Color AvailableColor = new Color(.55f, .9f, .6f, 1f);
-        private static readonly Color UnavailableColor = new Color(1f, .4f, .35f, 1f);
+        private static readonly Color AvailableColor = new Color(.16f, .48f, .2f, 1f); // 양피지 위라 짙게
+        private static readonly Color UnavailableColor = new Color(.72f, .16f, .1f, 1f);
 
         [SerializeField] private InputField _nickname;
         [SerializeField] private Text _status;

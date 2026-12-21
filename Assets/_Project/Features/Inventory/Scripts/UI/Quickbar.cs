@@ -1,15 +1,16 @@
 using System.Collections.Generic;
 using ProjectCE.Core;
+using ProjectCE.Shared.UI;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 namespace ProjectCE.Features.Inventory
 {
     /// <summary>
-    /// 퀵슬롯 5칸(기획서 7-3, 화면 아래 가운데). 12-08부터 바로가기가 아니라 가방(PlayerInventory)의 앞쪽 5칸 자체다.
+    /// 퀵슬롯 10칸(인게임 시안 13, 화면 아래 가운데). 12-08부터 바로가기가 아니라 가방(PlayerInventory)의 앞쪽 칸 자체다.
     /// - 새로 얻은 아이템은 같은 아이템 칸 → 퀵슬롯 빈 칸(1번부터) → 가방 순서로 들어간다(PlayerInventory.Add).
-    /// - 숫자키 1~5나 마우스 휠로 그 칸을 고른다(들기만 한다). 빈 칸을 고르면 맨손. 같은 숫자를 다시 누르면 선택 해제(맨손).
-    ///   휠은 빈 칸도 들르며 1~5를 돈다. X를 누르면 선택을 풀고 맨손(12-08).
+    /// - 숫자키 1~0이나 마우스 휠로 그 칸을 고른다(들기만 한다). 빈 칸을 고르면 맨손. 같은 숫자를 다시 누르면 선택 해제(맨손).
+    ///   휠은 빈 칸도 들르며 1~0을 돈다. X를 누르면 선택을 풀고 맨손(12-08).
     /// - 모든 아이템을 넣고 들 수 있다. 다 써서 0개가 되면 칸은 비고 선택은 그대로라 맨손이 된다.
     /// - 든 채로 좌클릭: 플레이어의 IHeldItemUse(모닥불에 넣기·치료·물 뜨기 등)가 먼저, 아무도 안 쓰면 먹기·마시기·설치.
     ///   도끼·곡괭이·망치·활·칼은 채집·사냥 쪽이 좌클릭을 직접 쓰므로 여기서는 아무것도 하지 않는다.
@@ -23,17 +24,16 @@ namespace ProjectCE.Features.Inventory
         [SerializeField] private Font _font;
         // 안내 문구를 다시 만드는 간격(초). 매 프레임 문자열을 만들지 않으려고 둔다.
         [SerializeField, Min(.05f)] private float _hintSeconds = .15f;
-        private static readonly Color PanelColor = new Color(.055f, .075f, .075f, .82f);
-        private static readonly Color Accent = new Color(.93f, .76f, .42f, 1);
-        private static readonly string[] Numbers = { "1", "2", "3", "4", "5" };
+        private static readonly Color Accent = GameUi.Gold;
+        private static readonly string[] Numbers = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "0" };
         private PlayerInventory _inventory;
         private IEater _eater;
         private FacilityPlacement _placement;
         private readonly List<IHeldItemUse> _uses = new List<IHeldItemUse>();
         private int _selected = -1;
         private GUIStyle _number, _name, _count, _note, _hintStyle;
-        private string _message, _hint;
-        private float _messageUntil, _nextHint;
+        private string _hint;
+        private float _nextHint;
 
         public int Selected => _selected;
         public ResourceType? SlotType(int index)
@@ -85,7 +85,7 @@ namespace ProjectCE.Features.Inventory
 
         /// <summary>
         /// 가방의 index 칸을 손에 든다(가방 창 "손에 들기"). 퀵슬롯 칸이면 그 칸을 고르고, 가방 칸이면
-        /// 빈 퀵슬롯(없으면 지금 든 칸, 그것도 없으면 1번)과 자리를 바꾼 뒤 그 칸을 고른다. 고른 퀵슬롯 번호(0~4)를 돌려준다.
+        /// 빈 퀵슬롯(없으면 지금 든 칸, 그것도 없으면 1번)과 자리를 바꾼 뒤 그 칸을 고른다. 고른 퀵슬롯 번호(0~9)를 돌려준다.
         /// </summary>
         public int Hold(int index)
         {
@@ -99,7 +99,7 @@ namespace ProjectCE.Features.Inventory
             return quick;
         }
 
-        /// <summary>가방의 index 칸을 퀵슬롯 quick 칸(0~4)으로 옮긴다. 원래 있던 것은 그 자리와 바꾼다.</summary>
+        /// <summary>가방의 index 칸을 퀵슬롯 quick 칸(0~9)으로 옮긴다. 원래 있던 것은 그 자리와 바꾼다.</summary>
         public void Assign(int quick, int index)
         {
             if (_inventory == null || quick < 0 || quick >= Count) return;
@@ -121,7 +121,7 @@ namespace ProjectCE.Features.Inventory
                 }
             // X: 선택을 풀고 맨손.
             if (keyboard != null && free && keyboard.xKey.wasPressedThisFrame) _selected = -1;
-            // 휠: 아래로 굴리면 다음 칸, 위로 굴리면 앞 칸(빈 칸도 들름, 5번 다음은 1번). 활 조준(우클릭) 중에는 바꾸지 않는다.
+            // 휠: 아래로 굴리면 다음 칸, 위로 굴리면 앞 칸(빈 칸도 들름, 0번 다음은 1번). 활 조준(우클릭) 중에는 바꾸지 않는다.
             if (mouse != null && free && !mouse.rightButton.isPressed)
             {
                 float scroll = mouse.scroll.ReadValue().y;
@@ -204,7 +204,12 @@ namespace ProjectCE.Features.Inventory
                 case 1: return keyboard.digit2Key;
                 case 2: return keyboard.digit3Key;
                 case 3: return keyboard.digit4Key;
-                default: return keyboard.digit5Key;
+                case 4: return keyboard.digit5Key;
+                case 5: return keyboard.digit6Key;
+                case 6: return keyboard.digit7Key;
+                case 7: return keyboard.digit8Key;
+                case 8: return keyboard.digit9Key;
+                default: return keyboard.digit0Key;
             }
         }
 
@@ -222,9 +227,8 @@ namespace ProjectCE.Features.Inventory
 
         internal void ShowMessage(string text)
         {
-            if (string.IsNullOrEmpty(text)) return;
-            _message = text;
-            _messageUntil = Time.unscaledTime + 2.5f;
+            // 12-21: 퀵슬롯 알림(부서짐 등)도 다른 알림과 같은 자리·모양(Shared GameNotice).
+            GameNotice.Post(text);
         }
 
         // ---- 그리기. 칸 자리는 가방 창의 드래그 앤 드롭도 같이 쓴다.
@@ -234,7 +238,8 @@ namespace ProjectCE.Features.Inventory
         /// <summary>퀵슬롯 i번 칸의 화면 자리(GUI 좌표).</summary>
         public static Rect SlotRect(int index)
         {
-            float s = Scale, cell = 58 * s, gap = 6 * s, width = Count * cell + (Count - 1) * gap;
+            // 10칸이 체력 상자와 겹치지 않게 칸을 조금 줄였다(12-21).
+            float s = Scale, cell = 52 * s, gap = 5 * s, width = Count * cell + (Count - 1) * gap;
             return new Rect((Screen.width - width) * .5f + index * (cell + gap), Screen.height - cell - 16 * s, cell, cell);
         }
 
@@ -265,57 +270,74 @@ namespace ProjectCE.Features.Inventory
             _name.fontSize = Mathf.RoundToInt(12 * s);
             _count.fontSize = Mathf.RoundToInt(12 * s);
             var bar = BarRect;
-            if (Time.unscaledTime < _messageUntil && _message != null)
+            if (_hint != null && !PlayerFocus.CursorWanted)
             {
-                _note.fontSize = Mathf.RoundToInt(15 * s);
-                _note.normal.textColor = new Color(1, .75f, .5f);
-                GUI.Label(new Rect(0, bar.y - 54 * s, Screen.width, 24 * s), _message, _note);
+                GameUi.Prompt(new Vector2(Screen.width * .5f, bar.y - 36 * s), _hint, 11);
             }
-            else if (_hint != null && !PlayerFocus.CursorWanted)
-            {
-                _hintStyle.fontSize = Mathf.RoundToInt(14 * s);
-                _hintStyle.normal.textColor = new Color(1, 1, 1, .9f);
-                var rect = new Rect(0, bar.y - 28 * s, Screen.width, 22 * s);
-                _hintStyle.normal.textColor = new Color(0, 0, 0, .7f);
-                GUI.Label(new Rect(rect.x + 1.5f, rect.y + 1.5f, rect.width, rect.height), _hint, _hintStyle);
-                _hintStyle.normal.textColor = Color.white;
-                GUI.Label(rect, _hint, _hintStyle);
-            }
-            Draw(bar, PanelColor);
+            // 시안 23: 금색 테두리 상자 안에 움푹한 칸, 고른 칸은 금색 테두리.
+            GameUi.Panel(bar);
             for (int i = 0; i < Count; i++)
             {
                 var rect = SlotRect(i);
                 bool selected = i == _selected;
-                if (selected) Draw(new Rect(rect.x - 2 * s, rect.y - 2 * s, rect.width + 4 * s, rect.height + 4 * s), Accent);
-                Draw(rect, new Color(.13f, .16f, .15f, 1));
+                // 고른 칸은 리소스의 금테 칸(SlotSelected). 리소스가 없을 때만 금색 테를 따로 두른다.
+                GameUi.Well(rect, false, selected);
+                if (selected && GameSkin.SlotSelected == null) GameUi.Rounded(new Rect(rect.x - 2 * s, rect.y - 2 * s, rect.width + 4 * s, rect.height + 4 * s), Texture2D.whiteTexture, Accent, 7 * s, 2 * s);
                 var slot = _inventory != null ? _inventory.GetSlot(i) : default;
                 // 가방 창에서 이 칸을 끌고 있는 동안은 흐리게.
                 bool dragged = ItemDrag.IsDragging(ItemDrag.Source.Inventory, i);
                 if (!slot.Empty)
                 {
-                    ItemIcons.Draw(new Rect(rect.x + 10 * s, rect.y + 10 * s, rect.width - 20 * s, rect.height - 28 * s), slot.Type, dragged ? .3f : 1f);
-                    _name.normal.textColor = dragged ? new Color(1, 1, 1, .4f) : Color.white;
-                    GUI.Label(new Rect(rect.x, rect.y, rect.width, rect.height - 2 * s), ResourceTypeNames.Korean(slot.Type), _name);
+                    // 시안 13: 칸에는 그림만 크게, 개수는 오른쪽 아래. 이름을 칸 안에 쓰면 그림을 가려서 고른 칸 이름만 칸 위에 띄운다.
+                    ItemIcons.Draw(new Rect(rect.x + 8 * s, rect.y + 9 * s, rect.width - 16 * s, rect.height - 18 * s), slot.Type, dragged ? .3f : 1f);
+                    if (selected && !dragged)
+                    {
+                        string itemName = ResourceTypeNames.Korean(slot.Type);
+                        float w = GameUi.TextWidth(itemName, 11, true) + 16 * s;
+                        GameUi.Text(new Rect(rect.center.x - w * .5f, bar.y - 18 * s, w, 16 * s), itemName, 11, GameUi.Paper, TextAnchor.MiddleCenter, true);
+                    }
                     // 여러 개 쌓이는 것은 개수, 활은 남은 화살 수.
                     int shown = slot.Type == ResourceType.Bow ? _inventory.Get(ResourceType.Arrow) : _inventory.StackFor(slot.Type) > 1 ? slot.Count : -1;
                     if (shown >= 0)
                     {
+                        _count.alignment = TextAnchor.LowerRight;
+                        _count.normal.textColor = new Color(0, 0, 0, .8f);
+                        GUI.Label(new Rect(rect.x, rect.y, rect.width - 5 * s, rect.height - 3 * s), shown.ToString(), _count);
                         _count.normal.textColor = Color.white;
-                        GUI.Label(new Rect(rect.x, rect.y + 2 * s, rect.width - 4 * s, 16 * s), shown.ToString(), _count);
+                        GUI.Label(new Rect(rect.x, rect.y, rect.width - 6 * s, rect.height - 4 * s), shown.ToString(), _count);
                     }
                     DurabilityBar.Draw(rect, slot.Type, slot.Durability, s);
                 }
                 _number.normal.textColor = selected ? Accent : new Color(1, 1, 1, .7f);
                 GUI.Label(new Rect(rect.x + 4 * s, rect.y + 2 * s, 20 * s, 18 * s), Numbers[i], _number);
             }
+            DrawBagKey(bar, s);
         }
 
-        private static void Draw(Rect rect, Color color)
+        // 미니맵 원판 왼쪽 끝(MapHud: 오른쪽 여백 16 + 지름 180, 720 기준). 기능끼리 참조하지 않으므로 값만 맞춘다.
+        private const float MinimapLeftFromRight = 16 + 180;
+        private InventoryWindow _window;
+        private bool _windowLooked;
+
+        // 12-21 피드백: 퀵슬롯 오른쪽과 미니맵 사이에 가방 그림과 [Tab] 키를 띄워 가방 여는 키를 알려 준다.
+        // 둘 사이 가운데에 두고, 화면이 좁아 들어갈 자리가 없으면 그리지 않는다.
+        private void DrawBagKey(Rect bar, float s)
         {
-            Color old = GUI.color;
-            GUI.color = color;
-            GUI.DrawTexture(rect, Texture2D.whiteTexture);
-            GUI.color = old;
+            var bag = GameSkin.Header("Backpack");
+            float size = bar.height, gap = 12 * s;
+            float left = bar.xMax + gap, right = Screen.width - MinimapLeftFromRight * s - gap;
+            if (right - left < size) return;
+            var box = new Rect((left + right) * .5f - size * .5f, bar.y, size, size);
+            // 가방 창은 같은 오브젝트에 붙는다(InventoryWindow가 Quickbar를 붙임). 처음 한 번만 찾는다.
+            if (_window == null && !_windowLooked) { _window = GetComponent<InventoryWindow>(); _windowLooked = true; }
+            bool open = _window != null && _window.IsOpen;
+            GameUi.Panel(box);
+            var inner = new Rect(box.x + 6 * s, box.y + 6 * s, box.width - 12 * s, box.height - 12 * s);
+            GameUi.Well(inner, false, open);
+            if (bag != null) GUI.DrawTexture(new Rect(inner.x + 6 * s, inner.y + 4 * s, inner.width - 12 * s, inner.height - 12 * s), bag, ScaleMode.ScaleToFit);
+            // 키는 상자 위 가장자리 가운데에 걸쳐 그린다(아래는 화면 끝이라 자리가 없다).
+            float keyWidth = Mathf.Max(18 * s, GameUi.TextWidth("Tab", 11, true) + 10 * s);
+            GameUi.KeyCap(new Vector2(box.center.x - keyWidth * .5f, box.y), "Tab", 11);
         }
     }
 }

@@ -29,7 +29,8 @@ namespace ProjectCE.Features.Inventory
             float s = Scale;
             _label.fontSize = Mathf.RoundToInt(16 * s);
 
-            float centerY = Screen.height * .5f + 90 * s;
+            // 12-21: 채집·삽 안내는 사냥 쪽 안내 줄(72%) 바로 아래 알약으로. 일어난 일 알림은 Shared GameNotice가 그 위에 띄운다.
+            float centerY = Screen.height * .72f + 34 * GameUiScale;
             // 제작 중이면 가방 창을 닫아도 진행 바가 보이게 한다.
             if (_crafter == null) _crafter = GetComponent<Crafter>();
             if (_crafter != null && _crafter.Current != null)
@@ -45,11 +46,29 @@ namespace ProjectCE.Features.Inventory
             bool digging = _digger != null && _digger.Digging;
             // 땅을 파는 중이면 삽 안내가 먼저, 아니면 채집 → 제작 → 삽(들고 있을 때) 순서.
             string prompt = digging ? _digger.Prompt : _gatherer != null ? _gatherer.Prompt : null;
-            if (string.IsNullOrEmpty(prompt) && _crafter != null) prompt = _crafter.Message;
+            // 12-21 피드백: "[E] 돌 줍기" 같은 줍기 안내는 글자 대신 그 물건 옆에 동그란 E만 띄운다.
+            if (!digging && _gatherer != null && prompt != null && prompt.StartsWith("[E]")
+                && _gatherer.PromptTarget is Transform pick && ProjectCE.Shared.UI.GameUi.WorldKey(pick))
+            {
+                // 뒤에 붙은 도움말(코코넛은 도끼·돌칼로 깬다)은 글자로 남긴다.
+                int tip = prompt.IndexOf("  ·  ", System.StringComparison.Ordinal);
+                prompt = tip < 0 ? null : prompt.Substring(tip + 5);
+            }
+            var tree = _gatherer != null ? _gatherer.Chopping : null;
+            // 12-21 피드백: 나무 베기·바위 캐기는 글자 대신 찍을 곳에 마우스 그림(좌클릭 단추만 금색, 길게 누르기 고리),
+            // 자르는 중에는 그 자리에 둥근 손질도(찍을 때마다 한 칸)를 띄운다. 화면 밖이면 예전처럼 글자와 막대.
+            if (!digging && _gatherer != null && _gatherer.ChopMark is Vector3 mark)
+            {
+                if (tree != null)
+                {
+                    if (ProjectCE.Shared.UI.GameUi.WorldProgressRing(mark + Vector3.up * .15f, _gatherer.ChopProgress, _gatherer.ChopSegments)) return;
+                }
+                else if (prompt != null && prompt.StartsWith("[좌클릭") && ProjectCE.Shared.UI.GameUi.WorldMouse(mark + Vector3.up * .35f, true, true))
+                    prompt = null;
+            }
             if (string.IsNullOrEmpty(prompt) && _digger != null) prompt = _digger.Prompt;
             float bottom = centerY + 30 * s;
             if (!string.IsNullOrEmpty(prompt)) bottom = DrawMessage(prompt, centerY, s);
-            var tree = _gatherer != null ? _gatherer.Chopping : null;
             if (tree == null && !digging) return;
             float progress = digging ? _digger.Progress : _gatherer.ChopProgress;
             Rect bar = new Rect(Screen.width * .5f - 120 * s, bottom + 6 * s, 240 * s, 10 * s);
@@ -67,24 +86,14 @@ namespace ProjectCE.Features.Inventory
 
         // 배경과 글자를 가운데에 그리고 아래쪽 y를 돌려준다. 폭이 고정이면 긴 안내가 두 줄로 넘어가 위아래가 잘리므로 글자 길이에 맞춘다.
         // 화면보다 길 때만 줄을 바꾸고 그만큼 높인다(아래 진행 바도 밀려 내려감).
-        private float DrawMessage(string text, float y, float s)
+        // 안내 줄과 같은 알약(Shared GameUi.Prompt)으로 y를 가운데에 그리고 아래쪽 y를 돌려준다.
+        private static float DrawMessage(string text, float y, float s)
         {
-            var content = new GUIContent(text);
-            _label.wordWrap = false;
-            float width = Mathf.Max(340 * s, Mathf.Ceil(_label.CalcSize(content).x) + 24 * s);
-            float height = 30 * s;
-            float widest = Screen.width - 40 * s;
-            if (width > widest)
-            {
-                width = widest;
-                _label.wordWrap = true;
-                height = Mathf.Max(height, _label.CalcHeight(content, width) + 8 * s);
-            }
-            var box = new Rect((Screen.width - width) * .5f, y, width, height);
-            Draw(box, new Color(.03f, .04f, .04f, .75f));
-            GUI.Label(box, content, _label);
-            return y + height;
+            ProjectCE.Shared.UI.GameUi.Prompt(new Vector2(Screen.width * .5f, y), text, 13);
+            return y + (13 + 14) * GameUiScale * .5f;
         }
+
+        private static float GameUiScale => ProjectCE.Shared.UI.GameUi.Scale;
 
         private static void Draw(Rect rect, Color color)
         {

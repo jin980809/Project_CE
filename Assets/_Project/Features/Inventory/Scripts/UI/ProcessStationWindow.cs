@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using ProjectCE.Core;
+using ProjectCE.Shared.UI;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -21,12 +22,11 @@ namespace ProjectCE.Features.Inventory
     {
         private const float TapSeconds = .35f;
         private const float CloseRange = 3f;
-        private static readonly Color PanelColor = new Color(.055f, .075f, .075f, .92f);
         private static readonly Color HeaderColor = new Color(.11f, .14f, .13f, 1);
-        private static readonly Color SlotColor = new Color(.13f, .16f, .15f, 1);
-        private static readonly Color SlotHover = new Color(.22f, .26f, .24f, 1);
-        private static readonly Color Accent = new Color(1f, .78f, .45f);
-        private static readonly Color Ready = new Color(.55f, .86f, .52f, 1f);
+        private static readonly Color SlotColor = GameUi.Slot;
+        private static readonly Color SlotHover = GameUi.SlotHover;
+        private static readonly Color Accent = GameUi.Gold;
+        private static readonly Color Ready = GameUi.Good;
         private static readonly Color Burning = new Color(.85f, .25f, .15f, 1f);
         private static readonly Color Wood = new Color(.42f, .27f, .15f);
         private static readonly Color Ash = new Color(.25f, .23f, .22f);
@@ -251,13 +251,8 @@ namespace ProjectCE.Features.Inventory
                 if (Event.current.type != EventType.Repaint) return;
                 var near = Offered;
                 if (near == null) return;
-                MakeStyles();
-                float u = Scale;
-                _prompt.fontSize = Mathf.RoundToInt(15 * u);
-                string prompt = "[E 짧게] " + near.Title + " 열기";
-                var rect = new Rect(0, Screen.height - 96 * u, Screen.width, 24 * u);
-                GUI.Label(new Rect(rect.x + 1.5f, rect.y + 1.5f, rect.width, rect.height), "<color=#000000BB>" + prompt + "</color>", _prompt);
-                GUI.Label(rect, prompt, _prompt);
+                // 12-21 피드백: 화면 아래 "[E 짧게] … 열기" 글자 대신 시설 옆에 동그란 E만 띄운다.
+                GameUi.WorldKey(near.transform);
                 return;
             }
             if (!_window.IsOpen) return;
@@ -280,10 +275,12 @@ namespace ProjectCE.Features.Inventory
             var bagPanel = InventoryWindow.LastPanel;
             var panel = new Rect((Screen.width - width) * .5f, bagPanel.y > 0 ? bagPanel.y : (Screen.height - height) * .5f, width, height);
             PanelRect = panel;
-            Fill(panel, PanelColor);
+            GameUi.Panel(panel); // 시안 상자(그라데이션 + 금색 테두리)
             var head = new Rect(panel.x + pad, panel.y + pad, width - pad * 2, header - 6 * s);
             Fill(head, HeaderColor);
-            GUI.Label(new Rect(head.x + 10 * s, head.y, head.width - 20 * s, head.height), _station.Title, _title);
+            // 시안 16·18 머리 아이콘: 정제기(증류)는 플라스크, 모닥불은 불.
+            float headIcon = GameUi.HeaderIcon(head, still ? "Distiller" : "Campfire");
+            GUI.Label(new Rect(head.x + 10 * s + headIcon, head.y, head.width - 20 * s - headIcon, head.height), _station.Title, _title);
 
             var e = Event.current;
             float left = panel.x + (width - gridWidth) * .5f, top = panel.y + pad + header + 8 * s;
@@ -493,10 +490,8 @@ namespace ProjectCE.Features.Inventory
 
         private static void Fill(Rect rect, Color color)
         {
-            var old = GUI.color;
-            GUI.color = color;
-            GUI.DrawTexture(rect, Texture2D.whiteTexture);
-            GUI.color = old;
+            // 시안 모양(둥근 칸, 머리줄 금색 밑줄)은 Shared GameUi에서 그린다.
+            GameUi.WindowFill(rect, color, color == HeaderColor, color == SlotColor || color == SlotHover);
         }
     }
 }

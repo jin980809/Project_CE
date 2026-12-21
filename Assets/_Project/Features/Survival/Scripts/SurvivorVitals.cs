@@ -5,7 +5,7 @@ namespace ProjectCE.Features.Survival
 {
     /// <summary>
     /// 플레이어 한 명의 생존 상태(체력·스태미나·포만감·수분·체온·상태이상)를 한데 묶고, 서로 얽히는 규칙을 맡습니다.
-    /// 예: 굶주리면 자연 회복이 멈추고, 식중독이면 최대 포만감이 줄고 목표 체온이 오른다.
+    /// 예: 허기면 스태미나 최대치를 막고 회복이 느려지며, 중독이면 HP 끝을 덮는다(12-21 상태이상 8종).
     /// 수치는 모두 SurvivalTuning에서 읽습니다. 화면 알림·애니메이션·입력은 부르는 쪽(지금은 IslandField)이 맡습니다.
     /// 나중에 네트워크 동기화를 붙일 때 이 상태를 호스트가 계산하고 값만 내려보내는 단위가 됩니다.
     /// </summary>
@@ -56,13 +56,13 @@ namespace ProjectCE.Features.Survival
         public bool CanWashWound => Effects.Bleeding && !Effects.Halved(SurvivorStatusEffects.Effect.Bleeding);
 
         /// <summary>배고픔 알림 단계: 0 보통, 1 배고픔, 2 굶주림.</summary>
-        public int HungerStage => Hunger.Starving ? 2 : Hunger.Low ? 1 : 0;
+        public int HungerNoticeStage => Hunger.Starving ? 2 : Hunger.Low ? 1 : 0;
 
-        /// <summary>굶주림·탈수·체온·상태이상처럼 몸이 축나서 체력이 줄고 있는지(HUD 표시용).</summary>
+        /// <summary>굶주림·탈수·체온·출혈처럼 몸이 축나서 체력이 줄고 있는지(HUD 표시용).</summary>
         public bool HealthFalling => Health.Alive && Hunger.HealthDrain + Thirst.HealthDrain + Warmth.HealthDrain + Effects.HealthDrain > 0;
 
-        /// <summary>더 먹을 수 없을 만큼 배가 부른지(식중독으로 줄어든 최대치 기준).</summary>
-        public bool Full => Hunger.Current >= SurvivorHunger.Max - Effects.HungerCap - 1;
+        /// <summary>더 먹을 수 없을 만큼 배가 부른지.</summary>
+        public bool Full => Hunger.Current >= SurvivorHunger.Max - 1;
 
         /// <summary>목이 마르지 않은지.</summary>
         public bool Quenched => Thirst.Current >= SurvivorThirst.Max - 1;
@@ -75,62 +75,134 @@ namespace ProjectCE.Features.Survival
             return running ? Tuning.RunActivity : walking ? Tuning.WalkActivity : Tuning.IdleActivity;
         }
 
-        /// <summary>배고픔 디버프: 포만감이 경계 아래면 스태미나 회복이 느려진다(통합기획서 6-1).</summary>
-        public bool Hungry => Hunger.Current < Tuning.HungerDebuffBelow;
+        // ── 12-21 상태이상 8종 중 수치로 정해지는 것(허기·탈수·저체온·고체온·피로) ──
 
-        /// <summary>스태미나 회복 배율(쉬면 빨라지고, 배고프면 느려진다).</summary>
-        public float StaminaRegenScale(RestPose pose) => Tuning.RestStaminaRegen(pose) * (Hungry ? Tuning.HungryStaminaRegen : 1);
+        // 12-21 변경: 허기·탈수는 60·40·20 아래 세 단계. 1·2단계는 최대 스태미나만 막고, 회복 감소·소모 증가·HP 자연 회복 멈춤은 3단계(20 아래)만.
+        // 값이 오르내리면 단계도 그대로 따라간다(먹거나 마시면 바로 내려가고 60 이상이면 풀림).
 
-        /// <summary>수분 부족 시야 흐림 세기(0~1). 경계에서 0, 수분 0이면 ThirstBlurMax(통합기획서 6-1, V-04).</summary>
-        public float ThirstBlur
+        /// <summary>허기 단계: 0(없음), 1(포만감 60 아래), 2(40 아래), 3(20 아래).</summary>
+        public int HungerStage => NeedStage(Hunger.Current);
+
+        /// <summary>탈수 단계: 0(없음), 1(수분 60 아래), 2(40 아래), 3(20 아래).</summary>
+        public int ThirstStage => NeedStage(Thirst.Current);
+
+        /// <summary>허기 1단계 이상(아이콘·막힌 구간이 보임).</summary>
+        public bool Hungry => HungerStage > 0;
+
+        /// <summary>탈수 1단계 이상(아이콘·막힌 구간이 보임).</summary>
+        public bool Thirsty => ThirstStage > 0;
+
+        /// <summary>허기 3단계: 스태미나 회복이 느려지고 HP 자연 회복이 멈춘다.</summary>
+        public bool Starving => HungerStage >= 3;
+
+        /// <summary>탈수 3단계: 스태미나 회복이 느려지고 소모가 늘고 HP 자연 회복이 멈춘다.</summary>
+        public bool Dehydrated => ThirstStage >= 3;
+
+        int NeedStage(float value) => value < Tuning.NeedDebuffBelow ? 3 : value < Tuning.NeedStage2Below ? 2 : value < Tuning.NeedStage1Below ? 1 : 0;
+
+        public bool Cold => Warmth.Condition == SurvivorTemperature.State.Hypothermia;
+        public bool Hot => Warmth.Condition == SurvivorTemperature.State.Hyperthermia;
+
+        /// <summary>피로가 막은 최대 스태미나(0 ~ FatigueMax). 하루 동안 안 자면 쌓인다.</summary>
+        public float Fatigue { get; private set; }
+
+        // 마지막으로 잔 뒤 깨어 있던 시간(초)과 지금 침대에 누워 있던 시간(초).
+        float awake, slept;
+
+        /// <summary>피로·허기·탈수가 막은 스태미나. 오른쪽 끝부터 피로, 허기, 탈수 순으로 채우고 합은 최대치의 BlockedMax까지.</summary>
+        public void StaminaBlocks(out float fatigue, out float hunger, out float thirst)
+        {
+            float room = SurvivorStamina.Max * Tuning.BlockedMax;
+            fatigue = Mathf.Min(Fatigue, room);
+            hunger = Mathf.Min(Tuning.HungerBlockAt(HungerStage), room - fatigue);
+            thirst = Mathf.Min(Tuning.ThirstBlockAt(ThirstStage), room - fatigue - hunger);
+        }
+
+        /// <summary>HUD 아이콘으로 띄우는 상태이상 8종.</summary>
+        public SurvivalCondition Conditions
         {
             get
             {
-                float below = Tuning.ThirstDebuffBelow;
-                if (below <= 0 || Thirst.Current >= below) return 0;
-                return Tuning.ThirstBlurMax * (1 - Thirst.Current / below);
+                if (Health.Fainted) return SurvivalCondition.None;
+                var c = SurvivalCondition.None;
+                if (Effects.Bleeding) c |= SurvivalCondition.Bleed;
+                if (Effects.Venom) c |= SurvivalCondition.Poison;
+                if (Effects.Fracture) c |= SurvivalCondition.Fracture;
+                if (Cold) c |= SurvivalCondition.Cold;
+                if (Hot) c |= SurvivalCondition.Heat;
+                if (Fatigue > 0) c |= SurvivalCondition.Fatigue;
+                if (Hungry) c |= SurvivalCondition.Hunger;
+                if (Thirsty) c |= SurvivalCondition.Thirst;
+                return c;
             }
         }
 
+        /// <summary>스태미나 회복 배율. 쉬면 빨라지고, 허기·탈수·저체온이면 곱해서 느려진다(겹치면 0.6 × 0.4처럼).</summary>
+        public float StaminaRegenScale(RestPose pose) => Tuning.RestStaminaRegen(pose)
+            * (Starving ? Tuning.HungryStaminaRegen : 1) * (Dehydrated ? Tuning.ThirstyStaminaRegen : 1) * (Cold ? Tuning.ColdStaminaRegen : 1);
+
+        /// <summary>스태미나 소모 배율. 고체온·탈수의 증가분은 더한다(둘 다면 1.8배).</summary>
+        public float StaminaCostScale => 1 + (Hot ? Tuning.HeatStaminaCost : 0) + (Dehydrated ? Tuning.ThirstyStaminaCost : 0);
+
         /// <summary>
         /// 이동속도 배율(통합기획서 6-5). 감소 요인은 곱하고(복리), MinSpeed 아래로는 내려가지 않는다.
-        /// 지금 요인: 저체온·고체온, 골절, 연료통, 업은 동료.
+        /// 지금 요인: 골절, 연료통, 업은 동료. 체온 이상의 이동 감소는 12-21에 없어졌다.
         /// </summary>
         public float MoveSpeedScale(bool carryingFuelCan = false, bool carryingAlly = false)
         {
-            float scale = (Warmth.Abnormal ? Tuning.TemperatureSpeed : 1) * (Effects.Fracture ? Tuning.FractureSpeed : 1)
+            float scale = (Effects.Fracture ? Tuning.FractureSpeed : 1)
                 * (carryingFuelCan ? Tuning.FuelCanSpeed : 1) * (carryingAlly ? Tuning.CarryAllySpeed : 1);
             return Mathf.Max(Tuning.MinSpeed, scale);
         }
 
-        /// <summary>작업 속도 배율(손질·치료처럼 시간이 걸리는 일). 저체온·고체온이면 느려진다.</summary>
-        public float WorkSpeedScale => Warmth.Abnormal ? Mathf.Max(Tuning.MinSpeed, Tuning.TemperatureSpeed) : 1;
-
         /// <summary>
-        /// 포만감·수분·상태이상·체온을 한 프레임 진행하고 그 결과로 체력을 깎습니다. 기절해 있으면 아무것도 하지 않습니다.
+        /// 포만감·수분·상태이상·체온·피로를 한 프레임 진행하고 그 결과로 체력·스태미나에 반영합니다. 기절해 있으면 아무것도 하지 않습니다.
         /// restPlace: 쉬고 있을 때 그 장소의 체온 목표(쉬지 않으면 None).
         /// weather: 날씨(비·폭풍우는 목표 체온을 낮춘다). 날씨 시스템이 생기기 전에는 맑음.
-        /// 식중독으로 토했으면 true(구토 효과는 이미 적용됨, 알림은 부르는 쪽이).
+        /// inBed: 침대(텐트)에 누워 자는 중. BedSleepSeconds를 채우면 피로가 풀린다.
         /// </summary>
-        public bool TickNeeds(float dt, RestPose pose, bool running, bool walking, bool night, bool nearFire, bool torchHeld, SurvivorTemperature.Rest restPlace,
-            SurvivorTemperature.Weather weather = SurvivorTemperature.Weather.Clear, TravelWear clothing = default, bool inWater = false)
+        public void TickNeeds(float dt, RestPose pose, bool running, bool walking, bool night, bool nearFire, bool torchHeld, SurvivorTemperature.Rest restPlace,
+            SurvivorTemperature.Weather weather = SurvivorTemperature.Weather.Clear, TravelWear clothing = default, bool inWater = false, bool inBed = false)
         {
             // 기믹 카메라 연출을 보는 동안은 허기·출혈·체온이 흐르지 않는다(12-16).
-            if (GimmickCutscene.Protecting) return false;
-            if (Health.Fainted) return false;
+            if (GimmickCutscene.Protecting) return;
+            if (Health.Fainted) return;
             float activity = Activity(pose, running, walking);
-            Hunger.Tick(dt, activity, Effects.HungerCap);
+            Hunger.Tick(dt, activity);
             Thirst.Tick(dt, activity * (night ? 1 : Tuning.DayThirstScale));
-            bool vomited = Effects.Tick(dt, Tuning.RestIllness(pose));
-            if (vomited) Vomit();
-            Warmth.Tick(dt, night, nearFire, torchHeld, restPlace, Effects.Fever, weather, clothing, inWater);
+            Effects.Tick(dt, Tuning.RestIllness(pose));
+            // 12-21: 중독의 열은 없어졌다.
+            Warmth.Tick(dt, night, nearFire, torchHeld, restPlace, 0, weather, clothing, inWater);
+            TickFatigue(dt, inBed);
             Health.Drain((Hunger.HealthDrain + Thirst.HealthDrain + Warmth.HealthDrain + Effects.HealthDrain) * dt);
-            Health.NoRegen = Hunger.Starving || Thirst.Parched || Effects.BlocksRegen;
+            Health.Cover(Effects.PoisonCover);
+            Health.NoRegen = Starving || Dehydrated || Warmth.Abnormal || Effects.BlocksRegen;
             Health.RegenScale = Tuning.RestHealthRegen(pose);
-            return vomited;
+
+            StaminaBlocks(out float fatigue, out float hunger, out float thirst);
+            Stamina.Blocked = fatigue + hunger + thirst;
+            Stamina.Locked = Effects.Fracture;
+            Stamina.CostScale = StaminaCostScale;
         }
 
-        /// <summary>지금 수치 한 장(방장 보고·섬 세이브).</summary>
+        // 하루(낮+밤) 동안 침대에서 안 자면 피로가 초당 FatigueRate씩 쌓인다. 침대에 BedSleepSeconds 누워 있으면 풀린다.
+        // 쉼터 맨바닥에서 자기(4분)는 바닥에 눕는 동작이 아직 없어 넣지 않았다.
+        void TickFatigue(float dt, bool inBed)
+        {
+            if (inBed)
+            {
+                slept += dt;
+                if (slept < Tuning.BedSleepSeconds) return;
+                Fatigue = 0;
+                awake = 0;
+                return;
+            }
+            slept = 0;
+            awake += dt;
+            if (awake >= WorldClock.CycleSeconds) Fatigue = Mathf.Min(Tuning.FatigueMax, Fatigue + Tuning.FatigueRate * dt);
+        }
+
+        /// <summary>지금 수치 한 장(방장 보고·섬 세이브). 식중독·경직 칸은 12-21에 없어져 0으로 남는다.</summary>
         public PlayerVitals Capture() => new PlayerVitals
         {
             Health = Health.Current,
@@ -140,8 +212,6 @@ namespace ProjectCE.Features.Survival
             Temperature = Warmth.Current,
             Bleeding = Effects.Left(SurvivorStatusEffects.Effect.Bleeding),
             Venom = Effects.Left(SurvivorStatusEffects.Effect.Venom),
-            FoodPoisoning = Effects.Left(SurvivorStatusEffects.Effect.FoodPoisoning),
-            Stiff = Effects.Left(SurvivorStatusEffects.Effect.Stiff),
         };
 
         /// <summary>저장본·방장이 보낸 수치로 맞춘다. 숫자가 아닌 값이 있으면 아무것도 바꾸지 않고 false.</summary>
@@ -151,9 +221,7 @@ namespace ProjectCE.Features.Survival
             Effects.Reset();
             Effects.Restore(SurvivorStatusEffects.Effect.Bleeding, vitals.Bleeding);
             Effects.Restore(SurvivorStatusEffects.Effect.Venom, vitals.Venom);
-            Effects.Restore(SurvivorStatusEffects.Effect.FoodPoisoning, vitals.FoodPoisoning);
-            Effects.Restore(SurvivorStatusEffects.Effect.Stiff, vitals.Stiff);
-            Hunger.Reset(Mathf.Min(vitals.Hunger, SurvivorHunger.Max - Effects.HungerCap));
+            Hunger.Reset(vitals.Hunger);
             Thirst.Reset(vitals.Thirst);
             Warmth.Restore(vitals.Temperature);
             Stamina.Restore(vitals.Stamina);
@@ -161,27 +229,22 @@ namespace ProjectCE.Features.Survival
             return true;
         }
 
-        /// <summary>구토: 수분과 포만감이 준다.</summary>
-        public void Vomit()
-        {
-            Thirst.Drink(-Tuning.VomitThirst);
-            Hunger.Add(-Tuning.VomitHunger, Effects.HungerCap);
-        }
-
         /// <summary>먹고 마신 만큼 포만감·수분을 더합니다(음수면 준다).</summary>
         public void Consume(float full, float wet)
         {
-            Hunger.Add(full, Effects.HungerCap);
+            Hunger.Add(full);
             Thirst.Drink(wet);
         }
 
-        /// <summary>솔로 기절 뒤 거점(짓기 전에는 처음 자리)에서 깨어날 때(H-05). HP는 SoloWakeHealth 비율, 스태미나는 가득, 포만감·수분은 조금 비어 있고, 체온·상태이상은 처음으로.</summary>
+        /// <summary>솔로 기절 뒤 거점(짓기 전에는 처음 자리)에서 깨어날 때(H-05). HP는 SoloWakeHealth 비율, 스태미나는 가득, 포만감·수분은 조금 비어 있고, 체온·상태이상·피로는 처음으로.</summary>
         public void WakeUp()
         {
             Hunger.Reset(Tuning.RespawnHunger);
             Thirst.Reset(Tuning.RespawnThirst);
             Warmth.Reset();
             Effects.Reset();
+            Fatigue = 0;
+            awake = slept = 0;
             Health.Revive(Tuning.SoloWakeHealth);
             Stamina.Refill();
         }

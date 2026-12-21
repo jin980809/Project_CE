@@ -4,8 +4,8 @@ using UnityEngine;
 namespace ProjectCE.Features.Survival
 {
     // 생존자 HP(통합기획서 6-3). 수치는 SurvivalTuning.
-    // - 동물 공격, 생존 수치(포만감·수분·체온), 상태이상(출혈·중독·식중독)으로 준다. 몸이 축나는 감소는 SurvivorVitals가 Drain으로 넣는다.
-    // - 맞은 뒤 RegenDelay가 지나면 저절로 회복한다. 굶주리거나 목이 바짝 마르거나 출혈·중독·식중독이면 멈추고, 휴식 배율을 받는다.
+    // - 동물 공격, 생존 수치(포만감·수분·체온), 출혈로 준다. 중독은 줄이지 않고 끝에서부터 덮는다(Cover, 12-21). 몸이 축나는 감소는 SurvivorVitals가 Drain으로 넣는다.
+    // - 맞은 뒤 RegenDelay가 지나면 저절로 회복한다. 허기·탈수·체온 이상·출혈·중독이면 멈추고, 휴식 배율을 받는다.
     // - HP 0이면 기절한다(사망·부활 없음). 기절 화면이 끝나면 부르는 쪽(IslandField)이 거점에서 깨운다(솔로, H-05).
     //   서 있는 동료가 있으면 AllyRescueSeconds 동안 기다리고, 동료가 거점에서 깨운다. 시간이 지나면 재료를 잃고 거점에서 깨어난다(H-03). 전원 기절 롤백(H-04)은 아직 없다.
     public sealed class SurvivorHealth : IDamageable
@@ -32,7 +32,7 @@ namespace ProjectCE.Features.Survival
         // 0..1, 맞은 직후 1에서 줄어든다.
         public float Flash => flash / FlashSeconds;
 
-        // 굶주리거나 목이 바짝 마르거나 출혈·중독·식중독인 동안은 자연 회복이 멈춘다(SurvivorVitals가 매 프레임 정함).
+        // 허기·탈수·체온 이상·출혈·중독인 동안은 자연 회복이 멈춘다(SurvivorVitals가 매 프레임 정함).
         public bool NoRegen { get; set; }
 
         // 자연 회복 배율. 쉬면 는다(SurvivorVitals가 매 프레임 정함).
@@ -51,6 +51,14 @@ namespace ProjectCE.Features.Survival
             invulnerable = tuning.InvulnerableSeconds;
             if (Fainted) faintTime = tuning.FaintSeconds;
             return true;
+        }
+
+        // 중독이 지금 HP 끝에서부터 덮어 막은 양(12-21). 남은 HP가 다 덮이면 기절한다. SurvivorVitals가 매 프레임 넣는다.
+        public void Cover(float amount)
+        {
+            if (Fainted || amount <= 0 || Current > amount) return;
+            Current = 0;
+            faintTime = tuning.FaintSeconds;
         }
 
         // 굶주림·상태이상처럼 몸이 서서히 축나는 것. 깜빡이지 않지만, 0이 되면 기절한다.

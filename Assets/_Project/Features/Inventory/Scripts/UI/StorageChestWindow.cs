@@ -1,4 +1,5 @@
 using ProjectCE.Core;
+using ProjectCE.Shared.UI;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -20,18 +21,17 @@ namespace ProjectCE.Features.Inventory
         private const float TapSeconds = .35f;
         // 열린 상자에서 이만큼 멀어지면 닫는다(상자 가장자리에서, m).
         private const float CloseRange = 3f;
-        private static readonly Color PanelColor = new Color(.055f, .075f, .075f, .92f);
         private static readonly Color HeaderColor = new Color(.11f, .14f, .13f, 1);
-        private static readonly Color SlotColor = new Color(.13f, .16f, .15f, 1);
-        private static readonly Color SlotHover = new Color(.22f, .26f, .24f, 1);
-        private static readonly Color Accent = new Color(1f, .78f, .45f);
+        private static readonly Color SlotColor = GameUi.Slot;
+        private static readonly Color SlotHover = GameUi.SlotHover;
+        private static readonly Color Accent = GameUi.Gold;
 
         private InventoryWindow _window;
         private PlayerInventory _bag;
         private IConstructionWorker _worker;
         private StorageChest _chest;
         private float _pressedAt = -1;
-        private GUIStyle _title, _count, _name, _footer, _prompt;
+        private GUIStyle _title, _count, _name, _footer;
 
         public StorageChest Current => _chest;
         /// <summary>마지막으로 그린 상자 창 자리. 열려 있지 않으면 크기 0.</summary>
@@ -151,17 +151,10 @@ namespace ProjectCE.Features.Inventory
                 if (!ReferenceEquals(_chest, null)) return;
                 if (Event.current.type != EventType.Repaint) return;
                 if (_benchWindow == null) _benchWindow = GetComponent<WorkbenchWindow>();
+                // 12-21 피드백: 화면 아래 "[E 짧게] 작업대 쓰기" 글자 대신 E로 열릴 작업대·상자 옆에 동그란 E만 띄운다.
                 var bench = _benchWindow != null ? _benchWindow.Offered : null;
-                bool besideChest = bench != null && WorkbenchWindow.ChestBeside(bench, transform.position) != null;
-                string prompt = bench != null ? (besideChest ? "[E 짧게] 작업대 쓰기 (옆 보관 상자도 같이 열림)" : "[E 짧게] 작업대 쓰기")
-                    : Offered != null ? "[E 짧게] 보관 상자 열기" : null;
-                if (prompt == null) return;
-                MakeStyles();
-                float u = Scale;
-                _prompt.fontSize = Mathf.RoundToInt(15 * u);
-                var rect = new Rect(0, Screen.height - 96 * u, Screen.width, 24 * u);
-                GUI.Label(new Rect(rect.x + 1.5f, rect.y + 1.5f, rect.width, rect.height), "<color=#000000BB>" + prompt + "</color>", _prompt);
-                GUI.Label(rect, prompt, _prompt);
+                Transform target = bench != null ? bench.transform : Offered != null ? Offered.transform : null;
+                if (target != null) GameUi.WorldKey(target);
                 return;
             }
             if (!_window.IsOpen) return;
@@ -183,11 +176,12 @@ namespace ProjectCE.Features.Inventory
             float height = pad * 2 + header + rows * cell + (rows - 1) * gap + 50 * s;
             var panel = new Rect(bagPanel.xMax + between, bagPanel.y > 0 ? bagPanel.y : (Screen.height - height) * .5f, width, height);
             PanelRect = panel;
-            Draw(panel, PanelColor);
+            GameUi.Panel(panel); // 시안 상자(그라데이션 + 금색 테두리)
 
             var head = new Rect(panel.x + pad, panel.y + pad, gridWidth, header - 6 * s);
             Draw(head, HeaderColor);
-            GUI.Label(new Rect(head.x + 10 * s, head.y, head.width - 20 * s, head.height),
+            float headIcon = GameUi.HeaderIcon(head, "Chest");
+            GUI.Label(new Rect(head.x + 10 * s + headIcon, head.y, head.width - 20 * s - headIcon, head.height),
                 _chest.DisplayName + "  " + _chest.UsedSlots + " / " + StorageChest.SlotCount + "칸", _title);
 
             var e = Event.current;
@@ -233,16 +227,12 @@ namespace ProjectCE.Features.Inventory
             _name.normal.textColor = new Color(1, 1, 1, .75f);
             _footer = new GUIStyle(GUI.skin.label) { font = font, alignment = TextAnchor.MiddleCenter, wordWrap = true };
             _footer.normal.textColor = new Color(.7f, .74f, .72f);
-            _prompt = new GUIStyle(GUI.skin.label) { font = font, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, richText = true };
-            _prompt.normal.textColor = Color.white;
         }
 
         private static void Draw(Rect rect, Color color)
         {
-            var old = GUI.color;
-            GUI.color = color;
-            GUI.DrawTexture(rect, Texture2D.whiteTexture);
-            GUI.color = old;
+            // 시안 모양(둥근 칸, 머리줄 금색 밑줄)은 Shared GameUi에서 그린다.
+            GameUi.WindowFill(rect, color, color == HeaderColor, color == SlotColor || color == SlotHover);
         }
     }
 }

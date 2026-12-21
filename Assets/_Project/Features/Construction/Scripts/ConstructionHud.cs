@@ -1,4 +1,5 @@
 using ProjectCE.Core;
+using ProjectCE.Shared.UI;
 using UnityEngine;
 
 namespace ProjectCE.Features.Construction
@@ -18,7 +19,9 @@ namespace ProjectCE.Features.Construction
         private GUIStyle _small;
         private readonly string[] _progressLabels = new string[101];
         private static readonly Color PanelColor = new Color(.055f, .075f, .075f, .93f);
-        private static readonly Color Accent = new Color(.49f, .84f, .67f, 1);
+        // 시안 톤: 고른 칸은 금색(퀵슬롯과 같은 색).
+        private static readonly Color Accent = GameUi.Gold;
+        private static readonly Color TabOn = new Color(.5f, .4f, .14f, 1);
         private static readonly Color DemolishAccent = new Color(.95f, .42f, .34f, 1);
         private ConstructionSite _cachedSite;
         private int _cachedStage = -1;
@@ -68,12 +71,13 @@ namespace ProjectCE.Features.Construction
                 {
                     var assembly = new Rect(left, bottom - 30*s, 125*s, 24*s);
                     var camp = new Rect(left + 132*s, bottom - 30*s, 125*s, 24*s);
-                    Draw(assembly, _controller.CampTab ? PanelColor : Accent);
-                    Draw(camp, _controller.CampTab ? Accent : PanelColor);
+                    // 고른 탭은 짙은 금색(흰 글자가 읽히게).
+                    Draw(assembly, _controller.CampTab ? PanelColor : TabOn);
+                    Draw(camp, _controller.CampTab ? TabOn : PanelColor);
                     if (GUI.Button(assembly, "조립 부품", _small)) _controller.SetCampTab(false);
                     if (GUI.Button(camp, "야영·울타리", _small)) _controller.SetCampTab(true);
                 }
-                Draw(new Rect(left - 8*s, bottom - 8*s, (BarWidth + 16)*s, 78*s), PanelColor);
+                GameUi.Panel(new Rect(left - 8*s, bottom - 8*s, (BarWidth + 16)*s, 78*s));
                 for (int i = 0; i <= _controller.TabCount; i++)
                 {
                     Rect slot = new Rect(left + i * SlotStep * s, bottom, SlotWidth * s, 60 * s);
@@ -83,7 +87,7 @@ namespace ProjectCE.Features.Construction
                     Color accent = demolishSlot ? DemolishAccent : Accent;
                     Draw(slot, selected ? accent : new Color(.18f, .23f, .23f, 1));
                     Draw(new Rect(slot.x + 2*s, slot.y + 2*s, slot.width - 4*s, slot.height - 4*s),
-                        selected ? (demolishSlot ? new Color(.32f, .12f, .1f, 1) : new Color(.12f, .28f, .24f, 1)) : PanelColor);
+                        selected ? (demolishSlot ? new Color(.32f, .12f, .1f, 1) : new Color(.3f, .25f, .1f, 1)) : PanelColor);
                     string label = demolishSlot ? "X  철거" : (i + 1) + "  " + _controller.Blueprints[index].DisplayName;
                     if (!GUI.Button(slot, label, _slot)) continue;
                     if (demolishSlot) _controller.ToggleDemolishMode();
@@ -91,8 +95,8 @@ namespace ProjectCE.Features.Construction
                 }
             }
             Rect prompt = new Rect(Screen.width * .5f - 430*s, bottom - 67*s, 860*s, 32*s);
-            Draw(prompt, new Color(.03f, .04f, .04f, .78f));
-            GUI.Label(prompt, _controller.Prompt, _label);
+            // 안내 줄은 다른 안내와 같은 알약 모양([키]는 키 모양).
+            GameUi.Prompt(prompt.center, _controller.Prompt, 12);
             if (Cursor.lockState == CursorLockMode.Locked && (_controller.Selection >= 0 || _controller.DemolishMode))
             {
                 Vector2 center = new Vector2(Screen.width * .5f, Screen.height * .5f);
@@ -106,7 +110,7 @@ namespace ProjectCE.Features.Construction
             bool demolishing = site.IsDemolishing;
             float progress = demolishing ? site.DemolishProgress : site.Progress;
             Rect panel = new Rect(Screen.width * .5f - 190*s, bottom - 160*s, 380*s, 100*s);
-            Draw(panel, PanelColor);
+            GameUi.Panel(panel);
             GUI.Label(new Rect(panel.x + 10*s, panel.y + 6*s, 360*s, 25*s), _siteTitle, _label);
             GUI.Label(new Rect(panel.x + 10*s, panel.y + 30*s, 360*s, 22*s), _siteDetail, _small);
             Rect bar = new Rect(panel.x + 16*s, panel.y + 66*s, 296*s, 13*s);
@@ -135,12 +139,10 @@ namespace ProjectCE.Features.Construction
             _siteDetail = site.StagePaid ? "재료 투입 완료" : "필요 재료: " + ResourceTypeNames.Format(stage.Costs);
         }
 
+        // 칸은 둥근 모서리로 그린다(Shared GameUi). 큰 상자는 GameUi.Panel을 바로 쓴다.
         private static void Draw(Rect rect, Color color)
         {
-            Color old = GUI.color;
-            GUI.color = color;
-            GUI.DrawTexture(rect, Texture2D.whiteTexture);
-            GUI.color = old;
+            GameUi.WindowFill(rect, color, false, false);
         }
     }
 }

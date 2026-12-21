@@ -36,7 +36,8 @@ namespace ProjectCE.Features.Outgame
                 : $"{at:HH:mm:ss}\n최대 버틴 일차 {world.DaysSurvived}일");
             if (_detail != null)
             {
-                _detail.color = deleteArmed ? new Color(1f, .45f, .4f, 1f) : Color.white;
+                // 카드 아래 글자는 양피지 위라 짙은 갈색(빌더 OutgameSceneBuilder의 Ink).
+                _detail.color = deleteArmed ? new Color(.72f, .16f, .1f, 1f) : new Color(.24f, .16f, .08f, 1f);
             }
 
             Listen(_select, onSelect);

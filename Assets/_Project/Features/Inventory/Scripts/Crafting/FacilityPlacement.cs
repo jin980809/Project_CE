@@ -60,8 +60,6 @@ namespace ProjectCE.Features.Inventory
         private FacilityKind _installKind;
         // 윤곽 + 차오르는 부분(다른 사람 화면도 같은 모습을 FacilityInstallView로 그림).
         private FacilityInstallView _view;
-        private string _message;
-        private float _messageUntil;
 
         public bool Active => _builder != null;
         public bool Installing => _installBuilder != null;
@@ -299,11 +297,8 @@ namespace ProjectCE.Features.Inventory
             return top;
         }
 
-        private void ShowMessage(string message)
-        {
-            _message = message;
-            _messageUntil = Time.unscaledTime + 3f;
-        }
+        // 12-21: 시설 알림도 생존·채집·건설 알림과 같은 자리·모양(Shared GameNotice).
+        private void ShowMessage(string message) => ProjectCE.Shared.UI.GameNotice.Post(message, 3f);
 
         private void UpdateSpot(Vector2 pointer)
         {
@@ -401,8 +396,7 @@ namespace ProjectCE.Features.Inventory
         private void OnGUI()
         {
             if (Event.current.type != EventType.Repaint) return;
-            bool message = Time.unscaledTime < _messageUntil;
-            if (_builder == null && !Installing && !message) return;
+            if (_builder == null && !Installing) return;
             float s = Mathf.Clamp(Screen.height / 720f, .7f, 1.6f);
             if (_style == null)
                 _style = new GUIStyle(GUI.skin.label) { font = _font, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
@@ -417,23 +411,18 @@ namespace ProjectCE.Features.Inventory
             if (_builder != null)
             {
                 string toggle = (_builder as IFacilityPose)?.ToggleHint;
-                string keys = "R 돌리기" + (toggle != null ? "  ·  " + toggle : string.Empty) + "";
+                string keys = "[R] 돌리기" + (toggle != null ? "  ·  " + toggle : string.Empty) + "";
                 string text = _valid
-                    ? _label + " 놓기  ·  좌클릭 설치  ·  " + keys
+                    ? _label + " 놓기  ·  [좌클릭] 설치  ·  " + keys
                     : _reason + "  ·  " + keys;
                 DrawBottomLine(s, text, _valid ? Color.white : new Color(1, .7f, .65f));
                 return;
             }
-            DrawBottomLine(s, _message, Color.white);
         }
 
-        private void DrawBottomLine(float s, string text, Color color)
-        {
-            var rect = new Rect(Screen.width * .5f - 380 * s, Screen.height - 140 * s, 760 * s, 30 * s);
-            Fill(rect, new Color(.055f, .075f, .075f, .82f));
-            _style.normal.textColor = color;
-            GUI.Label(rect, text, _style);
-        }
+        // 12-21: 다른 안내와 같은 알약(Shared GameUi.Prompt, [키]는 키 모양). 놓을 수 없을 때도 같은 모양(이유 글자로 알 수 있음).
+        private static void DrawBottomLine(float s, string text, Color color) =>
+            ProjectCE.Shared.UI.GameUi.Prompt(new Vector2(Screen.width * .5f, Screen.height - 125 * s), text, 13);
 
         // 설치 자리 위에 뜨는 진행 막대.
         private void DrawInstallBar(float s)

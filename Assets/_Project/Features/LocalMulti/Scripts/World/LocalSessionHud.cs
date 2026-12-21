@@ -49,13 +49,7 @@ namespace ProjectCE.Features.LocalMulti
             float s = Mathf.Clamp(Screen.height / 720f, .7f, 1.6f);
             EnsureStyles(s);
 
-            string role = NetworkServer.active ? "방장" : "참가";
-            string line = LocalSession.RoomName + "  ·  " + _players + "/" + LocalSession.MaxPlayers + "명  ·  " + role + "\nF8: 방 나가기";
-            var box = new Rect(Screen.width - 270 * s - 12 * s, 12 * s, 270 * s, 46 * s);
-            GUI.color = new Color(0, 0, 0, .45f);
-            GUI.DrawTexture(box, Texture2D.whiteTexture);
-            GUI.color = Color.white;
-            GUI.Label(new Rect(box.x + 10 * s, box.y + 4 * s, box.width - 20 * s, box.height - 8 * s), line, _text);
+            // 오른쪽 위 방 정보 상자는 새 HUD 시안에 없어서 그리지 않는다(12-21 피드백). 방 나가기는 F8·Esc 메뉴로 된다.
 
             if (!_confirmOpen) return;
             var panel = new Rect(Screen.width * .5f - 170 * s, Screen.height * .5f - 70 * s, 340 * s, 140 * s);

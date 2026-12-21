@@ -86,17 +86,21 @@ namespace ProjectCE.Core
             }
         }
 
-        /// <summary>먹거나 마셨을 때 식중독에 걸릴 확률(신선도는 아직 반영하지 않음).</summary>
-        public static float SickChance(ResourceType type)
+        /// <summary>
+        /// 먹거나 마셨을 때 중독될 확률(12-21: 식중독이 중독으로 합쳐짐). 독 음식은 VenomChance, 날고기·날생선·연못 물은 20%.
+        /// 상한 음식(신선도)은 아직 반영하지 않는다.
+        /// </summary>
+        public static float PoisonChance(ResourceType type) => UnityEngine.Mathf.Max(VenomChance(type), RawChance(type));
+
+        static float RawChance(ResourceType type)
         {
             switch (WaterVessels.Water(type))
             {
-                // 코코넛 과육은 날음식이지만 식중독에 걸리지 않는다(12-21 사용자).
+                // 코코넛 과육은 날음식이지만 중독되지 않는다(12-21 사용자).
                 case ResourceType.Meat:
-                case ResourceType.Fish: return .2f;
-                case ResourceType.SmallMeat: return .25f;
-                // 연못 물은 기획의 "강물"과 같은 값으로 둔다(섬에 강이 아직 없음).
-                case ResourceType.PondWater: return .1f;
+                case ResourceType.Fish:
+                case ResourceType.SmallMeat:
+                case ResourceType.PondWater: return .2f;
                 default: return 0;
             }
         }
@@ -129,17 +133,16 @@ namespace ProjectCE.Core
             return null;
         }
 
-        /// <summary>가방 메뉴에 쓰는 한 줄 설명. 예: "포만감 +15 · 수분 +5 · 식중독 25%".</summary>
+        /// <summary>가방 메뉴에 쓰는 한 줄 설명. 예: "포만감 +15 · 수분 +5 · 중독 20%".</summary>
         public static string Describe(ResourceType type)
         {
             var text = new System.Text.StringBuilder();
-            float hunger = Hunger(type), thirst = Thirst(type), sick = SickChance(type);
+            float hunger = Hunger(type), thirst = Thirst(type), raw = RawChance(type);
             if (hunger > 0) text.Append("포만감 +").Append(hunger);
             if (thirst != 0) text.Append(text.Length > 0 ? " · " : "").Append("수분 ").Append(thirst > 0 ? "+" : "").Append(thirst);
-            if (sick > 0) text.Append(" · 식중독 ").Append(UnityEngine.Mathf.RoundToInt(sick * 100)).Append('%');
             // 독 있는 종류를 겉보기로 구분하는 규칙(R-06)이 정해지기 전이라 지금은 그대로 보여 준다.
             if (VenomChance(type) > 0) text.Append(" · 중독");
-            if (WaterVessels.Water(type) == ResourceType.SeaWater) text.Append(" · 자주 마시면 구토");
+            else if (raw > 0) text.Append(" · 중독 ").Append(UnityEngine.Mathf.RoundToInt(raw * 100)).Append('%');
             return text.ToString();
         }
     }

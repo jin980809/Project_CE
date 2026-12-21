@@ -7,7 +7,7 @@ namespace ProjectCE.Features.Inventory
 {
     /// <summary>
     /// 플레이어 가방(기획서 5-10). 칸마다 재료 한 종류를 한 칸에 쌓이는 개수까지 담습니다.
-    /// 앞의 QuickCount(5)칸은 퀵슬롯(화면 아래, 숫자키 1~5), 그 뒤 _slotCount칸이 가방입니다(12-08: 5 + 20 = 25칸).
+    /// 앞의 QuickCount(10)칸은 퀵슬롯(화면 아래, 숫자키 1~0), 그 뒤 _slotCount칸이 가방입니다(12-21: 10 + 20 = 30칸. 예전 5칸 저장본은 가방 앞 5칸이 퀵슬롯 6~10번으로 보인다).
     /// 새로 들어오는 아이템은 같은 아이템이 쌓인 칸 → 퀵슬롯 빈 칸(1번부터) → 가방 빈 칸 순서로 들어갑니다.
     /// 칸 수·쌓이는 개수는 기획서 수치표(InventoryConfig)가 나오기 전 임시 값입니다. 무게 한도는 없습니다(MVP 0 = 제한 없음).
     /// 저장하지 않고 플레이할 때마다 빈 가방에서 시작합니다.
@@ -24,8 +24,8 @@ namespace ProjectCE.Features.Inventory
         }
 
         private static readonly ResourceType[] AllTypes = (ResourceType[])Enum.GetValues(typeof(ResourceType));
-        /// <summary>앞쪽 퀵슬롯 칸 수. 칸 번호 0~4가 퀵슬롯 1~5번입니다.</summary>
-        public const int QuickCount = 5;
+        /// <summary>앞쪽 퀵슬롯 칸 수. 칸 번호 0~9가 퀵슬롯 1~0번입니다(인게임 시안 13, 12-21).</summary>
+        public const int QuickCount = 10;
         // 가방 칸 수(퀵슬롯 제외).
         [SerializeField, Min(1)] private int _slotCount = 20;
         [SerializeField, Min(1)] private int _stackSize = 30;

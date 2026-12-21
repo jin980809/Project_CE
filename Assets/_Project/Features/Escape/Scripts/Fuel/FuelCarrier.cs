@@ -231,6 +231,16 @@ namespace ProjectCE.Features.Escape
             if (Event.current.type != EventType.Repaint || PlayerFocus.CursorWanted) return;
             string prompt = Prompt();
             if (string.IsNullOrEmpty(prompt)) return;
+            // 12-21 피드백: E로 할 수 있는 일은 글자 대신 연료통·기장 옆에 동그란 E만. 못 드는 까닭 같은 안내 글은 그대로 아래에 쓴다.
+            if (prompt.StartsWith("[E]"))
+            {
+                var captain = CaptainNpc.Current;
+                // 빈손이면 E 대상으로 골라진 쪽(통이나 기장) 옆에 띄운다.
+                Transform target = _carried == null && _canOffer.Wins && _nearCan != null ? _nearCan.transform
+                    : _nearCaptain && captain != null ? captain.transform
+                    : _carried != null ? _carried.transform : null;
+                if (target != null && ProjectCE.Shared.UI.GameUi.WorldKey(target)) return;
+            }
             if (_label == null)
             {
                 _label = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter };

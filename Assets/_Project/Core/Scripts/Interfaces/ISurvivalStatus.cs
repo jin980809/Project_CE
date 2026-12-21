@@ -32,6 +32,17 @@ namespace ProjectCE.Core
         /// <summary>체온(°C). 36.5가 정상.</summary>
         float BodyTemperature { get; }
 
+        /// <summary>지금 걸린 상태이상 8종(HUD 아이콘·막대 색).</summary>
+        SurvivalCondition Conditions { get; }
+
+        /// <summary>중독이 지금 HP 끝에서부터 덮은 양(최대 HP 대비 0~1). 풀리면 돌아온다.</summary>
+        float PoisonCover01 { get; }
+
+        /// <summary>피로·허기·탈수가 막은 스태미나(최대치 대비 0~1). 막대 오른쪽 끝부터 피로, 허기, 탈수 순.</summary>
+        float FatigueBlock01 { get; }
+        float HungerBlock01 { get; }
+        float ThirstBlock01 { get; }
+
         /// <summary>지금 걸린 상태를 tags에 채웁니다(비우지 않고 덧붙임).</summary>
         void GetStatusTags(List<StatusTag> tags);
 

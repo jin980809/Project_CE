@@ -53,7 +53,7 @@ namespace ProjectCE.Features.Hunting
             bool free = !Health.Fainted && !PlayerFocus.CursorWanted && !MovementLocked && !Stunned && !Picking && !aiming && !butchering;
             packCatch = free ? packCritters.Nearest(_player.position) : PackCritters.Catch.None;
             if (packCatch == PackCritters.Catch.None) return;
-            packOffer.Show(packCritters.NearestAt(_player.position));
+            packOffer.Show(packCritters.NearestPoint(_player.position) ?? _player.position);
             if (packOffer.Wins && HuntInput.InteractTapped && !ActionBusy) TakePackCatch();
         }
 

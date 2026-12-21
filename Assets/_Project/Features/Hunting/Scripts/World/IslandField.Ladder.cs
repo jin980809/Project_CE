@@ -91,7 +91,7 @@ namespace ProjectCE.Features.Hunting
                 return;
             }
             bool free = Application.isFocused && !PlayerFocus.CursorWanted && !PlayerFocus.AllyHeld && !Resting && !swimming
-                && !Health.Fainted && !Effects.Stiff && !Picking && !butchering && !treating && !MovementLocked && !Stunned
+                && !Health.Fainted && !Picking && !butchering && !treating && !MovementLocked && !Stunned
                 && !Airborne && !ActionBusy;
             if (!free) return;
             nearLadder = NearestLadder(out nearLadderTop);
@@ -221,7 +221,7 @@ namespace ProjectCE.Features.Hunting
                 return;
             }
             // 손을 놓친다: 맞아 비틀거림·기절·경직·물.
-            if (Stunned || Effects.Stiff || swimming || Resting)
+            if (Stunned || swimming || Resting)
             {
                 LetGoLadder();
                 return;
@@ -237,7 +237,7 @@ namespace ProjectCE.Features.Hunting
                 LetGoLadder();
                 return;
             }
-            float input = Application.isFocused && !PlayerFocus.CursorWanted ? HuntInput.Move.y : 0f;
+            float input = Application.isFocused && !PlayerFocus.MoveBlocked ? HuntInput.Move.y : 0f;
             float top = ladder.TopHold;
             float step = ClimbSpeed * Vitals.MoveSpeedScale(PlayerFocus.FuelCanHeld) * dt;
             if (Mathf.Abs(input) > .1f)
