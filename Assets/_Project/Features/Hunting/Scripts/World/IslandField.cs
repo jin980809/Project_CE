@@ -3886,9 +3886,10 @@ namespace ProjectCE.Features.Hunting
             }
             wasFainted = Health.Fainted;
             UpdateFaintWait();
-            // 물에서 쓰러지면(헤엄치던 중·동료가 업은 채 물에 들어가 내려놓음) 구조를 기다리지 않고 바로 사망한다(12-17 플레이테스트).
+            // 물에서 쓰러지면(헤엄치던 중·동료가 업은 채 물에 들어가 내려놓음) 구조를 기다리지 않고 바로 혼자 기절한 것처럼 깨어난다(12-17).
             // 업혀 있는 동안은 업은 사람이 물에 들어가면 먼저 내려놓으므로 여기서는 보지 않는다.
-            if (Health.Fainted && (swimming || underwater) && !Carried && !Picking)
+            // 연료통을 들고 있으면 한 프레임 기다린다. 바로 옮기면 통을 떨어뜨리기 전이라 통까지 따라온다(FuelCarrier가 기절을 보고 내려놓음).
+            if (Health.Fainted && (swimming || underwater) && !Carried && !Picking && !PlayerFocus.FuelCanHeld)
             {
                 WakeAtBase(true);
                 return;
@@ -3899,11 +3900,11 @@ namespace ProjectCE.Features.Hunting
 
         // 솔로 기절(H-05): 거점(짓기 전에는 처음 자리)에서 깨어나고, 들고 있던 재료(음식 포함)를 잃고 장비는 유지한다.
         // 장비 = 한 칸에 하나 들어가는 도구·무기·방패(ResourceTypeNames.IsTool). 허리에 매단 짐승과 횃불도 잃는다.
-        // 서 있는 동료가 있으면 구조 제한 시간이 다 됐을 때(사망)만 온다(H-03, IslandField.Rescue). 전원 기절 롤백(H-04)이 생기면 여기서 갈라진다.
-        // drowned: 물에서 쓰러져 바로 사망(12-17).
+        // 서 있는 동료가 있으면 구조 제한 시간이 다 됐을 때만 온다(H-03, IslandField.Rescue). 전원 기절 롤백(H-04)이 생기면 여기서 갈라진다.
+        // drowned: 물에서 쓰러져 바로 깨어남(12-17). '사망'이라는 말은 쓰지 않는다(기획 12-17).
         void WakeAtBase(bool drowned = false)
         {
-            bool died = awaitingRescue || drowned;
+            bool late = awaitingRescue;
             awaitingRescue = false;
             // 업혀 있다 깨어나도 업은 사람 자리로 되돌아가지 않게 한다.
             wasCarried = false;
@@ -3924,7 +3925,7 @@ namespace ProjectCE.Features.Hunting
             Vitals.WakeUp();
             wasFainted = false;
             snapCamera = true;
-            camp.Notify((died ? (drowned ? "물에 빠져 사망했어요. " : "구조되지 못해 사망했어요. ") + WakePlaceName + "에서 다시 시작해요. 들고 있던" : WakePlaceName + "에서 깨어났어요. 들고 있던") + " 재료와 음식을 잃었어요");
+            camp.Notify((drowned ? "물에서 정신을 잃었어요. " : late ? "구조가 늦었어요. " : "") + WakePlaceName + "에서 깨어났어요. 들고 있던 재료와 음식을 잃었어요");
         }
 
         // 장비만 남기고 가방을 비운다(남은 내구도를 잃지 않게 장비는 제자리에 둔다).

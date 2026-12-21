@@ -27,10 +27,10 @@ namespace ProjectCE.Features.Survival
         [FormerlySerializedAs("_deathSeconds")]
         [SerializeField, Min(0f)] private float _faintSeconds = 4;
         [Tooltip("솔로 기절 뒤 거점에서 깨어날 때 HP 비율.")]
-        [SerializeField, Range(0f, 1f)] private float _soloWakeHealth = 1;
+        [SerializeField, Range(0f, 1f)] private float _soloWakeHealth = .5f;
 
         [Header("동료 구조 (H-03). 시트에 아직 없는 임시값")]
-        [Tooltip("서 있는 동료가 있을 때, 이 시간(초) 안에 구조되지 않으면 사망한다. 업혀 있거나 깨우는 중에는 멈춘다.")]
+        [Tooltip("서 있는 동료가 있을 때, 이 시간(초) 안에 구조되지 않으면 재료를 잃고 거점에서 깨어난다. 업혀 있거나 깨우는 중에는 멈춘다.")]
         [SerializeField, Min(1f)] private float _allyRescueSeconds = 60;
         [Tooltip("기절한 동료를 업었을 때 이동속도 배율.")]
         [SerializeField, Range(0f, 1f)] private float _carryAllySpeed = .7f;
