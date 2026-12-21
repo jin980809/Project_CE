@@ -207,7 +207,9 @@ namespace ProjectCE.Features.HostAuthority
                 int durability = player.Bag.DurabilityAt(msg.Slot);
                 int taken = DropRule.Apply(player, msg.Slot, msg.Amount);
                 // 방장이 만든다. 팀장님 동기화(GroundItem.Spawned → ItemSpawned)가 모두에게 퍼뜨린다.
-                GroundItem.Spawn(type, taken, msg.Position, msg.Velocity, durability: durability);
+                var item = GroundItem.Spawn(type, taken, msg.Position, msg.Velocity, durability: durability);
+                item.DroppedBy = conn.connectionId;
+                result.ItemId = item.NetId;
                 result.Type = (int)type;
                 result.Amount = taken;
                 result.Durability = durability;

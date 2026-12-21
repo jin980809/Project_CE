@@ -80,6 +80,21 @@ namespace ProjectCE.Features.Inventory
             return space;
         }
 
+        /// <summary>이 재료들이 한꺼번에 모두 들어가는지. 종류마다 SpaceFor로 따로 보면 빈 칸 하나를 여럿이 함께 쓰는 것으로 잘못 센다.</summary>
+        public bool FitsAll(IReadOnlyDictionary<ResourceType, int> loads)
+        {
+            int free = 0;
+            foreach (var slot in Slots) if (slot.Empty) free++;
+            foreach (var load in loads)
+            {
+                int stack = StackFor(load.Key), left = load.Value;
+                foreach (var slot in Slots)
+                    if (!slot.Empty && slot.Type == load.Key) left -= stack - slot.Count;
+                if (left > 0) free -= (left + stack - 1) / stack;
+            }
+            return free >= 0;
+        }
+
         public int Add(ResourceType type, int amount) => Add(type, amount, 0);
 
         /// <summary>쓰던 도구를 남은 내구도 그대로 넣습니다. durability 0은 새것.</summary>
@@ -246,7 +261,7 @@ namespace ProjectCE.Features.Inventory
             Changed?.Invoke();
         }
 
-        // 죽은 자리에 칸마다 한 묶음씩 둘레로 쏟는다. E 줍기(2m)로 다시 주울 수 있다.
+        // 죽은 자리에 칸마다 한 묶음씩 둘레로 쏟는다. 누구든 가까이 가면(2m) 자동으로 줍는다.
         public int DropAll(Vector3 at, float seconds)
         {
             var slots = Slots;

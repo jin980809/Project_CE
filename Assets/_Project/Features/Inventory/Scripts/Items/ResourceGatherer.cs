@@ -14,8 +14,8 @@ namespace ProjectCE.Features.Inventory
     ///   찍을 때마다 도구가 1 닳고, 나무는 다 찍으면 쓰러지며 누운 통나무·바위는 찍을 때마다 재료가 1개씩 나온다(ResourceNode.Strike).
     /// - 돌무더기·풀·천처럼 손으로 집는 것은 E로 줍는다(환경 상호작용 = E, 12-08). 보관 상자가 가까우면 E는 상자에 양보한다.
     /// - 캔 재료는 바로 가방에 들어가지 않고 바닥에 떨어진다(GroundItem).
-    /// - 바닥 재료(GroundItem)도 E로 줍는다(12-09, 자동 줍기 삭제). 반경 안의 것을 한 번에 집어 가방에 넣고,
-    ///   통째로 들어가지 않는 묶음은 바닥에 남긴다. 바닥 재료가 있으면 돌무더기·풀보다 먼저 줍는다.
+    /// - 바닥 재료(GroundItem)는 가까이 가면 자동으로 줍는다(12-21, AutoPickUp). 통째로 들어가지 않는 묶음은 바닥에 남긴다.
+    ///   코코넛(바닥에서 깨야 하므로)과 내가 버리고 아직 곁에 있는 것만 E로 줍는다. 그런 것이 있으면 돌무더기·풀보다 먼저다.
     /// </summary>
     public class ResourceGatherer : MonoBehaviour
     {
@@ -26,10 +26,17 @@ namespace ProjectCE.Features.Inventory
         [SerializeField, Min(.5f)] private float _chopReach = 2.2f;
         // 줍기 동작에서 손이 바닥에 닿는 시점(동작 길이 대비)에 재료가 떨어집니다.
         [SerializeField, Range(0, 1)] private float _pickupMoment = .45f;
-        // E로 바닥 재료를 집는 반경(m). 예전 자동 줍기 반경 값을 그대로 이어받는다.
+        // 바닥 재료를 자동으로(코코넛 등은 E로) 줍는 반경(m).
         [FormerlySerializedAs("_autoPickupRadius")]
         [SerializeField, Min(.5f)] private float _pickupRadius = 2f;
-        [SerializeField, Min(0)] private float _dropBlockSeconds = 3f;
+        // 자동 줍기를 살피는 간격(초). 버린 사람은 줍기 반경보다 LeaveMargin(m) 더 멀어지거나 OwnDropDelay(초)가 지나면 다시 자동으로 줍는다.
+        // 그사이 옆 사람은 바로 주울 수 있어서 상대가 먼저 먹는다(12-21 사용자).
+        private const float AutoPickupEvery = .1f, LeaveMargin = 1f, OwnDropDelay = 3f;
+        private float _nextAutoPickup;
+        // 가방으로 오는 중이거나 허락을 기다리는 바닥 재료의 개수. 가방 자리를 미리 뺀 것으로 센다.
+        private readonly Dictionary<ResourceType, int> _incoming = new Dictionary<ResourceType, int>();
+        // 자동으로 주울 것이 곁에 있는데 가방이 차서 못 줍는지(안내 문구용).
+        private bool _groundFull;
         // 처음 섬에 왔을 때 받는 비상용 도끼와 운동화. 곡괭이·망치는 맨손 제작으로 만든다.
         // 죽으면 가방과 함께 잃는다.
         [SerializeField] private bool _starterAxe = true;
@@ -65,7 +72,7 @@ namespace ProjectCE.Features.Inventory
         private readonly List<GroundItem> _pickingItems = new List<GroundItem>();
         // FindNearby가 매 프레임 새 리스트를 만들지 않도록 재사용한다.
         private readonly List<ResourceNode> _nearbyNodes = new List<ResourceNode>();
-        // 손 닿는 곳의 바닥 재료(안내 문구용): 개수, 대표 재료, 여러 종류인지, 가방에 들어갈 것이 있는지.
+        // 손 닿는 곳의 E로 줍는 바닥 재료(안내 문구용): 개수, 대표 재료, 여러 종류인지, 가방에 들어갈 것이 있는지.
         private int _groundCount;
         private ResourceType _groundType;
         private bool _groundMixed, _groundFits;
@@ -104,6 +111,7 @@ namespace ProjectCE.Features.Inventory
                 if (_nearby != null) return "[E] " + ResourceTypeNames.Korean(_nearby.Type) + " 줍기";
                 // 맨손이거나 다른 도구를 들고 나무·바위를 가리키면 무엇을 들어야 하는지 알려 준다.
                 if (_aimed != null && HandsFreeOrTool()) return NeedTool(_aimed);
+                if (_groundFull || _groundCount > 0 && !_groundFits) return "가방이 가득 차서 주울 수 없어요";
                 return null;
             }
         }
@@ -141,7 +149,12 @@ namespace ProjectCE.Features.Inventory
         private void Update()
         {
             // 죽어 있는 동안은 줍지 않는다(죽은 자리에 쏟은 가방을 그 자리에서 바로 다시 줍지 않게).
-            if (!(_worker is ICraftWorker crafter && crafter.IsDown)) CollectArrived();
+            _groundFull &= !Down;
+            if (!Down)
+            {
+                CollectArrived();
+                AutoPickUp();
+            }
             var mouse = Mouse.current;
             var keyboard = Keyboard.current;
             if (mouse == null) return;
@@ -409,7 +422,7 @@ namespace ProjectCE.Features.Inventory
             return _wear != null && _wear.Wear(held, amount);
         }
 
-        /// <summary>가방의 한 칸을 앞쪽 바닥에 버립니다(amount가 0 이하이면 통째로). 다시 주우려면 E.</summary>
+        /// <summary>가방의 한 칸을 앞쪽 바닥에 버립니다(amount가 0 이하이면 통째로). 나무·돌이 나올 때처럼 튀어나가 땅에 떨어진 뒤에 줍히고, 버린 나는 OwnDropDelay 뒤부터 자동으로 줍습니다.</summary>
         public void DropSlot(PlayerInventory inventory, int index, int amount = 0)
         {
             var slot = inventory.GetSlot(index);
@@ -419,14 +432,14 @@ namespace ProjectCE.Features.Inventory
             var velocity = forward * 2.2f + Vector3.up * 2;
             // 멀티: 방장에게 허락을 받는다(B6). 방장이 아이템을 만들어 모두에게 보내고, 허락되면 그때 내 가방에서 빠진다.
             int wanted = amount <= 0 || amount >= slot.Count ? slot.Count : amount;
-            if (HostAuthority.HostAuthorityClient.RequestDrop(index, wanted, at, velocity, this, _dropBlockSeconds,
+            if (HostAuthority.HostAuthorityClient.RequestDrop(index, wanted, at, velocity, this,
                     (type, count) => ShowMessage(ResourceTypeNames.Korean(type) + " " + count + "개를 버렸어요")))
                 return;
 
             if (amount <= 0 || amount >= slot.Count) slot = inventory.TakeSlot(index);
             else slot.Count = inventory.TakeFrom(index, amount);
             if (slot.Count <= 0) return;
-            GroundItem.Spawn(slot.Type, slot.Count, at, velocity, this, _dropBlockSeconds, durability: slot.Durability);
+            GroundItem.Spawn(slot.Type, slot.Count, at, velocity, this, durability: slot.Durability);
             ShowMessage(ResourceTypeNames.Korean(slot.Type) + " " + slot.Count + "개를 버렸어요");
         }
 
@@ -467,7 +480,62 @@ namespace ProjectCE.Features.Inventory
                 && InteractFacing.Faces(position, item.transform.position, Mathf.Sqrt(flat));
         }
 
-        // 안내 문구와 E 판단에 쓸 손 닿는 곳의 바닥 재료를 센다.
+        private bool Down => _worker is ICraftWorker crafter && crafter.IsDown;
+
+        // 자동으로 줍지 않고 E로 줍는 것(12-21 사용자): 코코넛은 바닥에 있어야 깰 수 있고, 방금 버린 것은 옆 사람이 먼저 줍게 둔다.
+        private bool ByHand(GroundItem item) => item.Type == ResourceType.Coconut || item.BlockedFor(this);
+
+        // 곁에 있는 바닥 재료를 끌어온다. 바라보는 쪽과 상관없고, 나무를 베거나 싸우는 중에도 멈추지 않는다.
+        // 멀티에서는 방장이 한 사람에게만 허락하고, 허락이 온 뒤에 날아온다(GroundItem.PickupGate).
+        private void AutoPickUp()
+        {
+            if (Time.time < _nextAutoPickup) return;
+            _nextAutoPickup = Time.time + AutoPickupEvery;
+            _groundFull = false;
+            CountIncoming();
+            Vector3 position = transform.position;
+            float leave = _pickupRadius + LeaveMargin;
+            var items = GroundItem.All;
+            for (int i = items.Count - 1; i >= 0; i--)
+            {
+                var item = items[i];
+                if (!item.Ready) continue;
+                var delta = item.transform.position - position;
+                if (item.BlockedFor(this))
+                {
+                    if (delta.sqrMagnitude > leave * leave) item.Unblock();
+                    // 가방 창에서 여러 개를 버리는 동안 먼저 버린 것이 도로 들어오지 않게, 창을 닫은 때부터 다시 잰다.
+                    else if (PlayerFocus.CursorNeeded) item.BlockFor(this);
+                    else if (item.BlockedSeconds >= OwnDropDelay) item.Unblock();
+                }
+                // 연료통을 두 손으로 들고 있으면 줍지 않는다.
+                if (PlayerFocus.HandsFull || item.Pending || ByHand(item)) continue;
+                if (Mathf.Abs(delta.y) > 2f || delta.x * delta.x + delta.z * delta.z > _pickupRadius * _pickupRadius) continue;
+                if (Reserve(item)) item.TryBeginPickup(transform);
+                else _groundFull = true;
+            }
+        }
+
+        private void CountIncoming()
+        {
+            _incoming.Clear();
+            foreach (var item in GroundItem.All)
+                if (item.Flying || item.Pending) _incoming[item.Type] = (_incoming.TryGetValue(item.Type, out int n) ? n : 0) + item.Amount;
+        }
+
+        // 오는 중인 것까지 합쳐 이 묶음이 통째로 들어가면 자리를 잡아 두고 true.
+        // 자리보다 많이 부르면 넘친 것이 가방 앞에서 되튀어 나오고, 다음 순간 또 주우려 해서 끝없이 되풀이된다.
+        private bool Reserve(GroundItem item)
+        {
+            _incoming.TryGetValue(item.Type, out int before);
+            _incoming[item.Type] = before + item.Amount;
+            if (_inventory is PlayerInventory bag ? bag.FitsAll(_incoming) : _inventory.SpaceFor(item.Type) >= before + item.Amount) return true;
+            if (before > 0) _incoming[item.Type] = before;
+            else _incoming.Remove(item.Type);
+            return false;
+        }
+
+        // 안내 문구와 E 판단에 쓸, 손 닿는 곳의 E로 줍는 바닥 재료를 센다.
         private void ScanGround(bool canAct)
         {
             _groundCount = 0;
@@ -477,7 +545,7 @@ namespace ProjectCE.Features.Inventory
             Vector3 position = transform.position;
             foreach (var item in GroundItem.All)
             {
-                if (!InReach(item, position)) continue;
+                if (!ByHand(item) || !InReach(item, position)) continue;
                 if (_groundCount == 0) _groundType = item.Type;
                 else if (item.Type != _groundType) _groundMixed = true;
                 if (_inventory.SpaceFor(item.Type) >= item.Amount) _groundFits = true;
@@ -485,7 +553,7 @@ namespace ProjectCE.Features.Inventory
             }
         }
 
-        // E: 손 닿는 곳의 바닥 재료를 한 번에 집는다. 줍는 동작을 하고, 손이 바닥에 닿는 순간 날아오기 시작한다.
+        // E: 손 닿는 곳의 E로 줍는 바닥 재료를 한 번에 집는다. 줍는 동작을 하고, 손이 바닥에 닿는 순간 날아오기 시작한다.
         // 통째로 들어가지 않는 묶음은 바닥에 둔다(칸이 비면 다시 E).
         private void PickUpGround()
         {
@@ -497,9 +565,10 @@ namespace ProjectCE.Features.Inventory
             Vector3 position = transform.position;
             GroundItem closest = null;
             float best = float.MaxValue;
+            CountIncoming();
             foreach (var item in GroundItem.All)
             {
-                if (!InReach(item, position) || _inventory.SpaceFor(item.Type) < item.Amount) continue;
+                if (!ByHand(item) || !InReach(item, position) || !Reserve(item)) continue;
                 _pickingItems.Add(item);
                 float distance = (item.transform.position - position).sqrMagnitude;
                 if (distance >= best) continue;
@@ -690,7 +759,7 @@ namespace ProjectCE.Features.Inventory
                 foreach (var item in GroundItem.All)
                 {
                     if (used >= GroundOutlineMax) break;
-                    if (item == null || !InReach(item, position) || _inventory.SpaceFor(item.Type) < item.Amount) continue;
+                    if (item == null || !ByHand(item) || !InReach(item, position) || _inventory.SpaceFor(item.Type) < item.Amount) continue;
                     if (used == _groundOutlines.Count) _groundOutlines.Add(new OutlineMarker());
                     _groundOutlines[used++].Set(item.gameObject);
                 }

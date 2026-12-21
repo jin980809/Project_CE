@@ -108,6 +108,8 @@ namespace ProjectCE.Features.HostAuthority
             public int Amount;
             /// <summary>버린 것의 남은 내구도. 답을 기다리는 사이 같은 도구끼리 자리를 바꿨어도 그 도구를 빼게 한다.</summary>
             public int Durability;
+            /// <summary>방장이 바닥에 만든 아이템 번호(GroundItem.NetId). 버린 사람 화면에서 바로 도로 줍지 않게 막을 때 쓴다.</summary>
+            public long ItemId;
         }
 
         // ---- 건축물·시설 회수 (C3·C4) ----
