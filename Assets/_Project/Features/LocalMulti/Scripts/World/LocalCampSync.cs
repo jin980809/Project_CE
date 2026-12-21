@@ -65,11 +65,10 @@ namespace ProjectCE.Features.LocalMulti
             Send(camp, Put, from == Camp.Item.Fish ? (byte)2 : from == Camp.Item.SmallMeat ? (byte)1 : (byte)0,
                 () => camp.Refund(from == Camp.Item.Fish ? ResourceType.Fish : from == Camp.Item.SmallMeat ? ResourceType.SmallMeat : ResourceType.Meat, 1));
 
-        public void RequestPot(Camp camp, bool distill) =>
-            Send(camp, StartPot, distill ? (byte)1 : (byte)0, () =>
+        public void RequestPot(Camp camp, byte kind) =>
+            Send(camp, StartPot, kind, () =>
             {
-                if (distill) camp.Refund(ResourceType.SeaWater, 2);
-                else camp.Refund(ResourceType.PondWater, 1);
+                if (Camp.TryPotInput(kind, out var input)) camp.Refund(input.Type, input.Amount);
             });
 
         public void RequestTakeMeat(Camp camp, int slot) => Send(camp, TakeMeat, (byte)slot, null);
@@ -135,10 +134,10 @@ namespace ProjectCE.Features.LocalMulti
                     Give(conn, new Msg.CampGive { Id = msg.Id, Action = Put, Type = (int)(msg.Arg == 2 ? ResourceType.Fish : msg.Arg == 1 ? ResourceType.SmallMeat : ResourceType.Meat), Amount = 1 });
                     return;
                 case StartPot:
-                    if (!HostAuthority.HostAuthorityServer.AllowSpend(conn, msg.Arg == 1 ? ResourceType.SeaWater : ResourceType.PondWater, msg.Arg == 1 ? 2 : 1, "그릇 올리기")) return;
-                    if (near && camp != null && camp.HostStartPot(msg.Arg == 1)) break;
-                    Give(conn, new Msg.CampGive { Id = msg.Id, Action = StartPot,
-                        Type = (int)(msg.Arg == 1 ? ResourceType.SeaWater : ResourceType.PondWater), Amount = msg.Arg == 1 ? 2 : 1 });
+                    if (!Camp.TryPotInput(msg.Arg, out var water)) return;
+                    if (!HostAuthority.HostAuthorityServer.AllowSpend(conn, water.Type, water.Amount, "그릇 올리기")) return;
+                    if (near && camp != null && camp.HostStartPot(msg.Arg)) break;
+                    Give(conn, new Msg.CampGive { Id = msg.Id, Action = StartPot, Type = (int)water.Type, Amount = water.Amount });
                     return;
                 case TakeMeat:
                     if (!near || camp == null || !camp.HostTakeMeat(msg.Arg, out var got)) return;
@@ -162,6 +161,7 @@ namespace ProjectCE.Features.LocalMulti
             if (give.Action == TakePot)
             {
                 if (give.Arg == 1) HostAuthority.HostAuthorityServer.Granted(conn, ResourceType.BoiledWater, 1);
+                else if (give.Arg == 3) HostAuthority.HostAuthorityServer.Granted(conn, ResourceType.ShellBoiledWater, 1);
                 else
                 {
                     HostAuthority.HostAuthorityServer.Granted(conn, ResourceType.PureWater, 1);

@@ -141,6 +141,20 @@ namespace ProjectCE.Features.LocalMulti
             public int By;
         }
 
+        /// <summary>바닥의 코코넛을 깼다(12-21). 참가자 → 방장. 허락하면 ItemCracked가 모두에게 간다.</summary>
+        public struct ItemCrack : NetworkMessage
+        {
+            public long Id;
+        }
+
+        /// <summary>방장 → 모두: By가 코코넛 하나를 깼고 그 자리에 Left개 남았다(0이면 없앰). By 본인은 과육·껍데기를 받는다.</summary>
+        public struct ItemCracked : NetworkMessage
+        {
+            public long Id;
+            public int Left;
+            public int By;
+        }
+
         /// <summary>방장 → 늦게 들어온 사람: 지금 바닥에 있는 아이템.</summary>
         public struct ItemSnapshot : NetworkMessage
         {

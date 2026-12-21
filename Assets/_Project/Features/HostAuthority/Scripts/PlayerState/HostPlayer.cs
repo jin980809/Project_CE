@@ -290,7 +290,9 @@ namespace ProjectCE.Features.HostAuthority
                 if (left < pair.Value && ReturnRule.Returns(pair.Key))
                     _away.Add(new Credit { Type = pair.Key, Amount = pair.Value - left, Until = now + ReturnRule.Seconds, Durability = MostLeft(pair.Key) });
             }
-            int bowlsSpent = Lost(ResourceType.Bowl);
+            int bowlsSpent = Lost(ResourceType.Bowl), shellsSpent = Lost(ResourceType.CoconutShell);
+            // 코코넛 껍데기에 든 물도 그릇처럼 마시면 껍데기로 바뀐다(12-21).
+            int shellDrunk = Lost(ResourceType.ShellSeaWater) + Lost(ResourceType.ShellPondWater) + Lost(ResourceType.ShellBoiledWater);
             // 마시기·상처 씻기: 그릇에 든 물 1잔이 같은 보고 안에서 빈 그릇 1개로 바뀐다.
             int drunk = Lost(ResourceType.SeaWater) + Lost(ResourceType.PondWater) + Lost(ResourceType.BoiledWater) + Lost(ResourceType.PureWater);
             foreach (var pair in _before)
@@ -301,7 +303,7 @@ namespace ProjectCE.Features.HostAuthority
                 float hunger = HostPlayers.HungerOf?.Invoke(pair.Key) ?? 0f;
                 float thirst = HostPlayers.ThirstOf?.Invoke(pair.Key) ?? 0f;
                 if (hunger > 0 || thirst > 0) Vitals.AddFood(hunger * lost, thirst * lost, now);
-                if (pair.Key == ResourceType.Bandage || pair.Key == ResourceType.SeaWater) Vitals.AddCure(now);
+                if (pair.Key == ResourceType.Bandage || pair.Key == ResourceType.SeaWater || pair.Key == ResourceType.ShellSeaWater) Vitals.AddCure(now);
             }
             foreach (var pair in _after)
             {
@@ -314,6 +316,18 @@ namespace ProjectCE.Features.HostAuthority
                     int use = Math.Min(gained, bowlsSpent);
                     gained -= use;
                     bowlsSpent -= use;
+                }
+                if (pair.Key == ResourceType.ShellSeaWater || pair.Key == ResourceType.ShellPondWater)
+                {
+                    int use = Math.Min(gained, shellsSpent);
+                    gained -= use;
+                    shellsSpent -= use;
+                }
+                if (pair.Key == ResourceType.CoconutShell)
+                {
+                    int use = Math.Min(gained, shellDrunk);
+                    gained -= use;
+                    shellDrunk -= use;
                 }
                 if (pair.Key == ResourceType.Bowl)
                 {

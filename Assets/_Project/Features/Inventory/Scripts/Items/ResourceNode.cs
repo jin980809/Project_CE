@@ -111,6 +111,21 @@ namespace ProjectCE.Features.Inventory
         /// <summary>도끼로 베는 나무(쓰러진다). 아니면 곡괭이로 캐는 바위.</summary>
         public bool IsTree => RequiresChop && _type == ResourceType.Wood;
         public bool IsRock => RequiresChop && _type != ResourceType.Wood;
+        /// <summary>쓰러질 때 코코넛이 떨어지는 야자수인지(12-21). 섬 생성은 프리팹 이름(Coconut1~6)을 남긴다.</summary>
+        public bool HasCoconuts => IsTree && name.IndexOf("Coconut", System.StringComparison.OrdinalIgnoreCase) >= 0;
+        /// <summary>야자수 한 그루에서 떨어지는 코코넛의 가장 많은 수.</summary>
+        public const int MostCoconuts = 2;
+        /// <summary>쓰러지기 전에 잎이 있던 자리(월드). 코코넛이 여기서 떨어진다.</summary>
+        public Vector3 Crown
+        {
+            get
+            {
+                if (_fall != null) return _fall.Crown;
+                var bounds = _renderers[0].bounds;
+                for (int i = 1; i < _renderers.Length; i++) bounds.Encapsulate(_renderers[i].bounds);
+                return new Vector3(bounds.center.x, bounds.max.y, bounds.center.z);
+            }
+        }
         /// <summary>지금 도끼·곡괭이로 찍을 수 있는지: 서 있는 나무·바위, 또는 땅에 누운 통나무.</summary>
         public bool Workable => RequiresChop && (Available || _fall != null && _fall.Landed && _pieces > 0);
         /// <summary>쓰러진 통나무가 있다(넘어가는 중 포함).</summary>
@@ -398,7 +413,7 @@ namespace ProjectCE.Features.Inventory
                     Worked?.Invoke(this);
                     return StrikeOutcome.Hit;
                 }
-                var away = transform.position - from;
+                var away = MiddleFor(from) - from;
                 away.y = 0f;
                 float yaw = away.sqrMagnitude > 1e-4f ? Mathf.Atan2(away.x, away.z) * Mathf.Rad2Deg : Random.Range(0f, 360f);
                 if (!Fell(yaw, true))
@@ -544,9 +559,14 @@ namespace ProjectCE.Features.Inventory
         // 이 채집물에서 from이 있는 쪽(°, 월드 y축).
         private float YawTo(Vector3 from)
         {
-            var toward = from - transform.position;
+            var toward = from - MiddleFor(from);
             return new Vector2(toward.x, toward.z).sqrMagnitude > 1e-4f ? Mathf.Atan2(toward.x, toward.z) * Mathf.Rad2Deg : 0f;
         }
+
+        // 방향을 잴 때 쓰는 가운데. 나무는 도끼질 자리를 정할 때(TrunkTarget)와 같은 줄기 가운데를 쓴다.
+        // 기준점(transform.position)으로 재면 밑동이 휜 참나무는 줄기가 .2m 넘게 비켜 있어 파이는 쪽과 쓰러지는 쪽이 10~15도 틀어졌다(12-21 사용자).
+        private Vector3 MiddleFor(Vector3 from) =>
+            _trunk != null && TrunkCenter(from.y + ChopHandHeight, out var center) ? center : transform.position;
 
         // 찍은 횟수에 맞는 모양으로 바꾼다. 손대지 않았으면 원래 모양.
         private void ShowDamage()
@@ -601,9 +621,7 @@ namespace ProjectCE.Features.Inventory
         private void DestroyCutStump()
         {
             if (_cutStump == null) return;
-            if (_cutStump.TryGetComponent<MeshFilter>(out var filter) && filter.sharedMesh != null) Destroy(filter.sharedMesh);
-            _cutStump.SetActive(false);
-            Destroy(_cutStump);
+            TreeStumpBuilder.Remove(_cutStump);
             _cutStump = null;
         }
 
@@ -784,7 +802,7 @@ namespace ProjectCE.Features.Inventory
         {
             // 누운 통나무는 줄기 위의 가장 가까운 점.
             if (_fall != null) return _fall.Nearest(playerPosition);
-            Vector3 probe = playerPosition + Vector3.up * 1.1f;
+            Vector3 probe = playerPosition + Vector3.up * ChopHandHeight;
             if (_trunk != null && TrunkTarget(probe, out var bark)) return bark;
             if (IsRock && _renderers.Length > 0
                 && RockSurface(playerPosition, _renderers[0].bounds.center - playerPosition, float.PositiveInfinity, out var side)) return side;
@@ -834,18 +852,27 @@ namespace ProjectCE.Features.Inventory
             return found;
         }
 
+        // 도끼질하는 손 높이(발에서, m).
+        private const float ChopHandHeight = 1.1f;
+
+        // height(월드 y)에서 줄기 가운데. 그 높이에 줄기가 없으면 false.
+        private bool TrunkCenter(float height, out Vector3 center)
+        {
+            // 가운데를 재려면 정점을 다 훑으므로 높이가 눈에 띄게 달라졌을 때만 다시 잰다.
+            if (!(Mathf.Abs(height - _trunkCenterAt) < .25f))
+            {
+                _trunkCenterAt = height;
+                if (!TrunkColliders.TryCenter(_trunk, height, out _trunkCenter)) _trunkCenter = new Vector3(transform.position.x, float.NaN, transform.position.z);
+            }
+            center = new Vector3(_trunkCenter.x, height, _trunkCenter.z);
+            return !float.IsNaN(_trunkCenter.y);
+        }
+
         // 줄기 메시는 ClosestPoint를 못 쓰므로, 손 높이에서 줄기 가운데 쪽으로 선을 쏘아 닿는 나무껍질을 쓴다.
         private bool TrunkTarget(Vector3 probe, out Vector3 point)
         {
             point = default;
-            // 가운데를 재려면 정점을 다 훑으므로 높이가 눈에 띄게 달라졌을 때만 다시 잰다.
-            if (!(Mathf.Abs(probe.y - _trunkCenterAt) < .25f))
-            {
-                _trunkCenterAt = probe.y;
-                if (!TrunkColliders.TryCenter(_trunk, probe.y, out _trunkCenter)) _trunkCenter = new Vector3(transform.position.x, float.NaN, transform.position.z);
-            }
-            if (float.IsNaN(_trunkCenter.y)) return false;
-            var center = new Vector3(_trunkCenter.x, probe.y, _trunkCenter.z);
+            if (!TrunkCenter(probe.y, out var center)) return false;
             var way = center - probe;
             float distance = way.magnitude;
             point = center;

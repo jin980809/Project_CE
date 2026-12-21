@@ -135,7 +135,8 @@ namespace ProjectCE.Features.Hunting
         // 붕대: 출혈이 즉시 멈춘다. 붕대가 없으면 바닷물(소금물) 한 그릇으로 씻어 남은 시간을 절반으로(출혈마다 한 번).
         const float BandageSeconds = 1.5f, WashSeconds = 2;
         static readonly ResourceCost[] BandageCosts = { new ResourceCost(ResourceType.Bandage, 1) };
-        static readonly ResourceCost[] WashCosts = { new ResourceCost(ResourceType.SeaWater, 1) };
+        // 씻을 때 쓰는 바닷물: 그릇에 담긴 것 또는 코코넛 껍데기에 담긴 것(든 것을 쓴다).
+        ResourceType washWater = ResourceType.SeaWater;
         // 생존자 오브젝트의 가방. 없는 씬(HuntingTest)에서는 출혈을 치료할 수 없고 쉬어서 줄인다.
         IResourceStore supplies;
         // 퀵슬롯(손에 든 것). 있으면 활은 퀵슬롯에서 활을 들었을 때만 쓰고, 쏠 때마다 화살을 하나 쓴다.
@@ -1911,7 +1912,8 @@ namespace ProjectCE.Features.Hunting
                     if (waterHere != WaterKind.None && !ActionBusy && !gatherE && HuntInput.InteractTapped)
                     {
                         if (heldItem == null) ScoopWater(waterHere);
-                        else if (Holding(ResourceType.Bowl)) ScoopWithBowl(waterHere);
+                        else if (Holding(ResourceType.Bowl)) ScoopWithBowl(waterHere, ResourceType.Bowl);
+                        else if (Holding(ResourceType.CoconutShell)) ScoopWithBowl(waterHere, ResourceType.CoconutShell);
                         else DrinkByHand(waterHere);
                     }
                 }
@@ -2549,7 +2551,9 @@ namespace ProjectCE.Features.Hunting
             var weapon = HeldMelee;
             bool free = Application.isFocused && !Picking && !butchering && !treating && !MovementLocked && !Stunned && !Climbing;
             bool windowOpen = PlayerFocus.CursorWanted;
-            bool knifeAttack = UpdateKnifeInput(dt, weapon == MeleeWeapon.Knife && !swimming && !Health.Fainted
+            // 돌칼도 바닥의 코코넛 앞에서는 도끼처럼 짧게 = 공격, 길게 = 깨기로 가른다(12-21).
+            bool knifeWork = weapon == MeleeWeapon.Knife && (PlayerFocus.ChopTargeted || PlayerFocus.ToolTapRequested);
+            bool knifeAttack = UpdateKnifeInput(dt, weapon == MeleeWeapon.Knife && !knifeWork && !swimming && !Health.Fainted
                 && free && !windowOpen && !PlayerFocus.LeftClickTaken && !PlayerFocus.HandsFull && !ActionBusy && swingTime < 0 && swingCool <= 0);
             if (swimming || weapon == MeleeWeapon.None || weapon != swingWeapon && swingTime >= 0 || Health.Fainted
                 || weapon == MeleeWeapon.Spear && (SpearAimView || SpearFlying))
@@ -2573,9 +2577,9 @@ namespace ProjectCE.Features.Hunting
             }
             // 도구(도끼·곡괭이·삽)로 작업할 대상 앞에서는 누른 순간 휘두르지 않는다: 길게 누르면 작업, 짧게 떼면
             // 채집·삽 쪽이 알려 준다(PlayerFocus.ToolTapRequested, 12-11 마인크래프트처럼).
-            bool tool = weapon != MeleeWeapon.Spear && weapon != MeleeWeapon.Knife;
+            bool tool = weapon != MeleeWeapon.Spear && (weapon != MeleeWeapon.Knife || knifeWork);
             bool tap = tool && PlayerFocus.ToolTapRequested;
-            if (swingTime >= 0 || swingCool > 0 || !free || windowOpen || PlayerFocus.LeftClickTaken || !(weapon == MeleeWeapon.Knife ? knifeAttack : HuntInput.FirePressed || tap)) return;
+            if (swingTime >= 0 || swingCool > 0 || !free || windowOpen || PlayerFocus.LeftClickTaken || !(weapon == MeleeWeapon.Knife && !knifeWork ? knifeAttack : HuntInput.FirePressed || tap)) return;
             if (tool && (ActionBusy || !tap && (PlayerFocus.ChopTargeted || PlayerFocus.DigTargeted))) return;
             if (tap) PlayerFocus.ConsumeToolTap();
             if (Stamina.Exhausted)
@@ -3929,7 +3933,7 @@ namespace ProjectCE.Features.Hunting
         // ---- 출혈 치료 (붕대·바닷물을 들고 좌클릭 길게)
 
         bool HasBandage => supplies != null && supplies.Get(ResourceType.Bandage) > 0;
-        bool HasSeaWater => supplies != null && supplies.Get(ResourceType.SeaWater) > 0;
+        bool HasSeaWater => supplies != null && supplies.Get(ResourceType.SeaWater) + supplies.Get(ResourceType.ShellSeaWater) > 0;
 
         void UpdateTreat(float dt)
         {
@@ -3937,7 +3941,7 @@ namespace ProjectCE.Features.Hunting
             if (treating)
             {
                 // 좌클릭을 떼거나, 든 것을 바꾸거나, 맞아서 밀려나거나, 그새 출혈이 멎었으면 그만둔다(재료는 끝까지 해야 쓴다).
-                bool released = !treatFromBag && (!HuntInput.FireHeld || !Holding(treatByWash ? ResourceType.SeaWater : ResourceType.Bandage));
+                bool released = !treatFromBag && (!HuntInput.FireHeld || !Holding(treatByWash ? washWater : ResourceType.Bandage));
                 if (released || Stunned || !Vitals.Bleeding)
                 {
                     treating = false;
@@ -3951,9 +3955,9 @@ namespace ProjectCE.Features.Hunting
                     Vitals.Bandage();
                     camp.Notify("붕대로 상처를 감아 피를 멈췄어요 (붕대 -1)");
                 }
-                else if (treatByWash && Vitals.CanWashWound && supplies.TrySpend(WashCosts, null))
+                else if (treatByWash && Vitals.CanWashWound && supplies.TrySpend(new[] { new ResourceCost(washWater, 1) }, null))
                 {
-                    supplies.Add(ResourceType.Bowl, 1);
+                    supplies.Add(WaterVessels.Empty(washWater), 1);
                     Vitals.WashWound();
                     camp.Notify("바닷물로 상처를 씻었어요. 출혈이 빨리 멎어요 (바닷물 -1)");
                 }
@@ -4610,11 +4614,11 @@ namespace ProjectCE.Features.Hunting
             return reason == null;
         }
 
-        // 가방에서 뺀 음식·물 1개를 먹거나 마신다. 물이면 빈 그릇이 가방으로 돌아온다.
+        // 가방에서 뺀 음식·물 1개를 먹거나 마신다. 물이면 담았던 빈 그릇(코코넛 껍데기)이 가방으로 돌아온다.
         internal void Eat(ResourceType food)
         {
             bool drink = Food.IsDrink(food);
-            if (drink) supplies?.Add(ResourceType.Bowl, 1);
+            if (drink) supplies?.Add(WaterVessels.Empty(food), 1);
             // 효과는 바로 주고 동작만 보여 준다(바닷물로 토하면 먹고 나서 토한다).
             PlayOnce(drink ? SurvivorMotion.Activity.DrinkBottle : SurvivorMotion.Activity.Eat);
             Consume(food, 1, ResourceTypeNames.Korean(food) + (drink ? "을 마셨어요" : "를 먹었어요"));
@@ -4637,7 +4641,7 @@ namespace ProjectCE.Features.Hunting
             if (Effects.TryApply(SurvivorStatusEffects.Effect.FoodPoisoning, Food.SickChance(food))) text.Append("  ·  식중독에 걸렸어요… 쉬면 빨리 나아요");
             if (Effects.TryApply(SurvivorStatusEffects.Effect.Venom, Food.VenomChance(food))) text.Append("  ·  독이 퍼져요! 중독… 쉬면 빨리 나아요");
             camp.Notify(text.ToString());
-            if (food != ResourceType.SeaWater) return;
+            if (WaterVessels.Water(food) != ResourceType.SeaWater) return;
             int sea = Effects.DrinkSeaWater();
             if (sea == 1) Vomit("바닷물을 너무 마셔서 토했어요");
             else if (sea == 2)
@@ -4655,24 +4659,27 @@ namespace ProjectCE.Features.Hunting
         {
             string name = waterHere == WaterKind.Sea ? "바닷물" : "연못 물";
             int bowls = supplies != null ? supplies.Get(ResourceType.Bowl) : 0;
+            int shells = supplies != null ? supplies.Get(ResourceType.CoconutShell) : 0;
+            if (heldItem == null && bowls <= 0 && shells > 0) return "[E] 코코넛 껍데기에 " + name + " 뜨기 (껍데기 " + shells + ")";
             if (heldItem == null)
                 return bowls > 0 ? "[E] 빈 그릇에 " + name + " 뜨기 (빈 그릇 " + bowls + ")" : "[E] 손으로 " + name + " 떠 마시기 (반 잔)";
             string drink = "[E] 손으로 " + name + " 떠 마시기 (반 잔)";
             if (Holding(ResourceType.Bowl)) return "[E] 빈 그릇에 " + name + " 뜨기";
-            return bowls > 0 ? drink + "   ·   빈 그릇을 들고 [E] 뜨기" : drink;
+            if (Holding(ResourceType.CoconutShell)) return "[E] 코코넛 껍데기에 " + name + " 뜨기";
+            return bowls > 0 ? drink + "   ·   빈 그릇을 들고 [E] 뜨기" : shells > 0 ? drink + "   ·   코코넛 껍데기를 들고 [E] 뜨기" : drink;
         }
 
         // 퀵슬롯이 없는 씬: 그릇이 있으면 뜨고, 없으면 손으로 마신다.
         void ScoopWater(WaterKind kind)
         {
-            if (!ScoopWithBowl(kind)) DrinkByHand(kind);
+            if (!ScoopWithBowl(kind, ResourceType.Bowl) && !ScoopWithBowl(kind, ResourceType.CoconutShell)) DrinkByHand(kind);
         }
 
-        // 빈 그릇 1개로 물을 뜬다. 그릇이 없으면 false.
-        bool ScoopWithBowl(WaterKind kind)
+        // 빈 그릇(또는 코코넛 껍데기) 1개로 물을 뜬다. 없으면 false.
+        bool ScoopWithBowl(WaterKind kind, ResourceType vessel)
         {
-            var item = WaterItem(kind);
-            if (supplies == null || !supplies.TrySpend(new[] { new ResourceCost(ResourceType.Bowl, 1) }, null)) return false;
+            var item = WaterVessels.Fill(vessel, WaterItem(kind));
+            if (supplies == null || !supplies.TrySpend(new[] { new ResourceCost(vessel, 1) }, null)) return false;
             if (supplies.Add(item, 1) > 0)
             {
                 camp.Notify("+" + ResourceTypeNames.Korean(item) + " 1");
@@ -4684,7 +4691,7 @@ namespace ProjectCE.Features.Hunting
             }
             else
             {
-                supplies.Add(ResourceType.Bowl, 1);
+                supplies.Add(vessel, 1);
                 camp.Notify("가방이 가득 찼어요");
             }
             return true;
@@ -5386,6 +5393,7 @@ namespace ProjectCE.Features.Hunting
                     hint = "[좌클릭 길게] 붕대로 상처 감기";
                     return true;
                 case ResourceType.SeaWater:
+                case ResourceType.ShellSeaWater:
                     // 피가 날 때는 씻기가 먼저(마시면 해롭다). 아니면 모닥불 증류, 둘 다 아니면 마시기(퀵슬롯 기본).
                     if (!Vitals.Bleeding || !Vitals.CanWashWound) break;
                     hint = "[좌클릭 길게] 바닷물로 상처 씻기";
@@ -5408,6 +5416,8 @@ namespace ProjectCE.Features.Hunting
                     StartTreat(false);
                     return true;
                 case ResourceType.SeaWater when Vitals.Bleeding && Vitals.CanWashWound:
+                case ResourceType.ShellSeaWater when Vitals.Bleeding && Vitals.CanWashWound:
+                    washWater = type;
                     StartTreat(true);
                     return true;
                 case ResourceType.LadderKit:

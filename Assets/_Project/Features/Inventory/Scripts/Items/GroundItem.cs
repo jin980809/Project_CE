@@ -50,6 +50,12 @@ namespace ProjectCE.Features.Inventory
         /// </summary>
         public static System.Func<GroundItem, bool> PickupGate;
 
+        /// <summary>
+        /// 코코넛 깨기 허락(12-21). 없으면(싱글) 바로 깬다. 있으면 true일 때만 바로 깨고, false면 방장의 답을 기다린다:
+        /// 두 사람이 같은 코코넛을 함께 깨거나, 한 사람이 깨는 사이 다른 사람이 주워 늘어나지 않게.
+        /// </summary>
+        public static System.Func<GroundItem, bool> CrackGate;
+
         /// <summary>멀티에서 PC끼리 같은 아이템을 가리키는 번호. 0이면 이 PC에만 있는 것.</summary>
         public long NetId { get; set; }
 
@@ -73,6 +79,23 @@ namespace ProjectCE.Features.Inventory
             Items.Clear();
             Spawned = null;
             PickupGate = null;
+            CrackGate = null;
+        }
+
+        /// <summary>묶음의 개수를 바꾼다(코코넛을 하나 깸). 0이면 없앤다.</summary>
+        public void SetAmount(int amount)
+        {
+            if (amount <= 0)
+            {
+                // 지우는 것은 프레임 끝이라, 그 사이에 줍거나 또 깨지 못하게 먼저 끈다.
+                gameObject.SetActive(false);
+                Destroy(gameObject);
+                return;
+            }
+            if (amount == Amount) return;
+            Amount = amount;
+            if (_visual != null) Destroy(_visual.gameObject);
+            BuildVisual(amount);
         }
 
         /// <summary>at에서 튀어나오는 재료를 만듭니다. blockedFor가 있으면 그 줍는 이가 blockSeconds 동안 줍지 못합니다(내가 버린 것).</summary>

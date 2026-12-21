@@ -45,6 +45,7 @@ namespace ProjectCE.Features.LocalMulti
             ResourceNode.Worked += OnLocalWorked;
             GroundItem.Spawned += OnLocalSpawn;
             GroundItem.PickupGate = AllowPickup;
+            GroundItem.CrackGate = AllowCrack;
             TerrainDig.RequestGate = RequestDig;
         }
 
@@ -59,6 +60,7 @@ namespace ProjectCE.Features.LocalMulti
             ResourceNode.Worked -= OnLocalWorked;
             GroundItem.Spawned -= OnLocalSpawn;
             if (GroundItem.PickupGate == (System.Func<GroundItem, bool>)AllowPickup) GroundItem.PickupGate = null;
+            if (GroundItem.CrackGate == (System.Func<GroundItem, bool>)AllowCrack) GroundItem.CrackGate = null;
             if (TerrainDig.RequestGate == (System.Func<Vector3, bool>)RequestDig) TerrainDig.RequestGate = null;
             if (Instance == this) Instance = null;
         }
@@ -152,6 +154,14 @@ namespace ProjectCE.Features.LocalMulti
             return false;
         }
 
+        // 코코넛 깨기: 방장이 허락하면 ItemCracked로 모두 같이 바뀐다.
+        private bool AllowCrack(GroundItem item)
+        {
+            if (item.NetId == 0 || !NetworkClient.isConnected) return true;
+            NetworkClient.Send(new Msg.ItemCrack { Id = item.NetId });
+            return false;
+        }
+
         // ---- 늦게 들어온 사람 ----
 
         /// <summary>방장: 막 준비된 참가자에게 지금 섬 상태를 보낸다.</summary>
@@ -238,6 +248,7 @@ namespace ProjectCE.Features.LocalMulti
             NetworkServer.ReplaceHandler<Msg.NodeWorked>(OnServerWorked);
             NetworkServer.ReplaceHandler<Msg.ItemSpawned>(OnServerItemSpawned);
             NetworkServer.ReplaceHandler<Msg.ItemClaim>(OnServerItemClaim);
+            NetworkServer.ReplaceHandler<Msg.ItemCrack>(OnServerItemCrack);
             NetworkServer.ReplaceHandler<Msg.DigRequest>(OnServerDig);
         }
 
@@ -251,6 +262,7 @@ namespace ProjectCE.Features.LocalMulti
             NetworkClient.ReplaceHandler<Msg.NodeRestored>(OnNodeRestored);
             NetworkClient.ReplaceHandler<Msg.ItemSpawned>(OnItemSpawned);
             NetworkClient.ReplaceHandler<Msg.ItemTaken>(OnItemTaken);
+            NetworkClient.ReplaceHandler<Msg.ItemCracked>(OnItemCracked);
             NetworkClient.ReplaceHandler<Msg.ItemSnapshot>(OnItemSnapshot);
             NetworkClient.ReplaceHandler<Msg.DigApplied>(OnDigApplied);
             NetworkClient.ReplaceHandler<Msg.DigSnapshot>(OnDigSnapshot);
@@ -324,6 +336,23 @@ namespace ProjectCE.Features.LocalMulti
             sync._claimed.Add(msg.Id);
             HostAuthority.HostAuthorityServer.Granted(conn, item.Type, item.Amount, item.Durability);
             NetworkServer.SendToReady(new Msg.ItemTaken { Id = msg.Id, By = SlotOf(conn) });
+        }
+
+        private static void OnServerItemCrack(NetworkConnectionToClient conn, Msg.ItemCrack msg)
+        {
+            var sync = Instance;
+            if (sync == null || sync._claimed.Contains(msg.Id)) return; // 이미 누가 줍거나 깼다
+            if (!sync._items.TryGetValue(msg.Id, out var item) || item == null)
+            {
+                conn.Send(new Msg.ItemTaken { Id = msg.Id, By = -1 }); // 방장에게 없는 것(OnServerItemClaim과 같음)
+                return;
+            }
+            if (item.Type != ResourceType.Coconut || !HostAuthority.HostAuthorityServer.AllowCrack(conn, item.transform.position)) return;
+            int left = item.Amount - 1;
+            // 같은 프레임에 온 다음 부탁이 옛 개수로 판정되지 않게 방장 것은 바로 바꾼다.
+            if (left > 0) item.SetAmount(left);
+            else sync._claimed.Add(msg.Id);
+            NetworkServer.SendToReady(new Msg.ItemCracked { Id = msg.Id, Left = left, By = SlotOf(conn) });
         }
 
         private static void OnServerDig(NetworkConnectionToClient conn, Msg.DigRequest msg)
@@ -408,6 +437,22 @@ namespace ProjectCE.Features.LocalMulti
             }
             sync._items.Remove(msg.Id);
             Destroy(item.gameObject);
+        }
+
+        private static void OnItemCracked(Msg.ItemCracked msg)
+        {
+            var sync = Instance;
+            if (sync == null) return;
+            var survivor = LocalIslandBootstrap.LocalSurvivor;
+            var at = survivor != null ? survivor.position : Vector3.zero;
+            if (sync._items.TryGetValue(msg.Id, out var item) && item != null)
+            {
+                at = item.transform.position;
+                item.SetAmount(msg.Left);
+            }
+            if (msg.Left <= 0) sync._items.Remove(msg.Id);
+            // 이 PC에서는 그사이 사라졌어도 방장이 허락한 것은 받는다.
+            if (msg.By == LocalSession.Slot && survivor != null && survivor.TryGetComponent<ResourceGatherer>(out var gatherer)) gatherer.TakeCracked(at);
         }
 
         private static void OnItemSnapshot(Msg.ItemSnapshot msg)

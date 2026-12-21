@@ -55,6 +55,8 @@ namespace ProjectCE.Features.Inventory
         private const int HandHitsPerStrike = 2;
         private float _nextStrikeAt;
         private const float FallbackStrikeSeconds = 1.6f;
+        // 코코넛 깨기(12-21): 정면의 바닥 코코넛과 지금 깨는 코코넛. 나무 베기와 같은 동작·조작을 쓴다.
+        private GroundItem _aimedNut, _cracking;
         private ResourceNode _pickingUp;
         private float _pickupAt;
         // E로 집기 시작한 바닥 재료. 손이 바닥에 닿는 순간(_pickupAt) 가방 쪽으로 날아오기 시작한다.
@@ -81,13 +83,16 @@ namespace ProjectCE.Features.Inventory
             {
                 if (Time.unscaledTime < _messageUntil) return _message;
                 if (_chopping != null) return ChopVerb(_chopping) + " 중  ·  좌클릭에서 손을 떼면 멈춥니다";
+                if (_cracking != null) return "코코넛 깨는 중  ·  좌클릭에서 손을 떼면 멈춥니다";
                 if (_pickingUp != null || _pickingItems.Count > 0) return null;
+                if (_aimedNut != null) return "[좌클릭 길게] 코코넛 깨기" + (_groundCount > 0 && _groundFits ? "   [E] 줍기" : "");
                 if (_aimed != null && HasTool(_aimed))
                     return HoldsTool(_aimed) ? "[좌클릭 길게] " + ChopVerb(_aimed) + "   [좌클릭] 공격" : "[좌클릭 길게] 맨손으로 " + ChopVerb(_aimed) + " (도끼보다 느려요)";
                 if (_groundCount > 0)
                     return !_groundFits ? "가방이 가득 차서 주울 수 없어요"
                         : _groundMixed ? "[E] 바닥 물건 " + _groundCount + "개 줍기"
-                        : "[E] " + ResourceTypeNames.Korean(_groundType) + " 줍기" + (_groundCount > 1 ? " (" + _groundCount + "묶음)" : "");
+                        : "[E] " + ResourceTypeNames.Korean(_groundType) + " 줍기" + (_groundCount > 1 ? " (" + _groundCount + "묶음)" : "")
+                            + (_groundType == ResourceType.Coconut ? "  ·  도끼나 돌칼을 들면 깰 수 있어요" : "");
                 if (_nearby != null && _nearby.Searchable) return "[E] 화물 뒤지기";
                 if (_nearby != null) return "[E] " + ResourceTypeNames.Korean(_nearby.Type) + " 줍기";
                 // 맨손이거나 다른 도구를 들고 나무·바위를 가리키면 무엇을 들어야 하는지 알려 준다.
@@ -175,6 +180,21 @@ namespace ProjectCE.Features.Inventory
                 return;
             }
 
+            // 비교는 ReferenceEquals로: 깨는 사이 다른 사람이 주워 사라진 코코넛(Unity null)도 도끼질을 멈춰야 한다.
+            if (!ReferenceEquals(_cracking, null))
+            {
+                if (!mouse.leftButton.isPressed || PlayerFocus.LeftClickTaken || PlayerFocus.CancelWorkRequested || !CanCrack(_cracking) || !HoldsCracker())
+                {
+                    StopChop();
+                    return;
+                }
+                if (CountStrikes() <= 0) return;
+                var nut = _cracking;
+                StopChop();
+                Crack(nut);
+                return;
+            }
+
             // 건설 모드이거나 가방 창이 열려 있으면 좌클릭은 그쪽 것입니다.
             bool clickFree = !PlayerFocus.LeftClickTaken && !PlayerFocus.CursorWanted;
             // 연료통을 두 손으로 들고 있으면 캐거나 줍지 않는다(안내도 띄우지 않음).
@@ -182,8 +202,20 @@ namespace ProjectCE.Features.Inventory
             // 도구 좌클릭(12-11): 조준점이 벨 나무·캘 바위를 가리킬 때 길게 누르면 베기, 짧게 떼면 공격(사냥 쪽이 휘두름).
             // 지난 프레임에 찾은 대상(_aimed)으로 정한다. 사냥 쪽이 읽는 ChopTargeted도 같은 대상으로 LateUpdate에서 적는다.
             bool aimedWithTool = canAct && _aimed != null && _aimed.Workable && HasTool(_aimed);
-            if (_press.Step(aimedWithTool, mouse.leftButton.wasPressedThisFrame, mouse.leftButton.isPressed))
+            bool aimedNut = canAct && _aimedNut != null && CanCrack(_aimedNut) && HoldsCracker();
+            if (_press.Step(aimedWithTool || aimedNut, mouse.leftButton.wasPressedThisFrame, mouse.leftButton.isPressed))
             {
+                if (aimedNut)
+                {
+                    _cracking = _aimedNut;
+                    _lastStrikes = _worker.ChopStrikes;
+                    _nextStrikeAt = Time.time + FallbackStrikeSeconds;
+                    _worker.BeginChop(_cracking.transform.position);
+                    _aimedNut = null;
+                    _aimed = null;
+                    _nearby = null;
+                    return;
+                }
                 _chopping = _aimed;
                 _lastStrikes = _worker.ChopStrikes;
                 _bareHanded = !HoldsTool(_aimed);
@@ -195,7 +227,11 @@ namespace ProjectCE.Features.Inventory
                 _nearby = null;
                 return;
             }
-            _aimed = canAct ? FindAimedChop() : null;
+            float aimAngle = float.MaxValue;
+            _aimed = canAct ? FindAimedChop(out aimAngle) : null;
+            // 쓰러진 야자수 옆에 코코넛이 흩어져 있으므로, 도구로 찍을 나무가 있으면 더 정면에 있는 쪽을 고른다.
+            _aimedNut = canAct && HoldsCracker() ? FindAimedNut(_aimed != null && HasTool(_aimed) ? aimAngle : float.MaxValue) : null;
+            if (_aimedNut != null) _aimed = null;
             _nearby = canAct ? FindNearby() : null;
             ScanGround(canAct);
             // 바닥 재료가 손 닿는 곳에 있으면 E는 그것을 줍는다(돌무더기·풀보다 먼저).
@@ -242,10 +278,12 @@ namespace ProjectCE.Features.Inventory
             {
                 case ResourceNode.StrikeOutcome.Felled:
                     StopChop();
+                    DropCoconuts(node);
                     ShowMessage("나무가 쓰러져요!");
                     return;
                 case ResourceNode.StrikeOutcome.Gone:
                     StopChop();
+                    DropCoconuts(node);
                     DropFrom(node);
                     return;
                 case ResourceNode.StrikeOutcome.Last:
@@ -281,6 +319,78 @@ namespace ProjectCE.Features.Inventory
             float baseAngle = toPlayer.sqrMagnitude > .01f ? Mathf.Atan2(toPlayer.x, toPlayer.z) * Mathf.Rad2Deg : Random.Range(0f, 360f);
             var dir = Quaternion.Euler(0, baseAngle + Random.Range(-50f, 50f), 0) * Vector3.forward;
             GroundItem.Spawn(node.Type, 1, at + Vector3.up * .3f, dir * Random.Range(.8f, 1.6f) + Vector3.up * Random.Range(2f, 3f));
+        }
+
+        // 야자수가 쓰러질 때 잎에서 코코넛 1~2개가 떨어진다(12-21 기획). 넘어가는 쪽으로 같이 날아가되
+        // 통나무 밑에 깔려 안 보이지 않게 옆으로 벌린다.
+        private void DropCoconuts(ResourceNode node)
+        {
+            if (!node.HasCoconuts) return;
+            var crown = node.Crown;
+            float seconds = Mathf.Sqrt(2f * Mathf.Max(1f, crown.y - node.transform.position.y) / 14f);
+            float height = crown.y - node.transform.position.y;
+            var along = Quaternion.Euler(0f, node.StateYaw, 0f) * Vector3.forward;
+            var aside = Vector3.Cross(Vector3.up, along) * (Random.value < .5f ? -1f : 1f);
+            int count = Random.Range(1, ResourceNode.MostCoconuts + 1);
+            for (int i = 0; i < count; i++)
+            {
+                var velocity = along * (height * Random.Range(.35f, .5f) / seconds) + aside * Random.Range(1f, 1.6f);
+                GroundItem.Spawn(ResourceType.Coconut, 1, crown, velocity);
+                aside = -aside;
+            }
+        }
+
+        // ---------------- 코코넛 깨기(12-21) ----------------
+        // 바닥의 코코넛을 도끼·돌칼로 한 번 찍으면 과육 1·껍데기 1이 바로 가방에 들어오고 도구가 1 닳는다.
+
+        private bool CanCrack(GroundItem item) => item != null && item.Type == ResourceType.Coconut && item.Ready && !item.Pending;
+
+        private bool HoldsCracker()
+        {
+            if (_quickbar == null) _quickbar = GetComponent<Quickbar>();
+            return _quickbar != null && _quickbar.TryGetHeld(out var held) && ResourceTypeNames.CracksCoconut(held);
+        }
+
+        // 손 닿는 곳의 코코넛 중 가장 정면에 있는 것. 각이 widest보다 크면 고르지 않는다.
+        private GroundItem FindAimedNut(float widest)
+        {
+            Vector3 position = transform.position;
+            var forward = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
+            GroundItem best = null;
+            float bestAngle = widest;
+            foreach (var item in GroundItem.All)
+            {
+                if (item.Type != ResourceType.Coconut || !InReach(item, position)) continue;
+                var toward = Vector3.ProjectOnPlane(item.transform.position - position, Vector3.up);
+                float angle = toward.sqrMagnitude > .04f ? Vector3.Angle(forward, toward) : 0f;
+                if (angle >= bestAngle) continue;
+                bestAngle = angle;
+                best = item;
+            }
+            return best;
+        }
+
+        private void Crack(GroundItem nut)
+        {
+            var at = nut.transform.position;
+            var look = nut.GetComponentInChildren<Renderer>();
+            StrikeChips.Burst(at + Vector3.up * .1f, transform.position - at, look != null ? look.sharedMaterial : null, 5, .04f);
+            // 부탁을 먼저 보낸 뒤 닳게 한다: 마지막 한 번에 부서진 도구도 방장이 가방에서 볼 수 있어야 한다.
+            if (GroundItem.CrackGate == null || GroundItem.CrackGate(nut))
+            {
+                nut.SetAmount(nut.Amount - 1);
+                TakeCracked(at);
+            }
+            WearHeld(ItemDurability.ToolStrike);
+        }
+
+        /// <summary>깬 코코넛의 과육과 껍데기를 가방에 넣는다. 안 들어가면 깬 자리(at)에 떨어뜨린다. 멀티에서는 방장이 허락한 뒤에 불린다.</summary>
+        public void TakeCracked(Vector3 at)
+        {
+            int flesh = _inventory.Add(ResourceType.CoconutFlesh, 1), shell = _inventory.Add(ResourceType.CoconutShell, 1);
+            if (flesh <= 0) GroundItem.Spawn(ResourceType.CoconutFlesh, 1, at + Vector3.up * .3f, Vector3.up * 2f + transform.right * .6f);
+            if (shell <= 0) GroundItem.Spawn(ResourceType.CoconutShell, 1, at + Vector3.up * .3f, Vector3.up * 2f - transform.right * .6f);
+            ShowMessage(flesh > 0 && shell > 0 ? "코코넛 과육 +1, 코코넛 껍데기 +1" : "가방이 가득 차서 바닥에 떨어졌어요");
         }
 
         // 손에 든 도구를 닳게 한다. 퀵슬롯이 없는 씬에서는 닳지 않는다. 부서졌으면 true.
@@ -465,6 +575,7 @@ namespace ProjectCE.Features.Inventory
         private void StopChop()
         {
             _chopping = null;
+            _cracking = null;
             _worker.StopChop();
         }
 
@@ -485,13 +596,13 @@ namespace ProjectCE.Features.Inventory
             return node.ChopTarget(transform.position + forward * LogProbe);
         }
 
-        private ResourceNode FindAimedChop()
+        private ResourceNode FindAimedChop(out float bestAngle)
         {
             Vector3 position = transform.position;
             var forward = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
             ResourceNode.Near(position, _chopReach, _nearbyNodes);
             ResourceNode best = null;
-            float bestAngle = float.MaxValue;
+            bestAngle = float.MaxValue;
             foreach (var node in _nearbyNodes)
             {
                 if (!node.Workable) continue;
@@ -541,9 +652,9 @@ namespace ProjectCE.Features.Inventory
         private void LateUpdate()
         {
             bool aimedWithTool = _aimed != null && _aimed.Workable && HasTool(_aimed);
-            PlayerFocus.ChopTargeted = _chopping != null || _press.Pending || aimedWithTool;
+            PlayerFocus.ChopTargeted = _chopping != null || _cracking != null || _press.Pending || aimedWithTool || _aimedNut != null;
             PlayerFocus.GatherTargeted = _groundCount > 0 || _nearby != null || _pickingUp != null || _pickingItems.Count > 0;
-            bool busy = _chopping != null || _pickingUp != null || _pickingItems.Count > 0;
+            bool busy = _chopping != null || _cracking != null || _pickingUp != null || _pickingItems.Count > 0;
             // E 몫(줍기)은 보관 상자가 가까우면 상자에 양보하므로(EFree) 그때는 테두리도 그리지 않는다.
             bool eFree = !busy && !PlayerFocus.InteractTaken && StorageChest.Nearest(transform.position) == null;
             bool ground = eFree && _groundCount > 0 && _groundFits;
@@ -553,7 +664,8 @@ namespace ProjectCE.Features.Inventory
             int shape = target != null ? target.ShapeVersion : 0;
             if (shape != _outlineShape) _outline.Clear();
             _outlineShape = shape;
-            _outline.Set(target != null ? target.gameObject : null);
+            // 코코넛은 E로 주울 바닥 재료 테두리에 이미 들어 있다. 가방이 차서 그 테두리가 없을 때만 따로 그린다.
+            _outline.Set(target != null ? target.gameObject : !busy && !ground && _aimedNut != null ? _aimedNut.gameObject : null);
             OutlineGround(ground);
         }
 
@@ -583,12 +695,13 @@ namespace ProjectCE.Features.Inventory
             _outline.Clear();
             foreach (var marker in _groundOutlines) marker.Clear();
             _press.Cancel();
-            if (_chopping != null) StopChop();
+            if (_chopping != null || !ReferenceEquals(_cracking, null)) StopChop();
             PlayerFocus.ChopTargeted = false;
             PlayerFocus.GatherTargeted = false;
             _pickingUp = null;
             _pickingItems.Clear();
             _aimed = null;
+            _aimedNut = null;
         }
     }
 }

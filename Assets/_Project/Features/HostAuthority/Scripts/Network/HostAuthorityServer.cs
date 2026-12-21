@@ -413,6 +413,27 @@ namespace ProjectCE.Features.HostAuthority
         }
 
         /// <summary>
+        /// 방장 판정: 바닥의 코코넛을 깨도 되는지(손이 닿고 도끼·돌칼이 있음). 허락하면 나올 과육·껍데기를 장부에 적는다.
+        /// 가방이 차면 바닥에 떨어지므로 바닥에 생기는 장부에도 적는다.
+        /// </summary>
+        public static bool AllowCrack(NetworkConnectionToClient conn, Vector3 coconut)
+        {
+            if (conn == null || conn is LocalConnectionToClient) return true;
+            if (!InReach(conn, coconut, ReachRule.Pickup, "코코넛 깨기")) return false;
+            if (!HasItem(conn, ResourceType.StoneAxe) && !HasItem(conn, ResourceType.EmergencyAxe) && !HasItem(conn, ResourceType.StoneKnife))
+            {
+                Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 코코넛 깨기 거절: 도끼·돌칼이 없다");
+                return false;
+            }
+            foreach (var got in new[] { ResourceType.CoconutFlesh, ResourceType.CoconutShell })
+            {
+                Granted(conn, got, 1);
+                HostPlayers.GetOrCreate(conn.connectionId)?.ExpectSpawn(got, 1, Time.unscaledTime, true);
+            }
+            return true;
+        }
+
+        /// <summary>
         /// 방장: 참가자가 나무를 한 번 찍거나 쓰러뜨리거나 통나무 토막·바위를 한 번 캔 것(12-15)을 받아들일지.
         /// 방장 섬의 그 채집물에서 한 번 찍어 될 수 있는 상태이고, 찍은 자리(누운 통나무는 줄기 위 가장 가까운 점)에 손이 닿아야 한다.
         /// 재료가 떨어지는 찍기면 그 사람이 곧 바닥에 만들 재료를 기다린다(거절했으면 막는다, AllowSpawn).
@@ -433,6 +454,10 @@ namespace ProjectCE.Features.HostAuthority
             // 바닥 아이템은 1개씩 만들어지므로 떨어질 수만큼 하나씩 기다린다.
             for (int i = 0; node != null && i < drops; i++)
                 HostPlayers.GetOrCreate(conn.connectionId)?.ExpectSpawn(node.Type, 1, Time.unscaledTime, reason == null);
+            // 야자수가 쓰러지며 떨어뜨리는 코코넛(1~2개).
+            if (node != null && node.HasCoconuts && node.Available && !standing)
+                for (int i = 0; i < ResourceNode.MostCoconuts; i++)
+                    HostPlayers.GetOrCreate(conn.connectionId)?.ExpectSpawn(ResourceType.Coconut, 1, Time.unscaledTime, reason == null);
             if (reason != null && reason != RejectReasons.TooFar)
                 Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 찍기 거절: {reason} (받은 상태 서 있음 {standing}·남은 {pieces}, 방장 남은 {(node != null ? node.Pieces : -1)})");
             return reason == null;
