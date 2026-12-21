@@ -81,7 +81,7 @@ namespace ProjectCE.Features.UI
                 MapReveal.Visit(status.Position);
             }
             var keys = Keyboard.current;
-            if (keys == null) return;
+            if (keys == null || PlayerFocus.Typing) return;
             // N: 전체 지도 열기/닫기. 가방 창 같은 커서 UI가 떠 있으면 열지 않는다. Esc로도 닫힌다.
             if (keys.nKey.wasPressedThisFrame && (open || !PlayerFocus.CursorWanted)) open = !open;
             else if (open && keys.escapeKey.wasPressedThisFrame) open = false;

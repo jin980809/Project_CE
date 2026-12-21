@@ -172,7 +172,7 @@ namespace ProjectCE.Features.Inventory
         private void Update()
         {
             var keyboard = Keyboard.current;
-            if (keyboard != null && keyboard.tabKey.wasPressedThisFrame)
+            if (keyboard != null && !PlayerFocus.Typing && keyboard.tabKey.wasPressedThisFrame)
             {
                 if (IsOpen) SetOpen(false);
                 else Open();

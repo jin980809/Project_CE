@@ -101,7 +101,7 @@ namespace ProjectCE.Features.Escape
 
             bool busy = _worker != null && _worker.IsBusy;
             // 쓰러진 동료가 앞에 있거나 업고 있으면 E는 동료 구조 것이다(기절하며 떨어뜨린 통이 바로 옆에 있어도).
-            bool free = !PlayerFocus.CursorWanted && !PlayerFocus.AllyTargeted && !PlayerFocus.AllyHeld && !EscapeFuel.Departing && (_crafter == null || !_crafter.IsDown);
+            bool free = !PlayerFocus.CursorWanted && !PlayerFocus.Typing && !PlayerFocus.AllyTargeted && !PlayerFocus.AllyHeld && !EscapeFuel.Departing && (_crafter == null || !_crafter.IsDown);
             _nearCaptain = free && captain != null && captain.InRange(position);
             _nearCan = free && !busy && _carried == null ? NearestCan(position) : null;
             // 들고 있으면 E는 항상 이쪽 것(내려놓기·붓기). 빈손이면 통이나 기장이 가까울 때만.

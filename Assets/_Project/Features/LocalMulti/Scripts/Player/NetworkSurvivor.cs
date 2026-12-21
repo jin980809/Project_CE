@@ -161,6 +161,7 @@ namespace ProjectCE.Features.LocalMulti
         {
             if (!All.Contains(this)) All.Add(this);
             if (!isLocalPlayer) BuildModel();
+            StartChat();
             _lastPosition = transform.position;
         }
 

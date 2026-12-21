@@ -12,7 +12,30 @@ namespace ProjectCE.Core
         public static bool CursorNeeded { get; set; }
 
         /// <summary>건설 배치·철거처럼 좌클릭을 다른 기능이 쓰는 중. 채집은 좌클릭을 쓰지 않습니다.</summary>
-        public static bool LeftClickTaken { get; set; }
+        public static bool LeftClickTaken
+        {
+            get => _leftClickTaken || Typing;
+            set => _leftClickTaken = value;
+        }
+
+        private static bool _leftClickTaken;
+
+        /// <summary>
+        /// 채팅을 입력하는 중(채팅 기능이 적음). 누르는 키가 모두 글자이므로 이동·상호작용·단축키·공격을 받지 않는다. 시점 회전은 된다.
+        /// 창을 닫은 Enter·Esc를 같은 프레임에 다른 기능이 또 쓰지 않게, 끝낸 프레임과 그다음 프레임에도 true이다.
+        /// </summary>
+        public static bool Typing
+        {
+            get => _typing || Time.frameCount - _typingEndFrame <= 1;
+            set
+            {
+                if (_typing && !value) _typingEndFrame = Time.frameCount;
+                _typing = value;
+            }
+        }
+
+        private static bool _typing;
+        private static int _typingEndFrame = -10;
 
         /// <summary>
         /// 들고 있는 도끼·곡괭이로 조준점이 벨 나무·캘 바위를 가리키거나 베는 중(채집 기능이 적음).
@@ -87,7 +110,7 @@ namespace ProjectCE.Core
         /// </summary>
         public static bool InteractTaken
         {
-            get => _interactTaken || AllyHeld || AllyTargeted;
+            get => _interactTaken || AllyHeld || AllyTargeted || Typing;
             set => _interactTaken = value;
         }
 
@@ -104,6 +127,8 @@ namespace ProjectCE.Core
             AllyTargeted = false;
             CursorNeeded = false;
             LeftClickTaken = false;
+            _typing = false;
+            _typingEndFrame = -10;
             ChopTargeted = false;
             DigTargeted = false;
             GatherTargeted = false;

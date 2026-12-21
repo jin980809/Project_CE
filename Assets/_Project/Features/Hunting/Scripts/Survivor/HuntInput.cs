@@ -13,8 +13,10 @@ namespace ProjectCE.Features.Hunting
         const float MouseSensitivity = .1f;
 
         // 기믹 카메라 연출 중에는 조작을 받지 않는다(키보드·마우스가 없는 것처럼, 12-16).
-        static Keyboard Keys => GimmickCutscene.Playing ? null : Keyboard.current;
+        // 채팅을 입력하는 동안에는 키보드와 마우스 버튼만 막고, 마우스 이동(시점 회전)은 그대로 둔다(12-21).
+        static Keyboard Keys => GimmickCutscene.Playing || PlayerFocus.Typing ? null : Keyboard.current;
         static Mouse Pointer => GimmickCutscene.Playing ? null : Mouse.current;
+        static Mouse Buttons => PlayerFocus.Typing ? null : Pointer;
 
         // WASD와 화살표: 예전 GetAxisRaw("Horizontal"/"Vertical")처럼 -1, 0, 1.
         public static Vector2 Move
@@ -58,7 +60,7 @@ namespace ProjectCE.Features.Hunting
         // Alt를 누르고 있는 동안은 마우스 좌우가 쿼터뷰 카메라를 돌린다(조준은 멈춤). 왼쪽·오른쪽 Alt 둘 다.
         public static bool RotateHeld => Keys != null && (Keys.leftAltKey.isPressed || Keys.rightAltKey.isPressed);
         // Alt 누른 채 휠 클릭: 카메라 기본값. 휠 클릭만 하면 핑(나중)과 겹치므로 Alt와 함께 쓴다(FollowCamera가 Alt를 확인).
-        public static bool ResetViewPressed => Pointer != null && Pointer.middleButton.wasPressedThisFrame;
+        public static bool ResetViewPressed => Buttons != null && Buttons.middleButton.wasPressedThisFrame;
         // V: 쿼터뷰 ↔ 3인칭 시점 전환.
         public static bool ViewTogglePressed => Keys != null && Keys.vKey.wasPressedThisFrame;
 
@@ -70,6 +72,13 @@ namespace ProjectCE.Features.Hunting
 
         public static void Tick(float dt)
         {
+            if (PlayerFocus.Typing)
+            {
+                // E를 누른 채 채팅을 열어도 "뗐다"로 세지 않게 비운다.
+                tapped = holdStarted = eWasDown = eLong = false;
+                eHeld = 0;
+                return;
+            }
             bool down = Keys != null && Keys.eKey.isPressed;
             InteractTapped = eWasDown && !down && !eLong;
             InteractHoldStarted = false;
@@ -104,13 +113,13 @@ namespace ProjectCE.Features.Hunting
         // Z: 휴식(앉기 ↔ 일어나기). 눕기는 텐트(LieSpot)에서 E로 한다(IslandField.Tent).
         public static bool RestPressed => Keys != null && Keys.zKey.wasPressedThisFrame;
 
-        public static bool FirePressed => Pointer != null && Pointer.leftButton.wasPressedThisFrame;
+        public static bool FirePressed => Buttons != null && Buttons.leftButton.wasPressedThisFrame;
         // 좌클릭을 누르고 있음(붕대·바닷물 치료는 누르고 있는 동안 이어진다).
-        public static bool FireReleased => Pointer != null && Pointer.leftButton.wasReleasedThisFrame;
-        public static bool FireHeld => Pointer != null && Pointer.leftButton.isPressed;
+        public static bool FireReleased => Buttons != null && Buttons.leftButton.wasReleasedThisFrame;
+        public static bool FireHeld => Buttons != null && Buttons.leftButton.isPressed;
         // 연료통이나 동료를 두 손으로 들고 있으면 활·창을 겨누지 않는다.
-        public static bool AimPressed => Pointer != null && Pointer.rightButton.wasPressedThisFrame && !PlayerFocus.HandsFull;
-        public static bool AimHeld => Pointer != null && Pointer.rightButton.isPressed && !PlayerFocus.HandsFull;
+        public static bool AimPressed => Buttons != null && Buttons.rightButton.wasPressedThisFrame && !PlayerFocus.HandsFull;
+        public static bool AimHeld => Buttons != null && Buttons.rightButton.isPressed && !PlayerFocus.HandsFull;
 
         // 마우스 이동량. 예전 GetAxis("Mouse X"/"Mouse Y")와 같은 방향과 크기.
         public static Vector2 Look => Pointer != null ? Pointer.delta.ReadValue() * MouseSensitivity : Vector2.zero;
