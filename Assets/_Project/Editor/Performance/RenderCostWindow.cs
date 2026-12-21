@@ -5,6 +5,7 @@ using System.IO;
 using System.Reflection;
 using System.Text;
 using ProjectCE.Core;
+using ProjectCE.Features.WorldGen;
 using Unity.Profiling;
 using Unity.Profiling.LowLevel.Unsafe;
 using UnityEditor;
@@ -348,11 +349,17 @@ namespace ProjectCE.Editor.Performance
         private List<Case> BuildCases() => new List<Case>
         {
             new Case { Name = "SSAO 끄기", Apply = DisableSsao },
-            new Case { Name = "SSAO 가볍게 (Depth·After Opaque·Downsample)", Apply = LightSsao },
+            new Case { Name = "SSAO 가볍게 (Depth·After Opaque·고정 노이즈)", Apply = LightSsao },
             new Case { Name = "지형 정밀도 1 → 5", Apply = () => CoarseTerrain(5f) },
             new Case { Name = "풀 거리 50m·밀도 0.6", Apply = () => Grass(50f, .6f) },
             new Case { Name = "풀 끄기", Apply = () => Grass(0f, 0f) },
             new Case { Name = "해·달 그림자 끄기", Apply = DisableSunShadows },
+            new Case { Name = "그림자 부드러움 중간", Apply = MediumSoftShadows },
+            new Case { Name = "그림자 거리 25m", Apply = () => ShadowDistance(25f) },
+            new Case { Name = "지형 그림자 끄기", Apply = DisableTerrainShadows },
+            new Case { Name = "나무 그림자 끄기", Apply = () => DisablePlacedShadows(true) },
+            new Case { Name = "바위·소품 그림자 끄기", Apply = () => DisablePlacedShadows(false) },
+            new Case { Name = "캐릭터·동물 그림자 끄기", Apply = DisableCharacterShadows },
             new Case { Name = "나무·바위 거리 140m", Apply = () => CullObjects(140f) },
             new Case
             {
@@ -407,21 +414,24 @@ namespace ProjectCE.Editor.Performance
                 var source = settings?.GetType().GetField("Source", Flags);
                 var afterOpaque = settings?.GetType().GetField("AfterOpaque", Flags);
                 var downsample = settings?.GetType().GetField("Downsample", Flags);
-                if (source == null || afterOpaque == null || downsample == null)
+                var method = settings?.GetType().GetField("AOMethod", Flags);
+                if (source == null || afterOpaque == null || downsample == null || method == null)
                 {
                     Debug.LogWarning("[RenderCost] URP 버전이 달라 SSAO 세부 설정을 바꿀 수 없습니다.");
                     continue;
                 }
-                object oldSource = source.GetValue(settings), oldAfter = afterOpaque.GetValue(settings), oldDown = downsample.GetValue(settings);
+                object oldSource = source.GetValue(settings), oldAfter = afterOpaque.GetValue(settings), oldDown = downsample.GetValue(settings), oldMethod = method.GetValue(settings);
                 _restore.Add(() =>
                 {
                     source.SetValue(settings, oldSource);
                     afterOpaque.SetValue(settings, oldAfter);
                     downsample.SetValue(settings, oldDown);
+                    method.SetValue(settings, oldMethod);
                 });
                 source.SetValue(settings, Enum.Parse(source.FieldType, "Depth"));
                 afterOpaque.SetValue(settings, true);
-                downsample.SetValue(settings, true);
+                downsample.SetValue(settings, false);
+                method.SetValue(settings, Enum.Parse(method.FieldType, "InterleavedGradient"));
                 any = true;
             }
             return any;
@@ -473,6 +483,75 @@ namespace ProjectCE.Editor.Performance
                 any = true;
             }
             return any;
+        }
+
+        // 부드러움 설정은 URP 안에서만 열려 있어 리플렉션으로 바꾼다. SerializedObject를 쓰면 에셋이 저장 대상이 된다.
+        private bool MediumSoftShadows()
+        {
+            var urp = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+            var field = typeof(UniversalRenderPipelineAsset).GetField("m_SoftShadowQuality", BindingFlags.Instance | BindingFlags.NonPublic);
+            if (urp == null || field == null || !Equals(field.GetValue(urp), SoftShadowQuality.High)) return false;
+            _restore.Add(() => field.SetValue(urp, SoftShadowQuality.High));
+            field.SetValue(urp, SoftShadowQuality.Medium);
+            return true;
+        }
+
+        private bool ShadowDistance(float distance)
+        {
+            var urp = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+            if (urp == null || urp.shadowDistance <= distance) return false;
+            float old = urp.shadowDistance;
+            _restore.Add(() => urp.shadowDistance = old);
+            urp.shadowDistance = distance;
+            return true;
+        }
+
+        private bool DisableTerrainShadows()
+        {
+            bool any = false;
+            foreach (var terrain in Terrain.activeTerrains)
+            {
+                var old = terrain.shadowCastingMode;
+                if (old == ShadowCastingMode.Off) continue;
+                _restore.Add(() => { if (terrain != null) terrain.shadowCastingMode = old; });
+                terrain.shadowCastingMode = ShadowCastingMode.Off;
+                any = true;
+            }
+            return any;
+        }
+
+        // 섬에 배치한 나무(trees) 또는 나무가 아닌 것(바위·소품)만. 덤불은 Terrain이 그려서 여기 들어가지 않는다.
+        private bool DisablePlacedShadows(bool trees)
+        {
+            bool any = false;
+            foreach (var world in FindObjectsByType<IslandWorld>(FindObjectsSortMode.None))
+                foreach (var root in world.GetComponentsInChildren<Transform>())
+                {
+                    if (root.name != "Objects" && root.name != "FormationPlants") continue;
+                    foreach (Transform placed in root)
+                    {
+                        if (ColliderFit.LooksLikeTree(placed.name) != trees) continue;
+                        foreach (var r in placed.GetComponentsInChildren<MeshRenderer>()) any |= DisableShadow(r);
+                    }
+                }
+            return any;
+        }
+
+        private bool DisableCharacterShadows()
+        {
+            bool any = false;
+            foreach (var r in FindObjectsByType<SkinnedMeshRenderer>(FindObjectsSortMode.None)) any |= DisableShadow(r);
+            return any;
+        }
+
+        // 그림자만 그리는 것(가려진 물체)은 끄면 다시 보이게 되므로 건너뛴다.
+        private bool DisableShadow(Renderer r)
+        {
+            var old = r.shadowCastingMode;
+            if (old == ShadowCastingMode.Off || old == ShadowCastingMode.ShadowsOnly) return false;
+            _restore.Add(() => { if (r != null) r.shadowCastingMode = old; });
+            r.shadowCastingMode = ShadowCastingMode.Off;
+            return true;
         }
 
         private bool CullObjects(float distance)

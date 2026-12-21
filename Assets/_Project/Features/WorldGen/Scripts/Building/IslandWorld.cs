@@ -228,6 +228,7 @@ namespace ProjectCE.Features.WorldGen
                     PrepareFormationPlants();
                     PrepareRocks();
                     BuildLadderSpots();
+                    DropSmallShadows();
                     Debug.Log($"[IslandWorld] 시드 {seed} {IslandShapeBuilder.ShapeName(seed)} (v{IslandMapGenerator.GenVersion}, 체크섬 {Map.Checksum:X8}) 씬에 배치된 섬 사용 {total.ElapsedMilliseconds}ms · 오브젝트 {_objects.Count}, 돌산 {Map.Formations.Count}", this);
                     ConfigureMapReveal();
                     _prebuilt = null;
@@ -284,6 +285,7 @@ namespace ProjectCE.Features.WorldGen
             BuildLandmarks();
             BuildSigns();
             BuildLadderSpots();
+            DropSmallShadows();
             objectMs += sw.ElapsedMilliseconds;
 
             MoveSpawnTarget();
@@ -477,7 +479,7 @@ namespace ProjectCE.Features.WorldGen
             var terrain = go.GetComponent<Terrain>();
             if (_profile.TerrainMaterial != null) terrain.materialTemplate = _profile.TerrainMaterial;
             terrain.detailObjectDistance = _profile.DetailDistance;
-            terrain.detailObjectDensity = 1f;
+            terrain.detailObjectDensity = _profile.DetailDensity;
             terrain.treeDistance = _profile.TreeDistance;
             terrain.treeBillboardDistance = _profile.TreeBillboardDistance;
             terrain.treeCrossFadeLength = 5f;
