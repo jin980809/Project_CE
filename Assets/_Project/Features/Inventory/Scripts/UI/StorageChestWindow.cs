@@ -11,7 +11,7 @@ namespace ProjectCE.Features.Inventory
     /// - 상자 칸 좌클릭: 통째로 가방에 꺼내기, 우클릭: 1개만 꺼내기 (또는 가방·퀵슬롯으로 드래그)
     ///   드래그를 놓는 판정은 InventoryWindow가 한다(ItemDrag).
     /// - 가방 창을 닫거나 상자에서 멀어지면 닫힌다.
-    /// E는 사냥(줍기·손질·모닥불)과 건설도 쓰므로, 그쪽이 E를 쓰려는 중(IConstructionWorker.IsBusy)이면 상자를 열지 않는다.
+    /// E는 여러 기능이 같이 쓰므로, 이 상자가 E 대상으로 골라졌을 때만(InteractArbiter) 연다.
     /// </summary>
     [RequireComponent(typeof(InventoryWindow))]
     public class StorageChestWindow : MonoBehaviour
@@ -31,7 +31,7 @@ namespace ProjectCE.Features.Inventory
         private IConstructionWorker _worker;
         private StorageChest _chest;
         private float _pressedAt = -1;
-        private GUIStyle _title, _count, _name, _footer, _prompt;
+        private GUIStyle _title, _count, _name, _footer;
 
         public StorageChest Current => _chest;
         /// <summary>마지막으로 그린 상자 창 자리. 열려 있지 않으면 크기 0.</summary>
@@ -58,15 +58,21 @@ namespace ProjectCE.Features.Inventory
 
         private void LateUpdate()
         {
-            bool can = ReferenceEquals(_chest, null) && !PlayerFocus.CursorWanted && !PlayerFocus.InteractTaken && !(_worker != null && _worker.IsBusy);
-            var chest = can ? StorageChest.Nearest(transform.position) : null;
-            _outline.Set(chest != null ? chest.gameObject : null);
+            _outline.Set(Offered != null ? Offered.gameObject : null);
         }
+
+        private readonly InteractOffer _offer = new InteractOffer(InteractKind.Facility);
+        private StorageChest _near;
+        private WorkbenchWindow _benchWindow;
+
+        // 지금 E로 열 상자. E가 다른 것 몫이면 null.
+        private StorageChest Offered => _near != null && _offer.Wins ? _near : null;
 
         private void Update()
         {
             // 사냥 쪽 일꾼은 시작 뒤에 붙을 수 있어 늦게 찾는다.
             if (_worker == null) _worker = GetComponent<IConstructionWorker>();
+            _near = null;
             // 철거된 상자는 Unity에서 null처럼 보이므로 참조 자체로 열려 있는지 본다.
             if (!ReferenceEquals(_chest, null))
             {
@@ -75,16 +81,15 @@ namespace ProjectCE.Features.Inventory
             }
             var keyboard = Keyboard.current;
             if (keyboard == null) return;
+            // 작업대도 가까이 있으면 E는 작업대 몫이다. WorkbenchWindow가 작업대를 열면서 이 상자도 옆에 붙인다(12-18).
+            if (!PlayerFocus.InteractTaken && !(_worker != null && _worker.IsBusy) && WorkbenchWindow.Nearest(transform.position) == null)
+                _near = StorageChest.Nearest(transform.position);
+            if (_near != null) _offer.Show(_near.transform.position);
             if (keyboard.eKey.wasPressedThisFrame) _pressedAt = Time.unscaledTime;
             if (!keyboard.eKey.wasReleasedThisFrame || _pressedAt < 0) return;
             bool tap = Time.unscaledTime - _pressedAt <= TapSeconds;
             _pressedAt = -1;
-            // 연료통을 줍거나 들고 있는 중이면 E는 그쪽 것이다.
-            if (!tap || PlayerFocus.CursorWanted || PlayerFocus.InteractTaken || (_worker != null && _worker.IsBusy)) return;
-            // 작업대도 가까이 있으면 E는 작업대 몫이다. WorkbenchWindow가 작업대를 열면서 이 상자도 옆에 붙인다(12-18).
-            if (WorkbenchWindow.Nearest(transform.position) != null) return;
-            var chest = StorageChest.Nearest(transform.position);
-            if (chest != null) Open(chest);
+            if (tap && Offered != null) Open(_near);
         }
 
         private void Open(StorageChest chest)
@@ -137,22 +142,6 @@ namespace ProjectCE.Features.Inventory
             if (_chest != null) _chest.TakeToBag(_bag, index, amount);
         }
 
-        // 바라보지 않아도 쓸 수 있는 거리 안의 가장 가까운 작업대(Workbench.Near와 같은 기준).
-        private static Transform ClosestBench(Vector3 position)
-        {
-            if (!Workbench.Near(position)) return null;
-            Transform best = null;
-            float bestGap = float.MaxValue;
-            foreach (var bench in Workbench.All)
-            {
-                float gap = bench.DistanceTo(position);
-                if (gap >= bestGap) continue;
-                bestGap = gap;
-                best = bench.transform;
-            }
-            return best;
-        }
-
         private void OnGUI()
         {
             // 상자 가까이 있으면 화면 아래에 알려 준다(창이 닫혀 있을 때).
@@ -160,11 +149,11 @@ namespace ProjectCE.Features.Inventory
             if (_chest == null)
             {
                 if (!ReferenceEquals(_chest, null)) return;
-                if (Event.current.type != EventType.Repaint || PlayerFocus.CursorWanted || (_worker != null && _worker.IsBusy)) return;
-                // 12-21 피드백: 화면 아래 "[E 짧게] 작업대 쓰기" 글자 대신 작업대·상자 옆에 동그란 E만 띄운다.
-                var chest = StorageChest.Nearest(transform.position);
-                var bench = WorkbenchWindow.Nearest(transform.position);
-                Transform target = bench != null ? bench.transform : chest != null ? chest.transform : ClosestBench(transform.position);
+                if (Event.current.type != EventType.Repaint) return;
+                if (_benchWindow == null) _benchWindow = GetComponent<WorkbenchWindow>();
+                // 12-21 피드백: 화면 아래 "[E 짧게] 작업대 쓰기" 글자 대신 E로 열릴 작업대·상자 옆에 동그란 E만 띄운다.
+                var bench = _benchWindow != null ? _benchWindow.Offered : null;
+                Transform target = bench != null ? bench.transform : Offered != null ? Offered.transform : null;
                 if (target != null) GameUi.WorldKey(target);
                 return;
             }
@@ -238,8 +227,6 @@ namespace ProjectCE.Features.Inventory
             _name.normal.textColor = new Color(1, 1, 1, .75f);
             _footer = new GUIStyle(GUI.skin.label) { font = font, alignment = TextAnchor.MiddleCenter, wordWrap = true };
             _footer.normal.textColor = new Color(.7f, .74f, .72f);
-            _prompt = new GUIStyle(GUI.skin.label) { font = font, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, richText = true };
-            _prompt.normal.textColor = Color.white;
         }
 
         private static void Draw(Rect rect, Color color)

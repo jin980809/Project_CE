@@ -30,6 +30,9 @@ namespace ProjectCE.Core
 
         public static bool IsAxe(ResourceType type) => type == ResourceType.StoneAxe || type == ResourceType.EmergencyAxe;
 
+        /// <summary>바닥에 놓인 코코넛을 깰 수 있는 도구인지(12-21).</summary>
+        public static bool CracksCoconut(ResourceType type) => IsAxe(type) || type == ResourceType.StoneKnife;
+
         /// <summary>한 칸에 하나만 들어가는 도구·장비인지. items.json의 category가 tool·equipment인 것.</summary>
         public static bool IsTool(ResourceType type)
         {

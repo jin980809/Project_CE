@@ -33,7 +33,7 @@ namespace ProjectCE.Features.Hunting
         public Transform WorkerTransform => transform;
         private bool PickingUp => Time.time < _pickupUntil;
         // 출혈 치료 중이거나 기절해 있으면 건설하지 않습니다.
-        bool IConstructionWorker.IsBusy => _chopping || _digging || _crafting || PickingUp || (_field != null && (_field.Rafting || _field.WantsUseKey || _field.Treating || _field.IsFainted));
+        bool IConstructionWorker.IsBusy => _chopping || _digging || _crafting || PickingUp || (_field != null && (_field.Rafting || _field.HandsBusy || _field.Treating || _field.IsFainted));
         bool IGatherWorker.IsBusy => _building || _chopping || _digging || _crafting || PickingUp || (_field != null && (_field.Rafting || _field.Aiming || _field.HandsBusy || _field.Treating || _field.IsFainted));
 
         // 제작은 다른 일을 하지 않을 때만 시작한다. 죽으면 끊긴다.

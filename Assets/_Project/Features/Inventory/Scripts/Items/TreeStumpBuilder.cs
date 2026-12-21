@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using ProjectCE.Core;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -106,7 +107,34 @@ namespace ProjectCE.Features.Inventory
             go.layer = root.gameObject.layer;
             go.transform.SetParent(root, false);
             Show(go, part);
+            AddCollider(go, part, root.InverseTransformDirection(Vector3.up).normalized);
             return go;
+        }
+
+        // 보이는 모양만 있으면 통나무를 다 치운 뒤 그루터기를 그냥 지나가고 그 위에 건물도 지어진다(12-21 사용자).
+        // 서 있는 나무(TrunkColliders)처럼 줄기만 막고, 길 찾기·화살·건축이 알아보게 장애물 레이어에 둔다.
+        // 삽으로는 밑을 파낼 수 있어야 하므로 SoftObstacle을 붙인다. 밑을 파면 그루터기를 끄면서 같이 꺼진다.
+        private static void AddCollider(GameObject stump, Part part, Vector3 up)
+        {
+            var trunk = TrunkOnly(part, up);
+            var shape = trunk.Mesh != null ? trunk.Mesh : part.Mesh;
+            shape.name = part.Mesh.name;
+            var solid = new GameObject("StumpCollider") { layer = WorldLayers.Obstacle };
+            solid.transform.SetParent(stump.transform, false);
+            solid.AddComponent<MeshCollider>().sharedMesh = shape;
+            solid.AddComponent<SoftObstacle>();
+        }
+
+        /// <summary><see cref="Build"/>로 만든 그루터기를 메시까지 지운다.</summary>
+        internal static void Remove(GameObject stump)
+        {
+            foreach (var filter in stump.GetComponentsInChildren<MeshFilter>(true))
+                if (filter.sharedMesh != null) UnityEngine.Object.Destroy(filter.sharedMesh);
+            foreach (var solid in stump.GetComponentsInChildren<MeshCollider>(true))
+                if (solid.sharedMesh != null) UnityEngine.Object.Destroy(solid.sharedMesh);
+            // 지우는 것은 프레임 끝이므로 먼저 꺼서 이번 프레임에 걸리지 않게 한다.
+            stump.SetActive(false);
+            UnityEngine.Object.Destroy(stump);
         }
 
         /// <summary>

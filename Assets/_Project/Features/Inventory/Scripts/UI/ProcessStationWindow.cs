@@ -60,22 +60,27 @@ namespace ProjectCE.Features.Inventory
             Close();
         }
 
-        // E로 열 수 있는 가장 가까운 시설(모닥불·증류기 등)에 흰 테두리(12-11). 보관 상자·작업대가 가까우면 E는 그쪽 몫이라 그리지 않는다.
+        // E로 열 시설(모닥불·증류기 등)에 흰 테두리(12-11). E가 다른 것 몫이면(InteractArbiter) 그리지 않는다.
         // 모닥불은 화덕만(ProcessStation.OutlineBody). 불빛에 둘레 모래가 하얗게 타서 흰 테두리만으로는 안 보이므로 검은 테를 덧댄다(12-14).
         private readonly OutlineMarker _outline = new OutlineMarker();
 
         private void LateUpdate()
         {
-            bool can = ReferenceEquals(_station, null) && !PlayerFocus.CursorWanted && !PlayerFocus.InteractTaken && !(_worker != null && _worker.IsBusy)
-                && StorageChest.Nearest(transform.position) == null && WorkbenchWindow.Nearest(transform.position) == null;
-            var station = can ? ProcessStation.Nearest(transform.position) : null;
+            var station = Offered;
             _outline.Set(station == null ? null : station.OutlineBody != null ? station.OutlineBody : station.gameObject,
                 onBright: station != null && station.Style == ProcessStation.Look.Fire);
         }
 
+        private readonly InteractOffer _offer = new InteractOffer(InteractKind.Facility);
+        private ProcessStation _near;
+
+        // 지금 E로 열 시설. E가 다른 것 몫이면 null.
+        private ProcessStation Offered => _near != null && _offer.Wins ? _near : null;
+
         private void Update()
         {
             if (_worker == null) _worker = GetComponent<IConstructionWorker>();
+            _near = null;
             if (!ReferenceEquals(_station, null))
             {
                 if (_station == null || !_station.isActiveAndEnabled || !_window.IsOpen || _station.DistanceTo(transform.position) > CloseRange) Close();
@@ -83,14 +88,13 @@ namespace ProjectCE.Features.Inventory
             }
             var keyboard = Keyboard.current;
             if (keyboard == null) return;
+            if (!PlayerFocus.InteractTaken && !(_worker != null && _worker.IsBusy)) _near = ProcessStation.Nearest(transform.position);
+            if (_near != null) _offer.Show(_near.Position);
             if (keyboard.eKey.wasPressedThisFrame) _pressedAt = Time.unscaledTime;
             if (!keyboard.eKey.wasReleasedThisFrame || _pressedAt < 0) return;
             bool tap = Time.unscaledTime - _pressedAt <= TapSeconds;
             _pressedAt = -1;
-            if (!tap || PlayerFocus.CursorWanted || PlayerFocus.InteractTaken || (_worker != null && _worker.IsBusy)) return;
-            if (StorageChest.Nearest(transform.position) != null || WorkbenchWindow.Nearest(transform.position) != null) return;
-            var station = ProcessStation.Nearest(transform.position);
-            if (station != null) Open(station);
+            if (tap && Offered != null) Open(_near);
         }
 
         private void Open(ProcessStation station)
@@ -244,9 +248,8 @@ namespace ProjectCE.Features.Inventory
             if (_station == null)
             {
                 if (!ReferenceEquals(_station, null)) return;
-                if (Event.current.type != EventType.Repaint || PlayerFocus.CursorWanted || (_worker != null && _worker.IsBusy)) return;
-                if (StorageChest.Nearest(transform.position) != null || Workbench.Near(transform.position)) return;
-                var near = ProcessStation.Nearest(transform.position);
+                if (Event.current.type != EventType.Repaint) return;
+                var near = Offered;
                 if (near == null) return;
                 // 12-21 피드백: 화면 아래 "[E 짧게] … 열기" 글자 대신 시설 옆에 동그란 E만 띄운다.
                 GameUi.WorldKey(near.transform);

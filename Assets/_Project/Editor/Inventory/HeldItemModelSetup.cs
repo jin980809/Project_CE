@@ -25,9 +25,15 @@ namespace ProjectCE.Editor.Inventory
             (ResourceType.RoastFish, "roast_fish", ItemHeldModels.StowPlace.None),
             (ResourceType.FishingRod, "fishing_rod", ItemHeldModels.StowPlace.BackRight),
             (ResourceType.LadderKit, "ladder_kit", ItemHeldModels.StowPlace.None),
+            (ResourceType.Coconut, "coconut", ItemHeldModels.StowPlace.None),
+            (ResourceType.CoconutFlesh, "coconut_flesh", ItemHeldModels.StowPlace.None),
+            (ResourceType.CoconutShell, "coconut_shell", ItemHeldModels.StowPlace.None),
+            (ResourceType.ShellSeaWater, "shell_sea_water", ItemHeldModels.StowPlace.None),
+            (ResourceType.ShellPondWater, "shell_pond_water", ItemHeldModels.StowPlace.None),
+            (ResourceType.ShellBoiledWater, "shell_boiled_water", ItemHeldModels.StowPlace.None),
         };
 
-        [MenuItem("ProjectCE/Inventory/새 손 모델 등록 (창·물고기·낚시대·사다리)")]
+        [MenuItem("ProjectCE/Inventory/새 손 모델 등록 (창·물고기·낚시대·사다리·코코넛)")]
         public static void Run()
         {
             var data = AssetDatabase.LoadAssetAtPath<ItemHeldModels>(DataPath);

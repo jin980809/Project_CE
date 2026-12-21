@@ -121,7 +121,7 @@ namespace ProjectCE.Features.LocalMulti
             var target = Find(id);
             if (!started || _down || field == null || !CanTend(target, "동료 깨우기")) return;
             if (Time.unscaledTime - _reviveSince < field.SurvivalRules.AllyReviveSeconds * ReviveTimeGrace) return;
-            // 12-17 플레이테스트: 거점 밖에서도 깨울 수 있다(쓰러진 자리면 HP를 적게 받음). 물에 빠진 사람은 쓰러지자마자 사망해서 여기 오지 않는다.
+            // 12-17 플레이테스트: 거점 밖에서도 깨울 수 있다(쓰러진 자리면 HP를 적게 받음). 물에 빠진 사람은 쓰러지자마자 거점에서 깨어나 여기 오지 않는다.
             target.TargetRevived(_nickname, RescueBase.Contains(target.transform.position, field));
         }
 

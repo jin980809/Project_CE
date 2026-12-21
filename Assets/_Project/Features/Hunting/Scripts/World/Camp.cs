@@ -49,7 +49,8 @@ namespace ProjectCE.Features.Hunting
 
         // 물 끓이기·증류(docs/SURVIVAL_BALANCE.md 1·8장). 모닥불 가운데 그릇 하나를 올려 둔다.
         // 끓이기: 연못 물 1잔 → 20초 → 끓인 물 1잔. 증류: 증류 장치가 가방에 있으면 바닷물 2잔 → 90초 → 정제수 1잔 + 빈 그릇 1 + 소금 1.
-        enum Pot { None, Boil, Distill }
+        // 코코넛 껍데기에 담긴 연못 물(BoilShell)은 끓여도 껍데기에 담겨 나온다. 증류는 그릇에 담긴 바닷물만 받는다(12-21).
+        enum Pot { None, Boil, Distill, BoilShell }
         const float BoilSeconds = 20, DistillSeconds = 90;
         Pot pot;
         float potHeat;
@@ -115,7 +116,8 @@ namespace ProjectCE.Features.Hunting
                 ProcessStation.MakeBurnable(ResourceType.SmallMeat, SmallCookSeconds, new ResourceCost(ResourceType.SmallRoastMeat, 1), StationBurnSeconds, new ResourceCost(ResourceType.BurntMeat, 1)),
                 ProcessStation.MakeBurnable(ResourceType.Fish, FishCookSeconds, new ResourceCost(ResourceType.RoastFish, 1), StationBurnSeconds, new ResourceCost(ResourceType.BurntMeat, 1)),
                 // 12-18 사용자: 연못 물을 넣으면 끓인 물이 되고, 다 끓은 뒤 StationBurnSeconds 더 두면 다 졸아 없어진다.
-                ProcessStation.MakeVanishing(ResourceType.PondWater, BoilSeconds, new ResourceCost(ResourceType.BoiledWater, 1), StationBurnSeconds));
+                ProcessStation.MakeVanishing(ResourceType.PondWater, BoilSeconds, new ResourceCost(ResourceType.BoiledWater, 1), StationBurnSeconds),
+                ProcessStation.MakeVanishing(ResourceType.ShellPondWater, BoilSeconds, new ResourceCost(ResourceType.ShellBoiledWater, 1), StationBurnSeconds));
             Station.UseRange = FireReach + .3f;
             Station.Style = ProcessStation.Look.Fire;
             Station.Kind = ProcessStation.NetKind.Campfire;
@@ -320,7 +322,7 @@ namespace ProjectCE.Features.Hunting
             if (raw && FreeSlot() >= 0) return fire.Burning ? "[E] 꼬챙이에 고기 올리기" : null;
             if (pot == Pot.None && fire.Burning)
             {
-                if (Has(ResourceType.PondWater, 1)) return "[E] 연못 물 끓이기 (" + BoilSeconds + "초)";
+                if (Has(ResourceType.PondWater, 1) || Has(ResourceType.ShellPondWater, 1)) return "[E] 연못 물 끓이기 (" + BoilSeconds + "초)";
                 if (Has(ResourceType.DistillKit, 1) && Has(ResourceType.SeaWater, 2)) return "[E] 바닷물 2잔 증류하기 (" + DistillSeconds + "초)";
             }
             return null;
@@ -330,7 +332,7 @@ namespace ProjectCE.Features.Hunting
         public string TakeOutAction()
         {
             foreach (var p in spit) if (Ready(p)) return "[E] 다 구운 고기 꺼내기";
-            if (PotReady) return pot == Pot.Boil ? "[E] 끓인 물 꺼내기" : "[E] 정제수와 소금 꺼내기";
+            if (PotReady) return pot != Pot.Distill ? "[E] 끓인 물 꺼내기" : "[E] 정제수와 소금 꺼내기";
             return null;
         }
 
@@ -365,6 +367,7 @@ namespace ProjectCE.Features.Hunting
                     hint = "[E] 꼬챙이에 " + ResourceTypeNames.Korean(held) + " 올리기";
                     return true;
                 case ResourceType.PondWater:
+                case ResourceType.ShellPondWater:
                     if (pot != Pot.None || !fire.Burning) return false;
                     hint = "[E] 연못 물 끓이기 (" + BoilSeconds + "초)";
                     return true;
@@ -395,6 +398,10 @@ namespace ProjectCE.Features.Hunting
                     if (!Store.TrySpend(new[] { new ResourceCost(ResourceType.PondWater, 1) }, null)) return false;
                     BeginPot(Pot.Boil);
                     return true;
+                case ResourceType.ShellPondWater:
+                    if (!Store.TrySpend(new[] { new ResourceCost(ResourceType.ShellPondWater, 1) }, null)) return false;
+                    BeginPot(Pot.BoilShell);
+                    return true;
                 default:
                     if (!Store.TrySpend(new[] { new ResourceCost(ResourceType.SeaWater, 2) }, null)) return false;
                     BeginPot(Pot.Distill);
@@ -407,7 +414,7 @@ namespace ProjectCE.Features.Hunting
         {
             if (Net != null)
             {
-                Net.RequestPot(this, kind == Pot.Distill);
+                Net.RequestPot(this, (byte)kind);
                 return;
             }
             StartPot(kind);
@@ -422,14 +429,14 @@ namespace ProjectCE.Features.Hunting
         }
 
         bool Has(ResourceType type, int amount) => Store != null && Store.Get(type) >= amount;
-        bool PotReady => pot != Pot.None && potHeat >= (pot == Pot.Boil ? BoilSeconds : DistillSeconds);
+        bool PotReady => pot != Pot.None && potHeat >= (pot == Pot.Distill ? DistillSeconds : BoilSeconds);
 
         // 그릇이 올라가 있으면 진행 상황, 아니면 null.
         string PotStatus()
         {
             if (pot == Pot.None || PotReady) return null;
-            float need = pot == Pot.Boil ? BoilSeconds : DistillSeconds;
-            return (pot == Pot.Boil ? "물 끓이는 중 " : "증류 중 ") + Mathf.RoundToInt(100 * potHeat / need) + "%";
+            float need = pot == Pot.Distill ? DistillSeconds : BoilSeconds;
+            return (pot == Pot.Distill ? "증류 중 " : "물 끓이는 중 ") + Mathf.RoundToInt(100 * potHeat / need) + "%";
         }
 
         // 그릇 일을 했으면 true.
@@ -443,9 +450,9 @@ namespace ProjectCE.Features.Hunting
             }
             if (PotReady)
             {
-                if (pot == Pot.Boil)
+                if (pot != Pot.Distill)
                 {
-                    PutInBag(ResourceType.BoiledWater, 1);
+                    PutInBag(pot == Pot.BoilShell ? ResourceType.ShellBoiledWater : ResourceType.BoiledWater, 1);
                     Notify("+끓인 물 1");
                 }
                 else
@@ -461,6 +468,7 @@ namespace ProjectCE.Features.Hunting
             }
             if (pot != Pot.None || !fire.Burning) return false;
             if (Store.TrySpend(new[] { new ResourceCost(ResourceType.PondWater, 1) }, null)) pot = Pot.Boil;
+            else if (Store.TrySpend(new[] { new ResourceCost(ResourceType.ShellPondWater, 1) }, null)) pot = Pot.BoilShell;
             else if (!StationCooking && Has(ResourceType.DistillKit, 1) && Store.TrySpend(new[] { new ResourceCost(ResourceType.SeaWater, 2) }, null)) pot = Pot.Distill;
             else return false;
             var kind = pot;
@@ -665,8 +673,16 @@ namespace ProjectCE.Features.Hunting
         /// <summary>꼬치 칸: 0 비었음, 1 고기, 2 작은 고기, 3 생선.</summary>
         public byte SpitKind(int slot) => spit[slot] == null ? (byte)0 : spit[slot].fish ? (byte)3 : spit[slot].small ? (byte)2 : (byte)1;
         public float SpitHeat(int slot) => spit[slot] != null ? spit[slot].heat : 0;
-        /// <summary>그릇: 0 없음, 1 끓이기, 2 증류.</summary>
+        /// <summary>그릇: 0 없음, 1 끓이기, 2 증류, 3 코코넛 껍데기로 끓이기.</summary>
         public byte PotKind => (byte)pot;
+
+        /// <summary>그릇(<see cref="PotKind"/>)을 올릴 때 쓰는 물. 모르는 번호면 false.</summary>
+        public static bool TryPotInput(byte kind, out ResourceCost input)
+        {
+            input = (Pot)kind == Pot.Distill ? new ResourceCost(ResourceType.SeaWater, 2)
+                : new ResourceCost((Pot)kind == Pot.BoilShell ? ResourceType.ShellPondWater : ResourceType.PondWater, 1);
+            return kind > (byte)Pot.None && kind <= (byte)Pot.BoilShell;
+        }
         public float PotHeat => potHeat;
 
         /// <summary>방장: 꼬치에 날고기를 올린다. 자리가 없거나 불이 약하면 false(재료는 부탁한 사람에게 돌려줌).</summary>
@@ -690,14 +706,14 @@ namespace ProjectCE.Features.Hunting
         }
 
         /// <summary>방장: 그릇을 올린다. 이미 있거나 불이 약하면 false.</summary>
-        public bool HostStartPot(bool distill)
+        public bool HostStartPot(byte kind)
         {
             if (pot != Pot.None || !fire.Burning) return false;
-            StartPot(distill ? Pot.Distill : Pot.Boil);
+            StartPot((Pot)kind);
             return true;
         }
 
-        /// <summary>방장: 다 된 그릇을 내린다. 무엇이었는지(1 끓이기, 2 증류) 돌려준다. 아직이면 0.</summary>
+        /// <summary>방장: 다 된 그릇을 내린다. 무엇이었는지(<see cref="PotKind"/>) 돌려준다. 아직이면 0.</summary>
         public byte HostTakePot()
         {
             if (!PotReady) return 0;
@@ -751,9 +767,9 @@ namespace ProjectCE.Features.Hunting
         public void GivePot(byte kind)
         {
             if (Store == null) return;
-            if ((Pot)kind == Pot.Boil)
+            if ((Pot)kind != Pot.Distill)
             {
-                PutInBag(ResourceType.BoiledWater, 1);
+                PutInBag((Pot)kind == Pot.BoilShell ? ResourceType.ShellBoiledWater : ResourceType.BoiledWater, 1);
                 Notify("+끓인 물 1");
             }
             else

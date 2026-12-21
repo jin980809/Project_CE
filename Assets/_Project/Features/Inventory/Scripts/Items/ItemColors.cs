@@ -44,6 +44,12 @@ namespace ProjectCE.Features.Inventory
                 case ResourceType.PondWater: return new Color(.36f, .55f, .42f);
                 case ResourceType.BoiledWater: return new Color(.55f, .78f, .9f);
                 case ResourceType.PureWater: return new Color(.78f, .92f, 1f);
+                case ResourceType.Coconut: return new Color(.42f, .28f, .16f);
+                case ResourceType.CoconutFlesh: return new Color(.95f, .93f, .86f);
+                case ResourceType.CoconutShell: return new Color(.4f, .25f, .14f);
+                case ResourceType.ShellSeaWater: return new Color(.2f, .38f, .42f);
+                case ResourceType.ShellPondWater: return new Color(.38f, .5f, .36f);
+                case ResourceType.ShellBoiledWater: return new Color(.52f, .7f, .78f);
                 case ResourceType.Salt: return new Color(.95f, .95f, .97f);
                 case ResourceType.DistillKit: return new Color(.6f, .48f, .32f);
                 case ResourceType.Berry: return new Color(.82f, .18f, .3f);

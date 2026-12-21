@@ -574,3 +574,69 @@ MonoBehaviour:
     Stow: 1
     StowPosition: {x: 0, y: 0, z: 0}
     StowRotation: {x: 0, y: 0, z: 0}
+  - Item: 59
+    Prefab: {fileID: 9213238552904020154, guid: d732934fc3c8f6c47b9b5027323276a3, type: 3}
+    Scale: 1
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 0, y: 0, z: 0}
+    HandOffset: {x: 0, y: 0, z: 0}
+    HandRotation: {x: 0, y: 0, z: 0}
+    Stow: 0
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}
+  - Item: 60
+    Prefab: {fileID: 6803332283758859716, guid: 1f67c181b433b8a4480d3be3a263d5cb, type: 3}
+    Scale: 1
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 0, y: 0, z: 0}
+    HandOffset: {x: 0, y: 0, z: 0}
+    HandRotation: {x: 0, y: 0, z: 0}
+    Stow: 0
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}
+  - Item: 61
+    Prefab: {fileID: 2933785551514205537, guid: e211c02b0efa87d4f8b4e9ef0ba606e7, type: 3}
+    Scale: 1
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 0, y: 0, z: 0}
+    HandOffset: {x: 0, y: 0, z: 0}
+    HandRotation: {x: 0, y: 0, z: 0}
+    Stow: 0
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}
+  - Item: 62
+    Prefab: {fileID: 8108192957628506206, guid: d4fd9ff3cdf31f04cb9e5260d4578a2b, type: 3}
+    Scale: 1
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 0, y: 0, z: 0}
+    HandOffset: {x: 0, y: 0, z: 0}
+    HandRotation: {x: 0, y: 0, z: 0}
+    Stow: 0
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}
+  - Item: 63
+    Prefab: {fileID: 6314280832325466820, guid: 58517fb835aa50b46a15f127cc5d4cac, type: 3}
+    Scale: 1
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 0, y: 0, z: 0}
+    HandOffset: {x: 0, y: 0, z: 0}
+    HandRotation: {x: 0, y: 0, z: 0}
+    Stow: 0
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}
+  - Item: 64
+    Prefab: {fileID: 1146692885359839132, guid: 8a7980dbb4acdce4e86cfbd5991c273c, type: 3}
+    Scale: 1
+    HeldHand: 0
+    HeldPosition: {x: 0, y: 0, z: 0.03}
+    HeldRotation: {x: 0, y: 0, z: 0}
+    HandOffset: {x: 0, y: 0, z: 0}
+    HandRotation: {x: 0, y: 0, z: 0}
+    Stow: 0
+    StowPosition: {x: 0, y: 0, z: 0}
+    StowRotation: {x: 0, y: 0, z: 0}

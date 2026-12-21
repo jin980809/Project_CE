@@ -26,25 +26,18 @@ namespace ProjectCE.Features.HostAuthority
         /// <summary>내가 버린 것의 사본이 방장에게서 도착하기를 기다리는 최대 시간(초).</summary>
         private const float BlockWaitSeconds = 3f;
 
-        /// <summary>도착한 사본을 내 버리기로 볼 거리(m). 방장이 요청한 위치 그대로 만들므로 작게 둔다.</summary>
-        private const float BlockMatchDistance = 2.5f;
 
         private sealed class PendingDrop
         {
             public object Blocker;
-            public float BlockSeconds;
             public Action<ResourceType, int> OnDropped;
-            public Vector3 Position;
         }
 
-        // 허락을 받은 뒤 도착할 사본을 기다리는 중: 이 사본은 잠시 내가 다시 줍지 못하게 막는다(직접 버릴 때와 같게).
+        // 허락을 받은 뒤 도착할 사본을 기다리는 중: 이 사본은 내가 멀어질 때까지 자동으로 줍지 않게 막는다(직접 버릴 때와 같게).
         private sealed class PendingBlock
         {
-            public ResourceType Type;
-            public int Amount;
-            public Vector3 Position;
+            public long ItemId;
             public object Blocker;
-            public float BlockSeconds;
             public float Until;
         }
 
@@ -103,16 +96,16 @@ namespace ProjectCE.Features.HostAuthority
         /// 버리기 요청. 접속 중이 아니거나 내 가방이 붙지 않았으면 false(그러면 원래대로 직접 버리면 됨).
         /// 결과가 오기 전까지 내 가방은 바꾸지 않는다. 허락이면 결과를 받을 때 빼고 onDropped를 부른다.
         /// </summary>
-        /// <param name="blocker">버린 사람(ResourceGatherer). 도착한 사본을 blockSeconds 동안 이 사람이 줍지 못하게 한다.</param>
+        /// <param name="blocker">버린 사람(ResourceGatherer). 도착한 사본을 이 사람이 멀어질 때까지 자동으로 줍지 않게 한다.</param>
         public static bool RequestDrop(int slot, int amount, Vector3 position, Vector3 velocity,
-            object blocker = null, float blockSeconds = 0f, Action<ResourceType, int> onDropped = null)
+            object blocker = null, Action<ResourceType, int> onDropped = null)
         {
             if (!NetworkClient.isConnected || Bag == null) return false;
             EnsureRegistered();
             // 방금 닳은 만큼을 방장이 모른 채 만들면 바닥에 떨어진 도구가 조금 되살아난다. 부탁 바로 앞에 보고한다.
             FlushReport();
             int id = ++_nextRequest;
-            Pending[id] = new PendingDrop { Blocker = blocker, BlockSeconds = blockSeconds, OnDropped = onDropped, Position = position };
+            Pending[id] = new PendingDrop { Blocker = blocker, OnDropped = onDropped };
             NetworkClient.Send(new Msg.DropRequest { RequestId = id, Slot = slot, Amount = amount, Position = position, Velocity = velocity });
             return true;
         }
@@ -399,12 +392,8 @@ namespace ProjectCE.Features.HostAuthority
             _dirty = true; // 적용한 요청 번호를 실어 다시 보고한다.
             if (pending == null) return;
             pending.OnDropped?.Invoke(type, msg.Amount);
-            if (pending.Blocker != null && pending.BlockSeconds > 0f)
-                Blocks.Add(new PendingBlock
-                {
-                    Type = type, Amount = msg.Amount, Position = pending.Position, Blocker = pending.Blocker,
-                    BlockSeconds = pending.BlockSeconds, Until = Time.time + BlockWaitSeconds,
-                });
+            if (pending.Blocker != null && msg.ItemId != 0)
+                Blocks.Add(new PendingBlock { ItemId = msg.ItemId, Blocker = pending.Blocker, Until = Time.time + BlockWaitSeconds });
         }
 
         // 결과와 사본(팀장님 동기화의 ItemSpawned)은 따로 와서 순서가 정해져 있지 않다. 사본이 보이면 그때 막는다.
@@ -419,13 +408,11 @@ namespace ProjectCE.Features.HostAuthority
                     continue;
                 }
                 var items = GroundItem.All;
-                float maxSq = BlockMatchDistance * BlockMatchDistance;
                 for (int i = items.Count - 1; i >= 0; i--)
                 {
                     var item = items[i];
-                    if (item == null || item.NetId == 0 || item.Ready || item.Type != block.Type || item.Amount != block.Amount) continue;
-                    if ((item.transform.position - block.Position).sqrMagnitude > maxSq) continue;
-                    item.BlockFor(block.Blocker, block.BlockSeconds);
+                    if (item == null || item.NetId != block.ItemId) continue;
+                    item.BlockFor(block.Blocker);
                     Blocks.RemoveAt(b);
                     break;
                 }

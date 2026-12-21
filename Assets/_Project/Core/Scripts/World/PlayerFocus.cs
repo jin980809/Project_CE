@@ -62,10 +62,6 @@ namespace ProjectCE.Core
 
         private static int _tapFrame = -10;
 
-        /// <summary>
-        /// E로 주울 채집물·바닥 재료가 손 닿는 곳에 있음(채집 기능이 적음). 그동안 덤불·물 뜨기는 E를 양보한다(같은 E에 둘이 함께 일어나지 않게).
-        /// </summary>
-        public static bool GatherTargeted { get; set; }
 
         /// <summary>건설 모드(B)라 화면 아래에 설계도 칸이 떠 있음. 퀵슬롯은 그동안 숨습니다.</summary>
         public static bool BuildMenuOpen { get; set; }
@@ -116,13 +112,16 @@ namespace ProjectCE.Core
         /// <summary>연료통이나 동료를 들어 두 손이 다 찼음. 퀵슬롯·조준·달리기·점프·채집을 하지 않는다.</summary>
         public static bool HandsFull => FuelCanHeld || AllyHeld;
 
+        /// <summary>사다리에 매달림·뗏목에 탐·누움(사냥 쪽이 적음). 그동안 다른 대상은 E를 받지 않는다.</summary>
+        public static bool PoseHeld { get; set; }
+
         /// <summary>
-        /// 이번 프레임의 E(상호작용)를 다른 기능이 가져감(연료통 줍기·내려놓기·기장에게 붓기, 동료 업기·깨우기).
-        /// 사냥 줍기·모닥불·채집 줍기·보관 상자는 이때 E를 쓰지 않는다.
+        /// 지금 상태가 E를 차지했거나(업음·연료통 듦·사다리·뗏목·누움·창 열림·채팅 입력) 쓰러진 동료가 앞에 있음.
+        /// 그동안 <see cref="InteractArbiter"/>는 다른 E 대상을 고르지 않는다. set은 연료통을 줍는 동작처럼 위에 없는 순간에 쓴다.
         /// </summary>
         public static bool InteractTaken
         {
-            get => _interactTaken || AllyHeld || AllyTargeted || Typing;
+            get => _interactTaken || AllyHeld || AllyTargeted || FuelCanHeld || PoseHeld || CursorWanted || Typing;
             set => _interactTaken = value;
         }
 
@@ -137,13 +136,13 @@ namespace ProjectCE.Core
             InteractTaken = false;
             AllyHeld = false;
             AllyTargeted = false;
+            PoseHeld = false;
             CursorNeeded = false;
             LeftClickTaken = false;
             _typing = false;
             _typingEndFrame = -10;
             ChopTargeted = false;
             DigTargeted = false;
-            GatherTargeted = false;
             _tapFrame = -10;
             BuildMenuOpen = false;
             Placing = false;

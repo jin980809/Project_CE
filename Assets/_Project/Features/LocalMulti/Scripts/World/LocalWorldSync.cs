@@ -32,6 +32,11 @@ namespace ProjectCE.Features.LocalMulti
         private readonly Dictionary<long, GroundItem> _items = new Dictionary<long, GroundItem>();
         // 방장만 씀: 이미 누가 가져간 아이템 번호.
         private readonly HashSet<long> _claimed = new HashSet<long>();
+        // 방장만 씀: 버린 사람이 도로 주우려 할 때 옆 사람에게 양보하느라 미뤄 둔 줍기(아이템 번호 → 누구, 언제까지).
+        private readonly Dictionary<long, (NetworkConnectionToClient Conn, float Until)> _yielding = new Dictionary<long, (NetworkConnectionToClient Conn, float Until)>();
+        private readonly List<long> _due = new List<long>();
+        // 양보하는 시간(초, 옆 사람의 자동 줍기 부탁이 오고도 남는 시간)과 옆에 있다고 보는 거리(아이템에서 m).
+        private const float YieldSeconds = 1f, YieldRange = 3f;
         private readonly List<long> _stale = new List<long>();
         private long _nextItem;
         private float _nextClock, _nextPrune;
@@ -45,6 +50,7 @@ namespace ProjectCE.Features.LocalMulti
             ResourceNode.Worked += OnLocalWorked;
             GroundItem.Spawned += OnLocalSpawn;
             GroundItem.PickupGate = AllowPickup;
+            GroundItem.CrackGate = AllowCrack;
             TerrainDig.RequestGate = RequestDig;
         }
 
@@ -59,6 +65,7 @@ namespace ProjectCE.Features.LocalMulti
             ResourceNode.Worked -= OnLocalWorked;
             GroundItem.Spawned -= OnLocalSpawn;
             if (GroundItem.PickupGate == (System.Func<GroundItem, bool>)AllowPickup) GroundItem.PickupGate = null;
+            if (GroundItem.CrackGate == (System.Func<GroundItem, bool>)AllowCrack) GroundItem.CrackGate = null;
             if (TerrainDig.RequestGate == (System.Func<Vector3, bool>)RequestDig) TerrainDig.RequestGate = null;
             if (Instance == this) Instance = null;
         }
@@ -70,6 +77,7 @@ namespace ProjectCE.Features.LocalMulti
                 _nextClock = Time.unscaledTime + ClockInterval;
                 NetworkServer.SendToReady(new Msg.ClockSync { Day = WorldClock.Day, Time = WorldClock.Time }, Channels.Unreliable);
             }
+            if (_yielding.Count > 0) GrantYielded();
             if (Time.unscaledTime >= _nextPrune)
             {
                 _nextPrune = Time.unscaledTime + PruneInterval;
@@ -149,6 +157,14 @@ namespace ProjectCE.Features.LocalMulti
             // 번호가 없는 것(이 PC에만 있음)이나 접속이 끊긴 상태면 바로 줍는다.
             if (item.NetId == 0 || !NetworkClient.isConnected) return true;
             NetworkClient.Send(new Msg.ItemClaim { Id = item.NetId });
+            return false;
+        }
+
+        // 코코넛 깨기: 방장이 허락하면 ItemCracked로 모두 같이 바뀐다.
+        private bool AllowCrack(GroundItem item)
+        {
+            if (item.NetId == 0 || !NetworkClient.isConnected) return true;
+            NetworkClient.Send(new Msg.ItemCrack { Id = item.NetId });
             return false;
         }
 
@@ -238,6 +254,7 @@ namespace ProjectCE.Features.LocalMulti
             NetworkServer.ReplaceHandler<Msg.NodeWorked>(OnServerWorked);
             NetworkServer.ReplaceHandler<Msg.ItemSpawned>(OnServerItemSpawned);
             NetworkServer.ReplaceHandler<Msg.ItemClaim>(OnServerItemClaim);
+            NetworkServer.ReplaceHandler<Msg.ItemCrack>(OnServerItemCrack);
             NetworkServer.ReplaceHandler<Msg.DigRequest>(OnServerDig);
         }
 
@@ -251,6 +268,7 @@ namespace ProjectCE.Features.LocalMulti
             NetworkClient.ReplaceHandler<Msg.NodeRestored>(OnNodeRestored);
             NetworkClient.ReplaceHandler<Msg.ItemSpawned>(OnItemSpawned);
             NetworkClient.ReplaceHandler<Msg.ItemTaken>(OnItemTaken);
+            NetworkClient.ReplaceHandler<Msg.ItemCracked>(OnItemCracked);
             NetworkClient.ReplaceHandler<Msg.ItemSnapshot>(OnItemSnapshot);
             NetworkClient.ReplaceHandler<Msg.DigApplied>(OnDigApplied);
             NetworkClient.ReplaceHandler<Msg.DigSnapshot>(OnDigSnapshot);
@@ -319,11 +337,61 @@ namespace ProjectCE.Features.LocalMulti
                 conn.Send(new Msg.ItemTaken { Id = msg.Id, By = -1 });
                 return;
             }
-            if (!HostAuthority.HostAuthorityServer.InReach(conn, item.transform.position, HostAuthority.ReachRule.Pickup, "줍기"))
+            // 버린 사람이 도로 주우려는데 옆에 다른 사람이 있으면 그 사람이 먼저다(12-21 사용자). 잠깐 기다려도 아무도 안 주우면 버린 사람에게 준다.
+            if (item.DroppedBy == conn.connectionId && SomeoneElseNear(conn, item.transform.position))
+            {
+                if (!sync._yielding.ContainsKey(msg.Id)) sync._yielding[msg.Id] = (conn, Time.unscaledTime + YieldSeconds);
                 return;
-            sync._claimed.Add(msg.Id);
+            }
+            sync.Grant(conn, msg.Id, item);
+        }
+
+        private void Grant(NetworkConnectionToClient conn, long id, GroundItem item)
+        {
+            if (!HostAuthority.HostAuthorityServer.InReach(conn, item.transform.position, HostAuthority.ReachRule.Pickup, "줍기")) return;
+            _claimed.Add(id);
+            _yielding.Remove(id);
             HostAuthority.HostAuthorityServer.Granted(conn, item.Type, item.Amount, item.Durability);
-            NetworkServer.SendToReady(new Msg.ItemTaken { Id = msg.Id, By = SlotOf(conn) });
+            NetworkServer.SendToReady(new Msg.ItemTaken { Id = id, By = SlotOf(conn) });
+        }
+
+        private void GrantYielded()
+        {
+            _due.Clear();
+            foreach (var pair in _yielding)
+                if (Time.unscaledTime >= pair.Value.Until) _due.Add(pair.Key);
+            foreach (long id in _due)
+            {
+                var conn = _yielding[id].Conn;
+                _yielding.Remove(id);
+                if (_claimed.Contains(id) || conn == null || !conn.isReady) continue;
+                if (_items.TryGetValue(id, out var item) && item != null) Grant(conn, id, item);
+            }
+        }
+
+        private static bool SomeoneElseNear(NetworkConnectionToClient conn, Vector3 at)
+        {
+            foreach (var survivor in NetworkSurvivor.All)
+                if (survivor != null && survivor.connectionToClient != conn && !survivor.Down
+                    && (survivor.transform.position - at).sqrMagnitude <= YieldRange * YieldRange) return true;
+            return false;
+        }
+
+        private static void OnServerItemCrack(NetworkConnectionToClient conn, Msg.ItemCrack msg)
+        {
+            var sync = Instance;
+            if (sync == null || sync._claimed.Contains(msg.Id)) return; // 이미 누가 줍거나 깼다
+            if (!sync._items.TryGetValue(msg.Id, out var item) || item == null)
+            {
+                conn.Send(new Msg.ItemTaken { Id = msg.Id, By = -1 }); // 방장에게 없는 것(OnServerItemClaim과 같음)
+                return;
+            }
+            if (item.Type != ResourceType.Coconut || !HostAuthority.HostAuthorityServer.AllowCrack(conn, item.transform.position)) return;
+            int left = item.Amount - 1;
+            // 같은 프레임에 온 다음 부탁이 옛 개수로 판정되지 않게 방장 것은 바로 바꾼다.
+            if (left > 0) item.SetAmount(left);
+            else sync._claimed.Add(msg.Id);
+            NetworkServer.SendToReady(new Msg.ItemCracked { Id = msg.Id, Left = left, By = SlotOf(conn) });
         }
 
         private static void OnServerDig(NetworkConnectionToClient conn, Msg.DigRequest msg)
@@ -408,6 +476,22 @@ namespace ProjectCE.Features.LocalMulti
             }
             sync._items.Remove(msg.Id);
             Destroy(item.gameObject);
+        }
+
+        private static void OnItemCracked(Msg.ItemCracked msg)
+        {
+            var sync = Instance;
+            if (sync == null) return;
+            var survivor = LocalIslandBootstrap.LocalSurvivor;
+            var at = survivor != null ? survivor.position : Vector3.zero;
+            if (sync._items.TryGetValue(msg.Id, out var item) && item != null)
+            {
+                at = item.transform.position;
+                item.SetAmount(msg.Left);
+            }
+            if (msg.Left <= 0) sync._items.Remove(msg.Id);
+            // 이 PC에서는 그사이 사라졌어도 방장이 허락한 것은 받는다.
+            if (msg.By == LocalSession.Slot && survivor != null && survivor.TryGetComponent<ResourceGatherer>(out var gatherer)) gatherer.TakeCracked(at);
         }
 
         private static void OnItemSnapshot(Msg.ItemSnapshot msg)

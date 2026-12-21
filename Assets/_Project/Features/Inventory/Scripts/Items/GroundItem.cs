@@ -8,7 +8,7 @@ namespace ProjectCE.Features.Inventory
     /// 바닥에 떨어진 재료(기획서 5장 채집·줍기). 채집하거나 가방에서 버리면 생깁니다.
     /// 튀어 올랐다 땅에 떨어지고, 아무도 줍지 않으면 3분 뒤 사라집니다(죽어서 쏟은 가방은 5분). 가까이 있어도 합치지 않습니다.
     /// 누운 뒤에도 가끔 발밑을 살펴, 받치던 것(땅·판자·바위·통나무)이 없어지면 다시 떨어집니다(12-17).
-    /// 줍기는 ResourceGatherer가 반경 2m 안의 것을 끌어당겨 가방에 넣습니다.
+    /// 줍기는 ResourceGatherer가 반경 2m 안의 것을 자동으로 끌어당겨 가방에 넣습니다(12-21).
     /// 손에 드는 모델을 눕혀 보여 주고, 모델이 없으면 재료 색의 기본 도형으로 보여 줍니다.
     /// 풀에 묻히지 않게 작은 것은 최소 크기로 키우고, 땅에 닿으면 살짝 떠서 천천히 돕니다(12-14). 보이는 모양만 바뀌고 줍기 거리·저장 위치는 그대로입니다.
     /// </summary>
@@ -37,7 +37,7 @@ namespace ProjectCE.Features.Inventory
         private float _flyTime;
         private Vector3 _flyFrom;
         private object _blockedFor;
-        private float _blockedUntil;
+        private float _blockedAt;
 
         public static IReadOnlyList<GroundItem> All => Items;
 
@@ -50,8 +50,17 @@ namespace ProjectCE.Features.Inventory
         /// </summary>
         public static System.Func<GroundItem, bool> PickupGate;
 
+        /// <summary>
+        /// 코코넛 깨기 허락(12-21). 없으면(싱글) 바로 깬다. 있으면 true일 때만 바로 깨고, false면 방장의 답을 기다린다:
+        /// 두 사람이 같은 코코넛을 함께 깨거나, 한 사람이 깨는 사이 다른 사람이 주워 늘어나지 않게.
+        /// </summary>
+        public static System.Func<GroundItem, bool> CrackGate;
+
         /// <summary>멀티에서 PC끼리 같은 아이템을 가리키는 번호. 0이면 이 PC에만 있는 것.</summary>
         public long NetId { get; set; }
+
+        /// <summary>방장만 씀: 가방에서 이것을 버린 사람의 접속 번호. 버린 것이 아니면 -1. 옆에 다른 사람이 있으면 그 사람에게 먼저 준다.</summary>
+        public int DroppedBy { get; set; } = -1;
 
         // 줍기 허락을 기다리는 사람과 기다림을 그만둘 시각.
         private Transform _pendingPicker;
@@ -73,10 +82,27 @@ namespace ProjectCE.Features.Inventory
             Items.Clear();
             Spawned = null;
             PickupGate = null;
+            CrackGate = null;
         }
 
-        /// <summary>at에서 튀어나오는 재료를 만듭니다. blockedFor가 있으면 그 줍는 이가 blockSeconds 동안 줍지 못합니다(내가 버린 것).</summary>
-        public static GroundItem Spawn(ResourceType type, int amount, Vector3 at, Vector3 velocity, object blockedFor = null, float blockSeconds = 0,
+        /// <summary>묶음의 개수를 바꾼다(코코넛을 하나 깸). 0이면 없앤다.</summary>
+        public void SetAmount(int amount)
+        {
+            if (amount <= 0)
+            {
+                // 지우는 것은 프레임 끝이라, 그 사이에 줍거나 또 깨지 못하게 먼저 끈다.
+                gameObject.SetActive(false);
+                Destroy(gameObject);
+                return;
+            }
+            if (amount == Amount) return;
+            Amount = amount;
+            if (_visual != null) Destroy(_visual.gameObject);
+            BuildVisual(amount);
+        }
+
+        /// <summary>at에서 튀어나오는 재료를 만듭니다. blockedFor가 있으면 그 사람에게는 잠깐 자동으로 줍히지 않습니다(내가 버린 것, <see cref="BlockFor"/>).</summary>
+        public static GroundItem Spawn(ResourceType type, int amount, Vector3 at, Vector3 velocity, object blockedFor = null,
             float lifeSeconds = LifeSeconds, int durability = 0)
         {
             var go = new GameObject("Ground_" + type);
@@ -87,8 +113,8 @@ namespace ProjectCE.Features.Inventory
             item.Durability = ItemDurability.Normalize(type, durability);
             item._velocity = velocity;
             item._dieAt = Time.time + lifeSeconds;
-            item._blockedFor = blockedFor;
-            item._blockedUntil = Time.time + blockSeconds;
+            item.BlockFor(blockedFor);
+
             item.BuildVisual(amount);
             Spawned?.Invoke(item, velocity);
             return item;
@@ -144,17 +170,24 @@ namespace ProjectCE.Features.Inventory
             if (to != null && !Flying) FlyTo(to);
         }
 
-        public bool BlockedFor(object picker) => picker == _blockedFor && Time.time < _blockedUntil;
+        /// <summary>picker가 방금 버린 것인지. 그동안은 자동으로 줍지 않는다(E로는 주울 수 있다).</summary>
+        public bool BlockedFor(object picker) => _blockedFor != null && picker == _blockedFor;
 
         /// <summary>
-        /// picker가 seconds 동안 줍지 못하게 한다. 멀티에서 내가 버린 것을 방장이 대신 만들어 보내 주면(방장 판정)
-        /// 내 PC의 사본에는 Spawn의 blockedFor가 없어서, 받은 뒤 이걸로 막는다.
+        /// picker가 자동으로 줍지 못하게 한다. 버리자마자 도로 들어오지 않고 옆 사람이 먼저 줍게 하려는 것이라, 잠깐 뒤나 멀어지면 푼다(<see cref="Unblock"/>, ResourceGatherer).
+        /// 멀티에서 내가 버린 것을 방장이 대신 만들어 보내 주면(방장 판정) 내 PC의 사본에는 Spawn의 blockedFor가 없어서, 받은 뒤 이걸로 막는다.
         /// </summary>
-        public void BlockFor(object picker, float seconds)
+        public void BlockFor(object picker)
         {
             _blockedFor = picker;
-            _blockedUntil = Time.time + seconds;
+            _blockedAt = Time.time;
         }
+
+        /// <summary>막은 뒤 지난 시간(초).</summary>
+        public float BlockedSeconds => Time.time - _blockedAt;
+
+        /// <summary>버린 사람도 이제 자동으로 줍는다.</summary>
+        public void Unblock() => _blockedFor = null;
 
         /// <summary>target 쪽으로 날아가기 시작합니다. 도착하면 Arrived가 true.</summary>
         public void FlyTo(Transform target)
@@ -181,7 +214,8 @@ namespace ProjectCE.Features.Inventory
                 transform.localScale = Vector3.one * Mathf.Lerp(1, .4f, t);
                 return;
             }
-            if (Time.time >= _dieAt)
+            // 줍기 허락을 기다리는 사이에 사라지면, 방장이 허락한 것을 받지 못하고 잃는다.
+            if (Time.time >= _dieAt && !Pending)
             {
                 Destroy(gameObject);
                 return;

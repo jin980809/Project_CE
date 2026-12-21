@@ -775,7 +775,7 @@ namespace ProjectCE.Features.Hunting
         internal Critter NearestDead(Vector3 from, float range, float height)
         {
             Critter best = null;
-            float bestGap = range * range;
+            var pick = new ProjectCE.Core.InteractPick();
             foreach (var c in critters)
             {
                 if (c.state != State.Dead || c.carried || c.body == null || !c.body.isKinematic) continue;
@@ -784,9 +784,7 @@ namespace ProjectCE.Features.Hunting
                 // E 대상은 캐릭터 정면에 있는 것만(12-11, Core InteractFacing).
                 if (!ProjectCE.Core.InteractFacing.Faces(from, Middle(c))) continue;
                 gap.y = 0;
-                if (gap.sqrMagnitude >= bestGap) continue;
-                bestGap = gap.sqrMagnitude;
-                best = c;
+                if (gap.sqrMagnitude < range * range && pick.Take(Middle(c), gap.sqrMagnitude)) best = c;
             }
             return best;
         }

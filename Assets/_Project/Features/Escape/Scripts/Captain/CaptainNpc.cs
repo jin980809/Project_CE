@@ -134,11 +134,13 @@ namespace ProjectCE.Features.Escape
 
         public void SayFull() => Say(T.Format(T.FullLine, EscapeFuel.CansPoured));
 
-        private void OnPoured(float added, float liters, int slot)
+        private void OnPoured(FuelCan can, float liters, int slot)
         {
             int cans = EscapeFuel.CansPoured;
             string line;
-            if (EscapeFuel.Ready) line = T.PourReadyLine;
+            // 세지 않는 통은 개수가 그대로라, 아래로 내려가면 이미 한 말(수리 시작 등)을 또 한다.
+            if (can != null && !can.Counts) line = T.TraceLine;
+            else if (EscapeFuel.Ready) line = T.PourReadyLine;
             else if (cans == T.RepairStartCans) line = T.RepairStartLine;
             else if (cans == T.RepairedCans) line = T.RepairedLine;
             else line = T.PourLine;

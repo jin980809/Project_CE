@@ -67,6 +67,7 @@ namespace ProjectCE.Features.WorldGen
                 chosen.Add(coast[best]);
                 coast.RemoveAt(best);
             }
+            // 순서를 바꾸지 말 것: 맨 앞(시작 위치 가까운 해안)이 탈출 개수에 들어가는 첫 통이다(IslandWorld.IsFirstCan).
             foreach (var p in chosen)
                 Add(map, IslandLandmarkKind.FuelCan, IslandLandmarkKind.FuelCan, p, 0f, 0.5f, 0f, small: true);
             if (chosen.Count < TraceCans) map.LandmarkErrors.Add($"자연배치 연료통: {chosen.Count}개 < {TraceCans}개");

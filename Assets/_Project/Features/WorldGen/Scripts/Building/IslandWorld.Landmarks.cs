@@ -183,7 +183,7 @@ namespace ProjectCE.Features.WorldGen
                 go = OnGround(prefab, root, l.Position, yaw, 0f);
             }
             if (go == null) return;
-            var site = FuelSiteOf(l);
+            var site = IsFirstCan(l) ? FuelSite.Start : FuelSiteOf(l);
             go.name = "FuelCan_" + site;
             if (site == FuelSite.BigTree && _greatTreeDrop != null) _greatTreeDrop.Can = go;
             if (site == FuelSite.BoarHabitat && _ramRock != null) _ramRock.Can = go;
@@ -191,6 +191,15 @@ namespace ProjectCE.Features.WorldGen
             var show = site == FuelSite.BigTree ? _greatTreeShow : site == FuelSite.BoarHabitat ? _ramRockShow : site == FuelSite.WolfHabitat ? _denShow : null;
             if (show != null) show.Can = go;
             EscapeSites.AddFuelCan(go, site);
+        }
+
+        // 자연배치 통 가운데 시작 위치 200m 안의 첫 통인지. 생성이 첫 통을 가장 먼저 적으므로(IslandLandmarks.PlaceTraceFuel) 맨 앞의 것이다.
+        // 첫 통은 탈출 개수에 들어가고 나머지 미량 통은 들어가지 않아서 구분한다(12-21 기획 C04).
+        private bool IsFirstCan(in IslandLandmark l)
+        {
+            foreach (var other in Map.Landmarks)
+                if (other.Kind == IslandLandmarkKind.FuelCan && other.Site == IslandLandmarkKind.FuelCan) return other.Position == l.Position;
+            return false;
         }
 
         /// <summary>생성 데이터의 연료통 소속 → 탈출 기능이 양을 고르는 구조물 종류(L02).</summary>
