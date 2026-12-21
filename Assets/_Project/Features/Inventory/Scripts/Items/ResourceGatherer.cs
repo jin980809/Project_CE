@@ -52,6 +52,8 @@ namespace ProjectCE.Features.Inventory
         // 맨손으로 작은 나무를 베는 중인지, 그리고 아직 안 센 손질 수. 맨손은 도끼의 2배를 쳐야 한 번 찍은 것으로 센다(12-18 사용자).
         private bool _bareHanded;
         private int _handHits;
+        // 손질하던 나무. 손을 뗐다가 다시 쳐도 채워 둔 칸이 줄지 않게 기억한다.
+        private ResourceNode _handNode;
         private const int HandHitsPerStrike = 2;
         private float _nextStrikeAt;
         private const float FallbackStrikeSeconds = 1.6f;
@@ -76,6 +78,11 @@ namespace ProjectCE.Features.Inventory
         public ResourceNode Nearby => _nearby;
         public ResourceNode Aimed => _aimed;
         public ResourceNode Chopping => _chopping;
+        /// <summary>지금 캐는 것의 진행 막대 칸 수. 맨손은 도끼의 2배(2칸짜리 나무가 4칸)이고 한 번 칠 때마다 한 칸씩 찬다.</summary>
+        public int ChopSegments => _chopping == null ? 0 : _chopping.ChopSegments * (_bareHanded ? HandHitsPerStrike : 1);
+        /// <summary>지금 캐는 것의 진행도(0~1). 맨손은 아직 한 번으로 안 센 손질까지 더한다.</summary>
+        public float ChopProgress => _chopping == null ? 0f
+            : _chopping.ChopProgress + (_bareHanded && ChopSegments > 0 ? (float)_handHits / ChopSegments : 0f);
 
         public string Prompt
         {
@@ -219,7 +226,8 @@ namespace ProjectCE.Features.Inventory
                 _chopping = _aimed;
                 _lastStrikes = _worker.ChopStrikes;
                 _bareHanded = !HoldsTool(_aimed);
-                _handHits = 0;
+                if (!_bareHanded || _handNode != _aimed) _handHits = 0;
+                _handNode = _bareHanded ? _aimed : null;
                 _nextStrikeAt = Time.time + FallbackStrikeSeconds;
                 _chopPoint = TargetOf(_aimed);
                 _worker.BeginChop(_chopPoint);

@@ -51,12 +51,12 @@ namespace ProjectCE.Features.Inventory
             if (!string.IsNullOrEmpty(prompt)) bottom = DrawMessage(prompt, centerY, s);
             var tree = _gatherer != null ? _gatherer.Chopping : null;
             if (tree == null && !digging) return;
-            float progress = digging ? _digger.Progress : tree.ChopProgress;
+            float progress = digging ? _digger.Progress : _gatherer.ChopProgress;
             Rect bar = new Rect(Screen.width * .5f - 120 * s, bottom + 6 * s, 240 * s, 10 * s);
             Draw(bar, new Color(.17f, .21f, .2f, 1));
             Draw(new Rect(bar.x, bar.y, bar.width * progress, bar.height), Accent);
-            // 나무·통나무·바위는 찍는 횟수만큼 칸을 나눠, 한 번 찍을 때마다 한 칸씩 찬다(12-15).
-            int segments = digging ? 0 : tree.ChopSegments;
+            // 나무·통나무·바위는 찍는 횟수만큼 칸을 나눠, 한 번 찍을 때마다 한 칸씩 찬다(12-15). 맨손이면 칸이 2배(12-21).
+            int segments = digging ? 0 : _gatherer.ChopSegments;
             if (segments > 1 && segments <= 32)
             {
                 float gap = Mathf.Max(1f, 2f * s);

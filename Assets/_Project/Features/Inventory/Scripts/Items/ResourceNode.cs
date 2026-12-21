@@ -66,12 +66,11 @@ namespace ProjectCE.Features.Inventory
         private List<Renderer> _sources;
         // 크기에 맞춘 찍는 횟수. 섬에 놓인 뒤 크기가 정해지므로 처음 찍을 때 잰다(0 = 아직 안 잼).
         private int _strikesNeeded;
-        // 같은 종류 중 이 나무 크기가 어디쯤인지(0 = 가장 작음, 1 = 가장 큼). 찍는 횟수를 잴 때 같이 정한다(-1 = 아직).
-        private float _sizeRank = -1f;
+
         // 크기로 정한 이 나무의 목재 총량(12-18 기획 6~12개). 0 = 나무가 아니거나 아직 안 잼.
         private int _woodTotal;
-        // 이 비율 아래(가장 작은 쪽 1/3)의 나무는 도끼 없이 맨손으로 벨 수 있다(12-18 사용자).
-        private const float SmallTreeRank = 1f / 3f;
+        // 도끼로 이만큼 찍으면 쓰러지는(2칸짜리) 나무만 도끼 없이 맨손으로 벨 수 있다(12-21 사용자).
+        private const int SmallTreeStrikes = 2;
         // 쓰러진 통나무의 남은 토막 수 / 캐다 만 바위의 남은 돌 수. -1 = 손대지 않음(통나무 없음).
         private int _pieces = -1;
         // 쓰러진 쪽(°, 월드 y축). 멀티·저장으로 같은 쪽에 눕힌다.
@@ -140,8 +139,8 @@ namespace ProjectCE.Features.Inventory
         public int ShapeVersion { get; private set; }
         /// <summary>이 나무·바위를 다 캐는 데 찍는 횟수. 크기에 따라 다르다.</summary>
         public int StrikesNeeded => RequiresChop ? SizedStrikes() : 0;
-        /// <summary>도끼 없이 맨손으로 벨 수 있는 작은 나무(서 있는 것·쓰러진 통나무 모두). 섬의 나무 중 가장 작은 쪽 1/3.</summary>
-        public bool SmallTree => IsTree && _chopBySize && StrikesNeeded > 0 && _sizeRank >= 0f && _sizeRank <= SmallTreeRank;
+        /// <summary>도끼 없이 맨손으로 벨 수 있는 작은 나무(서 있는 것·쓰러진 통나무 모두). 도끼로는 2칸짜리.</summary>
+        public bool SmallTree => IsTree && _chopBySize && StrikesNeeded <= SmallTreeStrikes;
         /// <summary>지금 찍고 있는 것의 진행도(0~1): 서 있는 나무, 누운 통나무, 바위 각각.</summary>
         public float ChopProgress =>
             !RequiresChop ? 0f
@@ -304,11 +303,7 @@ namespace ProjectCE.Features.Inventory
         {
             if (_strikesNeeded > 0) return _strikesNeeded;
             int fewest = Mathf.Max(1, _fewestStrikes), most = Mathf.Max(fewest, _mostStrikes);
-            if (!_chopBySize)
-            {
-                _sizeRank = 1f;
-                return _strikesNeeded = Mathf.RoundToInt((fewest + most) * .5f);
-            }
+            if (!_chopBySize) return _strikesNeeded = Mathf.RoundToInt((fewest + most) * .5f);
             // 같은 종류의 베는 채집물 중 가장 작은 키·가장 큰 키 사이에서 이 나무가 어디쯤인지.
             float min = float.PositiveInfinity, max = float.NegativeInfinity;
             foreach (var node in Nodes)
@@ -322,7 +317,7 @@ namespace ProjectCE.Features.Inventory
             float mine = Height();
             // 크기가 다 같거나 잴 수 없으면 가운데 값.
             float t = mine > 0f && max - min > .1f ? Mathf.InverseLerp(min, max, mine) : .5f;
-            _sizeRank = t;
+
             _strikesNeeded = Mathf.RoundToInt(Mathf.Lerp(fewest, most, t));
             // 12-18 기획: 나무는 크기에 따라 쓰러뜨리기 2~5번 + 토막 2~5번(합쳐 4~10), 목재 6~12개. 프리팹 값은 그대로 두고 여기서 정한다.
             if (_type == ResourceType.Wood)
