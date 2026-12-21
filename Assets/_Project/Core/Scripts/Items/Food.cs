@@ -65,14 +65,14 @@ namespace ProjectCE.Core
             }
         }
 
-        /// <summary>먹으면 바로 차는 HP(12-18 기획). 날것·열매·버섯·작은 날고기·탄 음식 10, 구운 고기·생선 20, 물은 없음.</summary>
+        /// <summary>먹으면 바로 차는 HP(12-18 기획). 12-21 절반으로 줄임: 날것·열매·버섯·작은 날고기·탄 음식·코코넛 과육 5, 구운 고기·생선 10, 물은 없음.</summary>
         public static float Heal(ResourceType type)
         {
             switch (type)
             {
                 case ResourceType.RoastMeat:
                 case ResourceType.RoastFish:
-                case ResourceType.SmallRoastMeat: return 20;
+                case ResourceType.SmallRoastMeat: return 10;
                 case ResourceType.Meat:
                 case ResourceType.Fish:
                 case ResourceType.SmallMeat:
@@ -80,7 +80,7 @@ namespace ProjectCE.Core
                 case ResourceType.Berry:
                 case ResourceType.PoisonBerry:
                 case ResourceType.Mushroom:
-                case ResourceType.PoisonMushroom: return 10;
+                case ResourceType.PoisonMushroom:
                 case ResourceType.CoconutFlesh: return 5;
                 default: return 0;
             }
