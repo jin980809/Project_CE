@@ -55,6 +55,8 @@ namespace ProjectCE.Features.WorldGen
 
         [Header("Terrain 표시 (쿼터뷰 기준)")]
         public float DetailDistance = 80f;
+        [Tooltip("풀·해초를 그리는 비율. 1이면 배치한 만큼 다 그리고, 줄이면 고르게 솎아 그립니다(배치 데이터는 그대로)")]
+        [Range(0f, 1f)] public float DetailDensity = 1f;
         public float TreeDistance = 400f;
         public float TreeBillboardDistance = 120f;
         [Tooltip("낮을수록 지형이 정확합니다. 크게 하면 물가 경사가 뭉개져 파도선이 계단처럼 보입니다.")]

@@ -477,7 +477,7 @@ namespace ProjectCE.Features.WorldGen
             var terrain = go.GetComponent<Terrain>();
             if (_profile.TerrainMaterial != null) terrain.materialTemplate = _profile.TerrainMaterial;
             terrain.detailObjectDistance = _profile.DetailDistance;
-            terrain.detailObjectDensity = 1f;
+            terrain.detailObjectDensity = _profile.DetailDensity;
             terrain.treeDistance = _profile.TreeDistance;
             terrain.treeBillboardDistance = _profile.TreeBillboardDistance;
             terrain.treeCrossFadeLength = 5f;
