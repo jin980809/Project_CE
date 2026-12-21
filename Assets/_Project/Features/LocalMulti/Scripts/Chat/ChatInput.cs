@@ -22,6 +22,8 @@ namespace ProjectCE.Features.LocalMulti
         private NetworkSurvivor _avatar;
         private ChatBubbles _bubbles;
         private bool _open;
+        // 메뉴를 닫은 Enter로 채팅이 같이 열리지 않게 지난 프레임에 막혀 있었는지 본다(기능마다 Update 순서가 다름).
+        private bool _blockedLastFrame = true;
         private string _text = "";
         private int _sendFrame = -1;
         private GUIStyle _style, _hintStyle;
@@ -38,12 +40,14 @@ namespace ProjectCE.Features.LocalMulti
             if (keyboard == null || _avatar == null) return;
             // 가방 창이 열리거나 기믹 연출이 시작되면 그쪽이 먼저다.
             bool blocked = PlayerFocus.CursorWanted || GimmickCutscene.Playing || LocalIslandBootstrap.LocalSurvivor == null;
+            bool wasBlocked = _blockedLastFrame;
+            _blockedLastFrame = blocked;
             // 글 칸이 받는 키 대신 키보드를 직접 본다. 누르고 있을 때 반복되는 Enter로 열렸다 닫혔다 하지 않게.
             bool enter = keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame;
             if (!_open)
             {
                 // Alt+Enter는 전체 화면 전환이다.
-                if (enter && !blocked && Application.isFocused && !keyboard.altKey.isPressed) Open();
+                if (enter && !blocked && !wasBlocked && Application.isFocused && !keyboard.altKey.isPressed) Open();
                 return;
             }
             if (blocked || keyboard.escapeKey.wasPressedThisFrame)

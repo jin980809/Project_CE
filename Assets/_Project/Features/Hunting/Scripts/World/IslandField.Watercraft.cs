@@ -111,7 +111,7 @@ namespace ProjectCE.Features.Hunting
                     LeaveRaft(false);
                     return false;
                 }
-                bool controls = Application.isFocused && !PlayerFocus.CursorWanted;
+                bool controls = Application.isFocused && !PlayerFocus.MoveBlocked;
                 if (controls && HuntInput.InteractTapped)
                 {
                     HuntInput.ConsumeInteract();

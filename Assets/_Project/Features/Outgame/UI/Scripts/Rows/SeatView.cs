@@ -9,11 +9,11 @@ namespace ProjectCE.Features.Outgame
     /// </summary>
     public sealed class SeatView : MonoBehaviour
     {
-        // 원래 아웃게임 색: 방장·준비완료는 강조(금색), 준비 중은 어두운 칸
-        private static readonly Color Strong = new Color(.93f, .76f, .42f, 1f);
-        private static readonly Color StrongText = new Color(.12f, .09f, .04f, 1f);
-        private static readonly Color Weak = new Color(.11f, .15f, .14f, 1f);
-        private static readonly Color WeakText = new Color(1f, 1f, 1f, .55f);
+        // 12-21: 상태 칸이 작은 주황 판자 그림이 되어 색은 판자에 곱하는 밝기다. 방장·준비완료는 밝은 판자, 준비 중은 어둡게 바랜 판자에 옅은 글씨.
+        private static readonly Color Strong = Color.white;
+        private static readonly Color StrongText = new Color(.24f, .16f, .08f, 1f);
+        private static readonly Color Weak = new Color(.62f, .6f, .56f, .9f);
+        private static readonly Color WeakText = new Color(.24f, .16f, .08f, .6f);
 
         [SerializeField] private GameObject _filled;
         [SerializeField] private GameObject _empty;
@@ -25,12 +25,8 @@ namespace ProjectCE.Features.Outgame
         public void Set(RoomMember member, bool isMe, int seat)
         {
             Show(true, seat);
-            var name = member.Nickname;
-            if (isMe)
-            {
-                name = member.IsHost ? "나 (방장)" : "나";
-            }
-
+            // 12-21 피드백: 내 자리도 "나 (방장)" 대신 실제 닉네임을 보인다(방장 여부는 아래 상태 판자가 알려 줌).
+            var name = string.IsNullOrEmpty(member.Nickname) && isMe ? "나" : member.Nickname;
             Write(_name, name);
             var strong = member.IsHost || member.Ready;
             Write(_badgeText, member.IsHost ? "방장" : member.Ready ? "준비완료" : "준비 중");

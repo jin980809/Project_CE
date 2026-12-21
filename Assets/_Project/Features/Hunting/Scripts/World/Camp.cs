@@ -27,7 +27,6 @@ namespace ProjectCE.Features.Hunting
         static readonly float[] StationPlaces = { -.255f, -.085f, .085f, .255f };
         const float StationMeatScale = 1.3f, StationFishScale = .75f;
         static readonly Color Raw = new Color(.78f, .27f, .25f), Done = new Color(.55f, .32f, .15f), Black = new Color(.11f, .08f, .07f);
-        const float NoticeSeconds = 2.5f;
 
         sealed class Piece
         {
@@ -66,8 +65,7 @@ namespace ProjectCE.Features.Hunting
         readonly Material paint, flameMaterial;
         readonly Mesh meatMesh, smallMeatMesh, fishMesh;
         readonly System.Collections.Generic.List<Mesh> meshes = new System.Collections.Generic.List<Mesh>();
-        float clock, noticeUntil;
-        string notice;
+        float clock;
         GUIStyle style;
 
         public Vector3 Fire => root.position;
@@ -250,12 +248,8 @@ namespace ProjectCE.Features.Hunting
         // 가진 것을 모두 잃는다(생존자 기절). 꼬챙이에서 굽고 있는 고기는 모닥불에 그대로 남는다.
         public void Clear() => System.Array.Clear(counts, 0, counts.Length);
 
-        public void Notify(string text)
-        {
-            notice = text;
-            // 시각으로 재야 한다. 치운 본진 모닥불(Retire)은 Tick을 받지 않아 남은 시간을 줄이는 방식이면 알림이 사라지지 않는다(12-14).
-            noticeUntil = Time.time + NoticeSeconds;
-        }
+        // 12-21: 알림은 Shared GameNotice 한 곳에서 그린다(채집·건설·시설 알림과 같은 모양·자리, 최대 3줄).
+        public void Notify(string text) => ProjectCE.Shared.UI.GameNotice.Post(text);
 
         // ---- The fire
 
@@ -822,13 +816,6 @@ namespace ProjectCE.Features.Hunting
                 if (Store != null || counts[i] == 0) continue;
                 Line(new Rect(14 * unit, y, 400 * unit, 24 * unit), Names[i] + " " + counts[i], unit);
                 y += 24 * unit;
-            }
-            if (notice != null && Time.time < noticeUntil)
-            {
-                style.fontSize = Mathf.RoundToInt(20 * unit);
-                style.alignment = TextAnchor.MiddleCenter;
-                Line(new Rect(0, Screen.height * .64f, Screen.width, 30 * unit), notice, unit);
-                style.alignment = TextAnchor.UpperLeft;
             }
         }
 

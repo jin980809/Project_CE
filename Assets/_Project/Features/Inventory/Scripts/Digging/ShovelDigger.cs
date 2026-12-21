@@ -31,8 +31,6 @@ namespace ProjectCE.Features.Inventory
         private float _progress;
         private Vector3 _spot;
         private string _hint;
-        private string _message;
-        private float _messageUntil;
         private LineRenderer _ring;
         private Material _ringMaterial;
         private Vector3 _ringAt;
@@ -44,7 +42,6 @@ namespace ProjectCE.Features.Inventory
         {
             get
             {
-                if (Time.unscaledTime < _messageUntil) return _message;
                 if (_digging) return "땅 파는 중  ·  좌클릭에서 손을 떼면 멈춥니다";
                 return _hint;
             }
@@ -130,11 +127,8 @@ namespace ProjectCE.Features.Inventory
             _worker?.StopDig();
         }
 
-        private void ShowMessage(string message)
-        {
-            _message = message;
-            _messageUntil = Time.unscaledTime + 1.5f;
-        }
+        // 12-21: 삽 알림도 생존·채집 알림과 같은 자리·모양(Shared GameNotice).
+        private void ShowMessage(string message) => ProjectCE.Shared.UI.GameNotice.Post(message);
 
         // ---- 미리보기 원 ----
 

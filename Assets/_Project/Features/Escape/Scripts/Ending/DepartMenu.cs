@@ -1,4 +1,5 @@
 using ProjectCE.Core;
+using ProjectCE.Shared.UI;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -14,7 +15,6 @@ namespace ProjectCE.Features.Escape
         public static bool IsOpen { get; private set; }
 
         private static DepartMenu _instance;
-        private GUIStyle _title, _body, _button;
         private int _openedFrame;
 
         private static EscapeTuning T => EscapeTuning.Current;
@@ -66,43 +66,66 @@ namespace ProjectCE.Features.Escape
             else if (keyboard.digit2Key.wasPressedThisFrame || keyboard.escapeKey.wasPressedThisFrame) Choose(false);
         }
 
+        // 떠난다를 고르면 되돌릴 수 없다는 확인 팝업을 한 번 더 띄운다(UI/UX 기획서 5.4 "탈출하기 선택 시 1회 확인 팝업").
         private static void Choose(bool depart)
         {
             SetOpen(false);
-            if (depart) EscapeFuel.RequestDepart();
+            if (!depart) return;
+            string body = EscapeFuel.Ready
+                ? "비행기에 오르면 되돌릴 수 없어요.\n정말 섬을 떠날까요?"
+                : "연료가 모자라 돌아오게 될 거예요.\n그래도 떠날까요?";
+            GamePopup.Close("탈출", body, "떠나기", EscapeFuel.RequestDepart, "취소", null, danger: true);
         }
 
+        private static Texture2D _portrait;
+        private static bool _portraitLoaded;
+
+        // 시안 21 톤: 왼쪽 기장 초상화, 오른쪽 말과 연료 게이지(탈출 기준선), 아래 [1] 떠난다 [2] 아직 남는다.
         private void OnGUI()
         {
             if (!IsOpen) return;
-            float s = Mathf.Clamp(Screen.width / 1280f, .6f, 1.5f);
-            if (_title == null)
+            if (!_portraitLoaded)
             {
-                _title = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
-                _title.normal.textColor = Color.white;
-                _body = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, wordWrap = true };
-                _body.normal.textColor = new Color(.9f, .9f, .9f);
-                _button = new GUIStyle(GUI.skin.button);
+                _portraitLoaded = true;
+                _portrait = Resources.Load<Texture2D>("Shared/UI/Portraits/Pilot");
             }
-            _title.fontSize = Mathf.RoundToInt(22 * s);
-            _body.fontSize = Mathf.RoundToInt(16 * s);
-            _button.fontSize = Mathf.RoundToInt(17 * s);
 
-            var box = new Rect(Screen.width * .5f - 220 * s, Screen.height * .5f - 110 * s, 440 * s, 220 * s);
-            var old = GUI.color;
-            GUI.color = new Color(.03f, .04f, .05f, .9f);
-            GUI.DrawTexture(box, Texture2D.whiteTexture);
-            GUI.color = old;
+            GUI.depth = -8;
+            float s = GameUi.Scale, w = 460 * s, h = 210 * s, pad = 16 * s;
+            var box = new Rect((Screen.width - w) * .5f, Screen.height * .62f - h * .5f, w, h);
+            GameUi.Panel(box);
 
-            int cans = EscapeFuel.CansPoured;
-            string info = EscapeFuel.Ready
-                ? "연료통 " + cans + " / " + T.RequiredCans + "\n연료가 충분해. 지금 떠나면 섬을 벗어날 수 있어."
-                : "연료통 " + cans + " / " + T.RequiredCans + "\n연료가 모자라. 지금 떠나면 돌아오게 될 거야.";
-            GUI.Label(new Rect(box.x, box.y + 14 * s, box.width, 34 * s), "비행기로 떠날까?", _title);
-            GUI.Label(new Rect(box.x + 20 * s, box.y + 52 * s, box.width - 40 * s, 80 * s), info, _body);
-            float bw = 170 * s, bh = 42 * s, by = box.yMax - bh - 18 * s;
-            if (GUI.Button(new Rect(box.center.x - bw - 10 * s, by, bw, bh), "[1] 떠난다", _button)) Choose(true);
-            if (GUI.Button(new Rect(box.center.x + 10 * s, by, bw, bh), "[2] 아직 남는다", _button)) Choose(false);
+            float portraitW = 0;
+            if (_portrait != null)
+            {
+                portraitW = 130 * s;
+                float ph = portraitW * _portrait.height / _portrait.width;
+                // 초상화는 상자 왼쪽 위로 조금 튀어나오게.
+                GUI.DrawTexture(new Rect(box.x + 6 * s, box.yMax - ph - 6 * s, portraitW, ph), _portrait, ScaleMode.ScaleToFit, true);
+            }
+
+            float x = box.x + pad + portraitW, cw = box.xMax - pad - x;
+            GameUi.Text(new Rect(x, box.y + pad, cw, 22 * s), "기장", 11, GameUi.Gold, TextAnchor.MiddleLeft, true);
+            GameUi.Text(new Rect(x, box.y + pad + 20 * s, cw, 24 * s), "비행기로 떠날까?", 15, GameUi.Paper, TextAnchor.MiddleLeft, true);
+
+            // 연료 게이지: 넣은 연료통 / 필요한 연료통, 탈출 기준선.
+            int cans = EscapeFuel.CansPoured, need = Mathf.Max(1, T.RequiredCans);
+            var gauge = new Rect(x, box.y + pad + 54 * s, cw, 12 * s);
+            if (Event.current.type == EventType.Repaint)
+            {
+                GameUi.Rounded(gauge, GameUi.Slot, 6 * s);
+                float t = Mathf.Clamp01(cans / (float)need);
+                GameUi.Rounded(new Rect(gauge.x, gauge.y, gauge.width * t, gauge.height), EscapeFuel.Ready ? GameUi.Good : GameUi.Gold, 6 * s);
+                GameUi.Rounded(gauge, Texture2D.whiteTexture, GameUi.GoldLine, 6 * s, Mathf.Max(1, s));
+            }
+            GameUi.Text(new Rect(x, gauge.yMax + 2 * s, cw, 18 * s), "연료통 " + cans + " / " + need, 10, GameUi.Muted, TextAnchor.MiddleRight);
+
+            string info = EscapeFuel.Ready ? "연료가 충분해. 지금 떠나면 섬을 벗어날 수 있어." : "연료가 모자라. 지금 떠나면 돌아오게 될 거야.";
+            GameUi.Text(new Rect(x, gauge.yMax + 22 * s, cw, 34 * s), info, 11, EscapeFuel.Ready ? GameUi.Paper : GameUi.Muted, TextAnchor.UpperLeft, false, true);
+
+            float bh = 30 * s, gap = 8 * s, bw = (cw - gap) * .5f, by = box.yMax - pad - bh;
+            if (GameUi.Button(new Rect(x, by, bw, bh), "[1] 떠난다", GameUi.ButtonKind.Primary)) Choose(true);
+            if (GameUi.Button(new Rect(x + bw + gap, by, bw, bh), "[2] 아직 남는다")) Choose(false);
         }
     }
 }

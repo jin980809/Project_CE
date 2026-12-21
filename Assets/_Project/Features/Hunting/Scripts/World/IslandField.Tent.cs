@@ -40,7 +40,7 @@ namespace ProjectCE.Features.Hunting
                 return;
             }
             bool free = Application.isFocused && !PlayerFocus.CursorWanted && !PlayerFocus.HandsFull && !Resting && !swimming
-                && !Health.Fainted && !Effects.Stiff && !Picking && !butchering && !treating && !MovementLocked && !Stunned
+                && !Health.Fainted && !Picking && !butchering && !treating && !MovementLocked && !Stunned
                 && !aiming && !Airborne && !ActionBusy;
             if (!free) return;
             nearTent = NearestTent();

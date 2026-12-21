@@ -196,11 +196,15 @@ namespace ProjectCE.Features.Construction
         {
             if (Event.current.type != EventType.Repaint) return;
             string text;
+            // 12-21 피드백: "[E] 문 열기" 글자 대신 문 옆에 동그란 E만 띄운다(그릴 수 없으면 예전처럼 글자).
+            string door = DoorHint;
+            bool showing = Time.unscaledTime < _reclaimMessageUntil || (ReclaimName != null && _reclaimHeld > 0);
+            if (door != null && !showing && !PlayerFocus.CursorWanted && ProjectCE.Shared.UI.GameUi.WorldKey(_nearDoor.transform)) door = null;
             if (Time.unscaledTime < _reclaimMessageUntil) text = _reclaimMessage;
-            else if (ReclaimName == null) text = DoorHint;
+            else if (ReclaimName == null) text = door;
             else if (_reclaimHeld > 0) text = ReclaimName + " 회수 중  " + Mathf.RoundToInt(100 * Mathf.Clamp01(_reclaimHeld / HoldSeconds)) + "%";
-            else if (_reclaimFar) text = (DoorHint != null ? DoorHint + "  ·  " : string.Empty) + "더 가까이 가면 " + ReclaimName + " 회수";
-            else text = (DoorHint != null ? DoorHint + "  ·  " : string.Empty) + "[우클릭 길게] " + ReclaimName + " 회수";
+            else if (_reclaimFar) text = (door != null ? door + "  ·  " : string.Empty) + "더 가까이 가면 " + ReclaimName + " 회수";
+            else text = (door != null ? door + "  ·  " : string.Empty) + "[우클릭 길게] " + ReclaimName + " 회수";
             if (text == null) return;
             float unit = Mathf.Max(1, Screen.height / 720f);
             if (_reclaimStyle == null)

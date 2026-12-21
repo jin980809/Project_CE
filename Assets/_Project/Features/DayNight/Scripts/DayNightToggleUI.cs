@@ -5,16 +5,18 @@ using UnityEngine.InputSystem;
 
 namespace ProjectCE.Features.DayNight
 {
-    /// <summary>게임 시각을 표시하고 개발 환경에서는 낮밤 전환을 제공합니다.</summary>
+    /// <summary>
+    /// 개발 환경에서 T 키로 낮밤을 바꾼다.
+    /// 12-21 피드백: 오른쪽 위 시각 상자와 "밤으로 (T)" 버튼은 로딩·아웃게임 화면에도 떠서 지웠다. 시각은 미니맵 위 해·달이 보여 준다.
+    /// </summary>
     public sealed class DayNightToggleUI : MonoBehaviour
     {
         [SerializeField] private DayNightCycle _cycle;
+        // 예전 상자 글꼴. 씬·프리팹 참조가 깨지지 않게 칸만 남겨 둔다.
         [SerializeField] private Font _font;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         [SerializeField] private Key _switchKey = Key.T;
-        private GUIStyle _button;
 #endif
-        private GUIStyle _box;
 
         private void Awake()
         {
@@ -28,24 +30,6 @@ namespace ProjectCE.Features.DayNight
             // 시설을 놓는 중에는 T가 판자 눕히기·세우기라 낮밤을 바꾸지 않는다(12-10).
             if (_cycle != null && keyboard != null && !ProjectCE.Core.PlayerFocus.Placing && !ProjectCE.Core.PlayerFocus.Typing && keyboard[_switchKey].wasPressedThisFrame) _cycle.ToggleDayNight();
         }
-
 #endif
-
-        private void OnGUI()
-        {
-            if (_cycle == null) return;
-            if (_box == null)
-            {
-                _box = new GUIStyle(GUI.skin.box) { font = _font, fontSize = 18, alignment = TextAnchor.MiddleCenter };
-            }
-            const float W = 170f;
-            var area = new Rect(Screen.width - W - 16f, 16f, W, 76f);
-            GUI.Box(new Rect(area.x, area.y, W, 32f), (_cycle.IsNight ? "밤 " : "낮 ") + _cycle.ClockText, _box);
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-            _button ??= new GUIStyle(GUI.skin.button) { font = _font, fontSize = 16 };
-            string label = (_cycle.IsNight ? "낮으로" : "밤으로") + " (" + _switchKey + ")";
-            if (GUI.Button(new Rect(area.x, area.y + 38f, W, 34f), label, _button)) _cycle.ToggleDayNight();
-#endif
-        }
     }
 }

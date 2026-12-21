@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using ProjectCE.Core;
+using ProjectCE.Shared.UI;
 using UnityEngine;
 
 namespace ProjectCE.Features.Inventory
@@ -27,10 +28,10 @@ namespace ProjectCE.Features.Inventory
 
         private static readonly Color ListColor = new Color(.09f, .115f, .11f, 1f);
         private static readonly Color HeaderColor = new Color(.11f, .14f, .13f, 1f);
-        private static readonly Color SlotColor = new Color(.13f, .16f, .15f, 1f);
-        private static readonly Color SlotHover = new Color(.22f, .26f, .24f, 1f);
-        private static readonly Color Accent = new Color(.93f, .76f, .42f, 1f);
-        private static readonly Color Ready = new Color(.55f, .86f, .52f, 1f);
+        private static readonly Color SlotColor = GameUi.Slot;
+        private static readonly Color SlotHover = GameUi.SlotHover;
+        private static readonly Color Accent = GameUi.Gold;
+        private static readonly Color Ready = GameUi.Good;
         private static readonly Color Short = new Color(1f, .5f, .42f, 1f);
         private static readonly Color Muted = new Color(1f, 1f, 1f, .45f);
 
@@ -493,10 +494,8 @@ namespace ProjectCE.Features.Inventory
 
         private static void Fill(Rect rect, Color color)
         {
-            Color old = GUI.color;
-            GUI.color = color;
-            GUI.DrawTexture(rect, Texture2D.whiteTexture);
-            GUI.color = old;
+            // 시안 모양(둥근 칸, 머리줄 금색 밑줄)은 Shared GameUi에서 그린다.
+            GameUi.WindowFill(rect, color, color == HeaderColor, color == SlotColor || color == SlotHover || color == ListColor);
         }
 
         private static void Disc(Rect rect, Color color)

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using ProjectCE.Core;
+using ProjectCE.Shared.UI;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -12,7 +13,7 @@ namespace ProjectCE.Features.Inventory
     /// 오른쪽은 가방 칸(PlayerInventory)과 그 아래 장면의 다른 IInventorySection(식량·사냥감 등).
     /// 제작 탭(맨손, 땅바닥)과 작업대 탭(작업대에서 E) 모두 조립 패널(WorkbenchAssemblyPanel, 12-10·12-11)입니다.
     /// 칸에 커서를 올리면 정보 카드(이름·종류·개수·효과)만 보이고(12-11 사용자: 정보만, 먹기·놓기·제작 메뉴는 없앰), 우클릭하면 그 칸을 통째로 앞쪽 바닥에 버립니다.
-    /// 드래그 앤 드롭(12-08, ItemDrag): 가방·퀵슬롯(화면 아래 5칸도 가방의 칸)·장비·보관 상자 사이로 옮긴다.
+    /// 드래그 앤 드롭(12-08, ItemDrag): 가방·퀵슬롯(화면 아래 10칸도 가방의 칸)·장비·보관 상자 사이로 옮긴다.
     /// 빈 칸이면 옮기고, 같은 아이템이면 합치고, 다르면 자리를 바꾼다. Shift를 누르고 잡으면 절반, 창 밖에 놓으면 바닥에 버린다.
     /// 창은 아래 퀵슬롯·생존 HUD와 겹치지 않게 그 위 공간에 놓고, 모자라면 캐릭터 미리보기를 줄인다.
     /// 창이 열려 있는 동안 커서가 보이고(PlayerFocus.CursorNeeded), 걸어 다닐 수는 있습니다.
@@ -23,11 +24,10 @@ namespace ProjectCE.Features.Inventory
         // 오른쪽 목록을 다시 모으는 간격(초). 매 프레임 문자열을 만들지 않으려고 둡니다.
         [SerializeField, Min(.05f)] private float _refreshSeconds = .2f;
         private const int Columns = 5;
-        private static readonly Color PanelColor = new Color(.055f, .075f, .075f, .92f);
         private static readonly Color HeaderColor = new Color(.11f, .14f, .13f, 1);
-        private static readonly Color SlotColor = new Color(.13f, .16f, .15f, 1);
-        private static readonly Color SlotHover = new Color(.22f, .26f, .24f, 1);
-        private static readonly Color Accent = new Color(.93f, .76f, .42f, 1);
+        private static readonly Color SlotColor = GameUi.Slot;
+        private static readonly Color SlotHover = GameUi.SlotHover;
+        private static readonly Color Accent = GameUi.Gold;
         private static readonly Color Muted = new Color(1, 1, 1, .45f);
 
         private sealed class Section
@@ -343,7 +343,7 @@ namespace ProjectCE.Features.Inventory
             float panelX = station ? Screen.width - width - 24 * s : (Screen.width - width - ExtraWidth) * .5f;
             var panel = new Rect(panelX, TopMargin * s + (available - height) * .5f, width, height);
             LastPanel = panel;
-            Draw(panel, PanelColor);
+            GameUi.Panel(panel); // 시안 상자(그라데이션 + 금색 테두리)
             // 탭을 바꾼 이벤트에서는 여기서 멈춘다. 위에서 잰 크기와 craftTab은 이전 탭 것이라, 제작 → 가방이면 그릴 패널(ActivePanel)이 없다.
             if (!station && DrawTabs(new Rect(panel.x, panel.y + pad, width, 32 * s))) return;
             float top = panel.y + pad + tabsHeight;
@@ -390,10 +390,10 @@ namespace ProjectCE.Features.Inventory
                 ? ResourceTypeNames.Korean(ItemDrag.Type) + " " + ItemDrag.Amount + "개 옮기는 중  ·  칸에 놓기: 옮기기·바꾸기  ·  창 밖에 놓기: 버리기"
                 : menuHover ?? hover ?? "";
             string controls = station
-                ? "드래그: 옮기기 (Shift 절반)  ·  우클릭: 버리기\n칸 위에서 1~5: 퀵슬롯으로  ·  Tab 닫기"
+                ? "드래그: 옮기기 (Shift 절반)  ·  우클릭: 버리기\n칸 위에서 1~0: 퀵슬롯으로  ·  Tab 닫기"
                 : craftTab
                 ? "왼쪽 목록: 만들 것 고르기  ·  가방 칸 좌클릭·드래그: 재료 1개 넣기 (Shift+클릭: 모두)\n넣은 재료 우클릭: 가방으로 빼기  ·  모델 드래그: 돌려 보기  ·  만들기: 바로 가방에  ·  닫으면 재료는 가방으로"
-                : "드래그: 옮기기 (Shift 절반)  ·  퀵슬롯 칸에 놓기: 등록  ·  창 밖에 놓기·우클릭: 버리기\n칸 위에서 1~5: 그 퀵슬롯으로  ·  캐릭터 드래그: 돌려 보기  ·  Tab 닫기  ·  C 제작";
+                : "드래그: 옮기기 (Shift 절반)  ·  퀵슬롯 칸에 놓기: 등록  ·  창 밖에 놓기·우클릭: 버리기\n칸 위에서 1~0: 그 퀵슬롯으로  ·  캐릭터 드래그: 돌려 보기  ·  Tab 닫기  ·  C 제작";
             float footerTop = panel.yMax - pad - footerHeight + 4 * s;
             _footerInfo.fontSize = Mathf.RoundToInt(13 * s);
             GUI.Label(new Rect(panel.x + pad, footerTop, width - pad * 2, 20 * s), info, _footerInfo);
@@ -441,7 +441,8 @@ namespace ProjectCE.Features.Inventory
             materialRect = default;
             string title = _inventory == null ? "가방 없음" : "가방  " + _inventory.UsedBagSlots + " / " + _inventory.BagSlotCount + "칸";
             Draw(new Rect(area.x, area.y, area.width, header - 6 * s), HeaderColor);
-            GUI.Label(new Rect(area.x + 10 * s, area.y, area.width - 20 * s, header - 6 * s), title, _title);
+            float headIcon = GameUi.HeaderIcon(new Rect(area.x, area.y, area.width, header - 6 * s), "Backpack");
+            GUI.Label(new Rect(area.x + 10 * s + headIcon, area.y, area.width - 20 * s - headIcon, header - 6 * s), title, _title);
             if (_inventory == null) return null;
             if (_slotRects.Length != _inventory.SlotCount) _slotRects = new Rect[_inventory.SlotCount];
             var e = Event.current;
@@ -848,10 +849,8 @@ namespace ProjectCE.Features.Inventory
 
         private static void Draw(Rect rect, Color color)
         {
-            Color old = GUI.color;
-            GUI.color = color;
-            GUI.DrawTexture(rect, Texture2D.whiteTexture);
-            GUI.color = old;
+            // 시안 모양(둥근 칸, 머리줄 금색 밑줄)은 Shared GameUi에서 그린다.
+            GameUi.WindowFill(rect, color, color == HeaderColor, color == SlotColor || color == SlotHover);
         }
     }
 }

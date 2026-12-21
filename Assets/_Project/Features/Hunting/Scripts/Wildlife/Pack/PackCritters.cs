@@ -480,6 +480,13 @@ namespace ProjectCE.Features.Hunting
             return found == null ? Catch.None : found.kind == Kind.Shark ? Catch.Shark : found.dead ? Catch.DeadCrab : Catch.Crab;
         }
 
+        /// <summary>Nearest가 고르는 게·상어의 자리(안내용 동그란 E를 그 옆에 띄운다). 없으면 null.</summary>
+        public Vector3? NearestPoint(Vector3 player)
+        {
+            var found = Find(player, out _);
+            return found == null ? (Vector3?)null : found.body.position;
+        }
+
         Critter Find(Vector3 player, out int index)
         {
             index = -1;

@@ -122,7 +122,8 @@ namespace ProjectCE.Features.Hunting
         public static bool AimHeld => Buttons != null && Buttons.rightButton.isPressed && !PlayerFocus.HandsFull;
 
         // 마우스 이동량. 예전 GetAxis("Mouse X"/"Mouse Y")와 같은 방향과 크기.
-        public static Vector2 Look => Pointer != null ? Pointer.delta.ReadValue() * MouseSensitivity : Vector2.zero;
+        // 설정의 마우스 감도(50 = 1배)를 곱한다(UI/UX 기획서 5.6 조작 탭).
+        public static Vector2 Look => Pointer != null ? Pointer.delta.ReadValue() * (MouseSensitivity * GameSettings.SensitivityScale) : Vector2.zero;
 
         // 화면 위 마우스 커서 위치(픽셀, 왼쪽 아래가 0). 쿼터뷰에서 몸이 커서 쪽을 본다.
         public static Vector2 CursorPosition => Pointer != null ? Pointer.position.ReadValue() : new Vector2(Screen.width * .5f, Screen.height * .5f);

@@ -161,6 +161,8 @@ namespace ProjectCE.Features.LocalMulti
         {
             if (!All.Contains(this)) All.Add(this);
             if (!isLocalPlayer) BuildModel();
+            // 지도에 동료로 보이게(NetworkSurvivor.Party).
+            if (!isLocalPlayer) PartyMembers.Add(this);
             StartChat();
             _lastPosition = transform.position;
         }
@@ -772,6 +774,7 @@ namespace ProjectCE.Features.LocalMulti
         private void OnDestroy()
         {
             All.Remove(this);
+            PartyMembers.Remove(this);
             // 나간 사람이 던져 둔 창은 다른 사람 화면에서 지운다(회수할 사람이 없음).
             if (_spearOwner != 0 && _field != null) _field.RemoveRemoteSpears(_spearOwner);
             Unwatch();
