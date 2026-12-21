@@ -56,6 +56,8 @@ namespace ProjectCE.Features.LocalMulti
         internal static void Bubble(Rect rect, float tailX, bool tail, float s, float alpha)
         {
             Prepare();
+            // 몸통과 꼬리가 만나는 곳이 픽셀 사이에 걸치지 않게 한다.
+            rect = new Rect(Mathf.Round(rect.x), Mathf.Round(rect.y), Mathf.Ceil(rect.width), Mathf.Ceil(rect.height));
             var old = GUI.color;
             Rounded(new Rect(rect.x + 2f * s, rect.y + 3f * s, rect.width, rect.height), Corner * s, new Color(0f, 0f, 0f, .25f * alpha));
             var paper = new Color(Paper.r, Paper.g, Paper.b, alpha);
@@ -66,7 +68,7 @@ namespace ProjectCE.Features.LocalMulti
                 // 화면 가장자리에서 말풍선이 밀려도 꼬리는 말풍선에 붙어 있게 한다.
                 float x = Mathf.Clamp(tailX, rect.x + Corner * s + half, rect.xMax - Corner * s - half);
                 GUI.color = paper;
-                GUI.DrawTexture(new Rect(x - half, rect.yMax, half * 2f, BubbleTailSize(s)), _tail);
+                GUI.DrawTexture(new Rect(x - half, rect.yMax - 1f, half * 2f, BubbleTailSize(s) + 1f), _tail);
             }
             GUI.color = old;
         }
@@ -114,19 +116,9 @@ namespace ProjectCE.Features.LocalMulti
         internal static void Dot(float x, float y, float radius) =>
             GUI.DrawTexture(new Rect(x - radius, y - radius, radius * 2f, radius * 2f), _dot);
 
-        // 반투명으로 사라지므로 겹치는 곳 없이 나눠 그린다: 네 귀퉁이는 동그라미의 1/4씩, 나머지는 사각형 셋.
-        private static void Rounded(Rect r, float corner, Color color)
-        {
-            GUI.color = color;
-            corner = Mathf.Min(corner, r.width * .5f, r.height * .5f);
-            GUI.DrawTextureWithTexCoords(new Rect(r.x, r.y, corner, corner), _dot, new Rect(0f, .5f, .5f, .5f));
-            GUI.DrawTextureWithTexCoords(new Rect(r.xMax - corner, r.y, corner, corner), _dot, new Rect(.5f, .5f, .5f, .5f));
-            GUI.DrawTextureWithTexCoords(new Rect(r.x, r.yMax - corner, corner, corner), _dot, new Rect(0f, 0f, .5f, .5f));
-            GUI.DrawTextureWithTexCoords(new Rect(r.xMax - corner, r.yMax - corner, corner, corner), _dot, new Rect(.5f, 0f, .5f, .5f));
-            GUI.DrawTexture(new Rect(r.x + corner, r.y, r.width - corner * 2f, corner), Texture2D.whiteTexture);
-            GUI.DrawTexture(new Rect(r.x, r.y + corner, r.width, r.height - corner * 2f), Texture2D.whiteTexture);
-            GUI.DrawTexture(new Rect(r.x + corner, r.yMax - corner, r.width - corner * 2f, corner), Texture2D.whiteTexture);
-        }
+        // 조각을 이어 붙이면 좌표가 소수점일 때 이음매에 줄이 보이므로, 둥근 사각형을 한 번에 그린다.
+        private static void Rounded(Rect r, float corner, Color color) =>
+            GUI.DrawTexture(r, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, color, 0f, corner);
 
         private static void Prepare()
         {
