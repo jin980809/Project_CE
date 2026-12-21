@@ -43,16 +43,19 @@ namespace ProjectCE.Features.Hunting
                 && !Health.Fainted && !Effects.Stiff && !Picking && !butchering && !treating && !MovementLocked && !Stunned
                 && !aiming && !Airborne && !ActionBusy;
             if (!free) return;
-            nearTent = NearestTent();
-            if (nearTent == null || !HuntInput.InteractTapped) return;
+            nearTent = NearestTent(out var edge);
+            if (nearTent == null) return;
+            tentOffer.Show(edge);
+            if (!tentOffer.Wins || !HuntInput.InteractTapped) return;
             EnterTent(nearTent);
             HuntInput.ConsumeInteract();
         }
 
-        LieSpot NearestTent()
+        LieSpot NearestTent(out Vector3 front)
         {
             LieSpot best = null;
-            float bestGap = float.MaxValue;
+            front = default;
+            var pick = new InteractPick();
             var feet = _player.position;
             foreach (var spot in lieSpots)
             {
@@ -62,9 +65,9 @@ namespace ProjectCE.Features.Hunting
                 // 텐트 가장자리(바닥 높이에서 잰 가장 가까운 점)까지의 평면 거리.
                 var edge = b.ClosestPoint(new Vector3(feet.x, b.center.y, feet.z));
                 float gap = FlatGap(edge, feet);
-                if (gap > spot.Reach || gap >= bestGap || !Facing(edge, gap)) continue;
-                bestGap = gap;
+                if (gap > spot.Reach || !Facing(edge, gap) || !pick.Take(edge, gap)) continue;
                 best = spot;
+                front = edge;
             }
             return best;
         }
@@ -141,6 +144,6 @@ namespace ProjectCE.Features.Hunting
             if (outward.sqrMagnitude > 1e-4f) _player.rotation = Quaternion.LookRotation(outward);
         }
 
-        string TentHint() => nearTent != null ? "[E] 텐트에 들어가 눕기" : null;
+        string TentHint() => nearTent != null && tentOffer.Wins ? "[E] 텐트에 들어가 눕기" : null;
     }
 }

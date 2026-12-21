@@ -9,7 +9,7 @@ namespace ProjectCE.Features.Escape
     /// - 연료통 가까이에서 E: 줍는 동작 뒤 손에 든다. 들고 있던 퀵슬롯 아이템은 넣는다.
     /// - 들고 있을 때 E: 기장 옆이면 연료를 붓고(통은 없어짐), 아니면 앞에 내려놓는다.
     /// - 빈손으로 기장 옆에서 E: 지금 연료가 얼마나 찼는지 묻는다. 비행기를 고친 뒤(통 2개)에는 방장에게 떠나기 선택지를 연다(12-10 엔딩).
-    /// 들고 있는 동안은 PlayerFocus.FuelCanHeld(이동 -10%, 퀵슬롯·활 겨누기 막힘)와 InteractTaken(다른 E 막힘)을 켠다.
+    /// 들고 있는 동안은 PlayerFocus.FuelCanHeld(이동 -10%, 퀵슬롯·활 겨누기·다른 E 막힘)를 켠다.
     /// 연료통은 가방 아이템이 아니라 세계에 있는 물건이다(시트 Item 6101 KeyItem, Slot Hand, 1개).
     /// </summary>
     [DefaultExecutionOrder(-100)]
@@ -30,6 +30,8 @@ namespace ProjectCE.Features.Escape
         private FuelCan _carried;
         private FuelCan _nearCan;
         private bool _nearCaptain;
+        // 빈손일 때 연료통과 기장도 다른 E 대상과 겨룬다(InteractArbiter). 들고 있을 때는 상태가 E를 차지하므로 겨루지 않는다.
+        private readonly InteractOffer _canOffer = new InteractOffer(InteractKind.FuelCan), _captainOffer = new InteractOffer(InteractKind.Facility);
         private FuelCan _pickingUp;
         private float _pickupAt;
         private GUIStyle _label;
@@ -104,11 +106,11 @@ namespace ProjectCE.Features.Escape
             bool free = !PlayerFocus.CursorWanted && !PlayerFocus.AllyTargeted && !PlayerFocus.AllyHeld && !EscapeFuel.Departing && (_crafter == null || !_crafter.IsDown);
             _nearCaptain = free && captain != null && captain.InRange(position);
             _nearCan = free && !busy && _carried == null ? NearestCan(position) : null;
-            // 들고 있으면 E는 항상 이쪽 것(내려놓기·붓기). 빈손이면 통이나 기장이 가까울 때만.
-            // InteractTaken은 동료 구조 중에도 true로 읽히므로, 내 몫인지는 따로 들고 판단한다.
-            bool mine = free && (_carried != null || _nearCan != null || (_nearCaptain && !busy));
-            PlayerFocus.InteractTaken = mine;
-            if (!mine) return;
+            PlayerFocus.InteractTaken = false;
+            if (!free) return;
+            // 기믹이 아직 안 끝난 통(늑대 굴 우두머리)은 들지 못하므로 후보로 내지 않는다. 까닭은 안내 문구로 보인다.
+            if (_nearCan != null && EscapeWorld.PickUpBlocked(_nearCan) == null) _canOffer.Show(_nearCan.Bottom);
+            if (_carried == null && _nearCaptain && !busy) _captainOffer.Show(captain.transform.position);
 
             var keyboard = Keyboard.current;
             if (keyboard == null || !keyboard.eKey.wasPressedThisFrame) return;
@@ -124,16 +126,14 @@ namespace ProjectCE.Features.Escape
                 else PutDown(_carried, position + transform.forward * PutDownDistance);
                 return;
             }
-            // 기믹이 아직 안 끝난 통(늑대 굴 우두머리)은 들지 못한다. 까닭은 안내 문구로 보인다.
-            if (_nearCan != null && EscapeWorld.PickUpBlocked(_nearCan) != null) return;
-            if (_nearCan != null)
+            if (_nearCan != null && _canOffer.Wins)
             {
                 _pickingUp = _nearCan;
                 float seconds = _worker != null ? _worker.PlayPickup(_nearCan.Bottom) : 0f;
                 _pickupAt = Time.time + seconds * PickupMoment;
                 return;
             }
-            if (_nearCaptain)
+            if (_nearCaptain && _captainOffer.Wins)
             {
                 captain.FaceTowards(position);
                 if (!CanDepartHere(captain)) captain.SayStatus();
@@ -172,18 +172,12 @@ namespace ProjectCE.Features.Escape
         private FuelCan NearestCan(Vector3 position)
         {
             FuelCan best = null;
-            float bestDistance = float.MaxValue;
+            var pick = new InteractPick();
             float range = T.PickupRange;
             foreach (var can in FuelCan.All)
             {
                 if (can == null || can.State != FuelCanState.Resting || !can.Reachable(position, range) || !InteractFacing.Faces(position, can.Bottom)) continue;
-                var d = can.Bottom - position;
-                d.y = 0f;
-                if (d.sqrMagnitude < bestDistance)
-                {
-                    bestDistance = d.sqrMagnitude;
-                    best = can;
-                }
+                if (pick.Take(can.Bottom, InteractFacing.DistanceTo(can.Bottom))) best = can;
             }
             return best;
         }
@@ -221,8 +215,9 @@ namespace ProjectCE.Features.Escape
                 if (_nearCaptain) return EscapeFuel.Full ? "[E] 기장에게 말 걸기 (탱크가 가득 찼어요)" : "[E] 기장에게 연료통 주기 (" + EscapeFuel.CansPoured + "/" + T.RequiredCans + (_carried.Counts ? ")" : ", 거의 빈 통이라 세지 않음)");
                 return "[E] 연료통 내려놓기";
             }
-            if (_nearCan != null) return EscapeWorld.PickUpBlocked(_nearCan) ?? "[E] 연료통 들기";
-            if (_nearCaptain && PlayerFocus.InteractTaken)
+            if (_nearCan != null && _canOffer.Wins) return "[E] 연료통 들기";
+            if (_nearCan != null && InteractArbiter.Winner == null && EscapeWorld.PickUpBlocked(_nearCan) is string blocked) return blocked;
+            if (_nearCaptain && _captainOffer.Wins)
             {
                 var captain = CaptainNpc.Current;
                 if (captain != null && CanDepartHere(captain)) return EscapeFuel.IsHost ? "[E] 기장에게 떠나자고 하기" : "[E] 기장에게 말 걸기";

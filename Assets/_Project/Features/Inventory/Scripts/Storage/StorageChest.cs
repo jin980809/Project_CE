@@ -91,13 +91,12 @@ namespace ProjectCE.Features.Inventory
         public static StorageChest Nearest(Vector3 position)
         {
             StorageChest best = null;
-            float bestGap = UseRange;
+            var pick = new InteractPick();
             foreach (var chest in Chests)
             {
                 float gap = chest.DistanceTo(position);
-                if (gap > bestGap || !InteractFacing.Faces(position, chest.transform.position, gap)) continue;
-                bestGap = gap;
-                best = chest;
+                if (gap > UseRange || !InteractFacing.Faces(position, chest.transform.position, gap)) continue;
+                if (pick.Take(chest.transform.position, gap)) best = chest;
             }
             return best;
         }

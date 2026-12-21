@@ -112,7 +112,7 @@ namespace ProjectCE.Features.Hunting
                     return false;
                 }
                 bool controls = Application.isFocused && !PlayerFocus.CursorWanted;
-                if (controls && HuntInput.InteractTapped)
+                if (controls && HuntInput.PoseTapped)
                 {
                     HuntInput.ConsumeInteract();
                     LeaveRaft(true);
@@ -127,6 +127,7 @@ namespace ProjectCE.Features.Hunting
             if (Health.Fainted || Stunned || Climbing || Resting || aiming || MovementLocked || ActionBusy
                 || Picking || butchering || treating || PlayerFocus.CursorWanted || PlayerFocus.HandsFull) return false;
             float best = RaftReach * RaftReach;
+            var raftEdge = Vector3.zero;
             foreach (var raft in FieldRaft.All)
             {
                 if (raft == null || (raft.Occupied && !swimming)) continue;
@@ -137,8 +138,12 @@ namespace ProjectCE.Features.Hunting
                 if (gap >= best) continue;
                 best = gap;
                 nearRaft = raft;
+                raftEdge = nearest;
             }
-            if (nearRaft == null || !HuntInput.InteractTapped) return false;
+            if (nearRaft == null) return false;
+            // 갑판 위에 서 있으면 가장 가까운 자리가 발밑이라 늘 정면이 된다. 그때는 노 젓는 자리로 겨룬다.
+            raftOffer.Show(InteractFacing.DistanceTo(raftEdge) < .2f ? nearRaft.Seat : raftEdge);
+            if (!raftOffer.Wins || !HuntInput.InteractTapped) return false;
             HuntInput.ConsumeInteract();
             if (nearRaft.Occupied)
             {
@@ -166,6 +171,6 @@ namespace ProjectCE.Features.Hunting
         }
 
         string RaftHint() => ridingRaft != null ? "[W/S] 전진·후진  [A/D] 방향 전환  [E] 내리기"
-            : nearRaft != null ? (nearRaft.Occupied ? "[E] 갑판 오르기" : "[E] 뗏목 타기") : null;
+            : nearRaft != null && raftOffer.Wins ? (nearRaft.Occupied ? "[E] 갑판 오르기" : "[E] 뗏목 타기") : null;
     }
 }

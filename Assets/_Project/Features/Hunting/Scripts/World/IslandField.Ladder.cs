@@ -102,7 +102,9 @@ namespace ProjectCE.Features.Hunting
                 UpdateLadderSpot();
                 return;
             }
-            if (UpdateLadderReclaim(dt) || !HuntInput.InteractTapped) return;
+            // 위에서는 사다리 발 자리가 곧 내려갈 가장자리 쪽이다.
+            ladderOffer.Show(nearLadder.Foot);
+            if (UpdateLadderReclaim(dt) || !ladderOffer.Wins || !HuntInput.InteractTapped) return;
             GrabLadder(nearLadder, nearLadderTop);
             HuntInput.ConsumeInteract();
         }
@@ -110,7 +112,7 @@ namespace ProjectCE.Features.Hunting
         FieldLadder NearestLadder(out bool fromTop)
         {
             FieldLadder best = null;
-            float bestGap = float.MaxValue;
+            var pick = new InteractPick();
             fromTop = false;
             var feet = _player.position;
             foreach (var ladder in FieldLadder.All)
@@ -120,9 +122,8 @@ namespace ProjectCE.Features.Hunting
                 if (Mathf.Abs(feet.y - ladder.Foot.y) < LadderReachHeight)
                 {
                     float gap = FlatGap(ladder.BottomStand, feet);
-                    if (gap < LadderReach && gap < bestGap && Facing(ladder.Foot, gap))
+                    if (gap < LadderReach && Facing(ladder.Foot, gap) && pick.Take(ladder.Foot, gap))
                     {
-                        bestGap = gap;
                         best = ladder;
                         fromTop = false;
                     }
@@ -130,9 +131,8 @@ namespace ProjectCE.Features.Hunting
                 if (Mathf.Abs(feet.y - ladder.Landing.y) < LadderReachHeight)
                 {
                     float gap = FlatGap(ladder.Landing, feet);
-                    if (gap < LadderReach + .3f && gap < bestGap)
+                    if (gap < LadderReach + .3f && pick.Take(ladder.Foot, gap))
                     {
-                        bestGap = gap;
                         best = ladder;
                         fromTop = true;
                     }
@@ -231,7 +231,7 @@ namespace ProjectCE.Features.Hunting
                 TickLadderMove(dt);
                 return;
             }
-            if (HuntInput.InteractTapped)
+            if (HuntInput.PoseTapped)
             {
                 HuntInput.ConsumeInteract();
                 LetGoLadder();
@@ -331,12 +331,18 @@ namespace ProjectCE.Features.Hunting
             {
                 string up = climbHeight >= climbLadder.TopHold - FieldLadder.RungStep ? "[W] 올라서기" : "[W] 오르기";
                 string down = climbHeight <= .01f ? "[S] 내려서기" : "[S] 내려가기";
-                return up + "   " + down + "   [E] 손 놓기";
+                // 연료통을 들고 오르는 중이면 E는 통 내려놓기 몫이다(FuelCarrier가 안내).
+                return up + "   " + down + (PlayerFocus.FuelCanHeld ? "" : "   [E] 손 놓기");
             }
             if (nearLadder == null) return null;
             if (reclaimLadder == nearLadder && ladderReclaim > 0f)
                 return "사다리 회수 중 " + Mathf.RoundToInt(100 * Mathf.Clamp01(ladderReclaim / LadderReclaimSeconds)) + "%";
+            if (!ladderOffer.Wins) return null;
             return (nearLadderTop ? "[E] 사다리 잡고 내려가기" : "[E] 사다리 잡기") + (nearLadder.IsLookout ? "" : "   [우클릭 길게] 회수");
         }
+
+        // E는 다른 대상 몫일 때도 우클릭 회수는 되므로, 그 안내만 옆에 덧붙인다.
+        string LadderSideHint() =>
+            !Climbing && nearLadder != null && !nearLadder.IsLookout && !ladderOffer.Wins ? "[우클릭 길게] 사다리 회수" : null;
     }
 }
