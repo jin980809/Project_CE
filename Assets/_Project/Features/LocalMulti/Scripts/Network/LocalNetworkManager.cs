@@ -166,6 +166,7 @@ namespace ProjectCE.Features.LocalMulti
             LocalCampSync.RegisterServerHandlers();
             LocalEscapeSync.RegisterServerHandlers();
             LocalGimmickSync.RegisterServerHandlers();
+            PerfRecorder.RegisterServerHandlers();
         }
 
         public override void OnStartClient()
@@ -182,6 +183,7 @@ namespace ProjectCE.Features.LocalMulti
             LocalEscapeSync.RegisterClientHandlers();
             LocalGimmickSync.RegisterClientHandlers();
             LocalMapSync.RegisterClientHandlers();
+            PerfRecorder.RegisterClientHandlers();
         }
 
         public override void OnServerReady(NetworkConnectionToClient conn)
@@ -214,6 +216,7 @@ namespace ProjectCE.Features.LocalMulti
             LocalWildlifeSync.Instance?.SendSnapshot(conn);
             LocalEscapeSync.Instance?.SendSnapshot(conn);
             LocalGimmickSync.Instance?.SendSnapshot(conn);
+            PerfRecorder.SendSnapshot(conn);
         }
 
         public override void OnStopServer()
