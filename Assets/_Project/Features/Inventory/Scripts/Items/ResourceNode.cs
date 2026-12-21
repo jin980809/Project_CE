@@ -204,6 +204,7 @@ namespace ProjectCE.Features.Inventory
             if (!Grid.TryGetValue(_cell, out var cell)) Grid[_cell] = cell = new List<ResourceNode>();
             cell.Add(this);
             LargestRadius = Mathf.Max(LargestRadius, _interactRadius);
+            if (Busy) Wake();
         }
 
         private void OnDisable()
@@ -236,7 +237,35 @@ namespace ProjectCE.Features.Inventory
 
         private const float WobbleSeconds = .35f, WobbleDegrees = 1.6f;
 
-        private void Update()
+        // ResourceNodeTicker가 돌리는 목록에 들어 있는지.
+        private bool _awake;
+
+        // 매 프레임 할 일이 생겼을 때(흔들림, 사라짐) 부른다. 할 일이 끝나면 Tick이 스스로 빠진다.
+        private void Wake()
+        {
+            if (_awake || !Application.isPlaying) return;
+            _awake = true;
+            ResourceNodeTicker.Add(this);
+        }
+
+        /// <summary>할 일이 남아 있으면 true. 1만 개가 넘어 Update를 두지 않고 ResourceNodeTicker가 필요한 것만 부른다.</summary>
+        internal bool Tick()
+        {
+            // 꺼져 있으면 Update처럼 멈춘다. 다시 켜지면 OnEnable이 도로 넣는다.
+            if (isActiveAndEnabled)
+            {
+                // 하나가 실패해도 다른 채집물은 계속 돌게 한다(저마다 Update일 때와 같게).
+                try { Advance(); }
+                catch (System.Exception e) { Debug.LogException(e, this); }
+                if (Busy) return true;
+            }
+            _awake = false;
+            return false;
+        }
+
+        private bool Busy => _wobbleAt >= 0f || !Available;
+
+        private void Advance()
         {
             if (_wobbleAt >= 0f) Wobbling();
             if (_respawnAt < 0f) return;
@@ -639,6 +668,7 @@ namespace ProjectCE.Features.Inventory
             if (_wobbleAt < 0f) _restRotation = transform.rotation;
             _wobbleAxis = Vector3.Cross(Vector3.up, away.normalized);
             _wobbleAt = Time.time;
+            Wake();
         }
 
         private void Wobbling()
@@ -840,6 +870,7 @@ namespace ProjectCE.Features.Inventory
         private void SetAvailable(bool available)
         {
             _respawnAt = available ? -1f : Time.time + RegrowSeconds;
+            if (!available) Wake();
             // 뒤진 잔해는 그 자리에 남아 계속 막는다.
             if (Searchable) return;
             _strikes = 0;
