@@ -28,7 +28,7 @@ namespace ProjectCE.Features.Hunting
             TeleportPlayer(WakePoint());
             // 아침 저장 때 이미 쓰러져 있던 사람은 저장된 HP가 0이다. 그대로 두면 다시 전원 기절이 되어 끝없이 되돌아간다.
             if (Health.Fainted) Vitals.WakeUp();
-            hungerStage = Vitals.HungerStage;
+            hungerStage = Vitals.HungerNoticeStage;
             wasFainted = false;
             snapCamera = true;
             camp.Notify("모두 쓰러져서 오늘 아침으로 돌아왔어요");

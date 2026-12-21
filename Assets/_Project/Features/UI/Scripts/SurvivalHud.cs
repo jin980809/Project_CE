@@ -1,13 +1,17 @@
-using System.Collections.Generic;
 using ProjectCE.Core;
+using ProjectCE.Shared.UI;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
 namespace ProjectCE.Features.UI
 {
     /// <summary>
-    /// 왼쪽 아래 생존 HUD(시안 "생존 상태 HUD 시안"의 분리안).
-    /// [체력·스태미나 막대 + 상태 태그] 상자와 [허기·수분 2겹 링 + 세로 체온계] 상자를 나란히, 같은 높이로 붙인다.
+    /// 왼쪽 아래 생존 HUD(인게임 시안 13): 체력·스태미나 막대 두 줄을 리소스 창 프레임(Shared GameSkin) 안에 그린다.
+    /// 12-21 결정(상태이상·HUD 변경 전달)의 상태이상 8종을 이 상자 그대로 색만 바꿔 보여 준다(사용자 요청: 예전 HUD에 색만 다르게).
+    /// - HP 막대: 평소 초록, 출혈이면 버건디. 중독은 지금 HP 끝에 보라 빗금 칸.
+    /// - 스태미나 막대: 평소 노랑, 골절 흰색 + 금 무늬, 저체온 하늘색 + 테두리 떨림, 고체온 주황 + 테두리.
+    ///   오른쪽 끝부터 피로(회청)·허기(황토)·탈수(모래색) 빗금 칸이 최대치를 막는다.
+    /// - 걸린 상태는 글자 대신 상자 위에 색 동그라미 아이콘으로 띄우고, 걸리는 순간 튀어나온다(그림은 CastEmberStatusHud 패키지).
     /// 씬에 ISurvivalStatus(생존 기능)가 있으면 씬을 건드리지 않아도 저절로 하나 만들어진다.
     /// </summary>
     public sealed class SurvivalHud : MonoBehaviour
@@ -15,27 +19,56 @@ namespace ProjectCE.Features.UI
         [Tooltip("ISurvivalStatus를 구현한 컴포넌트. 비우면 씬에서 찾는다.")]
         [SerializeField] private MonoBehaviour _source;
 
-        // 시안 1600x900 기준 크기를 720 높이 기준으로 0.8배 한 값.
-        const float Margin = 16, Height = 112, Gap = 6, Radius = 13;
-        const float RingPad = 6, RingThermoGap = 4, RingRightPad = 10;
-        const float PanelPadX = 13, PanelMinWidth = 150, PanelMaxWidth = 300;
-        // 아래 가운데 퀵슬롯(5칸, 58 간격 6 → 314)의 반폭과 띄울 거리. 좁은 화면에서는 왼쪽 상자를 줄여 겹치지 않게 한다.
-        const float QuickbarHalf = 157, QuickbarGap = 12;
-        const float HpBar = 13, StaminaBar = 8, BarGap = 7, IconSize = 13, IconGap = 6;
+        // 720 높이 기준 크기. 12-21 피드백: 줄 이름 글자를 빼고 아이콘만 두면서 상자 폭도 줄였다.
+        const float Margin = 16, Height = 76;
+        const float PanelPadX = 16, PanelMinWidth = 200, PanelMaxWidth = 340;
+        // 아래 가운데 퀵슬롯의 반폭과 띄울 거리. 좁은 화면에서는 상자를 줄여 겹치지 않게 한다.
+        const float QuickbarHalf = 289, QuickbarGap = 12; // 퀵슬롯 10칸(52칸·5틈 + 테두리) 반폭
+        const float BarHeight = 18, BarGap = 10, IconSize = 16, IconGap = 8;
         // 맞았을 때 체력바 깜빡임 횟수와 붉은 테두리 두께.
         const float HitBlinks = 3, HitRing = 2.5f;
-        const float TagHeight = 19, TagPad = 7, TagGap = 5, TagFont = 10, TagRows = 2, TagsGap = 8;
+        // 상태 아이콘(1080 기준 34px ≈ 720 기준 23)과 줄 간격, 상자와의 거리, HP 묶음과 스태미나 묶음 사이.
+        const float BadgeSize = 23, BadgeGap = 4, BadgesGap = 6, GroupGap = 10;
+        // 막는 칸이 걸려 있는 동안 보이는 가장 좁은 너비, 그림이 보이기 시작하는 너비, 다 합친 한도.
+        // 12-21: 탈수 1단계(5)와 2단계(10)가 같은 너비로 보이지 않게 가장 좁은 너비를 4%로 낮췄다.
+        const float MinBlock = .04f, BlockIconMin = .05f, MaxBlockTotal = .9f;
+        const float HatchTile = 21, CrackTile = 32, OutlineWidth = 2, ShakeStep = .09f, ShakeAmount = 1;
+        const float Follow = 20, ColorFollow = 10, PopTime = .6f;
 
-        static readonly Color PanelShadow = new Color(0, 0, 0, .35f);
-        static readonly Color TagText = new Color(232 / 255f, 226 / 255f, 208 / 255f);
+        // 12-21 전달 3장의 색.
+        static readonly Color HpColor = Hex(0x2ecc71), BleedColor = Hex(0x7a1c2e);
+        static readonly Color StaminaColor = Hex(0xf1c40f), FractureColor = Hex(0xf5f7fa), ColdColor = Hex(0x4fc3f7), HeatColor = Hex(0xff6b35);
+        static readonly Color ColdOutline = Hex(0x38bdf8), HeatOutline = Hex(0xff6b35);
+        static readonly Color CrackTint = new Color32(15, 23, 42, 122);
+        static readonly Color PoisonDark = Hex(0x5b2a70), PoisonLight = Hex(0x8e44ad);
+        static readonly Color FatigueDark = Hex(0x37474f), FatigueLight = Hex(0x546e7a);
+        static readonly Color HungerDark = Hex(0x7a5a07), HungerLight = Hex(0xb8860b);
+        static readonly Color ThirstDark = Hex(0x8f845e), ThirstLight = Hex(0xc2b280);
+
+        // 상태 8종(SurvivalCondition 순서): 그림 이름, 아이콘 동그라미 색, 그림을 어둡게 칠할지.
+        static readonly SurvivalCondition[] Kinds =
+        {
+            SurvivalCondition.Bleed, SurvivalCondition.Poison, SurvivalCondition.Fracture, SurvivalCondition.Cold,
+            SurvivalCondition.Heat, SurvivalCondition.Fatigue, SurvivalCondition.Hunger, SurvivalCondition.Thirst,
+        };
+        static readonly string[] Keys = { "bleed", "poison", "fracture", "cold", "heat", "fatigue", "hunger", "thirst" };
+        static readonly int[] BadgeHex = { 0xb8324a, 0x9b59b6, 0xf5f7fa, 0x4fc3f7, 0xff6b35, 0x78909c, 0xd4a017, 0xc2b280 };
+        static readonly bool[] DarkGlyph = { false, false, true, false, false, false, false, true };
+        static readonly int[] HpRow = { 0, 1 }, StRow = { 2, 3, 4, 5, 6, 7 };
+        const int Poison = 1, Fatigue = 5, Hunger = 6, Thirst = 7;
 
         static bool hooked;
 
         ISurvivalStatus status;
         SurvivalHudArt art;
-        readonly List<StatusTag> tags = new List<StatusTag>();
-        GUIStyle tagStyle, drainStyle;
-        readonly GUIContent content = new GUIContent();
+        readonly Texture2D[] icons = new Texture2D[8];
+        Texture2D circle, ring, hatch, crack, gloss;
+
+        // 화면에 지금 그려진 값(목표를 부드럽게 따라간다).
+        float hp, poison, st, fatigue, hunger, thirst, lastTime = -1;
+        Color hpColor = HpColor, stColor = StaminaColor;
+        readonly bool[] shown = new bool[8];
+        readonly float[] pop = new float[8];
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetHook() => hooked = false;
@@ -62,8 +95,13 @@ namespace ProjectCE.Features.UI
                 if (behaviour is not ISurvivalStatus) continue;
                 var hud = new GameObject("Survival HUD").AddComponent<SurvivalHud>();
                 hud._source = behaviour;
-                // 오른쪽 아래 미니맵과 N 전체 지도도 같이 붙인다(섬 지도가 없는 씬에서는 그리지 않음).
+                // 오른쪽 아래 둥근 미니맵(낮밤 표시 포함)과 N 전체 지도도 같이 붙인다(섬 지도가 없는 씬에서는 그리지 않음).
                 hud.gameObject.AddComponent<MapHud>().Init((ISurvivalStatus)behaviour, hud.art);
+                // Esc 메뉴, 팝업(숏·클로즈), 기절 상자도 같이 붙인다(모양은 Shared GameUi).
+                hud.gameObject.AddComponent<PauseMenu>();
+                hud.gameObject.AddComponent<PopupHud>();
+                hud.gameObject.AddComponent<FaintHud>();
+                // 시안 13에는 왼쪽 위 시간 다이얼이 없어서 ClockHud는 붙이지 않는다. 낮밤은 미니맵 테두리에 해·달로 보여 준다.
                 return;
             }
         }
@@ -71,11 +109,24 @@ namespace ProjectCE.Features.UI
         private void Awake()
         {
             art = new SurvivalHudArt();
+            for (int i = 0; i < Keys.Length; i++) icons[i] = Load("sh_ico_" + Keys[i]);
+            circle = Load("sh_badge_circle");
+            ring = Load("sh_badge_ring");
+            hatch = Load("sh_tile_hatch");
+            crack = Load("sh_tile_crack");
+            // 빗금·금 무늬는 칸 너비만큼 되풀이해 깐다.
+            if (hatch) hatch.wrapMode = TextureWrapMode.Repeat;
+            if (crack) crack.wrapMode = TextureWrapMode.Repeat;
+            // 시안 채움(GameSkin.Gauge)은 색이 칠해진 그림이라 다른 색으로 못 바꾼다. 같은 윗면 광택을 흰 그라데이션으로 만들어 색을 입힌다.
+            gloss = GameUi.Vertical(Color.white, new Color(.88f, .88f, .88f), new Color(.7f, .7f, .7f));
         }
+
+        static Texture2D Load(string name) => Resources.Load<Texture2D>("Shared/UI/Status/" + name);
 
         private void OnDestroy()
         {
             art?.Dispose();
+            if (gloss) Destroy(gloss);
         }
 
         private void OnGUI()
@@ -88,55 +139,81 @@ namespace ProjectCE.Features.UI
             }
             if (!_source) return;
 
-            float s = Mathf.Clamp(Screen.height / 720f, .7f, 1.6f);
-            float ringSize = Height - RingPad * 2;
-            float thermoWidth = ringSize * SurvivalHudArt.ThermoAspect;
-            float ringBoxWidth = RingPad + ringSize + RingThermoGap + thermoWidth + RingRightPad;
-            float panelWidth = Mathf.Clamp(Screen.width * .5f / s - QuickbarHalf - QuickbarGap - Margin - Gap - ringBoxWidth, PanelMinWidth, PanelMaxWidth);
+            float now = Time.unscaledTime;
+            bool instant = lastTime < 0;
+            float dt = instant ? 0 : Mathf.Min(.1f, now - lastTime);
+            lastTime = now;
+            var conditions = status.Conditions;
+            Follow01(conditions, dt, instant);
 
-            float y = Screen.height - (Margin + Height) * s;
-            var panel = new Rect(Margin * s, y, panelWidth * s, Height * s);
-            var ringBox = new Rect(panel.xMax + Gap * s, y, ringBoxWidth * s, Height * s);
+            float s = GameUi.Scale;
+            // 아래 가운데 퀵슬롯과 겹치지 않을 만큼만 넓힌다(시안 13: 막대 두 줄 상자).
+            float panelWidth = Mathf.Clamp(Screen.width * .5f / s - QuickbarHalf - QuickbarGap - Margin, PanelMinWidth, PanelMaxWidth);
+            var panel = new Rect(Margin * s, Screen.height - (Margin + Height) * s, panelWidth * s, Height * s);
 
-            DrawBox(panel, s);
-            DrawBox(ringBox, s);
-            DrawBars(panel, s);
-            DrawRings(ringBox, s, ringSize, thermoWidth);
+            GameUi.Panel(panel);
+            DrawBars(panel, conditions, s);
+            DrawBadges(panel, conditions, s);
         }
 
-        // 입체 상자: 아래 그림자 + 위 밝고 아래 어두운 판 + 위쪽 하이라이트, 아래쪽 어두운 선.
-        void DrawBox(Rect r, float s)
+        // 막대 값과 색이 목표를 부드럽게 따라가게 한다.
+        void Follow01(SurvivalCondition c, float dt, bool instant)
         {
-            float radius = Radius * s;
-            Rounded(new Rect(r.x - s, r.y + 3 * s, r.width + 2 * s, r.height + 3 * s), Texture2D.whiteTexture, PanelShadow, radius + s);
-            Rounded(r, art.Panel, Color.white, radius);
-            Solid(new Rect(r.x + radius, r.y + s * .5f, r.width - radius * 2, Mathf.Max(1, s)), new Color(1, 1, 1, .14f));
-            Solid(new Rect(r.x + radius, r.yMax - 2 * s, r.width - radius * 2, 2 * s), new Color(0, 0, 0, .45f));
-        }
-
-        void DrawBars(Rect panel, float s)
-        {
-            tags.Clear();
-            status.GetStatusTags(tags);
-            if (tagStyle == null)
+            float hpN = Mathf.Clamp01(status.Health01);
+            float poisonN = Mathf.Clamp(status.PoisonCover01, 0, hpN);
+            float f = Block(c, SurvivalCondition.Fatigue, status.FatigueBlock01);
+            float h = Block(c, SurvivalCondition.Hunger, status.HungerBlock01);
+            float t = Block(c, SurvivalCondition.Thirst, status.ThirstBlock01);
+            float total = f + h + t;
+            if (total > MaxBlockTotal)
             {
-                tagStyle = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Normal, padding = new RectOffset(), clipping = TextClipping.Clip };
-                drainStyle = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleRight, fontStyle = FontStyle.Bold, padding = new RectOffset() };
+                float scale = MaxBlockTotal / total;
+                f *= scale; h *= scale; t *= scale;
             }
-            tagStyle.fontSize = Mathf.RoundToInt(TagFont * s);
-            drainStyle.fontSize = Mathf.RoundToInt(8 * s);
+            bool cold = Has(c, SurvivalCondition.Cold), heat = Has(c, SurvivalCondition.Heat) && !cold;
+            Color hpTarget = Has(c, SurvivalCondition.Bleed) ? BleedColor : HpColor;
+            Color stTarget = Has(c, SurvivalCondition.Fracture) ? FractureColor : cold ? ColdColor : heat ? HeatColor : StaminaColor;
 
-            float left = panel.x + PanelPadX * s, width = panel.width - PanelPadX * 2 * s;
-            var rows = LayoutTags(width, s);
-            float barsHeight = (HpBar + BarGap + StaminaBar) * s;
-            float tagsHeight = rows > 0 ? TagsGap * s + rows * TagHeight * s + (rows - 1) * TagGap * s : 0;
-            float top = panel.y + (panel.height - barsHeight - tagsHeight) * .5f;
+            float a = instant ? 1 : 1 - Mathf.Exp(-Follow * dt);
+            float b = instant ? 1 : 1 - Mathf.Exp(-ColorFollow * dt);
+            hp = Mathf.Lerp(hp, hpN, a);
+            poison = Mathf.Lerp(poison, poisonN, a);
+            st = Mathf.Lerp(st, Mathf.Clamp01(status.Stamina01), a);
+            fatigue = Mathf.Lerp(fatigue, f, a);
+            hunger = Mathf.Lerp(hunger, h, a);
+            thirst = Mathf.Lerp(thirst, t, a);
+            hpColor = Color.Lerp(hpColor, hpTarget, b);
+            stColor = Color.Lerp(stColor, stTarget, b);
 
-            float barLeft = left + (IconSize + IconGap) * s, barWidth = left + width - barLeft;
-            // 체력
-            var hpRow = new Rect(barLeft, top, barWidth, HpBar * s);
-            Icon(art.Heart, SurvivalHudArt.HeartColor, new Rect(left, hpRow.center.y - IconSize * s * .5f, IconSize * s, IconSize * s));
-            // 맞으면 체력바가 세 번 깜빡인다: 바 둘레의 붉은 테두리와 남은 체력 위의 흰빛. 깜빡임마다 바로 밝아졌다가 사그라진다.
+            for (int i = 0; i < Kinds.Length; i++)
+            {
+                bool on = Has(c, Kinds[i]);
+                if (on != shown[i])
+                {
+                    shown[i] = on;
+                    pop[i] = instant ? PopTime : 0;
+                }
+                if (on) pop[i] = Mathf.Min(PopTime, pop[i] + dt);
+            }
+        }
+
+        static bool Has(SurvivalCondition c, SurvivalCondition kind) => (c & kind) != 0;
+
+        static float Block(SurvivalCondition c, SurvivalCondition kind, float amount01) => Has(c, kind) ? Mathf.Max(MinBlock, Mathf.Clamp01(amount01)) : 0;
+
+        void DrawBars(Rect panel, SurvivalCondition c, float s)
+        {
+            float left = panel.x + PanelPadX * s, right = panel.xMax - PanelPadX * s;
+            float gaugeLeft = left + (IconSize + IconGap) * s, gaugeWidth = right - gaugeLeft;
+            float rowsHeight = (BarHeight * 2 + BarGap) * s;
+            float top = panel.center.y - rowsHeight * .5f;
+
+            var hpRow = new Rect(gaugeLeft, top, gaugeWidth, BarHeight * s);
+            var stRow = new Rect(gaugeLeft, hpRow.yMax + BarGap * s, gaugeWidth, BarHeight * s);
+            Row(left, hpRow, art.Heart, SurvivalHudArt.HeartColor, s);
+            Row(left, stRow, art.Bolt, SurvivalHudArt.BoltColor, s);
+
+            // 체력: 맞으면 막대 둘레의 붉은 테두리와 남은 체력 위의 흰빛이 세 번 깜빡인다.
             float hit = 0;
             if (status.HitFlash > 0)
             {
@@ -144,121 +221,136 @@ namespace ProjectCE.Features.UI
                 hit = (1 - blink) * (1 - blink) * Mathf.Lerp(.5f, 1, status.HitFlash);
                 float ring = HitRing * s;
                 var outer = new Rect(hpRow.x - ring, hpRow.y - ring, hpRow.width + ring * 2, hpRow.height + ring * 2);
-                Rounded(outer, Texture2D.whiteTexture, new Color(1, .22f, .16f, .9f * hit), outer.height * .5f);
+                GameUi.Rounded(outer, new Color(1, .22f, .16f, .9f * hit), outer.height * .5f);
             }
-            Bar(hpRow, art.HpTrack, art.HpFill, status.Health01, Color.white, s);
-            if (hit > 0) Rounded(new Rect(hpRow.x, hpRow.y, hpRow.width * Mathf.Clamp01(status.Health01), hpRow.height), Texture2D.whiteTexture, new Color(1, 1, 1, .75f * hit), hpRow.height * .5f);
-            if (status.HealthFalling)
+            GameUi.GaugeTrack(hpRow);
+            var hpInner = GameUi.GaugeInner(hpRow);
+            float shownPoison = Mathf.Min(poison, hp), green = Mathf.Max(0, hp - shownPoison);
+            Fill(hpInner, 0, green, hpColor);
+            if (hit > 0) Fill(hpInner, 0, green, new Color(1, 1, 1, .45f * hit));
+            Hatched(hpInner, green, green + shownPoison, PoisonDark, PoisonLight, Poison, s);
+
+            // 스태미나: 오른쪽 끝부터 피로·허기·탈수 칸, 그 왼쪽까지만 찬다. 저체온이면 막대째 떨고, 체온 이상이면 색 테두리.
+            bool fracture = Has(c, SurvivalCondition.Fracture), cold = Has(c, SurvivalCondition.Cold), heat = Has(c, SurvivalCondition.Heat) && !cold;
+            if (cold) stRow.x += (Mathf.FloorToInt(Time.unscaledTime / ShakeStep) % 2) * ShakeAmount * s;
+            if (cold || heat)
             {
-                drainStyle.normal.textColor = new Color(0, 0, 0, .7f);
-                GUI.Label(new Rect(hpRow.x, hpRow.y + s, hpRow.width - 6 * s, hpRow.height), "▼ 감소 중", drainStyle);
-                drainStyle.normal.textColor = new Color(1, .85f, .83f);
-                GUI.Label(new Rect(hpRow.x, hpRow.y, hpRow.width - 6 * s, hpRow.height), "▼ 감소 중", drainStyle);
+                float w = OutlineWidth * s;
+                var outer = new Rect(stRow.x - w, stRow.y - w, stRow.width + w * 2, stRow.height + w * 2);
+                GameUi.Rounded(outer, Texture2D.whiteTexture, cold ? ColdOutline : HeatOutline, outer.height * .5f, w);
             }
-            // 스태미나: 지쳐서 못 달리는 동안은 주황빛.
-            var staminaRow = new Rect(barLeft, hpRow.yMax + BarGap * s, barWidth, StaminaBar * s);
-            Icon(art.Bolt, SurvivalHudArt.BoltColor, new Rect(left, staminaRow.center.y - IconSize * s * .5f, IconSize * s, IconSize * s));
-            Bar(staminaRow, art.StaminaTrack, art.StaminaFill, status.Stamina01, status.Exhausted ? new Color(1, .7f, .45f) : Color.white, s);
-
-            if (rows > 0) DrawTags(left, staminaRow.yMax + TagsGap * s, width, s);
+            GameUi.GaugeTrack(stRow);
+            var stInner = GameUi.GaugeInner(stRow);
+            float end = 1;
+            Hatched(stInner, end - fatigue, end, FatigueDark, FatigueLight, Fatigue, s); end -= fatigue;
+            Hatched(stInner, end - hunger, end, HungerDark, HungerLight, Hunger, s); end -= hunger;
+            Hatched(stInner, end - thirst, end, ThirstDark, ThirstLight, Thirst, s); end -= thirst;
+            float filled = Mathf.Min(st, Mathf.Max(0, end));
+            Fill(stInner, 0, filled, stColor);
+            if (fracture && crack) Tiled(stInner, 0, filled, crack, CrackTint, CrackTile * s);
         }
 
-        // 홈 + 채움 + 윗부분 흰 광택 띠.
-        void Bar(Rect track, Texture2D trackTex, Texture2D fillTex, float value, Color tint, float s)
+        // 줄 이름은 글자 없이 아이콘(하트·번개)만 둔다(12-21 피드백).
+        static void Row(float left, Rect gauge, Texture2D icon, Color color, float s)
         {
-            float radius = track.height * .5f;
-            Solid(new Rect(track.x + radius, track.yMax, track.width - radius * 2, Mathf.Max(1, s)), new Color(1, 1, 1, .1f));
-            Rounded(track, trackTex, Color.white, radius);
-            float w = track.width * Mathf.Clamp01(value);
-            if (w <= .5f) return;
-            var fill = new Rect(track.x, track.y, w, track.height);
-            Rounded(fill, fillTex, tint, Mathf.Min(radius, w * .5f));
-            float inset = Mathf.Min(4 * s, w * .3f);
-            Rounded(new Rect(fill.x + inset, fill.y + Mathf.Max(1, s), fill.width - inset * 2, fill.height * .28f), Texture2D.whiteTexture, new Color(1, 1, 1, .4f), fill.height * .14f);
+            float d = IconSize * s;
+            Icon(icon, color, new Rect(left, gauge.center.y - d * .5f, d, d));
         }
 
-        // 태그를 줄에 채워 넣고, 들어간 줄 수를 돌려준다(최대 2줄, 넘치는 태그는 다음에).
-        readonly List<(int row, float x, float width)> tagPlaces = new List<(int, float, float)>();
-
-        int LayoutTags(float width, float s)
+        // 홈 안쪽의 from~to 구간을 광택 있는 색으로 채운다. 막대 전체 길이로 그린 것에서 잘라 내서 막대 양끝만 둥글다.
+        void Fill(Rect inner, float from01, float to01, Color color)
         {
-            tagPlaces.Clear();
-            int row = 0;
-            float x = 0;
-            foreach (var tag in tags)
+            if (!Clip(inner, from01, to01, out var local)) return;
+            GUI.DrawTexture(local, gloss ? gloss : Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0, color, 0, local.height * .5f);
+            GUI.EndClip();
+        }
+
+        // 빗금 칸: 어두운 바탕 + 밝은 빗금 + 왼쪽 경계선 + 넓으면 가운데 그림.
+        void Hatched(Rect inner, float from01, float to01, Color dark, Color light, int icon, float s)
+        {
+            if (to01 - from01 < .003f) return;
+            Fill(inner, from01, to01, dark);
+            if (hatch) Tiled(inner, from01, to01, hatch, light, HatchTile * s);
+            float x = inner.x + inner.width * from01;
+            GameUi.Solid(new Rect(x, inner.y, Mathf.Max(1, s), inner.height), new Color(0, 0, 0, .45f));
+            float d = inner.height + 2 * s;
+            if (to01 - from01 < BlockIconMin || icons[icon] == null || inner.width * (to01 - from01) < d + 4 * s) return;
+            float cx = inner.x + inner.width * (from01 + to01) * .5f;
+            Icon(icons[icon], Color.white, new Rect(cx - d * .5f, inner.center.y - d * .5f, d, d));
+        }
+
+        static void Tiled(Rect inner, float from01, float to01, Texture tex, Color tint, float tile)
+        {
+            if (tile <= 0 || !Clip(inner, from01, to01, out var local)) return;
+            var before = GUI.color;
+            GUI.color = tint;
+            // 홈 왼쪽 끝을 기준으로 깔아서 칸이 움직여도 무늬가 따라 미끄러지지 않는다.
+            GUI.DrawTextureWithTexCoords(local, tex, new Rect(0, 0, local.width / tile, local.height / tile), true);
+            GUI.color = before;
+            GUI.EndClip();
+        }
+
+        // from~to 구간만 보이게 자르고, 잘린 영역 안에서의 홈 안쪽 위치를 돌려준다. true면 부르는 쪽이 EndClip.
+        static bool Clip(Rect inner, float from01, float to01, out Rect local)
+        {
+            from01 = Mathf.Clamp01(from01);
+            to01 = Mathf.Clamp(to01, from01, 1);
+            local = default;
+            if (inner.width * (to01 - from01) <= .5f) return false;
+            var clip = new Rect(inner.x + inner.width * from01, inner.y, inner.width * (to01 - from01), inner.height);
+            GUI.BeginClip(clip);
+            local = new Rect(inner.x - clip.x, 0, inner.width, inner.height);
+            return true;
+        }
+
+        // 상자 위 왼쪽부터 HP 상태(출혈·중독), 조금 띄우고 스태미나 상태. 그림자 + 색 원 + 흰 테두리 + 그림.
+        void DrawBadges(Rect panel, SurvivalCondition c, float s)
+        {
+            float size = BadgeSize * s, centerY = panel.y - BadgesGap * s - size * .5f;
+            float x = panel.x;
+            bool any = false;
+            foreach (int i in HpRow) Badge(i, c, ref x, ref any, centerY, size, s);
+            if (any) x += (GroupGap - BadgeGap) * s;
+            foreach (int i in StRow) Badge(i, c, ref x, ref any, centerY, size, s);
+        }
+
+        void Badge(int i, SurvivalCondition c, ref float x, ref bool any, float centerY, float size, float s)
+        {
+            if (!Has(c, Kinds[i])) return;
+            any = true;
+            float d = size * PopScale(pop[i] / PopTime);
+            var center = new Vector2(x + size * .5f, centerY);
+            x += size + BadgeGap * s;
+            if (d <= .5f) return;
+            var r = new Rect(center.x - d * .5f, center.y - d * .5f, d, d);
+            float sh = 3 * s * d / size;
+            if (circle)
             {
-                content.text = tag.Text;
-                float w = Mathf.Min(width, tagStyle.CalcSize(content).x + TagPad * 2 * s);
-                if (x > 0 && x + w > width)
-                {
-                    row++;
-                    x = 0;
-                }
-                if (row >= TagRows) break;
-                tagPlaces.Add((row, x, w));
-                x += w + TagGap * s;
+                GUI.DrawTexture(new Rect(r.x - sh * .5f, r.y - sh * .5f + s, d + sh, d + sh), circle, ScaleMode.StretchToFill, true, 0, new Color(0, 0, 0, .5f), 0, 0);
+                GUI.DrawTexture(r, circle, ScaleMode.StretchToFill, true, 0, Hex(BadgeHex[i]), 0, 0);
             }
-            return tagPlaces.Count == 0 ? 0 : tagPlaces[tagPlaces.Count - 1].row + 1;
+            else GameUi.Rounded(r, Hex(BadgeHex[i]), d * .5f);
+            if (ring) GUI.DrawTexture(r, ring, ScaleMode.StretchToFill, true, 0, new Color(1, 1, 1, .92f), 0, 0);
+            if (icons[i] == null) return;
+            float g = d * .58f;
+            GUI.DrawTexture(new Rect(center.x - g * .5f, center.y - g * .5f, g, g), icons[i], ScaleMode.ScaleToFit, true, 0, DarkGlyph[i] ? Hex(0x222222) : Color.white, 0, 0);
         }
 
-        void DrawTags(float left, float top, float width, float s)
+        // 0 → 1.4(60%) → 1로 튀어나오는 크기.
+        static float PopScale(float t)
         {
-            for (int i = 0; i < tagPlaces.Count; i++)
-            {
-                var (row, x, w) = tagPlaces[i];
-                var tag = tags[i];
-                var r = new Rect(left + x, top + row * (TagHeight + TagGap) * s, w, TagHeight * s);
-                Color bg, fg;
-                switch (tag.Level)
-                {
-                    case 4: bg = new Color(90 / 255f, 31 / 255f, 26 / 255f, .95f); fg = new Color(1, 217 / 255f, 212 / 255f); break;
-                    case 3: bg = new Color(74 / 255f, 42 / 255f, 23 / 255f, .95f); fg = new Color(1, 210 / 255f, 168 / 255f); break;
-                    default: bg = new Color(242 / 255f, 238 / 255f, 227 / 255f, .1f); fg = TagText; break;
-                }
-                Rounded(new Rect(r.x, r.y + s, r.width, r.height), Texture2D.whiteTexture, new Color(0, 0, 0, .5f), r.height * .5f);
-                Rounded(r, Texture2D.whiteTexture, bg, r.height * .5f);
-                Solid(new Rect(r.x + r.height * .5f, r.y + s * .5f, r.width - r.height, Mathf.Max(1, s * .8f)), new Color(1, 1, 1, .16f));
-                tagStyle.normal.textColor = fg;
-                GUI.Label(r, tag.Text, tagStyle);
-            }
-        }
-
-        void DrawRings(Rect box, float s, float ringSize, float thermoWidth)
-        {
-            float px = ringSize * s;
-            var ringRect = new Rect(box.x + RingPad * s, box.y + RingPad * s, px, px);
-            var ringTex = art.Rings(Mathf.RoundToInt(px), status.Hunger01, status.Thirst01);
-            GUI.DrawTexture(ringRect, ringTex, ScaleMode.StretchToFill, true);
-            // 위쪽 틈의 아이콘: 바깥 허기(고기), 안쪽 수분(물방울).
-            Icon(art.Meat, SurvivalHudArt.HungerIcon, IconRect(ringRect, SurvivalHudArt.HungerIconAt, SurvivalHudArt.HungerIconSize));
-            Icon(art.Drop, SurvivalHudArt.ThirstIcon, IconRect(ringRect, SurvivalHudArt.ThirstIconAt, SurvivalHudArt.ThirstIconSize));
-
-            var thermoRect = new Rect(ringRect.xMax + RingThermoGap * s, ringRect.y, thermoWidth * s, px);
-            GUI.DrawTexture(thermoRect, art.Thermometer(Mathf.RoundToInt(px), status.BodyTemperature), ScaleMode.StretchToFill, true);
-        }
-
-        static Rect IconRect(Rect ring, Vector2 at, float size)
-        {
-            float w = ring.width * size;
-            return new Rect(ring.x + ring.width * at.x - w * .5f, ring.y + ring.height * at.y - w * .5f, w, w);
+            t = Mathf.Clamp01(t);
+            if (t < .6f) return Mathf.SmoothStep(0, 1.4f, t / .6f);
+            return Mathf.Lerp(1.4f, 1, Mathf.SmoothStep(0, 1, (t - .6f) / .4f));
         }
 
         static void Icon(Texture tex, Color color, Rect r)
         {
-            GUI.DrawTexture(new Rect(r.x, r.y + Mathf.Max(1, r.height * .08f), r.width, r.height), tex, ScaleMode.StretchToFill, true, 0, new Color(0, 0, 0, .6f), 0, 0);
-            GUI.DrawTexture(r, tex, ScaleMode.StretchToFill, true, 0, color, 0, 0);
+            if (tex == null) return;
+            GUI.DrawTexture(new Rect(r.x, r.y + Mathf.Max(1, r.height * .08f), r.width, r.height), tex, ScaleMode.ScaleToFit, true, 0, new Color(0, 0, 0, .6f), 0, 0);
+            GUI.DrawTexture(r, tex, ScaleMode.ScaleToFit, true, 0, color, 0, 0);
         }
 
-        static void Rounded(Rect r, Texture tex, Color color, float radius)
-        {
-            if (r.width <= 0 || r.height <= 0) return;
-            GUI.DrawTexture(r, tex, ScaleMode.StretchToFill, true, 0, color, 0, radius);
-        }
-
-        static void Solid(Rect r, Color color)
-        {
-            if (r.width <= 0 || r.height <= 0) return;
-            GUI.DrawTexture(r, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0, color, 0, 0);
-        }
+        static Color Hex(int rgb) => new Color(((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f);
     }
 }

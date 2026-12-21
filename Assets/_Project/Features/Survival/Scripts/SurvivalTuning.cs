@@ -43,16 +43,22 @@ namespace ProjectCE.Features.Survival
 
         [Header("스태미나")]
         [Tooltip("달릴 때 초당 소모량.")]
-        [SerializeField, Min(0f)] private float _runCost = 10;
+        [SerializeField, Min(0f)] private float _runCost = 2;
         [Tooltip("초당 회복량.")]
         [SerializeField, Min(0f)] private float _staminaRegen = 15;
         [Tooltip("달리기를 멈추고 회복이 시작되기까지(초).")]
         [SerializeField, Min(0f)] private float _staminaRegenDelay = 1;
         [Tooltip("지친 뒤 이만큼 차야 다시 달릴 수 있다.")]
-        [SerializeField, Min(0f)] private float _exhaustRecover = 30;
-        // 12-09 결정: 조작 정리·테스트 동안은 스태미나가 줄지 않게 둔다. 밸런스를 다시 볼 때 끈다.
-        [Tooltip("켜면 달리기·공격·수영·잠수·낚시대 던지기 등 모든 스태미나 소모를 막는다(당분간 켜 둠).")]
-        [SerializeField] private bool _staminaDrainOff = true;
+        [SerializeField, Min(0f)] private float _exhaustRecover = 20;
+        // 12-09에 조작 정리 동안 꺼 두었다가, 12-21 상태이상 체계(피로·허기·탈수가 스태미나를 막음)가 스태미나가 돌아야 동작해서 다시 켰다.
+        [Tooltip("켜면 달리기·공격·수영·잠수·낚시대 던지기 등 모든 스태미나 소모를 막는다(테스트용).")]
+        [SerializeField] private bool _staminaDrainOff;
+        [Tooltip("점프 한 번에 쓰는 스태미나(12-21).")]
+        [SerializeField, Min(0f)] private float _jumpStamina = 5;
+        [Tooltip("활을 한 번 쏠 때 쓰는 스태미나(12-21).")]
+        [SerializeField, Min(0f)] private float _bowStamina = 5;
+        [Tooltip("근접 공격 한 번에 쓰는 스태미나(무기 공통, 12-21).")]
+        [SerializeField, Min(0f)] private float _meleeStamina = 3;
 
         [Header("낙하 데미지")]
         // 12-15: 조금만 높아도 크게 다쳐서 안전 높이를 올리고(3.5 → 5m) 1m당 피해를 줄였다(12 → 8). 10m에서 떨어지면 78 → 40.
@@ -66,12 +72,12 @@ namespace ProjectCE.Features.Survival
         [SerializeField, Min(0f)] private float _fractureFallHeight = 7f;
         [Tooltip("골절이 이어지는 시간(초). 쉬면 휴식 배율만큼 빨리 낫는다.")]
         [SerializeField, Min(0f)] private float _fractureSeconds = 60;
-        [Tooltip("골절일 때 이동속도 배율. 다른 감소 요인과 곱한다.")]
+        [Tooltip("골절일 때 이동속도 배율. 시트 4006이 비었을 때만 쓴다. 다른 감소 요인과 곱한다.")]
         [SerializeField, Range(0f, 1f)] private float _fractureSpeed = .6f;
 
         [Header("수영 · 잠수 · 익사")]
-        [Tooltip("수면에서 헤엄쳐 움직일 때 초당 스태미나 소모. 기본 수영은 거의 지치지 않게 아주 작게(100이 0이 되기까지 약 3분 20초). 수면에 가만히 떠 있으면 소모 없이 회복한다.")]
-        [SerializeField, Min(0f)] private float _swimCost = .5f;
+        [Tooltip("수면에서 헤엄쳐 움직일 때 초당 스태미나 소모(12-21: 3, 가득에서 약 33초). 수면에 가만히 떠 있으면 소모 없이 회복한다.")]
+        [SerializeField, Min(0f)] private float _swimCost = 3;
         [Tooltip("물속(머리가 잠긴 상태)에 있는 동안 초당 스태미나 소모. 숨 참기 대신 쓴다.")]
         [SerializeField, Min(0f)] private float _diveCost = 8;
         [Tooltip("물속에서 스태미나가 0이면 초당 잃는 HP. HP 0이면 기절(익사)해 거점에서 깨어난다.")]
@@ -84,7 +90,7 @@ namespace ProjectCE.Features.Survival
         [Header("활동 배율 (포만감·수분 소모)")]
         [SerializeField, Min(0f)] private float _idleActivity = .7f;
         [SerializeField, Min(0f)] private float _walkActivity = 1;
-        [SerializeField, Min(0f)] private float _runActivity = 2;
+        [SerializeField, Min(0f)] private float _runActivity = 3;
         [SerializeField, Min(0f)] private float _sitActivity = .7f;
         [SerializeField, Min(0f)] private float _lieActivity = .5f;
 
@@ -114,27 +120,51 @@ namespace ProjectCE.Features.Survival
         [Tooltip("모닥불·횃불 곁에서는 이 배율로 빨리 마른다.")]
         [SerializeField, Min(1f)] private float _fireDryScale = 3f;
 
-        // 상태이상(출혈·중독·식중독·구토·경직) 수치는 전부 시트 StatusEffect에서 읽는다.
+        // 출혈·중독의 시간과 초당 양은 시트 StatusEffect에서 읽는다. 아래는 12-21 결정(상태이상 8종) 중 시트에 칸이 없는 값.
 
-        [Header("바닷물")]
-        [Tooltip("이 시간(초) 안에 여러 번 마시면 토하거나 쓰러진다.")]
-        [SerializeField, Min(0f)] private float _seaWindow = 300;
-        [Tooltip("창 안에서 이만큼째 마시면 토한다.")]
-        [SerializeField, Min(1)] private int _seaVomitCount = 3;
+        [Header("상태이상 (12-21 결정, 상태이상·HUD 변경 전달)")]
+        [Tooltip("중독이 지금 HP 끝에서부터 덮을 수 있는 최대 양. 초당 시트 HPLossPerSec씩 늘어나고, 풀리면 돌아온다.")]
+        [SerializeField, Min(0f)] private float _poisonCoverMax = 30;
+        // 12-21 변경: 허기·탈수는 60부터 세 단계(화면에 포만감·수분 게이지가 없어 20 아래에서만 걸리면 걷기로 12분 뒤에야 드러났다).
+        // 시트에 단계 기준 열이 아직 없어 60·40은 코드 값. 3단계 기준(20)은 시트 SurvivalStat LowThreshold와 같은 값.
+        [Tooltip("포만감·수분이 이 값 아래면 허기·탈수 1단계(최대 스태미나만 막음).")]
+        [SerializeField, Min(0f)] private float _needStage1Below = 60;
+        [Tooltip("포만감·수분이 이 값 아래면 2단계(최대 스태미나만 더 막음).")]
+        [SerializeField, Min(0f)] private float _needStage2Below = 40;
+        [Tooltip("포만감·수분이 이 값 아래면 3단계(스태미나 회복 감소·소모 증가가 붙고 HP 자연 회복이 멈춘다).")]
+        [SerializeField, Min(0f)] private float _needDebuffBelow = 20;
+        [Tooltip("허기 1·2·3단계에서 막는 최대 스태미나.")]
+        [SerializeField, Min(0f)] private float _hungerBlock1 = 10;
+        [SerializeField, Min(0f)] private float _hungerBlock2 = 20;
+        [SerializeField, Min(0f)] private float _hungerBlock = 30;
+        [Tooltip("허기 3단계: 스태미나 회복 배율.")]
+        [SerializeField, Range(0f, 1f)] private float _hungryStaminaRegen = .6f;
+        [Tooltip("탈수 1·2·3단계에서 막는 최대 스태미나.")]
+        [SerializeField, Min(0f)] private float _thirstBlock1 = 5;
+        [SerializeField, Min(0f)] private float _thirstBlock2 = 10;
+        [SerializeField, Min(0f)] private float _thirstBlock = 20;
+        [Tooltip("탈수 3단계: 스태미나 회복 배율.")]
+        [SerializeField, Range(0f, 1f)] private float _thirstyStaminaRegen = .7f;
+        [Tooltip("탈수 3단계: 스태미나 소모에 더하는 배율(0.4 = 1.4배). 겹치면 더한다.")]
+        [SerializeField, Min(0f)] private float _thirstyStaminaCost = .4f;
+        [Tooltip("저체온: 스태미나 회복 배율.")]
+        [SerializeField, Range(0f, 1f)] private float _coldStaminaRegen = .4f;
+        [Tooltip("고체온: 스태미나 소모에 더하는 배율(0.4 = 1.4배). 겹치면 더한다.")]
+        [SerializeField, Min(0f)] private float _heatStaminaCost = .4f;
+        [Tooltip("피로: 하루(낮+밤) 동안 안 자면 초당 이만큼 최대 스태미나를 막는다.")]
+        [SerializeField, Min(0f)] private float _fatigueRate = .1f;
+        [Tooltip("피로가 막는 최대 양.")]
+        [SerializeField, Min(0f)] private float _fatigueMax = 30;
+        [Tooltip("침대(텐트)에 이만큼(초) 누워 자면 피로가 풀린다.")]
+        [SerializeField, Min(0f)] private float _bedSleepSeconds = 120;
+        [Tooltip("피로·허기·탈수가 막는 양의 합은 최대 스태미나의 이 비율까지.")]
+        [SerializeField, Range(0f, 1f)] private float _blockedMax = .9f;
 
         [Header("휴식 배율 (앉기 / 눕기). 병이 줄어드는 배율은 시트 StatusCure 4103·4104")]
         [Tooltip("체력 자연 회복 배율.")]
         [SerializeField] private Vector2 _restHealthRegen = new Vector2(1.5f, 2);
         [Tooltip("스태미나 회복 배율.")]
         [SerializeField] private Vector2 _restStaminaRegen = new Vector2(1.5f, 2);
-
-        [Header("디버프 (통합기획서 6-1 · 6-5). 경계 값은 시트 SurvivalStat, 아래는 시트 SurvivalDebuff 배율이 비어 있을 때 쓰는 값")]
-        [Tooltip("배고픔 디버프일 때 스태미나 회복 배율(시트 2101 Rate가 비어 있을 때).")]
-        [SerializeField, Range(0f, 1f)] private float _hungryStaminaRegen = .5f;
-        [Tooltip("수분 0일 때 시야 흐림 세기(0~1, 시트 2102 Rate가 비어 있을 때). 경계에서 0으로 시작해 수분이 줄수록 세진다.")]
-        [SerializeField, Range(0f, 1f)] private float _thirstBlurMax = .6f;
-        [Tooltip("저체온·고체온일 때 이동·작업 속도 배율(시트 2103 Rate가 비어 있을 때).")]
-        [SerializeField, Range(0f, 1f)] private float _temperatureSpeed = .8f;
 
         [Header("기절에서 깨어날 때")]
         [SerializeField, Min(0f)] private float _respawnHunger = 70;
@@ -161,7 +191,8 @@ namespace ProjectCE.Features.Survival
         public float FallDamagePerMeter => _fallDamagePerMeter;
         public float FractureFallHeight => _fractureFallHeight;
         public float FractureSeconds => _fractureSeconds;
-        public float FractureSpeed => _fractureSpeed;
+        /// <summary>골절 이동속도 배율. 시트 StatusEffect 4006 MoveSpeedRate(4000 = 0.4, 12-21 "60% 감소"), 시트가 비면 에셋 값.</summary>
+        public float FractureSpeed => Tables.StatusEffect.TryGet(4006, out var row) && row.MoveSpeedRate > 0 ? row.MoveSpeedRateValue / 100f : _fractureSpeed;
         public float SwimCost => _swimCost;
         public float DiveCost => _diveCost;
         public float DrownDamage => _drownDamage;
@@ -222,43 +253,43 @@ namespace ProjectCE.Features.Survival
         /// <summary>고체온 초당 체력 감소. 시트 체온 줄의 HPLossPerSec(저체온은 LowTempHPLossPerDegree로 따로 계산).</summary>
         public float HyperthermiaDamage => BodyTemp.HPLossPerSecValue ?? 0;
 
-        // ── 시트 StatusEffect (4001 출혈 · 4002 중독 · 4003 식중독 · 4004 구토 · 4005 경직) ──
-        // MaxFullnessAdd·HydrationAdd·FullnessAdd 칸은 x100 표시(Unit)가 없어 직접 100으로 나눈다(가이드 규칙).
+        // ── 시트 StatusEffect (4001 출혈 · 4002 중독 · 4006 골절) ──
+        // 12-21 결정으로 식중독(4003)은 중독으로 합쳐지고 구토(4004)·경직(4005)은 없어져 읽지 않는다.
         private static StatusEffectRow Bleed => Tables.StatusEffect[4001];
         private static StatusEffectRow Poison => Tables.StatusEffect[4002];
-        private static StatusEffectRow FoodPoison => Tables.StatusEffect[4003];
-        private static StatusEffectRow Vomit => Tables.StatusEffect[4004];
-        private static StatusEffectRow Stiff => Tables.StatusEffect[4005];
 
         public float BleedSeconds => Bleed.DurationSeconds;
         public float BleedDamage => Bleed.HPLossPerSecValue;
 
         public float VenomSeconds => Poison.DurationSeconds;
-        public float VenomDamage => Poison.HPLossPerSecValue;
-        public float VenomFever => Poison.TargetTempAddValue;
+        /// <summary>중독이 HP를 덮는 빠르기(초당). 시트 HPLossPerSec를 그대로 쓴다(0.3 × 90초 ≈ 최대 30).</summary>
+        public float VenomCoverRate => Poison.HPLossPerSecValue;
+        public float PoisonCoverMax => _poisonCoverMax;
 
-        public float FoodPoisonSeconds => FoodPoison.DurationSeconds;
-        public float FoodPoisonDamage => FoodPoison.HPLossPerSecValue;
-        public float FoodPoisonFever => FoodPoison.TargetTempAddValue;
-        public float FoodPoisonHungerCut => -FoodPoison.MaxFullnessAdd / 100f;
-        public float VomitEvery => Mathf.Max(1f, FoodPoison.ProcIntervalSeconds);
-        public float VomitChance => FoodPoison.ProcChanceValue / 100f;
-        public float VomitThirst => -Vomit.HydrationAdd / 100f;
-        public float VomitHunger => -Vomit.FullnessAdd / 100f;
+        public float JumpStamina => _jumpStamina;
+        public float BowStamina => _bowStamina;
+        public float MeleeStamina => _meleeStamina;
 
-        public float SeaWindow => _seaWindow;
-        public int SeaVomitCount => _seaVomitCount;
-        public float StiffSeconds => Stiff.DurationSeconds;
+        public float NeedDebuffBelow => _needDebuffBelow;
+        public float NeedStage1Below => _needStage1Below;
+        public float NeedStage2Below => _needStage2Below;
+        /// <summary>허기 단계(1~3)에서 막는 최대 스태미나. 0단계는 0.</summary>
+        public float HungerBlockAt(int stage) => stage >= 3 ? _hungerBlock : stage == 2 ? _hungerBlock2 : stage == 1 ? _hungerBlock1 : 0;
+        /// <summary>탈수 단계(1~3)에서 막는 최대 스태미나. 0단계는 0.</summary>
+        public float ThirstBlockAt(int stage) => stage >= 3 ? _thirstBlock : stage == 2 ? _thirstBlock2 : stage == 1 ? _thirstBlock1 : 0;
+        public float HungryStaminaRegen => _hungryStaminaRegen;
+        public float ThirstyStaminaRegen => _thirstyStaminaRegen;
+        public float ThirstyStaminaCost => _thirstyStaminaCost;
+        public float ColdStaminaRegen => _coldStaminaRegen;
+        public float HeatStaminaCost => _heatStaminaCost;
+        public float FatigueRate => _fatigueRate;
+        public float FatigueMax => _fatigueMax;
+        public float BedSleepSeconds => _bedSleepSeconds;
+        public float BlockedMax => _blockedMax;
 
         /// <summary>소금물(바닷물)로 씻으면 출혈 남은 시간에 곱하는 값(시트 StatusCure 4102, 5000 = 0.5).</summary>
         public float SeaWashRemain => Tables.StatusCure[4102].ValueValue / 100f;
 
-        // ── 시트 SurvivalDebuff (경계는 SurvivalStat LowThreshold) ──
-        public float HungerDebuffBelow => HungerLow;
-        public float HungryStaminaRegen => DebuffRate(2101) ?? _hungryStaminaRegen;
-        public float ThirstDebuffBelow => Hundredth(Hydration.LowThreshold) ?? 0;
-        public float ThirstBlurMax => DebuffRate(2102) ?? _thirstBlurMax;
-        public float TemperatureSpeed => DebuffRate(2103) ?? _temperatureSpeed;
         /// <summary>연료통을 들었을 때 이동속도 배율(시트 Item 6101 MoveSpeedRate, 9000 = 0.9).</summary>
         public float FuelCanSpeed => Tables.Item[6101].MoveSpeedRateValue / 100f;
         /// <summary>감소 요인을 곱해도 이동속도는 이 배율 아래로 내려가지 않는다(GlobalConfig MoveSpeedMinRate, 5000 = 0.5).</summary>
@@ -285,10 +316,6 @@ namespace ProjectCE.Features.Survival
             // 분당 감소가 비어 있거나 0이면 닳지 않게 아주 긴 시간을 준다(0으로 나누지 않도록).
             return perMinute > 0 ? (stat.MaxValue ?? 10000) / perMinute * 60f : float.MaxValue;
         }
-
-        // SurvivalDebuff Rate는 MoveSpeedRate처럼 10000 = 1배로 본다. 비어 있으면(기획 미정) null.
-        private static float? DebuffRate(int id) =>
-            Tables.SurvivalDebuff.TryGet(id, out var row) && row.RateValue.HasValue ? row.RateValue.Value / 100f : (float?)null;
 
         /// <summary>에셋을 넣지 않은 씬에서 쓰는 기본값 수치표.</summary>
         public static SurvivalTuning CreateDefault()

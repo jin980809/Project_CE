@@ -1,4 +1,5 @@
 using ProjectCE.Core;
+using ProjectCE.Shared.UI;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -20,11 +21,10 @@ namespace ProjectCE.Features.Inventory
         private const float TapSeconds = .35f;
         // 열린 상자에서 이만큼 멀어지면 닫는다(상자 가장자리에서, m).
         private const float CloseRange = 3f;
-        private static readonly Color PanelColor = new Color(.055f, .075f, .075f, .92f);
         private static readonly Color HeaderColor = new Color(.11f, .14f, .13f, 1);
-        private static readonly Color SlotColor = new Color(.13f, .16f, .15f, 1);
-        private static readonly Color SlotHover = new Color(.22f, .26f, .24f, 1);
-        private static readonly Color Accent = new Color(1f, .78f, .45f);
+        private static readonly Color SlotColor = GameUi.Slot;
+        private static readonly Color SlotHover = GameUi.SlotHover;
+        private static readonly Color Accent = GameUi.Gold;
 
         private InventoryWindow _window;
         private PlayerInventory _bag;
@@ -137,6 +137,22 @@ namespace ProjectCE.Features.Inventory
             if (_chest != null) _chest.TakeToBag(_bag, index, amount);
         }
 
+        // 바라보지 않아도 쓸 수 있는 거리 안의 가장 가까운 작업대(Workbench.Near와 같은 기준).
+        private static Transform ClosestBench(Vector3 position)
+        {
+            if (!Workbench.Near(position)) return null;
+            Transform best = null;
+            float bestGap = float.MaxValue;
+            foreach (var bench in Workbench.All)
+            {
+                float gap = bench.DistanceTo(position);
+                if (gap >= bestGap) continue;
+                bestGap = gap;
+                best = bench.transform;
+            }
+            return best;
+        }
+
         private void OnGUI()
         {
             // 상자 가까이 있으면 화면 아래에 알려 준다(창이 닫혀 있을 때).
@@ -145,20 +161,11 @@ namespace ProjectCE.Features.Inventory
             {
                 if (!ReferenceEquals(_chest, null)) return;
                 if (Event.current.type != EventType.Repaint || PlayerFocus.CursorWanted || (_worker != null && _worker.IsBusy)) return;
-                bool nearChest = StorageChest.Nearest(transform.position) != null;
+                // 12-21 피드백: 화면 아래 "[E 짧게] 작업대 쓰기" 글자 대신 작업대·상자 옆에 동그란 E만 띄운다.
+                var chest = StorageChest.Nearest(transform.position);
                 var bench = WorkbenchWindow.Nearest(transform.position);
-                bool nearBench = bench != null;
-                bool besideChest = nearBench && WorkbenchWindow.ChestBeside(bench, transform.position) != null;
-                string prompt = nearBench ? (besideChest ?"[E 짧게] 작업대 쓰기 (옆 보관 상자도 같이 열림)" : "[E 짧게] 작업대 쓰기")
-                    : nearChest ? "[E 짧게] 보관 상자 열기"
-                    : Workbench.Near(transform.position) ? "[E 짧게] 작업대 쓰기" : null;
-                if (prompt == null) return;
-                MakeStyles();
-                float u = Scale;
-                _prompt.fontSize = Mathf.RoundToInt(15 * u);
-                var rect = new Rect(0, Screen.height - 96 * u, Screen.width, 24 * u);
-                GUI.Label(new Rect(rect.x + 1.5f, rect.y + 1.5f, rect.width, rect.height), "<color=#000000BB>" + prompt + "</color>", _prompt);
-                GUI.Label(rect, prompt, _prompt);
+                Transform target = bench != null ? bench.transform : chest != null ? chest.transform : ClosestBench(transform.position);
+                if (target != null) GameUi.WorldKey(target);
                 return;
             }
             if (!_window.IsOpen) return;
@@ -180,11 +187,12 @@ namespace ProjectCE.Features.Inventory
             float height = pad * 2 + header + rows * cell + (rows - 1) * gap + 50 * s;
             var panel = new Rect(bagPanel.xMax + between, bagPanel.y > 0 ? bagPanel.y : (Screen.height - height) * .5f, width, height);
             PanelRect = panel;
-            Draw(panel, PanelColor);
+            GameUi.Panel(panel); // 시안 상자(그라데이션 + 금색 테두리)
 
             var head = new Rect(panel.x + pad, panel.y + pad, gridWidth, header - 6 * s);
             Draw(head, HeaderColor);
-            GUI.Label(new Rect(head.x + 10 * s, head.y, head.width - 20 * s, head.height),
+            float headIcon = GameUi.HeaderIcon(head, "Chest");
+            GUI.Label(new Rect(head.x + 10 * s + headIcon, head.y, head.width - 20 * s - headIcon, head.height),
                 _chest.DisplayName + "  " + _chest.UsedSlots + " / " + StorageChest.SlotCount + "칸", _title);
 
             var e = Event.current;
@@ -236,10 +244,8 @@ namespace ProjectCE.Features.Inventory
 
         private static void Draw(Rect rect, Color color)
         {
-            var old = GUI.color;
-            GUI.color = color;
-            GUI.DrawTexture(rect, Texture2D.whiteTexture);
-            GUI.color = old;
+            // 시안 모양(둥근 칸, 머리줄 금색 밑줄)은 Shared GameUi에서 그린다.
+            GameUi.WindowFill(rect, color, color == HeaderColor, color == SlotColor || color == SlotHover);
         }
     }
 }

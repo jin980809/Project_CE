@@ -44,10 +44,6 @@ namespace ProjectCE.Features.LocalMulti
         private readonly List<NetworkSurvivor> _gone = new List<NetworkSurvivor>();
         private float _nextCheck;
 
-        private string _notice;
-        private float _noticeUntil;
-        private GUIStyle _text;
-        private float _styleScale;
 
         private void Awake() => _instance = this;
 
@@ -176,26 +172,8 @@ namespace ProjectCE.Features.LocalMulti
 
         private void Show(string text)
         {
-            _notice = text;
-            _noticeUntil = Time.unscaledTime + NoticeSeconds;
-        }
-
-        private void OnGUI()
-        {
-            if (_notice == null || Time.unscaledTime >= _noticeUntil) return;
-            float s = Mathf.Clamp(Screen.height / 720f, .7f, 1.6f);
-            if (_text == null || !Mathf.Approximately(_styleScale, s))
-            {
-                _styleScale = s;
-                _text = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = Mathf.RoundToInt(15 * s), wordWrap = false };
-                _text.normal.textColor = Color.white;
-            }
-            float width = 360 * s;
-            var box = new Rect(Screen.width * .5f - width * .5f, Screen.height * .62f, width, 30 * s);
-            GUI.color = new Color(0f, 0f, 0f, .45f);
-            GUI.DrawTexture(box, Texture2D.whiteTexture);
-            GUI.color = Color.white;
-            GUI.Label(box, _notice, _text);
+            // 12-21: 지도 동기화 알림도 생존·채집·건설 알림과 같은 자리·모양(Shared GameNotice).
+            ProjectCE.Shared.UI.GameNotice.Post(text, NoticeSeconds);
         }
 
         // ================= 메시지 처리기 =================

@@ -10,10 +10,9 @@ namespace ProjectCE.Features.Outgame
     /// </summary>
     public sealed class WaitingRoomScreen : OutgameScreen
     {
-        // 원래 아웃게임 색: 준비완료는 강조(금색), 준비 전은 보통 버튼
-        private static readonly Color Strong = new Color(.93f, .76f, .42f, 1f);
-        private static readonly Color StrongText = new Color(.12f, .09f, .04f, 1f);
-        private static readonly Color Weak = new Color(.15f, .2f, .19f, 1f);
+        // 준비 버튼은 나무판 그림(빌더)을 쓰므로 색은 그림에 곱하는 밝기다: 준비완료는 그대로(주황 판), 준비 전은 어둡게.
+        private static readonly Color Strong = Color.white;
+        private static readonly Color Weak = new Color(.6f, .6f, .6f, 1f);
 
         [SerializeField] private Text _title;
         [SerializeField] private Text _count;
@@ -132,11 +131,7 @@ namespace ProjectCE.Features.Outgame
                     _ready.image.color = room.IsReady ? Strong : Weak;
                 }
 
-                var label = _ready.GetComponentInChildren<Text>(true);
-                if (label != null)
-                {
-                    label.color = room.IsReady ? StrongText : Color.white;
-                }
+                // 12-21: 판자 글씨는 새긴 색(씬 빌더 PlankText)을 그대로 두고 판자 밝기로만 준비 여부를 보인다.
             }
 
             if (_leave != null)

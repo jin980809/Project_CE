@@ -56,7 +56,7 @@ namespace ProjectCE.Features.Hunting
         void UpdatePlacedTorch(float dt)
         {
             bool free = Application.isFocused && !PlayerFocus.CursorWanted && !PlayerFocus.Placing && !PlayerFocus.HandsFull && !Resting && !swimming
-                && !Health.Fainted && !Effects.Stiff && !Picking && !butchering && !treating && !MovementLocked && !Stunned
+                && !Health.Fainted && !Picking && !butchering && !treating && !MovementLocked && !Stunned
                 && !Airborne && !Climbing && !ActionBusy && nearLadder == null;
             nearTorch = free ? FacedTorch() : null;
             if (nearTorch != null && HuntInput.AimPressed && !aiming && !SpearAimView && !RodLineOut)

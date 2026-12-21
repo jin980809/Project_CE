@@ -50,7 +50,7 @@ namespace ProjectCE.Features.Construction
 
         public float BuildSeconds => _door ? 3f : 2f;
 
-        public string ToggleHint => _door ? null : _upright ? "T 눕히기" : "T 세우기";
+        public string ToggleHint => _door ? null : _upright ? "[T] 눕히기" : "[T] 세우기";
 
         public void Toggle()
         {

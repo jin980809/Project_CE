@@ -22,7 +22,7 @@ namespace ProjectCE.Features.Construction
                     if (!TryGround(new Ray(sample + Vector3.up * 4f, Vector3.down), 8f, out var hit)) return false;
                     if (hit.normal.y < FoundationNormal)
                     {
-                        reason = "경사가 25°를 넘는 지면에는 토대를 놓을 수 없습니다";
+                        reason = "경사가 25°를 넘는 지면에는 토대를 놓을 수 없어요";
                         return false;
                     }
                     low = Mathf.Min(low, hit.point.y);
@@ -57,7 +57,7 @@ namespace ProjectCE.Features.Construction
         public static bool CanPlace(ConstructionBlueprint blueprint, Vector3 position, Quaternion rotation, out string reason,
             bool groundRequired = true, float skirt = 0f)
         {
-            reason = "설치할 수 있습니다";
+            reason = "설치할 수 있어요";
             Vector2 half = blueprint.Footprint * .5f;
             for (int i = 0; groundRequired && i < 5; i++)
             {
@@ -65,12 +65,12 @@ namespace ProjectCE.Features.Construction
                 Vector3 sample = position + rotation * offset;
                 if (!TryGround(new Ray(sample + Vector3.up * 5f, Vector3.down), 10f, out var ground))
                 {
-                    reason = "구조물 전체가 땅 위에 있어야 합니다";
+                    reason = "구조물 전체가 땅 위에 있어야 해요";
                     return false;
                 }
                 if (blueprint.Piece == ConstructionPiece.Legacy && ground.point.y < .2f)
                 {
-                    reason = "물가에서는 건설할 수 없습니다";
+                    reason = "물가에서는 건설할 수 없어요";
                     return false;
                 }
                 if (blueprint.Piece == ConstructionPiece.Legacy && (ground.normal.y < .94f || Mathf.Abs(ground.point.y - position.y) > .26f))

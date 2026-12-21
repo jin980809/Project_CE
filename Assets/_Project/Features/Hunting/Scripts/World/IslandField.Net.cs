@@ -849,7 +849,7 @@ namespace ProjectCE.Features.Hunting
         public bool RestoreVitals(PlayerVitals vitals)
         {
             if (!Vitals.Restore(vitals)) return false;
-            hungerStage = Vitals.HungerStage;
+            hungerStage = Vitals.HungerNoticeStage;
             wasFainted = false;
             return true;
         }

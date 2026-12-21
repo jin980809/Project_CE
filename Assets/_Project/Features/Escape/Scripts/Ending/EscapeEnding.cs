@@ -1,4 +1,5 @@
 using ProjectCE.Core;
+using ProjectCE.Shared.UI;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -22,7 +23,8 @@ namespace ProjectCE.Features.Escape
         private Phase _phase;
         private float _time;
         private float _alpha;
-        private GUIStyle _style;
+        private Texture2D _plane;
+        private bool _planeLoaded;
 
         private static EscapeTuning T => EscapeTuning.Current;
 
@@ -99,17 +101,29 @@ namespace ProjectCE.Features.Escape
             GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
             GUI.color = old;
             if (_phase != Phase.Result && _phase != Phase.Leaving) return;
-            if (_style == null)
-            {
-                _style = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, wordWrap = true };
-                _style.normal.textColor = Color.white;
-            }
-            float s = Mathf.Clamp(Screen.width / 1280f, .6f, 1.5f);
-            _style.fontSize = Mathf.RoundToInt(34 * s);
-            // 문구는 결과 단계 처음 0.5초 동안 서서히 나타난다.
+            // 결과 화면(기획서 5.3): 비행기 그림, 탈출 성공/실패, 결과 문구, 버틴 일수. 결과 단계 처음 0.5초 동안 서서히 나타난다.
             float textAlpha = _phase == Phase.Result ? Mathf.Clamp01(_time / .5f) : 1f;
             GUI.color = new Color(1f, 1f, 1f, textAlpha);
-            GUI.Label(new Rect(0, 0, Screen.width, Screen.height), _success ? T.EscapeSuccessText : T.EscapeFailText, _style);
+            if (!_planeLoaded)
+            {
+                _planeLoaded = true;
+                _plane = Resources.Load<Texture2D>("Shared/UI/Relics/Plane");
+            }
+
+            float s = GameUi.Scale, w = 420 * s, h = 250 * s;
+            var box = new Rect((Screen.width - w) * .5f, (Screen.height - h) * .5f + 30 * s, w, h);
+            if (_plane != null)
+            {
+                float pw = 220 * s, ph = pw * _plane.height / _plane.width;
+                GUI.DrawTexture(new Rect(box.center.x - pw * .5f, box.y - ph + 18 * s, pw, ph), _plane, ScaleMode.ScaleToFit, true, 0, _success ? Color.white : new Color(.55f, .55f, .55f, 1f), 0, 0);
+            }
+            GameUi.Panel(box);
+            GameUi.Title(new Rect(box.x, box.y + 18 * s, box.width, 30 * s), _success ? "탈출 성공" : "탈출 실패", 20);
+            GameUi.Text(new Rect(box.x + 24 * s, box.y + 58 * s, box.width - 48 * s, 90 * s), _success ? T.EscapeSuccessText : T.EscapeFailText, 13, _success ? GameUi.Paper : GameUi.Muted, TextAnchor.MiddleCenter, false, true);
+            var days = new Rect(box.center.x - 90 * s, box.y + 156 * s, 180 * s, 30 * s);
+            GameUi.Well(days);
+            GameUi.Text(days, "버틴 일수  " + WorldClock.Day + "일", 13, GameUi.Gold, TextAnchor.MiddleCenter, true);
+            GameUi.Text(new Rect(box.x, box.yMax - 40 * s, box.width, 24 * s), _success ? "잠시 후 로비로 돌아갑니다" : "잠시 후 섬으로 돌아갑니다", 10, GameUi.Faint);
             GUI.color = old;
         }
     }

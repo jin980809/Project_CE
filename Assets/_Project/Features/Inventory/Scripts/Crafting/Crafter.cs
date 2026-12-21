@@ -235,6 +235,8 @@ namespace ProjectCE.Features.Inventory
         {
             _message = message;
             _messageUntil = Time.unscaledTime + 2f;
+            // 제작 창이 열려 있으면 창 안에 보이고, 닫혀 있으면(걸으면서 만드는 중 등) 화면 알림으로 띄운다.
+            if (!PlayerFocus.CursorWanted) ProjectCE.Shared.UI.GameNotice.Post(message);
         }
 
         private void OnDisable()

@@ -64,14 +64,47 @@ namespace ProjectCE.Features.Inventory
         // 손 닿는 곳의 바닥 재료(안내 문구용): 개수, 대표 재료, 여러 종류인지, 가방에 들어갈 것이 있는지.
         private int _groundCount;
         private ResourceType _groundType;
+        // 손 닿는 바닥 재료 중 가장 가까운 것(동그란 E를 그 옆에 띄운다, 12-21).
+        private GroundItem _groundNearest;
+        private float _groundNearestGap;
         private bool _groundMixed, _groundFits;
-        private string _message;
+        // 알림을 띄운 동안은 찍을 자리·안내를 잠깐 숨긴다(알림 글자는 Shared GameNotice가 그린다).
         private float _messageUntil;
         // 잠깐 사이에 주운 것을 "나무 +3"처럼 묶어서 보여 줍니다.
         private ResourceType _gainType;
         private int _gainAmount;
 
         public ResourceNode Nearby => _nearby;
+
+        /// <summary>
+        /// 안내가 "[E] … 줍기·뒤지기"일 때 그 대상(가장 가까운 바닥 재료, 아니면 손 닿는 채집물). 그 밖이면 null.
+        /// 채집 안내 줄(InventoryHud)이 글자 대신 이 물체 옆에 동그란 E를 띄운다(12-21 피드백).
+        /// </summary>
+        public Transform PromptTarget
+        {
+            get
+            {
+                if (Time.unscaledTime < _messageUntil || _chopping != null || _pickingUp != null || _pickingItems.Count > 0) return null;
+                if (_aimed != null && HasTool(_aimed)) return null;
+                if (_groundCount > 0) return _groundFits && _groundNearest != null ? _groundNearest.transform : null;
+                return _nearby != null ? _nearby.transform : null;
+            }
+        }
+        /// <summary>
+        /// 좌클릭 안내(나무 베기·바위 캐기)를 그림으로 띄울 자리: 자르는 중이면 자르는 곳, 가리키기만 하면 찍을 곳. 그 밖이면 null.
+        /// 채집 안내 줄(InventoryHud)이 글자 대신 이 자리에 마우스 그림·둥근 손질도를 띄운다(12-21 피드백).
+        /// </summary>
+        public Vector3? ChopMark
+        {
+            get
+            {
+                if (Time.unscaledTime < _messageUntil) return null;
+                if (_chopping != null) return _chopping.Felled ? _chopping.ChopTarget(_chopPoint) : _chopPoint;
+                if (_pickingUp != null || _pickingItems.Count > 0) return null;
+                return _aimed != null && HasTool(_aimed) ? TargetOf(_aimed) : (Vector3?)null;
+            }
+        }
+
         public ResourceNode Aimed => _aimed;
         public ResourceNode Chopping => _chopping;
 
@@ -79,7 +112,7 @@ namespace ProjectCE.Features.Inventory
         {
             get
             {
-                if (Time.unscaledTime < _messageUntil) return _message;
+                if (Time.unscaledTime < _messageUntil) return null;
                 if (_chopping != null) return ChopVerb(_chopping) + " 중  ·  좌클릭에서 손을 떼면 멈춥니다";
                 if (_pickingUp != null || _pickingItems.Count > 0) return null;
                 if (_aimed != null && HasTool(_aimed))
@@ -242,7 +275,7 @@ namespace ProjectCE.Features.Inventory
             {
                 case ResourceNode.StrikeOutcome.Felled:
                     StopChop();
-                    ShowMessage("나무가 쓰러져요!");
+                    // 12-21 피드백: 나무가 쓰러질 때 띄우던 "나무가 쓰러져요!" 안내는 화면을 가려서 뺐다(쓰러지는 모습으로 충분).
                     return;
                 case ResourceNode.StrikeOutcome.Gone:
                     StopChop();
@@ -355,11 +388,19 @@ namespace ProjectCE.Features.Inventory
             _groundCount = 0;
             _groundMixed = false;
             _groundFits = false;
+            _groundNearest = null;
+            _groundNearestGap = float.MaxValue;
             if (!canAct) return;
             Vector3 position = transform.position;
             foreach (var item in GroundItem.All)
             {
                 if (!InReach(item, position)) continue;
+                float gap = (item.transform.position - position).sqrMagnitude;
+                if (gap < _groundNearestGap)
+                {
+                    _groundNearestGap = gap;
+                    _groundNearest = item;
+                }
                 if (_groundCount == 0) _groundType = item.Type;
                 else if (item.Type != _groundType) _groundMixed = true;
                 if (_inventory.SpaceFor(item.Type) >= item.Amount) _groundFits = true;
@@ -414,7 +455,8 @@ namespace ProjectCE.Features.Inventory
             if (Time.unscaledTime >= _messageUntil || type != _gainType) _gainAmount = 0;
             _gainType = type;
             _gainAmount += amount;
-            ShowMessage(ResourceTypeNames.Korean(type) + " +" + _gainAmount);
+            // 이어서 얻으면 "돌 +1" 줄을 "돌 +2"로 바꾼다.
+            ShowMessage(ResourceTypeNames.Korean(type) + " +" + _gainAmount, "gather-gain");
         }
 
         private static ResourceType ToolFor(ResourceNode node) => node.Type == ResourceType.Wood ? ResourceType.StoneAxe : ResourceType.StonePickaxe;
@@ -455,7 +497,7 @@ namespace ProjectCE.Features.Inventory
             if (_inventory.Get(tool) > 0 && _quickbar != null)
             {
                 for (int i = 0; i < Quickbar.Count; i++)
-                    if (_quickbar.SlotType(i) == tool) return (i + 1) + "번 키로 " + ResourceTypeNames.Korean(tool) + "를 들어야 " + ChopVerb(node) + "를 할 수 있어요";
+                    if (_quickbar.SlotType(i) == tool) return (i + 1) % 10 + "번 키로 " + ResourceTypeNames.Korean(tool) + "를 들어야 " + ChopVerb(node) + "를 할 수 있어요";
                 return ResourceTypeNames.Korean(tool) + "를 퀵슬롯으로 옮겨 들어야 " + ChopVerb(node) + "를 할 수 있어요 (Tab 가방에서 드래그)";
             }
             return ResourceTypeNames.Korean(tool) + "가 있어야 " + ChopVerb(node) + "를 할 수 있어요 (맨손 제작)";
@@ -530,9 +572,10 @@ namespace ProjectCE.Features.Inventory
             return closest;
         }
 
-        private void ShowMessage(string message)
+        // 12-21: 채집 알림도 생존·건설 알림과 같은 자리·모양(Shared GameNotice).
+        private void ShowMessage(string message, string key = null)
         {
-            _message = message;
+            ProjectCE.Shared.UI.GameNotice.Post(message, ProjectCE.Shared.UI.GameNotice.Seconds, key);
             _messageUntil = Time.unscaledTime + 1.5f;
         }
 
