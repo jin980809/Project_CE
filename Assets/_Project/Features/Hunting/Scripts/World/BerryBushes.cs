@@ -9,7 +9,8 @@ namespace ProjectCE.Features.Hunting
     /// 맨손으로 좌클릭하면 IslandField가 조준점이 열매 송이(AimsAtBerries)·덤불 몸통(AimsAtBush) 중 무엇을 가리키는지 묻는다.
     /// 덤불은 지형 나무라 콜라이더도 오브젝트도 없어서, 지형 데이터에서 위치를 읽고 크기는 프리팹 모델에서 잰다.
     /// 돌산 위 덤불은 오브젝트로 놓여 있어 Core PropBushes 목록에서 같이 읽는다(12-11).
-    /// 딴 덤불은 RegrowSeconds 뒤에 다시 열린다(열매는 저장하지 않음). 열매·가지·잎을 다 딴 덤불은 사라졌다가 ClearSeconds 뒤 다시 자란다(12-11, 저장함).
+    /// 딴 덤불은 RegrowSeconds 뒤에 다시 열린다. 가지·풀은 다시 자라지 않고 꺾을 때마다 덤불이 작아지며, 열매까지 다 딴 덤불은 영영 사라진다(12-21).
+    /// 이 상태는 모든 PC가 같고(IslandField.Net) 저장된다(BushSaveSection).
     ///
     /// 열매가 열리는 덤불(12-08): 모든 덤불이 아니라 FruitChance만큼만 열린다. 어느 덤불인지는 덤불 위치로 정하는데,
     /// 덤불 위치는 섬 시드로 정해지므로 같은 시드면 모든 PC에서 같은 덤불이 열린다(따로 보내지 않음).
@@ -21,17 +22,13 @@ namespace ProjectCE.Features.Hunting
     /// </summary>
     public sealed class BerryBushes
     {
-        // 다시 열리는 시간과 열매가 열리는 덤불 비율. 기획 수치표에 없는 값이라 IslandField 인스펙터에서 정한다(12-08 "우선 60%·5분").
+        // 열매가 다시 열리는 시간(초)과 열매가 열리는 덤불 비율. 기획 수치표에 없는 값이라 IslandField 인스펙터에서 정한다.
         public readonly float RegrowSeconds, FruitChance;
 
-        // 12-18 사용자: 딴 열매·꺾은 가지·잎, 다 따서 사라진 덤불은 다시 자라지 않는다. 아주 긴 시간으로 둔다(무한대는 저장 파일에 못 씀).
-        public const bool NoRegrow = true;
-        const float Never = 1e7f;
-
-        public BerryBushes(float fruitChance = .6f, float regrowSeconds = 300f)
+        public BerryBushes(float fruitChance, float regrowSeconds)
         {
             FruitChance = Mathf.Clamp01(fruitChance);
-            RegrowSeconds = NoRegrow ? Never : Mathf.Max(1f, regrowSeconds);
+            RegrowSeconds = Mathf.Max(1f, regrowSeconds);
         }
         // 열매 모양을 다시 맞추는 간격(초). 다시 열리는 것은 분 단위라 자주 볼 필요가 없다.
         const float ShowInterval = .5f;
@@ -48,9 +45,13 @@ namespace ProjectCE.Features.Hunting
         struct Bush
         {
             public Vector3 center;
+            // 지금 보이는 크기. 가지를 꺾을 때마다 줄어든다(Resize).
             public float radius, height, yaw;
             public int prototype;
             public Vector3 scale;
+            // 꺾기 전 크기.
+            public float fullRadius, fullHeight;
+            public Vector3 fullScale;
             // 지형 데이터의 나무 번호(사라지게 할 때 크기를 0으로 바꿈).
             public int instance;
             // 오브젝트로 놓은 덤불(돌산 위, Core PropBushes). 지형 나무면 null.
@@ -161,7 +162,7 @@ namespace ProjectCE.Features.Hunting
 
         public Vector3 Center(int bush) => list[bush].center;
         public float Radius(int bush) => list[bush].radius;
-        public bool Ready(int bush) => Bears(bush) && RegrowLeft(bush) <= 0;
+        public bool Ready(int bush) => Bears(bush) && RegrowLeft(bush) <= 0 && !Cleared(bush);
 
         /// <summary>이 덤불에 열매가 열리는지(덤불 위치로 정해서 모든 PC가 같다).</summary>
         public bool Bears(int bush) => Hash01(Key(bush)) < FruitChance;
@@ -204,12 +205,13 @@ namespace ProjectCE.Features.Hunting
             if (shapesDirty) BuildShapes(parent, paint);
             if (Time.time < nextShow) return;
             nextShow = Time.time + ShowInterval;
+            TickSizes();
             TickCleared();
             for (int i = 0; i < fruit.Count; i++)
             {
                 var shape = fruit[i];
                 if (shape == null) continue;
-                bool show = RegrowLeft(i) <= 0 && !Cleared(i);
+                bool show = Ready(i);
                 if (shape.activeSelf != show) shape.SetActive(show);
             }
         }
@@ -271,7 +273,7 @@ namespace ProjectCE.Features.Hunting
                 var renderer = go.GetComponent<MeshRenderer>();
                 renderer.sharedMaterial = paint;
                 renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                go.SetActive(RegrowLeft(i) <= 0);
+                go.SetActive(Ready(i));
                 fruit.Add(go);
             }
         }
@@ -423,38 +425,94 @@ namespace ProjectCE.Features.Hunting
         }
 
         // ---- 가지·풀 꺾기 (12-10)
-        // 덤불마다 StripsPerBush번 꺾으면 다 꺾인 것으로 보고, RegrowSeconds 뒤에 다시 꺾을 수 있다.
-        // PC마다 따로 센다(열매처럼 방장에게 묻지 않음: 같은 덤불을 여럿이 꺾어도 큰일이 아니라서).
-        public const int StripsPerBush = 3;
+        // 작은 덤불은 1번, 중간은 2번, 큰 덤불은 3번(MaxStrips) 꺾을 수 있고 다시 자라지 않는다. 꺾을 때마다 덤불이 작아진다(12-21).
+        // 꺾는 것은 방장에게 묻지 않고 바로 하지만, 모두에게 같은 크기로 보이게 횟수는 방장을 거쳐 나눈다.
+        const int MostStrips = 3;
+        // 처음 크기(덤불 몸통 너비와 높이의 평균, m)가 이보다 작으면 작은 덤불 / 중간 덤불.
+        // 지금 섬(Bush1~3 모델, 배율 0.8~2.4)에서 작은·중간·큰 덤불이 거의 3분의 1씩 나오는 값이다.
+        const float SmallSize = 2.3f, MediumSize = 3.3f;
+        // 다 꺾을 때까지 줄어드는 크기를 횟수로 나눠 줄인다: 큰 덤불 78% → 56% → 사라짐, 중간 67% → 사라짐, 작은 것은 바로 사라짐.
+        const float StripShrink = .66f;
         readonly Dictionary<Vector3Int, int> strips = new Dictionary<Vector3Int, int>();
-        readonly Dictionary<Vector3Int, float> strippedUntil = new Dictionary<Vector3Int, float>();
+        // 횟수가 바뀌어 크기를 다시 맞출 덤불.
+        readonly HashSet<Vector3Int> resize = new HashSet<Vector3Int>();
+        // 지형·오브젝트의 크기를 바꾸기 전 값. 같은 섬의 덤불을 다시 읽을 때 줄어든 크기를 처음 크기로 잘못 재지 않게 한다.
+        readonly Dictionary<Vector3Int, Vector3> untouched = new Dictionary<Vector3Int, Vector3>();
 
         /// <summary>지금 이 덤불에서 가지·풀을 꺾을 수 있는지.</summary>
-        public bool CanStrip(int bush) => StripLeft(bush) <= 0;
+        public bool CanStrip(int bush) => StripsOf(Key(bush)) < MaxStrips(bush);
 
-        /// <summary>다 꺾인 덤불이 다시 자라기까지 남은 시간(초). 꺾을 수 있으면 0.</summary>
-        public float StripLeft(int bush)
+        /// <summary>이 덤불에서 가지·풀을 꺾을 수 있는 횟수. 처음 크기로 정해서 모든 PC가 같다.</summary>
+        public int MaxStrips(int bush)
         {
-            var key = Key(bush);
-            if (!strippedUntil.TryGetValue(key, out var until)) return 0;
-            if (until > Time.time) return until - Time.time;
-            strippedUntil.Remove(key);
-            strips.Remove(key);
-            return 0;
+            var b = list[bush];
+            float size = b.fullRadius + b.fullHeight * .5f;
+            return size < SmallSize ? 1 : size < MediumSize ? 2 : MostStrips;
         }
 
-        /// <summary>한 번 꺾는다. StripsPerBush번째면 다 꺾여 RegrowSeconds 동안 쉰다.</summary>
+        // 섬이 아직 없어 모르는 덤불은 가장 많은 횟수로 본다.
+        int MaxStrips(Vector3Int key) => indexOf.TryGetValue(key, out int bush) ? MaxStrips(bush) : MostStrips;
+
+        /// <summary>그 이름의 덤불에서 지금까지 꺾은 횟수.</summary>
+        public int StripsOf(Vector3Int key) => strips.TryGetValue(key, out int done) ? done : 0;
+
+        /// <summary>한 번 꺾는다. 보이는 크기는 손이 닿은 뒤 <see cref="ShowStrips"/>로 바꾼다.</summary>
         public void Strip(int bush)
         {
             var key = Key(bush);
-            strips.TryGetValue(key, out int done);
-            done++;
-            if (done < StripsPerBush) strips[key] = done;
-            else
+            strips[key] = Mathf.Min(MaxStrips(bush), StripsOf(key) + 1);
+        }
+
+        /// <summary>꺾은 횟수에 맞게 덤불을 작게 보인다.</summary>
+        public void ShowStrips(Vector3Int key)
+        {
+            resize.Add(key);
+            nextShow = 0;
+        }
+
+        /// <summary>다른 PC에서 꺾은 횟수를 적용한다. 내가 방금 꺾은 것이 되돌아가지 않게 늘어날 때만 바꾼다.</summary>
+        public void SetStrips(Vector3Int key, int count)
+        {
+            count = Mathf.Clamp(count, 0, MaxStrips(key));
+            if (count <= StripsOf(key)) return;
+            strips[key] = count;
+            ShowStrips(key);
+        }
+
+        /// <summary>조금이라도 꺾인 덤불과 꺾은 횟수(늦게 들어온 사람에게 보냄).</summary>
+        public void CollectStrips(List<Vector3Int> keys, List<int> counts)
+        {
+            keys.Clear();
+            counts.Clear();
+            foreach (var pair in strips)
             {
-                strips.Remove(key);
-                strippedUntil[key] = Time.time + RegrowSeconds;
+                if (clearedUntil.ContainsKey(pair.Key)) continue;
+                keys.Add(pair.Key);
+                counts.Add(pair.Value);
             }
+        }
+
+        void TickSizes()
+        {
+            if (resize.Count == 0) return;
+            foreach (var key in resize)
+                if (indexOf.TryGetValue(key, out int bush)) Resize(key, bush);
+            resize.Clear();
+        }
+
+        void Resize(Vector3Int key, int bush)
+        {
+            var b = list[bush];
+            // 다 꺾었어도 사라지기 전까지는 마지막 한 번이 남은 크기로 둔다.
+            int most = MaxStrips(bush);
+            float share = 1f - StripShrink * Mathf.Min(StripsOf(key), most - 1) / most;
+            b.radius = b.fullRadius * share;
+            b.height = b.fullHeight * share;
+            b.scale = b.fullScale * share;
+            list[bush] = b;
+            if (bush == outlinedBush) Highlight(-1, false);
+            if (bush < fruit.Count && fruit[bush] != null) fruit[bush].GetComponent<MeshFilter>().sharedMesh = BerryMesh(b.radius, b.height);
+            if (!hidden.Contains(key)) SetVisible(bush, true);
         }
 
         public float RegrowLeft(int bush) =>
@@ -465,13 +523,13 @@ namespace ProjectCE.Features.Hunting
         Vector3Int Key(int bush) => Vector3Int.RoundToInt(list[bush].center * 4f);
 
         // ---- 다 딴 덤불 사라짐 (12-11)
-        // 열매가 없고(안 열리는 덤불이거나 다 땀) 가지·잎도 다 꺾은 덤불은 지형에서 사라졌다가 ClearSeconds 뒤 다시 자란다.
-        // 사라지면 그 자리를 팔 수 있다(Core ClearedBushes). 다시 자랄 때 그 자리를 팠거나 무언가 놓여 있으면 조금 뒤에 다시 본다.
+        // 열매가 없고(안 열리는 덤불이거나 다 땀) 가지·잎도 다 꺾은 덤불은 지형에서 사라지고 열매도 가지도 다시 나지 않는다(12-21).
+        // 사라지면 그 자리를 팔 수 있다(Core ClearedBushes).
         // 지형 나무는 지우면 번호가 밀려서, 크기를 0으로 바꿔 숨긴다(지형 데이터는 섬을 만들 때 새로 만든 것이라 에셋은 안 바뀐다).
         // 멀티는 IslandField(Net)가 방장을 거쳐 모두에게 알리고, 방장은 저장한다(BushSaveSection).
 
-        /// <summary>사라진 덤불이 다시 자라기까지(초).</summary>
-        public const float ClearSeconds = NoRegrow ? Never : 600f;
+        /// <summary>사라진 덤불이 다시 자라기까지(초). 다시 자라지 않으므로 아주 긴 시간으로 둔다(무한대는 저장 파일에 못 씀).</summary>
+        public const float ClearSeconds = 1e7f;
         // 다시 자랄 자리가 막혀 있으면 이만큼(초) 뒤에 다시 본다.
         const float RegrowRetry = 60f;
         readonly Dictionary<Vector3Int, float> clearedUntil = new Dictionary<Vector3Int, float>();
@@ -507,13 +565,73 @@ namespace ProjectCE.Features.Hunting
             }
         }
 
-        /// <summary>저장본 되살리기: 사라진 덤불을 통째로 바꾼다(저장본에 없는 것은 다시 자람).</summary>
-        public void RestoreCleared(List<Vector3Int> keys, List<float> lefts)
+        /// <summary>손댄 덤불 전부(저장·아침 되돌리기용).</summary>
+        public void CollectStates(List<BushState> states)
+        {
+            states.Clear();
+            var keys = new HashSet<Vector3Int>(pickedUntil.Keys);
+            keys.UnionWith(strips.Keys);
+            keys.UnionWith(clearedUntil.Keys);
+            foreach (var key in keys)
+            {
+                bool cleared = clearedUntil.ContainsKey(key);
+                float left = !cleared && pickedUntil.TryGetValue(key, out var until) ? Mathf.Max(0, until - Time.time) : 0;
+                int done = cleared ? 0 : StripsOf(key);
+                if (cleared || left > 0 || done > 0) states.Add(new BushState { Key = key, BerryLeft = left, Strips = done, Cleared = cleared });
+            }
+        }
+
+        /// <summary>저장본 되살리기: 덤불을 통째로 바꾼다(저장본에 없는 것은 손대지 않은 처음 모습).</summary>
+        public void RestoreStates(IReadOnlyList<BushState> states)
         {
             clearKeys.Clear();
             clearKeys.AddRange(clearedUntil.Keys);
             foreach (var key in clearKeys) Regrow(key);
-            for (int i = 0; i < keys.Count && i < lefts.Count; i++) ClearKey(keys[i], lefts[i]);
+            foreach (var key in strips.Keys) resize.Add(key);
+            strips.Clear();
+            pickedUntil.Clear();
+            bare.Clear();
+            foreach (var state in states)
+            {
+                if (state.Cleared) ClearKey(state.Key, ClearSeconds);
+                else
+                {
+                    if (state.BerryLeft > 0) PickKey(state.Key, state.BerryLeft);
+                    SetStrips(state.Key, state.Strips);
+                    // 마지막으로 꺾고 사라지기 직전에 저장된 덤불이 앙상한 채 남지 않게 한다.
+                    if (state.Strips > 0) bare[state.Key] = Time.time + BareSeconds;
+                }
+            }
+            nextShow = 0;
+        }
+
+        // 여럿이 같은 덤불을 함께 꺾으면 아무도 자기 화면에서 마지막 번째가 아닐 수 있다. 방장이 조금 뒤에도 남아 있는 것을 치운다.
+        const float BareSeconds = 4f;
+        readonly Dictionary<Vector3Int, float> bare = new Dictionary<Vector3Int, float>();
+
+        /// <summary>방장: 참가자가 한 번 꺾은 것을 세고 지금 횟수를 돌려준다.</summary>
+        public int CountStrip(Vector3Int key)
+        {
+            SetStrips(key, StripsOf(key) + 1);
+            int done = StripsOf(key);
+            if (done >= MaxStrips(key) && !clearedUntil.ContainsKey(key)) bare[key] = Time.time + BareSeconds;
+            return done;
+        }
+
+        /// <summary>방장·혼자: 다 꺾였는데 아무도 치우지 않은 덤불을 사라지게 하고 true.</summary>
+        public bool TryClearBare(out Vector3Int cleared)
+        {
+            cleared = default;
+            foreach (var pair in bare)
+            {
+                if (Time.time < pair.Value) continue;
+                cleared = pair.Key;
+                bare.Remove(cleared);
+                if (!ShouldClear(IndexOf(cleared))) return false;
+                ClearKey(cleared, ClearSeconds);
+                return true;
+            }
+            return false;
         }
 
         // 숨길 것은 숨기고, 때가 된 것은 다시 자라게 한다(ShowInterval마다).
@@ -544,8 +662,7 @@ namespace ProjectCE.Features.Hunting
             clearedUntil.Remove(key);
             // 다시 자라면 열매도 가지도 처음처럼 있다.
             pickedUntil.Remove(key);
-            strips.Remove(key);
-            strippedUntil.Remove(key);
+            if (strips.Remove(key)) resize.Add(key);
             touching.Remove(key);
             if (hidden.Remove(key) && indexOf.TryGetValue(key, out int bush)) SetVisible(bush, true);
             nextShow = 0;
@@ -556,8 +673,11 @@ namespace ProjectCE.Features.Hunting
         {
             var b = list[bush];
             ClearedBushes.Set(b.center.x, b.center.z, !visible);
+            var key = Key(bush);
             if (b.obj != null)
             {
+                if (!untouched.TryGetValue(key, out var own)) untouched[key] = own = b.obj.transform.localScale;
+                b.obj.transform.localScale = own * (b.height / Mathf.Max(1e-4f, b.fullHeight));
                 b.obj.SetActive(visible);
                 return;
             }
@@ -567,6 +687,7 @@ namespace ProjectCE.Features.Hunting
             var data = source.terrainData;
             if (b.instance < 0 || b.instance >= data.treeInstanceCount) return;
             var tree = data.GetTreeInstance(b.instance);
+            if (!untouched.ContainsKey(key)) untouched[key] = b.fullScale;
             tree.widthScale = visible ? b.scale.x : 0f;
             tree.heightScale = visible ? b.scale.y : 0f;
             data.SetTreeInstance(b.instance, tree);
@@ -611,6 +732,7 @@ namespace ProjectCE.Features.Hunting
             }
             var data = terrain.terrainData;
             if (terrain == source && data.treeInstanceCount == sourceCount && PropBushes.Version == propVersion) return;
+            if (terrain != source) untouched.Clear();
             source = terrain;
             sourceCount = data.treeInstanceCount;
             propVersion = PropBushes.Version;
@@ -620,6 +742,8 @@ namespace ProjectCE.Features.Hunting
             shapesDirty = true;
             // 새 지형은 모든 덤불이 제 크기로 있으니 사라진 덤불을 다시 숨긴다(TickCleared).
             hidden.Clear();
+            foreach (var key in strips.Keys) resize.Add(key);
+            nextShow = 0;
 
             var prototypes = data.treePrototypes;
             prototypePrefabs = new GameObject[prototypes.Length];
@@ -642,15 +766,19 @@ namespace ProjectCE.Features.Hunting
                 if (p < 0 || p >= prototypePrefabs.Length || prototypePrefabs[p] == null) continue;
                 var center = origin + Vector3.Scale(tree.position, size);
                 var measured = sizes[p];
-                indexOf[Vector3Int.RoundToInt(center * 4f)] = list.Count;
+                var key = Vector3Int.RoundToInt(center * 4f);
+                if (!untouched.TryGetValue(key, out var full)) full = new Vector3(tree.widthScale, tree.heightScale, tree.widthScale);
+                float radius = (measured.x > 0 ? measured.x * RadiusShare : FallbackRadius) * full.x;
+                float height = (measured.y > 0 ? measured.y : FallbackHeight) * full.y;
+                indexOf[key] = list.Count;
                 list.Add(new Bush
                 {
                     center = center,
-                    radius = (measured.x > 0 ? measured.x * RadiusShare : FallbackRadius) * tree.widthScale,
-                    height = (measured.y > 0 ? measured.y : FallbackHeight) * tree.heightScale,
+                    radius = radius, fullRadius = radius,
+                    height = height, fullHeight = height,
                     yaw = tree.rotation * Mathf.Rad2Deg,
                     prototype = p,
-                    scale = new Vector3(tree.widthScale, tree.heightScale, tree.widthScale),
+                    scale = full, fullScale = full,
                     instance = t,
                 });
             }
@@ -665,17 +793,20 @@ namespace ProjectCE.Features.Hunting
                 var key = Vector3Int.RoundToInt(center * 4f);
                 if (indexOf.ContainsKey(key)) continue;
                 if (!go.activeSelf) go.SetActive(true);
+                if (untouched.TryGetValue(key, out var own)) t.localScale = own;
                 var measured = MeasurePrefab(go);
                 var s = t.lossyScale;
+                float radius = (measured.x > 0 ? measured.x * RadiusShare : FallbackRadius) * Mathf.Abs(s.x);
+                float height = (measured.y > 0 ? measured.y : FallbackHeight) * Mathf.Abs(s.y);
                 indexOf[key] = list.Count;
                 list.Add(new Bush
                 {
                     center = center,
-                    radius = (measured.x > 0 ? measured.x * RadiusShare : FallbackRadius) * Mathf.Abs(s.x),
-                    height = (measured.y > 0 ? measured.y : FallbackHeight) * Mathf.Abs(s.y),
+                    radius = radius, fullRadius = radius,
+                    height = height, fullHeight = height,
                     yaw = t.eulerAngles.y,
                     prototype = -1,
-                    scale = s,
+                    scale = s, fullScale = s,
                     instance = -1,
                     obj = go,
                 });

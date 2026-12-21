@@ -1,6 +1,5 @@
-using System.Collections.Generic;
 using Mirror;
-using UnityEngine;
+using ProjectCE.Features.Hunting;
 
 namespace ProjectCE.Features.LocalMulti
 {
@@ -9,15 +8,15 @@ namespace ProjectCE.Features.LocalMulti
     public sealed partial class NetworkSurvivor
     {
         [Server]
-        internal void SendRolledBack(bool restored, Vector3Int[] bushKeys, float[] bushLefts) => TargetRolledBack(restored, bushKeys, bushLefts);
+        internal void SendRolledBack(bool restored, BushState[] bushes) => TargetRolledBack(restored, bushes);
 
         [TargetRpc]
-        private void TargetRolledBack(bool restored, Vector3Int[] bushKeys, float[] bushLefts)
+        private void TargetRolledBack(bool restored, BushState[] bushes)
         {
             var field = Field;
             if (field == null) return;
             // 방장 섬의 덤불은 저장 칸이 이미 맞췄다.
-            if (!isServer) field.RestoreClearedBushes(new List<Vector3Int>(bushKeys), new List<float>(bushLefts));
+            if (!isServer) field.RestoreBushStates(bushes ?? System.Array.Empty<BushState>());
             if (restored) field.RollbackToStart();
         }
     }

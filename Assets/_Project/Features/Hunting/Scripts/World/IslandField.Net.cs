@@ -749,13 +749,14 @@ namespace ProjectCE.Features.Hunting
 
         Vector3Int pendingBush = new Vector3Int(int.MinValue, 0, 0);
 
-        /// <summary>딴 덤불이 다시 열리는 시간(초, 인스펙터 값).</summary>
-        public float BerryRegrowSeconds => _berryRegrowSeconds;
+        /// <summary>딴 덤불이 다시 열리는 시간(초).</summary>
+        public float BerryRegrowSeconds => (bushes ??= NewBushes()).RegrowSeconds;
 
         void TickBerries()
         {
             bushes ??= NewBushes();
             bushes.Tick(transform, paint);
+            if (!RemoteWildlife && bushes.TryClearBare(out var key) && wildlifeRole == WildlifeRole.Host) BushCleared?.Invoke(key, BerryBushes.ClearSeconds);
         }
 
         void TryPickBerries(int bush)
@@ -867,10 +868,31 @@ namespace ProjectCE.Features.Hunting
         // ---- 다 딴 덤불 사라짐 (12-11): 사라지게 한 사람이 바로 적용하고 알린다. 방장은 모두에게, 참가자는 방장에게(방장이 모두에게 전함).
 
         /// <summary>
-        /// 내가 덤불에서 잔가지·풀잎을 훑기 시작했다(덤불 이름). 혼자일 때는 오지 않는다.
-        /// 참가자 가방에 들어오는 잔가지·풀잎을 방장 장부에 올리려고 알린다(안 알리면 "방장이 모르는 증가"로 남음).
+        /// 내가 덤불에서 잔가지·풀잎을 훑기 시작했다(덤불 이름, 지금까지 꺾은 횟수). 혼자일 때는 오지 않는다.
+        /// 참가자 가방에 들어오는 잔가지·풀잎을 방장 장부에 올리고(안 알리면 "방장이 모르는 증가"로 남음), 줄어든 덤불을 모두에게 보이려고 알린다.
         /// </summary>
-        public event Action<Vector3Int> BushStripped;
+        public event Action<Vector3Int, int> BushStripped;
+
+        /// <summary>방장: 참가자가 이 덤불을 한 번 꺾었다. 지금까지 꺾은 횟수를 돌려준다.</summary>
+        public int CountBushStrip(Vector3Int key)
+        {
+            bushes ??= NewBushes();
+            return bushes.CountStrip(key);
+        }
+
+        /// <summary>모두: 이 덤불이 지금까지 count번 꺾였다.</summary>
+        public void ApplyBushStrips(Vector3Int key, int count)
+        {
+            bushes ??= NewBushes();
+            bushes.SetStrips(key, count);
+        }
+
+        /// <summary>방장: 늦게 들어온 사람에게 보낼, 조금이라도 꺾인 덤불 목록.</summary>
+        public void CollectBushStrips(List<Vector3Int> keys, List<int> counts)
+        {
+            bushes ??= NewBushes();
+            bushes.CollectStrips(keys, counts);
+        }
 
         /// <summary>한 번 훑을 때 나오는 잔가지·풀잎 최대 개수. 방장이 장부에 적을 양.</summary>
         public const int TwigsPerStripMax = TwigMax, HerbsPerStripMax = GrassMax;
@@ -888,18 +910,25 @@ namespace ProjectCE.Features.Hunting
             bushes.ClearKey(key, left);
         }
 
-        /// <summary>방장: 늦게 들어온 사람에게 보내거나 저장할, 사라진 덤불 목록.</summary>
+        /// <summary>방장: 늦게 들어온 사람에게 보낼, 사라진 덤불 목록.</summary>
         public void CollectClearedBushes(List<Vector3Int> keys, List<float> lefts)
         {
             bushes ??= NewBushes();
             bushes.CollectCleared(keys, lefts);
         }
 
-        /// <summary>방장: 저장본의 사라진 덤불로 통째로 맞춘다.</summary>
-        public void RestoreClearedBushes(List<Vector3Int> keys, List<float> lefts)
+        /// <summary>손댄 덤불 전부(저장·아침 되돌리기용).</summary>
+        public void CollectBushStates(List<BushState> states)
         {
             bushes ??= NewBushes();
-            bushes.RestoreCleared(keys, lefts);
+            bushes.CollectStates(states);
+        }
+
+        /// <summary>덤불을 저장본의 상태로 통째로 맞춘다.</summary>
+        public void RestoreBushStates(IReadOnlyList<BushState> states)
+        {
+            bushes ??= NewBushes();
+            bushes.RestoreStates(states);
         }
 
         /// <summary>방장: 늦게 들어온 사람에게 보낼 빈 덤불 목록.</summary>

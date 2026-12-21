@@ -4869,7 +4869,7 @@ namespace ProjectCE.Features.Hunting
         // ---- 덤불 열매 (12-10 맨손 좌클릭, 12-11부터 E로 열매 송이를 가리켜 딴다)
 
         // 한 번 딸 때 열매 수, 독 열매가 섞일 확률(임시값).
-        const int BerryMin = 2, BerryMax = 4;
+        const int BerryMin = 1, BerryMax = 2;
         const float PoisonBerryChance = .25f;
         // 덤불 가장자리에서 이만큼(m) 안이면 딸 수 있다.
         // 12-10: 덤불 크기를 모델에서 재면서 넉넉하게 늘림(덤불 바로 앞인데 안 되던 문제).
@@ -4878,14 +4878,14 @@ namespace ProjectCE.Features.Hunting
         int nearBush = -1;
         // E가 향한 덤불(가리키거나 마주 봄). 없으면 -1.
         int aimedBush = -1;
-        // 기획 수치표에 없는 값이라 인스펙터에 둔다(12-08 우선 60%·5분).
+        // 기획 수치표에 없는 값이라 인스펙터에 둔다. 60%일 때 섬마다 열매 덤불이 5천 개가 넘어 20%로 줄였다(12-21 사용자).
         [Header("덤불 열매")]
         [Tooltip("열매가 열리는 덤불 비율(0~1). 어느 덤불인지는 덤불 위치로 정해서 멀티에서도 모두 같다.")]
-        [SerializeField, Range(0f, 1f)] float _berryFruitChance = .6f;
-        [Tooltip("딴 덤불이 다시 열리는 시간(초).")]
-        [SerializeField, Min(1f)] float _berryRegrowSeconds = 300f;
+        [SerializeField, Range(0f, 1f)] float _berryFruitChance = .2f;
+        [Tooltip("딴 덤불에 열매가 다시 열리기까지 걸리는 게임 날짜(일). 딴 순간부터 잰다.")]
+        [SerializeField, Min(.01f)] float _berryRegrowDays = 3f;
 
-        BerryBushes NewBushes() => new BerryBushes(_berryFruitChance, _berryRegrowSeconds);
+        BerryBushes NewBushes() => new BerryBushes(_berryFruitChance, _berryRegrowDays * WorldClock.CycleSeconds);
 
         bool BareHanded => HeldType == null;
 
@@ -4912,7 +4912,7 @@ namespace ProjectCE.Features.Hunting
         {
             if (bushAim == BushAim.Berries) return "[E] 열매 따기";
             if (bushes.CanStrip(bush)) return "[E] 덤불 가지·풀 꺾기";
-            return BerryBushes.NoRegrow ? "가지를 다 꺾은 덤불이에요" : "가지를 다 꺾은 덤불이에요 (" + Mathf.CeilToInt(bushes.StripLeft(bush) / 60f) + "분 뒤 다시 자라요)";
+            return "가지를 다 꺾은 덤불이에요";
         }
 
         // ---- 덤불 가지·풀 꺾기 (12-10, 12-11부터 E): 덤불을 가리키고 E를 누르면 덤불 가지와 풀잎을 얻는다(줄의 재료).
@@ -4982,10 +4982,11 @@ namespace ProjectCE.Features.Hunting
             bushes.Strip(bush);
             var key = bushes.KeyOf(bush);
             // 멀티: 잔가지·풀잎이 가방에 들어오기(동작이 끝난 뒤) 전에 방장에게 알린다.
-            if (wildlifeRole != WildlifeRole.Solo) BushStripped?.Invoke(key);
+            if (wildlifeRole != WildlifeRole.Solo) BushStripped?.Invoke(key, bushes.StripsOf(key));
             ActAt(center - dir * bushes.Radius(bush), dir, SurvivorMotion.Activity.PickBerry, () =>
             {
                 PlayOnce(SurvivorMotion.Activity.PickBerry);
+                bushes.ShowStrips(key);
                 MaybeClearBush(key);
                 int twigs = supplies.Add(ResourceType.Twig, Random.Range(TwigMin, TwigMax + 1));
                 int grass = supplies.Add(ResourceType.Herb, Random.Range(GrassMin, GrassMax + 1));
@@ -5036,7 +5037,7 @@ namespace ProjectCE.Features.Hunting
             int bush = bushes.IndexOf(key);
             if (!bushes.ShouldClear(bush)) return;
             bushes.ClearKey(key, BerryBushes.ClearSeconds);
-            camp.Notify(BerryBushes.NoRegrow ? "덤불을 다 따서 사라졌어요" : "덤불을 다 따서 사라졌어요 (" + Mathf.RoundToInt(BerryBushes.ClearSeconds / 60f) + "분 뒤 다시 자라요)");
+            camp.Notify("덤불을 다 따서 사라졌어요");
             if (wildlifeRole != WildlifeRole.Solo) BushCleared?.Invoke(key, BerryBushes.ClearSeconds);
         }
 

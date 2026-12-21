@@ -489,10 +489,14 @@ namespace ProjectCE.Features.LocalMulti
             public int By;
         }
 
-        /// <summary>참가자 → 방장: 덤불에서 잔가지·풀잎을 훑는다. 방장은 손이 닿는지 보고, 들어올 잔가지·풀잎을 장부에 적는다.</summary>
+        /// <summary>
+        /// 참가자 → 방장: 덤불에서 잔가지·풀잎을 훑는다. 방장은 손이 닿는지 보고, 들어올 잔가지·풀잎을 장부에 적고 횟수를 센다.
+        /// 방장 → 모두: 이 덤불이 지금까지 Count번 꺾였다(그만큼 작게 보인다).
+        /// </summary>
         public struct BushStripped : NetworkMessage
         {
             public UnityEngine.Vector3Int Key;
+            public int Count;
         }
 
         /// <summary>
