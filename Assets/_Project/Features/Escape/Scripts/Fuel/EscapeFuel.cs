@@ -18,14 +18,14 @@ namespace ProjectCE.Features.Escape
 
         public static float Max => EscapeTuning.Current.Max;
 
-        /// <summary>기장에게 넣은 연료통 개수.</summary>
+        /// <summary>기장에게 넣은 연료통 개수. 세지 않는 미량 통(<see cref="FuelCan.Counts"/>)은 뺀다.</summary>
         public static int CansPoured
         {
             get
             {
                 int count = 0;
                 foreach (var can in FuelCan.All)
-                    if (can != null && can.State == FuelCanState.Used) count++;
+                    if (can != null && can.Counts && can.State == FuelCanState.Used) count++;
                 return count;
             }
         }
@@ -64,8 +64,8 @@ namespace ProjectCE.Features.Escape
 
         internal static void RaiseRestored() => Restored?.Invoke();
 
-        /// <summary>누가 기장에게 연료를 부었다(넣은 양, 새 합계, 부은 사람 자리). 모든 PC에서 불린다.</summary>
-        public static event Action<float, float, int> Poured;
+        /// <summary>누가 기장에게 연료를 부었다(부은 통, 새 합계, 부은 사람 자리). 모든 PC에서 불린다.</summary>
+        public static event Action<FuelCan, float, int> Poured;
 
         public static FuelCan Find(int index)
         {
@@ -125,9 +125,8 @@ namespace ProjectCE.Features.Escape
         {
             var can = Find(index);
             if (can != null) can.SetUsed();
-            float added = Mathf.Max(0f, liters - Liters);
             Liters = liters;
-            Poured?.Invoke(added, liters, slot);
+            Poured?.Invoke(can, liters, slot);
         }
 
         /// <summary>방장: 떠나기. 지금 넣은 통이 필요 개수 이상이면 성공. 방장이 아니면 아무것도 하지 않는다.</summary>

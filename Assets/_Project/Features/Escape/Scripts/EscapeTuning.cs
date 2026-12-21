@@ -37,7 +37,7 @@ namespace ProjectCE.Features.Escape
         [Min(.5f)] public float CaptainRange = 2.6f;
 
         [Header("엔딩 (12-10 임시 엔딩: 리터 대신 넣은 통 개수로 판정)")]
-        [Tooltip("탈출에 성공하려면 기장에게 넣어야 하는 연료통 개수.")]
+        [Tooltip("탈출에 성공하려면 기장에게 넣어야 하는 연료통 개수. 첫 통과 기믹 통만 세고, 해안·작은 섬의 미량 통은 세지 않는다.")]
         [Min(1)] public int RequiredCans = 4;
         [Tooltip("이 개수를 넣으면 기장이 부러진 날개로 가서 고치기 시작한다(비행기: 고치는 중 모델).")]
         [Min(1)] public int RepairStartCans = 1;
@@ -70,6 +70,7 @@ namespace ProjectCE.Features.Escape
 
         [Header("기장 대사  {0} 넣은 통 개수, {1} 필요한 통 개수, {2} 남은 통 개수")]
         [TextArea] public string PourLine = "좋아, 연료통 {0}개째야. 뜨려면 {1}개는 있어야 해.";
+        [TextArea] public string TraceLine = "고마워. 그런데 거의 빈 통이라 개수에는 못 넣겠어. ({0}/{1})";
         [TextArea] public string RepairStartLine = "고마워! 연료가 왔으니 부러진 날개부터 고쳐 볼게. ({0}/{1})";
         [TextArea] public string RepairedLine = "날개 수리 끝! 연료통 {2}개만 더 있으면 안전하게 뜰 수 있어. ({0}/{1})";
         [TextArea] public string PourReadyLine = "연료통 {0}개! 이제 뜰 수 있겠어!";

@@ -218,7 +218,7 @@ namespace ProjectCE.Features.Escape
             if (_pickingUp != null) return null;
             if (_carried != null)
             {
-                if (_nearCaptain) return EscapeFuel.Full ? "[E] 기장에게 말 걸기 (탱크가 가득 찼어요)" : "[E] 기장에게 연료통 주기 (" + EscapeFuel.CansPoured + "/" + T.RequiredCans + ")";
+                if (_nearCaptain) return EscapeFuel.Full ? "[E] 기장에게 말 걸기 (탱크가 가득 찼어요)" : "[E] 기장에게 연료통 주기 (" + EscapeFuel.CansPoured + "/" + T.RequiredCans + (_carried.Counts ? ")" : ", 거의 빈 통이라 세지 않음)");
                 return "[E] 연료통 내려놓기";
             }
             if (_nearCan != null) return EscapeWorld.PickUpBlocked(_nearCan) ?? "[E] 연료통 들기";
