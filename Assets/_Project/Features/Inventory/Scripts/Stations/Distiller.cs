@@ -14,8 +14,8 @@ namespace ProjectCE.Features.Inventory
     public class Distiller : MonoBehaviour, IDemolishable
     {
         public const int SlotCount = 1;
-        // 12-11 사용자: 바닷물 1잔 → 정제수 1 + 소금 1, 추천 60초.
-        public const float DistillSeconds = 60f;
+        // 바닷물 1잔 → 정제수 1 + 소금 1. 시간은 시트 GlobalConfig DistillTime(초 x100).
+        public static float DistillSeconds => (Tables.Config.DistillTime ?? 6000) / 100f;
         public static readonly Vector3 Size = new Vector3(.9f, .9f, .7f);
         private const float PersonGap = .3f;
         private static readonly ResourceCost[] Refund = { new ResourceCost(ResourceType.DistillKit, 1) };

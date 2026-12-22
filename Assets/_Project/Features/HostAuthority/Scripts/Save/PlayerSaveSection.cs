@@ -116,6 +116,28 @@ namespace ProjectCE.Features.HostAuthority
             }
         }
 
+        // 저장한 뒤 기획 표에서 겹침이 줄었으면(12-22 사다리 5 → 1) 넘치는 만큼 빈 칸으로 나눈다.
+        // 그대로 두면 방장 가방 사본이 통째로 거절한다. 빈 칸이 없으면 넘치는 것은 잃는다.
+        private static void SplitOverStacks(HostPlayer player, int[] types, int[] counts)
+        {
+            for (int i = 0; i < counts.Length; i++)
+            {
+                if (counts[i] <= 0) continue;
+                int stack = player.Bag.StackFor((ResourceType)types[i]);
+                int over = counts[i] - stack;
+                if (over <= 0) continue;
+                counts[i] = stack;
+                for (int free = 0; free < counts.Length && over > 0; free++)
+                {
+                    if (counts[free] > 0) continue;
+                    types[free] = types[i];
+                    counts[free] = Math.Min(stack, over);
+                    over -= counts[free];
+                }
+                if (over > 0) Debug.LogWarning($"[Save] 겹침이 줄어 {(ResourceType)types[i]} {over}개를 넣을 칸이 없음");
+            }
+        }
+
         private static void Send(NetworkConnectionToClient conn, HostPlayer player, SavedPlayer saved)
         {
             int slots = player.Bag.SlotCount;
@@ -130,6 +152,7 @@ namespace ProjectCE.Features.HostAuthority
                 counts[item.Slot] = item.Count;
                 durabilities[item.Slot] = Math.Max(0, item.Durability ?? 0);
             }
+            SplitOverStacks(player, types, counts);
 
             int[] worn = null;
             if (saved.Worn != null)

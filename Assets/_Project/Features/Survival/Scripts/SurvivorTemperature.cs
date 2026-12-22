@@ -26,6 +26,8 @@ namespace ProjectCE.Features.Survival
         const float TorchFloorMargin = .05f;
         // 저체온·고체온이 이어진 시간. 정상으로 돌아오면 0.
         float abnormalTime;
+        // 이번 고체온으로 잃은 체력. 고체온이 풀리면 0.
+        float heatLost;
 
         public SurvivorTemperature(SurvivalTuning tuning)
         {
@@ -62,7 +64,7 @@ namespace ProjectCE.Features.Survival
                         // 몸을 녹이는 중이라 목표가 기준보다 높으면 더 줄지 않는다.
                         return tuning.HypothermiaDamagePerDegree * Mathf.Max(0, tuning.HypothermiaAt - Target);
                     case State.Hyperthermia:
-                        return abnormalTime >= tuning.HyperthermiaDamageDelay ? tuning.HyperthermiaDamage : 0;
+                        return abnormalTime >= tuning.HyperthermiaDamageDelay && heatLost < tuning.HyperthermiaDamageMax ? tuning.HyperthermiaDamage : 0;
                     default:
                         return 0;
                 }
@@ -115,6 +117,7 @@ namespace ProjectCE.Features.Survival
             if (inWater && Target < Current) rate = Mathf.Max(tuning.WarmPerSecond, tuning.CoolPerSecond);
             Current = Mathf.MoveTowards(Current, Target, rate * dt);
             abnormalTime = Abnormal ? abnormalTime + dt : 0;
+            heatLost = Condition == State.Hyperthermia ? heatLost + HealthDrain * dt : 0;
         }
 
         float WeatherOffset(Weather weather) => weather == Weather.Storm ? tuning.StormOffset : weather == Weather.Rain ? tuning.RainOffset : 0;

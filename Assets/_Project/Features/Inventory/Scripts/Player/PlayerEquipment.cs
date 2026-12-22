@@ -18,16 +18,32 @@ namespace ProjectCE.Features.Inventory
 
         private readonly bool[] _filled = new bool[All.Length];
         private readonly ResourceType[] _worn = new ResourceType[All.Length];
-        // 입은 것의 남은 내구도. 신발만 걸은 거리로 닳는다(Walked). 맞았을 때 닳는 규칙은 아직 없음.
+        // 입은 것의 남은 내구도. 복장은 입고 지낸 게임 속 일수라서, 입고 아침을 맞을 때마다 1 준다(시트 Item 규칙).
         private readonly int[] _durability = new int[All.Length];
-        // 아직 1만큼 닳지 않은 거리(m). 벗었다 신어도 이어서 잰다.
-        private float _walked;
+        // 직전 프레임의 섬 시계. 밤에서 다음 날 아침으로 넘어간 것만 하루로 센다
+        // (섬에 들어올 때나 저장본을 열 때 날짜가 건너뛰는 것은 세지 않는다).
+        private int _lastDay;
+        private bool _wasNight;
 
         public event Action Changed;
 
         private GameObject _shoes;
         private Animator _shoeAnimator;
         private float _nextShoeSearch;
+
+        private void Update()
+        {
+            if (!WorldClock.Running) return;
+            bool morning = _wasNight && !WorldClock.IsNight && WorldClock.Day == _lastDay + 1;
+            _lastDay = WorldClock.Day;
+            _wasNight = WorldClock.IsNight;
+            if (!morning) return;
+            foreach (var slot in All)
+            {
+                if (!TryGet(slot, out var type) || !WearOne(slot)) continue;
+                ProjectCE.Shared.UI.GameNotice.Post("입고 있던 " + ResourceTypeNames.Korean(type) + "이(가) 다 해졌어요");
+            }
+        }
 
         private void LateUpdate()
         {
@@ -152,18 +168,17 @@ namespace ProjectCE.Features.Inventory
         /// <summary>입은 것의 남은 내구도. 비어 있거나 닳지 않는 것이면 0.</summary>
         public int DurabilityOf(Slot slot) => _filled[(int)slot] ? _durability[(int)slot] : 0;
 
-        public bool Walked(float metres)
+        public bool FellHard() => WearOne(Slot.Shoes);
+
+        // 입은 것을 1 닳게 한다. 다 닳아 없어졌으면 true.
+        private bool WearOne(Slot slot)
         {
-            const int shoes = (int)Slot.Shoes;
-            if (metres <= 0f || !_filled[shoes] || !ItemDurability.Has(_worn[shoes])) return false;
-            _walked += metres;
-            if (_walked < ItemDurability.MetresPerShoeWear) return false;
-            _walked -= ItemDurability.MetresPerShoeWear;
-            int left = ItemDurability.Normalize(_worn[shoes], _durability[shoes]) - 1;
-            _durability[shoes] = left;
-            _filled[shoes] = left > 0;
+            int i = (int)slot;
+            if (!_filled[i] || !ItemDurability.Has(_worn[i])) return false;
+            _durability[i] = ItemDurability.Normalize(_worn[i], _durability[i]) - 1;
+            _filled[i] = _durability[i] > 0;
             Changed?.Invoke();
-            return left <= 0;
+            return !_filled[i];
         }
 
         /// <summary>가방 칸의 복장을 입습니다. 그 칸에 이미 입은 것이 있으면 가방으로 돌아갑니다.</summary>

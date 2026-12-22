@@ -252,6 +252,8 @@ namespace ProjectCE.Features.Survival
         public float HyperthermiaDamageDelay => _hyperthermiaDamageDelay;
         /// <summary>고체온 초당 체력 감소. 시트 체온 줄의 HPLossPerSec(저체온은 LowTempHPLossPerDegree로 따로 계산).</summary>
         public float HyperthermiaDamage => BodyTemp.HPLossPerSecValue ?? 0;
+        /// <summary>고체온 한 번에 잃는 체력의 최대(GlobalConfig HeatMaxHPBlock, 4000 = 40). 저체온은 상한이 없다.</summary>
+        public float HyperthermiaDamageMax => Hundredth(Tables.Config.HeatMaxHPBlock) ?? float.PositiveInfinity;
 
         // ── 시트 StatusEffect (4001 출혈 · 4002 중독 · 4006 골절) ──
         // 12-21 결정으로 식중독(4003)은 중독으로 합쳐지고 구토(4004)·경직(4005)은 없어져 읽지 않는다.
