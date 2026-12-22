@@ -239,7 +239,8 @@ namespace ProjectCE.Editor
             var recoveryBox = PaperPanel(recovery, "Box", Center(0, 0, 680, 760));
             TitleBadge(recoveryBox, "가입 완료", 380);
             MakeLabel(recoveryBox, "CodeLabel", "복구 코드", 30, _font, Muted, TextAnchor.MiddleCenter, Top(0, -130, 480, 44));
-            var recoveryCode = MakeInput(recoveryBox, "Code", "", 36, Top(0, -180, 500, 96));
+            // 복구 코드는 19글자(XXXX-XXXX-XXXX-XXXX). 입력칸은 넘치는 글자를 잘라 버리므로 코드 칸 세 곳은 넓고 글자가 작다(12-22).
+            var recoveryCode = MakeInput(recoveryBox, "Code", "", 30, Top(0, -180, 580, 96));
             recoveryCode.readOnly = true;
             recoveryCode.textComponent.alignment = TextAnchor.MiddleCenter;
             MakeLabel(recoveryBox, "Body", "이 코드는 한 번만\n표시됩니다.\n비밀번호를 잊었을 때\n필요하니 저장하세요.", 28, _font, Muted, TextAnchor.MiddleCenter, Top(0, -300, 480, 180));
@@ -330,7 +331,7 @@ namespace ProjectCE.Editor
             var done = PaperPanel(screen, "Done", Center(-520, -30, 720, 900));
             TitleBadge(done, "비밀번호 재설정", 470);
             MakeLabel(done, "Body", "비밀번호를 바꿨어요.\n새 복구 코드예요. 예전 코드는\n이제 쓸 수 없으니 꼭 저장하세요.", 28, _font, Muted, TextAnchor.MiddleCenter, Top(0, -150, 560, 150));
-            var newCode = MakeInput(done, "NewCode", "", 34, Center(0, 0, 520, 96));
+            var newCode = MakeInput(done, "NewCode", "", 30, Center(0, 0, 600, 96));
             newCode.readOnly = true;
             newCode.textComponent.alignment = TextAnchor.MiddleCenter;
             var doneButton = MakeButton(done, "DoneButton", "확인 → 로그인으로", 30, Accent, AccentText, Bottom(0, 100, 520, 96));
@@ -372,12 +373,13 @@ namespace ProjectCE.Editor
             var cancel = MakeButton(form, "CancelButton", "취소", 30, ButtonColor, Color.white, Bottom(0, 90, 300, 76));
 
             // 막 가입한 계정만: 복구 코드를 오른쪽에 한 번 더(닉네임을 정하면 사라짐)
-            var recovery = PaperPanel(screen, "RecoveryCode", Center(480, 200, 620, 300));
+            var recovery = PaperPanel(screen, "RecoveryCode", Center(480, 200, 620, 340));
             MakeLabel(recovery, "Label", "복구 코드", 30, _font, Muted, TextAnchor.MiddleCenter, Top(0, -50, 460, 44));
-            var code = MakeInput(recovery, "Code", "", 34, Bottom(0, 80, 460, 90));
+            var code = MakeInput(recovery, "Code", "", 28, Bottom(0, 80, 550, 90));
             code.readOnly = true;
             code.textComponent.alignment = TextAnchor.MiddleCenter;
-            MakeLabel(recovery, "Note", "비밀번호를 잊었을 때 필요해요. 꼭 저장하세요.", 22, _font, Muted, TextAnchor.UpperCenter, Make(new Vector2(.5f, 0f), new Vector2(.5f, 1f), 0, -10, 560, 40));
+            // 양피지 밖(아래)에 두면 배경에 묻혀 흐렸다. 코드 칸 위, 양피지 안으로 옮겼다(12-22).
+            MakeLabel(recovery, "Note", "비밀번호를 잊었을 때 필요해요. 꼭 저장하세요.", 22, _font, Muted, TextAnchor.MiddleCenter, Top(0, -104, 540, 40));
             recovery.gameObject.SetActive(false);
 
             Wire(screen.gameObject.AddComponent<NicknameScreen>(),
