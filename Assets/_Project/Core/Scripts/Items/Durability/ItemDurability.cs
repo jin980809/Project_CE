@@ -15,8 +15,8 @@ namespace ProjectCE.Core
         public const float ToolHit = 2f;
         /// <summary>창으로 맞혔을 때, 던진 창이 박혔을 때, 활을 쏠 때, 낚싯대로 잡았을 때 한 번에 닳는 양.</summary>
         public const float WeaponHit = 1f;
-        /// <summary>신발이 1 닳는 거리(m). 운동화(100)면 5km: 계속 걸어 약 32분, 계속 달려 약 15분.</summary>
-        public const float MetresPerShoeWear = 50f;
+        /// <summary>복장은 쓴 횟수가 아니라 입고 지낸 게임 속 일수로 닳는다(시트 Item 규칙, 12-22). 입고 아침을 맞을 때마다 1.</summary>
+        public static bool ByDay(ResourceType type) => CosmeticItems.TryGet(type, out _, out _);
 
         /// <summary>새것의 내구도. 0이면 닳지 않는 아이템. 한 칸에 여러 개 쌓이는 것은 낱개마다 값을 둘 수 없어 닳지 않습니다.</summary>
         public static int Max(ResourceType type)

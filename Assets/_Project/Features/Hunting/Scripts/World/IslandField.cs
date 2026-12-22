@@ -1037,9 +1037,6 @@ namespace ProjectCE.Features.Hunting
             runBlend = Mathf.MoveTowards(runBlend, walking && runRequested ? 1f : 0f, dt * 6f);
             Vector3 travel = _player.position - beforeMove;
             travel.y = 0;
-            // 신발은 땅을 디디며 간 거리만큼만 닳는다(헤엄·공중·사다리·밀려남은 제외).
-            if (footwear != null && walking && !swimming && !Airborne && !Climbing && footwear.Walked(travel.magnitude))
-                camp.Notify("신고 있던 신발이 다 닳아 부서졌어요");
             // 공중에서는 걸음 박자를 멈춰, 뛰어오른 순간의 보폭 자세를 그대로 들고 간다.
             bool wasAirborne = Airborne;
             bool swimControl = swimming && Application.isFocused && !PlayerFocus.MoveBlocked && !Health.Fainted && !MovementLocked;
@@ -1341,6 +1338,8 @@ namespace ProjectCE.Features.Hunting
             if (over <= 0 || Health.Fainted) return;
             float damage = over * t.FallDamagePerMeter;
             if (!Health.TakeDamage(damage, _player.position)) return;
+            if (height >= t.FractureFallHeight && footwear != null && footwear.FellHard())
+                camp?.Notify("신고 있던 신발이 다 닳아 부서졌어요");
             // 기절할 만큼 다쳤으면 깨어날 때 상태이상이 처음으로 돌아가므로 골절은 걸지 않는다.
             if (Health.Fainted || height < t.FractureFallHeight)
             {
@@ -2563,7 +2562,10 @@ namespace ProjectCE.Features.Hunting
         sealed class MeleeStats
         {
             // 휘두르는 시간(초), 맞는 순간(그 비율), 기력, 닿는 거리(m), 앞쪽 각도(한쪽, 도), 데미지(체력: 사슴 40 · 늑대 60 · 멧돼지 90).
-            public float seconds, hitAt, stamina, reach, arc, damage;
+            public float seconds, hitAt, stamina, reach, arc;
+            // 데미지는 시트 Weapon 표의 이 줄(x100)에서 읽는다. 줄이 없으면 15.
+            public int row;
+            public float damage => WeaponDamage(row, 15);
             // 짐승에게 주는 힘: 앞으로(m/s), 위로(m/s).
             public float push, lift;
         }
@@ -2571,12 +2573,12 @@ namespace ProjectCE.Features.Hunting
         // 창은 칼보다 멀고 좁게 찌른다. 도끼는 넓게 베고, 곡괭이는 느리지만 세게 찍는다(모두 임시값).
         // 12-18 기획 수치(100 단위): 돌칼 10 · 도끼·곡괭이·삽 15 · 창 찌르기 20. 화살 20 · 던진 창 25(MeleeDamage), 머리는 짐승 쪽에서 두 배.
         // (동물 체력도 같은 날 100 단위로: 사슴 40 · 늑대 60 · 멧돼지 90)
-        static readonly MeleeStats KnifeMelee = new MeleeStats { seconds = .42f, hitAt = .45f, stamina = 4, reach = 1.15f, arc = 45, damage = 10, push = 4, lift = 1 };
-        static readonly MeleeStats SpearMelee = new MeleeStats { seconds = SwingSeconds, hitAt = SwingHitAt, stamina = SwingStamina, reach = 2.3f, arc = 30, damage = 20, push = 6, lift = 2 };
-        static readonly MeleeStats AxeMelee = new MeleeStats { seconds = ToolSwingSeconds, hitAt = ToolSwingHitAt, stamina = 14, reach = 2.0f, arc = 50, damage = 15, push = 8.5f, lift = 3 };
-        static readonly MeleeStats PickaxeMelee = new MeleeStats { seconds = ToolSwingSeconds, hitAt = ToolSwingHitAt, stamina = 16, reach = 1.8f, arc = 40, damage = 15, push = 10.4f, lift = 3.6f };
+        static readonly MeleeStats KnifeMelee = new MeleeStats { seconds = .42f, hitAt = .45f, stamina = 4, reach = 1.15f, arc = 45, row = 9209, push = 4, lift = 1 };
+        static readonly MeleeStats SpearMelee = new MeleeStats { seconds = SwingSeconds, hitAt = SwingHitAt, stamina = SwingStamina, reach = 2.3f, arc = 30, row = 9202, push = 6, lift = 2 };
+        static readonly MeleeStats AxeMelee = new MeleeStats { seconds = ToolSwingSeconds, hitAt = ToolSwingHitAt, stamina = 14, reach = 2.0f, arc = 50, row = 9206, push = 8.5f, lift = 3 };
+        static readonly MeleeStats PickaxeMelee = new MeleeStats { seconds = ToolSwingSeconds, hitAt = ToolSwingHitAt, stamina = 16, reach = 1.8f, arc = 40, row = 9207, push = 10.4f, lift = 3.6f };
         // 삽(12-11): 곡괭이보다 넓게, 도끼보다 약하게 친다. 힘의 크기(약 13m/s)로 방장이 삽으로 알아본다.
-        static readonly MeleeStats ShovelMelee = new MeleeStats { seconds = ToolSwingSeconds, hitAt = ToolSwingHitAt, stamina = 14, reach = 2.1f, arc = 45, damage = 15, push = 12.4f, lift = 4 };
+        static readonly MeleeStats ShovelMelee = new MeleeStats { seconds = ToolSwingSeconds, hitAt = ToolSwingHitAt, stamina = 14, reach = 2.1f, arc = 45, row = 9210, push = 12.4f, lift = 4 };
         // 도끼·곡괭이 내려찍기 시간과 맞는 순간(비율). 다른 사람 아바타(SurvivorGear)도 같은 값으로 보인다.
         internal const float ToolSwingSeconds = .6f, ToolSwingHitAt = .55f;
         // 몸 바로 앞(이 거리 안)은 각도와 상관없이 맞는다.
@@ -2586,7 +2588,11 @@ namespace ProjectCE.Features.Hunting
         // 던진 창은 근접보다 세고 화살(가장 약한 것 33m/s)보다 약하다(SharkDamageOf와 같은 경계).
         const float ThrownSpearBlowTop = 32f;
         // 화살·던진 창 데미지(12-18).
-        const float ArrowDamage = 20, ThrownSpearDamage = 25;
+        static float ArrowDamage => WeaponDamage(9204, 20);
+        static float ThrownSpearDamage => WeaponDamage(9203, 25);
+
+        // 시트 Weapon 표의 데미지(x100). 표에 줄이 없으면 fallback.
+        static float WeaponDamage(int id, float fallback) => Tables.Weapon.TryGet(id, out var row) ? row.DamageValue : fallback;
 
         MeleeWeapon HeldMelee
         {

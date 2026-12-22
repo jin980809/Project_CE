@@ -17,9 +17,11 @@ namespace ProjectCE.Features.Hunting
         // How close the player must stand to use the fire, and how close it may walk to the flames.
         public const float FireReach = 1.8f, FireBlock = .5f;
         // Seconds on the spit until done, for a big and a small piece, and how long after that until it is burnt.
-        const float CookSeconds = 14, SmallCookSeconds = 9, BurnSeconds = 12;
-        // 생선이 다 굽히는 시간(초, 임시값).
-        const float FishCookSeconds = 11;
+        // 큰 고기와 생선은 시트 GlobalConfig(초 x100)를 따른다. 작은 고기는 시트에 시간이 없어 코드 값.
+        static float CookSeconds => Seconds(Tables.Config.MeatCookTime, 30);
+        const float SmallCookSeconds = 9, BurnSeconds = 12;
+        static float FishCookSeconds => Seconds(Tables.Config.FishCookTime, 20);
+        static float Seconds(int? sheet, float fallback) => sheet.HasValue ? sheet.Value / 100f : fallback;
         // The spit: height of the bar above the ground, and where the pieces sit along it.
         const float SpitHeight = .42f;
         static readonly float[] SpitPlaces = { -.16f, 0, .16f };
@@ -91,8 +93,11 @@ namespace ProjectCE.Features.Hunting
         public static readonly bool StationCooking = true;
         /// <summary>모닥불 칸 수(스케치: 걸이 아래 4칸).</summary>
         public const int StationSlots = 4;
-        /// <summary>칸에서 다 익은 뒤 타기까지(초). 12-11 사용자 "탄 고기도 넣어줘" → 추천 20초.</summary>
+        /// <summary>끓인 물이 다 졸아 없어지기까지(초). 시트에 없는 값.</summary>
         public const float StationBurnSeconds = 20f;
+        // 다 익은 뒤 타기까지(초). 시트 GlobalConfig MeatBurnTime·FishBurnTime.
+        static float MeatBurnSeconds => Seconds(Tables.Config.MeatBurnTime, 60);
+        static float FishBurnSeconds => Seconds(Tables.Config.FishBurnTime, 40);
 
         /// <summary>날음식을 넣어 굽는 칸(모닥불 창이 씀).</summary>
         public ProcessStation Station { get; }
@@ -108,13 +113,12 @@ namespace ProjectCE.Features.Hunting
             root = new GameObject("Campfire").transform;
             root.SetParent(parent, false);
             root.SetPositionAndRotation(at, Quaternion.FromToRotation(Vector3.up, normal) * Quaternion.Euler(0, Random.Range(0f, 360f), 0));
-            // 굽는 시간은 예전 꼬챙이와 같다(고기 14초, 작은 고기 9초, 생선 11초).
             Station = root.gameObject.AddComponent<ProcessStation>();
             Station.Setup(home ? "본진 모닥불" : "모닥불", "날음식(고기·작은 고기·날생선), 연못 물, 장작(나무)을 넣을 수 있어요", StationSlots,
-                // 12-11 사용자: 다 익은 뒤 StationBurnSeconds 더 두면 탄 고기.
-                ProcessStation.MakeBurnable(ResourceType.Meat, CookSeconds, new ResourceCost(ResourceType.RoastMeat, 1), StationBurnSeconds, new ResourceCost(ResourceType.BurntMeat, 1)),
-                ProcessStation.MakeBurnable(ResourceType.SmallMeat, SmallCookSeconds, new ResourceCost(ResourceType.SmallRoastMeat, 1), StationBurnSeconds, new ResourceCost(ResourceType.BurntMeat, 1)),
-                ProcessStation.MakeBurnable(ResourceType.Fish, FishCookSeconds, new ResourceCost(ResourceType.RoastFish, 1), StationBurnSeconds, new ResourceCost(ResourceType.BurntMeat, 1)),
+                // 12-11 사용자: 다 익은 뒤 더 두면 탄 고기.
+                ProcessStation.MakeBurnable(ResourceType.Meat, CookSeconds, new ResourceCost(ResourceType.RoastMeat, 1), MeatBurnSeconds, new ResourceCost(ResourceType.BurntMeat, 1)),
+                ProcessStation.MakeBurnable(ResourceType.SmallMeat, SmallCookSeconds, new ResourceCost(ResourceType.SmallRoastMeat, 1), MeatBurnSeconds, new ResourceCost(ResourceType.BurntMeat, 1)),
+                ProcessStation.MakeBurnable(ResourceType.Fish, FishCookSeconds, new ResourceCost(ResourceType.RoastFish, 1), FishBurnSeconds, new ResourceCost(ResourceType.BurntMeat, 1)),
                 // 12-18 사용자: 연못 물을 넣으면 끓인 물이 되고, 다 끓은 뒤 StationBurnSeconds 더 두면 다 졸아 없어진다.
                 ProcessStation.MakeVanishing(ResourceType.PondWater, BoilSeconds, new ResourceCost(ResourceType.BoiledWater, 1), StationBurnSeconds),
                 ProcessStation.MakeVanishing(ResourceType.ShellPondWater, BoilSeconds, new ResourceCost(ResourceType.ShellBoiledWater, 1), StationBurnSeconds));
@@ -647,7 +651,7 @@ namespace ProjectCE.Features.Hunting
                     shown[i].body.localScale = Vector3.one * (from == Item.Fish ? StationFishScale : StationMeatScale);
                 }
                 shown[i].heat = slot.Elapsed;
-                ShowPiece(shown[i], StationBurnSeconds);
+                ShowPiece(shown[i], slot.Recipe.BurnSeconds);
             }
         }
 

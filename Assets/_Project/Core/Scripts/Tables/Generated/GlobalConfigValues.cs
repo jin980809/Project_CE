@@ -148,5 +148,56 @@ namespace ProjectCE.Core
 
         /// <summary>GlobalConfig 1051.</summary>
         public int? WetDryNearFire => global::ProjectCE.Core.GameTables.ConfigOrNull("WetDryNearFire");
+
+        /// <summary>GlobalConfig 1052.</summary>
+        public int? TorchBurnTime => global::ProjectCE.Core.GameTables.ConfigOrNull("TorchBurnTime");
+
+        /// <summary>GlobalConfig 1053.</summary>
+        public int? TorchLightRadius => global::ProjectCE.Core.GameTables.ConfigOrNull("TorchLightRadius");
+
+        /// <summary>GlobalConfig 1054.</summary>
+        public int? MeatCookTime => global::ProjectCE.Core.GameTables.ConfigOrNull("MeatCookTime");
+
+        /// <summary>GlobalConfig 1055.</summary>
+        public int? MeatBurnTime => global::ProjectCE.Core.GameTables.ConfigOrNull("MeatBurnTime");
+
+        /// <summary>GlobalConfig 1056.</summary>
+        public int? FishCookTime => global::ProjectCE.Core.GameTables.ConfigOrNull("FishCookTime");
+
+        /// <summary>GlobalConfig 1057.</summary>
+        public int? FishBurnTime => global::ProjectCE.Core.GameTables.ConfigOrNull("FishBurnTime");
+
+        /// <summary>GlobalConfig 1058.</summary>
+        public int? DistillTime => global::ProjectCE.Core.GameTables.ConfigOrNull("DistillTime");
+
+        /// <summary>GlobalConfig 1059.</summary>
+        public int? StorageSlots => global::ProjectCE.Core.GameTables.ConfigOrNull("StorageSlots");
+
+        /// <summary>GlobalConfig 1060.</summary>
+        public int? DurabilityWarnRate => global::ProjectCE.Core.GameTables.ConfigOrNull("DurabilityWarnRate");
+
+        /// <summary>GlobalConfig 1061.</summary>
+        public int? PondWaterPoisonChance => global::ProjectCE.Core.GameTables.ConfigOrNull("PondWaterPoisonChance");
+
+        /// <summary>GlobalConfig 1062.</summary>
+        public int? StorageSpoilRate => global::ProjectCE.Core.GameTables.ConfigOrNull("StorageSpoilRate");
+
+        /// <summary>GlobalConfig 1063.</summary>
+        public int? AlphaWolfHPPerExtraPlayer => global::ProjectCE.Core.GameTables.ConfigOrNull("AlphaWolfHPPerExtraPlayer");
+
+        /// <summary>GlobalConfig 1064.</summary>
+        public int? ReviveCampfireRadius => global::ProjectCE.Core.GameTables.ConfigOrNull("ReviveCampfireRadius");
+
+        /// <summary>GlobalConfig 1065.</summary>
+        public int? RaftMaxRiders => global::ProjectCE.Core.GameTables.ConfigOrNull("RaftMaxRiders");
+
+        /// <summary>GlobalConfig 1066.</summary>
+        public int? RaftSailSpeedRate => global::ProjectCE.Core.GameTables.ConfigOrNull("RaftSailSpeedRate");
+
+        /// <summary>GlobalConfig 1067.</summary>
+        public int? HeatMaxHPBlock => global::ProjectCE.Core.GameTables.ConfigOrNull("HeatMaxHPBlock");
+
+        /// <summary>GlobalConfig 1068.</summary>
+        public int? CrabRespawnDays => global::ProjectCE.Core.GameTables.ConfigOrNull("CrabRespawnDays");
     }
 }

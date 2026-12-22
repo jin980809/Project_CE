@@ -15,11 +15,11 @@ MonoBehaviour:
   _items:
   - _id: raft_sail_kit
     _type: 58
-    _name: "\uB5CF\uBAA9 \uB3DB \uD0A4\uD2B8"
+    _name: 
     _category: 6
-    _stack: 1
+    _stack: 0
     _hold: 0
-    _sheet: 0
+    _sheet: 6711
     _durability: 0
   - _id: wood
     _type: 0
@@ -39,43 +39,43 @@ MonoBehaviour:
     _durability: 0
   - _id: cloth
     _type: 2
-    _name: "\uCC9C"
+    _name: 
     _category: 1
     _stack: 0
     _hold: 0
-    _sheet: 0
+    _sheet: 6507
     _durability: 0
   - _id: herb
     _type: 3
-    _name: "\uD480\uC78E"
+    _name: 
     _category: 1
     _stack: 0
     _hold: 0
-    _sheet: 0
+    _sheet: 6505
     _durability: 0
   - _id: stone_axe
     _type: 4
-    _name: "\uB3CC\uB3C4\uB07C"
+    _name: 
     _category: 2
-    _stack: 1
+    _stack: 0
     _hold: 1
-    _sheet: 0
-    _durability: 150
+    _sheet: 6206
+    _durability: 0
   - _id: stone_pickaxe
     _type: 5
-    _name: "\uB3CC\uACE1\uAD2D\uC774"
+    _name: 
     _category: 2
-    _stack: 1
+    _stack: 0
     _hold: 1
-    _sheet: 0
-    _durability: 150
+    _sheet: 6207
+    _durability: 0
   - _id: stone_hammer
     _type: 6
-    _name: "\uB3CC\uB9DD\uCE58"
+    _name: 
     _category: 2
-    _stack: 1
+    _stack: 0
     _hold: 1
-    _sheet: 0
+    _sheet: 6208
     _durability: 0
   - _id: bandage
     _type: 7
@@ -95,20 +95,20 @@ MonoBehaviour:
     _durability: 0
   - _id: arrow
     _type: 9
-    _name: "\uD654\uC0B4"
+    _name: 
     _category: 0
     _stack: 0
     _hold: 0
-    _sheet: 0
+    _sheet: 6803
     _durability: 0
   - _id: bow
     _type: 10
-    _name: "\uD65C"
+    _name: 
     _category: 3
-    _stack: 1
+    _stack: 0
     _hold: 1
-    _sheet: 0
-    _durability: 80
+    _sheet: 6802
+    _durability: 0
   - _id: meat
     _type: 11
     _name: 
@@ -119,27 +119,27 @@ MonoBehaviour:
     _durability: 0
   - _id: small_meat
     _type: 12
-    _name: "\uC791\uC740 \uB0A0\uACE0\uAE30"
+    _name: 
     _category: 4
-    _stack: 10
+    _stack: 0
     _hold: 0
-    _sheet: 0
+    _sheet: 6412
     _durability: 0
   - _id: hide
     _type: 13
-    _name: "\uAC00\uC8FD"
+    _name: 
     _category: 1
     _stack: 0
     _hold: 0
-    _sheet: 0
+    _sheet: 6508
     _durability: 0
   - _id: feather
     _type: 14
-    _name: "\uAE43\uD138"
+    _name: 
     _category: 1
     _stack: 0
     _hold: 0
-    _sheet: 0
+    _sheet: 6509
     _durability: 0
   - _id: roast_meat
     _type: 15
@@ -151,99 +151,99 @@ MonoBehaviour:
     _durability: 0
   - _id: small_roast_meat
     _type: 16
-    _name: "\uAD6C\uC6B4 \uC791\uC740 \uACE0\uAE30"
+    _name: 
     _category: 4
-    _stack: 10
+    _stack: 0
     _hold: 0
-    _sheet: 0
+    _sheet: 6413
     _durability: 0
   - _id: burnt_meat
     _type: 17
-    _name: "\uD0C4 \uACE0\uAE30"
+    _name: 
     _category: 4
-    _stack: 10
+    _stack: 0
     _hold: 0
-    _sheet: 0
+    _sheet: 6409
     _durability: 0
   - _id: campfire_kit
     _type: 18
-    _name: "\uBAA8\uB2E5\uBD88 \uC138\uD2B8"
+    _name: 
     _category: 6
-    _stack: 5
+    _stack: 0
     _hold: 0
-    _sheet: 0
+    _sheet: 6702
     _durability: 0
   - _id: stone_spear
     _type: 37
-    _name: "\uB3CC \uCC3D"
+    _name: 
     _category: 3
-    _stack: 1
+    _stack: 0
     _hold: 1
-    _sheet: 0
-    _durability: 40
+    _sheet: 6801
+    _durability: 0
   - _id: fishing_rod
     _type: 40
-    _name: "\uB098\uBB34 \uB09A\uC2DC\uB300"
+    _name: 
     _category: 3
-    _stack: 1
+    _stack: 0
     _hold: 1
-    _sheet: 0
-    _durability: 30
+    _sheet: 6209
+    _durability: 0
   - _id: bowl
     _type: 21
-    _name: "\uBE48 \uADF8\uB987"
+    _name: 
     _category: 0
     _stack: 0
     _hold: 0
-    _sheet: 0
+    _sheet: 6210
     _durability: 0
   - _id: sea_water
     _type: 22
     _name: 
     _category: 5
-    _stack: 10
+    _stack: 0
     _hold: 0
-    _sheet: 6302
+    _sheet: 6451
     _durability: 0
   - _id: pond_water
     _type: 23
-    _name: "\uC5F0\uBABB \uBB3C"
+    _name: 
     _category: 5
-    _stack: 10
+    _stack: 0
     _hold: 0
-    _sheet: 0
+    _sheet: 6452
     _durability: 0
   - _id: boiled_water
     _type: 24
-    _name: "\uB053\uC778 \uBB3C"
+    _name: 
     _category: 5
-    _stack: 10
+    _stack: 0
     _hold: 0
-    _sheet: 0
+    _sheet: 6453
     _durability: 0
   - _id: pure_water
     _type: 25
-    _name: "\uC815\uC81C\uC218"
+    _name: 
     _category: 5
-    _stack: 10
+    _stack: 0
     _hold: 0
-    _sheet: 0
+    _sheet: 6454
     _durability: 0
   - _id: salt
     _type: 26
-    _name: "\uC18C\uAE08"
+    _name: 
     _category: 1
     _stack: 0
     _hold: 0
-    _sheet: 0
+    _sheet: 6510
     _durability: 0
   - _id: distill_kit
     _type: 27
-    _name: "\uC99D\uB958 \uC7A5\uCE58"
+    _name: 
     _category: 6
-    _stack: 5
+    _stack: 0
     _hold: 0
-    _sheet: 0
+    _sheet: 6707
     _durability: 0
   - _id: berry
     _type: 28
@@ -279,219 +279,219 @@ MonoBehaviour:
     _durability: 0
   - _id: workbench_kit
     _type: 32
-    _name: "\uC791\uC5C5\uB300 \uC138\uD2B8"
+    _name: 
     _category: 6
-    _stack: 5
+    _stack: 0
     _hold: 0
-    _sheet: 0
+    _sheet: 6701
     _durability: 0
   - _id: storage_chest_kit
     _type: 33
-    _name: "\uBCF4\uAD00 \uC0C1\uC790 \uC138\uD2B8"
+    _name: 
     _category: 6
-    _stack: 5
+    _stack: 0
     _hold: 0
-    _sheet: 0
+    _sheet: 6704
     _durability: 0
   - _id: tent_kit
     _type: 34
-    _name: "\uD150\uD2B8 \uC138\uD2B8"
+    _name: 
     _category: 6
-    _stack: 5
+    _stack: 0
     _hold: 0
-    _sheet: 0
+    _sheet: 6703
     _durability: 0
   - _id: fence_post_kit
     _type: 35
-    _name: "\uBAA9\uCC45 \uC138\uD2B8"
+    _name: 
     _category: 6
-    _stack: 5
+    _stack: 0
     _hold: 0
-    _sheet: 0
+    _sheet: 6705
     _durability: 0
   - _id: fence_panel_kit
     _type: 36
-    _name: "\uC6B8\uD0C0\uB9AC \uD310\uC790 \uC138\uD2B8"
+    _name: 
     _category: 6
-    _stack: 5
+    _stack: 0
     _hold: 0
-    _sheet: 0
+    _sheet: 6706
     _durability: 0
   - _id: fish
     _type: 38
-    _name: "\uB0A0\uC0DD\uC120"
+    _name: 
     _category: 4
-    _stack: 10
+    _stack: 0
     _hold: 0
-    _sheet: 0
+    _sheet: 6407
     _durability: 0
   - _id: roast_fish
     _type: 39
-    _name: "\uAD6C\uC6B4 \uC0DD\uC120"
+    _name: 
     _category: 4
-    _stack: 10
+    _stack: 0
     _hold: 0
-    _sheet: 0
+    _sheet: 6408
     _durability: 0
   - _id: ladder_kit
     _type: 41
-    _name: "\uC0AC\uB2E4\uB9AC"
+    _name: 
     _category: 6
-    _stack: 5
+    _stack: 0
     _hold: 0
-    _sheet: 0
+    _sheet: 6203
     _durability: 0
   - _id: shovel
     _type: 42
-    _name: "\uC0BD"
+    _name: 
     _category: 2
-    _stack: 1
+    _stack: 0
     _hold: 1
-    _sheet: 0
-    _durability: 120
+    _sheet: 6211
+    _durability: 0
   - _id: board_kit
     _type: 43
-    _name: "\uD1B5\uB098\uBB34 \uBB36\uC74C"
+    _name: 
     _category: 6
-    _stack: 10
+    _stack: 0
     _hold: 0
-    _sheet: 0
+    _sheet: 6708
     _durability: 0
   - _id: door_kit
     _type: 44
-    _name: "\uBB38"
+    _name: 
     _category: 6
-    _stack: 5
+    _stack: 0
     _hold: 0
-    _sheet: 0
+    _sheet: 6709
     _durability: 0
   - _id: house_plan
     _type: 45
-    _name: "\uC9D1 \uC124\uACC4\uB3C4"
+    _name: 
     _category: 6
-    _stack: 1
+    _stack: 0
     _hold: 0
-    _sheet: 0
+    _sheet: 6710
     _durability: 0
   - _id: twig
     _type: 46
-    _name: "\uB364\uBD88 \uAC00\uC9C0"
+    _name: 
     _category: 1
     _stack: 0
     _hold: 0
-    _sheet: 0
+    _sheet: 6504
     _durability: 0
   - _id: rope
     _type: 47
-    _name: "\uC904"
+    _name: 
     _category: 1
     _stack: 0
     _hold: 0
-    _sheet: 0
+    _sheet: 6506
     _durability: 0
   - _id: sneakers
     _type: 48
-    _name: "\uC6B4\uB3D9\uD654"
+    _name: 
     _category: 3
-    _stack: 1
+    _stack: 0
     _hold: 0
-    _sheet: 0
-    _durability: 100
+    _sheet: 6001
+    _durability: 0
   - _id: splint
     _type: 49
-    _name: "\uBD80\uBAA9"
-    _category: 0
-    _stack: 5
-    _hold: 0
-    _sheet: 0
-    _durability: 0
-  - _id: medical_saline
-    _type: 50
-    _name: "\uCE58\uB8CC\uC6A9 \uC18C\uAE08\uBB3C"
-    _category: 0
-    _stack: 5
-    _hold: 0
-    _sheet: 0
-    _durability: 0
-  - _id: emergency_axe
-    _type: 51
-    _name: "\uBE44\uC0C1\uC6A9 \uB3C4\uB07C"
-    _category: 2
-    _stack: 1
-    _hold: 1
-    _sheet: 0
-    _durability: 100
-  - _id: stone_knife
-    _type: 52
-    _name: "\uB3CC\uCE7C"
-    _category: 2
-    _stack: 1
-    _hold: 1
-    _sheet: 0
-    _durability: 60
-  - _id: island_fedora
-    _type: 53
-    _name: "\uBC00\uC9DA \uBAA8\uC790"
-    _category: 3
-    _stack: 1
-    _hold: 0
-    _sheet: 0
-    _durability: 0
-  - _id: hawaiian_shirt
-    _type: 54
-    _name: "\uD558\uC640\uC774\uC548 \uC154\uCE20"
-    _category: 3
-    _stack: 1
-    _hold: 0
-    _sheet: 0
-    _durability: 0
-  - _id: cotton_shorts
-    _type: 55
-    _name: "\uBA74 \uBC18\uBC14\uC9C0"
-    _category: 3
-    _stack: 1
-    _hold: 0
-    _sheet: 0
-    _durability: 0
-  - _id: raft_kit
-    _type: 56
-    _name: "\uB5CF\uBAA9 \uD0A4\uD2B8"
-    _category: 6
-    _stack: 1
-    _hold: 0
-    _sheet: 0
-    _durability: 0
-  - _id: lookout_kit
-    _type: 57
-    _name: "\uC815\uCC30 \uB9DD\uB8E8 \uD0A4\uD2B8"
-    _category: 6
-    _stack: 1
-    _hold: 0
-    _sheet: 0
-    _durability: 0
-  - _id: coconut
-    _type: 59
-    _name: "\uCF54\uCF54\uB11B"
-    _category: 0
-    _stack: 5
-    _hold: 0
-    _sheet: 0
-    _durability: 0
-  - _id: coconut_flesh
-    _type: 60
-    _name: "\uCF54\uCF54\uB11B \uACFC\uC721"
-    _category: 4
-    _stack: 10
-    _hold: 0
-    _sheet: 0
-    _durability: 0
-  - _id: coconut_shell
-    _type: 61
-    _name: "\uCF54\uCF54\uB11B \uAECD\uB370\uAE30"
+    _name: 
     _category: 0
     _stack: 0
     _hold: 0
-    _sheet: 0
+    _sheet: 6303
+    _durability: 0
+  - _id: medical_saline
+    _type: 50
+    _name: 
+    _category: 0
+    _stack: 0
+    _hold: 0
+    _sheet: 6302
+    _durability: 0
+  - _id: emergency_axe
+    _type: 51
+    _name: 
+    _category: 2
+    _stack: 0
+    _hold: 1
+    _sheet: 6205
+    _durability: 0
+  - _id: stone_knife
+    _type: 52
+    _name: 
+    _category: 2
+    _stack: 0
+    _hold: 1
+    _sheet: 6212
+    _durability: 0
+  - _id: island_fedora
+    _type: 53
+    _name: 
+    _category: 3
+    _stack: 0
+    _hold: 0
+    _sheet: 6004
+    _durability: 0
+  - _id: hawaiian_shirt
+    _type: 54
+    _name: 
+    _category: 3
+    _stack: 0
+    _hold: 0
+    _sheet: 6005
+    _durability: 0
+  - _id: cotton_shorts
+    _type: 55
+    _name: 
+    _category: 3
+    _stack: 0
+    _hold: 0
+    _sheet: 6003
+    _durability: 0
+  - _id: raft_kit
+    _type: 56
+    _name: 
+    _category: 6
+    _stack: 0
+    _hold: 0
+    _sheet: 6713
+    _durability: 0
+  - _id: lookout_kit
+    _type: 57
+    _name: 
+    _category: 6
+    _stack: 0
+    _hold: 0
+    _sheet: 6712
+    _durability: 0
+  - _id: coconut
+    _type: 59
+    _name: 
+    _category: 0
+    _stack: 0
+    _hold: 0
+    _sheet: 6410
+    _durability: 0
+  - _id: coconut_flesh
+    _type: 60
+    _name: 
+    _category: 4
+    _stack: 0
+    _hold: 0
+    _sheet: 6411
+    _durability: 0
+  - _id: coconut_shell
+    _type: 61
+    _name: 
+    _category: 0
+    _stack: 0
+    _hold: 0
+    _sheet: 6213
     _durability: 0
   - _id: shell_sea_water
     _type: 62
@@ -519,129 +519,129 @@ MonoBehaviour:
     _durability: 0
   - _id: hat_red
     _type: 6901
-    _name: "\uBE68\uAC04 \uB760 \uBAA8\uC790"
+    _name: 
     _category: 3
-    _stack: 1
+    _stack: 0
     _hold: 0
-    _sheet: 0
+    _sheet: 6901
     _durability: 0
   - _id: hat_navy
     _type: 6902
-    _name: "\uB0A8\uC0C9 \uB760 \uBAA8\uC790"
+    _name: 
     _category: 3
-    _stack: 1
+    _stack: 0
     _hold: 0
-    _sheet: 0
+    _sheet: 6902
     _durability: 0
   - _id: hat_white
     _type: 6903
-    _name: "\uD770 \uBAA8\uC790"
+    _name: 
     _category: 3
-    _stack: 1
+    _stack: 0
     _hold: 0
-    _sheet: 0
+    _sheet: 6903
     _durability: 0
   - _id: hat_dark
     _type: 6904
-    _name: "\uC9D9\uC740 \uAC08\uC0C9 \uBAA8\uC790"
+    _name: 
     _category: 3
-    _stack: 1
+    _stack: 0
     _hold: 0
-    _sheet: 0
+    _sheet: 6904
     _durability: 0
   - _id: shirt_sunset_palm
     _type: 6921
-    _name: "\uB178\uC744 \uC57C\uC790 \uC154\uCE20"
+    _name: 
     _category: 3
-    _stack: 1
+    _stack: 0
     _hold: 0
-    _sheet: 0
+    _sheet: 6921
     _durability: 0
   - _id: shirt_navy_wave
     _type: 6922
-    _name: "\uB0A8\uC0C9 \uD30C\uB3C4 \uC154\uCE20"
+    _name: 
     _category: 3
-    _stack: 1
+    _stack: 0
     _hold: 0
-    _sheet: 0
+    _sheet: 6922
     _durability: 0
   - _id: shirt_cream_leaf
     _type: 6923
-    _name: "\uD06C\uB9BC \uC78E \uC154\uCE20"
+    _name: 
     _category: 3
-    _stack: 1
+    _stack: 0
     _hold: 0
-    _sheet: 0
+    _sheet: 6923
     _durability: 0
   - _id: shirt_mint_pineapple
     _type: 6924
-    _name: "\uD30C\uC778\uC560\uD50C \uC154\uCE20"
+    _name: 
     _category: 3
-    _stack: 1
+    _stack: 0
     _hold: 0
-    _sheet: 0
+    _sheet: 6924
     _durability: 0
   - _id: shorts_navy
     _type: 6941
-    _name: "\uB0A8\uC0C9 \uBC18\uBC14\uC9C0"
+    _name: 
     _category: 3
-    _stack: 1
+    _stack: 0
     _hold: 0
-    _sheet: 0
+    _sheet: 6941
     _durability: 0
   - _id: shorts_olive
     _type: 6942
-    _name: "\uC62C\uB9AC\uBE0C \uBC18\uBC14\uC9C0"
+    _name: 
     _category: 3
-    _stack: 1
+    _stack: 0
     _hold: 0
-    _sheet: 0
+    _sheet: 6942
     _durability: 0
   - _id: shorts_brick
     _type: 6943
-    _name: "\uBCBD\uB3CC\uC0C9 \uBC18\uBC14\uC9C0"
+    _name: 
     _category: 3
-    _stack: 1
+    _stack: 0
     _hold: 0
-    _sheet: 0
+    _sheet: 6943
     _durability: 0
   - _id: shorts_stripe
     _type: 6944
-    _name: "\uC904\uBB34\uB2AC \uBC18\uBC14\uC9C0"
+    _name: 
     _category: 3
-    _stack: 1
+    _stack: 0
     _hold: 0
-    _sheet: 0
+    _sheet: 6944
     _durability: 0
   - _id: sneakers_white
     _type: 6961
-    _name: "\uD770 \uC6B4\uB3D9\uD654"
+    _name: 
     _category: 3
-    _stack: 1
+    _stack: 0
     _hold: 0
-    _sheet: 0
-    _durability: 100
+    _sheet: 6961
+    _durability: 0
   - _id: sneakers_black
     _type: 6962
-    _name: "\uAC80\uC740 \uC6B4\uB3D9\uD654"
+    _name: 
     _category: 3
-    _stack: 1
+    _stack: 0
     _hold: 0
-    _sheet: 0
-    _durability: 100
+    _sheet: 6962
+    _durability: 0
   - _id: sneakers_red
     _type: 6963
-    _name: "\uBE68\uAC04 \uC6B4\uB3D9\uD654"
+    _name: 
     _category: 3
-    _stack: 1
+    _stack: 0
     _hold: 0
-    _sheet: 0
-    _durability: 100
+    _sheet: 6963
+    _durability: 0
   - _id: sneakers_navy
     _type: 6964
-    _name: "\uB0A8\uC0C9 \uC6B4\uB3D9\uD654"
+    _name: 
     _category: 3
-    _stack: 1
+    _stack: 0
     _hold: 0
-    _sheet: 0
-    _durability: 100
+    _sheet: 6964
+    _durability: 0

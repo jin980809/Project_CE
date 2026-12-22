@@ -44,7 +44,7 @@
     {
       "id": "stone_pickaxe",
       "name": "돌곡괭이",
-      "place": "hand",
+      "place": "workbench",
       "seconds": 2.5,
       "output": { "id": "stone_pickaxe", "count": 1 },
       "costs": [ { "id": "stone", "count": 3 }, { "id": "wood", "count": 1 }, { "id": "rope", "count": 1 } ]
@@ -52,7 +52,7 @@
     {
       "id": "stone_hammer",
       "name": "돌망치",
-      "place": "hand",
+      "place": "workbench",
       "seconds": 2.5,
       "output": { "id": "stone_hammer", "count": 1 },
       "costs": [ { "id": "stone", "count": 2 }, { "id": "wood", "count": 2 }, { "id": "rope", "count": 1 } ]
@@ -68,7 +68,7 @@
     {
       "id": "bowl",
       "name": "그릇 (임시)",
-      "place": "hand",
+      "place": "workbench",
       "seconds": 2.5,
       "output": { "id": "bowl", "count": 1 },
       "costs": [ { "id": "wood", "count": 1 } ]
@@ -76,7 +76,7 @@
     {
       "id": "distill_kit",
       "name": "증류 장치",
-      "place": "hand",
+      "place": "workbench",
       "seconds": 5,
       "output": { "id": "distill_kit", "count": 1 },
       "costs": [ { "id": "bowl", "count": 2 }, { "id": "wood", "count": 2 }, { "id": "herb", "count": 1 } ]
@@ -123,16 +123,16 @@
     },
     {
       "id": "arrow",
-      "name": "화살 10개",
+      "name": "화살 5개",
       "place": "workbench",
       "seconds": 3,
-      "output": { "id": "arrow", "count": 10 },
-      "costs": [ { "id": "wood", "count": 2 }, { "id": "stone", "count": 1 } ]
+      "output": { "id": "arrow", "count": 5 },
+      "costs": [ { "id": "wood", "count": 2 }, { "id": "stone", "count": 1 }, { "id": "feather", "count": 1 } ]
     },
     {
       "id": "fishing_rod",
       "name": "나무 낚시대",
-      "place": "hand",
+      "place": "workbench",
       "seconds": 3,
       "output": { "id": "fishing_rod", "count": 1 },
       "costs": [ { "id": "wood", "count": 2 }, { "id": "rope", "count": 1 }, { "id": "stone", "count": 1 } ]
@@ -148,7 +148,7 @@
     {
       "id": "stone_spear",
       "name": "돌 창",
-      "place": "hand",
+      "place": "workbench",
       "seconds": 2.5,
       "output": { "id": "stone_spear", "count": 1 },
       "costs": [ { "id": "wood", "count": 2 }, { "id": "stone", "count": 1 } ]
@@ -172,7 +172,7 @@
     {
       "id": "fence_post",
       "name": "목책",
-      "place": "hand",
+      "place": "workbench",
       "seconds": 3,
       "output": { "id": "fence_post_kit", "count": 1 },
       "costs": [ { "id": "wood", "count": 1 } ]
@@ -180,7 +180,7 @@
     {
       "id": "fence_panel",
       "name": "울타리 판자",
-      "place": "hand",
+      "place": "workbench",
       "seconds": 3,
       "output": { "id": "fence_panel_kit", "count": 1 },
       "costs": [ { "id": "wood", "count": 2 } ]
@@ -191,7 +191,7 @@
       "place": "workbench",
       "seconds": 6,
       "output": { "id": "ladder_kit", "count": 1 },
-      "costs": [ { "id": "wood", "count": 6 }, { "id": "herb", "count": 3 } ]
+      "costs": [ { "id": "wood", "count": 6 }, { "id": "rope", "count": 2 } ]
     },
     {
       "id": "shovel",
@@ -207,7 +207,7 @@
       "place": "workbench",
       "seconds": 4,
       "output": { "id": "board_kit", "count": 1 },
-      "costs": [ { "id": "wood", "count": 2 } ]
+      "costs": [ { "id": "wood", "count": 3 } ]
     },
     {
       "id": "door",
