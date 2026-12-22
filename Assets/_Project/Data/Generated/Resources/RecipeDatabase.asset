@@ -82,7 +82,7 @@ MonoBehaviour:
       _amount: 1
   - _id: stone_pickaxe
     _name: "\uB3CC\uACE1\uAD2D\uC774"
-    _where: 0
+    _where: 1
     _seconds: 2.5
     _output: 5
     _outputAmount: 1
@@ -95,7 +95,7 @@ MonoBehaviour:
       _amount: 1
   - _id: stone_hammer
     _name: "\uB3CC\uB9DD\uCE58"
-    _where: 0
+    _where: 1
     _seconds: 2.5
     _output: 6
     _outputAmount: 1
@@ -119,7 +119,7 @@ MonoBehaviour:
       _amount: 2
   - _id: bowl
     _name: "\uADF8\uB987 (\uC784\uC2DC)"
-    _where: 0
+    _where: 1
     _seconds: 2.5
     _output: 21
     _outputAmount: 1
@@ -128,7 +128,7 @@ MonoBehaviour:
       _amount: 1
   - _id: distill_kit
     _name: "\uC99D\uB958 \uC7A5\uCE58"
-    _where: 0
+    _where: 1
     _seconds: 5
     _output: 27
     _outputAmount: 1
@@ -193,19 +193,21 @@ MonoBehaviour:
     - _type: 47
       _amount: 2
   - _id: arrow
-    _name: "\uD654\uC0B4 10\uAC1C"
+    _name: "\uD654\uC0B4 5\uAC1C"
     _where: 1
     _seconds: 3
     _output: 9
-    _outputAmount: 10
+    _outputAmount: 5
     _costs:
     - _type: 0
       _amount: 2
     - _type: 1
       _amount: 1
+    - _type: 14
+      _amount: 1
   - _id: fishing_rod
     _name: "\uB098\uBB34 \uB09A\uC2DC\uB300"
-    _where: 0
+    _where: 1
     _seconds: 3
     _output: 40
     _outputAmount: 1
@@ -227,7 +229,7 @@ MonoBehaviour:
       _amount: 2
   - _id: stone_spear
     _name: "\uB3CC \uCC3D"
-    _where: 0
+    _where: 1
     _seconds: 2.5
     _output: 37
     _outputAmount: 1
@@ -258,7 +260,7 @@ MonoBehaviour:
       _amount: 3
   - _id: fence_post
     _name: "\uBAA9\uCC45"
-    _where: 0
+    _where: 1
     _seconds: 3
     _output: 35
     _outputAmount: 1
@@ -267,7 +269,7 @@ MonoBehaviour:
       _amount: 1
   - _id: fence_panel
     _name: "\uC6B8\uD0C0\uB9AC \uD310\uC790"
-    _where: 0
+    _where: 1
     _seconds: 3
     _output: 36
     _outputAmount: 1
@@ -283,8 +285,8 @@ MonoBehaviour:
     _costs:
     - _type: 0
       _amount: 6
-    - _type: 3
-      _amount: 3
+    - _type: 47
+      _amount: 2
   - _id: shovel
     _name: "\uC0BD"
     _where: 1
@@ -304,7 +306,7 @@ MonoBehaviour:
     _outputAmount: 1
     _costs:
     - _type: 0
-      _amount: 2
+      _amount: 3
   - _id: door
     _name: "\uBB38"
     _where: 1

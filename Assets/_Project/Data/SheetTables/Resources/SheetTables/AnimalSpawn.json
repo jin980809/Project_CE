@@ -1,14 +1,15 @@
 {
   "table": "AnimalSpawn",
   "rows": [
-    { "ID": 3501, "AnimalID": 3002, "Area": "Habitat", "CountSmall": 2, "CountLarge": 3, "Respawn": "Morning" },
-    { "ID": 3502, "AnimalID": 3005, "Area": "Habitat", "CountSmall": 1, "CountLarge": 1, "Respawn": "Morning" },
-    { "ID": 3503, "AnimalID": 3006, "Area": "Habitat", "CountSmall": null, "CountLarge": null, "Respawn": "Morning" },
-    { "ID": 3504, "AnimalID": 3001, "Area": "Habitat", "CountSmall": 2, "CountLarge": 3, "Respawn": "Morning" },
-    { "ID": 3505, "AnimalID": 3002, "Area": "Wander", "CountSmall": null, "CountLarge": null, "Respawn": "Morning" },
-    { "ID": 3506, "AnimalID": 3001, "Area": "Wander", "CountSmall": null, "CountLarge": null, "Respawn": "Morning" },
-    { "ID": 3507, "AnimalID": 3102, "Area": "Field", "CountSmall": 3, "CountLarge": 3, "Respawn": "Morning" },
-    { "ID": 3508, "AnimalID": 3101, "Area": "Field", "CountSmall": null, "CountLarge": null, "Respawn": "Morning" },
-    { "ID": 3509, "AnimalID": 3103, "Area": "Field", "CountSmall": null, "CountLarge": null, "Respawn": "Morning" }
+    { "ID": 3501, "AnimalID": 3002, "Area": "Habitat", "CountSmall": null, "CountLarge": null, "CountXL": null, "CountMin": 5, "CountMax": 7, "Respawn": "Morning" },
+    { "ID": 3502, "AnimalID": 3005, "Area": "Habitat", "CountSmall": 1, "CountLarge": 1, "CountXL": 1, "CountMin": null, "CountMax": null, "Respawn": "Morning" },
+    { "ID": 3503, "AnimalID": 3006, "Area": "Habitat", "CountSmall": 3, "CountLarge": 3, "CountXL": 3, "CountMin": null, "CountMax": null, "Respawn": "Morning" },
+    { "ID": 3504, "AnimalID": 3001, "Area": "Habitat", "CountSmall": 2, "CountLarge": 3, "CountXL": 5, "CountMin": null, "CountMax": null, "Respawn": "Morning" },
+    { "ID": 3505, "AnimalID": 3002, "Area": "Wander", "CountSmall": 2, "CountLarge": 3, "CountXL": 5, "CountMin": null, "CountMax": null, "Respawn": "Morning" },
+    { "ID": 3506, "AnimalID": 3001, "Area": "Wander", "CountSmall": 2, "CountLarge": 3, "CountXL": 4, "CountMin": null, "CountMax": null, "Respawn": "Morning" },
+    { "ID": 3507, "AnimalID": 3102, "Area": "Field", "CountSmall": 3, "CountLarge": 3, "CountXL": 3, "CountMin": null, "CountMax": null, "Respawn": "Morning" },
+    { "ID": 3508, "AnimalID": 3101, "Area": "Field", "CountSmall": 6, "CountLarge": 6, "CountXL": 6, "CountMin": null, "CountMax": null, "Respawn": "Morning" },
+    { "ID": 3509, "AnimalID": 3103, "Area": "Field", "CountSmall": 8, "CountLarge": 8, "CountXL": 8, "CountMin": null, "CountMax": null, "Respawn": "Morning" },
+    { "ID": 3510, "AnimalID": 3104, "Area": "Field", "CountSmall": 6, "CountLarge": 8, "CountXL": 10, "CountMin": null, "CountMax": null, "Respawn": "Morning" }
   ]
 }

@@ -6,11 +6,12 @@ using UnityEngine;
 namespace ProjectCE.Features.Inventory
 {
     /// <summary>
-    /// 제작법 하나. 원본은 Data/Tables/recipes.json이고, 에디터 가져오기가 RecipeDatabase 에셋에 채웁니다.
+    /// 제작법 하나. 목록·순서·제작 시간은 Data/Tables/recipes.json이고, 에디터 가져오기가 RecipeDatabase 에셋에 채웁니다.
+    /// 만드는 곳·재료·개수·이름은 기획 시트 Recipe 표에 같은 완성품이 있으면 시트를 따릅니다(CraftingRecipe.Sheet.cs).
     /// 맨손 제작은 어디서나(가방 창), 작업대 제작은 작업대 가까이에서만 됩니다.
     /// </summary>
     [Serializable]
-    public sealed class CraftingRecipe
+    public sealed partial class CraftingRecipe
     {
         public enum Place { Hand, Workbench }
 
@@ -35,10 +36,10 @@ namespace ProjectCE.Features.Inventory
 
         /// <summary>recipes.json의 id. RecipeDatabase.Get으로 찾을 때 씁니다.</summary>
         public string Id => _id;
-        public string Name => _name;
-        public Place Where => _where;
+        public string Name => Now.Name;
+        public Place Where => Now.Where;
         public float Seconds => _seconds;
-        public IReadOnlyList<ResourceCost> Costs => _costs;
+        public IReadOnlyList<ResourceCost> Costs => Now.Costs;
         public ResourceType Output => _output;
 
         /// <summary>한 번에 여러 개 만들 때(+ - 버튼) 고를 수 있는 가장 큰 수(가진 재료로 만들 수 있는 만큼이 먼저 막는다).</summary>
@@ -47,11 +48,12 @@ namespace ProjectCE.Features.Inventory
         /// <summary>count번 만들 때 드는 재료. 재료마다 배수만큼 든다.</summary>
         public IReadOnlyList<ResourceCost> CostsFor(int count)
         {
-            if (count <= 1) return _costs;
-            var costs = new ResourceCost[_costs.Length];
-            for (int i = 0; i < costs.Length; i++) costs[i] = new ResourceCost(_costs[i].Type, _costs[i].Amount * count);
+            var one = Now.Costs;
+            if (count <= 1) return one;
+            var costs = new ResourceCost[one.Length];
+            for (int i = 0; i < costs.Length; i++) costs[i] = new ResourceCost(one[i].Type, one[i].Amount * count);
             return costs;
         }
-        public int OutputAmount => _outputAmount;
+        public int OutputAmount => Now.Amount;
     }
 }

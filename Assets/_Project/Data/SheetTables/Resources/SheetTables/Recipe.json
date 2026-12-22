@@ -24,6 +24,12 @@
     { "ID": 9021, "ResultItemID": 6706, "ResultCount": 1, "Station": "Workbench", "StationLevel": 2, "Mat1ItemID": 6501, "Mat1Count": 2, "Mat2ItemID": 0, "Mat2Count": null, "Mat3ItemID": 0, "Mat3Count": null },
     { "ID": 9022, "ResultItemID": 6802, "ResultCount": 1, "Station": "Workbench", "StationLevel": 2, "Mat1ItemID": 6501, "Mat1Count": 3, "Mat2ItemID": 6506, "Mat2Count": 2, "Mat3ItemID": 0, "Mat3Count": null },
     { "ID": 9023, "ResultItemID": 6803, "ResultCount": 5, "Station": "Workbench", "StationLevel": 2, "Mat1ItemID": 6501, "Mat1Count": 2, "Mat2ItemID": 6502, "Mat2Count": 1, "Mat3ItemID": 6509, "Mat3Count": 1 },
-    { "ID": 9024, "ResultItemID": 6212, "ResultCount": 1, "Station": "Hand", "StationLevel": 0, "Mat1ItemID": 6502, "Mat1Count": 1, "Mat2ItemID": 6501, "Mat2Count": 1, "Mat3ItemID": 6506, "Mat3Count": 1 }
+    { "ID": 9024, "ResultItemID": 6212, "ResultCount": 1, "Station": "Hand", "StationLevel": 0, "Mat1ItemID": 6502, "Mat1Count": 1, "Mat2ItemID": 6501, "Mat2Count": 1, "Mat3ItemID": 6506, "Mat3Count": 1 },
+    { "ID": 9025, "ResultItemID": 6302, "ResultCount": 1, "Station": "Hand", "StationLevel": 0, "Mat1ItemID": 6453, "Mat1Count": 1, "Mat2ItemID": 6510, "Mat2Count": 1, "Mat3ItemID": 0, "Mat3Count": null },
+    { "ID": 9026, "ResultItemID": 6302, "ResultCount": 1, "Station": "Hand", "StationLevel": 0, "Mat1ItemID": 6454, "Mat1Count": 1, "Mat2ItemID": 6510, "Mat2Count": 1, "Mat3ItemID": 0, "Mat3Count": null },
+    { "ID": 9027, "ResultItemID": 6711, "ResultCount": 1, "Station": "Workbench", "StationLevel": 2, "Mat1ItemID": 6507, "Mat1Count": 3, "Mat2ItemID": 6501, "Mat2Count": 3, "Mat3ItemID": 6506, "Mat3Count": 2 },
+    { "ID": 9028, "ResultItemID": 6712, "ResultCount": 1, "Station": "Workbench", "StationLevel": 2, "Mat1ItemID": 6501, "Mat1Count": 8, "Mat2ItemID": 6708, "Mat2Count": 2, "Mat3ItemID": 6506, "Mat3Count": 4 },
+    { "ID": 9029, "ResultItemID": 6211, "ResultCount": 1, "Station": "Workbench", "StationLevel": 1, "Mat1ItemID": 6501, "Mat1Count": 2, "Mat2ItemID": 6502, "Mat2Count": 2, "Mat3ItemID": 0, "Mat3Count": null },
+    { "ID": 9030, "ResultItemID": 6713, "ResultCount": 1, "Station": "Workbench", "StationLevel": 2, "Mat1ItemID": 6708, "Mat1Count": 2, "Mat2ItemID": 6506, "Mat2Count": 6, "Mat3ItemID": 6501, "Mat3Count": 3 }
   ]
 }

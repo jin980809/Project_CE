@@ -146,7 +146,7 @@ namespace ProjectCE.Features.Inventory
             }
             Learn(recipe);
             int amount = recipe.OutputAmount * count;
-            string made = count > 1 ? recipe.Name + " " + amount + "개 완성" : recipe.Name + " 완성";
+            string made = count > 1 ? ResourceTypeNames.Korean(recipe.Output) + " " + amount + "개 완성" : recipe.Name + " 완성";
             int left = amount - _store.Add(recipe.Output, amount);
             if (left > 0)
             {
