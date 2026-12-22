@@ -19,6 +19,16 @@ public sealed class AllFaintRuleTests
     }
 
     [Fact]
+    public void 모두_부활을_누를_때까지_기다린다()
+    {
+        var rule = new AllFaintRule();
+        Assert.False(rule.Tick(2, 2, 0f, Delay, ready: false));
+        Assert.False(rule.Tick(2, 2, 60f, Delay, ready: false));
+        Assert.True(rule.Tick(2, 2, 61f, Delay, ready: true));
+        Assert.False(rule.Tick(2, 2, 62f, Delay, ready: true));
+    }
+
+    [Fact]
     public void 혼자면_시작하지_않는다()
     {
         var rule = new AllFaintRule();

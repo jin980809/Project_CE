@@ -11,11 +11,11 @@ namespace ProjectCE.Features.Hunting
     // - 업은 채 [E]: 내려놓는다. 업은 사람이 기절하거나 나가면 저절로 내려놓는다(방장이 정함).
     // - 쓰러진 동료 앞에서 [E 길게]: 치료 동작(IP_healing_torso)으로 깨운다. 떼거나 움직이거나 맞으면 처음부터.
     //   거점 안이면 HP를 넉넉히(AllyReviveHealth), 쓰러진 자리면 적게(AllyFieldReviveHealth) 받는다(12-17 플레이테스트).
-    // - 물에서는 업기·깨우기 모두 못 한다. 헤엄치다 쓰러지면 바로 거점에서 깨어나고(재료를 잃음), 업은 채 물에 들어가면 동료를 내려놓는다(12-17).
+    // - 물에서는 업기·깨우기 모두 못 한다. 헤엄치다 쓰러지면 구조를 기다리지 않고 끝나고, 업은 채 물에 들어가면 동료를 내려놓는다(12-17).
     // - 서 있는 동료가 있으면 기절해도 저절로 깨어나지 않고 기다린다. 60초(SurvivalTuning.AllyRescueSeconds) 안에
     //   구조되지 않으면 혼자 기절했을 때처럼 재료·음식을 잃고 거점에서 깨어난다(12-14 결정). 업혀 있거나 깨우는 중에는 시간이 멈춘다.
-    // - 모두 쓰러졌거나 혼자면 예전처럼 깨어난다(WakeAtBase).
-    //   전원 기절 롤백(H-04)이 생기면 "모두 쓰러짐"이 그쪽으로 갈라진다.
+    // - 혼자거나 구조 시간이 다 되면 사망 화면이 뜨고, 부활 버튼을 눌러야 깨어난다(WakeAtBase, 12-22).
+    //   모두 쓰러졌으면 모두 버튼을 누른 뒤 방장이 아침으로 되돌린다(H-04, MorningRollback).
     // 네트워크는 모른다. 로컬 멀티(NetworkSurvivor)가 SetAllies로 동료를 알려 주고, 아래 이벤트를 방장에게 보낸다.
     public sealed partial class IslandField
     {
@@ -35,8 +35,13 @@ namespace ProjectCE.Features.Hunting
         readonly List<RescueAlly> allies = new List<RescueAlly>();
         uint myRescueId, myCarrier;
         RescueAlly? nearAlly;
-        bool allyHeld, reviving, wasCarried, wakeAlone, awaitingRescue;
+        bool allyHeld, reviving, wasCarried, wakeAlone, awaitingRescue, reviveAsked, drownedOut;
         float rescueLeft;
+        // 사망 화면에 보여 줄 것: 쓰러진 때, 그때 상태, 잃을 물건.
+        string faintWhen;
+        SurvivalCondition faintConditions;
+        readonly List<KeyValuePair<ResourceType, int>> lostItems = new List<KeyValuePair<ResourceType, int>>();
+        bool lostRead;
         uint reviveId;
         float reviveTime;
         int reviveHits;
@@ -91,7 +96,29 @@ namespace ProjectCE.Features.Hunting
             {
                 wakeAlone = false;
                 awaitingRescue = false;
+                reviveAsked = drownedOut = false;
+                // 쓰러지면 상태가 지워지거나 바뀔 수 있어, 서 있던 마지막 순간의 것을 적어 둔다(사망 화면).
+                faintConditions = Vitals.Conditions;
+                faintWhen = null;
+                lostItems.Clear();
+                lostRead = false;
                 return;
+            }
+            if (faintWhen == null)
+            {
+                faintWhen = WorldClock.Day + "일차 " + (WorldClock.IsNight ? "밤" : "낮");
+                // 쓰러뜨린 그 공격·추락으로 생긴 상처는 서 있던 마지막 순간에는 없었다.
+                if (Effects.Bleeding) faintConditions |= SurvivalCondition.Bleed;
+                if (Effects.Fracture) faintConditions |= SurvivalCondition.Fracture;
+            }
+            // 줍던 동작이 끝난 뒤의 가방을 센다. WakeAtBase(KeepOnlyEquipment)가 지우는 것과 같은 기준.
+            if (Dead && !lostRead && !Picking)
+            {
+                lostRead = true;
+                if (supplies != null)
+                    foreach (ResourceType type in Enum.GetValues(typeof(ResourceType)))
+                        if (!ResourceTypeNames.IsTool(type) && supplies.Get(type) is var count && count > 0)
+                            lostItems.Add(new KeyValuePair<ResourceType, int>(type, count));
             }
             if (!wakeAlone && AllyStanding)
             {
@@ -101,14 +128,42 @@ namespace ProjectCE.Features.Hunting
                     rescueLeft = Vitals.Tuning.AllyRescueSeconds;
                 }
                 else if (!Carried && !BeingRevived) rescueLeft -= Time.deltaTime;
-                // 0이 되면 WakeDue가 켜져 UpdateFaint가 거점에서 깨운다.
                 Health.SetFaintLeft(rescueLeft);
+                if (rescueLeft > 0) return;
+                // 구조 시간이 다 됐다. 이미 오래 누워 있었으므로 더 기다리지 않고 바로 사망 화면으로 넘어간다.
+                awaitingRescue = false;
+                wakeAlone = true;
                 return;
             }
             // 기다리던 동료마저 쓰러지거나 나갔다: 남은 구조 시간 대신 짧은 기절 시간을 센다.
+            EndRescueWait();
+        }
+
+        void EndRescueWait()
+        {
             if (awaitingRescue) Health.SetFaintLeft(Vitals.Tuning.FaintSeconds);
             awaitingRescue = false;
             wakeAlone = true;
+        }
+
+        /// <summary>동료가 있고 모두 쓰러져 있음. 혼자면 늘 false.</summary>
+        bool EveryoneDown => allies.Count > 0 && Health.Fainted && !AllyStanding;
+
+        // 구조를 기다릴 수 없고 쓰러지는 시간도 지나 사망 화면이 뜰 때.
+        bool Dead => Health.WakeDue && !awaitingRescue;
+
+        /// <summary>사망 화면에서 부활을 눌렀음. 모두 쓰러졌을 때 방장이 모두 눌렀는지 보려고 로컬 멀티가 읽는다.</summary>
+        public bool ReviveAsked => reviveAsked && Health.Fainted;
+
+        void AskRevive()
+        {
+            if (Dead) reviveAsked = true;
+        }
+
+        /// <summary>아침으로 되돌리지 못했거나 저장본에 없던 사람: 예전처럼 거점에서 깨어난다. 로컬 멀티가 부른다.</summary>
+        public void WakeWithoutRollback()
+        {
+            if (Health.Fainted) WakeAtBase();
         }
 
         // 거점에 누운 나를 동료가 바로 옆에서 깨우고 있는지. 깨우는 도중에 시간이 다 되어 거점으로 옮겨지지 않게 한다.
@@ -298,15 +353,33 @@ namespace ProjectCE.Features.Hunting
             if (this == null || Health == null || !Health.Fainted) return default;
             string state = Carried && TryAlly(myCarrier, out var carrier) ? carrier.Name + " 님이 업고 있어요"
                 : awaitingRescue && BeingRevived ? "동료가 깨우는 중"
-                : awaitingRescue ? "동료 구조 대기"
-                : WakePlaceName + "에서 깨어나는 중";
+                : awaitingRescue ? "동료를 기다리는 중"
+                : !Dead ? "의식이 흐려지고 있어요"
+                : EveryoneDown ? "오늘 아침으로 돌아가기"
+                : WakePlaceName + "에서 부활하기";
+            int ready = reviveAsked ? 1 : 0;
+            foreach (var ally in allies)
+                if (ally.ReviveAsked) ready++;
             return new FaintScreen.Info
             {
                 Active = true,
                 State = state,
-                SecondsLeft = BeingRevived ? 0 : Health.FaintLeft,
+                SecondsLeft = awaitingRescue && !BeingRevived ? Health.FaintLeft : 0,
                 Rescue = awaitingRescue,
-                Note = awaitingRescue ? "시간 안에 동료가 깨워 주지 않으면 재료·음식을 잃고 거점에서 깨어나요" : "들고 있던 재료·음식은 잃고 장비는 남아요",
+                Note = awaitingRescue ? "시간이 다 되면 재료와 음식을 잃고 " + WakePlaceName + "에서 깨어나요"
+                    : !Dead ? null
+                    : EveryoneDown ? "오늘 한 일이 사라져요"
+                    : hungOrder.Count > 0 ? "매단 짐승도 잃고, 장비는 남아요"
+                    : lostItems.Count > 0 ? "장비는 그대로 남아요" : null,
+                When = faintWhen,
+                Conditions = faintConditions,
+                Drowned = drownedOut,
+                Lost = EveryoneDown ? null : lostItems,
+                Dead = Dead,
+                Everyone = EveryoneDown,
+                Asked = reviveAsked,
+                Ready = ready,
+                Total = allies.Count + 1,
             };
         }
 

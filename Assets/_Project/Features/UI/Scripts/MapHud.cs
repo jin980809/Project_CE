@@ -111,6 +111,8 @@ namespace ProjectCE.Features.UI
             // Esc 메뉴가 떠 있는 동안에는 열지 않는다.
             if (GameKeys.Pressed(GameAction.Map) && (open || !PlayerFocus.CursorWanted || holdingCursor) && !PauseMenu.IsOpen && !GamePopup.IsOpen) open = !open;
             else if (open && keys.escapeKey.wasPressedThisFrame && !GamePopup.IsOpen) open = false;
+            // 기절하면 지도가 안 그려지므로 커서를 쥔 채 남지 않게 닫는다.
+            if (FaintScreen.Active) open = false;
             if (open && !IsOpen) OnOpened();
             else if (!open && IsOpen) OnClosed();
             IsOpen = open;
@@ -240,7 +242,7 @@ namespace ProjectCE.Features.UI
 
         private void OnGUI()
         {
-            if (ProjectCE.Shared.UI.GameUi.Covered) return;
+            if (ProjectCE.Shared.UI.GameUi.Covered || FaintScreen.Active) return;
             // 지도는 Repaint 때만 그려서 닫기(X) 단추가 클릭을 못 받는다. 마지막에 그린 단추 자리로 클릭을 직접 받는다(12-21).
             if (open && Event.current.type == EventType.MouseDown && Event.current.button == 0 && lastCloseRect.Contains(Event.current.mousePosition))
             {
