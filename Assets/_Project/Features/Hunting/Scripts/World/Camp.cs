@@ -127,7 +127,7 @@ namespace ProjectCE.Features.Hunting
             Station.Kind = ProcessStation.NetKind.Campfire;
             // 12-11 사용자: 불이 꺼지면 굽기를 멈추고, 다시 붙으면 이어서 굽는다.
             Station.Running = () => fire.Burning;
-            Station.PausedText = "불이 꺼져 멈췄어요 · 장작을 넣으세요";
+            Station.PausedText = "불이 꺼졌어요 · 나무를 넣어 주세요";
 
             var pit = WorldPropModels.Create("campfire", root);
             if (pit == null)
