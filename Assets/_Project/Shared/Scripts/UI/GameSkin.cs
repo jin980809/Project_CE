@@ -25,7 +25,19 @@ namespace ProjectCE.Shared.UI
             return tex;
         }
 
+        // 이어 까는 그림은 가장자리에서 되풀이되게 한다(가져오기 설정과 상관없이).
+        static Texture2D Tile(string path)
+        {
+            var tex = Get(path);
+            if (tex != null && tex.wrapMode != TextureWrapMode.Repeat) tex.wrapMode = TextureWrapMode.Repeat;
+            return tex;
+        }
+
         public static Texture2D Panel => Get("Frames/Panel");
+        /// <summary>창 바탕 판자(이어 깔기).</summary>
+        public static Texture2D Planks => Tile("Frames/Planks");
+        /// <summary>머리줄 밑 밧줄(가로로 이어 깔기).</summary>
+        public static Texture2D Rope => Tile("Frames/Rope");
         public static Texture2D Button => Get("Frames/Button");
         public static Texture2D ButtonActive => Get("Frames/ButtonActive");
         public static Texture2D Slot => Get("Frames/Slot");
@@ -79,6 +91,17 @@ namespace ProjectCE.Shared.UI
                         new Rect(us[i], vs[j + 1], us[i + 1] - us[i], vs[j] - vs[j + 1]), true);
                 }
             }
+            GUI.color = old;
+        }
+
+        /// <summary>그림을 늘이지 않고 왼쪽 위부터 이어 깐다. px는 원본 1픽셀을 화면 몇 픽셀로 그릴지. Repaint에서만 부른다.</summary>
+        public static void Tiled(Rect r, Texture2D tex, float px, Color color)
+        {
+            if (tex == null || px <= 0 || r.width <= 0 || r.height <= 0) return;
+            float w = r.width / (tex.width * px), h = r.height / (tex.height * px);
+            var old = GUI.color;
+            GUI.color = old * color;
+            GUI.DrawTextureWithTexCoords(r, tex, new Rect(0, 1 - h, w, h), true);
             GUI.color = old;
         }
 

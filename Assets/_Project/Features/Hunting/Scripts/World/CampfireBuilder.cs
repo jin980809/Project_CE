@@ -60,6 +60,7 @@ namespace ProjectCE.Features.Hunting
         {
             foreach (var renderer in ghost.GetComponentsInChildren<Renderer>())
             {
+                if (OutlineMarker.IsPart(renderer)) continue;
                 var material = renderer.sharedMaterial;
                 var c = material.name == "Faint" ? new Color(color.r, color.g, color.b, color.a * .25f) : color;
                 if (material.HasProperty(BaseColorId)) material.SetColor(BaseColorId, c);

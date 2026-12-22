@@ -46,14 +46,14 @@ namespace ProjectCE.Features.Outgame
         // 로딩 화면 팁(기획서 6.01). 몇 초마다 바뀐다.
         private static readonly string[] Tips =
         {
-            "Tab 키를 누르면 옷을 갈아입거나 아이템을 교체할 수 있어요.",
-            "N 키를 누르면 맵을 더 크게 확인해볼 수 있어요.",
-            "피곤하거나 아플 때에는 쉬어야 합니다. 모닥불 옆에서 Z 키를 누르세요. 물론 모닥불 옆이 아니어도 됩니다!",
+            "{Bag} 키를 누르면 옷을 갈아입거나 아이템을 교체할 수 있어요.",
+            "{Map} 키를 누르면 맵을 더 크게 확인해볼 수 있어요.",
+            "피곤하거나 아플 때에는 쉬어야 합니다. 모닥불 옆에서 {Rest} 키를 누르세요. 물론 모닥불 옆이 아니어도 됩니다!",
         };
         private const float TipSeconds = 6f;
 
         private static readonly Color Ink = new Color(.24f, .16f, .08f, 1f);
-        private static readonly Color InkMuted = new Color(.24f, .16f, .08f, .72f);
+        private static readonly Color InkMuted = new Color(.24f, .16f, .08f, .95f);
         private static readonly Color32 Pencil = new Color32(70, 52, 34, 255);
 
         private static IslandLoadingScreen _instance;
@@ -242,7 +242,10 @@ namespace ProjectCE.Features.Outgame
         private void ShowTip()
         {
             int index = (int)((Time.unscaledTime - _startedAt) / TipSeconds) % Tips.Length;
-            _tip.text = "TIP  " + Tips[index];
+            _tip.text = "TIP  " + Tips[index]
+                .Replace("{Bag}", GameKeys.Name(GameAction.Bag))
+                .Replace("{Map}", GameKeys.Name(GameAction.Map))
+                .Replace("{Rest}", GameKeys.Name(GameAction.Rest));
         }
 
         // 얼마나 걸릴지 모르는 기다림: from에서 to 쪽으로 차오르되 갈수록 느려진다(닿지는 않음).
@@ -446,7 +449,8 @@ namespace ProjectCE.Features.Outgame
             if (_logo != null)
             {
                 var logo = Raw(background, "Logo", _logo, Color.white);
-                Corner(logo.rectTransform, new Vector2(0f, 1f), new Vector2(40f, -26f), new Vector2(380f, 380f * _logo.height / _logo.width));
+                // 12-22 피드백: 로고는 오른쪽 위(왼쪽 위는 지도 그림과 가까워 답답해 보였다).
+                Corner(logo.rectTransform, new Vector2(1f, 1f), new Vector2(-40f, -26f), new Vector2(380f, 380f * _logo.height / _logo.width));
             }
 
             if (_mapTexture != null)
@@ -477,10 +481,10 @@ namespace ProjectCE.Features.Outgame
             _status = Label(background, "Status", 28, font, InkMuted, FontStyle.Normal);
             Place(_status.rectTransform, new Vector2(0f, -372f), new Vector2(1400f, 90f));
 
-            _tip = Label(background, "Tip", 24, font, InkMuted, FontStyle.Italic);
+            _tip = Label(background, "Tip", 24, font, InkMuted, FontStyle.Normal);
             Corner(_tip.rectTransform, new Vector2(.5f, 0f), new Vector2(0f, 34f), new Vector2(1500f, 60f));
 
-            var closeRect = Panel(background, "CloseButton", new Color(.2f, .42f, .44f, 1f));
+            var closeRect = Panel(background, "CloseButton", new Color(.42f, .28f, .17f, 1f));
             Place(closeRect, new Vector2(0f, -470f), new Vector2(320f, 80f));
             _close = closeRect.gameObject.AddComponent<Button>();
             _close.targetGraphic = closeRect.GetComponent<Image>();

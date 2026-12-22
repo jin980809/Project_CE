@@ -807,7 +807,7 @@ namespace ProjectCE.Features.Hunting
         // The counts in the top left corner, and a short line about what was just gained.
         public void Draw(float unit)
         {
-            if (style == null) style = new GUIStyle { fontStyle = FontStyle.Bold };
+            if (style == null) style = new GUIStyle { font = ProjectCE.Shared.UI.GameUi.BoldFont };
             style.fontSize = Mathf.RoundToInt(17 * unit);
             float y = 12 * unit;
             for (int i = 0; i < counts.Length; i++)

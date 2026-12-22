@@ -97,7 +97,7 @@ namespace ProjectCE.Features.Outgame
                     if (i < worlds.Count)
                     {
                         var world = worlds[i];
-                        slot.Set(world, world.WorldId == _selectedWorldId, world.WorldId == _deleteArmedWorldId,
+                        slot.Set(world, create.MapOf(world), world.WorldId == _selectedWorldId, world.WorldId == _deleteArmedWorldId,
                             () => Select(world), () => Delete(world));
                     }
                     else

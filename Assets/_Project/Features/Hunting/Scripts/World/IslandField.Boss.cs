@@ -148,7 +148,7 @@ namespace ProjectCE.Features.Hunting
             float width = 420 * unit, height = 14 * unit;
             var bar = new Rect((Screen.width - width) * .5f, 44 * unit, width, height);
             if (bossTitle == null)
-                bossTitle = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.LowerCenter, fontStyle = FontStyle.Bold };
+                bossTitle = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.LowerCenter, font = ProjectCE.Shared.UI.GameUi.BoldFont };
             bossTitle.fontSize = Mathf.RoundToInt(15 * unit);
             var before = GUI.color;
             GUI.color = new Color(0, 0, 0, .6f);

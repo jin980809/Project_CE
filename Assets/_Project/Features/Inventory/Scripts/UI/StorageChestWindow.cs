@@ -21,10 +21,9 @@ namespace ProjectCE.Features.Inventory
         private const float TapSeconds = .35f;
         // 열린 상자에서 이만큼 멀어지면 닫는다(상자 가장자리에서, m).
         private const float CloseRange = 3f;
-        private static readonly Color HeaderColor = new Color(.11f, .14f, .13f, 1);
+        private static readonly Color HeaderColor = new Color(.17f, .115f, .075f, 1);
         private static readonly Color SlotColor = GameUi.Slot;
         private static readonly Color SlotHover = GameUi.SlotHover;
-        private static readonly Color Accent = GameUi.Gold;
 
         private InventoryWindow _window;
         private PlayerInventory _bag;
@@ -73,10 +72,8 @@ namespace ProjectCE.Features.Inventory
                 if (_chest == null || !_window.IsOpen || _chest.DistanceTo(transform.position) > CloseRange) Close();
                 return;
             }
-            var keyboard = Keyboard.current;
-            if (keyboard == null) return;
-            if (keyboard.eKey.wasPressedThisFrame) _pressedAt = Time.unscaledTime;
-            if (!keyboard.eKey.wasReleasedThisFrame || _pressedAt < 0) return;
+            if (GameKeys.Pressed(GameAction.Interact)) _pressedAt = Time.unscaledTime;
+            if (!GameKeys.Released(GameAction.Interact) || _pressedAt < 0) return;
             bool tap = Time.unscaledTime - _pressedAt <= TapSeconds;
             _pressedAt = -1;
             // 연료통을 줍거나 들고 있는 중이면 E는 그쪽 것이다.
@@ -161,11 +158,11 @@ namespace ProjectCE.Features.Inventory
             {
                 if (!ReferenceEquals(_chest, null)) return;
                 if (Event.current.type != EventType.Repaint || PlayerFocus.CursorWanted || (_worker != null && _worker.IsBusy)) return;
-                // 12-21 피드백: 화면 아래 "[E 짧게] 작업대 쓰기" 글자 대신 작업대·상자 옆에 동그란 E만 띄운다.
+                // 12-21 피드백: 화면 아래 "[E 짧게] 작업대 쓰기" 글자 대신 작업대·상자 옆에 동그란 E와 짧은 설명을 띄운다.
                 var chest = StorageChest.Nearest(transform.position);
                 var bench = WorkbenchWindow.Nearest(transform.position);
                 Transform target = bench != null ? bench.transform : chest != null ? chest.transform : ClosestBench(transform.position);
-                if (target != null) GameUi.WorldKey(target);
+                if (target != null) GameUi.WorldKey(target, label: bench != null || chest == null ? "작업대 쓰기" : "상자 열기");
                 return;
             }
             if (!_window.IsOpen) return;
@@ -223,22 +220,21 @@ namespace ProjectCE.Features.Inventory
                 e.Use();
             }
             GUI.Label(new Rect(panel.x, panel.yMax - pad - 34 * s, width, 40 * s),
-                hover ?? "가방 칸 좌클릭·드래그: 상자에 넣기 · 우클릭: 1개 넣기\n상자에서 멀어지거나 Tab: 닫기", _footer);
+                hover ?? "가방 칸 좌클릭·드래그: 상자에 넣기 · 우클릭: 1개 넣기\n상자에서 멀어지거나 " + GameKeys.Name(GameAction.Bag) + ": 닫기", _footer);
         }
 
         private void MakeStyles()
         {
             if (_title != null) return;
-            var font = _window != null ? _window.Font : null;
-            _title = new GUIStyle(GUI.skin.label) { font = font, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft };
-            _title.normal.textColor = Accent;
-            _count = new GUIStyle(GUI.skin.label) { font = font, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleRight };
+            _title = new GUIStyle(GUI.skin.label) { font = GameUi.BoldFont, alignment = TextAnchor.MiddleLeft };
+            _title.normal.textColor = GameUi.Paper;
+            _count = new GUIStyle(GUI.skin.label) { font = GameUi.BoldFont, alignment = TextAnchor.MiddleRight };
             _count.normal.textColor = Color.white;
-            _name = new GUIStyle(GUI.skin.label) { font = font, alignment = TextAnchor.MiddleLeft };
+            _name = new GUIStyle(GUI.skin.label) { font = GameUi.Font, alignment = TextAnchor.MiddleLeft };
             _name.normal.textColor = new Color(1, 1, 1, .75f);
-            _footer = new GUIStyle(GUI.skin.label) { font = font, alignment = TextAnchor.MiddleCenter, wordWrap = true };
-            _footer.normal.textColor = new Color(.7f, .74f, .72f);
-            _prompt = new GUIStyle(GUI.skin.label) { font = font, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, richText = true };
+            _footer = new GUIStyle(GUI.skin.label) { font = GameUi.Font, alignment = TextAnchor.MiddleCenter, wordWrap = true };
+            _footer.normal.textColor = GameUi.Muted;
+            _prompt = new GUIStyle(GUI.skin.label) { font = GameUi.BoldFont, alignment = TextAnchor.MiddleCenter, richText = true };
             _prompt.normal.textColor = Color.white;
         }
 

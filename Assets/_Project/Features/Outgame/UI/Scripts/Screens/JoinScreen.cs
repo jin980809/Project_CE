@@ -29,7 +29,7 @@ namespace ProjectCE.Features.Outgame
 
         public override OutgameStep Step => OutgameStep.Join;
 
-        public override bool Shows(OutgameStep step) => step == OutgameStep.Join || step == OutgameStep.CreateRoom;
+        public override bool Shows(OutgameStep step) => step == OutgameStep.Join;
 
         protected override void OnBind()
         {

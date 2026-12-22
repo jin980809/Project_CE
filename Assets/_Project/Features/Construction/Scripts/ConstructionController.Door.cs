@@ -18,7 +18,7 @@ namespace ProjectCE.Features.Construction
         {
             _nearDoor = free && !PlayerFocus.InteractTaken ? FindDoor() : null;
             _doorOutline.Set(_nearDoor != null ? _nearDoor.gameObject : null);
-            if (_nearDoor == null || !keyboard.eKey.wasPressedThisFrame) return;
+            if (_nearDoor == null || !GameKeys.Pressed(GameAction.Interact)) return;
             _nearDoor.Toggle(_worker.WorkerTransform.position);
         }
 

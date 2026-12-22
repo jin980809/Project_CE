@@ -1,85 +1,12 @@
-using Mirror;
-using ProjectCE.Core;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace ProjectCE.Features.LocalMulti
 {
     /// <summary>
-    /// 섬 씬 오른쪽 위의 방 정보(방 이름, 인원)와 F8 "방 나가기" 창. 개발용 IMGUI라 진짜 UI가 나오면 바꾼다.
-    /// Esc는 가방 창이, F10은 낮밤 빨리 감기(에디터)가 쓰므로 F8을 쓴다.
+    /// 예전 F8 "방 나가기" 창 자리. 12-22에 없앴다(Esc 메뉴의 "타이틀로"와 같은 일이고, 개발용 회색 창이라 게임 화면과 안 어울림).
+    /// Island 씬에 아직 붙어 있어 지우면 Missing Script가 되므로 빈 채로 둔다. 씬에서 이 컴포넌트를 떼면 파일도 지운다.
     /// </summary>
     public sealed class LocalSessionHud : MonoBehaviour
     {
-        [SerializeField] private Font _font;
-        [SerializeField, Min(.2f)] private float _countSeconds = 1f;
-
-        private bool _confirmOpen;
-        private int _players;
-        private float _nextCount;
-        private GUIStyle _text, _button, _title;
-
-        private void Update()
-        {
-            if (!NetworkClient.active && !NetworkServer.active) return;
-            var keyboard = Keyboard.current;
-            if (keyboard != null && keyboard.f8Key.wasPressedThisFrame) SetConfirm(!_confirmOpen);
-            if (_confirmOpen && keyboard != null && keyboard.escapeKey.wasPressedThisFrame) SetConfirm(false);
-            if (Time.unscaledTime >= _nextCount)
-            {
-                _nextCount = Time.unscaledTime + _countSeconds;
-                _players = FindObjectsByType<NetworkSurvivor>(FindObjectsSortMode.None).Length;
-            }
-        }
-
-        private void SetConfirm(bool open)
-        {
-            _confirmOpen = open;
-            PlayerFocus.CursorNeeded = open;
-        }
-
-        private void OnDisable()
-        {
-            if (_confirmOpen) SetConfirm(false);
-        }
-
-        private void OnGUI()
-        {
-            if (!NetworkClient.active && !NetworkServer.active) return;
-            float s = Mathf.Clamp(Screen.height / 720f, .7f, 1.6f);
-            EnsureStyles(s);
-
-            // 오른쪽 위 방 정보 상자는 새 HUD 시안에 없어서 그리지 않는다(12-21 피드백). 방 나가기는 F8·Esc 메뉴로 된다.
-
-            if (!_confirmOpen) return;
-            var panel = new Rect(Screen.width * .5f - 170 * s, Screen.height * .5f - 70 * s, 340 * s, 140 * s);
-            GUI.color = new Color(.055f, .075f, .075f, .95f);
-            GUI.DrawTexture(panel, Texture2D.whiteTexture);
-            GUI.color = Color.white;
-            string question = NetworkServer.active ? "방을 닫고 로비로 나갈까요?\n(모두 로비로 돌아가요)" : "로비로 나갈까요?";
-            GUI.Label(new Rect(panel.x + 16 * s, panel.y + 12 * s, panel.width - 32 * s, 56 * s), question, _title);
-            float bw = (panel.width - 48 * s) * .5f;
-            if (GUI.Button(new Rect(panel.x + 16 * s, panel.yMax - 52 * s, bw, 38 * s), "나가기", _button))
-            {
-                SetConfirm(false);
-                LocalNetworkManager.Instance?.Leave();
-            }
-            if (GUI.Button(new Rect(panel.x + 32 * s + bw, panel.yMax - 52 * s, bw, 38 * s), "취소", _button)) SetConfirm(false);
-        }
-
-        private void EnsureStyles(float s)
-        {
-            if (_text == null)
-            {
-                _text = new GUIStyle(GUI.skin.label);
-                _title = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
-                _button = new GUIStyle(GUI.skin.button);
-                if (_font != null) _text.font = _title.font = _button.font = _font;
-                _text.normal.textColor = _title.normal.textColor = Color.white;
-            }
-            _text.fontSize = Mathf.RoundToInt(13 * s);
-            _title.fontSize = Mathf.RoundToInt(16 * s);
-            _button.fontSize = Mathf.RoundToInt(15 * s);
-        }
     }
 }

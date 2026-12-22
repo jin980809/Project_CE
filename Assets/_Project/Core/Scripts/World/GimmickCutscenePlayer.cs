@@ -101,7 +101,7 @@ namespace ProjectCE.Core
             if (shots == null && outTime < 0 && queue.Count > 0) Begin();
             if (shots == null) return;
             // 막 시작한 순간 눌린 Space(뛰던 중)로 바로 건너뛰지 않게 잠깐은 받지 않는다.
-            if (skippable && Time.unscaledTime - beganAt > SkipGrace && Keyboard.current != null && (Keyboard.current.spaceKey.wasPressedThisFrame || Keyboard.current.escapeKey.wasPressedThisFrame))
+            if (skippable && Time.unscaledTime - beganAt > SkipGrace && Keyboard.current != null && (GameKeys.Pressed(GameAction.Jump) || Keyboard.current.escapeKey.wasPressedThisFrame))
                 index = shots.Length;
         }
 
@@ -181,7 +181,7 @@ namespace ProjectCE.Core
             hintStyle.fontSize = Mathf.RoundToInt(14 * unit);
             var caption = shots[index].Caption;
             if (!string.IsNullOrEmpty(caption)) GUI.Label(new Rect(0, Screen.height - h, Screen.width, h), caption, captionStyle);
-            if (skippable) GUI.Label(new Rect(0, Screen.height - h, Screen.width - 24 * unit, h), "[Space] 건너뛰기", hintStyle);
+            if (skippable) GUI.Label(new Rect(0, Screen.height - h, Screen.width - 24 * unit, h), "[" + GameKeys.Name(GameAction.Jump) + "] 건너뛰기", hintStyle);
         }
 
         void OnDestroy()

@@ -20,7 +20,7 @@ namespace ProjectCE.Features.LocalMulti
             if (!isServer) field.RestoreClearedBushes(new List<Vector3Int>(bushKeys), new List<float>(bushLefts));
             if (restored) field.RollbackToStart();
             // 기획서 3장 "전원 기절 롤백" 클로즈 팝업.
-            ProjectCE.Core.GamePopup.Close("모든 생존자가 쓰러졌습니다", "해당 일차의 시작 시점으로 되돌아갑니다.\n일차가 롤백되었습니다.");
+            ProjectCE.Core.GamePopup.Close("모두 쓰러졌어요", "그날 아침으로 되돌아가요.\n오늘 한 일은 없던 일이 돼요.");
         }
     }
 }

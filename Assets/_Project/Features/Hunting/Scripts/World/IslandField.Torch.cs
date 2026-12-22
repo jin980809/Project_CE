@@ -116,7 +116,7 @@ namespace ProjectCE.Features.Hunting
             }
             torch.SetLeft(have && gain ? sum - full : sum);
             placed.Remove();
-            camp.Notify(gain ? "+횃불 1 (회수)" : "타다 만 횃불에 합쳤어요 (남은 시간 " + FireSource.Duration(sum) + ")");
+            camp.Notify(gain ? "+횃불 1" : "타다 만 횃불에 합쳤어요 (남은 시간 " + FireSource.Duration(sum) + ")");
         }
 
         string TorchHint()

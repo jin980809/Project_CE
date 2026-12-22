@@ -116,10 +116,10 @@ namespace ProjectCE.Features.Inventory
                 if (_chopping != null) return ChopVerb(_chopping) + " 중  ·  좌클릭에서 손을 떼면 멈춥니다";
                 if (_pickingUp != null || _pickingItems.Count > 0) return null;
                 if (_aimed != null && HasTool(_aimed))
-                    return HoldsTool(_aimed) ? "[좌클릭 길게] " + ChopVerb(_aimed) + "   [좌클릭] 공격" : "[좌클릭 길게] 맨손으로 " + ChopVerb(_aimed) + " (도끼보다 느려요)";
+                    return HoldsTool(_aimed) ? "[좌클릭 길게] " + ChopVerb(_aimed) + "   [좌클릭] 공격" : "[좌클릭 길게] " + ChopVerb(_aimed) + " (맨손이라 느려요)";
                 if (_groundCount > 0)
                     return !_groundFits ? "가방이 가득 차서 주울 수 없어요"
-                        : _groundMixed ? "[E] 바닥 물건 " + _groundCount + "개 줍기"
+                        : _groundMixed ? "[E] 물건 " + _groundCount + "개 줍기"
                         : "[E] " + ResourceTypeNames.Korean(_groundType) + " 줍기" + (_groundCount > 1 ? " (" + _groundCount + "묶음)" : "");
                 if (_nearby != null && _nearby.Searchable) return "[E] 화물 뒤지기";
                 if (_nearby != null) return "[E] " + ResourceTypeNames.Korean(_nearby.Type) + " 줍기";
@@ -367,7 +367,7 @@ namespace ProjectCE.Features.Inventory
         // 이번 프레임 E가 줍기 몫인지. 보관 상자가 가까우면 상자, 연료통·사냥감 줍기·손질·모닥불이 E를 쓰려는 중이면 그쪽에 양보한다.
         private bool EFree(Keyboard keyboard)
         {
-            if (keyboard == null || !keyboard.eKey.wasPressedThisFrame || StorageChest.Nearest(transform.position) != null) return false;
+            if (keyboard == null || !GameKeys.Pressed(GameAction.Interact) || StorageChest.Nearest(transform.position) != null) return false;
             if (PlayerFocus.InteractTaken) return false;
             return !(GetComponent<IConstructionWorker>() is IConstructionWorker user && user.IsBusy);
         }
@@ -489,7 +489,7 @@ namespace ProjectCE.Features.Inventory
             return _quickbar == null || !_quickbar.TryGetHeld(out var held) || Quickbar.UsedByOthers(held);
         }
 
-        // "1번 키로 돌도끼를 들어야 …" / "돌도끼를 퀵슬롯에 넣어 들어야 …" / "돌도끼가 있어야 …"
+        // "돌도끼를 들어야 …"(12-22: 몇 번 키인지는 퀵슬롯에 보여서 뺌) / "돌도끼를 퀵슬롯에 넣어 들어야 …" / "돌도끼가 있어야 …"
         private string NeedTool(ResourceNode node)
         {
             var tool = node.Type == ResourceType.Wood && _inventory.Get(ResourceType.EmergencyAxe) > 0
@@ -497,7 +497,7 @@ namespace ProjectCE.Features.Inventory
             if (_inventory.Get(tool) > 0 && _quickbar != null)
             {
                 for (int i = 0; i < Quickbar.Count; i++)
-                    if (_quickbar.SlotType(i) == tool) return (i + 1) % 10 + "번 키로 " + ResourceTypeNames.Korean(tool) + "를 들어야 " + ChopVerb(node) + "를 할 수 있어요";
+                    if (_quickbar.SlotType(i) == tool) return ResourceTypeNames.Korean(tool) + "를 들어야 " + ChopVerb(node) + "를 할 수 있어요";
                 return ResourceTypeNames.Korean(tool) + "를 퀵슬롯으로 옮겨 들어야 " + ChopVerb(node) + "를 할 수 있어요 (Tab 가방에서 드래그)";
             }
             return ResourceTypeNames.Korean(tool) + "가 있어야 " + ChopVerb(node) + "를 할 수 있어요 (맨손 제작)";

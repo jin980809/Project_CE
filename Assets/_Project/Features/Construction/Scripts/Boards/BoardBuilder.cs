@@ -74,7 +74,7 @@ namespace ProjectCE.Features.Construction
             var material = color.g > color.r ? _valid : _invalid;
             if (material == null) return;
             foreach (var renderer in ghost.GetComponentsInChildren<Renderer>(true))
-                if (renderer.sharedMaterial != material) WorldPropModels.SetPreviewMaterial(renderer, material);
+                if (renderer.sharedMaterial != material && !OutlineMarker.IsPart(renderer)) WorldPropModels.SetPreviewMaterial(renderer, material);
         }
 
         // 다 지을 때 다시 보기: 이미 격자에 맞춘 자리 그대로 검사한다.

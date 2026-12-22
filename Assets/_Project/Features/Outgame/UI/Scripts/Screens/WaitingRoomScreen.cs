@@ -12,7 +12,7 @@ namespace ProjectCE.Features.Outgame
     {
         // 준비 버튼은 나무판 그림(빌더)을 쓰므로 색은 그림에 곱하는 밝기다: 준비완료는 그대로(주황 판), 준비 전은 어둡게.
         private static readonly Color Strong = Color.white;
-        private static readonly Color Weak = new Color(.6f, .6f, .6f, 1f);
+        private static readonly Color Weak = new Color(.8f, .8f, .8f, 1f);
 
         [SerializeField] private Text _title;
         [SerializeField] private Text _count;
@@ -80,7 +80,7 @@ namespace ProjectCE.Features.Outgame
 
                     if (i < members.Count)
                     {
-                        seat.Set(members[i], members[i].Nickname == me, i + 1);
+                        seat.Set(members[i], members[i].Nickname == me);
                         if (members[i].Nickname == me && _wardrobe != null)
                         {
                             _wardrobe.KeepClearOf(i);
@@ -88,12 +88,13 @@ namespace ProjectCE.Features.Outgame
                     }
                     else
                     {
-                        seat.SetEmpty(i + 1);
+                        seat.SetEmpty();
                     }
                 }
             }
 
-            string hint;
+            // 12-22 피드백: 버튼을 보면 아는 말(출발할 수 있습니다 등)은 빼고, 기다리는 까닭이 있을 때만 적는다.
+            string hint = "";
             if (members.Count == 0)
             {
                 hint = "방장에게 접속하는 중…";
@@ -102,13 +103,9 @@ namespace ProjectCE.Features.Outgame
             {
                 hint = "이미 출발한 방이에요. 준비하면 바로 합류해요.";
             }
-            else if (room.IsHost)
+            else if (room.IsHost && !room.CanStart)
             {
-                hint = room.CanStart ? "출발할 수 있습니다" : "전원이 준비해야 출발할 수 있습니다";
-            }
-            else
-            {
-                hint = room.IsReady ? "방장이 출발하기를 기다려요" : "준비를 누르면 방장이 출발할 수 있어요";
+                hint = "모두 준비하면 출발할 수 있어요";
             }
 
             SetText(_hint, hint);

@@ -32,7 +32,6 @@ namespace ProjectCE.Features.Escape
         private bool _nearCaptain;
         private FuelCan _pickingUp;
         private float _pickupAt;
-        private GUIStyle _label;
 
         private static EscapeTuning T => EscapeTuning.Current;
 
@@ -110,8 +109,7 @@ namespace ProjectCE.Features.Escape
             PlayerFocus.InteractTaken = mine;
             if (!mine) return;
 
-            var keyboard = Keyboard.current;
-            if (keyboard == null || !keyboard.eKey.wasPressedThisFrame) return;
+            if (!GameKeys.Pressed(GameAction.Interact)) return;
 
             if (_carried != null)
             {
@@ -218,15 +216,15 @@ namespace ProjectCE.Features.Escape
             if (_pickingUp != null) return null;
             if (_carried != null)
             {
-                if (_nearCaptain) return EscapeFuel.Full ? "[E] 기장에게 말 걸기 (탱크가 가득 찼어요)" : "[E] 기장에게 연료통 주기 (" + EscapeFuel.CansPoured + "/" + T.RequiredCans + ")";
+                if (_nearCaptain) return EscapeFuel.Full ? "[E] 말 걸기 (탱크가 가득 찼어요)" : "[E] 연료통 주기 " + EscapeFuel.CansPoured + "/" + T.RequiredCans;
                 return "[E] 연료통 내려놓기";
             }
             if (_nearCan != null) return EscapeWorld.PickUpBlocked(_nearCan) ?? "[E] 연료통 들기";
             if (_nearCaptain && PlayerFocus.InteractTaken)
             {
                 var captain = CaptainNpc.Current;
-                if (captain != null && CanDepartHere(captain)) return EscapeFuel.IsHost ? "[E] 기장에게 떠나자고 하기" : "[E] 기장에게 말 걸기";
-                return "[E] 기장에게 연료 물어보기";
+                if (captain != null && CanDepartHere(captain)) return EscapeFuel.IsHost ? "[E] 떠나자고 하기" : "[E] 말 걸기";
+                return "[E] 연료 물어보기";
             }
             return null;
         }
@@ -236,29 +234,17 @@ namespace ProjectCE.Features.Escape
             if (Event.current.type != EventType.Repaint || PlayerFocus.CursorWanted) return;
             string prompt = Prompt();
             if (string.IsNullOrEmpty(prompt)) return;
-            // 12-21 피드백: E로 할 수 있는 일은 글자 대신 연료통·기장 옆에 동그란 E만. 못 드는 까닭 같은 안내 글은 그대로 아래에 쓴다.
+            // 12-21 피드백: E로 할 수 있는 일은 글자 대신 연료통·기장 옆에 동그란 E와 짧은 설명만. 못 드는 까닭 같은 안내 글은 그대로 아래에 쓴다.
             if (prompt.StartsWith("[E]"))
             {
                 var captain = CaptainNpc.Current;
                 Transform target = _nearCaptain && captain != null ? captain.transform
                     : _carried != null ? _carried.transform
                     : _nearCan != null ? _nearCan.transform : null;
-                if (target != null && ProjectCE.Shared.UI.GameUi.WorldKey(target)) return;
+                if (target != null && ProjectCE.Shared.UI.GameUi.WorldKey(target, label: ProjectCE.Shared.UI.GameUi.KeyLabel(prompt))) return;
             }
-            if (_label == null)
-            {
-                _label = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter };
-                _label.normal.textColor = Color.white;
-            }
-            float s = Mathf.Clamp(Screen.width / 1280f, .6f, 1.5f);
-            _label.fontSize = Mathf.RoundToInt(16 * s);
-            // 채집 안내(가운데 아래 +90)와 겹치지 않게 그 아래에 둔다.
-            var box = new Rect(Screen.width * .5f - 170 * s, Screen.height * .5f + 130 * s, 340 * s, 30 * s);
-            var old = GUI.color;
-            GUI.color = new Color(.03f, .04f, .04f, .75f);
-            GUI.DrawTexture(box, Texture2D.whiteTexture);
-            GUI.color = old;
-            GUI.Label(box, prompt, _label);
+            // 사냥 안내(72%)와 채집 안내(그 아래 34) 다음 줄에 같은 알약 모양으로 둔다.
+            ProjectCE.Shared.UI.GameUi.Prompt(new Vector2(Screen.width * .5f, Screen.height * .72f + 68 * ProjectCE.Shared.UI.GameUi.Scale), prompt);
         }
     }
 }

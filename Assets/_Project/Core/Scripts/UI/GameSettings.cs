@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using ProjectCE.Shared.UI;
 using UnityEngine;
 
 namespace ProjectCE.Core
@@ -88,6 +89,7 @@ namespace ProjectCE.Core
         public static void Apply(bool changeScreen = true)
         {
             AudioListener.volume = Mathf.Clamp01(MasterVolume / 100f);
+            UiSound.Volume = SfxScale;
 #if !UNITY_EDITOR
             if (changeScreen)
             {

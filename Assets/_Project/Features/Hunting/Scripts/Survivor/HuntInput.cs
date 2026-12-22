@@ -6,7 +6,8 @@ namespace ProjectCE.Features.Hunting
 {
     // 사냥 조작을 한곳에서 읽는다. 팀 프로젝트는 새 Input System만 켜져 있어서(activeInputHandler 1)
     // 예전 Input 클래스를 부르면 Play 중 예외가 나기 때문에, 장치(Keyboard/Mouse)를 직접 읽는다.
-    // 키는 RabbitIsland와 같다. 나중에 팀 Input Actions로 옮길 때 이 파일만 바꾸면 된다.
+    // 바꿀 수 있는 키는 GameKeys(설정의 조작 탭)로 읽는다. 아래 설명의 E·Z 같은 글자는 기본 키다.
+    // 기본 키는 RabbitIsland와 같다. 나중에 팀 Input Actions로 옮길 때 이 파일만 바꾸면 된다.
     public static class HuntInput
     {
         // 예전 Input Manager의 "Mouse X/Y" 감도(0.1)와 같은 크기로 맞춘다.
@@ -23,14 +24,14 @@ namespace ProjectCE.Features.Hunting
             {
                 var k = Keys;
                 if (k == null) return Vector2.zero;
-                float x = (k.dKey.isPressed || k.rightArrowKey.isPressed ? 1 : 0) - (k.aKey.isPressed || k.leftArrowKey.isPressed ? 1 : 0);
-                float y = (k.wKey.isPressed || k.upArrowKey.isPressed ? 1 : 0) - (k.sKey.isPressed || k.downArrowKey.isPressed ? 1 : 0);
+                float x = (GameKeys.Held(GameAction.Right) || k.rightArrowKey.isPressed ? 1 : 0) - (GameKeys.Held(GameAction.Left) || k.leftArrowKey.isPressed ? 1 : 0);
+                float y = (GameKeys.Held(GameAction.Forward) || k.upArrowKey.isPressed ? 1 : 0) - (GameKeys.Held(GameAction.Back) || k.downArrowKey.isPressed ? 1 : 0);
                 return new Vector2(x, y);
             }
         }
 
         // 연료통이나 동료를 두 손으로 들고 있으면 달리지 않는다(12-09).
-        public static bool Run => Keys != null && Keys.leftShiftKey.isPressed && !PlayerFocus.HandsFull;
+        public static bool Run => Keys != null && GameKeys.Held(GameAction.Run) && !PlayerFocus.HandsFull;
 
 #if UNITY_EDITOR
         // 테스트용(에디터에서만): F11 = HP 깎기. F10 시간 빨리 감기와 나란히 둔다.
@@ -45,22 +46,22 @@ namespace ProjectCE.Features.Hunting
             get
             {
                 var k = Keys;
-                return k != null && (k.wKey.wasPressedThisFrame || k.aKey.wasPressedThisFrame || k.sKey.wasPressedThisFrame || k.dKey.wasPressedThisFrame
+                return k != null && (GameKeys.Pressed(GameAction.Forward) || GameKeys.Pressed(GameAction.Left) || GameKeys.Pressed(GameAction.Back) || GameKeys.Pressed(GameAction.Right)
                     || k.upArrowKey.wasPressedThisFrame || k.downArrowKey.wasPressedThisFrame || k.leftArrowKey.wasPressedThisFrame || k.rightArrowKey.wasPressedThisFrame);
             }
         }
 
-        public static bool JumpPressed => Keys != null && Keys.spaceKey.wasPressedThisFrame;
-        public static bool DiveHeld => Keys != null && Keys.leftCtrlKey.isPressed;
+        public static bool JumpPressed => Keys != null && GameKeys.Pressed(GameAction.Jump);
+        public static bool DiveHeld => Keys != null && GameKeys.Held(GameAction.Dive);
         // 물속에서 Space를 누르고 있으면 위로 올라간다(땅에서는 JumpPressed로 점프).
-        public static bool SwimUpHeld => Keys != null && Keys.spaceKey.isPressed;
+        public static bool SwimUpHeld => Keys != null && GameKeys.Held(GameAction.Jump);
 
         // Alt를 누르고 있는 동안은 마우스 좌우가 쿼터뷰 카메라를 돌린다(조준은 멈춤). 왼쪽·오른쪽 Alt 둘 다.
         public static bool RotateHeld => Keys != null && (Keys.leftAltKey.isPressed || Keys.rightAltKey.isPressed);
         // Alt 누른 채 휠 클릭: 카메라 기본값. 휠 클릭만 하면 핑(나중)과 겹치므로 Alt와 함께 쓴다(FollowCamera가 Alt를 확인).
         public static bool ResetViewPressed => Pointer != null && Pointer.middleButton.wasPressedThisFrame;
         // V: 쿼터뷰 ↔ 3인칭 시점 전환.
-        public static bool ViewTogglePressed => Keys != null && Keys.vKey.wasPressedThisFrame;
+        public static bool ViewTogglePressed => Keys != null && GameKeys.Pressed(GameAction.View);
 
         // E = 상호작용(기획서 조작표). 짧게 눌렀다 떼면 줍기·모닥불(고기 굽기/꺼내기, 장작 넣기), 길게 누르면 손질.
         // 짧게/길게를 가르려고 줍기는 뗄 때 일어난다. Tick을 매 프레임 한 번 불러야 한다(IslandField.Update 처음).
@@ -70,7 +71,7 @@ namespace ProjectCE.Features.Hunting
 
         public static void Tick(float dt)
         {
-            bool down = Keys != null && Keys.eKey.isPressed;
+            bool down = Keys != null && GameKeys.Held(GameAction.Interact);
             InteractTapped = eWasDown && !down && !eLong;
             InteractHoldStarted = false;
             if (down)
@@ -90,19 +91,19 @@ namespace ProjectCE.Features.Hunting
         static bool tapped, holdStarted;
         public static bool InteractTapped { get => tapped && !PlayerFocus.InteractTaken; private set => tapped = value; }
         public static bool InteractHoldStarted { get => holdStarted && !PlayerFocus.InteractTaken; private set => holdStarted = value; }
-        public static bool InteractHeld => Keys != null && Keys.eKey.isPressed && !PlayerFocus.InteractTaken;
-        public static bool InteractPressed => Keys != null && Keys.eKey.wasPressedThisFrame && !PlayerFocus.InteractTaken;
+        public static bool InteractHeld => Keys != null && GameKeys.Held(GameAction.Interact) && !PlayerFocus.InteractTaken;
+        public static bool InteractPressed => Keys != null && GameKeys.Pressed(GameAction.Interact) && !PlayerFocus.InteractTaken;
         // 동료 구조(H-03)만 쓴다: 쓰러진 동료 앞에서는 InteractTaken으로 다른 E를 모두 막으므로, 막히지 않은 값을 따로 읽는다.
         internal static bool RescueTapped => tapped;
         internal static bool RescueHoldStarted => holdStarted;
-        internal static bool RescueHeld => Keys != null && Keys.eKey.isPressed;
+        internal static bool RescueHeld => Keys != null && GameKeys.Held(GameAction.Interact);
         /// <summary>이번 프레임의 E 짧게 누르기를 한 곳이 썼다(텐트에 눕기). 같은 프레임에 모닥불·줍기가 또 쓰지 않게 한다.</summary>
         public static void ConsumeInteract() => tapped = false;
 
-        public static bool DropPressed => Keys != null && Keys.gKey.wasPressedThisFrame;
-        public static bool DropHeld => Keys != null && Keys.gKey.isPressed;
+        public static bool DropPressed => Keys != null && GameKeys.Pressed(GameAction.Drop);
+        public static bool DropHeld => Keys != null && GameKeys.Held(GameAction.Drop);
         // Z: 휴식(앉기 ↔ 일어나기). 눕기는 텐트(LieSpot)에서 E로 한다(IslandField.Tent).
-        public static bool RestPressed => Keys != null && Keys.zKey.wasPressedThisFrame;
+        public static bool RestPressed => Keys != null && GameKeys.Pressed(GameAction.Rest);
 
         public static bool FirePressed => Pointer != null && Pointer.leftButton.wasPressedThisFrame;
         // 좌클릭을 누르고 있음(붕대·바닷물 치료는 누르고 있는 동안 이어진다).

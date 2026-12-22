@@ -347,7 +347,7 @@ namespace ProjectCE.Features.Hunting
                 return;
             }
 
-            if (pinStyle == null) pinStyle = new GUIStyle { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
+            if (pinStyle == null) pinStyle = new GUIStyle { alignment = TextAnchor.MiddleCenter, font = ProjectCE.Shared.UI.GameUi.BoldFont };
             pinStyle.fontSize = Mathf.RoundToInt(24 * unit * (1 + .12f * pinMashFlash));
             float width = 320 * unit, height = 16 * unit;
             var bar = new Rect((Screen.width - width) * .5f, Screen.height * .7f, width, height);

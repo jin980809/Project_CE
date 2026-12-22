@@ -15,6 +15,7 @@ namespace ProjectCE.Features.Inventory
     ///   가방에서 넣어 보며 알아낸다. 재료 칸 클릭으로 넣기는 없앴다.
     /// 12-15 사용자: 몇 가지가 드는지는 보이게 한다. 가운데 아래에 재료 종류 수만큼 물음표 동그라미를 두고, 맞는 재료를 넣으면 그 칸에 재료가 드러난다(우클릭으로 빼기).
     ///   한 번 만들어 본 제작법은 처음부터 재료와 필요한 개수를 보여 준다.
+    /// 12-22 사용자: 물음표 대신 드는 재료의 그림을 흐리게 보여 준다. 필요한 개수는 전처럼 만들어 본 것만 알려 준다.
     /// 12-15 사용자: 한 번 만들어 본 것은 만들기 왼쪽의 - + 로 여러 개를 고른다. 재료도 그 배수만큼 넣어야 한다.
     /// - 다 넣으면 "만들기"가 켜지고, 누르면 바로 가방에 들어가며 가운데 모델은 없어진다(Crafter.TryCraftNow).
     /// 12-11 사용자: 넣은 재료는 가방에서 바로 빠지고, 만들지 않으면 돌려준다(창 닫기·다른 것 고르기·탭 바꾸기·작업대에서 멀어짐).
@@ -26,14 +27,14 @@ namespace ProjectCE.Features.Inventory
         public const float PreferredWidth = 480;
         public static float PreferredHeight(float s) => 430 * s;
 
-        private static readonly Color ListColor = new Color(.09f, .115f, .11f, 1f);
-        private static readonly Color HeaderColor = new Color(.11f, .14f, .13f, 1f);
+        private static readonly Color ListColor = new Color(.14f, .09f, .057f, 1f);
+        private static readonly Color HeaderColor = new Color(.17f, .115f, .075f, 1f);
         private static readonly Color SlotColor = GameUi.Slot;
         private static readonly Color SlotHover = GameUi.SlotHover;
         private static readonly Color Accent = GameUi.Gold;
         private static readonly Color Ready = GameUi.Good;
         private static readonly Color Short = new Color(1f, .5f, .42f, 1f);
-        private static readonly Color Muted = new Color(1f, 1f, 1f, .45f);
+        private static readonly Color Muted = GameUi.Muted;
 
         private readonly Crafter _crafter;
         private readonly IResourceStore _store;
@@ -232,7 +233,7 @@ namespace ProjectCE.Features.Inventory
         {
             float head = 28 * s;
             Fill(new Rect(area.x, area.y, area.width, head), HeaderColor);
-            _small.normal.textColor = Accent;
+            _small.normal.textColor = GameUi.Paper;
             GUI.Label(new Rect(area.x, area.y, area.width, head), "제작 목록", Centered(_small));
             var listArea = new Rect(area.x, area.y + head, area.width, area.height - head);
             Fill(listArea, ListColor);
@@ -275,7 +276,7 @@ namespace ProjectCE.Features.Inventory
             if (_selected == null)
             {
                 _preview.Hide();
-                _title.normal.textColor = Accent;
+                _title.normal.textColor = GameUi.Paper;
                 GUI.Label(new Rect(titleRect.x + pad, titleRect.y, titleRect.width - pad * 2, head), OnGround ? "땅바닥" : "작업대", _title);
                 _center.normal.textColor = Muted;
                 GUI.Label(new Rect(area.x, area.y + head, area.width, area.height - head),
@@ -283,7 +284,7 @@ namespace ProjectCE.Features.Inventory
                 return Message(area, s) ?? null;
             }
             var recipe = _selected;
-            _title.normal.textColor = Accent;
+            _title.normal.textColor = GameUi.Paper;
             int amount = recipe.OutputAmount * _batch;
             string count = amount > 1 ? " ×" + amount : "";
             GUI.Label(new Rect(titleRect.x + pad, titleRect.y, titleRect.width * .6f, head), recipe.Name + count, _title);
@@ -304,16 +305,18 @@ namespace ProjectCE.Features.Inventory
                     _fill[cost.Type] = Mathf.Clamp01(Placed(cost.Type) / (float)Mathf.Max(1, Need(recipe, cost.Type) * _batch));
                 _preview.SetFill(_fill, overall);
                 if (e.type == EventType.Repaint && _preview.Texture != null) GUI.DrawTexture(_previewRect, _preview.Texture, ScaleMode.ScaleToFit, false);
+                GameUi.Vignette(_previewRect);
             }
             else
             {
                 // 모델이 없는 결과물: 아이콘을 넣은 비율만큼 밝게.
-                Fill(_previewRect, new Color(.07f, .09f, .09f, 1));
+                Fill(_previewRect, WorkbenchModelPreview.Background);
+                GameUi.Vignette(_previewRect);
                 float size = Mathf.Min(_previewRect.width, _previewRect.height) * .55f;
                 ItemIcons.Draw(new Rect(_previewRect.center.x - size * .5f, _previewRect.center.y - size * .5f, size, size), recipe.Output, .3f + .7f * overall);
             }
-            if (OnGround) DrawGround(_previewRect, s);
-            else Fill(new Rect(_previewRect.x, _previewRect.yMax - 10 * s, _previewRect.width, 10 * s), new Color(.5f, .34f, .2f, .9f));
+            // 12-22 피드백: 흙 띠가 무엇인지 알아보기 어려워(진행 바처럼 보임) 땅바닥 배경은 그리지 않는다. 위 머리글에 "땅바닥에서 맨손 제작"이 있다.
+            if (!OnGround) Fill(new Rect(_previewRect.x, _previewRect.yMax - 10 * s, _previewRect.width, 10 * s), new Color(.5f, .34f, .2f, .9f));
             // 모델 끌어서 돌려 보기
             if (shown && _previewRect.Contains(e.mousePosition) && !ItemDrag.Pending)
             {
@@ -324,8 +327,8 @@ namespace ProjectCE.Features.Inventory
             if (_rotating && e.rawType == EventType.MouseUp) _rotating = false;
             if (shown && !_rotating && e.type == EventType.Repaint) _preview.Rotate(Time.unscaledDeltaTime * 12f);
 
-            // 재료 동그라미: 드는 재료 종류마다 하나. 넣기 전에는 물음표이고, 맞는 재료를 넣으면 그림과 넣은 개수가 보인다.
-            // 필요한 개수는 만들어 본 제작법만 알려 주고(아직 안 넣은 재료는 흐리게), 다 넣은 재료만 테두리를 초록으로 바꾼다. 우클릭하면 가방으로 뺀다.
+            // 재료 동그라미: 드는 재료 종류마다 하나. 넣기 전에는 그림이 흐리고, 맞는 재료를 넣으면 밝아지며 넣은 개수가 보인다.
+            // 필요한 개수는 만들어 본 제작법만 알려 주고, 다 넣은 재료만 테두리를 초록으로 바꾼다. 우클릭하면 가방으로 뺀다.
             float chipTop = _previewRect.yMax + pad;
             var row = new Rect(area.x + pad, chipTop, area.width - pad * 2, chipHeight);
             Fill(row, SlotColor);
@@ -344,21 +347,13 @@ namespace ProjectCE.Features.Inventory
                 bool over = ring.Contains(e.mousePosition) && !ItemDrag.Pending;
                 Disc(ring, placed <= 0 ? new Color(1, 1, 1, .3f) : placed >= Need(recipe, type) * _batch ? Ready : Accent);
                 Disc(Shrink(ring, 3 * s), over ? SlotHover : ListColor);
-                if (placed <= 0 && !known)
-                {
-                    _title.normal.textColor = Muted;
-                    var mark = Centered(_title);
-                    mark.fontSize = Mathf.RoundToInt(disc * .48f);
-                    GUI.Label(ring, "?", mark);
-                    if (over) hover = "아직 모르는 재료  ·  가방 칸을 좌클릭하거나 끌어 놓아 넣어 보세요";
-                    continue;
-                }
                 int need = Need(recipe, type) * _batch;
                 ItemIcons.Draw(Shrink(ring, disc * .2f), type, placed > 0 ? 1f : .4f);
                 _count.normal.textColor = placed >= need ? Ready : Color.white;
-                GUI.Label(new Rect(ring.x, ring.yMax - 19 * s, ring.width, 18 * s), known ? placed + "/" + need : placed.ToString(), _count);
+                if (known || placed > 0)
+                    GUI.Label(new Rect(ring.x, ring.yMax - 19 * s, ring.width, 18 * s), known ? placed + "/" + need : placed.ToString(), _count);
                 if (!over) continue;
-                hover = ResourceTypeNames.Korean(type) + " " + (known ? need + "개 중 " : "") + placed + "개 넣음"
+                hover = ResourceTypeNames.Korean(type) + (known ? " " + need + "개 중 " + placed + "개 넣음" : placed > 0 ? " " + placed + "개 넣음" : "")
                     + (placed > 0 ? "  ·  우클릭: 가방으로 빼기" : "  ·  가방 칸을 좌클릭하거나 끌어 놓아 넣기");
                 if (placed > 0 && e.type == EventType.MouseDown && e.button == 1)
                 {
@@ -385,9 +380,14 @@ namespace ProjectCE.Features.Inventory
             string reason = null;
             bool can = complete && _crafter != null && _crafter.CanStart(recipe, out reason);
             bool overButton = button.Contains(e.mousePosition) && !ItemDrag.Pending;
-            Fill(button, can ? (overButton ? new Color(.62f, .5f, .26f) : new Color(.5f, .4f, .2f)) : SlotColor);
-            _center.normal.textColor = can ? Color.white : Muted;
-            GUI.Label(button, complete ? _batch > 1 ? amount + "개 만들기" : "만들기" : "재료가 다 채워지면 만들 수 있어요", _center);
+            string makeText = complete ? _batch > 1 ? amount + "개 만들기" : "만들기" : "재료가 다 채워지면 만들 수 있어요";
+            if (can) GameUi.PrimaryFace(button, makeText, overButton, 15);
+            else
+            {
+                Fill(button, SlotColor);
+                _center.normal.textColor = Muted;
+                GUI.Label(button, makeText, _center);
+            }
             if (overButton)
             {
                 hover = can ? "좌클릭: " + recipe.Name + (amount > 1 ? " " + amount + "개" : "") + " 만들어 가방에 넣기" : complete ? reason : "아직 채워지지 않은 부분이 있어요";
@@ -397,6 +397,7 @@ namespace ProjectCE.Features.Inventory
                     // 거절되면 재료는 가방에 그대로 있고, 다시 넣으면 된다.
                     ReturnAll();
                     _crafter.TryCraftNow(recipe, _batch);
+                    UiSound.Click();
                     e.Use();
                 }
             }
@@ -412,6 +413,7 @@ namespace ProjectCE.Features.Inventory
             if (over) hover = tip;
             if (!enabled || !over || e.type != EventType.MouseDown || e.button != 0) return false;
             e.Use();
+            UiSound.Click();
             return true;
         }
 
@@ -437,24 +439,6 @@ namespace ProjectCE.Features.Inventory
 
         private bool OnGround => _place == CraftingRecipe.Place.Hand;
 
-        // 땅바닥 배경: 흙 띠와 풀·돌 몇 점(모델 밑에 깔림).
-        private static void DrawGround(Rect rect, float s)
-        {
-            float h = 26 * s;
-            var soil = new Rect(rect.x, rect.yMax - h, rect.width, h);
-            Fill(soil, new Color(.33f, .26f, .17f, .95f));
-            Fill(new Rect(soil.x, soil.y, soil.width, 3 * s), new Color(.42f, .36f, .2f, 1f));
-            for (int i = 0; i < 9; i++)
-            {
-                float x = rect.x + rect.width * ((i * 37 % 100) / 100f);
-                bool stone = i % 3 == 0;
-                var dot = stone
-                    ? new Rect(x, soil.y + 8 * s + (i % 2) * 6 * s, 9 * s, 6 * s)
-                    : new Rect(x, soil.y - 6 * s, 3 * s, 9 * s);
-                Fill(dot, stone ? new Color(.5f, .48f, .44f, 1f) : new Color(.38f, .5f, .25f, 1f));
-            }
-        }
-
         private GUIStyle _right, _centered;
 
         private GUIStyle Right(GUIStyle source)
@@ -475,12 +459,12 @@ namespace ProjectCE.Features.Inventory
         {
             if (_title == null)
             {
-                _title = new GUIStyle(GUI.skin.label) { font = font, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft };
+                _title = new GUIStyle(GUI.skin.label) { font = GameUi.BoldFont, alignment = TextAnchor.MiddleLeft };
                 _name = new GUIStyle(_title);
-                _small = new GUIStyle(_name) { fontStyle = FontStyle.Normal, clipping = TextClipping.Clip };
+                _small = new GUIStyle(_name) { font = GameUi.Font, clipping = TextClipping.Clip };
                 _right = new GUIStyle(_small) { alignment = TextAnchor.MiddleRight };
                 _centered = new GUIStyle(_small) { alignment = TextAnchor.MiddleCenter };
-                _center = new GUIStyle(_small) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold, wordWrap = true };
+                _center = new GUIStyle(_small) { alignment = TextAnchor.MiddleCenter, font = GameUi.BoldFont, wordWrap = true };
                 _count = new GUIStyle(_name) { alignment = TextAnchor.MiddleRight };
             }
             _title.fontSize = Mathf.RoundToInt(18 * s);

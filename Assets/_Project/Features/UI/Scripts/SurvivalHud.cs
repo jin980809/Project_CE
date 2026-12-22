@@ -20,10 +20,11 @@ namespace ProjectCE.Features.UI
         [SerializeField] private MonoBehaviour _source;
 
         // 720 높이 기준 크기. 12-21 피드백: 줄 이름 글자를 빼고 아이콘만 두면서 상자 폭도 줄였다.
-        const float Margin = 16, Height = 76;
+        // 12-22: 아래 HUD(이 상자·퀵슬롯·가방 그림)는 아래 여백 20, 높이 68, 사이 24로 줄을 맞춘다. 퀵슬롯은 Inventory의 Quickbar와 값만 맞춘다.
+        const float Margin = 20, Height = 68;
         const float PanelPadX = 16, PanelMinWidth = 200, PanelMaxWidth = 340;
         // 아래 가운데 퀵슬롯의 반폭과 띄울 거리. 좁은 화면에서는 상자를 줄여 겹치지 않게 한다.
-        const float QuickbarHalf = 289, QuickbarGap = 12; // 퀵슬롯 10칸(52칸·5틈 + 테두리) 반폭
+        const float QuickbarHalf = 290.5f, QuickbarGap = 24; // 퀵슬롯 10칸(52칸·5틈 + 테두리) 반폭
         const float BarHeight = 18, BarGap = 10, IconSize = 16, IconGap = 8;
         // 맞았을 때 체력바 깜빡임 횟수와 붉은 테두리 두께.
         const float HitBlinks = 3, HitRing = 2.5f;

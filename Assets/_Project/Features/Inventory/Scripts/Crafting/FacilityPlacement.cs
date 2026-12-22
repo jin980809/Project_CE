@@ -20,7 +20,6 @@ namespace ProjectCE.Features.Inventory
 
         // 사람에서 이 거리(m) 안에만 놓는다. 제작하는 동안 움직이지 않으므로 손 닿는 곳이어야 한다.
         [SerializeField, Min(1f)] private float _reach = 3f;
-        [SerializeField] private Font _font;
         [Header("설치 시간(초). 텐트·목책·판자는 건설 설계도 시간을 씁니다")]
         [SerializeField, Min(.1f)] private float _workbenchSeconds = 4f;
         [SerializeField, Min(.1f)] private float _storageChestSeconds = 3f;
@@ -160,9 +159,9 @@ namespace ProjectCE.Features.Inventory
                 Cancel();
                 return;
             }
-            if (keyboard.rKey.wasPressedThisFrame) _turn = Mathf.Repeat(_turn + 90, 360);
+            if (GameKeys.Pressed(GameAction.Rotate)) _turn = Mathf.Repeat(_turn + 90, 360);
             // T: 놓는 모양 바꾸기(판자 눕히기 ↔ 세우기). 모양을 고를 수 있는 시설만.
-            if (keyboard.tKey.wasPressedThisFrame && _builder is IFacilityPose shaped) shaped.Toggle();
+            if (GameKeys.Pressed(GameAction.Flip) && _builder is IFacilityPose shaped) shaped.Toggle();
             // 커서가 잠겨 있으면(3인칭) 화면 가운데 조준점, 아니면(쿼터뷰) 커서 자리.
             var pointer = Cursor.lockState == CursorLockMode.Locked ? new Vector2(Screen.width * .5f, Screen.height * .5f) : mouse.position.ReadValue();
             UpdateSpot(pointer);
@@ -352,6 +351,7 @@ namespace ProjectCE.Features.Inventory
             }
             _ghost.SetActive(_valid || !_outlined);
             _ghost.transform.SetPositionAndRotation(_spot, _rotation);
+            _outline.Follow();
             _builder.SetGhostColor(_ghost, _valid ? Valid : Invalid);
         }
 
@@ -377,7 +377,8 @@ namespace ProjectCE.Features.Inventory
             _outlined = false;
             if (_ghost == null || !OutlineMaterials.Ready) return;
             _ghostRenderers = _ghost.GetComponentsInChildren<Renderer>(true);
-            _outline.Set(_ghost, includeHidden: true);
+            // 밝은 모래 위에서도 보이게 검은 테를 덧댄다. 모닥불의 빛 반경 원판(재질 이름 Faint)은 가림막이 되어 모닥불 윤곽을 지우므로 뺀다.
+            _outline.Set(_ghost, includeHidden: true, onBright: true, skip: r => r.sharedMaterial != null && r.sharedMaterial.name == "Faint");
             if (_outline.Target == null) return;
             foreach (var renderer in _ghostRenderers) if (renderer != null) renderer.enabled = false;
             _outlined = true;
@@ -399,7 +400,7 @@ namespace ProjectCE.Features.Inventory
             if (_builder == null && !Installing) return;
             float s = Mathf.Clamp(Screen.height / 720f, .7f, 1.6f);
             if (_style == null)
-                _style = new GUIStyle(GUI.skin.label) { font = _font, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+                _style = new GUIStyle(GUI.skin.label) { font = ProjectCE.Shared.UI.GameUi.BoldFont, alignment = TextAnchor.MiddleCenter };
             _style.fontSize = Mathf.RoundToInt(16 * s);
 
             if (Installing)

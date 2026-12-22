@@ -14,7 +14,8 @@ namespace ProjectCE.Features.Inventory
         private const int Layer = 31;
         // 섬 카메라의 시야(먼 거리) 밖. 여기 세운 복사본은 게임 화면에 보이지 않는다.
         private static readonly Vector3 StagePosition = new Vector3(0, -5000, 0);
-        private static readonly Color Background = new Color(.09f, .11f, .11f, 1);
+        // 뗏목 시안의 노을빛 모래색(12-22). 위에 GameUi.Vignette로 가장자리를 어둡게 덮는다.
+        private static readonly Color Background = new Color(.6f, .42f, .25f, 1);
 
         private readonly Transform _owner;
         private GameObject _rig, _stage;

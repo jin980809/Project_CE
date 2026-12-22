@@ -31,13 +31,13 @@ namespace ProjectCE.Features.Outgame
             [ApiErrorCodes.RoomPasswordWrong] = "방 비밀번호가 틀렸습니다.",
             [ApiErrorCodes.RoomFull] = "방이 가득 찼습니다.",
             [ApiErrorCodes.WorldLimitReached] = "섬은 3개까지 만들 수 있습니다.",
-            [ApiErrorCodes.WorldNameInvalid] = "쓸 수 없는 월드 이름입니다.",
+            [ApiErrorCodes.WorldNameInvalid] = "쓸 수 없는 섬 이름입니다.",
             [OutgameErrors.HostStartFailed] = "방을 열지 못했습니다. 유니티 에디터나 다른 게임 창이 켜져 있으면 끄고 다시 시도해 주세요.",
             [OutgameErrors.Disconnected] = "방장과 연결이 끊겼습니다.",
             [OutgameErrors.InputRequired] = "입력칸을 채워 주세요.",
             [OutgameErrors.PasswordMismatch] = "비밀번호 확인이 비밀번호와 다릅니다.",
             [OutgameErrors.NicknameSame] = "지금 쓰는 닉네임과 같습니다.",
-            [OutgameErrors.WorldCannotOpen] = "이 월드는 지금 게임 버전에서 열 수 없습니다. (자세한 이유는 Console)",
+            [OutgameErrors.WorldCannotOpen] = "이 섬은 지금 게임 버전에서 열 수 없습니다.",
         };
 
         /// <summary>같은 공유기용 포트를 못 열어 인터넷(EOS)으로만 방을 열었을 때.</summary>

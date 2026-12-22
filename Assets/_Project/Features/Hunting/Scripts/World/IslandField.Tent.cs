@@ -141,6 +141,6 @@ namespace ProjectCE.Features.Hunting
             if (outward.sqrMagnitude > 1e-4f) _player.rotation = Quaternion.LookRotation(outward);
         }
 
-        string TentHint() => nearTent != null ? "[E] 텐트에 들어가 눕기" : null;
+        string TentHint() => nearTent != null ? "[E] 텐트에 눕기" : null;
     }
 }

@@ -7,7 +7,7 @@ using UnityEngine.UI;
 namespace ProjectCE.Features.Outgame
 {
     /// <summary>
-    /// 대기실 미니맵. 빈 지도 그림 위에 내가 밝힌 곳만 겹쳐 그린다. 처음 가는 섬이면 자물쇠를 보여 준다.
+    /// 대기실 미니맵과 방 생성 화면의 섬 카드 지도. 빈 지도 그림 위에 내가 밝힌 곳만 겹쳐 그린다. 처음 가는 섬이면 자물쇠를 보여 준다.
     /// </summary>
     public sealed class WaitingRoomMap : MonoBehaviour
     {
@@ -15,6 +15,10 @@ namespace ProjectCE.Features.Outgame
         [SerializeField] private RawImage _revealed;
         [SerializeField] private GameObject _lock;
         [SerializeField] private Text _status;
+        [Tooltip("섬 카드용. 아직 열지 않은 섬이라 출발 준비(무거운 지형 계산) 없이 그림만 그린다")]
+        [SerializeField] private bool _card;
+
+        private string LoadingText => _card ? "불러오는 중…" : "지도를 불러오는 중…";
 
         private WaitingMap _shown;
         private Texture2D _texture;
@@ -35,7 +39,7 @@ namespace ProjectCE.Features.Outgame
                 _lock.SetActive(state == WaitingMap.Kind.New);
             }
 
-            SetStatus(state == WaitingMap.Kind.Loading ? "지도를 불러오는 중…" : "");
+            SetStatus(state == WaitingMap.Kind.Loading ? LoadingText : "");
             if (state == WaitingMap.Kind.Visited)
             {
                 Draw(map);
@@ -52,10 +56,10 @@ namespace ProjectCE.Features.Outgame
                 return;
             }
 
-            SetStatus("지도를 불러오는 중…");
+            SetStatus(LoadingText);
             try
             {
-                var picture = await painter.PaintAsync(map.Seed);
+                var picture = await (_card ? painter.PaintOnlyAsync(map.Seed) : painter.PaintAsync(map.Seed));
                 var pixels = revealed.Fits(picture.Area) ? await Task.Run(() => Compose(picture, revealed)) : null;
                 if (this == null || !ReferenceEquals(map, _shown))
                 {

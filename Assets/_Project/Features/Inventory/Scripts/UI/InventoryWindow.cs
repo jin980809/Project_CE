@@ -20,15 +20,14 @@ namespace ProjectCE.Features.Inventory
     /// </summary>
     public class InventoryWindow : MonoBehaviour
     {
-        [SerializeField] private Font _font;
         // 오른쪽 목록을 다시 모으는 간격(초). 매 프레임 문자열을 만들지 않으려고 둡니다.
         [SerializeField, Min(.05f)] private float _refreshSeconds = .2f;
         private const int Columns = 5;
-        private static readonly Color HeaderColor = new Color(.11f, .14f, .13f, 1);
+        private static readonly Color HeaderColor = new Color(.17f, .115f, .075f, 1);
         private static readonly Color SlotColor = GameUi.Slot;
         private static readonly Color SlotHover = GameUi.SlotHover;
         private static readonly Color Accent = GameUi.Gold;
-        private static readonly Color Muted = new Color(1, 1, 1, .45f);
+        private static readonly Color Muted = GameUi.Muted;
 
         private sealed class Section
         {
@@ -43,7 +42,7 @@ namespace ProjectCE.Features.Inventory
         private Crafter _crafter;
         private Quickbar _quickbar;
         private FacilityPlacement _placement;
-        private GUIStyle _big, _title, _name, _value, _muted, _footer, _footerInfo, _count, _slotName, _slotHint;
+        private GUIStyle _title, _name, _value, _muted, _footer, _count, _slotName, _slotHint;
         private float _nextRefresh;
         // 커서를 올린 칸의 정보 카드: 그 칸 번호(없으면 -1), 아이템, 칸 자리, 보여 줄 줄들.
         private int _menuSlot = -1;
@@ -55,7 +54,7 @@ namespace ProjectCE.Features.Inventory
         private PlayerEquipment _equipment;
         private ISurvivalStatus _status;
         private readonly List<StatusTag> _tags = new List<StatusTag>();
-        private const int StatRows = 5, TagRows = 3;
+        private const int TagRows = 5;
 
         // 위쪽 탭: 가방(Tab·I) / 제작 / 작업대(작업대에서 E로 열었을 때만). 제작·작업대 탭은 왼쪽 캐릭터·장비 자리에
         // "ㅁ + ㅁ = ㅇ" 제작 패널을 그리고 가방은 오른쪽에 그대로 둔다(가방 칸을 클릭·드래그해 재료를 넣게).
@@ -95,7 +94,6 @@ namespace ProjectCE.Features.Inventory
         /// <summary>마지막으로 그린 가방 창 자리.</summary>
         public static Rect LastPanel { get; private set; }
 
-        public Font Font => _font;
 
         /// <summary>가방 창을 가방 탭으로 연다(보관 상자와 같이 쓸 때).</summary>
         public void Open()
@@ -172,7 +170,7 @@ namespace ProjectCE.Features.Inventory
         private void Update()
         {
             var keyboard = Keyboard.current;
-            if (keyboard != null && keyboard.tabKey.wasPressedThisFrame)
+            if (GameKeys.Pressed(GameAction.Bag))
             {
                 if (IsOpen) SetOpen(false);
                 else Open();
@@ -244,8 +242,9 @@ namespace ProjectCE.Features.Inventory
         private const float CharacterWidth = 200, MaxPreviewHeight = 270, MinPreviewHeight = 120;
         // 창이 쓸 수 있는 세로 공간: 위 여백과, 아래 퀵슬롯·생존 HUD(높이 128 + 여백)를 뺀 곳(배율 1 기준).
         private const float TopMargin = 16, BottomReserve = 136;
-        // 창 아래 안내: 윗줄은 커서를 올린 칸 정보, 그 아래 두 줄까지는 늘 보이는 조작법.
-        private const float FooterHeight = 62, StatRowHeight = 22, Pad = 16, Header = 34, TabsHeight = 40;
+        // 창 아래 안내: 평소에는 기본 조작 한 줄, 칸에 커서를 올리면 그 칸 정보와 조작으로 바뀐다(12-22).
+        // 좁은 창(시설 옆 가방)에서 긴 칸 정보가 두 줄이 돼도 들어가는 높이다.
+        private const float FooterHeight = 42, StatRowHeight = 20, Pad = 16, Header = 34, TabsHeight = 40;
 
         private static float AvailableHeight(float s) => Screen.height - (TopMargin + BottomReserve) * s;
 
@@ -253,7 +252,7 @@ namespace ProjectCE.Features.Inventory
         private float PreviewHeight()
         {
             float s = Scale;
-            float other = Pad * 2 + TabsHeight + Header + 6 + (StatRows + TagRows) * StatRowHeight + FooterHeight;
+            float other = Pad * 2 + TabsHeight + Header + 6 + TagRows * StatRowHeight + FooterHeight;
             return Mathf.Clamp(AvailableHeight(s) / s - other, MinPreviewHeight, MaxPreviewHeight);
         }
 
@@ -300,7 +299,6 @@ namespace ProjectCE.Features.Inventory
             _title.fontSize = Mathf.RoundToInt(18 * s);
             _name.fontSize = _value.fontSize = _muted.fontSize = Mathf.RoundToInt(16 * s);
             _footer.fontSize = Mathf.RoundToInt(13 * s);
-            _big.fontSize = Mathf.RoundToInt(22 * s);
             _count.fontSize = Mathf.RoundToInt(15 * s);
             _slotName.fontSize = _slotHint.fontSize = Mathf.RoundToInt(12 * s);
 
@@ -327,7 +325,7 @@ namespace ProjectCE.Features.Inventory
                 _fit = units * BaseScale > room ? Mathf.Max(.5f, room / (units * BaseScale)) : 1f;
             }
             else _fit = 1f;
-            float characterHeight = header + previewHeight + 6 * s + (StatRows + TagRows) * statRow;
+            float characterHeight = header + previewHeight + 6 * s + TagRows * statRow;
             int equipCount = PlayerEquipment.All.Length;
             float equipHeight = header + equipCount * cell + (equipCount - 1) * gap;
             float bagHeight = header + rows * cell + (rows - 1) * gap;
@@ -361,7 +359,7 @@ namespace ProjectCE.Features.Inventory
             if (_tab != Tab.Bench) _benchPanel.Hide();
             if (craftTab)
             {
-                equipHover = ActivePanel.Draw(new Rect(x, top, craftWidth, contentBottom - top), s, _font);
+                equipHover = ActivePanel.Draw(new Rect(x, top, craftWidth, contentBottom - top), s, GameUi.Font);
                 x += craftWidth + pad;
                 for (int i = 0; i < _equipRects.Length; i++) _equipRects[i] = default;
             }
@@ -386,18 +384,19 @@ namespace ProjectCE.Features.Inventory
             if (ItemDrag.Pending || craftTab) _menuSlot = -1;
             string menuHover = DrawRecipeMenu();
 
-            string info = ItemDrag.Active
+            string info = ItemDrag.Active // 끄는 동안에는 놓을 곳 안내
                 ? ResourceTypeNames.Korean(ItemDrag.Type) + " " + ItemDrag.Amount + "개 옮기는 중  ·  칸에 놓기: 옮기기·바꾸기  ·  창 밖에 놓기: 버리기"
-                : menuHover ?? hover ?? "";
+                : menuHover ?? hover;
             string controls = station
-                ? "드래그: 옮기기 (Shift 절반)  ·  우클릭: 버리기\n칸 위에서 1~0: 퀵슬롯으로  ·  Tab 닫기"
+                ? "드래그: 옮기기"
                 : craftTab
-                ? "왼쪽 목록: 만들 것 고르기  ·  가방 칸 좌클릭·드래그: 재료 1개 넣기 (Shift+클릭: 모두)\n넣은 재료 우클릭: 가방으로 빼기  ·  모델 드래그: 돌려 보기  ·  만들기: 바로 가방에  ·  닫으면 재료는 가방으로"
-                : "드래그: 옮기기 (Shift 절반)  ·  퀵슬롯 칸에 놓기: 등록  ·  창 밖에 놓기·우클릭: 버리기\n칸 위에서 1~0: 그 퀵슬롯으로  ·  캐릭터 드래그: 돌려 보기  ·  Tab 닫기  ·  C 제작";
+                ? "가방 칸 좌클릭: 재료 넣기"
+                : "드래그: 옮기기 (Shift: 절반)  ·  창 밖에 놓기: 버리기";
+            controls += "  ·  " + GameKeys.Name(GameAction.Bag) + ": 닫기";
             float footerTop = panel.yMax - pad - footerHeight + 4 * s;
-            _footerInfo.fontSize = Mathf.RoundToInt(13 * s);
-            GUI.Label(new Rect(panel.x + pad, footerTop, width - pad * 2, 20 * s), info, _footerInfo);
-            GUI.Label(new Rect(panel.x + pad, footerTop + 22 * s, width - pad * 2, 36 * s), controls, _footer);
+            bool basic = string.IsNullOrEmpty(info);
+            _footer.normal.textColor = basic ? Muted : new Color(1, 1, 1, .85f);
+            GUI.Label(new Rect(panel.x + pad, footerTop, width - pad * 2, footerHeight - 4 * s), basic ? controls : info, _footer);
 
             HandleDrop(e);
             DrawDragGhost(e);
@@ -417,9 +416,8 @@ namespace ProjectCE.Features.Inventory
                 var tab = i == 0 ? Tab.Bag : i == 1 ? Tab.Craft : Tab.Bench;
                 var rect = new Rect(start + i * (tabWidth + gap), area.y, tabWidth, area.height);
                 bool on = _tab == tab;
-                if (on) Draw(new Rect(rect.x + 20 * s, rect.yMax - 3 * s, rect.width - 40 * s, 3 * s), Accent);
-                _big.normal.textColor = on ? Accent : rect.Contains(e.mousePosition) ? Color.white : Muted;
-                GUI.Label(rect, i == 0 ? "가방" : i == 1 ? "제작" : "작업대", _big);
+                // 뗏목 시안: 탭은 나무 판자, 고른 탭은 주황 판자.
+                GameUi.TabFace(rect, i == 0 ? "가방" : i == 1 ? "제작" : "작업대", on, 15);
                 if (!on && rect.Contains(e.mousePosition) && e.type == EventType.MouseDown && e.button == 0)
                 {
                     _tab = tab;
@@ -428,7 +426,6 @@ namespace ProjectCE.Features.Inventory
                     e.Use();
                 }
             }
-            _big.normal.textColor = Accent;
             return changed;
         }
 
@@ -482,9 +479,16 @@ namespace ProjectCE.Features.Inventory
             string wear = DurabilityBar.Text(slot.Type, slot.Durability);
             if (wear != null) text += "  ·  " + wear;
             if (PlayerInventory.IsQuickSlot(index)) text = "퀵슬롯 " + (index + 1) + "번  ·  " + text;
-            if (CraftTab) text += "   ·   좌클릭: 재료 1개 넣기 (Shift: 모두)";
-            else if (BagSlotClick != null) text += "   ·   좌클릭: 상자에 넣기   ·   우클릭: 1개 넣기";
-            else if (_equipment != null && PlayerEquipment.CanEquip(slot.Type)) text += "   ·   좌클릭: 입기";
+            // 우클릭은 상자가 열려 있을 때만 상자에 1개 넣기이고, 그 밖에는 버리기다(HandleSlotInput).
+            bool chest = BagSlotRightClick != null;
+            if (CraftTab) text += "  ·  좌클릭: 재료 1개 넣기 (Shift: 모두)" + (chest ? "  ·  우클릭: 상자에 1개" : "");
+            else if (chest) text += "  ·  좌클릭: 상자에 넣기  ·  우클릭: 1개 넣기";
+            else if (BagSlotClick != null) text += "  ·  좌클릭: 1개 넣기 (Shift: 여러 개)  ·  우클릭: 버리기";
+            else
+            {
+                if (_equipment != null && PlayerEquipment.CanEquip(slot.Type)) text += "  ·  좌클릭: 입기";
+                text += "  ·  우클릭: 버리기  ·  1~0: 퀵슬롯으로";
+            }
             return text;
         }
 
@@ -621,7 +625,7 @@ namespace ProjectCE.Features.Inventory
             if (!ItemDrag.Active || e.type != EventType.Repaint) return;
             float s = Scale, size = 54 * s;
             var rect = new Rect(e.mousePosition.x - size * .5f, e.mousePosition.y - size * .5f, size, size);
-            Draw(rect, new Color(.07f, .09f, .09f, .85f));
+            Draw(rect, new Color(.12f, .075f, .045f, .85f));
             ItemIcons.Draw(new Rect(rect.x + 6 * s, rect.y + 6 * s, rect.width - 12 * s, rect.height - 18 * s), ItemDrag.Type);
             GUI.Label(new Rect(rect.x, rect.yMax - 20 * s, rect.width - 4 * s, 18 * s), ItemDrag.Amount.ToString(), _count);
         }
@@ -669,7 +673,7 @@ namespace ProjectCE.Features.Inventory
             if (y + height > Screen.height) y = Screen.height - height;
             var card = new Rect(x, y, width, height);
             Draw(new Rect(x - 1 * s, y - 1 * s, width + 2 * s, height + 2 * s), Accent * new Color(1, 1, 1, .6f));
-            Draw(card, new Color(.07f, .09f, .09f, .96f));
+            Draw(card, new Color(.12f, .075f, .045f, .96f));
             GUI.Label(new Rect(x + 10 * s, y, width - 20 * s, head), ResourceTypeNames.Korean(type), _title);
             float rowY = y + head;
             foreach (var text in _infoLines)
@@ -698,7 +702,8 @@ namespace ProjectCE.Features.Inventory
             }
         }
 
-        // 캐릭터 미리보기(드래그로 돌리기)와 그 아래 상태 수치·상태이상.
+        // 캐릭터 미리보기(드래그로 돌리기)와 그 아래 상태이상 글자.
+        // 12-22 사용자: 체력·스태미나 같은 수치 막대는 HUD와 겹쳐서 뺐다. 상태이상은 HUD 동그라미의 뜻을 글로 알려 주므로 남긴다.
         private void DrawCharacter(Rect area, float header, float previewHeight, float statRow)
         {
             float s = Scale;
@@ -709,6 +714,7 @@ namespace ProjectCE.Features.Inventory
             if (_preview != null && _preview.Ready && _preview.Texture != null)
             {
                 GUI.DrawTexture(view, _preview.Texture, ScaleMode.ScaleAndCrop, false);
+                GameUi.Vignette(view);
                 var e = Event.current;
                 if (e.type == EventType.MouseDrag && e.button == 0 && !ItemDrag.Pending && view.Contains(e.mousePosition))
                 {
@@ -724,14 +730,7 @@ namespace ProjectCE.Features.Inventory
                 GUI.Label(new Rect(area.x + 4 * s, y, area.width - 8 * s, statRow), "상태 정보 없음", _muted);
                 return;
             }
-            StatRow(area, ref y, statRow, "체력", _status.Health01, Mathf.RoundToInt(_status.Health01 * 100) + "", new Color(.86f, .27f, .24f));
-            StatRow(area, ref y, statRow, "스태미나", _status.Stamina01, _status.Exhausted ? "지침" : Mathf.RoundToInt(_status.Stamina01 * 100) + "", new Color(.93f, .76f, .3f));
-            StatRow(area, ref y, statRow, "포만감", _status.Hunger01, Mathf.RoundToInt(_status.Hunger01 * 100) + "", new Color(.85f, .55f, .28f));
-            StatRow(area, ref y, statRow, "수분", _status.Thirst01, Mathf.RoundToInt(_status.Thirst01 * 100) + "", new Color(.35f, .62f, .9f));
-            float t = _status.BodyTemperature;
-            // 체온 막대: 33~40°C를 0~1로, 정상(35.5~38) 밖이면 색을 바꾼다.
-            var warmColor = t <= 35.5f ? new Color(.4f, .7f, 1f) : t >= 38f ? new Color(1f, .45f, .3f) : new Color(.6f, .85f, .55f);
-            StatRow(area, ref y, statRow, "체온", Mathf.InverseLerp(33f, 40f, t), t.ToString("0.0") + "°C", warmColor);
+            if (_tags.Count == 0) GUI.Label(new Rect(area.x + 4 * s, y, area.width - 8 * s, statRow), "몸 상태 이상 없음", _slotName);
             int shown = 0;
             foreach (var tag in _tags)
             {
@@ -741,19 +740,6 @@ namespace ProjectCE.Features.Inventory
                 y += statRow;
             }
             _slotName.normal.textColor = new Color(1, 1, 1, .75f);
-        }
-
-        // 이름 · 값, 그 아래 얇은 막대 하나.
-        private void StatRow(Rect area, ref float y, float height, string name, float value01, string value, Color color)
-        {
-            float s = Scale;
-            var line = new Rect(area.x + 4 * s, y, area.width - 8 * s, height - 5 * s);
-            GUI.Label(line, name, _slotName);
-            GUI.Label(line, value, _count);
-            var bar = new Rect(line.x, y + height - 5 * s, line.width, 3 * s);
-            Draw(bar, new Color(1, 1, 1, .1f));
-            Draw(new Rect(bar.x, bar.y, bar.width * Mathf.Clamp01(value01), bar.height), color);
-            y += height;
         }
 
         // 장비(복장) 칸: 모자·상의·장갑·하의·신발. 입은 칸을 우클릭하면 벗어서 가방에 넣는다. 커서가 올라간 칸의 설명을 돌려준다.
@@ -775,15 +761,15 @@ namespace ProjectCE.Features.Inventory
                 bool worn = _equipment != null && _equipment.TryGet(slot, out type);
                 if (worn)
                 {
-                    ItemIcons.Draw(new Rect(rect.x + 8 * s, rect.y + 8 * s, rect.width - 16 * s, rect.height - 30 * s), type);
-                    GUI.Label(new Rect(rect.x + 5 * s, rect.yMax - 22 * s, rect.width, 20 * s), ResourceTypeNames.Korean(type), _slotName);
+                    // 12-22 피드백: 칸이 좁아 이름이 두 줄로 넘쳐 그림을 가렸다. 퀵슬롯처럼 그림만 크게, 이름은 마우스를 올리면 아래 줄에.
+                    ItemIcons.Draw(new Rect(rect.x + 8 * s, rect.y + 8 * s, rect.width - 16 * s, rect.height - 16 * s), type);
                     DurabilityBar.Draw(rect, type, _equipment.DurabilityOf(slot), s);
                 }
                 else GUI.Label(rect, PlayerEquipment.Korean(slot), _slotHint);
                 if (!over || ItemDrag.Active) continue;
                 string wear = worn ? DurabilityBar.Text(type, _equipment.DurabilityOf(slot)) : null;
                 var effect = worn ? TravelWear.EffectText(type) : null;
-                hover = !worn ? PlayerEquipment.Korean(slot) + " · 비어 있음 (가방의 복장을 끌어다 놓거나 좌클릭하면 입어요)"
+                hover = !worn ? PlayerEquipment.Korean(slot) + " · 비어 있어요 (가방에서 옷을 좌클릭하면 입어요)"
                     : PlayerEquipment.Korean(slot) + " · " + ResourceTypeNames.Korean(type) + (wear != null ? "  ·  " + wear : "") + (effect != null ? "   ·   " + effect : "") + "   ·   우클릭 또는 가방으로 드래그: 벗기";
                 if (worn && e.type == EventType.MouseDown && e.button == 0)
                 {
@@ -825,26 +811,22 @@ namespace ProjectCE.Features.Inventory
 
         private void MakeStyles()
         {
-            _title = new GUIStyle(GUI.skin.label) { font = _font, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft };
-            _title.normal.textColor = Accent;
-            _name = new GUIStyle(GUI.skin.label) { font = _font, alignment = TextAnchor.MiddleLeft };
+            _title = new GUIStyle(GUI.skin.label) { font = GameUi.BoldFont, alignment = TextAnchor.MiddleLeft };
+            // 금색은 고른 탭·칸에만 쓰고 제목은 크림색으로(12-22: 금색이 많아 고른 것이 덜 튀었다).
+            _title.normal.textColor = GameUi.Paper;
+            _name = new GUIStyle(GUI.skin.label) { font = GameUi.Font, alignment = TextAnchor.MiddleLeft };
             _name.normal.textColor = Color.white;
-            _value = new GUIStyle(_name) { alignment = TextAnchor.MiddleRight, fontStyle = FontStyle.Bold };
-            // 늘 보이는 조작법(두 줄까지, 넘치면 줄바꿈).
-            _footer = new GUIStyle(_name) { alignment = TextAnchor.UpperCenter, wordWrap = true };
-            _footer.normal.textColor = Muted;
-            // 커서를 올린 칸 정보(한 줄, 조금 더 밝게).
-            _footerInfo = new GUIStyle(_name) { alignment = TextAnchor.MiddleCenter, clipping = TextClipping.Clip };
-            _footerInfo.normal.textColor = new Color(1, 1, 1, .85f);
+            _value = new GUIStyle(_name) { alignment = TextAnchor.MiddleRight, font = GameUi.BoldFont };
+            // 아래 안내 한 줄. 색은 그릴 때 정한다(기본 조작은 흐리게, 가리킨 칸 정보는 밝게).
+            _footer = new GUIStyle(_name) { alignment = TextAnchor.MiddleCenter, wordWrap = true, clipping = TextClipping.Clip };
             _muted = new GUIStyle(_name);
             _muted.normal.textColor = Muted;
-            _big = new GUIStyle(_title) { alignment = TextAnchor.MiddleCenter };
             _count = new GUIStyle(_value) { alignment = TextAnchor.MiddleRight };
             _slotName = new GUIStyle(_name) { alignment = TextAnchor.MiddleLeft };
             _slotName.normal.textColor = new Color(1, 1, 1, .75f);
             // 빈 장비 칸에 흐리게 쓰는 칸 이름.
             _slotHint = new GUIStyle(_name) { alignment = TextAnchor.MiddleCenter };
-            _slotHint.normal.textColor = new Color(1, 1, 1, .3f);
+            _slotHint.normal.textColor = new Color(Muted.r, Muted.g, Muted.b, .75f);
         }
 
         private static void Draw(Rect rect, Color color)

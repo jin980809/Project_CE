@@ -16,7 +16,8 @@ namespace ProjectCE.Features.Inventory
     {
         private const int Layer = 31;
         private static readonly Vector3 StagePosition = new Vector3(400, -5000, 0);
-        private static readonly Color Background = new Color(.09f, .11f, .11f, 1);
+        // 뗏목 시안의 노을빛 모래색(12-22). 위에 GameUi.Vignette로 가장자리를 어둡게 덮는다.
+        internal static readonly Color Background = new Color(.6f, .42f, .25f, 1);
         private const float ModelSize = 1f;
 
         private sealed class Part
