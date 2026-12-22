@@ -92,7 +92,7 @@ namespace ProjectCE.Features.LocalMulti
 
         public string Nickname => _nickname;
         public int Slot => _slot;
-        /// <summary>이름표와 묶인 말풍선의 점 색. 방장이 겹치지 않게 정한다.</summary>
+        /// <summary>머리 위 닉네임과 말풍선 이름표의 색. 방장이 겹치지 않게 정한다.</summary>
         public Color NameColor => PlayerColors.Get(_color);
         /// <summary>기절해 쓰러져 있는지(방장 화면의 멧돼지가 노리지 않음).</summary>
         public bool Down => _down;
@@ -752,6 +752,8 @@ namespace ProjectCE.Features.LocalMulti
         private void OnGUI()
         {
             if (isLocalPlayer || string.IsNullOrEmpty(_nickname)) return;
+            // 말풍선 이름표가 떠 있으면 닉네임이 두 번 보이지 않게 숨긴다(12-22). "(기절)"은 가리면 안 되므로 기절 중에는 그대로 둔다.
+            if (!_down && _bubbles != null && _bubbles.Named) return;
             var cam = Camera.main;
             if (cam == null) return;
             var head = transform.position + Vector3.up * (_down ? .7f : NameHeight);

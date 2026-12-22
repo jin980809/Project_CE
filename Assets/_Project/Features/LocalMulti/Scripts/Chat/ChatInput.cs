@@ -98,7 +98,11 @@ namespace ProjectCE.Features.LocalMulti
             _sendFrame = -1;
             PlayerFocus.Typing = false;
             Input.imeCompositionMode = IMECompositionMode.Auto;
-            if (_bubbles != null) _bubbles.Lift = _bubbles.LiftWidth = _bubbles.LiftShift = 0f;
+            if (_bubbles != null)
+            {
+                _bubbles.Lift = _bubbles.LiftWidth = _bubbles.LiftShift = 0f;
+                _bubbles.LiftRight = null;
+            }
             if (_avatar != null) _avatar.SetChatting(false);
         }
 
@@ -122,7 +126,8 @@ namespace ProjectCE.Features.LocalMulti
             var size = ChatArt.Measure(_style, shown.Length > 0 ? shown : " ", MinTextWidth * s, ChatArt.MaxTextWidth * s);
             var head = HeadOnScreen();
             // 머리가 화면 밖이어도 쓰는 글은 보여야 하므로 화면 안으로 민다.
-            float x = Mathf.Clamp(head.x + _bubbles.LiftShift - size.x * .5f, edge, Mathf.Max(edge, Screen.width - edge - size.x));
+            float want = _bubbles.LiftRight.HasValue ? _bubbles.LiftRight.Value - edge - size.x : head.x + _bubbles.LiftShift - size.x * .5f;
+            float x = Mathf.Clamp(want, edge, Mathf.Max(edge, Screen.width - edge - size.x));
             float y = Mathf.Clamp(head.y - tail - edge - size.y, edge, Mathf.Max(edge, Screen.height - edge - tail - size.y));
             var body = new Rect(x, y, size.x, size.y);
             _bubbles.Lift = head.y - (body.y - edge - 4f * s);

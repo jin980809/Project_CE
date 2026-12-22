@@ -7,7 +7,7 @@ namespace ProjectCE.Features.LocalMulti
         internal float X;
         /// <summary>혼자 뜰 때 아래쪽 끝(꼬리 포함). 이름표 위다.</summary>
         internal float Bottom;
-        /// <summary>혼자 뜰 때의 크기. 꼬리와 입력 구름을 포함한다.</summary>
+        /// <summary>혼자 뜰 때의 크기. 꼬리와 이름표, 입력 구름을 포함한다.</summary>
         internal float Width, Height;
         /// <summary>내가 입력하는 구름이 차지한 높이와 너비. 남의 것은 0.</summary>
         internal float Lift, LiftWidth;
@@ -29,6 +29,8 @@ namespace ProjectCE.Features.LocalMulti
         internal int Bundle;
         /// <summary>지난 프레임에 그 묶음의 기준이었는지.</summary>
         internal bool Anchor;
+        /// <summary>지난 프레임에 묶음의 "..." 주인이었는지.</summary>
+        internal bool Writer;
         /// <summary>자리가 없어 숨었는지.</summary>
         internal bool Hidden;
         /// <summary>지금 머리에서 옆으로 비켜난 만큼. 새 자리로 미끄러지는 중일 수 있다.</summary>

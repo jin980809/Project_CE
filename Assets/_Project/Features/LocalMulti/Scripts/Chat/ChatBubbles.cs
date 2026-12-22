@@ -4,7 +4,8 @@ namespace ProjectCE.Features.LocalMulti
 {
     /// <summary>
     /// 아바타 하나의 말풍선. 한 사람에 하나라 새로 말하면 앞의 말은 바로 바뀐다(12-22). 남이 쓰는 중이면 아래에 "..." 구름을 띄운다.
-    /// 남의 것은 멀수록 작게 그린다(12-21). 자리는 ChatHud가 정하고, 여러 사람 것이 많이 겹쳐 묶이면 색 점과 닉네임을 앞에 붙인다.
+    /// 남의 것은 멀수록 작게 그린다(12-21). 자리는 ChatHud가 정한다.
+    /// 모서리에 플레이어 색 이름표를 붙인다. 내 것은 닉네임 대신 "나"(제안서 12-22 2판). 묶이면 남은 왼쪽, 나는 오른쪽에 붙는다.
     /// 화면에 그리므로 벽이나 언덕에 가려도 보인다(12-21 결정). NetworkSurvivor가 실행 중에 붙인다.
     /// </summary>
     internal sealed class ChatBubbles : MonoBehaviour
@@ -16,28 +17,39 @@ namespace ProjectCE.Features.LocalMulti
         private const float NearRange = 5f, FarScale = .6f;
         private const float BaseFont = 15f;
         private const int MinFont = 11;
-        // 글 둘레 여백, 묶음에서 색 점 지름과 점·닉네임 뒤의 틈(배율 1 기준 픽셀).
-        private const float PadX = 12f, PadY = 7f, DotSize = 10f, DotGap = 5f, NameGap = 6f;
-        // 묶음에서 보여 줄 닉네임 글자 수.
-        private const int NameLength = 5;
+        // 글 둘레 여백(배율 1 기준 픽셀).
+        private const float PadX = 12f, PadY = 7f;
+        // 이름표: 글자 크기 비율, 글 둘레 여백, 말풍선 밖으로 옆·위로 나가는 만큼.
+        private const float TagFont = .85f, TagPadX = 8f, TagPadY = 2f, TagSide = 9f, TagUp = 16f;
+        private const string MyName = "나";
+
+        // 한 글자 크기에서 잰 말풍선과 이름표. 글자 크기나 내용이 바뀔 때만 다시 잰다.
+        private sealed class Sizes
+        {
+            public int Font;
+            public string Name;
+            public Vector2 Box, Tag;
+        }
 
         private NetworkSurvivor _avatar;
-        private GUIStyle _style, _bundleStyle, _nameStyle;
+        private GUIStyle _style, _tagStyle;
         private string _text = "";
         private float _saidAt;
         private float _scale;
         private int _font;
 
-        // 글자 크기나 내용이 바뀔 때만 다시 잰다.
-        private int _aloneFont, _bundleFont;
-        private Vector2 _aloneSize, _bundleSize, _nameSize;
-        private string _bundleText, _shortName, _nameFrom;
+        // 묶음은 가장 가까운 사람의 글자 크기를 쓰므로 혼자일 때와 따로 기억한다.
+        private readonly Sizes _alone = new Sizes(), _bundled = new Sizes();
 
         /// <summary>내가 입력하는 동안 구름이 차지한 높이와 너비(픽셀). 말풍선은 그 위로 올라간다.</summary>
         internal float Lift { get; set; }
         internal float LiftWidth { get; set; }
         /// <summary>입력 구름이 머리에서 옆으로 비켜날 만큼(픽셀). ChatHud가 정한다.</summary>
         internal float LiftShift { get; set; }
+        /// <summary>묶였을 때 입력 구름의 오른쪽 끝을 맞출 자리(픽셀). 묶이지 않았으면 null.</summary>
+        internal float? LiftRight { get; set; }
+        /// <summary>지금 화면에 이름표가 보이는지. 그동안 머리 위 닉네임은 숨긴다.</summary>
+        internal bool Named { get; set; }
 
         internal ChatSpot Spot { get; } = new ChatSpot();
 
@@ -48,7 +60,7 @@ namespace ProjectCE.Features.LocalMulti
             if (string.IsNullOrEmpty(text)) return;
             _text = text;
             _saidAt = Time.unscaledTime;
-            _aloneFont = _bundleFont = 0;
+            _alone.Font = _bundled.Font = 0;
             Spot.Dropped = false;
         }
 
@@ -71,17 +83,17 @@ namespace ProjectCE.Features.LocalMulti
             if (screen.z <= 0f) return false;
 
             PickSize(distance);
+            var sizes = Fit(_alone, _font);
             float s = _scale, width = lift > 0f ? LiftWidth : 0f, height = lift;
             if (writing)
             {
-                width = ChatArt.WritingWidth(s);
-                height = ChatArt.WritingHeight(s) + (hasText ? ChatArt.LineGap(s) : 0f);
+                width = Mathf.Max(ChatArt.WritingWidth(s), sizes.Tag.x);
+                height = ChatArt.WritingHeight(s) + (hasText ? ChatArt.LineGap(s) : TagUp * s);
             }
             if (hasText)
             {
-                var size = AloneSize();
-                width = Mathf.Max(width, size.x);
-                height += size.y;
+                width = Mathf.Max(width, Mathf.Max(sizes.Box.x + TagSide * 2f * s, sizes.Tag.x));
+                height += sizes.Box.y + TagUp * s;
                 if (!writing && lift <= 0f) height += ChatArt.BubbleTailSize(s);
             }
 
@@ -109,99 +121,107 @@ namespace ProjectCE.Features.LocalMulti
             _scale = _font / BaseFont;
             if (_style != null) return;
             _style = ChatArt.TextStyle(_avatar.ChatFont);
-            // 묶음에서는 첫 줄 앞에 닉네임이 들어가므로 왼쪽에 맞춘다.
-            _bundleStyle = new GUIStyle(_style) { alignment = TextAnchor.UpperLeft };
-            _nameStyle = new GUIStyle(_bundleStyle) { fontStyle = FontStyle.Bold, wordWrap = false };
+            _tagStyle = new GUIStyle(_style) { fontStyle = FontStyle.Bold, wordWrap = false, alignment = TextAnchor.MiddleCenter };
+        }
+
+        // 이 글자 크기로 맞추고 말풍선과 이름표의 크기를 잰다.
+        private Sizes Fit(Sizes sizes, int font)
+        {
+            _style.fontSize = font;
+            _tagStyle.fontSize = Mathf.RoundToInt(font * TagFont);
+            string name = _avatar.isLocalPlayer ? MyName : string.IsNullOrEmpty(_avatar.Nickname) ? "생존자" : _avatar.Nickname;
+            if (sizes.Font == font && sizes.Name == name) return sizes;
+            float s = font / BaseFont;
+            sizes.Font = font;
+            sizes.Name = name;
+            sizes.Tag = _tagStyle.CalcSize(new GUIContent(name)) + new Vector2(TagPadX, TagPadY) * (2f * s);
+            sizes.Box = ChatArt.MeasureTwoLines(_style, _text, s) + new Vector2(PadX, PadY) * (2f * s);
+            return sizes;
         }
 
         // ---- 혼자 뜰 때
 
-        private Vector2 AloneSize()
-        {
-            _style.fontSize = _font;
-            if (_aloneFont != _font)
-            {
-                _aloneFont = _font;
-                _aloneSize = ChatArt.MeasureTwoLines(_style, _text, _scale) + new Vector2(PadX, PadY) * (2f * _scale);
-            }
-            return _aloneSize;
-        }
-
         internal void DrawAlone(float x)
         {
+            var sizes = Fit(_alone, _font);
             float s = _scale, y = Spot.Bottom - Spot.Lift;
-            if (Spot.Writing) y = ChatArt.Writing(x, y, Spot.X, s) - ChatArt.LineGap(s);
+            if (Spot.Writing)
+            {
+                ChatArt.Writing(x, y, Spot.X, true, s);
+                y -= ChatArt.WritingHeight(s);
+                if (!Spot.HasText)
+                {
+                    float left = x - Mathf.Max(ChatArt.WritingWidth(s), sizes.Tag.x) * .5f;
+                    DrawTag(sizes, left, y - TagUp * s, s, 1f);
+                    return;
+                }
+                y -= ChatArt.LineGap(s);
+            }
             if (!Spot.HasText) return;
             bool tail = !Spot.Writing && Spot.Lift <= 0f;
             if (tail) y -= ChatArt.BubbleTailSize(s);
-            var size = AloneSize();
-            DrawBox(new Rect(x - size.x * .5f, y - size.y, size.x, size.y), Spot.X, tail, s, _text, _style);
+            var rect = new Rect(x - sizes.Box.x * .5f, y - sizes.Box.y, sizes.Box.x, sizes.Box.y);
+            // 짧은 말에 긴 닉네임이면 이름표를 가운데에 맞춰, 말풍선이 머리 위에 있고 이름표도 자리를 덜 차지하게 한다.
+            float tagX = x - Mathf.Max(sizes.Box.x * .5f + TagSide * s, sizes.Tag.x * .5f);
+            DrawBox(sizes, rect, tagX, Spot.X, tail, s);
         }
 
-        // ---- 묶였을 때: 색 점 + 닉네임 앞 5자 + 말
+        // ---- 묶였을 때
 
-        /// <summary>묶음 안에서의 크기. 글자 크기는 묶음에서 가장 가까운 사람(nearest)의 것을 쓴다.</summary>
-        internal Vector2 BundleSize(ChatBubbles nearest)
+        /// <summary>묶음 안에서 이름표를 포함한 말의 크기. 글자 크기는 묶음에서 가장 가까운 사람(nearest)의 것을 쓴다.</summary>
+        internal Vector2 LineSize(ChatBubbles nearest)
         {
+            var sizes = Fit(_bundled, nearest._font);
             float s = nearest._scale;
-            _bundleStyle.fontSize = _nameStyle.fontSize = nearest._font;
-            if (_bundleFont == nearest._font && _nameFrom == _avatar.Nickname) return _bundleSize;
-            _bundleFont = nearest._font;
-            _nameFrom = _avatar.Nickname;
-            _shortName = ShortName(_nameFrom);
-            _nameSize = _nameStyle.CalcSize(new GUIContent(_shortName));
-            // 첫 줄 앞을 빈칸으로 밀어 두고 그 자리에 점과 닉네임을 그린다. 말에 섞인 태그가 먹지 않게 글자 꾸미기(richText)는 쓰지 않는다.
-            _bundleStyle.wordWrap = false;
-            float space = _bundleStyle.CalcSize(new GUIContent("가 가")).x - _bundleStyle.CalcSize(new GUIContent("가가")).x;
-            _bundleStyle.wordWrap = true;
-            float front = (DotSize + DotGap + NameGap) * s + _nameSize.x;
-            _bundleText = new string(' ', Mathf.CeilToInt(front / Mathf.Max(1f, space))) + _text;
-            _bundleSize = ChatArt.MeasureTwoLines(_bundleStyle, _bundleText, s) + new Vector2(PadX, PadY) * (2f * s);
-            return _bundleSize;
+            return new Vector2(Mathf.Max(sizes.Box.x + TagSide * s, sizes.Tag.x), sizes.Box.y + TagUp * s);
         }
 
-        /// <summary>묶음의 한 줄을 그리고 위쪽 끝을 돌려준다.</summary>
-        internal float DrawBundled(ChatBubbles nearest, float x, float bottom, float head, bool tail)
+        /// <summary>묶음 안에서 이름표를 포함한 "..."의 크기. 꼬리는 없다.</summary>
+        internal Vector2 CloudSize(ChatBubbles nearest)
         {
-            var size = BundleSize(nearest);
-            float s = nearest._scale, dot = DotSize * .5f * s;
-            var rect = new Rect(x - size.x * .5f, bottom - size.y, size.x, size.y);
-            float alpha = DrawBox(rect, head, tail, s, _bundleText, _bundleStyle);
-            float left = rect.x + PadX * s, top = rect.y + PadY * s, middle = top + _nameSize.y * .5f;
-            var old = GUI.color;
-            // 흰색과 노랑이 크림색 말풍선에서 묻히지 않게 어두운 테두리를 두른다.
-            GUI.color = new Color(ChatArt.Ink.r, ChatArt.Ink.g, ChatArt.Ink.b, alpha);
-            ChatArt.Dot(left + dot, middle, dot);
-            var color = _avatar.NameColor;
-            GUI.color = new Color(color.r, color.g, color.b, alpha);
-            ChatArt.Dot(left + dot, middle, dot - 1.5f * s);
-            GUI.color = new Color(1f, 1f, 1f, alpha);
-            GUI.Label(new Rect(left + (DotSize + DotGap) * s, top, _nameSize.x + 2f, _nameSize.y), _shortName, _nameStyle);
-            GUI.color = old;
-            return rect.y;
+            var sizes = Fit(_bundled, nearest._font);
+            float s = nearest._scale;
+            return new Vector2(Mathf.Max(ChatArt.WritingWidth(s), sizes.Tag.x), ChatArt.WritingHeight(s) - ChatArt.CloudTailSize(s) + TagUp * s);
         }
 
-        private static string ShortName(string name)
+        /// <summary>묶음의 한 줄을 그리고 위쪽 끝을 돌려준다. 남은 왼쪽 끝(left), 나는 오른쪽 끝(right)에 맞춘다.</summary>
+        internal float DrawLine(ChatBubbles nearest, float left, float right, float bottom)
         {
-            if (string.IsNullOrEmpty(name)) return "생존자";
-            if (name.Length <= NameLength) return name;
-            // 이모지처럼 두 칸을 쓰는 글자가 반으로 잘리지 않게 한다.
-            int length = char.IsHighSurrogate(name[NameLength - 1]) ? NameLength - 1 : NameLength;
-            // "이름 (2)"처럼 빈칸에서 잘리면 빈칸은 뺀다.
-            return name.Substring(0, length).TrimEnd() + "…";
+            var sizes = Fit(_bundled, nearest._font);
+            float s = nearest._scale, side = TagSide * s;
+            bool mine = _avatar.isLocalPlayer;
+            var rect = new Rect(mine ? right - side - sizes.Box.x : left + side, bottom - sizes.Box.y, sizes.Box.x, sizes.Box.y);
+            DrawBox(sizes, rect, mine ? right - sizes.Tag.x : left, 0f, false, s);
+            return rect.y - TagUp * s;
         }
 
-        // 말풍선과 글을 그리고 지금 진하기를 돌려준다.
-        private float DrawBox(Rect rect, float head, bool tail, float s, string text, GUIStyle style)
+        /// <summary>묶음 맨 아래 왼쪽에 "..."을 그리고 위쪽 끝을 돌려준다.</summary>
+        internal float DrawCloud(ChatBubbles nearest, float left, float bottom)
+        {
+            var sizes = Fit(_bundled, nearest._font);
+            float s = nearest._scale, top = bottom - ChatArt.WritingHeight(s) + ChatArt.CloudTailSize(s) - TagUp * s;
+            ChatArt.Writing(left + ChatArt.WritingWidth(s) * .5f, bottom, 0f, false, s);
+            DrawTag(sizes, left, top, s, 1f);
+            return top;
+        }
+
+        // 말풍선과 글, 그 위에 걸친 이름표를 그린다.
+        private void DrawBox(Sizes sizes, Rect rect, float tagX, float head, bool tail, float s)
         {
             float age = Time.unscaledTime - _saidAt;
             float alpha = Mathf.Clamp01(Mathf.Min(age / FadeIn, (ChatRules.ShowSeconds - age) / FadeOut));
             ChatArt.Bubble(rect, head, tail, s, alpha);
             var old = GUI.color;
             GUI.color = new Color(1f, 1f, 1f, alpha);
-            GUI.Label(new Rect(rect.x + PadX * s, rect.y + PadY * s, rect.width - PadX * 2f * s, rect.height - PadY * 2f * s), text, style);
+            GUI.Label(new Rect(rect.x + PadX * s, rect.y + PadY * s, rect.width - PadX * 2f * s, rect.height - PadY * 2f * s), _text, _style);
             GUI.color = old;
-            return alpha;
+            DrawTag(sizes, tagX, rect.y - TagUp * s, s, alpha);
+        }
+
+        private void DrawTag(Sizes sizes, float x, float y, float s, float alpha)
+        {
+            Named = true;
+            ChatArt.Tag(new Rect(x, y, sizes.Tag.x, sizes.Tag.y), sizes.Name, _tagStyle, _avatar.NameColor, s, alpha);
         }
     }
 }

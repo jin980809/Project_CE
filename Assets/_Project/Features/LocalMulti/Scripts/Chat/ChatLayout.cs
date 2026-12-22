@@ -6,7 +6,7 @@ namespace ProjectCE.Features.LocalMulti
 {
     /// <summary>
     /// 말풍선이 서로, 그리고 화면 UI와 겹치지 않게 자리를 정한다(제안서 12-22).
-    /// 조금 겹치면 자기 폭의 절반까지 옆으로 밀고, 더 밀어야 하면 겹친 사람들 것을 한 묶음으로 쌓는다. 묶음에 닿은 것은 그 묶음에 합친다.
+    /// 조금 겹치면 자기 폭의 절반까지 옆으로 밀고, 더 밀어야 하면 겹친 사람들 것을 한 묶음으로 쌓는다(남은 왼쪽, 나는 오른쪽). 묶음에 닿은 것은 그 묶음에 합친다.
     /// 그래도 자리가 없으면 오래된 말부터 치운다. 겹쳐서 보여 주는 일은 없다.
     /// 매 프레임 처음부터 다시 정하되, 지난 프레임에 묶여 있던 사람끼리는 더 넉넉히 떨어져야 풀어 경계에서 깜빡이지 않게 한다.
     /// </summary>
@@ -17,6 +17,10 @@ namespace ProjectCE.Features.LocalMulti
         private const float Gap = 6f, Swap = 24f, Sticky = 14f, Edge = 4f, Return = 10f;
         // 묶음이 풀리려면 절반의 이만큼 안에서 비킬 수 있어야 한다.
         private const float ReleaseShare = .75f;
+        // 묶음을 가장 넓은 말보다 이만큼 넓게 잡아, 폭이 비슷한 말끼리도 왼쪽·오른쪽이 구분되게 한다.
+        private const float BundleSpare = 60f;
+        // "..."의 주인은 다른 사람이 이만큼(m) 더 가까워져야 바꾼다.
+        private const float WriterHold = 1f;
 
         private static readonly Comparison<ChatSpot> NewestFirst = (a, b) => b.At.CompareTo(a.At);
 
@@ -27,7 +31,7 @@ namespace ProjectCE.Features.LocalMulti
         private readonly Stack<ChatGroup> _pool = new Stack<ChatGroup>();
         private readonly List<Block> _blocks = new List<Block>();
         private readonly List<Vector2> _free = new List<Vector2>();
-        private readonly Func<ChatSpot, ChatSpot, Vector2> _lineSize;
+        private readonly Func<ChatSpot, ChatSpot, Vector2> _lineSize, _cloudSize;
         private readonly Comparison<ChatSpot> _byOrder;
         private double[] _want = new double[8], _low = new double[8], _high = new double[8];
         private int[] _start = new int[8];
@@ -44,9 +48,11 @@ namespace ProjectCE.Features.LocalMulti
         /// <summary>화면에 띄울 덩어리들. Arrange가 채운다.</summary>
         internal List<ChatGroup> Groups => _groups;
 
-        /// <param name="lineSize">묶음 안에서 한 사람의 말 크기. (말한 사람, 가장 가까운 사람)</param>
-        internal ChatLayout(Func<ChatSpot, ChatSpot, Vector2> lineSize)
+        /// <param name="lineSize">묶음 안에서 이름표를 포함한 한 사람의 말 크기. (말한 사람, 가장 가까운 사람)</param>
+        /// <param name="cloudSize">묶음 안에서 이름표를 포함한 "..."의 크기. (쓰는 사람, 가장 가까운 사람)</param>
+        internal ChatLayout(Func<ChatSpot, ChatSpot, Vector2> lineSize, Func<ChatSpot, ChatSpot, Vector2> cloudSize)
         {
+            _cloudSize = cloudSize;
             _lineSize = lineSize;
             _byOrder = (a, b) => _order.IndexOf(a).CompareTo(_order.IndexOf(b));
         }
@@ -88,7 +94,7 @@ namespace ProjectCE.Features.LocalMulti
                 var spot = _order[i];
                 if (spots.Contains(spot)) continue;
                 spot.Bundle = 0;
-                spot.Anchor = spot.Hidden = spot.Shown = false;
+                spot.Anchor = spot.Writer = spot.Hidden = spot.Shown = false;
                 _order.RemoveAt(i);
             }
             foreach (var spot in spots)
@@ -312,12 +318,12 @@ namespace ProjectCE.Features.LocalMulti
             var anchor = group.Anchor;
             var near = group.Nearest;
             group.Lines.Clear();
-            group.Writing = false;
+            group.Writer = null;
             float bottom = float.MaxValue, left = float.MaxValue, right = float.MinValue;
             foreach (var member in group.Members)
             {
                 if (member.HasText) group.Lines.Add(member);
-                group.Writing |= member.Writing;
+                if (member.Writing && (group.Writer == null || WriterDistance(member) < WriterDistance(group.Writer))) group.Writer = member;
                 // 묶인 사람들의 이름표를 모두 피해 그 위에서 시작한다.
                 bottom = Mathf.Min(bottom, member.Bottom - member.Lift);
                 left = Mathf.Min(left, member.X);
@@ -330,23 +336,24 @@ namespace ProjectCE.Features.LocalMulti
 
             float s = near.Scale, cloudBottom = anchor.Lift > 0f ? anchor.Bottom : bottom;
             float margin = (anchor.Hidden ? Edge + Return : Edge) * _s;
-            int least = group.Writing || anchor.Lift > 0f ? 0 : 1;
+            int least = group.Writer != null || anchor.Lift > 0f ? 0 : 1;
             // 자리가 없으면 가장 오래된 말부터 뺀다.
             for (int count = Mathf.Min(group.Lines.Count, ChatRules.BundleLines); count >= least; count--)
             {
                 float width = anchor.LiftWidth, top = bottom;
-                if (group.Writing)
+                if (group.Writer != null)
                 {
-                    width = Mathf.Max(width, ChatArt.WritingWidth(s));
-                    top -= ChatArt.WritingHeight(s) + ChatArt.LineGap(s);
+                    var size = _cloudSize(group.Writer, near);
+                    width = Mathf.Max(width, size.x);
+                    top -= size.y + (count > 0 ? ChatArt.LineGap(s) : 0f);
                 }
-                else if (anchor.Lift <= 0f) top -= ChatArt.BubbleTailSize(s);
                 for (int i = 0; i < count; i++)
                 {
                     var size = _lineSize(group.Lines[i], near);
                     width = Mathf.Max(width, size.x);
                     top -= size.y + (i > 0 ? ChatArt.LineGap(s) : 0f);
                 }
+                width += BundleSpare * s;
                 if (top < margin || !FindFree(group.Center, width * .5f, width, top, cloudBottom, margin, out float low, out float high)) continue;
                 float x = Mathf.Clamp(group.Center, low, high);
                 group.Area = new Rect(x - width * .5f, top, width, cloudBottom - top);
@@ -356,6 +363,8 @@ namespace ProjectCE.Features.LocalMulti
             }
             group.Hidden = true;
         }
+
+        private static float WriterDistance(ChatSpot spot) => spot.Distance - (spot.Writer ? WriterHold : 0f);
 
         // 미끄러지던 자리를 이어 갈 사람. 내가 있으면 나, 없으면 가장 가까운 사람. 이미 기준이던 사람이 있으면 묶음이 풀릴 때까지 그대로 둬 튀지 않게 한다.
         private static void PickAnchor(ChatGroup group)
@@ -377,7 +386,7 @@ namespace ProjectCE.Features.LocalMulti
             foreach (var spot in _order)
             {
                 spot.Bundle = 0;
-                spot.Anchor = false;
+                spot.Anchor = spot.Writer = false;
                 spot.Hidden = true;
             }
             for (int g = _groups.Count - 1; g >= 0; g--)
@@ -393,6 +402,7 @@ namespace ProjectCE.Features.LocalMulti
                         if (!group.Hidden && member.HasText && !group.Lines.Contains(member)) member.Dropped = true;
                     }
                     group.Anchor.Anchor = true;
+                    if (group.Writer != null) group.Writer.Writer = true;
                 }
                 if (group.Hidden)
                 {
@@ -466,8 +476,8 @@ namespace ProjectCE.Features.LocalMulti
         {
             group.Members.Clear();
             group.Lines.Clear();
-            group.Anchor = group.Nearest = null;
-            group.Bundled = group.Writing = group.Hidden = false;
+            group.Anchor = group.Nearest = group.Writer = null;
+            group.Bundled = group.Hidden = false;
             _pool.Push(group);
         }
     }

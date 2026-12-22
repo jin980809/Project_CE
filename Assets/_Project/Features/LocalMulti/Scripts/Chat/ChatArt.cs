@@ -13,7 +13,7 @@ namespace ProjectCE.Features.LocalMulti
         private static readonly Color CloudEdge = new Color(.42f, .38f, .33f, 1f);
 
         private const int DotSize = 64, TailWidth = 16, TailHeight = 12;
-        private const float Corner = 11f, TailLean = 14f;
+        private const float Corner = 11f, TailLean = 14f, Border = 1.6f, TagCorner = 6f;
 
         private static Texture2D _dot, _tail;
 
@@ -32,7 +32,7 @@ namespace ProjectCE.Features.LocalMulti
         {
             var style = new GUIStyle(GUI.skin.label)
             {
-                alignment = TextAnchor.UpperCenter,
+                alignment = TextAnchor.UpperLeft,
                 wordWrap = true,
                 // 남이 보낸 <size=999> 같은 태그가 먹지 않게 끈다.
                 richText = false,
@@ -53,7 +53,7 @@ namespace ProjectCE.Features.LocalMulti
             return new Vector2(width, style.CalcHeight(content, width));
         }
 
-        /// <summary>말풍선 글자 한 줄의 최대 너비. 40자와 닉네임이 두 줄에 들어간다(12-22).</summary>
+        /// <summary>말풍선 글자 한 줄의 최대 너비. 40자가 두 줄에 들어간다(12-22).</summary>
         internal const float MaxTextWidth = 360f;
 
         internal static float LineGap(float s) => 5f * s;
@@ -73,11 +73,12 @@ namespace ProjectCE.Features.LocalMulti
             return size;
         }
 
-        /// <summary>쓰는 중 구름을 그리고 위쪽 끝을 돌려준다. tailX는 머리의 가로 자리.</summary>
-        internal static float Writing(float x, float bottom, float tailX, float s)
+        /// <summary>쓰는 중 구름을 그린다. bottom은 꼬리까지 포함한 아래쪽 끝, tailX는 머리의 가로 자리. 묶음에서는 꼬리를 그리지 않는다.</summary>
+        internal static void Writing(float x, float bottom, float tailX, bool tail, float s)
         {
+            if (!tail) bottom += CloudTailSize(s);
             float edge = CloudEdgeSize(s), width = 34f * s, height = 8f * s;
-            Cloud(new Rect(x - width * .5f, bottom - CloudTailSize(s) - edge - height, width, height), tailX, s);
+            Cloud(new Rect(x - width * .5f, bottom - CloudTailSize(s) - edge - height, width, height), tailX, s, tail);
             var old = GUI.color;
             for (int i = 0; i < 3; i++)
             {
@@ -87,51 +88,75 @@ namespace ProjectCE.Features.LocalMulti
                 Dot(x + (i - 1) * 12f * s, bottom - CloudTailSize(s) - edge - height * .5f, 3.2f * s);
             }
             GUI.color = old;
-            return bottom - WritingHeight(s);
         }
 
+        /// <summary>둥근 말풍선. 밝은 모래 위에서도 묻히지 않게 어두운 테두리를 두른다(12-22). tailX는 머리의 가로 자리.</summary>
         internal static void Bubble(Rect rect, float tailX, bool tail, float s, float alpha)
         {
             Prepare();
             // 몸통과 꼬리가 만나는 곳이 픽셀 사이에 걸치지 않게 한다.
-            rect = new Rect(Mathf.Round(rect.x), Mathf.Round(rect.y), Mathf.Ceil(rect.width), Mathf.Ceil(rect.height));
+            rect = Snap(rect);
             var old = GUI.color;
+            float border = BorderSize(s);
             Rounded(new Rect(rect.x + 2f * s, rect.y + 3f * s, rect.width, rect.height), Corner * s, new Color(0f, 0f, 0f, .25f * alpha));
-            var paper = new Color(Paper.r, Paper.g, Paper.b, alpha);
+            Color paper = Fade(Paper, alpha), ink = Fade(Ink, alpha);
             Rounded(rect, Corner * s, paper);
+            Rounded(rect, Corner * s, ink, border);
             if (tail)
             {
                 float half = BubbleTailSize(s) * .6f;
                 // 화면 가장자리에서 말풍선이 밀려도 꼬리는 말풍선에 붙어 있게 한다.
                 float x = Mathf.Clamp(tailX, rect.x + Corner * s + half, rect.xMax - Corner * s - half);
-                GUI.color = paper;
                 // 말풍선이 옆으로 비켜났으면 꼬리 끝을 머리 쪽으로 기울인다. 뿌리는 그대로 두고 끝만 옮긴다.
-                float top = rect.yMax - 1f, lean = Mathf.Clamp(tailX - x, -TailLean * s, TailLean * s) / (BubbleTailSize(s) + 1f);
+                float top = rect.yMax - border, height = BubbleTailSize(s) + border, lean = Mathf.Clamp(tailX - x, -TailLean * s, TailLean * s) / height;
                 var matrix = GUI.matrix;
                 var slant = Matrix4x4.identity;
                 slant.m01 = lean;
                 slant.m03 = -lean * top;
                 GUI.matrix = matrix * slant;
-                GUI.DrawTexture(new Rect(x - half, rect.yMax - 1f, half * 2f, BubbleTailSize(s) + 1f), _tail);
+                GUI.color = ink;
+                GUI.DrawTexture(new Rect(x - half, top, half * 2f, height), _tail);
+                // 속을 조금 작게 덮어 테두리만 남기고, 말풍선 아래쪽 선도 꼬리 자리에서는 지운다.
+                float inner = half - border * 1.2f;
+                GUI.color = paper;
+                GUI.DrawTexture(new Rect(x - inner, top, inner * 2f, height * inner / half), _tail);
                 GUI.matrix = matrix;
             }
             GUI.color = old;
         }
 
+        /// <summary>말풍선 모서리에 붙는 색 이름표. 글자는 어두운색이라 노랑·흰색에서도 읽힌다.</summary>
+        internal static void Tag(Rect rect, string name, GUIStyle style, Color color, float s, float alpha)
+        {
+            rect = Snap(rect);
+            var old = GUI.color;
+            Rounded(rect, TagCorner * s, Fade(color, alpha));
+            Rounded(rect, TagCorner * s, Fade(Ink, alpha), BorderSize(s));
+            GUI.color = new Color(1f, 1f, 1f, alpha);
+            GUI.Label(rect, name, style);
+            GUI.color = old;
+        }
+
+        private static float BorderSize(float s) => Mathf.Max(1f, Mathf.Round(Border * s));
+
+        private static Rect Snap(Rect r) => new Rect(Mathf.Round(r.x), Mathf.Round(r.y), Mathf.Ceil(r.width), Mathf.Ceil(r.height));
+
+        private static Color Fade(Color color, float alpha) => new Color(color.r, color.g, color.b, alpha);
+
         /// <summary>body 둘레에 동그라미를 이어 붙인 구름. tailX는 머리의 가로 자리.</summary>
-        internal static void Cloud(Rect body, float tailX, float s)
+        internal static void Cloud(Rect body, float tailX, float s, bool tail = true)
         {
             Prepare();
             var old = GUI.color;
             // 테두리를 먼저 다 그린 뒤 속을 채워야 동그라미끼리 겹친 자리에 선이 남지 않는다.
-            CloudPass(body, tailX, s, 1.6f * s, CloudEdge);
-            CloudPass(body, tailX, s, 0f, Paper);
+            CloudPass(body, tailX, tail, s, 1.6f * s, CloudEdge);
+            CloudPass(body, tailX, tail, s, 0f, Paper);
             GUI.color = Paper;
             GUI.DrawTexture(body, Texture2D.whiteTexture);
             GUI.color = old;
         }
 
-        private static void CloudPass(Rect body, float tailX, float s, float grow, Color color)
+        private static void CloudPass(Rect body, float tailX, bool tail, float s, float grow, Color color)
         {
             GUI.color = color;
             float step = 17f * s;
@@ -149,21 +174,23 @@ namespace ProjectCE.Features.LocalMulti
                 Dot(body.x, y, Puff(i, s) + grow);
                 Dot(body.xMax, y, Puff(i + 1, s) + grow);
             }
+            if (!tail) return;
             float bottom = body.yMax + CloudEdgeSize(s);
-            float tail = Mathf.Clamp(tailX, body.x, body.xMax);
-            Dot(tail + 3f * s, bottom + 5f * s, 5f * s + grow);
-            Dot(tail, bottom + 15f * s, 3f * s + grow);
+            float at = Mathf.Clamp(tailX, body.x, body.xMax);
+            Dot(at + 3f * s, bottom + 5f * s, 5f * s + grow);
+            Dot(at, bottom + 15f * s, 3f * s + grow);
         }
 
         // 크기가 번갈아 달라야 구름처럼 보인다. 가장 큰 것도 CloudEdgeSize를 넘지 않는다.
         private static float Puff(int i, float s) => (i % 2 == 0 ? 11.5f : 14.5f) * s;
 
-        internal static void Dot(float x, float y, float radius) =>
+        private static void Dot(float x, float y, float radius) =>
             GUI.DrawTexture(new Rect(x - radius, y - radius, radius * 2f, radius * 2f), _dot);
 
         // 조각을 이어 붙이면 좌표가 소수점일 때 이음매에 줄이 보이므로, 둥근 사각형을 한 번에 그린다.
-        private static void Rounded(Rect r, float corner, Color color) =>
-            GUI.DrawTexture(r, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, color, 0f, corner);
+        // border를 주면 그 두께의 테두리만 그린다.
+        private static void Rounded(Rect r, float corner, Color color, float border = 0f) =>
+            GUI.DrawTexture(r, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, color, border, corner);
 
         private static void Prepare()
         {
