@@ -272,9 +272,35 @@ namespace ProjectCE.Features.LocalMulti
             NetworkClient.ReplaceHandler<Msg.ItemSnapshot>(OnItemSnapshot);
             NetworkClient.ReplaceHandler<Msg.DigApplied>(OnDigApplied);
             NetworkClient.ReplaceHandler<Msg.DigSnapshot>(OnDigSnapshot);
+            NetworkClient.ReplaceHandler<Msg.RequestDenied>(OnRequestDenied);
         }
 
         internal static int SlotOf(NetworkConnectionToClient conn) => conn?.authenticationData is LocalPlayerInfo info ? info.Slot : -1;
+
+        // ---- 거절 알리기 (다른 동기화도 같이 씀) ----
+
+        /// <summary>방장: 부탁을 거절했다고 그 사람에게 알린다.</summary>
+        internal static void Deny(NetworkConnectionToClient conn, Msg.DenyReason reason)
+        {
+            if (conn != null) conn.Send(new Msg.RequestDenied { Reason = (byte)reason });
+        }
+
+        private static void OnRequestDenied(Msg.RequestDenied msg)
+        {
+            var reason = (Msg.DenyReason)msg.Reason;
+            Debug.Log($"[LocalMulti] 방장이 거절함: {reason}");
+            // 거리는 방장이 아는 내 위치로 잰다. 접속이 느리면 조금 늦게 따라오므로 잠시 뒤 다시 하면 된다.
+            string text = reason switch
+            {
+                Msg.DenyReason.PickupTooFar => "아직 주울 수 없어요. 가까이에서 잠시 기다려 주세요",
+                Msg.DenyReason.FuelTooFar => "방장과 위치가 맞지 않아요. 잠시 뒤 다시 해 주세요",
+                Msg.DenyReason.ReviveTooFar => "동료와 거리가 맞지 않아요. 가까이에서 다시 깨워 주세요",
+                Msg.DenyReason.ReviveTooShort => "연결이 느려 깨우지 못했어요. 다시 깨워 주세요",
+                _ => null,
+            };
+            // key를 주어 자동 줍기가 되풀이해 거절돼도 한 줄만 뜬다.
+            ProjectCE.Shared.UI.GameNotice.Post(text, key: "request-denied");
+        }
 
         // ---- 방장 ----
 
@@ -348,7 +374,11 @@ namespace ProjectCE.Features.LocalMulti
 
         private void Grant(NetworkConnectionToClient conn, long id, GroundItem item)
         {
-            if (!HostAuthority.HostAuthorityServer.InReach(conn, item.transform.position, HostAuthority.ReachRule.Pickup, "줍기")) return;
+            if (!HostAuthority.HostAuthorityServer.InReach(conn, item.transform.position, HostAuthority.ReachRule.Pickup, "줍기"))
+            {
+                Deny(conn, Msg.DenyReason.PickupTooFar);
+                return;
+            }
             _claimed.Add(id);
             _yielding.Remove(id);
             HostAuthority.HostAuthorityServer.Granted(conn, item.Type, item.Amount, item.Durability);

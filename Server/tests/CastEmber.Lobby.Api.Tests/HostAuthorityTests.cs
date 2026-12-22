@@ -625,6 +625,29 @@ public class HostAuthorityTests
     }
 
     [Fact]
+    public void Fracture_heals_over_time_and_fatigue_clears_after_sleep()
+    {
+        var v = new TrustedVitals();
+        var hurt = V();
+        hurt.Fracture = 60;
+        hurt.Fatigue = 20;
+        hurt.Awake = 2000;
+        v.Accept(hurt, 0f, Limits, false);
+
+        var log = new List<string>();
+        var healed = V(); // 1초 만에 골절이 나음: 믿지 않는다. 피로는 자고 나면 한 번에 풀리므로 믿는다
+        v.Accept(healed, 1f, Limits, false, log);
+        Assert.Single(log);
+        Assert.True(v.Value.Fracture > 50f);
+        Assert.Equal(0f, v.Value.Fatigue);
+        Assert.Equal(0f, v.Value.Awake);
+
+        var broken = V();
+        broken.Fatigue = float.NaN;
+        Assert.False(v.Accept(broken, 2f, Limits, false));
+    }
+
+    [Fact]
     public void Waking_from_faint_allows_wake_values_after_faint_time()
     {
         var v = new TrustedVitals();

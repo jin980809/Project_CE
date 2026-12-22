@@ -212,6 +212,9 @@ namespace ProjectCE.Features.Survival
             Temperature = Warmth.Current,
             Bleeding = Effects.Left(SurvivorStatusEffects.Effect.Bleeding),
             Venom = Effects.Left(SurvivorStatusEffects.Effect.Venom),
+            Fracture = Effects.Left(SurvivorStatusEffects.Effect.Fracture),
+            Fatigue = Fatigue,
+            Awake = awake,
         };
 
         /// <summary>저장본·방장이 보낸 수치로 맞춘다. 숫자가 아닌 값이 있으면 아무것도 바꾸지 않고 false.</summary>
@@ -221,6 +224,10 @@ namespace ProjectCE.Features.Survival
             Effects.Reset();
             Effects.Restore(SurvivorStatusEffects.Effect.Bleeding, vitals.Bleeding);
             Effects.Restore(SurvivorStatusEffects.Effect.Venom, vitals.Venom);
+            Effects.Restore(SurvivorStatusEffects.Effect.Fracture, vitals.Fracture);
+            Fatigue = Mathf.Clamp(vitals.Fatigue, 0, Tuning.FatigueMax);
+            awake = Mathf.Max(0, vitals.Awake);
+            slept = 0;
             Hunger.Reset(vitals.Hunger);
             Thirst.Reset(vitals.Thirst);
             Warmth.Restore(vitals.Temperature);

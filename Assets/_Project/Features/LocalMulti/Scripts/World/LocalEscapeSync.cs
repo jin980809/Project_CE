@@ -152,9 +152,19 @@ namespace ProjectCE.Features.LocalMulti
             }
         }
 
-        private static void Broadcast(FuelCan can, float yaw)
+        private static void Broadcast(FuelCan can, float yaw) => NetworkServer.SendToReady(UpdateOf(can, yaw));
+
+        private static void Resend(NetworkConnectionToClient conn, FuelCan can)
         {
-            NetworkServer.SendToReady(new Msg.FuelCanUpdate
+            // 방장 자신은 늘 방장 상태를 보고 있다.
+            if (!(conn is LocalConnectionToClient)) conn.Send(UpdateOf(can, can.transform.eulerAngles.y));
+        }
+
+        private static void DenyFar(NetworkConnectionToClient conn) => LocalWorldSync.Deny(conn, Msg.DenyReason.FuelTooFar);
+
+        private static Msg.FuelCanUpdate UpdateOf(FuelCan can, float yaw)
+        {
+            return new Msg.FuelCanUpdate
             {
                 Index = can.Index,
                 State = (byte)can.State,
@@ -162,7 +172,7 @@ namespace ProjectCE.Features.LocalMulti
                 Ground = can.Bottom,
                 Yaw = can.State == FuelCanState.Resting ? can.transform.eulerAngles.y : yaw,
                 Liters = EscapeFuel.Liters,
-            });
+            };
         }
 
         /// <summary>방장: 막 들어온 참가자에게 옮겨진 통과 연료 합계를 보낸다.</summary>
@@ -220,22 +230,24 @@ namespace ProjectCE.Features.LocalMulti
             if (can == null) return;
             int slot = LocalWorldSync.SlotOf(conn);
             // 방장 판정: 들 때는 통에, 내려놓을 때는 그 자리에, 부을 때는 기장에게 손이 닿는지.
-            // 멀면 아무것도 하지 않는다(부탁한 사람 화면은 방장 소식이 올 때까지 그대로라 되돌릴 것이 없음).
+            // 멀면 거절을 알린다(부탁한 사람 화면은 방장 소식이 올 때까지 그대로라 되돌릴 것이 없음).
+            // 통 상태가 서로 다르면 방장 상태를 그 사람에게 다시 보내 맞춘다.
             switch (msg.Action)
             {
                 case PickUp:
-                    if (can.State != FuelCanState.Resting) return; // 이미 누가 듦
-                    if (!HostAuthority.HostAuthorityServer.AllowFuelCan(conn, can.Bottom, "연료통 들기")) return;
+                    if (can.State != FuelCanState.Resting) { Resend(conn, can); return; } // 이미 누가 듦
+                    if (!HostAuthority.HostAuthorityServer.AllowFuelCan(conn, can.Bottom, "연료통 들기")) { DenyFar(conn); return; }
                     EscapeFuel.ApplyPickUp(can.Index, slot);
                     break;
                 case PutDown:
-                    if (can.State != FuelCanState.Carried || can.CarrierSlot != slot) return;
-                    if (!HostAuthority.HostAuthorityServer.AllowFuelCan(conn, msg.Ground, "연료통 내려놓기")) return;
+                    if (can.State != FuelCanState.Carried || can.CarrierSlot != slot) { Resend(conn, can); return; }
+                    if (!HostAuthority.HostAuthorityServer.AllowFuelCan(conn, msg.Ground, "연료통 내려놓기")) { DenyFar(conn); return; }
                     EscapeFuel.ApplyRest(can.Index, msg.Ground, msg.Yaw);
                     break;
                 case Pour:
-                    if (can.State != FuelCanState.Carried || can.CarrierSlot != slot || EscapeFuel.Full) return;
-                    if (ProjectCE.Core.EscapeSites.HasCaptain && !HostAuthority.HostAuthorityServer.AllowFuelCan(conn, ProjectCE.Core.EscapeSites.CaptainPosition, "연료 붓기")) return;
+                    if (EscapeFuel.Full) return;
+                    if (can.State != FuelCanState.Carried || can.CarrierSlot != slot) { Resend(conn, can); return; }
+                    if (ProjectCE.Core.EscapeSites.HasCaptain && !HostAuthority.HostAuthorityServer.AllowFuelCan(conn, ProjectCE.Core.EscapeSites.CaptainPosition, "연료 붓기")) { DenyFar(conn); return; }
                     EscapeFuel.ApplyPour(can.Index, EscapeFuel.LitersAfterPour(can), slot);
                     NetworkServer.SendToReady(new Msg.FuelCanUpdate
                     {

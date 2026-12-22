@@ -13,6 +13,7 @@ namespace ProjectCE.Features.HostAuthority
     /// - 포만감·수분: 가방에서 음식·물이 빠진 만큼(<see cref="AddFood"/>). 수분은 물가에 있으면 손으로 떠 마신 만큼도.
     /// - 체온: 오르내리는 최대 속도까지.
     /// - 상태이상: 남은 시간이 쉬기 배율로 줄어드는 만큼. 출혈은 붕대·바닷물이 빠졌으면 바로 멎어도 된다.
+    /// - 피로: 침대에서 자면 한 번에 풀리는데 방장은 누가 자는지 재지 않으므로 보고를 그대로 믿는다.
     /// 나빠지는 쪽은 그대로 믿는다(자기 손해). 섬 세이브에는 이 믿는 값을 쓴다.
     ///
     /// Unity 없이 도는 순수 코드다(서버 테스트 프로젝트에서 자동 테스트).
@@ -111,6 +112,7 @@ namespace ProjectCE.Features.HostAuthority
                 next.FoodPoisoning = Heal("식중독", was.FoodPoisoning, reported.FoodPoisoning, decay, unexplained);
                 // 경직은 쉬어도 빨리 풀리지 않는다.
                 next.Stiff = Heal("경직", was.Stiff, reported.Stiff, dt, unexplained);
+                next.Fracture = Heal("골절", was.Fracture, reported.Fracture, decay, unexplained);
                 if (cured && reported.Bleeding <= 0 && was.Bleeding > 0) _cureUntil = float.NegativeInfinity;
             }
 
@@ -156,6 +158,9 @@ namespace ProjectCE.Features.HostAuthority
             v.Venom = Math.Max(0, v.Venom);
             v.FoodPoisoning = Math.Max(0, v.FoodPoisoning);
             v.Stiff = Math.Max(0, v.Stiff);
+            v.Fracture = Math.Max(0, v.Fracture);
+            v.Fatigue = Math.Min(Max, Math.Max(0, v.Fatigue));
+            v.Awake = Math.Max(0, v.Awake);
             return v;
         }
     }
