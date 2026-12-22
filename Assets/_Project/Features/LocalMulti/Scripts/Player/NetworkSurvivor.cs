@@ -756,7 +756,7 @@ namespace ProjectCE.Features.LocalMulti
             if (!_down && _bubbles != null && _bubbles.Named) return;
             var cam = Camera.main;
             if (cam == null) return;
-            var head = transform.position + Vector3.up * (_down ? .7f : NameHeight);
+            var head = ChatPoint;
             if ((cam.transform.position - head).sqrMagnitude > _nameDistance * _nameDistance) return;
             var screen = cam.WorldToScreenPoint(head);
             if (screen.z <= 0f) return;

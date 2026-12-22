@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Mirror;
+using ProjectCE.Features.Hunting;
 using UnityEngine;
 
 namespace ProjectCE.Features.LocalMulti
@@ -11,6 +12,14 @@ namespace ProjectCE.Features.LocalMulti
     {
         [SyncVar] private bool _chatting;
 
+        // 머리 뼈(목 위)에서 이름표까지의 높이, 이보다 덜 내려갔으면 선 것으로 보는 만큼(m), 높이가 따라가는 빠르기.
+        private const float OverHead = .55f, StandSlack = .25f, HeadSharpness = 8f, DownHeight = .7f;
+
+        private float _headHeight = NameHeight;
+        private int _headFrame = -10;
+        private bool _seated;
+        private Transform _myHead;
+
         private readonly Queue<double> _heard = new Queue<double>();
         private ChatBubbles _bubbles;
 
@@ -18,7 +27,44 @@ namespace ProjectCE.Features.LocalMulti
         internal bool Chatting => _chatting;
 
         /// <summary>말풍선이 뜨는 머리 위 자리. 이름표와 같다.</summary>
-        internal Vector3 ChatPoint => transform.position + Vector3.up * (_down ? .7f : NameHeight);
+        internal Vector3 ChatPoint => transform.position + Vector3.up * HeadHeight;
+
+        /// <summary>발에서 이름표까지의 높이. 앉거나 누우면 머리를 따라 내려온다(12-22). 말풍선과 이름표가 같이 쓴다.</summary>
+        private float HeadHeight
+        {
+            get
+            {
+                if (_down) return DownHeight;
+                if (_headFrame == Time.frameCount) return _headHeight;
+                // 한동안 그리지 않았으면 미끄러지지 않고 바로 맞춘다.
+                bool jump = Time.frameCount - _headFrame > 5;
+                _headFrame = Time.frameCount;
+                float want = WantedHeadHeight();
+                _headHeight = jump ? want : Mathf.Lerp(_headHeight, want, 1f - Mathf.Exp(-HeadSharpness * Time.deltaTime));
+                return _headHeight;
+            }
+        }
+
+        private float WantedHeadHeight()
+        {
+            float height = NameHeight;
+            if (isLocalPlayer)
+            {
+                // 내 아바타에는 모델이 없으므로 내 생존자의 머리를 본다.
+                var body = LocalIslandBootstrap.LocalSurvivor;
+                if (_myHead == null && body != null) _myHead = SurvivorBody.Bone(body, "Head");
+                if (_myHead != null && body != null) height = _myHead.position.y - body.position.y + OverHead;
+            }
+            else if (_headBone != null) height = _headBone.position.y - _model.position.y + _modelPosition.y + OverHead;
+            height = Mathf.Clamp(height, DownHeight, NameHeight);
+            // 걷거나 일할 때 머리가 흔들리는 것까지 따라가면 글자가 떨린다. 앉거나 누웠을 때만 따라가고,
+            // 앉은 채 먹거나 마셔서 동작이 바뀌어도 일어날 때까지는 그대로 따라간다.
+            bool low = height < NameHeight - StandSlack;
+            var activity = (SurvivorMotion.Activity)_activity;
+            _seated = low && (_seated || activity is SurvivorMotion.Activity.Sit or SurvivorMotion.Activity.RodSit or SurvivorMotion.Activity.Sleep)
+                && activity != SurvivorMotion.Activity.Swim && !SurvivorMotion.OnLadder(activity);
+            return _seated ? height : NameHeight;
+        }
 
         internal Font ChatFont => _font;
 
