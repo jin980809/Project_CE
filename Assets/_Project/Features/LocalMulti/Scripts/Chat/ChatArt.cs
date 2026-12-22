@@ -13,7 +13,7 @@ namespace ProjectCE.Features.LocalMulti
         private static readonly Color CloudEdge = new Color(.42f, .38f, .33f, 1f);
 
         private const int DotSize = 64, TailWidth = 16, TailHeight = 12;
-        private const float Corner = 11f;
+        private const float Corner = 11f, TailLean = 14f;
 
         private static Texture2D _dot, _tail;
 
@@ -68,7 +68,15 @@ namespace ProjectCE.Features.LocalMulti
                 // 화면 가장자리에서 말풍선이 밀려도 꼬리는 말풍선에 붙어 있게 한다.
                 float x = Mathf.Clamp(tailX, rect.x + Corner * s + half, rect.xMax - Corner * s - half);
                 GUI.color = paper;
+                // 말풍선이 옆으로 비켜났으면 꼬리 끝을 머리 쪽으로 기울인다. 뿌리는 그대로 두고 끝만 옮긴다.
+                float top = rect.yMax - 1f, lean = Mathf.Clamp(tailX - x, -TailLean * s, TailLean * s) / (BubbleTailSize(s) + 1f);
+                var matrix = GUI.matrix;
+                var slant = Matrix4x4.identity;
+                slant.m01 = lean;
+                slant.m03 = -lean * top;
+                GUI.matrix = matrix * slant;
                 GUI.DrawTexture(new Rect(x - half, rect.yMax - 1f, half * 2f, BubbleTailSize(s) + 1f), _tail);
+                GUI.matrix = matrix;
             }
             GUI.color = old;
         }

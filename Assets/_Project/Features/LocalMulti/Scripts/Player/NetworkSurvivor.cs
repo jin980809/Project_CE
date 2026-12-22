@@ -748,6 +748,8 @@ namespace ProjectCE.Features.LocalMulti
         private void OnGUI()
         {
             if (isLocalPlayer || string.IsNullOrEmpty(_nickname)) return;
+            // 말풍선 안에 이름이 적혀 있으면 같은 이름을 두 번 보이지 않는다.
+            if (_bubbles != null && _bubbles.ShowsName) return;
             var cam = Camera.main;
             if (cam == null) return;
             var head = transform.position + Vector3.up * (_down ? .7f : NameHeight);
@@ -766,7 +768,7 @@ namespace ProjectCE.Features.LocalMulti
             }
             _nameStyle.fontSize = _shadowStyle.fontSize = Mathf.RoundToInt(15 * scale);
             var rect = new Rect(screen.x - 120f * scale, Screen.height - screen.y - 14f * scale, 240f * scale, 28f * scale);
-            string label = _down ? _nickname + " (기절)" : _nickname;
+            string label = ShownName;
             GUI.Label(new Rect(rect.x + 1.5f, rect.y + 1.5f, rect.width, rect.height), label, _shadowStyle);
             GUI.Label(rect, label, _nameStyle);
         }

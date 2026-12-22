@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace ProjectCE.Features.LocalMulti
 {
-    // 근거리 채팅의 네트워크 쪽. 그리기는 ChatBubbles, 입력은 ChatInput이 한다.
+    // 근거리 채팅의 네트워크 쪽. 그리기는 ChatBubbles와 ChatHud, 입력은 ChatInput이 한다.
     // 보낸 말 → 방장이 거리를 재서 가까운 사람에게만 전달(TargetRpc). 멀리 있는 사람 PC에는 내용이 아예 가지 않는다.
     // 쓰는 중이라는 것만 SyncVar로 알린다. 쓰고 있는 내용은 보내지 않는다.
     public sealed partial class NetworkSurvivor
@@ -22,11 +22,18 @@ namespace ProjectCE.Features.LocalMulti
 
         internal Font ChatFont => _font;
 
+        internal ChatBubbles Bubbles => _bubbles;
+
+        /// <summary>이름표와 말풍선에 적는 이름.</summary>
+        internal string ShownName => _down ? _nickname + " (기절)" : _nickname;
+
         private void StartChat()
         {
             _bubbles = gameObject.AddComponent<ChatBubbles>();
             _bubbles.Init(this);
-            if (isLocalPlayer) gameObject.AddComponent<ChatInput>().Init(this, _bubbles);
+            if (!isLocalPlayer) return;
+            gameObject.AddComponent<ChatHud>();
+            gameObject.AddComponent<ChatInput>().Init(this, _bubbles);
         }
 
         internal void SetChatting(bool on)

@@ -98,7 +98,7 @@ namespace ProjectCE.Features.LocalMulti
             _sendFrame = -1;
             PlayerFocus.Typing = false;
             Input.imeCompositionMode = IMECompositionMode.Auto;
-            if (_bubbles != null) _bubbles.Lift = 0f;
+            if (_bubbles != null) _bubbles.Lift = _bubbles.LiftWidth = 0f;
             if (_avatar != null) _avatar.SetChatting(false);
         }
 
@@ -126,6 +126,7 @@ namespace ProjectCE.Features.LocalMulti
             float y = Mathf.Clamp(head.y - tail - edge - size.y, edge, Mathf.Max(edge, Screen.height - edge - tail - size.y));
             var body = new Rect(x, y, size.x, size.y);
             _bubbles.Lift = head.y - (body.y - edge - 4f * s);
+            _bubbles.LiftWidth = body.width + edge * 2f;
 
             if (e.type == EventType.Repaint)
             {
