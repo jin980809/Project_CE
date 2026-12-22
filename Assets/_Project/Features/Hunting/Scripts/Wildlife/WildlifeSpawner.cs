@@ -59,7 +59,18 @@ namespace ProjectCE.Features.Hunting
         const int MaxHerds = 1, HerdMin = 2, HerdMax = 4;
         // 멧돼지 서식지 무리: 생존자가 서식지 가운데에서 PackWake 안에 들어오고 서식지에 멧돼지가 없으면 BoarGroupMin~Max마리.
         // 잡힌 멧돼지는 다음 날 아침에 다시 채운다(12-17). 늑대처럼 생존자가 WolfPack.ResidentKeep(m)보다 멀어져야 치운다.
+        // 마릿수는 시트 AnimalSpawn 3504(인원 1~2·3~4·5~6명)를 따르고, 표에 없으면 BoarGroupMin~Max.
         const int BoarGroupMin = 2, BoarGroupMax = 3;
+        const int BoarHabitatRow = 3504, PupRow = 3503;
+
+        // 시트 AnimalSpawn 표의 마릿수. 인원별 칸이 비었으면 CountMin~CountMax에서 고르고, 그것도 없으면 0.
+        static int SheetCount(int row, int people)
+        {
+            if (!Tables.AnimalSpawn.TryGet(row, out var r)) return 0;
+            int? byPeople = people <= 2 ? r.CountSmall : people <= 4 ? r.CountLarge : r.CountXL;
+            if (byPeople > 0) return byPeople.Value;
+            return r.CountMin > 0 && r.CountMax >= r.CountMin ? Random.Range(r.CountMin.Value, r.CountMax.Value + 1) : 0;
+        }
         // 사냥감 풀밭(GDD 6-4)마다 하루에 사슴이나 토끼 MeadowMin~Max마리.
         const int MeadowMin = 2, MeadowMax = 3;
 
@@ -315,9 +326,10 @@ namespace ProjectCE.Features.Hunting
         }
 
         // ---- 새끼 늑대 (GDD 4-1, 12-16) ----
-        // 늑대 굴 안 통 둘레에 PupCount마리. 한 판에 한 번만 둔다(잡혀도 다시 채우지 않음). 새끼가 다치면 굴 둘레 늑대(우두머리가 잡혔으면
+        // 늑대 굴 안 통 둘레에 새끼 늑대. 한 판에 한 번만 둔다(잡혀도 다시 채우지 않음). 새끼가 다치면 굴 둘레 늑대(우두머리가 잡혔으면
         // 달아났던 무리)가 RallySeconds 동안 굴 입구로 몰려온다. 입구 가까이 오면 평소처럼 사람을 알아채고 덤빈다.
-        const int PupCount = 2;
+        // 마릿수는 시트 AnimalSpawn 3503. 표에 없으면 2마리.
+        const int PupFallback = 2;
         const float RallySeconds = 20;
         bool pupsPlaced, rallying;
         float rallyLeft;
@@ -325,18 +337,21 @@ namespace ProjectCE.Features.Hunting
         void TryPlacePups()
         {
             if (pupsPlaced) return;
+            field.GetPlayerPositions(players);
+            int pupCount = SheetCount(PupRow, players.Count);
+            if (pupCount <= 0) pupCount = PupFallback;
             // 굴 안 둥지에 눕혀 둔다(12-17 사용자). 둥지를 모르면 예전처럼 통 둘레.
             if (GimmickSpots.TryGet(GimmickSpots.WolfDenNest, out var nest))
             {
                 pupsPlaced = true;
-                field.SpawnPups(nest, PupCount, true);
+                field.SpawnPups(nest, pupCount, true);
                 return;
             }
             foreach (var can in EscapeSites.FuelCans)
             {
                 if (can.Site != FuelSite.WolfHabitat || can.Prop == null) continue;
                 pupsPlaced = true;
-                field.SpawnPups(can.Prop.transform.position, PupCount);
+                field.SpawnPups(can.Prop.transform.position, pupCount);
                 return;
             }
         }
@@ -798,7 +813,11 @@ namespace ProjectCE.Features.Hunting
                 if (!AnyPlayerWithin(home, PackWake + radius)) continue;
                 // 떠돌다 가장자리에 들어온 멧돼지 한 마리 때문에 무리가 안 나오는 일이 없게, 서식지에 사는 것만 센다.
                 int living = field.CountHomeBoars(home, WallowRoam);
-                if (boarZoneCount[z] == 0) boarZoneCount[z] = Random.Range(BoarGroupMin, BoarGroupMax + 1);
+                if (boarZoneCount[z] == 0)
+                {
+                    int sheet = SheetCount(BoarHabitatRow, players.Count);
+                    boarZoneCount[z] = sheet > 0 ? sheet : Random.Range(BoarGroupMin, BoarGroupMax + 1);
+                }
                 int wanted = boarZoneCount[z] - killed;
                 // 박치기 바위가 있는 서식지 멧돼지는 대머리 멧돼지다(GDD 4-1, 12-17).
                 bool bald = RamTargets.AnyNear(home, radius + BaldRockMargin);
