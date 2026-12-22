@@ -45,6 +45,7 @@ namespace ProjectCE.Features.LocalMulti
 
         [SyncVar] private string _nickname = "";
         [SyncVar] private int _slot;
+        [SyncVar] private byte _color;
         [SyncVar] private bool _down;
         // 하는 동작(SurvivorMotion.Activity), 걸음 종류(SurvivorMotion.Style), 쪼그린 정도(0~CrouchSteps), 출혈 중인지.
         [SyncVar] private byte _activity;
@@ -91,6 +92,8 @@ namespace ProjectCE.Features.LocalMulti
 
         public string Nickname => _nickname;
         public int Slot => _slot;
+        /// <summary>이름표와 묶인 말풍선의 점 색. 방장이 겹치지 않게 정한다.</summary>
+        public Color NameColor => PlayerColors.Get(_color);
         /// <summary>기절해 쓰러져 있는지(방장 화면의 멧돼지가 노리지 않음).</summary>
         public bool Down => _down;
 
@@ -153,6 +156,7 @@ namespace ProjectCE.Features.LocalMulti
             {
                 _nickname = info.Nickname;
                 _slot = info.Slot;
+                _color = (byte)info.Color;
             }
             name = "NetworkSurvivor [" + _nickname + "]";
         }
@@ -762,10 +766,10 @@ namespace ProjectCE.Features.LocalMulti
             {
                 _nameStyle = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
                 if (_font != null) _nameStyle.font = _font;
-                _nameStyle.normal.textColor = Color.white;
                 _shadowStyle = new GUIStyle(_nameStyle);
                 _shadowStyle.normal.textColor = new Color(0f, 0f, 0f, .75f);
             }
+            _nameStyle.normal.textColor = NameColor;
             _nameStyle.fontSize = _shadowStyle.fontSize = Mathf.RoundToInt(15 * scale);
             var rect = new Rect(screen.x - 120f * scale, Screen.height - screen.y - 14f * scale, 240f * scale, 28f * scale);
             string label = _down ? _nickname + " (기절)" : _nickname;

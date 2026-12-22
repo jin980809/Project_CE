@@ -1,0 +1,25 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace ProjectCE.Features.LocalMulti
+{
+    /// <summary>화면에 한 덩어리로 뜨는 말풍선. 혼자 뜨는 것 하나이거나, 많이 겹쳐 세로로 쌓은 묶음이다. 자리는 ChatLayout이 정한다.</summary>
+    internal sealed class ChatGroup
+    {
+        internal readonly List<ChatSpot> Members = new List<ChatSpot>();
+        /// <summary>묶음에서 보여 줄 말. 최근 것부터(맨 아래부터).</summary>
+        internal readonly List<ChatSpot> Lines = new List<ChatSpot>();
+        internal bool Bundled;
+        /// <summary>이 사람 머리 위에 뜬다.</summary>
+        internal ChatSpot Anchor;
+        /// <summary>글자 크기를 정하는 가장 가까운 사람.</summary>
+        internal ChatSpot Nearest;
+        /// <summary>남이 쓰는 중이라 묶음 맨 아래에 "..."을 띄운다.</summary>
+        internal bool Writing;
+        internal bool Hidden;
+        /// <summary>차지하는 자리.</summary>
+        internal Rect Area;
+        /// <summary>말풍선이 시작하는 아래쪽 끝. 내 입력 구름은 이 아래에 있다.</summary>
+        internal float Bottom;
+    }
+}

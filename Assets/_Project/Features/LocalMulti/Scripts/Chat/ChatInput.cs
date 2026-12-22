@@ -14,7 +14,7 @@ namespace ProjectCE.Features.LocalMulti
     {
         private const string FieldName = "ProjectCE.Chat";
         private const string Placeholder = "Enter 보내기 · Esc 취소";
-        private const float MinTextWidth = 175f, MaxTextWidth = 260f;
+        private const float MinTextWidth = 175f;
         // Enter를 누른 뒤 조합 중이던 한글이 글 칸에 들어오기를 기다리는 프레임 수(최소, 최대).
         private const int SendDelay = 2, SendDelayMax = 20;
 
@@ -119,7 +119,7 @@ namespace ProjectCE.Features.LocalMulti
             float edge = ChatArt.CloudEdgeSize(s), tail = ChatArt.CloudTailSize(s);
             string composing = Input.compositionString;
             string shown = _text + composing;
-            var size = ChatArt.Measure(_style, shown.Length > 0 ? shown : " ", MinTextWidth * s, MaxTextWidth * s);
+            var size = ChatArt.Measure(_style, shown.Length > 0 ? shown : " ", MinTextWidth * s, ChatArt.MaxTextWidth * s);
             var head = HeadOnScreen();
             // 머리가 화면 밖이어도 쓰는 글은 보여야 하므로 화면 안으로 민다.
             float x = Mathf.Clamp(head.x - size.x * .5f, edge, Mathf.Max(edge, Screen.width - edge - size.x));

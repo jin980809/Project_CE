@@ -363,6 +363,8 @@ namespace ProjectCE.Features.UI
             }
             float size = RoundSize * s;
             var view = new Rect(Screen.width - (Margin + RoundSize) * s, Screen.height - (Margin + RoundLift + RoundSize) * s, size, size);
+            // 말풍선이 비켜 갈 자리. 원판 둘레의 해·달 띠까지.
+            HudAreas.Mark(HudAreas.Part.Map, new Rect(view.x - DomeOut * s, view.y - DomeOut * s, size + DomeOut * 2 * s, size + DomeOut * s));
             var area = island.MapArea;
             var me = status.Position;
             // 구멍에 MiniSpan m가 보이도록 네모 전체에는 그보다 넓게 잘라 준다.
@@ -573,6 +575,7 @@ namespace ProjectCE.Features.UI
             float size = MapSize * s, pad = Pad * s;
             var box = new Rect(Screen.width - (Margin + Pad * 2 + MapSize) * s, Screen.height - (Margin + Pad * 2 + MapSize + LegendHeight) * s,
                 (MapSize + Pad * 2) * s, (MapSize + Pad * 2 + LegendHeight) * s);
+            HudAreas.Mark(HudAreas.Part.Map, box);
             DrawBox(box, s);
             var view = new Rect(box.x + pad, box.y + pad, size, size);
             var area = island.MapArea;

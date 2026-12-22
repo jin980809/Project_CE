@@ -36,10 +36,14 @@ namespace ProjectCE.Features.LocalMulti
         // 방장: 내 표와 같은 버전을 쓴다고 알려 온 접속.
         private readonly HashSet<NetworkConnectionToClient> _tablesReady = new HashSet<NetworkConnectionToClient>();
 
+        // 방장: 사람마다 마지막으로 쓴 이름표 색. 나갔다 들어와도 비어 있으면 같은 색을 준다.
+        private readonly Dictionary<string, int> _lastColors = new Dictionary<string, int>();
+
         // ---- 방장 ----
 
         public override void OnStartServer()
         {
+            _lastColors.Clear();
             NetworkServer.RegisterHandler<Msg.JoinRequest>(OnJoinRequest, false);
             NetworkServer.RegisterHandler<TableMsg.TablesReady>(OnTablesReady, false);
         }
@@ -201,6 +205,7 @@ namespace ProjectCE.Features.LocalMulti
         private void Accept(NetworkConnectionToClient conn, string nickname, long accountId)
         {
             var info = new LocalPlayerInfo { Nickname = UniqueNickname(nickname), Slot = FreeSlot(), AccountId = accountId };
+            info.Color = PickColor(info);
             conn.authenticationData = info;
             _tablesReady.Remove(conn);
             // 섬 세이브의 플레이어 칸 이름. 월드는 방장 계정 것이라 방장은 늘 "owner", 참가자는 참가표로 확인한 계정. 손님은 저장하지 않는다.
@@ -269,6 +274,21 @@ namespace ProjectCE.Features.LocalMulti
             int slot = 0;
             while (used.Contains(slot)) slot++;
             return slot;
+        }
+
+        // 쓰던 색이 비어 있으면 그 색, 아니면 앞에서부터 남은 색. 로비 계정이 없는 손님은 닉네임으로 알아본다.
+        private int PickColor(LocalPlayerInfo info)
+        {
+            var used = new HashSet<int>();
+            foreach (var p in Players()) used.Add(p.Color);
+            string key = info.AccountId != 0 ? "#" + info.AccountId : info.Nickname;
+            if (!_lastColors.TryGetValue(key, out int color) || used.Contains(color))
+            {
+                color = 0;
+                while (used.Contains(color)) color++;
+            }
+            _lastColors[key] = color;
+            return color;
         }
 
         // ---- 참가자 (방장 자신의 로컬 접속도 이 길로 온다) ----

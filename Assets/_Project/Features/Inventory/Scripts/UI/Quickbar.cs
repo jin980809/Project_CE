@@ -276,6 +276,7 @@ namespace ProjectCE.Features.Inventory
             }
             // 시안 23: 금색 테두리 상자 안에 움푹한 칸, 고른 칸은 금색 테두리.
             GameUi.Panel(bar);
+            HudAreas.Mark(HudAreas.Part.Quickbar, bar);
             for (int i = 0; i < Count; i++)
             {
                 var rect = SlotRect(i);
@@ -332,6 +333,7 @@ namespace ProjectCE.Features.Inventory
             if (_window == null && !_windowLooked) { _window = GetComponent<InventoryWindow>(); _windowLooked = true; }
             bool open = _window != null && _window.IsOpen;
             GameUi.Panel(box);
+            HudAreas.Mark(HudAreas.Part.BagKey, box);
             var inner = new Rect(box.x + 6 * s, box.y + 6 * s, box.width - 12 * s, box.height - 12 * s);
             GameUi.Well(inner, false, open);
             if (bag != null) GUI.DrawTexture(new Rect(inner.x + 6 * s, inner.y + 4 * s, inner.width - 12 * s, inner.height - 12 * s), bag, ScaleMode.ScaleToFit);

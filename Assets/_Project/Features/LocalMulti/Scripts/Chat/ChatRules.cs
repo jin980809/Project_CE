@@ -3,20 +3,20 @@ using System.Text;
 
 namespace ProjectCE.Features.LocalMulti
 {
-    /// <summary>채팅 규칙(12-21 결정). 보내는 PC와 방장이 같은 값을 쓴다.</summary>
+    /// <summary>채팅 규칙(12-21 결정, 12-22 제안서 반영). 보내는 PC와 방장이 같은 값을 쓴다.</summary>
     public static class ChatRules
     {
         /// <summary>말이 닿는 거리(m). 말한 캐릭터와 듣는 캐릭터 사이로 재고, 밖에 있는 사람에게는 보내지 않는다.</summary>
         public const float Range = 20f;
 
         /// <summary>한 번에 쓸 수 있는 글자 수.</summary>
-        public const int MaxLength = 50;
+        public const int MaxLength = 40;
 
         /// <summary>말풍선이 떠 있는 시간(초).</summary>
         public const float ShowSeconds = 5f;
 
-        /// <summary>한 사람 머리 위에 쌓이는 말풍선 수.</summary>
-        public const int MaxStack = 3;
+        /// <summary>한 묶음에 보이는 말 수. 넘으면 가장 오래된 말부터 치운다.</summary>
+        public const int BundleLines = 3;
 
         // 도배 막기: 이 시간(초) 안에 보낼 수 있는 수. 손으로 치면 닿지 않는 정도.
         // 방장 쪽은 전송이 몰려서 와도 거절하지 않게 조금 넉넉하다.

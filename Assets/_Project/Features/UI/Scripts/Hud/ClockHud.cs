@@ -13,7 +13,6 @@ namespace ProjectCE.Features.UI
     {
         private static readonly Color DayColor = new Color(1f, .82f, .35f);
         private static readonly Color NightColor = new Color(.62f, .74f, 1f);
-        private static readonly Color PartyColor = new Color(.55f, .8f, 1f);
 
         private Texture2D _sun;
         private bool _loaded;
@@ -36,6 +35,7 @@ namespace ProjectCE.Features.UI
             if (WorldClock.Running)
             {
                 var box = new Rect(m, y, 196 * s, 58 * s);
+                HudAreas.Mark(HudAreas.Part.Clock, box);
                 DrawClock(box, s);
                 y = box.yMax + 6 * s;
             }
@@ -91,13 +91,14 @@ namespace ProjectCE.Features.UI
             float rowH = 20 * s, w = 196 * s;
             var box = new Rect(at.x, at.y, w, 8 * s + rowH * party.Count);
             GameUi.Panel(box, false);
+            HudAreas.Mark(HudAreas.Part.Party, box);
             for (int i = 0; i < party.Count; i++)
             {
                 var member = party[i];
                 if (member == null) continue;
                 var row = new Rect(box.x + 10 * s, box.y + 4 * s + rowH * i, w - 20 * s, rowH);
                 float dot = 8 * s;
-                GameUi.Rounded(new Rect(row.x, row.center.y - dot * .5f, dot, dot), member.Down ? GameUi.Danger : PartyColor, dot * .5f);
+                GameUi.Rounded(new Rect(row.x, row.center.y - dot * .5f, dot, dot), member.Down ? GameUi.Danger : member.Color, dot * .5f);
                 string name = string.IsNullOrEmpty(member.Name) ? "동료" : member.Name;
                 GameUi.Text(new Rect(row.x + dot + 6 * s, row.y, row.width - dot - 50 * s, row.height), name, 10.5f, GameUi.Paper, TextAnchor.MiddleLeft);
                 if (member.Down)

@@ -53,6 +53,43 @@ namespace ProjectCE.Features.LocalMulti
             return new Vector2(width, style.CalcHeight(content, width));
         }
 
+        /// <summary>말풍선 글자 한 줄의 최대 너비. 40자와 닉네임이 두 줄에 들어간다(12-22).</summary>
+        internal const float MaxTextWidth = 360f;
+
+        internal static float LineGap(float s) => 5f * s;
+
+        /// <summary>쓰는 중("...") 구름의 크기. 꼬리와 테두리를 포함한다.</summary>
+        internal static float WritingWidth(float s) => 34f * s + CloudEdgeSize(s) * 2f;
+
+        internal static float WritingHeight(float s) => CloudTailSize(s) + CloudEdgeSize(s) * 2f + 12f * s;
+
+        /// <summary>두 줄 안에 들어가는 글 크기. 띄어쓰기 자리 때문에 세 줄이 되면 너비를 조금씩 넓힌다.</summary>
+        internal static Vector2 MeasureTwoLines(GUIStyle style, string text, float s)
+        {
+            float line = style.CalcSize(new GUIContent("가")).y;
+            var size = Measure(style, text, 0f, MaxTextWidth * s);
+            for (float width = MaxTextWidth + 30f; size.y > line * 2.5f && width <= MaxTextWidth * 1.5f; width += 30f)
+                size = Measure(style, text, 0f, width * s);
+            return size;
+        }
+
+        /// <summary>쓰는 중 구름을 그리고 위쪽 끝을 돌려준다. tailX는 머리의 가로 자리.</summary>
+        internal static float Writing(float x, float bottom, float tailX, float s)
+        {
+            float edge = CloudEdgeSize(s), width = 34f * s, height = 8f * s;
+            Cloud(new Rect(x - width * .5f, bottom - CloudTailSize(s) - edge - height, width, height), tailX, s);
+            var old = GUI.color;
+            for (int i = 0; i < 3; i++)
+            {
+                // 점 셋이 차례로 진해져 쓰고 있다는 느낌을 준다.
+                float wave = .5f + .5f * Mathf.Sin(Time.unscaledTime * 5f - i * 1.1f);
+                GUI.color = new Color(Ink.r, Ink.g, Ink.b, Mathf.Lerp(.25f, .9f, wave));
+                Dot(x + (i - 1) * 12f * s, bottom - CloudTailSize(s) - edge - height * .5f, 3.2f * s);
+            }
+            GUI.color = old;
+            return bottom - WritingHeight(s);
+        }
+
         internal static void Bubble(Rect rect, float tailX, bool tail, float s, float alpha)
         {
             Prepare();
