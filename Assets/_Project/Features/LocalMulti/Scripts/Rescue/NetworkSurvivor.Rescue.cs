@@ -69,10 +69,16 @@ namespace ProjectCE.Features.LocalMulti
                     Id = avatar.netId, Name = avatar._nickname, Root = avatar.transform, Position = position,
                     Down = avatar._down, Carrier = avatar._carrier, AtBase = avatar._atBase,
                     Tending = !avatar._down && avatar._activity == (byte)SurvivorMotion.Activity.Treat,
+                    Pushes = avatar.PushesOthers,
                 });
             }
             field.SetAllies(netId, _carrier, _allies);
         }
+
+        // 서 있거나 앉아 있는 동료만 나를 밀어낸다. 뗏목 위 사람은 위치가 따로 늦게 와서 엉뚱하게 밀 수 있어 뺀다.
+        private bool PushesOthers => !_down && _carrier == 0 && _deckId == 0
+            && (SurvivorMotion.Activity)_activity is not (SurvivorMotion.Activity.Sleep or SurvivorMotion.Activity.Climb
+                or SurvivorMotion.Activity.ClimbExit or SurvivorMotion.Activity.ClimbEnter);
 
         private void UnwatchRescue()
         {

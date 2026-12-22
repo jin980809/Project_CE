@@ -28,7 +28,7 @@ namespace ProjectCE.Features.DayNight
         {
             var keyboard = Keyboard.current;
             // 시설을 놓는 중에는 T가 판자 눕히기·세우기라 낮밤을 바꾸지 않는다(12-10).
-            if (_cycle != null && keyboard != null && !ProjectCE.Core.PlayerFocus.Placing && keyboard[_switchKey].wasPressedThisFrame) _cycle.ToggleDayNight();
+            if (_cycle != null && keyboard != null && !ProjectCE.Core.PlayerFocus.Placing && !ProjectCE.Core.PlayerFocus.Typing && keyboard[_switchKey].wasPressedThisFrame) _cycle.ToggleDayNight();
         }
 #endif
     }

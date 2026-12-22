@@ -106,7 +106,7 @@ namespace ProjectCE.Features.UI
                 MapReveal.Visit(status.Position);
             }
             var keys = Keyboard.current;
-            if (keys == null) return;
+            if (keys == null || PlayerFocus.Typing) return;
             // N: 전체 지도 열기/닫기. 가방 창 같은 커서 UI가 떠 있으면 열지 않는다. Esc로도 닫힌다.
             // Esc 메뉴가 떠 있는 동안에는 열지 않는다.
             if (GameKeys.Pressed(GameAction.Map) && (open || !PlayerFocus.CursorWanted || holdingCursor) && !PauseMenu.IsOpen && !GamePopup.IsOpen) open = !open;
@@ -365,6 +365,9 @@ namespace ProjectCE.Features.UI
             }
             float size = RoundSize * s;
             var view = new Rect(Screen.width - (Margin + RoundSize) * s, Screen.height - (Margin + RoundLift + RoundSize) * s, size, size);
+            // 말풍선이 비켜 갈 자리. 원판 둘레의 해·달 띠와 그 위 "N일차"까지.
+            float above = (WorldClock.Running ? DomeOut + 30 : DomeOut) * s;
+            HudAreas.Mark(HudAreas.Part.Map, new Rect(view.x - DomeOut * s, view.y - above, size + DomeOut * 2 * s, size + above));
             var area = island.MapArea;
             var me = status.Position;
             // 구멍에 MiniSpan m가 보이도록 네모 전체에는 그보다 넓게 잘라 준다.
@@ -577,6 +580,7 @@ namespace ProjectCE.Features.UI
             float size = MapSize * s, pad = Pad * s;
             var box = new Rect(Screen.width - (Margin + Pad * 2 + MapSize) * s, Screen.height - (Margin + Pad * 2 + MapSize + LegendHeight) * s,
                 (MapSize + Pad * 2) * s, (MapSize + Pad * 2 + LegendHeight) * s);
+            HudAreas.Mark(HudAreas.Part.Map, box);
             DrawBox(box, s);
             var view = new Rect(box.x + pad, box.y + pad, size, size);
             var area = island.MapArea;

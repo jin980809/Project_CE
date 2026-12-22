@@ -153,6 +153,9 @@ namespace ProjectCE.Features.UI
             float panelWidth = Mathf.Clamp(Screen.width * .5f / s - QuickbarHalf - QuickbarGap - Margin, PanelMinWidth, PanelMaxWidth);
             var panel = new Rect(Margin * s, Screen.height - (Margin + Height) * s, panelWidth * s, Height * s);
 
+            // 말풍선이 비켜 갈 자리. 상자 위 상태이상 그림이 있으면 그것까지.
+            float badges = conditions != 0 ? (BadgesGap + BadgeSize) * s : 0;
+            HudAreas.Mark(HudAreas.Part.Vitals, new Rect(panel.x, panel.y - badges, panel.width, panel.height + badges));
             GameUi.Panel(panel);
             DrawBars(panel, conditions, s);
             DrawBadges(panel, conditions, s);

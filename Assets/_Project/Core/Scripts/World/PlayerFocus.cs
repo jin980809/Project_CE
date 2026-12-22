@@ -12,7 +12,30 @@ namespace ProjectCE.Core
         public static bool CursorNeeded { get; set; }
 
         /// <summary>건설 배치·철거처럼 좌클릭을 다른 기능이 쓰는 중. 채집은 좌클릭을 쓰지 않습니다.</summary>
-        public static bool LeftClickTaken { get; set; }
+        public static bool LeftClickTaken
+        {
+            get => _leftClickTaken || Typing;
+            set => _leftClickTaken = value;
+        }
+
+        private static bool _leftClickTaken;
+
+        /// <summary>
+        /// 채팅을 입력하는 중(채팅 기능이 적음). 누르는 키가 모두 글자이므로 이동·상호작용·단축키·공격을 받지 않는다. 시점 회전은 된다.
+        /// 창을 닫은 Enter·Esc를 같은 프레임에 다른 기능이 또 쓰지 않게, 끝낸 프레임과 그다음 프레임에도 true이다.
+        /// </summary>
+        public static bool Typing
+        {
+            get => _typing || Time.frameCount - _typingEndFrame <= 1;
+            set
+            {
+                if (_typing && !value) _typingEndFrame = Time.frameCount;
+                _typing = value;
+            }
+        }
+
+        private static bool _typing;
+        private static int _typingEndFrame = -10;
 
         /// <summary>
         /// 들고 있는 도끼·곡괭이로 조준점이 벨 나무·캘 바위를 가리키거나 베는 중(채집 기능이 적음).
@@ -93,12 +116,12 @@ namespace ProjectCE.Core
         public static bool PoseHeld { get; set; }
 
         /// <summary>
-        /// 지금 상태가 E를 차지했거나(업음·연료통 듦·사다리·뗏목·누움·창 열림) 쓰러진 동료가 앞에 있음.
+        /// 지금 상태가 E를 차지했거나(업음·연료통 듦·사다리·뗏목·누움·창 열림·채팅 입력) 쓰러진 동료가 앞에 있음.
         /// 그동안 <see cref="InteractArbiter"/>는 다른 E 대상을 고르지 않는다. set은 연료통을 줍는 동작처럼 위에 없는 순간에 쓴다.
         /// </summary>
         public static bool InteractTaken
         {
-            get => _interactTaken || AllyHeld || AllyTargeted || FuelCanHeld || PoseHeld || CursorWanted;
+            get => _interactTaken || AllyHeld || AllyTargeted || FuelCanHeld || PoseHeld || CursorWanted || Typing;
             set => _interactTaken = value;
         }
 
@@ -116,6 +139,8 @@ namespace ProjectCE.Core
             PoseHeld = false;
             CursorNeeded = false;
             LeftClickTaken = false;
+            _typing = false;
+            _typingEndFrame = -10;
             ChopTargeted = false;
             DigTargeted = false;
             _tapFrame = -10;
