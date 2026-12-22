@@ -465,6 +465,14 @@ namespace ProjectCE.Features.HostAuthority
             return reason == null;
         }
 
+        /// <summary>방장: 허락한 일로 이 사람이 seconds초 안에 바닥에 만들 재료를 장부에 적는다(덤불 가지 꺾기, 1개씩 떨어져도 된다).</summary>
+        public static void ExpectDrops(NetworkConnectionToClient conn, ResourceType type, int amount, float seconds)
+        {
+            if (conn == null) return;
+            // ExpectSpawn이 SpawnSeconds를 더하므로 그만큼 빼고 넘긴다.
+            HostPlayers.GetOrCreate(conn.connectionId)?.ExpectSpawn(type, amount, Time.unscaledTime + seconds - HostPlayer.SpawnSeconds, true);
+        }
+
         /// <summary>방장: 참가자가 바닥에 만든 아이템을 모두에게 퍼뜨릴지. 거절한 채집에서 나온 것만 막고, 모르는 길은 기록만 한다.</summary>
         public static bool AllowSpawn(NetworkConnectionToClient conn, ResourceType type, int amount)
         {
@@ -685,9 +693,10 @@ namespace ProjectCE.Features.HostAuthority
                 Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 열매 따기 거절: {verdict.Reason} ({distance:0.0}m)");
                 return false;
             }
-            // 열매인지 독열매인지는 따는 사람 PC가 정하므로 둘 다 적어 둔다. 따는 동작이 끝난 뒤 들어오므로 조금 길게.
-            Granted(conn, ResourceType.Berry, maxBerries, BerrySeconds);
-            Granted(conn, ResourceType.PoisonBerry, maxBerries, BerrySeconds);
+            // 열매인지 독열매인지는 따는 사람 PC가 정하므로 둘 다 적어 둔다. 바닥에 떨어지고(12-22), 덤불로 다가간 뒤라 조금 길게.
+            // 가방에 들어오는 것은 줍기를 허락할 때 따로 적는다.
+            ExpectDrops(conn, ResourceType.Berry, maxBerries, BerrySeconds);
+            ExpectDrops(conn, ResourceType.PoisonBerry, maxBerries, BerrySeconds);
             return true;
         }
 

@@ -4992,9 +4992,7 @@ namespace ProjectCE.Features.Hunting
                 PlayOnce(SurvivorMotion.Activity.PickBerry);
                 MaybeClearBush(key);
                 var type = Random.value < PoisonBerryChance ? ResourceType.PoisonBerry : ResourceType.Berry;
-                int count = Random.Range(BerryMin, BerryMax + 1);
-                int added = supplies.Add(type, count);
-                camp.Notify(added > 0 ? "+" + ResourceTypeNames.Korean(type) + " " + added : "가방이 가득 찼어요");
+                DropFromBush(type, Random.Range(BerryMin, BerryMax + 1), dir);
             });
         }
 
@@ -5079,18 +5077,21 @@ namespace ProjectCE.Features.Hunting
                 PlayOnce(SurvivorMotion.Activity.PickBerry);
                 bushes.ShowStrips(key);
                 MaybeClearBush(key);
-                int twigs = supplies.Add(ResourceType.Twig, Random.Range(TwigMin, TwigMax + 1));
-                int grass = supplies.Add(ResourceType.Herb, Random.Range(GrassMin, GrassMax + 1));
-                if (twigs <= 0 && grass <= 0)
-                {
-                    camp.Notify("가방이 가득 찼어요");
-                    return;
-                }
-                var got = new System.Text.StringBuilder();
-                if (twigs > 0) got.Append('+').Append(ResourceTypeNames.Korean(ResourceType.Twig)).Append(' ').Append(twigs);
-                if (grass > 0) got.Append(got.Length > 0 ? "  " : "").Append('+').Append(ResourceTypeNames.Korean(ResourceType.Herb)).Append(' ').Append(grass);
-                camp.Notify(got.ToString());
+                DropFromBush(ResourceType.Twig, Random.Range(TwigMin, TwigMax + 1), dir);
+                DropFromBush(ResourceType.Herb, Random.Range(GrassMin, GrassMax + 1), dir);
             });
+        }
+
+        // 꺾은 가지·풀잎과 딴 열매를 덤불과 몸 사이에 하나씩 떨어뜨린다(12-22 사용자: 나무·돌처럼 바닥에 나와 자동으로 줍게).
+        // 가방이 가득 차면 바닥에 남는다. 덤불에 묻히지 않게 몸 쪽으로 튄다.
+        void DropFromBush(ResourceType type, int count, Vector3 toBush)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                var side = Quaternion.Euler(0, Random.Range(-60f, 60f), 0) * -toBush;
+                var at = _player.position + toBush * .4f + Vector3.up * .9f;
+                if (!GroundDrops.TryDrop(type, at, side * Random.Range(.4f, 1f) + Vector3.up * Random.Range(1.5f, 2.5f))) supplies.Add(type, 1);
+            }
         }
 
         // 쓰러진 짐승 밑을 삽으로 팠으면 얼려 둔 몸을 깨워 구덩이로 떨어지게 한다(12-11). 사라지게 하면 고기를 잃으므로 떨어뜨리기만 한다.

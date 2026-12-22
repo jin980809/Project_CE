@@ -813,8 +813,14 @@ namespace ProjectCE.Features.Inventory
             for (int i = used; i < _groundOutlines.Count; i++) _groundOutlines[i].Clear();
         }
 
+        private void OnEnable() => GroundDrops.Handler = DropForOthers;
+
+        // 다른 기능(덤불 가지 꺾기)이 부탁한 재료를 바닥에 떨어뜨린다.
+        private static void DropForOthers(ResourceType type, Vector3 at, Vector3 velocity) => GroundItem.Spawn(type, 1, at, velocity);
+
         private void OnDisable()
         {
+            GroundDrops.Handler = null;
             _outline.Clear();
             foreach (var marker in _groundOutlines) marker.Clear();
             _press.Cancel();
