@@ -265,7 +265,7 @@ namespace ProjectCE.Features.Inventory
             float gridWidth = n * cell + (n - 1) * gap;
             float width = pad * 2 + Mathf.Max(gridWidth, 4 * cell + 3 * gap);
             bool still = _station.Style == ProcessStation.Look.Still;
-            float bodyHeight = still ? cell * 2 + 84 * s : cell + 156 * s;
+            float bodyHeight = still ? cell * 2 + 84 * s : cell + 203 * s;
             float footer = 30 * s;
             float height = pad * 2 + header + bodyHeight + footer;
             // 화면 가운데(가방은 오른쪽 끝, InventoryWindow.StationMode). 가방과 같은 높이에서 시작한다.
@@ -292,13 +292,13 @@ namespace ProjectCE.Features.Inventory
         private string DrawFire(Rect head, float left, float top, float cell, float gap, float gridWidth, float s, Event e)
         {
             string hover = DrawFuel(head, s, e);
-            float slotTop = top + 12 * s, rackTop = slotTop + cell - 50 * s;
-            const float fireHeight = 158;
+            float slotTop = top + 12 * s, rackTop = slotTop + cell - 57 * s;
+            const float fireTop = 76, fireHeight = 154; // 불꽃 끝이 가로 막대와 익는 막대에 닿지 않는 높이(12-22 피드백)
             float fireWidth = Mathf.Min(gridWidth - 34 * s, 224 * s);
-            DrawFlames(new Rect(left + (gridWidth - fireWidth) * .5f, rackTop + (172 - fireHeight) * s, fireWidth, fireHeight * s), s);
+            DrawFlames(new Rect(left + (gridWidth - fireWidth) * .5f, rackTop + fireTop * s, fireWidth, fireHeight * s), s);
             var rack = GameSkin.Get("Station/Rack");
             if (rack != null && e.type == EventType.Repaint)
-                GUI.DrawTexture(new Rect(left - 8 * s, rackTop, gridWidth + 16 * s, 180 * s), rack, ScaleMode.StretchToFill, true);
+                GUI.DrawTexture(new Rect(left - 8 * s, rackTop, gridWidth + 16 * s, 234 * s), rack, ScaleMode.StretchToFill, true);
             for (int i = 0; i < _station.SlotCount; i++)
                 hover = DrawFood(new Rect(left + i * (cell + gap), slotTop, cell, cell), rackTop + 58 * s, i, s, e) ?? hover;
             if (!_station.IsRunning)
