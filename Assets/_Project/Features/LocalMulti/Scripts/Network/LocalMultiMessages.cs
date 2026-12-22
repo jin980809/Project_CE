@@ -128,6 +128,14 @@ namespace ProjectCE.Features.LocalMulti
             public int Durability; // 남은 내구도, 닳지 않는 것은 0
         }
 
+        /// <summary>방장 → 부탁한 사람: 거절했다. 답이 없으면 게이지만 차고 아무 일도 안 일어나 고장처럼 보인다(12-18 테스트).</summary>
+        public struct RequestDenied : NetworkMessage
+        {
+            public byte Reason; // DenyReason 번호
+        }
+
+        public enum DenyReason : byte { PickupTooFar, FuelTooFar, ReviveTooFar, ReviveTooShort }
+
         /// <summary>이 아이템을 줍고 싶다. 참가자 → 방장. 방장은 먼저 온 한 사람에게만 ItemTaken을 보낸다.</summary>
         public struct ItemClaim : NetworkMessage
         {
