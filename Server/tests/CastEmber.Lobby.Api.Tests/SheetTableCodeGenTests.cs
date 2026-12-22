@@ -97,6 +97,33 @@ public class SheetTableCodeGenTests
     }
 
     [Fact]
+    public void 곧_지울_것은_코드와_구조에서_빠져_지우기_전후_표를_모두_받는다()
+    {
+        static SheetTable[] Tables(bool deleted) =>
+        [
+            deleted
+                ? Table("Buildable", "@column Name=BuildTime;Type=Integer", ["ID", "BuildTime"], ["9102", "550"])
+                : Table("Buildable", "@column Name=BuildTime;Type=Integer\n@column Name=NeedHammer;Type=Flag",
+                    ["ID", "BuildTime", "NeedHammer"], ["9102", "550", "N"]),
+            Table("GlobalConfig", "@column Name=Key;Type=Text\n@column Name=Value;Type=Integer;Optional=Y", ["ID", "Key", "Value"],
+                deleted ? [["1028", "EscapeCanCount", "4"]] : [["1028", "EscapeCanCount", "4"], ["1023", "FuelCanSmall", "100"]]),
+            .. deleted ? Array.Empty<SheetTable>() : [Table("Workbench", "@column Name=Level;Type=Integer", ["ID", "Level"], ["8101", "1"])],
+        ];
+
+        var files = SheetTableCodeGen.Generate(Tables(deleted: false), []);
+
+        Assert.DoesNotContain("WorkbenchRow.cs", files.Keys);
+        Assert.DoesNotContain("Workbench", files["Tables.cs"]);
+        Assert.DoesNotContain("NeedHammer", files["BuildableRow.cs"]);
+        Assert.DoesNotContain("FuelCanSmall", files["GlobalConfigValues.cs"]);
+        Assert.Contains("EscapeCanCount", files["GlobalConfigValues.cs"]);
+
+        var needed = SheetTableStructure.Describe(SheetTableRetired.Without(Tables(deleted: false)));
+        Assert.True(SheetTableStructure.IsCompatible(needed, SheetTableStructure.Describe(Tables(deleted: false))));
+        Assert.True(SheetTableStructure.IsCompatible(needed, SheetTableStructure.Describe(Tables(deleted: true))));
+    }
+
+    [Fact]
     public void 코드_이름으로_못_쓰는_열이_있으면_오류이고_파일을_만들지_않는다()
     {
         var table = Table("T", """

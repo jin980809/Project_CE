@@ -18,9 +18,6 @@ namespace ProjectCE.Core
         /// <summary>SkillField 표. 분야별 레벨 분야 목록.</summary>
         public static readonly global::ProjectCE.Core.GameTableView<global::ProjectCE.Core.SkillFieldRow> SkillField = new global::ProjectCE.Core.GameTableView<global::ProjectCE.Core.SkillFieldRow>("SkillField", row => new global::ProjectCE.Core.SkillFieldRow(row));
 
-        /// <summary>Workbench 표. 작업대 단계.</summary>
-        public static readonly global::ProjectCE.Core.GameTableView<global::ProjectCE.Core.WorkbenchRow> Workbench = new global::ProjectCE.Core.GameTableView<global::ProjectCE.Core.WorkbenchRow>("Workbench", row => new global::ProjectCE.Core.WorkbenchRow(row));
-
         /// <summary>InteractionRule 표. 상호작용 규칙의 조건·확률·결과.</summary>
         public static readonly global::ProjectCE.Core.GameTableView<global::ProjectCE.Core.InteractionRuleRow> InteractionRule = new global::ProjectCE.Core.GameTableView<global::ProjectCE.Core.InteractionRuleRow>("InteractionRule", row => new global::ProjectCE.Core.InteractionRuleRow(row));
 
