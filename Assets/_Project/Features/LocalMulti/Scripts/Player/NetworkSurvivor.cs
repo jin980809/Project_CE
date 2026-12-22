@@ -183,6 +183,7 @@ namespace ProjectCE.Features.LocalMulti
             {
                 FollowLocalSurvivor();
                 ReportDown();
+                ReportReviveAsked();
 #if UNITY_EDITOR
                 ReportDebugTravel();
 #endif

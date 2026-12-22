@@ -20,12 +20,12 @@ namespace ProjectCE.Features.LocalMulti
     /// 시계·연료통·건축물은 원래 있던 동기화가 바뀐 것을 찾아 알린다. 여기서는 그 동기화가 알리지 않는 것만 참가자에게 맞춘다:
     /// 채집물, 바닥 아이템, 판 땅, 모닥불, 모닥불·증류기 칸, 사라진 덤불.
     ///
-    /// 아침 저장본이 없거나 실패하면 아무도 옮기지 않는다. 그러면 원래대로 각자 깨어난다(IslandField.WakeAtBase).
+    /// 아침 저장본이 없거나 실패하면 되돌리지 않고 각자 거점에서 깨운다(IslandField.WakeWithoutRollback).
     /// 동물과 딴 열매는 저장본에 없어서 되돌리지 않는다.
     /// </summary>
     public sealed class MorningRollback : MonoBehaviour
     {
-        // 쓰러진 화면을 잠깐 보여 준 뒤 되돌린다. 각자 깨어나는 시간(FaintSeconds)보다는 반드시 빨라야 한다.
+        // 쓰러진 화면을 잠깐 보여 준 뒤, 모두 부활 버튼을 누르면 되돌린다(12-22).
         private const float ShowSeconds = 1.5f, FaintShare = .4f;
 
         // 없어진 채집물은 되돌린 다음 프레임에 다시 나타난다. 그 뒤의 상태를 보낸다.
@@ -44,6 +44,9 @@ namespace ProjectCE.Features.LocalMulti
         private float _beganAt, _resaveAt;
         private int _savedPlayers;
 
+        private const float AskWaitSeconds = 20f;
+        private float _firstAskAt = -1f;
+
         private readonly AllFaintRule _rule = new AllFaintRule();
         private IslandField _field;
 
@@ -53,22 +56,30 @@ namespace ProjectCE.Features.LocalMulti
         private void Update()
         {
             var runner = WorldSaveRunner.Current;
-            if (!NetworkServer.active || runner == null)
+            if (!NetworkServer.active)
             {
                 _rule.Reset();
+                _firstAskAt = -1f;
                 return;
             }
 
-            SaveFirstMorning(runner);
+            if (runner != null) SaveFirstMorning(runner);
 
-            int players = 0, down = 0;
+            int players = 0, down = 0, asked = 0;
             foreach (var avatar in NetworkSurvivor.All)
             {
                 if (avatar == null) continue;
                 players++;
                 if (avatar.Down) down++;
+                if (avatar.ReviveAsked) asked++;
             }
-            if (_rule.Tick(players, down, Time.time, Delay())) Run(runner);
+            // 자리를 비운 사람 때문에 나머지가 계속 갇히지 않게, 처음 누른 뒤 이만큼 지나면 기다리지 않는다.
+            if (asked == 0 || down < players) _firstAskAt = -1f;
+            else if (_firstAskAt < 0f) _firstAskAt = Time.time;
+            bool ready = asked >= players || _firstAskAt >= 0f && Time.time - _firstAskAt >= AskWaitSeconds;
+            if (!_rule.Tick(players, down, Time.time, Delay(), ready)) return;
+            if (runner != null) Run(runner);
+            else WakeEveryone();
         }
 
         private void SaveFirstMorning(WorldSaveRunner runner)
@@ -104,6 +115,13 @@ namespace ProjectCE.Features.LocalMulti
             }
         }
 
+        // 되돌리지 못하면 버튼을 눌러도 계속 쓰러져 있게 되므로 각자 깨운다.
+        private static void WakeEveryone()
+        {
+            foreach (var avatar in NetworkSurvivor.All)
+                if (avatar != null && avatar.connectionToClient != null) avatar.SendWakeAlone();
+        }
+
         private float Delay()
         {
             if (_field == null) _field = FindFirstObjectByType<IslandField>();
@@ -128,6 +146,7 @@ namespace ProjectCE.Features.LocalMulti
                 SyncIsland(items);
                 StartCoroutine(SyncNodes(nodes));
                 StartCoroutine(SyncStations());
+                WakeEveryone();
                 return;
             }
 

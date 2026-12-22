@@ -67,7 +67,7 @@ namespace ProjectCE.Features.LocalMulti
                 _allies.Add(new RescueAlly
                 {
                     Id = avatar.netId, Name = avatar._nickname, Root = avatar.transform, Position = position,
-                    Down = avatar._down, Carrier = avatar._carrier, AtBase = avatar._atBase,
+                    Down = avatar._down, ReviveAsked = avatar._reviveAsked, Carrier = avatar._carrier, AtBase = avatar._atBase,
                     Tending = !avatar._down && avatar._activity == (byte)SurvivorMotion.Activity.Treat,
                     Pushes = avatar.PushesOthers,
                 });
@@ -173,6 +173,7 @@ namespace ProjectCE.Features.LocalMulti
             _reviveTarget = 0;
             _carrier = 0;
             _atBase = false;
+            _reviveAsked = false;
             if (_down) ReleaseCarried();
         }
 

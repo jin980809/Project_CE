@@ -13,6 +13,8 @@ namespace ProjectCE.Features.Hunting
         /// <summary>손이 닿는지 볼 자리. 쓰러져 있으면 누운 몸의 엉덩이 쪽.</summary>
         public Vector3 Position;
         public bool Down;
+        /// <summary>쓰러진 채 부활 버튼을 눌렀는지.</summary>
+        public bool ReviveAsked;
         /// <summary>이 사람을 업고 있는 사람(0이면 아무도 업지 않음).</summary>
         public uint Carrier;
         /// <summary>거점 안에 누워 있어 깨울 수 있는지(방장이 정함).</summary>
