@@ -227,7 +227,7 @@ namespace ProjectCE.Features.WorldGen
                     ClearPlantsUnderRocks();
                     PrepareFormationPlants();
                     PrepareRocks();
-                    BuildLadderSpots();
+                    ShareTreesWithLadders();
                     DropSmallShadows();
                     Debug.Log($"[IslandWorld] 시드 {seed} {IslandShapeBuilder.ShapeName(seed)} (v{IslandMapGenerator.GenVersion}, 체크섬 {Map.Checksum:X8}) 씬에 배치된 섬 사용 {total.ElapsedMilliseconds}ms · 오브젝트 {_objects.Count}, 돌산 {Map.Formations.Count}", this);
                     ConfigureMapReveal();
@@ -279,12 +279,12 @@ namespace ProjectCE.Features.WorldGen
             objectMs += sw.ElapsedMilliseconds;
 
             // 여기부터는 끝까지 한 프레임에 이어서 만든다(BuildStep.Finishing).
-            yield return new BuildStep(.72f, "표지판과 사다리 자리를 정하는 중", finishing: true);
+            yield return new BuildStep(.72f, "표지판을 세우는 중", finishing: true);
             sw.Restart();
             // 12-10 사용자: 시작 구역에는 비행기·기장 말고 아무것도 두지 않는다 → 시작 캠프 소품(텐트·모닥불 등)을 놓지 않는다.
             BuildLandmarks();
             BuildSigns();
-            BuildLadderSpots();
+            ShareTreesWithLadders();
             DropSmallShadows();
             objectMs += sw.ElapsedMilliseconds;
 

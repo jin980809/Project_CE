@@ -6,7 +6,7 @@ namespace ProjectCE.Features.Hunting
 {
     /// <summary>
     /// 벽·절벽에 세운 사다리(통합기획서 7-2 제작물 "사다리: 절벽을 오르는 데 쓴다", 8-1 조작 "E로 잡고 W, S로 오르내린다").
-    /// - 섬이 정해 둔 자리(FindSpot)나, 사다리를 들고 보는 벽(Core LadderFitter)에 놓는다. 둘 다 꼭대기를 가장자리에 맞추고 벽에 붙인다(12-14 결정).
+    /// - 사다리를 들고 보는 벽(Core LadderFitter)에 놓는다. 꼭대기를 가장자리에 맞추고 벽에 붙인다(12-14 결정).
     /// - 뿌리(이 오브젝트)는 땅 위 발 자리에 수평으로 놓이고 앞(+Z)이 오르는 사람 쪽, 뒤(-Z)가 벽 쪽이다. 기울기는 자식(Pivot)이 맡는다.
     ///   그래서 놓기 화면이 주는 수평 방향을 그대로 쓰고, 미리보기도 같은 모양으로 기운다.
     /// - 사다리 모델로 그리고, 모델이 없으면 나무 기둥 두 개와 가로대로 그린다. 충돌체는 없다: 있으면 손을 놓고 떨어질 때 사다리와 바위 사이에 몸이 낀다(12-14 사용자).
@@ -20,8 +20,6 @@ namespace ProjectCE.Features.Hunting
         /// <summary>가로대 간격(m, 사다리를 따라). 오르기 클립이 한 번에 딛는 높이와 같아야 손발이 가로대에 맞는다.</summary>
         public const float RungStep = 1f / 3f;
         const float RailHalfGap = .22f, RailSize = .06f, RungRadius = .025f, RailOverTop = .7f;
-        // 놓으려는 곳이 정해진 자리와 이만큼(m) 안이면 그 자리로 본다.
-        const float SpotSnap = 1f;
 
         static readonly List<FieldLadder> all = new List<FieldLadder>();
         public static IReadOnlyList<FieldLadder> All => all;
@@ -113,24 +111,6 @@ namespace ProjectCE.Features.Hunting
             if (woodMaterial == null) woodMaterial = PrimitiveMaterial(Wood);
             Shape(go.transform, length, lean, woodMaterial, true);
             return ladder;
-        }
-
-        /// <summary>
-        /// 이 자리(at)에 정해진 사다리 자리(Core LadderAnchors)를 찾아 놓을 모양을 준다.
-        /// foot·facing은 수평, length는 기운 방향 길이, lean은 기운 각도.
-        /// </summary>
-        public static bool FindSpot(Vector3 at, out Vector3 foot, out Quaternion facing, out float length, out float lean, out Vector3 landing)
-        {
-            float best = SpotSnap * SpotSnap;
-            LadderAnchor? pick = null;
-            foreach (var spot in LadderAnchors.All)
-            {
-                float gap = (at - spot.Foot).sqrMagnitude;
-                if (gap > best) continue;
-                best = gap;
-                pick = spot;
-            }
-            return ShapeOf(pick ?? default, out foot, out facing, out length, out lean, out landing);
         }
 
         /// <summary>사다리 자리 하나를 놓을 모양(발·방향·길이·기울기·올라설 곳)으로 바꾼다. 쓸 수 없는 자리면 false.</summary>

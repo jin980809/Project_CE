@@ -7,13 +7,10 @@ namespace ProjectCE.Features.Hunting
     // - 퀵슬롯에서 사다리 칸을 선택했을 때만 안내가 뜬다. 놓기는 다른 설치물처럼 좌클릭이다(퀵슬롯 → UseHeld → PlaceLadder).
     // - 바라보는 벽 어디든, 오를 수 있는 가장 높은 가장자리에 꼭대기를 맞춰 놓는다(Core LadderFitter).
     // - 절벽 위에서 아래를 보고 있으면 발 앞 가장자리에 걸쳐 아래로 내려 놓는다(12-16 사용자, 내려갈 길 만들기).
-    // - 벽에서 못 찾으면 섬이 정해 둔 자리(Core LadderAnchors, 큰 나무 등)가 발치에 있는지 본다. 나무에는 그 자리 말고는 놓지 않는다.
+    // - 나무에는 놓지 않는다.
     // 놓일 모양을 윤곽으로 미리 보여 주고, 설치(아이템 쓰기·진행 막대·취소)는 가방의 놓기 화면이 한다(IFacilityInstaller).
     public sealed partial class IslandField
     {
-        // 사다리 발 자리에서 이만큼(m, 평면) 안이면 놓을 수 있다.
-        const float LadderSpotReach = 2.2f, LadderSpotHeight = 1.5f;
-
         // 벽을 다시 살피는 기준: 이만큼(m, 도) 움직였을 때. 새 사다리는 있는 사다리에서 이만큼(m) 떨어진 곳에만.
         const float WallProbeMove = .3f, WallProbeTurn = 12f, LadderClearance = 1.5f;
         static readonly Color LadderPreviewColor = new Color(.35f, 1f, .45f, .35f);
@@ -38,7 +35,7 @@ namespace ProjectCE.Features.Hunting
                 return;
             }
             ProbeWall();
-            nearLadderSpot = wallSpot ?? NearestLadderSpot();
+            nearLadderSpot = wallSpot;
         }
 
         // 사다리를 든 채 좌클릭(UseHeld): 지금 윤곽이 보이는 자리에 설치를 시작한다.
@@ -132,23 +129,6 @@ namespace ProjectCE.Features.Hunting
 
         // 지금 보여 주는 자리가 절벽 위에서 내려 놓는 자리인지.
         bool LadderSpotFromTop => wallFromTop && wallSpot.HasValue && nearLadderSpot.HasValue && wallSpot.Value.Foot == nearLadderSpot.Value.Foot;
-
-        LadderAnchor? NearestLadderSpot()
-        {
-            LadderAnchor? best = null;
-            float bestGap = LadderSpotReach * LadderSpotReach;
-            var feet = _player.position;
-            foreach (var spot in LadderAnchors.All)
-            {
-                if (Mathf.Abs(spot.Foot.y - feet.y) > LadderSpotHeight) continue;
-                float gap = FlatGap(spot.Foot, feet);
-                // 벽(걸치는 곳) 쪽을 보고 있어야 한다.
-                if (gap >= bestGap || !Facing(spot.Top) || FieldLadder.Occupied(spot.Foot)) continue;
-                bestGap = gap;
-                best = spot;
-            }
-            return best;
-        }
 
         // 사다리 자리 위에 작게 띄우는 안내.
         void DrawLadderSpot(float unit)

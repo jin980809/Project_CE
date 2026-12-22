@@ -6,7 +6,7 @@ namespace ProjectCE.Core
     /// <summary>
     /// 사다리를 벽에 딱 맞추는 계산. 꼭대기를 벽 가장자리에 걸치고, 기울기대로 내려가 땅에 발을 놓고, 벽에 닿을 때까지 밀어 붙인다.
     /// 윗부분이 벽에서 뜨거나, 기둥이 바위에 걸리거나, 올라설 곳이 없으면 놓지 않는다.
-    /// 섬이 미리 정하는 자리(WorldGen)와 사람이 벽 앞에서 놓는 자리(Hunting)가 같은 모양이 되도록 Core에서 같이 쓴다.
+    /// 무엇이 나무인지는 섬 생성(WorldGen)이 알려 주고 놓기는 Hunting이 하므로 Core에 둔다.
     /// </summary>
     public static class LadderFitter
     {
@@ -15,8 +15,6 @@ namespace ProjectCE.Core
             public LadderAnchor Anchor;
             /// <summary>윗부분(위 60%)과 벽 사이 평균 틈(m).</summary>
             public float UpperGap;
-            /// <summary>땅(지형)에서 바로 오르는지. 아니면 바위 턱에서 이어 오른다.</summary>
-            public bool FromGround;
         }
 
         /// <summary>벽 앞에서 찾을 때 좌우로 옮겨 보는 거리(m). 정면부터 차례로 TryFindAt에 넣는다.</summary>
@@ -192,11 +190,11 @@ namespace ProjectCE.Core
             var down = front * Mathf.Sin(a) + Vector3.down * Mathf.Cos(a);
             var right = Vector3.Cross(Vector3.up, front);
             fit = default;
-            if (!StandLadder(top, down, right, minRise, out var foot, out _) || !Within(foot, near)) return false;
+            if (!StandLadder(top, down, right, minRise, out var foot) || !Within(foot, near)) return false;
             MeasureGaps(top, foot, down, front, right, out float nearest, out _, out _);
             top -= front * (nearest - LadderContact);
             // 밀어 붙인 자리에서 다시 세워 본다.
-            if (!StandLadder(top, down, right, minRise, out foot, out bool fromGround) || !Within(foot, near)) return false;
+            if (!StandLadder(top, down, right, minRise, out foot) || !Within(foot, near)) return false;
             MeasureGaps(top, foot, down, front, right, out _, out float topGap, out float upperGap);
             if (topGap > LadderTopGap || upperGap > LadderUpperGap) return false;
             // 바위 틈에 갇혀 사람이 다가갈 수 없는 자리.
@@ -208,7 +206,6 @@ namespace ProjectCE.Core
             {
                 Anchor = new LadderAnchor { Foot = foot, Top = top, Landing = landing, Front = front },
                 UpperGap = upperGap,
-                FromGround = fromGround,
             };
             return true;
         }
@@ -268,15 +265,13 @@ namespace ProjectCE.Core
         }
 
         /// <summary>top에서 down으로 내려가 발 놓을 땅을 찾고, 양쪽 기둥이 바위에 걸리지 않는지 봅니다.</summary>
-        private static bool StandLadder(Vector3 top, Vector3 down, Vector3 right, float minRise, out Vector3 foot, out bool fromGround)
+        private static bool StandLadder(Vector3 top, Vector3 down, Vector3 right, float minRise, out Vector3 foot)
         {
             foot = top;
-            fromGround = false;
             var start = top + down * LadderProbeStart;
             if (!Physics.Raycast(start, down, out var ground, LadderAnchor.MaxRise / -down.y + 1f, Mask, QueryTriggerInteraction.Ignore)
                 || ground.normal.y < .6f || Trees.Contains(ground.collider)) return false;
             foot = ground.point;
-            fromGround = ground.collider is TerrainCollider;
             float rise = top.y - foot.y;
             if (rise < minRise || rise > LadderAnchor.MaxRise) return false;
             // 발 근처는 땅 높이가 조금 달라도 봐준다.
