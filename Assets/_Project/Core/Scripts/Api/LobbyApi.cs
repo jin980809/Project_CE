@@ -25,12 +25,24 @@ namespace ProjectCE.Core.Api
         /// <summary>목업으로 돌고 있는지. (화면 구석에 "MOCK" 표시 등에 쓴다)</summary>
         public static bool IsMock => Current is MockLobbyApi;
 
+        /// <summary>
+        /// 빌드인데 서버 설정 파일이 없거나 못 읽었는지. 목업은 아무 비밀번호나 받아 주므로, 나눠 준 빌드에서 진짜 로그인처럼 보이지 않게
+        /// 아웃게임이 이 값이면 로그인을 막는다. 일부러 목업으로 돌리려면 파일에 useMock = true를 적는다. (에디터는 막지 않음)
+        /// </summary>
+        public static bool ServerConfigMissing => IsMock && _configMissing;
+
+        private static bool _configMissing;
+
         /// <summary>테스트나 디버그 화면에서 구현을 직접 바꿀 때. null을 넣으면 다음 Current에서 설정을 다시 읽는다.</summary>
         public static void Use(ILobbyApi api) => _current = api;
 
         // 플레이 모드 진입 시 도메인 리로드를 끈 설정에서도 이전 플레이의 로그인 상태가 남지 않게 한다.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetOnPlay() => _current = null;
+        private static void ResetOnPlay()
+        {
+            _current = null;
+            _configMissing = false;
+        }
 
         /// <summary>
         /// Current와 별개로 진짜 서버에 붙는 인스턴스를 하나 더 만든다. 두 번째 계정으로 확인할 때 쓴다. (에디터의 로비 모니터 등)
@@ -51,6 +63,7 @@ namespace ProjectCE.Core.Api
             if (config == null || config.UseMock || string.IsNullOrWhiteSpace(config.ApiBaseUrl))
             {
                 var reason = config == null ? $"{path} 없음" : config.UseMock ? "useMock = true" : "apiBaseUrl 비어 있음";
+                _configMissing = !Application.isEditor && (config == null || !config.UseMock);
                 Debug.Log($"[LobbyApi] 목업 모드로 실행합니다. ({reason})");
                 return new MockLobbyApi();
             }

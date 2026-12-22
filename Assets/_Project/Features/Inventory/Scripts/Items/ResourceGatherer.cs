@@ -133,9 +133,9 @@ namespace ProjectCE.Features.Inventory
                 if (_pickingUp != null || _pickingItems.Count > 0) return null;
                 if (_aimedNut != null) return "[좌클릭 길게] 코코넛 깨기" + (_groundOffer.Wins ? "   [E] 줍기" : "");
                 if (_aimed != null && HasTool(_aimed))
-                    return HoldsTool(_aimed) ? "[좌클릭 길게] " + ChopVerb(_aimed) + "   [좌클릭] 공격" : "[좌클릭 길게] 맨손으로 " + ChopVerb(_aimed) + " (도끼보다 느려요)";
+                    return HoldsTool(_aimed) ? "[좌클릭 길게] " + ChopVerb(_aimed) + "   [좌클릭] 공격" : "[좌클릭 길게] " + ChopVerb(_aimed) + " (맨손이라 느려요)";
                 if (_groundCount > 0 && _groundOffer.Wins)
-                    return _groundMixed ? "[E] 바닥 물건 " + _groundCount + "개 줍기"
+                    return _groundMixed ? "[E] 물건 " + _groundCount + "개 줍기"
                         : "[E] " + ResourceTypeNames.Korean(_groundType) + " 줍기" + (_groundCount > 1 ? " (" + _groundCount + "묶음)" : "")
                             + (_groundType == ResourceType.Coconut ? "  ·  도끼나 돌칼을 들면 깰 수 있어요" : "");
                 if (_nearby != null && _nodeOffer.Wins) return _nearby.Searchable ? "[E] 화물 뒤지기" : "[E] " + ResourceTypeNames.Korean(_nearby.Type) + " 줍기";
@@ -288,7 +288,7 @@ namespace ProjectCE.Features.Inventory
             // 가방에 자리가 없는 바닥 재료는 E로 할 일이 없으므로 후보로 내지 않는다(옆의 다른 것을 막지 않게).
             if (_groundFront != null) _groundOffer.Show(_groundFront.transform.position);
             if (_nearby != null) _nodeOffer.Show(_nearby.transform.position);
-            if (keyboard == null || !keyboard.eKey.wasPressedThisFrame) return;
+            if (!GameKeys.Pressed(GameAction.Interact)) return;
             if (_groundCount > 0 && _groundOffer.Wins)
             {
                 PickUpGround();
@@ -668,7 +668,7 @@ namespace ProjectCE.Features.Inventory
             return _quickbar == null || !_quickbar.TryGetHeld(out var held) || Quickbar.UsedByOthers(held);
         }
 
-        // "1번 키로 돌도끼를 들어야 …" / "돌도끼를 퀵슬롯에 넣어 들어야 …" / "돌도끼가 있어야 …"
+        // "돌도끼를 들어야 …"(12-22: 몇 번 키인지는 퀵슬롯에 보여서 뺌) / "돌도끼를 퀵슬롯에 넣어 들어야 …" / "돌도끼가 있어야 …"
         private string NeedTool(ResourceNode node)
         {
             var tool = node.Type == ResourceType.Wood && _inventory.Get(ResourceType.EmergencyAxe) > 0
@@ -676,7 +676,7 @@ namespace ProjectCE.Features.Inventory
             if (_inventory.Get(tool) > 0 && _quickbar != null)
             {
                 for (int i = 0; i < Quickbar.Count; i++)
-                    if (_quickbar.SlotType(i) == tool) return (i + 1) % 10 + "번 키로 " + ResourceTypeNames.Korean(tool) + "를 들어야 " + ChopVerb(node) + "를 할 수 있어요";
+                    if (_quickbar.SlotType(i) == tool) return ResourceTypeNames.Korean(tool) + "를 들어야 " + ChopVerb(node) + "를 할 수 있어요";
                 return ResourceTypeNames.Korean(tool) + "를 퀵슬롯으로 옮겨 들어야 " + ChopVerb(node) + "를 할 수 있어요 (Tab 가방에서 드래그)";
             }
             return ResourceTypeNames.Korean(tool) + "가 있어야 " + ChopVerb(node) + "를 할 수 있어요 (맨손 제작)";

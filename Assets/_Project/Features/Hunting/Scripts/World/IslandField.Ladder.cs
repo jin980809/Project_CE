@@ -308,12 +308,12 @@ namespace ProjectCE.Features.Hunting
             reclaimLadder = null;
             if (supplies.Add(ResourceType.LadderKit, 1) < 1)
             {
-                camp.Notify("가방이 가득 차 사다리를 회수할 수 없어요");
+                camp.Notify("가방이 가득 차 사다리를 챙길 수 없어요");
                 return false;
             }
             nearLadder.Demolish();
             nearLadder = null;
-            camp.Notify("+사다리 1 (회수)");
+            camp.Notify("+사다리 1");
             return true;
         }
 
@@ -336,13 +336,13 @@ namespace ProjectCE.Features.Hunting
             }
             if (nearLadder == null) return null;
             if (reclaimLadder == nearLadder && ladderReclaim > 0f)
-                return "사다리 회수 중 " + Mathf.RoundToInt(100 * Mathf.Clamp01(ladderReclaim / LadderReclaimSeconds)) + "%";
+                return "사다리 챙기는 중 " + Mathf.RoundToInt(100 * Mathf.Clamp01(ladderReclaim / LadderReclaimSeconds)) + "%";
             if (!ladderOffer.Wins) return null;
-            return (nearLadderTop ? "[E] 사다리 잡고 내려가기" : "[E] 사다리 잡기") + (nearLadder.IsLookout ? "" : "   [우클릭 길게] 회수");
+            return (nearLadderTop ? "[E] 사다리 내려가기" : "[E] 사다리 타기") + (nearLadder.IsLookout ? "" : "   [우클릭 길게] 챙기기");
         }
 
         // E는 다른 대상 몫일 때도 우클릭 회수는 되므로, 그 안내만 옆에 덧붙인다.
         string LadderSideHint() =>
-            !Climbing && nearLadder != null && !nearLadder.IsLookout && !ladderOffer.Wins ? "[우클릭 길게] 사다리 회수" : null;
+            !Climbing && nearLadder != null && !nearLadder.IsLookout && !ladderOffer.Wins ? "[우클릭 길게] 사다리 챙기기" : null;
     }
 }

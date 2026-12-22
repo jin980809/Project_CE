@@ -1,4 +1,5 @@
 using System.Threading.Tasks;
+using ProjectCE.Core.Api;
 using UnityEngine;
 
 namespace ProjectCE.Features.Outgame
@@ -74,8 +75,18 @@ namespace ProjectCE.Features.Outgame
             await _flow.AfterLogout();
         }
 
+        /// <summary>서버 설정이 없는 빌드면 막는다. 그대로 두면 목업이 아무 비밀번호나 받아 줘 닉네임 화면으로 넘어간다.</summary>
+        internal static void RequireServer()
+        {
+            if (LobbyApi.ServerConfigMissing)
+            {
+                throw new OutgameException(OutgameErrors.ServerConfigMissing, "Config/client.secret.json이 없습니다.");
+            }
+        }
+
         private static void Require(string loginId, string password)
         {
+            RequireServer();
             if (string.IsNullOrWhiteSpace(loginId) || string.IsNullOrEmpty(password))
             {
                 throw new OutgameException(OutgameErrors.InputRequired, "아이디와 비밀번호를 입력하세요.");

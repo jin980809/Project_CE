@@ -20,8 +20,6 @@ namespace ProjectCE.Core
             public string Cancel;
             public Action OnConfirm;
             public Action OnCancel;
-            /// <summary>확인 버튼을 붉은 테두리로(되돌릴 수 없는 일).</summary>
-            public bool Danger;
         }
 
         public sealed class Toast
@@ -57,9 +55,9 @@ namespace ProjectCE.Core
         }
 
         /// <summary>가운데 팝업. cancel이 null이면 버튼 하나(confirm)만 있다.</summary>
-        public static void Close(string title, string body, string confirm = "확인", Action onConfirm = null, string cancel = null, Action onCancel = null, bool danger = false)
+        public static void Close(string title, string body, string confirm = "확인", Action onConfirm = null, string cancel = null, Action onCancel = null)
         {
-            closings.Enqueue(new Closing { Title = title, Body = body, Confirm = confirm, Cancel = cancel, OnConfirm = onConfirm, OnCancel = onCancel, Danger = danger });
+            closings.Enqueue(new Closing { Title = title, Body = body, Confirm = confirm, Cancel = cancel, OnConfirm = onConfirm, OnCancel = onCancel });
         }
 
         /// <summary>떠 있는 클로즈 팝업의 버튼을 누른다(confirm=false면 취소, 취소 버튼이 없으면 확인과 같음).</summary>

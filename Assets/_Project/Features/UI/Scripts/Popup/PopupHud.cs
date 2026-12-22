@@ -89,7 +89,7 @@ namespace ProjectCE.Features.UI
             GameUi.Backdrop(.5f);
             float w = PopupWidth * s, pad = Pad * s, bh = ButtonHeight * s;
             float bodyH = string.IsNullOrEmpty(popup.Body) ? 0 : GameUi.TextHeight(popup.Body, 12, w - pad * 2) + 8 * s;
-            float h = pad + 26 * s + 8 * s + bodyH + 12 * s + bh + 10 * s + 22 * s + pad * .5f;
+            float h = pad + 26 * s + 8 * s + bodyH + 12 * s + bh + pad;
             var box = new Rect((Screen.width - w) * .5f, (Screen.height - h) * .5f, w, h);
             GameUi.Panel(box);
             float y = box.y + pad;
@@ -101,19 +101,18 @@ namespace ProjectCE.Features.UI
                 y += bodyH;
             }
             y += 12 * s;
-            var confirmKind = popup.Danger ? GameUi.ButtonKind.Danger : GameUi.ButtonKind.Primary;
             if (popup.Cancel == null)
             {
                 float bw = 140 * s;
-                if (GameUi.Button(new Rect(box.center.x - bw * .5f, y, bw, bh), popup.Confirm, confirmKind, true, true)) Answer(true);
+                if (GameUi.Button(new Rect(box.center.x - bw * .5f, y, bw, bh), popup.Confirm, GameUi.ButtonKind.Primary)) Answer(true);
             }
             else
             {
+                // Enter·Esc도 되지만 버튼과 같은 말이라 따로 적지 않는다(12-22). Esc 메뉴와 같은 규칙: 지금 고른 버튼만 주황.
                 float gap = 8 * s, bw = (w - pad * 2 - gap) * .5f;
-                if (GameUi.Button(new Rect(box.x + pad, y, bw, bh), popup.Cancel, GameUi.ButtonKind.Secondary, true, selected == 1)) Answer(false);
-                if (GameUi.Button(new Rect(box.x + pad + bw + gap, y, bw, bh), popup.Confirm, confirmKind, true, selected == 0)) Answer(true);
+                if (GameUi.Button(new Rect(box.x + pad, y, bw, bh), popup.Cancel, selected == 1 ? GameUi.ButtonKind.Primary : GameUi.ButtonKind.Secondary)) Answer(false);
+                if (GameUi.Button(new Rect(box.x + pad + bw + gap, y, bw, bh), popup.Confirm, selected == 0 ? GameUi.ButtonKind.Primary : GameUi.ButtonKind.Secondary)) Answer(true);
             }
-            GameUi.KeyHint(new Rect(box.x, y + bh + 10 * s, w, 22 * s), "ESC", popup.Cancel == null ? "닫기" : popup.Cancel);
         }
     }
 }

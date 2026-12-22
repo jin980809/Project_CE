@@ -204,7 +204,7 @@ namespace ProjectCE.Features.Construction
                 var material = color.g > color.r ? _owner._validPreviewMaterial : _owner._invalidPreviewMaterial;
                 foreach (var renderer in ghost.GetComponentsInChildren<Renderer>(true))
                 {
-                    if (renderer.sharedMaterial != material) renderer.sharedMaterial = material;
+                    if (renderer.sharedMaterial != material && !OutlineMarker.IsPart(renderer)) renderer.sharedMaterial = material;
                 }
             }
 

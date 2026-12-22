@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading.Tasks;
 using ProjectCE.Core;
@@ -50,19 +51,40 @@ namespace ProjectCE.Features.WorldGen
             return _last;
         }
 
+        // 섬 카드 그림. 내 섬은 3개까지라 다 기억해도 작다(한 장 4MB 이하).
+        private readonly Dictionary<long, Task<IslandMapPicture>> _cards = new Dictionary<long, Task<IslandMapPicture>>();
+        private Task _cardQueue = Task.CompletedTask;
+
+        public Task<IslandMapPicture> PaintOnlyAsync(long seed)
+        {
+            if (_last != null && _seed == seed && !_last.IsFaulted) return _last;
+            if (_cards.TryGetValue(seed, out var known) && !known.IsFaulted) return known;
+            if (_settings == null || _profile == null)
+                throw new System.InvalidOperationException("IslandMapPreviewPainter에 Settings와 Profile을 연결하세요.");
+            // 에셋은 메인 스레드에서만 읽고 다른 스레드에는 값 복사본만 넘긴다(IslandMapCache와 같음).
+            var shape = _settings.CreateParams();
+            var rules = _profile.CreateRules();
+            // 한꺼번에 계산하면 화면이 버벅여서 앞 섬이 끝난 뒤에 다음 섬을 시작한다. 앞 섬이 실패해도 이어서 한다.
+            var painting = _cardQueue.ContinueWith(_ => Picture(IslandMapGenerator.Generate((ulong)seed, shape, rules)), TaskScheduler.Default);
+            _cardQueue = painting;
+            _cards[seed] = painting;
+            return painting;
+        }
+
+        private static IslandMapPicture Picture(IslandMap map)
+        {
+            var pixels = IslandMapPainter.PaintPixels(map, out int size);
+            var f = map.Field;
+            return new IslandMapPicture(pixels, size, new Rect(f.Origin, f.Origin, f.Size, f.Size));
+        }
+
         private async Task<IslandMapPicture> Paint(long seed)
         {
             var clock = Stopwatch.StartNew();
             // 미리 계산 중인 섬 데이터가 있으면 그걸 기다려 쓴다(없으면 여기서 계산을 시작한다).
             var source = IslandMapCache.Start((ulong)seed, _settings, _profile);
             if (source == null) throw new System.InvalidOperationException("IslandMapPreviewPainter에 Settings와 Profile을 연결하세요.");
-            var painting = source.ContinueWith(t =>
-            {
-                var map = t.Result;
-                var pixels = IslandMapPainter.PaintPixels(map, out int size);
-                var f = map.Field;
-                return new IslandMapPicture(pixels, size, new Rect(f.Origin, f.Origin, f.Size, f.Size));
-            }, TaskScheduler.Default);
+            var painting = source.ContinueWith(t => Picture(t.Result), TaskScheduler.Default);
             // 섬 씬이 이 데이터를 꺼내 고치기 전에 그림이 끝나기를 기다리게 알린다.
             IslandMapCache.AddReader(source, painting);
             var picture = await painting;

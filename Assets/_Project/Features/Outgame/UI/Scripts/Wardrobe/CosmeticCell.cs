@@ -10,7 +10,7 @@ namespace ProjectCE.Features.Outgame
     {
         private static readonly Color Strong = new Color(.93f, .76f, .42f, 1f);
         private static readonly Color StrongText = new Color(.12f, .09f, .04f, 1f);
-        private static readonly Color Weak = new Color(.15f, .2f, .19f, 1f);
+        private static readonly Color Weak = new Color(.26f, .17f, .1f, 1f);
 
         [SerializeField] private Button _button;
         [SerializeField] private RawImage _icon;

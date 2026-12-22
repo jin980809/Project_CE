@@ -78,6 +78,12 @@ namespace ProjectCE.Features.Outgame
             Network.Disconnected += OnNetworkDisconnected;
             Network.RoomStateChanged += OnRoomStateChanged;
 
+            // 서버 설정이 없는 빌드: 아이디를 치기 전에 바로 알린다.
+            if (LobbyApi.ServerConfigMissing)
+            {
+                ErrorCode = OutgameErrors.ServerConfigMissing;
+            }
+
             // 섬에서 로그인이 끊겨 돌아왔다(다른 곳에서 같은 계정으로 로그인 등). 로그인 화면에서 이유를 보여 준다.
             var loggedOut = SessionLaunch.TakeLoggedOut();
             if (loggedOut != null)

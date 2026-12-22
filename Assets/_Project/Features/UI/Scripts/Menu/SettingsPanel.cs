@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using ProjectCE.Core;
 using ProjectCE.Shared.UI;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace ProjectCE.Features.UI
 {
@@ -12,7 +13,7 @@ namespace ProjectCE.Features.UI
     /// </summary>
     internal sealed class SettingsPanel
     {
-        const float Width = 460, Height = 320, TabWidth = 96, Pad = 16, Row = 40;
+        const float Width = 540, Height = 410, TabWidth = 96, Pad = 16, Row = 40;
 
         enum TabKind { Screen, Sound, Controls }
 
@@ -53,12 +54,52 @@ namespace ProjectCE.Features.UI
         TabKind tab;
         Values applied, editing;
         List<Vector2Int> resolutions;
+        Key[] appliedKeys = GameKeys.DefaultCopy(), editingKeys = GameKeys.DefaultCopy();
+        // 새 키를 기다리는 동작. 없으면 -1.
+        int waiting = -1;
+        string keyNote;
 
         public bool IsOpen { get; private set; }
 
         public SettingsPanel(System.Action onClose) => close = onClose;
 
-        bool Dirty => !editing.Same(applied);
+        bool Dirty => !editing.Same(applied) || !System.Linq.Enumerable.SequenceEqual(editingKeys, appliedKeys);
+
+        /// <summary>새 키를 기다리는 중. 이때 누른 키(Esc 포함)는 <see cref="ReadKey"/>가 받는다.</summary>
+        public bool Waiting => waiting >= 0;
+
+        void Wait(int action)
+        {
+            waiting = action;
+            GameKeys.Capturing = action >= 0;
+            keyNote = null;
+        }
+
+        /// <summary>기다리는 중에 눌린 키를 받는다. Esc는 그만두기. PauseMenu가 매 프레임 부른다.</summary>
+        public void ReadKey(Keyboard keyboard)
+        {
+            if (!Waiting) return;
+            if (keyboard.escapeKey.wasPressedThisFrame)
+            {
+                Wait(-1);
+                return;
+            }
+            foreach (var control in keyboard.allKeys)
+            {
+                if (control == null || !control.wasPressedThisFrame) continue;
+                if (!GameKeys.Allowed(control.keyCode))
+                {
+                    keyNote = "이 키는 쓸 수 없어요. 다른 키를 눌러 주세요";
+                    continue;
+                }
+                var action = (GameAction)waiting;
+                var swapped = GameKeys.Assign(editingKeys, action, control.keyCode);
+                Wait(-1);
+                UiSound.Click();
+                if (swapped.HasValue) keyNote = "'" + GameKeys.Title(swapped.Value) + "' 키와 서로 바꿨어요";
+                return;
+            }
+        }
 
         public void Open()
         {
@@ -66,6 +107,9 @@ namespace ProjectCE.Features.UI
             tab = TabKind.Screen;
             applied = editing = Values.FromSettings();
             resolutions = GameSettings.Resolutions();
+            appliedKeys = GameKeys.Copy();
+            editingKeys = GameKeys.Copy();
+            Wait(-1);
         }
 
         /// <summary>Esc·X·취소: 바꾼 값이 있으면 "저장하지 않고 나갈까요?"를 먼저 묻는다.</summary>
@@ -81,6 +125,7 @@ namespace ProjectCE.Features.UI
 
         void Shut()
         {
+            Wait(-1);
             IsOpen = false;
             close?.Invoke();
         }
@@ -96,6 +141,8 @@ namespace ProjectCE.Features.UI
             GameSettings.MouseSensitivity = editing.Sensitivity;
             GameSettings.Apply();
             GameSettings.Save();
+            GameKeys.Apply(editingKeys);
+            appliedKeys = GameKeys.Copy();
             applied = editing;
             GamePopup.Short("설정을 적용했어요");
         }
@@ -103,13 +150,14 @@ namespace ProjectCE.Features.UI
         void SwitchTab(TabKind next)
         {
             if (next == tab) return;
+            Wait(-1);
             if (!Dirty)
             {
                 tab = next;
                 return;
             }
             // 기획서: 미적용 값이 있을 때 다른 탭으로 가면 "바꾼 값을 적용할까요?" [적용] / [적용 안 함].
-            GamePopup.Close("설정", "바꾼 값을 적용할까요?", "적용", () => { Apply(); tab = next; }, "적용 안 함", () => { editing = applied; tab = next; });
+            GamePopup.Close("설정", "바꾼 값을 적용할까요?", "적용", () => { Apply(); tab = next; }, "적용 안 함", () => { editing = applied; editingKeys = (Key[])appliedKeys.Clone(); tab = next; });
         }
 
         public void Draw()
@@ -150,8 +198,17 @@ namespace ProjectCE.Features.UI
 
             // 아래 버튼.
             float bh = 30 * s, by = box.yMax - pad - bh, bwide = 84 * s, gap = 8 * s;
-            if (GameUi.Button(new Rect(box.x + pad, by, bwide, bh), "기본값")) editing = Values.Defaults();
-            if (GameUi.Button(new Rect(box.xMax - pad - bwide, by, bwide, bh), "적용", GameUi.ButtonKind.Primary, Dirty)) Apply();
+            if (GameUi.Button(new Rect(box.x + pad, by, bwide, bh), "기본값"))
+            {
+                editing = Values.Defaults();
+                editingKeys = GameKeys.DefaultCopy();
+                Wait(-1);
+            }
+            if (GameUi.Button(new Rect(box.xMax - pad - bwide, by, bwide, bh), "적용", GameUi.ButtonKind.Primary, Dirty))
+            {
+                Wait(-1);
+                Apply();
+            }
             if (GameUi.Button(new Rect(box.xMax - pad - bwide * 2 - gap, by, bwide, bh), "취소")) RequestClose();
         }
 
@@ -193,16 +250,22 @@ namespace ProjectCE.Features.UI
         void DrawControls(Rect inner, float s)
         {
             editing.Sensitivity = Mathf.Max(1, SliderLine(inner, 0, "마우스 감도", editing.Sensitivity, s));
-            // 조작 키 안내(기획서 4장 HUD "조작 키").
-            string[] keys = { "WASD", "Space", "E", "F", "Z", "G", "Tab", "N", "Esc" };
-            string[] what = { "이동", "점프", "상호작용", "횃불", "쉬기", "내려놓기", "가방", "지도", "메뉴" };
-            float y = inner.y + Row * s + 6 * s, x = inner.x, colW = inner.width / 3f;
-            for (int i = 0; i < keys.Length; i++)
+            // 키를 누르면 새 키를 기다린다. 두 줄로 나눠 위에서 아래로.
+            const float rowH = 25;
+            float y = inner.y + Row * s, gap = 18 * s, colW = (inner.width - gap) * .5f, keyW = 84 * s;
+            int rows = (GameKeys.Count + 1) / 2;
+            for (int i = 0; i < GameKeys.Count; i++)
             {
-                float cx = x + (i % 3) * colW, cy = y + (i / 3) * 24 * s + 10 * s;
-                float kw = GameUi.KeyCap(new Vector2(cx, cy), keys[i]);
-                GameUi.Text(new Rect(cx + kw + 6 * s, cy - 10 * s, colW - kw - 8 * s, 20 * s), what[i], 10, GameUi.Muted, TextAnchor.MiddleLeft);
+                float cx = inner.x + i / rows * (colW + gap), cy = y + i % rows * rowH * s;
+                GameUi.Text(new Rect(cx, cy, colW - keyW, rowH * s), GameKeys.Title((GameAction)i), 11, GameUi.Paper, TextAnchor.MiddleLeft);
+                var button = new Rect(cx + colW - keyW, cy + 1.5f * s, keyW, (rowH - 3) * s);
+                bool wait = waiting == i;
+                if (GameUi.Tab(button, wait ? "키 입력…" : GameKeys.NameOf(editingKeys[i]), wait)) Wait(i);
             }
+            y += rows * rowH * s + 5 * s;
+            string note = keyNote ?? (Waiting ? "새로 쓸 키를 누르세요 · Esc: 그만두기" : "바꿀 키를 누른 뒤 새 키를 입력하세요");
+            GameUi.Text(new Rect(inner.x, y, inner.width, 18 * s), note, 10, keyNote != null || Waiting ? GameUi.Gold : GameUi.Muted);
+            GameUi.Text(new Rect(inner.x, y + 18 * s, inner.width, 18 * s), "좌클릭 공격·사용 · 우클릭 조준 · 1~0 퀵슬롯 · Esc 메뉴", 10, GameUi.Faint);
         }
 
         int SliderLine(Rect inner, int index, string name, int value, float s)

@@ -1,12 +1,11 @@
 using ProjectCE.Core;
 using ProjectCE.Shared.UI;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace ProjectCE.Features.Inventory
 {
     /// <summary>
-    /// 보관 상자 창. 상자 가까이서 E를 짧게 누르면 가방 창과 함께 열려, 가방 오른쪽에 상자 16칸이 붙는다.
+    /// 보관 상자 창. 상자 가까이서 E를 짧게 누르면 가방 창과 함께 열려, 가방 오른쪽에 상자 칸이 붙는다.
     /// - 가방 칸 좌클릭: 그 칸을 통째로 상자에 넣기, 우클릭: 1개만 넣기 (또는 상자 창으로 드래그, Shift는 절반)
     /// - 상자 칸 좌클릭: 통째로 가방에 꺼내기, 우클릭: 1개만 꺼내기 (또는 가방·퀵슬롯으로 드래그)
     ///   드래그를 놓는 판정은 InventoryWindow가 한다(ItemDrag).
@@ -21,10 +20,9 @@ namespace ProjectCE.Features.Inventory
         private const float TapSeconds = .35f;
         // 열린 상자에서 이만큼 멀어지면 닫는다(상자 가장자리에서, m).
         private const float CloseRange = 3f;
-        private static readonly Color HeaderColor = new Color(.11f, .14f, .13f, 1);
+        private static readonly Color HeaderColor = new Color(.17f, .115f, .075f, 1);
         private static readonly Color SlotColor = GameUi.Slot;
         private static readonly Color SlotHover = GameUi.SlotHover;
-        private static readonly Color Accent = GameUi.Gold;
 
         private InventoryWindow _window;
         private PlayerInventory _bag;
@@ -79,14 +77,12 @@ namespace ProjectCE.Features.Inventory
                 if (_chest == null || !_window.IsOpen || _chest.DistanceTo(transform.position) > CloseRange) Close();
                 return;
             }
-            var keyboard = Keyboard.current;
-            if (keyboard == null) return;
             // 작업대도 가까이 있으면 E는 작업대 몫이다. WorkbenchWindow가 작업대를 열면서 이 상자도 옆에 붙인다(12-18).
             if (!PlayerFocus.InteractTaken && !(_worker != null && _worker.IsBusy) && WorkbenchWindow.Nearest(transform.position) == null)
                 _near = StorageChest.Nearest(transform.position);
             if (_near != null) _offer.Show(_near.transform.position);
-            if (keyboard.eKey.wasPressedThisFrame) _pressedAt = Time.unscaledTime;
-            if (!keyboard.eKey.wasReleasedThisFrame || _pressedAt < 0) return;
+            if (GameKeys.Pressed(GameAction.Interact)) _pressedAt = Time.unscaledTime;
+            if (!GameKeys.Released(GameAction.Interact) || _pressedAt < 0) return;
             bool tap = Time.unscaledTime - _pressedAt <= TapSeconds;
             _pressedAt = -1;
             if (tap && Offered != null) Open(_near);
@@ -151,10 +147,10 @@ namespace ProjectCE.Features.Inventory
                 if (!ReferenceEquals(_chest, null)) return;
                 if (Event.current.type != EventType.Repaint) return;
                 if (_benchWindow == null) _benchWindow = GetComponent<WorkbenchWindow>();
-                // 12-21 피드백: 화면 아래 "[E 짧게] 작업대 쓰기" 글자 대신 E로 열릴 작업대·상자 옆에 동그란 E만 띄운다.
+                // 12-21 피드백: 화면 아래 "[E 짧게] 작업대 쓰기" 글자 대신 E로 열릴 작업대·상자 옆에 동그란 E와 짧은 설명을 띄운다.
                 var bench = _benchWindow != null ? _benchWindow.Offered : null;
                 Transform target = bench != null ? bench.transform : Offered != null ? Offered.transform : null;
-                if (target != null) GameUi.WorldKey(target);
+                if (target != null) GameUi.WorldKey(target, label: bench != null ? "작업대 쓰기" : "상자 열기");
                 return;
             }
             if (!_window.IsOpen) return;
@@ -212,21 +208,20 @@ namespace ProjectCE.Features.Inventory
                 e.Use();
             }
             GUI.Label(new Rect(panel.x, panel.yMax - pad - 34 * s, width, 40 * s),
-                hover ?? "가방 칸 좌클릭·드래그: 상자에 넣기 · 우클릭: 1개 넣기\n상자에서 멀어지거나 Tab: 닫기", _footer);
+                hover ?? "가방 칸 좌클릭·드래그: 상자에 넣기 · 우클릭: 1개 넣기\n상자에서 멀어지거나 " + GameKeys.Name(GameAction.Bag) + ": 닫기", _footer);
         }
 
         private void MakeStyles()
         {
             if (_title != null) return;
-            var font = _window != null ? _window.Font : null;
-            _title = new GUIStyle(GUI.skin.label) { font = font, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft };
-            _title.normal.textColor = Accent;
-            _count = new GUIStyle(GUI.skin.label) { font = font, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleRight };
+            _title = new GUIStyle(GUI.skin.label) { font = GameUi.BoldFont, alignment = TextAnchor.MiddleLeft };
+            _title.normal.textColor = GameUi.Paper;
+            _count = new GUIStyle(GUI.skin.label) { font = GameUi.BoldFont, alignment = TextAnchor.MiddleRight };
             _count.normal.textColor = Color.white;
-            _name = new GUIStyle(GUI.skin.label) { font = font, alignment = TextAnchor.MiddleLeft };
+            _name = new GUIStyle(GUI.skin.label) { font = GameUi.Font, alignment = TextAnchor.MiddleLeft };
             _name.normal.textColor = new Color(1, 1, 1, .75f);
-            _footer = new GUIStyle(GUI.skin.label) { font = font, alignment = TextAnchor.MiddleCenter, wordWrap = true };
-            _footer.normal.textColor = new Color(.7f, .74f, .72f);
+            _footer = new GUIStyle(GUI.skin.label) { font = GameUi.Font, alignment = TextAnchor.MiddleCenter, wordWrap = true };
+            _footer.normal.textColor = GameUi.Muted;
         }
 
         private static void Draw(Rect rect, Color color)

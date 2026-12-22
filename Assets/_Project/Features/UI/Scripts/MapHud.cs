@@ -20,7 +20,8 @@ namespace ProjectCE.Features.UI
         const float MiniSpan = 90;
         const float ArrowSize = 15, FireSize = 9, HomeSize = 12, SummitSize = 14;
         // 둥근 미니맵(시안 13): 한 변 크기, 바닥에서 띄우는 높이, 지도가 보이는 구멍 지름 비율, 해·달이 도는 띠의 반지름 비율.
-        const float RoundSize = 180, RoundLift = 6, RoundHole = .78f, RoundBand = .43f;
+        // RoundLift: 테두리 그림 아래에 빈 여백이 있어서, 밧줄 고리의 아래 끝이 퀵슬롯 틀의 아래 선과 맞도록 살짝 내린다(12-22).
+        const float RoundSize = 180, RoundLift = -1.5f, RoundHole = .78f, RoundBand = .43f;
         const string MaskShader = "UI/Shaders/MinimapMask";
         static readonly int MaskId = Shader.PropertyToID("_Mask"), UvRectId = Shader.PropertyToID("_UvRect");
         static readonly Color MoonColor = new Color(.78f, .85f, 1f);
@@ -108,7 +109,7 @@ namespace ProjectCE.Features.UI
             if (keys == null || PlayerFocus.Typing) return;
             // N: 전체 지도 열기/닫기. 가방 창 같은 커서 UI가 떠 있으면 열지 않는다. Esc로도 닫힌다.
             // Esc 메뉴가 떠 있는 동안에는 열지 않는다.
-            if (keys.nKey.wasPressedThisFrame && (open || !PlayerFocus.CursorWanted || holdingCursor) && !PauseMenu.IsOpen && !GamePopup.IsOpen) open = !open;
+            if (GameKeys.Pressed(GameAction.Map) && (open || !PlayerFocus.CursorWanted || holdingCursor) && !PauseMenu.IsOpen && !GamePopup.IsOpen) open = !open;
             else if (open && keys.escapeKey.wasPressedThisFrame && !GamePopup.IsOpen) open = false;
             if (open && !IsOpen) OnOpened();
             else if (!open && IsOpen) OnClosed();
@@ -363,8 +364,9 @@ namespace ProjectCE.Features.UI
             }
             float size = RoundSize * s;
             var view = new Rect(Screen.width - (Margin + RoundSize) * s, Screen.height - (Margin + RoundLift + RoundSize) * s, size, size);
-            // 말풍선이 비켜 갈 자리. 원판 둘레의 해·달 띠까지.
-            HudAreas.Mark(HudAreas.Part.Map, new Rect(view.x - DomeOut * s, view.y - DomeOut * s, size + DomeOut * 2 * s, size + DomeOut * s));
+            // 말풍선이 비켜 갈 자리. 원판 둘레의 해·달 띠와 그 위 "N일차"까지.
+            float above = (WorldClock.Running ? DomeOut + 30 : DomeOut) * s;
+            HudAreas.Mark(HudAreas.Part.Map, new Rect(view.x - DomeOut * s, view.y - above, size + DomeOut * 2 * s, size + above));
             var area = island.MapArea;
             var me = status.Position;
             // 구멍에 MiniSpan m가 보이도록 네모 전체에는 그보다 넓게 잘라 준다.
@@ -390,7 +392,9 @@ namespace ProjectCE.Features.UI
 
             GameSkin.Draw(view, bezel, Color.white);
             DrawDayMarker(view, s);
-            GameUi.KeyCap(new Vector2(view.x - 2 * s, view.yMax - 14 * s), "N", 10);
+            // 버틴 날 수(12-22): 하늘 띠 바로 위 가운데.
+            if (WorldClock.Running) GameUi.Prompt(new Vector2(view.center.x, view.y - (DomeOut + 17) * s), WorldClock.Day + "일차", 11);
+            GameUi.KeyCap(new Vector2(view.x - 2 * s, view.yMax - 14 * s), "N", 10); // 지도 키(설정에서 바꾸면 따라 바뀐다)
         }
 
         // 낮밤(12-21 피드백 그림): 미니맵 테두리 위에 반달 모양 하늘 띠를 얹고, 그 띠 안을 해·달이 지나간다.
@@ -663,7 +667,7 @@ namespace ProjectCE.Features.UI
             x -= escW;
             GameUi.KeyCap(new Vector2(x, foot.center.y), "Esc");
             GameUi.Text(new Rect(x - 12 * s, foot.y, 12 * s, foot.height), "/", 10, ChartInk);
-            x -= 12 * s + 18 * s;
+            x -= 12 * s + GameUi.KeyCapWidth("N");
             GameUi.KeyCap(new Vector2(x, foot.center.y), "N");
 
             float lx = foot.x;
@@ -727,7 +731,7 @@ namespace ProjectCE.Features.UI
             x -= escW + 6 * s;
             GameUi.KeyCap(new Vector2(x, top.center.y), "Esc");
             GameUi.Text(new Rect(x - 12 * s, top.y, 12 * s, top.height), "/", 10, Muted);
-            x -= 12 * s + 18 * s;
+            x -= 12 * s + GameUi.KeyCapWidth("N");
             GameUi.KeyCap(new Vector2(x, top.center.y), "N");
             // 확대 중이면 배율과 조작 안내.
             string zoomText = fullZoom > 1.01f ? "x" + fullZoom.ToString("0.0") + "   드래그: 이동 · 휠: 확대/축소" : "휠: 확대 · 드래그: 이동";
@@ -914,8 +918,8 @@ namespace ProjectCE.Features.UI
         void EnsureStyles()
         {
             if (label != null) return;
-            label = new GUIStyle(GUI.skin.label) { padding = new RectOffset(), clipping = TextClipping.Clip };
-            title = new GUIStyle(label) { fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft };
+            label = new GUIStyle(GUI.skin.label) { font = GameUi.Font, padding = new RectOffset(), clipping = TextClipping.Clip };
+            title = new GUIStyle(label) { font = GameUi.BoldFont, alignment = TextAnchor.MiddleLeft };
         }
 
         void Text(Rect r, string text, Color color, float s)

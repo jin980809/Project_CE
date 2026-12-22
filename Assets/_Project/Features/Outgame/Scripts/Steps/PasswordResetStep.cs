@@ -17,6 +17,7 @@ namespace ProjectCE.Features.Outgame
 
         public async Task ResetAsync(string loginId, string recoveryCode, string newPassword)
         {
+            LoginStep.RequireServer();
             if (string.IsNullOrWhiteSpace(loginId) || string.IsNullOrWhiteSpace(recoveryCode) || string.IsNullOrEmpty(newPassword))
             {
                 throw new OutgameException(OutgameErrors.InputRequired, "아이디, 복구 코드, 새 비밀번호를 모두 입력하세요.");

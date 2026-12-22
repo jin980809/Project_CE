@@ -8,7 +8,6 @@ namespace ProjectCE.Features.Inventory
     {
         [SerializeField] private PlayerInventory _inventory;
         [SerializeField] private ResourceGatherer _gatherer;
-        [SerializeField] private Font _font;
         private static readonly Color Accent = new Color(.93f, .76f, .42f, 1);
         private Crafter _crafter;
         private ShovelDigger _digger;
@@ -23,7 +22,7 @@ namespace ProjectCE.Features.Inventory
             if (_inventory == null || Event.current.type != EventType.Repaint) return;
             if (_label == null)
             {
-                _label = new GUIStyle(GUI.skin.label) { font = _font, alignment = TextAnchor.MiddleCenter };
+                _label = new GUIStyle(GUI.skin.label) { font = ProjectCE.Shared.UI.GameUi.Font, alignment = TextAnchor.MiddleCenter };
                 _label.normal.textColor = Color.white;
             }
             float s = Scale;
@@ -37,7 +36,7 @@ namespace ProjectCE.Features.Inventory
             {
                 float craftBottom = DrawMessage(_crafter.Current.Name + " 만드는 중 " + Mathf.RoundToInt(_crafter.Progress * 100) + "%", centerY, s);
                 Rect craftBar = new Rect(Screen.width * .5f - 120 * s, craftBottom + 6 * s, 240 * s, 10 * s);
-                Draw(craftBar, new Color(.17f, .21f, .2f, 1));
+                Draw(craftBar, new Color(.2f, .135f, .085f, 1));
                 Draw(new Rect(craftBar.x, craftBar.y, craftBar.width * _crafter.Progress, craftBar.height), Accent);
                 return;
             }
@@ -46,9 +45,9 @@ namespace ProjectCE.Features.Inventory
             bool digging = _digger != null && _digger.Digging;
             // 땅을 파는 중이면 삽 안내가 먼저, 아니면 채집 → 제작 → 삽(들고 있을 때) 순서.
             string prompt = digging ? _digger.Prompt : _gatherer != null ? _gatherer.Prompt : null;
-            // 12-21 피드백: "[E] 돌 줍기" 같은 줍기 안내는 글자 대신 그 물건 옆에 동그란 E만 띄운다.
+            // 12-21 피드백: "[E] 돌 줍기" 같은 줍기 안내는 글자 대신 그 물건 옆에 동그란 E와 짧은 설명을 띄운다.
             if (!digging && _gatherer != null && prompt != null && prompt.StartsWith("[E]")
-                && _gatherer.PromptTarget is Transform pick && ProjectCE.Shared.UI.GameUi.WorldKey(pick))
+                && _gatherer.PromptTarget is Transform pick && ProjectCE.Shared.UI.GameUi.WorldKey(pick, label: ProjectCE.Shared.UI.GameUi.KeyLabel(prompt)))
             {
                 // 뒤에 붙은 도움말(코코넛은 도끼·돌칼로 깬다)은 글자로 남긴다.
                 int tip = prompt.IndexOf("  ·  ", System.StringComparison.Ordinal);
@@ -63,7 +62,7 @@ namespace ProjectCE.Features.Inventory
                 {
                     if (ProjectCE.Shared.UI.GameUi.WorldProgressRing(mark + Vector3.up * .15f, _gatherer.ChopProgress, _gatherer.ChopSegments)) return;
                 }
-                else if (prompt != null && prompt.StartsWith("[좌클릭") && ProjectCE.Shared.UI.GameUi.WorldMouse(mark + Vector3.up * .35f, true, true))
+                else if (prompt != null && prompt.StartsWith("[좌클릭") && ProjectCE.Shared.UI.GameUi.WorldMouse(mark + Vector3.up * .35f, true, true, ProjectCE.Shared.UI.GameUi.KeyLabel(prompt)))
                     prompt = null;
             }
             if (string.IsNullOrEmpty(prompt) && _digger != null) prompt = _digger.Prompt;
@@ -72,7 +71,7 @@ namespace ProjectCE.Features.Inventory
             if (tree == null && !digging) return;
             float progress = digging ? _digger.Progress : _gatherer.ChopProgress;
             Rect bar = new Rect(Screen.width * .5f - 120 * s, bottom + 6 * s, 240 * s, 10 * s);
-            Draw(bar, new Color(.17f, .21f, .2f, 1));
+            Draw(bar, new Color(.2f, .135f, .085f, 1));
             Draw(new Rect(bar.x, bar.y, bar.width * progress, bar.height), Accent);
             // 나무·통나무·바위는 찍는 횟수만큼 칸을 나눠, 한 번 찍을 때마다 한 칸씩 찬다(12-15). 맨손이면 칸이 2배(12-21).
             int segments = digging ? 0 : _gatherer.ChopSegments;
@@ -80,7 +79,7 @@ namespace ProjectCE.Features.Inventory
             {
                 float gap = Mathf.Max(1f, 2f * s);
                 for (int i = 1; i < segments; i++)
-                    Draw(new Rect(bar.x + bar.width * i / segments - gap * .5f, bar.y, gap, bar.height), new Color(.03f, .04f, .04f, 1));
+                    Draw(new Rect(bar.x + bar.width * i / segments - gap * .5f, bar.y, gap, bar.height), new Color(.06f, .035f, .02f, 1));
             }
         }
 

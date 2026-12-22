@@ -24,8 +24,8 @@ namespace ProjectCE.Editor.LocalMulti
         public const string LobbyScenePath = "Assets/_Project/Scenes/Main/LocalLobby.unity";
         public const string IslandScenePath = "Assets/_Project/Scenes/Main/Island.unity";
         private const string PrefabPath = "Assets/_Project/Features/LocalMulti/Prefabs/Player/NetworkSurvivor.prefab";
-        private const string FontPath = "Assets/_Project/Shared/Art/Fonts/Pretendard/public/static/Pretendard-Regular.otf";
-        private const string BoldFontPath = "Assets/_Project/Shared/Art/Fonts/Pretendard/public/static/Pretendard-Bold.otf";
+        private const string FontPath = "Assets/_Project/Shared/Resources/Shared/Fonts/Pretendard-Regular.otf";
+        private const string BoldFontPath = "Assets/_Project/Shared/Resources/Shared/Fonts/Pretendard-Bold.otf";
 
         // 가방 창과 같은 톤(어두운 청록 패널 + 금색 강조).
         private static readonly Color Background = new Color(.035f, .05f, .05f, 1f);
@@ -105,10 +105,6 @@ namespace ProjectCE.Editor.LocalMulti
             bso.FindProperty("_world").objectReferenceValue = world;
             bso.FindProperty("_survivor").objectReferenceValue = survivor.transform;
             bso.ApplyModifiedPropertiesWithoutUndo();
-            var hud = root.AddComponent<LocalSessionHud>();
-            var hso = new SerializedObject(hud);
-            hso.FindProperty("_font").objectReferenceValue = _font;
-            hso.ApplyModifiedPropertiesWithoutUndo();
 
             EnsureFolder(System.IO.Path.GetDirectoryName(IslandScenePath).Replace('\\', '/'));
             EditorSceneManager.SaveScene(scene, IslandScenePath);

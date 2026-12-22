@@ -326,7 +326,7 @@ namespace ProjectCE.Features.Hunting
             var ally = nearAlly.Value;
             return ally.AtBase
                 ? "[E 길게] " + ally.Name + " 님 깨우기   [E] 업기"
-                : "[E 길게] " + ally.Name + " 님 깨우기 (HP 적게)   [E] 업기 (거점에서 깨우면 HP 넉넉히)";
+                : "[E 길게] " + ally.Name + " 님 깨우기   [E] 업기 (거점에서 깨우면 체력이 더 많이 차요)";
         }
 
         void ClearRescue()

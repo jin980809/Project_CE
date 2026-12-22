@@ -3,7 +3,7 @@ using UnityEngine;
 namespace ProjectCE.Shared.UI
 {
     /// <summary>
-    /// 인게임 IMGUI 창들이 같이 쓰는 모양(인게임 UI 시안 13~23: 어두운 녹색 상자 + 금색 테두리·버튼).
+    /// 인게임 IMGUI 창들이 같이 쓰는 모양(12-22 뗏목 시안: 어두운 나무판 + 통나무·밧줄 틀 + 주황 판자 버튼).
     /// 기능마다 따로 색과 상자를 그리면 창끼리 모양이 달라져서, 상자·버튼·제목·키 안내·탭을 여기 한 곳에서 그린다.
     /// 크기는 720 높이 기준 값에 <see cref="Scale"/>을 곱해 쓴다.
     /// </summary>
@@ -13,12 +13,12 @@ namespace ProjectCE.Shared.UI
 
         public static readonly Color Paper = new Color(242 / 255f, 238 / 255f, 227 / 255f);
         public static readonly Color Muted = new Color(200 / 255f, 194 / 255f, 178 / 255f);
-        public static readonly Color Faint = new Color(200 / 255f, 194 / 255f, 178 / 255f, .5f);
+        public static readonly Color Faint = new Color(200 / 255f, 194 / 255f, 178 / 255f, .7f);
         public static readonly Color Gold = new Color(242 / 255f, 201 / 255f, 76 / 255f);
-        public static readonly Color GoldLine = new Color(214 / 255f, 172 / 255f, 82 / 255f, .55f);
+        public static readonly Color GoldLine = new Color(205 / 255f, 160 / 255f, 102 / 255f, .6f);
         public static readonly Color Ink = new Color(30 / 255f, 22 / 255f, 8 / 255f);
-        public static readonly Color Slot = new Color(14 / 255f, 18 / 255f, 16 / 255f, .75f);
-        public static readonly Color SlotHover = new Color(.16f, .19f, .17f, .9f);
+        public static readonly Color Slot = new Color(27 / 255f, 17 / 255f, 10 / 255f, .8f);
+        public static readonly Color SlotHover = new Color(.29f, .19f, .115f, .92f);
         public static readonly Color Danger = new Color(.88f, .36f, .3f);
         public static readonly Color Good = new Color(.53f, .77f, .38f);
         public static readonly Color Dim = new Color(0, 0, 0, .5f);
@@ -30,18 +30,39 @@ namespace ProjectCE.Shared.UI
         const float PanelBorder = 52, ButtonBorder = 24, SlotBorder = 17, TrackBorder = 24, FillBorder = 18;
         // 게이지 Track 원본 높이와, 채움을 넣는 안쪽 여백(원본 픽셀).
         const float TrackHeight = 40, TrackInset = 4;
+        // 뗏목 틀(12-22): 통나무가 상자 가장자리에 걸치도록 틀을 이만큼 밖으로 넓혀 그린다. 안쪽으로는 6 정도만 덮어 내용과 겹치지 않는다.
+        const float FrameOut = 8, PlankScale = .5f, RopeHeight = 4;
 
         static Texture2D panel, gold, goldHover;
         static GUIStyle label, bold;
         static readonly GUIContent content = new GUIContent();
 
         /// <summary>상자 바탕(위 밝게 → 아래 어둡게).</summary>
-        public static Texture2D PanelTexture => panel ? panel : panel = Vertical(new Color(46 / 255f, 52 / 255f, 48 / 255f, .94f), new Color(29 / 255f, 33 / 255f, 30 / 255f, .94f), new Color(12 / 255f, 15 / 255f, 13 / 255f, .94f));
+        public static Texture2D PanelTexture => panel ? panel : panel = Vertical(new Color(74 / 255f, 48 / 255f, 31 / 255f, .95f), new Color(56 / 255f, 36 / 255f, 23 / 255f, .95f), new Color(40 / 255f, 25 / 255f, 16 / 255f, .95f));
 
         static Texture2D GoldTexture => gold ? gold : gold = Vertical(Hex(0xf7e08a), Hex(0xe2b546), Hex(0xa97e1c));
         static Texture2D GoldHoverTexture => goldHover ? goldHover : goldHover = Vertical(Hex(0xfff0a8), Hex(0xf2c94c), Hex(0xb18a1e));
 
         // ---- 글자
+
+        static Font font, boldFont;
+        static bool fontsLoaded;
+
+        /// <summary>
+        /// 인게임 글꼴(Pretendard, 아웃게임과 같음). 글꼴을 안 주면 유니티 기본 글꼴 + 윈도우 한글 글꼴로 나와 화면마다 달랐다(12-22).
+        /// 굵은 글자는 FontStyle.Bold(번지게 두껍게) 대신 <see cref="BoldFont"/>를 쓴다.
+        /// </summary>
+        public static Font Font { get { LoadFonts(); return font; } }
+        public static Font BoldFont { get { LoadFonts(); return boldFont; } }
+
+        static void LoadFonts()
+        {
+            if (fontsLoaded) return;
+            fontsLoaded = true;
+            font = Resources.Load<Font>("Shared/Fonts/Pretendard-Regular");
+            boldFont = Resources.Load<Font>("Shared/Fonts/Pretendard-Bold");
+            if (font == null || boldFont == null) Debug.LogWarning("[GameUi] Pretendard 글꼴을 찾지 못해 기본 글꼴로 그립니다.");
+        }
 
         /// <summary>그림자 있는 글자. align 기본은 가운데.</summary>
         public static void Text(Rect r, string text, float size, Color color, TextAnchor align = TextAnchor.MiddleCenter, bool isBold = false, bool wrap = false)
@@ -80,8 +101,8 @@ namespace ProjectCE.Shared.UI
         {
             if (label == null)
             {
-                label = new GUIStyle(GUI.skin.label) { padding = new RectOffset(), margin = new RectOffset(), clipping = TextClipping.Overflow, richText = false };
-                bold = new GUIStyle(label) { fontStyle = FontStyle.Bold };
+                label = new GUIStyle(GUI.skin.label) { font = Font, padding = new RectOffset(), margin = new RectOffset(), clipping = TextClipping.Overflow, richText = false };
+                bold = new GUIStyle(label) { font = BoldFont };
             }
             var style = isBold ? bold : label;
             style.fontSize = Mathf.Max(8, Mathf.RoundToInt(size * Scale));
@@ -131,7 +152,7 @@ namespace ProjectCE.Shared.UI
             foreach (var (text, key) in promptParts)
             {
                 if (text.Length == 0) continue;
-                total += (key ? Mathf.Max(18 * s, TextWidth(text, size - 2, true) + 10 * s) : TextWidth(text, size, true)) + gap;
+                total += (key ? KeyCapWidth(text, size - 2) : TextWidth(text, size, true)) + gap;
             }
             total = Mathf.Max(0, total - gap);
             var pill = new Rect(center.x - total * .5f - padX, center.y - h * .5f, total + padX * 2, h);
@@ -140,7 +161,7 @@ namespace ProjectCE.Shared.UI
             if (Event.current.type == EventType.Repaint)
             {
                 Rounded(new Rect(pill.x, pill.y + 2 * s, pill.width, pill.height), new Color(0, 0, 0, .3f), h * .5f);
-                Rounded(pill, new Color(12 / 255f, 15 / 255f, 13 / 255f, .78f), h * .5f);
+                Rounded(pill, new Color(28 / 255f, 17 / 255f, 10 / 255f, .84f), h * .5f);
                 Rounded(pill, Texture2D.whiteTexture, GoldLine, h * .5f, Mathf.Max(1, s));
             }
 
@@ -169,17 +190,21 @@ namespace ProjectCE.Shared.UI
             if (Event.current.type == EventType.Repaint) Solid(new Rect(0, 0, Screen.width, Screen.height), new Color(0, 0, 0, alpha));
         }
 
-        /// <summary>HUD와 같은 그림자·그라데이션 상자에 금색 테두리.</summary>
+        /// <summary>그림자 + 나무판 바탕 + 통나무 틀. goldEdge를 끄면 틀 없는 나무색 상자.</summary>
         public static void Panel(Rect r, bool goldEdge = true)
         {
             if (Event.current.type != EventType.Repaint) return;
             float s = Scale, radius = 13 * s;
             Rounded(new Rect(r.x - s, r.y + 3 * s, r.width + 2 * s, r.height + 3 * s), new Color(0, 0, 0, .35f), radius + s);
-            // 리소스 창 프레임(청록 가죽 + 놋쇠 모서리). 금색 테두리를 빼 달라는 곳(보조 상자)은 예전 칠하기를 쓴다.
+            // 판자는 늘이지 않고 이어 깔아서 상자 크기가 달라도 나뭇결 굵기가 같다. 틀을 빼 달라는 곳(보조 상자)은 아래 칠하기를 쓴다.
             var frame = goldEdge ? GameSkin.Panel : null;
             if (frame != null)
             {
-                GameSkin.Nine(r, frame, PanelBorder, PanelBorder, PanelBorder, PanelBorder, .42f * s, Color.white);
+                var planks = GameSkin.Planks;
+                if (planks != null) GameSkin.Tiled(r, planks, PlankScale * s, Color.white);
+                else Rounded(r, PanelTexture, Color.white, 0, 0);
+                float o = FrameOut * s;
+                GameSkin.Nine(new Rect(r.x - o, r.y - o, r.width + o * 2, r.height + o * 2), frame, PanelBorder, PanelBorder, PanelBorder, PanelBorder, .42f * s, Color.white);
                 return;
             }
             Rounded(r, PanelTexture, Color.white, radius, 0);
@@ -190,7 +215,7 @@ namespace ProjectCE.Shared.UI
 
         /// <summary>
         /// 기능 창(가방·제작·보관함 등)이 쓰던 네모 칠하기를 시안 모양으로 바꿔 그린다.
-        /// 머리줄(header)은 바탕 없이 금색 밑줄, 칸(slot)은 둥근 칸에 옅은 테두리, 나머지는 둥근 모서리만.
+        /// 머리줄(header)은 옅은 바탕에 밧줄 밑줄, 칸(slot)은 둥근 칸에 옅은 테두리, 나머지는 둥근 모서리만.
         /// 기능마다 칠하던 색은 그대로 두고 모양만 맞추려고 둔다.
         /// </summary>
         public static void WindowFill(Rect r, Color color, bool header, bool slot)
@@ -200,7 +225,7 @@ namespace ProjectCE.Shared.UI
             if (header)
             {
                 Rounded(r, new Color(1, 1, 1, .035f), 6 * s);
-                Solid(new Rect(r.x + 4 * s, r.yMax - Mathf.Max(1, s), r.width - 8 * s, Mathf.Max(1, s)), GoldLine);
+                RopeLine(r.x + 4 * s, r.yMax - RopeHeight * .5f * s, r.width - 8 * s);
                 return;
             }
 
@@ -214,6 +239,15 @@ namespace ProjectCE.Shared.UI
             Rounded(r, color, radius);
             if (slot && r.height > 8 * s) Rounded(r, Texture2D.whiteTexture, new Color(1, 1, 1, .07f), radius, Mathf.Max(1, s));
         }
+        /// <summary>머리줄 밑 밧줄 한 줄(그림이 없으면 가는 선). y는 줄의 가운데.</summary>
+        public static void RopeLine(float x, float y, float width)
+        {
+            float s = Scale;
+            var rope = GameSkin.Rope;
+            if (rope != null) GameSkin.Tiled(new Rect(x, y - RopeHeight * .5f * s, width, RopeHeight * s), rope, RopeHeight * s / rope.height, Color.white);
+            else Solid(new Rect(x, y, width, Mathf.Max(1, s)), GoldLine);
+        }
+
         /// <summary>상자 안의 움푹한 칸(슬롯·목록 바탕).</summary>
         public static void Well(Rect r, bool hover = false, bool selected = false)
         {
@@ -243,12 +277,12 @@ namespace ProjectCE.Shared.UI
         public static void Header(Rect r, string text, float size = 14)
         {
             Text(r, text, size, Paper, TextAnchor.MiddleLeft, true);
-            if (Event.current.type == EventType.Repaint) Solid(new Rect(r.x, r.yMax, r.width, Mathf.Max(1, Scale)), GoldLine);
+            if (Event.current.type == EventType.Repaint) RopeLine(r.x, r.yMax, r.width);
         }
 
         // ---- 버튼
 
-        public enum ButtonKind { Primary, Secondary, Danger }
+        public enum ButtonKind { Primary, Secondary }
 
         /// <summary>
         /// 금색 채움(Primary) · 어두운 바탕 금색 테두리(Secondary) · 붉은 테두리(Danger). focus는 방향키로 고른 상태.
@@ -267,8 +301,8 @@ namespace ProjectCE.Shared.UI
                 var frame = kind == ButtonKind.Primary ? GameSkin.ButtonActive : GameSkin.Button;
                 if (frame != null)
                 {
-                    // 리소스 버튼: 주 버튼은 호박색 가죽, 나머지는 청록. 위험 버튼은 붉게 물들이고, 마우스가 올라가면 밝힌다.
-                    var tint = kind == ButtonKind.Danger ? new Color(1, .7f, .66f) : Color.white;
+                    // 리소스 버튼: 주 버튼은 주황 칠 판자, 나머지는 나무 판자. 마우스가 올라가면 밝힌다.
+                    var tint = Color.white;
                     if (lit) tint = new Color(tint.r * 1.18f, tint.g * 1.18f, tint.b * 1.18f);
                     tint.a = a;
                     GameSkin.Nine(r, frame, ButtonBorder, ButtonBorder, ButtonBorder, ButtonBorder, .3f * s, tint);
@@ -280,16 +314,54 @@ namespace ProjectCE.Shared.UI
                 }
                 else
                 {
-                    var edge = kind == ButtonKind.Danger ? Danger : lit ? Gold : GoldLine;
+                    var edge = lit ? Gold : GoldLine;
                     Rounded(r, lit ? SlotHover : Slot, radius);
                     Rounded(r, Texture2D.whiteTexture, new Color(edge.r, edge.g, edge.b, edge.a * a), radius, Mathf.Max(1, s));
                 }
             }
-            // 리소스 주 버튼은 어두운 호박색이라 밝은 글자, 예전 금색 버튼은 검은 글자.
+            // 리소스 주 버튼은 짙은 주황이라 밝은 글자, 예전 금색 버튼은 검은 글자.
             if (kind == ButtonKind.Primary && GameSkin.ButtonActive != null) Text(r, text, size, enabled ? Paper : Faint, TextAnchor.MiddleCenter, true);
             else if (kind == ButtonKind.Primary) Flat(r, text, size, enabled ? Ink : new Color(Ink.r, Ink.g, Ink.b, .6f), TextAnchor.MiddleCenter, true);
-            else Text(r, text, size, enabled ? (kind == ButtonKind.Danger && lit ? Danger : Paper) : Faint, TextAnchor.MiddleCenter, true);
-            return enabled && GUI.Button(r, GUIContent.none, GUIStyle.none);
+            else Text(r, text, size, enabled ? Paper : Faint, TextAnchor.MiddleCenter, true);
+            return enabled && Hit(r);
+        }
+
+        // 그림 위의 투명 버튼. 모든 인게임 버튼이 여기를 거쳐 같은 소리를 낸다.
+        static bool Hit(Rect r)
+        {
+            if (!GUI.Button(r, GUIContent.none, GUIStyle.none)) return false;
+            UiSound.Click();
+            return true;
+        }
+
+        /// <summary>누르기는 부르는 쪽이 따로 처리하는 주 버튼 모양(제작 창의 만들기).</summary>
+        public static void PrimaryFace(Rect r, string text, bool lit, float size)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            var tint = lit ? new Color(1.18f, 1.18f, 1.18f) : Color.white;
+            if (GameSkin.ButtonActive != null) GameSkin.Nine(r, GameSkin.ButtonActive, ButtonBorder, ButtonBorder, ButtonBorder, ButtonBorder, .3f * Scale, tint);
+            Text(r, text, size, Paper, TextAnchor.MiddleCenter, true);
+        }
+
+        static Texture2D vignette;
+
+        /// <summary>모델 미리보기 위에 덮는 가장자리 그늘. 단색 바탕이 창에 뚫린 구멍처럼 보이지 않게 가운데만 은은하게 밝힌다.</summary>
+        public static void Vignette(Rect r)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            if (vignette == null)
+            {
+                const int size = 64;
+                vignette = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave };
+                for (int y = 0; y < size; y++)
+                    for (int x = 0; x < size; x++)
+                    {
+                        float d = new Vector2((x + .5f) / size * 2 - 1, (y + .5f) / size * 2 - 1).magnitude;
+                        vignette.SetPixel(x, y, new Color(.12f, .06f, .025f, Mathf.SmoothStep(0, .7f, Mathf.InverseLerp(.35f, 1.3f, d))));
+                    }
+                vignette.Apply(false, true);
+            }
+            GUI.DrawTexture(r, vignette, ScaleMode.StretchToFill, true);
         }
 
         /// <summary>마우스가 위에 있는지(게임 화면에는 MouseMove가 오지 않아 그릴 때 본다).</summary>
@@ -310,7 +382,7 @@ namespace ProjectCE.Shared.UI
                     float icon = Mathf.Min(r.width, r.height) * .62f;
                     GameSkin.Draw(new Rect(r.center.x - icon * .5f, r.center.y - icon * .5f, icon, icon), cross, hover ? Gold : Paper);
                 }
-                return GUI.Button(r, GUIContent.none, GUIStyle.none);
+                return Hit(r);
             }
             if (Event.current.type == EventType.Repaint)
             {
@@ -318,20 +390,18 @@ namespace ProjectCE.Shared.UI
                 Rounded(r, Texture2D.whiteTexture, hover ? Gold : GoldLine, 5 * Scale, Mathf.Max(1, Scale));
             }
             Text(r, "X", 11, hover ? Gold : Paper);
-            return GUI.Button(r, GUIContent.none, GUIStyle.none);
+            return Hit(r);
         }
 
-        /// <summary>위쪽 탭 한 칸. 고른 탭은 금색. 눌렸으면 true.</summary>
+        /// <summary>위쪽 탭 한 칸. 고른 탭은 주황 판자. 눌렸으면 true.</summary>
         public static bool Tab(Rect r, string text, bool selected)
         {
             bool hover = Hover(r);
             var frame = selected ? GameSkin.ButtonActive : GameSkin.Button;
             if (frame != null)
             {
-                if (Event.current.type == EventType.Repaint)
-                    GameSkin.Nine(r, frame, ButtonBorder, ButtonBorder, ButtonBorder, ButtonBorder, .3f * Scale, hover && !selected ? new Color(1.18f, 1.18f, 1.18f) : Color.white);
-                Text(r, text, 12, selected ? Paper : hover ? Paper : Muted, TextAnchor.MiddleCenter, true);
-                return !selected && GUI.Button(r, GUIContent.none, GUIStyle.none);
+                TabFace(r, text, selected, 12);
+                return !selected && Hit(r);
             }
             if (Event.current.type == EventType.Repaint)
             {
@@ -342,11 +412,34 @@ namespace ProjectCE.Shared.UI
             }
             if (selected) Flat(r, text, 12, Ink, TextAnchor.MiddleCenter, true);
             else Text(r, text, 12, hover ? Paper : Muted, TextAnchor.MiddleCenter, true);
-            return !selected && GUI.Button(r, GUIContent.none, GUIStyle.none);
+            return !selected && Hit(r);
+        }
+
+        /// <summary>탭 모양만(누르기는 부르는 쪽이 처리).</summary>
+        public static void TabFace(Rect r, string text, bool selected, float size)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            bool hover = Hover(r);
+            var frame = selected ? GameSkin.ButtonActive : GameSkin.Button;
+            var tint = hover && !selected ? new Color(1.18f, 1.18f, 1.18f) : Color.white;
+            if (frame != null) GameSkin.Nine(r, frame, ButtonBorder, ButtonBorder, ButtonBorder, ButtonBorder, .3f * Scale, tint);
+            else Rounded(r, selected ? GoldLine : Slot, 7 * Scale);
+            Text(r, text, size, selected || hover ? Paper : Muted, TextAnchor.MiddleCenter, true);
         }
 
         /// <summary>[ESC] 같은 키 모양. 키 상자 너비를 돌려준다.</summary>
-        public static float KeyCap(Vector2 leftCenter, string key, float size = 10)
+        public static float KeyCap(Vector2 leftCenter, string key, float size = 10) => KeyCapExact(leftCenter, Named(key), size);
+
+        /// <summary>기본 키 이름을 지금 키 이름으로 바꾸는 함수. Shared는 설정을 몰라서 Core(GameKeys)가 넣어 준다.</summary>
+        public static System.Func<string, string> KeyName;
+
+        static string Named(string key) => KeyName != null ? KeyName(key) : key;
+
+        /// <summary>KeyCap이 차지할 너비(바뀐 키 이름 기준).</summary>
+        public static float KeyCapWidth(string key, float size = 10) => Mathf.Max(18 * Scale, TextWidth(Named(key), size, true) + 10 * Scale);
+
+        /// <summary>적은 글자 그대로의 키 모양.</summary>
+        static float KeyCapExact(Vector2 leftCenter, string key, float size)
         {
             float s = Scale, w = Mathf.Max(18 * s, TextWidth(key, size, true) + 10 * s), h = Mathf.Max(16, size + 6) * s;
             var r = new Rect(leftCenter.x, leftCenter.y - h * .5f, w, h);
@@ -365,9 +458,10 @@ namespace ProjectCE.Shared.UI
 
         /// <summary>
         /// target 물체 옆(카메라에서 본 오른쪽 위)에 동그란 키 표시를 그린다. hold면 "길게 누르기"라 바깥 고리를 하나 더 두른다.
+        /// label이 있으면 동그라미 옆에 무엇을 하는지 짧게 적는다(12-22 피드백). 안내 줄에서 뽑을 때는 <see cref="KeyLabel"/>.
         /// 화면 밖이거나 카메라 뒤면 그리지 않고 false. OnGUI 안에서 부른다.
         /// </summary>
-        public static bool WorldKey(Transform target, string key = "E", bool hold = false)
+        public static bool WorldKey(Transform target, string key = "E", bool hold = false, string label = null)
         {
             if (target == null) return false;
             var cam = Camera.main;
@@ -376,38 +470,70 @@ namespace ProjectCE.Shared.UI
             // 물체의 위 1/4 높이, 카메라 기준 오른쪽 끝 바로 바깥.
             float side = new Vector2(bounds.extents.x, bounds.extents.z).magnitude;
             var world = bounds.center + Vector3.up * bounds.extents.y * .5f + cam.transform.right * (side + .15f);
-            return WorldKey(cam, world, key, hold);
+            return WorldKey(cam, world, key, hold, label);
+        }
+
+        /// <summary>안내 줄의 첫 동작만 짧게 뽑는다. "[E] 장작 넣기 (+2분)   [G] 내려놓기" → "장작 넣기".</summary>
+        public static string KeyLabel(string line)
+        {
+            if (string.IsNullOrEmpty(line)) return null;
+            int start = line[0] == '[' ? line.IndexOf(']') + 1 : 0;
+            string text = line.Substring(start).Trim();
+            foreach (var stop in LabelStops)
+            {
+                int cut = text.IndexOf(stop, System.StringComparison.Ordinal);
+                if (cut > 0) text = text.Substring(0, cut);
+            }
+            return text.Trim();
+        }
+
+        static readonly string[] LabelStops = { "   ", "  ·", " (" };
+
+        // 동그란 표시 옆의 짧은 설명. 오른쪽 자리가 모자라면 왼쪽에 둔다.
+        static void WorldLabel(Vector2 center, float radius, string label)
+        {
+            if (string.IsNullOrEmpty(label)) return;
+            float s = Scale, h = 22 * s, w = TextWidth(label, 12, true) + 16 * s, gap = 5 * s;
+            float x = center.x + radius + gap;
+            if (x + w > Screen.width - 6 * s) x = center.x - radius - gap - w;
+            var r = new Rect(x, center.y - h * .5f, w, h);
+            Rounded(r, new Color(Ink.r, Ink.g, Ink.b, .78f), h * .5f);
+            Text(r, label, 12, Paper, TextAnchor.MiddleCenter, true);
         }
 
         /// <summary>world 자리에 동그란 키 표시. 물체가 따로 없을 때(물가, 화살 등) 쓴다.</summary>
-        public static bool WorldKey(Vector3 world, string key = "E", bool hold = false) =>
-            Camera.main != null && WorldKey(Camera.main, world, key, hold);
+        public static bool WorldKey(Vector3 world, string key = "E", bool hold = false, string label = null) =>
+            Camera.main != null && WorldKey(Camera.main, world, key, hold, label);
 
         // 동그란 키를 화면 아래로 끌어올 때 멈추는 높이(720 기준 px). 생존 HUD·퀵슬롯을 가리지 않게.
-        const float WorldKeyBottom = 120;
+        const float WorldKeyBottom = 134;
 
-        static bool WorldKey(Camera cam, Vector3 world, string key, bool hold)
+        static bool WorldKey(Camera cam, Vector3 world, string key, bool hold, string label)
         {
             var p = cam.WorldToScreenPoint(world);
             if (p.z <= 0) return false;
             var center = new Vector2(p.x, Screen.height - p.y);
             float s = Scale, d = 30 * s;
+            // 바뀐 키 이름이 길면(Space 등) 동그라미를 옆으로 늘인 알약 모양으로.
+            key = Named(key);
+            float wide = Mathf.Max(d, TextWidth(key, 14, true) + 16 * s);
             // 카메라가 낮거나 가까우면(발 앞 물, 덤불 한가운데) 자리가 화면 밖으로 나간다. 예전에는 글자 안내로 돌아갔는데,
             // E 안내는 동그란 E로만 보이게(12-21 피드백) 화면 가장자리 안쪽으로 끌어온다. 아래는 생존 HUD·퀵슬롯 위까지만.
             center.x = Mathf.Clamp(center.x, d, Screen.width - d);
             center.y = Mathf.Clamp(center.y, d, Screen.height - WorldKeyBottom * s);
             if (Event.current.type != EventType.Repaint) return true;
-            var r = new Rect(center.x - d * .5f, center.y - d * .5f, d, d);
-            Rounded(new Rect(r.x, r.y + 2 * s, d, d), new Color(0, 0, 0, .35f), d * .5f);
+            var r = new Rect(center.x - wide * .5f, center.y - d * .5f, wide, d);
+            Rounded(new Rect(r.x, r.y + 2 * s, wide, d), new Color(0, 0, 0, .35f), d * .5f);
             if (hold)
             {
                 float o = 5 * s;
-                var outer = new Rect(r.x - o, r.y - o, d + o * 2, d + o * 2);
-                Rounded(outer, Texture2D.whiteTexture, new Color(GoldLine.r, GoldLine.g, GoldLine.b, .75f), outer.width * .5f, Mathf.Max(1, 1.5f * s));
+                var outer = new Rect(r.x - o, r.y - o, wide + o * 2, d + o * 2);
+                Rounded(outer, Texture2D.whiteTexture, new Color(GoldLine.r, GoldLine.g, GoldLine.b, .75f), outer.height * .5f, Mathf.Max(1, 1.5f * s));
             }
             Rounded(r, new Color(Ink.r, Ink.g, Ink.b, .88f), d * .5f);
             Rounded(r, Texture2D.whiteTexture, Gold, d * .5f, Mathf.Max(1, 2 * s));
             Flat(r, key, 14, Paper, TextAnchor.MiddleCenter, true);
+            WorldLabel(center, wide * .5f + (hold ? 5 * s : 0), label);
             return true;
         }
 
@@ -427,7 +553,7 @@ namespace ProjectCE.Shared.UI
         /// world 자리에 마우스 그림(누를 단추만 금색)을 동그란 판 위에 그린다. 동그란 E와 같은 크기·모양(12-21 피드백: 나무 베기 같은 클릭 안내).
         /// hold면 "길게 누르기"라 바깥 고리를 하나 더 두른다. 화면 밖이면 false.
         /// </summary>
-        public static bool WorldMouse(Vector3 world, bool left = true, bool hold = false)
+        public static bool WorldMouse(Vector3 world, bool left = true, bool hold = false, string label = null)
         {
             float s = Scale, d = 30 * s;
             if (!ScreenOf(world, d, out var center)) return false;
@@ -443,6 +569,7 @@ namespace ProjectCE.Shared.UI
             Rounded(r, new Color(Ink.r, Ink.g, Ink.b, .88f), d * .5f);
             Rounded(r, Texture2D.whiteTexture, Gold, d * .5f, Mathf.Max(1, 2 * s));
             MouseGlyph(center, d * .62f, left);
+            WorldLabel(center, d * .5f + (hold ? 5 * s : 0), label);
             return true;
         }
 
@@ -561,7 +688,7 @@ namespace ProjectCE.Shared.UI
         /// <summary>가운데 정렬 "[키] 설명" 한 줄.</summary>
         public static void KeyHint(Rect r, string key, string text)
         {
-            float s = Scale, keyW = Mathf.Max(18 * s, TextWidth(key, 10, true) + 10 * s), textW = TextWidth(text, 10);
+            float s = Scale, keyW = KeyCapWidth(key), textW = TextWidth(text, 10);
             float x = r.center.x - (keyW + 6 * s + textW) * .5f;
             KeyCap(new Vector2(x, r.center.y), key);
             Text(new Rect(x + keyW + 6 * s, r.y, textW + 4 * s, r.height), text, 10, Muted, TextAnchor.MiddleLeft);
@@ -725,8 +852,8 @@ namespace ProjectCE.Shared.UI
             var right = new Rect(r.xMax - b, r.y, b, b);
             Text(left, "<", 12, canLeft ? (Hover(left) ? Gold : Paper) : Faint);
             Text(right, ">", 12, canRight ? (Hover(right) ? Gold : Paper) : Faint);
-            if (canLeft && GUI.Button(left, GUIContent.none, GUIStyle.none)) index--;
-            if (canRight && GUI.Button(right, GUIContent.none, GUIStyle.none)) index++;
+            if (canLeft && Hit(left)) index--;
+            if (canRight && Hit(right)) index++;
             return index;
         }
 

@@ -21,7 +21,7 @@ namespace ProjectCE.Features.Construction
             if (_nearDoor != null) _doorOffer.Show(_nearDoor.transform.position);
             if (!_doorOffer.Wins) _nearDoor = null;
             _doorOutline.Set(_nearDoor != null ? _nearDoor.gameObject : null);
-            if (_nearDoor == null || !keyboard.eKey.wasPressedThisFrame) return;
+            if (_nearDoor == null || !GameKeys.Pressed(GameAction.Interact)) return;
             _nearDoor.Toggle(_worker.WorkerTransform.position);
         }
 

@@ -49,6 +49,12 @@ namespace ProjectCE.Features.UI
             }
             // 메뉴 위에 확인 팝업이 떠 있으면 키는 팝업 것이다(PopupHud가 처리).
             if (GamePopup.IsOpen || popupLastFrame) return;
+            // 새 조작 키를 기다리는 중이면 Esc도 메뉴가 아니라 그쪽이 받는다(그만두기).
+            if (page == Page.Settings && settings.Waiting)
+            {
+                settings.ReadKey(keys);
+                return;
+            }
 
             if (keys.escapeKey.wasPressedThisFrame)
             {
@@ -65,7 +71,11 @@ namespace ProjectCE.Features.UI
             int count = page == Page.Main ? items.Count : 2;
             if (keys.upArrowKey.wasPressedThisFrame || keys.leftArrowKey.wasPressedThisFrame) selected = (selected + count - 1) % count;
             if (keys.downArrowKey.wasPressedThisFrame || keys.rightArrowKey.wasPressedThisFrame) selected = (selected + 1) % count;
-            if (keys.enterKey.wasPressedThisFrame || keys.numpadEnterKey.wasPressedThisFrame) Press(selected);
+            if (keys.enterKey.wasPressedThisFrame || keys.numpadEnterKey.wasPressedThisFrame)
+            {
+                UiSound.Click();
+                Press(selected);
+            }
         }
 
         private void LateUpdate()
@@ -97,6 +107,7 @@ namespace ProjectCE.Features.UI
         void SetOpen(bool open)
         {
             IsOpen = open;
+            GameKeys.Capturing = false;
             PlayerFocus.CursorNeeded = open;
             PlayerFocus.MenuOpen = open;
             page = Page.Main;
@@ -214,13 +225,13 @@ namespace ProjectCE.Features.UI
             {
                 case Page.Main: DrawMain(); break;
                 case Page.ConfirmTitle:
-                    DrawConfirm("타이틀로", "정말 타이틀로 돌아가시겠습니까?",
-                        IslandExit.IsHost ? "방장이 나가면 섬이 저장되고 전원이 타이틀로 이동합니다." : "방장이 아닌 참가자는 본인만 나가고 방은 유지합니다.",
+                    DrawConfirm("타이틀로", "타이틀로 돌아갈까요?",
+                        IslandExit.IsHost ? "방장이 나가면 섬이 저장되고 모두 타이틀로 돌아가요." : "참가자는 나만 나가고 방은 그대로예요.",
                         "나가기");
                     break;
                 case Page.ConfirmQuit:
                     DrawConfirm("게임 종료", "게임을 종료할까요?",
-                        IslandExit.IsHost ? "방장이 종료하면 섬이 저장되고 전원의 게임이 끝납니다." : "참가자가 종료하면 본인만 나가고 방은 유지합니다.",
+                        IslandExit.IsHost ? "방장이 종료하면 섬이 저장되고 모두의 게임이 끝나요." : "참가자가 종료하면 나만 나가고 방은 그대로예요.",
                         "종료");
                     break;
                 case Page.Settings: settings.Draw(); break;
@@ -243,12 +254,14 @@ namespace ProjectCE.Features.UI
                 bool enabled = item != Item.Title || IslandExit.CanLeave;
                 if (item == Item.Save && saving) enabled = false;
                 if (enabled && GameUi.Hover(r) && Event.current.type == EventType.Repaint) selected = i;
-                var kind = item == Item.Continue ? GameUi.ButtonKind.Primary : item == Item.Quit ? GameUi.ButtonKind.Danger : GameUi.ButtonKind.Secondary;
-                if (GameUi.Button(r, Label(item), kind, enabled, selected == i)) Press(i);
+                if (GameUi.Button(r, Label(item), Kind(enabled && selected == i), enabled)) Press(i);
                 y += bh + gap;
             }
             GameUi.KeyHint(new Rect(box.x, y - gap + 12 * s, w, HintHeight * s), "ESC", "닫기");
         }
+
+        // 12-22 피드백: 선택지마다 색이 다르면 어수선해서 모두 같은 나무 판자로 두고, 지금 고른 것 하나만 주황으로 칠한다.
+        static GameUi.ButtonKind Kind(bool chosen) => chosen ? GameUi.ButtonKind.Primary : GameUi.ButtonKind.Secondary;
 
         string Label(Item item) => item switch
         {
@@ -281,8 +294,8 @@ namespace ProjectCE.Features.UI
                 if (GameUi.Hover(cancel)) selected = 0;
                 else if (GameUi.Hover(ok)) selected = 1;
             }
-            if (GameUi.Button(cancel, "취소", GameUi.ButtonKind.Secondary, true, selected == 0)) Press(0);
-            if (GameUi.Button(ok, confirm, GameUi.ButtonKind.Danger, true, selected == 1)) Press(1);
+            if (GameUi.Button(cancel, "취소", Kind(selected == 0))) Press(0);
+            if (GameUi.Button(ok, confirm, Kind(selected == 1))) Press(1);
             GameUi.KeyHint(new Rect(box.x, y + bh + 10 * s, w, HintHeight * s), "ESC", "뒤로");
         }
     }

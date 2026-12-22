@@ -189,7 +189,8 @@ namespace ProjectCE.Features.Survival
         public bool StaminaDrainOff => _staminaDrainOff;
         public float SafeFallHeight => _safeFallHeight;
         public float FallDamagePerMeter => _fallDamagePerMeter;
-        public float FractureFallHeight => _fractureFallHeight;
+        /// <summary>골절되는 낙하 높이(m). 시트 GlobalConfig FractureFallHeight(600 = 6m), 시트가 비면 에셋 값.</summary>
+        public float FractureFallHeight => Hundredth(Tables.Config.FractureFallHeight) ?? _fractureFallHeight;
         public float FractureSeconds => _fractureSeconds;
         /// <summary>골절 이동속도 배율. 시트 StatusEffect 4006 MoveSpeedRate(4000 = 0.4, 12-21 "60% 감소"), 시트가 비면 에셋 값.</summary>
         public float FractureSpeed => Tables.StatusEffect.TryGet(4006, out var row) && row.MoveSpeedRate > 0 ? row.MoveSpeedRateValue / 100f : _fractureSpeed;
@@ -234,8 +235,10 @@ namespace ProjectCE.Features.Survival
         public float TorchBonus => Hundredth(Tables.Config.TorchTargetTempAdd) ?? 0;
         public float InWaterOffset(bool night) => night ? _inWaterOffset : _dayInWaterOffset;
         public float WetOffset(bool night) => night ? _wetOffset : _dayWetOffset;
-        public float WetSeconds => _wetSeconds;
-        public float FireDryScale => _fireDryScale;
+        /// <summary>물에서 나와 마르기까지(초). 시트 GlobalConfig WetDuration.</summary>
+        public float WetSeconds => Hundredth(Tables.Config.WetDuration) ?? _wetSeconds;
+        /// <summary>불 곁에서 마르는 배율. 시트에는 불 곁에서 다 마르는 시간(WetDryNearFire)으로 적혀 있어 나눠서 구한다.</summary>
+        public float FireDryScale => Tables.Config.WetDryNearFire is int near && near > 0 ? Mathf.Max(1f, WetSeconds / (near / 100f)) : _fireDryScale;
         public float SunnyRestTarget => _sunnyRestTarget;
         public float ColdRestOffset => _coldRestOffset;
         public float WarmPerSecond => (BodyTemp.WarmPerMinValue ?? 0) / 60f;

@@ -71,17 +71,36 @@ namespace ProjectCE.Features.Inventory
                 var types = new int[StorageChest.SlotCount];
                 var counts = new int[StorageChest.SlotCount];
                 var durabilities = new int[StorageChest.SlotCount];
+                // 시트에서 칸 수가 줄어 자리가 없어진 물건은 아래에서 빈 칸으로 옮긴다.
+                var moved = new List<(ResourceType Type, SlotEntry Slot)>();
                 foreach (var slot in entry.Slots)
                 {
-                    if (slot.Slot < 0 || slot.Slot >= StorageChest.SlotCount || slot.Count <= 0
+                    if (slot.Slot < 0 || slot.Count <= 0
                         || !Enum.TryParse(slot.Type, out ResourceType type) || !Enum.IsDefined(typeof(ResourceType), type))
                     {
                         Debug.LogWarning($"[Save] build.facilities: 상자 #{entry.Uid}의 {slot.Slot}칸({slot.Type} {slot.Count})을 읽지 못해 비웁니다.");
                         continue;
                     }
+                    if (slot.Slot >= types.Length)
+                    {
+                        moved.Add((type, slot));
+                        continue;
+                    }
                     types[slot.Slot] = (int)type;
                     counts[slot.Slot] = slot.Count;
                     durabilities[slot.Slot] = slot.Durability ?? 0;
+                }
+                foreach (var (type, slot) in moved)
+                {
+                    int free = Array.IndexOf(counts, 0);
+                    if (free < 0)
+                    {
+                        Debug.LogWarning($"[Save] build.facilities: 상자 #{entry.Uid}의 칸이 줄어 {slot.Type} {slot.Count}개를 넣을 칸이 없습니다.");
+                        continue;
+                    }
+                    types[free] = (int)type;
+                    counts[free] = slot.Count;
+                    durabilities[free] = slot.Durability ?? 0;
                 }
                 chest.SetContents(types, counts, durabilities);
                 BuildIds.Set(chest, entry.Uid);

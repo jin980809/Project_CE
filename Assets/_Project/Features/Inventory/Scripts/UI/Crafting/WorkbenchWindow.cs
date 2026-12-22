@@ -1,6 +1,5 @@
 using ProjectCE.Core;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace ProjectCE.Features.Inventory
 {
@@ -65,12 +64,10 @@ namespace ProjectCE.Features.Inventory
                 if (_bench == null || !_window.BenchOpen || _bench.DistanceTo(transform.position) > CloseRange) Close();
                 return;
             }
-            var keyboard = Keyboard.current;
-            if (keyboard == null) return;
             if (!PlayerFocus.InteractTaken && !(_worker != null && _worker.IsBusy)) _near = Nearest(transform.position);
             if (_near != null) _offer.Show(_near.transform.position);
-            if (keyboard.eKey.wasPressedThisFrame) _pressedAt = Time.unscaledTime;
-            if (!keyboard.eKey.wasReleasedThisFrame || _pressedAt < 0) return;
+            if (GameKeys.Pressed(GameAction.Interact)) _pressedAt = Time.unscaledTime;
+            if (!GameKeys.Released(GameAction.Interact) || _pressedAt < 0) return;
             bool tap = Time.unscaledTime - _pressedAt <= TapSeconds;
             _pressedAt = -1;
             if (tap && Offered != null) Open(_near);

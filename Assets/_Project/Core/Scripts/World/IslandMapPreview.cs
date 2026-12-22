@@ -17,6 +17,12 @@ namespace ProjectCE.Core
     {
         /// <summary>섬 데이터를 계산해 지도 그림을 만든다. 오래 걸리므로 다른 스레드에서 한다. 메인 스레드에서 부른다.</summary>
         Task<IslandMapPicture> PaintAsync(long seed);
+
+        /// <summary>
+        /// 그림만 만든다(방 생성 화면의 섬 카드). 출발용 미리 계산을 건드리지 않고, 여러 섬을 부르면 하나씩 차례로 계산한다.
+        /// 메인 스레드에서 부른다.
+        /// </summary>
+        Task<IslandMapPicture> PaintOnlyAsync(long seed);
     }
 
     /// <summary>섬 전체 지도 그림(정사각형). 다른 스레드에서 만들 수 있게 텍스처가 아니라 색 배열로 둔다.</summary>

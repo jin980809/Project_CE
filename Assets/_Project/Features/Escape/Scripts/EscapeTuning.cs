@@ -5,7 +5,7 @@ namespace ProjectCE.Features.Escape
 {
     /// <summary>
     /// 연료·기장·엔딩 수치와 기장 대사. 최대 급유량(100L)은 기획 시트(GlobalConfig)에서 읽고,
-    /// 시트에 없는 값(통 하나의 양, 필요한 통 개수, 거리, 대사)만 여기에 둔다(12-08 수치표 규칙).
+    /// 통 하나의 양도 시트를 먼저 보며, 시트에 없는 값(필요한 통 개수, 거리, 대사)만 여기에 둔다(12-08 수치표 규칙).
     /// 기획이 바꾸려면 메뉴 Create > ProjectCE > Escape > Escape Tuning으로 에셋을 만들어
     /// Assets/_Project/Features/Escape/Resources/Escape/EscapeTuning.asset에 두면 된다. 없으면 아래 기본값을 쓴다.
     /// </summary>
@@ -37,6 +37,7 @@ namespace ProjectCE.Features.Escape
         [Min(.5f)] public float CaptainRange = 2.6f;
 
         [Header("엔딩 (12-10 임시 엔딩: 리터 대신 넣은 통 개수로 판정)")]
+        // 12-22 기획: 프로토타입은 3개면 탈출 실패, 4개면 성공. 시트 EscapeCanCount(3)는 성공 기준이 아니라서 읽지 않는다.
         [Tooltip("탈출에 성공하려면 기장에게 넣어야 하는 연료통 개수. 첫 통과 기믹 통만 세고, 해안·작은 섬의 미량 통은 세지 않는다.")]
         [Min(1)] public int RequiredCans = 4;
         [Tooltip("이 개수를 넣으면 기장이 부러진 날개로 가서 고치기 시작한다(비행기: 고치는 중 모델).")]
@@ -85,14 +86,17 @@ namespace ProjectCE.Features.Escape
         public float LitersFor(FuelSite site) => site switch
         {
             FuelSite.Start => StartCanLiters,
-            FuelSite.Trace => TraceCanLiters,
-            FuelSite.BigTree => BigTreeCanLiters,
+            FuelSite.Trace => Liters(Tables.Config.FuelCanSmall, TraceCanLiters),
+            FuelSite.BigTree => Liters(Tables.Config.FuelCanBigTree, BigTreeCanLiters),
             FuelSite.Cave => CaveCanLiters,
-            FuelSite.BoarHabitat => BoarHabitatCanLiters,
-            FuelSite.WolfHabitat => WolfHabitatCanLiters,
-            FuelSite.CliffPlateau => CliffPlateauCanLiters,
+            FuelSite.BoarHabitat => Liters(Tables.Config.FuelCanBoar, BoarHabitatCanLiters),
+            FuelSite.WolfHabitat => Liters(Tables.Config.FuelCanWolf, WolfHabitatCanLiters),
+            FuelSite.CliffPlateau => Liters(Tables.Config.FuelCanCliff, CliffPlateauCanLiters),
             _ => StartCanLiters,
         };
+
+        // 시트 GlobalConfig의 통 양(L x100). 시트가 비면 위의 값.
+        private static float Liters(int? sheet, float fallback) => sheet.HasValue ? sheet.Value / 100f : fallback;
 
         /// <summary>최대 급유량(L). 시트의 FuelMax가 없어져서(12/16, 통 개수 기준으로 바뀜) 여기 값을 쓴다.</summary>
         public float Max => FallbackMax;

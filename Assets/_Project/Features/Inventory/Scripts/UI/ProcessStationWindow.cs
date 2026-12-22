@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using ProjectCE.Core;
 using ProjectCE.Shared.UI;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace ProjectCE.Features.Inventory
 {
@@ -22,14 +21,12 @@ namespace ProjectCE.Features.Inventory
     {
         private const float TapSeconds = .35f;
         private const float CloseRange = 3f;
-        private static readonly Color HeaderColor = new Color(.11f, .14f, .13f, 1);
+        private static readonly Color HeaderColor = new Color(.17f, .115f, .075f, 1);
         private static readonly Color SlotColor = GameUi.Slot;
         private static readonly Color SlotHover = GameUi.SlotHover;
         private static readonly Color Accent = GameUi.Gold;
         private static readonly Color Ready = GameUi.Good;
         private static readonly Color Burning = new Color(.85f, .25f, .15f, 1f);
-        private static readonly Color Wood = new Color(.42f, .27f, .15f);
-        private static readonly Color Ash = new Color(.25f, .23f, .22f);
 
         private InventoryWindow _window;
         private PlayerInventory _bag;
@@ -86,12 +83,10 @@ namespace ProjectCE.Features.Inventory
                 if (_station == null || !_station.isActiveAndEnabled || !_window.IsOpen || _station.DistanceTo(transform.position) > CloseRange) Close();
                 return;
             }
-            var keyboard = Keyboard.current;
-            if (keyboard == null) return;
             if (!PlayerFocus.InteractTaken && !(_worker != null && _worker.IsBusy)) _near = ProcessStation.Nearest(transform.position);
             if (_near != null) _offer.Show(_near.Position);
-            if (keyboard.eKey.wasPressedThisFrame) _pressedAt = Time.unscaledTime;
-            if (!keyboard.eKey.wasReleasedThisFrame || _pressedAt < 0) return;
+            if (GameKeys.Pressed(GameAction.Interact)) _pressedAt = Time.unscaledTime;
+            if (!GameKeys.Released(GameAction.Interact) || _pressedAt < 0) return;
             bool tap = Time.unscaledTime - _pressedAt <= TapSeconds;
             _pressedAt = -1;
             if (tap && Offered != null) Open(_near);
@@ -251,8 +246,8 @@ namespace ProjectCE.Features.Inventory
                 if (Event.current.type != EventType.Repaint) return;
                 var near = Offered;
                 if (near == null) return;
-                // 12-21 피드백: 화면 아래 "[E 짧게] … 열기" 글자 대신 시설 옆에 동그란 E만 띄운다.
-                GameUi.WorldKey(near.transform);
+                // 12-21 피드백: 화면 아래 "[E 짧게] … 열기" 글자 대신 시설 옆에 동그란 E와 짧은 설명을 띄운다.
+                GameUi.WorldKey(near.transform, label: near.Title + " 열기");
                 return;
             }
             if (!_window.IsOpen) return;
@@ -287,51 +282,47 @@ namespace ProjectCE.Features.Inventory
             string hover = still ? DrawStill(panel.x + pad, width - pad * 2, top, cell, gap, s, e) : DrawFire(left, top, cell, gap, gridWidth, s, e);
             string message = Time.unscaledTime < _noticeUntil ? _notice : null;
             GUI.Label(new Rect(panel.x + pad * .5f, panel.yMax - pad - 44 * s, width - pad, 44 * s),
-                message ?? hover ?? (_station.Accepts + "\n가방 칸 좌클릭·드래그: 1개 넣기  ·  Shift+클릭: 여러 개  ·  멀어지거나 Tab: 닫기"), _footer);
+                message ?? hover ?? (_station.Accepts + "\n가방 칸 좌클릭·드래그: 1개 넣기  ·  Shift+클릭: 여러 개  ·  멀어지거나 " + GameKeys.Name(GameAction.Bag) + ": 닫기"), _footer);
         }
 
-        // 모닥불: 걸이(가로대) 아래에 칸이 매달려 있고 그 밑에 장작과 불꽃.
+        // 모닥불: 걸이(가로대) 아래에 칸이 매달려 있고 그 밑에 불(왼쪽)과 장작 칸(오른쪽).
+        // 12-22: 불꽃·장작을 색 막대로 그리던 것을 모닥불 아이템과 같은 그림으로 바꿨다.
         private string DrawFire(float left, float top, float cell, float gap, float gridWidth, float s, Event e)
         {
             float barY = top + 6 * s;
-            Fill(new Rect(left - 14 * s, barY, gridWidth + 28 * s, 7 * s), Wood);
-            Fill(new Rect(left - 16 * s, barY - 4 * s, 6 * s, cell + 70 * s), Wood * .85f);
-            Fill(new Rect(left + gridWidth + 10 * s, barY - 4 * s, 6 * s, cell + 70 * s), Wood * .85f);
+            const float fireSize = 96;
+            float ground = barY + 18 * s + cell + 12 * s + fireSize * s;
+            Plank(new Rect(left - 12 * s, barY - 5 * s, 8 * s, ground - barY + 2 * s), s);
+            Plank(new Rect(left + gridWidth + 4 * s, barY - 5 * s, 8 * s, ground - barY + 2 * s), s);
+            Plank(new Rect(left - 15 * s, barY, gridWidth + 30 * s, 10 * s), s);
             string hover = null;
             float slotTop = barY + 18 * s;
             for (int i = 0; i < _station.SlotCount; i++)
             {
                 var rect = new Rect(left + i * (cell + gap), slotTop, cell, cell);
                 // 걸이에서 칸까지 줄
-                Fill(new Rect(rect.center.x - 1 * s, barY + 7 * s, 2 * s, slotTop - barY - 7 * s), new Color(.75f, .7f, .6f));
+                GameUi.Solid(new Rect(rect.center.x - 1.5f * s, barY + 9 * s, 3 * s, slotTop - barY - 8 * s), new Color(.24f, .15f, .08f));
+                GameUi.Solid(new Rect(rect.center.x - .5f * s, barY + 9 * s, 1.2f * s, slotTop - barY - 8 * s), new Color(.8f, .68f, .46f));
                 hover = DrawSlot(rect, i, s, e) ?? hover;
             }
-            // 장작과 불꽃(흔들리는 막대 몇 개)
-            float fireTop = slotTop + cell + 22 * s, fireWidth = gridWidth * .7f, fx = left + (gridWidth - fireWidth) * .5f;
-            float t = Time.unscaledTime;
-            // 불이 꺼져 있으면 불꽃 대신 꺼졌다고 쓴다(굽기가 멈춤).
-            for (int k = 0; k < 7 && _station.IsRunning; k++)
-            {
-                float h = (18 + 14 * Mathf.Abs(Mathf.Sin(t * 3.1f + k * 1.7f))) * s;
-                float w = fireWidth / 9f;
-                var flame = new Rect(fx + w * (k + 1), fireTop + 30 * s - h, w * .8f, h);
-                Fill(flame, Color.Lerp(new Color(1f, .45f, .1f, .9f), new Color(1f, .85f, .3f, .9f), (k % 3) / 2f));
-            }
-            Fill(new Rect(fx, fireTop + 30 * s, fireWidth, 8 * s), Wood);
-            Fill(new Rect(fx + 10 * s, fireTop + 38 * s, fireWidth - 20 * s, 6 * s), Ash);
+            float fireTop = slotTop + cell + 12 * s;
+            var fire = Fire;
+            // 장작 칸이 있으면 불과 나란히 놓고 둘을 합쳐 가운데로, 없으면 불만 가운데.
+            float pair = fire != null ? (fireSize + 14) * s + cell : fireSize * s;
+            float fx = left + (gridWidth - pair) * .5f;
+            DrawFlames(new Rect(fx, fireTop, fireSize * s, fireSize * s), s);
             if (!_station.IsRunning)
             {
-                _center.normal.textColor = new Color(1f, .6f, .5f, .9f);
-                GUI.Label(new Rect(fx, fireTop, fireWidth, 30 * s), _station.PausedText, _center);
+                _center.normal.textColor = new Color(1f, .6f, .5f, .95f);
+                GUI.Label(new Rect(fx - 20 * s, fireTop + 4 * s, (fireSize + 40) * s, 30 * s), _station.PausedText, _center);
             }
-            // 장작 칸: 불 아래. 남은 연료를 보여 주고, 가방의 나무를 여기(또는 창 어디든)에 넣으면 연료가 는다.
-            var fire = Fire;
+            // 장작 칸: 불 옆. 남은 연료를 보여 주고, 가방의 나무를 여기(또는 창 어디든)에 넣으면 연료가 는다.
             if (fire != null)
             {
-                var woodRect = new Rect(left + (gridWidth - cell) * .5f, fireTop + 50 * s, cell, cell * .8f);
+                var woodRect = new Rect(fx + (fireSize + 14) * s, ground - cell - 4 * s, cell, cell);
                 bool over = woodRect.Contains(e.mousePosition);
-                Fill(woodRect, over && ItemDrag.Active ? new Color(Accent.r, Accent.g, Accent.b, .35f) : over ? SlotHover : SlotColor);
-                ItemIcons.Draw(new Rect(woodRect.x + 8 * s, woodRect.y + 4 * s, woodRect.height - 22 * s, woodRect.height - 22 * s), ResourceType.Wood, fire.Burning ? 1f : .45f);
+                GameUi.Well(woodRect, over, over && ItemDrag.Active);
+                ItemIcons.Draw(new Rect(woodRect.x + 12 * s, woodRect.y + 5 * s, woodRect.width - 24 * s, woodRect.height - 26 * s), ResourceType.Wood, fire.Burning ? 1f : .45f);
                 _center.normal.textColor = fire.Burning ? Color.white : new Color(1f, .6f, .5f, .9f);
                 GUI.Label(new Rect(woodRect.x - 30 * s, woodRect.yMax - 20 * s, woodRect.width + 60 * s, 18 * s),
                     fire.Burning ? FireSource.Duration(fire.Fuel) : "꺼짐", _center);
@@ -339,6 +330,54 @@ namespace ProjectCE.Features.Inventory
                     hover = "장작 · 연료 " + (fire.Burning ? FireSource.Duration(fire.Fuel) : "없음") + " · 가방의 나무를 좌클릭·드래그하면 1개씩 넣어요 (1개 = " + FireSource.Duration(FireSource.WoodSeconds) + ")";
             }
             return hover;
+        }
+
+        // 나무 막대(걸이). 버튼 판자 그림을 길게 쓴다.
+        private static void Plank(Rect rect, float s)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            if (GameSkin.Button != null) GameSkin.Nine(rect, GameSkin.Button, 24, 24, 24, 24, .3f * s, new Color(1.25f, 1.2f, 1.15f));
+            else GameUi.Solid(rect, new Color(.42f, .27f, .15f));
+        }
+
+        // 타는 불은 아래를 붙인 채 위로만 일렁이고, 둘레가 은은하게 밝아진다. 꺼지면 돌과 그을린 장작만 남는다.
+        private void DrawFlames(Rect rect, float s)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            bool lit = _station.IsRunning;
+            var picture = GameSkin.Get(lit ? "Station/CampfireOn" : "Station/CampfireOff");
+            if (picture == null) return;
+            if (lit)
+            {
+                float t = Time.unscaledTime;
+                float flicker = .5f + .25f * Mathf.Sin(t * 7.3f) + .25f * Mathf.Sin(t * 11.9f + 1.3f);
+                for (int i = 3; i >= 1; i--)
+                {
+                    float r = (16 + i * 12 + flicker * 5) * s;
+                    GameUi.Rounded(new Rect(rect.center.x - r, rect.center.y - r + 6 * s, r * 2, r * 2), new Color(1f, .5f, .12f, .05f + .03f * flicker), r);
+                }
+                rect.yMin -= flicker * 5 * s;
+            }
+            GUI.DrawTexture(rect, picture, ScaleMode.StretchToFill, true);
+        }
+
+        // 구리 통: 두꺼운 구리 테두리와 네 모서리 못.
+        private static void Vessel(Rect rect, float s)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            var picture = GameSkin.Get("Station/Vessel");
+            if (picture != null) GameSkin.Nine(rect, picture, 24, 24, 24, 26, .5f * s, Color.white);
+            else GameUi.Solid(rect, new Color(.42f, .31f, .2f, 1f));
+        }
+
+        // 구리 관 한 토막: 짙은 테두리, 몸통, 밝은 줄.
+        private static void Pipe(Rect rect, float s)
+        {
+            GameUi.Solid(rect, new Color(.17f, .09f, .04f));
+            bool flat = rect.width > rect.height;
+            var body = Shrink(rect, 1 * s);
+            GameUi.Solid(body, new Color(.66f, .39f, .19f));
+            GameUi.Solid(flat ? new Rect(body.x, body.y + s, body.width, 1.4f * s) : new Rect(body.x + s, body.y, 1.4f * s, body.height), new Color(.95f, .72f, .46f));
         }
 
         // 증류기(12-11 사용자 그림): 위 통에 바닷물을 넣고, 판 아래 통에 정제수가 나오고, 위 통에서 오른쪽으로 내려간 관 끝에 소금이 나온다.
@@ -351,23 +390,19 @@ namespace ProjectCE.Features.Inventory
             int n = _station.SlotCount;
             float total = n * unit + (n - 1) * gap * 3;
             float x0 = areaX + (areaWidth - total) * .5f;
-            var copper = new Color(.42f, .31f, .2f, 1f);
-            var vesselInside = new Color(.09f, .11f, .11f, 1f);
             for (int i = 0; i < n; i++)
             {
                 float ux = x0 + i * (unit + gap * 3);
                 // 위 통(바닷물)
                 var upper = new Rect(ux, top, vessel, cell + 16 * s);
-                Fill(upper, copper);
-                Fill(Shrink(upper, 3 * s), vesselInside);
-                hover = DrawSlot(new Rect(ux + 12 * s, top + 6 * s, cell, cell), i, s, e, false) ?? hover;
+                Vessel(upper, s);
+                hover = DrawSlot(new Rect(ux + 12 * s, top + 7 * s, cell, cell), i, s, e, false) ?? hover;
                 // 가운데 판
                 float plateY = upper.yMax + 4 * s;
-                Fill(new Rect(ux - 8 * s, plateY, vessel + 16 * s, 8 * s), copper * 1.2f);
+                Plank(new Rect(ux - 8 * s, plateY - 1 * s, vessel + 16 * s, 10 * s), s);
                 // 아래 통(정제수)
                 var lower = new Rect(ux, plateY + 12 * s, vessel, cell + 16 * s);
-                Fill(lower, copper);
-                Fill(Shrink(lower, 3 * s), vesselInside);
+                Vessel(lower, s);
                 var waterRect = new Rect(ux + 12 * s, lower.y + 8 * s, cell, cell);
                 // 관: 위 통 오른쪽에서 나와 소금 칸 위로 내려간다.
                 // 12-18 사용자: 연못물은 소금이 안 나오므로 관과 소금 칸을 아예 그리지 않는다.
@@ -377,9 +412,8 @@ namespace ProjectCE.Features.Inventory
                 if (salty)
                 {
                     float pipeY = upper.y + upper.height * .45f, pipeX = saltRect.center.x;
-                    var pipe = new Color(.62f, .5f, .32f);
-                    Fill(new Rect(upper.xMax, pipeY - 2 * s, pipeX - upper.xMax + 2 * s, 4 * s), pipe);
-                    Fill(new Rect(pipeX - 2 * s, pipeY, 4 * s, saltRect.y - pipeY), pipe);
+                    Pipe(new Rect(pipeX - 4 * s, pipeY - 4 * s, 8 * s, saltRect.y - pipeY + 4 * s), s);
+                    Pipe(new Rect(upper.xMax - 2 * s, pipeY - 4 * s, pipeX - upper.xMax + 6 * s, 8 * s), s);
                 }
                 hover = DrawOutput(waterRect, i, ResourceType.PureWater, "정제수", s, e) ?? hover;
                 if (salty) hover = DrawOutput(saltRect, i, ResourceType.Salt, "소금", s, e) ?? hover;
@@ -393,10 +427,10 @@ namespace ProjectCE.Features.Inventory
             bool over = rect.Contains(e.mousePosition) && !ItemDrag.Pending;
             var slot = _station.GetSlot(i);
             bool done = !slot.Empty && _station.Done(i);
-            Fill(rect, over && done ? SlotHover : new Color(.11f, .14f, .14f, 1));
+            GameUi.Well(rect, over && done);
             if (slot.Empty)
             {
-                _center.normal.textColor = new Color(1, 1, 1, .25f);
+                _center.normal.textColor = new Color(GameUi.Muted.r, GameUi.Muted.g, GameUi.Muted.b, .75f);
                 GUI.Label(rect, label, _center);
                 return null;
             }
@@ -421,10 +455,10 @@ namespace ProjectCE.Features.Inventory
         {
             bool over = rect.Contains(e.mousePosition);
             var slot = _station.GetSlot(i);
-            Fill(rect, over && ItemDrag.Active ? new Color(Accent.r, Accent.g, Accent.b, .35f) : over ? SlotHover : SlotColor);
+            GameUi.Well(rect, over, over && ItemDrag.Active);
             if (slot.Empty)
             {
-                _center.normal.textColor = new Color(1, 1, 1, .25f);
+                _center.normal.textColor = new Color(GameUi.Muted.r, GameUi.Muted.g, GameUi.Muted.b, .75f);
                 GUI.Label(rect, "빈 칸", _center);
                 return over && !ItemDrag.Pending ? "빈 칸 · 가방 칸을 좌클릭하거나 끌어다 놓으세요" : null;
             }
@@ -474,18 +508,17 @@ namespace ProjectCE.Features.Inventory
         private void MakeStyles()
         {
             if (_title != null) return;
-            var font = _window != null ? _window.Font : null;
-            _title = new GUIStyle(GUI.skin.label) { font = font, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft };
-            _title.normal.textColor = Accent;
-            _count = new GUIStyle(GUI.skin.label) { font = font, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleRight };
+            _title = new GUIStyle(GUI.skin.label) { font = GameUi.BoldFont, alignment = TextAnchor.MiddleLeft };
+            _title.normal.textColor = GameUi.Paper;
+            _count = new GUIStyle(GUI.skin.label) { font = GameUi.BoldFont, alignment = TextAnchor.MiddleRight };
             _count.normal.textColor = Color.white;
-            _name = new GUIStyle(GUI.skin.label) { font = font, alignment = TextAnchor.MiddleLeft };
+            _name = new GUIStyle(GUI.skin.label) { font = GameUi.Font, alignment = TextAnchor.MiddleLeft };
             _name.normal.textColor = new Color(1, 1, 1, .75f);
-            _footer = new GUIStyle(GUI.skin.label) { font = font, alignment = TextAnchor.MiddleCenter, wordWrap = true };
-            _footer.normal.textColor = new Color(.7f, .74f, .72f);
-            _prompt = new GUIStyle(GUI.skin.label) { font = font, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, richText = true };
+            _footer = new GUIStyle(GUI.skin.label) { font = GameUi.Font, alignment = TextAnchor.MiddleCenter, wordWrap = true };
+            _footer.normal.textColor = GameUi.Muted;
+            _prompt = new GUIStyle(GUI.skin.label) { font = GameUi.BoldFont, alignment = TextAnchor.MiddleCenter, richText = true };
             _prompt.normal.textColor = Color.white;
-            _center = new GUIStyle(GUI.skin.label) { font = font, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+            _center = new GUIStyle(GUI.skin.label) { font = GameUi.BoldFont, alignment = TextAnchor.MiddleCenter };
         }
 
         private static void Fill(Rect rect, Color color)

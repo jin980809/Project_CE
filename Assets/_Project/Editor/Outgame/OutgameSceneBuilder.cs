@@ -27,43 +27,50 @@ namespace ProjectCE.Editor
         private const string BlankMapPath = "Assets/_Project/Features/Outgame/UI/Art/BlankMap.png";
         private const string LockIconPath = "Assets/_Project/Features/Outgame/UI/Art/LockIcon.png";
         private const string ScenePath = "Assets/_Project/Scenes/Main/Outgame.unity";
-        private const string FontPath = "Assets/_Project/Shared/Art/Fonts/Pretendard/public/static/Pretendard-Regular.otf";
-        private const string BoldFontPath = "Assets/_Project/Shared/Art/Fonts/Pretendard/public/static/Pretendard-Bold.otf";
+        private const string FontPath = "Assets/_Project/Shared/Resources/Shared/Fonts/Pretendard-Regular.otf";
+        private const string BoldFontPath = "Assets/_Project/Shared/Resources/Shared/Fonts/Pretendard-Bold.otf";
         // 나무 판자에 새긴 글씨는 획이 두꺼워야 홈처럼 보여서 가장 굵은 글꼴을 쓴다(12-21).
         private const string CarvedFontPath = "Assets/_Project/Shared/Art/Fonts/Pretendard/public/static/Pretendard-Black.otf";
 
         // 원래 아웃게임 색(임시 로비와 같음). 와이어프레임 색은 구분용이라 따르지 않는다.
-        private static readonly Color Background = new Color(.035f, .05f, .05f, 1f);
-        private static readonly Color PanelColor = new Color(.07f, .1f, .1f, .94f);
-        private static readonly Color RowColor = new Color(.11f, .15f, .14f, 1f);
-        private static readonly Color ButtonColor = new Color(.15f, .2f, .19f, 1f);
+        private static readonly Color Background = new Color(.05f, .035f, .025f, 1f);
+        private static readonly Color PanelColor = new Color(.16f, .1f, .06f, .94f);
+        private static readonly Color RowColor = new Color(.2f, .13f, .08f, 1f);
+        private static readonly Color ButtonColor = new Color(.26f, .17f, .1f, 1f);
         private static readonly Color Accent = new Color(.93f, .76f, .42f, 1f);
         private static readonly Color AccentText = new Color(.12f, .09f, .04f, 1f);
-        private static readonly Color Muted = new Color(1f, 1f, 1f, .55f);
+        private static readonly Color Muted = new Color(1f, 1f, 1f, .8f);
         // 양피지 지도 위 글자색(짙은 갈색)
         private static readonly Color MapInk = new Color(.29f, .2f, .11f, 1f);
         private static readonly Color Warning = new Color(1f, .62f, .45f, 1f);
         private static readonly Color Danger = new Color(.55f, .18f, .14f, 1f);
 
-        // 아웃게임 시안(001~012) 그림: 양피지·천 패널, 나무판 버튼, 흰 판자 입력칸, 구명환, 로고.
+        // 아웃게임 그림: 양피지·나무 패널, 나무판 버튼, 입력칸, 구명환, 로고.
+        // 12-22 피드백 "청록 천이 깬다": 청록 천·판자·방수포를 인게임과 같은 갈색 뗏목 나무 그림으로 바꿨다.
         private const string ArtDir = "Assets/_Project/Features/Outgame/UI/Art/";
         private const string PaperPath = ArtDir + "Sheets/Paper.png";
-        private const string CanvasPath = ArtDir + "Sheets/Canvas.png";
-        private const string PlankOrangePath = ArtDir + "Surfaces/PlankOrange.png";
-        private const string PlankTealPath = ArtDir + "Surfaces/PlankTeal.png";
-        private const string PlankWhitePath = ArtDir + "Surfaces/PlankWhite.png";
-        private const string TarpPath = ArtDir + "Surfaces/Tarp.png";
-        private const string CanvasPatchPath = ArtDir + "Objects/CanvasPatch.png";
+        private const string WoodPanelPath = ArtDir + "Sheets/WoodPanel.png";
+        private const string PlankOrangePath = ArtDir + "Surfaces/PlankPaint.png";
+        // 짧은 버튼용. 긴 판자를 좁게 누르면 가운데에 이음새가 보여서 따로 둔다(12-22).
+        private const string PlankOrangeShortPath = ArtDir + "Surfaces/PlankOrangeShort.png";
+        private const string PlankWoodShortPath = ArtDir + "Surfaces/PlankWoodShort.png";
+        private const string PlankWoodPath = ArtDir + "Surfaces/PlankWood.png";
+        // 12-22: 칠 벗겨진 흰 판자(PlankWhite) 위에 크림색 네모를 덧대던 것을, 안쪽이 원래 밝은 입력칸 그림으로 바꿨다.
+        private const string InputPlankPath = ArtDir + "Surfaces/InputPlank.png";
+        private const string SeatSpotPath = ArtDir + "Objects/SeatSpot.png";
+        private const string RowSlotPath = ArtDir + "Surfaces/RowSlot.png";
+        private const string WoodCardPath = ArtDir + "Objects/WoodCard.png";
+        private const string CardGlowPath = ArtDir + "Objects/CardGlow.png";
         private const string LifeRingPath = ArtDir + "Objects/LifeRing.png";
         private const string LogoPath = ArtDir + "Logo/Logo.png";
 
-        // 양피지 위 글자색(짙은 갈색)과 나무판 글자 테두리색(짙은 청록).
+        // 양피지 위 글자색(짙은 갈색).
         private static readonly Color Ink = new Color(.24f, .16f, .08f, 1f);
-        private static readonly Color InkMuted = new Color(.24f, .16f, .08f, .7f);
+        private static readonly Color InkMuted = new Color(.24f, .16f, .08f, .9f);
         private static readonly Color InkWarning = new Color(.72f, .16f, .1f, 1f);
 
         private static Font _font, _bold, _carved;
-        private static Sprite _paper, _canvas, _plankOrange, _plankTeal, _plankWhite, _tarp, _canvasPatch, _lifeRing, _logo;
+        private static Sprite _paper, _woodPanel, _plankOrange, _plankOrangeShort, _plankWood, _plankWoodShort, _inputPlank, _rowSlot, _woodCard, _cardGlow, _lifeRing, _logo, _seatSpot;
 
         [MenuItem("ProjectCE/Outgame/Build Outgame Scene")]
         public static void Build()
@@ -228,10 +235,10 @@ namespace ProjectCE.Editor
 
             // ---- 모든 화면 위 ----
             // 알림 줄(와이어프레임의 "알림 팝업 위치"): 실패 문구, 섬에서 돌아온 이유
-            // 알림 줄은 방수포 판자(시안 톤).
+            // 알림 줄은 나무 판자.
             // 12-21 피드백: 맨 아래(-405)에 있으면 로그인 폼 아래 회원가입·비밀번호 재설정을 가려서 로그인 버튼 아래 빈 곳으로 올렸다.
-            var errorBar = TarpPanel(root, "ErrorBar", Center(0, -240, 1215, 110));
-            var errorText = MakeLabel(errorBar, "Text", "", 28, _font, Warning, TextAnchor.MiddleCenter, Stretch(24));
+            var errorBar = PlankPanel(root, "ErrorBar", Center(0, -240, 1215, 110));
+            var errorText = MakeLabel(errorBar, "Text", "", 28, _bold, new Color(1f, .9f, .74f, 1f), TextAnchor.MiddleCenter, Stretch(24));
             var errorClose = MakeButton(errorBar, "CloseButton", "닫기", 22, ButtonColor, Color.white, Right(-12, 0, 96, 56));
 
             // 가입 완료(와이어프레임 13p): 복구 코드 한 번만
@@ -399,11 +406,11 @@ namespace ProjectCE.Editor
             const float x = MenuX, w = MenuWidth, h = MenuHeight;
             var nicknameButton = MakeButton(screen, "NicknameButton", "닉네임", 32, ButtonColor, Color.white, TopLeft(40, -36, 400, 96));
             var nickname = nicknameButton.GetComponentInChildren<Text>();
-            // 12-21 피드백: 판자 그림의 몸통이 위쪽에 있어 가운데 맞춘 글자가 아래로 처져 보였다. 몇 픽셀 올린다.
+            // 닉네임이 판자 양 끝 갈라진 곳까지 가지 않게 안쪽으로 들인다.
             Place((RectTransform)nickname.transform, new Placement
             {
                 AnchorMin = Vector2.zero, AnchorMax = Vector2.one, Pivot = new Vector2(.5f, .5f),
-                Position = new Vector2(0f, 7f), Size = new Vector2(-60f, -60f), Set = true,
+                Position = new Vector2(0f, 2f), Size = new Vector2(-60f, -40f), Set = true,
             });
             Logo(screen, Make(new Vector2(1f, 1f), new Vector2(1f, 1f), -110, -30, 600, 400));
             var play = MakeButton(screen, "PlayButton", "플레이", 36, Accent, AccentText, Center(x, 70, w, h));
@@ -430,21 +437,95 @@ namespace ProjectCE.Editor
         private static void SettingsScreen(RectTransform parent)
         {
             var screen = MakeScreen(parent, "SettingsScreen");
-            // 시안 006: 왼쪽 위 [← 타이틀] 판자, 가운데 "계정 관리" 양피지에 계정 삭제.
+            // 왼쪽 위 [← 타이틀], 왼쪽 양피지에 화면·소리, 오른쪽 양피지에 계정 삭제.
             var back = MakeButton(screen, "BackButton", "← 타이틀", 26, ButtonColor, Color.white, TopLeft(40, -36, 260, 80));
 
             // 닉네임 바꾸기는 타이틀의 닉네임을 누르면 뜨는 창으로 옮겼다.
-            var del = PaperPanel(screen, "DeleteSection", Center(120, -30, 880, 760));
+            var del = PaperPanel(screen, "DeleteSection", Center(470, -40, 800, 780));
             TitleBadge(del, "계정 관리");
             MakeLabel(del, "Title", "계정 삭제", 36, _bold, Color.white, TextAnchor.MiddleCenter, Top(0, -150, 680, 50));
-            MakeLabel(del, "Body", "계정과 내 섬(클라우드 저장본 포함)이 지워져요.", 26, _font, Muted, TextAnchor.MiddleCenter, Top(0, -210, 680, 40));
+            MakeLabel(del, "Body", "계정과 내 섬(클라우드 저장본 포함)이 지워져요.", 26, _font, Muted, TextAnchor.MiddleCenter, Top(0, -215, 700, 40));
             var password = MakeInput(del, "PasswordInput", "비밀번호", 30, Top(0, -280, 620, 96));
             password.contentType = InputField.ContentType.Password;
             var hint = MakeLabel(del, "Hint", "", 24, _font, Warning, TextAnchor.MiddleCenter, Top(0, -400, 640, 70));
             var delete = MakeButton(del, "DeleteButton", "계정 삭제", 30, Danger, Color.white, Bottom(0, 110, 400, 90));
 
+            // 화면·소리: 인게임 Esc 설정과 같은 값(GameSettings).
+            var box = PaperPanel(screen, "Options", Center(-400, -40, 860, 780));
+            TitleBadge(box, "화면과 소리");
+            var mode = OptionStepper(box, "Mode", "화면", 0, out var modePrev, out var modeNext);
+            var size = OptionStepper(box, "Resolution", "해상도", 1, out var sizePrev, out var sizeNext);
+            var master = OptionSlider(box, "Master", "전체 음량", 2, 0, out var masterValue);
+            var sfx = OptionSlider(box, "Sfx", "효과음", 3, 0, out var sfxValue);
+            var ambient = OptionSlider(box, "Ambient", "환경음", 4, 0, out var ambientValue);
+            var sensitivity = OptionSlider(box, "Sensitivity", "마우스 감도", 5, 1, out var sensitivityValue);
+            var defaults = MakeButton(box, "DefaultButton", "기본값", 30, ButtonColor, Color.white, Bottom(-150, 60, 270, 84));
+            var apply = MakeButton(box, "ApplyButton", "적용", 32, Accent, AccentText, Bottom(150, 60, 270, 84));
+
             Wire(screen.gameObject.AddComponent<SettingsScreen>(),
-                ("_password", password), ("_delete", delete), ("_deleteHint", hint), ("_back", back));
+                ("_password", password), ("_delete", delete), ("_deleteHint", hint), ("_back", back),
+                ("_mode", mode), ("_modePrev", modePrev), ("_modeNext", modeNext),
+                ("_resolution", size), ("_resolutionPrev", sizePrev), ("_resolutionNext", sizeNext),
+                ("_master", master), ("_masterValue", masterValue), ("_sfx", sfx), ("_sfxValue", sfxValue),
+                ("_ambient", ambient), ("_ambientValue", ambientValue), ("_sensitivity", sensitivity), ("_sensitivityValue", sensitivityValue),
+                ("_defaults", defaults), ("_apply", apply));
+        }
+
+        // 설정 한 줄의 세로 자리(위에서부터)
+        private static float OptionY(int row) => -108f - row * 84f;
+
+        private static void OptionLabel(RectTransform box, string name, string text, int row) =>
+            MakeLabel(box, name + "Label", text, 28, _bold, Color.white, TextAnchor.MiddleLeft, Top(-240, OptionY(row), 220, 64));
+
+        // [<] 값 [>] 로 고르는 줄
+        private static Text OptionStepper(RectTransform box, string name, string text, int row, out Button previous, out Button next)
+        {
+            OptionLabel(box, name, text, row);
+            previous = MakeButton(box, name + "Prev", "<", 32, ButtonColor, Color.white, Top(-80, OptionY(row), 72, 64));
+            next = MakeButton(box, name + "Next", ">", 32, ButtonColor, Color.white, Top(310, OptionY(row), 72, 64));
+            return MakeLabel(box, name + "Value", "", 28, _bold, Color.white, TextAnchor.MiddleCenter, Top(115, OptionY(row), 310, 64));
+        }
+
+        // 0~100 막대 줄. 오른쪽 끝에 숫자.
+        private static Slider OptionSlider(RectTransform box, string name, string text, int row, int min, out Text value)
+        {
+            OptionLabel(box, name, text, row);
+            value = MakeLabel(box, name + "Value", "", 28, _bold, Color.white, TextAnchor.MiddleRight, Top(305, OptionY(row), 90, 64));
+
+            // 거의 투명한 바탕: 막대가 얇아도 줄 높이 전체에서 잡히게.
+            var root = MakePanel(box, name + "Slider", new Color(1f, 1f, 1f, .001f), Top(70, OptionY(row), 370, 64));
+            var track = MakePanel(root, "Track", new Color(.2f, .12f, .06f, 1f), Center(0, 0, 370, 20));
+            var fillArea = MakePanel(track, "FillArea", Color.clear, Stretch(4));
+            var fill = MakePanel(fillArea, "Fill", new Color(.88f, .42f, .12f, 1f), Stretch());
+            var handleArea = MakePanel(root, "HandleArea", Color.clear, new Placement
+            {
+                AnchorMin = Vector2.zero, AnchorMax = Vector2.one, Pivot = new Vector2(.5f, .5f),
+                Position = Vector2.zero, Size = new Vector2(-32f, 0f), Set = true,
+            });
+            var handle = MakePanel(handleArea, "Handle", new Color(.6f, .4f, .24f, 1f), new Placement
+            {
+                AnchorMin = Vector2.zero, AnchorMax = Vector2.up, Pivot = new Vector2(.5f, .5f),
+                Position = Vector2.zero, Size = new Vector2(32f, -18f), Set = true,
+            });
+            if (_woodCard != null)
+            {
+                var image = handle.GetComponent<Image>();
+                image.sprite = _woodCard;
+                image.type = Image.Type.Sliced;
+                image.pixelsPerUnitMultiplier = 3.2f;
+                image.color = new Color(1f, .86f, .7f, 1f);
+            }
+
+            var slider = root.gameObject.AddComponent<Slider>();
+            slider.fillRect = fill;
+            slider.handleRect = handle;
+            slider.targetGraphic = handle.GetComponent<Image>();
+            slider.direction = Slider.Direction.LeftToRight;
+            slider.minValue = min;
+            slider.maxValue = 100;
+            slider.wholeNumbers = true;
+            slider.value = 100;
+            return slider;
         }
 
         // 플레이 로비 표의 칸(왼쪽 x, 폭). 머리줄과 방 줄이 같이 쓴다.
@@ -462,8 +543,8 @@ namespace ProjectCE.Editor
         private static void JoinScreen(RectTransform parent)
         {
             var screen = MakeScreen(parent, "JoinScreen");
-            // 시안 007: 쇠고리 달린 천 패널. 위쪽 탭 자리 판자, 표 머리줄, 왼쪽 아래 [뒤로], 오른쪽 아래 [로비 생성하기].
-            var frame = CanvasPanel(screen, "Frame", Center(0, -20, 1640, 900));
+            // 통나무 틀 나무 패널(인게임 창과 같은 모양). 표 머리줄, 왼쪽 아래 [뒤로], 오른쪽 아래 [로비 생성하기].
+            var frame = WoodPanel(screen, "Frame", Center(0, -20, 1640, 900));
             MakeLabel(frame, "Title", "섬 목록", 44, _bold, Color.white, TextAnchor.MiddleCenter, Top(0, -50, 900, 70));
             var back = MakeButton(frame, "BackButton", "뒤로", 30, ButtonColor, Color.white, Make(Vector2.zero, Vector2.zero, 70, 50, 240, 80));
             var create = MakeButton(frame, "CreateButton", "로비 생성하기", 32, Accent, AccentText, Make(new Vector2(1f, 0f), new Vector2(1f, 0f), -70, 50, 400, 86));
@@ -503,6 +584,7 @@ namespace ProjectCE.Editor
         {
             var row = MakeButton(content, "RoomRowTemplate", "", 1, RowColor, Color.white, default);
             Object.DestroyImmediate(row.GetComponentInChildren<Text>().gameObject);
+            Skin(row.image, _rowSlot, Color.white);
             row.gameObject.AddComponent<LayoutElement>().preferredHeight = 62;
             var rect = row.GetComponent<RectTransform>();
             var labels = new Text[LobbyColumns.Length];
@@ -522,60 +604,89 @@ namespace ProjectCE.Editor
             return component;
         }
 
-        // 와이어프레임 4p (플레이 로비 위 팝업)
+        // 와이어프레임 4p. 12-22: 뒤에 섬 목록이 비치면 어수선해서 목록은 끄고 이 창만 띄운다(JoinScreen.Shows).
         private static void CreateRoomScreen(RectTransform parent)
         {
             var screen = MakeScreen(parent, "CreateRoomScreen");
-            // 시안 008: 양피지에 "방 생성" 판자, 천 조각 카드 세 칸, 방 이름, [공개] + 비밀번호, [취소] [만들기].
-            MakePanel(screen, "Dim", new Color(0f, 0f, 0f, .6f), Stretch());
-            var box = PaperPanel(screen, "Box", Center(0, -10, 1440, 960));
+            // 위에 정사각형 지도 카드 세 장, 아래에 방 이름 줄, 공개 여부 + 비밀번호 줄, [취소] [만들기].
+            MakePanel(screen, "Dim", new Color(0f, 0f, 0f, .25f), Stretch());
+            var box = PaperPanel(screen, "Box", Center(0, -20, 1440, 960));
             TitleBadge(box, "방 생성", 380);
 
             var slots = new WorldRowView[CreateRoomStep.MaxWorlds];
-            var slotX = new[] { -420f, 0f, 420f };
+            var slotX = new[] { -400f, 0f, 400f };
             for (var i = 0; i < slots.Length; i++)
             {
                 slots[i] = WorldSlot(box, i, slotX[i]);
             }
 
-            MakeLabel(box, "RoomNameLabel", "방 이름", 26, _font, Muted, TextAnchor.MiddleCenter, Center(0, -40, 400, 40));
-            var roomName = MakeInput(box, "RoomNameInput", "방 이름", 30, Center(0, -100, 1000, 84));
-            var access = MakeButton(box, "AccessButton", "공개", 30, ButtonColor, Color.white, Center(-360, -210, 280, 80));
-            var password = MakeInput(box, "PasswordInput", "비밀번호 (비공개로 할 때 활성화)", 26, Center(150, -210, 700, 80));
+            MakeLabel(box, "RoomNameLabel", "방 이름", 30, _bold, Color.white, TextAnchor.MiddleCenter, Center(-420, -92, 240, 60));
+            var roomName = MakeInput(box, "RoomNameInput", "비워 두면 섬 이름으로 열려요", 28, Center(125, -92, 810, 84));
+            var access = MakeButton(box, "AccessButton", "공개", 30, ButtonColor, Color.white, Center(-420, -194, 240, 84));
+            var password = MakeInput(box, "PasswordInput", "비공개 방만 비밀번호를 정해요", 28, Center(125, -194, 810, 84));
             password.contentType = InputField.ContentType.Password;
-            var cancel = MakeButton(box, "CancelButton", "취소", 32, ButtonColor, Color.white, Center(-200, -335, 340, 90));
-            var create = MakeButton(box, "CreateButton", "만들기", 34, Accent, AccentText, Center(200, -335, 340, 90));
+            var cancel = MakeButton(box, "CancelButton", "취소", 32, ButtonColor, Color.white, Center(-190, -338, 340, 92));
+            var create = MakeButton(box, "CreateButton", "만들기", 34, Accent, AccentText, Center(190, -338, 340, 92));
 
             Wire(screen.gameObject.AddComponent<CreateRoomScreen>(),
                 ("_roomName", roomName), ("_access", access), ("_password", password), ("_create", create), ("_cancel", cancel));
             WireArray(screen.GetComponent<CreateRoomScreen>(), "_slots", slots);
         }
 
-        // 내 섬 한 칸: 노란 카드(누르면 고르기 / 빈 칸이면 새 섬), 오른쪽 위 X(삭제), 카드 아래 정보 세 줄
+        // 내 섬 한 칸: 나무 틀 카드에 꽉 찬 지도(누르면 고르기 / 빈 칸이면 새 섬), 오른쪽 위 X(삭제), 카드 아래 정보 세 줄
         private static WorldRowView WorldSlot(RectTransform box, int index, float x)
         {
-            var slot = MakePanel(box, $"WorldSlot{index + 1}", Color.clear, Center(x, 220, 330, 330));
-            var mark = MakePanel(slot, "SelectedMark", Accent, Top(0, 8, 322, 216));
-            mark.GetComponent<Image>().raycastTarget = false;
-            // 시안 008의 "+ 새 섬" 천 조각 카드.
-            var card = MakeButton(slot, "Card", "", 1, RowColor, Color.white, Top(0, 0, 302, 200));
-            Skin(card.image, _canvasPatch, Color.white);
+            var slot = MakePanel(box, $"WorldSlot{index + 1}", Color.clear, Top(x, -84, 380, 410));
+            var card = MakeButton(slot, "Card", "", 1, RowColor, Color.white, Top(0, 0, CardSize, CardSize));
+            Skin(card.image, _woodCard, Color.white);
             Object.DestroyImmediate(card.GetComponentInChildren<Text>().gameObject);
             var cardRect = card.GetComponent<RectTransform>();
             var empty = MakePanel(cardRect, "Empty", Color.clear, Stretch());
-            MakeLabel(empty, "Text", "+ 새 섬", 36, _bold, Muted, TextAnchor.MiddleCenter, Stretch());
+            MakeLabel(empty, "Plus", "+", 96, _bold, Muted, TextAnchor.MiddleCenter, Center(0, 28, 200, 110));
+            MakeLabel(empty, "Text", "새 섬 만들기", 28, _bold, Muted, TextAnchor.MiddleCenter, Center(0, -52, 260, 44));
 
-            var filled = MakePanel(slot, "Info", Color.clear, Top(0, -205, 330, 120));
-            var name = MakeLabel(filled, "Name", "섬 1  20XX-XX-XX", 24, _font, Color.white, TextAnchor.UpperCenter, Top(0, -2, 320, 34));
-            var detail = MakeLabel(filled, "Detail", "00:00:00\n최대 버틴 일차 0일", 22, _font, Color.white, TextAnchor.UpperCenter, Top(0, -36, 320, 80));
+            var map = CardMap(cardRect);
 
-            var delete = MakeButton(slot, "DeleteButton", "X", 30, Danger, Color.white, Make(new Vector2(.5f, 1f), new Vector2(.5f, .5f), 151, -10, 70, 70));
+            // 고른 카드는 주황 테두리. 지도 위에 얹히므로 카드 다음에 만든다.
+            var mark = MakePanel(slot, "SelectedMark", _cardGlow != null ? Color.white : new Color(1f, .55f, .1f, .35f), Top(0, 20, CardSize + 40, CardSize + 40));
+            Skin(mark.GetComponent<Image>(), _cardGlow, Color.white);
+            mark.GetComponent<Image>().raycastTarget = false;
+
+            var filled = MakePanel(slot, "Info", Color.clear, Top(0, -CardSize - 4, 380, 116));
+            var name = MakeLabel(filled, "Name", "섬 1", 28, _bold, Color.white, TextAnchor.UpperCenter, Top(0, -4, 360, 36));
+            var detail = MakeLabel(filled, "Detail", "20XX.XX.XX 00:00\n최대 0일 버팀", 22, _font, Color.white, TextAnchor.UpperCenter, Top(0, -42, 360, 70));
+
+            var delete = MakeButton(slot, "DeleteButton", "X", 30, Danger, Color.white, Make(new Vector2(.5f, 1f), new Vector2(.5f, .5f), CardSize * .5f - 10, -10, 62, 62));
 
             var component = slot.gameObject.AddComponent<WorldRowView>();
             Wire(component, ("_select", card), ("_selectedMark", mark.gameObject), ("_filled", filled.gameObject), ("_empty", empty.gameObject),
-                ("_name", name), ("_detail", detail), ("_delete", delete));
+                ("_name", name), ("_detail", detail), ("_delete", delete), ("_map", map));
             mark.gameObject.SetActive(false);
             return component;
+        }
+
+        private const float CardSize = 290f;
+
+        // 섬 카드 안의 지도: 대기실과 같은 빈 종이 위에 내가 밝힌 곳만 보인다.
+        // 12-22 피드백: 세로로 긴 종이를 가로 카드에 얹어 삐져나와 보였다. 종이 안쪽만 정사각형으로 잘라 카드 틀 안을 꽉 채운다.
+        private static WaitingRoomMap CardMap(RectTransform card)
+        {
+            var root = MakePanel(card, "Map", Color.clear, Center(0, 1, CardSize - 24, CardSize - 24));
+            var paper = root.gameObject.AddComponent<RawImage>();
+            paper.raycastTarget = false;
+            paper.texture = AssetDatabase.LoadAssetAtPath<Texture2D>(BlankMapPath);
+            // 찢어진 가장자리를 뺀 안쪽 정사각형(그림 736×822)
+            paper.uvRect = new Rect(.04f, .088f, .92f, .824f);
+            var revealed = MakePanel(root, "Revealed", Color.clear, Center(0, 0, CardSize - 32, CardSize - 32)).gameObject.AddComponent<RawImage>();
+            revealed.raycastTarget = false;
+            revealed.enabled = false;
+            var fresh = MakePanel(root, "New", Color.clear, Stretch());
+            MakeLabel(fresh, "Text", "처음 가는 섬", 28, _bold, MapInk, TextAnchor.MiddleCenter, Stretch());
+            fresh.gameObject.SetActive(false);
+            var status = MakeLabel(root, "Status", "", 24, _font, MapInk, TextAnchor.MiddleCenter, Stretch());
+            var map = root.gameObject.AddComponent<WaitingRoomMap>();
+            Wire(map, ("_revealed", revealed), ("_lock", fresh.gameObject), ("_status", status), ("_card", true));
+            return map;
         }
 
         // 와이어프레임 5p
@@ -584,15 +695,14 @@ namespace ProjectCE.Editor
             var screen = MakeScreen(parent, "WaitingRoomScreen");
             // 틀은 비워 뒤의 땅(대기실 카메라)이 보이게 한다. 자리 칸 아래에 캐릭터가 선다(LobbyCharacters).
             var frame = MakePanel(screen, "Frame", Color.clear, Center(0, -10, 1820, 1000));
-            // 시안 010: 방 이름 머리줄은 쇠고리 달린 방수포.
-            TarpPanel(frame, "Header", TopLeft(20, -14, 960, 150));
-            // 12-21 피드백: 글자가 왼쪽 쇠고리 위에서 시작해서 고리 안쪽으로 옮기고, 머리줄 가운데 높이에 한 줄로 둔다.
+            // 방 이름 머리줄은 긴 나무 간판.
+            PlankPanel(frame, "Header", TopLeft(20, -14, 960, 150));
+            // 간판 가운데 높이에 한 줄로 둔다.
             var title = MakeLabel(frame, "Title", "방 이름", 40, _bold, Color.white, TextAnchor.MiddleLeft, TopLeft(110, -59, 560, 60));
             // 참가 인원은 자리 칸을 보면 알 수 있어서 숨긴다(WaitingRoomScreen이 글자는 계속 채우므로 칸은 남긴다).
             var count = MakeLabel(frame, "Count", "참가자 0 / 6", 28, _font, Muted, TextAnchor.MiddleLeft, TopLeft(110, -96, 600, 40));
             count.gameObject.SetActive(false);
-            // 공개·비공개 표시는 화면 오른쪽 위에서 머리줄 안 오른쪽(오른쪽 쇠고리 앞)으로 옮겼다.
-            // 12-21 3차: 칸(검은 칸·종이 쪽지)을 얹으면 방수포와 안 어울려서, 칸 없이 방 이름과 같은 결의 글씨만 오른쪽 쇠고리 앞에 둔다.
+            // 공개·비공개 표시는 칸 없이 방 이름과 같은 결의 글씨로 간판 오른쪽에 둔다.
             var accessBadge = MakePanel(frame, "Access", Color.clear, TopLeft(630, -59, 210, 60));
             var access = MakeLabel(accessBadge, "Text", "공개", 30, _bold, new Color(.97f, .9f, .74f, 1f), TextAnchor.MiddleRight, Stretch());
             NameTagText(access);
@@ -629,7 +739,9 @@ namespace ProjectCE.Editor
             Wire(map, ("_revealed", revealed), ("_lock", lockRoot.gameObject), ("_status", mapStatus));
 
             var leave = MakeButton(frame, "LeaveButton", "나가기", 40, ButtonColor, Color.white, Bottom(-737, 40, 234, 110));
-            var hint = MakeLabel(frame, "Hint", "전원이 준비해야 출발할 수 있습니다", 30, _font, Muted, TextAnchor.MiddleCenter, Bottom(20, 70, 660, 50));
+            var hint = MakeLabel(frame, "Hint", "", 30, _font, Muted, TextAnchor.MiddleCenter, Bottom(20, 70, 660, 50));
+            // 밝은 모래 위에 바로 올라가는 글자라 이름표처럼 짙은 테두리를 두른다(12-22: 대비 1.3:1로 거의 안 보였다).
+            NameTagText(hint);
             var wardrobeButton = MakeButton(frame, "WardrobeButton", "옷 고르기", 36, ButtonColor, Color.white, Bottom(-480, 40, 234, 110));
             var start = MakeButton(frame, "StartButton", "출발", 44, Accent, AccentText, Bottom(694, 40, 320, 110));
             // 준비 버튼은 주황 판자를 쓰고, 준비 전에는 어둡게 칠한다(WaitingRoomScreen).
@@ -694,7 +806,7 @@ namespace ProjectCE.Editor
             return panel;
         }
 
-        // 자리 하나: 닉네임, 상태 표시, 캐릭터가 보일 빈 곳, 자리 번호. 비면 "빈 자리" 칸.
+        // 자리 하나: 닉네임, 상태 표시, 캐릭터가 보일 빈 곳. 비면 "빈 자리" 칸. 자리 번호는 쓸모가 없어 뺐다(12-22).
         private static SeatView Seat(RectTransform frame, int index, float x)
         {
             var seat = MakePanel(frame, $"Seat{index + 1}", Color.clear, Center(x, 40, 190, 640));
@@ -706,20 +818,24 @@ namespace ProjectCE.Editor
             name.horizontalOverflow = HorizontalWrapMode.Overflow;
             NameTagText(name);
             var badge = MakePanel(filled, "Badge", Color.white, Top(0, -166, 132, 42));
-            if (_plankOrange != null) Skin(badge.GetComponent<Image>(), _plankOrange, Color.white);
+            if (_plankOrange != null) Skin(badge.GetComponent<Image>(), Plank(true, badge.sizeDelta), Color.white);
             var badgeText = MakeLabel(badge, "Text", "준비 중", 22, _bold, Color.white, TextAnchor.MiddleCenter, Stretch());
             badgeText.horizontalOverflow = HorizontalWrapMode.Overflow;
             PlankText(badgeText, true);
             // 이 아래는 비워 둔다. 뒤의 땅에 선 캐릭터(LobbyCharacters)가 보이는 자리.
-            var number = MakeLabel(seat, "Number", "1", 30, _font, Color.white, TextAnchor.MiddleCenter, Bottom(0, 0, 190, 50));
 
-            var empty = MakePanel(seat, "Empty", new Color(RowColor.r, RowColor.g, RowColor.b, .6f), Stretch());
-            MakeLabel(empty, "Text", "빈 자리", 30, _font, Muted, TextAnchor.MiddleCenter, Stretch());
+            // 12-22 피드백: 회색 기둥이 배경을 가려서, 설 자리에 밧줄 고리와 글자만 둔다.
+            var empty = MakePanel(seat, "Empty", Color.clear, Stretch());
+            var spot = MakePanel(empty, "Spot", _seatSpot != null ? Color.white : new Color(0f, 0f, 0f, .3f), Bottom(0, 40, 170, 60)).GetComponent<Image>();
+            spot.sprite = _seatSpot;
+            spot.raycastTarget = false;
+            var emptyText = MakeLabel(empty, "Text", "빈 자리", 24, _bold, Color.white, TextAnchor.MiddleCenter, Bottom(0, 0, 190, 40));
+            NameTagText(emptyText);
             empty.gameObject.SetActive(false);
 
             var component = seat.gameObject.AddComponent<SeatView>();
             Wire(component, ("_filled", filled.gameObject), ("_empty", empty.gameObject), ("_name", name),
-                ("_badge", badge.GetComponent<Image>()), ("_badgeText", badgeText), ("_number", number));
+                ("_badge", badge.GetComponent<Image>()), ("_badgeText", badgeText));
             return component;
         }
 
@@ -729,14 +845,18 @@ namespace ProjectCE.Editor
         private static void LoadArt()
         {
             _paper = LoadSprite(PaperPath, new Vector4(110, 110, 110, 110));
-            _canvas = LoadSprite(CanvasPath, new Vector4(90, 90, 90, 90));
+            _woodPanel = LoadSprite(WoodPanelPath, new Vector4(70, 70, 70, 70));
             _plankOrange = LoadSprite(PlankOrangePath, new Vector4(150, 70, 150, 70));
-            _plankTeal = LoadSprite(PlankTealPath, new Vector4(190, 70, 110, 70));
-            _plankWhite = LoadSprite(PlankWhitePath, new Vector4(70, 60, 70, 60));
-            _tarp = LoadSprite(TarpPath, new Vector4(80, 70, 80, 70));
-            _canvasPatch = LoadSprite(CanvasPatchPath, new Vector4(70, 70, 70, 70));
+            _plankOrangeShort = LoadSprite(PlankOrangeShortPath, new Vector4(100, 60, 100, 60));
+            _plankWoodShort = LoadSprite(PlankWoodShortPath, new Vector4(100, 60, 100, 60));
+            _plankWood = LoadSprite(PlankWoodPath, new Vector4(150, 70, 150, 70));
+            _inputPlank = LoadSprite(InputPlankPath, new Vector4(40, 40, 40, 40));
+            _rowSlot = LoadSprite(RowSlotPath, new Vector4(16, 16, 16, 16));
+            _woodCard = LoadSprite(WoodCardPath, new Vector4(40, 40, 40, 40));
+            _cardGlow = LoadSprite(CardGlowPath, new Vector4(60, 60, 60, 60));
             _lifeRing = LoadSprite(LifeRingPath, Vector4.zero);
             _logo = LoadSprite(LogoPath, Vector4.zero);
+            _seatSpot = LoadSprite(SeatSpotPath, Vector4.zero);
         }
 
         private static Sprite LoadSprite(string path, Vector4 border)
@@ -781,14 +901,22 @@ namespace ProjectCE.Editor
             if (size.x <= 0 || size.y <= 0) size = ((RectTransform)image.transform).sizeDelta;
             float need = 1f;
             if (size.y > 0) need = Mathf.Max(need, (border.y + border.w) / (size.y * .9f));
-            if (size.x > 0) need = Mathf.Max(need, (border.x + border.z) / (size.x * .9f));
+            if (size.x > 0) need = Mathf.Max(need, (border.x + border.z) / (size.x * .65f));
             image.pixelsPerUnitMultiplier = need;
         }
 
-        // 양피지(폼), 천(목록), 방수포(머리줄) 패널.
+        // 크기에 맞는 판자 그림(가로가 세로의 3.3배보다 짧으면 짧은 판자).
+        private static Sprite Plank(bool orange, Vector2 size)
+        {
+            bool small = size.x > 0 && size.y > 0 && size.x < size.y * 3.3f;
+            var shortOne = orange ? _plankOrangeShort : _plankWoodShort;
+            return small && shortOne != null ? shortOne : orange ? _plankOrange : _plankWood;
+        }
+
+        // 양피지(폼), 나무 패널(목록), 나무 간판(머리줄·알림) 패널.
         private static RectTransform PaperPanel(Transform parent, string name, Placement place) => SkinnedPanel(parent, name, place, _paper);
-        private static RectTransform CanvasPanel(Transform parent, string name, Placement place) => SkinnedPanel(parent, name, place, _canvas);
-        private static RectTransform TarpPanel(Transform parent, string name, Placement place) => SkinnedPanel(parent, name, place, _tarp);
+        private static RectTransform WoodPanel(Transform parent, string name, Placement place) => SkinnedPanel(parent, name, place, _woodPanel);
+        private static RectTransform PlankPanel(Transform parent, string name, Placement place) => SkinnedPanel(parent, name, place, _plankWood);
 
         private static RectTransform SkinnedPanel(Transform parent, string name, Placement place, Sprite sprite)
         {
@@ -797,14 +925,13 @@ namespace ProjectCE.Editor
             return rect;
         }
 
-        // 폼 위쪽 가운데에 걸친 청록 판자 제목 + 왼쪽 구명환(시안 001~004, 006, 008).
+        // 폼 위쪽 가운데에 걸친 나무 판자 제목 + 왼쪽 구명환(시안 001~004, 006, 008).
         private static void TitleBadge(RectTransform form, string text, float width = 420f)
         {
             var badge = MakePanel(form, "TitleBadge", Color.white, Top(20, 34, width, 86));
-            Skin(badge.GetComponent<Image>(), _plankTeal, Color.white);
+            Skin(badge.GetComponent<Image>(), _plankWood, Color.white);
             var label = MakeLabel(badge, "Text", text, 32, _bold, Color.white, TextAnchor.MiddleCenter, Stretch(10));
             PlankText(label, false);
-            FitPlankBody(label, badge.GetComponent<Image>());
             if (_lifeRing == null) return;
             var ring = MakePanel(badge, "LifeRing", Color.white, Left(-70, 6, 118, 118));
             Skin(ring.GetComponent<Image>(), _lifeRing, Color.white);
@@ -814,14 +941,14 @@ namespace ProjectCE.Editor
         // 나무판 위 흰 글자는 짙은 테두리를 둘러 읽히게 한다.
         // 12-21 피드백: 판자 위 글씨를 흰 글자 + 테두리 대신 나무에 홈을 판 것처럼.
         // 글자는 판자보다 짙은 색(파인 홈 속 그늘), 아래쪽에 밝은 턱(홈 아래 가장자리에 빛이 닿음), 위쪽에 얇은 그늘을 둔다.
-        // 12-21 2차 피드백: 청록 판자는 짙은 글씨가 페인트에 묻혀 안 읽혀서, 칠을 파내 속 나무(밝은 황갈색)가 드러난 홈으로 바꿨다.
-        // 주황 판자는 짙은 갈색 홈이 잘 읽혀서 그대로 둔다.
+        // 갈색 판자는 어두워서 밝은 속나무 색 글씨에 짙은 홈 그늘, 주황 판자는 짙은 갈색 홈으로 둔다.
         private static void PlankText(Text label, bool orange)
         {
             if (_carved != null) label.font = _carved;
             if (orange)
             {
-                label.color = new Color(.33f, .09f, .03f, .92f);
+                // 12-22: 새긴 느낌은 두고 홈만 더 짙게(주황 위 대비 2.5:1이라 흐렸다).
+                label.color = new Color(.17f, .04f, .01f, 1f);
                 // 그림자 효과는 앞에 붙은 효과까지 복사하므로 위쪽 그늘을 먼저, 아래쪽 밝은 턱을 나중에 붙인다.
                 var inner = label.gameObject.AddComponent<Shadow>();
                 inner.effectColor = new Color(0f, 0f, 0f, .35f);
@@ -833,43 +960,26 @@ namespace ProjectCE.Editor
             }
 
             label.color = new Color(.97f, .88f, .7f, 1f);
-            // 홈의 위쪽 벽(빛이 안 닿는 그늘)과, 페인트 칠과 갈라 주는 얇은 짙은 가장자리.
+            // 작은 판자에서도 두 줄로 꺾이지 않게 한다.
+            label.horizontalOverflow = HorizontalWrapMode.Overflow;
+            // 홈의 위쪽 벽(빛이 안 닿는 그늘)과, 나뭇결과 갈라 주는 얇은 짙은 가장자리.
             var wall = label.gameObject.AddComponent<Shadow>();
-            wall.effectColor = new Color(.02f, .09f, .09f, .9f);
+            wall.effectColor = new Color(.08f, .035f, .01f, .9f);
             wall.effectDistance = new Vector2(0f, 2.5f);
             var edge = label.gameObject.AddComponent<Outline>();
-            edge.effectColor = new Color(.03f, .13f, .13f, .7f);
+            edge.effectColor = new Color(.12f, .06f, .02f, .75f);
             edge.effectDistance = new Vector2(1.2f, -1.2f);
         }
 
-        // 청록 판자 그림은 왼쪽에 밧줄 매듭이 있고 아래쪽에 그림자 여백이 있어서, 그림 전체 가운데에 글씨를 두면
-        // 글씨가 밧줄 위로 치우치고 낮아 보인다(12-21 피드백). 그림에서 판자 몸통이 차지하는 자리(그림 픽셀)만큼 글씨 칸을 줄인다.
-        // 12-21 3차: 밧줄 폭(150)만큼 빼면 오른쪽으로 밀려 보여서, 밧줄 뒤 나무까지 판자로 보고 좌우를 거의 같게 둔다.
-        private static readonly Vector4 TealBody = new Vector4(40, 50, 24, 20); // 왼쪽, 아래, 오른쪽, 위 여백(그림 픽셀)
-
-        // 칸 없이 배경(방수포·땅) 위에 바로 올리는 글씨: 짙은 테두리와 아래 그림자로 어디서나 읽히게.
+        // 칸 없이 배경(간판·땅) 위에 바로 올리는 글씨: 짙은 테두리와 아래 그림자로 어디서나 읽히게.
         private static void NameTagText(Text label)
         {
             var edge = label.gameObject.AddComponent<Outline>();
-            edge.effectColor = new Color(.04f, .1f, .1f, .85f);
+            edge.effectColor = new Color(.12f, .07f, .03f, .85f);
             edge.effectDistance = new Vector2(1.6f, -1.6f);
             var drop = label.gameObject.AddComponent<Shadow>();
             drop.effectColor = new Color(0f, 0f, 0f, .45f);
             drop.effectDistance = new Vector2(0f, -3f);
-        }
-
-        private static void FitPlankBody(Text label, Image image)
-        {
-            if (image == null || image.sprite == null) return;
-            // 9분할 테두리는 그림 픽셀 ÷ (스프라이트 PPU × 배수 ÷ 캔버스 기준 PPU 100) 크기로 그려진다.
-            float unit = 100f / (image.sprite.pixelsPerUnit * Mathf.Max(.01f, image.pixelsPerUnitMultiplier));
-            var rect = (RectTransform)label.transform;
-            rect.anchorMin = Vector2.zero;
-            rect.anchorMax = Vector2.one;
-            rect.offsetMin = new Vector2(TealBody.x * unit + 6, TealBody.y * unit);
-            rect.offsetMax = new Vector2(-(TealBody.z * unit + 6), -TealBody.w * unit);
-            // 작은 판자는 몸통 칸이 좁아 글씨가 두 줄로 꺾이므로, 줄을 바꾸지 않고 몸통 가운데에 둔다.
-            label.horizontalOverflow = HorizontalWrapMode.Overflow;
         }
 
         // 나무판 그림을 떼고 단색 칸으로 되돌린다(색으로 상태를 보이는 칸).
@@ -888,10 +998,6 @@ namespace ProjectCE.Editor
             {
                 text.color = Color.white;
                 text.font = _bold;
-                // 청록 판자 몸통에 맞춰 줄였던 글씨 칸(FitPlankBody)을 칸 전체로 되돌린다.
-                var place = (RectTransform)text.transform;
-                place.offsetMin = Vector2.zero;
-                place.offsetMax = Vector2.zero;
                 text.horizontalOverflow = HorizontalWrapMode.Wrap;
             }
         }
@@ -1025,16 +1131,16 @@ namespace ProjectCE.Editor
             colors.pressedColor = new Color(.85f, .85f, .85f, 1f);
             colors.disabledColor = new Color(.6f, .6f, .6f, .5f);
             button.colors = colors;
-            // 시안 버튼: 강조(Accent)는 주황 나무판, 보통 버튼은 청록 나무판, 위험(Danger)은 붉게 칠한 주황 판, 닉네임 칸은 방수포.
-            var sprite = color == Accent ? _plankOrange : color == ButtonColor ? _plankTeal : color == Danger ? _plankOrange : color == PanelColor ? _tarp : null;
+            // 강조(Accent)는 주황 나무판, 보통 버튼은 갈색 나무판, 위험(Danger)은 붉게 칠한 주황 판.
+            bool orange = color == Accent || color == Danger;
+            var sprite = orange || color == ButtonColor ? Plank(orange, place.Size) : null;
             if (sprite != null)
             {
                 Skin(rect.GetComponent<Image>(), sprite, color == Danger ? new Color(1f, .62f, .58f, 1f) : Color.white);
             }
 
-            var label = MakeLabel(rect, "Text", text, size, _bold, sprite != null && color != PanelColor ? Color.white : textColor, TextAnchor.MiddleCenter, Stretch());
-            if (sprite != null && color != PanelColor) PlankText(label, sprite == _plankOrange);
-            if (sprite != null && sprite == _plankTeal) FitPlankBody(label, rect.GetComponent<Image>());
+            var label = MakeLabel(rect, "Text", text, size, _bold, sprite != null ? Color.white : textColor, TextAnchor.MiddleCenter, Stretch());
+            if (sprite != null) PlankText(label, orange);
             // 마우스를 올리면 주황 테두리(와이어프레임 7p)
             rect.gameObject.AddComponent<HoverOutline>();
             return button;
@@ -1061,42 +1167,31 @@ namespace ProjectCE.Editor
 
         private static InputField MakeInput(Transform parent, string name, string placeholder, int size, Placement place)
         {
-            // 시안 입력칸: 흰 칠이 벗겨진 판자에 짙은 글자.
+            // 입력칸: 나무 틀 안의 밝은 판에 짙은 글자.
             var rect = MakePanel(parent, name, new Color(.02f, .03f, .03f, 1f), place);
             var field = rect.gameObject.AddComponent<InputField>();
-            bool plank = _plankWhite != null;
-            if (plank) Skin(rect.GetComponent<Image>(), _plankWhite, Color.white);
-            // 글자는 크림색 바탕(양 끝에서 34 안쪽) 안에서 시작한다. 위아래는 조금만 들인다.
-            float inset = plank ? 44 : 16;
+            bool plank = _inputPlank != null;
+            if (plank)
+            {
+                Skin(rect.GetComponent<Image>(), _inputPlank, Color.white);
+                // 끈 칸(공개 방의 비밀번호)은 기본값이면 반투명해져 종이가 비친다. 색만 어둡게 한다.
+                var colors = field.colors;
+                colors.disabledColor = new Color(.74f, .7f, .64f, 1f);
+                field.colors = colors;
+                field.targetGraphic = rect.GetComponent<Image>();
+            }
+
+            // 글자는 나무 틀 안쪽에서 시작한다. 위아래는 조금만 들인다.
+            float inset = plank ? 34 : 16;
             var textPlace = new Placement
             {
                 AnchorMin = Vector2.zero, AnchorMax = Vector2.one, Pivot = new Vector2(.5f, .5f),
                 Position = Vector2.zero, Size = new Vector2(-inset * 2f, plank ? -16f : -inset * 2f), Set = true,
             };
-            if (plank)
-            {
-                // 12-21 피드백: 청록 판자 위 짙은 글자는 대비가 낮아 안 보였다. 글자 뒤에 밝은 크림색 바탕을 깐다.
-                // 판자 양 끝은 깨진 모양이라 네모 바탕이 튀어나왔다: 끝에서 넉넉히 안쪽으로 들이고, 모서리가 둥근 기본 UI 그림을 쓴다.
-                var back = MakePanel(rect, "TextBack", new Color(1f, .97f, .88f, .82f), new Placement
-                {
-                    AnchorMin = Vector2.zero, AnchorMax = Vector2.one, Pivot = new Vector2(.5f, .5f),
-                    Position = Vector2.zero, Size = new Vector2(-34f * 2f, -20f * 2f), Set = true,
-                });
-                var backImage = back.GetComponent<Image>();
-                backImage.raycastTarget = false;
-                var rounded = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/UISprite.psd");
-                if (rounded != null)
-                {
-                    backImage.sprite = rounded;
-                    backImage.type = Image.Type.Sliced;
-                    backImage.pixelsPerUnitMultiplier = .5f;
-                }
-            }
             var text = MakeLabel(rect, "Text", "", size + 2, _bold, plank ? new Color(.16f, .1f, .04f, 1f) : Color.white, TextAnchor.MiddleLeft, textPlace);
             text.supportRichText = false;
             text.horizontalOverflow = HorizontalWrapMode.Overflow;
-            var hint = MakeLabel(rect, "Placeholder", placeholder, size, _font, plank ? new Color(Ink.r, Ink.g, Ink.b, .55f) : new Color(1f, 1f, 1f, .4f), TextAnchor.MiddleLeft, textPlace);
-            hint.fontStyle = FontStyle.Italic;
+            var hint = MakeLabel(rect, "Placeholder", placeholder, size, _font, plank ? new Color(Ink.r, Ink.g, Ink.b, .78f) : new Color(1f, 1f, 1f, .6f), TextAnchor.MiddleLeft, textPlace);
             field.textComponent = text;
             field.placeholder = hint;
             field.caretColor = plank ? Ink : Accent;

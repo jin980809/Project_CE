@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace ProjectCE.Core
 {
@@ -33,7 +32,7 @@ namespace ProjectCE.Core
         internal static void Refresh()
         {
             if (_frame == Time.frameCount) return;
-            Step(Time.frameCount, Keyboard.current != null && Keyboard.current.eKey.isPressed, PlayerFocus.InteractTaken);
+            Step(Time.frameCount, GameKeys.Held(GameAction.Interact), PlayerFocus.InteractTaken);
         }
 
         internal static void Add(InteractOffer offer)

@@ -1344,11 +1344,11 @@ namespace ProjectCE.Features.Hunting
             // 기절할 만큼 다쳤으면 깨어날 때 상태이상이 처음으로 돌아가므로 골절은 걸지 않는다.
             if (Health.Fainted || height < t.FractureFallHeight)
             {
-                camp?.Notify("높은 곳에서 떨어져 다쳤어요 (HP -" + Mathf.CeilToInt(damage) + ")");
+                camp?.Notify("높은 곳에서 떨어져 다쳤어요 (체력 -" + Mathf.CeilToInt(damage) + ")");
                 return;
             }
             Effects.Apply(SurvivorStatusEffects.Effect.Fracture);
-            camp?.Notify("높은 곳에서 떨어져 다리가 부러졌어요 (HP -" + Mathf.CeilToInt(damage) + ") · 한동안 절뚝거려요");
+            camp?.Notify("높은 곳에서 떨어져 다리가 부러졌어요 (체력 -" + Mathf.CeilToInt(damage) + ") · 한동안 절뚝거려요");
         }
 
         void Advance(Hare h, float dt)
@@ -2328,7 +2328,7 @@ namespace ProjectCE.Features.Hunting
         void DrawHints()
         {
             float unit = Mathf.Max(1, Screen.height / 720f);
-            if (hint == null) hint = new GUIStyle { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
+            if (hint == null) hint = new GUIStyle { alignment = TextAnchor.MiddleCenter, font = ProjectCE.Shared.UI.GameUi.BoldFont };
             hint.fontSize = Mathf.RoundToInt(20 * unit);
             var middle = new Rect(0, Screen.height * .72f, Screen.width, 32 * unit);
             string line = null;
@@ -2355,10 +2355,10 @@ namespace ProjectCE.Features.Hunting
                 bool idle = NothingToUse;
                 if (nearby != null && (belt.Full ? idle : bodyOffer.Wins)) line = belt.Full ? "허리에 더 매달 수 없어요" : "[E] 토끼 줍기";
                 else if (nearbyRat != null && (carriedRats.Count >= RatCapacity ? idle : bodyOffer.Wins))
-                    line = carriedRats.Count >= RatCapacity ? "쥐를 더 매달 수 없어요" : "[E] 쥐 꼬리 잡아 줍기";
+                    line = carriedRats.Count >= RatCapacity ? "쥐를 더 매달 수 없어요" : "[E] 쥐 줍기";
                 else if (nearbyCritter != null && (carriedCritters.Count >= CritterCapacity ? idle : bodyOffer.Wins))
                     line = carriedCritters.Count >= CritterCapacity ? "작은 짐승을 더 매달 수 없어요"
-                        : nearbyCritter.bird ? "[E] 새 다리 잡아 줍기" : "[E] 다람쥐 꼬리 잡아 줍기";
+                        : nearbyCritter.bird ? "[E] 새 줍기" : "[E] 다람쥐 줍기";
                 else if (campOffer.Wins && campHere != null) line = heldItem == null ? campHere.FireHint() : campHere.FireHint(true, HeldType);
                 else if (bushOffer.Wins && bushAim != BushAim.None) line = BushHint(nearBush);
                 else if (waterOffer.Wins && waterHere != WaterKind.None) line = WaterHint();
@@ -2367,7 +2367,7 @@ namespace ProjectCE.Features.Hunting
                 line = LadderHint() ?? line;
                 line = PackHint() ?? line;
                 line = RaftHint() ?? line;
-                if (line == null && idle && BeltButcher) line = "[E 길게] 허리의 " + CarcassName(hungOrder[hungOrder.Count - 1]) + " 내려서 손질";
+                if (line == null && idle && BeltButcher) line = "[E 길게] 허리의 " + CarcassName(hungOrder[hungOrder.Count - 1]) + " 손질";
                 // 넣거나 꺼낼 것이 없어도 불 앞이면 남은 연료를 보여 준다(그때 E는 모닥불 창이다).
                 if (line == null && campHere != null && !campUsable) line = campHere.FireHint(true, HeldType);
                 if (line == null && idle && bushAim != BushAim.None) line = BushHint(nearBush);
@@ -2401,7 +2401,7 @@ namespace ProjectCE.Features.Hunting
                 if (carriedRats.Count > 0) count += (count.Length > 0 ? "   " : "") + "쥐 " + carriedRats.Count + "/" + RatCapacity;
                 if (carriedCritters.Count > 0) count += (count.Length > 0 ? "   " : "") + "다람쥐·새 " + carriedCritters.Count + "/" + CritterCapacity;
                 // 화면 맨 아래 가운데는 퀵슬롯 자리라 그 위에 쓴다.
-                Hint(new Rect(0, Screen.height - 120 * unit, Screen.width, 32 * unit), count + "   [G] 내려놓기 (길게: 전부)", unit);
+                Hint(new Rect(0, Screen.height - 140 * unit, Screen.width, 32 * unit), count + "   [G] 내려놓기 (길게: 전부)", unit);
             }
             camp.Draw(unit);
         }
@@ -2411,7 +2411,7 @@ namespace ProjectCE.Features.Hunting
         // 시안 톤의 안내 알약([E] 같은 키는 키 모양으로). 모양은 Shared GameUi.Prompt 한 곳에서 그린다.
         void Hint(Rect rect, string text, float shadow) => ProjectCE.Shared.UI.GameUi.Prompt(rect.center, text);
 
-        // 안내 줄이 "[E] …"나 "[E 길게] …"로 시작하면 대상 물체 옆에 동그란 E를 그리고 줄에서 그 부분을 뺀다(12-21 피드백: E 안내는 전부 동그란 E).
+        // 안내 줄이 "[E] …"나 "[E 길게] …"로 시작하면 대상 물체 옆에 동그란 E와 짧은 설명(첫 동작)을 그리고 줄에서 그 부분을 뺀다(12-21 피드백: E 안내는 전부 동그란 E).
         // 남은 안내(예: "[우클릭 길게] 회수", 횃불)는 그대로 돌려준다. 대상 자리를 그릴 수 없으면(화면 밖) 줄을 그대로 둔다.
         string KeyBesideTarget(string line)
         {
@@ -2419,10 +2419,12 @@ namespace ProjectCE.Features.Hunting
             if (!hold && !line.StartsWith("[E]")) return line;
             bool drawn = false;
             var target = KeyTarget(out var point, out bool wholeLine);
-            if (target != null) drawn = ProjectCE.Shared.UI.GameUi.WorldKey(target, "E", hold);
-            else if (point.HasValue) drawn = ProjectCE.Shared.UI.GameUi.WorldKey(point.Value + Vector3.up * .4f, "E", hold);
+            // 쓰러진 동료만 E 하나에 동작이 두 가지라 둘 다 적는다.
+            string label = wholeLine && hold ? "길게 깨우기 · 짧게 업기" : ProjectCE.Shared.UI.GameUi.KeyLabel(line);
+            if (target != null) drawn = ProjectCE.Shared.UI.GameUi.WorldKey(target, "E", hold, label);
+            else if (point.HasValue) drawn = ProjectCE.Shared.UI.GameUi.WorldKey(point.Value + Vector3.up * .4f, "E", hold, label);
             // 대상 자리를 모르면 글자로 돌아가지 말고 내 어깨 옆에 띄운다(E 안내는 동그란 E로만).
-            if (!drawn && _player != null) drawn = ProjectCE.Shared.UI.GameUi.WorldKey(_player.position + Vector3.up * 1.2f, "E", hold);
+            if (!drawn && _player != null) drawn = ProjectCE.Shared.UI.GameUi.WorldKey(_player.position + Vector3.up * 1.2f, "E", hold, label);
             if (!drawn) return line;
             // 한 대상에 E가 두 가지인 안내(동료 깨우기·업기, 물 마시기·뜨기)는 줄 전체를 동그란 E 하나로 바꾼다.
             // 마우스로 하는 일의 안내(짐승 손질, 횃불 뽑기)가 덧붙어 있으면 그것은 남긴다.
@@ -3260,7 +3262,7 @@ namespace ProjectCE.Features.Hunting
         {
             if (!GiveBackSpear(s))
             {
-                camp.Notify("가방이 가득 차 창을 회수할 수 없어요");
+                camp.Notify("가방이 가득 차 창을 챙길 수 없어요");
                 return;
             }
             s.host = null;
@@ -3268,7 +3270,7 @@ namespace ProjectCE.Features.Hunting
             spears.Remove(s);
             NotifySpearGone(s);
             // 창끝에 꿴 물고기는 이제 가방에 넣는다. 참가자가 아직 방장 답을 기다리면 답이 올 때 넣는다(SpearFishAnswered).
-            string retrieved = s.broken ? "창이 부서졌어요" : "창을 회수했어요";
+            string retrieved = s.broken ? "창이 부서졌어요" : "창을 챙겼어요";
             if (!s.fish || s.fishPending)
             {
                 camp.Notify(retrieved);
@@ -3291,7 +3293,7 @@ namespace ProjectCE.Features.Hunting
                 arrows.RemoveAt(i);
                 got++;
             }
-            camp.Notify(got > 0 ? "화살 " + got + "개를 회수했어요" : "가방이 가득 차 화살을 회수할 수 없어요");
+            camp.Notify(got > 0 ? "화살 " + got + "개를 챙겼어요" : "가방이 가득 차 화살을 챙길 수 없어요");
         }
 
         // 짐승 몸에 박혀 있던 내 화살을 가방에 돌려준다(줍거나 손질할 때). 돌려준 개수.
@@ -3307,12 +3309,12 @@ namespace ProjectCE.Features.Hunting
         string GearHint()
         {
             if (!gearOffer.Wins) return null;
-            if (nearSpear != null) return "[E] 창 회수";
+            if (nearSpear != null) return "[E] 창 챙기기";
             if (nearArrow == null) return null;
             int count = 0;
             foreach (var a in arrows)
                 if (FreeArrow(a) && GearGap(a.body.position) != float.MaxValue) count++;
-            return count > 1 ? "[E] 화살 " + count + "개 회수" : "[E] 화살 회수";
+            return count > 1 ? "[E] 화살 " + count + "개 챙기기" : "[E] 화살 챙기기";
         }
 
         string SpearHint()
@@ -3986,7 +3988,7 @@ namespace ProjectCE.Features.Hunting
             if (underwater && !breathWarned && Stamina.Current < SurvivorStamina.Max * .3f)
             {
                 breathWarned = true;
-                camp.Notify("숨이 차요. Space로 올라가세요");
+                camp.Notify("숨이 차요. [Space] 키로 올라가세요");
             }
             if (drowning && !drownWarned)
             {
@@ -4048,7 +4050,7 @@ namespace ProjectCE.Features.Hunting
             snapCamera = true;
             camp.Notify((drowned ? "물에서 정신을 잃었어요. " : late ? "구조가 늦었어요. " : "") + WakePlaceName + "에서 깨어났어요. 들고 있던 재료와 음식을 잃었어요");
             // 기획서 3장 "기절" 클로즈 팝업. 제목에 '사망'은 쓰지 않는다(C12).
-            GamePopup.Close("기절!", "소지한 재료를 모두 잃었습니다.\n장비는 유지됩니다.");
+            GamePopup.Close("기절!", "가지고 있던 재료를 모두 잃었어요.\n장비는 그대로 있어요.");
         }
 
         // 장비만 남기고 가방을 비운다(남은 내구도를 잃지 않게 장비는 제자리에 둔다).
@@ -4094,9 +4096,9 @@ namespace ProjectCE.Features.Hunting
         string TreatHint()
         {
             if (treating) return "";
-            if (HasBandage) return "   붕대를 들고 [좌클릭 길게]";
-            if (HasSeaWater && Vitals.CanWashWound) return "   바닷물을 들고 [좌클릭 길게] 씻기";
-            return "   쉬면 빨리 멎음";
+            if (HasBandage) return "   붕대를 들고 [좌클릭 길게] 감으세요";
+            if (HasSeaWater && Vitals.CanWashWound) return "   바닷물을 들고 [좌클릭 길게] 씻으세요";
+            return "   쉬면 빨리 멎어요";
         }
 
         // 출혈 중이면 화면 전체가 붉게 맥박 치고, 기절하면 어두워진다.
@@ -4648,33 +4650,35 @@ namespace ProjectCE.Features.Hunting
         float ISurvivalStatus.Heading => _player.eulerAngles.y;
 
         // 상태이상 8종(12-21)과 수영·휴식·젖음을 글자 태그로. HUD는 아이콘(Conditions)을 쓰고, 가방 창의 상태 목록이 이 글자를 쓴다.
+        // 12-22 사용자: "스태미나 막힘"처럼 만드는 사람만 아는 말 대신, 쉬운 말로 짧게 쓴다(한 줄, 15자 안쪽).
         void ISurvivalStatus.GetStatusTags(List<StatusTag> tags)
         {
             if (Health.Fainted) return;
-            if (Vitals.Bleeding) tags.Add(new StatusTag("출혈 · 체력 감소" + TreatHint(), 4));
-            if (Effects.Venom) tags.Add(new StatusTag("중독 · 체력 끝이 막힘 · 쉬면 빨리 나아요", 4));
+            if (Vitals.Bleeding) tags.Add(new StatusTag(treating ? "치료 중" : HasBandage ? "피가 나요 · 붕대 감기" : "피가 나요", 4));
+            if (Effects.Venom) tags.Add(new StatusTag("독이 퍼졌어요", 4));
             if (Effects.Fracture)
-                tags.Add(new StatusTag("골절 · 스태미나 잠김 · 이동 느려짐 · " + Mathf.CeilToInt(Effects.Left(SurvivorStatusEffects.Effect.Fracture)) + "초", 3));
-            if (underwater && Stamina.Current <= 0) tags.Add(new StatusTag("익사 직전 · 체력 감소", 4));
-            else if (swimming && Stamina.Exhausted) tags.Add(new StatusTag("지침 · 잠수 불가 · 느린 수영", 3));
-            else if (underwater) tags.Add(new StatusTag("잠수 · 스태미나 감소", 2));
+                tags.Add(new StatusTag("다리가 부러졌어요 " + Mathf.CeilToInt(Effects.Left(SurvivorStatusEffects.Effect.Fracture)) + "초", 3));
+            if (underwater && Stamina.Current <= 0) tags.Add(new StatusTag("숨이 막혀요!", 4));
+            else if (swimming && Stamina.Exhausted) tags.Add(new StatusTag("지쳐서 잠수 못 해요", 3));
+            else if (underwater) tags.Add(new StatusTag("숨 참는 중", 2));
             else if (swimming) tags.Add(new StatusTag("수영 중", 1));
-            if (Resting) tags.Add(new StatusTag((rest == RestPose.Sit ? "앉아서 휴식" : "누워서 휴식") + " · " + RestPlaceText(), 1));
-            if (Vitals.Fatigue > 0) tags.Add(new StatusTag("피로 · 스태미나 막힘 · 침대에서 자면 풀려요", 3));
-            if (Hunger.Starving) tags.Add(new StatusTag("허기 · 포만감 0 · 체력 감소", 4));
-            else if (Vitals.Hungry) tags.Add(new StatusTag("허기 " + Vitals.HungerStage + "단계 · 스태미나 막힘" + (Vitals.Starving ? " · 회복 느려짐" : ""), Vitals.Starving ? 3 : 2));
-            if (Thirst.Parched) tags.Add(new StatusTag("탈수 · 수분 0 · 체력 감소", 4));
-            else if (Vitals.Thirsty) tags.Add(new StatusTag("탈수 " + Vitals.ThirstStage + "단계 · 스태미나 막힘" + (Vitals.Dehydrated ? " · 회복 느려짐 · 소모 늘어남" : ""), Vitals.Dehydrated ? 3 : 2));
+            if (Resting) tags.Add(new StatusTag("쉬는 중 · " + RestPlaceText(), 1));
+            if (Vitals.Fatigue > 0) tags.Add(new StatusTag("피곤해요 · 자면 풀려요", 3));
+            if (Hunger.Starving) tags.Add(new StatusTag("굶어서 체력이 줄어요", 4));
+            else if (Vitals.Hungry) tags.Add(new StatusTag(Vitals.Starving ? "배가 너무 고파요" : Vitals.HungerStage >= 2 ? "배가 고파요" : "배가 조금 고파요", Vitals.Starving ? 3 : 2));
+            if (Thirst.Parched) tags.Add(new StatusTag("목말라 체력이 줄어요", 4));
+            else if (Vitals.Thirsty) tags.Add(new StatusTag(Vitals.Dehydrated ? "목이 너무 말라요" : Vitals.ThirstStage >= 2 ? "목이 말라요" : "목이 조금 말라요", Vitals.Dehydrated ? 3 : 2));
             if (Warmth.Abnormal)
             {
                 // 저체온 35.5°C 이하, 고체온 38.0°C 이상. 오래 이어지면 체력이 준다(통합기획서 6-1).
                 bool cold = Vitals.Cold;
-                string name = cold ? "저체온" : "고체온";
-                tags.Add(Warmth.Hurting ? new StatusTag(name + " · 체력 감소", 4) : new StatusTag(name + (cold ? " · 스태미나 회복 느려짐" : " · 스태미나 소모 늘어남"), 3));
+                tags.Add(Warmth.Hurting
+                    ? new StatusTag(cold ? "추워서 체력이 줄어요" : "더워서 체력이 줄어요", 4)
+                    : new StatusTag(cold ? "추워요" : "더워요", 3));
             }
             // 물에 들어가 있거나 젖어 있으면 몸이 식는다(연못에 숨기 페널티, 12-15).
-            if (Warmth.InWater) tags.Add(new StatusTag(Wading ? "물속 · 몸이 빨리 식고 느려짐" : "물속 · 몸이 빨리 식음", 2));
-            else if (Warmth.Wet) tags.Add(new StatusTag("젖음 · 몸이 식음 (불 곁에서 빨리 마름)", 1));
+            if (Warmth.InWater) tags.Add(new StatusTag(Wading ? "물속이라 느리고 추워요" : "물속이라 추워요", 2));
+            else if (Warmth.Wet) tags.Add(new StatusTag("옷이 젖었어요", 1));
         }
 
         // ---- 포만감 · 수분 · 체온 · 병 (규칙은 SurvivorVitals, 수치는 SurvivalTuning)
@@ -4729,7 +4733,7 @@ namespace ProjectCE.Features.Hunting
             Health.Heal(heal);
             hungerStage = Vitals.HungerNoticeStage;
             var text = new System.Text.StringBuilder(what).Append(" (");
-            if (heal > 0) text.Append("HP +").Append(Mathf.RoundToInt(heal)).Append(full > 0 || wet != 0 ? ", " : "");
+            if (heal > 0) text.Append("체력 +").Append(Mathf.RoundToInt(heal)).Append(full > 0 || wet != 0 ? ", " : "");
             if (full > 0) text.Append("포만감 +").Append(Mathf.RoundToInt(full)).Append(wet != 0 ? ", " : "");
             if (wet != 0) text.Append("수분 ").Append(wet > 0 ? "+" : "").Append(Mathf.RoundToInt(wet));
             text.Append(')');
@@ -4747,12 +4751,12 @@ namespace ProjectCE.Features.Hunting
             string name = waterHere == WaterKind.Sea ? "바닷물" : "연못 물";
             int bowls = supplies != null ? supplies.Get(ResourceType.Bowl) : 0;
             int shells = supplies != null ? supplies.Get(ResourceType.CoconutShell) : 0;
-            if (heldItem == null && bowls <= 0 && shells > 0) return "[E] 코코넛 껍데기에 " + name + " 뜨기 (껍데기 " + shells + ")";
+            if (heldItem == null && bowls <= 0 && shells > 0) return "[E] " + name + " 뜨기 (코코넛 껍데기 " + shells + ")";
             if (heldItem == null)
-                return bowls > 0 ? "[E] 빈 그릇에 " + name + " 뜨기 (빈 그릇 " + bowls + ")" : "[E] 손으로 " + name + " 떠 마시기 (반 잔)";
-            string drink = "[E] 손으로 " + name + " 떠 마시기 (반 잔)";
-            if (Holding(ResourceType.Bowl)) return "[E] 빈 그릇에 " + name + " 뜨기";
-            if (Holding(ResourceType.CoconutShell)) return "[E] 코코넛 껍데기에 " + name + " 뜨기";
+                return bowls > 0 ? "[E] " + name + " 뜨기 (빈 그릇 " + bowls + ")" : "[E] " + name + " 마시기 (반 잔)";
+            string drink = "[E] " + name + " 마시기 (반 잔)";
+            if (Holding(ResourceType.Bowl)) return "[E] " + name + " 뜨기";
+            if (Holding(ResourceType.CoconutShell)) return "[E] " + name + " 뜨기";
             return bowls > 0 ? drink + "   ·   빈 그릇을 들고 [E] 뜨기" : shells > 0 ? drink + "   ·   코코넛 껍데기를 들고 [E] 뜨기" : drink;
         }
 
@@ -4997,7 +5001,7 @@ namespace ProjectCE.Features.Hunting
         string BushHint(int bush)
         {
             if (bushAim == BushAim.Berries) return "[E] 열매 따기";
-            if (bushes.CanStrip(bush)) return "[E] 덤불 가지·풀 꺾기";
+            if (bushes.CanStrip(bush)) return "[E] 가지 꺾기";
             return "가지를 다 꺾은 덤불이에요";
         }
 
@@ -5311,10 +5315,10 @@ namespace ProjectCE.Features.Hunting
         {
             switch (RestPlace())
             {
-                case SurvivorTemperature.Rest.Normal: return "좋은 자리 (체온 정상으로)";
-                case SurvivorTemperature.Rest.Sunny: return "그늘이 없어 더워요";
-                case SurvivorTemperature.Rest.Cold: return "모닥불이 없어 추워요";
-                default: return "근처에 멧돼지가 있어요";
+                case SurvivorTemperature.Rest.Normal: return "편한 자리";
+                case SurvivorTemperature.Rest.Sunny: return "더운 자리";
+                case SurvivorTemperature.Rest.Cold: return "추운 자리";
+                default: return "멧돼지가 가까워요";
             }
         }
 
@@ -5721,7 +5725,7 @@ namespace ProjectCE.Features.Hunting
             Mark(new Rect(c.x - thick / 2, c.y - gap - length, thick, length), color, unit);
             Mark(new Rect(c.x - thick / 2, c.y + gap, thick, length), color, unit);
             // 낙차 보정선: 그 거리의 표적에 이 선을 맞추면 맞는다. 멀수록 길고, 오른쪽에 거리(m).
-            if (dropStyle == null) dropStyle = new GUIStyle { alignment = TextAnchor.MiddleLeft, fontStyle = FontStyle.Bold };
+            if (dropStyle == null) dropStyle = new GUIStyle { alignment = TextAnchor.MiddleLeft, font = ProjectCE.Shared.UI.GameUi.BoldFont };
             dropStyle.fontSize = Mathf.RoundToInt(12 * unit);
             for (int i = 0; i < DropMarks.Length; i++)
             {

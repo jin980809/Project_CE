@@ -88,6 +88,7 @@ namespace ProjectCE.Features.Escape
             if (_style != null) return;
             _style = new GUIStyle(GUI.skin.label)
             {
+                font = ProjectCE.Shared.UI.GameUi.Font,
                 alignment = TextAnchor.MiddleCenter,
                 wordWrap = true,
                 border = new RectOffset(12, 12, 12, 12),

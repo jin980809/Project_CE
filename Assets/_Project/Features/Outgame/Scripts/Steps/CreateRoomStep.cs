@@ -28,7 +28,64 @@ namespace ProjectCE.Features.Outgame
         public async Task RefreshAsync()
         {
             Worlds = await _flow.Api.ListWorldsAsync();
+            // 다녀온 사이 지도가 더 밝혀졌을 수 있어 다시 읽는다.
+            _maps.Clear();
             _flow.NotifyChanged();
+        }
+
+        // ---- 섬 카드의 지도 ----
+
+        private readonly Dictionary<long, WaitingMap> _maps = new Dictionary<long, WaitingMap>();
+
+        /// <summary>이 섬에서 내가 밝힌 지도. 처음 부르면 읽기 시작하고(Loading), 다 읽으면 화면을 다시 그리게 알린다.</summary>
+        public WaitingMap MapOf(WorldSummary world)
+        {
+            if (_maps.TryGetValue(world.WorldId, out var map))
+            {
+                return map;
+            }
+
+            var loading = new WaitingMap(WaitingMap.Kind.Loading);
+            _maps[world.WorldId] = loading;
+            LoadMap(world, loading);
+            return _maps[world.WorldId];
+        }
+
+        private async void LoadMap(WorldSummary world, WaitingMap loading)
+        {
+            WaitingMap map;
+            try
+            {
+                map = await ReadMapAsync(world);
+            }
+            catch (Exception e)
+            {
+                // 지도는 꾸밈이라 못 읽으면 빈 지도로 둔다.
+                Debug.LogWarning($"[Outgame] 월드 {world.WorldId} 저장본에서 지도를 읽지 못했습니다: {e.Message}");
+                map = new WaitingMap(WaitingMap.Kind.Unknown);
+            }
+
+            // 읽는 동안 목록을 새로 받았으면 버린다.
+            if (_maps.TryGetValue(world.WorldId, out var now) && ReferenceEquals(now, loading))
+            {
+                _maps[world.WorldId] = map;
+                _flow.NotifyChanged();
+            }
+        }
+
+        // 이 PC에 있는 저장본만 읽는다. 클라우드에만 있으면(다른 PC에서 플레이) 내려받지 않고 빈 지도로 둔다.
+        private async Task<WaitingMap> ReadMapAsync(WorldSummary world)
+        {
+            var directory = WorldSaveRunner.DirectoryFor(_flow.Me.AccountId, world.WorldId);
+            // 저장 파일 풀기는 오래 걸릴 수 있어 다른 스레드에서 한다.
+            var save = await Task.Run(() => System.IO.Directory.Exists(directory) ? new LocalSaveStore(directory).Read(SaveSlot.Latest) : null);
+            if (save == null)
+            {
+                return new WaitingMap(world.Latest == null ? WaitingMap.Kind.New : WaitingMap.Kind.Unknown);
+            }
+
+            var found = SavedIslandMaps.Find(save, SavedIslandMaps.Owner);
+            return new WaitingMap(WaitingMap.Kind.Visited, world.Seed, save.GenVersion, found.Map);
         }
 
         /// <summary>
