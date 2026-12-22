@@ -4,7 +4,7 @@ using UnityEngine;
 namespace ProjectCE.Features.Escape
 {
     /// <summary>
-    /// 연료·기장·엔딩 수치와 기장 대사. 모두 여기에 둔다.
+    /// 연료·기장·엔딩 수치와 기장 대사. 탈출·수리에 필요한 통 개수는 기획 시트(GlobalConfig)를 먼저 보고, 나머지는 여기에 둔다.
     /// 통 하나의 양은 시트(FuelCan…)에서 읽었지만, 통 개수로 판정하게 되어 기획이 그 키를 지우기로 해서 더 읽지 않는다(12-22).
     /// 기획이 바꾸려면 메뉴 Create > ProjectCE > Escape > Escape Tuning으로 에셋을 만들어
     /// Assets/_Project/Features/Escape/Resources/Escape/EscapeTuning.asset에 두면 된다. 없으면 아래 기본값을 쓴다.
@@ -37,13 +37,13 @@ namespace ProjectCE.Features.Escape
         [Min(.5f)] public float CaptainRange = 2.6f;
 
         [Header("엔딩 (12-10 임시 엔딩: 리터 대신 넣은 통 개수로 판정)")]
-        // 12-22 기획: 프로토타입은 3개면 탈출 실패, 4개면 성공. 시트 EscapeCanCount(3)는 성공 기준이 아니라서 읽지 않는다.
-        [Tooltip("탈출에 성공하려면 기장에게 넣어야 하는 연료통 개수. 첫 통과 기믹 통만 세고, 해안·작은 섬의 미량 통은 세지 않는다.")]
-        [Min(1)] public int RequiredCans = 4;
+        // 12-22 기획: 프로토타입은 3개면 탈출 실패, 4개면 성공.
+        [Tooltip("시트 EscapeCanCount가 비었을 때만 쓴다. 탈출에 성공하려면 기장에게 넣어야 하는 연료통 개수. 첫 통과 기믹 통만 세고, 해안·작은 섬의 미량 통은 세지 않는다.")]
+        [Min(1)] public int FallbackRequiredCans = 4;
         [Tooltip("이 개수를 넣으면 기장이 부러진 날개로 가서 고치기 시작한다(비행기: 고치는 중 모델).")]
         [Min(1)] public int RepairStartCans = 1;
-        [Tooltip("이 개수를 넣으면 수리가 끝난다(비행기: 고친 모델). 이때부터 방장이 기장에게 '떠난다'를 고를 수 있다.")]
-        [Min(1)] public int RepairedCans = 2;
+        [Tooltip("시트 RepairCanCount가 비었을 때만 쓴다. 이 개수를 넣으면 수리가 끝난다(비행기: 고친 모델). 이때부터 방장이 기장에게 '떠난다'를 고를 수 있다.")]
+        [Min(1)] public int FallbackRepairedCans = 2;
         [Tooltip("기장이 걷는 속도(m/s).")]
         [Min(.2f)] public float CaptainWalkSpeed = 1.4f;
         [Tooltip("기장이 날개를 고치러 물에 들어가는 최대 깊이(m).")]
@@ -94,6 +94,14 @@ namespace ProjectCE.Features.Escape
             FuelSite.CliffPlateau => CliffPlateauCanLiters,
             _ => StartCanLiters,
         };
+
+        /// <summary>탈출에 성공하는 통 개수(시트 GlobalConfig 1028, 첫 통 포함).</summary>
+        public int RequiredCans => Count(Tables.Config.EscapeCanCount, FallbackRequiredCans);
+
+        /// <summary>비행기 수리가 끝나는 통 개수(시트 GlobalConfig 1077).</summary>
+        public int RepairedCans => Count(Tables.Config.RepairCanCount, FallbackRepairedCans);
+
+        private static int Count(int? sheet, int fallback) => sheet is int count && count > 0 ? count : fallback;
 
         /// <summary>최대 급유량(L). 시트의 FuelMax가 없어져서(12/16, 통 개수 기준으로 바뀜) 여기 값을 쓴다.</summary>
         public float Max => FallbackMax;

@@ -37,6 +37,11 @@ namespace ProjectCE.Core
         /// <summary>Flag, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
         public bool Poisonous => _row.Flag("Poisonous");
 
+        /// <summary>Integer, x100 저장 (실제 값은 ÷100), 최소 0, 비어 있을 수 있음(null).</summary>
+        public int? HPAdd => _row.IntOrNull("HPAdd");
+        /// <summary>실제 값: HPAdd ÷ 100 (예: 500 → 5.0).</summary>
+        public float? HPAddValue => _row.ScaledOrNull("HPAdd");
+
         public override string ToString() => _row.ToString();
     }
 }

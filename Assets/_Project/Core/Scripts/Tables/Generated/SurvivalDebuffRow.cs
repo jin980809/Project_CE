@@ -26,13 +26,18 @@ namespace ProjectCE.Core
         /// <summary>Integer, 최소 1, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
         public int Step => _row.Int("Step");
 
-        /// <summary>Text, 허용 값 StaminaRegen|VisionBlur|MoveSpeed|WorkSpeed, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
+        /// <summary>Text, 허용 값 StaminaRegen|VisionBlur|MoveSpeed|WorkSpeed|MaxStaminaBlock|StaminaDrain, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
         public string DebuffKey => _row.Text("DebuffKey");
 
-        /// <summary>Integer, x100 저장 (실제 값은 ÷100), 최소 0, 최대 10000, 비어 있을 수 있음(null).</summary>
+        /// <summary>Integer, x100 저장 (실제 값은 ÷100), 최소 0, 최대 20000, 비어 있을 수 있음(null).</summary>
         public int? Rate => _row.IntOrNull("Rate");
         /// <summary>실제 값: Rate ÷ 100 (예: 500 → 5.0).</summary>
         public float? RateValue => _row.ScaledOrNull("Rate");
+
+        /// <summary>Integer, x100 저장 (실제 값은 ÷100), 최소 0, 비어 있을 수 있음(null).</summary>
+        public int? Threshold => _row.IntOrNull("Threshold");
+        /// <summary>실제 값: Threshold ÷ 100 (예: 500 → 5.0).</summary>
+        public float? ThresholdValue => _row.ScaledOrNull("Threshold");
 
         public override string ToString() => _row.ToString();
     }
