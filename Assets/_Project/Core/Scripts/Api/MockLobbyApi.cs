@@ -394,7 +394,7 @@ namespace ProjectCE.Core.Api
 
         private string NicknameProblem(string nickname)
         {
-            if (string.IsNullOrWhiteSpace(nickname) || nickname.Length < 2 || nickname.Length > 16)
+            if (!NicknameRules.IsValid(nickname))
             {
                 return ApiErrorCodes.NicknameInvalid;
             }

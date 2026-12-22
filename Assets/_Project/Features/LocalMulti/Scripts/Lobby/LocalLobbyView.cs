@@ -131,7 +131,7 @@ namespace ProjectCE.Features.LocalMulti
             if (clean.Length == 0)
             {
                 _nicknameInput.text = LocalSession.Nickname;
-                ShowMessage("닉네임은 2~16자로 정해 주세요.");
+                ShowMessage("닉네임은 2글자 이상, 한글 8자(영문 16자) 이하로 정해 주세요.");
                 return;
             }
             LocalSession.Nickname = clean;

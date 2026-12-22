@@ -45,7 +45,11 @@ namespace ProjectCE.Features.Outgame
             Click(_renameCancel, CloseRename);
             if (_renameInput != null)
             {
-                _renameInput.onValueChanged.AddListener(_ => Refresh());
+                _renameInput.onValueChanged.AddListener(_ =>
+                {
+                    LimitNickname(_renameInput);
+                    Refresh();
+                });
                 _renameInput.onSubmit.AddListener(_ => SubmitRename());
             }
         }
