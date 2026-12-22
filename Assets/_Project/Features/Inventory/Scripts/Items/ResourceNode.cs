@@ -509,6 +509,9 @@ namespace ProjectCE.Features.Inventory
             }
             bool hadLog = _fall != null;
             ClearFall();
+            // 12-22: 남은 토막 수도 비운다. 1이 남아 있으면 늦게 들어온 사람·저장본·거절 답장에 "통나무 1토막"으로 나가,
+            // 이미 다 캔 나무의 통나무가 그 사람 화면에만 다시 생겼다(캐면 방장이 DEPLETED로 거절).
+            if (IsTree) _pieces = 0;
             if (Available)
             {
                 // 통나무까지 다 치운 나무(저장 불러오기·늦게 들어온 사람): 그루터기에 벤 자국을 남긴다.
@@ -729,6 +732,13 @@ namespace ProjectCE.Features.Inventory
             int left = (_pieces < 0 ? StrikesNeeded : _pieces) - 1;
             return left <= 0 ? !standing : standing && pieces == left;
         }
+
+        /// <summary>
+        /// 방장 판정: 거절한 찍기(standing, pieces)에서 그 사람 PC가 만들 재료 수. 방장 섬에서는 이미 다 캔 나무인데
+        /// 그 사람 화면에만 통나무가 남아 있으면, 자른 토막의 목재가 계속 생기지 않게 이만큼 막는다.
+        /// </summary>
+        public int RejectedDrops(bool standing, int pieces) =>
+            IsTree && !Available && !standing && pieces >= 0 && pieces < LogPieces ? LogDrops(pieces + 1) : 0;
 
         /// <summary>
         /// 섬 생성이 놓은 바위를 채집물로 만든다(12-15, RockMining). 프리팹을 고치지 않고 Play 중에 붙인다.

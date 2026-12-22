@@ -453,6 +453,8 @@ namespace ProjectCE.Features.HostAuthority
                 var target = at != null ? node.ChopTarget(at.Value) : node.transform.position;
                 if (!InReach(conn, target, ReachRule.Harvest, "채집")) reason = RejectReasons.TooFar;
             }
+            // 거절하면 토막에서 나온 재료도 막아야 하는데, 방장이 이미 다 캔 나무면 AcceptsWork가 개수를 0으로 준다(12-22).
+            if (reason == RejectReasons.Depleted) drops = Mathf.Max(drops, node.RejectedDrops(standing, pieces));
             // 바닥 아이템은 1개씩 만들어지므로 떨어질 수만큼 하나씩 기다린다.
             for (int i = 0; node != null && i < drops; i++)
                 HostPlayers.GetOrCreate(conn.connectionId)?.ExpectSpawn(node.Type, 1, Time.unscaledTime, reason == null);
