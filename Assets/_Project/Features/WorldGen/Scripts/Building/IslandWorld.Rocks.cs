@@ -95,21 +95,47 @@ namespace ProjectCE.Features.WorldGen
             {
                 var old = _objects[id];
                 if (old == null || !BaseName(old.name).StartsWith(HarvestPrefix + RockPrefix, StringComparison.Ordinal)) continue;
-                var go = new GameObject(FieldRockName + "#" + id);
-                go.transform.SetParent(staging, false);
-                go.transform.SetPositionAndRotation(old.transform.position, old.transform.rotation);
-                go.transform.localScale = old.transform.localScale;
-                var rock = Instantiate(model, go.transform);
-                rock.name = FieldRockName;
-                rock.transform.localPosition += Vector3.down * FieldRockSink;
-                ColliderFit.Fit(go, FieldRockName);
-                go.transform.SetParent(old.transform.parent, true);
-                SetLayer(go.transform, WorldLayers.Obstacle);
+                _objects[id] = SpawnFieldRock(model, staging, id, old.transform.parent, old.transform.position, old.transform.rotation, old.transform.localScale);
                 old.SetActive(false);
                 Remove(old);
-                _objects[id] = go;
             }
+            AddFieldRocks(model, staging);
             Remove(staging.gameObject);
+        }
+
+        // 강가·연못가와 섬 전체에 줍는 돌을 더 놓는다(12-22 사용자). 원래 번호 뒤에 이어 붙고, 저장·멀티 번호는 자리로 만들어 있던 돌의 번호가 바뀌지 않는다.
+        private void AddFieldRocks(GameObject model, Transform staging)
+        {
+            var root = _generated.Find("Objects");
+            var objects = _profile.ValidObjects;
+            Transform prefab = null;
+            int rule = 0;
+            for (; rule < objects.Count; rule++)
+            {
+                var found = Array.Find(objects[rule].Prefabs, p => p != null && p.name.StartsWith(HarvestPrefix + RockPrefix, StringComparison.Ordinal));
+                if (found == null) continue;
+                prefab = found.transform;
+                break;
+            }
+            if (prefab == null || root == null) return;
+            foreach (var o in IslandMapGenerator.ExtraFieldRocks(Map, rule))
+                _objects[o.Id] = SpawnFieldRock(model, staging, o.Id, root, o.Position, o.Rotation * prefab.localRotation, prefab.localScale * o.Scale);
+        }
+
+        // 콜라이더를 맞춘 뒤에 켜지도록 꺼진 부모(staging) 아래에서 만들어 옮긴다.
+        private static GameObject SpawnFieldRock(GameObject model, Transform staging, int id, Transform parent, Vector3 position, Quaternion rotation, Vector3 scale)
+        {
+            var go = new GameObject(FieldRockName + "#" + id);
+            go.transform.SetParent(staging, false);
+            go.transform.SetPositionAndRotation(position, rotation);
+            go.transform.localScale = scale;
+            var rock = Instantiate(model, go.transform);
+            rock.name = FieldRockName;
+            rock.transform.localPosition += Vector3.down * FieldRockSink;
+            ColliderFit.Fit(go, FieldRockName);
+            go.transform.SetParent(parent, true);
+            SetLayer(go.transform, WorldLayers.Obstacle);
+            return go;
         }
 
         /// <summary>
