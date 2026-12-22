@@ -31,4 +31,7 @@ public sealed class WorldOptions
 
     /// <summary>저장본 올리기·받기 요청 수 제한 (IP당 1분).</summary>
     public int SaveRequestsPerMinute { get; set; } = 30;
+
+    /// <summary>올리다 만 저장 파일(서버가 꺼져 남은 임시 파일)을 지우기까지의 시간. 1보다 작게 적어도 1시간은 남긴다.</summary>
+    public int AbandonedUploadHours { get; set; } = 24;
 }

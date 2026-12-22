@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using CastEmber.Lobby.Api.Accounts;
 using CastEmber.Lobby.Api.Infrastructure.Errors;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace CastEmber.Lobby.Api.Tests;
 
@@ -235,6 +236,47 @@ public class AccountApiTests(LobbyApiFactory factory)
     }
 
     // ---- 도우미 ----
+
+    [Fact]
+    public async Task 끝난_지_일주일_지난_로그인_기록만_지운다()
+    {
+        var expiredOld = await SessionOf(expiredDays: 8, revokedDays: null);
+        var expiredRecently = await SessionOf(expiredDays: 6, revokedDays: null);
+        var revokedOld = await SessionOf(expiredDays: -1, revokedDays: 8);
+        var revokedRecently = await SessionOf(expiredDays: -1, revokedDays: 6);
+        var loginId = NewLoginId();
+        await Register(loginId);
+        var token = await Login(loginId);
+
+        var deleted = await factory.Services.GetRequiredService<AccountService>().DeleteOldSessionsAsync(CancellationToken.None);
+
+        Assert.Equal(2, deleted);
+        Assert.Equal(0, await CountSessions(expiredOld));
+        Assert.Equal(0, await CountSessions(revokedOld));
+        Assert.Equal(1, await CountSessions(expiredRecently));
+        Assert.Equal(1, await CountSessions(revokedRecently));
+        Assert.Equal(HttpStatusCode.OK, (await Get("/api/v1/me", token)).StatusCode);
+    }
+
+    // 로그인 하나를 만들어 만료·끊긴 때를 옮기고 아이디를 돌려준다. expiredDays가 음수면 아직 만료 전.
+    private async Task<string> SessionOf(int expiredDays, int? revokedDays)
+    {
+        var loginId = NewLoginId();
+        await Register(loginId);
+        await Login(loginId);
+        await factory.ExecuteSqlAsync(
+            """
+            UPDATE auth_session s JOIN account a ON a.account_id = s.account_id
+            SET s.expires_at = UTC_TIMESTAMP(6) - INTERVAL @Expired DAY, s.revoked_at = UTC_TIMESTAMP(6) - INTERVAL @Revoked DAY
+            WHERE a.login_id = @LoginId
+            """,
+            new { LoginId = loginId, Expired = expiredDays, Revoked = revokedDays });
+        return loginId;
+    }
+
+    private Task<long> CountSessions(string loginId) => factory.QueryScalarAsync(
+        "SELECT COUNT(*) FROM auth_session s JOIN account a ON a.account_id = s.account_id WHERE a.login_id = @LoginId",
+        new { LoginId = loginId });
 
     private static string NewLoginId() => "t" + Guid.NewGuid().ToString("N")[..12];
 

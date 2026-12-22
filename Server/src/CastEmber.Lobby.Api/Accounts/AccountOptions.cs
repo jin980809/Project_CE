@@ -17,6 +17,12 @@ public sealed class AccountOptions
     /// <summary>로그인 세션 유지 시간.</summary>
     public int SessionLifetimeHours { get; set; } = 24 * 7;
 
+    /// <summary>
+    /// 만료되거나 끊긴 로그인 기록을 남겨 두는 날 수. 지나면 지운다. 1보다 작게 적어도 1일은 남긴다.
+    /// 남아 있는 동안은 이전 기기가 "다른 곳에서 로그인했습니다" 안내를 받을 수 있다.
+    /// </summary>
+    public int SessionKeepDays { get; set; } = 7;
+
     /// <summary>외형 데이터(JSON) 최대 길이. 클라이언트가 실수로 큰 값을 보내 DB를 채우는 것을 막는다.</summary>
     public int AppearanceMaxLength { get; set; } = 4096;
 
