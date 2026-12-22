@@ -34,6 +34,7 @@ namespace ProjectCE.Features.Outgame
             [ApiErrorCodes.WorldNameInvalid] = "쓸 수 없는 월드 이름입니다.",
             [OutgameErrors.HostStartFailed] = "방을 열지 못했습니다. 유니티 에디터나 다른 게임 창이 켜져 있으면 끄고 다시 시도해 주세요.",
             [OutgameErrors.Disconnected] = "방장과 연결이 끊겼습니다.",
+            [OutgameErrors.ServerConfigMissing] = "서버 설정 파일이 없어 로그인할 수 없습니다. 게임 폴더에 Config 폴더가 있는지 확인해 주세요.",
             [OutgameErrors.InputRequired] = "입력칸을 채워 주세요.",
             [OutgameErrors.PasswordMismatch] = "비밀번호 확인이 비밀번호와 다릅니다.",
             [OutgameErrors.NicknameSame] = "지금 쓰는 닉네임과 같습니다.",

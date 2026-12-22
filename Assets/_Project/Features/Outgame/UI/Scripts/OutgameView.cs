@@ -1,3 +1,5 @@
+using ProjectCE.Core.Api;
+using ProjectCE.Shared.UI;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
@@ -93,6 +95,21 @@ namespace ProjectCE.Features.Outgame
             {
                 _busyOverlay.SetActive(show);
             }
+        }
+
+        // 목업으로 도는 동안 화면 아래에 늘 표시한다. 목업은 아무 비밀번호나 받아 줘서, 표시가 없으면 진짜 서버의 로그인 오류로 보였다(12-22).
+        private void OnGUI()
+        {
+            if (Event.current.type != EventType.Repaint || !LobbyApi.IsMock || LobbyApi.ServerConfigMissing)
+            {
+                return;
+            }
+
+            const string text = "연습용 가짜 서버 · 아무 비밀번호로나 로그인되고 계정은 저장되지 않아요 (Config/client.secret.json 없음 또는 useMock)";
+            float s = GameUi.Scale, w = GameUi.TextWidth(text, 12, true) + 28 * s, h = 24 * s;
+            var bar = new Rect((Screen.width - w) * .5f, Screen.height - h - 6 * s, w, h);
+            GameUi.Rounded(bar, new Color(0f, 0f, 0f, .75f), 6 * s);
+            GameUi.Text(bar, text, 12, GameUi.Gold, TextAnchor.MiddleCenter, true);
         }
 
         // 비밀번호 칸에서는 한글 입력(IME)을 끈다.
