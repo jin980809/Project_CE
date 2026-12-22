@@ -6,6 +6,8 @@ namespace ProjectCE.Core
     public interface IPartyMember
     {
         string Name { get; }
+        /// <summary>이 사람을 구분하는 색(PlayerColors).</summary>
+        Color Color { get; }
         Vector3 Position { get; }
         /// <summary>기절해 쓰러져 있음.</summary>
         bool Down { get; }

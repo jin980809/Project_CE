@@ -8,6 +8,8 @@ namespace ProjectCE.Features.LocalMulti
     {
         string IPartyMember.Name => _nickname;
 
+        Color IPartyMember.Color => NameColor;
+
         Vector3 IPartyMember.Position => transform.position;
 
         bool IPartyMember.Down => _down;

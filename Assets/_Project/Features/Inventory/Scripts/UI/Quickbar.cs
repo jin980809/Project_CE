@@ -111,7 +111,7 @@ namespace ProjectCE.Features.Inventory
             var mouse = Mouse.current;
             // 가방 창이 열려 있으면 숫자키는 가방 창이 칸 옮기기에 쓴다. 건설·설치 중에는 바꾸지 않는다.
             // 연료통을 두 손으로 들고 있는 동안은 퀵슬롯 아이템을 들 수 없다(시트 Item 6101 Slot Hand).
-            bool free = !PlayerFocus.CursorWanted && !PlayerFocus.HandsFull;
+            bool free = !PlayerFocus.CursorWanted && !PlayerFocus.HandsFull && !PlayerFocus.Typing;
             if (keyboard != null && free)
                 for (int i = 0; i < Count; i++)
                 {
@@ -278,6 +278,7 @@ namespace ProjectCE.Features.Inventory
             }
             // 시안 23: 금색 테두리 상자 안에 움푹한 칸, 고른 칸은 금색 테두리.
             GameUi.Panel(bar);
+            HudAreas.Mark(HudAreas.Part.Quickbar, bar);
             for (int i = 0; i < Count; i++)
             {
                 var rect = SlotRect(i);
@@ -334,6 +335,7 @@ namespace ProjectCE.Features.Inventory
             if (_window == null && !_windowLooked) { _window = GetComponent<InventoryWindow>(); _windowLooked = true; }
             bool open = _window != null && _window.IsOpen;
             GameUi.Panel(box);
+            HudAreas.Mark(HudAreas.Part.BagKey, box);
             var inner = new Rect(box.x + BarPad * s, box.y + BarPad * s, box.width - BarPad * 2 * s, box.height - BarPad * 2 * s);
             GameUi.Well(inner, false, open);
             if (bag != null) GUI.DrawTexture(new Rect(inner.x + 6 * s, inner.y + 4 * s, inner.width - 12 * s, inner.height - 12 * s), bag, ScaleMode.ScaleToFit);

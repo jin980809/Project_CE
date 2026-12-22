@@ -32,7 +32,11 @@ namespace ProjectCE.Features.Outgame
             Click(_cancel, () => Flow.Run(Flow.Login.LogoutAsync));
             if (_nickname != null)
             {
-                _nickname.onValueChanged.AddListener(_ => Refresh());
+                _nickname.onValueChanged.AddListener(_ =>
+                {
+                    LimitNickname(_nickname);
+                    Refresh();
+                });
                 _nickname.onSubmit.AddListener(_ => Submit());
             }
         }

@@ -1,4 +1,5 @@
 using System;
+using ProjectCE.Core.Api;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -79,6 +80,16 @@ namespace ProjectCE.Features.Outgame
             if (target != null && target.activeSelf != active)
             {
                 target.SetActive(active);
+            }
+        }
+
+        /// <summary>닉네임 칸에 최대 길이(한글 8자, 영문 16자)를 넘겨 쓰지 못하게 한다. 글자 수 제한(characterLimit)은 한글과 영문을 똑같이 세어 따로 자른다.</summary>
+        protected static void LimitNickname(InputField field)
+        {
+            var cut = NicknameRules.Cut(field.text);
+            if (cut.Length != field.text.Length)
+            {
+                field.SetTextWithoutNotify(cut);
             }
         }
 

@@ -65,7 +65,8 @@ namespace ProjectCE.Core
         private static KeyControl Control(GameAction action)
         {
             var keyboard = Keyboard.current;
-            if (keyboard == null || _capturing || _quietFrame == Time.frameCount) return null;
+            // 채팅을 쓰는 동안 누르는 키는 모두 글자다. 키마다 따로 막으면 빠뜨리기 쉬워 여기서 한 번에 막는다.
+            if (keyboard == null || _capturing || PlayerFocus.Typing || _quietFrame == Time.frameCount) return null;
             return keyboard[_keys[(int)action]];
         }
 

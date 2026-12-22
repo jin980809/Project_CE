@@ -94,7 +94,9 @@ namespace ProjectCE.Features.UI
 
         static bool Blocked() =>
             PlayerFocus.CursorWanted || PlayerFocus.Placing || MapHud.IsOpen || GamePopup.IsOpen
-            || GimmickCutscene.Playing || IslandLoadProgress.Building;
+            || GimmickCutscene.Playing || IslandLoadProgress.Building
+            // 채팅을 닫는 Esc로 메뉴가 같이 열리지 않게.
+            || PlayerFocus.Typing;
 
         /// <summary>혼자 하는 중(방장 혼자이거나 네트워크 없이 연 섬). 기획서: 싱글이면 메뉴를 열 때 timescale 0.</summary>
         private void OnDisable()

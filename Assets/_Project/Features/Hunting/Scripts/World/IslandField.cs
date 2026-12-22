@@ -1027,6 +1027,7 @@ namespace ProjectCE.Features.Hunting
             // 걷기·점프 중 이동. 턱·계단은 몸(CharacterController)이 넘고, 벽·바위에 비스듬히 닿으면 미끄러진다.
             if (input.sqrMagnitude > .01f && MovePlayer(direction * speed * dt) > 1e-4f) walking = true;
             if (Knockback(dt)) walking = false;
+            PushApart(direction * speed, dt);
             playerRunning = walking && runRequested;
             Stamina.Tick(dt, playerRunning, Vitals.StaminaRegenScale(rest));
             UpdateNeeds(dt, walking);

@@ -37,7 +37,7 @@ namespace ProjectCE.Features.Construction
             if (_held == null) _held = FindHeld();
             var keyboard = Keyboard.current;
             var mouse = Mouse.current;
-            bool free = keyboard != null && Application.isFocused && !PlayerFocus.CursorWanted && !PlayerFocus.Placing
+            bool free = keyboard != null && Application.isFocused && !PlayerFocus.CursorWanted && !PlayerFocus.Placing && !PlayerFocus.Typing
                 && _activeSite == null && (_reclaimer == null || !_reclaimer.IsBusy && !_reclaimer.IsDown);
             if (keyboard != null) UpdateDoor(keyboard, free);
             else _doorOutline.Clear();
