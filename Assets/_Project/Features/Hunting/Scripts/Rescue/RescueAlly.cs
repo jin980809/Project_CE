@@ -19,5 +19,7 @@ namespace ProjectCE.Features.Hunting
         public bool AtBase;
         /// <summary>깨우는(치료) 동작을 하고 있는지.</summary>
         public bool Tending;
+        /// <summary>가까이 있으면 나를 밀어내는지. 쓰러짐·업힘·누움·사다리·뗏목 위에서는 밀지 않는다.</summary>
+        public bool Pushes;
     }
 }
