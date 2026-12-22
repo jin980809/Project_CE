@@ -266,17 +266,23 @@ namespace ProjectCE.Features.HostAuthority
             [JsonProperty("venom")] public float Venom { get; set; }
             [JsonProperty("foodPoisoning")] public float FoodPoisoning { get; set; }
             [JsonProperty("stiff")] public float Stiff { get; set; }
+            // 12-22 전 저장본에는 없다(0 = 안 걸림).
+            [JsonProperty("fracture")] public float Fracture { get; set; }
+            [JsonProperty("fatigue")] public float Fatigue { get; set; }
+            [JsonProperty("awake")] public float Awake { get; set; }
 
             public static SavedVitals From(PlayerVitals v) => new SavedVitals
             {
                 Health = v.Health, Stamina = v.Stamina, Hunger = v.Hunger, Thirst = v.Thirst, Temperature = v.Temperature,
                 Bleeding = v.Bleeding, Venom = v.Venom, FoodPoisoning = v.FoodPoisoning, Stiff = v.Stiff,
+                Fracture = v.Fracture, Fatigue = v.Fatigue, Awake = v.Awake,
             };
 
             public PlayerVitals ToVitals() => new PlayerVitals
             {
                 Health = Health, Stamina = Stamina, Hunger = Hunger, Thirst = Thirst, Temperature = Temperature,
                 Bleeding = Bleeding, Venom = Venom, FoodPoisoning = FoodPoisoning, Stiff = Stiff,
+                Fracture = Fracture, Fatigue = Fatigue, Awake = Awake,
             };
         }
     }

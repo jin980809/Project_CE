@@ -24,6 +24,13 @@ namespace ProjectCE.Features.LocalMulti
         // 그래서 섬 접속은 30초 동안 아무 신호가 없을 때만 끊는다(진짜 끊김은 그만큼 늦게 알아챈다).
         private const int ConnectionTimeoutMs = 30000;
 
+        // 참가자: 섬에 들어간 뒤 방장 소식이 이만큼(초) 없으면 끊긴 것으로 본다. 방장은 섬 시계를 1초마다 보내므로 정상이면 늘 1초 안팎이다.
+        private const float HostSilenceSeconds = 15f;
+        // 내 PC가 잠깐 멈춘 프레임을 방장이 조용한 시간으로 세지 않게 한 프레임에 더하는 최대치(초).
+        private const float SilenceStep = .25f;
+
+        private float _hostSilence, _lastHeardAt;
+
         public static LocalNetworkManager Instance => singleton as LocalNetworkManager;
 
         public LocalRoomDiscovery Discovery { get; private set; }
@@ -98,6 +105,39 @@ namespace ProjectCE.Features.LocalMulti
             if (NetworkServer.active && NetworkClient.isConnected) StopHost();
             else if (NetworkClient.active) StopClient();
             else if (NetworkServer.active) StopServer();
+        }
+
+        public override void Update()
+        {
+            base.Update();
+            WatchHostSilence();
+        }
+
+        // EOS 연결은 끊김 알림이 안 오면(방장 PC 멈춤, 로그인 만료, 알림 놓침) 이어진 것으로 남아, 방장이 없는데도 혼자 계속 놀 수 있었다(12-18 테스트).
+        // 방장 소식이 오래 없으면 직접 끊는다. 그러면 평소 끊겼을 때처럼 LocalSessionWatch가 방장 기다리기 화면을 띄우고,
+        // 방장이 살아 있었으면(잠깐 멈춤) 저절로 다시 들어간다.
+        private void WatchHostSilence()
+        {
+            // 섬을 만드는 동안에는 받은 메시지를 쌓아 두기만 하므로 세지 않는다. 준비(Ready)된 뒤부터 센다.
+            if (NetworkServer.active || !NetworkClient.isConnected || !NetworkClient.ready || NetworkClient.isLoadingScene
+                || NetworkClient.connection == null || ProjectCE.Core.IslandLoadProgress.Building)
+            {
+                _hostSilence = 0f;
+                return;
+            }
+            float heardAt = NetworkClient.connection.lastMessageTime;
+            if (heardAt != _lastHeardAt)
+            {
+                _lastHeardAt = heardAt;
+                _hostSilence = 0f;
+                return;
+            }
+            _hostSilence += Mathf.Min(Time.unscaledDeltaTime, SilenceStep);
+            if (_hostSilence < HostSilenceSeconds) return;
+            _hostSilence = 0f;
+            Debug.LogWarning($"[LocalMulti] 방장 소식이 {HostSilenceSeconds:0}초 동안 없어 연결을 끊습니다(방장을 기다리는 화면으로).");
+            LocalSession.LastMessage = "방장과 연결이 끊겼어요.";
+            NetworkClient.Disconnect();
         }
 
         public override void OnClientConnect()
