@@ -72,6 +72,7 @@ namespace ProjectCE.Features.LocalMulti
                 var group = Take();
                 group.Members.Add(spot);
                 group.Anchor = group.Nearest = spot;
+                group.Center = spot.X;
                 group.Area = SoloArea(spot);
                 group.Bottom = spot.Bottom;
                 _groups.Add(group);
@@ -312,14 +313,18 @@ namespace ProjectCE.Features.LocalMulti
             var near = group.Nearest;
             group.Lines.Clear();
             group.Writing = false;
-            float bottom = float.MaxValue;
+            float bottom = float.MaxValue, left = float.MaxValue, right = float.MinValue;
             foreach (var member in group.Members)
             {
                 if (member.HasText) group.Lines.Add(member);
                 group.Writing |= member.Writing;
                 // 묶인 사람들의 이름표를 모두 피해 그 위에서 시작한다.
                 bottom = Mathf.Min(bottom, member.Bottom - member.Lift);
+                left = Mathf.Min(left, member.X);
+                right = Mathf.Max(right, member.X);
             }
+            // 한 사람 위에 뜨면 그 사람 말처럼 보이므로 묶인 사람들의 가운데에 띄운다.
+            group.Center = (left + right) * .5f;
             group.Lines.Sort(NewestFirst);
             group.Bottom = bottom;
 
@@ -342,8 +347,8 @@ namespace ProjectCE.Features.LocalMulti
                     width = Mathf.Max(width, size.x);
                     top -= size.y + (i > 0 ? ChatArt.LineGap(s) : 0f);
                 }
-                if (top < margin || !FindFree(anchor.X, width * .5f, width, top, cloudBottom, margin, out float low, out float high)) continue;
-                float x = Mathf.Clamp(anchor.X, low, high);
+                if (top < margin || !FindFree(group.Center, width * .5f, width, top, cloudBottom, margin, out float low, out float high)) continue;
+                float x = Mathf.Clamp(group.Center, low, high);
                 group.Area = new Rect(x - width * .5f, top, width, cloudBottom - top);
                 group.Lines.RemoveRange(count, group.Lines.Count - count);
                 group.Hidden = false;
@@ -352,7 +357,7 @@ namespace ProjectCE.Features.LocalMulti
             group.Hidden = true;
         }
 
-        // 내가 있으면 나, 없으면 가장 가까운 사람. 다만 이미 기준이던 사람이 있으면 묶음이 풀릴 때까지 그대로 둬 묶음이 좌우로 튀지 않게 한다.
+        // 미끄러지던 자리를 이어 갈 사람. 내가 있으면 나, 없으면 가장 가까운 사람. 이미 기준이던 사람이 있으면 묶음이 풀릴 때까지 그대로 둬 튀지 않게 한다.
         private static void PickAnchor(ChatGroup group)
         {
             ChatSpot near = null, kept = null;
@@ -411,9 +416,11 @@ namespace ProjectCE.Features.LocalMulti
                 var anchor = group.Anchor;
                 float target = Target(group);
                 bool same = anchor.Shown && anchor.ShownBundled == group.Bundled;
+                anchor.Slide = same ? Mathf.Lerp(anchor.Slide, target, slide) : target;
+                if (group.Bundled) continue;
                 // 말이 바뀌어 폭이 줄면 미끄러지는 동안에도 절반을 넘지 않게 한다.
                 float half = group.Area.width * .5f;
-                anchor.Slide = same ? Mathf.Clamp(Mathf.Lerp(anchor.Slide, target, slide), -half, half) : target;
+                anchor.Slide = Mathf.Clamp(anchor.Slide, -half, half);
             }
             for (bool moved = true; moved;)
             {

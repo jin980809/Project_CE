@@ -10,8 +10,10 @@ namespace ProjectCE.Features.LocalMulti
         /// <summary>묶음에서 보여 줄 말. 최근 것부터(맨 아래부터).</summary>
         internal readonly List<ChatSpot> Lines = new List<ChatSpot>();
         internal bool Bundled;
-        /// <summary>이 사람 머리 위에 뜬다.</summary>
+        /// <summary>자리를 이어서 기억하는 사람. 혼자 뜨면 말한 사람이다.</summary>
         internal ChatSpot Anchor;
+        /// <summary>꼬리가 가리키는 가로 자리. 혼자면 머리, 묶음이면 묶인 사람들의 가운데(12-22 사용자).</summary>
+        internal float Center;
         /// <summary>글자 크기를 정하는 가장 가까운 사람.</summary>
         internal ChatSpot Nearest;
         /// <summary>남이 쓰는 중이라 묶음 맨 아래에 "..."을 띄운다.</summary>

@@ -40,12 +40,15 @@ namespace ProjectCE.Features.LocalMulti
                 }
             HudAreas.Collect(_hud);
             _layout.Arrange(_spots, _hud, Screen.width, ChatArt.Scale, 1f - Mathf.Exp(-SlideSharpness * Time.unscaledDeltaTime));
+            foreach (var bubbles in _owners.Values) bubbles.LiftShift = 0f;
             if (_layout.Groups.Count == 0) return;
             // 가방·지도 같은 창보다 뒤에 그린다.
             GUI.depth = 1;
             foreach (var group in _layout.Groups)
             {
                 float x = ChatLayout.SlidArea(group).center.x;
+                // 내가 입력하는 구름도 묶음과 한 덩어리라 같이 가운데로 간다.
+                if (group.Anchor.Mine) _owners[group.Anchor].LiftShift = x - group.Anchor.X;
                 if (group.Bundled) DrawBundle(group, x);
                 else _owners[group.Anchor].DrawAlone(x);
             }
@@ -54,7 +57,7 @@ namespace ProjectCE.Features.LocalMulti
         private void DrawBundle(ChatGroup group, float x)
         {
             var nearest = _owners[group.Nearest];
-            float s = group.Nearest.Scale, y = group.Bottom, head = group.Anchor.X;
+            float s = group.Nearest.Scale, y = group.Bottom, head = x + group.Center - group.Area.center.x;
             // 맨 아래에 "..."이나 내 입력 구름이 있으면 꼬리는 그쪽에 있다.
             bool tail = !group.Writing && group.Anchor.Lift <= 0f;
             if (group.Writing) y = ChatArt.Writing(x, y, head, s) - ChatArt.LineGap(s);

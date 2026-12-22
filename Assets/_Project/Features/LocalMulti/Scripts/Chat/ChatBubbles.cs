@@ -36,6 +36,8 @@ namespace ProjectCE.Features.LocalMulti
         /// <summary>내가 입력하는 동안 구름이 차지한 높이와 너비(픽셀). 말풍선은 그 위로 올라간다.</summary>
         internal float Lift { get; set; }
         internal float LiftWidth { get; set; }
+        /// <summary>입력 구름이 머리에서 옆으로 비켜날 만큼(픽셀). ChatHud가 정한다.</summary>
+        internal float LiftShift { get; set; }
 
         internal ChatSpot Spot { get; } = new ChatSpot();
 
@@ -185,7 +187,8 @@ namespace ProjectCE.Features.LocalMulti
             if (name.Length <= NameLength) return name;
             // 이모지처럼 두 칸을 쓰는 글자가 반으로 잘리지 않게 한다.
             int length = char.IsHighSurrogate(name[NameLength - 1]) ? NameLength - 1 : NameLength;
-            return name.Substring(0, length) + "…";
+            // "이름 (2)"처럼 빈칸에서 잘리면 빈칸은 뺀다.
+            return name.Substring(0, length).TrimEnd() + "…";
         }
 
         // 말풍선과 글을 그리고 지금 진하기를 돌려준다.
