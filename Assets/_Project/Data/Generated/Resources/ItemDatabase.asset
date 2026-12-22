@@ -71,12 +71,12 @@ MonoBehaviour:
     _durability: 0
   - _id: stone_hammer
     _type: 6
-    _name: 
+    _name: "\uB3CC\uB9DD\uCE58"
     _category: 2
-    _stack: 0
+    _stack: 1
     _hold: 1
-    _sheet: 6208
-    _durability: 0
+    _sheet: 0
+    _durability: 60
   - _id: bandage
     _type: 7
     _name: 
@@ -263,19 +263,19 @@ MonoBehaviour:
     _durability: 0
   - _id: mushroom
     _type: 30
-    _name: 
+    _name: "\uBC84\uC12F"
     _category: 4
-    _stack: 0
+    _stack: 10
     _hold: 0
-    _sheet: 6405
+    _sheet: 0
     _durability: 0
   - _id: poison_mushroom
     _type: 31
-    _name: 
+    _name: "\uB3C5\uBC84\uC12F"
     _category: 4
-    _stack: 0
+    _stack: 10
     _hold: 0
-    _sheet: 6406
+    _sheet: 0
     _durability: 0
   - _id: workbench_kit
     _type: 32

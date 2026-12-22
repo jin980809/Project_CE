@@ -4,8 +4,8 @@ using UnityEngine;
 namespace ProjectCE.Features.Escape
 {
     /// <summary>
-    /// 연료·기장·엔딩 수치와 기장 대사. 최대 급유량(100L)은 기획 시트(GlobalConfig)에서 읽고,
-    /// 통 하나의 양도 시트를 먼저 보며, 시트에 없는 값(필요한 통 개수, 거리, 대사)만 여기에 둔다(12-08 수치표 규칙).
+    /// 연료·기장·엔딩 수치와 기장 대사. 모두 여기에 둔다.
+    /// 통 하나의 양은 시트(FuelCan…)에서 읽었지만, 통 개수로 판정하게 되어 기획이 그 키를 지우기로 해서 더 읽지 않는다(12-22).
     /// 기획이 바꾸려면 메뉴 Create > ProjectCE > Escape > Escape Tuning으로 에셋을 만들어
     /// Assets/_Project/Features/Escape/Resources/Escape/EscapeTuning.asset에 두면 된다. 없으면 아래 기본값을 쓴다.
     /// </summary>
@@ -86,17 +86,14 @@ namespace ProjectCE.Features.Escape
         public float LitersFor(FuelSite site) => site switch
         {
             FuelSite.Start => StartCanLiters,
-            FuelSite.Trace => Liters(Tables.Config.FuelCanSmall, TraceCanLiters),
-            FuelSite.BigTree => Liters(Tables.Config.FuelCanBigTree, BigTreeCanLiters),
+            FuelSite.Trace => TraceCanLiters,
+            FuelSite.BigTree => BigTreeCanLiters,
             FuelSite.Cave => CaveCanLiters,
-            FuelSite.BoarHabitat => Liters(Tables.Config.FuelCanBoar, BoarHabitatCanLiters),
-            FuelSite.WolfHabitat => Liters(Tables.Config.FuelCanWolf, WolfHabitatCanLiters),
-            FuelSite.CliffPlateau => Liters(Tables.Config.FuelCanCliff, CliffPlateauCanLiters),
+            FuelSite.BoarHabitat => BoarHabitatCanLiters,
+            FuelSite.WolfHabitat => WolfHabitatCanLiters,
+            FuelSite.CliffPlateau => CliffPlateauCanLiters,
             _ => StartCanLiters,
         };
-
-        // 시트 GlobalConfig의 통 양(L x100). 시트가 비면 위의 값.
-        private static float Liters(int? sheet, float fallback) => sheet.HasValue ? sheet.Value / 100f : fallback;
 
         /// <summary>최대 급유량(L). 시트의 FuelMax가 없어져서(12/16, 통 개수 기준으로 바뀜) 여기 값을 쓴다.</summary>
         public float Max => FallbackMax;
