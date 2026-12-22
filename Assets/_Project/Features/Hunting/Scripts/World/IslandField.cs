@@ -1925,6 +1925,7 @@ namespace ProjectCE.Features.Hunting
                 // 물가: E로 손으로 떠 마시고, 빈 그릇을 들고 있으면 E로 그릇에 뜬다(12-11, 예전엔 들고 좌클릭).
                 // 퀵슬롯이 없는 씬은 예전처럼 E로 그릇에 뜨고, 그릇이 없으면 마신다.
                 waterHere = waterMap != null ? waterMap.WaterNear(_player.position, WaterReach) : WaterKind.None;
+                if (waterHere != WaterKind.None && !WaterWithinHand(waterHere)) waterHere = WaterKind.None;
                 if (waterHere == WaterKind.None) return;
                 OfferWater();
                 // 마시는 중·물가로 걸어가는 중에는 다시 마시지 않는다.
