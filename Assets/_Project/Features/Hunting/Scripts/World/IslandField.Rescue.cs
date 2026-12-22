@@ -11,9 +11,9 @@ namespace ProjectCE.Features.Hunting
     // - 업은 채 [E]: 내려놓는다. 업은 사람이 기절하거나 나가면 저절로 내려놓는다(방장이 정함).
     // - 쓰러진 동료 앞에서 [E 길게]: 치료 동작(IP_healing_torso)으로 깨운다. 떼거나 움직이거나 맞으면 처음부터.
     //   거점 안이면 HP를 넉넉히(AllyReviveHealth), 쓰러진 자리면 적게(AllyFieldReviveHealth) 받는다(12-17 플레이테스트).
-    // - 물에서는 업기·깨우기 모두 못 한다. 헤엄치다 쓰러지면 바로 사망하고, 업은 채 물에 들어가면 동료를 내려놓는다(12-17).
+    // - 물에서는 업기·깨우기 모두 못 한다. 헤엄치다 쓰러지면 바로 거점에서 깨어나고(재료를 잃음), 업은 채 물에 들어가면 동료를 내려놓는다(12-17).
     // - 서 있는 동료가 있으면 기절해도 저절로 깨어나지 않고 기다린다. 60초(SurvivalTuning.AllyRescueSeconds) 안에
-    //   구조되지 않으면 사망: 재료·음식을 잃고 거점에서 다시 시작한다(12-14 결정). 업혀 있거나 깨우는 중에는 시간이 멈춘다.
+    //   구조되지 않으면 혼자 기절했을 때처럼 재료·음식을 잃고 거점에서 깨어난다(12-14 결정). 업혀 있거나 깨우는 중에는 시간이 멈춘다.
     // - 모두 쓰러졌거나 혼자면 예전처럼 깨어난다(WakeAtBase).
     //   전원 기절 롤백(H-04)이 생기면 "모두 쓰러짐"이 그쪽으로 갈라진다.
     // 네트워크는 모른다. 로컬 멀티(NetworkSurvivor)가 SetAllies로 동료를 알려 주고, 아래 이벤트를 방장에게 보낸다.
@@ -101,7 +101,7 @@ namespace ProjectCE.Features.Hunting
                     rescueLeft = Vitals.Tuning.AllyRescueSeconds;
                 }
                 else if (!Carried && !BeingRevived) rescueLeft -= Time.deltaTime;
-                // 0이 되면 WakeDue가 켜져 UpdateFaint가 사망으로 처리한다.
+                // 0이 되면 WakeDue가 켜져 UpdateFaint가 거점에서 깨운다.
                 Health.SetFaintLeft(rescueLeft);
                 return;
             }
@@ -111,7 +111,7 @@ namespace ProjectCE.Features.Hunting
             wakeAlone = true;
         }
 
-        // 거점에 누운 나를 동료가 바로 옆에서 깨우고 있는지. 깨우는 도중에 시간이 다 되어 사망하지 않게 한다.
+        // 거점에 누운 나를 동료가 바로 옆에서 깨우고 있는지. 깨우는 도중에 시간이 다 되어 거점으로 옮겨지지 않게 한다.
         bool BeingRevived
         {
             get
@@ -156,7 +156,7 @@ namespace ProjectCE.Features.Hunting
             bool free = Application.isFocused && !PlayerFocus.CursorWanted && !Stunned && !ActionBusy;
             if (carrying)
             {
-                // 업은 채 물에 들어가면 내려놓는다(물에서는 업을 수 없음). 내려놓인 동료는 물에 빠져 사망한다(UpdateFaint).
+                // 업은 채 물에 들어가면 내려놓는다(물에서는 업을 수 없음). 내려놓인 동료는 바로 거점에서 깨어난다(UpdateFaint).
                 if (swimming)
                 {
                     if (!carryDropSent)
@@ -306,15 +306,15 @@ namespace ProjectCE.Features.Hunting
                 State = state,
                 SecondsLeft = BeingRevived ? 0 : Health.FaintLeft,
                 Rescue = awaitingRescue,
-                Note = awaitingRescue ? "시간 안에 동료가 깨워 주지 않으면 사망해요" : "들고 있던 재료·음식은 잃고 장비는 남아요",
+                Note = awaitingRescue ? "시간 안에 동료가 깨워 주지 않으면 재료·음식을 잃고 거점에서 깨어나요" : "들고 있던 재료·음식은 잃고 장비는 남아요",
             };
         }
 
         string FaintLine()
         {
-            if (Carried && TryAlly(myCarrier, out var carrier)) return carrier.Name + " 님이 업고 있어요 (사망까지 " + Mathf.CeilToInt(Health.FaintLeft) + "초, 업힌 동안 멈춤)";
+            if (Carried && TryAlly(myCarrier, out var carrier)) return carrier.Name + " 님이 업고 있어요 (깨울 수 있는 시간 " + Mathf.CeilToInt(Health.FaintLeft) + "초, 업힌 동안 멈춤)";
             if (awaitingRescue && BeingRevived) return "동료가 깨우고 있어요…";
-            if (awaitingRescue) return "기절했어요… " + Mathf.CeilToInt(Health.FaintLeft) + "초 안에 동료가 깨워 주지 않으면 사망해요";
+            if (awaitingRescue) return "기절했어요… " + Mathf.CeilToInt(Health.FaintLeft) + "초 안에 동료가 깨워 주지 않으면 재료·음식을 잃고 " + WakePlaceName + "에서 깨어나요";
             return "기절했어요… " + Mathf.CeilToInt(Health.FaintLeft) + "초 뒤 " + WakePlaceName + "에서 깨어납니다 (재료·음식을 잃고 장비는 남아요)";
         }
 

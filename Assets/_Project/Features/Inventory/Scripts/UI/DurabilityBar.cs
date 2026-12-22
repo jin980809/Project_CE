@@ -24,7 +24,7 @@ namespace ProjectCE.Features.Inventory
         public static string Text(ResourceType type, int durability)
         {
             int max = ItemDurability.Max(type);
-            return max > 0 ? "내구도 " + ItemDurability.Normalize(type, durability) + " / " + max : null;
+            return max > 0 ? "내구도 " + ItemDurability.Normalize(type, durability) + " / " + max + (ItemDurability.ByDay(type) ? "일" : "") : null;
         }
 
         private static void Fill(Rect rect, Color color)

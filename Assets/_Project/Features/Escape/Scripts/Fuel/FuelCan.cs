@@ -19,6 +19,8 @@ namespace ProjectCE.Features.Escape
         public FuelSite Site { get; private set; }
         /// <summary>연료가 미량인 금 간 통.</summary>
         public bool Small => Site == FuelSite.Start || Site == FuelSite.Trace;
+        /// <summary>탈출에 필요한 개수에 들어가는 통: 첫 통과 기믹 통. 해안·작은 섬의 미량 통은 세지 않는다(12-21 기획).</summary>
+        public bool Counts => Site != FuelSite.Trace;
         public FuelCanState State { get; private set; }
         /// <summary>들고 있는 사람의 자리 번호(들고 있지 않으면 -1).</summary>
         public int CarrierSlot { get; private set; } = -1;

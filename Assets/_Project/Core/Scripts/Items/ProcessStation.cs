@@ -143,18 +143,17 @@ namespace ProjectCE.Core
         /// <summary>다 지나면 저절로 없어지는 것인지(타서 남는 것이 없음).</summary>
         public static bool Vanishes(Recipe recipe) => recipe != null && recipe.BurnSeconds > 0f && recipe.Burnt != null && recipe.Burnt.Length == 0;
 
-        /// <summary>position에서 가장 가까운, 쓸 수 있는 거리 안의 시설. 없으면 null.</summary>
+        /// <summary>쓸 수 있는 거리 안에서 E가 향하는 시설(<see cref="InteractPick"/>). 없으면 null.</summary>
         public static ProcessStation Nearest(Vector3 position)
         {
             ProcessStation best = null;
-            float bestGap = float.MaxValue;
+            var pick = new InteractPick();
             foreach (var station in Stations)
             {
                 if (!station.isActiveAndEnabled) continue;
                 float gap = station.DistanceTo(position);
-                if (gap > station.UseRange || gap >= bestGap || !InteractFacing.Faces(position, station.Position, gap)) continue;
-                bestGap = gap;
-                best = station;
+                if (gap > station.UseRange || !InteractFacing.Faces(position, station.Position, gap)) continue;
+                if (pick.Take(station.Position, gap)) best = station;
             }
             return best;
         }

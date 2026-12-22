@@ -128,6 +128,14 @@ namespace ProjectCE.Features.LocalMulti
             public int Durability; // 남은 내구도, 닳지 않는 것은 0
         }
 
+        /// <summary>방장 → 부탁한 사람: 거절했다. 답이 없으면 게이지만 차고 아무 일도 안 일어나 고장처럼 보인다(12-18 테스트).</summary>
+        public struct RequestDenied : NetworkMessage
+        {
+            public byte Reason; // DenyReason 번호
+        }
+
+        public enum DenyReason : byte { PickupTooFar, FuelTooFar, ReviveTooFar, ReviveTooShort }
+
         /// <summary>이 아이템을 줍고 싶다. 참가자 → 방장. 방장은 먼저 온 한 사람에게만 ItemTaken을 보낸다.</summary>
         public struct ItemClaim : NetworkMessage
         {
@@ -138,6 +146,20 @@ namespace ProjectCE.Features.LocalMulti
         public struct ItemTaken : NetworkMessage
         {
             public long Id;
+            public int By;
+        }
+
+        /// <summary>바닥의 코코넛을 깼다(12-21). 참가자 → 방장. 허락하면 ItemCracked가 모두에게 간다.</summary>
+        public struct ItemCrack : NetworkMessage
+        {
+            public long Id;
+        }
+
+        /// <summary>방장 → 모두: By가 코코넛 하나를 깼고 그 자리에 Left개 남았다(0이면 없앰). By 본인은 과육·껍데기를 받는다.</summary>
+        public struct ItemCracked : NetworkMessage
+        {
+            public long Id;
+            public int Left;
             public int By;
         }
 
@@ -475,10 +497,14 @@ namespace ProjectCE.Features.LocalMulti
             public int By;
         }
 
-        /// <summary>참가자 → 방장: 덤불에서 잔가지·풀잎을 훑는다. 방장은 손이 닿는지 보고, 들어올 잔가지·풀잎을 장부에 적는다.</summary>
+        /// <summary>
+        /// 참가자 → 방장: 덤불에서 잔가지·풀잎을 훑는다. 방장은 손이 닿는지 보고, 들어올 잔가지·풀잎을 장부에 적고 횟수를 센다.
+        /// 방장 → 모두: 이 덤불이 지금까지 Count번 꺾였다(그만큼 작게 보인다).
+        /// </summary>
         public struct BushStripped : NetworkMessage
         {
             public UnityEngine.Vector3Int Key;
+            public int Count;
         }
 
         /// <summary>

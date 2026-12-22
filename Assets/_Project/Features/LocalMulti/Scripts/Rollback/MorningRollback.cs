@@ -136,17 +136,15 @@ namespace ProjectCE.Features.LocalMulti
             StartCoroutine(SyncNodes(nodes));
             StartCoroutine(SyncStations());
 
-            var bushKeys = new List<Vector3Int>();
-            var bushLefts = new List<float>();
-            if (_field != null) _field.CollectClearedBushes(bushKeys, bushLefts);
-            var keys = bushKeys.ToArray();
-            var lefts = bushLefts.ToArray();
+            var states = new List<BushState>();
+            if (_field != null) _field.CollectBushStates(states);
+            var bushes = states.ToArray();
             PlayerSpotKeeper.ResendRests();
             foreach (var pair in restores)
             {
                 if (pair.Key == null || pair.Key.connectionToClient == null) continue;
                 // 저장본에 없던 사람(아침 뒤에 처음 들어옴)은 번호가 그대로다. 그 사람은 원래대로 깨어난다.
-                pair.Key.SendRolledBack(RestoreSeq(pair.Key) != pair.Value, keys, lefts);
+                pair.Key.SendRolledBack(RestoreSeq(pair.Key) != pair.Value, bushes);
             }
             Debug.Log($"[Rollback] 모두 기절해 {WorldClock.Day}일째 아침으로 되돌렸습니다.");
         }

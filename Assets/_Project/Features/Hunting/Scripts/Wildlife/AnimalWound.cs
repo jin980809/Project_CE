@@ -38,6 +38,10 @@ namespace ProjectCE.Features.Hunting
         public float Health { get; private set; }
         public bool Bleeding => bleedLeft > 0 || shownBleeding;
 
+        /// <summary>시트 Animal 표의 HP(x100). 줄이 없거나 비어 있으면 fallback.</summary>
+        public static int SheetHealth(int animalId, int fallback) =>
+            ProjectCE.Core.Tables.Animal.TryGet(animalId, out var row) && row.HP > 0 ? Mathf.RoundToInt(row.HP.Value / 100f) : fallback;
+
         /// <summary>방장: 맞음. 살아남으면 출혈이 처음부터 다시 시작된다. 죽었으면 true.</summary>
         public bool Hurt(float amount)
         {

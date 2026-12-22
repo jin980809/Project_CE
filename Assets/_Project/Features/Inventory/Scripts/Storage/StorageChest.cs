@@ -7,14 +7,17 @@ namespace ProjectCE.Features.Inventory
 {
     /// <summary>
     /// 보관 상자(시설). 작업대 근처에서 제작해 놓고, 가까이서 E를 누르면 가방과 상자가 같이 열린다(StorageChestWindow).
-    /// - 16칸, 칸마다 가방과 같은 쌓기 한도(ResourceTypeNames.StackLimit).
+    /// - 칸 수는 시트 GlobalConfig StorageSlots(20칸), 칸마다 가방과 같은 쌓기 한도(ResourceTypeNames.StackLimit).
     /// - 건설 모드(B)의 철거(X)로 치우면 안의 물건은 바닥에 떨어지고 재료 절반을 돌려받는다.
     /// - 멀티에서는 넣고 빼기를 방장이 판정한다(Net). 혼자일 때는 바로 넣고 뺀다.
     /// 모델이 없어서 작업대처럼 기본 도형으로 만든 나무 상자다.
     /// </summary>
     public class StorageChest : MonoBehaviour, IDemolishable
     {
-        public const int SlotCount = 16;
+        // 12-22까지 저장된 상자는 16칸이라 시트가 더 작아져도 그 아래로는 줄이지 않는다.
+        private const int FewestSlots = 16;
+        /// <summary>상자 칸 수. 시트 GlobalConfig StorageSlots.</summary>
+        public static int SlotCount => Mathf.Max(FewestSlots, Tables.Config.StorageSlots ?? 20);
         // 가방 쌓기 한도와 같게 둔다(12-18: 쌓이는 것은 30, ResourceTypeNames.SlotStack).
         private const int StackSize = ResourceTypeNames.SlotStack;
         public static readonly Vector3 Size = new Vector3(1f, .6f, .62f);
@@ -30,7 +33,8 @@ namespace ProjectCE.Features.Inventory
         private static readonly int ColorId = Shader.PropertyToID("_Color");
         private static readonly List<StorageChest> Chests = new List<StorageChest>();
 
-        private readonly PlayerInventory.Slot[] _slots = new PlayerInventory.Slot[SlotCount];
+        // 표를 읽어야 해서 필드 초기화가 아니라 Awake에서 만든다.
+        private PlayerInventory.Slot[] _slots;
         private Renderer[] _renderers;
         private MaterialPropertyBlock _block;
 
@@ -84,6 +88,7 @@ namespace ProjectCE.Features.Inventory
             public void Build(Vector3 position, Quaternion rotation) => StorageChest.Build(position, rotation);
         }
 
+        private void Awake() => _slots = new PlayerInventory.Slot[SlotCount];
         private void OnEnable() => Chests.Add(this);
         private void OnDisable() => Chests.Remove(this);
 
@@ -91,13 +96,12 @@ namespace ProjectCE.Features.Inventory
         public static StorageChest Nearest(Vector3 position)
         {
             StorageChest best = null;
-            float bestGap = UseRange;
+            var pick = new InteractPick();
             foreach (var chest in Chests)
             {
                 float gap = chest.DistanceTo(position);
-                if (gap > bestGap || !InteractFacing.Faces(position, chest.transform.position, gap)) continue;
-                bestGap = gap;
-                best = chest;
+                if (gap > UseRange || !InteractFacing.Faces(position, chest.transform.position, gap)) continue;
+                if (pick.Take(chest.transform.position, gap)) best = chest;
             }
             return best;
         }
@@ -158,7 +162,7 @@ namespace ProjectCE.Features.Inventory
             int limit = ResourceTypeNames.StackLimit(type, StackSize), left = amount;
             // 같은 종류 칸부터 채우고, 그다음 빈 칸.
             for (int pass = 0; pass < 2 && left > 0; pass++)
-                for (int i = 0; i < SlotCount && left > 0; i++)
+                for (int i = 0; i < _slots.Length && left > 0; i++)
                 {
                     var slot = _slots[i];
                     if (pass == 0 ? slot.Empty || slot.Type != type : !slot.Empty) continue;
@@ -175,7 +179,7 @@ namespace ProjectCE.Features.Inventory
         public int Take(int index, ResourceType type, int amount, out int durability)
         {
             durability = 0;
-            if (index < 0 || index >= SlotCount) return 0;
+            if (index < 0 || index >= _slots.Length) return 0;
             var slot = _slots[index];
             if (slot.Empty || slot.Type != type) return 0;
             durability = slot.Durability;
@@ -189,7 +193,7 @@ namespace ProjectCE.Features.Inventory
         /// <summary>안의 물건을 통째로 바꾼다(멀티: 방장이 보낸 내용).</summary>
         public void SetContents(IReadOnlyList<int> types, IReadOnlyList<int> counts, IReadOnlyList<int> durabilities)
         {
-            for (int i = 0; i < SlotCount; i++)
+            for (int i = 0; i < _slots.Length; i++)
             {
                 int count = counts != null && i < counts.Count ? counts[i] : 0;
                 if (count <= 0 || types == null || i >= types.Count)
@@ -207,7 +211,7 @@ namespace ProjectCE.Features.Inventory
         /// <summary>안의 물건(칸 순서대로 종류 번호, 개수, 남은 내구도).</summary>
         public void GetContents(int[] types, int[] counts, int[] durabilities)
         {
-            for (int i = 0; i < SlotCount; i++)
+            for (int i = 0; i < _slots.Length; i++)
             {
                 types[i] = _slots[i].Empty ? 0 : (int)_slots[i].Type;
                 counts[i] = _slots[i].Empty ? 0 : _slots[i].Count;
@@ -334,11 +338,11 @@ namespace ProjectCE.Features.Inventory
         public IReadOnlyList<ResourceCost> Demolish()
         {
             var center = transform.position + Vector3.up * (Size.y + .2f);
-            for (int i = 0; i < SlotCount; i++)
+            for (int i = 0; i < _slots.Length; i++)
             {
                 var slot = _slots[i];
                 if (slot.Empty) continue;
-                var spread = Quaternion.Euler(0, i * 360f / SlotCount, 0) * Vector3.forward;
+                var spread = Quaternion.Euler(0, i * 360f / _slots.Length, 0) * Vector3.forward;
                 GroundItem.Spawn(slot.Type, slot.Count, center + spread * .2f, spread * 1.6f + Vector3.up * 2.4f, durability: slot.Durability);
                 _slots[i] = default;
             }

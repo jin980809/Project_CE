@@ -58,5 +58,25 @@ namespace ProjectCE.Core
             float limit = gap >= 0f && gap <= TouchGap ? TouchAngle : Angle;
             return Vector3.Angle(forward, toward) <= limit;
         }
+
+        /// <summary>몸이 보는 방향과 target 방향 사이의 각(도). 몸이 거의 target 위에 있으면 0(<see cref="Faces"/>와 같은 기준).</summary>
+        public static float AngleTo(Vector3 target)
+        {
+            if (body == null) return 0f;
+            var forward = body.forward;
+            forward.y = 0f;
+            var toward = target - body.position;
+            toward.y = 0f;
+            return forward.sqrMagnitude < 1e-6f || toward.sqrMagnitude < .04f ? 0f : Vector3.Angle(forward, toward);
+        }
+
+        /// <summary>내 몸에서 target까지 수평 거리(m).</summary>
+        public static float DistanceTo(Vector3 target)
+        {
+            if (body == null) return 0f;
+            var gap = target - body.position;
+            gap.y = 0f;
+            return gap.magnitude;
+        }
     }
 }

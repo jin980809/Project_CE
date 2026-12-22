@@ -48,7 +48,11 @@ namespace ProjectCE.Features.Inventory
             // 12-21 피드백: "[E] 돌 줍기" 같은 줍기 안내는 글자 대신 그 물건 옆에 동그란 E와 짧은 설명을 띄운다.
             if (!digging && _gatherer != null && prompt != null && prompt.StartsWith("[E]")
                 && _gatherer.PromptTarget is Transform pick && ProjectCE.Shared.UI.GameUi.WorldKey(pick, label: ProjectCE.Shared.UI.GameUi.KeyLabel(prompt)))
-                prompt = null;
+            {
+                // 뒤에 붙은 도움말(코코넛은 도끼·돌칼로 깬다)은 글자로 남긴다.
+                int tip = prompt.IndexOf("  ·  ", System.StringComparison.Ordinal);
+                prompt = tip < 0 ? null : prompt.Substring(tip + 5);
+            }
             var tree = _gatherer != null ? _gatherer.Chopping : null;
             // 12-21 피드백: 나무 베기·바위 캐기는 글자 대신 찍을 곳에 마우스 그림(좌클릭 단추만 금색, 길게 누르기 고리),
             // 자르는 중에는 그 자리에 둥근 손질도(찍을 때마다 한 칸)를 띄운다. 화면 밖이면 예전처럼 글자와 막대.
@@ -56,7 +60,7 @@ namespace ProjectCE.Features.Inventory
             {
                 if (tree != null)
                 {
-                    if (ProjectCE.Shared.UI.GameUi.WorldProgressRing(mark + Vector3.up * .15f, tree.ChopProgress, tree.ChopSegments)) return;
+                    if (ProjectCE.Shared.UI.GameUi.WorldProgressRing(mark + Vector3.up * .15f, _gatherer.ChopProgress, _gatherer.ChopSegments)) return;
                 }
                 else if (prompt != null && prompt.StartsWith("[좌클릭") && ProjectCE.Shared.UI.GameUi.WorldMouse(mark + Vector3.up * .35f, true, true, ProjectCE.Shared.UI.GameUi.KeyLabel(prompt)))
                     prompt = null;
@@ -65,12 +69,12 @@ namespace ProjectCE.Features.Inventory
             float bottom = centerY + 30 * s;
             if (!string.IsNullOrEmpty(prompt)) bottom = DrawMessage(prompt, centerY, s);
             if (tree == null && !digging) return;
-            float progress = digging ? _digger.Progress : tree.ChopProgress;
+            float progress = digging ? _digger.Progress : _gatherer.ChopProgress;
             Rect bar = new Rect(Screen.width * .5f - 120 * s, bottom + 6 * s, 240 * s, 10 * s);
             Draw(bar, new Color(.2f, .135f, .085f, 1));
             Draw(new Rect(bar.x, bar.y, bar.width * progress, bar.height), Accent);
-            // 나무·통나무·바위는 찍는 횟수만큼 칸을 나눠, 한 번 찍을 때마다 한 칸씩 찬다(12-15).
-            int segments = digging ? 0 : tree.ChopSegments;
+            // 나무·통나무·바위는 찍는 횟수만큼 칸을 나눠, 한 번 찍을 때마다 한 칸씩 찬다(12-15). 맨손이면 칸이 2배(12-21).
+            int segments = digging ? 0 : _gatherer.ChopSegments;
             if (segments > 1 && segments <= 32)
             {
                 float gap = Mathf.Max(1f, 2f * s);

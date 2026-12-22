@@ -29,6 +29,15 @@ namespace ProjectCE.Core
         /// <summary>Integer, 최소 0, 비어 있을 수 있음(null).</summary>
         public int? CountLarge => _row.IntOrNull("CountLarge");
 
+        /// <summary>Integer, 최소 0, 비어 있을 수 있음(null).</summary>
+        public int? CountXL => _row.IntOrNull("CountXL");
+
+        /// <summary>Integer, 최소 0, 비어 있을 수 있음(null).</summary>
+        public int? CountMin => _row.IntOrNull("CountMin");
+
+        /// <summary>Integer, 최소 0, 비어 있을 수 있음(null).</summary>
+        public int? CountMax => _row.IntOrNull("CountMax");
+
         /// <summary>Text, 허용 값 Morning, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
         public string Respawn => _row.Text("Respawn");
 

@@ -107,7 +107,9 @@ namespace ProjectCE.Features.LocalMulti
         private void CmdReviveStart(uint id)
         {
             _reviveTarget = 0;
-            if (_down || !CanTend(Find(id), "동료 깨우기")) return;
+            // 거리는 끝낼 때만 본다. 방장이 아는 내 위치는 조금 늦게 따라와서, 시작할 때 거절하면
+            // 참가자는 모른 채 게이지를 다 채우고도 아무 일이 없었다(12-18 테스트 "여러 번 해야 깨어남").
+            if (_down || !Tendable(Find(id))) return;
             _reviveTarget = id;
             _reviveSince = Time.unscaledTime;
         }
@@ -119,15 +121,29 @@ namespace ProjectCE.Features.LocalMulti
             _reviveTarget = 0;
             var field = Field;
             var target = Find(id);
-            if (!started || _down || field == null || !CanTend(target, "동료 깨우기")) return;
-            if (Time.unscaledTime - _reviveSince < field.SurvivalRules.AllyReviveSeconds * ReviveTimeGrace) return;
-            // 12-17 플레이테스트: 거점 밖에서도 깨울 수 있다(쓰러진 자리면 HP를 적게 받음). 물에 빠진 사람은 쓰러지자마자 사망해서 여기 오지 않는다.
+            // 그사이 이미 깨어났거나 누가 업었으면 알릴 것이 없다(화면에 바로 보임).
+            if (_down || field == null || !Tendable(target)) return;
+            if (!started || Time.unscaledTime - _reviveSince < field.SurvivalRules.AllyReviveSeconds * ReviveTimeGrace)
+            {
+                Debug.Log($"[LocalMulti] 동료 깨우기 거절: 시작 {started}, {Time.unscaledTime - _reviveSince:0.0}초");
+                LocalWorldSync.Deny(connectionToClient, LocalMultiMessages.DenyReason.ReviveTooShort);
+                return;
+            }
+            if (!CanTend(target, "동료 깨우기"))
+            {
+                LocalWorldSync.Deny(connectionToClient, LocalMultiMessages.DenyReason.ReviveTooFar);
+                return;
+            }
+            // 12-17 플레이테스트: 거점 밖에서도 깨울 수 있다(쓰러진 자리면 HP를 적게 받음). 물에 빠진 사람은 쓰러지자마자 거점에서 깨어나 여기 오지 않는다.
             target.TargetRevived(_nickname, RescueBase.Contains(target.transform.position, field));
         }
 
-        // 쓰러져 있고, 아무도 업지 않았고, 손이 닿는 동료인지.
+        // 쓰러져 있고 아무도 업지 않은 동료인지.
+        private bool Tendable(NetworkSurvivor target) => target != null && target != this && target._down && target._carrier == 0;
+
+        // 그리고 손이 닿는지.
         private bool CanTend(NetworkSurvivor target, string what) =>
-            target != null && target != this && target._down && target._carrier == 0
+            Tendable(target)
             && HostAuthority.HostAuthorityServer.InReach(connectionToClient, target.transform.position, IslandField.RescueRange + RescueSlack, what);
 
         private static NetworkSurvivor CarriedBy(uint carrier)

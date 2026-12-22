@@ -105,7 +105,7 @@ namespace ProjectCE.Features.Hunting
         void PullTorch(PlacedTorch placed)
         {
             if (torch == null) return;
-            const float full = SurvivorTorch.BurnSeconds;
+            float full = SurvivorTorch.BurnSeconds;
             bool have = supplies.Get(ResourceType.Torch) > 0;
             float sum = placed.Left + (!have ? 0 : torch.Left > 0 ? torch.Left : full);
             bool gain = !have || sum > full;

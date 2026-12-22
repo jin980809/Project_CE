@@ -25,6 +25,9 @@ namespace ProjectCE.Features.Outgame
         /// </summary>
         public const string WorldCannotOpen = "WORLD_CANNOT_OPEN";
 
+        /// <summary>빌드에 서버 설정 파일(Config/client.secret.json)이 없어 로그인할 서버를 모른다.</summary>
+        public const string ServerConfigMissing = "SERVER_CONFIG_MISSING";
+
         /// <summary>예상하지 못한 오류. Console에 자세한 내용이 남는다.</summary>
         public const string Unknown = "UNKNOWN";
     }

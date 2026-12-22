@@ -480,7 +480,7 @@ namespace ProjectCE.Features.Hunting
             return found == null ? Catch.None : found.kind == Kind.Shark ? Catch.Shark : found.dead ? Catch.DeadCrab : Catch.Crab;
         }
 
-        /// <summary>Nearest가 고르는 게·상어의 자리(안내용 동그란 E를 그 옆에 띄운다). 없으면 null.</summary>
+        /// <summary>Nearest가 고르는 게·상어의 자리(E 대상을 겨루고, 안내용 동그란 E를 그 옆에 띄운다). 없으면 null.</summary>
         public Vector3? NearestPoint(Vector3 player)
         {
             var found = Find(player, out _);
@@ -490,7 +490,7 @@ namespace ProjectCE.Features.Hunting
         Critter Find(Vector3 player, out int index)
         {
             index = -1;
-            float best = float.MaxValue;
+            var pick = new ProjectCE.Core.InteractPick();
             for (int i = 0; i < critters.Count; i++)
             {
                 var c = critters[i];
@@ -501,9 +501,7 @@ namespace ProjectCE.Features.Hunting
                 var gap = c.body.position - player;
                 if (Mathf.Abs(gap.y) > reach + 1) continue;
                 float d = Flat(gap).sqrMagnitude;
-                if (d > reach * reach || d >= best) continue;
-                best = d;
-                index = i;
+                if (d <= reach * reach && pick.Take(c.body.position, d)) index = i;
             }
             return index >= 0 ? critters[index] : null;
         }

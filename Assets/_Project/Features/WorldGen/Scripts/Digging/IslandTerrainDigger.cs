@@ -374,6 +374,8 @@ namespace ProjectCE.Features.WorldGen
         private static bool Blocks(Collider hit)
         {
             if (hit == null || hit is TerrainCollider || hit is CharacterController || hit.attachedRigidbody != null) return false;
+            // 그루터기는 밑을 파서 치우는 것이라 막지 않는다.
+            if (hit.TryGetComponent<SoftObstacle>(out _)) return false;
             return hit.GetComponentInParent<Animator>() == null && hit.GetComponentInParent<CharacterController>() == null;
         }
 

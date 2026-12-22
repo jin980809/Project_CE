@@ -44,41 +44,45 @@ namespace ProjectCE.Features.Inventory
 
         private void LateUpdate()
         {
-            bool can = ReferenceEquals(_bench, null) && !PlayerFocus.CursorWanted && !PlayerFocus.InteractTaken && !(_worker != null && _worker.IsBusy);
-            var bench = can ? Nearest(transform.position) : null;
-            _outline.Set(bench != null ? bench.gameObject : null);
+            _outline.Set(Offered != null ? Offered.gameObject : null);
         }
+
+        private readonly InteractOffer _offer = new InteractOffer(InteractKind.Facility);
+        private Workbench _near;
+
+        /// <summary>지금 E로 열 작업대. E가 다른 것 몫이면 null.</summary>
+        internal Workbench Offered => _near != null && _offer.Wins ? _near : null;
 
         private void Update()
         {
             // 사냥 쪽 일꾼은 시작 뒤에 붙을 수 있어 늦게 찾는다.
             if (_worker == null) _worker = GetComponent<IConstructionWorker>();
+            _near = null;
             // 철거된 작업대는 Unity에서 null처럼 보이므로 참조 자체로 열려 있는지 본다.
             if (!ReferenceEquals(_bench, null))
             {
                 if (_bench == null || !_window.BenchOpen || _bench.DistanceTo(transform.position) > CloseRange) Close();
                 return;
             }
+            if (!PlayerFocus.InteractTaken && !(_worker != null && _worker.IsBusy)) _near = Nearest(transform.position);
+            if (_near != null) _offer.Show(_near.transform.position);
             if (GameKeys.Pressed(GameAction.Interact)) _pressedAt = Time.unscaledTime;
             if (!GameKeys.Released(GameAction.Interact) || _pressedAt < 0) return;
             bool tap = Time.unscaledTime - _pressedAt <= TapSeconds;
             _pressedAt = -1;
-            if (!tap || PlayerFocus.CursorWanted || PlayerFocus.InteractTaken || (_worker != null && _worker.IsBusy)) return;
-            var bench = Nearest(transform.position);
-            if (bench != null) Open(bench);
+            if (tap && Offered != null) Open(_near);
         }
 
-        /// <summary>UseRange 안에서 가장 가까운 작업대. 없으면 null.</summary>
+        /// <summary>UseRange 안에서 E가 향하는 작업대(<see cref="InteractPick"/>). 없으면 null.</summary>
         public static Workbench Nearest(Vector3 position)
         {
             Workbench best = null;
-            float bestGap = Workbench.UseRange;
+            var pick = new InteractPick();
             foreach (var bench in Workbench.All)
             {
                 float gap = bench.DistanceTo(position);
-                if (gap > bestGap || !InteractFacing.Faces(position, bench.transform.position, gap)) continue;
-                bestGap = gap;
-                best = bench;
+                if (gap > Workbench.UseRange || !InteractFacing.Faces(position, bench.transform.position, gap)) continue;
+                if (pick.Take(bench.transform.position, gap)) best = bench;
             }
             return best;
         }

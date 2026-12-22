@@ -35,7 +35,10 @@ namespace ProjectCE.Core
         public global::ProjectCE.Core.ItemRow Yield1Item => new global::ProjectCE.Core.ItemRow(_row.Set.Row("Item", Yield1ItemID));
 
         /// <summary>Integer, 최소 1, 비어 있을 수 있음(null).</summary>
-        public int? Yield1Count => _row.IntOrNull("Yield1Count");
+        public int? Yield1CountMin => _row.IntOrNull("Yield1CountMin");
+
+        /// <summary>Integer, 최소 1, 비어 있을 수 있음(null).</summary>
+        public int? Yield1CountMax => _row.IntOrNull("Yield1CountMax");
 
         /// <summary>Integer, 최소 0, Item 표의 ID (0 = 없음), 비어 있으면(기획 미정) 읽을 때 오류.</summary>
         public int Yield2ItemID => _row.Int("Yield2ItemID");

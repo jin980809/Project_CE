@@ -27,10 +27,10 @@ namespace ProjectCE.Features.Survival
         [FormerlySerializedAs("_deathSeconds")]
         [SerializeField, Min(0f)] private float _faintSeconds = 4;
         [Tooltip("솔로 기절 뒤 거점에서 깨어날 때 HP 비율.")]
-        [SerializeField, Range(0f, 1f)] private float _soloWakeHealth = 1;
+        [SerializeField, Range(0f, 1f)] private float _soloWakeHealth = .5f;
 
         [Header("동료 구조 (H-03). 시트에 아직 없는 임시값")]
-        [Tooltip("서 있는 동료가 있을 때, 이 시간(초) 안에 구조되지 않으면 사망한다. 업혀 있거나 깨우는 중에는 멈춘다.")]
+        [Tooltip("서 있는 동료가 있을 때, 이 시간(초) 안에 구조되지 않으면 재료를 잃고 거점에서 깨어난다. 업혀 있거나 깨우는 중에는 멈춘다.")]
         [SerializeField, Min(1f)] private float _allyRescueSeconds = 60;
         [Tooltip("기절한 동료를 업었을 때 이동속도 배율.")]
         [SerializeField, Range(0f, 1f)] private float _carryAllySpeed = .7f;
@@ -189,7 +189,8 @@ namespace ProjectCE.Features.Survival
         public bool StaminaDrainOff => _staminaDrainOff;
         public float SafeFallHeight => _safeFallHeight;
         public float FallDamagePerMeter => _fallDamagePerMeter;
-        public float FractureFallHeight => _fractureFallHeight;
+        /// <summary>골절되는 낙하 높이(m). 시트 GlobalConfig FractureFallHeight(600 = 6m), 시트가 비면 에셋 값.</summary>
+        public float FractureFallHeight => Hundredth(Tables.Config.FractureFallHeight) ?? _fractureFallHeight;
         public float FractureSeconds => _fractureSeconds;
         /// <summary>골절 이동속도 배율. 시트 StatusEffect 4006 MoveSpeedRate(4000 = 0.4, 12-21 "60% 감소"), 시트가 비면 에셋 값.</summary>
         public float FractureSpeed => Tables.StatusEffect.TryGet(4006, out var row) && row.MoveSpeedRate > 0 ? row.MoveSpeedRateValue / 100f : _fractureSpeed;
@@ -234,8 +235,10 @@ namespace ProjectCE.Features.Survival
         public float TorchBonus => Hundredth(Tables.Config.TorchTargetTempAdd) ?? 0;
         public float InWaterOffset(bool night) => night ? _inWaterOffset : _dayInWaterOffset;
         public float WetOffset(bool night) => night ? _wetOffset : _dayWetOffset;
-        public float WetSeconds => _wetSeconds;
-        public float FireDryScale => _fireDryScale;
+        /// <summary>물에서 나와 마르기까지(초). 시트 GlobalConfig WetDuration.</summary>
+        public float WetSeconds => Hundredth(Tables.Config.WetDuration) ?? _wetSeconds;
+        /// <summary>불 곁에서 마르는 배율. 시트에는 불 곁에서 다 마르는 시간(WetDryNearFire)으로 적혀 있어 나눠서 구한다.</summary>
+        public float FireDryScale => Tables.Config.WetDryNearFire is int near && near > 0 ? Mathf.Max(1f, WetSeconds / (near / 100f)) : _fireDryScale;
         public float SunnyRestTarget => _sunnyRestTarget;
         public float ColdRestOffset => _coldRestOffset;
         public float WarmPerSecond => (BodyTemp.WarmPerMinValue ?? 0) / 60f;
@@ -252,6 +255,8 @@ namespace ProjectCE.Features.Survival
         public float HyperthermiaDamageDelay => _hyperthermiaDamageDelay;
         /// <summary>고체온 초당 체력 감소. 시트 체온 줄의 HPLossPerSec(저체온은 LowTempHPLossPerDegree로 따로 계산).</summary>
         public float HyperthermiaDamage => BodyTemp.HPLossPerSecValue ?? 0;
+        /// <summary>고체온 한 번에 잃는 체력의 최대(GlobalConfig HeatMaxHPBlock, 4000 = 40). 저체온은 상한이 없다.</summary>
+        public float HyperthermiaDamageMax => Hundredth(Tables.Config.HeatMaxHPBlock) ?? float.PositiveInfinity;
 
         // ── 시트 StatusEffect (4001 출혈 · 4002 중독 · 4006 골절) ──
         // 12-21 결정으로 식중독(4003)은 중독으로 합쳐지고 구토(4004)·경직(4005)은 없어져 읽지 않는다.

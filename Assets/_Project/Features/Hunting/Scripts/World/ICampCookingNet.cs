@@ -10,8 +10,8 @@ namespace ProjectCE.Features.Hunting
         /// <summary>날고기 한 점을 꼬치에 올려 달라(small = 작은 고기).</summary>
         void RequestPut(Camp camp, Camp.Item from);
 
-        /// <summary>그릇을 올려 달라(distill = 증류, 아니면 끓이기).</summary>
-        void RequestPot(Camp camp, bool distill);
+        /// <summary>그릇을 올려 달라(kind = <see cref="Camp.PotKind"/>).</summary>
+        void RequestPot(Camp camp, byte kind);
 
         /// <summary>꼬치 slot의 다 구운 고기를 꺼내 달라.</summary>
         void RequestTakeMeat(Camp camp, int slot);

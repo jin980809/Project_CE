@@ -20,7 +20,7 @@ namespace ProjectCE.Core
         /// <summary>TextID가 가리키는 Language 글자(KO).</summary>
         public string Text => _row.Set.Text(TextID);
 
-        /// <summary>Text, 허용 값 Clothing|Tool|Weapon|Material|Food|Drink|Consumable|Kit|KeyItem, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
+        /// <summary>Text, 허용 값 Clothing|Tool|Weapon|Material|Food|Drink|Container|Consumable|Kit|KeyItem, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
         public string ItemType => _row.Text("ItemType");
 
         /// <summary>Text, 허용 값 None|Top|Bottom|Shoes|Hat|Gloves|Hand|BothHands, 비어 있을 수 있음(null).</summary>

@@ -313,9 +313,12 @@ namespace ProjectCE.Features.LocalMulti
         }
 
         // 잔가지·풀잎 훑기: 참가자만 방장에게 알린다(방장 자신의 가방은 장부를 거치지 않음).
-        private void OnBushStripped(Vector3Int key)
+        // 꺾은 횟수는 방장이 세어 모두에게 알린다(덤불이 모두에게 같은 크기로 보이게).
+        private void OnBushStripped(Vector3Int key, int count)
         {
-            if (!NetworkServer.active && NetworkClient.isConnected) NetworkClient.Send(new Msg.BushStripped { Key = key });
+            var msg = new Msg.BushStripped { Key = key, Count = count };
+            if (NetworkServer.active) NetworkServer.SendToReady(msg);
+            else if (NetworkClient.isConnected) NetworkClient.Send(msg);
         }
 
         // 손질한 자리의 뼈(12-09): 방장은 바로 모두에게, 참가자는 방장에게 보내 방장이 모두에게 전한다.
@@ -337,6 +340,9 @@ namespace ProjectCE.Features.LocalMulti
             // 비어 있는 덤불.
             _field.CollectPickedBushes(_bushKeys, _bushLefts);
             for (int i = 0; i < _bushKeys.Count; i++) conn.Send(new Msg.BerryPicked { Key = _bushKeys[i], Left = _bushLefts[i], By = -1 });
+            // 가지를 꺾어 작아진 덤불.
+            _field.CollectBushStrips(_bushKeys, _bushStrips);
+            for (int i = 0; i < _bushKeys.Count; i++) conn.Send(new Msg.BushStripped { Key = _bushKeys[i], Count = _bushStrips[i] });
             // 다 따서 사라진 덤불.
             _field.CollectClearedBushes(_bushKeys, _bushLefts);
             for (int i = 0; i < _bushKeys.Count; i++) conn.Send(new Msg.BushCleared { Key = _bushKeys[i], Left = _bushLefts[i], By = -1 });
@@ -353,6 +359,7 @@ namespace ProjectCE.Features.LocalMulti
 
         private readonly List<Vector3Int> _bushKeys = new List<Vector3Int>();
         private readonly List<float> _bushLefts = new List<float>();
+        private readonly List<int> _bushStrips = new List<int>();
 
         // ================= 메시지 처리기 =================
 
@@ -403,6 +410,7 @@ namespace ProjectCE.Features.LocalMulti
                 if (!HostAuthority.HostAuthorityServer.InReach(conn, center, HostAuthority.ReachRule.Berry + radius, "덤불 훑기")) return;
                 HostAuthority.HostAuthorityServer.Granted(conn, ResourceType.Twig, IslandField.TwigsPerStripMax, StripGrantSeconds);
                 HostAuthority.HostAuthorityServer.Granted(conn, ResourceType.Herb, IslandField.HerbsPerStripMax, StripGrantSeconds);
+                NetworkServer.SendToReady(new Msg.BushStripped { Key = msg.Key, Count = field.CountBushStrip(msg.Key) });
             });
             // 물고기: 참가자가 잡은 것은 방장 화면에서 없애고(FishRemoved로 모두에게 알려짐), 놀라게 한 것은 흩어지게 한다.
             NetworkServer.ReplaceHandler<Msg.FishCatch>((conn, msg) =>
@@ -530,6 +538,11 @@ namespace ProjectCE.Features.LocalMulti
             {
                 if (NetworkServer.active) return;
                 Instance?.Apply(f => f.ApplyFishLanded(msg.Ok, msg.Rod));
+            });
+            NetworkClient.ReplaceHandler<Msg.BushStripped>(msg =>
+            {
+                if (NetworkServer.active) return;
+                Instance?.Apply(f => f.ApplyBushStrips(msg.Key, msg.Count));
             });
             NetworkClient.ReplaceHandler<Msg.BushCleared>(msg =>
             {

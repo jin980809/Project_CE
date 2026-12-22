@@ -25,7 +25,7 @@ namespace ProjectCE.Features.Hunting
         const float FleeSpeed = 4.2f, FleeRamp = .4f, FleeTurn = 300;
 
         // 체력: 몸통 화살 1, 머리 화살 2.
-        public const int MaxHealth = 40;
+        public static int MaxHealth => AnimalWound.SheetHealth(3102, 40);
         // 알아채기: 사슴은 시야가 넓어 방향과 상관없이 SightRange 안이면 본다(나무·바위 너머 제외). 뛰는 소리는 HearRange 안.
         // 생존자가 FleeNear 안으로 들어오거나 뛰어오면 달아난다. 늑대는 WolfFear 안에 보이면 바로 달아난다.
         const float SightRange = 24, HearRange = 22, FleeNear = 12, WolfFear = 22;

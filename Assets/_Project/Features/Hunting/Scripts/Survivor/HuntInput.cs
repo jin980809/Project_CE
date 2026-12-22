@@ -72,6 +72,12 @@ namespace ProjectCE.Features.Hunting
         public static void Tick(float dt)
         {
             bool down = Keys != null && GameKeys.Held(GameAction.Interact);
+            if (down && !eWasDown)
+            {
+                // 누른 순간 E가 누구 몫이었는지 기억한다. 연료통을 내려놓은 그 누름을 떼면서 사다리를 놓거나 동료를 업지 않게.
+                eForAlly = PlayerFocus.AllyHeld || PlayerFocus.AllyTargeted;
+                eForPose = PlayerFocus.PoseHeld && !PlayerFocus.HandsFull;
+            }
             InteractTapped = eWasDown && !down && !eLong;
             InteractHoldStarted = false;
             if (down)
@@ -87,15 +93,17 @@ namespace ProjectCE.Features.Hunting
             eWasDown = down;
         }
 
-        // 연료통을 줍거나 들고 있을 때는 탈출 기능이 E를 가져간다(PlayerFocus.InteractTaken). 그동안 사냥 줍기·모닥불은 E를 못 받는다.
-        static bool tapped, holdStarted;
+        // 상태가 E를 차지하고 있으면(PlayerFocus.InteractTaken) 줍기·모닥불은 E를 못 받는다.
+        static bool tapped, holdStarted, eForAlly, eForPose;
         public static bool InteractTapped { get => tapped && !PlayerFocus.InteractTaken; private set => tapped = value; }
         public static bool InteractHoldStarted { get => holdStarted && !PlayerFocus.InteractTaken; private set => holdStarted = value; }
         public static bool InteractHeld => Keys != null && GameKeys.Held(GameAction.Interact) && !PlayerFocus.InteractTaken;
         public static bool InteractPressed => Keys != null && GameKeys.Pressed(GameAction.Interact) && !PlayerFocus.InteractTaken;
         // 동료 구조(H-03)만 쓴다: 쓰러진 동료 앞에서는 InteractTaken으로 다른 E를 모두 막으므로, 막히지 않은 값을 따로 읽는다.
-        internal static bool RescueTapped => tapped;
-        internal static bool RescueHoldStarted => holdStarted;
+        internal static bool RescueTapped => tapped && eForAlly;
+        internal static bool RescueHoldStarted => holdStarted && eForAlly;
+        /// <summary>사다리에서 손 놓기·뗏목에서 내리기. 매달리거나 탄 채로 누른 E만 센다.</summary>
+        internal static bool PoseTapped => tapped && eForPose && !PlayerFocus.CursorWanted;
         internal static bool RescueHeld => Keys != null && GameKeys.Held(GameAction.Interact);
         /// <summary>이번 프레임의 E 짧게 누르기를 한 곳이 썼다(텐트에 눕기). 같은 프레임에 모닥불·줍기가 또 쓰지 않게 한다.</summary>
         public static void ConsumeInteract() => tapped = false;

@@ -52,7 +52,9 @@ namespace ProjectCE.Features.Hunting
             packCritters.Tick(dt, _player.position, inSea, WorldClock.Running && WorldClock.IsNight, others, ridingRaft != null && !swimming);
             bool free = !Health.Fainted && !PlayerFocus.CursorWanted && !MovementLocked && !Stunned && !Picking && !aiming && !butchering;
             packCatch = free ? packCritters.Nearest(_player.position) : PackCritters.Catch.None;
-            if (packCatch != PackCritters.Catch.None && HuntInput.InteractTapped && !ActionBusy) TakePackCatch();
+            if (packCatch == PackCritters.Catch.None) return;
+            packOffer.Show(packCritters.NearestPoint(_player.position) ?? _player.position);
+            if (packOffer.Wins && HuntInput.InteractTapped && !ActionBusy) TakePackCatch();
         }
 
         // 바다(연못 아님) 위에서 헤엄치거나 뗏목을 타는지.
@@ -103,7 +105,8 @@ namespace ProjectCE.Features.Hunting
         }
 
         string PackHint() =>
-            packCatch == PackCritters.Catch.Crab ? "[E] 게 잡기"
+            !packOffer.Wins ? null
+            : packCatch == PackCritters.Catch.Crab ? "[E] 게 잡기"
             : packCatch == PackCritters.Catch.DeadCrab ? "[E] 게 줍기"
             : packCatch == PackCritters.Catch.Shark ? "[E] 상어 고기 얻기"
             : null;

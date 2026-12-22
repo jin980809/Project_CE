@@ -13,7 +13,7 @@ namespace ProjectCE.Features.Hunting
         enum State { Wander, Alert, Charge, Skid, Recover, Flinch, Dead }
 
         // 체력: 몸통 화살 1, 머리 화살 2.
-        public const int MaxHealth = 90;
+        public static int MaxHealth => AnimalWound.SheetHealth(3001, 90);
         // 발견: 앞쪽 SightAngle(좌우 합 120°) 안 SightRange, 또는 HearRange 안에서 뛰고 있으면 알아챈다. GiveUp보다 멀어지면 포기.
         const float SightRange = 18, SightAngle = 60, HearRange = 10, GiveUp = 25;
         // 경계(앞발 구르기) 시간, 그동안 생존자 쪽으로 도는 속도(도/초).

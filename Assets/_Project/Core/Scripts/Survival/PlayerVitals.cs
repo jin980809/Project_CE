@@ -17,11 +17,17 @@ namespace ProjectCE.Core
         public float Venom;
         public float FoodPoisoning;
         public float Stiff;
+        public float Fracture;
+
+        /// <summary>피로가 막은 최대 스태미나와 마지막으로 잔 뒤 깨어 있던 시간(초). 12-22 전 저장본에는 없다(0 = 막 잔 상태).</summary>
+        public float Fatigue;
+        public float Awake;
 
         /// <summary>값 하나라도 숫자가 아니면(NaN·무한) false. 조작되거나 깨진 보고를 버릴 때 쓴다.</summary>
         public bool IsFinite =>
             Finite(Health) && Finite(Stamina) && Finite(Hunger) && Finite(Thirst) && Finite(Temperature) &&
-            Finite(Bleeding) && Finite(Venom) && Finite(FoodPoisoning) && Finite(Stiff);
+            Finite(Bleeding) && Finite(Venom) && Finite(FoodPoisoning) && Finite(Stiff) &&
+            Finite(Fracture) && Finite(Fatigue) && Finite(Awake);
 
         private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
     }

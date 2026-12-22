@@ -51,7 +51,8 @@ namespace ProjectCE.Features.Hunting
 
         // 인원수에 따른 보스 체력 배율(12-18 기획: 1인 240, 한 명마다 +96 → 6인 720, 한 명마다 +0.4). 나올 때 정하고 싸우는 중에는 바꾸지 않는다.
         // 받는 피해를 이만큼 나눠 적용한다(체력 바는 비율이라 그대로 맞음).
-        const float BossHealthPerPlayer = .4f;
+        // 시트 GlobalConfig AlphaWolfHPPerExtraPlayer(4000 = 40%).
+        static float BossHealthPerPlayer => (ProjectCE.Core.Tables.Config.AlphaWolfHPPerExtraPlayer ?? 4000) / 10000f;
         float bossHealthScale = 1;
 
         /// <summary>방장: 지금 인원(players)에 맞춰 보스 체력 배율을 정한다.</summary>

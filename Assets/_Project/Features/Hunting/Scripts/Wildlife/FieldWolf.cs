@@ -16,7 +16,8 @@ namespace ProjectCE.Features.Hunting
         // ---- 늑대 굴 우두머리(GDD 4-1, 12-16) ----
         // 우두머리는 몸집이 크고 털 색이 다르다. 체력 1인 240(12-18 기획, 피해 배율 없음).
         // 체력 칸(AnimalWound)은 보통 늑대와 같은 MaxHealth라, 받는 피해를 MaxHealth / AlphaHealth로 줄여 같은 결과를 낸다.
-        const float AlphaSize = 1.3f, AlphaHealth = 240, AlphaToughness = MaxHealth / AlphaHealth;
+        const float AlphaSize = 1.3f;
+        static float AlphaToughness => MaxHealth / (float)AnimalWound.SheetHealth(3005, 240);
         static readonly Color AlphaFur = new Color(.36f, .33f, .31f, 1f);
         // 우두머리가 잡혀 달아날 때 빠르기(추격 최고 속도 비율). 달아나는 동안은 생존자를 노리지 않는다.
         const float FleeShare = .9f;
@@ -44,7 +45,7 @@ namespace ProjectCE.Features.Hunting
         // 고리 순찰(WolfPack.InnerRadius) 무리가 안쪽·바깥 경계에 이만큼(m) 가까워지면 미리 돌아선다.
         const float RingMargin = 8;
         // 체력: 몸통 화살 1, 머리 화살 2.
-        public const int MaxHealth = 60;
+        public static int MaxHealth => AnimalWound.SheetHealth(3002, 60);
         // 발견: 앞쪽 SightAngle(좌우 합 140°) 안 SightRange, 또는 HearRange 안에서 뛰고 있으면 알아챈다. GiveUp보다 멀어지면 포기.
         const float SightRange = 20, SightAngle = 70, HearRange = 12, GiveUp = 30;
         // 으르렁거리며 노려보는 시간(처음 발견, 물러난 뒤), 그동안 생존자 쪽으로 도는 속도(도/초).

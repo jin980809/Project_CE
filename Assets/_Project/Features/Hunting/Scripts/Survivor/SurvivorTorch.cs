@@ -12,7 +12,9 @@ namespace ProjectCE.Features.Hunting
     // - 빛은 Core의 FireSource로 등록되어, 나중에 밤 생물이 "빛 안"을 확인할 때 모닥불과 같이 쓴다.
     public sealed class SurvivorTorch : System.IDisposable
     {
-        public const float BurnSeconds = 300, LightRadius = 6;
+        // 시트 GlobalConfig TorchBurnTime·TorchLightRadius(x100).
+        public static float BurnSeconds => (ProjectCE.Core.Tables.Config.TorchBurnTime ?? 30000) / 100f;
+        public static float LightRadius => (ProjectCE.Core.Tables.Config.TorchLightRadius ?? 600) / 100f;
         // 12-18 사용자: 든 횃불·세운 횃불 모두 시간이 지나도 꺼지지 않는다. 연료를 늘 가득 채워 불꽃·빛도 줄지 않는다. 되돌리려면 false.
         public static readonly bool Endless = true;
 

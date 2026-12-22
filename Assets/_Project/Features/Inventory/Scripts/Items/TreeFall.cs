@@ -84,6 +84,9 @@ namespace ProjectCE.Features.Inventory
         /// <summary>밑동에서 통나무 끝까지 수평 거리보다 넉넉한 값(m). 채집물 격자 검색 반경에 쓴다.</summary>
         public float Reach { get; private set; }
 
+        /// <summary>쓰러지기 전에 꼭대기(잎)가 있던 자리(월드).</summary>
+        public Vector3 Crown { get; private set; }
+
         /// <summary>
         /// sources(서 있는 나무의 LOD0 렌더러)를 cutWorldY에서 잘라 윗부분을 yaw(°, 월드) 쪽으로 쓰러뜨린다.
         /// 찍어서 파인 모양을 넘기면(intact = 파이기 전 렌더러) 벤 자국이 통나무 밑동에 그대로 남는다.
@@ -151,6 +154,7 @@ namespace ProjectCE.Features.Inventory
             _axis = Vector3.Cross(Vector3.up, away).normalized;
             var pivot = root.TransformPoint(_pivot);
             var tip = root.TransformPoint(_tip);
+            Crown = tip;
             Reach = Vector2.Distance(new Vector2(pivot.x, pivot.z), new Vector2(root.position.x, root.position.z))
                 + Vector3.Distance(pivot, tip) + 1f;
             FindRest(pivot);
