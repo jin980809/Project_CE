@@ -194,6 +194,7 @@ namespace ProjectCE.Features.Construction
         // 상호작용(E) 안내 줄 바로 아래에 한 줄로 띄운다.
         private void OnGUI()
         {
+            if (ProjectCE.Shared.UI.GameUi.Covered) return;
             if (Event.current.type != EventType.Repaint) return;
             string text;
             // 12-21 피드백: "[E] 문 열기" 글자 대신 문 옆에 동그란 E와 짧은 설명을 띄운다(그릴 수 없으면 예전처럼 글자).

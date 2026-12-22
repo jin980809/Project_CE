@@ -240,6 +240,7 @@ namespace ProjectCE.Features.UI
 
         private void OnGUI()
         {
+            if (ProjectCE.Shared.UI.GameUi.Covered) return;
             // 지도는 Repaint 때만 그려서 닫기(X) 단추가 클릭을 못 받는다. 마지막에 그린 단추 자리로 클릭을 직접 받는다(12-21).
             if (open && Event.current.type == EventType.MouseDown && Event.current.button == 0 && lastCloseRect.Contains(Event.current.mousePosition))
             {

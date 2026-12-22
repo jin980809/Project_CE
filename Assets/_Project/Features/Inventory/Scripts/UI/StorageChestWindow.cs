@@ -140,6 +140,7 @@ namespace ProjectCE.Features.Inventory
 
         private void OnGUI()
         {
+            if (ProjectCE.Shared.UI.GameUi.Covered) return;
             // 상자 가까이 있으면 화면 아래에 알려 준다(창이 닫혀 있을 때).
             if (_chest == null || !_window.IsOpen) PanelRect = default;
             if (_chest == null)

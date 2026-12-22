@@ -396,6 +396,7 @@ namespace ProjectCE.Features.Inventory
 
         private void OnGUI()
         {
+            if (ProjectCE.Shared.UI.GameUi.Covered) return;
             if (Event.current.type != EventType.Repaint) return;
             if (_builder == null && !Installing) return;
             float s = Mathf.Clamp(Screen.height / 720f, .7f, 1.6f);

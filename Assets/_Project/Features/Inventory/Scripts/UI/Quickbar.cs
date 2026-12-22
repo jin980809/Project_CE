@@ -258,6 +258,7 @@ namespace ProjectCE.Features.Inventory
 
         private void OnGUI()
         {
+            if (ProjectCE.Shared.UI.GameUi.Covered) return;
             if (Event.current.type != EventType.Repaint || PlayerFocus.BuildMenuOpen) return;
             float s = Scale;
             if (_number == null)

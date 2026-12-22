@@ -50,6 +50,7 @@ namespace ProjectCE.Features.Construction
 
         private void OnGUI()
         {
+            if (ProjectCE.Shared.UI.GameUi.Covered) return;
             if (_controller == null || !_controller.enabled) return;
             if (_label == null)
             {

@@ -746,6 +746,7 @@ namespace ProjectCE.Features.LocalMulti
 
         private void OnGUI()
         {
+            if (ProjectCE.Shared.UI.GameUi.Covered) return;
             if (isLocalPlayer || string.IsNullOrEmpty(_nickname)) return;
             var cam = Camera.main;
             if (cam == null) return;

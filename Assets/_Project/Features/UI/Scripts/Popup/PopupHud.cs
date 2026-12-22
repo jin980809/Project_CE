@@ -58,7 +58,8 @@ namespace ProjectCE.Features.UI
         {
             GUI.depth = -20;
             float s = GameUi.Scale;
-            DrawToasts(s);
+            // 팝업(접속 끊김 등)은 로딩 중에도 알려야 하므로 짧은 알림만 뺀다.
+            if (!GameUi.Covered) DrawToasts(s);
             var popup = GamePopup.Current;
             if (popup != null) DrawPopup(popup, s);
         }

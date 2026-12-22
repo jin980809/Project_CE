@@ -9,6 +9,26 @@ namespace ProjectCE.Shared.UI
     /// </summary>
     public static class GameUi
     {
+        // ---- 화면을 통째로 가린 것(로딩 화면)
+
+        static readonly System.Collections.Generic.HashSet<Object> covers = new System.Collections.Generic.HashSet<Object>();
+
+        /// <summary>
+        /// 로딩 화면이 게임 화면을 덮고 있다. 게임 HUD(OnGUI)는 로딩 화면(Canvas)보다 늘 위에 그려지므로,
+        /// 이때는 HUD마다 그리지 않는다(12-22 피드백: 로딩이 끝나기 전에 HUD가 먼저 보였다).
+        /// </summary>
+        public static bool Covered => covers.Count > 0;
+
+        /// <summary>화면을 덮는 쪽이 켜질 때 on, 사라질 때 off로 부른다.</summary>
+        public static void Cover(Object screen, bool on)
+        {
+            if (on) covers.Add(screen);
+            else covers.Remove(screen);
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetCovers() => covers.Clear();
+
         // ---- 색 (시안에서 뽑은 값)
 
         public static readonly Color Paper = new Color(242 / 255f, 238 / 255f, 227 / 255f);

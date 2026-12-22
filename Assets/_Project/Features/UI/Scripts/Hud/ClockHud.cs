@@ -24,6 +24,7 @@ namespace ProjectCE.Features.UI
 
         private void OnGUI()
         {
+            if (ProjectCE.Shared.UI.GameUi.Covered) return;
             if (Event.current.type != EventType.Repaint || PlayerFocus.BuildMenuOpen || IslandLoadProgress.Building) return;
             if (!_loaded)
             {

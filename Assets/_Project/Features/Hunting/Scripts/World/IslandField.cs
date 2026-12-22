@@ -5701,6 +5701,7 @@ namespace ProjectCE.Features.Hunting
 
         void OnGUI()
         {
+            if (ProjectCE.Shared.UI.GameUi.Covered) return;
             if (archer == null || Event.current.type != EventType.Repaint) return;
             // 시야 제한·흐림 같은 화면 덮개가 HUD·가방 창을 덮지 않게 다른 OnGUI(기본 0)보다 뒤에 그린다.
             GUI.depth = 10;

@@ -15,6 +15,7 @@ namespace ProjectCE.Features.UI
 
         private void OnGUI()
         {
+            if (ProjectCE.Shared.UI.GameUi.Covered) return;
             var info = FaintScreen.Current;
             if (!info.Active) return;
             FaintScreen.MarkDrawn();

@@ -65,7 +65,8 @@ namespace ProjectCE.Core
         private static KeyControl Control(GameAction action)
         {
             var keyboard = Keyboard.current;
-            if (keyboard == null || _capturing || _quietFrame == Time.frameCount) return null;
+            // 로딩 화면 뒤에서 가방이 열리거나 캐릭터가 움직이지 않게 한다.
+            if (keyboard == null || GameUi.Covered || _capturing || _quietFrame == Time.frameCount) return null;
             return keyboard[_keys[(int)action]];
         }
 
