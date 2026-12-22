@@ -107,7 +107,8 @@ powershell -ExecutionPolicy Bypass -File Server/deploy/deploy.ps1 -HostName <탄
 | 🔒 기획자 | `/api/v1/tables/admin/...` | 엑셀 올리기·검사, 비교, 배포·되돌리기, 원본 받기 |
 
 방 설정(최대 인원 6, 하트비트 주기 10초, 끊김 판단 30초, 지난 방 기록 보관 7일 등)은 `appsettings.json`의 `"Room"` 구역에서 바꿉니다 (`Rooms/RoomOptions.cs`).
-닫히거나 방장이 사라진 지 7일이 지난 방 기록은 서버가 하루에 한 번 지웁니다 (`Rooms/RoomCleanup.cs`). 월드와 저장본은 지우지 않습니다.
+닫히거나 방장이 사라진 지 7일이 지난 방 기록은 서버가 하루에 한 번 지웁니다 (`Infrastructure/DailyCleanup.cs`). 월드와 저장본은 지우지 않습니다.
+같은 때에 끝난 지 7일이 지난 로그인 기록(`Account:SessionKeepDays`)과 24시간이 지난 올리다 만 저장 파일(`World:AbandonedUploadHours`)도 지웁니다.
 방을 만들 때 `worldId`를 넣으면 그 월드의 참여 기록이 남고, 방 목록의 `joined`·`lastPlayedAt`이 채워집니다. (지금은 비워도 됨: 임시 로비용)
 
 기획 수치표 배포:

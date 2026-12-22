@@ -16,6 +16,9 @@ public sealed class FileSaveStorage : ISaveStorage
     private const byte GzipMagic1 = 0x1f;
     private const byte GzipMagic2 = 0x8b;
 
+    // 임시 파일 이름의 앞부분. 저장본(latest.gz, morning.gz)과 겹치지 않아야 정리할 때 저장본을 지우지 않는다.
+    private const string TempPrefix = "upload-";
+
     private readonly string _root;
 
     public FileSaveStorage(IOptions<WorldOptions> options, IHostEnvironment environment)
@@ -40,7 +43,7 @@ public sealed class FileSaveStorage : ISaveStorage
     {
         var dir = WorldDir(worldId);
         Directory.CreateDirectory(dir);
-        var tempPath = Path.Combine(dir, $"upload-{Guid.NewGuid():N}.tmp");
+        var tempPath = Path.Combine(dir, $"{TempPrefix}{Guid.NewGuid():N}.tmp");
 
         try
         {
@@ -128,6 +131,31 @@ public sealed class FileSaveStorage : ISaveStorage
         {
             Directory.Delete(dir, recursive: true);
         }
+    }
+
+    public int DeleteAbandoned(DateTime beforeUtc)
+    {
+        var deleted = 0;
+        foreach (var dir in Directory.EnumerateDirectories(_root))
+        {
+            try
+            {
+                foreach (var file in Directory.EnumerateFiles(dir, TempPrefix + "*"))
+                {
+                    if (File.GetLastWriteTimeUtc(file) < beforeUtc)
+                    {
+                        File.Delete(file);
+                        deleted++;
+                    }
+                }
+            }
+            catch (DirectoryNotFoundException)
+            {
+                // 보는 사이에 월드가 지워졌다.
+            }
+        }
+
+        return deleted;
     }
 
     private string WorldDir(long worldId) => Path.Combine(_root, worldId.ToString(CultureInfo.InvariantCulture));

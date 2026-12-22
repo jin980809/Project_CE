@@ -10,6 +10,7 @@ using CastEmber.Lobby.Api.Rooms;
 using CastEmber.Lobby.Api.Worlds;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace CastEmber.Lobby.Api.Tests;
 
@@ -244,6 +245,36 @@ public class WorldApiTests(LobbyApiFactory factory)
     }
 
     private sealed record Player(string Token, string Nickname);
+
+    [Fact]
+    public async Task 오래된_임시_파일만_지우고_저장본은_남긴다()
+    {
+        var owner = await NewPlayer();
+        var world = await CreateWorld(owner.Token, "정리할 섬");
+        (await Upload(owner.Token, world.WorldId, "morning", Gzip("{}"), 1, 1)).EnsureSuccessStatusCode();
+        var dir = Path.Combine(factory.SaveRoot, world.WorldId.ToString());
+        var saved = Directory.GetFiles(dir);
+        Assert.Equal(2, saved.Length);
+        var old = Path.Combine(dir, "upload-old.tmp");
+        var oldCopy = Path.Combine(dir, "upload-old.tmp.morning");
+        var uploading = Path.Combine(dir, "upload-now.tmp");
+        foreach (var file in new[] { old, oldCopy, uploading })
+        {
+            await File.WriteAllTextAsync(file, "x");
+        }
+
+        // 저장본은 아무리 오래돼도 지우면 안 된다.
+        foreach (var file in saved.Append(old).Append(oldCopy))
+        {
+            File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddDays(-30));
+        }
+
+        var deleted = factory.Services.GetRequiredService<ISaveStorage>().DeleteAbandoned(DateTime.UtcNow.AddHours(-24));
+
+        Assert.Equal(2, deleted);
+        Assert.Equal(saved.Append(uploading).Order(), Directory.GetFiles(dir).Order());
+        File.Delete(uploading);
+    }
 
     private async Task<Player> NewPlayer()
     {
