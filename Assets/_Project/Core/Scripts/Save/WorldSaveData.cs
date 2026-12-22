@@ -37,6 +37,10 @@ namespace ProjectCE.Core
         [JsonProperty("daysSurvived")]
         public int DaysSurvived { get; set; }
 
+        /// <summary>이 섬에서 탈출에 성공한 적이 있는지. 저장본을 올릴 때 서버에 같이 알린다.</summary>
+        [JsonProperty("escaped", DefaultValueHandling = DefaultValueHandling.Ignore)]
+        public bool Escaped { get; set; }
+
         [JsonProperty("savedAt")]
         public DateTimeOffset SavedAt { get; set; }
 

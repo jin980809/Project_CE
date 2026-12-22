@@ -81,7 +81,7 @@ public sealed class WorldService(
             tx);
         await tx.CommitAsync(ct);
 
-        return new WorldSummary(worldId, name, seed, GenVersion: 0, DaysSurvived: 0, ToUtc(now), Latest: null, Morning: null);
+        return new WorldSummary(worldId, name, seed, GenVersion: 0, DaysSurvived: 0, ToUtc(now), Latest: null, Morning: null, Escaped: false);
     }
 
     public async Task DeleteAsync(long accountId, long worldId, CancellationToken ct)
@@ -109,7 +109,7 @@ public sealed class WorldService(
     /// 저장본 올리기. 순서: 번호 미리 확인 → 임시 파일로 받기 → (잠금) 다시 확인 → 파일 교체 → DB 갱신.
     /// </summary>
     public async Task<SaveInfo> UploadAsync(
-        long accountId, long worldId, string? slotName, long? saveIndex, int? daysSurvived, int? genVersion,
+        long accountId, long worldId, string? slotName, long? saveIndex, int? daysSurvived, int? genVersion, bool escaped,
         long? contentLength, Stream body, CancellationToken ct)
     {
         if (!SaveSlotNames.TryParse(slotName, out var slot))
@@ -173,8 +173,11 @@ public sealed class WorldService(
             }
 
             await connection.ExecuteAsync(
-                "UPDATE world SET days_survived = @Days, gen_version = @Gen WHERE world_id = @WorldId",
-                new { Days = days, Gen = gen, WorldId = worldId },
+                """
+                UPDATE world SET days_survived = @Days, gen_version = @Gen, escaped_at = IF(@Escaped, COALESCE(escaped_at, @Now), escaped_at)
+                WHERE world_id = @WorldId
+                """,
+                new { Days = days, Gen = gen, Escaped = escaped, Now = now, WorldId = worldId },
                 tx);
             await tx.CommitAsync(ct);
 
@@ -306,11 +309,12 @@ public sealed class WorldService(
         r.DaysSurvived,
         ToUtc(r.CreatedAt),
         r.LatestIndex is { } li ? new SaveInfo(li, r.LatestSize!.Value, r.LatestSha256!, r.LatestDays!.Value, ToUtc(r.LatestSavedAt!.Value)) : null,
-        r.MorningIndex is { } mi ? new SaveInfo(mi, r.MorningSize!.Value, r.MorningSha256!, r.MorningDays!.Value, ToUtc(r.MorningSavedAt!.Value)) : null);
+        r.MorningIndex is { } mi ? new SaveInfo(mi, r.MorningSize!.Value, r.MorningSha256!, r.MorningDays!.Value, ToUtc(r.MorningSavedAt!.Value)) : null,
+        r.EscapedAt is not null);
 
     private const string WorldSelect =
         """
-        SELECT w.world_id AS WorldId, w.name AS Name, w.seed AS Seed, w.gen_version AS GenVersion, w.days_survived AS DaysSurvived, w.created_at AS CreatedAt,
+        SELECT w.world_id AS WorldId, w.name AS Name, w.seed AS Seed, w.gen_version AS GenVersion, w.days_survived AS DaysSurvived, w.escaped_at AS EscapedAt, w.created_at AS CreatedAt,
                l.save_index AS LatestIndex, l.size_bytes AS LatestSize, l.sha256 AS LatestSha256,
                l.days_survived AS LatestDays, l.saved_at AS LatestSavedAt,
                m.save_index AS MorningIndex, m.size_bytes AS MorningSize, m.sha256 AS MorningSha256,
@@ -327,6 +331,7 @@ public sealed class WorldService(
         public long Seed { get; init; }
         public int GenVersion { get; init; }
         public int DaysSurvived { get; init; }
+        public DateTime? EscapedAt { get; init; }
         public DateTime CreatedAt { get; init; }
         public long? LatestIndex { get; init; }
         public long? LatestSize { get; init; }
