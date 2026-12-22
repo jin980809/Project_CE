@@ -82,27 +82,81 @@ namespace ProjectCE.Features.Inventory
             return false;
         }
 
-        /// <summary>height(월드 y) 근처 줄기의 가운데. 그 높이에 줄기가 없으면 false.</summary>
+        /// <summary>
+        /// height(월드 y)에서 줄기를 가로로 자른 단면의 가운데. 그 높이에 줄기가 없으면 false.
+        /// 정점이 아니라 면을 자른다: 폴리곤을 줄인 참나무는 손 높이에 정점이 하나도 없어 줄기를 못 찾고 멀리서 캐졌다(12-22).
+        /// 갈라진 나무(판다누스)는 가운데가 줄기 사이 허공이 되므로 가장 가까운 껍질을 쓴다.
+        /// </summary>
         public static bool TryCenter(Collider[] colliders, float height, out Vector3 center)
         {
-            const float Band = .4f;
             var sum = Vector3.zero;
-            int count = 0;
+            float total = 0f;
+            Cuts.Clear();
             foreach (var c in colliders)
             {
                 if (!(c is MeshCollider trunk) || trunk.sharedMesh == null || !trunk.sharedMesh.isReadable) continue;
                 var matrix = trunk.transform.localToWorldMatrix;
-                foreach (var v in trunk.sharedMesh.vertices)
+                var points = trunk.sharedMesh.vertices;
+                for (int i = 0; i < points.Length; i++) points[i] = matrix.MultiplyPoint3x4(points[i]);
+                var index = trunk.sharedMesh.triangles;
+                for (int i = 0; i + 2 < index.Length; i += 3)
                 {
-                    var p = matrix.MultiplyPoint3x4(v);
-                    if (Mathf.Abs(p.y - height) > Band) continue;
-                    sum += p;
-                    count++;
+                    if (!Slice(points[index[i]], points[index[i + 1]], points[index[i + 2]], height, out var from, out var to)) continue;
+                    // 잘린 선의 길이만큼 쳐서, 면이 잘게 나뉜 쪽으로 가운데가 쏠리지 않게 한다.
+                    float length = Vector3.Distance(from, to);
+                    sum += (from + to) * (.5f * length);
+                    total += length;
+                    Cuts.Add((from, to));
                 }
             }
-            center = count > 0 ? sum / count : default;
+            bool found = total > 1e-4f;
+            center = found ? sum / total : default;
             center.y = height;
-            return count > 0;
+            if (found && !Inside(center)) center = NearestCut(center);
+            return found;
+        }
+
+        // 마지막으로 자른 단면의 선들. 매번 새 리스트를 만들지 않도록 재사용한다.
+        private static readonly List<(Vector3 From, Vector3 To)> Cuts = new List<(Vector3, Vector3)>();
+
+        // 단면의 선이 point를 둘러싸는지(한쪽으로 그은 선이 홀수 번 만나면 안).
+        private static bool Inside(Vector3 point)
+        {
+            bool inside = false;
+            foreach (var (a, b) in Cuts)
+                if (a.z > point.z != b.z > point.z && point.x < (b.x - a.x) * (point.z - a.z) / (b.z - a.z) + a.x) inside = !inside;
+            return inside;
+        }
+
+        private static Vector3 NearestCut(Vector3 point)
+        {
+            var best = point;
+            float nearest = float.PositiveInfinity;
+            foreach (var (a, b) in Cuts)
+            {
+                var along = b - a;
+                float t = along.sqrMagnitude > 1e-10f ? Mathf.Clamp01(Vector3.Dot(point - a, along) / along.sqrMagnitude) : 0f;
+                var on = a + along * t;
+                float distance = (on - point).sqrMagnitude;
+                if (distance >= nearest) continue;
+                nearest = distance;
+                best = on;
+            }
+            return best;
+        }
+
+        // 삼각형이 높이 height의 수평면과 만나는 선. 만나지 않으면 false.
+        private static bool Slice(Vector3 a, Vector3 b, Vector3 c, float height, out Vector3 from, out Vector3 to)
+        {
+            from = to = default;
+            bool aUp = a.y > height, bUp = b.y > height, cUp = c.y > height;
+            if (aUp == bUp && bUp == cUp) return false;
+            // 혼자 다른 쪽에 있는 꼭짓점에서 나머지 둘로 가는 변이 잘린다.
+            Vector3 alone = bUp == cUp ? a : aUp == cUp ? b : c;
+            Vector3 one = bUp == cUp ? b : a, two = aUp == bUp ? b : c;
+            from = Vector3.Lerp(alone, one, (height - alone.y) / (one.y - alone.y));
+            to = Vector3.Lerp(alone, two, (height - alone.y) / (two.y - alone.y));
+            return true;
         }
     }
 }

@@ -798,7 +798,13 @@ namespace ProjectCE.Features.Inventory
             // 누운 통나무는 줄기 위의 가장 가까운 점.
             if (_fall != null) return _fall.Nearest(playerPosition);
             Vector3 probe = playerPosition + Vector3.up * ChopHandHeight;
-            if (_trunk != null && TrunkTarget(probe, out var bark)) return bark;
+            if (_trunk != null)
+            {
+                if (TrunkTarget(probe, out var bark)) return bark;
+                // 그 높이에 줄기가 없으면(비탈 위·아래) 밑동. 아래의 감싸는 상자는 가지까지 들어가 줄기에서 몇 m 떨어진 허공을 가리킨다(12-22).
+                Vector3 foot = transform.position;
+                return new Vector3(foot.x, Mathf.Clamp(probe.y, foot.y, foot.y + ChopHandHeight), foot.z);
+            }
             if (IsRock && _renderers.Length > 0
                 && RockSurface(playerPosition, _renderers[0].bounds.center - playerPosition, float.PositiveInfinity, out var side)) return side;
             Vector3 target = transform.position;
