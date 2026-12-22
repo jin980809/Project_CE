@@ -99,6 +99,26 @@ public class WorldApiTests(LobbyApiFactory factory)
     }
 
     [Fact]
+    public async Task 탈출했다고_올린_월드는_그_뒤로도_탈출한_섬으로_남는다()
+    {
+        var owner = await NewPlayer();
+        var world = await CreateWorld(owner.Token, "탈출 섬");
+        var other = await CreateWorld(owner.Token, "남은 섬");
+        Assert.False(world.Escaped);
+
+        // 헤더를 모르는 예전 빌드
+        Assert.Equal(HttpStatusCode.OK, (await Upload(owner.Token, world.WorldId, "latest", Gzip("{}"), 1, 0)).StatusCode);
+        Assert.All(await ListWorlds(owner.Token), w => Assert.False(w.Escaped));
+
+        Assert.Equal(HttpStatusCode.OK, (await Upload(owner.Token, world.WorldId, "latest", Gzip("{}"), 2, 3, escaped: true)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Upload(owner.Token, world.WorldId, "morning", Gzip("{}"), 3, 4, escaped: false)).StatusCode);
+
+        var worlds = await ListWorlds(owner.Token);
+        Assert.True(worlds.Single(w => w.WorldId == world.WorldId).Escaped);
+        Assert.False(worlds.Single(w => w.WorldId == other.WorldId).Escaped);
+    }
+
+    [Fact]
     public async Task 고정_시드를_0으로_두면_월드마다_무작위_시드를_준다()
     {
         using var random = factory.WithWebHostBuilder(builder => builder.ConfigureAppConfiguration(config =>
@@ -307,7 +327,7 @@ public class WorldApiTests(LobbyApiFactory factory)
         return rooms!.SingleOrDefault(r => r.RoomId == roomId);
     }
 
-    private Task<HttpResponseMessage> Upload(string token, long worldId, string slot, byte[] file, long? saveIndex, int days, HttpClient? client = null, int? genVersion = GenVersion)
+    private Task<HttpResponseMessage> Upload(string token, long worldId, string slot, byte[] file, long? saveIndex, int days, HttpClient? client = null, int? genVersion = GenVersion, bool? escaped = null)
     {
         var request = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/worlds/{worldId}/saves/{slot}");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -320,6 +340,11 @@ public class WorldApiTests(LobbyApiFactory factory)
         if (genVersion is { } gen)
         {
             request.Headers.Add(WorldEndpoints.GenVersionHeader, gen.ToString());
+        }
+
+        if (escaped is { } flag)
+        {
+            request.Headers.Add(WorldEndpoints.EscapedHeader, flag ? "true" : "false");
         }
 
         request.Content = new ByteArrayContent(file);

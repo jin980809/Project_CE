@@ -96,10 +96,10 @@ powershell -ExecutionPolicy Bypass -File Server/deploy/deploy.ps1 -HostName <탄
 | POST 🔒 | `/api/v1/rooms/{roomId}/tickets/verify` | 참가표 확인 (방장). 주인의 계정 번호·닉네임을 받고 월드 참여 기록을 남김. 참가표는 서버 메모리에만 있어 재시작하면 다시 참가해야 함 |
 | POST 🔒 | `/api/v1/rooms/{roomId}/heartbeat` | 방장이 주기적으로 인원·버틴 일수·출발 여부 갱신. 끊기면 목록에서 빠짐 |
 | POST 🔒 | `/api/v1/rooms/{roomId}/close` | 방 닫기 (방장) |
-| GET 🔒 | `/api/v1/worlds` | 내 월드 목록 (최대 3개). 섬 시드·생성기 버전, 칸별 저장 번호·크기·SHA-256·버틴 일수 |
+| GET 🔒 | `/api/v1/worlds` | 내 월드 목록 (최대 3개). 섬 시드·생성기 버전, 탈출 여부(`escaped`), 칸별 저장 번호·크기·SHA-256·버틴 일수 |
 | POST 🔒 | `/api/v1/worlds` | 월드 만들기 (섬 시드는 서버가 정함) |
 | DELETE 🔒 | `/api/v1/worlds/{worldId}` | 월드 삭제 (클라우드 저장본도 삭제, 열린 방은 닫힘) |
-| PUT 🔒 | `/api/v1/worlds/{worldId}/saves/{slot}` | 저장본 올리기 (`slot` = `latest` 또는 `morning`). 본문 = gzip 파일, 헤더 `X-Save-Index`, `X-Days-Survived`, `X-Gen-Version`(섬 생성기 버전) |
+| PUT 🔒 | `/api/v1/worlds/{worldId}/saves/{slot}` | 저장본 올리기 (`slot` = `latest` 또는 `morning`). 본문 = gzip 파일, 헤더 `X-Save-Index`, `X-Days-Survived`, `X-Gen-Version`(섬 생성기 버전), 탈출한 섬이면 `X-Escaped: true` |
 | GET 🔒 | `/api/v1/worlds/{worldId}/saves/{slot}` | 저장본 받기. 헤더 `X-Save-Index`, `X-Days-Survived`, `X-Save-Sha256` |
 | GET | `/tables` | 기획 수치표 업로드 페이지 (브라우저) |
 | POST | `/api/v1/tables/current` | 이 빌드가 읽을 수 있는 가장 새 표. 없으면 204 |

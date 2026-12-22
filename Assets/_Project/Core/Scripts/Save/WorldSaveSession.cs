@@ -31,6 +31,7 @@ namespace ProjectCE.Core
             GenVersion = genVersion;
             TableVersion = tableVersion;
             _serverLatest = world.Latest?.SaveIndex ?? 0;
+            Escaped = world.Escaped;
         }
 
         public WorldSummary World { get; }
@@ -40,6 +41,15 @@ namespace ProjectCE.Core
         public int GenVersion { get; }
 
         public string TableVersion { get; }
+
+        /// <summary>
+        /// 이 섬에서 탈출에 성공한 적이 있는지. 저장본에 적혀서, 올리기가 실패해도 다음에 올릴 때 서버에 알려진다.
+        /// 한 번 켜지면 아침으로 되돌려도 꺼지지 않는다.
+        /// </summary>
+        public bool Escaped { get; private set; }
+
+        /// <summary>탈출 성공. 다음 저장부터 적힌다.</summary>
+        public void MarkEscaped() => Escaped = true;
 
         public SaveOpenPlan Plan { get; private set; }
 
@@ -93,6 +103,7 @@ namespace ProjectCE.Core
             }
 
             CheckBelongs(save);
+            Escaped |= save.Escaped;
             Current = save;
             return save;
         }
@@ -157,6 +168,7 @@ namespace ProjectCE.Core
             // 번호는 줄지 않는다: 아침 내용을 새 번호로 최신 칸에 쓴다. (서버도 같은 규칙)
             morning.SaveIndex = Store.NextIndex();
             morning.SavedAt = DateTimeOffset.UtcNow;
+            morning.Escaped = Escaped;
             WriteLocal(morning, morning: false);
             return morning;
         }
@@ -184,6 +196,7 @@ namespace ProjectCE.Core
                 GenVersion = GenVersion,
                 TableVersion = TableVersion,
                 DaysSurvived = Math.Max(0, daysSurvived),
+                Escaped = Escaped,
                 SavedAt = DateTimeOffset.UtcNow,
             };
 
@@ -247,7 +260,7 @@ namespace ProjectCE.Core
 
             try
             {
-                var info = await _api.UploadSaveAsync(World.WorldId, slot, bytes, header.SaveIndex, header.DaysSurvived, header.GenVersion, ct);
+                var info = await _api.UploadSaveAsync(World.WorldId, slot, bytes, header.SaveIndex, header.DaysSurvived, header.GenVersion, header.Escaped, ct);
                 Store.MarkUploaded(slot, info.SaveIndex);
                 _serverLatest = Math.Max(_serverLatest, info.SaveIndex);
             }

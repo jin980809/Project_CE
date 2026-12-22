@@ -126,7 +126,7 @@ namespace ProjectCE.Core.Api
         public Task DeleteWorldAsync(long worldId, CancellationToken ct = default) =>
             SendAsync("DELETE", $"/api/v1/worlds/{worldId}", null, null, null, DefaultTimeoutSeconds, ct);
 
-        public async Task<SaveInfo> UploadSaveAsync(long worldId, SaveSlot slot, byte[] gzip, long saveIndex, int daysSurvived, int genVersion, CancellationToken ct = default)
+        public async Task<SaveInfo> UploadSaveAsync(long worldId, SaveSlot slot, byte[] gzip, long saveIndex, int daysSurvived, int genVersion, bool escaped = false, CancellationToken ct = default)
         {
             if (gzip == null || gzip.Length == 0)
             {
@@ -139,6 +139,7 @@ namespace ProjectCE.Core.Api
                 ["X-Days-Survived"] = daysSurvived.ToString(CultureInfo.InvariantCulture),
                 ["X-Gen-Version"] = genVersion.ToString(CultureInfo.InvariantCulture),
             };
+            if (escaped) headers["X-Escaped"] = "true";
             var response = await SendAsync("PUT", SavePath(worldId, slot), gzip, "application/gzip", headers, SaveTimeoutSeconds, ct);
             return Parse<SaveInfo>(response.Body);
         }
