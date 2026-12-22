@@ -6,7 +6,7 @@ using UnityEngine.InputSystem;
 namespace ProjectCE.Features.Inventory
 {
     /// <summary>
-    /// 보관 상자 창. 상자 가까이서 E를 짧게 누르면 가방 창과 함께 열려, 가방 오른쪽에 상자 16칸이 붙는다.
+    /// 보관 상자 창. 상자 가까이서 E를 짧게 누르면 가방 창과 함께 열려, 가방 오른쪽에 상자 칸이 붙는다.
     /// - 가방 칸 좌클릭: 그 칸을 통째로 상자에 넣기, 우클릭: 1개만 넣기 (또는 상자 창으로 드래그, Shift는 절반)
     /// - 상자 칸 좌클릭: 통째로 가방에 꺼내기, 우클릭: 1개만 꺼내기 (또는 가방·퀵슬롯으로 드래그)
     ///   드래그를 놓는 판정은 InventoryWindow가 한다(ItemDrag).
