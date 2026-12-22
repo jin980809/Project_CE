@@ -428,23 +428,64 @@ namespace ProjectCE.Features.Inventory
             else GameUi.Solid(rect, new Color(.42f, .27f, .15f));
         }
 
-        // 타는 불은 아래를 붙인 채 위로만 일렁이고, 둘레가 은은하게 밝아진다. 꺼지면 돌과 그을린 장작만 남는다.
+        // 돌과 장작은 멈춘 그림 한 장이고, 불꽃은 미리 만들어 둔 48장(Station/Flames, 8×6)을 돌려 실제로 타오르게 한다(12-22 피드백).
+        // 장작 뒤에 큰 불꽃, 장작 앞에 작은 불꽃 둘을 두어 불이 장작을 감싼다. 꺼지면 그을린 장작과 돌만 남는다.
         private void DrawFlames(Rect rect, float s)
         {
             if (Event.current.type != EventType.Repaint) return;
-            bool lit = _station.IsRunning;
-            var picture = GameSkin.Get(lit ? "Station/CampfireOn" : "Station/CampfireOff");
-            if (picture == null) return;
-            if (lit)
+            var logs = GameSkin.Get("Station/CampfireOn");
+            if (logs == null) return;
+            var old = GUI.color;
+            float w = rect.width, h = rect.height, cx = rect.center.x;
+            // 돌 안쪽의 검은 재
+            var ash = new Rect(cx - w * .4f, rect.y + h * .48f, w * .8f, h * .46f);
+            Glow(ash, new Color(.07f, .035f, .02f, 1f));
+            Glow(ash, new Color(.07f, .035f, .02f, 1f));
+            if (!_station.IsRunning)
             {
-                float t = Time.unscaledTime;
-                float flicker = .5f + .25f * Mathf.Sin(t * 7.3f) + .25f * Mathf.Sin(t * 11.9f + 1.3f);
-                // 석쇠 위 음식까지 불빛이 닿게 넓게 퍼진다.
-                float r = rect.width * .62f + flicker * 6 * s;
-                Glow(new Rect(rect.center.x - r, rect.center.y - r, r * 2, r * 2), new Color(1f, .5f, .12f, .28f + .08f * flicker));
-                rect.yMin -= flicker * 5 * s;
+                GUI.color = old * new Color(.42f, .4f, .42f, 1f);
+                GUI.DrawTexture(rect, logs, ScaleMode.StretchToFill, true);
+                GUI.color = old;
+                return;
             }
-            GUI.DrawTexture(rect, picture, ScaleMode.StretchToFill, true);
+            float t = Time.unscaledTime;
+            float flicker = .5f + .25f * Mathf.Sin(t * 7.3f) + .25f * Mathf.Sin(t * 11.9f + 1.3f);
+            // 석쇠 위 음식까지 불빛이 닿게 넓게 퍼진다.
+            float r = w * .64f;
+            Glow(new Rect(cx - r, rect.center.y - r, r * 2, r * 2), new Color(1f, .5f, .12f, .28f + .1f * flicker));
+            Glow(new Rect(cx - w * .32f, rect.y + h * .54f, w * .64f, h * .36f), new Color(1f, .42f, .08f, .8f + .2f * flicker));
+            var flames = GameSkin.Get("Station/Flames");
+            float bottom = rect.y + h * .8f;
+            Flame(flames, new Rect(cx - w * .475f, bottom - h * 1.18f, w * .95f, h * 1.18f), 0);
+            // 돌은 움직이지 않고 불빛만 조금씩 밝아졌다 어두워진다.
+            float light = .9f + .1f * flicker;
+            GUI.color = old * new Color(light, light, light, 1f);
+            GUI.DrawTexture(rect, logs, ScaleMode.StretchToFill, true);
+            GUI.color = old * new Color(1f, 1f, 1f, .85f);
+            Flame(flames, new Rect(cx - w * .25f, bottom - h * .43f, w * .3f, h * .42f), 17);
+            Flame(flames, new Rect(cx - w * .03f, bottom - h * .38f, w * .26f, h * .36f), 31);
+            GUI.color = old;
+            Sparks(cx, bottom - h * .25f, w, h, t, s);
+        }
+
+        private static void Flame(Texture2D sheet, Rect rect, int offset)
+        {
+            if (sheet == null) return;
+            const int cols = 8, rows = 6;
+            int frame = ((int)(Time.unscaledTime * 28f) + offset) % (cols * rows);
+            GUI.DrawTextureWithTexCoords(rect, sheet, new Rect(frame % cols / (float)cols, 1f - (frame / cols + 1f) / rows, 1f / cols, 1f / rows), true);
+        }
+
+        // 불에서 튀어 올라 사그라지는 불티.
+        private static void Sparks(float x, float y, float w, float h, float t, float s)
+        {
+            for (int i = 0; i < 7; i++)
+            {
+                float turn = t * (.45f + .07f * i) + i * .37f, k = Mathf.Repeat(turn, 1f);
+                float seed = Mathf.Repeat(Mathf.Sin((Mathf.Floor(turn) + i * 17f) * 12.99f) * 437.5f, 1f) - .5f;
+                float px = x + (seed * .4f + Mathf.Sin(k * 7f + i) * .03f) * w, py = y - k * h * 1.05f, half = (1.8f - k) * 1.3f * s;
+                Glow(new Rect(px - half, py - half, half * 2, half * 2), new Color(1f, .75f - .3f * k, .3f, 1f - k * k));
+            }
         }
 
         // 구리 통: 두꺼운 구리 테두리와 네 모서리 못.
