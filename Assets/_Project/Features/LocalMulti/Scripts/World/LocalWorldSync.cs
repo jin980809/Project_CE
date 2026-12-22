@@ -52,6 +52,7 @@ namespace ProjectCE.Features.LocalMulti
             GroundItem.PickupGate = AllowPickup;
             GroundItem.CrackGate = AllowCrack;
             TerrainDig.RequestGate = RequestDig;
+            GroundItem.BuryGate = BuryItem;
         }
 
         private void Start()
@@ -66,7 +67,8 @@ namespace ProjectCE.Features.LocalMulti
             GroundItem.Spawned -= OnLocalSpawn;
             if (GroundItem.PickupGate == (System.Func<GroundItem, bool>)AllowPickup) GroundItem.PickupGate = null;
             if (GroundItem.CrackGate == (System.Func<GroundItem, bool>)AllowCrack) GroundItem.CrackGate = null;
-            if (TerrainDig.RequestGate == (System.Func<Vector3, bool>)RequestDig) TerrainDig.RequestGate = null;
+            if (TerrainDig.RequestGate == (System.Func<DigSpot, bool>)RequestDig) TerrainDig.RequestGate = null;
+            if (GroundItem.BuryGate == (System.Func<GroundItem, bool>)BuryItem) GroundItem.BuryGate = null;
             if (Instance == this) Instance = null;
         }
 
@@ -144,11 +146,26 @@ namespace ProjectCE.Features.LocalMulti
             });
         }
 
+        // 바닥 아이템이 흙에 덮였다(12-22): 방장 화면에서 덮였으면 모두에게서 지운다. 참가자는 방장 답을 기다린다.
+        private bool BuryItem(GroundItem item)
+        {
+            if (!NetworkClient.isConnected || item.NetId == 0) return false;
+            // 이미 누가 주웠으면(_claimed) 그 사람에게 날아가게 둔다.
+            if (NetworkServer.active && _claimed.Add(item.NetId))
+            {
+                _yielding.Remove(item.NetId);
+                NetworkServer.SendToReady(new Msg.ItemTaken { Id = item.NetId, By = -1 });
+            }
+            return true;
+        }
+
         // 땅 파기(12-10): 접속 중이면 내 화면에서 먼저 파지 않고 방장에게 묻는다(방장 포함). 허락되면 DigApplied로 모두 같이 판다.
-        private static bool RequestDig(Vector3 center)
+        private static bool RequestDig(DigSpot spot)
         {
             if (!NetworkClient.isConnected) return false;
-            NetworkClient.Send(new Msg.DigRequest { X = center.x, Z = center.z });
+            // 흙을 뺀 가방을 부탁보다 먼저 보고한다(방장이 흙이 진짜 빠졌는지 본다).
+            if (spot.Fill) HostAuthority.HostAuthorityClient.FlushReport();
+            NetworkClient.Send(new Msg.DigRequest { X = spot.x, Z = spot.y, Fill = spot.Fill });
             return true;
         }
 
@@ -218,18 +235,20 @@ namespace ProjectCE.Features.LocalMulti
                 Remaining = remainingLife.ToArray(), Durabilities = durabilities.ToArray(),
             });
 
-            // 판 땅: 처음 섬에 판 순서대로 다시 파면 같은 땅이 된다.
+            // 파거나 쌓은 땅: 처음 섬에 같은 순서로 다시 하면 같은 땅이 된다.
             var digs = TerrainDig.Current?.Digs;
             if (digs != null && digs.Count > 0)
             {
                 var xs = new float[digs.Count];
                 var zs = new float[digs.Count];
+                var fills = new bool[digs.Count];
                 for (int i = 0; i < digs.Count; i++)
                 {
                     xs[i] = digs[i].x;
                     zs[i] = digs[i].y;
+                    fills[i] = digs[i].Fill;
                 }
-                conn.Send(new Msg.DigSnapshot { Xs = xs, Zs = zs });
+                conn.Send(new Msg.DigSnapshot { Xs = xs, Zs = zs, Fills = fills });
             }
         }
 
@@ -272,6 +291,7 @@ namespace ProjectCE.Features.LocalMulti
             NetworkClient.ReplaceHandler<Msg.ItemSnapshot>(OnItemSnapshot);
             NetworkClient.ReplaceHandler<Msg.DigApplied>(OnDigApplied);
             NetworkClient.ReplaceHandler<Msg.DigSnapshot>(OnDigSnapshot);
+            NetworkClient.ReplaceHandler<Msg.FillRefused>(OnFillRefused);
             NetworkClient.ReplaceHandler<Msg.RequestDenied>(OnRequestDenied);
         }
 
@@ -426,20 +446,34 @@ namespace ProjectCE.Features.LocalMulti
 
         private static void OnServerDig(NetworkConnectionToClient conn, Msg.DigRequest msg)
         {
-            // 방장 판정: 삽을 가졌고 손이 닿는지, 방장 섬에서 거기를 팔 수 있는지(물가·깊이·건물). 허락한 순서가 곧 모두가 파는 순서.
-            if (!HostAuthority.HostAuthorityServer.AllowDig(conn, new Vector3(msg.X, 0f, msg.Z))) return;
-            NetworkServer.SendToReady(new Msg.DigApplied { X = msg.X, Z = msg.Z });
+            // 방장 판정: 삽을 가졌고(쌓기는 흙이 빠졌고) 손이 닿는지, 방장 섬에서 거기를 바꿀 수 있는지(물가·깊이·건물). 허락한 순서가 곧 모두가 바꾸는 순서.
+            var center = new Vector3(msg.X, 0f, msg.Z);
+            if (msg.Fill)
+            {
+                // 없는 흙으로 부탁했으면(조작) 쌓지도 돌려주지도 않는다.
+                if (!HostAuthority.HostAuthorityServer.AllowSpend(conn, ResourceType.Soil, TerrainDig.SoilPerDig, "흙 쌓기")) return;
+                if (!HostAuthority.HostAuthorityServer.AllowFill(conn, center))
+                {
+                    HostAuthority.HostAuthorityServer.Granted(conn, ResourceType.Soil, TerrainDig.SoilPerDig);
+                    conn.Send(new Msg.FillRefused());
+                    return;
+                }
+            }
+            else if (!HostAuthority.HostAuthorityServer.AllowDig(conn, center)) return;
+            NetworkServer.SendToReady(new Msg.DigApplied { X = msg.X, Z = msg.Z, Fill = msg.Fill });
         }
 
         // ---- 모두 ----
 
-        private static void OnDigApplied(Msg.DigApplied msg) => TerrainDig.ApplyRemote(new Vector2(msg.X, msg.Z));
+        private static void OnDigApplied(Msg.DigApplied msg) => TerrainDig.ApplyRemote(new DigSpot(msg.X, msg.Z, msg.Fill));
+
+        private static void OnFillRefused(Msg.FillRefused msg) => TerrainDig.NotifyFillRefused();
 
         private static void OnDigSnapshot(Msg.DigSnapshot msg)
         {
-            if (NetworkServer.active || msg.Xs == null || msg.Zs == null) return; // 방장 땅이 기준
-            var digs = new Vector2[Mathf.Min(msg.Xs.Length, msg.Zs.Length)];
-            for (int i = 0; i < digs.Length; i++) digs[i] = new Vector2(msg.Xs[i], msg.Zs[i]);
+            if (NetworkServer.active || msg.Xs == null || msg.Zs == null || msg.Fills == null) return; // 방장 땅이 기준
+            var digs = new DigSpot[Mathf.Min(msg.Xs.Length, msg.Zs.Length, msg.Fills.Length)];
+            for (int i = 0; i < digs.Length; i++) digs[i] = new DigSpot(msg.Xs[i], msg.Zs[i], msg.Fills[i]);
             TerrainDig.ReplaceAllRemote(digs);
         }
 

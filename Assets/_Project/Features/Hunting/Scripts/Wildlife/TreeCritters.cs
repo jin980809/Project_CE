@@ -789,6 +789,13 @@ namespace ProjectCE.Features.Hunting
             return best;
         }
 
+        // 땅에 떨어진 죽은 다람쥐·새 가운데 where인 자리에 있는 것(흙에 덮인 몸을 없앨 때).
+        internal void CollectDead(List<object> into, System.Predicate<Vector3> where)
+        {
+            foreach (var c in critters)
+                if (c.state == State.Dead && !c.carried && c.body != null && where(Middle(c))) into.Add(c);
+        }
+
         // Takes the body away; arrows stuck in it are its children and go with it.
         internal void Remove(Critter c)
         {

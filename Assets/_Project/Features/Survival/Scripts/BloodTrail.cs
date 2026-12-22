@@ -170,7 +170,7 @@ namespace ProjectCE.Features.Survival
             // 핏자국이 없을 때도 본 수는 올려 둔다(나중에 구덩이 바닥에 떨어진 피를 지우지 않게).
             for (int d = seenDigs; d < count && drops.Count > 0; d++)
             {
-                var at = digs[d];
+                var at = digs[d].At;
                 drops.RemoveAll(drop => !drop.Attached && (new Vector2(drop.Position.x, drop.Position.z) - at).sqrMagnitude < reach * reach);
             }
             seenDigs = count;

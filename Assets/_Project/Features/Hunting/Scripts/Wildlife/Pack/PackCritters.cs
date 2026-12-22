@@ -357,6 +357,13 @@ namespace ProjectCE.Features.Hunting
             if (i >= 0) Remove(i);
         }
 
+        /// <summary>where인 자리의 죽은 게를 없앤다(흙에 덮였을 때).</summary>
+        public void RemoveDeadCrabs(System.Predicate<Vector3> where)
+        {
+            for (int i = critters.Count - 1; i >= 0; i--)
+                if (critters[i].kind == Kind.Crab && critters[i].dead && critters[i].body && where(critters[i].body.position)) Remove(i);
+        }
+
         /// <summary>장면의 상어 전부(살아 있는 것과 떠 있는 죽은 것).</summary>
         public void CollectSharks(List<Critter> into)
         {

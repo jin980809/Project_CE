@@ -163,12 +163,14 @@ namespace ProjectCE.Features.LocalMulti
             int count = digs?.Count ?? 0;
             var xs = new float[count];
             var zs = new float[count];
+            var fills = new bool[count];
             for (int i = 0; i < count; i++)
             {
                 xs[i] = digs[i].x;
                 zs[i] = digs[i].y;
+                fills[i] = digs[i].Fill;
             }
-            SendToGuests(new Msg.DigSnapshot { Xs = xs, Zs = zs });
+            SendToGuests(new Msg.DigSnapshot { Xs = xs, Zs = zs, Fills = fills });
         }
 
         // 되돌리기 전에 손댄 것과 지금 손댄 것을 모두 보낸다. 지금 목록에 없으면 처음 상태로 돌아온 것.

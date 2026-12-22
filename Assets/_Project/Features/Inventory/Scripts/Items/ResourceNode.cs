@@ -245,7 +245,7 @@ namespace ProjectCE.Features.Inventory
                     if (Grid.TryGetValue(new Vector2Int(x, y), out var cell)) results.AddRange(cell);
         }
 
-        // 다시 나타날 자리를 팠으면 기다렸다가 다시 본다(판 땅은 메워지지 않으므로 사실상 다시 안 자람).
+        // 다시 나타날 자리를 팠으면 기다렸다가 다시 본다(흙으로 메워도 판 자리로 남으므로 사실상 다시 안 자람).
         private const float RegrowRetry = 60f;
         private float _nextDugCheck;
 

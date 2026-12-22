@@ -64,6 +64,7 @@
     { "id": "shell_sea_water", "name": "껍데기에 담긴 바닷물", "category": "drink", "stack": 10, "hold": false, "legacy": "ShellSeaWater" },
     { "id": "shell_pond_water", "name": "껍데기에 담긴 연못 물", "category": "drink", "stack": 10, "hold": false, "legacy": "ShellPondWater" },
     { "id": "shell_boiled_water", "name": "껍데기에 담긴 끓인 물", "category": "drink", "stack": 10, "hold": false, "legacy": "ShellBoiledWater" },
+    { "id": "soil", "name": "흙", "category": "material", "stack": 30, "hold": false, "legacy": "Soil" },
     { "id": "hat_red", "sheet": 6901, "category": "equipment", "hold": false, "legacy": "HatRed" },
     { "id": "hat_navy", "sheet": 6902, "category": "equipment", "hold": false, "legacy": "HatNavy" },
     { "id": "hat_white", "sheet": 6903, "category": "equipment", "hold": false, "legacy": "HatWhite" },

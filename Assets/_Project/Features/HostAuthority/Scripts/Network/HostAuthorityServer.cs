@@ -590,6 +590,31 @@ namespace ProjectCE.Features.HostAuthority
         /// </summary>
         public static bool AllowDig(NetworkConnectionToClient conn, Vector3 center)
         {
+            bool ok = CheckDig(conn, center);
+            // 판 사람 PC가 곧 흙을 바닥에 만든다. 거절했으면 그 흙도 막는다(AllowSpawn).
+            if (conn != null && !(conn is LocalConnectionToClient))
+                for (int i = 0; i < TerrainDig.SoilPerDig; i++)
+                    HostPlayers.GetOrCreate(conn.connectionId)?.ExpectSpawn(ResourceType.Soil, 1, Time.unscaledTime, ok);
+            return ok;
+        }
+
+        /// <summary>방장: 참가자가 흙을 쌓아도 되는지(방장 섬에서 쌓을 수 있는 자리이고 손이 닿음). 흙이 빠졌는지는 <see cref="AllowSpend"/>로 먼저 본다.</summary>
+        public static bool AllowFill(NetworkConnectionToClient conn, Vector3 center)
+        {
+            if (!Finite(center)) return false;
+            if (!TerrainDig.CanFill(center, out var why))
+            {
+                Debug.Log($"[HostAuthority] 접속 {conn?.connectionId} 흙 쌓기 거절: {why}");
+                return false;
+            }
+            if (conn == null || conn is LocalConnectionToClient) return true;
+            var at = PositionOf(conn);
+            if (at != null) center.y = at.Value.y;
+            return InReach(conn, center, ReachRule.Dig, "흙 쌓기");
+        }
+
+        private static bool CheckDig(NetworkConnectionToClient conn, Vector3 center)
+        {
             if (!Finite(center)) return false;
             if (!TerrainDig.CanDig(center, out var why))
             {
