@@ -9,7 +9,7 @@ namespace ProjectCE.Features.Survival
     //   폭풍우는 목표를 낮추고, 여행복은 추울 때 체온이 식는 속도를 늦춘다.
     // - 쉴 때: 정상 장소면 36.5(날씨 무관), 낮에 그늘이 없으면 더 덥고, 밤에 따뜻하지 않으면 그때 목표보다 더 춥다.
     // - 35.5°C 이하면 저체온, 38.0°C 이상이면 고체온.
-    //   저체온이 30초 이어지면 초당 0.6 × (35.5 − 목표 체온)만큼 HP가 준다(목표가 낮을수록, 즉 날씨가 험할수록 빨리).
+    //   저체온이 30초 이어지면 초당 0.6 × (35.5 − 목표 체온)만큼 HP가 준다(목표가 낮을수록, 즉 날씨가 험할수록 빨리, 초당 1까지 12-22).
     //   고체온은 예전 규칙 그대로(일정 시간 뒤 고정량).
     //   (이동·작업 속도 감소는 SurvivorVitals가 Condition을 읽어 넣는다.)
     public sealed class SurvivorTemperature
@@ -62,7 +62,7 @@ namespace ProjectCE.Features.Survival
                     case State.Hypothermia:
                         if (abnormalTime < tuning.HypothermiaDamageDelay) return 0;
                         // 몸을 녹이는 중이라 목표가 기준보다 높으면 더 줄지 않는다.
-                        return tuning.HypothermiaDamagePerDegree * Mathf.Max(0, tuning.HypothermiaAt - Target);
+                        return Mathf.Min(SurvivalTuning.HypothermiaDamageMax, tuning.HypothermiaDamagePerDegree * Mathf.Max(0, tuning.HypothermiaAt - Target));
                     case State.Hyperthermia:
                         return abnormalTime >= tuning.HyperthermiaDamageDelay && heatLost < tuning.HyperthermiaDamageMax ? tuning.HyperthermiaDamage : 0;
                     default:

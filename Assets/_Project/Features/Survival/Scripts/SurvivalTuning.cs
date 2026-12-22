@@ -252,10 +252,15 @@ namespace ProjectCE.Features.Survival
         public float HyperthermiaAt => Hundredth(BodyTemp.HighThreshold) ?? float.PositiveInfinity;
         public float HypothermiaDamageDelay => BodyTemp.HPLossDelaySeconds ?? 0;
         public float HypothermiaDamagePerDegree => BodyTemp.LowTempHPLossPerDegreeValue ?? 0;
+        /// <summary>
+        /// 저체온으로 1초에 잃는 체력의 최대(12-22 사용자). 밤에 물속이면 목표 체온이 30도까지 내려가 1초에 3.3씩 줄어
+        /// 가득 찬 체력도 30초 만에 바닥났다. 시트에 없는 값이라 코드에 둔다.
+        /// </summary>
+        public const float HypothermiaDamageMax = 1f;
         public float HyperthermiaDamageDelay => _hyperthermiaDamageDelay;
         /// <summary>고체온 초당 체력 감소. 시트 체온 줄의 HPLossPerSec(저체온은 LowTempHPLossPerDegree로 따로 계산).</summary>
         public float HyperthermiaDamage => BodyTemp.HPLossPerSecValue ?? 0;
-        /// <summary>고체온 한 번에 잃는 체력의 최대(GlobalConfig HeatMaxHPBlock, 4000 = 40). 저체온은 상한이 없다.</summary>
+        /// <summary>고체온 한 번에 잃는 체력의 최대(GlobalConfig HeatMaxHPBlock, 4000 = 40). 저체온은 잃는 양에는 상한이 없고 1초에 잃는 양만 <see cref="HypothermiaDamageMax"/>까지다.</summary>
         public float HyperthermiaDamageMax => Hundredth(Tables.Config.HeatMaxHPBlock) ?? float.PositiveInfinity;
 
         // ── 시트 StatusEffect (4001 출혈 · 4002 중독 · 4006 골절) ──

@@ -101,6 +101,8 @@ namespace ProjectCE.Features.Hunting
         bool Resting => rest != RestPose.None;
         // 허기가 낮아졌다는 알림을 한 번만 하려고 지난 단계를 기억한다(0 보통, 1 배고픔, 2 굶주림).
         int hungerStage;
+        // 저체온으로 체력이 줄기 시작한 것을 알렸는지. 멎으면 다시 false.
+        bool coldHurtTold;
         // 퀵슬롯으로 드는 횃불(아이템).
         SurvivorTorch torch;
         // ---- 근접 전투·창 낚시 (돌 창, R&D 10번. 돌칼·방패는 12-08 삭제)
@@ -4695,6 +4697,11 @@ namespace ProjectCE.Features.Hunting
             int stage = Vitals.HungerNoticeStage;
             if (stage > hungerStage) camp.Notify(stage == 2 ? "굶주려서 체력이 줄고 있어요. 무엇이든 먹어야 해요" : "배가 고파요");
             hungerStage = stage;
+            // 12-22: 저체온 피해는 화면 가장자리 표시만으로 알기 어려워 "갑자기 죽었다"고 느꼈다. 줄기 시작할 때 한 번 알린다.
+            bool coldHurt = Vitals.Cold && Warmth.Hurting;
+            if (coldHurt && !coldHurtTold)
+                camp.Notify(Warmth.InWater ? "몸이 얼어 체력이 줄고 있어요. 물에서 나와 불 곁으로 가세요" : "몸이 얼어 체력이 줄고 있어요. 불 곁으로 가세요");
+            coldHurtTold = coldHurt;
         }
 
         bool NearWarmFire()
