@@ -5,7 +5,7 @@ namespace ProjectCE.Features.LocalMulti
 {
     /// <summary>
     /// 아바타 하나의 머리 위 말풍선들. 새 말이 맨 아래, 앞의 말은 위로 밀린다. 남이 쓰는 중이면 맨 아래에 "..." 구름을 띄운다.
-    /// 남의 묶음은 맨 위에 이름을 적고 멀수록 작게 그린다(12-21). 다른 사람 것과 겹치지 않는 자리는 ChatHud가 정한다.
+    /// 남의 것은 멀수록 작게 그린다(12-21). 다른 사람 것과 겹치지 않는 자리는 ChatHud가 정한다.
     /// 화면에 그리므로 벽이나 언덕에 가려도 보인다(12-21 결정). NetworkSurvivor가 실행 중에 붙인다.
     /// </summary>
     internal sealed class ChatBubbles : MonoBehaviour
@@ -25,38 +25,25 @@ namespace ProjectCE.Features.LocalMulti
         private const float RangeSlack = 2f;
         // 이 거리(m)까지는 원래 크기, 들리는 끝(ChatRules.Range)에서 FarScale까지 작아진다. 한글을 읽을 수 있게 MinFont보다 작아지지는 않는다.
         private const float NearRange = 5f, FarScale = .6f;
-        private const float BaseFont = 15f, NameFont = 12f;
+        private const float BaseFont = 15f;
         private const int MinFont = 11;
         // 비켜 가는 빠르기(클수록 빠름).
         private const float ShiftSharpness = 14f;
 
-        // 크림색 말풍선 위에서 읽히는 진한 색들. 들어온 순서(Slot)로 고르므로 모든 사람 화면에서 같다.
-        private static readonly Color[] NameColors =
-        {
-            new Color(.72f, .2f, .16f), new Color(.1f, .4f, .68f), new Color(.16f, .47f, .2f), new Color(.52f, .26f, .64f),
-            new Color(.7f, .38f, .04f), new Color(.05f, .46f, .48f), new Color(.72f, .2f, .46f), new Color(.38f, .34f, .16f),
-        };
-
         private readonly List<Line> _lines = new List<Line>(ChatRules.MaxStack);
         private NetworkSurvivor _avatar;
-        private GUIStyle _style, _nameStyle;
+        private GUIStyle _style;
         private float _scale;
         private int _font;
         private bool _writing;
-        private string _name, _measuredName;
-        private int _measuredNameFont;
-        private Vector2 _nameSize;
         private Vector2 _shift;
-        private int _shownFrame = -10, _namedFrame = -10;
+        private int _shownFrame = -10;
 
         /// <summary>내가 입력하는 동안 구름이 차지한 높이와 너비(픽셀). 말풍선은 그 위로 올라가고, 남의 말풍선은 비켜 간다.</summary>
         internal float Lift { get; set; }
         internal float LiftWidth { get; set; }
 
         internal ChatSpot Spot { get; } = new ChatSpot();
-
-        /// <summary>말풍선 안에 이름이 떠 있는지. 그동안 머리 위 이름표는 숨긴다.</summary>
-        internal bool ShowsName => Time.frameCount - _namedFrame <= 1;
 
         internal void Init(NetworkSurvivor avatar) => _avatar = avatar;
 
@@ -85,9 +72,6 @@ namespace ProjectCE.Features.LocalMulti
             if (screen.z <= 0f) return false;
 
             PickSize(distance);
-            _name = mine || _lines.Count == 0 || string.IsNullOrEmpty(_avatar.Nickname) ? null : _avatar.ShownName;
-            if (_name != null) _namedFrame = Time.frameCount;
-
             float s = _scale, width = 0f, height = 0f;
             if (_writing)
             {
@@ -103,8 +87,8 @@ namespace ProjectCE.Features.LocalMulti
             if (_lines.Count > 0 && !_writing && Lift <= 0f) height += ChatArt.BubbleTailSize(s);
 
             Spot.X = screen.x;
-            // 이름표가 보이는 동안(쓰는 중 표시만 있을 때)에는 그 위에서 시작한다.
-            Spot.Bottom = Screen.height - screen.y - (mine || _name != null ? 0f : 16f * ChatArt.Scale);
+            // 남의 것은 이름표 위에서 시작한다.
+            Spot.Bottom = Screen.height - screen.y - (mine ? 0f : 16f * ChatArt.Scale);
             Spot.Width = Mathf.Max(width, LiftWidth);
             Spot.Height = height + Lift;
             Spot.Distance = mine ? -1f : distance;
@@ -121,7 +105,7 @@ namespace ProjectCE.Features.LocalMulti
             _shownFrame = Time.frameCount;
 
             float s = _scale, x = Spot.X + _shift.x, y = Spot.Bottom + _shift.y - Lift;
-            // 위로 올라간 묶음은 바로 아래가 다른 사람 말풍선이라 꼬리가 그 사람을 가리키게 된다. 이름으로만 알아본다.
+            // 위로 올라간 묶음은 바로 아래가 다른 사람 말풍선이라 꼬리가 그 사람을 가리키게 된다.
             bool tail = !_writing && Lift <= 0f && !Spot.Raised;
             if (_writing) y = DrawWriting(x, y, s);
             else if (Lift <= 0f) y -= ChatArt.BubbleTailSize(s);
@@ -138,22 +122,13 @@ namespace ProjectCE.Features.LocalMulti
             float wanted = Mathf.Max(MinFont, BaseFont * ChatArt.Scale * Mathf.Lerp(1f, FarScale, Mathf.InverseLerp(NearRange, ChatRules.Range, distance)));
             if (Mathf.Abs(wanted - _font) > .7f) _font = Mathf.RoundToInt(wanted);
             _scale = _font / BaseFont;
-            if (_style == null)
-            {
-                _style = ChatArt.TextStyle(_avatar.ChatFont);
-                _nameStyle = new GUIStyle(_style) { alignment = TextAnchor.UpperLeft, wordWrap = false, clipping = TextClipping.Clip, fontStyle = FontStyle.Bold };
-                _nameStyle.normal.textColor = NameColors[Mathf.Abs(_avatar.Slot % NameColors.Length)];
-            }
+            if (_style == null) _style = ChatArt.TextStyle(_avatar.ChatFont);
             _style.fontSize = _font;
-            _nameStyle.fontSize = Mathf.Max(MinFont - 1, Mathf.RoundToInt(NameFont * _scale));
         }
 
         private static float LineGap(float s) => 5f * s;
 
         private static float WritingHeight(float s) => ChatArt.CloudTailSize(s) + ChatArt.CloudEdgeSize(s) * 2f + 12f * s;
-
-        // 이름은 묶음의 맨 위(가장 먼저 한 말)에만 적는다.
-        private bool HasName(int i) => i == 0 && _name != null;
 
         private Vector2 BoxSize(int i)
         {
@@ -164,18 +139,7 @@ namespace ProjectCE.Features.LocalMulti
                 line.MeasuredFont = _font;
                 line.Size = ChatArt.Measure(_style, line.Text, 0f, MaxTextWidth * s);
             }
-            var size = line.Size;
-            if (HasName(i))
-            {
-                if (_measuredName != _name || _measuredNameFont != _nameStyle.fontSize)
-                {
-                    _measuredName = _name;
-                    _measuredNameFont = _nameStyle.fontSize;
-                    _nameSize = ChatArt.Measure(_nameStyle, _name, 0f, MaxTextWidth * s);
-                }
-                size = new Vector2(Mathf.Max(size.x, _nameSize.x), size.y + _nameSize.y);
-            }
-            return size + new Vector2(24f, 14f) * s;
+            return line.Size + new Vector2(24f, 14f) * s;
         }
 
         // 말풍선 하나를 그리고 다음 것이 놓일 아래쪽 자리를 돌려준다.
@@ -190,11 +154,6 @@ namespace ProjectCE.Features.LocalMulti
             var old = GUI.color;
             GUI.color = new Color(1f, 1f, 1f, alpha);
             var text = new Rect(rect.x + 12f * s, rect.y + 7f * s, rect.width - 24f * s, rect.height - 14f * s);
-            if (HasName(i))
-            {
-                GUI.Label(new Rect(text.x, text.y, text.width, _nameSize.y), _name, _nameStyle);
-                text.yMin += _nameSize.y;
-            }
             GUI.Label(text, line.Text, _style);
             GUI.color = old;
             return rect.y - LineGap(s);

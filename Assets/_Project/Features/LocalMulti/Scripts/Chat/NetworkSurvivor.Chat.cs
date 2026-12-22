@@ -24,9 +24,6 @@ namespace ProjectCE.Features.LocalMulti
 
         internal ChatBubbles Bubbles => _bubbles;
 
-        /// <summary>이름표와 말풍선에 적는 이름.</summary>
-        internal string ShownName => _down ? _nickname + " (기절)" : _nickname;
-
         private void StartChat()
         {
             _bubbles = gameObject.AddComponent<ChatBubbles>();
