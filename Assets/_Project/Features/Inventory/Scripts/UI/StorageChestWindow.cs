@@ -77,10 +77,14 @@ namespace ProjectCE.Features.Inventory
                 if (_chest == null || !_window.IsOpen || _chest.DistanceTo(transform.position) > CloseRange) Close();
                 return;
             }
-            // 작업대도 가까이 있으면 E는 작업대 몫이다. WorkbenchWindow가 작업대를 열면서 이 상자도 옆에 붙인다(12-18).
-            if (!PlayerFocus.InteractTaken && !(_worker != null && _worker.IsBusy) && WorkbenchWindow.Nearest(transform.position) == null)
+            // 작업대가 옆에 있어도 상자를 보고 있으면 상자를 연다(12-23 사용자). 작업대를 열면 이 상자도 옆에 붙는 것(12-18)은 그대로다.
+            if (!PlayerFocus.InteractTaken && !(_worker != null && _worker.IsBusy))
                 _near = StorageChest.Nearest(transform.position);
-            if (_near != null) _offer.Show(_near.transform.position);
+            if (_near != null)
+            {
+                InteractFacing.FrontOf(_near.transform, StorageChest.Size, out float angle);
+                _offer.Show(angle, _near.DistanceTo(transform.position));
+            }
             if (GameKeys.Pressed(GameAction.Interact)) _pressedAt = Time.unscaledTime;
             if (!GameKeys.Released(GameAction.Interact) || _pressedAt < 0) return;
             bool tap = Time.unscaledTime - _pressedAt <= TapSeconds;
