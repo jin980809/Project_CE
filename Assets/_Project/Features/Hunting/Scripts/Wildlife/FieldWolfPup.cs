@@ -221,6 +221,8 @@ namespace ProjectCE.Features.Hunting
 
         // 굴 둥지에 눕혀 둔 새끼(12-17): 돌아다니거나 달아나지 않고 그 자리에서 쉰다(REST).
         bool nested;
+        /// <summary>다른 동물에게 밀려도 되는지. 굴 둥지에 누운 새끼는 그 자리에 둔다(IslandField.Separate).</summary>
+        internal bool Yields => !nested;
 
         public void Nest()
         {
@@ -240,6 +242,8 @@ namespace ProjectCE.Features.Hunting
             clock += dt;
             timer -= dt;
             travelSpeed = 0;
+            calm -= dt;
+            if (state != State.Flee) corner.Reset();
             float distance = Flat(player - body.position).magnitude;
             switch (state)
             {
@@ -251,7 +255,7 @@ namespace ProjectCE.Features.Hunting
                         speed = 0;
                         break;
                     }
-                    if (running && distance < HearRange || distance < FleeNear && Sees(player))
+                    if (calm <= 0 && distance < (running ? HearRange : FleeNear) && Sees(player))
                     {
                         Scare(player);
                         break;
@@ -281,14 +285,20 @@ namespace ProjectCE.Features.Hunting
                 case State.Flee:
                     if (distance < SafeDistance) threat = player;
                     Run(dt);
-                    if (timer <= 0 && distance > SafeDistance) BeginRest();
+                    // 갇혀서 더 못 달아나면 그 자리에서 쉰다. 예전에는 사람이 멀어질 때까지 끝없이 뛰었다(12-23 사용자).
+                    if (corner.Cornered(body.position, dt))
+                    {
+                        calm = IslandField.CalmAfter;
+                        BeginRest();
+                    }
+                    else if (timer <= 0 && distance > SafeDistance) BeginRest();
                     else if (timer <= 0) timer = 1;
                     break;
             }
             Animate(dt);
         }
 
-        bool Sees(Vector3 player) => island.ClearLine(body.position + Vector3.up * .3f, player + Vector3.up * 1.2f);
+        bool Sees(Vector3 player) => island.Aware(body.position, .3f, player);
 
         void BeginRest()
         {
@@ -308,6 +318,9 @@ namespace ProjectCE.Features.Hunting
         }
 
         // 위협 반대쪽으로 달아나되, 굴 둘레(Leash)를 넘으면 굴 쪽으로 돌아 달린다(굴 안을 맴돌며 피함).
+        float calm;
+        IslandField.CornerWatch corner;
+
         void Run(float dt)
         {
             float target = FleeSpeed * Scale;

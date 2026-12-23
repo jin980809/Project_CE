@@ -26,6 +26,7 @@ namespace ProjectCE.Features.Hunting
             {
                 Land = at => (GroundAt(at, out var point), point),
                 Blocked = ObstacleAt,
+                Aware = Aware,
                 Bite = (from, push, damage) => !Health.Fainted && Gore(from, push, damage),
                 Venom = () => Effects.Apply(SurvivorStatusEffects.Effect.Venom),
                 Notify = text => camp?.Notify(text),

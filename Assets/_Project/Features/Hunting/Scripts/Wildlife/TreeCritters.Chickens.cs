@@ -153,9 +153,12 @@ namespace ProjectCE.Features.Hunting
             c.timer -= dt;
             c.veerTime -= dt;
             c.hopWait -= dt;
+            c.calm -= dt;
+            if (!c.fleeing) c.corner.Reset();
+            bool penned = c.fleeing && c.corner.Cornered(at, dt);
             // 쉬는 동안에는 두 배로 빨리 기운을 찾는다.
             c.chased = c.fleeing ? c.chased + dt : Mathf.Max(0, Mathf.Min(c.chased, TireEnd) - 2 * dt);
-            if (!c.fleeing && (c.scare > 0 || gap < ChickenAlarm))
+            if (!c.fleeing && (c.scare > 0 || gap < ChickenAlarm && c.calm <= 0 && island.Aware(at, .3f, player)))
             {
                 c.fleeing = true;
                 c.eat = -1;
@@ -164,9 +167,12 @@ namespace ProjectCE.Features.Hunting
                 // 놀라는 순간 푸드득 뛰며 달아난다.
                 if (c.hopWait <= 0) Hop(c);
             }
-            else if (c.fleeing && c.hop < 0 && c.hopWait <= 0 && Flat(at, player) < HopNear) Hop(c);
-            else if (c.fleeing && c.scare <= 0 && gap > ChickenSafe)
+            else if (c.fleeing && !penned && c.hop < 0 && c.hopWait <= 0 && Flat(at, player) < HopNear) Hop(c);
+            // 멀어졌거나, 목책·벽 너머의 사람이거나, 갇혀서 더 못 달아나면 그만 뛴다(12-23 사용자).
+            else if (c.fleeing && (penned || c.scare <= 0 && (gap > ChickenSafe || IslandField.Barred(at, player))))
             {
+                c.scare = 0;
+                if (gap <= ChickenSafe) c.calm = IslandField.CalmAfter;
                 c.fleeing = false;
                 c.state = State.Perch;
                 c.timer = Random.Range(1.5f, 4f);

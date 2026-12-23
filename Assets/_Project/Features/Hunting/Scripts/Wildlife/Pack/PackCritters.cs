@@ -33,6 +33,8 @@ namespace ProjectCE.Features.Hunting
             public System.Func<Vector3, (bool ok, Vector3 point)> Land;
             /// <summary>나무·바위에 막히면 true.</summary>
             public System.Func<Vector3, bool> Blocked;
+            /// <summary>그 자리·눈높이의 동물이 사람을 알아챌 수 있으면 true(사이에 물체가 없음).</summary>
+            public System.Func<Vector3, float, Vector3, bool> Aware;
             /// <summary>생존자가 물림: 물린 자리, 밀려나는 방향·비율, 피해. 들어갔으면 true.</summary>
             public System.Func<Vector3, Vector3, float, bool> Bite;
             /// <summary>독사에게 물렸을 때 중독.</summary>
@@ -565,12 +567,14 @@ namespace ProjectCE.Features.Hunting
 
         // ---- 움직임
 
+        bool Sees(Critter c, Vector3 player) => hooks.Aware(c.body.position, .2f, player);
+
         // 땅 동물(게·개구리·달팽이·거위): 가만히 있다가 가까운 곳으로 걷고, 생존자가 다가오면 반대쪽으로 달아난다.
         void Walk(Critter c, float dt, Vector3 player)
         {
             int k = (int)c.kind;
             var away = Flat(c.body.position - player);
-            if (Alarm[k] > 0 && away.sqrMagnitude < Alarm[k] * Alarm[k] && !c.fleeing)
+            if (Alarm[k] > 0 && away.sqrMagnitude < Alarm[k] * Alarm[k] && !c.fleeing && Sees(c, player))
             {
                 c.fleeing = true;
                 c.goal = c.body.position + away.normalized * FleeDistance;
@@ -646,7 +650,7 @@ namespace ProjectCE.Features.Hunting
             var toPlayer = Flat(player - c.body.position);
             float gap = toPlayer.magnitude;
             if (c.motion.Current == "ATTACK" && !c.motion.Finished) return;
-            if (gap > ViperWarn)
+            if (gap > ViperWarn || !Sees(c, player))
             {
                 c.motion.Play(gap > ViperWarn * 2 ? "SLEEP" : "IDLE");
                 return;

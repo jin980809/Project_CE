@@ -73,7 +73,7 @@ namespace ProjectCE.Features.Hunting
                 if (wolf.Alpha && BossTarget(wolf, out target, out targetRunning)) { targetable = true; wolf.Hunt(true); }
                 else
                 {
-                    target = BoarTarget(wolf.Body.position, out targetRunning, out targetable);
+                    target = BoarTarget(wolf.Body.position, out targetRunning, out targetable, wolf.Unaware);
                     if (wolf.Alpha) wolf.Hunt(false);
                 }
                 wolf.Tick(dt, target, targetRunning, targetable);

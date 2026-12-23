@@ -330,6 +330,7 @@ namespace ProjectCE.Features.Hunting
             var toPlayer = player - body.position; toPlayer.y = 0;
             float distance = toPlayer.magnitude;
             float action = 0;
+            if (state == State.Wander) cut = 0;
             switch (state)
             {
                 case State.Wander:
@@ -340,13 +341,27 @@ namespace ProjectCE.Features.Hunting
                     Face(toPlayer, AlertTurn * dt);
                     // 경계: 머리 치켜들기는 들이받을 때 쓰므로 여기서는 노려보기만 한다.
                     if (distance > GiveUp) { besiege = 0; state = State.Wander; timer = 0; break; }
+                    // 물체에 막힌 사람: 잠깐 노려보다가 포기하고 돌아선다(12-23 사용자).
+                    cut = Sees(player, true) ? Mathf.Max(0, cut - 2 * dt) : cut + dt;
+                    if (cut >= IslandField.GiveUpAfter)
+                    {
+                        calm = IslandField.CalmAfter;
+                        besiege = 0;
+                        state = State.Wander;
+                        moving = true;
+                        heading = -Flat(toPlayer);
+                        timer = Random.Range(2f, 4f);
+                        break;
+                    }
                     if (island.DeepWater(player))
                     {
                         WaitAtShore(dt, toPlayer, distance, ref action);
                         break;
                     }
                     besiege = 0;
-                    if (timer <= 0) BeginCharge(player);
+                    // 목책·벽에는 돌진하지 않는다(들이받고 멍해지기를 되풀이했다).
+                    // 대머리 멧돼지는 들이받아 부순다.
+                    if (timer <= 0 && (Bald || !IslandField.Barred(body.position, player))) BeginCharge(player);
                     break;
                 case State.Flinch:
                     Face(toPlayer, AlertTurn * dt);
@@ -357,7 +372,7 @@ namespace ProjectCE.Features.Hunting
                         state = State.Recover;
                         timer = rest - AlertSeconds;
                     }
-                    else if (rest > 0 || island.DeepWater(player))
+                    else if (rest > 0 || island.DeepWater(player) || !Bald && IslandField.Barred(body.position, player))
                     {
                         BeginAlert();
                         if (rest > 0) timer = rest;
@@ -381,14 +396,34 @@ namespace ProjectCE.Features.Hunting
             Animate(dt, action);
         }
 
+        // 대머리 멧돼지는 목책·벽을 부수고 가므로 길이 막힌 것은 보지 않는다. 이미 노리는 중(chasing)이면 벽 뒤로 숨어도 부수러 간다.
+        bool Sees(Vector3 player, bool chasing)
+        {
+            if (!Bald) return island.Aware(body.position, .6f, player);
+            Vector3 eye = body.position + Vector3.up * .6f, chest = player + Vector3.up * 1.2f;
+            return chasing ? island.ClearLine(eye, chest) : island.InSight(eye, chest);
+        }
+
+        // 부술 것을 앞에 두면 SmashSee(m)부터 비껴 가지 않고 곧게 달려가, SmashTouch(m)에서 들이받는다(몸 가운데에서 잰 거리).
+        const float SmashSee = 1.9f, SmashTouch = .9f;
+
+        /// <summary>다른 동물에게 밀려도 되는지. 돌진·미끄러짐 중에는 길이 틀어지지 않게 버틴다(IslandField.Separate).</summary>
+        internal bool Yields => state != State.Charge && state != State.Skid;
+
+        // 노리는 사람이 물체에 막혀 있던 시간(초).
+        float cut;
+
+        /// <summary>아직 아무도 알아채지 못한 상태.</summary>
+        internal bool Unaware => state == State.Wander;
+
         bool Notices(Vector3 player, float distance, bool running)
         {
-            if (distance < HearRange && running) return true;
             if (distance > SightRange) return false;
             var toPlayer = player - body.position; toPlayer.y = 0;
-            if (Vector3.Angle(Flat(body.forward), toPlayer) > SightAngle) return false;
-            // 나무·바위 너머는 보지 못한다.
-            return island.ClearLine(body.position + Vector3.up * .6f, player + Vector3.up * 1.2f);
+            bool heard = running && distance < HearRange;
+            if (!heard && Vector3.Angle(Flat(body.forward), toPlayer) > SightAngle) return false;
+            // 나무·바위나 지은 것 너머의 사람은 보지도 듣지도 못한다(12-23 사용자).
+            return Sees(player, false);
         }
 
         void Wander(float dt)
@@ -482,7 +517,21 @@ namespace ProjectCE.Features.Hunting
                 }
                 return;
             }
-            if (!Move(heading, step))
+            bool toBreak = false;
+            if (Bald && ramLock == null && step > 0)
+            {
+                // 사람보다 뒤에 있는 것은 부수지 않는다.
+                float gapTo = Vector3.Distance(new Vector3(player.x, body.position.y, player.z), body.position);
+                if (IslandField.Smash(body.position, heading, Mathf.Min(SmashTouch + step, gapTo)))
+                {
+                    // 머리를 치켜드는 순간부터 보여 주고, 보통 부딪혔을 때처럼 잠깐 멈춘다. 한 번에 하나씩 부순다.
+                    toss = TossHitFrom;
+                    EndCharge(true);
+                    return;
+                }
+                toBreak = IslandField.FindSmash(body.position, heading, Mathf.Min(SmashSee, gapTo), out _, out _);
+            }
+            if (!(toBreak && Move(heading, step, false)) && !Move(heading, step))
             {
                 EndCharge(true);
                 return;

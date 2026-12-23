@@ -444,8 +444,13 @@ namespace ProjectCE.Features.Hunting
             speed = Mathf.Max(speed, TrotSpeed * Scale);
         }
 
+        // 물기가 사람이 아니라 길을 막은 것을 노린 것인지. SmashReach는 막힌 길을 비껴 돌기 시작하는 거리(1.6m)보다 조금 길게 둔다.
+        bool smashing;
+        const float SmashReach = 1.9f;
+
         void BeginBite(Vector3 player)
         {
+            smashing = false;
             state = State.Bite;
             biteTime = 0;
             bitten = false;
@@ -493,6 +498,7 @@ namespace ProjectCE.Features.Hunting
             bool sheltered = island.Repels(player);
             if (!sheltered) besiege = 0;
             travelSpeed = 0;
+            LoseBlocked(dt, player, toPlayer);
             switch (state)
             {
                 case State.Wander:
@@ -591,14 +597,48 @@ namespace ProjectCE.Features.Hunting
             Animate(dt);
         }
 
+        /// <summary>다른 동물에게 밀려도 되는지. 사람을 누르고 있거나 보스 기술을 쓰는 중에는 버틴다(IslandField.Separate).</summary>
+        internal bool Yields => state != State.Pin && !InSkill;
+        /// <summary>뛰어올라 몸이 땅에 없는 중.</summary>
+        internal bool Airborne => state == State.Leap;
+
+        // 노리는 사람이 물체에 막혀 있던 시간(초).
+        float cut;
+
+        // 쫓던 사람이 물체에 막힌 채 GiveUpAfter초가 지나면 포기하고 돌아선다(12-23 사용자). 돌아 들어갈 길이 있으면 그 전에 다시 보인다.
+        // 굴에 들어온 사람을 쫓는 우두머리(hunting)는 포기하지 않는다.
+        void LoseBlocked(float dt, Vector3 player, Vector3 toPlayer)
+        {
+            if (Unaware || hunting) { cut = 0; return; }
+            if (state != State.Growl && state != State.Chase && state != State.Circle && state != State.Retreat && state != State.Call) return;
+            cut = Sees(player, true) ? Mathf.Max(0, cut - 2 * dt) : cut + dt;
+            if (cut < IslandField.GiveUpAfter) return;
+            cut = 0;
+            calm = IslandField.CalmAfter;
+            BeginWander();
+            heading = -Flat(toPlayer);
+            timer = Random.Range(2f, 4f);
+        }
+
+        /// <summary>아직 아무도 알아채지 못한 상태.</summary>
+        internal bool Unaware => state == State.Wander || state == State.Track || state == State.Howl;
+
         bool Notices(Vector3 player, float distance, bool running)
         {
-            if (distance < HearRange && running) return true;
             if (distance > SightRange) return false;
             var toPlayer = player - body.position; toPlayer.y = 0;
-            if (Vector3.Angle(Flat(body.forward), toPlayer) > SightAngle) return false;
-            // 나무·바위 너머는 보지 못한다.
-            return island.ClearLine(body.position + Vector3.up * .5f, player + Vector3.up * 1.2f);
+            bool heard = running && distance < HearRange;
+            if (!heard && Vector3.Angle(Flat(body.forward), toPlayer) > SightAngle) return false;
+            // 나무·바위나 지은 것 너머의 사람은 보지도 듣지도 못한다(12-23 사용자).
+            return Sees(player, false);
+        }
+
+        // 우두머리는 목책·벽을 부수고 가므로 길이 막힌 것은 보지 않는다. 이미 쫓는 중(chasing)이면 벽 뒤로 숨어도 부수러 간다.
+        bool Sees(Vector3 player, bool chasing)
+        {
+            if (!Alpha) return island.Aware(body.position, .5f, player);
+            Vector3 eye = body.position + Vector3.up * .5f, chest = player + Vector3.up * 1.2f;
+            return chasing ? island.ClearLine(eye, chest) : island.InSight(eye, chest);
         }
 
         float wanderSpeed = WalkSpeed;
@@ -745,6 +785,13 @@ namespace ProjectCE.Features.Hunting
             if (hunting) timer = Mathf.Max(timer, 1);
             if (distance > GiveUp && !hunting || timer <= 0) { BeginWander(); return; }
             if (island.Repels(player)) { BeginGrowl(GrowlAgain); return; }
+            // 우두머리는 앞을 막은 목책·벽·가구를 물어뜯어 부순다(12-23 사용자). 사람보다 뒤에 있는 것은 그대로 둔다.
+            if (Alpha && IslandField.FindSmash(body.position, player - body.position, Mathf.Min(SmashReach, distance), out _, out _))
+            {
+                BeginBite(player);
+                smashing = true;
+                return;
+            }
             // 굴 우두머리(보스)는 거리에 맞는 패턴(덮치기·휩쓸기·돌진)을 쓴다.
             if (TryBossSkill(player, distance)) return;
             speed = Mathf.MoveTowards(speed, ChaseSpeed, ChaseSpeed / ChaseRamp * dt);
@@ -775,7 +822,7 @@ namespace ProjectCE.Features.Hunting
             {
                 // 턱이 닫힐 때까지 앞으로 몸을 날린다. 주둥이가 이미 닿을 만큼 가까우면 더 나가지 않는다.
                 var gap = player - Nose; gap.y = 0;
-                float step = gap.magnitude > BiteReach * .5f ? LungeSpeed * dt : 0;
+                float step = !smashing && gap.magnitude > BiteReach * .5f ? LungeSpeed * dt : 0;
                 speed = step > 0 ? LungeSpeed : 0;
                 Face(Flat(player - body.position), 180 * dt);
                 if (step > 0) Move(Flat(body.forward), step);
@@ -786,6 +833,11 @@ namespace ProjectCE.Features.Hunting
                 if (!bitten)
                 {
                     bitten = true;
+                    if (smashing)
+                    {
+                        IslandField.Smash(body.position, heading, SmashReach);
+                        return;
+                    }
                     var nose = Nose;
                     var gap = player - nose; float up = gap.y; gap.y = 0;
                     if (gap.magnitude < BiteReach && Mathf.Abs(up) < BiteHeight)

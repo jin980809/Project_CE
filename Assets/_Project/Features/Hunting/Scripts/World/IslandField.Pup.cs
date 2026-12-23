@@ -39,7 +39,7 @@ namespace ProjectCE.Features.Hunting
                     p.Follow(dt);
                     continue;
                 }
-                var target = BoarTarget(p.Body.position, out bool running, out _);
+                var target = BoarTarget(p.Body.position, out bool running, out _, true);
                 p.Tick(dt, target, running);
             }
         }

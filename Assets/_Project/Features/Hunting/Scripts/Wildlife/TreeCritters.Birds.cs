@@ -211,7 +211,7 @@ namespace ProjectCE.Features.Hunting
             else
             {
                 var threat = c.scare > 0 ? c.scareFrom : island.NearestPlayer(c.root.position);
-                if (c.scare > 0 || Flat(c.root.position, threat) < BirdAlarm) TakeOff(c, threat, true);
+                if (c.scare > 0 || Flat(c.root.position, threat) < BirdAlarm && !Walled(c, threat)) TakeOff(c, threat, true);
                 else if (c.timer <= 0) TakeOff(c, c.root.position, false);
             }
         }

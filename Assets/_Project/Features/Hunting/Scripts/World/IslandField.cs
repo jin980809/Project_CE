@@ -262,7 +262,8 @@ namespace ProjectCE.Features.Hunting
             public int action = GrazeClip;
             public float timer, clock, speed, phase;
             public float leapWait, ledgeWait, takeoffY, touchdownY, actionTime, actionWeight;
-            public float deadTime, stuck, scare;
+            public float deadTime, stuck, scare, calm;
+            public CornerWatch corner;
             public Vector3 scareFrom;
             public bool settled;
             public Vector3 velocity;
@@ -743,7 +744,8 @@ namespace ProjectCE.Features.Hunting
                     // 몸통이 줄기와 겹치는 자리로 옮기면 또 끼므로 몸이 들어갈 자리(AnimalFits)만 고른다(12-17).
                     if (!LandHit(from + way * reach, out var hit) || hit.normal.y < .76f || !OpenAround(hit.point) || RockOver(hit.point, BoarRock) || !AnimalFits(hit.point)) continue;
                     // 벽에 막힌 짐승을 벽 너머로 빼내지 않는다.
-                    if (WallAhead(from, way, reach)) continue;
+                    // 몸이 이미 목책에 걸쳐 있으면 WallAhead는 그 목책을 못 보므로, 가는 선으로도 본다(12-23).
+                    if (WallAhead(from, way, reach) || Barred(from, hit.point)) continue;
                     free = hit.point;
                     normal = hit.normal;
                     return true;
@@ -1137,7 +1139,7 @@ namespace ProjectCE.Features.Hunting
                     boar.Follow(dt);
                     continue;
                 }
-                var target = BoarTarget(boar.Body.position, out bool targetRunning, out bool targetable);
+                var target = BoarTarget(boar.Body.position, out bool targetRunning, out bool targetable, boar.Unaware);
                 boar.Tick(dt, target, targetRunning, targetable);
             }
             TickWolves(dt);
@@ -1146,6 +1148,7 @@ namespace ProjectCE.Features.Hunting
             TickBirds();
             critters.Tick(dt, _player.position);
             TickPackCritters(dt);
+            if (!RemoteWildlife) SeparateAnimals(dt);
             foreach (var c in camps)
                 if (c.Tick(dt)) camp.Notify(c.Home ? "본진 모닥불이 불씨만 남았어요. 장작을 넣어 주세요" : "모닥불이 꺼졌어요");
             if (!RemoteWildlife) Repopulate(dt);
@@ -1387,13 +1390,24 @@ namespace ProjectCE.Features.Hunting
 
         void Think(Hare h, Vector3 p)
         {
+            h.calm -= Time.deltaTime;
             // A missed arrow that landed nearby is fled from instead of the player for a while.
             // 그 사이에 생존자가 가까이 보이면 화살 자리 대신 생존자에게서 달아난다(12-18 사용자: 화살 쪽에서 달아나다 사람 쪽으로 옴).
             var survivor = NearestPlayer(p);
-            if (h.scare > 0 && FlatGap(p, survivor) < HareSafe * HareSafe && ClearLine(p + Vector3.up * .3f, survivor + Vector3.up * 1.2f)) h.scare = 0;
+            if (h.scare > 0 && FlatGap(p, survivor) < HareSafe * HareSafe && Aware(p, .3f, survivor)) h.scare = 0;
             var away = p - (h.scare > 0 ? h.scareFrom : survivor); away.y = 0;
             float distance = away.magnitude;
-            bool alarmed = distance < HareAlarm || h.scare > 0;
+            // 물체에 가려진 사람에게는 놀라지 않는다. 이미 달아나는 중이면 HareSafe만큼 멀어질 때까지 달아난다(12-23 사용자).
+            bool alarmed = h.scare > 0 || h.calm <= 0 && distance < HareAlarm && (h.state == HareState.Run || Aware(p, .3f, survivor));
+            if (h.state != HareState.Run && h.state != HareState.Leap) h.corner.Reset();
+            // 목책·벽 너머의 사람이거나 갇혀서 더 못 달아나면 그만 뛴다.
+            else if (h.state == HareState.Run && (h.corner.Cornered(p, Time.deltaTime) || h.scare <= 0 && Barred(p, survivor)))
+            {
+                h.scare = 0;
+                h.calm = CalmAfter;
+                Rest(h);
+                return;
+            }
             var flee = distance > .03f ? away / distance : Flat(h.body.forward);
 
             if (h.perched)
@@ -4644,7 +4658,7 @@ namespace ProjectCE.Features.Hunting
             return !avoidFire || !Repels(next) || Repels(from);
         }
 
-        // 두 점 사이를 나무·바위가 가리지 않으면 true. 멧돼지가 생존자를 보는지 판단한다.
+        // 두 점 사이를 나무·바위가 가리지 않으면 true. 동물이 사람을 알아채는지는 지은 것까지 보는 InSight(IslandField.Walls)를 쓴다.
         internal bool ClearLine(Vector3 a, Vector3 b) => !Crosses(a, b);
 
         // 멧돼지에게 들이받힘·늑대에게 물림: 체력이 깎이고 push 방향으로 밀려나며 잠깐 조작이 안 된다.
@@ -5545,7 +5559,7 @@ namespace ProjectCE.Features.Hunting
 
         string WakePlaceName => HasShelter ? "거점" : RespawnFireStands ? "마지막에 앉은 모닥불" : "처음 자리";
 
-        Vector3 WakePoint() => TryRespawnPoint(out var seat) ? seat : GroundAt(spawnPoint, out var ground) ? ground : spawnPoint;
+        Vector3 WakePoint() => TryRespawnPoint(out var seat) ? seat : TrySafeSpot(spawnPoint, out var open) ? open : GroundAt(spawnPoint, out var ground) ? ground : spawnPoint;
 
         // 모닥불 세트를 놓을 수 있는 자리인지(기획서 5-3: 평평한 땅, 물 위 제외, 다른 모닥불과 최소 거리, 개수 상한).
         internal bool CheckCampfireSpot(Vector3 at, Transform person, out Vector3 floor, out string reason)

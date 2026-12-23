@@ -92,6 +92,9 @@ namespace ProjectCE.Features.Hunting
             // 닭(TreeCritters.Chickens.cs): 둥지 자리, 빠르기, 먹는 동작(초, 안 먹으면 -1), 막혀서 비키는 각도.
             internal Vector3 home;
             internal float pace, eat, eatWeight, eatShown, veer, veerTime;
+            // 갇혀서 달아나기를 포기했는지 보는 것과, 그 뒤 진정하는 시간(초).
+            internal IslandField.CornerWatch corner;
+            internal float calm;
             // 푸드득 뛰기: 뛴 시간(초, 안 뛰면 -1), 다시 뛸 때까지, 달아난 시간, 몸이 뜬 높이(m), 날개를 펼친 비율.
             internal float hop, hopWait, chased, lift, open;
             internal Transform pose;
@@ -309,6 +312,9 @@ namespace ProjectCE.Features.Hunting
             return (a - b).magnitude;
         }
 
+        // 나무에 붙어 사는 다람쥐·새는 제 나무에 늘 가려지므로, 나무는 빼고 지은 것만 본다.
+        static bool Walled(Critter c, Vector3 person) => IslandField.BuiltBetween(c.root.position + Vector3.up * .15f, person + Vector3.up * 1.2f);
+
         Vector3 Threat(Critter c, Vector3 player) => c.scare > 0 ? c.scareFrom : player;
 
         // ---- Squirrels
@@ -347,7 +353,8 @@ namespace ProjectCE.Features.Hunting
         void Squirrel(Critter c, float dt, Vector3 player)
         {
             var threat = Threat(c, player);
-            bool alarm = c.scare > 0 || Flat(c.root.position, threat) < SquirrelAlarm;
+            // 이미 달아나는 중이 아니면, 벽처럼 지은 것에 가려진 사람에게는 놀라지 않는다(12-23 사용자).
+            bool alarm = c.scare > 0 || Flat(c.root.position, threat) < SquirrelAlarm && (c.fleeing || !Walled(c, threat));
             if (alarm && !c.fleeing)
             {
                 c.fleeing = true;

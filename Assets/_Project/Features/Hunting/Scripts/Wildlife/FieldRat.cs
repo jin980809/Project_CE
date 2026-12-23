@@ -226,6 +226,11 @@ namespace ProjectCE.Features.Hunting
             ragdoll.SetCord(cord);
         }
 
+        bool Sees(Vector3 player) => island.Aware(body.position, .2f, player);
+
+        float calm;
+        IslandField.CornerWatch corner;
+
         public void Tick(float dt, Vector3 player)
         {
             if (Dead)
@@ -241,12 +246,21 @@ namespace ProjectCE.Features.Hunting
             clock += dt;
             timer -= dt;
             scare -= dt;
+            calm -= dt;
+            // 목책·벽 너머의 사람이거나 갇혀서 더 못 달아나면 그만 뛴다(12-23 사용자).
+            if (!fleeing) corner.Reset();
+            else if (corner.Cornered(body.position, dt) || scare <= 0 && IslandField.Barred(body.position, player))
+            {
+                scare = 0;
+                calm = IslandField.CalmAfter;
+            }
             // 화살 자리에서 달아나는 사이에 생존자가 가까이 보이면 생존자에게서 달아난다(12-18 사용자: 화살 쪽에서 달아나다 사람 쪽으로 옴).
             if (scare > 0 && Vector3.ProjectOnPlane(player - body.position, Vector3.up).sqrMagnitude < ScareSpot * ScareSpot
-                && island.ClearLine(body.position + Vector3.up * .2f, player + Vector3.up * 1.2f)) scare = 0;
+                && Sees(player)) scare = 0;
             var away = body.position - (scare > 0 ? scareFrom : player);
             away.y = 0;
-            bool alarm = scare > 0 || away.sqrMagnitude < (fleeing ? 4.2f * 4.2f : 2.5f * 2.5f);
+            // 물체에 가려진 사람에게는 놀라지 않는다. 이미 달아나는 중이면 멀어질 때까지 달아난다(12-23 사용자).
+            bool alarm = scare > 0 || calm <= 0 && (fleeing ? away.sqrMagnitude < 4.2f * 4.2f : away.sqrMagnitude < 2.5f * 2.5f && Sees(player));
             if (alarm != fleeing) { fleeing = alarm; timer = 0; moving = false; }
             if (timer <= 0)
             {

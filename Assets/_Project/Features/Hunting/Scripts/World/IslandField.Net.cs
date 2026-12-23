@@ -84,17 +84,23 @@ namespace ProjectCE.Features.Hunting
 
         // 멧돼지가 노릴 사람: 때릴 수 있는(쓰러지지 않은) 사람 중 가장 가까운 사람. 모두 쓰러졌으면 가장 가까운 사람.
         // 다른 참가자가 뛰는지는 모르므로 소리로는 알아채지 못한다(보고만 알아챔).
-        Vector3 BoarTarget(Vector3 from, out bool running, out bool targetable)
+        // seek: 아직 알아채지 못한 짐승. 가려진 가까운 사람 때문에 훤히 보이는 다른 사람을 놓치지 않게, 가려지지 않은 사람을 먼저 고른다(12-23).
+        Vector3 BoarTarget(Vector3 from, out bool running, out bool targetable, bool seek = false)
         {
+            seek &= peers.Count > 0;
             var best = _player.position;
             running = playerRunning;
             targetable = Health.Alive;
             float gap = FlatGap(best, from);
+            bool open = !seek || InOpen(from, best, gap);
             foreach (var p in peers)
             {
                 bool can = !p.Down;
                 float g = FlatGap(p.Position, from);
-                if (!(can && !targetable) && !(can == targetable && g < gap)) continue;
+                if (can != targetable ? !can : !seek && g >= gap) continue;
+                bool seen = !seek || InOpen(from, p.Position, g);
+                if (can == targetable && (seen != open ? !seen : g >= gap)) continue;
+                open = seen;
                 best = p.Position;
                 gap = g;
                 running = false;
@@ -102,6 +108,9 @@ namespace ProjectCE.Features.Hunting
             }
             return best;
         }
+
+        // 짐승이 알아챌 수 있는 거리(가장 먼 사슴 24m) 안에서 가려지지 않았는지. gap은 제곱 거리.
+        bool InOpen(Vector3 from, Vector3 person, float gap) => gap < 24f * 24f && Aware(from, .6f, person);
 
         // DespawnBeyond: 모든 사람에게서 멀어야 치운다.
         bool FarFromAll(Vector3 point, Vector3 from, float r2)
