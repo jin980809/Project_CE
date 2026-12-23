@@ -3985,18 +3985,14 @@ namespace ProjectCE.Features.Hunting
             return WorkMotion;
         }
 
-        // 다리가 부러졌으면 절뚝이는 걸음(팔은 보통대로),
-        // 체력이 바닥에 가까우면 다친 걸음.
+        // 다리가 부러졌으면 절뚝이는 걸음(팔은 보통대로).
+        // 체력이 낮을 때의 다친 걸음(Style.Hurt)은 배를 움켜쥐는 동작이라 12-23 사용자 요청으로 뺐다(클립 표는 SurvivorMotion에 남아 있음).
         // 저체온의 추운 걸음·덜덜 떠는 서기(Style.Cold)는 12-17 플레이테스트 뒤 사용자 요청으로 뺐다(클립 표는 SurvivorMotion에 남겨 둠).
         SurvivorMotion.Style MotionMood()
         {
             if (Effects.Fracture) return SurvivorMotion.Style.Limp;
-            if (Health.Current <= HurtWalkHealth) return SurvivorMotion.Style.Hurt;
             return SurvivorMotion.Style.Normal;
         }
-
-        // 이 체력 이하이면 다친 걸음으로 걷는다(임시값, 기획 확정 전).
-        const float HurtWalkHealth = 30f;
 
         /// <summary>기절해 쓰러져 있는지. 로컬 멀티에서 다른 사람 화면에 쓰러진 모습을 보이려고 읽는다.</summary>
         public bool Fainted => Health.Fainted;
