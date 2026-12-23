@@ -37,10 +37,9 @@ namespace ProjectCE.Features.Dock
             }
         }
 
-        /// <summary>지금 사다리로 할 수 있는 조작 안내. 없으면 null.</summary>
-        private string LadderHint =>
-            Climbing ? _step == LadderStep.Hold ? "[W] 오르기   [S] 내려가기   [E] 손 놓기" : null
-            : _nearLadder == null ? null : _nearTop ? "[E] 사다리 내려가기" : "[E] 사다리 타기";
+        private string ClimbHint =>
+            (_climbHeight >= _ladder.TopHold - FieldLadder.RungStep ? "[W] 올라서기" : "[W] 오르기")
+            + (_climbHeight <= .01f ? "   [S] 내려서기" : "   [S] 내려가기") + "   [E] 손 놓기";
 
         // 이번 프레임을 사다리가 맡았으면 true(걷기·점프·헤엄을 하지 않는다).
         private bool TickLadder(bool control, float dt)

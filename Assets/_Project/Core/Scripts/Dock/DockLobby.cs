@@ -11,6 +11,9 @@ namespace ProjectCE.Core
     {
         public const string SceneName = "Dock";
 
+        /// <summary>처음 만들 때 오래 걸리는 캐릭터 모델·옷·동작을 미리 읽어 둔다. 선착장이 등록하고, 아웃게임이 켜진 뒤 한 번 부른다.</summary>
+        public static System.Action Warm { get; set; }
+
         /// <summary>지금 들어가 있는 방. 선착장 씬만 따로 Play하면 null(혼자 걸어 다니기만 한다).</summary>
         public static IDockRoom Room { get; set; }
 
@@ -39,6 +42,14 @@ namespace ProjectCE.Core
 
         /// <summary>출발 안내판에서 지금 할 수 있는 일(예: "준비", "출발"). 아직 못 하면 그 까닭.</summary>
         string BoardLabel { get; }
+
+        /// <summary>내가 밝힌 섬 지도(안 밝힌 곳은 투명). 아직 없거나 보여 줄 수 없으면 null.</summary>
+        Texture MapPicture { get; }
+
+        /// <summary>내가 처음 가는 섬인지.</summary>
+        bool MapNew { get; }
+
+        bool MapLoading { get; }
 
         /// <summary>그 사람의 섬 준비 진행률(0~1).</summary>
         float Prep(DockPerson person);

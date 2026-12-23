@@ -9,6 +9,8 @@ using ProjectCE.Features.WorldGen;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.UI;
 
 namespace ProjectCE.Editor
 {
@@ -27,6 +29,7 @@ namespace ProjectCE.Editor
         private const string PrefabDir = FeatureDir + "Art/Prefabs/";
         private const string PropsPath = FeatureDir + "Layout/DockProps.csv";
         private const string TownPath = FeatureDir + "Layout/TownProps.csv";
+        private const string PierMeshPath = FeatureDir + "Art/Models/DockPier.asset";
         private const string TerrainPath = FeatureDir + "Art/Terrain/DockTerrain.asset";
         private const string ProfilePath = "Assets/_Project/Data/WorldGen/IslandBiomeProfile_PureNature.asset";
 
@@ -102,6 +105,7 @@ namespace ProjectCE.Editor
             PlaceTown(dock, bumps, missing);
             BuildWalls(dock);
             BuildPlayer(dock, terrain, sea);
+            BuildMapFrame(dock);
 
             // 하늘·안개·주변광은 씬 설정이라 저장 전에 한 번 적용한다.
             var atmosphere = Object.FindFirstObjectByType<IslandAtmosphere>();
@@ -356,20 +360,89 @@ namespace ProjectCE.Editor
             }
         }
 
-        // 부두 모델에 그려진 다이빙대 사다리(모델 기준 X 21.55, Z 1.45, 맨 위 가로대 2.85m)를 오를 수 있게 한다.
+        // 다이빙대 사다리. 부두 모델에 그려진 것은 발판 옆면(+X)을 보고 튀어나와 있어서 지우고,
+        // 섬에서 쓰는 사다리를 부두 바닥(Y 1)에서 발판 앞 가장자리(Y 3, Z 1.775) 가운데로 살짝 기대 세운다.
         private static void AddDivingLadder(Transform pier)
         {
+            RemoveDrawnLadder(pier);
+            const float rise = 2f, lean = 10f;
+            float run = Mathf.Tan(lean * Mathf.Deg2Rad) * rise;
             var ladder = new GameObject("DivingLadder").transform;
             ladder.SetParent(pier, false);
-            ladder.localPosition = new Vector3(21.55f, 1f, 1.45f);
-            ladder.localRotation = Quaternion.Euler(0f, 90f, 0f);
+            ladder.localPosition = new Vector3(20.5f, 1f, 1.73f - run);
+            // 앞(+Z)이 매달리는 사람 쪽, 곧 부두 쪽이다.
+            ladder.localRotation = Quaternion.Euler(0f, 180f, 0f);
             var landing = new GameObject("Landing").transform;
             landing.SetParent(pier, false);
-            landing.localPosition = new Vector3(20.9f, 3f, 2.3f);
+            landing.localPosition = new Vector3(20.5f, 3f, 2.3f);
             var so = new SerializedObject(ladder.gameObject.AddComponent<DockLadder>());
-            so.FindProperty("_length").floatValue = 1.85f;
+            so.FindProperty("_length").floatValue = rise / Mathf.Cos(lean * Mathf.Deg2Rad);
+            so.FindProperty("_lean").floatValue = lean;
             so.FindProperty("_landing").objectReferenceValue = landing;
             so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        // 부두 메시를 복사해 그려진 사다리(기둥 2, 가로대 6)의 삼각형만 뺀다. 받은 모델 파일은 그대로 둔다.
+        private static void RemoveDrawnLadder(Transform pier)
+        {
+            // 발판 널(X 21.5까지)과 다이빙대 기둥(X 21.52까지, Y -3부터)은 상자에 다 들어오지 않아 남는다.
+            var drawn = new Bounds();
+            drawn.SetMinMax(new Vector3(21.503f, .79f, 1.12f), new Vector3(21.6f, 3.31f, 1.78f));
+            foreach (var filter in pier.GetComponentsInChildren<MeshFilter>())
+            {
+                var source = filter.sharedMesh;
+                // 모델은 읽기가 꺼져 있어서 에디터용 함수로 읽는다.
+                using var all = MeshUtility.AcquireReadOnlyMeshData(source);
+                var points = Attribute<Vector3>(all[0], (data, to) => data.GetVertices(to));
+                var inside = points.Select(p => drawn.Contains(pier.InverseTransformPoint(filter.transform.TransformPoint(p)))).ToArray();
+
+                // 읽기가 꺼진 메시는 복제해도 고칠 수 없을 수 있어 새 메시에 옮겨 담는다.
+                var mesh = new Mesh { name = "DockPier", indexFormat = source.indexFormat };
+                mesh.SetVertices(points);
+                if (source.HasVertexAttribute(VertexAttribute.Normal)) mesh.SetNormals(Attribute<Vector3>(all[0], (data, to) => data.GetNormals(to)));
+                if (source.HasVertexAttribute(VertexAttribute.Tangent)) mesh.SetTangents(Attribute<Vector4>(all[0], (data, to) => data.GetTangents(to)));
+                if (source.HasVertexAttribute(VertexAttribute.Color)) mesh.SetColors(Attribute<Color>(all[0], (data, to) => data.GetColors(to)));
+                if (source.HasVertexAttribute(VertexAttribute.TexCoord0)) mesh.SetUVs(0, Attribute<Vector2>(all[0], (data, to) => data.GetUVs(0, to)));
+                if (source.HasVertexAttribute(VertexAttribute.TexCoord1)) mesh.SetUVs(1, Attribute<Vector2>(all[0], (data, to) => data.GetUVs(1, to)));
+                mesh.subMeshCount = source.subMeshCount;
+                int removed = 0;
+                for (int part = 0; part < source.subMeshCount; part++)
+                {
+                    var indices = new Unity.Collections.NativeArray<int>(all[0].GetSubMesh(part).indexCount, Unity.Collections.Allocator.Temp);
+                    all[0].GetIndices(indices, part);
+                    var kept = new List<int>(indices.Length);
+                    for (int k = 0; k + 2 < indices.Length; k += 3)
+                    {
+                        if (inside[indices[k]] && inside[indices[k + 1]] && inside[indices[k + 2]]) removed++;
+                        else for (int c = 0; c < 3; c++) kept.Add(indices[k + c]);
+                    }
+
+                    indices.Dispose();
+                    mesh.SetTriangles(kept, part);
+                }
+
+                if (removed == 0)
+                {
+                    Object.DestroyImmediate(mesh);
+                    continue;
+                }
+
+                mesh.RecalculateBounds();
+                Directory.CreateDirectory(Path.GetDirectoryName(PierMeshPath));
+                AssetDatabase.DeleteAsset(PierMeshPath);
+                AssetDatabase.CreateAsset(mesh, PierMeshPath);
+                filter.sharedMesh = mesh;
+                return;
+            }
+
+            Debug.LogWarning("[DockSceneBuilder] 부두 모델에서 다이빙대 사다리를 찾지 못했습니다. 모델이 바뀌었으면 AddDivingLadder의 자리도 확인하세요.");
+        }
+
+        private static T[] Attribute<T>(Mesh.MeshData data, System.Action<Mesh.MeshData, Unity.Collections.NativeArray<T>> read) where T : struct
+        {
+            using var values = new Unity.Collections.NativeArray<T>(data.vertexCount, Unity.Collections.Allocator.TempJob);
+            read(data, values);
+            return values.ToArray();
         }
 
         private static float After(string note, string label)
@@ -436,6 +509,8 @@ namespace ProjectCE.Editor
             else
             {
                 var placed = (GameObject)PrefabUtility.InstantiatePrefab(town, dock);
+                // 프리팹에 기획 시험 장면의 땅 높이(0.8m)가 저장돼 있다. dock이 이미 그 높이라 그대로 두면 마을 전체가 0.8m 뜬다.
+                placed.transform.localPosition = Vector3.zero;
                 // 흙 비탈 옆 울타리는 기획 시험 장면의 더 넓은 비탈에 맞춰 떠 있다. 울타리 줄의 땅은 평평하니 모두 땅에 박고, 비탈과는 겹치게 둔다.
                 foreach (Transform child in placed.transform)
                 {
@@ -537,6 +612,97 @@ namespace ProjectCE.Editor
             practice.FindProperty("_walker").objectReferenceValue = player.GetComponent<DockWalker>();
             practice.FindProperty("_workbench").objectReferenceValue = dock.Find("Props/workbench");
             practice.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        // 서쪽 문 위의 섬 그림 액자(폭 2.6m, 높이 3.5~5.2m, Z -2.3~0.3, 앞면 X -5.317) 자리에 거는 섬 지도 액자.
+        // 원래 그림은 건물 모델에 붙어 있어 떼지 못하므로, 조금 더 크게 만들어 완전히 덮는다.
+        // 벽에 붙은 월드 캔버스라 누를 수 없다.
+        private static void BuildMapFrame(Transform dock)
+        {
+            const float height = 1.64f, border = .06f;
+            // 예전 대기실 화면의 미니맵 칸과 같은 크기 단위를 쓴다(글자·자물쇠 크기가 그대로 맞는다).
+            var paper = new Vector2(796f, 514f);
+            float scale = height / paper.y;
+
+            var root = new GameObject("MapFrame").transform;
+            root.SetParent(dock, false);
+            root.localPosition = new Vector3(-5.325f, 4.35f, -1f);
+            // 캔버스는 앞(+Z)이 보는 사람 반대쪽이다. 방 안에서 서쪽 벽을 보는 방향으로 돌린다.
+            root.localRotation = Quaternion.Euler(0f, -90f, 0f);
+
+            var wood = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            wood.name = "Wood";
+            Object.DestroyImmediate(wood.GetComponent<Collider>());
+            wood.transform.SetParent(root, false);
+            wood.transform.localScale = new Vector3(paper.x * scale + border * 2f, height + border * 2f, .05f);
+            wood.GetComponent<Renderer>().sharedMaterial = AssetDatabase.LoadAssetAtPath<Material>(FeatureDir + "Art/Materials/Dock_Timber_post.mat");
+
+            var canvasGo = new GameObject("Map", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
+            canvasGo.transform.SetParent(root, false);
+            canvasGo.GetComponent<Canvas>().renderMode = RenderMode.WorldSpace;
+            canvasGo.GetComponent<CanvasScaler>().dynamicPixelsPerUnit = 2f;
+            var canvas = (RectTransform)canvasGo.transform;
+            canvas.sizeDelta = paper;
+            canvas.localScale = Vector3.one * scale;
+            canvas.localPosition = new Vector3(0f, 0f, -.03f);
+
+            // 캔버스는 조명을 받지 않아 실내에서 혼자 하얗게 뜨므로 조금 어둡게 칠한다.
+            var tint = new Color(.86f, .84f, .8f);
+            var blank = MapImage(canvas, "Paper", paper, Vector2.zero, tint);
+            blank.texture = Picture("BlankMap");
+            // 그림(736×822)은 세로로 길어서, 찢어진 가장자리를 뺀 가운데를 가로로 잘라 쓴다.
+            blank.uvRect = new Rect(.04f, .234f, .92f, .532f);
+            var revealed = MapImage(canvas, "Revealed", new Vector2(490f, 490f), Vector2.zero, tint);
+            revealed.enabled = false;
+
+            var fresh = new GameObject("Lock", typeof(RectTransform));
+            fresh.transform.SetParent(canvas, false);
+            MapImage(fresh.transform, "Icon", new Vector2(130f, 160f), new Vector2(0f, 30f), Color.white).texture = Picture("LockIcon");
+            MapText(fresh.transform, "아직 가 보지 않은 섬", 28, new Vector2(0f, -90f));
+            fresh.SetActive(false);
+            var status = MapText(canvas, "지도를 불러오는 중…", 26, Vector2.zero);
+            status.enabled = false;
+
+            var so = new SerializedObject(root.gameObject.AddComponent<DockMapFrame>());
+            so.FindProperty("_revealed").objectReferenceValue = revealed;
+            so.FindProperty("_lock").objectReferenceValue = fresh;
+            so.FindProperty("_status").objectReferenceValue = status;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        // 예전 대기실 화면의 지도와 같은 그림을 쓴다.
+        private static Texture2D Picture(string name)
+        {
+            string path = $"Assets/_Project/Features/Outgame/UI/Art/{name}.png";
+            var picture = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            if (picture == null) Debug.LogWarning("[DockSceneBuilder] 지도 액자 그림을 찾지 못했습니다: " + path);
+            return picture;
+        }
+
+        private static RawImage MapImage(Transform parent, string name, Vector2 size, Vector2 at, Color color)
+        {
+            var image = new GameObject(name, typeof(RectTransform)).AddComponent<RawImage>();
+            image.transform.SetParent(parent, false);
+            image.rectTransform.sizeDelta = size;
+            image.rectTransform.anchoredPosition = at;
+            image.color = color;
+            image.raycastTarget = false;
+            return image;
+        }
+
+        private static Text MapText(Transform parent, string words, int size, Vector2 at)
+        {
+            var text = new GameObject("Text", typeof(RectTransform)).AddComponent<Text>();
+            text.transform.SetParent(parent, false);
+            text.rectTransform.sizeDelta = new Vector2(400f, 44f);
+            text.rectTransform.anchoredPosition = at;
+            text.font = AssetDatabase.LoadAssetAtPath<Font>("Assets/_Project/Shared/Resources/Shared/Fonts/Pretendard-Regular.otf");
+            text.fontSize = size;
+            text.alignment = TextAnchor.MiddleCenter;
+            text.color = new Color(.29f, .2f, .11f);
+            text.text = words;
+            text.raycastTarget = false;
+            return text;
         }
 
         private static Transform Spot(Transform dock, string name, Vector3 at)

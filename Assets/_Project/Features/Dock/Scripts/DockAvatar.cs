@@ -35,6 +35,23 @@ namespace ProjectCE.Features.Dock
             return avatar;
         }
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void Register() => DockLobby.Warm = Warm;
+
+        // 한 명을 만들었다 바로 지운다. 읽은 파일은 메모리에 남아서, 선착장에 들어갈 때 멈칫하지 않는다.
+        private static void Warm()
+        {
+            var spare = new GameObject("DockWarm");
+            try
+            {
+                Create(spare, default);
+            }
+            finally
+            {
+                Destroy(spare);
+            }
+        }
+
         public void Wear(CharacterLook look)
         {
             if (!look.Equals(_look)) Dress(look);

@@ -6,7 +6,8 @@
         "ProjectCE.Shared",
         "Mirror",
         "Mirror.Transports",
-        "Unity.InputSystem"
+        "Unity.InputSystem",
+        "UnityEngine.UI"
     ],
     "autoReferenced": true
 }
