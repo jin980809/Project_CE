@@ -19,6 +19,8 @@ namespace ProjectCE.Editor.Hunting
             (IslandField.DebugAnimal.BaldBoar, "대머리 멧돼지 (박치기 바위 서식지)", false),
             (IslandField.DebugAnimal.Wolf, "늑대 (혼자)", false),
             (IslandField.DebugAnimal.WolfPack, "늑대 무리", true),
+            (IslandField.DebugAnimal.Bird, "새 (가까운 판다누스 가지)", false),
+            (IslandField.DebugAnimal.Chicken, "닭", false),
         };
 
         private int _count = 1;

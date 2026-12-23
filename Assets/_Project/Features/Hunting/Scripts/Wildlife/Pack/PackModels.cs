@@ -25,6 +25,7 @@ namespace ProjectCE.Features.Hunting
             { PackSpecies.Viper, "Viper_Rig" },
             { PackSpecies.Goose, "swan_goose_rig_exp" },
             { PackSpecies.Shark, "great_white_shark_rig_exp" },
+            { PackSpecies.Chicken, "Chicken_Rig" },
         };
 
         /// <summary>
@@ -44,6 +45,8 @@ namespace ProjectCE.Features.Hunting
                 case PackSpecies.Butterfly: return .7f;
                 case PackSpecies.Viper: return .6f;
                 case PackSpecies.Shark: return .8f;
+                // 원본은 키가 61cm. 실제 크기에 가까운 52cm(.85)는 플레이해 보니 너무 작아 약 80cm로 키웠다(12-23 사용자).
+                case PackSpecies.Chicken: return 1.3f;
                 default: return 1;
             }
         }
