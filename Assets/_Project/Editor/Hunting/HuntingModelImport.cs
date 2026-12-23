@@ -48,6 +48,8 @@ namespace ProjectCE.Editor.Hunting
             if (assetPath == Models + "WolfPup/CE_WolfPup.fbx") return null;
             // 우두머리 늑대·대머리 멧돼지·흰 앵무새(CastEmber, 12-17)도 자기 텍스처 머티리얼을 쓴다. 텍스처는 같은 폴더(또는 Textures/)에 있다.
             if (assetPath.StartsWith(Models + "AlphaWolf/") || assetPath.StartsWith(Models + "BaldBoar/") || assetPath.StartsWith(Models + "Cockatoo/")) return null;
+            // 파랑새(CastEmber 25, 12-22)도 자기 머티리얼(BlueBird/Materials)을 쓴다.
+            if (assetPath.StartsWith(Models + "BlueBird/")) return null;
             return AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Features/Hunting/Resources/Hunting/Materials/FieldPalette.mat");
         }
     }

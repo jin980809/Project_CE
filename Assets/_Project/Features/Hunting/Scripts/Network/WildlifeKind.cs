@@ -1,6 +1,6 @@
 namespace ProjectCE.Features.Hunting
 {
-    /// <summary>네트워크로 맞추는 동물 종류. 나무 위 다람쥐·새는 시드 섬에 없어 맞추지 않는다.</summary>
+    /// <summary>네트워크로 맞추는 동물 종류. 나무 위 다람쥐는 시드 섬에 없어 맞추지 않는다.</summary>
     public enum WildlifeKind : byte
     {
         Rabbit,
@@ -16,5 +16,9 @@ namespace ProjectCE.Features.Hunting
         BaldBoar,
         // 먼바다 상어(12-17 플레이테스트: 사람마다 다른 상어가 보여서 방장 기준으로 맞춤).
         Shark,
+        // 나뭇가지에 앉는 새(12-22 기획 C36).
+        Bird,
+        // 야생 닭(12-23).
+        Chicken,
     }
 }

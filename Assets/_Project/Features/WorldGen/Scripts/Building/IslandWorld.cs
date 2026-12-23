@@ -228,6 +228,7 @@ namespace ProjectCE.Features.WorldGen
                     PrepareFormationPlants();
                     PrepareRocks();
                     BuildLadderSpots();
+                    BuildBirdPerches();
                     DropSmallShadows();
                     Debug.Log($"[IslandWorld] 시드 {seed} {IslandShapeBuilder.ShapeName(seed)} (v{IslandMapGenerator.GenVersion}, 체크섬 {Map.Checksum:X8}) 씬에 배치된 섬 사용 {total.ElapsedMilliseconds}ms · 오브젝트 {_objects.Count}, 돌산 {Map.Formations.Count}", this);
                     ConfigureMapReveal();
@@ -285,6 +286,7 @@ namespace ProjectCE.Features.WorldGen
             BuildLandmarks();
             BuildSigns();
             BuildLadderSpots();
+            BuildBirdPerches();
             DropSmallShadows();
             objectMs += sw.ElapsedMilliseconds;
 

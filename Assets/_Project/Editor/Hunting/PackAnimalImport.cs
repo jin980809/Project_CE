@@ -91,6 +91,12 @@ namespace ProjectCE.Editor.Hunting
                 { "swan_goose_run_anim", ("RUN", 60, 75, true) },
                 { "swan_goose_walk_anim", ("WALK", 10, 40, true) },
 
+                { "chicken_die", ("DIE", 1, 45, false) },
+                { "chicken_eat", ("EAT", 1, 230, false) },
+                { "chicken_idle", ("IDLE", 1, 180, true) },
+                { "chicken_run", ("RUN", 1, 17, true) },
+                { "chicken_walk", ("WALK", 1, 31, true) },
+
                 { "great_white_shark_attack_anim", ("ATTACK", 350, 370, false) },
                 { "great_white_shark_fastswim_anim", ("DASH", 250, 300, true) },
                 { "great_white_shark_swim_anim", ("SWIM", 80, 186, true) },

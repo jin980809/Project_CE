@@ -28,7 +28,7 @@ namespace ProjectCE.Features.Hunting
         const int AttackClip = 4, HitClip = 5, HowlClip = 6, GrowlClip = 7;
         // 클립 길이(초)와 한 주기에 나가는 거리(m, 몸 크기 1 기준 = 팩 크기 ÷ 1.5). 팩 WALK 0.93초·0.82m, RUN 0.53초·2.35m
         // (Blender에서 앞발이 땅을 미는 거리를 재서 디딤 비율 0.6·0.4로 나눔). 질주도 RUN 클립이다.
-        const float AttackSeconds = .8f, HitSeconds = .367f, HowlSeconds = 3, GrowlSeconds = 1.8f;
+        const float AttackSeconds = .8f, HitSeconds = .5f, HowlSeconds = 3, GrowlSeconds = 1.8f;
         // 우두머리 모델로 바꾸면(MakeAlpha) 그 모델 값으로 바뀐다.
         float WalkStride = .82f * Fit, RunStride = 2.35f * Fit, GallopStride = 2.35f * Fit;
         // 팩 모델을 몸 크기 1.5에 맞추는 비율.
@@ -366,9 +366,12 @@ namespace ProjectCE.Features.Hunting
             Pack?.Alarm(this);
             if (state == State.Pin) return false;
             push = Flat(blow) * (2 * HitPush / HitPushSeconds);
-            // 보스 패턴 중에는 움찔하지 않는다.
-            if (state != State.Bite && state != State.Thrown && !InSkill)
+            // 보스 패턴 중에는 움찔하지 않는다. 움찔하는 중에 또 맞아도 처음부터 다시 세지 않는다(빠른 무기로 계속 묶이지 않게).
+            if (state != State.Bite && state != State.Thrown && state != State.Flinch && !InSkill)
             {
+                float left = state == State.Growl || state == State.Circle || state == State.Call ? timer
+                    : state == State.Retreat ? Mathf.Max(0, timer) + GrowlAgain : 0;
+                rest = Mathf.Max(0, left - HitSeconds);
                 state = State.Flinch;
                 timer = HitSeconds;
                 moving = false;
@@ -376,6 +379,9 @@ namespace ProjectCE.Features.Hunting
             }
             return false;
         }
+
+        // 으르렁거리거나 물러나던 중에 맞았으면, 움찔한 뒤 달려들기까지 더 기다릴 시간(초). 때리면 오히려 빨리 덤비던 것을 막는다(12-23 사용자).
+        float rest;
 
         void Kill(Vector3 blow, Vector3 point)
         {
@@ -531,7 +537,9 @@ namespace ProjectCE.Features.Hunting
                     break;
                 case State.Flinch:
                     Face(toPlayer, GrowlTurn * dt);
-                    if (timer <= 0) BeginChase();
+                    if (timer > 0) break;
+                    if (rest > 0) BeginGrowl(rest);
+                    else BeginChase();
                     break;
                 case State.Chase:
                     Chase(dt, player, distance);

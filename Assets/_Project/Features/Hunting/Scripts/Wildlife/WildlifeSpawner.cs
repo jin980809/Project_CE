@@ -64,7 +64,7 @@ namespace ProjectCE.Features.Hunting
         const int BoarHabitatRow = 3504, PupRow = 3503;
 
         // 시트 AnimalSpawn 표의 마릿수. 인원별 칸이 비었으면 CountMin~CountMax에서 고르고, 그것도 없으면 0.
-        static int SheetCount(int row, int people)
+        internal static int SheetCount(int row, int people)
         {
             if (!Tables.AnimalSpawn.TryGet(row, out var r)) return 0;
             int? byPeople = people <= 2 ? r.CountSmall : people <= 4 ? r.CountLarge : r.CountXL;

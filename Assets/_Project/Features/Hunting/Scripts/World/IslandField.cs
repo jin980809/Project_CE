@@ -124,7 +124,7 @@ namespace ProjectCE.Features.Hunting
         // 들이받혔을 때: 밀려나는 속도(줄어듦)와 조작이 안 되는 남은 시간. KnockDistance를 KnockSeconds 동안 밀려난다.
         const float KnockDistance = 4, KnockSeconds = .6f, GoreHop = 3.5f;
         Vector3 knock;
-        // 이번에 밀려나는 거리(m). 멧돼지 돌진은 KnockDistance, 늑대 물기는 더 짧다(Gore의 push 길이로 정함).
+        // 이번에 밀려나는 거리(m). 멧돼지 돌진은 1.6m, 늑대 물기는 더 짧다(Gore의 push 길이로 정함).
         float knockDistance = KnockDistance;
         // 맞았을 때 생존자 몸을 붉게 깜빡인다. 체력의 Flash(맞은 직후 1 → 0)가 올라가면 시작한다.
         HitFlash playerFlash;
@@ -1142,6 +1142,7 @@ namespace ProjectCE.Features.Hunting
             TickWolves(dt);
             TickDeer(dt);
             TickPups(dt);
+            TickBirds();
             critters.Tick(dt, _player.position);
             TickPackCritters(dt);
             foreach (var c in camps)
@@ -1885,7 +1886,7 @@ namespace ProjectCE.Features.Hunting
                 {
                     if (nearby != null) { if (MayTake(nearby)) PickUp(nearby); }
                     else if (nearbyRat != null) { if (MayTake(nearbyRat)) PickUp(nearbyRat); }
-                    else PickUp(nearbyCritter);
+                    else if (MayTake(nearbyCritter)) PickUp(nearbyCritter);
                     return;
                 }
                 if (hungOrder.Count > 0 && HuntInput.DropPressed)
@@ -2232,7 +2233,7 @@ namespace ProjectCE.Features.Hunting
         }
 
         static string CarcassName(object body) =>
-            body is Hare ? "토끼" : body is FieldRat ? "쥐" : body is FieldBoar ? "멧돼지" : body is FieldWolf ? "늑대" : body is FieldDeer ? "사슴" : body is FieldWolfPup ? "새끼 늑대" : ((TreeCritters.Critter)body).bird ? "새" : "다람쥐";
+            body is Hare ? "토끼" : body is FieldRat ? "쥐" : body is FieldBoar ? "멧돼지" : body is FieldWolf ? "늑대" : body is FieldDeer ? "사슴" : body is FieldWolfPup ? "새끼 늑대" : ((TreeCritters.Critter)body).chicken ? "닭" : ((TreeCritters.Critter)body).bird ? "새" : "다람쥐";
 
         // The body is taken away, with the arrows in it, and what it gives goes into the pack.
         void Butcher(object body)
@@ -2327,6 +2328,7 @@ namespace ProjectCE.Features.Hunting
                 for (int i = arrows.Count - 1; i >= 0; i--)
                     if (arrows[i].body && arrows[i].body.IsChildOf(c.Root)) arrows.RemoveAt(i);
                 critters.Remove(c);
+                Forget(c.netId);
             }
         }
 
@@ -2369,7 +2371,7 @@ namespace ProjectCE.Features.Hunting
                     line = carriedRats.Count >= RatCapacity ? "쥐를 더 매달 수 없어요" : "[E] 쥐 줍기";
                 else if (nearbyCritter != null && (carriedCritters.Count >= CritterCapacity ? idle : bodyOffer.Wins))
                     line = carriedCritters.Count >= CritterCapacity ? "작은 짐승을 더 매달 수 없어요"
-                        : nearbyCritter.bird ? "[E] 새 줍기" : "[E] 다람쥐 줍기";
+                        : nearbyCritter.chicken ? "[E] 닭 줍기" : nearbyCritter.bird ? "[E] 새 줍기" : "[E] 다람쥐 줍기";
                 else if (campOffer.Wins && campHere != null) line = heldItem == null ? campHere.FireHint() : campHere.FireHint(true, HeldType);
                 else if (bushOffer.Wins && bushAim != BushAim.None) line = BushHint(nearBush);
                 else if (waterOffer.Wins && waterHere != WaterKind.None) line = WaterHint();
@@ -2410,7 +2412,7 @@ namespace ProjectCE.Features.Hunting
             {
                 string count = carried.Count > 0 ? "토끼 " + carried.Count + "/" + Belt.Capacity : "";
                 if (carriedRats.Count > 0) count += (count.Length > 0 ? "   " : "") + "쥐 " + carriedRats.Count + "/" + RatCapacity;
-                if (carriedCritters.Count > 0) count += (count.Length > 0 ? "   " : "") + "다람쥐·새 " + carriedCritters.Count + "/" + CritterCapacity;
+                if (carriedCritters.Count > 0) count += (count.Length > 0 ? "   " : "") + "다람쥐·새·닭 " + carriedCritters.Count + "/" + CritterCapacity;
                 // 화면 맨 아래 가운데는 퀵슬롯 자리라 그 위에 쓴다.
                 Hint(new Rect(0, Screen.height - 140 * unit, Screen.width, 32 * unit), count + "   [G] 내려놓기 (길게: 전부)", unit);
             }
@@ -2759,6 +2761,14 @@ namespace ProjectCE.Features.Hunting
                 // 머리 판정에 걸리지 않게 몸통 쪽 점으로 맞힌다(근접은 무기 데미지 그대로).
                 struck = b.Body.position + Vector3.up * .45f;
                 HitAnimal(b, blow, struck);
+                any = true;
+            }
+            // 땅의 닭과, 손 닿는 높이의 새·다람쥐.
+            foreach (var c in critters.All)
+            {
+                if (c.Dead || !InSwing(c.Root.position, origin, ahead)) continue;
+                struck = TreeCritters.Center(c);
+                HitAnimal(c, blow, struck);
                 any = true;
             }
             if (MeleeHitWolves(origin, ahead, blow, ref struck)) any = true;
@@ -3121,6 +3131,7 @@ namespace ProjectCE.Features.Hunting
             : host is FieldWolf w ? w.Dead
             : host is FieldDeer d ? d.Dead
             : host is FieldWolfPup pp ? pp.Dead
+            : host is TreeCritters.Critter c ? c.Dead
             : true;
 
         static bool SpearInBody(ThrownSpear s, object body) =>
@@ -3200,8 +3211,7 @@ namespace ProjectCE.Features.Hunting
             if (animal != null)
             {
                 // 화살처럼 맞힌 뼈에 꽂혀 짐승과 함께 움직인다(살아서 달아나면 따라가고, 쓰러지면 몸에 꽂힌 채 남는다).
-                if (critter != null) critters.Kill(critter, s.velocity);
-                else if (hare == null || hare.state != HareState.Dead) HitAnimal(animal, way * SpearBlow, point);
+                if (hare == null || hare.state != HareState.Dead) HitAnimal(animal, way * SpearBlow, point);
                 if (bone != null)
                 {
                     s.host = animal;
@@ -3509,10 +3519,10 @@ namespace ProjectCE.Features.Hunting
                 arrow.body.SetParent(rat.Nearest(point), true);
                 arrow.rat = rat;
             }
-            else if (critter != null && !arrow.ghost)
+            else if (critter != null)
             {
-                critters.Kill(critter, arrow.velocity);
                 arrow.body.SetParent(critter.Root, true);
+                if (!arrow.ghost) HitAnimal(critter, arrow.velocity, point);
             }
             else if (boar != null)
             {
@@ -4638,7 +4648,7 @@ namespace ProjectCE.Features.Hunting
         internal bool ClearLine(Vector3 a, Vector3 b) => !Crosses(a, b);
 
         // 멧돼지에게 들이받힘·늑대에게 물림: 체력이 깎이고 push 방향으로 밀려나며 잠깐 조작이 안 된다.
-        // push의 길이는 밀려나는 비율이다(1 = KnockDistance 4m, 0.25 = 1m). 멀티 메시지가 push를 그대로 보내므로 참가자에게도 같다.
+        // push의 길이는 밀려나는 비율이다(1 = KnockDistance 4m, 멧돼지 0.4 = 1.6m, 늑대 0.25 = 1m). 멀티 메시지가 push를 그대로 보내므로 참가자에게도 같다.
         // 줍는 중이면 허리띠 상태가 꼬이지 않게 밀지는 않고 피해만 받는다. 피해가 들어갔으면 true(무적 시간이면 false).
         // source: 쓰러진 원인 로그에 적을 이름(없으면 때린 자리 곁의 짐승을 찾는다).
         internal bool Gore(Vector3 from, Vector3 push, float damage, string source = null)
@@ -5178,6 +5188,7 @@ namespace ProjectCE.Features.Hunting
                 foreach (var a in pups) if (a.Lying && DugUnder(a.Center, at)) a.Unsettle();
                 foreach (var a in rats) if (a.Lying && DugUnder(a.Center, at)) a.Unsettle();
                 foreach (var a in wolves) if (a.Lying && DugUnder(a.Center, at)) a.Unsettle();
+                critters?.UnsettleBirds(middle => DugUnder(middle, at));
             }
             seenDigs = count;
             // 옆에 흙이 쌓여 발이 묻혔으면 그 위로 올라선다(12-22). 내 몸만 옮기고, 다른 사람 몸은 그 사람 PC가 옮긴다.
@@ -5713,9 +5724,13 @@ namespace ProjectCE.Features.Hunting
                 if (camp.Count(item) > 0) lines.Add(new InventoryLine(Camp.Name(item), camp.Count(item)));
             if (carried.Count > 0) lines.Add(new InventoryLine("허리: 토끼", carried.Count + "/" + Belt.Capacity));
             if (carriedRats.Count > 0) lines.Add(new InventoryLine("허리: 쥐", carriedRats.Count + "/" + RatCapacity));
-            int birds = 0;
-            foreach (var c in carriedCritters) if (c.bird) birds++;
-            if (carriedCritters.Count - birds > 0) lines.Add(new InventoryLine("허리: 다람쥐", carriedCritters.Count - birds));
+            int birds = 0, chickens = 0;
+            foreach (var c in carriedCritters)
+                if (c.chicken) chickens++;
+                else if (c.bird) birds++;
+            int squirrels = carriedCritters.Count - birds - chickens;
+            if (squirrels > 0) lines.Add(new InventoryLine("허리: 다람쥐", squirrels));
+            if (chickens > 0) lines.Add(new InventoryLine("허리: 닭", chickens));
             if (birds > 0) lines.Add(new InventoryLine("허리: 새", birds));
         }
 
