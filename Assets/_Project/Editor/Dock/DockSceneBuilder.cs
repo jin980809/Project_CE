@@ -343,6 +343,13 @@ namespace ProjectCE.Editor
                 }
                 else if (row.Height > 0f) FitHeight(go, row.Height, item || row.Model == "log_panel" || row.Model == "workbench");
 
+                if (row.Note.Contains("사다리 재료"))
+                {
+                    var material = new SerializedObject(go.AddComponent<DockMaterial>());
+                    material.FindProperty("_rope").boolValue = row.Model == "rope";
+                    material.ApplyModifiedPropertiesWithoutUndo();
+                }
+
                 // 손에 드는 아이템은 작아서 부딪히지 않는다.
                 if (item) DisableColliders(go);
                 else MakeSolid(go, row.Model == "CastEmber_Captain");
@@ -525,6 +532,11 @@ namespace ProjectCE.Editor
             crew.FindProperty("_wardrobe").objectReferenceValue = Spot(dock, "WardrobeSpot", new Vector3(-4.7f, 1.6f, 2.9f));
             crew.FindProperty("_board").objectReferenceValue = Spot(dock, "BoardSpot", new Vector3(0f, 1.9f, 7.1f));
             crew.ApplyModifiedPropertiesWithoutUndo();
+
+            var practice = new SerializedObject(dock.gameObject.AddComponent<DockPractice>());
+            practice.FindProperty("_walker").objectReferenceValue = player.GetComponent<DockWalker>();
+            practice.FindProperty("_workbench").objectReferenceValue = dock.Find("Props/workbench");
+            practice.ApplyModifiedPropertiesWithoutUndo();
         }
 
         private static Transform Spot(Transform dock, string name, Vector3 at)

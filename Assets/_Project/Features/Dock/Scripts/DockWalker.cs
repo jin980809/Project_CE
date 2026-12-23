@@ -61,8 +61,29 @@ namespace ProjectCE.Features.Dock
 
         private bool Airborne => !_grounded && !_swimming;
 
+        // ---- 사다리 연습(DockPractice)이 읽는 것 ----
+
+        public bool Grounded => _grounded;
+        public bool Swimming => _swimming;
+
+        /// <summary>지금 키와 마우스가 캐릭터를 움직이는 중인지(메뉴가 열려 있지 않음).</summary>
+        public bool Controlled => _cursorLocked && Application.isFocused;
+
+        /// <summary>[E]로 잡을 수 있게 가까이 있는 사다리. 없으면 null.</summary>
+        public FieldLadder NearLadder => _nearLadder;
+
+        /// <summary>사다리를 세울 자리가 화면에 다 들어오게 카메라를 물린다. 둘 다 null이면 평소대로.</summary>
+        public void Frame(float? tall, (Vector3 edge, float depth)? drop)
+        {
+            if (_camera == null) return;
+            _camera.TallView = tall;
+            _camera.DropView = drop;
+        }
+
         private void Awake()
         {
+            // 섬(IslandField)과 같이, 사다리 자리를 재는 레이에 내 몸이 걸리지 않게 한다. 레이어 2 = Ignore Raycast.
+            gameObject.layer = 2;
             _body = GetComponent<CharacterController>();
             _body.height = BodyHeight;
             _body.radius = BodyRadius;
