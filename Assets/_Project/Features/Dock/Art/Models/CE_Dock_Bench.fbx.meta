@@ -1,0 +1,331 @@
+fileFormatVersion: 2
+guid: 8c6124199bdd94047b32728a5ecdfb93
+ModelImporter:
+  serializedVersion: 24300
+  internalIDToNameTable: []
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dock_Aluminium
+    second: {fileID: 2100000, guid: 47518c8a02032414381c253a6821e3f6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dock_Blue
+    second: {fileID: 2100000, guid: 9354d140f7a540e439a93ab43249cbc0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dock_Buoy_orange
+    second: {fileID: 2100000, guid: eafd6d67e8fd2d74f808611e8c2df0bc, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dock_Cloth
+    second: {fileID: 2100000, guid: 29e17af373493304d92f6574d3a2d882, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dock_Cork
+    second: {fileID: 2100000, guid: fef190e349ff428479fb142ab7a04c0b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dock_Cream
+    second: {fileID: 2100000, guid: 3c0de564d97b61d4ebba9601de737ba0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dock_Dark
+    second: {fileID: 2100000, guid: 59c1c5cd1426ae0418051270263317fc, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dock_Glass
+    second: {fileID: 2100000, guid: 4983e38673a152642bc37fe2e80bc564, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dock_Lamp_glow
+    second: {fileID: 2100000, guid: 8b5798c6ecb6ae44999cbbee5dc970e0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dock_Leaf_0
+    second: {fileID: 2100000, guid: 3ffcfa3dc59bcb1429893beaea967b04, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dock_Leaf_1
+    second: {fileID: 2100000, guid: b13de2bdab40e52448c7a865535033b4, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dock_Leaf_2
+    second: {fileID: 2100000, guid: 88681783b663504428552477046ced23, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dock_Map_sea
+    second: {fileID: 2100000, guid: d56b93a1960763e40b40bd5265eb2005, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dock_Mirror
+    second: {fileID: 2100000, guid: 914c6221e3332cb4b8da2271ec46e8e9, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dock_Pot
+    second: {fileID: 2100000, guid: a1e98fd6faadfb14bbf9183b5fe333a4, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dock_Red
+    second: {fileID: 2100000, guid: 240d219be59f82141987f3802c3e9c1d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dock_Roof_metal
+    second: {fileID: 2100000, guid: 988afe503cc484a41bb25d599aae50d6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dock_Rope
+    second: {fileID: 2100000, guid: 19f046e011346a448a1940155292be62, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dock_Rug
+    second: {fileID: 2100000, guid: eb8d61e3363e7924cb3e89a087f727c3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dock_Rug_sand
+    second: {fileID: 2100000, guid: c0c17d39853c2084ea302e816481f8ee, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dock_Shutter_green
+    second: {fileID: 2100000, guid: 86eef759b2eeb7f4d90c7f071b43a6af, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dock_Timber_post
+    second: {fileID: 2100000, guid: cb9ce57019b89c149a08183c0ca79a67, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dock_Town_blue
+    second: {fileID: 2100000, guid: aa96477c2d2654c4a9f3755838694a39, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dock_Town_blue_2
+    second: {fileID: 2100000, guid: 25dbed4926ed1da43a4121260b9b76fb, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dock_Town_green
+    second: {fileID: 2100000, guid: 124bc465eccb8054b9f832ec954f46f0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dock_Town_green_2
+    second: {fileID: 2100000, guid: c58aec94ec88f4249acd7cc55b13025d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dock_Town_pink
+    second: {fileID: 2100000, guid: 5cd2f8a40a14879418596fc1a6a16bcb, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dock_Town_pink_2
+    second: {fileID: 2100000, guid: 72a0d673f22ccc24f90dc823051dc1b9, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dock_Town_roof_red
+    second: {fileID: 2100000, guid: f92c0b4db62e8b3418ce8457275e5012, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dock_Town_roof_slate
+    second: {fileID: 2100000, guid: 3f51425a6533f374980aaea6c24972e1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dock_Town_sand
+    second: {fileID: 2100000, guid: d7991b4743205d34883eea3c4f516a9a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dock_Town_sand_2
+    second: {fileID: 2100000, guid: 45c8a07a9090c2b4bb9ac24338ec77de, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dock_Town_stone
+    second: {fileID: 2100000, guid: 2ba24e4e4bf407a4eb55b106ddbe6c4d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dock_Town_window
+    second: {fileID: 2100000, guid: f5f25d80348697a45bcb4daa0bf83105, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dock_Trim_red
+    second: {fileID: 2100000, guid: 18549a9193a095440a3f5b4a69319fc7, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dock_Wainscot
+    second: {fileID: 2100000, guid: c01f9bbbbe55935429b34fa7112bc431, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dock_Wall_inside
+    second: {fileID: 2100000, guid: d04fd4fd732667048b423adf22cbecfe, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dock_Wall_white
+    second: {fileID: 2100000, guid: 321a8b33fc672ab4992f1bcf371db395, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dock_Wall_white_2
+    second: {fileID: 2100000, guid: 14f9c5d1efbf4cc4281011a31f94f5d6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dock_White
+    second: {fileID: 2100000, guid: 7576301e0e231ab4cb607ce1e26aafbc, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dock_Yellow
+    second: {fileID: 2100000, guid: bee65fa457464f64f9a59422238f25ff, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Wreck___Aged_plank_0
+    second: {fileID: 2100000, guid: d16132f411a00344aa1d808a40ab48ae, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Wreck___Aged_plank_1
+    second: {fileID: 2100000, guid: 5f4cfa1e7ec10c5488f8418362bbc390, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Wreck___Aged_plank_2
+    second: {fileID: 2100000, guid: 76d9f1c0c89ddcb47b1f5aabcc676200, type: 2}
+  materials:
+    materialImportMode: 1
+    materialName: 0
+    materialSearch: 1
+    materialLocation: 1
+    searchTexturesGlobally: 0
+  animations:
+    legacyGenerateAnimations: 4
+    bakeSimulation: 0
+    resampleCurves: 1
+    optimizeGameObjects: 0
+    removeConstantScaleCurves: 0
+    motionNodeName: 
+    animationImportErrors: 
+    animationImportWarnings: 
+    animationRetargetingWarnings: 
+    animationDoRetargetingWarnings: 0
+    importAnimatedCustomProperties: 0
+    importConstraints: 0
+    animationCompression: 1
+    animationRotationError: 0.5
+    animationPositionError: 0.5
+    animationScaleError: 0.5
+    animationWrapMode: 0
+    extraExposedTransformPaths: []
+    extraUserProperties: []
+    clipAnimations: []
+    isReadable: 0
+  meshes:
+    lODScreenPercentages: []
+    globalScale: 1
+    meshCompression: 0
+    addColliders: 0
+    useSRGBMaterialColor: 1
+    sortHierarchyByName: 1
+    importPhysicalCameras: 1
+    importVisibility: 1
+    importBlendShapes: 1
+    importCameras: 0
+    importLights: 0
+    nodeNameCollisionStrategy: 1
+    fileIdsGeneration: 2
+    swapUVChannels: 0
+    generateSecondaryUV: 1
+    useFileUnits: 1
+    keepQuads: 0
+    weldVertices: 1
+    bakeAxisConversion: 0
+    preserveHierarchy: 0
+    skinWeightsMode: 0
+    maxBonesPerVertex: 4
+    minBoneWeight: 0.001
+    optimizeBones: 1
+    generateMeshLods: 0
+    meshLodGenerationFlags: 0
+    maximumMeshLod: -1
+    meshOptimizationFlags: -1
+    indexFormat: 0
+    secondaryUVAngleDistortion: 8
+    secondaryUVAreaDistortion: 15.000001
+    secondaryUVHardAngle: 88
+    secondaryUVMarginMethod: 1
+    secondaryUVMinLightmapResolution: 40
+    secondaryUVMinObjectScale: 1
+    secondaryUVPackMargin: 4
+    useFileScale: 1
+    strictVertexDataChecks: 0
+  tangentSpace:
+    normalSmoothAngle: 60
+    normalImportMode: 0
+    tangentImportMode: 3
+    normalCalculationMode: 4
+    legacyComputeAllNormalsFromSmoothingGroupsWhenMeshHasBlendShapes: 0
+    blendShapeNormalImportMode: 1
+    normalSmoothingSource: 0
+  referencedClips: []
+  importAnimation: 0
+  humanDescription:
+    serializedVersion: 3
+    human: []
+    skeleton: []
+    armTwist: 0.5
+    foreArmTwist: 0.5
+    upperLegTwist: 0.5
+    legTwist: 0.5
+    armStretch: 0.05
+    legStretch: 0.05
+    feetSpacing: 0
+    globalScale: 1
+    rootMotionBoneName: 
+    hasTranslationDoF: 0
+    hasExtraRoot: 0
+    skeletonHasParents: 1
+  lastHumanDescriptionAvatarSource: {instanceID: 0}
+  autoGenerateAvatarMappingIfUnspecified: 1
+  animationType: 0
+  humanoidOversampling: 1
+  avatarSetup: 0
+  addHumanoidExtraRootOnlyWhenUsingAvatar: 1
+  importBlendShapeDeformPercent: 1
+  remapMaterialsIfMaterialImportModeIsNone: 0
+  additionalBone: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
