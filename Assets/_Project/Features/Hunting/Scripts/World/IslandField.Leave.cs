@@ -125,8 +125,7 @@ namespace ProjectCE.Features.Hunting
         }
 
         string EatingLine() => ResourceTypeNames.Korean(upperFood)
-            + (upperAct == SurvivorMotion.Activity.DrinkBottle ? " 마시는 중 " : " 먹는 중 ")
-            + Mathf.RoundToInt(100 * Mathf.Clamp01(upperTime / (SurvivorMotion.UpperSeconds(upperAct) * SwallowShare))) + "%   ·   떼면 그만두기";
+            + (upperAct == SurvivorMotion.Activity.DrinkBottle ? " 마시는 중" : " 먹는 중") + "   ·   떼면 그만두기";
 
         // ---- 불 피우기 소품
 

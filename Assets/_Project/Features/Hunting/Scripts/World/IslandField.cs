@@ -363,7 +363,6 @@ namespace ProjectCE.Features.Hunting
         Vector3 PickTarget => picked != null ? picked.ragdoll.Ears : pickedRat != null ? pickedRat.TailTip : TreeCritters.Grip(pickedCritter);
         // Set when the bow touched a tree or rock while aiming; cleared when the right button is let go.
         bool aimBlocked;
-        GUIStyle hint;
         float pickTime, approachTime, kneelNow;
         Vector3 pickFacing = Vector3.forward, gripPoint;
         bool kneeling, gripped, hung;
@@ -2367,10 +2366,9 @@ namespace ProjectCE.Features.Hunting
         void DrawHints()
         {
             float unit = Mathf.Max(1, Screen.height / 720f);
-            if (hint == null) hint = new GUIStyle { alignment = TextAnchor.MiddleCenter, font = ProjectCE.Shared.UI.GameUi.BoldFont };
-            hint.fontSize = Mathf.RoundToInt(20 * unit);
             var middle = new Rect(0, Screen.height * .72f, Screen.width, 32 * unit);
             string line = null;
+            string work = WorkLine(out float workProgress);
             DrawSightLimit();
             DrawInjuryOverlay();
             DrawPinOverlay(unit);
@@ -2379,13 +2377,6 @@ namespace ProjectCE.Features.Hunting
                 line = FaintScreen.Source != null && FaintScreen.Drawn ? null : FaintLine();
             else if (Resting)
                 line = (rest == RestPose.Sit ? "앉아서 쉬는 중   [Z] 일어나기" : (asleep ? "자는 중" : "누워서 쉬는 중") + "   [Z] 일어나기") + "   이동 키: 일어나기   " + RestPlaceText();
-            else if (treating)
-                line = (treatSplint ? "다리에 부목을 대는 중 " : treatByWash ? "바닷물로 상처를 씻는 중 " : "붕대로 상처를 감는 중 ")
-                    + Mathf.RoundToInt(100 * Mathf.Clamp01(treatTime / TreatSeconds)) + "%";
-            else if (Eating)
-                line = EatingLine();
-            else if (butchering)
-                line = CarcassName(carcass) + " 손질 중 " + Mathf.RoundToInt(100 * Mathf.Clamp01(butcherTime / ButcherDuration(carcass))) + "%";
             else if (!PlayerFocus.CursorWanted && !MovementLocked && !Stunned && swimming)
                 line = !Stamina.Usable
                     ? "[WASD] 수영   [Space] 떠오르기   ·   " + (Stamina.Locked ? "다리가 부러져 잠수할 수 없어요" : "지쳐서 잠수할 수 없어요")
@@ -2432,25 +2423,57 @@ namespace ProjectCE.Features.Hunting
             if (RodHeld && !PlayerFocus.CursorWanted && !swimming) line = WithRodHint(line);
             if (!Health.Fainted && !PlayerFocus.CursorWanted) line = RescueHint() ?? line;
             // 12-21 피드백: E로 하는 일은 글자 대신 그 물체 옆에 동그란 E만 띄운다(물체를 모르면 예전처럼 글자).
-            if (line != null && !PlayerFocus.CursorWanted) line = KeyBesideTarget(line);
-            if (line != null)
-                Hint(middle, line, unit);
-            DrawLadderSpot(unit);
-            if (!PlayerFocus.CursorWanted && !swimming && hungOrder.Count > 0)
+            if (work == null && line != null && !PlayerFocus.CursorWanted) line = KeyBesideTarget(line);
+            // 진행 중인 일이 있으면 그것만 보인다(알약 + 막대).
+            if (work != null) ProjectCE.Shared.UI.GameUi.WorkProgress(middle.center, work, workProgress);
+            else if (line != null)
+                Hint(middle, line);
+            DrawLadderSpot();
+            if (!PlayerFocus.CursorWanted && !swimming && hungOrder.Count > 0 && !ProjectCE.Shared.UI.GameUi.WorkShown)
             {
                 string count = carried.Count > 0 ? "토끼 " + carried.Count + "/" + Belt.Capacity : "";
                 if (carriedRats.Count > 0) count += (count.Length > 0 ? "   " : "") + "쥐 " + carriedRats.Count + "/" + RatCapacity;
                 if (carriedCritters.Count > 0) count += (count.Length > 0 ? "   " : "") + "다람쥐·새·닭 " + carriedCritters.Count + "/" + CritterCapacity;
                 // 화면 맨 아래 가운데는 퀵슬롯 자리라 그 위에 쓴다.
-                Hint(new Rect(0, Screen.height - 140 * unit, Screen.width, 32 * unit), count + "   [G] 내려놓기 (길게: 전부)", unit);
+                Hint(new Rect(0, Screen.height - 140 * unit, Screen.width, 32 * unit), count + "   [G] 내려놓기 (길게: 전부)");
             }
             camp.Draw(unit);
+        }
+
+        // 지금 하는 일(누르고 있는 동안 차오르는 것)과 진행도(0~1). 없으면 null. 퍼센트는 막대 가운데에 나오므로 글자에 넣지 않는다.
+        // 0.5초면 끝나는 챙기기(사다리·횃불)는 막대를 띄우지 않고 안내만 그대로 둔다(12-23 사용자: 꼭 필요한 곳에만).
+        string WorkLine(out float progress)
+        {
+            progress = 0;
+            if (Health.Fainted) return null;
+            if (reviving && !PlayerFocus.CursorWanted)
+            {
+                progress = reviveTime / Vitals.Tuning.AllyReviveSeconds;
+                return RevivingLine;
+            }
+            if (Resting) return null;
+            if (treating)
+            {
+                progress = treatTime / TreatSeconds;
+                return treatSplint ? "다리에 부목을 대는 중" : treatByWash ? "바닷물로 상처를 씻는 중" : "붕대로 상처를 감는 중";
+            }
+            if (Eating)
+            {
+                progress = upperTime / (SurvivorMotion.UpperSeconds(upperAct) * SwallowShare);
+                return EatingLine();
+            }
+            if (butchering)
+            {
+                progress = butcherTime / ButcherDuration(carcass);
+                return CarcassName(carcass) + " 손질 중";
+            }
+            return null;
         }
 
         static string Beside(string line, string more) => line == null ? more : more == null ? line : line + "   " + more;
 
         // 시안 톤의 안내 알약([E] 같은 키는 키 모양으로). 모양은 Shared GameUi.Prompt 한 곳에서 그린다.
-        void Hint(Rect rect, string text, float shadow) => ProjectCE.Shared.UI.GameUi.Prompt(rect.center, text);
+        void Hint(Rect rect, string text) => ProjectCE.Shared.UI.GameUi.Prompt(rect.center, text);
 
         // 안내 줄이 "[E] …"나 "[E 길게] …"로 시작하면 대상 물체 옆에 동그란 E와 짧은 설명(첫 동작)을 그리고 줄에서 그 부분을 뺀다(12-21 피드백: E 안내는 전부 동그란 E).
         // 남은 안내(예: "[우클릭 길게] 회수", 횃불)는 그대로 돌려준다. 대상 자리를 그릴 수 없으면(화면 밖) 줄을 그대로 둔다.

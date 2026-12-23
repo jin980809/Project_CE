@@ -122,8 +122,6 @@ namespace ProjectCE.Features.Hunting
         string TorchHint()
         {
             if (nearTorch == null) return null;
-            if (reclaimTorch == nearTorch && torchReclaim > 0f)
-                return "횃불 뽑는 중 " + Mathf.RoundToInt(100 * Mathf.Clamp01(torchReclaim / TorchReclaimSeconds)) + "%";
             return "[우클릭 길게] 횃불 뽑기 (남은 시간 " + FireSource.Duration(nearTorch.Left) + ")";
         }
     }

@@ -27,7 +27,6 @@ namespace ProjectCE.Features.Hunting
         bool probeAgain = true;
         GameObject ladderPreview;
         LadderAnchor? nearLadderSpot;
-        GUIStyle spotText, spotKey;
 
         // UpdateLadder에서: 움직일 수 있고 잡을 사다리가 앞에 없을 때만 부른다.
         void UpdateLadderSpot()
@@ -151,32 +150,12 @@ namespace ProjectCE.Features.Hunting
         }
 
         // 사다리 자리 위에 작게 띄우는 안내.
-        void DrawLadderSpot(float unit)
+        void DrawLadderSpot()
         {
-            if (!nearLadderSpot.HasValue || PlayerFocus.CursorWanted || view == null) return;
+            if (!nearLadderSpot.HasValue || PlayerFocus.CursorWanted) return;
             // 위에서 내려 놓을 때는 사다리 발이 절벽 아래라 화면 밖일 수 있어, 걸치는 가장자리 위에 띄운다.
             var spot = nearLadderSpot.Value;
-            var at = view.WorldToScreenPoint((LadderSpotFromTop ? spot.Top : spot.Foot) + Vector3.up * 1.2f);
-            if (at.z <= 0) return;
-            if (spotText == null)
-            {
-                spotText = new GUIStyle(hint) { alignment = TextAnchor.MiddleLeft };
-                spotKey = new GUIStyle(hint) { alignment = TextAnchor.MiddleCenter };
-                spotKey.normal.textColor = new Color(.1f, .11f, .11f);
-                spotText.normal.textColor = Color.white;
-            }
-            spotText.fontSize = spotKey.fontSize = Mathf.RoundToInt(13 * unit);
-            float key = 20 * unit, capWidth = 46 * unit, width = 138 * unit, height = 26 * unit;
-            var box = new Rect(at.x - width * .5f, Screen.height - at.y - height * .5f, width, height);
-            var old = GUI.color;
-            GUI.color = new Color(.055f, .075f, .075f, .8f);
-            GUI.DrawTexture(box, Texture2D.whiteTexture);
-            var cap = new Rect(box.x + 4 * unit, box.y + (height - key) * .5f, capWidth, key);
-            GUI.color = new Color(.95f, .95f, .92f);
-            GUI.DrawTexture(cap, Texture2D.whiteTexture);
-            GUI.color = old;
-            GUI.Label(cap, "좌클릭", spotKey);
-            GUI.Label(new Rect(cap.xMax + 7 * unit, box.y, width, height), "사다리 놓기", spotText);
+            ProjectCE.Shared.UI.GameUi.WorldMouse((LadderSpotFromTop ? spot.Top : spot.Foot) + Vector3.up * 1.2f, label: "사다리 놓기");
         }
     }
 }
