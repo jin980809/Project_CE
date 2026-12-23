@@ -98,6 +98,14 @@
       "costs": [ { "id": "cloth", "count": 1 }, { "id": "herb", "count": 2 } ]
     },
     {
+      "id": "splint",
+      "name": "부목",
+      "place": "hand",
+      "seconds": 3,
+      "output": { "id": "splint", "count": 1 },
+      "costs": [ { "id": "wood", "count": 2 }, { "id": "cloth", "count": 1 }, { "id": "rope", "count": 1 } ]
+    },
+    {
       "id": "torch",
       "name": "횃불",
       "place": "workbench",

@@ -143,6 +143,13 @@ namespace ProjectCE.Features.HostAuthority
             if (conn == null || conn is LocalConnectionToClient) return;
             if (Positions.TryGetValue(conn.connectionId, out var trusted)) trusted.Release(TrustedPosition.DebugTravelSeconds);
         }
+
+        /// <summary>방장: 그 사람이 테스트 창으로 상태 이상·포만감·수분을 바꿨다. 잠깐 수치 보고를 그대로 믿는다. 출시 빌드에는 없다.</summary>
+        public static void NoteDebugVitals(NetworkConnectionToClient conn)
+        {
+            if (conn == null || conn is LocalConnectionToClient) return;
+            if (HostPlayers.TryGet(conn.connectionId, out var player)) player.Vitals.Release(Time.unscaledTime);
+        }
 #endif
 
         /// <summary>방장이 믿는 그 사람 위치. 아바타가 없으면(접속 직후) null.</summary>

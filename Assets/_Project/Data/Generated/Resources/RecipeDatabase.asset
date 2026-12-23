@@ -157,6 +157,19 @@ MonoBehaviour:
       _amount: 1
     - _type: 3
       _amount: 2
+  - _id: splint
+    _name: "\uBD80\uBAA9"
+    _where: 0
+    _seconds: 3
+    _output: 49
+    _outputAmount: 1
+    _costs:
+    - _type: 0
+      _amount: 2
+    - _type: 2
+      _amount: 1
+    - _type: 47
+      _amount: 1
   - _id: torch
     _name: "\uD683\uBD88"
     _where: 1

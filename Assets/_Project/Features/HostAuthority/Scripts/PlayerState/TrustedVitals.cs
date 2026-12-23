@@ -45,6 +45,8 @@ namespace ProjectCE.Features.HostAuthority
         private float _foodUntil = float.NegativeInfinity;
         private float _cureUntil = float.NegativeInfinity;
         private float _sleptUntil = float.NegativeInfinity;
+        private float _splintUntil = float.NegativeInfinity;
+        private float _releasedUntil = float.NegativeInfinity;
 
         /// <summary>저장본에서 되살렸거나 처음 보고를 받았다. 이 값을 그대로 믿는다.</summary>
         public void Set(PlayerVitals value, float now)
@@ -68,6 +70,12 @@ namespace ProjectCE.Features.HostAuthority
         /// <summary>가방에서 붕대·바닷물이 빠졌다(출혈을 치료했을 수 있다).</summary>
         public void AddCure(float now) => _cureUntil = now + BudgetSeconds;
 
+        /// <summary>가방에서 부목이 빠졌다(골절을 치료했을 수 있다).</summary>
+        public void AddSplint(float now) => _splintUntil = now + BudgetSeconds;
+
+        /// <summary>테스트 창으로 수치를 바꿨다. 잠깐 보고를 그대로 믿는다(출시 빌드에서는 부르는 곳이 없다).</summary>
+        public void Release(float now) => _releasedUntil = now + BudgetSeconds;
+
         /// <summary>침대에서 자고 아침을 맞았다(출혈·중독이 없어졌을 수 있다).</summary>
         public void AddSleep(float now) => _sleptUntil = now + BudgetSeconds;
 
@@ -79,7 +87,7 @@ namespace ProjectCE.Features.HostAuthority
         {
             if (!reported.IsFinite) return false;
             reported = Clamp(reported);
-            if (!Known)
+            if (!Known || now <= _releasedUntil)
             {
                 Set(reported, now);
                 return true;
@@ -117,7 +125,8 @@ namespace ProjectCE.Features.HostAuthority
                 next.FoodPoisoning = Heal("식중독", was.FoodPoisoning, reported.FoodPoisoning, decay, unexplained);
                 // 경직은 쉬어도 빨리 풀리지 않는다.
                 next.Stiff = Heal("경직", was.Stiff, reported.Stiff, dt, unexplained);
-                next.Fracture = Heal("골절", was.Fracture, reported.Fracture, decay, unexplained);
+                next.Fracture = Heal("골절", was.Fracture, reported.Fracture, now <= _splintUntil ? float.MaxValue : decay, unexplained);
+                if (reported.Fracture <= 0 && was.Fracture > 0) _splintUntil = float.NegativeInfinity;
                 if (cured && reported.Bleeding <= 0 && was.Bleeding > 0) _cureUntil = float.NegativeInfinity;
             }
 

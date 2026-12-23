@@ -637,6 +637,51 @@ public class HostAuthorityTests
     }
 
     [Fact]
+    public void Debug_window_values_are_trusted_only_for_a_while()
+    {
+        var v = new TrustedVitals();
+        var hurt = V(hunger: 5, thirst: 5, bleeding: 30);
+        hurt.Fracture = 60;
+        v.Accept(hurt, 0f, Limits, false);
+        v.Release(1f);
+        var log = new List<string>();
+        v.Accept(V(hunger: 100, thirst: 100), 1.5f, Limits, false, log);
+        Assert.Empty(log);
+        Assert.Equal(100f, v.Value.Hunger);
+        Assert.Equal(0f, v.Value.Fracture);
+
+        // 시간이 지나면 다시 따진다
+        v.Accept(V(hunger: 20), 20f, Limits, false);
+        v.Accept(V(hunger: 100), 21f, Limits, false, log);
+        Assert.Equal(20f, v.Value.Hunger);
+    }
+
+    [Fact]
+    public void Fracture_heals_at_once_only_after_splint()
+    {
+        var v = new TrustedVitals();
+        var hurt = V();
+        hurt.Fracture = 60;
+        v.Accept(hurt, 0f, Limits, false);
+        v.AddCure(1f); // 붕대로는 골절이 낫지 않는다
+        var log = new List<string>();
+        v.Accept(V(), 1.5f, Limits, false, log);
+        Assert.Single(log);
+        Assert.True(v.Value.Fracture > 50f);
+
+        v.AddSplint(2f);
+        log.Clear();
+        v.Accept(V(), 2.5f, Limits, false, log);
+        Assert.Empty(log);
+        Assert.Equal(0f, v.Value.Fracture);
+
+        // 부목 하나로 한 번만 낫는다
+        v.Accept(hurt, 3f, Limits, false);
+        v.Accept(V(), 3.5f, Limits, false, log);
+        Assert.Single(log);
+    }
+
+    [Fact]
     public void Fracture_heals_over_time_and_fatigue_clears_after_sleep()
     {
         var v = new TrustedVitals();

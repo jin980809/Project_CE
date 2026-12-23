@@ -49,6 +49,9 @@ namespace ProjectCE.Features.Survival
         /// <summary>붕대를 감았다. 출혈이 바로 멈춘다.</summary>
         public void Bandage() => Effects.Clear(SurvivorStatusEffects.Effect.Bleeding);
 
+        /// <summary>부목을 댔다. 골절이 바로 낫는다(12-23 사용자).</summary>
+        public void Splint() => Effects.Clear(SurvivorStatusEffects.Effect.Fracture);
+
         /// <summary>소금물로 상처를 씻었다. 출혈 남은 시간이 절반(출혈마다 한 번). 줄었으면 true.</summary>
         public bool WashWound() => Effects.TryHalve(SurvivorStatusEffects.Effect.Bleeding);
 
@@ -209,6 +212,15 @@ namespace ProjectCE.Features.Survival
             Effects.Clear(SurvivorStatusEffects.Effect.Bleeding);
             Effects.Clear(SurvivorStatusEffects.Effect.Venom);
         }
+
+#if UNITY_EDITOR
+        /// <summary>테스트 창: 피로를 끝까지 쌓거나 없앤다.</summary>
+        public void DebugFatigue(bool on)
+        {
+            Fatigue = on ? Tuning.FatigueMax : 0;
+            awake = on ? WorldClock.CycleSeconds : 0;
+        }
+#endif
 
         /// <summary>지금 수치 한 장(방장 보고·섬 세이브). 식중독·경직 칸은 12-21에 없어져 0으로 남는다.</summary>
         public PlayerVitals Capture() => new PlayerVitals

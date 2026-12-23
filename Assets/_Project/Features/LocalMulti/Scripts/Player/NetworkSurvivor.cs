@@ -121,7 +121,8 @@ namespace ProjectCE.Features.LocalMulti
         private IslandField _field;
         private bool _sentDown;
 #if UNITY_EDITOR
-        private int _sentDebugTravel;
+        private int _sentDebugTravel, _sentDebugVitals;
+        private float _nextDebugVitals;
 #endif
         private byte _sentActivity, _sentMood, _sentCrouch;
         private bool _sentBleeding;
@@ -186,6 +187,7 @@ namespace ProjectCE.Features.LocalMulti
                 ReportReviveAsked();
 #if UNITY_EDITOR
                 ReportDebugTravel();
+                ReportDebugVitals();
 #endif
                 ReportMotion();
                 ReportDeck();
@@ -303,12 +305,25 @@ namespace ProjectCE.Features.LocalMulti
             _sentDebugTravel = field.DebugTravelCount;
             CmdDebugTravel();
         }
+
+        // 테스트 창으로 상태 이상·포만감·수분을 바꿨으면 방장에게 알린다. 막대를 끄는 동안 매 프레임 보내지 않게 간격을 둔다.
+        private void ReportDebugVitals()
+        {
+            var field = Field;
+            if (field == null || field.DebugVitalsCount == _sentDebugVitals || Time.unscaledTime < _nextDebugVitals) return;
+            _nextDebugVitals = Time.unscaledTime + .5f;
+            _sentDebugVitals = field.DebugVitalsCount;
+            CmdDebugVitals();
+        }
 #endif
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         // 출시 빌드에는 넣지 않는다. 있으면 아무 참가자나 이걸 보내 거리 판정을 넘을 수 있다.
         [Command]
         private void CmdDebugTravel() => HostAuthority.HostAuthorityServer.NoteDebugTravel(connectionToClient);
+
+        [Command]
+        private void CmdDebugVitals() => HostAuthority.HostAuthorityServer.NoteDebugVitals(connectionToClient);
 #endif
 
         // 내 생존자의 동작·걸음 종류·쪼그린 정도·출혈이 바뀔 때만 방장에게 알린다(방장이 SyncVar로 모두에게 퍼뜨림).

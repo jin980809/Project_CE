@@ -135,7 +135,8 @@ namespace ProjectCE.Features.Hunting
 
         // ---- 출혈 치료 (H 길게, 통합기획서 6-4)
         // 붕대: 출혈이 즉시 멈춘다. 붕대가 없으면 바닷물(소금물) 한 그릇으로 씻어 남은 시간을 절반으로(출혈마다 한 번).
-        const float BandageSeconds = 1.5f, WashSeconds = 2;
+        const float BandageSeconds = 1.5f, WashSeconds = 2, SplintSeconds = 2;
+        static readonly ResourceCost[] SplintCosts = { new ResourceCost(ResourceType.Splint, 1) };
         static readonly ResourceCost[] BandageCosts = { new ResourceCost(ResourceType.Bandage, 1) };
         // 씻을 때 쓰는 바닷물: 그릇에 담긴 것 또는 코코넛 껍데기에 담긴 것(든 것을 쓴다).
         ResourceType washWater = ResourceType.SeaWater;
@@ -150,7 +151,7 @@ namespace ProjectCE.Features.Hunting
         IFootwear footwear;
         ITravelWear travelWear;
         static readonly ResourceCost[] ArrowCost = { new ResourceCost(ResourceType.Arrow, 1) };
-        bool treating, treatByWash;
+        bool treating, treatByWash, treatSplint;
         // 가방 창에서 시작한 치료: 좌클릭을 누르고 있지 않아도, 손에 들지 않아도 이어진다(이동 키·피격으로 그만둠).
         bool treatFromBag;
         float treatTime;
@@ -374,6 +375,7 @@ namespace ProjectCE.Features.Hunting
         Material paint;
         // Third-person camera; swap it for another that gives a heading (Yaw), a Camera (View) and a Reach.
         FollowCamera cam;
+        NeedVision needVision;
         float runBlend;
         float blend, shotWanted;
         // 점프: 위로 가는 속도(아래로 떨어지면 음수). 생존자 몸(CharacterController)이 Move로 실제로 오르내린다.
@@ -2369,8 +2371,8 @@ namespace ProjectCE.Features.Hunting
             else if (Resting)
                 line = (rest == RestPose.Sit ? "앉아서 쉬는 중   [Z] 일어나기" : (asleep ? "자는 중" : "누워서 쉬는 중") + "   [Z] 일어나기") + "   이동 키: 일어나기   " + RestPlaceText();
             else if (treating)
-                line = (treatByWash ? "바닷물로 상처를 씻는 중 " : "붕대로 상처를 감는 중 ")
-                    + Mathf.RoundToInt(100 * Mathf.Clamp01(treatTime / (treatByWash ? WashSeconds : BandageSeconds))) + "%";
+                line = (treatSplint ? "다리에 부목을 대는 중 " : treatByWash ? "바닷물로 상처를 씻는 중 " : "붕대로 상처를 감는 중 ")
+                    + Mathf.RoundToInt(100 * Mathf.Clamp01(treatTime / TreatSeconds)) + "%";
             else if (butchering)
                 line = CarcassName(carcass) + " 손질 중 " + Mathf.RoundToInt(100 * Mathf.Clamp01(butcherTime / ButcherDuration(carcass))) + "%";
             else if (!PlayerFocus.CursorWanted && !MovementLocked && !Stunned && swimming)
@@ -4094,7 +4096,11 @@ namespace ProjectCE.Features.Hunting
         // 장비만 남기고 가방을 비운다(남은 내구도를 잃지 않게 장비는 제자리에 둔다).
         void KeepOnlyEquipment() => supplies?.KeepOnly(ResourceTypeNames.IsTool);
 
-        // ---- 출혈 치료 (붕대·바닷물을 들고 좌클릭 길게)
+        // ---- 치료: 출혈은 붕대·바닷물, 골절은 부목(12-23 사용자)을 들고 좌클릭 길게
+
+        bool HasSplint => supplies != null && supplies.Get(ResourceType.Splint) > 0;
+        float TreatSeconds => treatSplint ? SplintSeconds : treatByWash ? WashSeconds : BandageSeconds;
+        ResourceType TreatItem => treatSplint ? ResourceType.Splint : treatByWash ? washWater : ResourceType.Bandage;
 
         bool HasBandage => supplies != null && supplies.Get(ResourceType.Bandage) > 0;
         bool HasSeaWater => supplies != null && supplies.Get(ResourceType.SeaWater) + supplies.Get(ResourceType.ShellSeaWater) > 0;
@@ -4104,17 +4110,23 @@ namespace ProjectCE.Features.Hunting
             if (swimming) { treating = false; return; }
             if (treating)
             {
-                // 좌클릭을 떼거나, 든 것을 바꾸거나, 맞아서 밀려나거나, 그새 출혈이 멎었으면 그만둔다(재료는 끝까지 해야 쓴다).
-                bool released = !treatFromBag && (!HuntInput.FireHeld || !Holding(treatByWash ? washWater : ResourceType.Bandage));
-                if (released || Stunned || !Vitals.Bleeding)
+                // 좌클릭을 떼거나, 든 것을 바꾸거나, 맞아서 밀려나거나, 그새 출혈·골절이 나았으면 그만둔다(재료는 끝까지 해야 쓴다).
+                bool released = !treatFromBag && (!HuntInput.FireHeld || !Holding(TreatItem));
+                if (released || Stunned || !(treatSplint ? Effects.Fracture : Vitals.Bleeding))
                 {
                     treating = false;
                     return;
                 }
                 treatTime += dt;
-                if (treatTime < (treatByWash ? WashSeconds : BandageSeconds)) return;
+                if (treatTime < TreatSeconds) return;
                 treating = false;
-                if (!treatByWash && supplies.TrySpend(BandageCosts, null))
+                if (treatSplint)
+                {
+                    if (!supplies.TrySpend(SplintCosts, null)) return;
+                    Vitals.Splint();
+                    camp.Notify("부목을 대서 부러진 다리가 나았어요 (부목 -1)");
+                }
+                else if (!treatByWash && supplies.TrySpend(BandageCosts, null))
                 {
                     Vitals.Bandage();
                     camp.Notify("붕대로 상처를 감아 피를 멈췄어요 (붕대 -1)");
@@ -4731,10 +4743,10 @@ namespace ProjectCE.Features.Hunting
         void ISurvivalStatus.GetStatusTags(List<StatusTag> tags)
         {
             if (Health.Fainted) return;
-            if (Vitals.Bleeding) tags.Add(new StatusTag(treating ? "치료 중" : HasBandage ? "피가 나요 · 붕대 감기" : "피가 나요", 4));
+            if (Vitals.Bleeding) tags.Add(new StatusTag(treating && !treatSplint ? "치료 중" : HasBandage ? "피가 나요 · 붕대 감기" : "피가 나요", 4));
             if (Effects.Venom) tags.Add(new StatusTag("독이 퍼졌어요", 4));
             if (Effects.Fracture)
-                tags.Add(new StatusTag("다리가 부러졌어요 " + Mathf.CeilToInt(Effects.Left(SurvivorStatusEffects.Effect.Fracture)) + "초", 3));
+                tags.Add(new StatusTag(treating && treatSplint ? "부목 대는 중" : HasSplint ? "다리 골절 · 부목 대기" : "다리가 부러졌어요 " + Mathf.CeilToInt(Effects.Left(SurvivorStatusEffects.Effect.Fracture)) + "초", 3));
             if (underwater && Stamina.Current <= 0) tags.Add(new StatusTag("숨이 막혀요!", 4));
             else if (swimming && Stamina.Exhausted) tags.Add(new StatusTag("지쳐서 잠수 못 해요", 3));
             else if (underwater) tags.Add(new StatusTag("숨 참는 중", 2));
@@ -5682,6 +5694,10 @@ namespace ProjectCE.Features.Hunting
                     if (!Vitals.Bleeding || !HasBandage) break;
                     hint = "[좌클릭 길게] 붕대로 상처 감기";
                     return true;
+                case ResourceType.Splint:
+                    if (!Effects.Fracture || !HasSplint) break;
+                    hint = "[좌클릭 길게] 다리에 부목 대기";
+                    return true;
                 case ResourceType.SeaWater:
                 case ResourceType.ShellSeaWater:
                     // 피가 날 때는 씻기가 먼저(마시면 해롭다). 아니면 모닥불 증류, 둘 다 아니면 마시기(퀵슬롯 기본).
@@ -5704,6 +5720,9 @@ namespace ProjectCE.Features.Hunting
             {
                 case ResourceType.Bandage:
                     StartTreat(false);
+                    return true;
+                case ResourceType.Splint:
+                    StartTreat(false, true);
                     return true;
                 case ResourceType.SeaWater when Vitals.Bleeding && Vitals.CanWashWound:
                 case ResourceType.ShellSeaWater when Vitals.Bleeding && Vitals.CanWashWound:
@@ -5734,8 +5753,9 @@ namespace ProjectCE.Features.Hunting
             return true;
         }
 
-        void StartTreat(bool byWash)
+        void StartTreat(bool byWash, bool splint = false)
         {
+            treatSplint = splint;
             treating = true;
             treatByWash = byWash;
             treatFromBag = false;
@@ -5980,6 +6000,8 @@ namespace ProjectCE.Features.Hunting
             cam.DropView = LadderSpotDrop();
             cam.Follow(snapCamera ? 1 : 1 - Mathf.Exp(-6 * dt), Mathf.Max(archer.Aim, spearRaise), kneelNow, pickFacing, archer.Draw);
             ApplyPinView(dt);
+            // 탈수·허기 화면(12-23). 카메라가 매 프레임 새로 자리를 잡은 뒤라 기울기가 쌓이지 않는다. 깔렸을 때는 그 화면을 가리지 않는다.
+            (needVision ??= new NeedVision(transform)).Tick(dt, Vitals, cam.View, _player.position, !Health.Fainted && !Pinned && !GimmickCutscene.Playing);
             snapCamera = false;
             var target = AimPoint(out bool solid);
             PosePickUp();
@@ -6041,6 +6063,7 @@ namespace ProjectCE.Features.Hunting
                 FaintScreen.Revive = null;
             }
             cam?.Dispose();
+            needVision?.Dispose();
             InteractFacing.ClearBody(_player);
             WorldHazards.Impact -= OnWorldImpact;
             GimmickStates.Changed -= OnGimmickChanged;
