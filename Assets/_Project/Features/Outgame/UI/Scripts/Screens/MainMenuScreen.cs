@@ -59,6 +59,14 @@ namespace ProjectCE.Features.Outgame
             _renaming = false;
         }
 
+        public override void OnEscape()
+        {
+            if (_renaming)
+            {
+                CloseRename();
+            }
+        }
+
         // 창이 열려 있으면 닉네임 실패는 창 안에 보이므로 알림 줄에는 띄우지 않는다.
         public override bool HandlesError(string code) => _renaming && IsNicknameError(code);
 

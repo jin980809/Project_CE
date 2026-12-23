@@ -39,6 +39,11 @@ namespace ProjectCE.Features.Outgame
         {
         }
 
+        /// <summary>Esc를 눌렀을 때: 열린 창을 닫거나 앞 화면으로. 돌아갈 곳이 없는 화면은 그대로 둔다.</summary>
+        public virtual void OnEscape()
+        {
+        }
+
         /// <summary>흐름이 바뀔 때마다 다시 그린다. 입력칸 내용은 건드리지 않는다.</summary>
         public abstract void Refresh();
 

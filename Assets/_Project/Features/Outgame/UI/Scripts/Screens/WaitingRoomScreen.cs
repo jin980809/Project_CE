@@ -40,19 +40,7 @@ namespace ProjectCE.Features.Outgame
             if (_wardrobe != null)
             {
                 _wardrobe.Bind(Flow);
-                Click(_wardrobeButton, ToggleWardrobe);
-            }
-        }
-
-        private void ToggleWardrobe()
-        {
-            if (Flow.Dock.Active)
-            {
-                Flow.Dock.OpenWardrobe();
-            }
-            else
-            {
-                _wardrobe.Toggle();
+                Click(_wardrobeButton, _wardrobe.Toggle);
             }
         }
 
@@ -65,7 +53,7 @@ namespace ProjectCE.Features.Outgame
             }
         }
 
-        // 선착장(걸어 다니는 대기실)에서는 자리 칸을 쓰지 않고, 나머지는 메뉴(Esc)를 열었을 때만 보인다.
+        // 선착장(걸어 다니는 대기실)에서는 옷 고르기 창만 이 화면 것을 쓴다. Esc 메뉴는 DockMenu(Features/UI)가 그린다.
         private void ShowForDock(bool dock, bool menu)
         {
             foreach (var seat in _seats ?? System.Array.Empty<SeatView>())
@@ -98,7 +86,7 @@ namespace ProjectCE.Features.Outgame
             var launching = Flow.Current == OutgameStep.InGame;
             var members = room.Members;
             var dock = Flow.Dock.Active;
-            var menu = !dock || (Flow.Dock.MenuOpen && !Flow.Dock.WardrobeOpen);
+            var menu = !dock;
             ShowForDock(dock, menu);
 
             SetText(_title, room.RoomName);
