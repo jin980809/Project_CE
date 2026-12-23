@@ -289,7 +289,7 @@ namespace ProjectCE.Features.Outgame
             NotifyChanged();
         }
 
-        // 진행 중인 방에 참가: 대기실 없이 바로 섬으로 (참가자만).
+        // 진행 중인 방에 늦게 온 참가자가 섬 준비를 끝내고 출발했다.
         internal void JoinRunningIsland()
         {
             Current = OutgameStep.InGame;

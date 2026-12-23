@@ -144,11 +144,11 @@ namespace ProjectCE.Features.Outgame
             }
             else if (!room.Prepared)
             {
-                hint = "섬을 준비하는 중이에요. 끝나면 " + (room.IsHost ? "출발" : "준비") + "할 수 있어요";
+                hint = "섬을 준비하는 중이에요. 끝나면 " + (room.IsHost || room.Late ? "출발" : "준비") + "할 수 있어요";
             }
             else if (room.GameStarted && !room.IsHost)
             {
-                hint = "이미 출발한 방이에요. 준비하면 바로 합류해요.";
+                hint = "이미 출발한 방이에요. 출발하면 바로 합류해요.";
             }
             else if (room.IsHost && !room.CanStart)
             {
@@ -169,7 +169,7 @@ namespace ProjectCE.Features.Outgame
             if (_ready != null)
             {
                 _ready.interactable = !launching && members.Count > 0 && (room.IsReady || room.Prepared);
-                SetButtonText(_ready, room.IsReady ? "준비완료" : "준비");
+                SetButtonText(_ready, room.Late ? "출발" : room.IsReady ? "준비완료" : "준비");
                 if (_ready.image != null)
                 {
                     _ready.image.color = room.IsReady ? Strong : Weak;

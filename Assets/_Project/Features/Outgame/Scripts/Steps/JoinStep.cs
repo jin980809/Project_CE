@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace ProjectCE.Features.Outgame
 {
-    /// <summary>플레이 로비 단계: 열린 방 목록과 참가. 이미 출발한 방도 인원이 남으면 들어갈 수 있다 (대기실 없이 바로 섬으로).</summary>
+    /// <summary>플레이 로비 단계: 열린 방 목록과 참가. 이미 출발한 방도 인원이 남으면 들어갈 수 있다 (대기실에서 섬 준비를 끝낸 뒤 섬으로).</summary>
     public sealed class JoinStep
     {
         private readonly OutgameFlow _flow;
@@ -48,8 +48,9 @@ namespace ProjectCE.Features.Outgame
                 throw new OutgameException(OutgameErrors.InputRequired, "비공개 방은 비밀번호가 필요합니다.");
             }
 
-            var target = await _flow.Api.JoinRoomAsync(room.RoomId, room.Locked ? password : null);
-            await _flow.Room.EnterAsGuestAsync(room, target);
+            password = room.Locked ? password : null;
+            var target = await _flow.Api.JoinRoomAsync(room.RoomId, password);
+            await _flow.Room.EnterAsGuestAsync(room, target, password);
         }
     }
 }

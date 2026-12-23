@@ -91,7 +91,7 @@ powershell -ExecutionPolicy Bypass -File Server/deploy/deploy.ps1 -HostName <탄
 | POST 🔒 | `/api/v1/me/delete` | 계정 삭제 (비밀번호 재확인) |
 | GET 🔒 | `/api/v1/rooms` | 열린 방 목록 (인원, 버틴 일수, 잠금 여부, 방장 닉네임, 진행 중 여부). 인원이 다 찬 방은 빠짐 |
 | POST 🔒 | `/api/v1/rooms` | 방 만들기 (방장, Mirror `StartHost` 뒤). 닉네임 필요. 같은 공유기 IP(`address`)와 인터넷 주소(`onlineAddress`, 선택)를 같이 올림 |
-| POST 🔒 | `/api/v1/rooms/{roomId}/join` | 참가. 비밀번호가 맞으면 방장 IP(`address`)·인터넷 주소(`onlineAddress`, `eos:`+EOS ID, 없으면 null)·포트와 참가표(30분)를 받음. 내 PC가 EOS를 쓸 수 있으면 인터넷 주소로 접속 → `StartClient`, 접속할 때 참가표를 방장에게 냄 |
+| POST 🔒 | `/api/v1/rooms/{roomId}/join` | 참가. 비밀번호가 맞으면 방장 IP(`address`)·인터넷 주소(`onlineAddress`, `eos:`+EOS ID, 없으면 null)·포트·참가표(30분)·섬 시드(`seed`, 월드 없는 방은 0)를 받음. 내 PC가 EOS를 쓸 수 있으면 인터넷 주소로 접속 → `StartClient`, 접속할 때 참가표를 방장에게 냄 |
 | POST 🔒 | `/api/v1/rooms/{roomId}/return` | 섬에서 끊긴 참가자가 돌아가기. `state`가 `closed`(방장이 닫음)·`host_lost`(방장 소식 끊김)·`waiting`(방장이 다시 열었지만 출발 전)·`ready`(주소와 참가표를 같이 받음). 그 방에서 놀던 사람만 쓸 수 있고 비밀번호는 다시 묻지 않음. 방장이 게임을 다시 켜서 만든 새 방까지 이어 줌 |
 | POST 🔒 | `/api/v1/rooms/{roomId}/tickets/verify` | 참가표 확인 (방장). 주인의 계정 번호·닉네임을 받고 월드 참여 기록을 남김. 참가표는 서버 메모리에만 있어 재시작하면 다시 참가해야 함 |
 | POST 🔒 | `/api/v1/rooms/{roomId}/heartbeat` | 방장이 주기적으로 인원·버틴 일수·출발 여부 갱신. 끊기면 목록에서 빠짐 |

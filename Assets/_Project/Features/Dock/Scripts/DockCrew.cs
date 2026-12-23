@@ -130,7 +130,7 @@ namespace ProjectCE.Features.Dock
         {
             float prep = Room.Prep(person);
             if (prep < 1f) return $"준비 중 {Mathf.FloorToInt(prep * 100f)}%";
-            return person.IsHost ? "방장" : person.Ready ? "준비 완료" : "준비 가능";
+            return Room.Late ? "출발 가능" : person.IsHost ? "방장" : person.Ready ? "준비 완료" : "준비 가능";
         }
 
         private static Color StateColor(DockPerson person) =>
@@ -154,6 +154,7 @@ namespace ProjectCE.Features.Dock
             {
                 if (!person.IsMe) continue;
                 string text = Room.Prep(person) < 1f ? "섬 " + State(person)
+                    : Room.Late ? "친구들은 이미 섬에 있어요. 출발 안내판에서 들어가세요"
                     : person.IsHost ? "출발 안내판에서 출발할 수 있어요"
                     : person.Ready ? "준비 완료! 방장이 출발하기를 기다려요" : "출발 안내판에서 준비해 주세요";
                 GameUi.Prompt(new Vector2(Screen.width * .5f, 30f * GameUi.Scale), text);

@@ -28,6 +28,9 @@ namespace ProjectCE.Core
 
         bool WardrobeOpen { get; }
 
+        /// <summary>이미 출발한 방에 늦게 와서 혼자 있는지. 준비 대신 바로 섬으로 들어간다.</summary>
+        bool Late { get; }
+
         /// <summary>출발 안내판에서 지금 할 수 있는 일(예: "준비", "출발"). 아직 못 하면 그 까닭.</summary>
         string BoardLabel { get; }
 
@@ -38,7 +41,7 @@ namespace ProjectCE.Core
 
         void SendPose(DockPose pose);
 
-        /// <summary>출발 안내판을 눌렀다: 방장은 출발, 참가자는 준비 ↔ 준비 취소.</summary>
+        /// <summary>출발 안내판을 눌렀다: 방장은 출발, 참가자는 준비 ↔ 준비 취소, 늦게 온 사람은 섬으로.</summary>
         void UseBoard();
 
         void OpenWardrobe();

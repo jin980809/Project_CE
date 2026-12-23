@@ -65,7 +65,7 @@ namespace ProjectCE.Features.Outgame
 
         private void OnFlowChanged()
         {
-            // 진행 중인 방에 들어갈 때(대기실 없이 InGame)는 열지 않고, 대기실에서 출발한 InGame은 섬이 열릴 때까지 둔다.
+            // 대기실에서 출발한 InGame은 섬이 열릴 때까지 둔다.
             bool want = _flow.Current == OutgameStep.WaitingRoom || (_open && _flow.Current == OutgameStep.InGame);
             if (want && !_open && _available) Open();
             else if (!want && _open) Close();
@@ -196,7 +196,7 @@ namespace ProjectCE.Features.Outgame
         private void RefreshPeople()
         {
             var members = _flow.Room.Members;
-            int me = _flow.Network.MyId;
+            int me = _flow.Room.MyId;
             var people = new DockPerson[members.Count];
             bool same = people.Length == _people.Count;
             for (int i = 0; i < people.Length; i++)
@@ -226,12 +226,15 @@ namespace ProjectCE.Features.Outgame
 
         public void SendPose(DockPose pose) => _flow.Network.SendPose(pose, _flow.Room.PrepProgress);
 
+        public bool Late => _flow.Room.Late;
+
         public string BoardLabel
         {
             get
             {
                 var room = _flow.Room;
                 if (!room.Prepared) return $"섬 준비 중 {Mathf.FloorToInt(room.PrepProgress * 100f)}%";
+                if (room.Late) return "섬으로 출발";
                 if (!room.IsHost) return room.IsReady ? "준비 취소" : "준비";
                 return room.CanStart ? "출발" : "모두 준비하면 출발할 수 있어요";
             }
