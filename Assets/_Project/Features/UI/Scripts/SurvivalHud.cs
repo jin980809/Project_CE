@@ -102,6 +102,8 @@ namespace ProjectCE.Features.UI
                 hud.gameObject.AddComponent<PauseMenu>();
                 hud.gameObject.AddComponent<PopupHud>();
                 hud.gameObject.AddComponent<FaintHud>();
+                // 침대에서 잘 때 어두워지는 화면(12-23).
+                hud.gameObject.AddComponent<SleepHud>();
                 // 시안 13에는 왼쪽 위 시간 다이얼이 없어서 ClockHud는 붙이지 않는다. 낮밤은 미니맵 테두리에 해·달로 보여 준다.
                 return;
             }

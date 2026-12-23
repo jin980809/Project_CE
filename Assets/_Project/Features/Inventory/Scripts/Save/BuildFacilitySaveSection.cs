@@ -81,6 +81,7 @@ namespace ProjectCE.Features.Inventory
                         Debug.LogWarning($"[Save] build.facilities: 상자 #{entry.Uid}의 {slot.Slot}칸({slot.Type} {slot.Count})을 읽지 못해 비웁니다.");
                         continue;
                     }
+                    if (ResourceTypeNames.Removed(type)) continue;
                     if (slot.Slot >= types.Length)
                     {
                         moved.Add((type, slot));

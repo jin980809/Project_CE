@@ -2,6 +2,7 @@ using ProjectCE.Core.Api;
 using ProjectCE.Shared.UI;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.UI;
 using UnityEngine.UI;
 
@@ -84,6 +85,7 @@ namespace ProjectCE.Features.Outgame
         private void Update()
         {
             KeepPasswordEnglish();
+            TickEscape();
 
             if (_busyOverlay == null)
             {
@@ -94,6 +96,24 @@ namespace ProjectCE.Features.Outgame
             if (_busyOverlay.activeSelf != show)
             {
                 _busyOverlay.SetActive(show);
+            }
+        }
+
+        // 요청 중에는 버튼과 마찬가지로 받지 않는다.
+        private void TickEscape()
+        {
+            if (_flow.Busy || Keyboard.current == null || !Keyboard.current.escapeKey.wasPressedThisFrame)
+            {
+                return;
+            }
+
+            foreach (var screen in _screens)
+            {
+                if (screen.Step == _flow.Current && screen.gameObject.activeSelf)
+                {
+                    screen.OnEscape();
+                    return;
+                }
             }
         }
 

@@ -155,8 +155,8 @@ namespace ProjectCE.Features.Survival
         [SerializeField, Min(0f)] private float _fatigueRate = .1f;
         [Tooltip("피로가 막는 최대 양.")]
         [SerializeField, Min(0f)] private float _fatigueMax = 30;
-        [Tooltip("침대(텐트)에 이만큼(초) 누워 자면 피로가 풀린다.")]
-        [SerializeField, Min(0f)] private float _bedSleepSeconds = 120;
+        [Tooltip("가득 쌓인 피로가 침대에 누워 다 풀리는 데 걸리는 시간(초). 중간에 일어나도 줄어든 만큼 남는다(12-23 사용자).")]
+        [SerializeField, Min(1f)] private float _bedRecoverSeconds = 30;
         [Tooltip("피로·허기·탈수가 막는 양의 합은 최대 스태미나의 이 비율까지.")]
         [SerializeField, Range(0f, 1f)] private float _blockedMax = .9f;
 
@@ -294,7 +294,7 @@ namespace ProjectCE.Features.Survival
         public float HeatStaminaCost => _heatStaminaCost;
         public float FatigueRate => _fatigueRate;
         public float FatigueMax => _fatigueMax;
-        public float BedSleepSeconds => _bedSleepSeconds;
+        public float BedRecoverSeconds => _bedRecoverSeconds;
         public float BlockedMax => _blockedMax;
 
         /// <summary>소금물(바닷물)로 씻으면 출혈 남은 시간에 곱하는 값(시트 StatusCure 4102, 5000 = 0.5).</summary>

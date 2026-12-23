@@ -15,7 +15,7 @@ namespace ProjectCE.Features.HostAuthority
     ///
     /// - 내 가방은 접속 중 섬이 열리면 <see cref="HostAuthorityNetwork"/>가 찾아 붙인다(<see cref="Attach"/>).
     /// - 바닥에 버리기(ResourceGatherer.DropSlot)는 접속 중이면 직접 버리지 않고 <see cref="RequestDrop"/>로 허락을 받는다.
-    /// - 건축물·시설 회수(ConstructionController)는 참가자면 <see cref="RequestRemove"/>로 방장이 지우고 재료를 정한다.
+    /// - 건축물·시설 회수(ConstructionController)는 참가자면 <see cref="RequestRemove"/>로 방장이 지우고 재료를 바닥에 떨어뜨린다.
     /// - 제작(Crafter.TryStart)은 <see cref="RequestCraft"/>로 방장 사본에 재료가 있는지 먼저 확인받는다.
     /// </summary>
     public static class HostAuthorityClient
@@ -122,7 +122,7 @@ namespace ProjectCE.Features.HostAuthority
 
         /// <summary>
         /// 회수 요청. 참가자(방장 아님)가 접속 중이고 대상에 번호가 있으면 true: 그러면 직접 지우지 말고 결과를 기다린다.
-        /// 허락이면 방장이 지운 소식이 따로 오고, onRemoved에 돌려받을 재료를 준다(가방에 넣는 것은 부른 쪽).
+        /// 허락이면 방장이 지운 소식이 따로 오고, 재료는 방장이 바닥에 떨어뜨린다. onRemoved의 재료는 안내 문구용.
         /// 방장 자신, 혼자 플레이, 아직 번호가 없는 것, 사다리(T08)는 false(원래대로 직접 회수).
         /// </summary>
         public static bool RequestRemove(MonoBehaviour target, Action<IReadOnlyList<ResourceCost>> onRemoved, Action<string> onDenied)

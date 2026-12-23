@@ -480,6 +480,8 @@ namespace ProjectCE.Features.LocalMulti
         private static void OnClock(Msg.ClockSync msg)
         {
             if (NetworkServer.active) return; // 방장 시계가 기준
+            // 밤을 넘긴 직후 늦게 온 옛 시각을 받으면 밤으로 되돌아갔다가 아침이 두 번 온다(옷 내구도가 두 번 닳음).
+            if (msg.Day < WorldClock.Day && Time.unscaledTime - NightSleep.DawnAt < 3f) return;
             WorldClock.Day = msg.Day;
             WorldClock.Time = msg.Time;
         }

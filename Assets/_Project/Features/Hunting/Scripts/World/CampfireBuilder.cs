@@ -79,6 +79,9 @@ namespace ProjectCE.Features.Hunting
 
         public void InstallEnded() => field.EndKindling();
 
+        // 다 비벼 불이 붙는 순간 모닥불이 한 번에 생긴다.
+        public bool ShowsProgress => false;
+
         // 기본 도형의 URP Lit 재질을 복사해 반투명으로 바꾼다(셰이더를 이름으로 찾지 않아 빌드에서도 같은 셰이더를 쓴다).
         internal static Material MakeTransparent(Material source)
         {

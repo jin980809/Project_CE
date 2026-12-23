@@ -20,7 +20,9 @@ namespace ProjectCE.Features.Construction
             _nearDoor = free && !PlayerFocus.InteractTaken ? FindDoor() : null;
             if (_nearDoor != null) _doorOffer.Show(_nearDoor.transform.position);
             if (!_doorOffer.Wins) _nearDoor = null;
-            _doorOutline.Set(_nearDoor != null ? _nearDoor.gameObject : null);
+            // 도끼로 해체하려고 보는 문은 빨간 윤곽만 보이게 흰 선을 뺀다.
+            bool removing = _nearDoor != null && _reclaimOther == _nearDoor.Board;
+            _doorOutline.Set(_nearDoor != null && !removing ? _nearDoor.gameObject : null);
             if (_nearDoor == null || !GameKeys.Pressed(GameAction.Interact)) return;
             _nearDoor.Toggle(_worker.WorkerTransform.position);
         }

@@ -65,7 +65,11 @@ namespace ProjectCE.Features.Inventory
                 return;
             }
             if (!PlayerFocus.InteractTaken && !(_worker != null && _worker.IsBusy)) _near = Nearest(transform.position);
-            if (_near != null) _offer.Show(_near.transform.position);
+            if (_near != null)
+            {
+                InteractFacing.FrontOf(_near.transform, Workbench.Size, out float angle);
+                _offer.Show(angle, _near.DistanceTo(transform.position));
+            }
             if (GameKeys.Pressed(GameAction.Interact)) _pressedAt = Time.unscaledTime;
             if (!GameKeys.Released(GameAction.Interact) || _pressedAt < 0) return;
             bool tap = Time.unscaledTime - _pressedAt <= TapSeconds;
@@ -82,7 +86,8 @@ namespace ProjectCE.Features.Inventory
             {
                 float gap = bench.DistanceTo(position);
                 if (gap > Workbench.UseRange || !InteractFacing.Faces(position, bench.transform.position, gap)) continue;
-                if (pick.Take(bench.transform.position, gap)) best = bench;
+                InteractFacing.FrontOf(bench.transform, Workbench.Size, out float angle);
+                if (pick.Take(angle, gap)) best = bench;
             }
             return best;
         }

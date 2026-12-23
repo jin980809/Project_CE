@@ -10,6 +10,9 @@ namespace ProjectCE.Features.Hunting
         const string ShaderResource = "Hunting/Shaders/HitFlash";
         static readonly int ColorId = Shader.PropertyToID("_FlashColor");
 
+        // 불투명 물체로 치는 마지막 순서.
+        const int OpaqueQueue = 2500;
+
         readonly SkinnedMeshRenderer[] skins;
         readonly Material[][] plain, lit;
         readonly Material material;
@@ -18,11 +21,13 @@ namespace ProjectCE.Features.Hunting
         int blinks;
         bool shown;
 
-        public HitFlash(GameObject root, Color color)
+        /// <summary>underwater: 바닷물 아래에서도 보여야 하는 몸(상어). 바다는 불투명 물체만 찍은 화면을 비춰 보이므로, 깜빡임도 불투명 순서에 그려야 물에 가려지지 않는다.</summary>
+        public HitFlash(GameObject root, Color color, bool underwater = false)
         {
             this.color = color;
             skins = root.GetComponentsInChildren<SkinnedMeshRenderer>(true);
             material = new Material(Resources.Load<Shader>(ShaderResource)) { name = "HitFlash" };
+            if (underwater) material.renderQueue = OpaqueQueue;
             plain = new Material[skins.Length][];
             lit = new Material[skins.Length][];
             for (int i = 0; i < skins.Length; i++)

@@ -16,7 +16,7 @@ namespace ProjectCE.Features.Inventory
                 case ResourceType.Herb: return new Color(.3f, .62f, .25f);
                 case ResourceType.StoneAxe: return new Color(.42f, .5f, .58f);
                 case ResourceType.StonePickaxe: return new Color(.5f, .45f, .6f);
-                case ResourceType.StoneHammer: return new Color(.6f, .5f, .42f);
+                case ResourceType.BedKit: return new Color(.52f, .58f, .24f);
                 case ResourceType.Bandage: return new Color(.95f, .95f, .92f);
                 case ResourceType.Torch: return new Color(.95f, .55f, .18f);
                 case ResourceType.Arrow: return new Color(.75f, .68f, .5f);

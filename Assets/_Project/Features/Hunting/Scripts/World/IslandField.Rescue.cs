@@ -391,9 +391,11 @@ namespace ProjectCE.Features.Hunting
             return "기절했어요… " + Mathf.CeilToInt(Health.FaintLeft) + "초 뒤 " + WakePlaceName + "에서 깨어납니다 (재료·음식을 잃고 장비는 남아요)";
         }
 
+        const string RevivingLine = "동료를 깨우는 중";
+
         string RescueHint()
         {
-            if (reviving) return "동료를 깨우는 중 " + Mathf.RoundToInt(100 * Mathf.Clamp01(reviveTime / Vitals.Tuning.AllyReviveSeconds)) + "%";
+            if (reviving) return RevivingLine;
             if (allyHeld) return "[E] 동료 내려놓기";
             if (!nearAlly.HasValue) return null;
             var ally = nearAlly.Value;

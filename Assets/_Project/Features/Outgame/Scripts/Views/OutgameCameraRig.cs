@@ -24,6 +24,17 @@ namespace ProjectCE.Features.Outgame
         public Transform LobbySpot(int seat) =>
             _lobbySpots != null && seat >= 0 && seat < _lobbySpots.Length ? _lobbySpots[seat] : null;
 
+        /// <summary>타이틀 배경과 이 카메라를 켜고 끈다. 대기실로 선착장 씬을 겹쳐 여는 동안 끈다(OutgameDock).</summary>
+        public void Show(bool on)
+        {
+            if (_titlePose != null)
+            {
+                _titlePose.root.gameObject.SetActive(on);
+            }
+
+            gameObject.SetActive(on);
+        }
+
         private void Awake() => ExtendSpots();
 
         // 배경 프리팹이 4자리로 구워져 있으면 같은 줄을 옆으로 이어 최대 인원만큼 만든다.

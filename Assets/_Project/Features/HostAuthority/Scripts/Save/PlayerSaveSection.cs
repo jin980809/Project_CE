@@ -228,7 +228,7 @@ namespace ProjectCE.Features.HostAuthority
                 Debug.LogWarning($"[PlayerSaveSection] 모르는 아이템 종류라 건너뜀: {name}");
                 return false;
             }
-            return true;
+            return !ResourceTypeNames.Removed(type);
         }
 
         /// <summary>파일 모양: {"players":{"owner":{"bag":[{"slot":0,"type":"Wood","count":3}],"worn":[null,...],"vitals":{...}}}}</summary>

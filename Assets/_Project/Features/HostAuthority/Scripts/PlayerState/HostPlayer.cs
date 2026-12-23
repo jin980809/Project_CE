@@ -304,6 +304,7 @@ namespace ProjectCE.Features.HostAuthority
                 float thirst = HostPlayers.ThirstOf?.Invoke(pair.Key) ?? 0f;
                 if (hunger > 0 || thirst > 0) Vitals.AddFood(hunger * lost, thirst * lost, now);
                 if (pair.Key == ResourceType.Bandage || pair.Key == ResourceType.SeaWater || pair.Key == ResourceType.ShellSeaWater) Vitals.AddCure(now);
+                if (pair.Key == ResourceType.Splint) Vitals.AddSplint(now);
             }
             foreach (var pair in _after)
             {

@@ -226,8 +226,11 @@ namespace ProjectCE.Features.Hunting
             }
             spine = spineBones.ToArray();
             upperChest = spine[spine.Length - 1];
+            chestRest = Quaternion.Inverse(player.rotation) * upperChest.rotation;
             neck = Bone("Neck");
             head = Bone("Head");
+            neckRest = Quaternion.Inverse(player.rotation) * neck.rotation;
+            headRest = Quaternion.Inverse(player.rotation) * head.rotation;
             left = Limb("Left", 1);
             right = Limb("Right", -1);
             // 오른 주먹에 쥔 막대가 나오는 쪽: 새끼손가락 뿌리 → 검지 뿌리(손 뼈 기준으로 기억해 두고, 클립이 손을 돌리면 같이 돈다).
@@ -465,6 +468,7 @@ namespace ProjectCE.Features.Hunting
             float weight = Mathf.SmoothStep(0, 1, Aim);
             carried = 0;
             javelinWeight = 0;
+            LeanTurn = Quaternion.identity;
             if (weight > 0)
             {
                 Stand(Mathf.DeltaAngle(0, look.eulerAngles.x), weight);
@@ -517,7 +521,11 @@ namespace ProjectCE.Features.Hunting
                 // 줍는 중에는 창을 들지 않는다(IslandField가 조준을 막음).
                 javelinWeight = Mathf.SmoothStep(0, 1, javelinRaise) * (1 - Mathf.Max(grab, kneel));
                 if (javelinWeight > 0) JavelinPose(javelinWeight);
-                else if (toolSwing >= 0) ToolSwingPose(1 - Mathf.Max(grab, kneel));
+                else if (attack > 0) AttackPose();
+                else if (mining > 0) MinePose();
+                // 팔 자세까지 정한 뒤 상체를 통째로 돌려서, 두 손과 도구의 간격이 그대로 유지되게 한다.
+                LeanTurn = javelinWeight > 0 || grab > 0 || kneel > 0 ? Quaternion.identity : TurnOf(lean);
+                if (LeanTurn != Quaternion.identity) LeanPose();
                 float hand = Mathf.Max(grab, kneel);
                 if (swimBlend > .5f) OnBack();
                 else if (Switching) Switch();
@@ -526,11 +534,11 @@ namespace ProjectCE.Features.Hunting
                 else HoldBow(Quaternion.identity, 0, HeldReach);
             }
             // An empty left hand is only loosely closed.
-            Curl(left, Fist, Stowed && !Switching ? .35f : 1);
+            Curl(left, Fist, Stowed && !Switching ? Mathf.Lerp(.35f, 1, attack > 0 ? attackBoth : 0) : 1);
             if (carried > 0) GripFist(left, carried);
             if (weight > 0) Curl(right, Hook, weight);
             else if (javelinWeight > 0) Curl(right, Fist, Mathf.Max(grab, javelinWeight));
-            else if (toolSwing >= 0) Curl(right, Fist, 1);
+            else if (attack > 0) Curl(right, Fist, Mathf.Max(grab, Mathf.Max(attack, running > 0 ? Mathf.SmoothStep(0, 1, running) : 0)));
             else if (running > 0 && grab <= 0) Curl(right, Fist, Mathf.SmoothStep(0, 1, running));
             else Curl(right, Fist, grab);
             Soften(left);
@@ -561,7 +569,7 @@ namespace ProjectCE.Features.Hunting
         // 우클릭으로 창을 오른 어깨 위로 젖혀 들고(raise), 좌클릭으로 앞으로 내던진다(swing 0 → 1).
         // 손 자리는 오른 어깨에서 조준 방향 기준(오른쪽, 위, 앞)으로 잰 값: 젖힌 자리 → 앞 위(창이 손을 떠나는 곳) → 앞 아래(따라 나가기).
         // 팔 동작 클립(IP_throw_01)은 돌을 던지는 손이라 창 조준선과 맞지 않아, 활처럼 팔을 직접 놓는다.
-        static readonly Vector3 JavelinCocked = new Vector3(.08f, .20f, -.30f), JavelinRelease = new Vector3(.02f, .16f, .48f),
+        static readonly Vector3 JavelinCocked = new Vector3(.15f, .20f, -.22f), JavelinRelease = new Vector3(.02f, .16f, .48f),
             JavelinFollow = new Vector3(-.14f, -.28f, .36f);
         // 왼손은 겨누는 쪽으로 뻗어 몸의 균형을 잡는다.
         static readonly Vector3 JavelinLeftHand = new Vector3(-.05f, .02f, .46f);
@@ -598,8 +606,11 @@ namespace ProjectCE.Features.Hunting
                 follow = Mathf.Clamp01((s - JavelinReleaseAt) / (1 - JavelinReleaseAt));
                 follow = 1 - (1 - follow) * (1 - follow);
             }
-            // 몸통: 젖힐 때 오른 어깨를 뒤로, 던지며 앞으로 돌리고 숙인다. 목·머리는 보던 쪽을 그대로 본다(활 조준 Stand와 같음).
-            Quaternion neckFacing = neck.rotation, headFacing = head.rotation;
+            // 서기 클립(두리번거리기, 지치거나 다쳐서 숙인 자세)이 남아 있으면 고개를 돌린 채 겨누므로 가슴을 먼저 똑바로 세운다.
+            var straighten = Quaternion.Slerp(Quaternion.identity, player.rotation * chestRest * Quaternion.Inverse(upperChest.rotation), weight / spine.Length);
+            Quaternion neckFacing = Quaternion.Slerp(neck.rotation, aim * neckRest, weight), headFacing = Quaternion.Slerp(head.rotation, aim * headRest, weight);
+            foreach (var bone in spine) bone.rotation = straighten * bone.rotation;
+            // 몸통: 젖힐 때 오른 어깨를 뒤로, 던지며 앞으로 돌리고 숙인다. 목·머리는 겨누는 쪽을 본다.
             float twist = Mathf.Lerp(Mathf.Lerp(JavelinTwistCocked, JavelinTwistRelease, toRelease), JavelinTwistFollow, follow) * weight;
             float lean = JavelinLean * follow * weight;
             foreach (var bone in spine)
@@ -613,10 +624,15 @@ namespace ProjectCE.Features.Hunting
                 : s < JavelinReleaseAt ? Vector3.Lerp(JavelinCocked, JavelinRelease, toRelease) + Vector3.up * (.10f * Mathf.Sin(Mathf.PI * toRelease))
                 : Vector3.Lerp(JavelinRelease, JavelinFollow, follow);
             var point = right.upper.position + aim * offset;
-            // 손바닥: 젖혔을 때는 위(창이 손바닥에 얹힘), 놓을 때는 앞, 따라 나갈 때는 아래.
-            var palm = Vector3.Slerp(Vector3.Slerp(up, ahead, toRelease), -up, follow).normalized;
-            var fingers = Vector3.ProjectOnPlane(-side + ahead * .3f, palm).normalized;
-            var elbow = Vector3.Slerp(Vector3.Slerp(side - ahead * .6f - up * .3f, side * .6f - up * .6f, toRelease), side * .3f - up, follow);
+            // 머리 위로 던지는 손: 엄지가 창 뒤쪽, 새끼손가락이 촉 쪽이다(반대로 쥐면 손목이 안으로 꺾인다).
+            // 손바닥: 젖혔을 때는 머리 쪽(살짝 위), 놓을 때는 안쪽 앞, 따라 나갈 때는 아래. 손가락: 위 → 앞 위 → 앞 아래.
+            var palm = Vector3.Slerp(Vector3.Slerp((up * .35f - side).normalized, (ahead * .7f - side).normalized, toRelease),
+                (-up - side * .3f).normalized, follow).normalized;
+            var fingers = Vector3.Slerp(Vector3.Slerp((up + side * .35f).normalized, (up + ahead * .6f).normalized, toRelease),
+                (ahead - up * .3f).normalized, follow);
+            fingers = Vector3.ProjectOnPlane(fingers, palm).normalized;
+            // 팔꿈치: 젖혔을 때는 손 아래 바깥쪽에 두어 아래팔이 곧게 선다.
+            var elbow = Vector3.Slerp(Vector3.Slerp(side * .5f + ahead * .2f - up * .6f, side * .6f - up * .6f, toRelease), side * .3f - up, follow);
             Reach(right, point, fingers, palm, elbow, FistReach, FistDepth, Quaternion.identity, weight);
 
             // 왼손: 겨누는 쪽으로 뻗었다가 던지면 내린다.
@@ -624,49 +640,230 @@ namespace ProjectCE.Features.Hunting
             Reach(left, leftPoint, ahead, -up, -side - up * .5f, FistReach, FistDepth, Quaternion.identity, weight * (1 - .6f * follow));
         }
 
-        // ---- 도끼·곡괭이 내려찍기 (12-10)
-        // 오른손을 머리 위 뒤로 들어 올렸다가 앞 아래로 내려찍고 제자리로 돌아온다. 손에 든 도구는 HeldItemView가 주먹을 따라 붙인다.
-        // 손 자리는 오른 어깨에서 몸 기준(오른쪽, 위, 앞)으로 잰 값. 도끼질 클립(IP_Chop_Loop)은 다리까지 움직여 걸으며 쓸 수 없어 팔만 놓는다.
-        static readonly Vector3 ToolRaised = new Vector3(.05f, .42f, -.08f), ToolStruck = new Vector3(-.06f, -.30f, .52f);
-        // 들어 올리기가 끝나는 때, 내려찍기가 끝나는 때(진행도 비율). 그 뒤는 제자리로.
-        const float ToolRaiseEnd = .45f, ToolStrikeEnd = .62f;
-        // 내려찍으며 앞으로 숙이는 각도, 들어 올릴 때 오른 어깨가 뒤로 도는 각도(도).
-        const float ToolLean = 16, ToolTwist = 14;
-        float toolSwing = -1;
+        // ---- 근접 공격 (12-23)
+        // 팔은 공격 클립(SurvivorMotion.Attack)이 움직이고, 여기서는 몸통을 돌리고 주먹을 쥐고 창에 왼손을 얹는다.
+        // 창 자루에서 왼손이 잡는 곳(오른손에서 촉 쪽으로, m). 팔이 닿지 않으면 ShaftHandMin까지 당겨 잡는다.
+        const float ShaftHand = .34f, ShaftHandMin = .12f;
+        // 손가락과 자루 사이의 각도(도). 자루를 손바닥에 비스듬히 걸쳐 쥐어야 아래팔이 자루와 나란해도 손목이 덜 꺾인다.
+        const float ShaftAngleMin = 50, ShaftAngleMax = 100;
+        // 오른팔을 끝까지 뻗으면 팔꿈치가 나올 틈이 없어 손목이 꺾인다. 꺾임이 WristBend(도)를 넘지 않을 만큼만
+        // 손을 자루를 따라 뒤로 당긴다(최대 ShaftPull m).
+        const float WristBend = 20, ShaftPull = .12f;
 
-        /// <summary>다음 Pose의 도끼·곡괭이 내려찍기. swing: 0→1 진행도, 아니면 음수.</summary>
-        public void ToolSwing(float swing) => toolSwing = swing;
+        /// <summary>창 자루가 지나는 오른손 자리. 평소에는 손끝, 찌르느라 주먹을 쥐면 주먹 한가운데.</summary>
+        public Vector3 SpearGrip => Vector3.Lerp(RightFist, RightGrip, attackMove == SurvivorMotion.AttackMove.Stab ? attack : 0);
 
-        void ToolSwingPose(float weight)
+        // 자루 위 point를 쥐는 손의 방향. 손가락을 아래팔 쪽에 가장 가깝게 두고, 엄지는 촉 쪽을 본다.
+        // 손 방향이 바뀌면 손목 자리와 아래팔도 바뀌므로 몇 번 되풀이해 맞춘다. 돌려주는 값은 손목이 꺾인 각도(도).
+        float ShaftGrip(Arm arm, Vector3 point, Vector3 shaft, Vector3 elbow, ref Vector3 fingers, out Vector3 palm)
         {
-            float s = Mathf.Clamp01(toolSwing);
-            // 들고(천천히) → 내려찍고(빠르게) → 돌아오며 사라진다.
-            float raise = Mathf.SmoothStep(0, 1, s / ToolRaiseEnd);
-            float strike = Mathf.Clamp01((s - ToolRaiseEnd) / (ToolStrikeEnd - ToolRaiseEnd));
-            strike *= strike;
-            float back = Mathf.Clamp01((s - ToolStrikeEnd) / (1 - ToolStrikeEnd));
-            weight *= Mathf.Min(1, s / .12f) * (1 - Mathf.SmoothStep(0, 1, back));
-            if (weight <= 0) return;
+            var forearm = fingers;
+            for (int i = 0; i < 4; i++)
+            {
+                palm = ShaftPalm(arm, shaft, fingers);
+                Solve(arm, point - fingers * FistReach - palm * FistDepth, elbow, out var joint, out var end, out _);
+                forearm = (end - joint).normalized;
+                var across = Vector3.ProjectOnPlane(forearm, shaft);
+                if (across.sqrMagnitude < 1e-4f) break;
+                float angle = Mathf.Clamp(Vector3.Angle(forearm, shaft), ShaftAngleMin, ShaftAngleMax) * Mathf.Deg2Rad;
+                fingers = shaft * Mathf.Cos(angle) + across.normalized * Mathf.Sin(angle);
+            }
+            palm = ShaftPalm(arm, shaft, fingers);
+            return Vector3.Angle(fingers, forearm);
+        }
 
-            var body = player.rotation;
-            Vector3 side = player.right, up = player.up, ahead = player.forward;
-            Quaternion neckFacing = neck.rotation, headFacing = head.rotation;
-            float twist = ToolTwist * (raise - strike * 1.6f) * weight, lean = ToolLean * strike * weight;
-            foreach (var bone in spine)
-                bone.rotation = Quaternion.AngleAxis(twist / spine.Length, Vector3.up)
-                    * Quaternion.AngleAxis(lean / spine.Length, side) * bone.rotation;
-            neck.rotation = Quaternion.Slerp(neck.rotation, neckFacing, .5f);
-            head.rotation = headFacing;
+        Vector3 ShaftPalm(Arm arm, Vector3 shaft, Vector3 fingers) =>
+            (arm == right ? Vector3.Cross(fingers, shaft) : Vector3.Cross(shaft, fingers)).normalized;
 
-            var rest = player.InverseTransformDirection(right.hand.position - right.upper.position);
-            var offset = strike > 0 ? Vector3.Lerp(ToolRaised, ToolStruck, strike) : Vector3.Lerp(rest, ToolRaised, raise);
-            var point = right.upper.position + body * offset;
-            // 주먹: 들었을 때는 손등이 뒤 위(도구 머리가 등 쪽), 내려찍으면 앞 아래. 손바닥은 몸 안쪽.
-            var fingers = Vector3.Slerp(up - ahead * .5f, ahead - up * .4f, strike).normalized;
-            var palm = -side;
-            fingers = Vector3.ProjectOnPlane(fingers, palm).normalized;
-            var elbow = Vector3.Slerp(side + up * .4f - ahead * .3f, side * .4f - up, strike);
-            Reach(right, point, fingers, palm, elbow, FistReach, FistDepth, Quaternion.identity, weight);
+        // 왼팔이 닿는 가장 먼 자루 자리(오른손에서 m). wrist는 거리 0일 때의 왼 손목 자리.
+        float ShaftReach(Vector3 wrist, Vector3 shaft)
+        {
+            var root = left.upper.position;
+            float arm = ((left.lower.position - root).magnitude + (left.hand.position - left.lower.position).magnitude) * .97f;
+            var from = wrist - root;
+            float along = Vector3.Dot(from, shaft), inside = along * along - from.sqrMagnitude + arm * arm;
+            return inside <= 0 ? ShaftHandMin : Mathf.Clamp(-along + Mathf.Sqrt(inside), ShaftHandMin, ShaftHand);
+        }
+        // 움직이며 휘두를 때 몸통 회전 중 골반이 맡는 몫.
+        const float HipShare = .35f;
+        // 똑바로 선 처음 자세의 가슴·목·머리 방향(몸 기준).
+        readonly Quaternion chestRest, neckRest, headRest;
+        float attack, attackArms, attackBoth, leftHold, mining;
+        Quaternion attackTurn = Quaternion.identity, attackUpright = Quaternion.identity;
+        SurvivorMotion.AttackMove attackMove;
+        bool attackSmall;
+
+        /// <summary>다음 Pose에 얹을 공격 자세를 동작에서 읽는다.</summary>
+        public void Attack(SurvivorMotion motion)
+        {
+            mining = motion != null ? motion.MineWeight : 0;
+            attack = motion != null ? motion.AttackWeight : 0;
+            if (attack <= 0) return;
+            attackArms = motion.AttackArmsOnly;
+            attackBoth = motion.AttackBothHands;
+            leftHold = motion.LeftHold;
+            attackMove = motion.AttackShown;
+            attackSmall = motion.AttackSmall;
+            attackTurn = motion.AttackTurn;
+            attackUpright = motion.AttackUpright;
+        }
+
+        // ---- 시선 쪽으로 기울이기 (12-23)
+        Vector2 lean;
+
+        /// <summary>이번 Pose에서 상체를 시선 쪽으로 돌린 회전(월드 축). 손에 붙지 않은 창을 같이 돌릴 때 쓴다.</summary>
+        public Quaternion LeanTurn { get; private set; } = Quaternion.identity;
+
+        /// <summary>다음 Pose에서 상체를 숙이고(x) 오른쪽으로 돌릴(y) 각도(도).</summary>
+        public void Lean(Vector2 degrees) => lean = degrees;
+
+        Quaternion TurnOf(Vector2 degrees) => degrees == Vector2.zero ? Quaternion.identity
+            : Quaternion.AngleAxis(degrees.y, Vector3.up) * Quaternion.AngleAxis(degrees.x, player.right);
+
+        // 골반이 좌우 돌리기의 일부를 맡고(다리는 그대로), 나머지는 등뼈가 나눠 맡는다. 팔·머리·등에 멘 것은 따라 돈다.
+        void LeanPose()
+        {
+            Transform leftThigh = legs.LeftThigh, rightThigh = legs.RightThigh;
+            Quaternion leftFacing = leftThigh.rotation, rightFacing = rightThigh.rotation;
+            var hip = Quaternion.AngleAxis(lean.y * HipShare, Vector3.up);
+            hips.rotation = hip * hips.rotation;
+            leftThigh.rotation = leftFacing;
+            rightThigh.rotation = rightFacing;
+            var part = Quaternion.Slerp(Quaternion.identity, LeanTurn * Quaternion.Inverse(hip), 1f / spine.Length);
+            foreach (var bone in spine) bone.rotation = part * bone.rotation;
+        }
+
+        void AttackPose()
+        {
+            // 온몸으로 휘두르는 몫: 골반과 다리는 클립 그대로 두고, 지나치게 기운 가슴만 등뼈에서 세운다. 팔과 머리는 가슴을 따라간다.
+            float whole = attack - attackArms;
+            if (whole > 0)
+            {
+                var straighten = Quaternion.Slerp(Quaternion.identity, player.rotation * attackUpright * Quaternion.Inverse(player.rotation), whole / spine.Length);
+                foreach (var bone in spine) bone.rotation = straighten * bone.rotation;
+            }
+            if (attackArms > 0)
+            {
+                // 가슴을 서서 휘두를 때와 같은 방향에 둔다. 달리기 클립의 어깨 흔들림에 더하지 않고 그 자리로 맞춰야
+                // 두 손과 무기의 간격이 클립 그대로 유지된다. 얼굴은 보던 쪽을 그대로 본다.
+                Quaternion neckFacing = neck.rotation, headFacing = head.rotation, leftArm = left.upper.rotation;
+                var turn = player.rotation * attackTurn * chestRest * Quaternion.Inverse(upperChest.rotation);
+                // 허리만 꺾여 보이지 않게 골반이 일부를 나눠 돌고, 다리는 달리던 방향을 지킨다.
+                Transform leftThigh = legs.LeftThigh, rightThigh = legs.RightThigh;
+                Quaternion leftFacing = leftThigh.rotation, rightFacing = rightThigh.rotation;
+                hips.rotation = Quaternion.Slerp(Quaternion.identity, turn, attackArms * HipShare) * hips.rotation;
+                leftThigh.rotation = leftFacing;
+                rightThigh.rotation = rightFacing;
+                var part = Quaternion.Slerp(Quaternion.identity, turn, attackArms * (1 - HipShare) / spine.Length);
+                foreach (var bone in spine) bone.rotation = part * bone.rotation;
+                neck.rotation = Quaternion.Slerp(neck.rotation, neckFacing, .5f);
+                head.rotation = headFacing;
+                // 달리던 왼팔이 가슴을 따라 다 돌면 옆으로 벌어지고, 전혀 안 돌면 돌아간 몸통을 뚫는다. 절반만 따라가게 한다.
+                left.upper.rotation = Quaternion.Slerp(left.upper.rotation, leftArm, .5f);
+                if (attackSmall) TuckSwing();
+            }
+            // 왼손은 두 손으로 쥔 만큼만 자루에 붙인다(움직이며 한 손으로 휘두르면 왼팔은 달리던 대로 흔든다).
+            if (attackBoth > 0)
+            {
+                float over = attackMove == SurvivorMotion.AttackMove.Smash ? LiftOverHead(attackBoth) : 0;
+                if (leftHold != 0) HoldTool(over, attackBoth);
+            }
+            if (attackMove != SurvivorMotion.AttackMove.Stab) return;
+            // 창은 앞을 보는데 클립의 두 손은 비스듬한 막대를 쥐고 있어서, 손의 자리만 클립에서 받고 팔은 자루에 맞춰 다시 놓는다.
+            var shaft = SurvivorBlade.Direction(player.forward, attack);
+            // 오른손: 팔꿈치를 바깥으로 빼서 아래팔이 자루를 비스듬히 가로지르게 한다.
+            var fist = RightGrip;
+            var elbow = player.right - Vector3.up * .1f - player.forward * .2f;
+            var fingers = -player.right;
+            if (ShaftGrip(right, fist, shaft, elbow, ref fingers, out var palm) > WristBend)
+            {
+                float near = 0, far = ShaftPull;
+                for (int i = 0; i < 5; i++)
+                {
+                    float pull = (near + far) * .5f;
+                    if (ShaftGrip(right, fist - shaft * pull, shaft, elbow, ref fingers, out palm) > WristBend) near = pull;
+                    else far = pull;
+                }
+                fist -= shaft * far;
+                ShaftGrip(right, fist, shaft, elbow, ref fingers, out palm);
+            }
+            Reach(right, fist, fingers, palm, elbow, FistReach, FistDepth, Quaternion.identity, attack);
+
+            // 왼손: 팔이 닿는 만큼 앞을 받쳐 쥔다.
+            var grip = SpearGrip;
+            elbow = -player.right * .6f - Vector3.up;
+            fingers = player.right;
+            palm = ShaftPalm(left, shaft, fingers);
+            float hold = ShaftHandMin;
+            for (int i = 0; i < 3; i++)
+            {
+                hold = ShaftReach(grip - fingers * FistReach - palm * FistDepth, shaft);
+                ShaftGrip(left, grip + shaft * hold, shaft, elbow, ref fingers, out palm);
+            }
+            Reach(left, grip + shaft * hold, fingers, palm, elbow, FistReach, FistDepth, Quaternion.identity, attack);
+        }
+
+        // 움직이며 한 손으로 휘두를 때 오른손이 어깨에서 바깥쪽·뒤쪽으로 벗어나는 거리를 이 비율로 줄인다.
+        // 클립은 서서 치는 동작이라 달리면서 하기에는 크게 벌린다. 앞과 몸 안쪽은 줄이지 않는다(줄이면 친 뒤에 손이 배에 붙는다, 12-23 사용자).
+        const float SwingOut = .6f, SwingBack = .7f;
+
+        // 손목은 클립에서 꺾인 그대로 두고 팔꿈치와 어깨만 돌린다. 손 방향을 붙잡아 두고 자리만 옮기면 손목이 비틀린다.
+        void TuckSwing()
+        {
+            Vector3 shoulder = right.upper.position, elbow = right.lower.position;
+            var offset = Quaternion.Inverse(player.rotation) * (right.hand.position - shoulder);
+            if (offset.x > 0) offset.x *= Mathf.Lerp(1, SwingOut, attackArms);
+            if (offset.z < 0) offset.z *= Mathf.Lerp(1, SwingBack, attackArms);
+            Vector3 upper = shoulder - elbow, lower = right.hand.position - elbow;
+            float a = upper.magnitude, b = lower.magnitude;
+            float distance = Mathf.Clamp(offset.magnitude, Mathf.Abs(a - b) + .01f, a + b - .003f);
+            float bend = Mathf.Acos(Mathf.Clamp((a * a + b * b - distance * distance) / (2 * a * b), -1, 1)) * Mathf.Rad2Deg;
+            var hinge = Vector3.Cross(upper, lower);
+            if (hinge.sqrMagnitude < 1e-8f) return;
+            right.lower.rotation = Quaternion.AngleAxis(bend - Vector3.Angle(upper, lower), hinge.normalized) * right.lower.rotation;
+            right.upper.rotation = Quaternion.FromToRotation(right.hand.position - shoulder, player.rotation * offset) * right.upper.rotation;
+        }
+
+        // 바위 캐기: 클립에서 왼손은 자루를 따라 미끄러진다. 그 자리를 따라가되 자루 안에 있게 한다.
+        const float MineHandNear = .14f, MineHandFar = .24f;
+
+        void MinePose()
+        {
+            var leftGrip = left.hand.position + left.Up * FistReach + left.Right * (left.palm * FistDepth);
+            leftHold = Mathf.Clamp(Vector3.Dot(leftGrip - RightGrip, RightGripAxis), MineHandNear, MineHandFar);
+            HoldTool(LiftOverHead(mining), mining);
+        }
+
+        // 곡괭이를 머리 뒤로 젖히는 클립은 머리가 작은 모델에 맞춰 두 팔이 머리 바로 옆을 지난다. 이 생존자는 머리와 모자가 커서 팔이 뚫고 지나가므로,
+        // 두 손이 머리에 가까운 동안만 모자 위로 올린다. 머리 가운데에서 HeadNear 안이면 완전히, HeadFar 밖이면 클립 그대로.
+        const float HeadNear = .27f, HeadFar = .55f, HeadMiddle = .13f, OverHead = .28f;
+
+        // 오른손을 올리고, 올린 정도(0~1)를 돌려준다. 왼손은 HoldTool이 손잡이를 따라 올린다.
+        float LiftOverHead(float weight)
+        {
+            var hold = RightGripAxis * (leftHold * .5f);
+            var center = head.position + player.up * HeadMiddle;
+            // 두 손 가운데로 재서, 두 손이 같이 머리를 넘어가게 한다.
+            float over = 1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(HeadNear, HeadFar, Vector3.Distance(RightGrip + hold, center)));
+            if (over <= 0) return 0;
+            Reach(right, center + player.up * OverHead + player.forward * .04f - hold, right.Up, right.Right * right.palm,
+                ElbowOut(1), FistReach, FistDepth, Quaternion.identity, weight * over);
+            return over;
+        }
+
+        // 팔꿈치를 얼굴 앞이 아니라 머리 양옆으로 벌리는 방향.
+        Vector3 ElbowOut(float side) => player.right * side + player.forward * .35f;
+
+        // 왼손을 도구 손잡이에 붙인다. 클립의 손 모양을 되도록 두고, 쥐는 축만 손잡이에 맞춘다. over: 머리 위로 올린 정도.
+        void HoldTool(float over, float weight)
+        {
+            var handle = RightGripAxis;
+            if (handle.sqrMagnitude < .5f) return;
+            Vector3 fingers = left.Up, palm = left.Right * left.palm, axis = Vector3.Cross(fingers, palm);
+            var turn = Quaternion.FromToRotation(Vector3.Dot(axis, handle) < 0 ? -axis : axis, handle);
+            Reach(left, RightGrip + handle * leftHold, turn * fingers, turn * palm,
+                Vector3.Slerp((left.lower.position - left.upper.position).normalized, ElbowOut(-1).normalized, over),
+                FistReach, FistDepth, Quaternion.identity, weight);
         }
 
         // ---- Carrying the bow

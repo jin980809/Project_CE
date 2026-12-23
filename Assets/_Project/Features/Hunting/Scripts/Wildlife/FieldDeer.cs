@@ -284,7 +284,9 @@ namespace ProjectCE.Features.Hunting
             }
             clock += dt;
             timer -= dt;
+            calm -= dt;
             travelSpeed = 0;
+            if (state != State.Flee) corner.Reset();
             if (state != State.Flee) Watch(player, running);
             else if (startled) SpotWhileStartled(player);
             switch (state)
@@ -328,14 +330,14 @@ namespace ProjectCE.Features.Hunting
         // 생존자·늑대 살피기. 가까우면 달아나고, 멀리서 보이면 고개를 들고 지켜본다.
         void Watch(Vector3 player, bool running)
         {
-            if (island.NearestWolf(body.position, WolfFear, out var wolf) && island.ClearLine(body.position + Vector3.up, wolf + Vector3.up * .6f))
+            if (island.NearestWolf(body.position, WolfFear, out var wolf) && calm <= 0 && island.Aware(body.position, 1f, wolf))
             {
                 Flee(wolf, 0);
                 Herd?.Panic(this, wolf);
                 return;
             }
             float distance = Flat(player - body.position).magnitude;
-            if (running && distance < HearRange || distance < FleeNear && Sees(player))
+            if (calm <= 0 && distance < (running ? HearRange : FleeNear) && Sees(player))
             {
                 Flee(player, 0);
                 Herd?.Panic(this, player);
@@ -350,7 +352,7 @@ namespace ProjectCE.Features.Hunting
             else if (state == State.Alert && distance < SightRange) threat = player;
         }
 
-        bool Sees(Vector3 player) => island.ClearLine(body.position + Vector3.up * 1.2f, player + Vector3.up * 1.2f);
+        bool Sees(Vector3 player) => island.Aware(body.position, 1.2f, player);
 
         // 다음 할 일: 대부분 풀을 뜯고, 가끔 둘러보거나 조금 걸어 옮긴다. 우두머리는 걸을 때 방향을 정하고, 나머지는 따라간다.
         void Next()
@@ -398,6 +400,9 @@ namespace ProjectCE.Features.Hunting
             timer = gap.magnitude / (WalkSpeed * Scale);
         }
 
+        float calm;
+        IslandField.CornerWatch corner;
+
         void Run(float dt)
         {
             if (delay > 0)
@@ -428,7 +433,10 @@ namespace ProjectCE.Features.Hunting
                 dodgeWay = Quaternion.Euler(0, dodgeSide, 0) * Flat(body.forward);
                 dodgeTime = DodgeSeconds;
             }
-            if (timer > 0 && away.magnitude < SafeDistance) return;
+            // 우리에 갇히거나 구석에 몰려 더 못 달아나면 그만 뛰고 한동안 진정한다(12-23 사용자).
+            bool cornered = corner.Cornered(body.position, dt);
+            if (cornered) calm = IslandField.CalmAfter;
+            if (!cornered && timer > 0 && away.magnitude < SafeDistance) return;
             state = State.Walk;
             dodgeTime = 0;
             timer = Random.Range(2f, 4f);

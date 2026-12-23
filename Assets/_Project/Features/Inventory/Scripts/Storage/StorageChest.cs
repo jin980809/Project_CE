@@ -101,7 +101,8 @@ namespace ProjectCE.Features.Inventory
             {
                 float gap = chest.DistanceTo(position);
                 if (gap > UseRange || !InteractFacing.Faces(position, chest.transform.position, gap)) continue;
-                if (pick.Take(chest.transform.position, gap)) best = chest;
+                InteractFacing.FrontOf(chest.transform, Size, out float angle);
+                if (pick.Take(angle, gap)) best = chest;
             }
             return best;
         }

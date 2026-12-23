@@ -17,6 +17,8 @@ namespace ProjectCE.Features.Hunting
     /// - 상태(Style): 저체온이면 추운 걸음, 크게 다쳤거나 몸이 굳으면 다친 걸음, 다리가 부러지면 다리만 절뚝이는 걸음으로 바꾼다.
     /// - 활동(Activity): 앉기·잠·수영·치료·손질·작업·기절. 시작·반복·끝 클립이 있으면 차례로 틀고, 없으면 부드럽게 넘어간다.
     /// - 사다리(Climb): 시계가 아니라 오른 높이로 클립을 돌린다(SurvivorMotion.Climb).
+    /// - 상체 동작(먹기·물병 마시기·횃불 켜기): 팔·머리만 덮어서 걸으면서 한다(SurvivorMotion.Upper).
+    /// - Cut: 이동 키를 누르면 끝 클립·한 번 동작을 짧게 섞어 빼고 바로 걷는다(SurvivorMotion.Cut).
     /// - Crouch: 줍기처럼 무릎 꿇는 정도(0~1)를 호출하는 쪽이 정하면 그만큼 쪼그린 자세를 섞는다.
     /// 클립이 하나라도 없으면 경고만 남기고 서 있는 클립으로 대신한다(게임은 멈추지 않음).
     /// </summary>
@@ -31,6 +33,7 @@ namespace ProjectCE.Features.Hunting
             RodCast, RodSit,
             Dig,
             Climb, ClimbExit, ClimbEnter,
+            Mine, Crack,
         }
         // Limp: 다리 골절. 몸은 보통 걸음 그대로 두고 다리만 부상 걸음 클립으로 덮는다(12-15).
         // 부상 걸음(Hurt)은 몸통을 팔로 감싸 쥐는 동작이라 다리만 다친 모습과 맞지 않았다.
@@ -76,6 +79,10 @@ namespace ProjectCE.Features.Hunting
             // 시작·끝 클립에서 실제로 쓰는 구간(초, To가 0 이하면 클립 끝까지)과 재생 빠르기.
             // 원본은 앞뒤로 가만히 있는 시간이 1~2초씩 있어서 그 부분을 잘라 낸다.
             public float enterFrom, enterTo, exitFrom, exitTo, rate = 1;
+            // 시작 클립만 다른 빠르기로 틀 때(0이면 rate).
+            public float enterRate;
+            // 본 클립의 복사본(없으면 -1). 같은 동작을 끝나기 전에 다시 틀 때(Replay) 번갈아 써서 자세를 겹쳐 넘긴다.
+            public int alt = -1;
             // 이 활동은 다른 활동의 자세에서 시작하고 그 자세로 끝난다(눕기는 앉은 자세에서 눕고, 일어나면 앉은 자세).
             public Activity via;
             // 한 번만 하는 동작(물 마시기): 클립 하나(exit 구간)를 끝까지 틀고 끝난다. 그동안 원하는 활동이 바뀌어도 끊지 않는다.
@@ -84,11 +91,13 @@ namespace ProjectCE.Features.Hunting
 
         // 앉기·눕기 시작·끝 클립의 빠르기(잘라 낸 뒤 조금 더 빠르게).
         const float RestRate = 1.2f;
+        // 앉았다 일어나기·누웠다 앉기 클립의 빠르기(각각 약 1초). 앉거나 눕는 도중에 일어나려 하면 남은 시작 클립을 이 배수만큼 더 빨리 튼다.
+        const float StandRate = 2.6f, WakeRate = 2.2f, LeaveRate = 2.5f;
         // 같은 활동 안에서 시작 → 반복 → 끝 클립으로 바뀔 때 겹쳐 넘기는 시간(초).
         // 클립끼리 첫·끝 자세가 조금씩 달라서(앉은 채 → 눕기 시작 등) 바로 바꾸면 툭 끊긴다.
         const float StageBlend = .35f;
         // 물 마시기 클립 빠르기.
-        const float DrinkRate = 1.6f;
+        const float DrinkRate = 2.4f;
         // 낚시대 던지기·거두기 클립 빠르기(원본이 6~7초로 길어서).
         const float RodRate = 1.4f;
 
@@ -196,7 +205,14 @@ namespace ProjectCE.Features.Hunting
         /// 1.70~1.90초의 큰 움직임은 박힌 날을 빼는 동작이라 세지 않는다(예전 값 1.88은 도끼를 뺄 때 나무가 파였다, 12-15 사용자).
         /// </summary>
         static readonly float[] ChopImpacts = { 1.07f };
-        /// <summary>도끼질하며 날이 닿은 횟수. 찍을 때마다 1씩 오른다(나무 베기·바위 캐기가 이것으로 센다).</summary>
+        /// <summary>
+        /// 곡괭이질(Mine)·코코넛 깨기(Crack) 클립이 찍는 순간 도구 머리가 닿는 곳(모델 기준, m).
+        /// 클립의 손 위치(앞 .42 / .60, 높이 .45 / .25)에 자루 길이를 더해 계산했다(12-23).
+        /// </summary>
+        public static readonly Vector3 MinePoint = new Vector3(.08f, .45f, .78f), CrackPoint = new Vector3(.07f, .15f, .85f);
+        // 두 클립에서 도구가 닿는 순간(초). 곡괭이질 한 바퀴 1.67초, 내려치기 한 바퀴 1초. 손이 멈추는 때로 쟀다.
+        static readonly float[] MineImpacts = { .85f }, CrackImpacts = { .52f };
+        /// <summary>도끼질·곡괭이질·내려치기로 도구가 닿은 횟수. 찍을 때마다 1씩 오른다(나무 베기·바위 캐기·코코넛 깨기가 이것으로 센다).</summary>
         public int ChopStrikes { get; private set; }
         /// <summary>엎드려 마실 때 땅을 짚은 두 손의 가운데(모델 기준, m). 이 점이 물가 끝에 오도록 엎드린다. 머리는 이보다 .3m쯤 더 앞이다.</summary>
         public static readonly Vector3 DrinkHands = new Vector3(-.17f, .17f, .34f);
@@ -206,10 +222,11 @@ namespace ProjectCE.Features.Hunting
         /// 그동안 몸을 움직이면 클립과 위치가 어긋나므로, 호출하는 쪽이 이동·회전·점프를 막는다.
         /// </summary>
         /// <summary>이 활동의 클립이 있는지(없으면 그 활동을 원해도 아무것도 틀지 않음).</summary>
-        public bool Has(Activity activity) => activity != Activity.None && acts[(int)activity] != null;
+        public bool Has(Activity activity) => activity != Activity.None && (acts[(int)activity] != null || HasUpper(activity));
 
         public bool Holds(Activity want)
         {
+            if (IsUpper(want)) want = Activity.None;
             if (current == Activity.None) return false;
             if (stage == Stage.Enter || stage == Stage.Exit) return true;
             if (stage != Stage.Loop || want == current) return false;
@@ -253,11 +270,17 @@ namespace ProjectCE.Features.Hunting
             // 구간은 골반 높이로 잰 실제 움직임(2026-12-08): 앉기 1.2~3.4초, 일어나기 1.8~3.9초, 눕기 1.2~3.0초, 앉은 채 일어나기 3.6~5.4초.
             // sleep_start·end는 앉은 자세에서 시작·끝나므로 눕기는 앉기를 거친다(via).
             var sit = Define(Activity.Sit, "IP_standing_to_sitting_on_floor", "IP_idle_sit_ground", "IP_sitting_on_floor_to_standing", .3f);
-            if (sit != null) Trim(sit, 1.0f, 3.7f, 1.6f, 4.2f, RestRate);
+            // 일어나기는 앉기보다 빨리 튼다(약 1초, 12-23 사용자: 움직이려는데 오래 묶이지 않게).
+            if (sit != null)
+            {
+                Trim(sit, 1.0f, 3.7f, 1.6f, 4.2f, StandRate);
+                sit.enterRate = RestRate;
+            }
             var sleep = Define(Activity.Sleep, "IP_sleep_ground_start_01", "IP_sleep_ground_loop", "IP_sleep_ground_end_01", .3f);
             if (sleep != null)
             {
-                Trim(sleep, 1.0f, 3.3f, 3.4f, 5.6f, RestRate);
+                Trim(sleep, 1.0f, 3.3f, 3.4f, 5.6f, WakeRate);
+                sleep.enterRate = RestRate;
                 if (sit != null) sleep.via = Activity.Sit;
             }
             // 헤엄(12-16 사용자): Kevin Iglesias 수영 클립. 앞으로 헤엄(Swim01_Forward)을 반복 클립으로 두고,
@@ -278,6 +301,11 @@ namespace ProjectCE.Features.Hunting
             // 도끼질은 반복 클립만 쓴다. 시작·끝 클립은 골반이 60~70° 돌아간 자세에서 끝나·시작해서(반복 클립은 10° 안팎)
             // 넘어갈 때 몸이 홱 돌아 순간이동한 것처럼 보였다(2026-12-08 확인).
             Define(Activity.Chop, null, "IP_Chop_Loop_01", null, .35f);
+            // 바위는 두 손으로 머리 위까지 들어 내려찍고, 코코넛은 한쪽 무릎을 꿇고 한 손으로 내려친다(12-23 사용자: 전부 나무 패는 동작이었다).
+            Define(Activity.Mine, null, "HumanM@Mining01 - Loop Ground", null, .3f);
+            var crack = Define(Activity.Crack, "HumanM@HammeringGround01_R - Begin", "HumanM@HammeringGround01_R - Loop", "HumanM@HammeringGround01_R - Stop", .2f);
+            // 꿇는 데 약 .55초: 치는 순간이 예전 도끼질(1.07초)과 같게.
+            if (crack != null) Trim(crack, 0, 0, 0, 0, 1.9f);
             Define(Activity.Build, "IP_Build_Standing_Start", "IP_Build_Standing_Loop", "IP_Build_Standing_End", .25f);
             Define(Activity.Craft, "IP_Build_Ground_Start", "IP_Build_Ground_Loop", "IP_Build_Ground_End", .25f);
             // 삽질(12-10): IP_Dig를 반복. 아직 휴머노이드로 변환하지 않았으면 서서 망치질(건설) 클립으로 대신한다.
@@ -287,25 +315,26 @@ namespace ProjectCE.Features.Hunting
             // 원본에서 잰 높이: 골반 94→51cm, 오른손 손목 101→25cm, 왼손은 무릎 위(47cm)에 둔다.
             // 나무 줍기 클립(IP_Pick_Up_Wood)은 두 팔로 장작을 끌어안고, PickUpObject01_R은 손이 허리 높이(101cm)까지만 내려가
             // 땅에 있는 물건을 허공에서 집는 것처럼 보였다.
-            // 빠르기는 줍기 동안 멈춰 서는 시간(HuntingWorker._pickupDuration 0.8초)에 가깝게. 클립이 없으면 나무 줍기로 대신한다.
+            // 빠르기는 줍기 동안 멈춰 서는 시간(HuntingWorker._pickupSeconds 0.6초)에 가깝게. 클립이 없으면 나무 줍기로 대신한다.
             if (library.ContainsKey(PickUpDownClip) && library.ContainsKey(PickUpUpClip))
-                Once(Activity.Gather, PickUpUpClip, 0, 0, 1.8f, PickUpDownClip, 0, 0, .15f);
-            else Once(Activity.Gather, "IP_Pick_Up_Wood", .8f, 3.6f, 2.2f);
+                Once(Activity.Gather, PickUpUpClip, 0, 0, 2.8f, PickUpDownClip, 0, 0, .12f);
+            else Once(Activity.Gather, "IP_Pick_Up_Wood", .8f, 3.6f, 4.4f);
             Define(Activity.Faint, null, "IP_loot_body_looted_death_pose_01", null, .6f);
-            // 한 번 동작들. 구간은 팔 근육 곡선·골반 높이로 잰 움직이는 부분(2026-12-08), 빠르기는 3~6초 안에 끝나게.
-            Once(Activity.Eat, "IP_eat_standing_01", .8f, 8.2f, 2f);
-            Once(Activity.DrinkBottle, "IP_drink_bottle", .5f, 4.9f, 1.4f);
+            // 한 번 동작들. 구간은 팔 근육 곡선·골반 높이로 잰 움직이는 부분(2026-12-08).
+            // 12-23 사용자: 멈춰 서는 시간이 길어 1.3~3.5초로 줄였다. 가만히 있는 가운데 구간은 잘라 내고, 효과는 손이 닿는 순간(Moment)에 준다.
+            // 먹기·물병 마시기·횃불 켜기는 걸으면서 하므로 상체 동작(SurvivorMotion.Upper)에 있다.
             // 물속에 서서 손으로 떠 마시기: 허리 굽혀 손을 물에 넣었다가(낮은 곳 채집) 손을 입으로 가져간다(물병 마시기). 맞는 클립이 없어 둘을 잇는다.
-            Once(Activity.DrinkScoop, "IP_drink_bottle", .5f, 4.9f, 1.4f, "IP_Standing_Harvest_Down", 0, 0, .35f);
-            Once(Activity.FillBowl, "IP_fill_bottle", 1.2f, 10.5f, 1.6f);
+            Once(Activity.DrinkScoop, "IP_drink_bottle", .8f, 3.6f, 1.5f, "IP_Standing_Harvest_Down", 0, 1.0f, .35f);
+            // 물 뜨기: 앉아서 그릇을 담그는 데까지(1.4~3.6초)와 들어 올려 일어서는 데(7.0~10.4초)만 잇는다. 그 사이는 담근 채 가만히 있다.
+            OnceSkipping(Activity.FillBowl, "IP_fill_bottle", 1.4f, 3.6f, 7.0f, 10.4f, 1.9f);
             Once(Activity.Vomit, "IP_vomit", .3f, 5.2f, 1.2f);
-            Once(Activity.PickBerry, "IP_Standing_Harvest_Mid", 0, 0, 1.2f);
-            Once(Activity.LightTorch, "IP_turn_on_torch_01", .4f, 5.5f, 1.5f);
+            Once(Activity.PickBerry, "IP_Standing_Harvest_Mid", 0, 0, 1.8f);
             // 모닥불 앞 동작은 쪼그려 앉는 데까지(standed_crouched_fire 1.2~3.4초)를 먼저 틀고 본 동작을 튼다. 끝나면 서기로 섞여 빠진다.
-            Once(Activity.AddWood, "IP_Fire_Add_Wood", 0, 0, 1.3f, CrouchToFire, 1.2f, 3.4f, .45f);
+            // 본 동작: .6~1.6초 옆의 장작을 집고, 2.4초쯤 불에 넣고, 3.3초에 손을 거둔다. 올리기·꺼내기는 불에 손을 뻗는 데부터(1.6초) 튼다.
+            FireAct(Activity.AddWood, .6f, 1.8f);
             // 전용 클립(IP_cook_ground_*)은 바닥에 다리를 뻗고 앉는 동작이라 무릎 꿇은 다음 또 앉아 어색했다. 장작 넣기와 같은 무릎 꿇는 클립을 쓴다(12-14 사용자).
-            Once(Activity.CookPut, "IP_Fire_Add_Wood", 0, 0, 1.3f, CrouchToFire, 1.2f, 3.4f, .45f);
-            Once(Activity.CookTake, "IP_Fire_Add_Wood", 0, 0, 1.3f, CrouchToFire, 1.2f, 3.4f, .45f);
+            FireAct(Activity.CookPut, 1.6f, 1.2f);
+            FireAct(Activity.CookTake, 1.6f, 1.2f);
             // 나무 비벼 불 피우기: 시작 → 반복(불이 붙을 때까지) → 끝. 클립을 아직 변환하지 않았으면 빠진다(호출하는 쪽은 시간만 센다).
             Define(Activity.FireStick, "IP_Fire_Stick_Start", "IP_Fire_Stick_Loop", "IP_Fire_Stick_End", .35f);
             // 창 낚시: 물속을 겨누고 찌른 뒤, 잡았으면 물고기를 빼 들고 아니면 빈 창을 거둔다.
@@ -334,14 +363,8 @@ namespace ProjectCE.Features.Hunting
                 if (sit != null) rodSit.via = Activity.Sit;
             }
             // 물가에서 무릎 꿇고 엎드려 물 마시기(14초 클립). 골반 높이로 잰 움직임: 1.2초에 앉기 시작, 4.2~8초 엎드려 마심, 11.4초에 다 일어섬.
-            // 앞뒤 가만히 있는 부분을 잘라 1.6배로 튼다(약 6.5초).
-            var drink = Define(Activity.Drink, null, "IP_drink_floor", null, .3f);
-            if (drink != null)
-            {
-                drink.once = true;
-                drink.exit = drink.loop;
-                Trim(drink, 0, 0, 1.1f, 11.6f, DrinkRate);
-            }
+            // 앞뒤 가만히 있는 부분과 엎드려 있는 가운데(5.4~7.4초)를 잘라 2.4배로 튼다(약 3.5초).
+            OnceSkipping(Activity.Drink, "IP_drink_floor", 1.1f, 5.4f, 7.4f, 11.5f, DrinkRate);
 
             DefineClimb();
 
@@ -354,7 +377,7 @@ namespace ProjectCE.Features.Hunting
             weights = new float[playables.Count];
             times = new float[playables.Count];
             // 횃불을 든 오른팔: 온몸 자세(mixer) 위에 오른팔만 횃불 든 클립으로 덮는다(걸으면서도 횃불을 들고 있게).
-            layers = AnimationLayerMixerPlayable.Create(graph, 4);
+            layers = AnimationLayerMixerPlayable.Create(graph, 7);
             graph.Connect(mixer, 0, layers, 0);
             layers.SetInputWeight(0, 1);
             if (library.TryGetValue(TorchArmClip, out var torchClip))
@@ -392,6 +415,8 @@ namespace ProjectCE.Features.Hunting
                 limpWalkSpeed = ClipTravel.TryGetValue(LimpWalkClip, out float limpTravel) ? limpTravel / Mathf.Max(.01f, limpWalkClip.length) : 0;
             }
             layers.SetInputWeight(3, 0);
+            ConnectUpper();
+            ConnectAttack();
             AnimationPlayableOutput.Create(graph, "Pose", animator).SetSourcePlayable(layers);
             graph.Play();
         }
@@ -513,6 +538,27 @@ namespace ProjectCE.Features.Hunting
             act.once = true;
             act.exit = act.loop;
             Trim(act, enterFrom, enterTo, from, to, rate);
+        }
+
+        // 가운데 가만히 있는 구간(enterTo~from)을 건너뛰는 한 번 동작. 같은 클립을 두 번 넣어 앞뒤 구간을 겹쳐 잇는다.
+        void OnceSkipping(Activity activity, string clip, float enterFrom, float enterTo, float from, float to, float rate)
+        {
+            Once(activity, clip, from, to, rate);
+            var act = acts[(int)activity];
+            if (act == null) return;
+            act.enter = Copy(act.loop);
+            act.enterFrom = enterFrom;
+            act.enterTo = enterTo;
+        }
+
+        // 모닥불 앞에서 하는 한 번 동작: 쪼그려 앉고(약 1초) 장작 넣기 클립의 from~3.3초를 튼다.
+        void FireAct(Activity activity, float from, float rate)
+        {
+            Once(activity, "IP_Fire_Add_Wood", from, 3.3f, rate, CrouchToFire, 1.2f, 3.4f, .3f);
+            var act = acts[(int)activity];
+            if (act == null) return;
+            act.enterRate = 2.2f;
+            act.alt = Copy(act.exit);
         }
 
         /// <summary>땅에 내려앉았다. speed는 닿을 때 내려오던 속도(m/s)로, 빠를수록 무릎을 깊이 굽힌다.</summary>
@@ -688,6 +734,8 @@ namespace ProjectCE.Features.Hunting
                 }
                 layers.SetInputWeight(3, limpWeight * Mathf.Clamp01(legs));
             }
+            TickUpper(dt);
+            TickAttack(dt, !frozen && move < .5f && act <= 0 && bend < .5f);
             graph.Evaluate(0);
             PlaceClimb(dt);
             // 걷기·달리기 클립은 고개를 숙여 땅을 보고 걸어서, 움직이는 만큼 시선을 수평으로 들어 준다.
@@ -773,7 +821,8 @@ namespace ProjectCE.Features.Hunting
 
         void TickActivity(float dt)
         {
-            var want = Want;
+            actSeconds += dt;
+            var want = IsUpper(Want) ? Activity.None : Want;
             if (want != Activity.None && acts[(int)want] == null) want = Activity.None;
             // 방금 끝낸 한 번 동작을 아직 원하고 있으면(호출하는 쪽이 끝난 걸 늦게 알아챔) 없는 것으로 본다.
             if (want != finishedOnce) finishedOnce = Activity.None;
@@ -821,15 +870,20 @@ namespace ProjectCE.Features.Hunting
                     var a = acts[(int)current];
                     if (a.exit >= 0) Show(a.exit);
                     stage = a.exit >= 0 ? Stage.Exit : Stage.Fade;
+                    cutTime = -1;
                     actTime = 0;
                 }
             }
 
             var act = acts[(int)current];
-            float rate = stage == Stage.Loop ? Mathf.Max(0, ActivityRate) : act.rate;
+            float rate = stage == Stage.Loop ? Mathf.Max(0, ActivityRate) : stage == Stage.Enter && act.enterRate > 0 ? act.enterRate : act.rate;
+            // 앉거나 눕는 도중에 일어나려 하면 남은 시작 클립을 빨리 튼다(중간에 끊으면 자세가 튄다).
+            if (stage == Stage.Enter && (current == Activity.Sit || current == Activity.Sleep)
+                && want != current && (want == Activity.None || acts[(int)want].via != current)) rate *= LeaveRate;
             float before = actTime;
             actTime += dt * rate;
-            if (current == Activity.Chop && stage == Stage.Loop && shown == act.loop) CountChopImpacts(before, actTime, lengths[act.loop]);
+            var impacts = current == Activity.Chop ? ChopImpacts : current == Activity.Mine ? MineImpacts : current == Activity.Crack ? CrackImpacts : null;
+            if (impacts != null && stage == Stage.Loop && shown == act.loop) CountImpacts(impacts, before, actTime, lengths[act.loop]);
             float target = 1;
             switch (stage)
             {
@@ -838,8 +892,8 @@ namespace ProjectCE.Features.Hunting
                     if (actTime >= span)
                     {
                         // 시작 클립의 끝 자세(지금 ShownTime)를 남겨 두고 반복 클립으로 겹쳐 넘긴다.
-                        Show(act.loop);
-                        actTime -= span;
+                        Show(act.once ? act.exit : act.loop);
+                        actTime = act.enterRate > 0 ? 0 : actTime - span;
                         // 한 번 동작은 시작(쪼그려 앉기) 다음에 본 클립을 끝까지 튼다.
                         stage = act.once ? Stage.Exit : Stage.Loop;
                     }
@@ -870,19 +924,19 @@ namespace ProjectCE.Features.Hunting
             }
             if (stage == Stage.Fade)
             {
-                actWeight = Mathf.MoveTowards(actWeight, 0, dt / act.fade);
+                actWeight = Mathf.MoveTowards(actWeight, 0, dt / (cutTime >= 0 ? CutBlend : act.fade));
                 if (actWeight <= 0) End();
             }
             else actWeight = Mathf.Min(Mathf.MoveTowards(actWeight, 1, dt / act.fade), target);
         }
 
         // 지난 프레임과 이번 프레임 사이에 찍는 순간이 지나갔으면 센다. 한 바퀴를 넘어간 경우도 센다.
-        void CountChopImpacts(float from, float to, float length)
+        void CountImpacts(float[] impacts, float from, float to, float length)
         {
             if (length <= 0 || to <= from) return;
             int laps = Mathf.FloorToInt(from / length);
             for (int lap = laps; lap * length < to; lap++)
-                foreach (float impact in ChopImpacts)
+                foreach (float impact in impacts)
                 {
                     float at = lap * length + impact;
                     if (at > from && at <= to) ChopStrikes++;
@@ -924,8 +978,12 @@ namespace ProjectCE.Features.Hunting
             current = activity;
             actTime = 0;
             // 한 번 동작은 클립 하나(exit 구간)만 튼다.
-            stage = act.enter >= 0 ? Stage.Enter : act.once ? Stage.Exit : Stage.Loop;
-            shown = act.enter >= 0 ? act.enter : act.once ? act.exit : act.loop;
+            cutTime = -1;
+            actSeconds = 0;
+            // 이미 쪼그려 앉아 있으면(모닥불 창을 열어 둔 동안) 앉는 클립을 건너뛰고 바로 손을 뻗는다.
+            bool enter = act.enter >= 0 && !(IsFire(activity) && Crouch > .5f);
+            stage = enter ? Stage.Enter : act.once ? Stage.Exit : Stage.Loop;
+            shown = enter ? act.enter : act.once ? act.exit : act.loop;
             // 시작 클립이 있으면 그 첫 자세가 서 있는 자세라 금방 넘겨도 된다.
             actWeight = 0;
         }
@@ -941,6 +999,7 @@ namespace ProjectCE.Features.Hunting
 
         float ShownTime()
         {
+            if (stage == Stage.Fade && cutTime >= 0) return cutTime;
             var act = current != Activity.None ? acts[(int)current] : null;
             if (act != null && stage == Stage.Enter && shown == act.enter)
                 return act.enterFrom + Mathf.Min(actTime, Span(act.enter, act.enterFrom, act.enterTo));

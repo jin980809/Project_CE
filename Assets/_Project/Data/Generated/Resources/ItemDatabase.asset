@@ -69,14 +69,6 @@ MonoBehaviour:
     _hold: 1
     _sheet: 6207
     _durability: 0
-  - _id: stone_hammer
-    _type: 6
-    _name: "\uB3CC\uB9DD\uCE58"
-    _category: 2
-    _stack: 1
-    _hold: 1
-    _sheet: 0
-    _durability: 60
   - _id: bandage
     _type: 7
     _name: 
@@ -293,13 +285,13 @@ MonoBehaviour:
     _hold: 0
     _sheet: 6704
     _durability: 0
-  - _id: tent_kit
-    _type: 34
-    _name: 
+  - _id: bed_kit
+    _type: 66
+    _name: "\uD480 \uCE68\uB300"
     _category: 6
-    _stack: 0
+    _stack: 5
     _hold: 0
-    _sheet: 6703
+    _sheet: 0
     _durability: 0
   - _id: fence_post_kit
     _type: 35

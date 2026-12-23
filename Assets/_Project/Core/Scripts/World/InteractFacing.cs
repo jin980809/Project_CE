@@ -70,6 +70,41 @@ namespace ProjectCE.Core
             return forward.sqrMagnitude < 1e-6f || toward.sqrMagnitude < .04f ? 0f : Vector3.Angle(forward, toward);
         }
 
+        /// <summary>
+        /// 상자 모양 시설(보관 상자·작업대)에서 몸이 향하는 자리와 그 각(도). 시선이 바닥 넓이에 닿으면 닿는 곳이고 각은 0이다.
+        /// 가운데로 재면 바로 앞에 붙어 선 상자는 가운데가 옆으로 크게 벗어나, 그 뒤 작업대에 E를 뺏긴다(12-23 사용자).
+        /// 시선이 빗나가면 가장 가까운 모서리로 재되, 정면으로 보는 다른 것과 비긴 것으로 치지 않게 TieAngle보다 크게 둔다(가운데가 더 정면이면 그 각).
+        /// </summary>
+        public static Vector3 FrontOf(Transform box, Vector3 size, out float angle)
+        {
+            var center = box.position;
+            angle = AngleTo(center);
+            if (body == null) return center;
+            var origin = box.InverseTransformPoint(body.position);
+            var way = box.InverseTransformDirection(body.forward);
+            float halfX = size.x * .5f, halfZ = size.z * .5f, enter = 0f, exit = float.MaxValue;
+            if (new Vector2(way.x, way.z).sqrMagnitude > 1e-6f && Clip(origin.x, way.x, halfX, ref enter, ref exit) && Clip(origin.z, way.z, halfZ, ref enter, ref exit))
+            {
+                angle = 0f;
+                return box.TransformPoint(new Vector3(origin.x + way.x * enter, 0f, origin.z + way.z * enter));
+            }
+            float edge = float.MaxValue;
+            for (int i = 0; i < 4; i++)
+                edge = Mathf.Min(edge, AngleTo(box.TransformPoint(new Vector3((i & 1) == 0 ? -halfX : halfX, 0f, (i & 2) == 0 ? -halfZ : halfZ))));
+            angle = Mathf.Max(edge, Mathf.Min(angle, InteractArbiter.TieAngle + .1f));
+            return box.TransformPoint(new Vector3(Mathf.Clamp(origin.x, -halfX, halfX), 0f, Mathf.Clamp(origin.z, -halfZ, halfZ)));
+        }
+
+        // 한 축에서 시선이 [-half, half] 안에 있는 구간으로 좁힌다. 남는 구간이 없으면 false.
+        static bool Clip(float from, float way, float half, ref float enter, ref float exit)
+        {
+            if (Mathf.Abs(way) < 1e-5f) return Mathf.Abs(from) <= half;
+            float a = (-half - from) / way, b = (half - from) / way;
+            enter = Mathf.Max(enter, Mathf.Min(a, b));
+            exit = Mathf.Min(exit, Mathf.Max(a, b));
+            return enter <= exit;
+        }
+
         /// <summary>내 몸에서 target까지 수평 거리(m).</summary>
         public static float DistanceTo(Vector3 target)
         {

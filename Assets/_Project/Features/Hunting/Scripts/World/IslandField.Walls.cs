@@ -1,4 +1,7 @@
+using System.Collections.Generic;
 using ProjectCE.Core;
+using ProjectCE.Features.Construction;
+using ProjectCE.Features.Inventory;
 using UnityEngine;
 
 namespace ProjectCE.Features.Hunting
@@ -63,6 +66,141 @@ namespace ProjectCE.Features.Hunting
         /// 짐승이 벽에 붙어 있으면 한쪽에서 쏜 것이 그 벽을 못 보므로 양쪽에서 본다.
         /// </summary>
         internal bool WallBetween(Vector3 a, Vector3 b) => WallAt(a, b, WallLow) && WallAt(a, b, WallHigh);
+
+        /// <summary>
+        /// 동물이 사람을 알아챌 수 있는지: 두 점 사이를 나무·바위도, 지은 것(벽·문·목책·작업대·상자 등)도 가리지 않으면 true(12-23 사용자).
+        /// 뛰는 소리도 이것으로 막는다. 우두머리 도약처럼 넘어 다니는 길은 나무·바위만 보는 ClearLine을 그대로 쓴다.
+        /// </summary>
+        internal bool InSight(Vector3 eye, Vector3 chest) => ClearLine(eye, chest) && !BuiltBetween(eye, chest);
+
+        /// <summary>
+        /// feet에 선 동물이 person에 선 사람을 알아챌 수 있는지. 사이로 보여도 지나갈 수 없는 목책·벽이 가로막으면 없는 사람으로 친다
+        /// (12-23 사용자: 가둔 동물이 사람 쪽으로 밀거나 달아나다 목책에 끼였다). eye: 동물 눈높이.
+        /// </summary>
+        internal bool Aware(Vector3 feet, float eye, Vector3 person) =>
+            InSight(feet + Vector3.up * eye, person + Vector3.up * 1.2f) && !Barred(feet, person);
+
+        /// <summary>
+        /// 두 발 자리 사이를 목책·벽·높은 가구가 가로막아 지나갈 수 없는지. 허리 높이(.65~1.1m)를 세로로 넓게 훑어,
+        /// 비탈에서 목책 판자(.92m)가 조금 위아래로 어긋나도 잡는다. 낮은 상자·모닥불은 막는 것으로 치지 않는다.
+        /// </summary>
+        internal static bool Barred(Vector3 a, Vector3 b)
+        {
+            var way = b - a;
+            float length = way.magnitude;
+            if (length < 1e-3f) return false;
+            way /= length;
+            return BarredFrom(a, way, length) || BarredFrom(b, -way, length);
+        }
+
+        static bool BarredFrom(Vector3 feet, Vector3 way, float length) =>
+            AnyBuilt(Physics.CapsuleCastNonAlloc(feet + Vector3.up * .75f, feet + Vector3.up * 1f, .1f, way, wallHits, length, BuiltMask, QueryTriggerInteraction.Ignore));
+
+        // ---- 길을 막은 것 부수기 (12-23 사용자: 대머리 멧돼지와 우두머리 늑대는 앞을 막는 것을 부순다) ----
+        // 걸음을 막는 것(WallAhead)과 같은 몸통 캡슐로 앞을 본다. 나무·바위는 부수지 않는다(박치기 바위 기믹, 돌진 뒤 휘청임이 그것으로 돌아간다).
+        // 방장만 짐승을 움직이므로 방장에서만 불린다. 없어진 것은 회수와 같은 길(LocalBuildSync 등)로 모두에게 퍼진다.
+
+        /// <summary>way 쪽 reach(m) 안에서 몸을 막는, 부술 수 있는 가장 가까운 지은 것.</summary>
+        internal static bool FindSmash(Vector3 feet, Vector3 way, float reach, out MonoBehaviour target, out Vector3 at)
+        {
+            target = null;
+            at = feet;
+            way.y = 0;
+            if (way.sqrMagnitude < 1e-6f) return false;
+            way.Normalize();
+            float nearest = float.MaxValue;
+            var low = feet + Vector3.up * WallLow;
+            int n = Physics.CapsuleCastNonAlloc(low, feet + Vector3.up * WallHigh, AnimalBody, way, wallHits, reach, BuiltMask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+            {
+                var hit = wallHits[i];
+                if (hit.distance >= nearest) continue;
+                var point = hit.point;
+                if (hit.distance <= 0 && point == Vector3.zero)
+                {
+                    // 이미 몸이 닿아 있는 것은 앞쪽에 있을 때만.
+                    point = Near(hit.collider, low);
+                    if (Vector3.Dot(point - low, way) <= 0) continue;
+                }
+                var found = Breakable(hit.collider);
+                if (found == null) continue;
+                nearest = hit.distance;
+                target = found;
+                at = point;
+            }
+            return target != null;
+        }
+
+        static MonoBehaviour Breakable(Collider c)
+        {
+            var site = c.GetComponentInParent<ConstructionSite>();
+            if (site != null) return site.IsSolidConstruction ? site : null;
+            // 누가 타고 있는 뗏목은 회수도 안 되므로 부수지 않는다.
+            if (c.GetComponentInParent<FieldRaft>() is FieldRaft raft && raft != null && raft.Occupied) return null;
+            return c.GetComponentInParent<IDemolishable>() as MonoBehaviour;
+        }
+
+        /// <summary>way 쪽 reach(m) 안에서 길을 막은 것 하나를 부순다. 재료는 돌려주지 않고, 상자 안의 물건은 바닥에 쏟아진다.</summary>
+        internal static bool Smash(Vector3 feet, Vector3 way, float reach)
+        {
+            if (!FindSmash(feet, way, reach, out var target, out var at)) return false;
+            var look = target.GetComponentInChildren<Renderer>();
+            if (look != null) StrikeChips.Burst(at, way, look.sharedMaterial, 14, .12f);
+            if (target is ConstructionSite site) BreakSite(site);
+            else ((IDemolishable)target).Demolish();
+            return true;
+        }
+
+        // 위에 얹힌 부품이 공중에 남지 않게 먼저 부순다. 목책은 붙은 판자까지 같이 없어진다(RemoveForPeer).
+        static void BreakSite(ConstructionSite site)
+        {
+            foreach (var above in new List<ConstructionSite>(ConstructionSite.All))
+                if (above != null && above != site && above.isActiveAndEnabled && above.Support == site) BreakSite(above);
+            var controller = FindFirstObjectByType<ConstructionController>();
+            if (controller != null) controller.RemoveForPeer(site, new List<ResourceCost>());
+        }
+
+        /// <summary>막힌 채 이만큼(초) 쫓거나 달아났으면 포기하고, 그 뒤 CalmAfter초 동안은 같은 사람에게 반응하지 않는다.</summary>
+        internal const float GiveUpAfter = 3f, CalmAfter = 5f;
+        // 달아나는데 이 반지름(m) 안을 GiveUpAfter초 동안 못 벗어나면 갇히거나 구석에 몰린 것이다. 트인 곳이면 어느 동물이든 이보다 멀리 간다.
+        const float CornerRadius = 4f;
+
+        internal struct CornerWatch
+        {
+            Vector3 anchor;
+            float clock;
+            bool on;
+
+            internal void Reset() => on = false;
+
+            /// <summary>달아나는 동안 매 프레임 부른다. 갇혀서 더 못 달아나면 true.</summary>
+            internal bool Cornered(Vector3 at, float dt)
+            {
+                var gap = at - anchor;
+                gap.y = 0;
+                if (!on || gap.sqrMagnitude > CornerRadius * CornerRadius)
+                {
+                    on = true;
+                    anchor = at;
+                    clock = 0;
+                    return false;
+                }
+                if ((clock += dt) < GiveUpAfter) return false;
+                on = false;
+                return true;
+            }
+        }
+
+        /// <summary>두 점 사이를 지은 것이 가리면 true. 한쪽이 그 안에 있어도 보이게 양쪽에서 쏜다.</summary>
+        internal static bool BuiltBetween(Vector3 a, Vector3 b)
+        {
+            var way = b - a;
+            float length = way.magnitude;
+            if (length < 1e-3f) return false;
+            way /= length;
+            return AnyBuilt(Physics.RaycastNonAlloc(a, way, wallHits, length, BuiltMask, QueryTriggerInteraction.Ignore))
+                || AnyBuilt(Physics.RaycastNonAlloc(b, -way, wallHits, length, BuiltMask, QueryTriggerInteraction.Ignore));
+        }
 
         static bool WallAt(Vector3 a, Vector3 b, float height)
         {

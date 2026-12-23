@@ -14,7 +14,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: ProjectCE.Features::ProjectCE.Features.Construction.BuildableDatabase
   _blueprints:
   - {fileID: 11400000, guid: 80f9a386680812d458fecea93bf2f918, type: 2}
-  - {fileID: 11400000, guid: 1073d68ac8f45444fbbef8a712dc510a, type: 2}
   - {fileID: 11400000, guid: 99cebd88fb4ffef439ce17d302f8edba, type: 2}
   - {fileID: 11400000, guid: 0fa950d5e80eadd42b9a0177515e247a, type: 2}
   - {fileID: 11400000, guid: 9db57883407f82b439a6699b70cd989c, type: 2}

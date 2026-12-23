@@ -5,11 +5,11 @@ namespace ProjectCE.Features.Hunting
 {
     // Squirrels that climb the bare trees and run between them, and birds that sit on their branches.
     // The trees come from CritterTree components (see CritterTree.cs; on the island they are made from markers in the model).
-    // The bodies are built here from a few low-poly blobs.
-    public sealed class TreeCritters : System.IDisposable
+    // The squirrels are built here from a few low-poly blobs; the birds are a model (TreeCritters.Birds.cs).
+    public sealed partial class TreeCritters : System.IDisposable
     {
         const int Squirrels = 6, Birds = 10;
-        const float SquirrelScale = 1.4f, BirdScale = 1.3f;
+        const float SquirrelScale = 1.4f;
         // Squirrels: climbing and running speeds, calm and fleeing, and how close the player may come.
         const float ClimbSpeed = .55f, FleeClimbSpeed = 1.8f, RunSpeed = 1.4f, FleeRunSpeed = 3.2f, SquirrelAlarm = 3.5f;
         const float TreeReach = 12, StuckSeconds = 1;
@@ -26,11 +26,11 @@ namespace ProjectCE.Features.Hunting
         const float RestSpeed = .08f, RestSeconds = .5f, MaxFallSeconds = 6;
         // The shot body is a box about the size of the trunk (width, height, length at scale 1), so it tips over and stops
         // instead of rolling like a ball. Spin damping and the starting spin keep the fall short.
-        static readonly Vector3 SquirrelBox = new Vector3(.055f, .055f, .13f), BirdBox = new Vector3(.055f, .05f, .10f);
+        static readonly Vector3 SquirrelBox = new Vector3(.055f, .055f, .13f);
         const float DeadSpinDrag = 2.5f, DeadSpin = 3;
         // Carried: the hand holds a squirrel by the tip of its tail and a bird by its feet (model space at scale 1),
         // the body hangs below, and it swings toward hanging straight at this rate.
-        static readonly Vector3 SquirrelTailTip = new Vector3(0, .15f, -.075f), BirdFeet = new Vector3(0, .005f, 0);
+        static readonly Vector3 SquirrelTailTip = new Vector3(0, .15f, -.075f);
         const float HangRate = 10;
 
         internal enum State { Cling, Climb, Run, Limb, Sit, Perch, Fly, Dead }
@@ -59,12 +59,17 @@ namespace ProjectCE.Features.Hunting
         {
             public Vector3 seat;
             public Critter taken;
+            // 섬 나무의 자리면 그 나무(베이면 앉지 못함). HuntingTest의 CritterTree 자리는 null.
+            public ProjectCE.Core.BirdPerch island;
+            public bool Standing => island == null || island.Standing;
+            public bool Free => taken == null && Standing;
         }
 
         internal sealed class Critter
         {
-            internal bool bird;
-            internal Transform root, tail, wingL, wingR, head;
+            // bird: 깃털 달린 것(새·닭). chicken: 그중 땅을 걷는 닭.
+            internal bool bird, chicken;
+            internal Transform root, tail;
             internal State state;
             internal Tree tree, goal;
             internal Perch perch, target;
@@ -77,6 +82,28 @@ namespace ProjectCE.Features.Hunting
             internal bool outbound;
             // Held in the hand or hanging on the belt.
             internal bool carried;
+            // 새(TreeCritters.Birds.cs): 모델 동작, 나는 자세 비율, 날갯짓, 앉은 방향, 떨어지는 길.
+            internal FieldMotion motion;
+            internal Renderer[] renderers;
+            internal float air, beat, yaw, fall, fallTime;
+            internal bool hidden, falling, stopped;
+            internal Vector3 fallFrom, land, netPos;
+            internal Quaternion landRot, netRot;
+            // 닭(TreeCritters.Chickens.cs): 둥지 자리, 빠르기, 먹는 동작(초, 안 먹으면 -1), 막혀서 비키는 각도.
+            internal Vector3 home;
+            internal float pace, eat, eatWeight, eatShown, veer, veerTime;
+            // 갇혀서 달아나기를 포기했는지 보는 것과, 그 뒤 진정하는 시간(초).
+            internal IslandField.CornerWatch corner;
+            internal float calm;
+            // 푸드득 뛰기: 뛴 시간(초, 안 뛰면 -1), 다시 뛸 때까지, 달아난 시간, 몸이 뜬 높이(m), 날개를 펼친 비율.
+            internal float hop, hopWait, chased, lift, open;
+            internal Transform pose;
+            internal ChickenWings wings;
+            internal byte act;
+            // 로컬 멀티 번호(IslandField.Net). 혼자거나 다람쥐면 0.
+            internal long netId;
+            // 땅에 다 떨어져 누웠는지.
+            internal bool Lying => Dead && !carried && (bird ? !falling : body != null && body.isKinematic);
             public bool Dead => state == State.Dead;
             public Transform Root => root;
         }
@@ -115,14 +142,15 @@ namespace ProjectCE.Features.Hunting
                     if (from) AddBranch(tree, from.position, perch);
                 }
             }
-            if (trees.Count == 0)
-            {
-                Debug.LogWarning("TreeCritters: no CritterTree in the scene (on the island: no BareTrunk markers in the model), so there are no squirrels or birds.");
-                return;
-            }
+            // 시드 섬에는 CritterTree가 없다. 새 자리는 섬이 만들어진 뒤 UseIslandPerches로 받는다.
+            if (trees.Count == 0) return;
             var squirrel = SquirrelMesh(out var tailMesh);
             for (int i = 0; i < Squirrels; i++) AddSquirrel(squirrel, tailMesh, trees[(i * 7) % trees.Count], i);
-            for (int i = 0; i < Birds && i < perches.Count; i++) AddBird(i, perches[(i * 11) % perches.Count]);
+            for (int i = 0; i < Birds && i < perches.Count; i++)
+            {
+                var perch = perches[(i * 11) % perches.Count];
+                if (perch.taken == null) AddBird(perch);
+            }
         }
 
         void AddBranch(Tree tree, Vector3 start, Perch perch)
@@ -232,37 +260,6 @@ namespace ProjectCE.Features.Hunting
             return bodyMesh;
         }
 
-        // Forward is +z, the pivot is between the feet. The wings are separate so they can fold and flap.
-        void BirdMeshes(int kind, out Mesh body, out Mesh wing)
-        {
-            Color back, breast, beakColor = new Color(.92f, .58f, .16f);
-            switch (kind % 3)
-            {
-                case 0: back = new Color(.33f, .41f, .53f); breast = new Color(.86f, .52f, .28f); break;
-                case 1: back = new Color(.45f, .34f, .23f); breast = new Color(.78f, .68f, .52f); break;
-                default: back = new Color(.14f, .14f, .16f); breast = new Color(.22f, .22f, .25f); beakColor = new Color(.95f, .78f, .20f); break;
-            }
-            var s = new Sculpt();
-            s.Blob(new Vector3(0, .046f, -.004f), new Vector3(.030f, .029f, .050f), back);
-            s.Blob(new Vector3(0, .040f, .022f), new Vector3(.025f, .025f, .028f), breast);
-            s.Blob(new Vector3(0, .076f, .036f), new Vector3(.021f, .021f, .022f), back);
-            s.Cone(new Vector3(0, .074f, .054f), new Vector3(0, .071f, .080f), .007f, beakColor, 4);
-            var tip = new Vector3(0, .046f, -.100f);
-            s.Tri(new Vector3(-.013f, .050f, -.040f), new Vector3(.013f, .050f, -.040f), tip, back, new Vector3(0, 0, -.06f));
-            s.Tri(new Vector3(-.013f, .050f, -.040f), new Vector3(.013f, .050f, -.040f), tip + Vector3.up * .002f, back, new Vector3(0, .1f, -.06f));
-            for (int side = -1; side <= 1; side += 2)
-            {
-                s.Cone(new Vector3(side * .010f, .022f, .000f), new Vector3(side * .010f, .000f, .006f), .003f, new Color(.2f, .16f, .12f), 3);
-                s.Blob(new Vector3(side * .012f, .082f, .052f), new Vector3(.0035f, .0035f, .0035f), new Color(.05f, .05f, .05f), 4, 2);
-            }
-            body = Keep(s.Build("Bird"));
-            var w = new Sculpt();
-            // A flat wing reaching out along +x from the shoulder; the left wing is mirrored by its transform.
-            w.Tri(new Vector3(0, 0, .022f), new Vector3(.075f, 0, -.022f), new Vector3(0, 0, -.045f), back, new Vector3(.02f, -.1f, 0));
-            w.Tri(new Vector3(0, 0, .022f), new Vector3(.075f, 0, -.022f), new Vector3(0, 0, -.045f), back, new Vector3(.02f, .1f, 0));
-            wing = Keep(w.Build("Wing"));
-        }
-
         Mesh Keep(Mesh mesh)
         {
             meshes.Add(mesh);
@@ -290,23 +287,6 @@ namespace ProjectCE.Features.Hunting
             PoseOnTrunk(c, 0);
         }
 
-        void AddBird(int i, Perch perch)
-        {
-            if (perch.taken != null) return;
-            BirdMeshes(i, out var body, out var wing);
-            var root = Part("Bird " + (i + 1), body, group, perch.seat);
-            root.localScale = Vector3.one * BirdScale;
-            root.rotation = Quaternion.Euler(0, Random.Range(0f, 360f), 0);
-            var c = new Critter { bird = true, root = root, perch = perch, state = State.Perch,
-                timer = Random.Range(6f, 18f), clock = Random.value * 10 };
-            c.wingR = Part("Wing R", wing, root, new Vector3(.026f, .056f, .004f));
-            c.wingL = Part("Wing L", wing, root, new Vector3(-.026f, .056f, .004f));
-            c.wingL.localScale = new Vector3(-1, 1, 1);
-            perch.taken = c;
-            critters.Add(c);
-            Wings(c, 0);
-        }
-
         // ---- Each frame
 
         public void Tick(float dt, Vector3 player)
@@ -315,7 +295,12 @@ namespace ProjectCE.Features.Hunting
             {
                 c.clock += dt;
                 c.scare -= dt;
-                if (c.state == State.Dead) Lie(c, dt);
+                if (c.state == State.Dead)
+                {
+                    if (c.bird) LieBird(c, dt);
+                    else Lie(c, dt);
+                }
+                else if (c.chicken) Chicken(c, dt, player);
                 else if (c.bird) Bird(c, dt, player);
                 else Squirrel(c, dt, player);
             }
@@ -326,6 +311,9 @@ namespace ProjectCE.Features.Hunting
             a.y = b.y = 0;
             return (a - b).magnitude;
         }
+
+        // 나무에 붙어 사는 다람쥐·새는 제 나무에 늘 가려지므로, 나무는 빼고 지은 것만 본다.
+        static bool Walled(Critter c, Vector3 person) => IslandField.BuiltBetween(c.root.position + Vector3.up * .15f, person + Vector3.up * 1.2f);
 
         Vector3 Threat(Critter c, Vector3 player) => c.scare > 0 ? c.scareFrom : player;
 
@@ -365,7 +353,8 @@ namespace ProjectCE.Features.Hunting
         void Squirrel(Critter c, float dt, Vector3 player)
         {
             var threat = Threat(c, player);
-            bool alarm = c.scare > 0 || Flat(c.root.position, threat) < SquirrelAlarm;
+            // 이미 달아나는 중이 아니면, 벽처럼 지은 것에 가려진 사람에게는 놀라지 않는다(12-23 사용자).
+            bool alarm = c.scare > 0 || Flat(c.root.position, threat) < SquirrelAlarm && (c.fleeing || !Walled(c, threat));
             if (alarm && !c.fleeing)
             {
                 c.fleeing = true;
@@ -588,84 +577,10 @@ namespace ProjectCE.Features.Hunting
             return best;
         }
 
-        // ---- Birds
-
-        void Wings(Critter c, float flap)
-        {
-            // Folded along the body while perched; flapping in flight.
-            float folded = 1 - Mathf.Clamp01(flap);
-            float beat = flap > 0 ? Mathf.Sin(c.clock * 2 * Mathf.PI * 9) * 55 : 0;
-            var turn = Quaternion.Euler(0, -25 * folded, -78 * folded + beat);
-            c.wingR.localRotation = turn;
-            c.wingL.localRotation = turn;
-        }
-
-        void Bird(Critter c, float dt, Vector3 player)
-        {
-            var threat = Threat(c, player);
-            if (c.state == State.Perch)
-            {
-                // Small turns of the whole bird now and then.
-                if (Mathf.Repeat(c.clock, 2.3f) < dt) c.root.rotation *= Quaternion.Euler(0, Random.Range(-40f, 40f), 0);
-                c.root.position = c.perch.seat + Vector3.up * (.002f * Mathf.Sin(c.clock * 3));
-                Wings(c, 0);
-                c.timer -= dt;
-                bool alarm = c.scare > 0 || Flat(c.root.position, threat) < BirdAlarm;
-                if (alarm) TakeOff(c, threat, true);
-                else if (c.timer <= 0) TakeOff(c, c.root.position, false);
-                return;
-            }
-            // In flight along an arc to the next perch.
-            c.flight = Mathf.Min(1, c.flight + dt / c.flightTime);
-            float t = c.flight;
-            var before = c.root.position;
-            c.root.position = (1 - t) * (1 - t) * c.from + 2 * (1 - t) * t * c.mid + t * t * c.to;
-            var way = c.root.position - before; way.y *= .3f;
-            if (way.sqrMagnitude > 1e-8f) c.root.rotation = Quaternion.LookRotation(way);
-            Wings(c, t < .92f ? 1 : 0);
-            if (t < 1) return;
-            c.state = State.Perch;
-            c.perch = c.target;
-            c.target = null;
-            c.root.rotation = Quaternion.Euler(0, c.root.eulerAngles.y, 0);
-            c.timer = Random.Range(8f, 20f);
-        }
-
-        void TakeOff(Critter c, Vector3 threat, bool flee)
-        {
-            Perch best = null;
-            float bestScore = float.MinValue;
-            foreach (var p in perches)
-            {
-                if (p.taken != null) continue;
-                float fromThreat = Flat(p.seat, threat), away = Flat(p.seat, c.root.position);
-                if (flee ? fromThreat < FleeDistance : away > WanderReach || away < 2) continue;
-                float score = (flee ? -away : 0) + Random.value * 6;
-                if (score <= bestScore) continue;
-                bestScore = score;
-                best = p;
-            }
-            if (best == null)
-            {
-                c.timer = Random.Range(3f, 6f);
-                return;
-            }
-            c.perch.taken = null;
-            c.perch = null;
-            best.taken = c;
-            c.target = best;
-            c.from = c.root.position;
-            c.to = best.seat;
-            c.mid = (c.from + c.to) * .5f + Vector3.up * (FlyLift + .1f * Vector3.Distance(c.from, c.to));
-            c.flight = 0;
-            c.flightTime = Mathf.Max(.6f, Vector3.Distance(c.from, c.to) * 1.25f / FlySpeed);
-            c.state = State.Fly;
-        }
-
         // ---- Arrows
 
-        static Vector3 Middle(Critter c) => c.root.TransformPoint(0, c.bird ? .048f : .034f, c.bird ? .008f : .005f);
-        static float Size(Critter c) => (c.bird ? .042f : .045f) * c.root.lossyScale.z;
+        static Vector3 Middle(Critter c) => Vector3.up * c.lift + c.root.TransformPoint(c.chicken ? c.Dead ? ChickenDeadMiddle : ChickenMiddle : c.bird ? c.Dead ? DeadMiddle : Vector3.Lerp(PerchedMiddle, FlyingMiddle, c.air) : new Vector3(0, .034f, .005f));
+        static float Size(Critter c) => (c.chicken ? ChickenRadius : c.bird ? BirdRadius : .045f) * c.root.lossyScale.z;
 
         // The nearest living animal along the ray within nearest. Shortens nearest when one is hit.
         internal bool Hit(Ray ray, ref float nearest, out Critter struck)
@@ -687,22 +602,25 @@ namespace ProjectCE.Features.Hunting
         }
 
         // From here on the body falls as one rigid piece, pushed along the arrow.
-        internal void Kill(Critter c, Vector3 blow)
+        internal void Kill(Critter c, Vector3 blow, Vector3? land = null)
         {
             if (c.state == State.Dead) return;
-            var velocity = c.state == State.Fly ? (c.to - c.from).normalized * FlySpeed * .6f : Vector3.zero;
             if (c.perch != null) c.perch.taken = null;
             if (c.target != null) c.target.taken = null;
             if (c.limb != null && c.limb.perch.taken == c) c.limb.perch.taken = null;
             c.perch = c.target = null;
             c.limb = null;
+            if (c.bird)
+            {
+                KillBird(c, blow, land);
+                return;
+            }
             c.state = State.Dead;
             c.dead = 0;
             c.timer = 0;
-            if (c.bird) Wings(c, 1);
             var box = c.root.gameObject.AddComponent<BoxCollider>();
             box.center = c.root.InverseTransformPoint(Middle(c));
-            box.size = c.bird ? BirdBox : SquirrelBox;
+            box.size = SquirrelBox;
             box.sharedMaterial = fur;
             c.body = c.root.gameObject.AddComponent<Rigidbody>();
             c.body.mass = .3f;
@@ -710,19 +628,22 @@ namespace ProjectCE.Features.Hunting
             c.body.angularDamping = DeadSpinDrag;
             c.body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             c.body.interpolation = RigidbodyInterpolation.Interpolate;
-            c.body.linearVelocity = velocity + blow.normalized * 1.6f + Vector3.up * .5f;
+            c.body.linearVelocity = blow.normalized * 1.6f + Vector3.up * .5f;
             c.body.angularVelocity = Random.onUnitSphere * DeadSpin;
         }
 
         // ---- Carrying
 
         // Where the hand takes hold: the tip of a squirrel's tail, a bird's feet.
-        internal static Vector3 Grip(Critter c) => c.root.TransformPoint(c.bird ? BirdFeet : SquirrelTailTip);
+        static Vector3 GripAt(Critter c) => c.chicken ? ChickenDeadFeet : c.bird ? DeadFeet : SquirrelTailTip;
+        internal static Vector3 Grip(Critter c) => c.root.TransformPoint(GripAt(c));
 
         // Taken in the hand: from now on it is posed by HoldAt and touches nothing.
         internal void Hold(Critter c)
         {
             c.carried = true;
+            c.falling = false;
+            if (c.body == null) return;
             c.body.isKinematic = true;
             c.body.interpolation = RigidbodyInterpolation.None;
             c.body.detectCollisions = false;
@@ -731,7 +652,7 @@ namespace ProjectCE.Features.Hunting
         // Hangs from point, head down, belly turned toward facing (flattened), swinging toward that pose.
         internal void HoldAt(Critter c, Vector3 point, Vector3 facing, float dt)
         {
-            var grip = c.bird ? BirdFeet : SquirrelTailTip;
+            var grip = GripAt(c);
             var hang = (c.root.InverseTransformPoint(Middle(c)) - grip).normalized;
             facing.y = 0;
             if (facing.sqrMagnitude < 1e-4f) facing = Vector3.forward;
@@ -745,6 +666,13 @@ namespace ProjectCE.Features.Hunting
         internal void Release(Critter c, Vector3 velocity)
         {
             c.carried = false;
+            if (c.bird)
+            {
+                // 예전에 날던 자리로 떨어지지 않게 지금 자리만 본다.
+                c.from = c.to = c.root.position;
+                Drop(c, new Vector3(velocity.x, 0, velocity.z) * .4f);
+                return;
+            }
             c.body.isKinematic = false;
             c.body.detectCollisions = true;
             c.body.interpolation = RigidbodyInterpolation.Interpolate;
@@ -769,6 +697,8 @@ namespace ProjectCE.Features.Hunting
 
         internal static Vector3 Center(Critter c) => Middle(c);
 
+        internal IReadOnlyList<Critter> All => critters;
+
         internal bool Has(Critter c) => critters.Contains(c);
 
         // The nearest shot animal that has come to rest on the ground, within range across and height up or down.
@@ -778,7 +708,7 @@ namespace ProjectCE.Features.Hunting
             var pick = new ProjectCE.Core.InteractPick();
             foreach (var c in critters)
             {
-                if (c.state != State.Dead || c.carried || c.body == null || !c.body.isKinematic) continue;
+                if (!c.Lying) continue;
                 var gap = Middle(c) - from;
                 if (Mathf.Abs(gap.y) > height) continue;
                 // E 대상은 캐릭터 정면에 있는 것만(12-11, Core InteractFacing).
@@ -800,6 +730,9 @@ namespace ProjectCE.Features.Hunting
         internal void Remove(Critter c)
         {
             critters.Remove(c);
+            if (c.perch != null) c.perch.taken = null;
+            if (c.target != null) c.target.taken = null;
+            c.motion?.Dispose();
             if (c.root) Object.Destroy(c.root.gameObject);
         }
 
@@ -817,6 +750,7 @@ namespace ProjectCE.Features.Hunting
 
         public void Dispose()
         {
+            foreach (var c in critters) c.motion?.Dispose();
             foreach (var mesh in meshes) if (mesh) Object.Destroy(mesh);
             meshes.Clear();
         }

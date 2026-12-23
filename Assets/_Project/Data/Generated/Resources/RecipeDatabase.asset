@@ -93,19 +93,6 @@ MonoBehaviour:
       _amount: 1
     - _type: 47
       _amount: 1
-  - _id: stone_hammer
-    _name: "\uB3CC\uB9DD\uCE58"
-    _where: 1
-    _seconds: 2.5
-    _output: 6
-    _outputAmount: 1
-    _costs:
-    - _type: 1
-      _amount: 2
-    - _type: 0
-      _amount: 2
-    - _type: 47
-      _amount: 1
   - _id: rope
     _name: "\uC904"
     _where: 0
@@ -170,6 +157,19 @@ MonoBehaviour:
       _amount: 1
     - _type: 3
       _amount: 2
+  - _id: splint
+    _name: "\uBD80\uBAA9"
+    _where: 0
+    _seconds: 3
+    _output: 49
+    _outputAmount: 1
+    _costs:
+    - _type: 0
+      _amount: 2
+    - _type: 2
+      _amount: 1
+    - _type: 47
+      _amount: 1
   - _id: torch
     _name: "\uD683\uBD88"
     _where: 1
@@ -247,17 +247,19 @@ MonoBehaviour:
     _costs:
     - _type: 0
       _amount: 10
-  - _id: tent
-    _name: "\uD150\uD2B8"
-    _where: 0
-    _seconds: 8
-    _output: 34
+  - _id: bed
+    _name: "\uD480 \uCE68\uB300"
+    _where: 1
+    _seconds: 6
+    _output: 66
     _outputAmount: 1
     _costs:
     - _type: 0
-      _amount: 3
-    - _type: 2
-      _amount: 3
+      _amount: 4
+    - _type: 3
+      _amount: 6
+    - _type: 47
+      _amount: 2
   - _id: fence_post
     _name: "\uBAA9\uCC45"
     _where: 1

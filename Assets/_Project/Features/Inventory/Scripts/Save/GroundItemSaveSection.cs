@@ -65,6 +65,8 @@ namespace ProjectCE.Features.Inventory
                         continue;
                     }
 
+                    if (ResourceTypeNames.Removed(type)) continue;
+
                     var at = new Vector3(saved.X, saved.Y, saved.Z);
                     if (float.IsNaN(at.x) || float.IsNaN(at.y) || float.IsNaN(at.z) ||
                         float.IsInfinity(at.x) || float.IsInfinity(at.y) || float.IsInfinity(at.z))

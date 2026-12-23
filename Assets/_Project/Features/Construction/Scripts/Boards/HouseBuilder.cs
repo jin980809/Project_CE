@@ -6,7 +6,7 @@ namespace ProjectCE.Features.Construction
 {
     /// <summary>
     /// 집 설계도(12-10). 평평한 땅에 놓고 망치질하면 6m×6m 통나무 집이 통나무 묶음·문 부품(PlacedBoard)으로 한 번에 선다.
-    /// - 바닥: 눕힌 1m 묶음 36개(6×6). 벽: 세운 1m 묶음 세 단(69개) + 문 1개, 높이 3m. 지붕: 눕힌 묶음 36개(벽 위).
+    /// - 바닥: 눕힌 1m 묶음 36개(6×6). 벽: 세운 1m 묶음 세 단(70개, 문 위 한 개 포함) + 문 1개, 높이 3m. 지붕: 눕힌 묶음 36개(벽 위).
     /// - 부품이라 하나씩 회수·여닫기·받침(떨어지기)·로컬 멀티 동기화가 낱개로 놓은 것과 똑같다.
     /// - 가운데는 1m 격자 교점에 맞추고, 방향은 90° 단위. 문은 나를 보는 쪽 벽 가운데쯤에 달린다(R로 돌리면 다른 벽으로).
     /// - 땅 7×7 군데를 재서 가장 높은 곳에 바닥을 깐다. 높낮이 차가 크면 못 놓는다(삽으로 고르게).
@@ -17,10 +17,12 @@ namespace ProjectCE.Features.Construction
         // 집 한 변(m)과 칸 수(1m 묶음 기준).
         private const float Side = 6f;
         private const int Cells = 6;
-        // 벽 높이 = 문 높이(3m), 1m 묶음 세 단.
-        private const float WallHeight = PlacedBoard.DoorLength;
+        // 벽은 1m 묶음 세 단. 문은 아래 두 단 자리.
         private const int Levels = 3;
+        private const float WallHeight = Levels * PlacedBoard.Length;
         private const float HalfSide = Side * .5f;
+        // 벽은 바닥 바로 바깥 통나무 칸 줄에 선다. 모서리 칸은 BoardJoints가 기둥으로 채운다.
+        private const float WallLine = HalfSide + PlacedBoard.Thickness * .5f;
         // 받치는 땅 높낮이 차 허용(m). 6m 칸이라 묶음 하나보다 넉넉하게.
         private const float FlatTolerance = .5f;
         private const float MinBottom = .15f;
@@ -59,7 +61,7 @@ namespace ProjectCE.Features.Construction
         {
             if (_pieces != null) return _pieces;
             _pieces = new List<Piece>();
-            // 12-18: 묶음이 1m×1m라 바닥·지붕은 6×6칸, 벽은 1m 묶음을 세 단 쌓는다(문 칸은 3m 문 하나).
+            // 12-18: 묶음이 1m×1m라 바닥·지붕은 6×6칸, 벽은 1m 묶음을 세 단 쌓는다(문 칸은 2m 문 위에 한 단).
             var flat = BoardBuilder.FlatRotation(true);
             for (int row = 0; row < Cells; row++)
                 for (int col = 0; col < Cells; col++)
@@ -72,14 +74,14 @@ namespace ProjectCE.Features.Construction
             {
                 float along = -HalfSide + .5f + i;
                 // 앞 벽(+z)의 가운데 왼쪽 칸이 문.
-                if (i == 2) _pieces.Add(new Piece { Position = new Vector3(along, T + WallHeight * .5f, HalfSide), Rotation = BoardBuilder.UprightRotation(true), Door = true });
+                if (i == 2) _pieces.Add(new Piece { Position = new Vector3(along, T + PlacedBoard.DoorLength * .5f, WallLine), Rotation = BoardBuilder.UprightRotation(true), Door = true });
                 for (int level = 0; level < Levels; level++)
                 {
                     float y = T + L * (level + .5f);
-                    if (i != 2) _pieces.Add(new Piece { Position = new Vector3(along, y, HalfSide), Rotation = BoardBuilder.UprightRotation(true) });
-                    _pieces.Add(new Piece { Position = new Vector3(along, y, -HalfSide), Rotation = BoardBuilder.UprightRotation(true) });
-                    _pieces.Add(new Piece { Position = new Vector3(HalfSide, y, along), Rotation = BoardBuilder.UprightRotation(false) });
-                    _pieces.Add(new Piece { Position = new Vector3(-HalfSide, y, along), Rotation = BoardBuilder.UprightRotation(false) });
+                    if (i != 2 || y > T + PlacedBoard.DoorLength) _pieces.Add(new Piece { Position = new Vector3(along, y, WallLine), Rotation = BoardBuilder.UprightRotation(true) });
+                    _pieces.Add(new Piece { Position = new Vector3(along, y, -WallLine), Rotation = BoardBuilder.UprightRotation(true) });
+                    _pieces.Add(new Piece { Position = new Vector3(WallLine, y, along), Rotation = BoardBuilder.UprightRotation(false) });
+                    _pieces.Add(new Piece { Position = new Vector3(-WallLine, y, along), Rotation = BoardBuilder.UprightRotation(false) });
                 }
             }
             return _pieces;
@@ -182,7 +184,7 @@ namespace ProjectCE.Features.Construction
             // 집 전체 부피(바닥 아래 조금은 빼고)에 바위·나무·건물·사람이 있으면 안 된다.
             float height = T + WallHeight + T;
             var center = position + Vector3.up * (height * .5f + .05f);
-            reason = BoardBuilder.BlockedBy(center, new Vector3(HalfSide + .1f, height * .5f - .05f, HalfSide + .1f), rotation);
+            reason = BoardBuilder.BlockedBy(center, new Vector3(HalfSide + T, height * .5f - .05f, HalfSide + T), rotation);
             return reason == null;
         }
     }

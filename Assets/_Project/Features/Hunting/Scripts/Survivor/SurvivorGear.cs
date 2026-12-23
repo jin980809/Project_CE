@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using ProjectCE.Core;
 using UnityEngine;
 
 namespace ProjectCE.Features.Hunting
@@ -30,16 +31,18 @@ namespace ProjectCE.Features.Hunting
             public float AimPitch, AimYaw;
             // 창으로 겨누는 물속 지점. 낚시대를 들었으면 찌 자리.
             public Vector3 SpearTarget;
-            // 근접 무기로 휘두른 횟수. 바뀌면 한 번 찌른다(도끼·곡괭이를 들었으면 내려찍는다).
+            // 근접 무기로 휘두른 횟수. 바뀌면 한 번 휘두른다(돌칼은 짝수·홀수로 두 베기를 가른다).
             public int Swings;
-            // 돌도끼·돌곡괭이를 들고 있다(12-10).
-            public bool ToolHeld;
+            // 공격·작업하며 상체를 시선 쪽으로 기울인 각도(숙임, 오른쪽, 도).
+            public Vector2 Lean;
+            // 손에 든 아이템(없으면 null). 무기마다 다른 공격 동작을 고른다.
+            public ResourceType? Weapon;
             // 허리에 맨 토끼·쥐 수.
             public int Hares, Rats;
         }
 
         // 받은 겨누는 방향을 따라가는 빠르기, 클립에서 재지 못했을 때 창이 손을 떠나는 순간(초).
-        const float LookSharpness = 12;
+        const float LookSharpness = 12, LeanSharpness = 14;
 
         const float HareScale = 1.4f, RatScale = 1.4f;
         // 허리 자리(골반 기준, 오른쪽 x·위 y·앞 z). Belt·IslandField의 자리와 같은 값.
@@ -64,14 +67,16 @@ namespace ProjectCE.Features.Hunting
         readonly SurvivorBlade spear;
         readonly SurvivorTorch torch;
         readonly SurvivorRod rod;
+        readonly KindlingProps kindling;
         Quaternion look;
         bool lookSet;
+        Vector2 lean;
         int swings = int.MinValue;
-        float swing = -1;
         // 창을 젖혀 든 정도(0~1)와 던지는 동작 진행도(0→1, 아니면 음수). 던지는 동작은 Hurled로 시작한다.
         float spearRaise, hurl = -1;
-        // 도끼·곡괭이 내려찍기 진행도(0→1, 아니면 음수).
-        float chop = -1;
+        // 근접 공격 동작과 진행도(0→1, 아니면 음수).
+        SurvivorMotion.AttackMove attackMove;
+        float attack = -1;
 
         /// <summary>body: 아바타(자식에 생존자 모델이 있어야 한다). 뼈를 못 찾으면 예외.</summary>
         public SurvivorGear(Transform body)
@@ -84,6 +89,7 @@ namespace ProjectCE.Features.Hunting
             spear = new SurvivorBlade(body, paint);
             torch = new SurvivorTorch(body, paint);
             rod = new SurvivorRod(body, paint);
+            kindling = new KindlingProps(body, paint);
             hips = SurvivorBody.RequiredBone(body, "Hips");
             facing = Quaternion.Inverse(hips.rotation) * body.rotation;
         }
@@ -97,15 +103,22 @@ namespace ProjectCE.Features.Hunting
             archer.Tick(dt, aim, walking, run);
             archer.SetSwimming(swimming ? 1 : 0);
             archer.Reset();
+            // 휘두른 횟수가 바뀌면 한 번 휘두른다. 처음 받은 값은 지난 일이라 휘두르지 않는다.
+            if (state.Swings != swings)
+            {
+                attackMove = swings != int.MinValue && !swimming && state.Weapon.HasValue
+                    ? SurvivorMotion.MoveFor(state.Weapon.Value, state.Swings) : SurvivorMotion.AttackMove.None;
+                attack = attackMove != SurvivorMotion.AttackMove.None ? 0 : -1;
+                swings = state.Swings;
+            }
+            else if (attack >= 0 && (swimming || (attack += dt / SurvivorMotion.AttackSeconds(attackMove)) > 1)) attack = -1;
             if (motion != null)
             {
+                motion.Attack(swings, attackMove, attack);
                 motion.TorchArm = state.Held == Hand.Torch ? 1 : 0;
-                motion.Steady = aim || archer.Aim > 0;
+                motion.Steady = aim || archer.Aim > 0 || spearRaise > 0;
             }
         }
-
-        /// <summary>도끼·곡괭이·삽을 내려찍는 중(12-11). 손에 든 도구 모델(HeldItemView)이 휘두르는 손을 그대로 따라가게 한다.</summary>
-        public bool ToolSwinging => chop >= 0;
 
         /// <summary>클립을 튼 뒤에: 팔에 활 자세를 얹고, 창·횃불을 손에 옮긴다.</summary>
         public void AfterMotion(float dt, SurvivorMotion motion, State state, bool swimming)
@@ -117,21 +130,13 @@ namespace ProjectCE.Features.Hunting
             if (hurl >= 0 && (hurl += dt / IslandField.SpearThrowSeconds) > 1) hurl = -1;
             bool spearUp = state.Held == Hand.Spear && state.SpearAiming && !swimming;
             spearRaise = Mathf.MoveTowards(spearRaise, spearUp || hurl >= 0 ? 1 : 0, dt / IslandField.SpearRaiseSeconds);
-            // 휘두른 횟수가 바뀌면 한 번 휘두른다. 처음 받은 값은 지난 일이라 휘두르지 않는다.
-            if (state.Swings != swings)
-            {
-                if (swings != int.MinValue)
-                {
-                    if (state.ToolHeld && !swimming) chop = 0;
-                    else swing = 0;
-                }
-                swings = state.Swings;
-            }
-            if (swing >= 0 && (swing += dt) > IslandField.SwingSeconds) swing = -1;
-            if (chop >= 0 && (chop += dt / IslandField.ToolSwingSeconds) > 1) chop = -1;
             archer.Javelin(spearRaise, hurl, look);
-            archer.ToolSwing(chop);
+            archer.Attack(motion);
+            lean = Vector2.Lerp(lean, swimming ? Vector2.zero : state.Lean, 1 - Mathf.Exp(-LeanSharpness * dt));
+            if (state.Lean == Vector2.zero && lean.sqrMagnitude < .01f) lean = Vector2.zero;
+            archer.Lean(lean);
             archer.Pose(look, archer.Shoulders + look * Vector3.forward * 30);
+            kindling.Tick(motion);
 
             bool torchHeld = state.Held == Hand.Torch && !swimming;
             if (torchHeld && !torch.Held) torch.Light(true);
@@ -191,7 +196,7 @@ namespace ProjectCE.Features.Hunting
                 spear.Hide();
                 return;
             }
-            var hand = archer.RightFist;
+            var hand = archer.SpearGrip;
             if (spearRaise > 0)
             {
                 // 평소 들기(촉을 위로 세움)에서 겨누는 쪽으로 돌린다(IslandField.TickSpear와 같음).
@@ -206,7 +211,7 @@ namespace ProjectCE.Features.Hunting
                 spear.Aim(grip, Vector3.Slerp(carry, toward.normalized, raise));
                 return;
             }
-            spear.Tick(true, hand, body.forward, swing >= 0 ? swing / IslandField.SwingSeconds : -1, null);
+            spear.Tick(true, hand, body.forward, motion != null && motion.AttackShown == SurvivorMotion.AttackMove.Stab ? motion.AttackWeight : 0, archer.LeanTurn);
         }
 
         /// <summary>그 사람이 창을 던졌다: 팔을 휘두르는 모양을 시작한다(날아가는 창은 IslandField.ThrowRemote).</summary>
@@ -224,6 +229,7 @@ namespace ProjectCE.Features.Hunting
             spear.Dispose();
             torch.Dispose();
             rod.Dispose();
+            kindling.Dispose();
             foreach (var t in hares) if (t) Object.Destroy(t.gameObject);
             foreach (var t in rats) if (t) Object.Destroy(t.gameObject);
             if (paint) Object.Destroy(paint);

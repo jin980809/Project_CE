@@ -50,14 +50,6 @@
       "costs": [ { "id": "stone", "count": 3 }, { "id": "wood", "count": 1 }, { "id": "rope", "count": 1 } ]
     },
     {
-      "id": "stone_hammer",
-      "name": "돌망치",
-      "place": "workbench",
-      "seconds": 2.5,
-      "output": { "id": "stone_hammer", "count": 1 },
-      "costs": [ { "id": "stone", "count": 2 }, { "id": "wood", "count": 2 }, { "id": "rope", "count": 1 } ]
-    },
-    {
       "id": "rope",
       "name": "줄",
       "place": "hand",
@@ -104,6 +96,14 @@
       "seconds": 2.5,
       "output": { "id": "bandage", "count": 1 },
       "costs": [ { "id": "cloth", "count": 1 }, { "id": "herb", "count": 2 } ]
+    },
+    {
+      "id": "splint",
+      "name": "부목",
+      "place": "hand",
+      "seconds": 3,
+      "output": { "id": "splint", "count": 1 },
+      "costs": [ { "id": "wood", "count": 2 }, { "id": "cloth", "count": 1 }, { "id": "rope", "count": 1 } ]
     },
     {
       "id": "torch",
@@ -162,12 +162,12 @@
       "costs": [ { "id": "wood", "count": 10 } ]
     },
     {
-      "id": "tent",
-      "name": "텐트",
-      "place": "hand",
-      "seconds": 8,
-      "output": { "id": "tent_kit", "count": 1 },
-      "costs": [ { "id": "wood", "count": 3 }, { "id": "cloth", "count": 3 } ]
+      "id": "bed",
+      "name": "풀 침대",
+      "place": "workbench",
+      "seconds": 6,
+      "output": { "id": "bed_kit", "count": 1 },
+      "costs": [ { "id": "wood", "count": 4 }, { "id": "herb", "count": 6 }, { "id": "rope", "count": 2 } ]
     },
     {
       "id": "fence_post",

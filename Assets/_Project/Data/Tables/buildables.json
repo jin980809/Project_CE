@@ -13,22 +13,6 @@
       ]
     },
     {
-      "id": "tent",
-      "name": "텐트",
-      "stages": [
-        {
-          "name": "나무 세우기",
-          "seconds": 4,
-          "costs": [ { "id": "wood", "count": 3 } ]
-        },
-        {
-          "name": "천막 덮기",
-          "seconds": 4,
-          "costs": [ { "id": "cloth", "count": 3 } ]
-        }
-      ]
-    },
-    {
       "id": "campfire",
       "name": "모닥불",
       "stages": [

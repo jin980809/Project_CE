@@ -7,7 +7,7 @@ using UnityEngine.Rendering;
 namespace ProjectCE.Features.Construction
 {
     /// <summary>
-    /// 착공한 건설 현장. 단계마다 재료를 내고 망치질하면 그 단계 부위(Stage_N)가 아래에서 위로 드러납니다.
+    /// 착공한 건설 현장. 단계마다 재료를 내고 망치질하면 그 단계 부위(Stage_N)의 부품이 낮은 것부터 하나씩 생깁니다(부품이 하나뿐인 단계는 아래에서 위로).
     /// 완성 후에는 철거(해체)할 수 있고, 철거하면 재료 일부를 돌려줍니다.
     /// </summary>
     public class ConstructionSite : MonoBehaviour, IConstructionTraversal
@@ -26,6 +26,9 @@ namespace ProjectCE.Features.Construction
         private Renderer[] _renderers;
         private int[] _rendererStage;
         private Vector2[] _stageHeights;
+        // 렌더러마다 그 단계에서 몇 번째로 놓이는지와, 단계별 부품 수.
+        private int[] _rendererOrder;
+        private int[] _stageParts;
         private Renderer[] _silhouetteRenderers = Array.Empty<Renderer>();
         private int[] _silhouetteStage = Array.Empty<int>();
         private Material[][] _originalMaterials;
@@ -183,6 +186,16 @@ namespace ProjectCE.Features.Construction
                 Bounds b = _renderers[i].bounds;
                 _stageHeights[stage] = new Vector2(Mathf.Min(_stageHeights[stage].x, b.min.y), Mathf.Max(_stageHeights[stage].y, b.max.y));
             }
+            var order = new List<int>();
+            for (int i = 0; i < _renderers.Length; i++) order.Add(i);
+            order.Sort((a, b) =>
+            {
+                int byHeight = _renderers[a].bounds.center.y.CompareTo(_renderers[b].bounds.center.y);
+                return byHeight != 0 ? byHeight : a.CompareTo(b);
+            });
+            _rendererOrder = new int[_renderers.Length];
+            _stageParts = new int[count];
+            foreach (int i in order) _rendererOrder[i] = _stageParts[_rendererStage[i]]++;
             for (int i = 0; i < count; i++)
                 if (_stageHeights[i].x > _stageHeights[i].y) _stageHeights[i] = new Vector2(transform.position.y, transform.position.y + .1f);
         }
@@ -354,7 +367,7 @@ namespace ProjectCE.Features.Construction
                 for (int i = 0; i < _renderers.Length; i++)
                 {
                     _properties.Clear();
-                    if (reveal) _properties.SetFloat(CutHeight, _demolishing ? total : StageCut(_rendererStage[i]));
+                    if (reveal) _properties.SetFloat(CutHeight, _demolishing ? total : StageCut(_rendererStage[i], _rendererOrder[i]));
                     if (_highlighted) _properties.SetColor(BaseColor, HighlightColor);
                     _renderers[i].SetPropertyBlock(_properties);
                 }
@@ -365,11 +378,13 @@ namespace ProjectCE.Features.Construction
                 if (renderer != null) renderer.SetPropertyBlock(_highlighted ? _ghostProperties : null);
         }
 
-        // 지난 단계는 다 보이고, 지금 단계는 진행률만큼 아래에서 위로, 다음 단계는 숨깁니다(윤곽만 보임).
-        private float StageCut(int stage)
+        // 지난 단계는 다 보이고, 지금 단계는 진행률만큼 부품을 하나씩, 다음 단계는 숨깁니다(윤곽만 보임).
+        private float StageCut(int stage, int part)
         {
             if (stage < _stage) return Shown;
             if (stage > _stage) return Hidden;
+            int parts = _stageParts[stage];
+            if (parts > 1) return _stageProgress * (parts + 1) >= part + 1 ? Shown : Hidden;
             Vector2 range = _stageHeights[stage];
             return Mathf.Lerp(range.x - .02f, range.y + .05f, _stageProgress);
         }

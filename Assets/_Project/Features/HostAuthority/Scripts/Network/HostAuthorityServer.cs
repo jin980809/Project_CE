@@ -143,6 +143,13 @@ namespace ProjectCE.Features.HostAuthority
             if (conn == null || conn is LocalConnectionToClient) return;
             if (Positions.TryGetValue(conn.connectionId, out var trusted)) trusted.Release(TrustedPosition.DebugTravelSeconds);
         }
+
+        /// <summary>방장: 그 사람이 테스트 창으로 상태 이상·포만감·수분을 바꿨다. 잠깐 수치 보고를 그대로 믿는다. 출시 빌드에는 없다.</summary>
+        public static void NoteDebugVitals(NetworkConnectionToClient conn)
+        {
+            if (conn == null || conn is LocalConnectionToClient) return;
+            if (HostPlayers.TryGet(conn.connectionId, out var player)) player.Vitals.Release(Time.unscaledTime);
+        }
 #endif
 
         /// <summary>방장이 믿는 그 사람 위치. 아바타가 없으면(접속 직후) null.</summary>
@@ -167,6 +174,13 @@ namespace ProjectCE.Features.HostAuthority
             if (!verdict.Ok)
                 Debug.Log($"[HostAuthority] 접속 {conn.connectionId} {what} 거절: {verdict.Reason} ({distance:0.0}m > {reach}m)");
             return verdict.Ok;
+        }
+
+        /// <summary>방장: 그 사람이 침대에서 자고 아침을 맞았다. 출혈·중독이 한 번에 사라진 보고를 인정한다(12-23).</summary>
+        public static void NoteSlept(NetworkConnectionToClient conn)
+        {
+            if (conn == null || conn is LocalConnectionToClient) return;
+            if (HostPlayers.TryGet(conn.connectionId, out var player)) player.Vitals.AddSleep(Time.unscaledTime);
         }
 
         /// <summary>방장: 그 사람 가방 사본에 이 물건이 있는지. 방장 자신이거나 가방을 아직 모르면 true.</summary>
@@ -233,24 +247,28 @@ namespace ProjectCE.Features.HostAuthority
 
         // ================= 회수 (C3·C4) =================
         // 참가자는 직접 지우지 않고 묻는다. 방장이 자기 섬에서 지우면 팀장님 동기화(LocalBuildSync)가 모두에게 철거를 알리고,
-        // 돌려받을 재료는 방장이 정해 그 사람에게 보낸다(장부에도 적음). 상자는 방장 사본의 물건을 쏟는다.
+        // 돌려받을 재료는 방장이 그 사람 앞 바닥에 떨어뜨린다(12-23). 상자는 방장 사본의 물건을 쏟는다.
 
         // 사다리는 아직 이 길을 타지 않는다(T08에서 사다리 회수를 바꾸는 중).
 
         private static void OnRemoveRequest(NetworkConnectionToClient conn, Msg.RemoveRequest msg)
         {
             var refund = new List<ResourceCost>();
+            // 지우고 나면 자리를 알 수 없으므로 먼저 적어 둔다.
+            var spot = RemoveSpot(msg);
             string reason = Remove(conn, msg, refund);
             var result = new Msg.RemoveResult { TargetId = msg.TargetId, Accepted = reason == null, Reason = reason };
             if (reason == null)
             {
+                // 12-23: 재료는 방장이 그 사람 앞 바닥에 떨어뜨린다. 주울 때 장부에 적힌다(LocalWorldSync.Grant). 결과의 재료는 안내 문구용.
+                var picker = PositionOf(conn) ?? spot;
+                GroundDrops.Scatter(refund, spot, picker, (type, at, velocity) => GroundItem.Spawn(type, 1, at, velocity));
                 result.Types = new int[refund.Count];
                 result.Counts = new int[refund.Count];
                 for (int i = 0; i < refund.Count; i++)
                 {
                     result.Types[i] = (int)refund[i].Type;
                     result.Counts[i] = refund[i].Amount;
-                    Granted(conn, refund[i].Type, refund[i].Amount);
                 }
             }
             else
@@ -258,6 +276,21 @@ namespace ProjectCE.Features.HostAuthority
                 Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 회수 거절: {reason} ({(Msg.RemoveKind)msg.Kind} {msg.TargetId})");
             }
             conn.Send(result);
+        }
+
+        private static Vector3 RemoveSpot(Msg.RemoveRequest msg)
+        {
+            MonoBehaviour target = (Msg.RemoveKind)msg.Kind switch
+            {
+                Msg.RemoveKind.Site => Find(ConstructionSite.All, msg.TargetId),
+                Msg.RemoveKind.Workbench => Find(Workbench.All, msg.TargetId),
+                Msg.RemoveKind.Chest => Find(StorageChest.All, msg.TargetId),
+                Msg.RemoveKind.Board => Find(PlacedBoard.All, msg.TargetId),
+                Msg.RemoveKind.Lookout => Find(FieldLadder.All, msg.TargetId),
+                Msg.RemoveKind.Raft => Find(FieldRaft.All, msg.TargetId),
+                _ => null,
+            };
+            return target != null ? target.transform.position : Vector3.zero;
         }
 
         private static string Remove(NetworkConnectionToClient conn, Msg.RemoveRequest msg, List<ResourceCost> refund)

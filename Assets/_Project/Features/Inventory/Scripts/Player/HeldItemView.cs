@@ -45,14 +45,16 @@ namespace ProjectCE.Features.Inventory
         private ulong _remoteStow;
         private bool _remoteChop;
         private bool _remoteSwing;
+        private float _remoteSlide;
         private bool _remoteClimb;
         private HuntingWorker _worker;
 
         /// <summary>다른 사람 아바타용: 손에 든 것(없으면 null)과 퀵슬롯에 넣어 둔 종류(ResourceType 번호 비트).</summary>
-        public void SetRemote(ResourceType? held, ulong stowMask, bool chopping = false, bool swinging = false, bool climbing = false)
+        public void SetRemote(ResourceType? held, ulong stowMask, bool chopping = false, bool swinging = false, bool climbing = false, float slide = 0f)
         {
             _remoteClimb = climbing;
             _remoteSwing = swinging;
+            _remoteSlide = slide;
             _remote = true;
             _remoteHas = held.HasValue;
             _remoteHeld = held ?? default;
@@ -131,7 +133,7 @@ namespace ProjectCE.Features.Inventory
                     // 고정해 두면 팔은 머리 위로 올라가는데 도끼는 허리 앞에 비스듬히 남아 있었다.
                     bool swinging = handle && (_remote ? _remoteSwing : _worker != null && _worker.IsSwingingTool);
                     bool found = handle && !chopping
-                        ? HandGrip.TryGetHandle(_animator, !left, body * Vector3.forward, out grip, out fist, stabilize: axe && !swinging)
+                        ? HandGrip.TryGetHandle(_animator, !left, body * Vector3.forward, out grip, out fist, stabilize: axe && !swinging, swinging: swinging)
                         : HandGrip.TryGet(_animator, !left, out grip, out fist);
                     if (found)
                     {
@@ -143,6 +145,8 @@ namespace ProjectCE.Features.Inventory
                             ? fist * tune
                             : fist * Quaternion.Euler(entry != null ? entry.HeldRotation : Vector3.zero) * tune;
                         var position = grip + rotation * handOffset;
+                        // 두 손으로 휘두르는 동안은 왼손이 쥘 자리가 생기게 손잡이를 아래로 민다.
+                        if (swinging) position -= fist * Vector3.up * (_remote ? _remoteSlide : _worker.ToolSlide);
                         // 손잡이가 없는 것(고기·나무·붕대 등)은 원점이 모양 끝이라 그대로 두면 손에서 떨어져 보인다. 모양 한가운데를 주먹에 맞춘다.
                         if (!handle && _centers.TryGetValue(held, out var middle)) position -= rotation * middle;
                         held.SetPositionAndRotation(position, rotation);
@@ -228,7 +232,6 @@ namespace ProjectCE.Features.Inventory
             {
                 case ResourceType.StoneAxe: return ItemHeldModels.StowPlace.BackRight;
                 case ResourceType.StonePickaxe: return ItemHeldModels.StowPlace.BackLeft;
-                case ResourceType.StoneHammer: return ItemHeldModels.StowPlace.HipRight;
                 // 돌 창은 길어서 등에 비스듬히 멘다.
                 case ResourceType.Spear: return ItemHeldModels.StowPlace.BackLeft;
                 // 낚시대도 길어서 창과 반대쪽 등에 비스듬히 멘다.
@@ -289,7 +292,7 @@ namespace ProjectCE.Features.Inventory
         private static bool HeldByHandle(ResourceType type) => IsTool(type) || type == ResourceType.Torch;
 
         private static bool IsTool(ResourceType type) =>
-            ResourceTypeNames.IsAxe(type) || type == ResourceType.StonePickaxe || type == ResourceType.StoneHammer
+            ResourceTypeNames.IsAxe(type) || type == ResourceType.StonePickaxe
             || type == ResourceType.Spear || type == ResourceType.FishingRod || type == ResourceType.Shovel || type == ResourceType.StoneKnife;
 
         // ---- 뼈 찾기
@@ -379,10 +382,6 @@ namespace ProjectCE.Features.Inventory
                 case ResourceType.StonePickaxe:
                     Part(root, PrimitiveType.Cylinder, new Vector3(0, .12f, 0), new Vector3(.035f, .22f, .035f), Handle);
                     Part(root, PrimitiveType.Cube, new Vector3(0, .32f, 0), new Vector3(.28f, .04f, .04f), color);
-                    break;
-                case ResourceType.StoneHammer:
-                    Part(root, PrimitiveType.Cylinder, new Vector3(0, .1f, 0), new Vector3(.035f, .18f, .035f), Handle);
-                    Part(root, PrimitiveType.Cube, new Vector3(0, .27f, 0), new Vector3(.12f, .08f, .08f), color);
                     break;
                 case ResourceType.Spear:
                     // 1.5m 나무 자루 끝에 돌 촉. 가운데쯤을 쥔다.

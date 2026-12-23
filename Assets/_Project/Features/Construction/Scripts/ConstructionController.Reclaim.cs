@@ -7,15 +7,18 @@ namespace ProjectCE.Features.Construction
 {
     // 건축물 회수(12-09, 12-10 바뀜). 도끼를 들고 건축물을 바라본 채 우클릭을 누르고 있으면 회수한다.
     // (처음엔 가까이 서서 B 길게였는데, 집처럼 부품이 빽빽하면 어느 것이 잡힐지 몰라 불편해서 바라보는 것으로 바꿨다)
-    // - 대상: 다 지은 구조물(텐트·목책·울타리 판자 등 ConstructionSite)과 다른 기능이 만든 시설(작업대·보관 상자·통나무 묶음·문 등 IDemolishable).
-    //   화면 가운데(커서가 보이면 커서)가 가리키는 첫 물체의 부모에서 찾고, 손이 닿는 거리(InWorkRange)여야 한다. 노리는 것은 흰 아웃라인으로 보인다(12-18, 전에는 붉게).
+    // - 대상: 다 지은 구조물(목책·울타리 판자 등 ConstructionSite)과 다른 기능이 만든 시설(작업대·보관 상자·통나무 묶음·문 등 IDemolishable).
+    //   화면 가운데(커서가 보이면 커서)가 가리키는 첫 물체의 부모에서 찾고, 손이 닿는 거리(InWorkRange)여야 한다. 노리는 것은 빨간 아웃라인으로 보인다(12-23 사용자, 다른 대상의 흰 선과 구분).
     // - 우클릭을 HoldSeconds 동안 누르고 있으면 회수한다(실수로 지우지 않게). 떼거나 다른 곳을 보면 처음부터.
     // - 돌려받는 재료는 철거 모드와 같다: 구조물은 DemolitionRefund(다 지은 것도 전부), 시설은 만들 때 든 재료 전부(Salvage).
+    //   재료는 가방에 바로 들어오지 않고 바닥에 떨어져, 다른 바닥 재료처럼 주워서 얻는다(12-23 사용자).
     //   목책을 회수하면 붙은 판자도 같이 회수한다. 위에 다른 부품이 올라간 구조물은 그것부터 회수해야 한다.
     // - 로컬 멀티: 없어진 것을 LocalBuildSync가 훑어서 다른 PC에 알린다.
     public partial class ConstructionController
     {
         private const float HoldSeconds = .5f;
+        // 통나무 묶음·문을 회수하는 거리(m). 놓는 거리와 같고, 방장 판정(ReachRule.Remove 6m)보다 짧아야 한다.
+        private const float BoardReach = 4.5f;
         // 카메라에서 이만큼(m)까지 본다(3인칭 카메라 거리 + 손 닿는 거리 넉넉히).
         private const float LookDistance = 25f;
         private ICraftWorker _reclaimer;
@@ -24,14 +27,13 @@ namespace ProjectCE.Features.Construction
         private MonoBehaviour _reclaimOther;
         private float _reclaimHeld;
         private bool _reclaimFar;
-        private string _reclaimMessage;
-        private float _reclaimMessageUntil;
-        private GUIStyle _reclaimStyle;
         private readonly RaycastHit[] _lookHits = new RaycastHit[16];
         // 조준선이 낮은 시설 위로 이만큼(m)까지 지나가면 그 시설을 보는 것으로 친다.
         private const float OverLook = .8f;
         private readonly Collider[] _nearFacilities = new Collider[64];
         private readonly OutlineMarker _reclaimOutline = new OutlineMarker();
+        // 해체할 대상의 윤곽 색.
+        private static readonly Color RemoveLine = new Color(1f, .16f, .1f, .95f);
 
         private void Update()
         {
@@ -172,7 +174,7 @@ namespace ProjectCE.Features.Construction
             _reclaimSite = site;
             _reclaimOther = other;
             _reclaimHeld = 0;
-            // 도끼로 노리는 동안 흰 아웃라인으로 무엇이 회수될지 보이게(12-18 사용자: 붉은 강조는 뺌).
+            // 도끼로 노리는 동안 빨간 아웃라인으로 무엇이 회수될지 보이게(12-23 사용자).
             SetReclaimHighlight(true);
         }
 
@@ -180,6 +182,8 @@ namespace ProjectCE.Features.Construction
         {
             var target = _reclaimSite != null ? _reclaimSite.gameObject : _reclaimOther != null ? _reclaimOther.gameObject : null;
             _reclaimOutline.Set(on ? target : null);
+            // 떼면 색도 풀리므로 붙일 때마다 다시 준다.
+            if (on && target != null) _reclaimOutline.Tint(RemoveLine);
         }
 
         private void Reclaim()
@@ -195,7 +199,10 @@ namespace ProjectCE.Features.Construction
                 }
                 SetReclaimTarget(null, null);
                 if (AskHost(site, site.Blueprint.DisplayName, axe)) return;
-                ShowReclaimMessage(site.Blueprint.DisplayName + " 챙김" + RemoveWithRefund(site));
+                var at = site.transform.position;
+                var costs = RemoveAndCollect(site, out int planks);
+                DropReclaimed(costs, at);
+                ShowReclaimMessage(site.Blueprint.DisplayName + " 회수" + (planks > 0 ? "  ·  판자 " + planks + "개 함께 회수" : string.Empty) + DroppedText(costs));
                 WearAxe(axe);
                 return;
             }
@@ -204,22 +211,23 @@ namespace ProjectCE.Features.Construction
             var target = _reclaimOther;
             SetReclaimTarget(null, null);
             if (AskHost(target, other.DisplayName, axe)) return;
+            var spot = other.Position;
             var refund = other.Demolish();
-            foreach (var cost in refund) _resources.Add(cost.Type, cost.Amount);
-            ShowReclaimMessage(other.DisplayName + " 챙김" + (refund.Count > 0 ? "  ·  돌려받음: " + ResourceTypeNames.Format(refund) : string.Empty));
+            DropReclaimed(refund, spot);
+            ShowReclaimMessage(other.DisplayName + " 회수" + DroppedText(refund));
             WearAxe(axe);
         }
 
         // 로컬 멀티 참가자: 직접 지우지 않고 방장에게 묻는다(방장 판정 C3·C4). 방장이 지우면 철거 소식이 따로 오고,
-        // 돌려받을 재료는 방장이 정해 보내 준다. 방장 자신·혼자 플레이는 false(원래대로 회수).
+        // 돌려받을 재료도 방장이 바닥에 떨어뜨린다. 방장 자신·혼자 플레이는 false(원래대로 회수).
         private bool AskHost(MonoBehaviour target, string name, ResourceType axe)
         {
             bool asked = HostAuthority.HostAuthorityClient.RequestRemove(target,
                 refund =>
                 {
-                    if (this == null || _resources == null) return;
-                    foreach (var cost in refund) _resources.Add(cost.Type, cost.Amount);
-                    ShowReclaimMessage(name + " 챙김" + RefundText(refund));
+                    if (this == null) return;
+                    // 재료는 방장이 바닥에 떨어뜨렸다. 여기서 또 만들면 두 배가 된다.
+                    ShowReclaimMessage(name + " 회수" + DroppedText(refund));
                     WearAxe(axe);
                 },
                 reason =>
@@ -230,42 +238,36 @@ namespace ProjectCE.Features.Construction
             return asked;
         }
 
-        private void ShowReclaimMessage(string message)
+        // 회수한 재료를 바닥에 떨어뜨린다(12-23 사용자). 줍는 기능이 없는 씬에서만 가방에 바로 넣는다.
+        private void DropReclaimed(IReadOnlyList<ResourceCost> costs, Vector3 at)
         {
-            _reclaimMessage = message;
-            _reclaimMessageUntil = Time.unscaledTime + 3f;
+            if (GroundDrops.TryScatter(costs, at, _worker.WorkerTransform.position)) return;
+            foreach (var cost in costs) _resources.Add(cost.Type, cost.Amount);
         }
+
+        private static string DroppedText(IReadOnlyList<ResourceCost> costs) =>
+            costs.Count > 0 ? "  ·  바닥에 떨어짐: " + ResourceTypeNames.Format(costs) : string.Empty;
+
+        // 다른 알림과 같은 자리·모양(Shared GameNotice). 같은 회수의 "챙기는 중…"은 결과로 바뀐다.
+        private static void ShowReclaimMessage(string message) => ProjectCE.Shared.UI.GameNotice.Post(message, 3f, "reclaim");
 
         private string ReclaimName => _reclaimSite != null ? _reclaimSite.Blueprint.DisplayName
             : _reclaimOther != null ? ((IDemolishable)_reclaimOther).DisplayName : null;
 
-        // 상호작용(E) 안내 줄 바로 아래에 한 줄로 띄운다.
+        // 상호작용(E) 안내 줄 바로 아래에 다른 안내와 같은 알약으로 띄운다. 0.5초면 끝나므로 진행 막대는 띄우지 않는다(12-23 사용자).
         private void OnGUI()
         {
             if (ProjectCE.Shared.UI.GameUi.Covered) return;
             if (Event.current.type != EventType.Repaint) return;
-            string text;
+            var center = new Vector2(Screen.width * .5f, Screen.height * .72f + 48 * Mathf.Max(1, Screen.height / 720f));
             // 12-21 피드백: "[E] 문 열기" 글자 대신 문 옆에 동그란 E와 짧은 설명을 띄운다(그릴 수 없으면 예전처럼 글자).
             string door = DoorHint;
-            bool showing = Time.unscaledTime < _reclaimMessageUntil || (ReclaimName != null && _reclaimHeld > 0);
-            if (door != null && !showing && !PlayerFocus.CursorWanted && ProjectCE.Shared.UI.GameUi.WorldKey(_nearDoor.transform, label: ProjectCE.Shared.UI.GameUi.KeyLabel(door))) door = null;
-            if (Time.unscaledTime < _reclaimMessageUntil) text = _reclaimMessage;
-            else if (ReclaimName == null) text = door;
-            else if (_reclaimHeld > 0) text = ReclaimName + " 챙기는 중  " + Mathf.RoundToInt(100 * Mathf.Clamp01(_reclaimHeld / HoldSeconds)) + "%";
-            else if (_reclaimFar) text = (door != null ? door + "  ·  " : string.Empty) + "더 가까이 가면 " + ReclaimName + " 챙기기";
-            else text = (door != null ? door + "  ·  " : string.Empty) + "[우클릭 길게] " + ReclaimName + " 챙기기";
-            if (text == null) return;
-            float unit = Mathf.Max(1, Screen.height / 720f);
-            if (_reclaimStyle == null)
-            {
-                _reclaimStyle = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, font = ProjectCE.Shared.UI.GameUi.BoldFont };
-            }
-            _reclaimStyle.fontSize = Mathf.RoundToInt(17 * unit);
-            var rect = new Rect(0, Screen.height * .72f + 34 * unit, Screen.width, 28 * unit);
-            _reclaimStyle.normal.textColor = new Color(0, 0, 0, .75f);
-            GUI.Label(new Rect(rect.x + 1.5f, rect.y + 1.5f, rect.width, rect.height), text, _reclaimStyle);
-            _reclaimStyle.normal.textColor = new Color(1f, .82f, .7f);
-            GUI.Label(rect, text, _reclaimStyle);
+            if (door != null && !PlayerFocus.CursorWanted && ProjectCE.Shared.UI.GameUi.WorldKey(_nearDoor.transform, label: ProjectCE.Shared.UI.GameUi.KeyLabel(door))) door = null;
+            string text = door;
+            if (ReclaimName != null)
+                text = (door != null ? door + "  ·  " : string.Empty)
+                    + (_reclaimFar ? "더 가까이 가면 " + ReclaimName + " 챙기기" : "[우클릭 길게] " + ReclaimName + " 챙기기");
+            if (!ProjectCE.Shared.UI.GameUi.WorkShown) ProjectCE.Shared.UI.GameUi.Prompt(center, text);
         }
     }
 }

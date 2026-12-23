@@ -202,6 +202,7 @@ namespace ProjectCE.Features.LocalMulti
             LocalWildlifeSync.RegisterServerHandlers();
             LocalStorageSync.RegisterServerHandlers();
             LocalStationSync.RegisterServerHandlers();
+            LocalBedSync.RegisterServerHandlers();
             LocalTorchSync.RegisterServerHandlers();
             LocalCampSync.RegisterServerHandlers();
             LocalEscapeSync.RegisterServerHandlers();
@@ -218,6 +219,7 @@ namespace ProjectCE.Features.LocalMulti
             LocalWildlifeSync.RegisterClientHandlers();
             LocalStorageSync.RegisterClientHandlers();
             LocalStationSync.RegisterClientHandlers();
+            LocalBedSync.RegisterClientHandlers();
             LocalTorchSync.RegisterClientHandlers();
             LocalCampSync.RegisterClientHandlers();
             LocalEscapeSync.RegisterClientHandlers();
@@ -252,6 +254,7 @@ namespace ProjectCE.Features.LocalMulti
             LocalBuildSync.Instance?.SendSnapshot(conn);
             // 모닥불을 먼저 알린 뒤 증류기·칸 내용(12-11).
             LocalStationSync.Instance?.SendSnapshot(conn);
+            LocalBedSync.Instance?.SendSnapshot(conn);
             LocalTorchSync.Instance?.SendSnapshot(conn);
             LocalWildlifeSync.Instance?.SendSnapshot(conn);
             LocalEscapeSync.Instance?.SendSnapshot(conn);

@@ -5,8 +5,8 @@ using UnityEngine;
 namespace ProjectCE.Features.Inventory
 {
     /// <summary>
-    /// 시설을 설치하는 동안 그 자리에 보이는 모습: 옅은 가이드 모델 + 그 안에서 바닥부터 차오르는 진짜 모델.
-    /// 모델 크기는 바꾸지 않는다. 세로로 늘이면 납작한 모델이 솟아오르는 것처럼 보여서, 아직 안 찬 쪽을 잘라 낸다(InstallFill 셰이더).
+    /// 시설을 설치하는 동안 그 자리에 보이는 모습: 옅은 가이드 모델 + 그 안에서 부품(돌·장작·기둥)이 하나씩 생기는 진짜 모델.
+    /// 12-23 사용자: 바닥부터 차오르던 것을 부품별로 바꿨다. 모델이 한 덩어리라 부품으로 못 나눌 때만 예전처럼 차오른다(InstallFill 셰이더).
     /// 내 설치(FacilityPlacement)와 다른 사람의 설치(로컬 멀티의 NetworkSurvivor)가 같은 모습을 쓰도록 따로 뺐다(12-08).
     /// 진행 막대·안내 글자는 여기 없다(내 화면에서만 FacilityPlacement가 그림).
     /// </summary>
@@ -27,6 +27,8 @@ namespace ProjectCE.Features.Inventory
         private readonly List<Material> _materials = new List<Material>();
         private Vector3 _axis = Vector3.up;
         private float _from, _to;
+        // 낮은 것부터 놓이는 순서. 둘보다 적으면 나누지 못한 것이다.
+        private readonly MeshPieces _pieces = new MeshPieces();
 
         /// <summary>outline이 있으면(놓기 미리보기) 그것을 가이드로 쓰고, 없으면 새로 만든다.</summary>
         public FacilityInstallView(IFacilityBuilder builder, Vector3 spot, Quaternion rotation, GameObject outline = null)
@@ -36,6 +38,7 @@ namespace ProjectCE.Features.Inventory
             _outline.transform.SetPositionAndRotation(spot, rotation);
             builder.SetGhostColor(_outline, Outline);
 
+            if (builder is IFacilityInstallWork work && !work.ShowsProgress) return;
             // 셰이더를 못 찾으면 가이드만 보인다.
             var shader = Resources.Load<Shader>(FillShader);
             if (shader == null) return;
@@ -43,6 +46,7 @@ namespace ProjectCE.Features.Inventory
             _filling = builder.BuildGhost();
             _filling.transform.SetPositionAndRotation(spot, rotation);
             Paint(_filling, shader);
+            _pieces.Split(_filling);
             Measure(_filling);
             SetProgress(0f);
         }
@@ -53,7 +57,10 @@ namespace ProjectCE.Features.Inventory
             if (_filling == null) return;
             progress = Mathf.Clamp01(progress);
             _filling.SetActive(progress > 0f);
-            var plane = new Vector4(_axis.x, _axis.y, _axis.z, Mathf.Lerp(_from, _to, progress));
+            bool parts = _pieces.Count > 1;
+            // 마지막 부품도 다 되기 조금 전에 놓여, 완성품으로 바뀔 때 갑자기 생기지 않는다.
+            if (parts) _pieces.Show(Mathf.FloorToInt(progress * (_pieces.Count + 1)));
+            var plane = new Vector4(_axis.x, _axis.y, _axis.z, parts ? _to + 1f : Mathf.Lerp(_from, _to, progress));
             foreach (var material in _materials) material.SetVector(FillPlaneId, plane);
         }
 
@@ -63,6 +70,7 @@ namespace ProjectCE.Features.Inventory
             if (_filling != null) Object.Destroy(_filling);
             _outline = null;
             _filling = null;
+            _pieces.Dispose();
             foreach (var material in _materials) if (material != null) Object.Destroy(material);
             _materials.Clear();
         }

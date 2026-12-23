@@ -30,7 +30,7 @@ namespace ProjectCE.Features.Inventory
         private FacilityPlacement _placement;
         private readonly List<IHeldItemUse> _uses = new List<IHeldItemUse>();
         private int _selected = -1;
-        private GUIStyle _number, _name, _count, _note, _hintStyle;
+        private GUIStyle _number, _name, _count;
         private string _hint;
         private float _nextHint;
 
@@ -47,7 +47,7 @@ namespace ProjectCE.Features.Inventory
 
         // 좌클릭을 채집·사냥 쪽이 직접 쓰는 도구(여기서는 들기만).
         public static bool UsedByOthers(ResourceType type) =>
-            ResourceTypeNames.IsAxe(type) || type == ResourceType.StonePickaxe || type == ResourceType.StoneHammer
+            ResourceTypeNames.IsAxe(type) || type == ResourceType.StonePickaxe
             || type == ResourceType.StoneKnife || type == ResourceType.Bow || type == ResourceType.Spear || type == ResourceType.FishingRod
             || type == ResourceType.Shovel;
 
@@ -188,7 +188,7 @@ namespace ProjectCE.Features.Inventory
             if (UsedByOthers(type)) return null;
             foreach (var use in _uses)
                 if (use != null && use.CanUseHeld(type, out var hint)) return hint;
-            if (Food.IsFood(type)) return Food.IsDrink(type) ? "[좌클릭] 마시기" : "[좌클릭] 먹기";
+            if (Food.IsFood(type)) return Food.IsDrink(type) ? "[좌클릭 길게] 마시기" : "[좌클릭 길게] 먹기";
             var facility = Facilities.KindFor(type);
             if (facility != FacilityKind.None)
                 return Facilities.TryGet(facility, out var builder) && builder is IFacilityFixedSpot spot ? spot.Guide : null; // 미리보기 안내는 FacilityPlacement가 띄운다
@@ -212,7 +212,7 @@ namespace ProjectCE.Features.Inventory
             }
         }
 
-        // 1개 먹는다(마신다). 못 먹으면 까닭을 잠깐 보여 준다.
+        // 1개 먹기(마시기) 시작한다. 가방에서 빼는 것은 삼키는 순간 생존자 쪽이 한다. 못 먹으면 까닭을 잠깐 보여 준다.
         private void EatFrom(ResourceType food)
         {
             if (_eater == null || _inventory == null || _inventory.Get(food) <= 0) return;
@@ -221,7 +221,7 @@ namespace ProjectCE.Features.Inventory
                 ShowMessage(reason);
                 return;
             }
-            if (_inventory.TrySpend(new[] { new ResourceCost(food, 1) }, null)) _eater.Eat(food);
+            _eater.Eat(food);
         }
 
         internal void ShowMessage(string text)
@@ -266,8 +266,6 @@ namespace ProjectCE.Features.Inventory
                 _number = new GUIStyle(GUI.skin.label) { font = GameUi.BoldFont, alignment = TextAnchor.UpperLeft };
                 _name = new GUIStyle(GUI.skin.label) { font = GameUi.Font, alignment = TextAnchor.LowerCenter };
                 _count = new GUIStyle(GUI.skin.label) { font = GameUi.BoldFont, alignment = TextAnchor.UpperRight };
-                _note = new GUIStyle(GUI.skin.label) { font = GameUi.BoldFont, alignment = TextAnchor.MiddleCenter };
-                _hintStyle = new GUIStyle(_note);
             }
             _number.fontSize = Mathf.RoundToInt(13 * s);
             _name.fontSize = Mathf.RoundToInt(12 * s);

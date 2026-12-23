@@ -6,7 +6,7 @@ namespace ProjectCE.Features.Hunting
     // 늑대 굴 우두머리(보스)의 공격 패턴(12-17 사용자 요청). 쫓아가다 거리에 따라 셋 중 하나를 쓴다. 쓰기 전에 땅에 붉은 표시로 예고한다.
     //  - 접근기(덮치기): 6~14m. 웅크렸다가 생존자 바로 앞으로 뛰어올라 덮친다. 내려앉는 자리 둘레가 맞는다.
     //  - 원형 공격기(휩쓸기): 6m 안. 몸을 낮춘 뒤 한 바퀴 돌며 둘레를 모두 친다.
-    //  - 직선 공격기(돌진): 8~22m. 방향을 정해 두고 곧게 달린다. 지나가는 길에 있는 사람이 맞고, 나무·바위에 박으면 휘청인다(공격할 틈).
+    //  - 직선 공격기(돌진): 8~22m. 방향을 정해 두고 곧게 달린다. 지나가는 길에 있는 사람이 맞고, 나무·바위·지은 것에 박으면 휘청인다(공격할 틈).
     // 패턴 사이에는 쉬는 시간이 있고, 체력이 절반 아래면 짧아진다. 패턴 중에는 맞아도 움찔하지 않는다.
     // 판정은 방장에서만 한다. 참가자 화면은 상태 번호(SetAct)로 같은 동작과 예고 표시(덮치기 자리 제외)를 보여 준다.
     public sealed partial class FieldWolf
@@ -22,6 +22,9 @@ namespace ProjectCE.Features.Hunting
         // 돌진: 쓰는 거리, 예고 시간(앞 DashTrackShare 동안은 생존자 쪽으로 돈다), 빠르기, 거리, 길 폭(반), 피해, 박았을 때 휘청이는 시간.
         const float DashNear = 8, DashFar = 22, DashAimSeconds = .9f, DashTrackShare = .55f, DashSpeed = 16, DashLength = 22;
         const float DashHalfWidth = 1.3f, DashDamage = 25, DashStun = 1.6f;
+
+        // 돌진이 지은 것에 닿았다고 보는 거리(m, 몸 가운데에서).
+        const float SmashTouch = .9f;
 
         float skillWait = SkillGapMax, skillTime;
         Vector3 leapFrom, leapTo;
@@ -297,7 +300,8 @@ namespace ProjectCE.Features.Hunting
                     speed = DashSpeed;
                     float step = Mathf.Min(dashLeft, DashSpeed * dt);
                     var from = body.position;
-                    if (!Move(heading, step, false))
+                    // 지은 것에 박으면 그것을 부수고 휘청인다(12-23 사용자).
+                    if (IslandField.Smash(from, heading, SmashTouch + step) || !Move(heading, step, false))
                     {
                         // 나무·바위에 박았다: 휘청인다(때릴 틈).
                         leapKnown = false;

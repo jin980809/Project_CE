@@ -59,6 +59,8 @@ namespace ProjectCE.Features.Inventory
         // 맨손으로 작은 나무를 베는 중인지, 그리고 아직 안 센 손질 수. 맨손은 도끼의 2배를 쳐야 한 번 찍은 것으로 센다(12-18 사용자).
         private bool _bareHanded;
         private int _handHits;
+        // 두 번에 하나 떨어지는 동작(바위 캐기)에서 첫 번째를 찍은 뒤.
+        private bool _halfStruck;
         // 손질하던 나무. 손을 뗐다가 다시 쳐도 채워 둔 칸이 줄지 않게 기억한다.
         private ResourceNode _handNode;
         private const int HandHitsPerStrike = 2;
@@ -226,6 +228,15 @@ namespace ProjectCE.Features.Inventory
                     if (_handHits < HandHitsPerStrike) return;
                     _handHits = 0;
                 }
+                if (hits == 1 && _worker.StrikesInPairs)
+                {
+                    _halfStruck = !_halfStruck;
+                    if (_halfStruck)
+                    {
+                        _chopping.Tap(transform.position);
+                        return;
+                    }
+                }
                 Strike(_chopping);
                 return;
             }
@@ -260,7 +271,7 @@ namespace ProjectCE.Features.Inventory
                     _cracking = _aimedNut;
                     _lastStrikes = _worker.ChopStrikes;
                     _nextStrikeAt = Time.time + FallbackStrikeSeconds;
-                    _worker.BeginChop(_cracking.transform.position);
+                    _worker.BeginCrack(_cracking.transform.position);
                     _aimedNut = null;
                     _aimed = null;
                     _nearby = null;
@@ -273,7 +284,9 @@ namespace ProjectCE.Features.Inventory
                 _handNode = _bareHanded ? _aimed : null;
                 _nextStrikeAt = Time.time + FallbackStrikeSeconds;
                 _chopPoint = TargetOf(_aimed);
-                _worker.BeginChop(_chopPoint);
+                _halfStruck = false;
+                if (_aimed.IsRock) _worker.BeginMine(_chopPoint);
+                else _worker.BeginChop(_chopPoint);
                 _aimed = null;
                 _nearby = null;
                 return;

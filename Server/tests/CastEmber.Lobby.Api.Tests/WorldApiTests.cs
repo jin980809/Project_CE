@@ -219,7 +219,8 @@ public class WorldApiTests(LobbyApiFactory factory)
         var host = await NewPlayer();
         var guest = await NewPlayer();
         var stranger = await NewPlayer();
-        var id = (await CreateWorld(host.Token, "참여 섬")).WorldId;
+        var world = await CreateWorld(host.Token, "참여 섬");
+        var id = world.WorldId;
         Assert.Equal(HttpStatusCode.OK, (await Upload(host.Token, id, "latest", Gzip("{}"), 1, 7)).StatusCode);
 
         var created = await Send(HttpMethod.Post, "/api/v1/rooms", host.Token, new CreateRoomRequest("참여 방", null, "192.168.0.12", 7777, id));
@@ -236,7 +237,11 @@ public class WorldApiTests(LobbyApiFactory factory)
         Assert.Equal(HttpStatusCode.OK, join.StatusCode);
         // 방을 고르기만 해서는 참여 기록이 남지 않는다. 방장이 참가표를 확인해야(실제로 섬에 접속해야) 남는다.
         Assert.False((await FindRoom(guest.Token, roomId))!.Joined);
-        var ticket = (await join.Content.ReadFromJsonAsync<JoinRoomResponse>())!.Ticket;
+        var joined = (await join.Content.ReadFromJsonAsync<JoinRoomResponse>())!;
+        // 출발한 방에 온 사람은 이 시드로 섬을 미리 계산한다.
+        Assert.NotEqual(0, joined.Seed);
+        Assert.Equal(world.Seed, joined.Seed);
+        var ticket = joined.Ticket;
         Assert.Equal(HttpStatusCode.OK,
             (await Send(HttpMethod.Post, $"/api/v1/rooms/{roomId}/tickets/verify", host.Token, new VerifyTicketRequest(ticket))).StatusCode);
         var after = (await FindRoom(guest.Token, roomId))!;

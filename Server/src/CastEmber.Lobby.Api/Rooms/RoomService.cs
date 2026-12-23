@@ -176,8 +176,12 @@ public sealed class RoomService(
             throw new ApiException(400, ErrorCodes.NicknameRequired, "닉네임을 먼저 정해야 방에 참가할 수 있습니다.");
         }
 
+        var seed = room.WorldId is { } worldId
+            ? await connection.ExecuteScalarAsync<long>("SELECT seed FROM world WHERE world_id = @WorldId", new { WorldId = worldId })
+            : 0;
+
         // 참여 기록("이 월드에서 플레이함")은 방장이 참가표를 확인할 때 남긴다(실제로 방장 PC에 접속한 사람만).
-        return new JoinRoomResponse(room.Address, room.Port, tickets.Issue(roomId, accountId, nickname), room.OnlineAddress);
+        return new JoinRoomResponse(room.Address, room.Port, tickets.Issue(roomId, accountId, nickname), room.OnlineAddress, seed);
     }
 
     /// <summary>

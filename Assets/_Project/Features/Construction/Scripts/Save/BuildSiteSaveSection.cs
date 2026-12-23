@@ -8,8 +8,8 @@ using UnityEngine;
 namespace ProjectCE.Features.Construction
 {
     /// <summary>
-    /// 저장 칸 "build.sites": 건축 현장(텐트, 울타리 기둥, 울타리 판). 다 지은 것도, 짓는 중인 것도.
-    /// - 설계도는 id 문자열("tent")로 적는다. 설계도 목록 순서 번호는 표가 바뀌면 밀리므로 저장에 쓰지 않는다.
+    /// 저장 칸 "build.sites": 건축 현장(울타리 기둥, 울타리 판). 다 지은 것도, 짓는 중인 것도.
+    /// - 설계도는 id 문자열("plank")로 적는다. 설계도 목록 순서 번호는 표가 바뀌면 밀리므로 저장에 쓰지 않는다.
     /// - 기대는 곳은 "on"에 저장 번호(<see cref="BuildIds"/>)로 적는다: 판은 [기둥A, 기둥B], 그 밖에는 [받침].
     ///   나중 스냅 건축(바닥 위 벽 등)도 같은 칸을 쓴다. 저장은 "지금 서 있는 것"만 담고, 연쇄 붕괴는 게임 규칙이 한다.
     /// - 지금은 멀티에서 다른 PC에 만들 수 있는 현장(PlaceRemote가 받는 것)만 저장한다. 조립식(기초·벽)은 프로토 단계에서 쓰지 않는다.
@@ -78,6 +78,8 @@ namespace ProjectCE.Features.Construction
             // 기대는 곳이 다 생긴 줄부터 놓는다. 한 바퀴에 하나도 못 놓으면 남은 줄은 기댈 곳이 없는 것(경고 후 버림).
             var placed = new Dictionary<long, ConstructionSite>();
             var waiting = new List<SiteEntry>(entries);
+            // 텐트는 12-23에 게임에서 뺐다. 옛 저장의 텐트는 재료도 돌려주지 않고 조용히 버린다(사용자 결정).
+            waiting.RemoveAll(entry => entry.Blueprint == ConstructionController.RemovedTentId);
             bool progress = true;
             while (waiting.Count > 0 && progress)
             {

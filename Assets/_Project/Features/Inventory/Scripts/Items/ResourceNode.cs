@@ -386,6 +386,9 @@ namespace ProjectCE.Features.Inventory
             Gone,
         }
 
+        /// <summary>찍었지만 아직 떨어지지는 않는다: 부스러기만 튄다(바위는 곡괭이질 두 번에 하나).</summary>
+        public void Tap(Vector3 from) => Chips(ChopTarget(from), from, 4);
+
         /// <summary>
         /// from(찍는 사람 발)에서 한 번 찍는다. 재료가 떨어지면 drops개(통나무는 0개일 수도 있음), dropAt이 그 자리다.
         /// 상태가 바뀌면(쓰러짐·토막·바위) <see cref="Worked"/>를 알린다.

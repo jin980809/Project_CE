@@ -62,6 +62,8 @@ namespace ProjectCE.Features.Outgame
             }
         }
 
+        public override void OnEscape() => Flow.BackToLobby();
+
         public override void Refresh()
         {
             var create = Flow.CreateRoom;

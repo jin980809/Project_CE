@@ -41,7 +41,6 @@ namespace ProjectCE.Shared.UI
         public static readonly Color SlotHover = new Color(.29f, .19f, .115f, .92f);
         public static readonly Color Danger = new Color(.88f, .36f, .3f);
         public static readonly Color Good = new Color(.53f, .77f, .38f);
-        public static readonly Color Dim = new Color(0, 0, 0, .5f);
 
         /// <summary>화면 높이 720 기준 배율.</summary>
         public static float Scale => Mathf.Clamp(Screen.height / 720f, .7f, 1.6f);
@@ -202,6 +201,46 @@ namespace ProjectCE.Shared.UI
             }
             GUI.color = old;
         }
+
+        // ---- 진행 표시(12-23: 먹기·채집·제작·설치·회수가 모두 같은 모양)
+
+        const float WorkBarWidth = 220, WorkBarHeight = 18, WorkBarGap = 5;
+        static int workFrame = -10;
+
+        /// <summary>진행 표시가 떠 있다. 바로 아래 줄에 쓰는 안내(허리에 매단 것 등)는 이때 자리를 비켜 준다.</summary>
+        public static bool WorkShown => Time.frameCount - workFrame <= 1;
+
+        /// <summary>
+        /// 하는 일을 알약(<see cref="Prompt"/>)으로, 그 밑에 진행 막대를 그린다. 퍼센트는 막대 가운데에 나오므로 line에 적지 않는다.
+        /// center는 알약의 가운데.
+        /// </summary>
+        public static void WorkProgress(Vector2 center, string line, float progress01, float size = 13)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            workFrame = Time.frameCount;
+            float s = Scale, w = WorkBarWidth * s;
+            Prompt(center, line, size);
+            ProgressBar(new Rect(center.x - w * .5f, center.y + (size + 14) * s * .5f + WorkBarGap * s, w, WorkBarHeight * s), progress01, Color.white);
+        }
+
+        /// <summary>진행 막대 하나. 퍼센트를 막대 한가운데에 쓴다. Repaint에서만 그린다.</summary>
+        public static void ProgressBar(Rect r, float progress01, Color tint)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            progress01 = Mathf.Clamp01(progress01);
+            Gauge(r, GameSkin.Gauge.Progress, progress01, tint);
+            Text(r, Percent(progress01), Mathf.Min(12, r.height / Scale * .66f), Paper, TextAnchor.MiddleCenter, true);
+        }
+
+        // 매 프레임 글자를 새로 만들지 않게 0~100%를 한 번씩만 만든다.
+        static readonly string[] percents = new string[101];
+
+        static string Percent(float value01)
+        {
+            int i = Mathf.RoundToInt(value01 * 100);
+            return percents[i] ??= i + "%";
+        }
+
         // ---- 상자
 
         /// <summary>화면 전체를 어둡게.</summary>
@@ -833,20 +872,6 @@ namespace ProjectCE.Shared.UI
             GameSkin.Gauge.Progress => new Color(.45f, .78f, .3f),
             _ => new Color(.65f, .4f, .85f),
         };
-
-        /// <summary>창 머리 아이콘 + 제목(시안: 가방·제작·작업대·모닥불·정제기·상자·지도). 아이콘이 없으면 글자만.</summary>
-        public static void IconHeader(Rect r, string icon, string text, float size = 14)
-        {
-            var tex = GameSkin.Header(icon);
-            float x = r.x;
-            if (tex != null)
-            {
-                float d = Mathf.Min(r.height, 22 * Scale);
-                if (Event.current.type == EventType.Repaint) GameSkin.Draw(new Rect(r.x, r.center.y - d * .5f, d, d), tex, Color.white);
-                x += d + 6 * Scale;
-            }
-            Text(new Rect(x, r.y, r.xMax - x, r.height), text, size, Paper, TextAnchor.MiddleLeft, true);
-        }
 
         /// <summary>
         /// 창 머리줄 왼쪽에 머리 아이콘만 그리고, 제목 글자를 오른쪽으로 밀어야 할 폭을 돌려준다(아이콘이 없으면 0).

@@ -11,6 +11,8 @@ namespace ProjectCE.Core
         // 아래부터 제작한 물건
         StoneAxe,
         StonePickaxe,
+        // 돌망치: 12-23 삭제. 번호 자리만 남긴다.
+        [System.Obsolete("게임에서 삭제한 아이템. 번호 자리만 남겨 둔 것이라 쓰지 않습니다.")]
         StoneHammer,
         Bandage,
         Torch,
@@ -51,6 +53,8 @@ namespace ProjectCE.Core
         PoisonMushroom,
         WorkbenchKit,
         StorageChestKit,
+        // 텐트: 12-23 침대(BedKit)로 바꾸며 삭제. 번호 자리만 남긴다.
+        [System.Obsolete("게임에서 삭제한 아이템. 번호 자리만 남겨 둔 것이라 쓰지 않습니다.")]
         TentKit,
         FencePostKit,
         FencePanelKit,
@@ -96,6 +100,8 @@ namespace ProjectCE.Core
         ShellBoiledWater,
         // 흙(12-22): 삽으로 한 번 파면 1개 나온다. 들고 좌클릭을 누르고 있으면 몸 앞 땅을 쌓는다(삽과 반대).
         Soil,
+        // 풀 침대(12-23): 작업대에서 나무·풀잎·줄로 만든다. 누우면 피로가 풀리고, 밤에 모두 누우면 아침이 된다.
+        BedKit,
         // ▲ 새 아이템은 여기(위 줄 바로 다음)에 번호 없이 추가한다. 아래 색 옷 뒤에 붙이면 번호가 6900번대로 이어진다.
 
         // 색·무늬만 다른 옷(12-16). 일반 아이템 번호와 섞이지 않게 6901번부터, 부위마다 20칸씩 쓴다.

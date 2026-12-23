@@ -18,5 +18,6 @@ namespace ProjectCE.Features.Hunting
         Viper,
         Goose,
         Shark,
+        Chicken,
     }
 }

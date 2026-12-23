@@ -43,7 +43,6 @@ namespace ProjectCE.Features.Hunting
         bool lyingKnown;
         // 머리 뼈가 발에서 이 높이(m) 아래로 내려오면 다 누운 것으로 본다. LyingStart보다 높으면 아직 서 있는 것.
         const float LyingDone = .45f, LyingStart = 1.1f;
-        static GUIStyle pinStyle;
 
         bool Pinned => pinner != null;
 
@@ -348,26 +347,10 @@ namespace ProjectCE.Features.Hunting
                 return;
             }
 
-            if (pinStyle == null) pinStyle = new GUIStyle { alignment = TextAnchor.MiddleCenter, font = ProjectCE.Shared.UI.GameUi.BoldFont };
-            pinStyle.fontSize = Mathf.RoundToInt(24 * unit * (1 + .12f * pinMashFlash));
-            float width = 320 * unit, height = 16 * unit;
-            var bar = new Rect((Screen.width - width) * .5f, Screen.height * .7f, width, height);
-            var label = new Rect(0, bar.y - 42 * unit, Screen.width, 34 * unit);
-            const string Text = "[스페이스바] 연타해서 밀쳐내기!";
             GUI.color = before;
-            pinStyle.normal.textColor = new Color(0, 0, 0, .8f);
-            GUI.Label(new Rect(label.x + 2 * unit, label.y + 2 * unit, label.width, label.height), Text, pinStyle);
-            pinStyle.normal.textColor = Color.Lerp(new Color(1, .88f, .82f), Color.white, pinMashFlash);
-            GUI.Label(label, Text, pinStyle);
-
-            float edge = 3 * unit;
-            GUI.color = new Color(0, 0, 0, .75f);
-            GUI.DrawTexture(new Rect(bar.x - edge, bar.y - edge, bar.width + edge * 2, bar.height + edge * 2), Texture2D.whiteTexture);
-            GUI.color = new Color(.25f, .05f, .05f, .9f);
-            GUI.DrawTexture(bar, Texture2D.whiteTexture);
-            GUI.color = Color.Lerp(new Color(1, .55f, .2f), Color.white, pinMashFlash * .6f);
-            GUI.DrawTexture(new Rect(bar.x, bar.y, bar.width * Mathf.Clamp01(pinFree), bar.height), Texture2D.whiteTexture);
-            GUI.color = before;
+            // 다른 진행 표시와 같은 알약과 막대. 누를 때마다 알약이 살짝 커진다.
+            ProjectCE.Shared.UI.GameUi.WorkProgress(new Vector2(Screen.width * .5f, Screen.height * .7f - 10 * unit),
+                "[스페이스바] 연타해서 밀쳐내기!", pinFree, size: 17 * (1 + .12f * pinMashFlash));
         }
     }
 }

@@ -335,8 +335,6 @@ namespace ProjectCE.Features.Hunting
                 return up + "   " + down + (PlayerFocus.FuelCanHeld ? "" : "   [E] 손 놓기");
             }
             if (nearLadder == null) return null;
-            if (reclaimLadder == nearLadder && ladderReclaim > 0f)
-                return "사다리 챙기는 중 " + Mathf.RoundToInt(100 * Mathf.Clamp01(ladderReclaim / LadderReclaimSeconds)) + "%";
             if (!ladderOffer.Wins) return null;
             return (nearLadderTop ? "[E] 사다리 내려가기" : "[E] 사다리 타기") + (nearLadder.IsLookout ? "" : "   [우클릭 길게] 챙기기");
         }
