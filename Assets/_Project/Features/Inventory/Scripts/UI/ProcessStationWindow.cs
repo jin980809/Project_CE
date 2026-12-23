@@ -201,8 +201,27 @@ namespace ProjectCE.Features.Inventory
             Notice("장작을 넣었어요 (연료 " + FireSource.Duration(fire.Fuel) + ")");
         }
 
+        private readonly List<ResourceCost> _peek = new List<ResourceCost>();
+        private readonly Dictionary<ResourceType, int> _loads = new Dictionary<ResourceType, int>();
+
+        // 이 칸의 것이 가방에 모두 들어가는지.
+        private bool FitsBag(int index)
+        {
+            _station.Peek(index, _peek);
+            _loads.Clear();
+            foreach (var c in _peek)
+                if (c.Amount > 0) _loads[c.Type] = (_loads.TryGetValue(c.Type, out int n) ? n : 0) + c.Amount;
+            return _bag.FitsAll(_loads);
+        }
+
         private void TakeOut(int index)
         {
+            // 다 들어가지 않으면 칸에 그대로 두고 알리기만 한다(12-23 사용자).
+            if (!FitsBag(index))
+            {
+                Notice("가방이 가득 찼어요");
+                return;
+            }
             if (ProcessStation.Net != null)
             {
                 ProcessStation.Net.RequestTake(_station, index);

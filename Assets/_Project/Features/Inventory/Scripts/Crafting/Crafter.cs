@@ -88,6 +88,8 @@ namespace ProjectCE.Features.Inventory
                         reason = "재료가 모자라요";
                         break;
                     }
+                // 결과가 들어갈 자리가 없으면 만들지 않고 알리기만 한다(12-23 사용자).
+                if (reason == null && _store.SpaceFor(recipe.Output) < recipe.OutputAmount * count) reason = "가방이 가득 찼어요";
             }
             return reason == null;
         }

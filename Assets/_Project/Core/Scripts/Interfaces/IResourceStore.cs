@@ -16,6 +16,9 @@ namespace ProjectCE.Core
         /// <summary>지금 이 재료를 몇 개 더 넣을 수 있는지.</summary>
         int SpaceFor(ResourceType type);
 
+        /// <summary>이 재료들이 한꺼번에 모두 들어가는지(종류마다 SpaceFor로 따로 보면 빈 칸 하나를 겹쳐 센다).</summary>
+        bool FitsAll(IReadOnlyDictionary<ResourceType, int> loads);
+
         /// <summary>모두 있으면 한꺼번에 빼고 true, 하나라도 모자라면 아무것도 빼지 않고 부족분을 missing에 담습니다.</summary>
         bool TrySpend(IReadOnlyList<ResourceCost> costs, List<ResourceCost> missing);
 

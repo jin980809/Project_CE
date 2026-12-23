@@ -276,6 +276,13 @@ namespace ProjectCE.Core
             return _outputs;
         }
 
+        /// <summary>지금 <see cref="Take"/>하면 받을 것 그대로(아직이면 넣은 재료). 칸은 바뀌지 않는다. 가방에 다 들어가는지 먼저 볼 때 쓴다.</summary>
+        public void Peek(int index, List<ResourceCost> into)
+        {
+            into.Clear();
+            if (index >= 0 && index < _slots.Length && !_slots[index].Empty) Collect(index, into);
+        }
+
         private void Collect(int index, List<ResourceCost> into)
         {
             var s = _slots[index];

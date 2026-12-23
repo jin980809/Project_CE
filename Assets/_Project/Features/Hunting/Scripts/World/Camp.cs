@@ -447,6 +447,12 @@ namespace ProjectCE.Features.Hunting
         bool UsePot()
         {
             if (Store == null) return false;
+            // 다 들어가지 않으면 그릇을 불 위에 그대로 두고 알리기만 한다(12-23 사용자).
+            if (PotReady && !Store.FitsAll(PotLoads()))
+            {
+                Notify("가방이 가득 찼어요");
+                return true;
+            }
             if (PotReady && Net != null)
             {
                 Net.RequestTakePot(this);
@@ -481,10 +487,27 @@ namespace ProjectCE.Features.Hunting
             return true;
         }
 
+        // 다 된 그릇을 내리면 가방에 들어올 것.
+        System.Collections.Generic.Dictionary<ResourceType, int> PotLoads()
+        {
+            var loads = new System.Collections.Generic.Dictionary<ResourceType, int>();
+            if (pot == Pot.Distill)
+            {
+                loads[ResourceType.PureWater] = 1;
+                loads[ResourceType.Bowl] = 1;
+                loads[ResourceType.Salt] = 1;
+            }
+            else loads[pot == Pot.BoilShell ? ResourceType.ShellBoiledWater : ResourceType.BoiledWater] = 1;
+            return loads;
+        }
+
+        // 꺼내기 전에 자리를 보지만, 멀티에서 방장 답을 기다리는 사이 가방이 찰 수 있다. 그때는 사라지지 않게 불 옆에 떨어뜨린다.
         void PutInBag(ResourceType type, int amount)
         {
-            int added = Store.Add(type, amount);
-            if (added < amount) Notify("가방이 가득 차 " + ResourceTypeNames.Korean(type) + " " + (amount - added) + "개를 버렸어요");
+            int left = amount - Store.Add(type, amount);
+            if (left <= 0) return;
+            for (int i = 0; i < left; i++) GroundDrops.TryDrop(type, fire.Position + Vector3.up, Random.insideUnitSphere + Vector3.up * 2f);
+            Notify("가방이 가득 찼어요");
         }
 
         // E: 꼬챙이 일이 있으면 그것을, 없으면 장작 1개를 넣는다.
@@ -512,6 +535,12 @@ namespace ProjectCE.Features.Hunting
             {
                 var p = spit[i];
                 if (!Ready(p)) continue;
+                // 자리가 없으면 꼬챙이에 그대로 두고 알리기만 한다(12-23 사용자).
+                if (Store != null && Store.SpaceFor(TypeOf(Cooked(p))) < 1)
+                {
+                    Notify("가방이 가득 찼어요");
+                    return;
+                }
                 if (Net != null)
                 {
                     Net.RequestTakeMeat(this, i);
