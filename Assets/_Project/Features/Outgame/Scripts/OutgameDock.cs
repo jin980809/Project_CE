@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using ProjectCE.Core;
 using ProjectCE.Shared.UI;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 
 namespace ProjectCE.Features.Outgame
@@ -42,6 +41,17 @@ namespace ProjectCE.Features.Outgame
         public bool MenuOpen => _menu || _wardrobe || _flow.Current != OutgameStep.WaitingRoom;
 
         public bool WardrobeOpen => _wardrobe;
+
+        public bool PauseOpen => _menu && _flow.Current == OutgameStep.WaitingRoom;
+
+        public string Info
+        {
+            get
+            {
+                var room = _flow.Room;
+                return $"{room.RoomName}\n참가자 {room.Members.Count} / {room.MaxPlayers} · {(room.IsPrivate ? "비공개" : "공개")}";
+            }
+        }
 
         public IReadOnlyList<DockPerson> People => _people;
 
@@ -100,18 +110,7 @@ namespace ProjectCE.Features.Outgame
             if (_characters != null) _characters.enabled = on;
         }
 
-        private void Update()
-        {
-            TickScene();
-            if (!_open || _flow.Current != OutgameStep.WaitingRoom || !Ready) return;
-            if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
-            {
-                bool any = _menu || _wardrobe;
-                _wardrobe = false;
-                _menu = !any;
-                _flow.NotifyChanged();
-            }
-        }
+        private void Update() => TickScene();
 
         // 미리 불러와 둘 단계: 로그인한 뒤 방에 들어가기 전.
         private bool Preload =>
@@ -255,7 +254,18 @@ namespace ProjectCE.Features.Outgame
             _flow.NotifyChanged();
         }
 
-        /// <summary>메뉴와 옷 고르기를 닫고 다시 걷는다.</summary>
+        public void OpenMenu()
+        {
+            if (!_open || _flow.Current != OutgameStep.WaitingRoom || !Ready) return;
+            _wardrobe = false;
+            _menu = true;
+            _flow.NotifyChanged();
+        }
+
+        public void Leave() => _flow.Run(_flow.Room.LeaveAsync);
+
+        public void Quit() => _flow.Quit();
+
         public void CloseMenu()
         {
             if (!_menu && !_wardrobe) return;

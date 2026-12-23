@@ -28,6 +28,12 @@ namespace ProjectCE.Core
 
         bool WardrobeOpen { get; }
 
+        /// <summary>Esc 메뉴를 보일 때.</summary>
+        bool PauseOpen { get; }
+
+        /// <summary>메뉴에 적을 방 정보(방 이름, 인원, 공개 여부).</summary>
+        string Info { get; }
+
         /// <summary>이미 출발한 방에 늦게 와서 혼자 있는지. 준비 대신 바로 섬으로 들어간다.</summary>
         bool Late { get; }
 
@@ -45,5 +51,17 @@ namespace ProjectCE.Core
         void UseBoard();
 
         void OpenWardrobe();
+
+        /// <summary>Esc 메뉴를 연다. 아직 선착장이 열리는 중이면 무시한다.</summary>
+        void OpenMenu();
+
+        /// <summary>메뉴와 옷 고르기를 닫고 다시 걷는다.</summary>
+        void CloseMenu();
+
+        /// <summary>방에서 나가 방 목록으로 돌아간다. 방장이면 방이 닫힌다.</summary>
+        void Leave();
+
+        /// <summary>방에서 나오고 게임을 끈다.</summary>
+        void Quit();
     }
 }

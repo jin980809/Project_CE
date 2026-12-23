@@ -80,6 +80,8 @@ namespace ProjectCE.Features.Outgame
             Set(_sensitivity, GameSettings.MouseSensitivity);
         }
 
+        public override void OnEscape() => Flow.BackToMainMenu();
+
         public override void Refresh()
         {
             SetButtonText(_delete, _deleteArmed ? "정말 삭제" : "계정 삭제");

@@ -200,11 +200,15 @@ namespace ProjectCE.Features.Outgame
             NotifyChanged();
         }
 
-        /// <summary>게임 종료. 방에 있으면 나오고 끈다. (에디터에서는 꺼지지 않음)</summary>
+        /// <summary>게임 종료. 방에 있으면 나오고 끈다. 에디터에서는 플레이를 멈춘다.</summary>
         public void Quit()
         {
             Room.LeaveWithoutWaiting();
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
             Application.Quit();
+#endif
         }
 
         internal void NotifyChanged()
