@@ -226,6 +226,7 @@ namespace ProjectCE.Features.Escape
 
         private void OnGUI()
         {
+            if (ProjectCE.Shared.UI.GameUi.Covered) return;
             if (Event.current.type != EventType.Repaint || PlayerFocus.CursorWanted) return;
             string prompt = Prompt();
             if (string.IsNullOrEmpty(prompt)) return;

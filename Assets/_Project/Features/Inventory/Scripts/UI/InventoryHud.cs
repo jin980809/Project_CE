@@ -19,6 +19,7 @@ namespace ProjectCE.Features.Inventory
 
         private void OnGUI()
         {
+            if (ProjectCE.Shared.UI.GameUi.Covered) return;
             if (_inventory == null || Event.current.type != EventType.Repaint) return;
             if (_label == null)
             {

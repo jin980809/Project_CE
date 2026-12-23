@@ -21,6 +21,11 @@ namespace ProjectCE.Features.LocalMulti
         /// <summary>"메인 화면으로"를 눌렀는지. 확인 창 없이 바로 나간다(기획 답변 12/02).</summary>
         public bool LeavePressed { get; private set; }
 
+        // 섬으로 돌아왔을 때 이 화면이 없어진 뒤에 섬 HUD가 나온다.
+        private void OnEnable() => ProjectCE.Shared.UI.GameUi.Cover(this, true);
+
+        private void OnDisable() => ProjectCE.Shared.UI.GameUi.Cover(this, false);
+
         public static HostReturnScreen Show(Transform owner)
         {
             var go = new GameObject(nameof(HostReturnScreen));

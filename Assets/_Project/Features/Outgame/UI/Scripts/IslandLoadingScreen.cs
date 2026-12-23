@@ -104,6 +104,11 @@ namespace ProjectCE.Features.Outgame
             _instance.Restart();
         }
 
+        // 구름까지 다 걷혀 이 화면이 없어진 뒤에 섬 HUD가 나온다.
+        private void OnEnable() => ProjectCE.Shared.UI.GameUi.Cover(this, true);
+
+        private void OnDisable() => ProjectCE.Shared.UI.GameUi.Cover(this, false);
+
         private void Restart()
         {
             _startedAt = Time.unscaledTime;

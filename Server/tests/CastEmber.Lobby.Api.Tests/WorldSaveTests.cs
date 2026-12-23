@@ -242,6 +242,30 @@ public sealed class WorldSaveTests : IDisposable
     }
 
     [Fact]
+    public async Task 탈출_표시는_저장본에_남아_나중에_올려도_서버에_알려지고_되감아도_꺼지지_않는다()
+    {
+        var api = await LoggedInMock();
+        var world = await api.CreateWorldAsync("탈출 섬");
+        var dir = Path.Combine(_root, "escaped");
+        var session = new WorldSaveSession(api, world, new LocalSaveStore(dir), Gen);
+        await session.OpenAsync();
+        session.SaveLocal(morning: true, daysSurvived: 1);
+        await session.UploadPendingAsync();
+        Assert.False((await api.ListWorldsAsync()).Single().Escaped);
+
+        // 탈출하고 저장했지만 올리지 못한 채 게임이 꺼졌다
+        session.MarkEscaped();
+        session.SaveLocal(morning: false, daysSurvived: 1);
+
+        var again = new WorldSaveSession(api, (await api.ListWorldsAsync()).Single(), new LocalSaveStore(dir), Gen);
+        var opened = await again.OpenAsync();
+        Assert.True(opened!.Escaped);
+        Assert.True(again.RollbackToMorning()!.Escaped);
+        await again.UploadPendingAsync();
+        Assert.True((await api.ListWorldsAsync()).Single().Escaped);
+    }
+
+    [Fact]
     public async Task 전원_기절하면_아침_상태로_되돌리고_번호는_계속_올라간다()
     {
         var api = await LoggedInMock();

@@ -26,7 +26,7 @@ namespace ProjectCE.Features.LocalMulti
 
         private void OnGUI()
         {
-            if (Event.current.type != EventType.Repaint) return;
+            if (ProjectCE.Shared.UI.GameUi.Covered || Event.current.type != EventType.Repaint) return;
             var cam = Camera.main;
             _owners.Clear();
             _spots.Clear();

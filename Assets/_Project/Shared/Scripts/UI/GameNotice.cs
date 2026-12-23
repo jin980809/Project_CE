@@ -59,6 +59,16 @@ namespace ProjectCE.Shared.UI
             host = go.AddComponent<Host>();
         }
 
+        static void Hold(float seconds)
+        {
+            for (int i = 0; i < entries.Count; i++)
+            {
+                var entry = entries[i];
+                entry.Until += seconds;
+                entries[i] = entry;
+            }
+        }
+
         static void Draw()
         {
             float now = Time.unscaledTime;
@@ -80,6 +90,12 @@ namespace ProjectCE.Shared.UI
         {
             void OnGUI()
             {
+                if (GameUi.Covered)
+                {
+                    // 로딩 화면에 가린 동안은 시간을 세지 않고, 걷힌 뒤에 보여 준다.
+                    if (Event.current.type == EventType.Repaint) Hold(Time.unscaledDeltaTime);
+                    return;
+                }
                 // 다른 HUD 위에 그린다.
                 GUI.depth = -50;
                 Draw();

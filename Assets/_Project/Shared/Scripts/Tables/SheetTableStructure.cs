@@ -35,4 +35,51 @@ namespace ProjectCE.Shared.Tables
         public static bool IsCompatible(IEnumerable<string> needed, IEnumerable<string> offered) =>
             new HashSet<string>(offered, StringComparer.Ordinal).IsSupersetOf(needed);
     }
+
+    /// <summary>
+    /// 기획이 곧 지울 표·열·GlobalConfig Key(12-22 전달 문서 4장). 여기 적으면 생성 코드와 구조 목록에서 빠져서,
+    /// 시트에서 지우기 전 표와 지운 뒤 표를 이 빌드가 모두 받을 수 있다. JSON에는 시트에 있는 동안 그대로 남는다.
+    /// 시트에서 실제로 지워지고 다시 가져온 뒤에는 그 줄을 여기서도 지운다.
+    /// </summary>
+    public static class SheetTableRetired
+    {
+        /// <summary>"표", "표.열", "GlobalConfig#Key".</summary>
+        public static readonly IReadOnlyCollection<string> Names = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "Workbench",
+            "Animal.PinATKPerSec",
+            "Buildable.NeedHammer",
+            "GlobalConfig#PlayerMaxMvp",
+            "GlobalConfig#StartShelterCount",
+            "GlobalConfig#WorkbenchMaxLevel",
+            "GlobalConfig#CaptainCareFood",
+            "GlobalConfig#CaptainCareWater",
+            "GlobalConfig#FuelCanSmall",
+            "GlobalConfig#FuelCanBigTree",
+            "GlobalConfig#FuelCanBoar",
+            "GlobalConfig#FuelCanWolf",
+            "GlobalConfig#FuelCanCliff",
+            "GlobalConfig#ReviveCampfireRadius",
+            "GlobalConfig#SeaWaterHydrationLoss",
+        };
+
+        /// <summary>곧 지울 것을 뺀 표 목록. 원래 표는 바꾸지 않는다.</summary>
+        public static List<SheetTable> Without(IEnumerable<SheetTable> tables)
+        {
+            var retired = (HashSet<string>)Names;
+            var result = new List<SheetTable>();
+            foreach (var table in tables)
+            {
+                if (retired.Contains(table.Name)) continue;
+                var columns = new List<TableColumnRule>();
+                foreach (var column in table.Columns)
+                    if (!retired.Contains(table.Name + "." + column.Name)) columns.Add(column);
+                var rows = new List<SheetTableRow>();
+                foreach (var row in table.Rows)
+                    if (!(row.Values.TryGetValue("Key", out var key) && retired.Contains(table.Name + "#" + key))) rows.Add(row);
+                result.Add(new SheetTable(table.Name, table.Format, columns, rows, table.Description));
+            }
+            return result;
+        }
+    }
 }

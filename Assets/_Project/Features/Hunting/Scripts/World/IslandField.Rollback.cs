@@ -20,6 +20,7 @@ namespace ProjectCE.Features.Hunting
             wasCarried = false;
             wakeAlone = false;
             awaitingRescue = false;
+            reviveAsked = false;
             torch?.Lose();
             rest = RestPose.None;
             knock = Vector3.zero;

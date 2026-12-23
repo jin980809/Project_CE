@@ -417,6 +417,7 @@ namespace ProjectCE.Features.Hunting
             GimmickCutscene.Subject = CutsceneSubject;
             // 기절하면 가운데 상자로 보이게(UI 기능이 읽음).
             FaintScreen.Source = FaintInfo;
+            FaintScreen.Revive = AskRevive;
             // E 대상은 이 몸의 정면 기준으로 고른다(12-11, Core InteractFacing).
             InteractFacing.SetBody(_player);
 
@@ -4025,26 +4026,26 @@ namespace ProjectCE.Features.Hunting
             }
             wasFainted = Health.Fainted;
             UpdateFaintWait();
-            // 물에서 쓰러지면(헤엄치던 중·동료가 업은 채 물에 들어가 내려놓음) 구조를 기다리지 않고 바로 혼자 기절한 것처럼 깨어난다(12-17).
+            // 물에서 쓰러지면(헤엄치던 중·동료가 업은 채 물에 들어가 내려놓음) 구조를 기다리지 않고 혼자 기절한 것처럼 끝난다(12-17).
             // 업혀 있는 동안은 업은 사람이 물에 들어가면 먼저 내려놓으므로 여기서는 보지 않는다.
-            // 연료통을 들고 있으면 한 프레임 기다린다. 바로 옮기면 통을 떨어뜨리기 전이라 통까지 따라온다(FuelCarrier가 기절을 보고 내려놓음).
-            if (Health.Fainted && (swimming || underwater) && !Carried && !Picking && !PlayerFocus.FuelCanHeld)
+            if (Health.Fainted && (swimming || underwater) && !Carried && !drownedOut && Health.FaintLeft > 0)
             {
-                WakeAtBase(true);
-                return;
+                drownedOut = true;
+                EndRescueWait();
             }
-            // 줍던 짐승은 동작이 끝나야 허리띠에 정리되므로(약 2.7초, 기절 화면보다 짧음) 그 뒤에 깨운다.
-            if (Health.WakeDue && !Picking) WakeAtBase();
+            // 12-22: 저절로 깨어나지 않고 부활 버튼을 눌러야 한다. 모두 쓰러졌으면 방장이 다 같이 아침으로 되돌린다(MorningRollback).
+            // 줍던 짐승은 동작이 끝나야 허리띠에 정리되므로 그 뒤에 깨운다.
+            if (ReviveAsked && !EveryoneDown && !Picking) WakeAtBase();
         }
 
         // 솔로 기절(H-05): 거점(짓기 전에는 처음 자리)에서 깨어나고, 들고 있던 재료(음식 포함)를 잃고 장비는 유지한다.
         // 장비 = 한 칸에 하나 들어가는 도구·무기·방패(ResourceTypeNames.IsTool). 허리에 매단 짐승과 횃불도 잃는다.
         // 서 있는 동료가 있으면 구조 제한 시간이 다 됐을 때만 온다(H-03, IslandField.Rescue). 전원 기절 롤백(H-04)이 생기면 여기서 갈라진다.
-        // drowned: 물에서 쓰러져 바로 깨어남(12-17). '사망'이라는 말은 쓰지 않는다(기획 12-17).
-        void WakeAtBase(bool drowned = false)
+        // 무엇을 잃는지는 사망 화면이 미리 보여 주므로 깨어난 뒤에는 알리지 않는다(12-22).
+        void WakeAtBase()
         {
-            bool late = awaitingRescue;
             awaitingRescue = false;
+            reviveAsked = false;
             // 업혀 있다 깨어나도 업은 사람 자리로 되돌아가지 않게 한다.
             wasCarried = false;
             while (hungOrder.Count > 0) RemoveCarcass(PutDown());
@@ -4064,9 +4065,6 @@ namespace ProjectCE.Features.Hunting
             Vitals.WakeUp();
             wasFainted = false;
             snapCamera = true;
-            camp.Notify((drowned ? "물에서 정신을 잃었어요. " : late ? "구조가 늦었어요. " : "") + WakePlaceName + "에서 깨어났어요. 들고 있던 재료와 음식을 잃었어요");
-            // 기획서 3장 "기절" 클로즈 팝업. 제목에 '사망'은 쓰지 않는다(C12).
-            GamePopup.Close("기절!", "가지고 있던 재료를 모두 잃었어요.\n장비는 그대로 있어요.");
         }
 
         // 장비만 남기고 가방을 비운다(남은 내구도를 잃지 않게 장비는 제자리에 둔다).
@@ -4193,7 +4191,8 @@ namespace ProjectCE.Features.Hunting
         void DrawInjuryOverlay()
         {
             var before = GUI.color;
-            if (Health.Fainted) GUI.color = new Color(0, 0, 0, .55f);
+            // 기절 화면(FaintHud)이 스스로 어둡게 하므로 겹쳐서 캄캄해지지 않게 여기서는 그 화면이 없을 때만 덮는다.
+            if (Health.Fainted) GUI.color = new Color(0, 0, 0, FaintScreen.Drawn ? 0f : .55f);
             else if (Vitals.Bleeding) GUI.color = new Color(.6f, 0, 0, .10f + .08f * Mathf.Sin(Time.time * 4));
             else
             {
@@ -5843,6 +5842,7 @@ namespace ProjectCE.Features.Hunting
 
         void OnGUI()
         {
+            if (ProjectCE.Shared.UI.GameUi.Covered) return;
             if (archer == null || Event.current.type != EventType.Repaint) return;
             // 시야 제한·흐림 같은 화면 덮개가 HUD·가방 창을 덮지 않게 다른 OnGUI(기본 0)보다 뒤에 그린다.
             GUI.depth = 10;
@@ -5974,8 +5974,11 @@ namespace ProjectCE.Features.Hunting
 
         void OnDestroy()
         {
-            if (FaintScreen.Source == (System.Func<FaintScreen.Info>)FaintInfo) FaintScreen.Source = null;
-
+            if (FaintScreen.Source == (System.Func<FaintScreen.Info>)FaintInfo)
+            {
+                FaintScreen.Source = null;
+                FaintScreen.Revive = null;
+            }
             cam?.Dispose();
             InteractFacing.ClearBody(_player);
             WorldHazards.Impact -= OnWorldImpact;

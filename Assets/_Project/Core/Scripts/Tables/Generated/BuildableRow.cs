@@ -20,9 +20,6 @@ namespace ProjectCE.Core
         /// <summary>KitItemID가 가리키는 Item 행.</summary>
         public global::ProjectCE.Core.ItemRow KitItem => new global::ProjectCE.Core.ItemRow(_row.Set.Row("Item", KitItemID));
 
-        /// <summary>Flag, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
-        public bool NeedHammer => _row.Flag("NeedHammer");
-
         /// <summary>Integer, x100 저장 (실제 값은 ÷100), 최소 0, 비어 있을 수 있음(null).</summary>
         public int? BuildTime => _row.IntOrNull("BuildTime");
         /// <summary>실제 값: BuildTime ÷ 100 (예: 500 → 5.0).</summary>

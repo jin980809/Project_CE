@@ -23,6 +23,9 @@ public interface ISaveStorage
 
     /// <summary>월드의 저장 파일을 모두 지운다.</summary>
     void DeleteWorld(long worldId);
+
+    /// <summary>beforeUtc보다 오래된 임시 파일(받는 도중 서버가 꺼져 남은 것)을 지우고 지운 개수를 돌려준다. 저장본은 건드리지 않는다.</summary>
+    int DeleteAbandoned(DateTime beforeUtc);
 }
 
 /// <param name="TempPath">보관소 안에서만 쓰는 임시 위치.</param>

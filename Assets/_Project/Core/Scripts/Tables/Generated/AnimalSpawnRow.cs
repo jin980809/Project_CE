@@ -38,8 +38,14 @@ namespace ProjectCE.Core
         /// <summary>Integer, 최소 0, 비어 있을 수 있음(null).</summary>
         public int? CountMax => _row.IntOrNull("CountMax");
 
-        /// <summary>Text, 허용 값 Morning, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
+        /// <summary>Text, 허용 값 Morning|NearPlayer|Never, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
         public string Respawn => _row.Text("Respawn");
+
+        /// <summary>Integer, 단위 초 x100, 최소 0, 비어 있을 수 있음(null).</summary>
+        public int? SpawnEveryMin => _row.IntOrNull("SpawnEveryMin");
+
+        /// <summary>Integer, 단위 초 x100, 최소 0, 비어 있을 수 있음(null).</summary>
+        public int? SpawnEveryMax => _row.IntOrNull("SpawnEveryMax");
 
         public override string ToString() => _row.ToString();
     }

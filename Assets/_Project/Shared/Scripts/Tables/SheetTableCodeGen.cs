@@ -62,6 +62,7 @@ namespace ProjectCE.Shared.Tables
         /// <summary>코드 파일들을 만듭니다. 이름을 코드로 쓸 수 없는 표·열이 있으면 issues에 오류를 넣고 빈 결과를 돌려줍니다.</summary>
         public static Dictionary<string, string> Generate(IReadOnlyList<SheetTable> tables, List<TableIssue> issues)
         {
+            tables = SheetTableRetired.Without(tables);
             var errorsBefore = issues.Count(i => i.IsError);
             foreach (var table in tables)
             {

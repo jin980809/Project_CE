@@ -45,6 +45,7 @@ namespace ProjectCE.Features.Escape
 
         private void OnGUI()
         {
+            if (ProjectCE.Shared.UI.GameUi.Covered) return;
             if (Event.current.type != EventType.Repaint || string.IsNullOrEmpty(_text) || Time.time >= _until) return;
             var cam = Camera.main;
             if (cam == null) return;

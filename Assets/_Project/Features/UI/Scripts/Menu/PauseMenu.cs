@@ -93,8 +93,8 @@ namespace ProjectCE.Features.UI
         }
 
         static bool Blocked() =>
-            PlayerFocus.CursorWanted || PlayerFocus.Placing || MapHud.IsOpen || GamePopup.IsOpen
-            || GimmickCutscene.Playing || IslandLoadProgress.Building
+            PlayerFocus.CursorWanted && !PlayerFocus.ReviveShown || PlayerFocus.Placing || MapHud.IsOpen || GamePopup.IsOpen
+            || GimmickCutscene.Playing || IslandLoadProgress.Building || GameUi.Covered
             // 채팅을 닫는 Esc로 메뉴가 같이 열리지 않게.
             || PlayerFocus.Typing;
 

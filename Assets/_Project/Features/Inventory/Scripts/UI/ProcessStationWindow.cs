@@ -13,7 +13,7 @@ namespace ProjectCE.Features.Inventory
     /// - 시간은 칸마다 넣은 때부터 잰다(ProcessStation).
     /// 12-11 사용자: 한 번에 하나씩만 넣는다(칸마다 1개, 클릭·드래그 모두 1개). 모닥불 창에는 장작(나무)도 넣을 수 있다(불 연료 +2분).
     ///   장작 넣기는 그 모닥불의 FireSource.AddWood로 하고, 멀티에서는 연료가 는 것을 로컬 멀티 동기화가 방장에게 알린다(가방 창 장작 넣기와 같은 길).
-    /// 모닥불은 걸이 아래 칸과 불, 증류기는 위에 넣는 칸·아래에 나오는 것(정제수·소금)을 그린다(사용자 스케치).
+    /// 모닥불은 불 위 석쇠에 음식을 얹은 모습(12-22), 증류기는 위에 넣는 칸·아래에 나오는 것(정제수·소금)을 그린다(사용자 스케치).
     /// E는 사냥(손질·다 끓은 물 꺼내기)·건설도 쓰므로 보관 상자 창과 같은 조건으로 양보한다. 상자·작업대가 더 가까우면 그쪽이 먼저다.
     /// </summary>
     [RequireComponent(typeof(InventoryWindow))]
@@ -151,7 +151,7 @@ namespace ProjectCE.Features.Inventory
             var recipe = _station.RecipeFor(slot.Type);
             if (recipe == null)
             {
-                Notice(ResourceTypeNames.Korean(slot.Type) + "은(는) 넣을 수 없어요 · " + _station.Accepts);
+                Notice(ResourceTypeNames.Korean(slot.Type) + " · 여기에는 넣을 수 없어요");
                 return;
             }
             int want = amount <= 0 ? slot.Count : Mathf.Min(amount, slot.Count);
@@ -239,6 +239,7 @@ namespace ProjectCE.Features.Inventory
 
         private void OnGUI()
         {
+            if (ProjectCE.Shared.UI.GameUi.Covered) return;
             if (_station == null || !_window.IsOpen) PanelRect = default;
             if (_station == null)
             {
@@ -264,8 +265,9 @@ namespace ProjectCE.Features.Inventory
             float gridWidth = n * cell + (n - 1) * gap;
             float width = pad * 2 + Mathf.Max(gridWidth, 4 * cell + 3 * gap);
             bool still = _station.Style == ProcessStation.Look.Still;
-            float bodyHeight = still ? cell * 2 + 84 * s : cell * 1.8f + 130 * s;
-            float height = pad * 2 + header + bodyHeight + 60 * s;
+            float bodyHeight = still ? cell * 2 + 84 * s : cell + 203 * s;
+            float footer = 30 * s;
+            float height = pad * 2 + header + bodyHeight + footer;
             // 화면 가운데(가방은 오른쪽 끝, InventoryWindow.StationMode). 가방과 같은 높이에서 시작한다.
             var bagPanel = InventoryWindow.LastPanel;
             var panel = new Rect((Screen.width - width) * .5f, bagPanel.y > 0 ? bagPanel.y : (Screen.height - height) * .5f, width, height);
@@ -279,57 +281,143 @@ namespace ProjectCE.Features.Inventory
 
             var e = Event.current;
             float left = panel.x + (width - gridWidth) * .5f, top = panel.y + pad + header + 8 * s;
-            string hover = still ? DrawStill(panel.x + pad, width - pad * 2, top, cell, gap, s, e) : DrawFire(left, top, cell, gap, gridWidth, s, e);
+            string hover = still ? DrawStill(panel.x + pad, width - pad * 2, top, cell, gap, s, e) : DrawFire(head, left, top, cell, gap, gridWidth, s, e);
             string message = Time.unscaledTime < _noticeUntil ? _notice : null;
-            GUI.Label(new Rect(panel.x + pad * .5f, panel.yMax - pad - 44 * s, width - pad, 44 * s),
-                message ?? hover ?? (_station.Accepts + "\n가방 칸 좌클릭·드래그: 1개 넣기  ·  Shift+클릭: 여러 개  ·  멀어지거나 " + GameKeys.Name(GameAction.Bag) + ": 닫기"), _footer);
+            GUI.Label(new Rect(panel.x + pad * .5f, panel.yMax - pad - 27 * s, width - pad, 36 * s),
+                message ?? hover ?? (still ? "가방의 물을 누르면 들어가요" : "가방의 음식을 누르면 불에 올라가요"), _footer);
         }
 
-        // 모닥불: 걸이(가로대) 아래에 칸이 매달려 있고 그 밑에 불(왼쪽)과 장작 칸(오른쪽).
-        // 12-22: 불꽃·장작을 색 막대로 그리던 것을 모닥불 아이템과 같은 그림으로 바꿨다.
-        private string DrawFire(float left, float top, float cell, float gap, float gridWidth, float s, Event e)
+        // 모닥불: 불 바로 위에 나뭇가지 석쇠가 걸려 있고, 음식은 칸 없이 그 위에 얹혀 익는다(12-22 피드백: 불 위에 올리는 느낌).
+        // 장작은 창 어디에 넣어도 불로 들어가므로 칸을 두지 않고 남은 시간만 제목 옆에 보인다.
+        private string DrawFire(Rect head, float left, float top, float cell, float gap, float gridWidth, float s, Event e)
         {
-            float barY = top + 6 * s;
-            const float fireSize = 96;
-            float ground = barY + 18 * s + cell + 12 * s + fireSize * s;
-            Plank(new Rect(left - 12 * s, barY - 5 * s, 8 * s, ground - barY + 2 * s), s);
-            Plank(new Rect(left + gridWidth + 4 * s, barY - 5 * s, 8 * s, ground - barY + 2 * s), s);
-            Plank(new Rect(left - 15 * s, barY, gridWidth + 30 * s, 10 * s), s);
-            string hover = null;
-            float slotTop = barY + 18 * s;
+            string hover = DrawFuel(head, s, e);
+            float slotTop = top + 12 * s, rackTop = slotTop + cell - 57 * s;
+            const float fireTop = 76, fireHeight = 154; // 불꽃 끝이 가로 막대와 익는 막대에 닿지 않는 높이(12-22 피드백)
+            float fireWidth = Mathf.Min(gridWidth - 34 * s, 224 * s);
+            DrawFlames(new Rect(left + (gridWidth - fireWidth) * .5f, rackTop + fireTop * s, fireWidth, fireHeight * s), s);
+            var rack = GameSkin.Get("Station/Rack");
+            if (rack != null && e.type == EventType.Repaint)
+                GUI.DrawTexture(new Rect(left - 8 * s, rackTop, gridWidth + 16 * s, 234 * s), rack, ScaleMode.StretchToFill, true);
             for (int i = 0; i < _station.SlotCount; i++)
-            {
-                var rect = new Rect(left + i * (cell + gap), slotTop, cell, cell);
-                // 걸이에서 칸까지 줄
-                GameUi.Solid(new Rect(rect.center.x - 1.5f * s, barY + 9 * s, 3 * s, slotTop - barY - 8 * s), new Color(.24f, .15f, .08f));
-                GameUi.Solid(new Rect(rect.center.x - .5f * s, barY + 9 * s, 1.2f * s, slotTop - barY - 8 * s), new Color(.8f, .68f, .46f));
-                hover = DrawSlot(rect, i, s, e) ?? hover;
-            }
-            float fireTop = slotTop + cell + 12 * s;
-            var fire = Fire;
-            // 장작 칸이 있으면 불과 나란히 놓고 둘을 합쳐 가운데로, 없으면 불만 가운데.
-            float pair = fire != null ? (fireSize + 14) * s + cell : fireSize * s;
-            float fx = left + (gridWidth - pair) * .5f;
-            DrawFlames(new Rect(fx, fireTop, fireSize * s, fireSize * s), s);
+                hover = DrawFood(new Rect(left + i * (cell + gap), slotTop, cell, cell), rackTop + 58 * s, i, s, e) ?? hover;
             if (!_station.IsRunning)
             {
-                _center.normal.textColor = new Color(1f, .6f, .5f, .95f);
-                GUI.Label(new Rect(fx - 20 * s, fireTop + 4 * s, (fireSize + 40) * s, 30 * s), _station.PausedText, _center);
-            }
-            // 장작 칸: 불 옆. 남은 연료를 보여 주고, 가방의 나무를 여기(또는 창 어디든)에 넣으면 연료가 는다.
-            if (fire != null)
-            {
-                var woodRect = new Rect(fx + (fireSize + 14) * s, ground - cell - 4 * s, cell, cell);
-                bool over = woodRect.Contains(e.mousePosition);
-                GameUi.Well(woodRect, over, over && ItemDrag.Active);
-                ItemIcons.Draw(new Rect(woodRect.x + 12 * s, woodRect.y + 5 * s, woodRect.width - 24 * s, woodRect.height - 26 * s), ResourceType.Wood, fire.Burning ? 1f : .45f);
-                _center.normal.textColor = fire.Burning ? Color.white : new Color(1f, .6f, .5f, .9f);
-                GUI.Label(new Rect(woodRect.x - 30 * s, woodRect.yMax - 20 * s, woodRect.width + 60 * s, 18 * s),
-                    fire.Burning ? FireSource.Duration(fire.Fuel) : "꺼짐", _center);
-                if (over && !ItemDrag.Pending)
-                    hover = "장작 · 연료 " + (fire.Burning ? FireSource.Duration(fire.Fuel) : "없음") + " · 가방의 나무를 좌클릭·드래그하면 1개씩 넣어요 (1개 = " + FireSource.Duration(FireSource.WoodSeconds) + ")";
+                _center.normal.textColor = new Color(1f, .66f, .5f);
+                GUI.Label(new Rect(left, rackTop + 72 * s, gridWidth, 24 * s), _station.PausedText, _center);
             }
             return hover;
+        }
+
+        // 제목 오른쪽: 장작 그림과 남은 시간.
+        private string DrawFuel(Rect head, float s, Event e)
+        {
+            var fire = Fire;
+            if (fire == null) return null;
+            string left = fire.Burning ? FireSource.Duration(fire.Fuel) : "꺼짐";
+            float w = GameUi.TextWidth(left, 13, true) + 8 * s;
+            var text = new Rect(head.xMax - w, head.y, w, head.height);
+            var icon = new Rect(text.x - 28 * s, head.y + 1 * s, 26 * s, 26 * s);
+            ItemIcons.Draw(icon, ResourceType.Wood, fire.Burning ? 1f : .45f);
+            _center.normal.textColor = fire.Burning ? GameUi.Paper : new Color(1f, .6f, .5f);
+            GUI.Label(text, left, _center);
+            var area = Rect.MinMaxRect(icon.x, head.y, head.xMax, head.yMax);
+            return area.Contains(e.mousePosition) && !ItemDrag.Pending ? "가방의 나무를 누르면 불이 더 오래 타요" : null;
+        }
+
+        // 석쇠 위 음식 하나. 비어 있으면 놓을 자리만 옅게 보인다. barY는 익는 막대(앞쪽 가지 아래) 자리.
+        private string DrawFood(Rect rect, float barY, int i, float s, Event e)
+        {
+            bool over = rect.Contains(e.mousePosition);
+            var slot = _station.GetSlot(i);
+            if (slot.Empty)
+            {
+                bool drop = over && ItemDrag.Active;
+                var line = drop ? GameUi.Gold : new Color(.94f, .84f, .63f, over ? .7f : .4f);
+                float d = 30 * s;
+                var spot = new Rect(rect.center.x - d * .5f, rect.yMax - d - 10 * s, d, d);
+                GameUi.Rounded(spot, new Color(.08f, .04f, .02f, .35f), d * .5f);
+                GameUi.Rounded(spot, Texture2D.whiteTexture, line, d * .5f, Mathf.Max(1, 1.5f * s));
+                GameUi.Solid(new Rect(spot.center.x - 5 * s, spot.center.y - .75f * s, 10 * s, 1.5f * s), line);
+                GameUi.Solid(new Rect(spot.center.x - .75f * s, spot.center.y - 5 * s, 1.5f * s, 10 * s), line);
+                return null;
+            }
+
+            bool done = _station.Done(i), running = _station.IsRunning;
+            var stage = _station.StageOf(i);
+            float burn = _station.BurnProgress(i);
+            var shown = slot.Type;
+            if (done)
+            {
+                _station.Preview(i, _preview);
+                if (_preview.Count > 0) shown = _preview[0].Type;
+            }
+
+            float grow = over ? 3 * s : 0;
+            var food = new Rect(rect.x + 2 * s - grow, rect.y + 4 * s - grow * 2, rect.width - 4 * s + grow * 2, rect.height - 4 * s + grow * 2);
+            if (running && stage != ProcessStation.Stage.Burnt) Steam(food, i, s);
+            ItemIcons.Draw(food, shown);
+            if (slot.Count > 1) GUI.Label(new Rect(rect.x, rect.yMax - 24 * s, rect.width - 4 * s, 18 * s), slot.Count.ToString(), _count);
+
+            var bar = new Rect(rect.x + 7 * s, barY, rect.width - 14 * s, 7 * s);
+            GameUi.Rounded(bar, new Color(.07f, .035f, .015f, .92f), bar.height * .5f);
+            var inside = Shrink(bar, 1.5f * s);
+            float fill = done ? 1f : _station.Progress(i);
+            if (fill > .02f) GameUi.Rounded(new Rect(inside.x, inside.y, Mathf.Max(inside.height, inside.width * fill), inside.height), done ? Ready : Accent, inside.height * .5f);
+            // 다 된 뒤 타 들어가는 만큼 빨갛게 덮는다.
+            if (burn > 0f) GameUi.Rounded(new Rect(inside.x, inside.y, Mathf.Max(inside.height, inside.width * burn), inside.height), Burning, inside.height * .5f);
+
+            if (!over || ItemDrag.Pending) return null;
+            string name = ResourceTypeNames.Korean(shown);
+            int seconds = Mathf.CeilToInt(_station.Remaining(i));
+            bool vanishes = ProcessStation.Vanishes(slot.Recipe), burns = slot.Recipe.BurnSeconds > 0f;
+            if (e.type == EventType.MouseDown && e.button == 0)
+            {
+                TakeOut(i);
+                e.Use();
+                return null;
+            }
+            if (stage == ProcessStation.Stage.Burnt) return name + " · 눌러서 꺼내기";
+            if (!done) return name + " · " + seconds + "초 남았어요";
+            return vanishes ? name + " · " + seconds + "초 뒤 졸아 없어져요" : burns ? name + " · " + seconds + "초 뒤 타요" : name + " · 눌러서 꺼내기";
+        }
+
+        // 가운데가 진하고 가장자리로 갈수록 사라지는 빛(불빛·김). 단색 동그라미를 겹치면 테두리가 보여서 따로 만든다.
+        private static Texture2D _glow;
+
+        private static void Glow(Rect rect, Color color)
+        {
+            if (_glow == null)
+            {
+                const int size = 64;
+                _glow = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
+                var pixels = new Color[size * size];
+                for (int i = 0; i < pixels.Length; i++)
+                {
+                    float x = (i % size + .5f) / size * 2 - 1, y = (i / size + .5f) / size * 2 - 1;
+                    float a = Mathf.Clamp01(1 - Mathf.Sqrt(x * x + y * y));
+                    pixels[i] = new Color(1, 1, 1, a * a * (3 - 2 * a));
+                }
+                _glow.SetPixels(pixels);
+                _glow.Apply(false, true);
+            }
+            var old = GUI.color;
+            GUI.color = old * color;
+            GUI.DrawTexture(rect, _glow);
+            GUI.color = old;
+        }
+
+        // 익는 동안 음식에서 김이 오른다.
+        private static void Steam(Rect food, int i, float s)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            for (int k = 0; k < 3; k++)
+            {
+                float t = Mathf.Repeat(Time.unscaledTime * .45f + k / 3f + i * .21f, 1f);
+                float r = (6 + 8 * t) * s;
+                float x = food.center.x + (k - 1) * 9 * s + Mathf.Sin(t * 5f + k * 2f + i) * 3 * s, y = food.y + 14 * s - t * 24 * s;
+                Glow(new Rect(x - r, y - r, r * 2, r * 2), new Color(1f, .96f, .88f, .3f * Mathf.Sin(t * Mathf.PI)));
+            }
         }
 
         // 나무 막대(걸이). 버튼 판자 그림을 길게 쓴다.
@@ -340,25 +428,64 @@ namespace ProjectCE.Features.Inventory
             else GameUi.Solid(rect, new Color(.42f, .27f, .15f));
         }
 
-        // 타는 불은 아래를 붙인 채 위로만 일렁이고, 둘레가 은은하게 밝아진다. 꺼지면 돌과 그을린 장작만 남는다.
+        // 돌과 장작은 멈춘 그림 한 장이고, 불꽃은 미리 만들어 둔 48장(Station/Flames, 8×6)을 돌려 실제로 타오르게 한다(12-22 피드백).
+        // 장작 뒤에 큰 불꽃, 장작 앞에 작은 불꽃 둘을 두어 불이 장작을 감싼다. 꺼지면 그을린 장작과 돌만 남는다.
         private void DrawFlames(Rect rect, float s)
         {
             if (Event.current.type != EventType.Repaint) return;
-            bool lit = _station.IsRunning;
-            var picture = GameSkin.Get(lit ? "Station/CampfireOn" : "Station/CampfireOff");
-            if (picture == null) return;
-            if (lit)
+            var logs = GameSkin.Get("Station/CampfireOn");
+            if (logs == null) return;
+            var old = GUI.color;
+            float w = rect.width, h = rect.height, cx = rect.center.x;
+            // 돌 안쪽의 검은 재
+            var ash = new Rect(cx - w * .4f, rect.y + h * .48f, w * .8f, h * .46f);
+            Glow(ash, new Color(.07f, .035f, .02f, 1f));
+            Glow(ash, new Color(.07f, .035f, .02f, 1f));
+            if (!_station.IsRunning)
             {
-                float t = Time.unscaledTime;
-                float flicker = .5f + .25f * Mathf.Sin(t * 7.3f) + .25f * Mathf.Sin(t * 11.9f + 1.3f);
-                for (int i = 3; i >= 1; i--)
-                {
-                    float r = (16 + i * 12 + flicker * 5) * s;
-                    GameUi.Rounded(new Rect(rect.center.x - r, rect.center.y - r + 6 * s, r * 2, r * 2), new Color(1f, .5f, .12f, .05f + .03f * flicker), r);
-                }
-                rect.yMin -= flicker * 5 * s;
+                GUI.color = old * new Color(.42f, .4f, .42f, 1f);
+                GUI.DrawTexture(rect, logs, ScaleMode.StretchToFill, true);
+                GUI.color = old;
+                return;
             }
-            GUI.DrawTexture(rect, picture, ScaleMode.StretchToFill, true);
+            float t = Time.unscaledTime;
+            float flicker = .5f + .25f * Mathf.Sin(t * 7.3f) + .25f * Mathf.Sin(t * 11.9f + 1.3f);
+            // 석쇠 위 음식까지 불빛이 닿게 넓게 퍼진다.
+            float r = w * .64f;
+            Glow(new Rect(cx - r, rect.center.y - r, r * 2, r * 2), new Color(1f, .5f, .12f, .28f + .1f * flicker));
+            Glow(new Rect(cx - w * .32f, rect.y + h * .54f, w * .64f, h * .36f), new Color(1f, .42f, .08f, .8f + .2f * flicker));
+            var flames = GameSkin.Get("Station/Flames");
+            float bottom = rect.y + h * .8f;
+            Flame(flames, new Rect(cx - w * .475f, bottom - h * 1.18f, w * .95f, h * 1.18f), 0);
+            // 돌은 움직이지 않고 불빛만 조금씩 밝아졌다 어두워진다.
+            float light = .9f + .1f * flicker;
+            GUI.color = old * new Color(light, light, light, 1f);
+            GUI.DrawTexture(rect, logs, ScaleMode.StretchToFill, true);
+            GUI.color = old * new Color(1f, 1f, 1f, .85f);
+            Flame(flames, new Rect(cx - w * .25f, bottom - h * .43f, w * .3f, h * .42f), 17);
+            Flame(flames, new Rect(cx - w * .03f, bottom - h * .38f, w * .26f, h * .36f), 31);
+            GUI.color = old;
+            Sparks(cx, bottom - h * .25f, w, h, t, s);
+        }
+
+        private static void Flame(Texture2D sheet, Rect rect, int offset)
+        {
+            if (sheet == null) return;
+            const int cols = 8, rows = 6;
+            int frame = ((int)(Time.unscaledTime * 28f) + offset) % (cols * rows);
+            GUI.DrawTextureWithTexCoords(rect, sheet, new Rect(frame % cols / (float)cols, 1f - (frame / cols + 1f) / rows, 1f / cols, 1f / rows), true);
+        }
+
+        // 불에서 튀어 올라 사그라지는 불티.
+        private static void Sparks(float x, float y, float w, float h, float t, float s)
+        {
+            for (int i = 0; i < 7; i++)
+            {
+                float turn = t * (.45f + .07f * i) + i * .37f, k = Mathf.Repeat(turn, 1f);
+                float seed = Mathf.Repeat(Mathf.Sin((Mathf.Floor(turn) + i * 17f) * 12.99f) * 437.5f, 1f) - .5f;
+                float px = x + (seed * .4f + Mathf.Sin(k * 7f + i) * .03f) * w, py = y - k * h * 1.05f, half = (1.8f - k) * 1.3f * s;
+                Glow(new Rect(px - half, py - half, half * 2, half * 2), new Color(1f, .75f - .3f * k, .3f, 1f - k * k));
+            }
         }
 
         // 구리 통: 두꺼운 구리 테두리와 네 모서리 못.

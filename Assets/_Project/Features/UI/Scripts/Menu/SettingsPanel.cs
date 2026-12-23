@@ -265,7 +265,7 @@ namespace ProjectCE.Features.UI
             y += rows * rowH * s + 5 * s;
             string note = keyNote ?? (Waiting ? "새로 쓸 키를 누르세요 · Esc: 그만두기" : "바꿀 키를 누른 뒤 새 키를 입력하세요");
             GameUi.Text(new Rect(inner.x, y, inner.width, 18 * s), note, 10, keyNote != null || Waiting ? GameUi.Gold : GameUi.Muted);
-            GameUi.Text(new Rect(inner.x, y + 18 * s, inner.width, 18 * s), "좌클릭 공격·사용 · 우클릭 조준 · 1~0 퀵슬롯 · Esc 메뉴", 10, GameUi.Faint);
+            GameUi.Text(new Rect(inner.x, y + 18 * s, inner.width, 18 * s), "좌클릭 공격·사용 · 우클릭 조준 · 1~0 퀵슬롯 · Enter 채팅 · Esc 메뉴", 10, GameUi.Faint);
         }
 
         int SliderLine(Rect inner, int index, string name, int value, float s)

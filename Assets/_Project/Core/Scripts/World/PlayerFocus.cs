@@ -70,7 +70,10 @@ namespace ProjectCE.Core
         public static bool Placing { get; set; }
 
         /// <summary>커서가 보여야 하는 UI(가방 창·건설 모드)가 떠 있음. 사냥은 커서 잠금을 풀고 마우스 시점 회전·조준을 멈춥니다.</summary>
-        public static bool CursorWanted => CursorNeeded || BuildMenuOpen;
+        public static bool CursorWanted => CursorNeeded || BuildMenuOpen || ReviveShown;
+
+        /// <summary>부활 버튼이 떠 있음(UI 기능이 적음). 커서는 풀리지만 창이 열린 것은 아니라서 채팅과 Esc 메뉴는 그대로 열린다(12-22).</summary>
+        public static bool ReviveShown { get; set; }
 
         /// <summary>큰 지도(N)가 떠 있음(지도 기능이 적음). 지도를 끌려고 커서를 켜지만, 지도를 보면서도 걷고 헤엄칠 수 있다(12-21).</summary>
         public static bool MapOpen { get; set; }
@@ -145,6 +148,7 @@ namespace ProjectCE.Core
             DigTargeted = false;
             _tapFrame = -10;
             BuildMenuOpen = false;
+            ReviveShown = false;
             Placing = false;
         }
     }

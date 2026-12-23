@@ -23,29 +23,14 @@ namespace ProjectCE.Core
         /// <summary>GlobalConfig 1005.</summary>
         public int? EquipMaxStack => global::ProjectCE.Core.GameTables.ConfigOrNull("EquipMaxStack");
 
-        /// <summary>GlobalConfig 1006.</summary>
-        public int? PlayerMaxMvp => global::ProjectCE.Core.GameTables.ConfigOrNull("PlayerMaxMvp");
-
         /// <summary>GlobalConfig 1007.</summary>
         public int? PlayerMax => global::ProjectCE.Core.GameTables.ConfigOrNull("PlayerMax");
-
-        /// <summary>GlobalConfig 1008.</summary>
-        public int? StartShelterCount => global::ProjectCE.Core.GameTables.ConfigOrNull("StartShelterCount");
-
-        /// <summary>GlobalConfig 1009.</summary>
-        public int? WorkbenchMaxLevel => global::ProjectCE.Core.GameTables.ConfigOrNull("WorkbenchMaxLevel");
 
         /// <summary>GlobalConfig 1010.</summary>
         public int? LocalSaveInterval => global::ProjectCE.Core.GameTables.ConfigOrNull("LocalSaveInterval");
 
         /// <summary>GlobalConfig 1012.</summary>
         public int? StormNightFaintTarget => global::ProjectCE.Core.GameTables.ConfigOrNull("StormNightFaintTarget");
-
-        /// <summary>GlobalConfig 1016.</summary>
-        public int? CaptainCareFood => global::ProjectCE.Core.GameTables.ConfigOrNull("CaptainCareFood");
-
-        /// <summary>GlobalConfig 1017.</summary>
-        public int? CaptainCareWater => global::ProjectCE.Core.GameTables.ConfigOrNull("CaptainCareWater");
 
         /// <summary>GlobalConfig 1018.</summary>
         public int? BodyTempBaseTarget => global::ProjectCE.Core.GameTables.ConfigOrNull("BodyTempBaseTarget");
@@ -61,21 +46,6 @@ namespace ProjectCE.Core
 
         /// <summary>GlobalConfig 1022.</summary>
         public int? IslandSaveMax => global::ProjectCE.Core.GameTables.ConfigOrNull("IslandSaveMax");
-
-        /// <summary>GlobalConfig 1023.</summary>
-        public int? FuelCanSmall => global::ProjectCE.Core.GameTables.ConfigOrNull("FuelCanSmall");
-
-        /// <summary>GlobalConfig 1024.</summary>
-        public int? FuelCanBigTree => global::ProjectCE.Core.GameTables.ConfigOrNull("FuelCanBigTree");
-
-        /// <summary>GlobalConfig 1025.</summary>
-        public int? FuelCanBoar => global::ProjectCE.Core.GameTables.ConfigOrNull("FuelCanBoar");
-
-        /// <summary>GlobalConfig 1026.</summary>
-        public int? FuelCanWolf => global::ProjectCE.Core.GameTables.ConfigOrNull("FuelCanWolf");
-
-        /// <summary>GlobalConfig 1027.</summary>
-        public int? FuelCanCliff => global::ProjectCE.Core.GameTables.ConfigOrNull("FuelCanCliff");
 
         /// <summary>GlobalConfig 1028.</summary>
         public int? EscapeCanCount => global::ProjectCE.Core.GameTables.ConfigOrNull("EscapeCanCount");
@@ -185,9 +155,6 @@ namespace ProjectCE.Core
         /// <summary>GlobalConfig 1063.</summary>
         public int? AlphaWolfHPPerExtraPlayer => global::ProjectCE.Core.GameTables.ConfigOrNull("AlphaWolfHPPerExtraPlayer");
 
-        /// <summary>GlobalConfig 1064.</summary>
-        public int? ReviveCampfireRadius => global::ProjectCE.Core.GameTables.ConfigOrNull("ReviveCampfireRadius");
-
         /// <summary>GlobalConfig 1065.</summary>
         public int? RaftMaxRiders => global::ProjectCE.Core.GameTables.ConfigOrNull("RaftMaxRiders");
 
@@ -199,5 +166,65 @@ namespace ProjectCE.Core
 
         /// <summary>GlobalConfig 1068.</summary>
         public int? CrabRespawnDays => global::ProjectCE.Core.GameTables.ConfigOrNull("CrabRespawnDays");
+
+        /// <summary>GlobalConfig 1069.</summary>
+        public int? StaminaRunPerSec => global::ProjectCE.Core.GameTables.ConfigOrNull("StaminaRunPerSec");
+
+        /// <summary>GlobalConfig 1070.</summary>
+        public int? StaminaJumpCost => global::ProjectCE.Core.GameTables.ConfigOrNull("StaminaJumpCost");
+
+        /// <summary>GlobalConfig 1071.</summary>
+        public int? StaminaSwimPerSec => global::ProjectCE.Core.GameTables.ConfigOrNull("StaminaSwimPerSec");
+
+        /// <summary>GlobalConfig 1072.</summary>
+        public int? StaminaRegenPerSec => global::ProjectCE.Core.GameTables.ConfigOrNull("StaminaRegenPerSec");
+
+        /// <summary>GlobalConfig 1073.</summary>
+        public int? StaminaRegenDelay => global::ProjectCE.Core.GameTables.ConfigOrNull("StaminaRegenDelay");
+
+        /// <summary>GlobalConfig 1074.</summary>
+        public int? StaminaRunRestart => global::ProjectCE.Core.GameTables.ConfigOrNull("StaminaRunRestart");
+
+        /// <summary>GlobalConfig 1076.</summary>
+        public int? AutoPickupRadius => global::ProjectCE.Core.GameTables.ConfigOrNull("AutoPickupRadius");
+
+        /// <summary>GlobalConfig 1077.</summary>
+        public int? RepairCanCount => global::ProjectCE.Core.GameTables.ConfigOrNull("RepairCanCount");
+
+        /// <summary>GlobalConfig 1078.</summary>
+        public int? ReviveHPRate => global::ProjectCE.Core.GameTables.ConfigOrNull("ReviveHPRate");
+
+        /// <summary>GlobalConfig 1079.</summary>
+        public int? ReviveHPRateShelter => global::ProjectCE.Core.GameTables.ConfigOrNull("ReviveHPRateShelter");
+
+        /// <summary>GlobalConfig 1080.</summary>
+        public int? PondReaggroDelay => global::ProjectCE.Core.GameTables.ConfigOrNull("PondReaggroDelay");
+
+        /// <summary>GlobalConfig 1081.</summary>
+        public int? SharkBleedChance => global::ProjectCE.Core.GameTables.ConfigOrNull("SharkBleedChance");
+
+        /// <summary>GlobalConfig 1082.</summary>
+        public int? FatigueStartTime => global::ProjectCE.Core.GameTables.ConfigOrNull("FatigueStartTime");
+
+        /// <summary>GlobalConfig 1083.</summary>
+        public int? FatigueBlockPerSec => global::ProjectCE.Core.GameTables.ConfigOrNull("FatigueBlockPerSec");
+
+        /// <summary>GlobalConfig 1084.</summary>
+        public int? FatigueBlockMax => global::ProjectCE.Core.GameTables.ConfigOrNull("FatigueBlockMax");
+
+        /// <summary>GlobalConfig 1085.</summary>
+        public int? StaminaBlockMaxRate => global::ProjectCE.Core.GameTables.ConfigOrNull("StaminaBlockMaxRate");
+
+        /// <summary>GlobalConfig 1086.</summary>
+        public int? FatigueClearBed => global::ProjectCE.Core.GameTables.ConfigOrNull("FatigueClearBed");
+
+        /// <summary>GlobalConfig 1087.</summary>
+        public int? FatigueClearGround => global::ProjectCE.Core.GameTables.ConfigOrNull("FatigueClearGround");
+
+        /// <summary>GlobalConfig 1088.</summary>
+        public int? StormDriftWood => global::ProjectCE.Core.GameTables.ConfigOrNull("StormDriftWood");
+
+        /// <summary>GlobalConfig 1089.</summary>
+        public int? StormDriftDebris => global::ProjectCE.Core.GameTables.ConfigOrNull("StormDriftDebris");
     }
 }

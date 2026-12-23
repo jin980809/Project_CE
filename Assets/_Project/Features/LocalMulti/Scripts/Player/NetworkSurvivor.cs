@@ -183,6 +183,7 @@ namespace ProjectCE.Features.LocalMulti
             {
                 FollowLocalSurvivor();
                 ReportDown();
+                ReportReviveAsked();
 #if UNITY_EDITOR
                 ReportDebugTravel();
 #endif
@@ -751,6 +752,7 @@ namespace ProjectCE.Features.LocalMulti
 
         private void OnGUI()
         {
+            if (ProjectCE.Shared.UI.GameUi.Covered) return;
             if (isLocalPlayer || string.IsNullOrEmpty(_nickname)) return;
             // 말풍선 이름표가 떠 있으면 닉네임이 두 번 보이지 않게 숨긴다(12-22). "(기절)"은 가리면 안 되므로 기절 중에는 그대로 둔다.
             if (!_down && _bubbles != null && _bubbles.Named) return;

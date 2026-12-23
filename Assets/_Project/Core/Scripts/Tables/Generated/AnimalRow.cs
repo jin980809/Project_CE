@@ -60,11 +60,6 @@ namespace ProjectCE.Core
         /// <summary>CarryItemID가 가리키는 Item 행. 없으면 null.</summary>
         public global::ProjectCE.Core.ItemRow CarryItem => CarryItemID != 0 ? new global::ProjectCE.Core.ItemRow(_row.Set.Row("Item", CarryItemID)) : null;
 
-        /// <summary>Integer, x100 저장 (실제 값은 ÷100), 최소 0, 비어 있을 수 있음(null).</summary>
-        public int? PinATKPerSec => _row.IntOrNull("PinATKPerSec");
-        /// <summary>실제 값: PinATKPerSec ÷ 100 (예: 500 → 5.0).</summary>
-        public float? PinATKPerSecValue => _row.ScaledOrNull("PinATKPerSec");
-
         /// <summary>Integer, 최소 0, Item 표의 ID, 비어 있을 수 있음(null).</summary>
         public int? Drop1ItemID => _row.IntOrNull("Drop1ItemID");
         /// <summary>Drop1ItemID가 가리키는 Item 행. 없으면 null.</summary>

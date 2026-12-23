@@ -96,10 +96,10 @@ powershell -ExecutionPolicy Bypass -File Server/deploy/deploy.ps1 -HostName <탄
 | POST 🔒 | `/api/v1/rooms/{roomId}/tickets/verify` | 참가표 확인 (방장). 주인의 계정 번호·닉네임을 받고 월드 참여 기록을 남김. 참가표는 서버 메모리에만 있어 재시작하면 다시 참가해야 함 |
 | POST 🔒 | `/api/v1/rooms/{roomId}/heartbeat` | 방장이 주기적으로 인원·버틴 일수·출발 여부 갱신. 끊기면 목록에서 빠짐 |
 | POST 🔒 | `/api/v1/rooms/{roomId}/close` | 방 닫기 (방장) |
-| GET 🔒 | `/api/v1/worlds` | 내 월드 목록 (최대 3개). 섬 시드·생성기 버전, 칸별 저장 번호·크기·SHA-256·버틴 일수 |
+| GET 🔒 | `/api/v1/worlds` | 내 월드 목록 (최대 3개). 섬 시드·생성기 버전, 탈출 여부(`escaped`), 칸별 저장 번호·크기·SHA-256·버틴 일수 |
 | POST 🔒 | `/api/v1/worlds` | 월드 만들기 (섬 시드는 서버가 정함) |
 | DELETE 🔒 | `/api/v1/worlds/{worldId}` | 월드 삭제 (클라우드 저장본도 삭제, 열린 방은 닫힘) |
-| PUT 🔒 | `/api/v1/worlds/{worldId}/saves/{slot}` | 저장본 올리기 (`slot` = `latest` 또는 `morning`). 본문 = gzip 파일, 헤더 `X-Save-Index`, `X-Days-Survived`, `X-Gen-Version`(섬 생성기 버전) |
+| PUT 🔒 | `/api/v1/worlds/{worldId}/saves/{slot}` | 저장본 올리기 (`slot` = `latest` 또는 `morning`). 본문 = gzip 파일, 헤더 `X-Save-Index`, `X-Days-Survived`, `X-Gen-Version`(섬 생성기 버전), 탈출한 섬이면 `X-Escaped: true` |
 | GET 🔒 | `/api/v1/worlds/{worldId}/saves/{slot}` | 저장본 받기. 헤더 `X-Save-Index`, `X-Days-Survived`, `X-Save-Sha256` |
 | GET | `/tables` | 기획 수치표 업로드 페이지 (브라우저) |
 | POST | `/api/v1/tables/current` | 이 빌드가 읽을 수 있는 가장 새 표. 없으면 204 |
@@ -107,7 +107,8 @@ powershell -ExecutionPolicy Bypass -File Server/deploy/deploy.ps1 -HostName <탄
 | 🔒 기획자 | `/api/v1/tables/admin/...` | 엑셀 올리기·검사, 비교, 배포·되돌리기, 원본 받기 |
 
 방 설정(최대 인원 6, 하트비트 주기 10초, 끊김 판단 30초, 지난 방 기록 보관 7일 등)은 `appsettings.json`의 `"Room"` 구역에서 바꿉니다 (`Rooms/RoomOptions.cs`).
-닫히거나 방장이 사라진 지 7일이 지난 방 기록은 서버가 하루에 한 번 지웁니다 (`Rooms/RoomCleanup.cs`). 월드와 저장본은 지우지 않습니다.
+닫히거나 방장이 사라진 지 7일이 지난 방 기록은 서버가 하루에 한 번 지웁니다 (`Infrastructure/DailyCleanup.cs`). 월드와 저장본은 지우지 않습니다.
+같은 때에 끝난 지 7일이 지난 로그인 기록(`Account:SessionKeepDays`)과 24시간이 지난 올리다 만 저장 파일(`World:AbandonedUploadHours`)도 지웁니다.
 방을 만들 때 `worldId`를 넣으면 그 월드의 참여 기록이 남고, 방 목록의 `joined`·`lastPlayedAt`이 채워집니다. (지금은 비워도 됨: 임시 로비용)
 
 기획 수치표 배포:

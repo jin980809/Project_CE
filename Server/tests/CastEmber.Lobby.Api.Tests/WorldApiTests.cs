@@ -10,6 +10,7 @@ using CastEmber.Lobby.Api.Rooms;
 using CastEmber.Lobby.Api.Worlds;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace CastEmber.Lobby.Api.Tests;
 
@@ -95,6 +96,26 @@ public class WorldApiTests(LobbyApiFactory factory)
         var saved = (await ListWorlds(owner.Token)).Single();
         Assert.Equal(created.Seed, saved.Seed);
         Assert.Equal(12, saved.GenVersion);
+    }
+
+    [Fact]
+    public async Task 탈출했다고_올린_월드는_그_뒤로도_탈출한_섬으로_남는다()
+    {
+        var owner = await NewPlayer();
+        var world = await CreateWorld(owner.Token, "탈출 섬");
+        var other = await CreateWorld(owner.Token, "남은 섬");
+        Assert.False(world.Escaped);
+
+        // 헤더를 모르는 예전 빌드
+        Assert.Equal(HttpStatusCode.OK, (await Upload(owner.Token, world.WorldId, "latest", Gzip("{}"), 1, 0)).StatusCode);
+        Assert.All(await ListWorlds(owner.Token), w => Assert.False(w.Escaped));
+
+        Assert.Equal(HttpStatusCode.OK, (await Upload(owner.Token, world.WorldId, "latest", Gzip("{}"), 2, 3, escaped: true)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Upload(owner.Token, world.WorldId, "morning", Gzip("{}"), 3, 4, escaped: false)).StatusCode);
+
+        var worlds = await ListWorlds(owner.Token);
+        Assert.True(worlds.Single(w => w.WorldId == world.WorldId).Escaped);
+        Assert.False(worlds.Single(w => w.WorldId == other.WorldId).Escaped);
     }
 
     [Fact]
@@ -245,6 +266,36 @@ public class WorldApiTests(LobbyApiFactory factory)
 
     private sealed record Player(string Token, string Nickname);
 
+    [Fact]
+    public async Task 오래된_임시_파일만_지우고_저장본은_남긴다()
+    {
+        var owner = await NewPlayer();
+        var world = await CreateWorld(owner.Token, "정리할 섬");
+        (await Upload(owner.Token, world.WorldId, "morning", Gzip("{}"), 1, 1)).EnsureSuccessStatusCode();
+        var dir = Path.Combine(factory.SaveRoot, world.WorldId.ToString());
+        var saved = Directory.GetFiles(dir);
+        Assert.Equal(2, saved.Length);
+        var old = Path.Combine(dir, "upload-old.tmp");
+        var oldCopy = Path.Combine(dir, "upload-old.tmp.morning");
+        var uploading = Path.Combine(dir, "upload-now.tmp");
+        foreach (var file in new[] { old, oldCopy, uploading })
+        {
+            await File.WriteAllTextAsync(file, "x");
+        }
+
+        // 저장본은 아무리 오래돼도 지우면 안 된다.
+        foreach (var file in saved.Append(old).Append(oldCopy))
+        {
+            File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddDays(-30));
+        }
+
+        var deleted = factory.Services.GetRequiredService<ISaveStorage>().DeleteAbandoned(DateTime.UtcNow.AddHours(-24));
+
+        Assert.Equal(2, deleted);
+        Assert.Equal(saved.Append(uploading).Order(), Directory.GetFiles(dir).Order());
+        File.Delete(uploading);
+    }
+
     private async Task<Player> NewPlayer()
     {
         var loginId = "w" + Guid.NewGuid().ToString("N")[..12];
@@ -276,7 +327,7 @@ public class WorldApiTests(LobbyApiFactory factory)
         return rooms!.SingleOrDefault(r => r.RoomId == roomId);
     }
 
-    private Task<HttpResponseMessage> Upload(string token, long worldId, string slot, byte[] file, long? saveIndex, int days, HttpClient? client = null, int? genVersion = GenVersion)
+    private Task<HttpResponseMessage> Upload(string token, long worldId, string slot, byte[] file, long? saveIndex, int days, HttpClient? client = null, int? genVersion = GenVersion, bool? escaped = null)
     {
         var request = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/worlds/{worldId}/saves/{slot}");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -289,6 +340,11 @@ public class WorldApiTests(LobbyApiFactory factory)
         if (genVersion is { } gen)
         {
             request.Headers.Add(WorldEndpoints.GenVersionHeader, gen.ToString());
+        }
+
+        if (escaped is { } flag)
+        {
+            request.Headers.Add(WorldEndpoints.EscapedHeader, flag ? "true" : "false");
         }
 
         request.Content = new ByteArrayContent(file);

@@ -332,6 +332,16 @@ public sealed class AccountService(
         worlds.DeleteSaveFiles(ownedWorlds);
     }
 
+    /// <summary>만료되거나 끊긴 지 오래된 로그인 기록을 지우고 지운 개수를 돌려준다. 지금 쓰는 로그인은 건드리지 않는다.</summary>
+    public async Task<int> DeleteOldSessionsAsync(CancellationToken ct)
+    {
+        await using var connection = await db.OpenAsync(ct);
+        return await connection.ExecuteAsync(new CommandDefinition(
+            "DELETE FROM auth_session WHERE expires_at < @Before OR revoked_at < @Before",
+            new { Before = UtcNow.AddDays(-Math.Max(1, Options.SessionKeepDays)) },
+            cancellationToken: ct));
+    }
+
     private static Task<AccountRow?> FindActiveByLoginIdAsync(MySqlConnection connection, string loginId) =>
         connection.QuerySingleOrDefaultAsync<AccountRow>(
             AccountSelect + " WHERE login_id = @LoginId AND status = @Active",

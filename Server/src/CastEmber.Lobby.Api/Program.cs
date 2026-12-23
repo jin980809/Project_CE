@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Threading.RateLimiting;
 using CastEmber.Lobby.Api.Accounts;
+using CastEmber.Lobby.Api.Infrastructure;
 using CastEmber.Lobby.Api.Infrastructure.Database;
 using CastEmber.Lobby.Api.Infrastructure.Errors;
 using CastEmber.Lobby.Api.Rooms;
@@ -28,12 +29,12 @@ builder.Services.AddSingleton<AccountService>();
 builder.Services.Configure<RoomOptions>(builder.Configuration.GetSection(RoomOptions.SectionName));
 builder.Services.AddSingleton<JoinTickets>();
 builder.Services.AddSingleton<RoomService>();
-builder.Services.AddHostedService<RoomCleanup>();
 builder.Services.Configure<WorldOptions>(builder.Configuration.GetSection(WorldOptions.SectionName));
 builder.Services.AddSingleton<ISaveStorage, FileSaveStorage>();
 builder.Services.AddSingleton<WorldService>();
 builder.Services.Configure<TableOptions>(builder.Configuration.GetSection(TableOptions.SectionName));
 builder.Services.AddSingleton<TableService>();
+builder.Services.AddHostedService<DailyCleanup>();
 
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddProblemDetails();

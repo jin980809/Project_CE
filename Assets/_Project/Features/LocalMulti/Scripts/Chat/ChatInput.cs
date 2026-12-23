@@ -39,7 +39,7 @@ namespace ProjectCE.Features.LocalMulti
             var keyboard = Keyboard.current;
             if (keyboard == null || _avatar == null) return;
             // 가방 창이 열리거나 기믹 연출이 시작되면 그쪽이 먼저다.
-            bool blocked = PlayerFocus.CursorWanted || GimmickCutscene.Playing || LocalIslandBootstrap.LocalSurvivor == null;
+            bool blocked = PlayerFocus.CursorWanted && !PlayerFocus.ReviveShown || GimmickCutscene.Playing || ProjectCE.Shared.UI.GameUi.Covered || LocalIslandBootstrap.LocalSurvivor == null;
             bool wasBlocked = _blockedLastFrame;
             _blockedLastFrame = blocked;
             // 글 칸이 받는 키 대신 키보드를 직접 본다. 누르고 있을 때 반복되는 Enter로 열렸다 닫혔다 하지 않게.
@@ -111,7 +111,7 @@ namespace ProjectCE.Features.LocalMulti
 
         private void OnGUI()
         {
-            if (!_open) return;
+            if (!_open || ProjectCE.Shared.UI.GameUi.Covered) return;
             var e = Event.current;
             // Enter·Tab·Esc가 글자로 들어가지 않게, 커서가 잠겨 있을 때의 클릭이 글자 사이 커서를 옮기지 않게 여기서 거른다.
             if (e.type == EventType.KeyDown && IsControlKey(e) || e.isMouse && Cursor.lockState == CursorLockMode.Locked) e.Use();

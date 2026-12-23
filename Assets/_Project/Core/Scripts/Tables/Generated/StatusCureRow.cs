@@ -28,7 +28,7 @@ namespace ProjectCE.Core
         /// <summary>TargetEffectID가 가리키는 StatusEffect 행. 없으면 null.</summary>
         public global::ProjectCE.Core.StatusEffectRow TargetEffect => TargetEffectID != 0 ? new global::ProjectCE.Core.StatusEffectRow(_row.Set.Row("StatusEffect", TargetEffectID)) : null;
 
-        /// <summary>Text, 허용 값 Remove|RemainRate|DecayRate|SetRemain, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
+        /// <summary>Text, 허용 값 Remove|RemainRate|DecayRate|SetRemain|LieInShelter, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
         public string CureType => _row.Text("CureType");
 
         /// <summary>Integer, 최소 0, 비어 있으면(기획 미정) 읽을 때 오류.</summary>
