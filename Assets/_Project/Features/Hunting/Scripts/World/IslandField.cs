@@ -656,6 +656,7 @@ namespace ProjectCE.Features.Hunting
             Vector3 delta = hit.point - from;
             if (delta.sqrMagnitude > .000001f &&
                 world.Obstacle(new Ray(from + Vector3.up * .065f, delta.normalized), delta.magnitude + .09f)) return false;
+            if (SmallWallAhead(from, delta, delta.magnitude + .14f)) return false;
             next = hit.point;
             up = hit.normal;
             return true;
@@ -740,6 +741,8 @@ namespace ProjectCE.Features.Hunting
                     var way = Quaternion.Euler(0, (spoke + ring * .5f) * 360f / UnwedgeSpokes, 0) * Vector3.forward;
                     // 몸통이 줄기와 겹치는 자리로 옮기면 또 끼므로 몸이 들어갈 자리(AnimalFits)만 고른다(12-17).
                     if (!LandHit(from + way * reach, out var hit) || hit.normal.y < .76f || !OpenAround(hit.point) || RockOver(hit.point, BoarRock) || !AnimalFits(hit.point)) continue;
+                    // 벽에 막힌 짐승을 벽 너머로 빼내지 않는다.
+                    if (WallAhead(from, way, reach)) continue;
                     free = hit.point;
                     normal = hit.normal;
                     return true;
@@ -912,7 +915,8 @@ namespace ProjectCE.Features.Hunting
             var delta = to - from; delta.y = 0;
             // Too short a move has no direction to check.
             if (delta.sqrMagnitude < 1e-8f) return true;
-            return !world.Obstacle(new Ray(from + Vector3.up * .32f, delta.normalized), delta.magnitude + .11f);
+            return !world.Obstacle(new Ray(from + Vector3.up * .32f, delta.normalized), delta.magnitude + .11f)
+                && !SmallWallAhead(from, delta, delta.magnitude + HareNose);
         }
 
 
@@ -1342,11 +1346,11 @@ namespace ProjectCE.Features.Hunting
             if (over <= 0 || Health.Fainted) return;
             float damage = over * t.FallDamagePerMeter;
             if (!Health.TakeDamage(damage, _player.position)) return;
+            RememberHurt($"떨어짐({height:0.0}m)", damage);
             if (height >= t.FractureFallHeight && footwear != null && footwear.FellHard())
                 camp?.Notify("신고 있던 신발이 다 닳아 부서졌어요");
             // 기절할 만큼 다쳤으면 깨어날 때 상태이상이 처음으로 돌아가므로 골절은 걸지 않는다.
             if (Health.Fainted || height < t.FractureFallHeight)
-            RememberHurt($"떨어짐({height:0.0}m)", damage);
             {
                 camp?.Notify("높은 곳에서 떨어져 다쳤어요 (체력 -" + Mathf.CeilToInt(damage) + ")");
                 return;
@@ -3894,11 +3898,11 @@ namespace ProjectCE.Features.Hunting
             if (!HuntInput.DebugHurtPressed || Health.Fainted) return;
             bool wasBleeding = Vitals.Bleeding;
             if (!Vitals.TakeDamage(DebugHurtAmount, _player.position)) return;
+            RememberHurt("테스트 키(F11)", DebugHurtAmount);
             camp.Notify("[테스트] HP -" + DebugHurtAmount + (!wasBleeding && Vitals.Bleeding ? " · 출혈!" : ""));
         }
 
         // 테스트용 날씨 바꾸기(에디터에서만 F12). 날씨 시스템(S-03)이 생기면 그쪽 값으로 바꾼다.
-            RememberHurt("테스트 키(F11)", DebugHurtAmount);
         void DebugWeather()
         {
             if (!HuntInput.DebugWeatherPressed) return;
@@ -4013,11 +4017,11 @@ namespace ProjectCE.Features.Hunting
         {
             if (Health.Fainted && !wasFainted)
             {
+                LogFaint();
                 if (aiming) SetAiming(false);
                 butchering = false;
                 treating = false;
                 rest = RestPose.None;
-                LogFaint();
             }
             wasFainted = Health.Fainted;
             UpdateFaintWait();
@@ -4310,6 +4314,7 @@ namespace ProjectCE.Features.Hunting
                 if (BodyBlocked(center, ray, reach)) return false;
                 if (!BodyLeaves(center, hit.point + Vector3.up * AnimalBodyLift)) return false;
                 if (!ForkClear(from, hit.point)) return false;
+                if (WallAhead(from, ray, reach) || !LeavesWall(from, hit.point)) return false;
             }
             next = hit.point;
             up = hit.normal;
@@ -4384,7 +4389,8 @@ namespace ProjectCE.Features.Hunting
         bool AnimalFits(Vector3 ground) =>
             !Physics.CheckSphere(ground + Vector3.up * AnimalBodyLift, AnimalBody, world.ObstacleMask, QueryTriggerInteraction.Ignore)
             // 어느 쪽을 보고 서도 몸·머리가 나무 둘레(TreeRing) 안에 들지 않는 자리만 고른다(생겨난 뒤 방향은 아무렇게나 정해진다).
-            && !ForkAway(ground, Vector3.zero, out _);
+            && !ForkAway(ground, Vector3.zero, out _)
+            && !InWall(ground);
 
         // ---- 나무 가운데 기둥: 짐승은 기둥만 막히고 뿌리·갈래는 지나간다 (12-17 처음, 12-18 다시)
         // 벨 수 있는 나무는 ResourceNode가 보이는 줄기·가지 모양 그대로의 메시 충돌체(TrunkCollider, 오목함)를 쓴다(12-14, 화살용).
@@ -4640,13 +4646,13 @@ namespace ProjectCE.Features.Hunting
         {
             bool wasBleeding = Vitals.Bleeding;
             if (!Vitals.TakeDamage(damage, from, canBleed: true)) return false;
+            RememberHurt(source ?? AttackerAt(from), damage);
             // 맞아도 움찔 동작(IP_hit)은 틀지 않는다(12-16 사용자). 1.97초짜리 온몸 동작이라 밀려난 뒤 걸으면서도
             // 아파하는 자세가 이어져 발이 미끄러졌다. 맞은 것은 밀려남·빨간 번쩍임·체력 바로 보인다.
             if (!wasBleeding && Vitals.Bleeding) camp.Notify("피를 흘리고 있어요! " + TreatHint().Trim());
             if (aiming) SetAiming(false);
             butchering = false;
             // 줍는 중이거나 늑대에게 깔려 있으면 밀지 않는다(깔려 있으면 화면만 흔들림: 참가자가 방장 늑대에게 물릴 때).
-            RememberHurt(source ?? AttackerAt(from), damage);
             if (Pinned) pinShake = 1;
             if (Picking || Pinned) return true;
             push.y = 0;

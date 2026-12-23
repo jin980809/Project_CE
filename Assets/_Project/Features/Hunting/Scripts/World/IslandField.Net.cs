@@ -115,6 +115,8 @@ namespace ProjectCE.Features.Hunting
         // 멧돼지가 노린 사람이 다른 참가자면 그 사람 PC에 피해를 넘긴다. 맞았는지(무적 시간)는 그쪽이 정한다.
         internal bool Gore(Vector3 from, Vector3 push, float damage, Vector3 target)
         {
+            // 벽·목책 너머의 사람은 물거나 들이받지 못한다(12-22).
+            if (WallBetween(from, target)) return false;
             foreach (var p in peers)
                 if ((p.Position - target).sqrMagnitude < 1e-6f)
                 {

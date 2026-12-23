@@ -52,7 +52,7 @@ namespace ProjectCE.Features.Hunting
         /// </summary>
         internal bool TryPin(FieldWolf wolf, Vector3 target)
         {
-            if (RemoteWildlife || PinnedBy(wolf)) return false;
+            if (RemoteWildlife || PinnedBy(wolf) || WallBetween(wolf.Body.position, target)) return false;
             if ((target - _player.position).sqrMagnitude < 1e-6f)
             {
                 if (!CanBePinned()) return false;

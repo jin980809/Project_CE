@@ -752,6 +752,8 @@ namespace ProjectCE.Features.Hunting
             }
             var gap = player - Nose; gap.y = 0;
             if (gap.magnitude >= BiteStart) return;
+            // 벽·목책 너머로는 물지 않고 돌아 들어갈 길을 찾는다(12-22).
+            if (island.WallBetween(body.position, player)) return;
             // 무리면 한 번에 한 마리만 문다. 다른 늑대가 막 물었으면 둘레를 돈다.
             if (Pack != null && !Pack.CanBite) { BeginCircle(); return; }
             if (Pack != null) Pack.LastBite = Time.time;
