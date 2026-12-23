@@ -684,6 +684,8 @@ namespace ProjectCE.Features.LocalMulti
             _blend = Mathf.MoveTowards(_blend, walking ? 1f : 0f, dt * 8f);
 
             _motion.Want = activity;
+            // 그 사람이 이동 키로 동작을 끊고 걷기 시작했으면 여기서도 남은 끝 클립을 끊는다(앉은 채 미끄러지지 않게).
+            if (walking) _motion.Cut(activity);
             _motion.Mood = (SurvivorMotion.Style)_mood;
             _motion.Crouch = _crouch / (float)CrouchSteps;
             // 헤엄은 움직이는 만큼 힘껏 젓는다(내 화면의 IslandField와 같은 규칙).
@@ -711,7 +713,7 @@ namespace ProjectCE.Features.LocalMulti
             if (_heldView != null)
             {
                 _heldView.SetRemote(_heldItem >= 0 && !_down ? (ResourceType)_heldItem : (ResourceType?)null, _stow, _motion.Shown == SurvivorMotion.Activity.Chop,
-                    _gear != null && _gear.ToolSwinging, climbing);
+                    _gear != null && _gear.ToolSwinging, climbing || _motion.Shown == SurvivorMotion.Activity.FireStick);
                 _heldView.Refresh();
             }
         }

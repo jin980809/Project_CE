@@ -794,7 +794,18 @@ namespace ProjectCE.Features.Hunting
             if (!RemoteWildlife && bushes.TryClearBare(out var key) && wildlifeRole == WildlifeRole.Host) BushCleared?.Invoke(key, BerryBushes.ClearSeconds);
         }
 
+        // 손이 열매에 닿는 순간 딴다. 뻗는 사이 다른 사람이 먼저 땄으면 아무것도 얻지 못한다.
         void TryPickBerries(int bush)
+        {
+            var key = bushes.KeyOf(bush);
+            ReachIntoBush(bush, () =>
+            {
+                int now = bushes.IndexOf(key);
+                if (now >= 0 && bushes.Ready(now)) ClaimBerries(now);
+            });
+        }
+
+        void ClaimBerries(int bush)
         {
             if (RemoteWildlife)
             {
@@ -859,7 +870,7 @@ namespace ProjectCE.Features.Hunting
             {
                 pendingBush = new Vector3Int(int.MinValue, 0, 0);
                 int bush = bushes.IndexOf(key);
-                if (bush >= 0 && !ActionBusy && !Health.Fainted)
+                if (bush >= 0 && !Health.Fainted)
                 {
                     PickBerries(bush);
                     return;

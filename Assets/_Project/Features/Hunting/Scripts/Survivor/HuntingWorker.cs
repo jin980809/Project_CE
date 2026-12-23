@@ -12,13 +12,14 @@ namespace ProjectCE.Features.Hunting
     public sealed class HuntingWorker : MonoBehaviour, IConstructionWorker, IGatherWorker, ICraftWorker, IEater, IHeldItemUse
     {
         [SerializeField] private IslandField _field;
-        // 재료를 줍는 동안 멈춰 있는 시간(초). 줍기 동작이 생기면 그 길이에 맞춥니다.
-        [SerializeField, Min(.1f)] private float _pickupDuration = .8f;
+        // 재료를 줍는 동안 멈춰 있는 시간(초). 줍기 클립 길이(SurvivorMotion의 Gather)와 맞춘다.
+        // 12-23: .8에서 줄이면서 이름을 바꿨다(씬에 저장된 예전 값이 남아 있어도 새 기본값을 쓰게).
+        [SerializeField, Min(.1f)] private float _pickupSeconds = .6f;
         private bool _building;
         private bool _chopping;
         // 삽으로 땅 파는 중(12-10, ShovelDigger).
         private bool _digging;
-        internal bool HandsOnLadder => _field != null && _field.HandsOnLadder;
+        internal bool HandsOnLadder => _field != null && (_field.HandsOnLadder || _field.RubbingSticks);
         internal bool IsPlayingChop => _field != null && _field.IsPlayingChop;
         /// <summary>도끼·곡괭이·삽을 내려찍는 중(12-11). 손에 든 도구 모델이 휘두르는 손을 따라가게 한다.</summary>
         internal bool IsSwingingTool => _field != null && _field.ToolSwingPhase >= 0;
@@ -47,7 +48,7 @@ namespace ProjectCE.Features.Hunting
             return reason == null && _field.CanEat(food, out reason);
         }
 
-        void IEater.Eat(ResourceType food) => _field?.Eat(food);
+        void IEater.Eat(ResourceType food) => _field?.StartEating(food);
 
         // 들고 좌클릭(퀵슬롯): 모닥불에 넣기·붕대 치료·바닷물로 씻기·그릇으로 물 뜨기는 생존자(IslandField)가 한다.
         bool IHeldItemUse.CanUseHeld(ResourceType type, out string hint)
@@ -149,9 +150,9 @@ namespace ProjectCE.Features.Hunting
         public float PlayPickup(Vector3 lookAt)
         {
             Face(lookAt);
-            _pickupUntil = Time.time + _pickupDuration;
+            _pickupUntil = Time.time + _pickupSeconds;
             RefreshLock();
-            return _pickupDuration;
+            return _pickupSeconds;
         }
 
         private void Face(Vector3 lookAt)

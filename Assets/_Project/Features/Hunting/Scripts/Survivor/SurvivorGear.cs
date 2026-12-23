@@ -64,6 +64,7 @@ namespace ProjectCE.Features.Hunting
         readonly SurvivorBlade spear;
         readonly SurvivorTorch torch;
         readonly SurvivorRod rod;
+        readonly KindlingProps kindling;
         Quaternion look;
         bool lookSet;
         int swings = int.MinValue;
@@ -84,6 +85,7 @@ namespace ProjectCE.Features.Hunting
             spear = new SurvivorBlade(body, paint);
             torch = new SurvivorTorch(body, paint);
             rod = new SurvivorRod(body, paint);
+            kindling = new KindlingProps(body, paint);
             hips = SurvivorBody.RequiredBone(body, "Hips");
             facing = Quaternion.Inverse(hips.rotation) * body.rotation;
         }
@@ -132,6 +134,7 @@ namespace ProjectCE.Features.Hunting
             archer.Javelin(spearRaise, hurl, look);
             archer.ToolSwing(chop);
             archer.Pose(look, archer.Shoulders + look * Vector3.forward * 30);
+            kindling.Tick(motion);
 
             bool torchHeld = state.Held == Hand.Torch && !swimming;
             if (torchHeld && !torch.Held) torch.Light(true);
@@ -224,6 +227,7 @@ namespace ProjectCE.Features.Hunting
             spear.Dispose();
             torch.Dispose();
             rod.Dispose();
+            kindling.Dispose();
             foreach (var t in hares) if (t) Object.Destroy(t.gameObject);
             foreach (var t in rats) if (t) Object.Destroy(t.gameObject);
             if (paint) Object.Destroy(paint);

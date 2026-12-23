@@ -188,7 +188,7 @@ namespace ProjectCE.Features.Inventory
             if (UsedByOthers(type)) return null;
             foreach (var use in _uses)
                 if (use != null && use.CanUseHeld(type, out var hint)) return hint;
-            if (Food.IsFood(type)) return Food.IsDrink(type) ? "[좌클릭] 마시기" : "[좌클릭] 먹기";
+            if (Food.IsFood(type)) return Food.IsDrink(type) ? "[좌클릭 길게] 마시기" : "[좌클릭 길게] 먹기";
             var facility = Facilities.KindFor(type);
             if (facility != FacilityKind.None)
                 return Facilities.TryGet(facility, out var builder) && builder is IFacilityFixedSpot spot ? spot.Guide : null; // 미리보기 안내는 FacilityPlacement가 띄운다
@@ -212,7 +212,7 @@ namespace ProjectCE.Features.Inventory
             }
         }
 
-        // 1개 먹는다(마신다). 못 먹으면 까닭을 잠깐 보여 준다.
+        // 1개 먹기(마시기) 시작한다. 가방에서 빼는 것은 삼키는 순간 생존자 쪽이 한다. 못 먹으면 까닭을 잠깐 보여 준다.
         private void EatFrom(ResourceType food)
         {
             if (_eater == null || _inventory == null || _inventory.Get(food) <= 0) return;
@@ -221,7 +221,7 @@ namespace ProjectCE.Features.Inventory
                 ShowMessage(reason);
                 return;
             }
-            if (_inventory.TrySpend(new[] { new ResourceCost(food, 1) }, null)) _eater.Eat(food);
+            _eater.Eat(food);
         }
 
         internal void ShowMessage(string text)
