@@ -28,6 +28,9 @@ namespace ProjectCE.Features.Construction
         private float _reclaimMessageUntil;
         private GUIStyle _reclaimStyle;
         private readonly RaycastHit[] _lookHits = new RaycastHit[16];
+        // 조준선이 낮은 시설 위로 이만큼(m)까지 지나가면 그 시설을 보는 것으로 친다.
+        private const float OverLook = .8f;
+        private readonly Collider[] _nearFacilities = new Collider[64];
         private readonly OutlineMarker _reclaimOutline = new OutlineMarker();
 
         private void Update()
@@ -82,6 +85,7 @@ namespace ProjectCE.Features.Construction
         {
             site = null;
             other = null;
+            _reclaimFar = false;
             if (_camera == null) _camera = Camera.main;
             if (_camera == null) return;
             var pointer = Cursor.lockState == CursorLockMode.Locked
@@ -100,6 +104,50 @@ namespace ProjectCE.Features.Construction
                 best = hit.distance;
                 first = hit.collider;
             }
+            FindHit(first, out site, out other);
+            // 지붕 아래에서는 시점이 낮고 내려다보는 각도가 묶여, 조준선이 작업대·상자 위로 지나가 뒤 벽을 가리킨다(12-22 사용자: 회수 안 됨).
+            // 커서로 직접 가리킬 때는 보정하지 않는다.
+            if (Cursor.lockState != CursorLockMode.Locked) return;
+            bool reachable = (site != null || other != null) && !_reclaimFar;
+            if (reachable && other != null && !(other is PlacedBoard)) return;
+            var low = FacilityUnder(ray, reachable ? best : float.MaxValue);
+            if (low == null) return;
+            site = null;
+            other = low;
+            _reclaimFar = false;
+        }
+
+        // 조준선 바로 아래, 손 닿는 곳에 있는 시설 중 가장 가까운 것. limit: 조준선이 닿은 곳까지의 거리(그 뒤의 것은 고르지 않음).
+        private MonoBehaviour FacilityUnder(Ray ray, float limit)
+        {
+            var me = _worker.WorkerTransform.position;
+            var flat = new Vector3(ray.direction.x, 0f, ray.direction.z);
+            float pace = flat.magnitude;
+            if (pace < .05f) return null;
+            flat /= pace;
+            MonoBehaviour best = null;
+            float nearest = float.MaxValue;
+            int count = Physics.OverlapSphereNonAlloc(me + Vector3.up * .8f, _workRange + 1.5f, _nearFacilities, ~(1 << 2), QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                var hit = _nearFacilities[i];
+                if (!(hit.GetComponentInParent<IDemolishable>() is MonoBehaviour facility) || facility is PlacedBoard || !facility.isActiveAndEnabled) continue;
+                var bounds = hit.bounds;
+                // 내 몸에서 조준선 쪽으로 수평으로 뻗어 시설에 닿는 곳.
+                if (!hit.Raycast(new Ray(new Vector3(me.x, bounds.center.y, me.z), flat), out var touch, _workRange + 1.5f) || touch.distance >= nearest) continue;
+                float along = Vector3.Dot(touch.point - ray.origin, flat) / pace;
+                if (along > limit || ray.GetPoint(along).y - bounds.max.y > OverLook || !InWorkRange((IDemolishable)facility)) continue;
+                nearest = touch.distance;
+                best = facility;
+            }
+            return best;
+        }
+
+        // 조준선이 닿은 물체가 회수할 수 있는 것이면 담는다.
+        private void FindHit(Collider first, out ConstructionSite site, out MonoBehaviour other)
+        {
+            site = null;
+            other = null;
             if (first == null) return;
             var found = first.GetComponentInParent<ConstructionSite>();
             if (found != null)
