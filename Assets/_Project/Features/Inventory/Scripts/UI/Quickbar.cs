@@ -30,7 +30,7 @@ namespace ProjectCE.Features.Inventory
         private FacilityPlacement _placement;
         private readonly List<IHeldItemUse> _uses = new List<IHeldItemUse>();
         private int _selected = -1;
-        private GUIStyle _number, _name, _count, _note, _hintStyle;
+        private GUIStyle _number, _name, _count;
         private string _hint;
         private float _nextHint;
 
@@ -266,8 +266,6 @@ namespace ProjectCE.Features.Inventory
                 _number = new GUIStyle(GUI.skin.label) { font = GameUi.BoldFont, alignment = TextAnchor.UpperLeft };
                 _name = new GUIStyle(GUI.skin.label) { font = GameUi.Font, alignment = TextAnchor.LowerCenter };
                 _count = new GUIStyle(GUI.skin.label) { font = GameUi.BoldFont, alignment = TextAnchor.UpperRight };
-                _note = new GUIStyle(GUI.skin.label) { font = GameUi.BoldFont, alignment = TextAnchor.MiddleCenter };
-                _hintStyle = new GUIStyle(_note);
             }
             _number.fontSize = Mathf.RoundToInt(13 * s);
             _name.fontSize = Mathf.RoundToInt(12 * s);

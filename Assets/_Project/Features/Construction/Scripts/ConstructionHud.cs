@@ -17,7 +17,6 @@ namespace ProjectCE.Features.Construction
         private GUIStyle _slot;
         private GUIStyle _small;
         private GUIStyle _number;
-        private readonly string[] _progressLabels = new string[101];
         private static readonly Color DemolishAccent = new Color(.95f, .42f, .34f, 1);
         private static readonly string[] SlotNumbers = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "" };
         private ConstructionSite _cachedSite;
@@ -32,8 +31,6 @@ namespace ProjectCE.Features.Construction
         private void Awake()
         {
             _controller = GetComponent<ConstructionController>();
-
-            for (int i = 0; i <= 100; i++) _progressLabels[i] = i + "%";
         }
 
         public bool IsOverHotbar(Vector2 screenPoint)
@@ -119,9 +116,8 @@ namespace ProjectCE.Features.Construction
             var detail = new Rect(panel.x + 10*s, panel.y + 30*s, 360*s, 22*s);
             if (demolishing) GameUi.KeyHint(detail, "C", "취소");
             else GUI.Label(detail, _siteDetail, _small);
-            Rect bar = new Rect(panel.x + 16*s, panel.y + 66*s, 296*s, 13*s);
-            GameUi.Gauge(bar, GameSkin.Gauge.Progress, progress, demolishing ? DemolishAccent : Color.white);
-            GUI.Label(new Rect(panel.x + 316*s, panel.y + 57*s, 54*s, 30*s), _progressLabels[Mathf.Clamp(Mathf.RoundToInt(progress * 100), 0, 100)], _small);
+            // 퍼센트는 다른 진행 표시처럼 막대 한가운데에 쓴다.
+            GameUi.ProgressBar(new Rect(panel.x + 16*s, panel.y + 62*s, 348*s, 20*s), progress, demolishing ? DemolishAccent : Color.white);
         }
 
         // 단계·상태가 바뀔 때만 문자열을 다시 만듭니다.

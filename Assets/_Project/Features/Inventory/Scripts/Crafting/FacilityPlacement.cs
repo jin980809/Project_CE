@@ -43,7 +43,6 @@ namespace ProjectCE.Features.Inventory
         private Vector3 _spot;
         private Quaternion _rotation;
         private int _startFrame;
-        private GUIStyle _style;
         // 12-18 사용자: 미리보기는 반투명 초록·빨강 대신 흰 아웃라인만 그린다(놓을 수 있는 곳에서만 보임).
         private readonly OutlineMarker _outline = new OutlineMarker();
         private Renderer[] _ghostRenderers;
@@ -64,7 +63,6 @@ namespace ProjectCE.Features.Inventory
         private Quaternion _installRotation;
         private float _installSeconds;
         private float _installElapsed;
-        private float _installTop;
         private FacilityKind _installKind;
         // 윤곽 + 차오르는 부분(다른 사람 화면도 같은 모습을 FacilityInstallView로 그림).
         private FacilityInstallView _view;
@@ -281,7 +279,6 @@ namespace ProjectCE.Features.Inventory
             _builder = null;
             PlayerFocus.Placing = false;
             _view = new FacilityInstallView(_installBuilder, _installSpot, _installRotation, outline);
-            _installTop = TopOf(outline, _installSpot.y);
 
             _worker?.BeginCraft(_installSpot);
             (_installBuilder as IFacilityInstallWork)?.InstallStarted(_installSpot);
@@ -357,15 +354,6 @@ namespace ProjectCE.Features.Inventory
                 FacilityKind.Campfire => _campfireSeconds,
                 _ => _defaultSeconds,
             };
-        }
-
-        private static float TopOf(GameObject root, float floor)
-        {
-            float top = floor + .5f;
-            foreach (var renderer in root.GetComponentsInChildren<Renderer>())
-                if (renderer.enabled && renderer.sharedMaterial != null && renderer.sharedMaterial.name != "Faint")
-                    top = Mathf.Max(top, renderer.bounds.max.y);
-            return top;
         }
 
         // 12-21: 시설 알림도 생존·채집·건설 알림과 같은 자리·모양(Shared GameNotice).
@@ -493,19 +481,16 @@ namespace ProjectCE.Features.Inventory
             if (Event.current.type != EventType.Repaint) return;
             if (_builder == null && !Installing) return;
             float s = Mathf.Clamp(Screen.height / 720f, .7f, 1.6f);
-            if (_style == null)
-                _style = new GUIStyle(GUI.skin.label) { font = ProjectCE.Shared.UI.GameUi.BoldFont, alignment = TextAnchor.MiddleCenter };
-            _style.fontSize = Mathf.RoundToInt(16 * s);
 
             if (Installing)
             {
-                DrawInstallBar(s);
-                DrawBottomLine(s, _installLabel + " 설치 중  ·  " + Mathf.RoundToInt(InstallProgress * 100) + "%  ·  이동 키 그만두기", Color.white);
+                // 놓은 자리에서 모형이 차오르는 것으로 진행이 보이므로 막대는 띄우지 않는다(12-23 사용자).
+                DrawBottomLine(s, _installLabel + " 설치 중  ·  이동 키 그만두기");
                 return;
             }
             if (_slots != null)
             {
-                DrawBottomLine(s, SlotText(), Color.white);
+                DrawBottomLine(s, SlotText());
                 return;
             }
             if (_builder != null)
@@ -515,7 +500,7 @@ namespace ProjectCE.Features.Inventory
                 string text = _valid
                     ? _label + " 놓기  ·  [좌클릭] 설치  ·  " + keys
                     : _reason + "  ·  " + keys;
-                DrawBottomLine(s, text, _valid ? Color.white : new Color(1, .7f, .65f));
+                DrawBottomLine(s, text);
                 return;
             }
         }
@@ -530,30 +515,8 @@ namespace ProjectCE.Features.Inventory
         }
 
         // 12-21: 다른 안내와 같은 알약(Shared GameUi.Prompt, [키]는 키 모양). 놓을 수 없을 때도 같은 모양(이유 글자로 알 수 있음).
-        private static void DrawBottomLine(float s, string text, Color color) =>
+        private static void DrawBottomLine(float s, string text) =>
             ProjectCE.Shared.UI.GameUi.Prompt(new Vector2(Screen.width * .5f, Screen.height - 125 * s), text, 13);
-
-        // 설치 자리 위에 뜨는 진행 막대.
-        private void DrawInstallBar(float s)
-        {
-            if (_camera == null) _camera = Camera.main;
-            if (_camera == null) return;
-            var screen = _camera.WorldToScreenPoint(new Vector3(_installSpot.x, _installTop + .35f, _installSpot.z));
-            if (screen.z <= 0) return;
-            float width = 120 * s, height = 12 * s;
-            var back = new Rect(screen.x - width * .5f, Screen.height - screen.y - height * .5f, width, height);
-            Fill(back, new Color(.055f, .075f, .075f, .85f));
-            var inner = new Rect(back.x + 2, back.y + 2, (back.width - 4) * InstallProgress, back.height - 4);
-            Fill(inner, new Color(.98f, .78f, .38f, 1f));
-        }
-
-        private static void Fill(Rect rect, Color color)
-        {
-            var old = GUI.color;
-            GUI.color = color;
-            GUI.DrawTexture(rect, Texture2D.whiteTexture);
-            GUI.color = old;
-        }
 
         private void OnDisable()
         {

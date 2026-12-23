@@ -40,7 +40,7 @@ namespace ProjectCE.Features.UI
         IIslandMap island;
         SurvivalHudArt art;
         Texture2D arrow, peak, sun;
-        GUIStyle label, title;
+        GUIStyle label;
         bool open;
         // 둥근 미니맵을 그리는 동안 마커를 원 안에서만 보이게 한다.
         bool round;
@@ -922,7 +922,6 @@ namespace ProjectCE.Features.UI
         {
             if (label != null) return;
             label = new GUIStyle(GUI.skin.label) { font = GameUi.Font, padding = new RectOffset(), clipping = TextClipping.Clip };
-            title = new GUIStyle(label) { font = GameUi.BoldFont, alignment = TextAnchor.MiddleLeft };
         }
 
         void Text(Rect r, string text, Color color, float s)

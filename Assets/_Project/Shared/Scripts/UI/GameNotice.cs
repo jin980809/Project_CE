@@ -47,9 +47,6 @@ namespace ProjectCE.Shared.UI
             while (entries.Count > MaxLines) entries.RemoveAt(0);
         }
 
-        /// <summary>떠 있는 알림을 모두 지운다(씬을 나갈 때 등).</summary>
-        public static void Clear() => entries.Clear();
-
         static void EnsureHost()
         {
             if (host != null) return;

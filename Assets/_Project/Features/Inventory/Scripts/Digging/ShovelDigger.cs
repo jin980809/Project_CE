@@ -55,8 +55,6 @@ namespace ProjectCE.Features.Inventory
 
         public bool Digging => _digging;
 
-        /// <summary>파는 중 진행(0~1).</summary>
-        public float Progress => _digging ? Mathf.Clamp01(_progress) : 0f;
 
         private void Awake()
         {
