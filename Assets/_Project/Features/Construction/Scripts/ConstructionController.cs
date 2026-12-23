@@ -145,6 +145,8 @@ namespace ProjectCE.Features.Construction
             _houseBuilder = new HouseBuilder(_validPreviewMaterial, _invalidPreviewMaterial);
             Facilities.Register(FacilityKind.House, _houseBuilder);
             if (_blueprints == null) return;
+            // 씬 목록에는 뺀 텐트가 남아 있어 켤 때 걸러 낸다(12-23). 모든 PC가 똑같이 걸러 목록 번호는 서로 맞는다.
+            _blueprints = System.Array.FindAll(_blueprints, blueprint => blueprint == null || blueprint.Id != RemovedTentId);
 
             for (int i = 0; i < _blueprints.Length; i++)
             {
@@ -167,13 +169,15 @@ namespace ProjectCE.Features.Construction
             if (_houseBuilder != null) Facilities.Unregister(FacilityKind.House, _houseBuilder);
         }
 
+        internal const string RemovedTentId = "tent";
+
         private static FacilityKind CampFacilityKind(ConstructionBlueprint blueprint)
         {
             if (blueprint == null || blueprint.CompletedPrefab == null || blueprint.Piece != ConstructionPiece.Legacy)
                 return FacilityKind.None;
             if (blueprint.IsFencePost) return FacilityKind.FencePost;
             if (blueprint.IsPlank) return FacilityKind.FencePanel;
-            return blueprint.Id == "tent" ? FacilityKind.Tent : FacilityKind.None;
+            return FacilityKind.None;
         }
 
         // 아이템으로 놓을 때도 설계도의 건설 시간만큼 망치질하게 한다(IFacilityBuildTime).
@@ -792,7 +796,7 @@ namespace ProjectCE.Features.Construction
         private void SetOtherTarget(MonoBehaviour target)
         {
             if (_otherTarget == target) return;
-            // 12-18 사용자: 철거·회수 대상은 붉게 칠하지 않고 흰 아웃라인으로 보인다.
+            // 철거·회수 대상은 칠하지 않고 빨간 아웃라인으로 보인다(12-23 사용자).
             _otherTarget = target;
             UpdateDemolishOutline();
         }
@@ -800,7 +804,7 @@ namespace ProjectCE.Features.Construction
         private void SetDemolishTarget(ConstructionSite site)
         {
             if (_demolishTarget == site) return;
-            // 흰 아웃라인(SetOtherTarget과 같은 규칙).
+            // 빨간 아웃라인(SetOtherTarget과 같은 규칙).
             _demolishTarget = site;
             UpdateDemolishOutline();
             ShowDemolishPreview(site);
@@ -812,6 +816,7 @@ namespace ProjectCE.Features.Construction
         {
             var target = _demolishTarget != null ? _demolishTarget.gameObject : _otherTarget != null ? _otherTarget.gameObject : null;
             _demolishOutline.Set(target);
+            if (target != null) _demolishOutline.Tint(RemoveLine);
         }
 
         // 목책·판자를 허물면 같이 사라질 판자·가이드는 빨강, 새로 생길 가이드는 초록으로 보여 줍니다.
@@ -836,7 +841,8 @@ namespace ProjectCE.Features.Construction
                 < (site.Blueprint.Piece == ConstructionPiece.Floor || site.Blueprint.Piece == ConstructionPiece.Roof ? 3.25f : 1.5f);
 
         // 통나무 묶음·문(12-10)은 가운데가 발보다 1.5m 넘게 높아도(세운 벽) 닿는다. 높이는 묶음의 DistanceTo가 위아래 끝으로 따로 본다.
-        private bool InWorkRange(IDemolishable other) => other.DistanceTo(_worker.WorkerTransform.position) <= _workRange
+        // 높이 쌓은 것은 물러서서 올려다봐야 조준되므로 놓는 거리만큼 떨어져도 회수할 수 있다(12-23).
+        private bool InWorkRange(IDemolishable other) => other.DistanceTo(_worker.WorkerTransform.position) <= (other is PlacedBoard ? BoardReach : _workRange)
             && (other is PlacedBoard || Mathf.Abs(other.Position.y - _worker.WorkerTransform.position.y) < 1.5f);
 
         private ConstructionSite FindNearbySite()

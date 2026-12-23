@@ -17,7 +17,11 @@ namespace ProjectCE.Features.Construction
 
         public string Id => "build.boards";
 
-        public int Version => 1;
+        // 2: 문 높이 3m → 2m(12-23).
+        public int Version => 2;
+
+        // 1판까지의 문은 3m라 가운데가 이만큼 높게 적혀 있다. 그대로 두면 문이 바닥에서 뜬다.
+        private const float OldDoorRise = (3f - PlacedBoard.DoorLength) * .5f;
 
         public int Order => SaveOrder.Build;
 
@@ -55,6 +59,7 @@ namespace ProjectCE.Features.Construction
                     Debug.LogWarning($"[Save] build.boards: #{entry.Uid} 줄이 망가져 놓지 않았습니다.");
                     continue;
                 }
+                if (entry.Door && version < 2) position += Vector3.down * OldDoorRise;
                 var board = PlacedBoard.Build(position, rotation, entry.Door);
                 if (board.IsDoor && entry.DoorState != 0) board.Door.SnapState(entry.DoorState > 0 ? 1 : -1);
                 BuildIds.Set(board, entry.Uid);

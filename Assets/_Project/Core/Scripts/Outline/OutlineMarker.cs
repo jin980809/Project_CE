@@ -18,6 +18,8 @@ namespace ProjectCE.Core
         GameObject target;
         // 윤곽을 부풀리는 기준점(대상 기준 자리)과 마지막으로 재질에 준 월드 자리.
         Vector3 localCenter, shownCenter;
+        static readonly int ColorId = Shader.PropertyToID("_Color");
+        Color? tint;
 
         /// <summary>지금 아웃라인을 붙인 대상. 없으면 null.</summary>
         public GameObject Target => target;
@@ -51,8 +53,23 @@ namespace ProjectCE.Core
             var center = target.transform.TransformPoint(localCenter);
             if ((center - shownCenter).sqrMagnitude < 1e-6f) return;
             shownCenter = center;
-            block.SetVector(OutlineMaterials.CenterId, center);
-            foreach (var line in lines) if (line) line.SetPropertyBlock(block);
+            foreach (var line in lines) if (line) Apply(line);
+        }
+
+        /// <summary>흰 선의 색을 바꾼다(놓을 수 없는 자리의 빨간 미리보기). null이면 원래 흰색. 검은 테와 가림막은 그대로.</summary>
+        public void Tint(Color? color)
+        {
+            if (tint == color) return;
+            tint = color;
+            foreach (var line in lines) if (line) Apply(line);
+        }
+
+        void Apply(Renderer line)
+        {
+            block.Clear();
+            block.SetVector(OutlineMaterials.CenterId, shownCenter);
+            if (tint.HasValue && line.name == "Outline line") block.SetColor(ColorId, tint.Value);
+            line.SetPropertyBlock(block);
         }
 
         /// <summary>윤곽용으로 붙인 사본인지. 미리보기 색을 자식 전체에 칠할 때 사본(공용 윤곽 재질)까지 물들이지 않게 거른다.</summary>
@@ -65,6 +82,7 @@ namespace ProjectCE.Core
             parts.Clear();
             lines.Clear();
             target = null;
+            tint = null;
         }
 
         void Build(bool includeHidden, bool onBright, System.Predicate<Renderer> skip)
@@ -75,10 +93,8 @@ namespace ProjectCE.Core
             var bounds = renderers[0].bounds;
             for (int i = 1; i < renderers.Count; i++) bounds.Encapsulate(renderers[i].bounds);
             block ??= new MaterialPropertyBlock();
-            block.Clear();
             localCenter = target.transform.InverseTransformPoint(bounds.center);
             shownCenter = bounds.center;
-            block.SetVector(OutlineMaterials.CenterId, bounds.center);
             foreach (var r in renderers)
             {
                 var mesh = r is SkinnedMeshRenderer skin ? skin.sharedMesh : r.GetComponent<MeshFilter>()?.sharedMesh;
@@ -123,7 +139,7 @@ namespace ProjectCE.Core
             r.receiveShadows = false;
             r.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
             r.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
-            r.SetPropertyBlock(block);
+            Apply(r);
             parts.Add(go);
             lines.Add(r);
         }

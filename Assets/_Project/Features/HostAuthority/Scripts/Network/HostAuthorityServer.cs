@@ -169,6 +169,13 @@ namespace ProjectCE.Features.HostAuthority
             return verdict.Ok;
         }
 
+        /// <summary>방장: 그 사람이 침대에서 자고 아침을 맞았다. 출혈·중독이 한 번에 사라진 보고를 인정한다(12-23).</summary>
+        public static void NoteSlept(NetworkConnectionToClient conn)
+        {
+            if (conn == null || conn is LocalConnectionToClient) return;
+            if (HostPlayers.TryGet(conn.connectionId, out var player)) player.Vitals.AddSleep(Time.unscaledTime);
+        }
+
         /// <summary>방장: 그 사람 가방 사본에 이 물건이 있는지. 방장 자신이거나 가방을 아직 모르면 true.</summary>
         public static bool HasItem(NetworkConnectionToClient conn, ResourceType type)
         {

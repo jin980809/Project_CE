@@ -93,6 +93,7 @@ namespace ProjectCE.Features.Inventory
                 ResourceType.WorkbenchKit => "workbench",
                 ResourceType.StorageChestKit => "storage_chest",
                 ResourceType.DistillKit => "water_purifier",
+                ResourceType.BedKit => "grass_bed",
                 ResourceType.CampfireKit => "campfire",
                 ResourceType.BoardKit => "log_panel",
                 ResourceType.DoorKit => "log_door",

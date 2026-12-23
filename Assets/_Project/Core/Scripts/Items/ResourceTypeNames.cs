@@ -28,6 +28,14 @@ namespace ProjectCE.Core
         /// <summary>채집으로 얻는 기본 재료인지(나무·돌·천·풀잎). 왼쪽 위 재료 표시에 씁니다.</summary>
         public static bool IsMaterial(ResourceType type) => type <= ResourceType.Herb;
 
+        /// <summary>게임에서 뺀 아이템인지(번호 자리만 남음). 옛 저장을 불러올 때 조용히 버린다.</summary>
+        public static bool Removed(ResourceType type)
+        {
+#pragma warning disable CS0618 // 옛 저장에 남아 있는지 보려고 여기서만 쓴다.
+            return type is ResourceType.Sword or ResourceType.Shield or ResourceType.StoneHammer or ResourceType.TentKit;
+#pragma warning restore CS0618
+        }
+
         public static bool IsAxe(ResourceType type) => type == ResourceType.StoneAxe || type == ResourceType.EmergencyAxe;
 
         /// <summary>바닥에 놓인 코코넛을 깰 수 있는 도구인지(12-21).</summary>

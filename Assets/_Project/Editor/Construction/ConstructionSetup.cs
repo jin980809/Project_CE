@@ -36,7 +36,6 @@ namespace ProjectCE.Editor
         private static readonly Def[] Defs =
         {
             new Def { Id = "FencePost", ModelPath = ArtDir + "/FencePost_01.fbx", FencePost = true },
-            new Def { Id = "Tent", ModelPath = ArtDir + "/Tent_Staged.fbx" },
             new Def { Id = "Campfire", ModelPath = ArtDir + "/Campfire_Staged.fbx", CampfireLight = true },
             new Def { Id = "WoodHut", ModelPath = ArtDir + "/WoodHut_01.fbx" },
             new Def { Id = "Plank", Plank = true },

@@ -206,24 +206,22 @@ namespace ProjectCE.Features.Hunting
 
         // 무리를 처음 둘 때 늑대 사이 거리(m).
         const float PackSpread = 2.5f;
-        // 늑대가 들어가지 않는 곳: 켜진 불(모닥불·횃불 등 FireSource)에서 FireRepel(m), 텐트(LieSpot)에서 TentRepel(m) 안.
-        const float FireRepel = 8, TentRepel = 5;
+        // 늑대가 들어가지 않는 곳: 켜진 불(모닥불·횃불 등 FireSource)에서 FireRepel(m) 안.
+        const float FireRepel = 8;
 
-        /// <summary>늑대가 다가가지 않는 자리(켜진 불·텐트 곁, 짐승이 못 들어가는 깊은 연못 물)면 true.</summary>
+        /// <summary>늑대가 다가가지 않는 자리(켜진 불 곁, 짐승이 못 들어가는 깊은 연못 물)면 true.</summary>
         internal bool Repels(Vector3 point)
         {
             if (DeepWater(point)) return true;
             var fires = FireSource.All;
             for (int i = 0; i < fires.Count; i++)
                 if (fires[i].Lit && FlatGap(fires[i].Position, point) < FireRepel * FireRepel) return true;
-            foreach (var spot in lieSpots)
-                if (spot != null && FlatGap(spot.transform.position, point) < TentRepel * TentRepel) return true;
             return false;
         }
 
         /// <summary>
         /// 이 PC 생존자가 남긴 핏방울 중 around에서 range 안, youngerThan초보다 새로운 것 가운데 가장 새로운 방울.
-        /// 늑대가 핏자국을 따라간다(기획 시트 Animal: 늑대 TrackBlood). 불·텐트 곁 방울은 무시한다.
+        /// 늑대가 핏자국을 따라간다(기획 시트 Animal: 늑대 TrackBlood). 불 곁 방울은 무시한다.
         /// </summary>
         internal bool BloodScent(Vector3 around, float range, float youngerThan, out Vector3 point, out float age)
         {

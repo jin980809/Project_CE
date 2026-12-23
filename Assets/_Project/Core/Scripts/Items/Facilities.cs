@@ -10,6 +10,7 @@ namespace ProjectCE.Core
         Workbench,
         Campfire,
         StorageChest,
+        // 텐트는 12-23에 게임에서 뺐다. 뒤 번호가 밀리지 않게 자리만 남긴다.
         Tent,
         FencePost,
         FencePanel,
@@ -27,6 +28,8 @@ namespace ProjectCE.Core
         Raft,
         Lookout,
         RaftSail,
+        // 풀 침대(12-23).
+        Bed,
     }
 
     /// <summary>시설 하나를 미리보기·검사·짓는 방법. 그 시설을 가진 기능이 만들어 Facilities에 등록합니다.</summary>
@@ -47,7 +50,7 @@ namespace ProjectCE.Core
 
     /// <summary>
     /// 설치(망치질)에 걸리는 시간을 시설 쪽이 정할 때 IFacilityBuilder와 함께 붙입니다.
-    /// 예: 텐트·목책·판자는 건설 설계도의 단계 시간 합을 씁니다. 없으면 놓기 화면의 기본값을 씁니다.
+    /// 예: 목책·판자는 건설 설계도의 단계 시간 합을 씁니다. 없으면 놓기 화면의 기본값을 씁니다.
     /// </summary>
     public interface IFacilityBuildTime
     {
@@ -117,6 +120,51 @@ namespace ProjectCE.Core
         void Toggle();
     }
 
+    /// <summary>놓기 화면이 자리를 찾는 시설(IFacilitySlots)에 넘기는 조준 정보.</summary>
+    public struct FacilityAim
+    {
+        public Ray Ray;
+        /// <summary>조준선이 닿은 표면이 있는지. 허공이면 false.</summary>
+        public bool HasHit;
+        public RaycastHit Hit;
+        public Transform Person;
+        /// <summary>손이 닿는 거리(평면, m).</summary>
+        public float Reach;
+        /// <summary>화면 가운데로 겨누는지(3인칭).</summary>
+        public bool Centered;
+        /// <summary>자동으로 붙이지 않고 가리킨 곳에 세밀하게 맞출지.</summary>
+        public bool Fine;
+        /// <summary>가진 개수. 한 번에 여러 개 놓을 때 이보다 많이 쓰지 않는다.</summary>
+        public int Have;
+    }
+
+    /// <summary>
+    /// 붙일 수 있는 자리를 시설 쪽이 찾아 조준에 가장 가까운 곳을 골라 줄 때 IFacilityBuilder와 함께 붙입니다(12-23 통나무 묶음·문).
+    /// 표면을 정확히 가리키지 않아도 되고, 한 번에 여러 개를 놓을 수 있습니다.
+    /// </summary>
+    public interface IFacilitySlots
+    {
+        /// <summary>놓을 자리와 한 번에 쓰는 개수. 못 놓으면 false와 까닭. 보여 줄 자리도 없으면 count가 0.</summary>
+        bool FindSlot(in FacilityAim aim, out Pose pose, out int count, out string reason);
+
+        void BuildSlot(Pose pose, int count);
+
+        /// <summary>아이템을 새로 들었을 때 고른 방향을 처음으로 돌린다.</summary>
+        void Begin();
+
+        /// <summary>R: 다른 방향의 자리로.</summary>
+        void Turn();
+
+        /// <summary>T: 놓는 모양 바꾸기.</summary>
+        void Toggle();
+
+        /// <summary>T를 눌렀을 때 바뀔 모양 안내. 없으면 null.</summary>
+        string ToggleHint { get; }
+
+        /// <summary>지금 모양 이름(안내 글자).</summary>
+        string ShapeName { get; }
+    }
+
     /// <summary>
     /// 놓는 자리(가운데)까지 손이 닿는 거리(m)를 시설 쪽이 정할 때 IFacilityBuilder와 함께 붙입니다(12-10 집 설계도).
     /// 큰 시설은 가운데가 멀어도 가장자리가 가까우면 되므로 놓기 화면의 기본 거리보다 길게 줍니다.
@@ -139,7 +187,7 @@ namespace ProjectCE.Core
             ResourceType.WorkbenchKit => FacilityKind.Workbench,
             ResourceType.StorageChestKit => FacilityKind.StorageChest,
             ResourceType.CampfireKit => FacilityKind.Campfire,
-            ResourceType.TentKit => FacilityKind.Tent,
+            ResourceType.BedKit => FacilityKind.Bed,
             ResourceType.FencePostKit => FacilityKind.FencePost,
             ResourceType.FencePanelKit => FacilityKind.FencePanel,
             ResourceType.LadderKit => FacilityKind.Ladder,

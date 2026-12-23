@@ -107,7 +107,7 @@ namespace ProjectCE.Features.Survival
         public float Fatigue { get; private set; }
 
         // 마지막으로 잔 뒤 깨어 있던 시간(초)과 지금 침대에 누워 있던 시간(초).
-        float awake, slept;
+        float awake;
 
         /// <summary>피로·허기·탈수가 막은 스태미나. 오른쪽 끝부터 피로, 허기, 탈수 순으로 채우고 합은 최대치의 BlockedMax까지.</summary>
         public void StaminaBlocks(out float fatigue, out float hunger, out float thirst)
@@ -159,7 +159,7 @@ namespace ProjectCE.Features.Survival
         /// 포만감·수분·상태이상·체온·피로를 한 프레임 진행하고 그 결과로 체력·스태미나에 반영합니다. 기절해 있으면 아무것도 하지 않습니다.
         /// restPlace: 쉬고 있을 때 그 장소의 체온 목표(쉬지 않으면 None).
         /// weather: 날씨(비·폭풍우는 목표 체온을 낮춘다). 날씨 시스템이 생기기 전에는 맑음.
-        /// inBed: 침대(텐트)에 누워 자는 중. BedSleepSeconds를 채우면 피로가 풀린다.
+        /// inBed: 침대에 누워 있는 중. BedRecoverSeconds에 걸쳐 피로가 서서히 풀린다.
         /// </summary>
         public void TickNeeds(float dt, RestPose pose, bool running, bool walking, bool night, bool nearFire, bool torchHeld, SurvivorTemperature.Rest restPlace,
             SurvivorTemperature.Weather weather = SurvivorTemperature.Weather.Clear, TravelWear clothing = default, bool inWater = false, bool inBed = false)
@@ -185,21 +185,29 @@ namespace ProjectCE.Features.Survival
             Stamina.CostScale = StaminaCostScale;
         }
 
-        // 하루(낮+밤) 동안 침대에서 안 자면 피로가 초당 FatigueRate씩 쌓인다. 침대에 BedSleepSeconds 누워 있으면 풀린다.
+        // 하루(낮+밤) 동안 침대에서 안 자면 피로가 초당 FatigueRate씩 쌓인다. 침대에 누우면 BedRecoverSeconds에 걸쳐 풀린다.
         // 쉼터 맨바닥에서 자기(4분)는 바닥에 눕는 동작이 아직 없어 넣지 않았다.
         void TickFatigue(float dt, bool inBed)
         {
             if (inBed)
             {
-                slept += dt;
-                if (slept < Tuning.BedSleepSeconds) return;
-                Fatigue = 0;
-                awake = 0;
+                // 깨어 있던 시간도 같은 비율로 줄인다. 그러지 않으면 일어나자마자 피로가 다시 쌓인다.
+                float part = dt / Tuning.BedRecoverSeconds;
+                Fatigue = Mathf.Max(0, Fatigue - Tuning.FatigueMax * part);
+                awake = Mathf.Max(0, Mathf.Min(awake, WorldClock.CycleSeconds) - WorldClock.CycleSeconds * part);
                 return;
             }
-            slept = 0;
             awake += dt;
             if (awake >= WorldClock.CycleSeconds) Fatigue = Mathf.Min(Tuning.FatigueMax, Fatigue + Tuning.FatigueRate * dt);
+        }
+
+        /// <summary>침대에서 자고 아침에 일어났다: 피로·출혈·중독이 없어진다. 골절과 체력은 그대로(12-23 사용자).</summary>
+        public void WakeRested()
+        {
+            Fatigue = 0;
+            awake = 0;
+            Effects.Clear(SurvivorStatusEffects.Effect.Bleeding);
+            Effects.Clear(SurvivorStatusEffects.Effect.Venom);
         }
 
         /// <summary>지금 수치 한 장(방장 보고·섬 세이브). 식중독·경직 칸은 12-21에 없어져 0으로 남는다.</summary>
@@ -227,7 +235,6 @@ namespace ProjectCE.Features.Survival
             Effects.Restore(SurvivorStatusEffects.Effect.Fracture, vitals.Fracture);
             Fatigue = Mathf.Clamp(vitals.Fatigue, 0, Tuning.FatigueMax);
             awake = Mathf.Max(0, vitals.Awake);
-            slept = 0;
             Hunger.Reset(vitals.Hunger);
             Thirst.Reset(vitals.Thirst);
             Warmth.Restore(vitals.Temperature);
@@ -251,7 +258,7 @@ namespace ProjectCE.Features.Survival
             Warmth.Reset();
             Effects.Reset();
             Fatigue = 0;
-            awake = slept = 0;
+            awake = 0;
             Health.Revive(Tuning.SoloWakeHealth);
             Stamina.Refill();
         }

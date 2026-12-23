@@ -13,7 +13,8 @@ namespace ProjectCE.Features.HostAuthority
     /// - 포만감·수분: 가방에서 음식·물이 빠진 만큼(<see cref="AddFood"/>). 수분은 물가에 있으면 손으로 떠 마신 만큼도.
     /// - 체온: 오르내리는 최대 속도까지.
     /// - 상태이상: 남은 시간이 쉬기 배율로 줄어드는 만큼. 출혈은 붕대·바닷물이 빠졌으면 바로 멎어도 된다.
-    /// - 피로: 침대에서 자면 한 번에 풀리는데 방장은 누가 자는지 재지 않으므로 보고를 그대로 믿는다.
+    ///   침대에서 자고 아침을 맞았으면(<see cref="AddSleep"/>) 출혈·중독이 한 번에 없어져도 된다.
+    /// - 피로: 침대에 누우면 빠르게 풀리는데 누운 시간을 재지 않으므로 보고를 그대로 믿는다.
     /// 나빠지는 쪽은 그대로 믿는다(자기 손해). 섬 세이브에는 이 믿는 값을 쓴다.
     ///
     /// Unity 없이 도는 순수 코드다(서버 테스트 프로젝트에서 자동 테스트).
@@ -43,6 +44,7 @@ namespace ProjectCE.Features.HostAuthority
         private float _hunger, _thirst;
         private float _foodUntil = float.NegativeInfinity;
         private float _cureUntil = float.NegativeInfinity;
+        private float _sleptUntil = float.NegativeInfinity;
 
         /// <summary>저장본에서 되살렸거나 처음 보고를 받았다. 이 값을 그대로 믿는다.</summary>
         public void Set(PlayerVitals value, float now)
@@ -65,6 +67,9 @@ namespace ProjectCE.Features.HostAuthority
 
         /// <summary>가방에서 붕대·바닷물이 빠졌다(출혈을 치료했을 수 있다).</summary>
         public void AddCure(float now) => _cureUntil = now + BudgetSeconds;
+
+        /// <summary>침대에서 자고 아침을 맞았다(출혈·중독이 없어졌을 수 있다).</summary>
+        public void AddSleep(float now) => _sleptUntil = now + BudgetSeconds;
 
         /// <summary>
         /// 새 보고를 받는다. 처음이면 그대로 믿는다(섬에 들어온 상태). 숫자가 아닌 값이 있으면 버리고 false.
@@ -106,9 +111,9 @@ namespace ProjectCE.Features.HostAuthority
                 next.Thirst = Up("수분", was.Thirst, reported.Thirst, _thirst, unexplained);
                 next.Temperature = Toward("체온", was.Temperature, reported.Temperature, limits.TemperatureRate * dt, unexplained);
                 float decay = limits.EffectDecay * dt;
-                bool cured = now <= _cureUntil;
-                next.Bleeding = Heal("출혈", was.Bleeding, reported.Bleeding, cured ? float.MaxValue : decay, unexplained);
-                next.Venom = Heal("중독", was.Venom, reported.Venom, decay, unexplained);
+                bool cured = now <= _cureUntil, slept = now <= _sleptUntil;
+                next.Bleeding = Heal("출혈", was.Bleeding, reported.Bleeding, cured || slept ? float.MaxValue : decay, unexplained);
+                next.Venom = Heal("중독", was.Venom, reported.Venom, slept ? float.MaxValue : decay, unexplained);
                 next.FoodPoisoning = Heal("식중독", was.FoodPoisoning, reported.FoodPoisoning, decay, unexplained);
                 // 경직은 쉬어도 빨리 풀리지 않는다.
                 next.Stiff = Heal("경직", was.Stiff, reported.Stiff, dt, unexplained);

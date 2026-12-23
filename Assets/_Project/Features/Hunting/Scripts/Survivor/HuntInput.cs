@@ -114,12 +114,12 @@ namespace ProjectCE.Features.Hunting
         /// <summary>사다리에서 손 놓기·뗏목에서 내리기. 매달리거나 탄 채로 누른 E만 센다.</summary>
         internal static bool PoseTapped => tapped && eForPose && !PlayerFocus.CursorWanted;
         internal static bool RescueHeld => Keys != null && GameKeys.Held(GameAction.Interact);
-        /// <summary>이번 프레임의 E 짧게 누르기를 한 곳이 썼다(텐트에 눕기). 같은 프레임에 모닥불·줍기가 또 쓰지 않게 한다.</summary>
+        /// <summary>이번 프레임의 E 짧게 누르기를 한 곳이 썼다(침대에 눕기). 같은 프레임에 모닥불·줍기가 또 쓰지 않게 한다.</summary>
         public static void ConsumeInteract() => tapped = false;
 
         public static bool DropPressed => Keys != null && GameKeys.Pressed(GameAction.Drop);
         public static bool DropHeld => Keys != null && GameKeys.Held(GameAction.Drop);
-        // Z: 휴식(앉기 ↔ 일어나기). 눕기는 텐트(LieSpot)에서 E로 한다(IslandField.Tent).
+        // Z: 휴식(앉기 ↔ 일어나기). 눕기는 침대(LieSpot)에서 E로 한다(IslandField.Bed).
         public static bool RestPressed => Keys != null && GameKeys.Pressed(GameAction.Rest);
 
         public static bool FirePressed => Buttons != null && Buttons.leftButton.wasPressedThisFrame;

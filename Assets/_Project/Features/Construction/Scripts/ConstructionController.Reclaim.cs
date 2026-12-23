@@ -7,8 +7,8 @@ namespace ProjectCE.Features.Construction
 {
     // 건축물 회수(12-09, 12-10 바뀜). 도끼를 들고 건축물을 바라본 채 우클릭을 누르고 있으면 회수한다.
     // (처음엔 가까이 서서 B 길게였는데, 집처럼 부품이 빽빽하면 어느 것이 잡힐지 몰라 불편해서 바라보는 것으로 바꿨다)
-    // - 대상: 다 지은 구조물(텐트·목책·울타리 판자 등 ConstructionSite)과 다른 기능이 만든 시설(작업대·보관 상자·통나무 묶음·문 등 IDemolishable).
-    //   화면 가운데(커서가 보이면 커서)가 가리키는 첫 물체의 부모에서 찾고, 손이 닿는 거리(InWorkRange)여야 한다. 노리는 것은 흰 아웃라인으로 보인다(12-18, 전에는 붉게).
+    // - 대상: 다 지은 구조물(목책·울타리 판자 등 ConstructionSite)과 다른 기능이 만든 시설(작업대·보관 상자·통나무 묶음·문 등 IDemolishable).
+    //   화면 가운데(커서가 보이면 커서)가 가리키는 첫 물체의 부모에서 찾고, 손이 닿는 거리(InWorkRange)여야 한다. 노리는 것은 빨간 아웃라인으로 보인다(12-23 사용자, 다른 대상의 흰 선과 구분).
     // - 우클릭을 HoldSeconds 동안 누르고 있으면 회수한다(실수로 지우지 않게). 떼거나 다른 곳을 보면 처음부터.
     // - 돌려받는 재료는 철거 모드와 같다: 구조물은 DemolitionRefund(다 지은 것도 전부), 시설은 만들 때 든 재료 전부(Salvage).
     //   목책을 회수하면 붙은 판자도 같이 회수한다. 위에 다른 부품이 올라간 구조물은 그것부터 회수해야 한다.
@@ -16,6 +16,8 @@ namespace ProjectCE.Features.Construction
     public partial class ConstructionController
     {
         private const float HoldSeconds = .5f;
+        // 통나무 묶음·문을 회수하는 거리(m). 놓는 거리와 같고, 방장 판정(ReachRule.Remove 6m)보다 짧아야 한다.
+        private const float BoardReach = 4.5f;
         // 카메라에서 이만큼(m)까지 본다(3인칭 카메라 거리 + 손 닿는 거리 넉넉히).
         private const float LookDistance = 25f;
         private ICraftWorker _reclaimer;
@@ -32,6 +34,8 @@ namespace ProjectCE.Features.Construction
         private const float OverLook = .8f;
         private readonly Collider[] _nearFacilities = new Collider[64];
         private readonly OutlineMarker _reclaimOutline = new OutlineMarker();
+        // 해체할 대상의 윤곽 색.
+        private static readonly Color RemoveLine = new Color(1f, .16f, .1f, .95f);
 
         private void Update()
         {
@@ -172,7 +176,7 @@ namespace ProjectCE.Features.Construction
             _reclaimSite = site;
             _reclaimOther = other;
             _reclaimHeld = 0;
-            // 도끼로 노리는 동안 흰 아웃라인으로 무엇이 회수될지 보이게(12-18 사용자: 붉은 강조는 뺌).
+            // 도끼로 노리는 동안 빨간 아웃라인으로 무엇이 회수될지 보이게(12-23 사용자).
             SetReclaimHighlight(true);
         }
 
@@ -180,6 +184,8 @@ namespace ProjectCE.Features.Construction
         {
             var target = _reclaimSite != null ? _reclaimSite.gameObject : _reclaimOther != null ? _reclaimOther.gameObject : null;
             _reclaimOutline.Set(on ? target : null);
+            // 떼면 색도 풀리므로 붙일 때마다 다시 준다.
+            if (on && target != null) _reclaimOutline.Tint(RemoveLine);
         }
 
         private void Reclaim()

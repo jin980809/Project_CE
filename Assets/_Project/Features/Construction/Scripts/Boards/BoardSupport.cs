@@ -21,8 +21,8 @@ namespace ProjectCE.Features.Construction
         private const float Touch = .03f;
         private const float Gravity = 9.8f;
         private const float MaxDrop = 80f;
-        // 맞닿음을 찾을 때 나누는 칸 크기(가장 긴 문 길이와 같게: 맞닿은 묶음은 가운데끼리 이보다 멀지 않아 이웃 칸까지만 보면 됨).
-        private const float Cell = PlacedBoard.DoorLength;
+        // 맞닿음을 찾을 때 나누는 칸 크기(가장 긴 문 길이보다 넉넉하게: 맞닿은 묶음은 가운데끼리 이보다 멀지 않아 이웃 칸까지만 보면 됨).
+        private const float Cell = PlacedBoard.DoorLength + 1f;
 
         private sealed class Fall
         {
@@ -39,6 +39,9 @@ namespace ProjectCE.Features.Construction
         private readonly RaycastHit[] _hits = new RaycastHit[16];
         private readonly HashSet<PlacedBoard> _group = new HashSet<PlacedBoard>();
         private int[] _parent = new int[0];
+        private readonly List<PlacedBoard> _doors = new List<PlacedBoard>();
+        private readonly List<BoardSlots.Piece> _doorPieces = new List<BoardSlots.Piece>();
+        private readonly List<int> _doorSides = new List<int>(), _doorPartners = new List<int>();
 
         /// <summary>묶음가 생겼다. 다음 프레임 끝에 다시 판정한다.</summary>
         public static void BoardAdded()
@@ -98,6 +101,8 @@ namespace ProjectCE.Features.Construction
                 if (board != null && board.isActiveAndEnabled) _boards.Add(board);
             int n = _boards.Count;
             if (n == 0) return;
+            PairDoors();
+            BoardJointView.Refresh(_boards);
             Physics.SyncTransforms();
 
             // 맞닿은 묶음끼리 이어 붙인다. 묶음 크기 칸으로 나눠 이웃 칸만 비교한다.
@@ -145,6 +150,26 @@ namespace ProjectCE.Features.Construction
             {
                 fall.Remaining = DropDistance(fall.Boards);
                 if (fall.Remaining > .005f) _falls.Add(fall);
+            }
+        }
+
+        // 나란한 두 문의 경첩을 바깥쪽으로 옮긴다. 짝이 없으면 놓을 때 방향 그대로.
+        private void PairDoors()
+        {
+            _doors.Clear();
+            _doorPieces.Clear();
+            foreach (var board in _boards)
+            {
+                if (!board.IsDoor) continue;
+                _doors.Add(board);
+                _doorPieces.Add(board.Piece);
+            }
+            DoorPairs.Collect(_doorPieces, _doorSides, _doorPartners);
+            for (int i = 0; i < _doors.Count; i++)
+            {
+                var away = BoardSlots.Line(_doorPieces[i].AlongX) * -_doorSides[i];
+                _doors[i].Door.SetHinge(Vector3.Dot(_doors[i].transform.right, away) > .5f);
+                _doors[i].Door.Partner = _doorPartners[i] >= 0 ? _doors[_doorPartners[i]].Door : null;
             }
         }
 

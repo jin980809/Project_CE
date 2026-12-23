@@ -73,6 +73,16 @@ namespace ProjectCE.Features.Inventory
                 entry = _stoneKnife;
                 return entry != null;
             }
+            if (item == ResourceType.BedKit)
+            {
+                if (_bedKit == null)
+                {
+                    var prefab = Resources.Load<GameObject>("WorldProps/bed_kit");
+                    if (prefab != null) _bedKit = new Entry { Item = item, Prefab = prefab, HeldPosition = new Vector3(0, .02f, .06f) };
+                }
+                entry = _bedKit;
+                return entry != null;
+            }
             // 색 옷은 원래 옷과 모양이 같다. 색은 만든 뒤 CharacterDresser.DressItem으로 입힌다.
             var original = CosmeticItems.Original(item);
             if (original != item) return TryGet(original, out entry);
@@ -130,7 +140,7 @@ namespace ProjectCE.Features.Inventory
         }
         // 원래 크기(31cm)는 몸에 비해 작아 잘 안 보여 키운다(약 43cm, 12-15 사용자). 쥐는 자리도 같은 비율로 옮겨 손잡이 가운데를 쥔다.
         private const float KnifeScale = 1.4f;
-        private static Entry _stoneKnife;
+        private static Entry _stoneKnife, _bedKit;
         private static ItemHeldModels _loaded;
         private static bool _tried;
 
@@ -140,7 +150,7 @@ namespace ProjectCE.Features.Inventory
         {
             _tried = false;
             _loaded = null;
-            _stoneKnife = null;
+            _stoneKnife = _bedKit = null;
             ItemModels.SetSource(item =>
             {
                 var data = Load();

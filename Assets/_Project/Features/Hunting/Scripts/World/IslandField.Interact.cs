@@ -7,7 +7,7 @@ namespace ProjectCE.Features.Hunting
     public sealed partial class IslandField
     {
         readonly InteractOffer raftOffer = new InteractOffer(InteractKind.Facility);
-        readonly InteractOffer tentOffer = new InteractOffer(InteractKind.Facility);
+        readonly InteractOffer bedOffer = new InteractOffer(InteractKind.Facility);
         readonly InteractOffer ladderOffer = new InteractOffer(InteractKind.Facility);
         // 같은 모닥불에 창 열기(ProcessStationWindow)도 후보로 나온다. 꺼내거나 넣을 것이 있을 때는 그것이 먼저다.
         readonly InteractOffer campOffer = new InteractOffer(InteractKind.Facility, first: true);

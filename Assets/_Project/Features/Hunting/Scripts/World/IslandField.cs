@@ -953,6 +953,7 @@ namespace ProjectCE.Features.Hunting
             DebugWeather();
 #endif
             UpdateFaint();
+            UpdateSleep(dt);
             // 수심과 발 높이를 함께 검사해 다리 위와 공중에서는 걷기 상태를 유지한다.
             if (ridingRaft == null) CarryDeckPassenger();
             bool onRaft = UpdateRaft(dt);
@@ -969,7 +970,7 @@ namespace ProjectCE.Features.Hunting
                 UpdateRest();
                 // 아래 E들은 순서와 상관없이 InteractArbiter가 고른 하나만 받는다. 쓰러진 동료 업기·깨우기만 그보다 먼저다(PlayerFocus.InteractTaken).
                 UpdateRescue(dt);
-                UpdateTent(dt);
+                UpdateBed();
                 // 매달린 동안은 W·S로 오르내리고 걷기·점프는 하지 않는다.
                 UpdateLadder(dt);
                 UpdateLadderPreview();
@@ -2352,7 +2353,7 @@ namespace ProjectCE.Features.Hunting
             if (Health.Fainted)
                 line = FaintScreen.Source != null && FaintScreen.Drawn ? null : FaintLine();
             else if (Resting)
-                line = (rest == RestPose.Sit ? "앉아서 쉬는 중   [Z] 일어나기" : "누워서 쉬는 중   [Z] 일어나기") + "   이동 키: 일어나기   " + RestPlaceText();
+                line = (rest == RestPose.Sit ? "앉아서 쉬는 중   [Z] 일어나기" : (asleep ? "자는 중" : "누워서 쉬는 중") + "   [Z] 일어나기") + "   이동 키: 일어나기   " + RestPlaceText();
             else if (treating)
                 line = (treatByWash ? "바닷물로 상처를 씻는 중 " : "붕대로 상처를 감는 중 ")
                     + Mathf.RoundToInt(100 * Mathf.Clamp01(treatTime / (treatByWash ? WashSeconds : BandageSeconds))) + "%";
@@ -2376,7 +2377,7 @@ namespace ProjectCE.Features.Hunting
                 else if (bushOffer.Wins && bushAim != BushAim.None) line = BushHint(nearBush);
                 else if (waterOffer.Wins && waterHere != WaterKind.None) line = WaterHint();
                 line = GearHint() ?? line;
-                line = TentHint() ?? line;
+                line = BedHint() ?? line;
                 line = LadderHint() ?? line;
                 line = PackHint() ?? line;
                 line = RaftHint() ?? line;
@@ -2477,10 +2478,9 @@ namespace ProjectCE.Features.Hunting
                 return null;
             }
             if (ladderOffer.Wins && nearLadder != null) return nearLadder.transform;
-            // 눕는 자리 표시는 모델 없는 자식일 수 있어(부모가 큰 묶음일 수도 있다) 그 자리 위에 띄운다.
-            if (tentOffer.Wins && nearTent != null)
+            if (bedOffer.Wins && nearBed != null)
             {
-                point = nearTent.transform.position + Vector3.up * .6f;
+                point = nearBed.transform.position + Vector3.up * .7f;
                 return null;
             }
             if (gearOffer.Wins) return nearSpear != null ? nearSpear.body : nearArrow != null ? nearArrow.body : null;
@@ -4596,7 +4596,7 @@ namespace ProjectCE.Features.Hunting
 
         /// <summary>
         /// way로 distance만큼 가되 막혔으면 비껴 간다. used: 실제로 간 방향. side: 지난번 비낀 쪽(+1 오른쪽, -1 왼쪽, 짐승마다 기억).
-        /// avoidFire면 불·텐트 곁으로는 들어가지 않는다(늑대).
+        /// avoidFire면 불 곁으로는 들어가지 않는다(늑대).
         /// </summary>
         internal bool SteerStep(Vector3 from, Vector3 way, float distance, ref float side, bool avoidFire,
             out Vector3 next, out Vector3 up, out Vector3 used)
@@ -4753,7 +4753,7 @@ namespace ProjectCE.Features.Hunting
             var restPlace = Resting ? RestPlace() : SurvivorTemperature.Rest.None;
             bool hadFatigue = Vitals.Fatigue > 0;
             Vitals.TickNeeds(dt, rest, playerRunning, walking, night, NearWarmFire(), torch != null && torch.Held || NearPlacedTorch(TorchWarm), restPlace, weather,
-                travelWear?.WornTravelGear ?? default, InWater, InTent && rest == RestPose.Lie);
+                travelWear?.WornTravelGear ?? default, InWater, InBed);
             if (hadFatigue && Vitals.Fatigue <= 0) camp.Notify("푹 잤어요. 피로가 풀렸어요");
             int stage = Vitals.HungerNoticeStage;
             if (stage > hungerStage) camp.Notify(stage == 2 ? "굶주려서 체력이 줄고 있어요. 무엇이든 먹어야 해요" : "배가 고파요");
@@ -5103,7 +5103,7 @@ namespace ProjectCE.Features.Hunting
             GameObject target = null;
             if (free)
             {
-                if (nearTent != null && tentOffer.Wins) target = WithRenderers(nearTent.transform);
+                if (nearBed != null && bedOffer.Wins) target = WithRenderers(nearBed.transform);
                 else if (nearLadder != null && ladderOffer.Wins) target = nearLadder.gameObject;
                 else if (gearOffer.Wins && nearSpear != null && nearSpear.body) target = nearSpear.body.gameObject;
                 else if (gearOffer.Wins && nearArrow != null && nearArrow.body) target = nearArrow.body.gameObject;
@@ -5413,7 +5413,7 @@ namespace ProjectCE.Features.Hunting
             }
             return fallback;
         }
-        // ---- 휴식 (Z: 앉기 ↔ 일어나기, 이동 키로도 일어남. 통합기획서 9-1 조작. 눕기는 텐트에서 E, IslandField.Tent)
+        // ---- 휴식 (Z: 앉기 ↔ 일어나기, 이동 키로도 일어남. 통합기획서 9-1 조작. 눕기는 침대에서 E, IslandField.Bed)
 
         void UpdateRest()
         {
@@ -5433,7 +5433,7 @@ namespace ProjectCE.Features.Hunting
             if (!HuntInput.RestPressed || PlayerFocus.CursorWanted || allyHeld) return;
             if (Resting)
             {
-                // 12/8: Z는 앉기 전용(앉기 ↔ 일어나기). 눕기(RestPose.Lie)는 텐트(LieSpot)에서 E로 한다(IslandField.Tent). 누운 채 Z면 일어나 텐트 밖으로 나온다.
+                // 12/8: Z는 앉기 전용(앉기 ↔ 일어나기). 눕기(RestPose.Lie)는 침대(LieSpot)에서 E로 한다(IslandField.Bed). 누운 채 Z면 침대 위에서 일어난다.
                 rest = RestPose.None;
                 return;
             }
@@ -5448,9 +5448,9 @@ namespace ProjectCE.Features.Hunting
         SurvivorTemperature.Rest RestPlace()
         {
             bool night = WorldClock.Running && WorldClock.IsNight;
-            // 텐트 안은 낮에 그늘. 밤에는 텐트 안이어도 따뜻한 불 곁이어야 한다(통합기획서 7-1).
+            // 낮에는 그늘, 밤에는 따뜻한 불 곁이어야 한다(통합기획서 7-1).
             bool covered = night ? NearWarmFire()
-                : InTent || Physics.CheckSphere(_player.position + Vector3.up, ShadeRadius, _obstacleLayers, QueryTriggerInteraction.Ignore);
+                : Physics.CheckSphere(_player.position + Vector3.up, ShadeRadius, _obstacleLayers, QueryTriggerInteraction.Ignore);
             if (!covered) return night ? SurvivorTemperature.Rest.Cold : SurvivorTemperature.Rest.Sunny;
             return BoarNear() || WolfNear() ? SurvivorTemperature.Rest.None : SurvivorTemperature.Rest.Normal;
         }
@@ -5552,7 +5552,9 @@ namespace ProjectCE.Features.Hunting
         {
             floor = at;
             reason = null;
-            if (!LandHit(at, out var hit)) reason = "물 위나 땅 밖에는 피울 수 없어요";
+            // 통나무 바닥 위면 그 바닥에 놓는다. 섬 지형만 찾으면 바닥 밑 땅에 묻힌다(12-23).
+            bool built = BuiltFloor(at, out var hit);
+            if (!built && !LandHit(at, out hit)) reason = "물 위나 땅 밖에는 피울 수 없어요";
             else
             {
                 floor = hit.point;
@@ -5560,7 +5562,8 @@ namespace ProjectCE.Features.Hunting
                 else if (Mathf.Abs(floor.y - person.position.y) > .6f) reason = "서 있는 곳과 높이가 비슷한 곳에 피워야 해요";
                 else if (camps.Count - (camps.Contains(camp) ? 1 : 0) >= _campfireLimit) reason = "모닥불은 본진 말고 " + _campfireLimit + "개까지 피울 수 있어요";
                 // 몸과는 겹쳐도 된다: 다 피우면 몸을 뒤로 뺀다(StepBackFromFire). 비비러 다가가 겹친다고 설치가 끊기던 문제(12-08).
-                else if (!OpenAround(floor)) reason = "다른 물체와 겹쳐요";
+                else if (built && !BuiltFloorHolds(floor)) reason = "바닥 끝에 걸쳐요 (조금 안쪽에 놓기)";
+                else if (built ? !OpenOnFloor(floor, person) : !OpenAround(floor)) reason = "다른 물체와 겹쳐요";
                 else
                 {
                     // 다른 모닥불과는 돌 고리끼리 겹치지만 않으면 된다(예전 60m 거리 제한은 12-08 뺌).
@@ -5573,6 +5576,34 @@ namespace ProjectCE.Features.Hunting
                 }
             }
             return reason == null;
+        }
+
+        const int FireFloorMask = 1 | (1 << GroundLayer) | (1 << ObstacleLayer);
+        // 돌 고리 반지름(m).
+        const float FireRing = .35f;
+
+        // at 바로 아래가 사람이 지은 바닥(기본 레이어)인지. 1.5m 위에서 쏘아 집 지붕에 먼저 걸리지 않게 한다(작업대와 같음).
+        static bool BuiltFloor(Vector3 at, out RaycastHit hit) =>
+            Physics.Raycast(at + Vector3.up * 1.5f, Vector3.down, out hit, 4.5f, FireFloorMask, QueryTriggerInteraction.Ignore) && hit.collider.gameObject.layer == 0;
+
+        // 돌 고리의 네 끝이 모두 같은 높이 바닥에 얹히는지(벽 꼭대기나 바닥 끝에 걸치지 않게).
+        static bool BuiltFloorHolds(Vector3 floor)
+        {
+            for (int turn = 0; turn < 360; turn += 90)
+            {
+                var side = floor + Quaternion.Euler(0, turn, 0) * Vector3.forward * FireRing;
+                if (!Physics.Raycast(side + Vector3.up * .06f, Vector3.down, .16f, FireFloorMask, QueryTriggerInteraction.Ignore)) return false;
+            }
+            return true;
+        }
+
+        // 바닥 위 돌 고리 자리가 비었는지. 땅 위 검사(OpenAround)는 밑의 지형을 기준으로 보아 바닥 자체를 장애물로 여긴다.
+        static bool OpenOnFloor(Vector3 floor, Transform person)
+        {
+            const int mask = FireFloorMask & ~(1 << GroundLayer);
+            foreach (var c in Physics.OverlapCapsule(floor + Vector3.up * (FireRing + .06f), floor + Vector3.up * .8f, FireRing, mask, QueryTriggerInteraction.Ignore))
+                if (!c.transform.IsChildOf(person) && (c.attachedRigidbody == null || c.attachedRigidbody.isKinematic)) return false;
+            return true;
         }
 
         static float Across(Vector3 a, Vector3 b) => new Vector2(a.x - b.x, a.z - b.z).magnitude;
@@ -5589,7 +5620,8 @@ namespace ProjectCE.Features.Hunting
 
         internal void AddCampfire(Vector3 at)
         {
-            var normal = LandHit(at, out var hit) ? hit.normal : Vector3.up;
+            // 땅보다 높이 있으면 지은 바닥 위라서 밑 땅의 기울기를 따르지 않는다.
+            var normal = LandHit(at, out var hit) && at.y - hit.point.y < .1f ? hit.normal : Vector3.up;
             var fire = new Camp(transform, at, normal, paint, false) { Store = supplies };
             AddCamp(fire);
             if (kindledFrame != Time.frameCount) return;

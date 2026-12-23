@@ -6,9 +6,11 @@ using UnityEngine.InputSystem;
 namespace ProjectCE.Features.Inventory
 {
     /// <summary>
-    /// 시설 놓기(작업대·모닥불·보관 상자·텐트·목책·판자). 12-18 사용자(마인크래프트처럼): 퀵슬롯에 설치물을 들면 조준점(쿼터뷰는 커서) 자리에
+    /// 시설 놓기(작업대·모닥불·보관 상자·침대·목책·판자). 12-18 사용자(마인크래프트처럼): 퀵슬롯에 설치물을 들면 조준점(쿼터뷰는 커서) 자리에
     /// 흰 아웃라인 미리보기가 따라다니고, 움직임·시점은 막지 않습니다.
     /// - 놓을 수 있는 곳에서만 아웃라인이 보이고, 안 되는 곳이면 까닭을 화면 아래에 보여 줍니다(멀다, 경사, 겹침 등).
+    /// - 통나무 묶음·문(IFacilitySlots, 12-23)은 근처 부품에 알아서 붙고, 못 놓을 때도 빨간 윤곽으로 자리를 보여 준다.
+    ///   Ctrl(잠수 키)을 누르는 동안은 가리킨 곳에 세밀하게 맞춘다.
     /// - 좌클릭: 놓을 수 있으면 바로 설치(설치 시간 없음), 아니면 든 것의 평소 좌클릭. R: 90° 돌리기. 다른 칸을 들면 미리보기가 사라집니다.
     /// - 모닥불(불 피우기, IFacilityInstallWork)만 예전처럼 시간이 듭니다: 그 자리에 옅은 윤곽이 남고, 그 안이 진짜 모델 색으로 바닥부터 차오르며 위에 진행 막대가 뜹니다.
     ///   그동안 움직이지 못하고, 이동 키를 누르거나 쓰러지면 그만두고 아이템을 돌려받습니다(제작 취소와 같은 규칙).
@@ -20,7 +22,7 @@ namespace ProjectCE.Features.Inventory
 
         // 사람에서 이 거리(m) 안에만 놓는다. 제작하는 동안 움직이지 않으므로 손 닿는 곳이어야 한다.
         [SerializeField, Min(1f)] private float _reach = 3f;
-        [Header("설치 시간(초). 텐트·목책·판자는 건설 설계도 시간을 씁니다")]
+        [Header("설치 시간(초). 목책·판자는 건설 설계도 시간을 씁니다")]
         [SerializeField, Min(.1f)] private float _workbenchSeconds = 4f;
         [SerializeField, Min(.1f)] private float _storageChestSeconds = 3f;
         [SerializeField, Min(.1f)] private float _campfireSeconds = 2f;
@@ -46,6 +48,13 @@ namespace ProjectCE.Features.Inventory
         private readonly OutlineMarker _outline = new OutlineMarker();
         private Renderer[] _ghostRenderers;
         private bool _outlined;
+        // 자리를 시설이 찾아 주는 것(통나무 묶음·문)과 한 번에 놓을 개수, 미리보기에 그려 둔 개수.
+        private static readonly Color BlockedLine = new Color(1f, .22f, .16f, .95f);
+        private IFacilitySlots _slots;
+        private int _count, _ghostCount;
+        // 작업대·상자처럼 바닥에 두는 가구의 자리 찾기와 반 크기(가로, 앞뒤).
+        private readonly FurnitureSpot _furniture = new FurnitureSpot();
+        private Vector2 _half;
 
         // ---- 설치 중
         private IFacilityBuilder _installBuilder;
@@ -96,7 +105,12 @@ namespace ProjectCE.Features.Inventory
             _turn = 0;
             _valid = false;
             _startFrame = Time.frameCount;
+            _slots = builder as IFacilitySlots;
+            _slots?.Begin();
+            _count = _ghostCount = 0;
             _ghost = builder.BuildGhost();
+            _half = HalfOf(_ghost);
+            _furniture.Clear();
             OutlineGhost();
             _ghost.SetActive(false);
             PlayerFocus.Placing = true;
@@ -137,6 +151,7 @@ namespace ProjectCE.Features.Inventory
         {
             if (_builder == null) return;
             _builder = null;
+            _slots = null;
             PlayerFocus.Placing = false;
             ClearGhost();
         }
@@ -159,16 +174,73 @@ namespace ProjectCE.Features.Inventory
                 Cancel();
                 return;
             }
+            if (_slots != null)
+            {
+                UpdateSlots(mouse);
+                return;
+            }
             if (GameKeys.Pressed(GameAction.Rotate)) _turn = Mathf.Repeat(_turn + 90, 360);
             // T: 놓는 모양 바꾸기(판자 눕히기 ↔ 세우기). 모양을 고를 수 있는 시설만.
             if (GameKeys.Pressed(GameAction.Flip) && _builder is IFacilityPose shaped) shaped.Toggle();
             // 커서가 잠겨 있으면(3인칭) 화면 가운데 조준점, 아니면(쿼터뷰) 커서 자리.
-            var pointer = Cursor.lockState == CursorLockMode.Locked ? new Vector2(Screen.width * .5f, Screen.height * .5f) : mouse.position.ReadValue();
-            UpdateSpot(pointer);
+            UpdateSpot(Pointer(mouse));
             // 놓을 수 없는 곳의 좌클릭은 여기서 쓰지 않는다(든 것의 평소 좌클릭으로 넘어감).
             if (Time.frameCount == _startFrame || !mouse.leftButton.wasPressedThisFrame || !_valid) return;
 
             ConfirmPlacement();
+        }
+
+        private static Vector2 Pointer(Mouse mouse) =>
+            Cursor.lockState == CursorLockMode.Locked ? new Vector2(Screen.width * .5f, Screen.height * .5f) : mouse.position.ReadValue();
+
+        // 통나무 묶음·문: 자리는 시설이 찾아 주고, 좌클릭 한 번에 한 번 놓는다.
+        private void UpdateSlots(Mouse mouse)
+        {
+            if (GameKeys.Pressed(GameAction.Rotate)) _slots.Turn();
+            if (GameKeys.Pressed(GameAction.Flip))
+                _slots.Toggle();
+            if (_camera == null) _camera = Camera.main;
+            if (_camera == null)
+            {
+                _valid = false;
+                _ghost.SetActive(false);
+                return;
+            }
+            var aim = new FacilityAim
+            {
+                Ray = _camera.ScreenPointToRay(Pointer(mouse)),
+                Person = transform,
+                Reach = _reach + 1.5f,
+                Centered = Cursor.lockState == CursorLockMode.Locked,
+                Fine = GameKeys.Held(GameAction.Dive),
+                Have = _store.Get(_item),
+            };
+            aim.HasHit = Physics.Raycast(aim.Ray, out aim.Hit, 300, SurfaceMask, QueryTriggerInteraction.Ignore);
+
+            _valid = _slots.FindSlot(aim, out var pose, out _count, out _reason);
+            if (_count > 0 && _count != _ghostCount) RebuildSlotGhost();
+            _ghost.SetActive(_count > 0);
+            _ghost.transform.SetPositionAndRotation(pose.position, pose.rotation);
+            _outline.Tint(_valid ? (Color?)null : BlockedLine);
+            _outline.Follow();
+            if (!_outlined) _builder.SetGhostColor(_ghost, _valid ? Valid : Invalid);
+            if (Time.frameCount == _startFrame || !mouse.leftButton.wasPressedThisFrame || !_valid) return;
+            PlaceSlot(pose);
+        }
+
+        private void PlaceSlot(Pose pose)
+        {
+            if (!_store.TrySpend(new[] { new ResourceCost(_item, _count) }, null)) return;
+            _slots.BuildSlot(pose, _count);
+        }
+
+        // 한 번에 놓는 단 수가 바뀌면 그만큼 다시 그린다.
+        private void RebuildSlotGhost()
+        {
+            ClearGhost();
+            _ghost = _builder.BuildGhost();
+            _ghostCount = _count;
+            OutlineGhost();
         }
 
         /// <summary>지금 미리보기 중인 아이템(Active일 때만 뜻이 있음).</summary>
@@ -299,16 +371,22 @@ namespace ProjectCE.Features.Inventory
         // 12-21: 시설 알림도 생존·채집·건설 알림과 같은 자리·모양(Shared GameNotice).
         private void ShowMessage(string message) => ProjectCE.Shared.UI.GameNotice.Post(message, 3f);
 
+        private const int SurfaceMask = 1 | (1 << WorldLayers.Ground) | (1 << WorldLayers.Obstacle);
+
         private void UpdateSpot(Vector2 pointer)
         {
             if (_camera == null) _camera = Camera.main;
-            int mask = 1 | (1 << WorldLayers.Ground) | (1 << WorldLayers.Obstacle);
+            if (_camera != null && IsFurniture(_kind))
+            {
+                UpdateFurniture(_camera.ScreenPointToRay(pointer));
+                return;
+            }
             RaycastHit hit = default;
             Pose found = default;
             var surface = _builder as IFacilitySurface;
             if (_camera == null || !(surface != null
                     ? surface.FindSurface(_camera.ScreenPointToRay(pointer), _turn, transform, out found)
-                    : Physics.Raycast(_camera.ScreenPointToRay(pointer), out hit, 300, mask, QueryTriggerInteraction.Ignore)))
+                    : Physics.Raycast(_camera.ScreenPointToRay(pointer), out hit, 300, SurfaceMask, QueryTriggerInteraction.Ignore)))
             {
                 _valid = false;
                 _reason = "땅을 가리켜 주세요";
@@ -332,13 +410,6 @@ namespace ProjectCE.Features.Inventory
                 _spot = pose.position;
                 _rotation = pose.rotation;
             }
-            else if (OnGrid(_item))
-            {
-                // 작업대·상자·모닥불·텐트(12-10): 1m 칸 가운데에 90° 단위로 놓는다(통나무 집 안에 반듯하게 들이도록).
-                var at = new Vector3(Mathf.Floor(hit.point.x) + .5f, hit.point.y, Mathf.Floor(hit.point.z) + .5f);
-                _rotation = Quaternion.Euler(0f, Mathf.Round(_rotation.eulerAngles.y / 90f) * 90f, 0f);
-                _valid = _builder.CheckSpot(at, _rotation, transform, out _spot, out _reason);
-            }
             else _valid = _builder.CheckSpot(hit.point, _rotation, transform, out _spot, out _reason);
             // 사다리처럼 자리를 찾으며 방향까지 정하는 시설은 그 방향을 쓴다(벽에 맞춰 자동으로 돎).
             if (_valid && !(_builder is IFacilityPose) && _builder is IFacilitySpotRotation spotRotation) _rotation = spotRotation.SpotRotation;
@@ -355,11 +426,33 @@ namespace ProjectCE.Features.Inventory
             _builder.SetGhostColor(_ghost, _valid ? Valid : Invalid);
         }
 
-        // 격자에 맞춰 놓는 시설. 사다리는 벽·절벽에 붙여야 해서, 울타리는 기둥끼리 이어 붙여서 빼 둔다.
-        private static bool OnGrid(ResourceType item)
+        // 바닥에 두는 가구(12-23): 벽에 붙이고, 막히면 옆 빈자리로 비켜 준다(FurnitureSpot).
+        private static bool IsFurniture(FacilityKind kind) =>
+            kind == FacilityKind.Workbench || kind == FacilityKind.StorageChest || kind == FacilityKind.Campfire || kind == FacilityKind.Distiller
+            || kind == FacilityKind.Bed;
+
+        private void UpdateFurniture(Ray ray)
         {
-            var kind = Facilities.KindFor(item);
-            return kind == FacilityKind.Workbench || kind == FacilityKind.StorageChest || kind == FacilityKind.Campfire || kind == FacilityKind.Tent;
+            bool hasHit = Physics.Raycast(ray, out var hit, 300, SurfaceMask, QueryTriggerInteraction.Ignore);
+            _valid = _furniture.Find(_builder, ray, hasHit, hit, transform, _turn, _reach, _half, out _spot, out _rotation, out _reason);
+            _ghost.SetActive(_valid || !_outlined);
+            _ghost.transform.SetPositionAndRotation(_spot, _rotation);
+            _outline.Follow();
+            _builder.SetGhostColor(_ghost, _valid ? Valid : Invalid);
+        }
+
+        // 미리보기 모양의 반 크기(막 만들어 원점에 있을 때 잰다). 모닥불의 빛 반경 원판은 뺀다.
+        private static Vector2 HalfOf(GameObject ghost)
+        {
+            var half = new Vector2(.3f, .3f);
+            foreach (var renderer in ghost.GetComponentsInChildren<Renderer>())
+            {
+                if (renderer.sharedMaterial != null && renderer.sharedMaterial.name == "Faint") continue;
+                var bounds = renderer.bounds;
+                half.x = Mathf.Max(half.x, Mathf.Abs(bounds.center.x) + bounds.extents.x);
+                half.y = Mathf.Max(half.y, Mathf.Abs(bounds.center.z) + bounds.extents.z);
+            }
+            return half;
         }
 
         private void ClearGhost()
@@ -410,6 +503,11 @@ namespace ProjectCE.Features.Inventory
                 DrawBottomLine(s, _installLabel + " 설치 중  ·  " + Mathf.RoundToInt(InstallProgress * 100) + "%  ·  이동 키 그만두기", Color.white);
                 return;
             }
+            if (_slots != null)
+            {
+                DrawBottomLine(s, SlotText(), Color.white);
+                return;
+            }
             if (_builder != null)
             {
                 string toggle = (_builder as IFacilityPose)?.ToggleHint;
@@ -420,6 +518,15 @@ namespace ProjectCE.Features.Inventory
                 DrawBottomLine(s, text, _valid ? Color.white : new Color(1, .7f, .65f));
                 return;
             }
+        }
+
+        private string SlotText()
+        {
+            string keys = "[R] 방향" + (_slots.ToggleHint != null ? "  ·  " + _slots.ToggleHint : string.Empty) +
+                          "  ·  [" + GameKeys.Name(GameAction.Dive) + "] 세밀하게";
+            if (!_valid) return _reason + "  ·  " + keys;
+            string name = _slots.ShapeName + (_count > 1 ? " (" + _count + "개)" : string.Empty);
+            return name + "  ·  [좌클릭] 설치  ·  " + keys;
         }
 
         // 12-21: 다른 안내와 같은 알약(Shared GameUi.Prompt, [키]는 키 모양). 놓을 수 없을 때도 같은 모양(이유 글자로 알 수 있음).

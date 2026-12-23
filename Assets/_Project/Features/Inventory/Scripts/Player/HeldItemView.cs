@@ -228,7 +228,6 @@ namespace ProjectCE.Features.Inventory
             {
                 case ResourceType.StoneAxe: return ItemHeldModels.StowPlace.BackRight;
                 case ResourceType.StonePickaxe: return ItemHeldModels.StowPlace.BackLeft;
-                case ResourceType.StoneHammer: return ItemHeldModels.StowPlace.HipRight;
                 // 돌 창은 길어서 등에 비스듬히 멘다.
                 case ResourceType.Spear: return ItemHeldModels.StowPlace.BackLeft;
                 // 낚시대도 길어서 창과 반대쪽 등에 비스듬히 멘다.
@@ -289,7 +288,7 @@ namespace ProjectCE.Features.Inventory
         private static bool HeldByHandle(ResourceType type) => IsTool(type) || type == ResourceType.Torch;
 
         private static bool IsTool(ResourceType type) =>
-            ResourceTypeNames.IsAxe(type) || type == ResourceType.StonePickaxe || type == ResourceType.StoneHammer
+            ResourceTypeNames.IsAxe(type) || type == ResourceType.StonePickaxe
             || type == ResourceType.Spear || type == ResourceType.FishingRod || type == ResourceType.Shovel || type == ResourceType.StoneKnife;
 
         // ---- 뼈 찾기
@@ -379,10 +378,6 @@ namespace ProjectCE.Features.Inventory
                 case ResourceType.StonePickaxe:
                     Part(root, PrimitiveType.Cylinder, new Vector3(0, .12f, 0), new Vector3(.035f, .22f, .035f), Handle);
                     Part(root, PrimitiveType.Cube, new Vector3(0, .32f, 0), new Vector3(.28f, .04f, .04f), color);
-                    break;
-                case ResourceType.StoneHammer:
-                    Part(root, PrimitiveType.Cylinder, new Vector3(0, .1f, 0), new Vector3(.035f, .18f, .035f), Handle);
-                    Part(root, PrimitiveType.Cube, new Vector3(0, .27f, 0), new Vector3(.12f, .08f, .08f), color);
                     break;
                 case ResourceType.Spear:
                     // 1.5m 나무 자루 끝에 돌 촉. 가운데쯤을 쥔다.

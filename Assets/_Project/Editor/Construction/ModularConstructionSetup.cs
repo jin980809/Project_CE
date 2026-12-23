@@ -82,7 +82,7 @@ namespace ProjectCE.Editor
             };
             var camp = ConstructionSetup.CreateBlueprints(out _, includeHut: false);
             AssetDatabase.SaveAssets();
-            return result.Concat(camp.OrderBy(item => item.IsPlank ? 3 : item.IsFencePost ? 2 : item.Id == "tent" ? 0 : 1)).ToArray();
+            return result.Concat(camp.OrderBy(item => item.IsPlank ? 3 : item.IsFencePost ? 2 : 1)).ToArray();
         }
 
         // 이름과 단계 시간·재료는 Data/Tables/buildables.json에서 읽습니다(WindowWall ↔ window_wall).

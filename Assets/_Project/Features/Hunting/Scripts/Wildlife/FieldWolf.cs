@@ -77,7 +77,7 @@ namespace ProjectCE.Features.Hunting
         // 핏자국 냄새: 돌아다니다 SmellRange(m) 안의 핏방울을 맡으면 더 새로운 방울 쪽으로 따라간다. SmellEvery초마다 확인.
         // 방울에 SniffReach(m)까지 다가가면 다음(더 새로운) 방울을 찾는다. 없으면 그만둔다.
         const float SmellRange = 25, SmellEvery = 1, SniffReach = 1.5f, TrackSpeed = 1.6f;
-        // 생존자가 불·텐트 곁(늑대가 들어가지 않는 곳)에 있으면 가장자리에서 으르렁거리며 BesiegeSeconds초 기다리다 포기한다.
+        // 생존자가 불 곁(늑대가 들어가지 않는 곳)에 있으면 가장자리에서 으르렁거리며 BesiegeSeconds초 기다리다 포기한다.
         const float BesiegeSeconds = 12;
         // 깊은 연못 물(짐승이 못 들어감)에 선 생존자는 더 오래 기다린다. 물속에서 몸이 식는 생존자와 누가 먼저 버티지 못하나 겨루게(12-15).
         // 물가에서 ShoreWait(m)보다 멀면 물가까지 살금살금 다가와 기다린다. 포기하면 WaterCalmSeconds 동안 다시 노리지 않고 돌아다닌다.
@@ -489,7 +489,7 @@ namespace ProjectCE.Features.Hunting
             }
             var toPlayer = player - body.position; toPlayer.y = 0;
             float distance = toPlayer.magnitude;
-            // 생존자가 불·텐트 곁이면 그 안으로 쫓아 들어가지 않는다.
+            // 생존자가 불 곁이면 그 안으로 쫓아 들어가지 않는다.
             bool sheltered = island.Repels(player);
             if (!sheltered) besiege = 0;
             travelSpeed = 0;
@@ -897,7 +897,7 @@ namespace ProjectCE.Features.Hunting
             distance *= island.DugPace(body.position, way);
             bool stepped = island.BoarStep(body.position, way, distance, out var next, out var normal);
             var used = way;
-            // 불·텐트 곁으로는 들어가지 않는다(이미 안에 있으면 빠져나갈 수 있게 막지 않음). 끼인 것이 아니므로 빼내기 시간은 세지 않는다.
+            // 불 곁으로는 들어가지 않는다(이미 안에 있으면 빠져나갈 수 있게 막지 않음). 끼인 것이 아니므로 빼내기 시간은 세지 않는다.
             // 불 때문에 막힌 것은 돌아 들어가지 않고 예전처럼 멈춘다(불가를 빙 돌며 다가오지 않게).
             if (stepped && island.Repels(next) && !island.Repels(body.position))
             {

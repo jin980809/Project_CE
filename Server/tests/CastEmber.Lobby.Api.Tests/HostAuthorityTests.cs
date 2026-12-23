@@ -625,6 +625,18 @@ public class HostAuthorityTests
     }
 
     [Fact]
+    public void Bleeding_stops_at_once_after_sleeping_until_morning()
+    {
+        var v = new TrustedVitals();
+        v.Accept(V(bleeding: 30), 0f, Limits, false);
+        v.AddSleep(1f);
+        var log = new List<string>();
+        v.Accept(V(bleeding: 0), 1.5f, Limits, false, log);
+        Assert.Empty(log);
+        Assert.Equal(0f, v.Value.Bleeding);
+    }
+
+    [Fact]
     public void Fracture_heals_over_time_and_fatigue_clears_after_sleep()
     {
         var v = new TrustedVitals();

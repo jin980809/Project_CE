@@ -23,7 +23,7 @@ namespace ProjectCE.Features.HostAuthority
                 case ResourceType.WorkbenchKit:
                 case ResourceType.StorageChestKit:
                 case ResourceType.CampfireKit:
-                case ResourceType.TentKit:
+                case ResourceType.BedKit:
                 case ResourceType.FencePostKit:
                 case ResourceType.FencePanelKit:
                 case ResourceType.LadderKit:
