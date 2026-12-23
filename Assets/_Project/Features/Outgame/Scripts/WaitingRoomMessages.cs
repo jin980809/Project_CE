@@ -1,4 +1,5 @@
 using Mirror;
+using UnityEngine;
 
 namespace ProjectCE.Features.Outgame
 {
@@ -28,6 +29,24 @@ namespace ProjectCE.Features.Outgame
             public bool Ready;
         }
 
+        /// <summary>모두 → 방장: 선착장에서 내가 선 자리(초당 약 10번, 잃어버려도 되는 채널). Order가 작은 것은 늦게 온 옛것이라 버린다.</summary>
+        public struct Pose : NetworkMessage
+        {
+            public uint Order;
+            public Vector3 Position;
+            public float Yaw;
+            public byte Motion;
+            /// <summary>섬 준비 진행률(0~100).</summary>
+            public byte Prep;
+        }
+
+        /// <summary>방장 → 모두: 그 사람(접속 번호)의 자리.</summary>
+        public struct PoseOf : NetworkMessage
+        {
+            public int Id;
+            public Pose Pose;
+        }
+
         /// <summary>방장 → 참가자 한 명: 이 섬에서 그 사람이 밝힌 지도(<see cref="WaitingMap"/>). 다른 사람 것은 보내지 않는다.</summary>
         public struct MyMap : NetworkMessage
         {
@@ -40,6 +59,9 @@ namespace ProjectCE.Features.Outgame
         /// <summary>방장 → 모두: 대기실 상태 전체. (배열은 같은 순서로 한 사람씩)</summary>
         public struct RoomState : NetworkMessage
         {
+            /// <summary>받는 사람 자신의 접속 번호.</summary>
+            public int You;
+            public int[] Ids;
             public string[] Nicknames;
             public bool[] Ready;
             public bool[] IsHost;

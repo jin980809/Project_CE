@@ -41,6 +41,8 @@ namespace ProjectCE.Features.WorldGen
             IslandMapCache.Start((ulong)seed, _settings, _profile);
         }
 
+        public float Progress(long seed) => IslandMapCache.Progress((ulong)seed);
+
         public Task<IslandMapPicture> PaintAsync(long seed)
         {
             if (_last == null || _seed != seed || _last.IsFaulted)

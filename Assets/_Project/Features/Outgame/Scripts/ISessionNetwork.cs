@@ -22,6 +22,15 @@ namespace ProjectCE.Features.Outgame
         /// <summary>대기실에 있는 사람들. 방장이 보내 준 마지막 상태.</summary>
         IReadOnlyList<RoomMember> Members { get; }
 
+        /// <summary>내 접속 번호(<see cref="RoomMember.Id"/>). 아직 명단을 못 받았으면 -1.</summary>
+        int MyId { get; }
+
+        /// <summary>선착장에서 내가 선 자리와 섬 준비 진행률(0~1)을 알린다. 자주 부르고, 잃어버려도 다음 것이 덮는다.</summary>
+        void SendPose(DockPose pose, float prep);
+
+        /// <summary>그 사람이 마지막으로 알린 자리와 섬 준비 진행률. 아직 없으면 false.</summary>
+        bool TryGetPose(int id, out DockPose pose, out float prep);
+
         /// <summary>방장이 출발했는지. (출발 뒤에 들어온 사람은 준비하면 바로 합류)</summary>
         bool GameStarted { get; }
 

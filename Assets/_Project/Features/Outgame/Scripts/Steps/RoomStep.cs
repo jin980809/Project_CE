@@ -60,8 +60,27 @@ namespace ProjectCE.Features.Outgame
         /// <summary>내가 준비했는지. (참가자만. 방장은 준비 없이 출발한다)</summary>
         public bool IsReady { get; private set; }
 
-        /// <summary>방장: 참가자가 모두 준비했으면 출발할 수 있다. (혼자여도 출발 가능)</summary>
-        public bool CanStart => IsHost && !GameStarted && Members.Where(m => !m.IsHost).All(m => m.Ready);
+        /// <summary>내 PC의 섬 미리 계산 진행률(0~1). 계산할 것이 없으면 1.</summary>
+        public float PrepProgress
+        {
+            get
+            {
+                if (IsHost)
+                {
+                    return IslandPrebuild.Progress(WorldLaunch.Seed);
+                }
+
+                // 방장이 seed를 알려 주기 전이면 아직 시작도 못 했다.
+                return Map.State == WaitingMap.Kind.Loading ? 0f
+                    : Map.GenVersion != WorldLaunch.GenVersion ? 1f : IslandPrebuild.Progress(Map.Seed);
+            }
+        }
+
+        /// <summary>섬 미리 계산이 끝났는지. 끝나야 준비·출발할 수 있다(선착장 기획, 12-23 다시 확인).</summary>
+        public bool Prepared => PrepProgress >= 1f;
+
+        /// <summary>방장: 섬 준비가 끝났고 참가자가 모두 준비했으면 출발할 수 있다. (혼자여도 출발 가능)</summary>
+        public bool CanStart => IsHost && !GameStarted && Prepared && Members.Where(m => !m.IsHost).All(m => m.Ready);
 
         /// <summary>방장: 마지막 하트비트 결과. 실패하면 실패 코드 (방이 목록에서 빠질 수 있음).</summary>
         public string LastHeartbeatError { get; private set; }
@@ -237,7 +256,7 @@ namespace ProjectCE.Features.Outgame
         /// <summary>참가자: 준비 / 준비 취소. 방장이 이미 출발했으면 준비하는 순간 합류한다.</summary>
         public void SetReady(bool ready)
         {
-            if (IsHost)
+            if (IsHost || (ready && !Prepared))
             {
                 return;
             }
