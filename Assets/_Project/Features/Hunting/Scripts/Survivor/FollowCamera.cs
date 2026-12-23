@@ -420,10 +420,10 @@ namespace ProjectCE.Features.Hunting
         }
     }
 
-    // 카메라와 생존자 사이를 가리는 나무·바위를 숨긴다(통합기획서 9-2 가림 처리, V-02).
-    // 카메라에서 생존자 가슴 쪽으로 스피어캐스트를 쏘아 걸린 장애물 하나(배치된 오브젝트 단위)의 렌더러를 그림자만 남기고 숨기고,
-    // 더 이상 걸리지 않으면 되돌린다. 반투명 처리는 URP 머티리얼을 바꿔야 해서 일단 숨기기로 한다.
-    // 건축물·동물은 기본 레이어에 생존자와 섞여 있어서 아직 숨기지 않는다.
+    // 카메라와 생존자 사이를 가리는 나무의 잎을 숨긴다(통합기획서 9-2 가림 처리, V-02).
+    // 잎만 숨기고 줄기·바위·기장 등은 그대로 보인다(12-23 사용자). 대부분의 나무는 원형 투시(SeeThroughHole)가 잎을 뚫으므로,
+    // 여기서는 그 셰이더를 쓰지 않는 바나나 나무·큰 나무의 잎만 맡는다.
+    // 카메라에서 생존자 가슴 쪽으로 스피어캐스트를 쏘아 걸린 나무의 잎 렌더러를 그림자만 남기고 숨기고, 더 이상 걸리지 않으면 되돌린다.
     sealed class CameraOccluders
     {
         // 스피어 반지름(m). 생존자 몸이 조금이라도 가려지면 숨길 만큼.
@@ -438,6 +438,8 @@ namespace ProjectCE.Features.Hunting
         readonly HashSet<Renderer> seen = new HashSet<Renderer>();
         readonly List<Renderer> restore = new List<Renderer>();
         readonly List<Renderer> found = new List<Renderer>();
+        // 재질 이름은 읽을 때마다 문자열이 새로 생겨, 잎인지를 재질마다 한 번만 본다.
+        readonly Dictionary<Material, bool> leaves = new Dictionary<Material, bool>();
 
         public CameraOccluders(int mask) => this.mask = mask;
 
@@ -469,13 +471,23 @@ namespace ProjectCE.Features.Hunting
             foreach (var renderer in found)
             {
                 if (renderer.bounds.size.magnitude > MaxSize) continue;
-                // BK 식물은 잎만 원형 투시(SeeThroughHole)로 뚫고 줄기는 보여야 하므로 통째로 숨기지 않는다.
-                if (SeeThroughHole.Handles(renderer)) continue;
+                // BK 식물의 잎은 원형 투시(SeeThroughHole)가 뚫는다.
+                if (!Leaf(renderer) || SeeThroughHole.Handles(renderer)) continue;
                 seen.Add(renderer);
                 if (hidden.ContainsKey(renderer)) continue;
                 hidden.Add(renderer, renderer.shadowCastingMode);
                 renderer.shadowCastingMode = ShadowCastingMode.ShadowsOnly;
             }
+        }
+
+        // 잎은 줄기와 따로 된 렌더러이고 재질 이름에 Leaf·Leaves가 들어간다(CE_Musa_Leaves, GT_Leaf).
+        bool Leaf(Renderer renderer)
+        {
+            var material = renderer.sharedMaterial;
+            if (material == null) return false;
+            if (!leaves.TryGetValue(material, out bool leaf))
+                leaves[material] = leaf = material.name.Contains("Leaf") || material.name.Contains("Leaves");
+            return leaf;
         }
 
         // 섬 생성기는 배치한 오브젝트 전체를 장애물 레이어로 둔다. 같은 레이어인 부모까지 올라가면 나무 하나(줄기+잎)가 된다.
