@@ -92,7 +92,8 @@ namespace ProjectCE.Features.Outgame
             SetText(_title, room.RoomName);
             SetText(_count, $"참가자 {members.Count} / {room.MaxPlayers}");
             SetText(_access, room.IsPrivate ? "비공개" : "공개");
-            if (_map != null)
+            // 선착장에서는 집 안의 액자가 보여 준다(DockMapFrame).
+            if (_map != null && !dock)
             {
                 _map.Show(room.Map);
             }

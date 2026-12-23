@@ -12,7 +12,7 @@ namespace ProjectCE.Features.Outgame
     ///
     /// 씬을 갈아 끼우지 않고 겹쳐 여는 이유: 방 접속과 섬 미리 계산(IslandMapPreviewPainter)이 아웃게임 씬에 있어서,
     /// 이 씬이 살아 있어야 선착장을 걸어 다니는 동안에도 섬 준비가 이어진다. 가려진 타이틀 배경과 카메라만 꺼 둔다.
-    /// 로그인하면 미리 불러와 꺼 둔 채로 숨겨 두고, 방에 들어가는 순간 켠다. 그래서 들어갈 때 기다리지 않는다.
+    /// 게임을 켜면(로그인 화면부터) 미리 불러와 꺼 둔 채로 숨겨 두고, 방에 들어가는 순간 켠다. 그래서 들어갈 때 기다리지 않는다.
     /// 켜 둔 채 카메라 밖에 두지 않는 이유: 보이지 않아도 바다·나무·조명·카메라가 계속 돌아 타이틀이 느려진다.
     /// 씬 목록에 선착장이 없는 빌드에서는 예전 대기실 화면을 그대로 쓴다.
     /// </summary>
@@ -31,8 +31,13 @@ namespace ProjectCE.Features.Outgame
         private Scene _scene;
         // _visible: 불러온 선착장을 켰는지. 미리 불러와 숨겨 둔 동안은 false.
         private bool _available, _open, _visible, _menu, _wardrobe;
-        private float _openedAt;
+        private float _openedAt, _shownAt;
+        private bool _warmed, _timed;
         private IReadOnlyList<DockPerson> _people = Array.Empty<DockPerson>();
+        // 액자에 걸 내 지도. _map이 바뀌었을 때만 다시 그린다.
+        private WaitingMap _map;
+        private Texture2D _mapPicture;
+        private bool _mapDrawing;
 
         /// <summary>선착장을 대기실로 쓰는 중(여는 중 포함). false면 예전 대기실 화면을 쓴다.</summary>
         public bool Active => _open;
@@ -71,6 +76,7 @@ namespace ProjectCE.Features.Outgame
             SceneManager.sceneLoaded -= OnSceneLoaded;
             if (_flow != null) _flow.Changed -= OnFlowChanged;
             if (ReferenceEquals(DockLobby.Room, this)) DockLobby.Room = null;
+            ClearMap();
         }
 
         private void OnFlowChanged()
@@ -79,14 +85,17 @@ namespace ProjectCE.Features.Outgame
             bool want = _flow.Current == OutgameStep.WaitingRoom || (_open && _flow.Current == OutgameStep.InGame);
             if (want && !_open && _available) Open();
             else if (!want && _open) Close();
-            if (_open) RefreshPeople();
+            if (!_open) return;
+            RefreshPeople();
+            RefreshMap();
         }
 
         private void Open()
         {
             _open = true;
             _menu = _wardrobe = false;
-            _openedAt = Time.unscaledTime;
+            _openedAt = Time.realtimeSinceStartup;
+            _timed = false;
             _people = Array.Empty<DockPerson>();
             DockLobby.Room = this;
             ShowOutgame(false);
@@ -98,6 +107,7 @@ namespace ProjectCE.Features.Outgame
             _open = _menu = _wardrobe = false;
             _people = Array.Empty<DockPerson>();
             DockLobby.Room = null;
+            ClearMap();
             // 숨기지 않고 닫는다. 걸어 다니던 상태가 남지 않게 깨끗한 것을 다시 불러와 숨겨 둔다(TickScene).
             if (_scene.isLoaded) Unload();
             ShowOutgame(true);
@@ -110,12 +120,15 @@ namespace ProjectCE.Features.Outgame
             if (_characters != null) _characters.enabled = on;
         }
 
-        private void Update() => TickScene();
-
-        // 미리 불러와 둘 단계: 로그인한 뒤 방에 들어가기 전.
-        private bool Preload =>
-            _flow.Current == OutgameStep.MainMenu || _flow.Current == OutgameStep.Join
-            || _flow.Current == OutgameStep.CreateRoom || _flow.Current == OutgameStep.Settings;
+        private void Update()
+        {
+            TickScene();
+            if (_timed || !_open || !Ready) return;
+            // 느리다고 할 때 씬 때문인지 접속 때문인지 로그로 가린다.
+            _timed = true;
+            float now = Time.realtimeSinceStartup;
+            Debug.Log($"[Outgame] 선착장 열기 {now - _openedAt:0.00}초 (씬 {_shownAt - _openedAt:0.00}초, 방장 명단까지 {now - _shownAt:0.00}초)");
+        }
 
         // 부르는 중에 들어가거나 나가고, 닫는 중에 다시 들어와도 앞의 일이 끝난 뒤에 이어서 한다.
         private void TickScene()
@@ -128,15 +141,25 @@ namespace ProjectCE.Features.Outgame
 
             if (_loading != null)
             {
+                // 다 불러오기 전에 방에 들어갔으면 화면이 덜 부드러워도 되니 서둘러 불러온다.
+                if (_open) Application.backgroundLoadingPriority = ThreadPriority.High;
                 if (!_loading.isDone) return;
                 _loading = null;
+                Application.backgroundLoadingPriority = ThreadPriority.BelowNormal;
             }
 
             // 섬으로 넘어갈 때는 다음 씬이 모두 치운다.
             if (!_available || _flow.Current == OutgameStep.InGame) return;
-            bool want = _open || Preload;
-            if (want && !_scene.isLoaded) _loading = SceneManager.LoadSceneAsync(DockLobby.SceneName, LoadSceneMode.Additive);
-            else if (!want && _scene.isLoaded) Unload();
+            if (!_scene.isLoaded)
+            {
+                _loading = SceneManager.LoadSceneAsync(DockLobby.SceneName, LoadSceneMode.Additive);
+                return;
+            }
+
+            // 씬을 붙이는 프레임과 겹치지 않게 그다음에 한다. 이미 들어갔으면 선착장이 직접 만든다.
+            if (_warmed) return;
+            _warmed = true;
+            if (!_open) DockLobby.Warm?.Invoke();
         }
 
         // 다 불러온 그 프레임에, 화면에 그려지고 Start가 불리기 전에 온다.
@@ -163,6 +186,7 @@ namespace ProjectCE.Features.Outgame
             SceneManager.SetActiveScene(_scene);
             ShowDock(true);
             _visible = true;
+            _shownAt = Time.realtimeSinceStartup;
         }
 
         private void ShowDock(bool on)
@@ -213,7 +237,44 @@ namespace ProjectCE.Features.Outgame
             if (!same) _people = people;
         }
 
+        private async void RefreshMap()
+        {
+            var map = _flow.Room.Map;
+            if (ReferenceEquals(map, _map)) return;
+            ClearMap();
+            _map = map;
+            if (!WaitingMapPicture.CanPaint(map)) return;
+            _mapDrawing = true;
+            try
+            {
+                var (pixels, size) = await WaitingMapPicture.PaintAsync(map);
+                // 기다리는 동안 방을 나갔거나 다른 지도로 바뀌었으면 버린다.
+                if (this != null && ReferenceEquals(map, _map) && pixels != null) _mapPicture = WaitingMapPicture.ToTexture(pixels, size);
+            }
+            catch (Exception e)
+            {
+                // 지도는 꾸밈이라 실패해도 대기실은 그대로 쓴다.
+                Debug.LogException(e);
+            }
+
+            if (ReferenceEquals(map, _map)) _mapDrawing = false;
+        }
+
+        private void ClearMap()
+        {
+            if (_mapPicture != null) Destroy(_mapPicture);
+            _mapPicture = null;
+            _map = null;
+            _mapDrawing = false;
+        }
+
         // ---------------- 선착장이 부르는 것 ----------------
+
+        public Texture MapPicture => _mapPicture;
+
+        public bool MapNew => _map != null && _map.State == WaitingMap.Kind.New;
+
+        public bool MapLoading => _mapDrawing || (_map != null && _map.State == WaitingMap.Kind.Loading);
 
         public float Prep(DockPerson person)
         {
@@ -281,11 +342,11 @@ namespace ProjectCE.Features.Outgame
             if (Event.current.type == EventType.Repaint)
             {
                 GameUi.Solid(new Rect(0f, 0f, Screen.width, Screen.height), new Color(.05f, .035f, .025f));
-                if (Time.unscaledTime - _openedAt > CoverTextAfter)
+                if (Time.realtimeSinceStartup - _openedAt > CoverTextAfter)
                     GameUi.Text(new Rect(0f, Screen.height * .45f, Screen.width, 40f * s), _visible ? "방장에게 접속하는 중…" : "선착장으로 가는 중…", 20, GameUi.Paper, TextAnchor.MiddleCenter, true);
             }
 
-            if (Time.unscaledTime - _openedAt > LeaveButtonAfter && !_flow.Busy
+            if (Time.realtimeSinceStartup - _openedAt > LeaveButtonAfter && !_flow.Busy
                 && GameUi.Button(new Rect(Screen.width * .5f - 60f * s, Screen.height * .6f, 120f * s, 36f * s), "나가기"))
             {
                 _flow.Run(_flow.Room.LeaveAsync);

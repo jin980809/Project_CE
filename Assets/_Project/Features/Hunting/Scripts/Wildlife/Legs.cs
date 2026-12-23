@@ -28,6 +28,9 @@ namespace ProjectCE.Features.Hunting
         // Every bone this class turns, so its rest pose can be restored before the clips run.
         public readonly List<Transform> Bones = new List<Transform>();
 
+        public Transform LeftThigh => left.upper;
+        public Transform RightThigh => right.upper;
+
         public Legs(Transform player)
         {
             this.player = player;

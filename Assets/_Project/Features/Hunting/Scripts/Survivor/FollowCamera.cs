@@ -96,6 +96,8 @@ namespace ProjectCE.Features.Hunting
         public bool Rotating { get; private set; }
         // 조준 방향. 몸과 활이 이쪽을 본다.
         public float AimYaw => aimYaw;
+        /// <summary>3인칭에서 기본 각도보다 얼마나 내려다보는지(도, 올려다보면 음수). 각도가 고정된 탑뷰는 0.</summary>
+        public float LookDown => TopView && !Indoor ? 0 : backPitch - ThirdPitch;
         public Quaternion AimRotation => Quaternion.Euler(aimPitch, aimYaw, 0);
         // 조준 십자선이 가리키는 선(어깨에서 조준 방향으로). 화면이 아직 어깨 시점으로 다 오지 않았어도 같은 선이다.
         public Ray AimRay => new Ray(aimPivot, AimRotation * Vector3.forward);
@@ -337,11 +339,30 @@ namespace ProjectCE.Features.Hunting
             if (world.Ground(back, out block, clear)) clear = Mathf.Max(.6f, block.distance - .25f);
             reach = clear < reach ? clear : Mathf.Lerp(reach, clear, factor);
             View.fieldOfView = fov;
-            View.transform.SetPositionAndRotation(back.GetPoint(reach), rotation);
+            View.transform.SetPositionAndRotation(back.GetPoint(reach), rotation * ShakeNow(Time.deltaTime));
             var eye = View.transform.position;
             var target = player.position + Vector3.up * OccludeTargetHeight;
             occluders.Update(eye, target, player);
             seeThrough.Update(View, target, aim);
+        }
+
+        // ---- 타격 흔들림(12-23): 근접 무기로 맞힌 순간 화면을 아주 조금, 짧게 흔든다. 조준 방향(AimRotation)은 건드리지 않는다.
+        const float ShakeSeconds = .18f;
+        float shakeLeft, shakeDegrees;
+
+        /// <summary>degrees만큼 화면을 흔든다.</summary>
+        public void Shake(float degrees)
+        {
+            shakeLeft = ShakeSeconds;
+            shakeDegrees = degrees;
+        }
+
+        Quaternion ShakeNow(float dt)
+        {
+            if (shakeLeft <= 0) return Quaternion.identity;
+            shakeLeft -= dt;
+            float left = Mathf.Clamp01(shakeLeft / ShakeSeconds), gone = ShakeSeconds - shakeLeft, size = shakeDegrees * left * left;
+            return Quaternion.Euler(Mathf.Cos(gone * 70) * size, Mathf.Sin(gone * 55) * size * .7f, 0);
         }
 
         // 머리 위가 덮였는지: 건축물(기본 레이어의 움직이지 않는 것)이나 땅. 사람·동물·들고 있는 물건은 빼고.

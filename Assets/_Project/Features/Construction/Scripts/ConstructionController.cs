@@ -310,6 +310,12 @@ namespace ProjectCE.Features.Construction
 
         private void UpdateActiveWork()
         {
+            // 이동 키를 누르면 제작처럼 그만두고 움직인다(짓던 만큼은 남음, 철거는 원래대로).
+            if (PlayerFocus.CancelWorkRequested)
+            {
+                Cancel();
+                return;
+            }
             if (!InWorkRange(_activeSite))
             {
                 StopWork();

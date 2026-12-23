@@ -573,8 +573,8 @@ namespace ProjectCE.Features.Hunting
         /// <summary>내가 화살을 쐈다(촉 위치, 속도).</summary>
         public event Action<Vector3, Vector3> ArrowShot;
 
-        // 창으로 휘두른 횟수(받은 쪽은 바뀔 때마다 한 번 찌르는 모양을 보인다).
-        int spearSwings;
+        // 근접 무기로 휘두른 횟수(받은 쪽은 바뀔 때마다 한 번 휘두르는 모양을 보인다). 돌칼은 짝수·홀수로 두 베기를 가른다.
+        int swings;
 
         /// <summary>지금 손에 든 것과 활·창 상태(다른 사람에게 보낼 값).</summary>
         public SurvivorGear.State GearState
@@ -600,8 +600,9 @@ namespace ProjectCE.Features.Hunting
                     RodLine = RodLineOut && BobberOnWater,
                     RodBite = RodBiting,
                     RodHooked = RodReeling && rodHooked,
-                    Swings = spearSwings,
-                    ToolHeld = HeldMelee == MeleeWeapon.Axe || HeldMelee == MeleeWeapon.Pickaxe || HeldMelee == MeleeWeapon.Shovel,
+                    Swings = swings,
+                    Lean = leanWanted,
+                    Weapon = heldItem != null && heldItem.TryGetHeld(out var weapon) ? weapon : (ResourceType?)null,
                     Hares = belt != null ? belt.Count : 0,
                     Rats = carriedRats.Count,
                 };
@@ -803,7 +804,18 @@ namespace ProjectCE.Features.Hunting
             if (!RemoteWildlife && bushes.TryClearBare(out var key) && wildlifeRole == WildlifeRole.Host) BushCleared?.Invoke(key, BerryBushes.ClearSeconds);
         }
 
+        // 손이 열매에 닿는 순간 딴다. 뻗는 사이 다른 사람이 먼저 땄으면 아무것도 얻지 못한다.
         void TryPickBerries(int bush)
+        {
+            var key = bushes.KeyOf(bush);
+            ReachIntoBush(bush, () =>
+            {
+                int now = bushes.IndexOf(key);
+                if (now >= 0 && bushes.Ready(now)) ClaimBerries(now);
+            });
+        }
+
+        void ClaimBerries(int bush)
         {
             if (RemoteWildlife)
             {
@@ -868,7 +880,7 @@ namespace ProjectCE.Features.Hunting
             {
                 pendingBush = new Vector3Int(int.MinValue, 0, 0);
                 int bush = bushes.IndexOf(key);
-                if (bush >= 0 && !ActionBusy && !Health.Fainted)
+                if (bush >= 0 && !Health.Fainted)
                 {
                     PickBerries(bush);
                     return;

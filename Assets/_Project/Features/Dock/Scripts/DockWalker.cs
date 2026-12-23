@@ -1,5 +1,6 @@
 using ProjectCE.Core;
 using ProjectCE.Features.Hunting;
+using ProjectCE.Shared.UI;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -187,19 +188,20 @@ namespace ProjectCE.Features.Dock
             view.SetPositionAndRotation(Vector3.Lerp(view.position, position, t), Quaternion.Slerp(view.rotation, turn * Quaternion.Euler(0f, 18f, 0f), t));
         }
 
-        private GUIStyle _hintStyle;
-
+        // 안내 모양과 자리는 섬(IslandField.DrawHints)과 같다: E는 사다리 옆에 동그랗게, 오르는 중 조작은 아래 알약으로.
         private void OnGUI()
         {
-            var hint = LadderHint;
-            if (hint == null || Event.current.type != EventType.Repaint) return;
-            _hintStyle ??= new GUIStyle { alignment = TextAnchor.MiddleCenter, font = ProjectCE.Shared.UI.GameUi.BoldFont };
-            _hintStyle.fontSize = Mathf.RoundToInt(Screen.height * .022f);
-            var area = new Rect(0f, Screen.height * .8f, Screen.width, Screen.height * .05f);
-            _hintStyle.normal.textColor = Color.black;
-            GUI.Label(new Rect(area.x + 2f, area.y + 2f, area.width, area.height), hint, _hintStyle);
-            _hintStyle.normal.textColor = Color.white;
-            GUI.Label(area, hint, _hintStyle);
+            if (Event.current.type != EventType.Repaint || GameUi.Covered || DockLobby.Room is { MenuOpen: true }) return;
+            if (Climbing)
+            {
+                if (_step == LadderStep.Hold) GameUi.Prompt(new Vector2(Screen.width * .5f, Screen.height * .72f + 16f * Mathf.Max(1f, Screen.height / 720f)), ClimbHint);
+                return;
+            }
+
+            if (_nearLadder == null) return;
+            string label = _nearTop ? "사다리 내려가기" : "사다리 타기";
+            // 사다리가 화면 밖(카메라 뒤)이면 내 어깨 옆에 띄운다.
+            if (!GameUi.WorldKey(_nearLadder.transform, "E", false, label)) GameUi.WorldKey(transform.position + Vector3.up * 1.2f, "E", false, label);
         }
 
         // Esc로 커서를 풀고, 화면을 누르면 다시 잠근다.

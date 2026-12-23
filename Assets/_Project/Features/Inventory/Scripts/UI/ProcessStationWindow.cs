@@ -92,9 +92,13 @@ namespace ProjectCE.Features.Inventory
             if (tap && Offered != null) Open(_near);
         }
 
+        /// <summary>내가 지금 창을 열어 둔 시설. 없으면 null. 생존자가 그동안 불 앞에 쪼그려 앉는 데 쓴다.</summary>
+        public static ProcessStation OpenStation { get; private set; }
+
         private void Open(ProcessStation station)
         {
             _station = station;
+            OpenStation = station;
             InventoryWindow.BagSlotClick = PutFromBag;
             // 12-11 사용자: 시설 창이 열려 있으면 제작 탭 없이 가방만 오른쪽에, 시설 창은 가운데.
             InventoryWindow.StationMode = true;
@@ -104,6 +108,7 @@ namespace ProjectCE.Features.Inventory
         private void Close()
         {
             _station = null;
+            OpenStation = null;
             if (InventoryWindow.BagSlotClick == (System.Func<PlayerInventory, int, bool>)PutFromBag) InventoryWindow.BagSlotClick = null;
             InventoryWindow.StationMode = false;
             PanelRect = default;

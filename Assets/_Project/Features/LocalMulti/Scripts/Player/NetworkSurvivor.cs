@@ -59,6 +59,9 @@ namespace ProjectCE.Features.LocalMulti
         // 겨누는 방향(피치, 요)과 창으로 겨누는 물속 지점. 겨누는 동안만 AimInterval마다 보낸다.
         [SyncVar] private Vector2 _aim;
         [SyncVar] private Vector3 _spearTarget;
+        // 공격·작업하며 상체를 시선 쪽으로 기울인 각도(숙임, 오른쪽, 도). 한도가 40도라 1바이트씩이면 된다.
+        [SyncVar] private sbyte _leanPitch;
+        [SyncVar] private sbyte _leanYaw;
         // 퀵슬롯에서 든 아이템(ResourceType 번호, -1 맨손)과 퀵슬롯 도구(종류 비트): HeldItemView가 손·등·허리에 그린다.
         [SyncVar] private short _heldItem = -1;
         [SyncVar] private ulong _stow;
@@ -130,6 +133,8 @@ namespace ProjectCE.Features.LocalMulti
         private byte _sentHeld, _sentGearBits;
         private int _sentSwings;
         private Vector2 _sentAim;
+        private sbyte _sentLeanPitch, _sentLeanYaw;
+        private float _nextLean;
         private Vector3 _sentSpearTarget;
         private float _nextAim;
         private IslandField _shotSource;
@@ -376,6 +381,7 @@ namespace ProjectCE.Features.LocalMulti
                 _sentSwings = gear.Swings;
                 CmdSetGear(held, bits, gear.Swings);
             }
+            ReportLean(gear.Lean);
             // 창 낚시는 겨누기가 끝난 뒤(던지기·거두기)에도 그 지점이 필요하므로 창을 든 동안은 계속 맞춘다(낚시대는 찌 자리).
             bool aimingNow = gear.Aiming || gear.Held == SurvivorGear.Hand.Spear || gear.Held == SurvivorGear.Hand.Rod;
             if (!aimingNow || Time.time < _nextAim) return;
@@ -386,6 +392,26 @@ namespace ProjectCE.Features.LocalMulti
             _sentAim = aim;
             _sentSpearTarget = gear.SpearTarget;
             CmdSetAim(aim, gear.SpearTarget);
+        }
+
+        // 상체를 기울인 각도. 시작할 때와 끝날 때(0)는 바로, 그 사이에는 AimInterval마다 보낸다.
+        private void ReportLean(Vector2 lean)
+        {
+            sbyte pitch = (sbyte)Mathf.Clamp(Mathf.RoundToInt(lean.x), -90, 90), yaw = (sbyte)Mathf.Clamp(Mathf.RoundToInt(lean.y), -90, 90);
+            if (pitch == _sentLeanPitch && yaw == _sentLeanYaw) return;
+            bool edge = pitch == 0 && yaw == 0 || _sentLeanPitch == 0 && _sentLeanYaw == 0;
+            if (!edge && Time.time < _nextLean) return;
+            _nextLean = Time.time + AimInterval;
+            _sentLeanPitch = pitch;
+            _sentLeanYaw = yaw;
+            CmdSetLean(pitch, yaw);
+        }
+
+        [Command]
+        private void CmdSetLean(sbyte pitch, sbyte yaw)
+        {
+            _leanPitch = pitch;
+            _leanYaw = yaw;
         }
 
         [Command]
@@ -602,9 +628,9 @@ namespace ProjectCE.Features.LocalMulti
             AimYaw = _aim.y,
             SpearTarget = _spearTarget,
             Swings = _swings,
-            // 든 아이템은 방장이 가방으로 확인한 값(_heldItem). 도끼·곡괭이면 휘두르기를 내려찍기로 보인다.
-            ToolHeld = ResourceTypeNames.IsAxe((ResourceType)_heldItem) || _heldItem == (short)ResourceType.StoneKnife || _heldItem == (short)ResourceType.StonePickaxe
-                || _heldItem == (short)ResourceType.Shovel,
+            Lean = _down ? Vector2.zero : new Vector2(_leanPitch, _leanYaw),
+            // 든 아이템은 방장이 가방으로 확인한 값(_heldItem). 무기마다 다른 공격 동작으로 보인다.
+            Weapon = _heldItem >= 0 ? (ResourceType)_heldItem : (ResourceType?)null,
             Hares = _hares,
             Rats = _rats,
         };
@@ -699,6 +725,8 @@ namespace ProjectCE.Features.LocalMulti
             _blend = Mathf.MoveTowards(_blend, walking ? 1f : 0f, dt * 8f);
 
             _motion.Want = activity;
+            // 그 사람이 이동 키로 동작을 끊고 걷기 시작했으면 여기서도 남은 끝 클립을 끊는다(앉은 채 미끄러지지 않게).
+            if (walking) _motion.Cut(activity);
             _motion.Mood = (SurvivorMotion.Style)_mood;
             _motion.Crouch = _crouch / (float)CrouchSteps;
             // 헤엄은 움직이는 만큼 힘껏 젓는다(내 화면의 IslandField와 같은 규칙).
@@ -726,7 +754,7 @@ namespace ProjectCE.Features.LocalMulti
             if (_heldView != null)
             {
                 _heldView.SetRemote(_heldItem >= 0 && !_down ? (ResourceType)_heldItem : (ResourceType?)null, _stow, _motion.Shown == SurvivorMotion.Activity.Chop,
-                    _gear != null && _gear.ToolSwinging, climbing);
+                    _motion.SwingingTool, climbing || _motion.Shown == SurvivorMotion.Activity.FireStick, _motion.ToolSlide);
                 _heldView.Refresh();
             }
         }
