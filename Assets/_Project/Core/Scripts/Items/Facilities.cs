@@ -99,6 +99,11 @@ namespace ProjectCE.Core
     {
         void InstallStarted(Vector3 position);
         void InstallEnded();
+        /// <summary>
+        /// 설치하는 동안 시설이 조금씩 생기는 모습을 보일지. false면 옅은 가이드만 두고 다 끝났을 때 한 번에 생깁니다
+        /// (모닥불: 아직 불을 피우는 중인데 앞에서 모닥불이 지어지면 어색함, 12-23 사용자).
+        /// </summary>
+        bool ShowsProgress { get; }
     }
 
     /// <summary>
