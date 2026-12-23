@@ -7,6 +7,7 @@ namespace ProjectCE.Features.Outgame
 {
     /// <summary>
     /// 로비 생성하기 팝업의 내 섬 한 칸(와이어프레임 4p). 섬이 있으면 카드에 지도, 아래에 "섬 1 / 날짜 시각 / 최대 N일 버팀"과 X(삭제),
+    /// 탈출에 성공한 섬은 마지막 줄이 "탈출함 · N일 버팀",
     /// 비어 있으면 "+ 새 섬"(누르면 만든다). 칸을 누르면 고르고, X는 두 번 눌러야 지운다(클라우드 저장본까지 지워짐).
     /// </summary>
     public sealed class WorldRowView : MonoBehaviour
@@ -34,7 +35,7 @@ namespace ProjectCE.Features.Outgame
             Write(_name, world.Name);
             Write(_detail, deleteArmed
                 ? "X를 한 번 더 누르면 삭제돼요\n(클라우드 저장본도 지워져요)"
-                : $"{at:yyyy.MM.dd HH:mm}\n최대 {world.DaysSurvived}일 버팀");
+                : $"{at:yyyy.MM.dd HH:mm}\n{(world.Escaped ? "탈출함 ·" : "최대")} {world.DaysSurvived}일 버팀");
             if (_detail != null)
             {
                 // 카드 아래 글자는 양피지 위라 짙은 갈색(빌더 OutgameSceneBuilder의 Ink).

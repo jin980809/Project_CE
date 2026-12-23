@@ -6,8 +6,9 @@ namespace ProjectCE.Features.WorldGen
 {
     /// <summary>
     /// 섬 땅을 삽으로 파는 곳(12-10). IslandWorld가 Play 때 붙이고 <see cref="TerrainDig.Current"/>로 알린다.
-    /// 판 자리 가운데 높이를 가장 가까운 아래 정수로 내리고(6.2 → 6, 이미 정수면 1m 더), 반지름 1m 안을 그 높이로 평평하게 한다.
-    /// 이미 그보다 낮은 곳은 그대로 둔다. 윗면은 흙으로 칠하고 풀은 없앤다. 건물을 올릴 토대를 만드는 용도.
+    /// 한 번에 약 반 미터씩 가운데는 평평하고 둘레는 비탈지게 파고, 흙 쌓기는 그 반대로 올린다. 가운데 높이는 .5m 단위라 이어 파면 평평한 토대가 된다.
+    /// 판 자리를 메우거나 쌓은 자리를 팔 때는 처음 땅에서 멈춰 둘레와 평평해진다(높이 계산은 모두 <see cref="DigShape"/>).
+    /// 윗면은 흙으로 칠하고 풀은 없앤다.
     ///
     /// 결과가 그때 땅 높이에 따라 달라지므로 판 자리를 순서대로 적어 두고, 저장·늦게 들어온 사람에게는 이 목록을 보낸다.
     /// 되돌릴 때(아침 되감기·저장본 되살리기)는 처음 땅으로 돌린 뒤 같은 순서로 다시 판다.
@@ -15,10 +16,13 @@ namespace ProjectCE.Features.WorldGen
     [DisallowMultipleComponent]
     public sealed class IslandTerrainDigger : MonoBehaviour, ITerrainDigger
     {
-        // 이 높이(m) 아래로는 파지 않는다(해수면 0 + 여유). 정수로 내리므로 바닥은 1m 이상.
-        private const float MinBottom = 1f;
-        // 높이가 정수에서 이만큼(m) 안이면 이미 정수로 본다. 높이맵이 16비트라 6.0으로 넣어도 6.0005처럼 읽힌다.
-        private const float IntegerEpsilon = .01f;
+        // 이 높이(m) 아래로는 파지 않는다(해수면 0 + 여유). 더 파면 구덩이에 바닷물이 비친다.
+        private const float MinBottom = .5f;
+        // 높이 한도를 견줄 때의 오차(m). 높이맵이 16비트라 6.0으로 넣어도 6.0005처럼 읽힌다.
+        private const float HeightEpsilon = .01f;
+        // 원 안 격자 점이 이만큼(m)도 안 바뀌면 헛일로 보고 막는다(삽만 닳거나, 흙이 거저 나오거나 사라지지 않게).
+        // 높이맵 오차(약 .003)보다는 커야 한다.
+        private const float MinChange = .005f;
         // 파는 곳 둘레 이 거리(m) 안에 물(바다·연못)이 있으면 못 판다.
         private const float WaterMargin = 1.5f;
         // 파는 범위 둘레 이 거리(m) 안에 건물·나무·바위가 있으면 못 판다(가장자리에 걸친 것이 뜨지 않게).
@@ -38,10 +42,10 @@ namespace ProjectCE.Features.WorldGen
             public int[][,] Details;
         }
 
-        private readonly List<Vector2> _digs = new List<Vector2>();
+        private readonly List<DigSpot> _digs = new List<DigSpot>();
         private readonly List<DigUndo> _undo = new List<DigUndo>();
         // 섬이 만들어지기 전에 온 판 자리. 섬이 생기면 순서대로 판다.
-        private readonly List<Vector2> _queued = new List<Vector2>();
+        private readonly List<DigSpot> _queued = new List<DigSpot>();
         private readonly Collider[] _hits = new Collider[64];
         private Dictionary<long, List<Vector2>> _treeCells;
         private int _treeCount = -1;
@@ -52,11 +56,11 @@ namespace ProjectCE.Features.WorldGen
         public static IslandTerrainDigger Instance { get; private set; }
 
         /// <summary>저장본을 되살릴 때 아직 이 컴포넌트가 없으면 여기 두었다가 생길 때 맞춘다.</summary>
-        internal static List<Vector2> PendingRestore { get; set; }
+        internal static List<DigSpot> PendingRestore { get; set; }
 
         public bool Ready => _world != null && _world.Map != null && _world.Terrain != null && _world.Terrain.terrainData != null;
 
-        public IReadOnlyList<Vector2> Digs => _digs;
+        public IReadOnlyList<DigSpot> Digs => _digs;
 
         private void Awake()
         {
@@ -100,12 +104,16 @@ namespace ProjectCE.Features.WorldGen
             if (!Ready || _queued.Count == 0) return;
             var queued = _queued.ToArray();
             _queued.Clear();
-            foreach (var center in queued) DigNow(center);
+            foreach (var spot in queued) DigNow(spot);
         }
 
         // ================= ITerrainDigger =================
 
-        public bool CanDig(Vector3 center, out string reason)
+        public bool CanDig(Vector3 center, out string reason) => CanChange(center, false, out reason);
+
+        public bool CanFill(Vector3 center, out string reason) => CanChange(center, true, out reason);
+
+        private bool CanChange(Vector3 center, bool fill, out string reason)
         {
             reason = null;
             if (!Ready)
@@ -115,7 +123,7 @@ namespace ProjectCE.Features.WorldGen
             }
             if (!Finite(center))
             {
-                reason = "여기서는 땅을 팔 수 없어요";
+                reason = fill ? "여기에는 흙을 쌓을 수 없어요" : "여기서는 땅을 팔 수 없어요";
                 return false;
             }
             var field = _world.Map.Field;
@@ -123,46 +131,63 @@ namespace ProjectCE.Features.WorldGen
             float r = TerrainDig.Radius;
             if (!field.Contains(x - r, z - r) || !field.Contains(x + r, z + r))
             {
-                reason = "여기서는 땅을 팔 수 없어요";
+                reason = fill ? "여기에는 흙을 쌓을 수 없어요" : "여기서는 땅을 팔 수 없어요";
                 return false;
             }
             float surface = SurfaceAt(x, z);
-            float target = TargetHeight(surface);
-            if (target < MinBottom || _world.WaterNear(new Vector3(x, surface, z), r + WaterMargin) != WaterKind.None)
+            var plan = PlanAt(_world.Terrain, x, z, fill);
+            float target = plan.Target;
+            // 쌓기도 물가는 막는다: 물 판정(마시기·수영)은 처음 땅으로 하므로 물을 메우면 흙 위에서 헤엄치게 된다.
+            if (_world.WaterNear(new Vector3(x, surface, z), r + WaterMargin) != WaterKind.None)
             {
-                reason = "물가에서는 땅을 팔 수 없어요";
+                reason = fill ? "물가에는 흙을 쌓을 수 없어요" : "물가에서는 땅을 팔 수 없어요";
                 return false;
             }
-            // 섬이 처음 만들어졌을 때 높이(생성 데이터)보다 MaxDepth 넘게 못 내려간다.
-            if (field.SampleHeight(x, z) - target > TerrainDig.MaxDepth + IntegerEpsilon)
+            // 물가가 아니어도 낮은 땅은 바다 높이까지만 판다. 예전에는 이때도 "물가"라고 나와 까닭을 알 수 없었다(12-22 사용자).
+            if (!fill && !plan.Restoring && target < MinBottom - HeightEpsilon)
             {
-                reason = "더 깊이 팔 수 없어요";
+                reason = "바다 높이까지 파서 더 깊이 팔 수 없어요";
                 return false;
             }
-            if (BlockedByObject(x, z, r + ObjectMargin, target - .5f, surface + 2.5f))
+            // 섬이 처음 만들어졌을 때 높이(생성 데이터)보다 MaxDepth 넘게 못 내려가고, MaxHeight 넘게 못 올라간다.
+            float original = field.SampleHeight(x, z);
+            if (fill ? target - original > TerrainDig.MaxHeight + HeightEpsilon : original - target > TerrainDig.MaxDepth + HeightEpsilon)
             {
-                reason = "건물·나무·바위가 있어서 팔 수 없어요";
+                reason = fill ? "더 높이 쌓을 수 없어요" : "더 깊이 팔 수 없어요";
+                return false;
+            }
+            if (BlockedByObject(x, z, r + ObjectMargin, fill ? surface - .5f : target - .5f, fill ? target + 1.5f : surface + 2.5f))
+            {
+                reason = fill ? "건물·나무·바위가 있어서 쌓을 수 없어요" : "건물·나무·바위가 있어서 팔 수 없어요";
                 return false;
             }
             if (BushNear(x, z, r + TreeMargin))
             {
-                reason = "덤불이 있어서 팔 수 없어요";
+                reason = fill ? "덤불이 있어서 쌓을 수 없어요" : "덤불이 있어서 팔 수 없어요";
+                return false;
+            }
+            // 가운데는 비탈이라 목표와 달라도, 원 안 격자 점이 이미 다 목표에 닿아 있으면 해도 땅이 그대로다.
+            if (plan.Change < MinChange)
+            {
+                reason = fill ? "조금 옆에 쌓아 주세요" : "조금 옆을 파 주세요";
                 return false;
             }
             return true;
         }
 
-        public void Dig(Vector2 center)
+        public float SurfaceAt(Vector3 position) => Ready ? SurfaceAt(position.x, position.z) : float.NegativeInfinity;
+
+        public void Dig(DigSpot spot)
         {
             if (!Ready)
             {
-                _queued.Add(center);
+                _queued.Add(spot);
                 return;
             }
-            DigNow(center);
+            DigNow(spot);
         }
 
-        public void ReplaceAll(IReadOnlyList<Vector2> digs)
+        public void ReplaceAll(IReadOnlyList<DigSpot> digs)
         {
             if (!Ready)
             {
@@ -173,62 +198,71 @@ namespace ProjectCE.Features.WorldGen
             }
             UndoAll();
             if (digs == null) return;
-            foreach (var center in digs) DigNow(center);
+            foreach (var spot in digs) DigNow(spot);
         }
 
-        // ================= 파기 =================
+        // ================= 파기·쌓기 =================
 
-        private void DigNow(Vector2 center)
+        private void DigNow(DigSpot spot)
         {
             PrepareTerrain();
             var td = _terrain.terrainData;
             var origin = _terrain.transform.position;
-            float target = TargetHeight(SurfaceAt(center.x, center.y));
-            var undo = new DigUndo();
-            LowerHeights(td, origin, center.x, center.y, target, undo);
-            PaintSoil(td, origin, center.x, center.y, undo);
-            ClearGrass(td, origin, center.x, center.y, undo);
+            var plan = PlanAt(_terrain, spot.x, spot.y, spot.Fill);
+            var undo = new DigUndo { HeightX = plan.X, HeightZ = plan.Z, Heights = plan.Before };
+            td.SetHeights(plan.X, plan.Z, plan.After);
+            PaintSoil(td, origin, spot.x, spot.y, undo);
+            ClearGrass(td, origin, spot.x, spot.y, undo);
             _undo.Add(undo);
-            _digs.Add(center);
+            _digs.Add(spot);
         }
 
         private float SurfaceAt(float x, float z) => _world.Terrain.SampleHeight(new Vector3(x, 0f, z)) + _world.Terrain.transform.position.y;
 
-        private static float TargetHeight(float surface)
+        // 파거나 쌓은 뒤의 높이(지형에 넣기 전). 규칙은 DigShape.
+        private struct Plan
         {
-            float floor = Mathf.Floor(surface);
-            if (surface - floor < IntegerEpsilon) floor -= 1f;
-            return floor;
+            public int X, Z;
+            public float[,] Before, After;
+            public float Change, Target;
+            public bool Restoring;
         }
 
-        // 원 안의 격자 점 중 목표보다 높은 것을 목표 높이로.
-        private static void LowerHeights(TerrainData td, Vector3 origin, float x, float z, float target, DigUndo undo)
+        private Plan PlanAt(Terrain terrain, float x, float z, bool fill)
         {
+            var td = terrain.terrainData;
+            var origin = terrain.transform.position;
+            var field = _world.Map.Field;
             var size = td.size;
-            float r = TerrainDig.Radius;
+            float r = DigShape.RestoreReach;
             int res = td.heightmapResolution;
             float cellX = size.x / (res - 1), cellZ = size.z / (res - 1);
             int x0 = Mathf.Clamp(Mathf.FloorToInt((x - r - origin.x) / cellX), 0, res - 1);
             int x1 = Mathf.Clamp(Mathf.CeilToInt((x + r - origin.x) / cellX), 0, res - 1);
             int z0 = Mathf.Clamp(Mathf.FloorToInt((z - r - origin.z) / cellZ), 0, res - 1);
             int z1 = Mathf.Clamp(Mathf.CeilToInt((z + r - origin.z) / cellZ), 0, res - 1);
-            var heights = td.GetHeights(x0, z0, x1 - x0 + 1, z1 - z0 + 1);
-            undo.HeightX = x0;
-            undo.HeightZ = z0;
-            undo.Heights = (float[,])heights.Clone();
-            float level = Mathf.Clamp01((target - origin.y) / size.y);
-            float r2 = r * r;
-            for (int j = 0; j <= z1 - z0; j++)
-            {
-                float dz = origin.z + (z0 + j) * cellZ - z;
-                for (int i = 0; i <= x1 - x0; i++)
+            int w = x1 - x0 + 1, h = z1 - z0 + 1;
+            var plan = new Plan { X = x0, Z = z0, Before = td.GetHeights(x0, z0, w, h) };
+            var now = new float[h, w];
+            var original = new float[h, w];
+            var distance = new float[h, w];
+            for (int j = 0; j < h; j++)
+                for (int i = 0; i < w; i++)
                 {
-                    float dx = origin.x + (x0 + i) * cellX - x;
-                    if (dx * dx + dz * dz > r2 || heights[j, i] <= level) continue;
-                    heights[j, i] = level;
+                    float dx = origin.x + (x0 + i) * cellX - x, dz = origin.z + (z0 + j) * cellZ - z;
+                    distance[j, i] = Mathf.Sqrt(dx * dx + dz * dz);
+                    now[j, i] = origin.y + plan.Before[j, i] * size.y;
+                    // 지형 격자는 생성 데이터의 격자와 같다(IslandWorld가 그대로 넣는다).
+                    original[j, i] = field.Heights[field.Index(x0 + i, z0 + j)];
                 }
-            }
-            td.SetHeights(x0, z0, heights);
+            var shaped = (float[,])now.Clone();
+            plan.Change = DigShape.Apply(shaped, original, distance, TerrainDig.Radius, SurfaceAt(x, z), field.SampleHeight(x, z), fill,
+                fill ? TerrainDig.MaxHeight : TerrainDig.MaxDepth, out plan.Target, out plan.Restoring);
+            plan.After = (float[,])plan.Before.Clone();
+            for (int j = 0; j < h; j++)
+                for (int i = 0; i < w; i++)
+                    if (shaped[j, i] != now[j, i]) plan.After[j, i] = Mathf.Clamp01((shaped[j, i] - origin.y) / size.y);
+            return plan;
         }
 
         // 지면 텍스처: 원 안 텍셀을 흙(Mud 역할) 하나로. 텍스처 격자가 약 2.3m라 가장자리 텍셀은 덮인 만큼만 섞는다.

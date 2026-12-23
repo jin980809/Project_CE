@@ -205,10 +205,17 @@ namespace ProjectCE.Features.WorldGen
             _airFog = (RenderSettings.fog, RenderSettings.fogMode, RenderSettings.fogColor, RenderSettings.fogDensity);
             float depth = Mathf.Clamp01((level - eye.y) / 3f);
             RenderSettings.fog = true;
-            RenderSettings.fogMode = FogMode.Exponential;
+            // 12-22: 안개 방식은 평소 것(모든 씬이 Exponential Squared)을 그대로 쓴다. 방식을 바꾸면 화면의 모든 셰이더가
+            // 다른 변형으로 바뀌어, 물속에 처음 들어갈 때 그것들을 한꺼번에 준비하느라 화면이 끊겼다.
+            bool plain = _airFog.Mode == FogMode.Exponential;
+            RenderSettings.fogMode = plain ? FogMode.Exponential : FogMode.ExponentialSquared;
             RenderSettings.fogColor = Color.Lerp(new Color(.18f, .48f, .43f), new Color(.045f, .23f, .24f), depth);
-            RenderSettings.fogDensity = Mathf.Lerp(.15f, .31f, depth);
+            float density = Mathf.Lerp(.15f, .31f, depth);
+            RenderSettings.fogDensity = plain ? density : density * SquaredFogScale;
         }
+
+        // Exponential용 밀도를 Exponential Squared로 옮기는 배율: 반쯤 흐려지는 거리가 같게(√ln2 ÷ ln2).
+        private const float SquaredFogScale = 1.2011f;
 
         // 미니맵이나 다음 카메라에 수중 안개가 남지 않게 렌더링 직후 복원한다.
         private void EndPondFog(ScriptableRenderContext context, Camera camera)

@@ -9,6 +9,8 @@ namespace ProjectCE.Features.Inventory
     /// 12-11: 짧게 누르면 파지 않고 삽으로 공격한다(Core ToolPress). 팔 수 없는 자리에서는 길게 눌러도 공격만 한다.
     /// <see cref="TerrainDig.DigSeconds"/>초 동안 누르고 있어야 하고(그동안 제자리), 손을 떼면 멈춘다.
     /// 삽을 들고 있으면 팔 자리를 땅 위 원으로 미리 보여 준다(팔 수 있으면 노란색, 못 파면 빨간색, 파는 중이면 주황색).
+    /// 12-22: 한 번 파면 흙이 1개 나온다(바닥에 떨어져 자동으로 줍는다). 흙을 들면 같은 원이 뜨고, 좌클릭을
+    /// <see cref="TerrainDig.FillSeconds"/>초 누르고 있으면 흙 1개를 써서 그 자리 땅을 반대로 쌓아 올린다.
     /// 땅을 실제로 바꾸는 것은 섬(WorldGen)이 하고, 멀티면 방장이 허락한 뒤에 모두의 땅이 같이 바뀐다(<see cref="TerrainDig"/>).
     /// Quickbar가 붙인다.
     /// </summary>
@@ -24,6 +26,10 @@ namespace ProjectCE.Features.Inventory
         private static readonly Color RingDigging = new Color(.93f, .6f, .25f, 1f);
 
         private Quickbar _quickbar;
+        private PlayerInventory _inventory;
+        // 지금 하는 일(또는 마지막으로 한 일)이 흙 쌓기인지.
+        private bool _filling;
+        private static readonly ResourceCost[] SoilCost = { new ResourceCost(ResourceType.Soil, TerrainDig.SoilPerDig) };
         private readonly ToolPress _press = new ToolPress();
         private bool _canDigHere;
         private IGatherWorker _worker;
@@ -42,7 +48,7 @@ namespace ProjectCE.Features.Inventory
         {
             get
             {
-                if (_digging) return "땅 파는 중  ·  좌클릭에서 손을 떼면 멈춥니다";
+                if (_digging) return (_filling ? "흙 쌓는 중" : "땅 파는 중") + "  ·  좌클릭에서 손을 떼면 멈춥니다";
                 return _hint;
             }
         }
@@ -55,7 +61,23 @@ namespace ProjectCE.Features.Inventory
         private void Awake()
         {
             _quickbar = GetComponent<Quickbar>();
+            _inventory = GetComponent<PlayerInventory>();
             _worker = GetComponent<IGatherWorker>();
+        }
+
+        private void OnEnable() => TerrainDig.FillRefused += OnFillRefused;
+
+        // 방장이 쌓기를 거절했다: 먼저 뺀 흙을 돌려받는다.
+        private void OnFillRefused()
+        {
+            ReturnSoil();
+            ShowMessage("여기에는 흙을 쌓을 수 없어요");
+        }
+
+        private void ReturnSoil()
+        {
+            int left = TerrainDig.SoilPerDig - (_inventory != null ? _inventory.Add(ResourceType.Soil, TerrainDig.SoilPerDig) : 0);
+            if (left > 0) GroundItem.Spawn(ResourceType.Soil, left, transform.position + Vector3.up * .6f, Vector3.up * 1.5f);
         }
 
         private void Update()
@@ -67,30 +89,27 @@ namespace ProjectCE.Features.Inventory
                 return;
             }
             if (_worker == null) _worker = GetComponent<IGatherWorker>();
-            bool holding = _quickbar.TryGetHeld(out var held) && held == ResourceType.Shovel;
+            bool any = _quickbar.TryGetHeld(out var held);
+            bool shovel = any && held == ResourceType.Shovel, soil = any && held == ResourceType.Soil, holding = shovel || soil;
             // 사냥 쪽 휘두르기가 읽는다: 팔 수 있는 땅 앞이면 누른 순간 휘두르지 않고 짧게·길게를 기다린다.
-            PlayerFocus.DigTargeted = _digging || _press.Pending || holding && _canDigHere;
+            PlayerFocus.DigTargeted = _digging || _press.Pending || shovel && _canDigHere;
 
             if (_digging)
             {
-                if (!holding || !mouse.leftButton.isPressed || PlayerFocus.LeftClickTaken || PlayerFocus.CancelWorkRequested)
+                if (!(_filling ? soil : shovel) || !mouse.leftButton.isPressed || PlayerFocus.LeftClickTaken || PlayerFocus.CancelWorkRequested)
                 {
                     StopDig();
                     HideRing();
                     return;
                 }
                 ShowRing(_spot, RingDigging);
-                _progress += Time.deltaTime / TerrainDig.DigSeconds;
+                _progress += Time.deltaTime / (_filling ? TerrainDig.FillSeconds : TerrainDig.DigSeconds);
                 if (_progress < 1f) return;
                 StopDig();
                 // 그사이 누가 옆에 건물을 지었을 수도 있으니 끝날 때 한 번 더 본다.
-                if (!TerrainDig.CanDig(_spot, out var reason)) ShowMessage(reason);
-                else
-                {
-                    TerrainDig.Request(_spot);
-                    // 다 팠을 때만 걸린 시간만큼 닳는다(손을 떼면 판 만큼이 사라지므로). 부탁을 보낸 뒤라야 방장이 삽을 볼 수 있다.
-                    GetComponent<IHeldWear>()?.Wear(ResourceType.Shovel, TerrainDig.DigSeconds * ItemDurability.WorkPerSecond);
-                }
+                if (!Can(_spot, _filling, out var reason)) ShowMessage(reason);
+                else if (_filling) Fill();
+                else Dig();
                 // 땅 높이가 바뀌었으니 원을 새 땅에 다시 붙인다(멀티는 방장 답이 오면 바뀌므로 잠시 뒤에도 한 번 더).
                 _ringDirty = true;
                 Invoke(nameof(MarkRingDirty), .5f);
@@ -108,16 +127,50 @@ namespace ProjectCE.Features.Inventory
                 return;
             }
             var spot = TerrainDig.FrontOf(transform);
-            bool can = TerrainDig.CanDig(spot, out var why);
-            _hint = can ? "[좌클릭 길게] 땅 파기   [좌클릭] 공격" : why;
+            bool can = Can(spot, soil, out var why);
             ShowRing(spot, can ? RingOk : RingBlocked);
-            bool start = _press.Step(can && _canDigHere, mouse.leftButton.wasPressedThisFrame, mouse.leftButton.isPressed);
-            _canDigHere = can;
+            bool start;
+            if (soil)
+            {
+                // 흙은 무기가 아니라 짧게·길게를 가를 것이 없다. 누른 순간부터 센다.
+                _hint = can ? "[좌클릭 길게] 흙 쌓기" : why;
+                _press.Cancel();
+                _canDigHere = false;
+                start = can && mouse.leftButton.wasPressedThisFrame;
+            }
+            else
+            {
+                _hint = can ? "[좌클릭 길게] 땅 파기   [좌클릭] 공격" : why;
+                start = _press.Step(can && _canDigHere, mouse.leftButton.wasPressedThisFrame, mouse.leftButton.isPressed);
+                _canDigHere = can;
+            }
             if (!start) return;
+            _filling = soil;
             _spot = spot;
             _progress = 0f;
             _digging = true;
             _worker?.BeginDig(spot);
+        }
+
+        private static bool Can(Vector3 spot, bool fill, out string reason) =>
+            fill ? TerrainDig.CanFill(spot, out reason) : TerrainDig.CanDig(spot, out reason);
+
+        private void Dig()
+        {
+            if (!TerrainDig.Request(_spot)) return;
+            // 다 팠을 때만 걸린 시간만큼 닳는다(손을 떼면 판 만큼이 사라지므로). 부탁을 보낸 뒤라야 방장이 삽을 볼 수 있다.
+            GetComponent<IHeldWear>()?.Wear(ResourceType.Shovel, TerrainDig.DigSeconds * ItemDurability.WorkPerSecond);
+            // 파낸 흙은 내 쪽으로 튀어나온다. 멀티면 부탁을 보낸 뒤에 만들어야, 방장이 파기를 거절했을 때 흙도 막는다.
+            var toMe = Vector3.ProjectOnPlane(transform.position - _spot, Vector3.up).normalized;
+            for (int i = 0; i < TerrainDig.SoilPerDig; i++)
+                GroundItem.Spawn(ResourceType.Soil, 1, _spot + Vector3.up * .5f, toMe * Random.Range(.8f, 1.4f) + Vector3.up * 2.2f);
+        }
+
+        private void Fill()
+        {
+            // 흙을 먼저 빼고 부탁한다(방장은 가방에서 빠진 것을 보고 허락한다). 부탁하지 못했으면 되돌린다.
+            if (_inventory == null || !_inventory.TrySpend(SoilCost, null)) return;
+            if (!TerrainDig.Request(_spot, true)) ReturnSoil();
         }
 
         private void StopDig()
@@ -188,6 +241,7 @@ namespace ProjectCE.Features.Inventory
 
         private void OnDisable()
         {
+            TerrainDig.FillRefused -= OnFillRefused;
             _press.Cancel();
             if (_digging) StopDig();
             PlayerFocus.DigTargeted = false;

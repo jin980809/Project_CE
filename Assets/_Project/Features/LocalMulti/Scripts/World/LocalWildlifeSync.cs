@@ -27,7 +27,7 @@ namespace ProjectCE.Features.LocalMulti
     {
         private const float PoseInterval = .1f;
         private const int PosesPerMessage = 24;
-        // 덤불 훑기로 들어올 잔가지·풀잎을 장부에 남겨 두는 시간(초). 다가가 따는 동작이 끝난 뒤 들어온다.
+        // 덤불 훑기로 바닥에 떨어질 잔가지·풀잎을 장부에 남겨 두는 시간(초). 덤불로 다가간 뒤 떨어진다.
         private const float StripGrantSeconds = 20f;
 
         public static LocalWildlifeSync Instance { get; private set; }
@@ -401,15 +401,16 @@ namespace ProjectCE.Features.LocalMulti
                 field.ApplyBushCleared(msg.Key, left);
                 NetworkServer.SendToReady(new Msg.BushCleared { Key = msg.Key, Left = left, By = LocalWorldSync.SlotOf(conn) });
             });
-            // 잔가지·풀잎 훑기: 손이 닿으면 들어올 수 있는 만큼 장부에 적는다(따는 동작이 끝난 뒤 들어오므로 열매처럼 길게).
+            // 잔가지·풀잎 훑기: 손이 닿으면 바닥에 떨어질 수 있는 만큼 장부에 적는다(12-22부터 바닥에 떨어짐. 다가간 뒤 떨어지므로 길게).
+            // 가방에 들어오는 것은 줍기를 허락할 때 따로 적는다.
             NetworkServer.ReplaceHandler<Msg.BushStripped>((conn, msg) =>
             {
                 if (conn is LocalConnectionToClient) return;
                 var field = Instance?._field;
                 if (field == null || !field.TryGetBush(msg.Key, out var center, out float radius)) return;
                 if (!HostAuthority.HostAuthorityServer.InReach(conn, center, HostAuthority.ReachRule.Berry + radius, "덤불 훑기")) return;
-                HostAuthority.HostAuthorityServer.Granted(conn, ResourceType.Twig, IslandField.TwigsPerStripMax, StripGrantSeconds);
-                HostAuthority.HostAuthorityServer.Granted(conn, ResourceType.Herb, IslandField.HerbsPerStripMax, StripGrantSeconds);
+                HostAuthority.HostAuthorityServer.ExpectDrops(conn, ResourceType.Twig, IslandField.TwigsPerStripMax, StripGrantSeconds);
+                HostAuthority.HostAuthorityServer.ExpectDrops(conn, ResourceType.Herb, IslandField.HerbsPerStripMax, StripGrantSeconds);
                 NetworkServer.SendToReady(new Msg.BushStripped { Key = msg.Key, Count = field.CountBushStrip(msg.Key) });
             });
             // 물고기: 참가자가 잡은 것은 방장 화면에서 없애고(FishRemoved로 모두에게 알려짐), 놀라게 한 것은 흩어지게 한다.

@@ -1,4 +1,5 @@
 using System;
+using ProjectCE.Core;
 using UnityEngine;
 
 namespace ProjectCE.Features.Escape
@@ -134,6 +135,8 @@ namespace ProjectCE.Features.Escape
         {
             if (!IsHost || Departing) return;
             bool success = Ready;
+            // 저장본에 적어 두면 섬에서 나갈 때 올라가 섬 목록에 「탈출함」으로 보인다(12-22).
+            if (success) WorldSaveRunner.Current?.Session?.MarkEscaped();
             if (Net != null) Net.BroadcastDepart(success);
             ApplyDepart(success);
         }

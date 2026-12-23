@@ -128,7 +128,7 @@ namespace ProjectCE.Features.Hunting
             if (count == seenDigs) return;
             for (int d = seenDigs; d < count; d++)
             {
-                var at = digs[d];
+                var at = digs[d].At;
                 for (int i = piles.Count - 1; i >= 0; i--)
                 {
                     float reach = TerrainDig.Radius + .5f * piles[i].size;

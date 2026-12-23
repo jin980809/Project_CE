@@ -760,6 +760,8 @@ namespace ProjectCE.Features.Hunting
             }
             var gap = player - Nose; gap.y = 0;
             if (gap.magnitude >= BiteStart) return;
+            // 벽·목책 너머로는 물지 않고 돌아 들어갈 길을 찾는다(12-22).
+            if (island.WallBetween(body.position, player)) return;
             // 무리면 한 번에 한 마리만 문다. 다른 늑대가 막 물었으면 둘레를 돈다.
             if (Pack != null && !Pack.CanBite) { BeginCircle(); return; }
             if (Pack != null) Pack.LastBite = Time.time;
@@ -892,6 +894,7 @@ namespace ProjectCE.Features.Hunting
             if (distance <= 0) { velocity = Vector3.zero; return true; }
             // 나무 둘레(판다누스 뿌리·갈래 등, IslandField.ForkAway) 안에 들어가 있으면 가려던 쪽 대신 먼저 바깥으로 나온다(12-17 사용자: 모든 짐승이 갈래에 걸림).
             if (steer && island.ForkAway(body.position, body.forward, out var forkOut)) way = forkOut;
+            distance *= island.DugPace(body.position, way);
             bool stepped = island.BoarStep(body.position, way, distance, out var next, out var normal);
             var used = way;
             // 불·텐트 곁으로는 들어가지 않는다(이미 안에 있으면 빠져나갈 수 있게 막지 않음). 끼인 것이 아니므로 빼내기 시간은 세지 않는다.
@@ -922,6 +925,7 @@ namespace ProjectCE.Features.Hunting
                 next = away;
                 normal = awayUp;
             }
+            island.DugContour(ref next, ref normal, used);
             float dt = Time.deltaTime;
             velocity = dt > 0 ? (next - body.position) / dt : Vector3.zero;
             float travel = Vector3.Distance(next, body.position);

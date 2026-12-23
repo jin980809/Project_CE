@@ -18,6 +18,7 @@ public static class WorldEndpoints
     public const string DaysSurvivedHeader = "X-Days-Survived";
     public const string Sha256Header = "X-Save-Sha256";
     public const string GenVersionHeader = "X-Gen-Version";
+    public const string EscapedHeader = "X-Escaped";
 
     public static void MapWorldEndpoints(this IEndpointRouteBuilder app)
     {
@@ -53,6 +54,7 @@ public static class WorldEndpoints
                 [FromHeader(Name = SaveIndexHeader)] long? saveIndex,
                 [FromHeader(Name = DaysSurvivedHeader)] int? daysSurvived,
                 [FromHeader(Name = GenVersionHeader)] int? genVersion,
+                [FromHeader(Name = EscapedHeader)] bool? escaped,
                 HttpContext http,
                 WorldService service,
                 IOptions<WorldOptions> options,
@@ -65,14 +67,14 @@ public static class WorldEndpoints
                     bodyLimit.MaxRequestBodySize = options.Value.MaxSaveBytes + 1;
                 }
 
-                var info = await service.UploadAsync(AccountEndpoints.AccountId(http), worldId, slot, saveIndex, daysSurvived, genVersion,
+                var info = await service.UploadAsync(AccountEndpoints.AccountId(http), worldId, slot, saveIndex, daysSurvived, genVersion, escaped ?? false,
                     http.Request.ContentLength, http.Request.Body, ct);
                 return Results.Ok(info);
             })
             .RequireRateLimiting(SaveRateLimitPolicy)
             .Accepts<Stream>("application/gzip", "application/octet-stream")
             .WithSummary("저장본 올리기 (주인만). 본문 = gzip 압축한 저장 파일. slot = latest 또는 morning(아침 저장, latest도 같이 갱신). "
-                + "헤더 X-Save-Index(서버 번호보다 커야 함), X-Days-Survived, X-Gen-Version(섬 생성기 버전) 필요.")
+                + "헤더 X-Save-Index(서버 번호보다 커야 함), X-Days-Survived, X-Gen-Version(섬 생성기 버전) 필요. X-Escaped: true면 탈출한 섬으로 남긴다(선택).")
             .Produces<SaveInfo>()
             .Produces<ApiError>(StatusCodes.Status400BadRequest)
             .Produces<ApiError>(StatusCodes.Status404NotFound)

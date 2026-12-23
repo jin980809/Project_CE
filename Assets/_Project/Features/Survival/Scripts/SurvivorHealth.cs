@@ -23,6 +23,11 @@ namespace ProjectCE.Features.Survival
             sinceHit = tuning.RegenDelay;
         }
 
+        /// <summary>무엇으로 HP가 0이 됐는지(쓰러진 원인 로그용).</summary>
+        public enum FaintReason { None, Hit, Drain, Poison }
+
+        public FaintReason FaintedBy { get; private set; }
+
         public float Current { get; private set; } = Max;
         public bool Fainted => Current <= 0;
         public bool Alive => !Fainted;
@@ -49,7 +54,7 @@ namespace ProjectCE.Features.Survival
             flash = FlashSeconds;
             Hits++;
             invulnerable = tuning.InvulnerableSeconds;
-            if (Fainted) faintTime = tuning.FaintSeconds;
+            if (Fainted) Faint(FaintReason.Hit);
             return true;
         }
 
@@ -58,6 +63,12 @@ namespace ProjectCE.Features.Survival
         {
             if (Fainted || amount <= 0 || Current > amount) return;
             Current = 0;
+            Faint(FaintReason.Poison);
+        }
+
+        void Faint(FaintReason reason)
+        {
+            FaintedBy = reason;
             faintTime = tuning.FaintSeconds;
         }
 
@@ -66,7 +77,7 @@ namespace ProjectCE.Features.Survival
         {
             if (Fainted || amount <= 0) return;
             Current = Mathf.Max(0, Current - amount);
-            if (Fainted) faintTime = tuning.FaintSeconds;
+            if (Fainted) Faint(FaintReason.Drain);
         }
 
         // 음식을 먹어 HP가 바로 찬다(12-18 기획). 쓰러진 동안은 먹을 수 없으니 무시한다.
@@ -100,6 +111,7 @@ namespace ProjectCE.Features.Survival
             invulnerable = 0;
             flash = 0;
             faintTime = Fainted ? tuning.FaintSeconds : 0;
+            FaintedBy = FaintReason.None;
         }
 
         public void Tick(float dt)

@@ -285,7 +285,7 @@ namespace ProjectCE.Core.Api
             RemoveWorld(OwnedWorld(worldId));
         }
 
-        public async Task<SaveInfo> UploadSaveAsync(long worldId, SaveSlot slot, byte[] gzip, long saveIndex, int daysSurvived, int genVersion, CancellationToken ct = default)
+        public async Task<SaveInfo> UploadSaveAsync(long worldId, SaveSlot slot, byte[] gzip, long saveIndex, int daysSurvived, int genVersion, bool escaped = false, CancellationToken ct = default)
         {
             await Begin(ct);
             var world = OwnedWorld(worldId);
@@ -317,6 +317,7 @@ namespace ProjectCE.Core.Api
 
             world.Summary.DaysSurvived = daysSurvived;
             world.Summary.GenVersion = genVersion;
+            world.Summary.Escaped |= escaped;
             return info;
         }
 

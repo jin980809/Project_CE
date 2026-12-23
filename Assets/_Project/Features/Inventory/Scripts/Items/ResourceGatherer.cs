@@ -219,7 +219,7 @@ namespace ProjectCE.Features.Inventory
                 // 멀티에서 다른 사람이 같은 통나무를 잘라 짧아져도 멈추게, 찍을 때만이 아니라 매 프레임 본다.
                 if (StopIfLogGone()) return;
                 int hits = CountStrikes();
-                if (hits <= 0) return;
+                if (hits <= 0 || StopIfTooFar()) return;
                 if (_bareHanded)
                 {
                     _handHits += hits;
@@ -361,6 +361,20 @@ namespace ProjectCE.Features.Inventory
             if (gap.sqrMagnitude <= LogGoneDistance * LogGoneDistance) return false;
             StopChop();
             ShowMessage("통나무가 짧아졌어요. 가까이 가서 다시 찍으세요");
+            return true;
+        }
+
+        // 찍는 순간 찍을 자리까지의 수평 거리 한도(m). 제대로 다가서면 약 .85m다.
+        // 나무로 걸어가다 다른 것에 막히면 _chopReach(2.2m) 떨어진 곳에서 허공을 치면서도 캐졌다(12-22).
+        private const float StrikeReach = 1.6f;
+
+        private bool StopIfTooFar()
+        {
+            var gap = _chopPoint - transform.position;
+            gap.y = 0f;
+            if (gap.sqrMagnitude <= StrikeReach * StrikeReach) return false;
+            StopChop();
+            ShowMessage("너무 멀어요. 더 가까이 가서 찍으세요");
             return true;
         }
 
@@ -799,8 +813,14 @@ namespace ProjectCE.Features.Inventory
             for (int i = used; i < _groundOutlines.Count; i++) _groundOutlines[i].Clear();
         }
 
+        private void OnEnable() => GroundDrops.Handler = DropForOthers;
+
+        // 다른 기능(덤불 가지 꺾기)이 부탁한 재료를 바닥에 떨어뜨린다.
+        private static void DropForOthers(ResourceType type, Vector3 at, Vector3 velocity) => GroundItem.Spawn(type, 1, at, velocity);
+
         private void OnDisable()
         {
+            GroundDrops.Handler = null;
             _outline.Clear();
             foreach (var marker in _groundOutlines) marker.Clear();
             _press.Cancel();

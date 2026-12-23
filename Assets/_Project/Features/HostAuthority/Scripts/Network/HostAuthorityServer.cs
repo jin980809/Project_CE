@@ -453,6 +453,8 @@ namespace ProjectCE.Features.HostAuthority
                 var target = at != null ? node.ChopTarget(at.Value) : node.transform.position;
                 if (!InReach(conn, target, ReachRule.Harvest, "채집")) reason = RejectReasons.TooFar;
             }
+            // 거절하면 토막에서 나온 재료도 막아야 하는데, 방장이 이미 다 캔 나무면 AcceptsWork가 개수를 0으로 준다(12-22).
+            if (reason == RejectReasons.Depleted) drops = Mathf.Max(drops, node.RejectedDrops(standing, pieces));
             // 바닥 아이템은 1개씩 만들어지므로 떨어질 수만큼 하나씩 기다린다.
             for (int i = 0; node != null && i < drops; i++)
                 HostPlayers.GetOrCreate(conn.connectionId)?.ExpectSpawn(node.Type, 1, Time.unscaledTime, reason == null);
@@ -463,6 +465,14 @@ namespace ProjectCE.Features.HostAuthority
             if (reason != null && reason != RejectReasons.TooFar)
                 Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 찍기 거절: {reason} (받은 상태 서 있음 {standing}·남은 {pieces}, 방장 남은 {(node != null ? node.Pieces : -1)})");
             return reason == null;
+        }
+
+        /// <summary>방장: 허락한 일로 이 사람이 seconds초 안에 바닥에 만들 재료를 장부에 적는다(덤불 가지 꺾기, 1개씩 떨어져도 된다).</summary>
+        public static void ExpectDrops(NetworkConnectionToClient conn, ResourceType type, int amount, float seconds)
+        {
+            if (conn == null) return;
+            // ExpectSpawn이 SpawnSeconds를 더하므로 그만큼 빼고 넘긴다.
+            HostPlayers.GetOrCreate(conn.connectionId)?.ExpectSpawn(type, amount, Time.unscaledTime + seconds - HostPlayer.SpawnSeconds, true);
         }
 
         /// <summary>방장: 참가자가 바닥에 만든 아이템을 모두에게 퍼뜨릴지. 거절한 채집에서 나온 것만 막고, 모르는 길은 기록만 한다.</summary>
@@ -580,6 +590,31 @@ namespace ProjectCE.Features.HostAuthority
         /// </summary>
         public static bool AllowDig(NetworkConnectionToClient conn, Vector3 center)
         {
+            bool ok = CheckDig(conn, center);
+            // 판 사람 PC가 곧 흙을 바닥에 만든다. 거절했으면 그 흙도 막는다(AllowSpawn).
+            if (conn != null && !(conn is LocalConnectionToClient))
+                for (int i = 0; i < TerrainDig.SoilPerDig; i++)
+                    HostPlayers.GetOrCreate(conn.connectionId)?.ExpectSpawn(ResourceType.Soil, 1, Time.unscaledTime, ok);
+            return ok;
+        }
+
+        /// <summary>방장: 참가자가 흙을 쌓아도 되는지(방장 섬에서 쌓을 수 있는 자리이고 손이 닿음). 흙이 빠졌는지는 <see cref="AllowSpend"/>로 먼저 본다.</summary>
+        public static bool AllowFill(NetworkConnectionToClient conn, Vector3 center)
+        {
+            if (!Finite(center)) return false;
+            if (!TerrainDig.CanFill(center, out var why))
+            {
+                Debug.Log($"[HostAuthority] 접속 {conn?.connectionId} 흙 쌓기 거절: {why}");
+                return false;
+            }
+            if (conn == null || conn is LocalConnectionToClient) return true;
+            var at = PositionOf(conn);
+            if (at != null) center.y = at.Value.y;
+            return InReach(conn, center, ReachRule.Dig, "흙 쌓기");
+        }
+
+        private static bool CheckDig(NetworkConnectionToClient conn, Vector3 center)
+        {
             if (!Finite(center)) return false;
             if (!TerrainDig.CanDig(center, out var why))
             {
@@ -685,9 +720,10 @@ namespace ProjectCE.Features.HostAuthority
                 Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 열매 따기 거절: {verdict.Reason} ({distance:0.0}m)");
                 return false;
             }
-            // 열매인지 독열매인지는 따는 사람 PC가 정하므로 둘 다 적어 둔다. 따는 동작이 끝난 뒤 들어오므로 조금 길게.
-            Granted(conn, ResourceType.Berry, maxBerries, BerrySeconds);
-            Granted(conn, ResourceType.PoisonBerry, maxBerries, BerrySeconds);
+            // 열매인지 독열매인지는 따는 사람 PC가 정하므로 둘 다 적어 둔다. 바닥에 떨어지고(12-22), 덤불로 다가간 뒤라 조금 길게.
+            // 가방에 들어오는 것은 줍기를 허락할 때 따로 적는다.
+            ExpectDrops(conn, ResourceType.Berry, maxBerries, BerrySeconds);
+            ExpectDrops(conn, ResourceType.PoisonBerry, maxBerries, BerrySeconds);
             return true;
         }
 

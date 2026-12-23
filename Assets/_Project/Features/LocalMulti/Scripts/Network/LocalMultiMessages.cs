@@ -95,25 +95,34 @@ namespace ProjectCE.Features.LocalMulti
             public int From;
         }
 
-        /// <summary>삽으로 여기(x, z)를 파고 싶다. 참가자 → 방장. 방장이 허락하면 <see cref="DigApplied"/>로 모두에게.</summary>
+        /// <summary>
+        /// 삽으로 여기(x, z)를 파고 싶다(Fill이면 흙을 쌓고 싶다). 참가자 → 방장. 방장이 허락하면 <see cref="DigApplied"/>로 모두에게.
+        /// 쌓기는 가방에서 흙을 먼저 빼고 보낸다. 거절하면 <see cref="FillRefused"/>로 돌려준다.
+        /// </summary>
         public struct DigRequest : NetworkMessage
         {
             public float X;
             public float Z;
+            public bool Fill;
         }
 
-        /// <summary>방장 → 모두: 여기를 판다. 판 결과가 땅 높이에 따라 달라지므로 모두 방장이 보낸 순서대로 판다.</summary>
+        /// <summary>방장 → 모두: 여기를 판다(쌓는다). 결과가 땅 높이에 따라 달라지므로 모두 방장이 보낸 순서대로 한다.</summary>
         public struct DigApplied : NetworkMessage
         {
             public float X;
             public float Z;
+            public bool Fill;
         }
 
-        /// <summary>방장 → 늦게 들어온 사람: 지금까지 판 자리 전체(판 순서대로).</summary>
+        /// <summary>방장 → 쌓으려던 사람: 거절했다. 뺀 흙을 돌려받는다.</summary>
+        public struct FillRefused : NetworkMessage { }
+
+        /// <summary>방장 → 늦게 들어온 사람: 지금까지 파거나 쌓은 자리 전체(한 순서대로).</summary>
         public struct DigSnapshot : NetworkMessage
         {
             public float[] Xs;
             public float[] Zs;
+            public bool[] Fills;
         }
 
         /// <summary>바닥 아이템이 생겼다. 만든 PC → 방장 → 모두.</summary>

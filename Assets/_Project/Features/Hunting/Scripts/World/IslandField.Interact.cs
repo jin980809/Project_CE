@@ -29,6 +29,41 @@ namespace ProjectCE.Features.Hunting
         bool CanUseCamp(Camp fire) =>
             heldItem == null || fire.TakeOutAction() != null || HeldType is ResourceType put && fire.CanUseHeld(put, out _);
 
+        // 손이 물에 닿는지(12-22). WaterNear는 처음 땅 높이만 봐서, 물 위로 솟은 바위에 서 있어도 발밑이 물로 잡힌다.
+        // 발이 수면보다 HandDown 넘게 높으면 닿지 않고, 둘레 물 자리를 위에서 내려다봐 바위 등에 덮이지 않은 곳이 하나는 있어야 한다.
+        const float HandDown = .8f, WaterMinDepth = .05f, HandCheckSeconds = .2f;
+        static readonly float[] HandReaches = { .4f, .8f, WaterReach };
+        float handCheckAt;
+        bool handReaches;
+
+        bool WaterWithinHand(WaterKind kind)
+        {
+            if (swimming || wadeDepth > 0f) return true;
+            if (Time.time < handCheckAt) return handReaches;
+            handCheckAt = Time.time + HandCheckSeconds;
+            return handReaches = CheckWaterWithinHand(kind);
+        }
+
+        bool CheckWaterWithinHand(WaterKind kind)
+        {
+            var feet = _player.position;
+            bool any = false;
+            foreach (float reach in HandReaches)
+                for (int i = 0; i < 8; i++)
+                {
+                    var at = feet + Quaternion.Euler(0f, i * 45f, 0f) * Vector3.forward * reach;
+                    float surface, depth;
+                    bool water = kind == WaterKind.Sea ? waterMap.TryGetWaterColumn(at, out surface, out depth) : waterMap.TryGetPondColumn(at, out surface, out depth);
+                    if (!water || depth <= WaterMinDepth) continue;
+                    any = true;
+                    if (feet.y - surface > HandDown) continue;
+                    float top = Mathf.Max(feet.y, surface) + 1f;
+                    if (!Physics.Raycast(new Vector3(at.x, top, at.z), Vector3.down, top - surface, world.ObstacleMask, QueryTriggerInteraction.Ignore)) return true;
+                }
+            // 물 자리를 하나도 못 집었으면(좁은 물가) 예전처럼 WaterNear를 믿는다.
+            return !any;
+        }
+
         // 물속에 서 있으면 사방이 물이라 방향이 없다. 그때와 물가를 못 찾았을 때는 맨 뒤로 물러나, 앞에 다른 대상이 있으면 양보한다.
         void OfferWater()
         {

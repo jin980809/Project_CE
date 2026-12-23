@@ -62,6 +62,19 @@ namespace ProjectCE.Features.Inventory
         /// <summary>방장만 씀: 가방에서 이것을 버린 사람의 접속 번호. 버린 것이 아니면 -1. 옆에 다른 사람이 있으면 그 사람에게 먼저 준다.</summary>
         public int DroppedBy { get; set; } = -1;
 
+        /// <summary>
+        /// 흙에 덮여 사라질 때 멀티 동기화가 거는 문(12-22). true면 방장이 정하므로 여기서 지우지 않고 기다린다. 혼자면 false나 null.
+        /// 아이템 자리가 PC마다 조금 달라 각자 지우면 한쪽에만 남을 수 있다.
+        /// </summary>
+        public static System.Func<GroundItem, bool> BuryGate;
+
+        // 땅이 이만큼(m)보다 많이 올라와 덮이면 사라진다. 그보다 얕으면(쌓은 흙의 비탈 끝) 위로 올린다.
+        private const float BuryDepth = .15f;
+        // 방장 답을 기다리는 시간(초). 방장 쪽에서는 안 묻혔으면 답이 없으므로 그 뒤 위로 올린다.
+        private const float BuryWait = 1f;
+        private int _seenDigs;
+        private float _buriedSince = -1f;
+
         // 줍기 허락을 기다리는 사람과 기다림을 그만둘 시각.
         private Transform _pendingPicker;
         private float _pendingUntil;
@@ -83,6 +96,7 @@ namespace ProjectCE.Features.Inventory
             Spawned = null;
             PickupGate = null;
             CrackGate = null;
+            BuryGate = null;
         }
 
         /// <summary>묶음의 개수를 바꾼다(코코넛을 하나 깸). 0이면 없앤다.</summary>
@@ -114,6 +128,7 @@ namespace ProjectCE.Features.Inventory
             item._velocity = velocity;
             item._dieAt = Time.time + lifeSeconds;
             item.BlockFor(blockedFor);
+            item._seenDigs = DigCount;
 
             item.BuildVisual(amount);
             Spawned?.Invoke(item, velocity);
@@ -220,6 +235,12 @@ namespace ProjectCE.Features.Inventory
                 Destroy(gameObject);
                 return;
             }
+            // 땅이 바뀌었으면 다음 살핌을 기다리지 않고 바로 본다. 튀는 중에 묻히면 땅 밑으로 끝없이 떨어지므로 그때도 본다.
+            if (_seenDigs != DigCount)
+            {
+                _seenDigs = DigCount;
+                if (Buried()) return;
+            }
             if (_landed)
             {
                 Hover(dt);
@@ -242,11 +263,43 @@ namespace ProjectCE.Features.Inventory
             if (transform.position.y < -20) _landed = true;
         }
 
+        private static int DigCount => TerrainDig.Current?.Digs?.Count ?? 0;
+
+        // 쌓은 흙에 묻혔으면 없애거나(깊음) 위로 올리고(얕음) true.
+        private bool Buried()
+        {
+            if (!TerrainDig.TryBuried(transform.position, out float surface))
+            {
+                _buriedSince = -1f;
+                return false;
+            }
+            if (surface - transform.position.y > BuryDepth)
+            {
+                if (BuryGate == null || !BuryGate(this))
+                {
+                    gameObject.SetActive(false);
+                    Destroy(gameObject);
+                    return true;
+                }
+                if (_buriedSince < 0) _buriedSince = Time.time;
+                if (Time.time - _buriedSince < BuryWait)
+                {
+                    // 기다리는 동안 더 떨어지지 않게 멈춰 둔다.
+                    _landed = true;
+                    return true;
+                }
+            }
+            _buriedSince = -1f;
+            transform.position = new Vector3(transform.position.x, surface, transform.position.z);
+            return true;
+        }
+
         // 물리 몸체(Rigidbody)를 쓰지 않는 까닭: 굴러간 자리가 PC마다 달라져 멀티에서 줍는 자리가 어긋난다. 곧장 아래로만 떨어뜨린다.
         private void CheckSupport()
         {
             // 한꺼번에 떨어진 아이템들이 같은 프레임에 몰리지 않게 조금씩 어긋나게 한다.
             _nextSupport = Time.time + SupportEvery * Random.Range(.8f, 1.2f);
+            if (Buried()) return;
             var from = transform.position + Vector3.up * .1f;
             // 아래에 바닥이 전혀 없으면(땅에 묻혔거나 섬이 아직 없음) 끝없이 떨어지므로 그대로 둔다.
             if (!Physics.Raycast(from, Vector3.down, out var hit, FallReach, GroundMask, QueryTriggerInteraction.Ignore)) return;
@@ -294,6 +347,7 @@ namespace ProjectCE.Features.Inventory
                 case ResourceType.PoisonBerry: shape = PrimitiveType.Sphere; size = Vector3.one * .1f; break;
                 case ResourceType.Mushroom:
                 case ResourceType.PoisonMushroom: shape = PrimitiveType.Sphere; size = new Vector3(.14f, .07f, .14f); break;
+                case ResourceType.Soil: shape = PrimitiveType.Sphere; size = new Vector3(.34f, .18f, .3f); break;
                 default: shape = PrimitiveType.Cube; size = Vector3.one * .15f; break;
             }
             var body = RuntimeMaterials.CreatePrimitive(shape);

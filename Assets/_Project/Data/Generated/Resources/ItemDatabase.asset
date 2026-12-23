@@ -517,6 +517,14 @@ MonoBehaviour:
     _hold: 0
     _sheet: 0
     _durability: 0
+  - _id: soil
+    _type: 65
+    _name: "\uD759"
+    _category: 1
+    _stack: 30
+    _hold: 0
+    _sheet: 0
+    _durability: 0
   - _id: hat_red
     _type: 6901
     _name: 

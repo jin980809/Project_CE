@@ -101,6 +101,8 @@ namespace ProjectCE.Features.Hunting
         bool Resting => rest != RestPose.None;
         // 허기가 낮아졌다는 알림을 한 번만 하려고 지난 단계를 기억한다(0 보통, 1 배고픔, 2 굶주림).
         int hungerStage;
+        // 저체온으로 체력이 줄기 시작한 것을 알렸는지. 멎으면 다시 false.
+        bool coldHurtTold;
         // 퀵슬롯으로 드는 횃불(아이템).
         SurvivorTorch torch;
         // ---- 근접 전투·창 낚시 (돌 창, R&D 10번. 돌칼·방패는 12-08 삭제)
@@ -418,6 +420,7 @@ namespace ProjectCE.Features.Hunting
             FaintScreen.Revive = AskRevive;
             // E 대상은 이 몸의 정면 기준으로 고른다(12-11, Core InteractFacing).
             InteractFacing.SetBody(_player);
+
             // landscape is the island; another level leaves it empty and brings its own colliders on the hunting layers.
             if (_landscape) EnsureModel(_landscape, "Island");
             // 생존자 모델은 플레이어 기능의 휴머노이드 모델(Resources/Player/Survivor_Male)을 쓴다. 다른 사람 아바타도 같은 모델.
@@ -649,11 +652,12 @@ namespace ProjectCE.Features.Hunting
             next = from;
             up = Vector3.up;
             var end = from + direction * distance;
-            if (!StepHit(from, end, out var hit) || hit.normal.y < .76f) return false;
+            if (!StepHit(from, end, out var hit) || hit.normal.y < .76f && !DugSlope(hit)) return false;
             if (!StepHit(from, end + direction * .14f, out var noseHit) || ObstacleAt(noseHit.point) || ObstacleAt(hit.point)) return false;
             Vector3 delta = hit.point - from;
             if (delta.sqrMagnitude > .000001f &&
                 world.Obstacle(new Ray(from + Vector3.up * .065f, delta.normalized), delta.magnitude + .09f)) return false;
+            if (SmallWallAhead(from, delta, delta.magnitude + .14f)) return false;
             next = hit.point;
             up = hit.normal;
             return true;
@@ -738,6 +742,8 @@ namespace ProjectCE.Features.Hunting
                     var way = Quaternion.Euler(0, (spoke + ring * .5f) * 360f / UnwedgeSpokes, 0) * Vector3.forward;
                     // 몸통이 줄기와 겹치는 자리로 옮기면 또 끼므로 몸이 들어갈 자리(AnimalFits)만 고른다(12-17).
                     if (!LandHit(from + way * reach, out var hit) || hit.normal.y < .76f || !OpenAround(hit.point) || RockOver(hit.point, BoarRock) || !AnimalFits(hit.point)) continue;
+                    // 벽에 막힌 짐승을 벽 너머로 빼내지 않는다.
+                    if (WallAhead(from, way, reach)) continue;
                     free = hit.point;
                     normal = hit.normal;
                     return true;
@@ -910,7 +916,8 @@ namespace ProjectCE.Features.Hunting
             var delta = to - from; delta.y = 0;
             // Too short a move has no direction to check.
             if (delta.sqrMagnitude < 1e-8f) return true;
-            return !world.Obstacle(new Ray(from + Vector3.up * .32f, delta.normalized), delta.magnitude + .11f);
+            return !world.Obstacle(new Ray(from + Vector3.up * .32f, delta.normalized), delta.magnitude + .11f)
+                && !SmallWallAhead(from, delta, delta.magnitude + HareNose);
         }
 
 
@@ -1341,6 +1348,7 @@ namespace ProjectCE.Features.Hunting
             if (over <= 0 || Health.Fainted) return;
             float damage = over * t.FallDamagePerMeter;
             if (!Health.TakeDamage(damage, _player.position)) return;
+            RememberHurt($"떨어짐({height:0.0}m)", damage);
             if (height >= t.FractureFallHeight && footwear != null && footwear.FellHard())
                 camp?.Notify("신고 있던 신발이 다 닳아 부서졌어요");
             // 기절할 만큼 다쳤으면 깨어날 때 상태이상이 처음으로 돌아가므로 골절은 걸지 않는다.
@@ -1444,9 +1452,10 @@ namespace ProjectCE.Features.Hunting
                 h.body.rotation = Quaternion.RotateTowards(h.body.rotation, Quaternion.LookRotation(h.heading),
                     dt * (h.state == HareState.Walk ? 200 : 720));
 
+            var forward = Flat(h.body.forward);
             float step = h.speed * dt;
             if (step <= .00001f) return;
-            var forward = Flat(h.body.forward);
+            step *= DugPace(p, forward);
             if (CanHareMove(p, forward, step, out var ground))
             {
                 h.stuck = 0;
@@ -1925,6 +1934,7 @@ namespace ProjectCE.Features.Hunting
                 // 물가: E로 손으로 떠 마시고, 빈 그릇을 들고 있으면 E로 그릇에 뜬다(12-11, 예전엔 들고 좌클릭).
                 // 퀵슬롯이 없는 씬은 예전처럼 E로 그릇에 뜨고, 그릇이 없으면 마신다.
                 waterHere = waterMap != null ? waterMap.WaterNear(_player.position, WaterReach) : WaterKind.None;
+                if (waterHere != WaterKind.None && !WaterWithinHand(waterHere)) waterHere = WaterKind.None;
                 if (waterHere == WaterKind.None) return;
                 OfferWater();
                 // 마시는 중·물가로 걸어가는 중에는 다시 마시지 않는다.
@@ -3899,6 +3909,7 @@ namespace ProjectCE.Features.Hunting
             if (!HuntInput.DebugHurtPressed || Health.Fainted) return;
             bool wasBleeding = Vitals.Bleeding;
             if (!Vitals.TakeDamage(DebugHurtAmount, _player.position)) return;
+            RememberHurt("테스트 키(F11)", DebugHurtAmount);
             camp.Notify("[테스트] HP -" + DebugHurtAmount + (!wasBleeding && Vitals.Bleeding ? " · 출혈!" : ""));
         }
 
@@ -3994,7 +4005,11 @@ namespace ProjectCE.Features.Hunting
             if (underwater) Stamina.Spend(t.DiveCost * dt);
             else if (moving) Stamina.Spend(t.SwimCost * dt);
             bool drowning = underwater && Stamina.Current <= 0;
-            if (drowning) Health.Drain(t.DrownDamage * dt);
+            if (drowning)
+            {
+                Health.Drain(t.DrownDamage * dt);
+                drownedAt = Time.time;
+            }
             // 알림은 한 번만: 숨이 30% 아래로 떨어질 때, 숨이 막히기 시작할 때. 수면으로 나오면 다시 알릴 수 있다.
             if (underwater && !breathWarned && Stamina.Current < SurvivorStamina.Max * .3f)
             {
@@ -4013,6 +4028,7 @@ namespace ProjectCE.Features.Hunting
         {
             if (Health.Fainted && !wasFainted)
             {
+                LogFaint();
                 if (aiming) SetAiming(false);
                 butchering = false;
                 treating = false;
@@ -4249,6 +4265,38 @@ namespace ProjectCE.Features.Hunting
             Destroy(b.Body.gameObject);
         }
 
+        // 파거나 쌓은 자리의 비탈은 짐승이 더 가팔라도(약 65도) 걸어 오르내린다. 구덩이에 갇히거나 쌓은 흙에 막혀 서 있지 않게(12-22 사용자).
+        // 보통 비탈에서 막혔을 때만 묻는다(판 자리 목록을 훑으므로).
+        const float DugClimb = 2.2f;
+        static bool DugSlope(RaycastHit hit) => hit.normal.y > .42f && TerrainDig.DugNear(hit.point, TerrainDig.ChangeReach - TerrainDig.Radius);
+
+        // ---- 판 자리 비탈을 부드럽게 (12-22 사용자: 멧돼지·늑대가 구덩이에서 튀어나오듯 나옴)
+        // 걸음은 수평 거리로 재고 높이는 몸 가운데 한 점의 땅에 바로 붙여서, 가파른 흙 비탈에서는 실제로 1.5배 넘게 빨라지고 꺾이는 곳마다 튀었다.
+        // 보통 땅은 완만하므로 판 자리 둘레에서만 바꾼다(보통 비탈의 쫓는 속도는 그대로).
+        const float SlopeLook = 1f, SlopeUphillDrag = .25f;
+
+        static bool OnDugGround(Vector3 p) => TerrainDig.DugNear(p, TerrainDig.ChangeReach);
+
+        /// <summary>판 자리 비탈에서 수평 걸음에 곱할 값. 비탈을 따라 잰 빠르기가 평지와 같게 하고, 오를 때는 조금 더 늦춘다.</summary>
+        internal float DugPace(Vector3 from, Vector3 way)
+        {
+            if (!OnDugGround(from) || !GroundAt(from, out var here) || !GroundAt(from + Flat(way) * SlopeLook, out var ahead)) return 1f;
+            float slope = Mathf.Clamp((ahead.y - here.y) / SlopeLook, -2f, 2f);
+            return (1f - SlopeUphillDrag * Mathf.Clamp01(slope)) / Mathf.Sqrt(1f + slope * slope);
+        }
+
+        /// <summary>판 자리에서는 앞발·뒷발 자리(가운데에서 half m)의 땅 높이를 같이 봐서 몸 높이와 기울기를 정한다. 비탈이 꺾여도 몸이 이어서 움직인다.</summary>
+        internal void DugContour(ref Vector3 point, ref Vector3 normal, Vector3 way, float half = .7f)
+        {
+            if (!OnDugGround(point)) return;
+            way = Flat(way);
+            if (!GroundAt(point, out var here) || !GroundAt(point + way * half, out var front) || !GroundAt(point - way * half, out var back)) return;
+            float most = half * 1.5f;
+            float rise = Mathf.Clamp(front.y - here.y, -most, most), fall = Mathf.Clamp(back.y - here.y, -most, most);
+            point.y = here.y + (rise + fall) * .25f;
+            normal = Vector3.Cross(way * (2f * half) + Vector3.up * (rise - fall), Vector3.Cross(Vector3.up, way)).normalized;
+        }
+
         // RatStep과 같지만 멧돼지는 키가 크고 몸이 길어서, 낮은 돌은 넘고 몸 앞쪽(BoarFront)까지 막힘을 본다.
         // 급한 턱(BoarClimb보다 높음)과 물가는 못 간다.
         const float BoarFront = .8f, BoarClimb = .35f, BoarRock = .3f;
@@ -4257,7 +4305,9 @@ namespace ProjectCE.Features.Hunting
             next = from;
             up = Vector3.up;
             var end = from + direction * distance;
-            if (!StepHit(from, end, out var hit) || hit.normal.y < .7f || hit.point.y - from.y > BoarClimb) return false;
+            if (!StepHit(from, end, out var hit)) return false;
+            if ((hit.normal.y < .7f || hit.point.y - from.y > BoarClimb)
+                && (hit.point.y - from.y > BoarClimb + distance * DugClimb || !DugSlope(hit))) return false;
             // 나무 줄기 메시(갈래·받침뿌리)는 바위로 보지 않는다(짐승은 가운데 기둥만 막힘, TreeRing).
             if (AnimalSceneryBelow(hit.point + Vector3.up * .8f, .8f, out var rock) && rock.point.y - hit.point.y > BoarRock) return false;
             if (AnimalRockOver(hit.point, BoarRock)) return false;
@@ -4273,6 +4323,7 @@ namespace ProjectCE.Features.Hunting
                 if (BodyBlocked(center, ray, reach)) return false;
                 if (!BodyLeaves(center, hit.point + Vector3.up * AnimalBodyLift)) return false;
                 if (!ForkClear(from, hit.point)) return false;
+                if (WallAhead(from, ray, reach) || !LeavesWall(from, hit.point)) return false;
             }
             next = hit.point;
             up = hit.normal;
@@ -4347,7 +4398,8 @@ namespace ProjectCE.Features.Hunting
         bool AnimalFits(Vector3 ground) =>
             !Physics.CheckSphere(ground + Vector3.up * AnimalBodyLift, AnimalBody, world.ObstacleMask, QueryTriggerInteraction.Ignore)
             // 어느 쪽을 보고 서도 몸·머리가 나무 둘레(TreeRing) 안에 들지 않는 자리만 고른다(생겨난 뒤 방향은 아무렇게나 정해진다).
-            && !ForkAway(ground, Vector3.zero, out _);
+            && !ForkAway(ground, Vector3.zero, out _)
+            && !InWall(ground);
 
         // ---- 나무 가운데 기둥: 짐승은 기둥만 막히고 뿌리·갈래는 지나간다 (12-17 처음, 12-18 다시)
         // 벨 수 있는 나무는 ResourceNode가 보이는 줄기·가지 모양 그대로의 메시 충돌체(TrunkCollider, 오목함)를 쓴다(12-14, 화살용).
@@ -4598,10 +4650,12 @@ namespace ProjectCE.Features.Hunting
         // 멧돼지에게 들이받힘·늑대에게 물림: 체력이 깎이고 push 방향으로 밀려나며 잠깐 조작이 안 된다.
         // push의 길이는 밀려나는 비율이다(1 = KnockDistance 4m, 멧돼지 0.4 = 1.6m, 늑대 0.25 = 1m). 멀티 메시지가 push를 그대로 보내므로 참가자에게도 같다.
         // 줍는 중이면 허리띠 상태가 꼬이지 않게 밀지는 않고 피해만 받는다. 피해가 들어갔으면 true(무적 시간이면 false).
-        internal bool Gore(Vector3 from, Vector3 push, float damage)
+        // source: 쓰러진 원인 로그에 적을 이름(없으면 때린 자리 곁의 짐승을 찾는다).
+        internal bool Gore(Vector3 from, Vector3 push, float damage, string source = null)
         {
             bool wasBleeding = Vitals.Bleeding;
             if (!Vitals.TakeDamage(damage, from, canBleed: true)) return false;
+            RememberHurt(source ?? AttackerAt(from), damage);
             // 맞아도 움찔 동작(IP_hit)은 틀지 않는다(12-16 사용자). 1.97초짜리 온몸 동작이라 밀려난 뒤 걸으면서도
             // 아파하는 자세가 이어져 발이 미끄러졌다. 맞은 것은 밀려남·빨간 번쩍임·체력 바로 보인다.
             if (!wasBleeding && Vitals.Bleeding) camp.Notify("피를 흘리고 있어요! " + TreatHint().Trim());
@@ -4704,6 +4758,11 @@ namespace ProjectCE.Features.Hunting
             int stage = Vitals.HungerNoticeStage;
             if (stage > hungerStage) camp.Notify(stage == 2 ? "굶주려서 체력이 줄고 있어요. 무엇이든 먹어야 해요" : "배가 고파요");
             hungerStage = stage;
+            // 12-22: 저체온 피해는 화면 가장자리 표시만으로 알기 어려워 "갑자기 죽었다"고 느꼈다. 줄기 시작할 때 한 번 알린다.
+            bool coldHurt = Vitals.Cold && Warmth.Hurting;
+            if (coldHurt && !coldHurtTold)
+                camp.Notify(Warmth.InWater ? "몸이 얼어 체력이 줄고 있어요. 물에서 나와 불 곁으로 가세요" : "몸이 얼어 체력이 줄고 있어요. 불 곁으로 가세요");
+            coldHurtTold = coldHurt;
         }
 
         bool NearWarmFire()
@@ -5001,9 +5060,7 @@ namespace ProjectCE.Features.Hunting
                 PlayOnce(SurvivorMotion.Activity.PickBerry);
                 MaybeClearBush(key);
                 var type = Random.value < PoisonBerryChance ? ResourceType.PoisonBerry : ResourceType.Berry;
-                int count = Random.Range(BerryMin, BerryMax + 1);
-                int added = supplies.Add(type, count);
-                camp.Notify(added > 0 ? "+" + ResourceTypeNames.Korean(type) + " " + added : "가방이 가득 찼어요");
+                DropFromBush(type, Random.Range(BerryMin, BerryMax + 1), dir);
             });
         }
 
@@ -5088,22 +5145,25 @@ namespace ProjectCE.Features.Hunting
                 PlayOnce(SurvivorMotion.Activity.PickBerry);
                 bushes.ShowStrips(key);
                 MaybeClearBush(key);
-                int twigs = supplies.Add(ResourceType.Twig, Random.Range(TwigMin, TwigMax + 1));
-                int grass = supplies.Add(ResourceType.Herb, Random.Range(GrassMin, GrassMax + 1));
-                if (twigs <= 0 && grass <= 0)
-                {
-                    camp.Notify("가방이 가득 찼어요");
-                    return;
-                }
-                var got = new System.Text.StringBuilder();
-                if (twigs > 0) got.Append('+').Append(ResourceTypeNames.Korean(ResourceType.Twig)).Append(' ').Append(twigs);
-                if (grass > 0) got.Append(got.Length > 0 ? "  " : "").Append('+').Append(ResourceTypeNames.Korean(ResourceType.Herb)).Append(' ').Append(grass);
-                camp.Notify(got.ToString());
+                DropFromBush(ResourceType.Twig, Random.Range(TwigMin, TwigMax + 1), dir);
+                DropFromBush(ResourceType.Herb, Random.Range(GrassMin, GrassMax + 1), dir);
             });
         }
 
-        // 쓰러진 짐승 밑을 삽으로 팠으면 얼려 둔 몸을 깨워 구덩이로 떨어지게 한다(12-11). 사라지게 하면 고기를 잃으므로 떨어뜨리기만 한다.
-        // 판 자리는 모든 PC가 같아서 PC마다 따로 해도 된다.
+        // 꺾은 가지·풀잎과 딴 열매를 덤불과 몸 사이에 하나씩 떨어뜨린다(12-22 사용자: 나무·돌처럼 바닥에 나와 자동으로 줍게).
+        // 가방이 가득 차면 바닥에 남는다. 덤불에 묻히지 않게 몸 쪽으로 튄다.
+        void DropFromBush(ResourceType type, int count, Vector3 toBush)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                var side = Quaternion.Euler(0, Random.Range(-60f, 60f), 0) * -toBush;
+                var at = _player.position + toBush * .4f + Vector3.up * .9f;
+                if (!GroundDrops.TryDrop(type, at, side * Random.Range(.4f, 1f) + Vector3.up * Random.Range(1.5f, 2.5f))) supplies.Add(type, 1);
+            }
+        }
+
+        // 쓰러진 짐승 밑을 삽으로 팠으면 얼려 둔 몸을 깨워 구덩이로 떨어지게 한다(12-11). 판 자리는 모든 PC가 같아서 PC마다 따로 해도 된다.
+        // 흙으로 덮은 몸은 사라진다(12-22 사용자, BuryBodies).
         int seenDigs = -1;
 
         void UnsettleDugBodies()
@@ -5112,9 +5172,17 @@ namespace ProjectCE.Features.Hunting
             int count = digs?.Count ?? 0;
             if (seenDigs < 0 || count < seenDigs) seenDigs = count;
             if (count == seenDigs) return;
+            bool filled = false;
             for (int d = seenDigs; d < count; d++)
             {
                 var at = new Vector3(digs[d].x, 0f, digs[d].y);
+                if (digs[d].Fill)
+                {
+                    filled = true;
+                    BuryBodies(at);
+                }
+                SettleAnimals(at);
+                // 쌓은 흙 가장자리에 걸린 몸도 깨워서 올라온 땅에 맞춰 다시 눕게 한다.
                 foreach (var a in boars) if (a.Lying && DugUnder(a.Center, at)) a.Unsettle();
                 foreach (var a in deer) if (a.Lying && DugUnder(a.Center, at)) a.Unsettle();
                 foreach (var a in pups) if (a.Lying && DugUnder(a.Center, at)) a.Unsettle();
@@ -5123,12 +5191,85 @@ namespace ProjectCE.Features.Hunting
                 critters?.UnsettleBirds(middle => DugUnder(middle, at));
             }
             seenDigs = count;
+            // 옆에 흙이 쌓여 발이 묻혔으면 그 위로 올라선다(12-22). 내 몸만 옮기고, 다른 사람 몸은 그 사람 PC가 옮긴다.
+            if (filled && !Climbing && ridingRaft == null && TerrainDig.TryBuried(_player.position, out float surface))
+                TeleportPlayer(new Vector3(_player.position.x, surface + .02f, _player.position.z));
         }
 
-        // 몸 가운데가 판 자리에서 구덩이 반지름 + 1m(큰 짐승 몸 길이 절반쯤) 안이면 밑을 판 것으로 본다.
+        // 살아 있는 짐승은 걸을 때만 땅 높이를 다시 재서, 서 있던 자리가 솟으면 흙에 묻힌 채 막혔다. 땅이 바뀌면 바로 새 땅 위에 세운다(12-22 사용자).
+        // 참가자 화면의 짐승은 방장 위치를 따라오므로 건드리지 않는다.
+        void SettleAnimals(Vector3 at)
+        {
+            if (RemoteWildlife) return;
+            foreach (var h in hares)
+            {
+                if (h.state == HareState.Dead || h.perched) continue;
+                if (h.state != HareState.Leap) SettleAnimal(h.body, at);
+                else if (InChangedGround(h.leapTo, at) && GroundAt(h.leapTo, out var land)) h.leapTo.y = h.touchdownY = land.y;
+            }
+            foreach (var r in rats) if (!r.Dead) SettleAnimal(r.Body, at);
+            foreach (var b in boars) if (!b.Dead) SettleAnimal(b.Body, at);
+            foreach (var w in wolves) if (!w.Dead) SettleAnimal(w.Body, at);
+            foreach (var d in deer) if (!d.Dead) SettleAnimal(d.Body, at);
+            foreach (var p in pups) if (!p.Dead) SettleAnimal(p.Body, at);
+        }
+
+        void SettleAnimal(Transform animal, Vector3 at)
+        {
+            var p = animal.position;
+            if (!InChangedGround(p, at) || !GroundAt(p, out var ground)) return;
+            // 땅보다 한참 위면 뛰어오른 중(우두머리 덮치기)이라 내리지 않는다.
+            if (p.y - ground.y > 1.5f) return;
+            // 걸을 때와 같은 높이로 세운다. 다시 걷기 시작할 때 튀지 않게.
+            var up = Vector3.up;
+            DugContour(ref ground, ref up, animal.forward);
+            animal.position = ground;
+        }
+
+        static bool InChangedGround(Vector3 p, Vector3 at)
+        {
+            float dx = p.x - at.x, dz = p.z - at.z;
+            return dx * dx + dz * dz < TerrainDig.ChangeReach * TerrainDig.ChangeReach;
+        }
+
+        readonly List<object> buried = new List<object>();
+
+        // 쌓은 흙에 덮인 쓰러진 짐승을 없앤다. 방장이 정하고(AnimalRemoved) 참가자는 따른다.
+        // 참가자가 직접 없애는 것은 방장에게 이미 없는 것뿐이다: 내가 가져와 손질하던 몸과, PC마다 따로 사는 다람쥐·새·게.
+        void BuryBodies(Vector3 at)
+        {
+            buried.Clear();
+            foreach (var h in hares) if (h.state == HareState.Dead && h != picked && Buried(h.ragdoll.Center, at)) buried.Add(h);
+            foreach (var r in rats) if (r.Lying && r != pickedRat && Buried(r.Center, at)) buried.Add(r);
+            foreach (var b in boars) if (b.Lying && Buried(b.Center, at)) buried.Add(b);
+            foreach (var w in wolves) if (w.Lying && Buried(w.Center, at)) buried.Add(w);
+            foreach (var d in deer) if (d.Lying && Buried(d.Center, at)) buried.Add(d);
+            foreach (var p in pups) if (p.Lying && Buried(p.Center, at)) buried.Add(p);
+            critters?.CollectDead(buried, point => Buried(point, at));
+            foreach (var body in buried)
+            {
+                if (body == pickedCritter) continue;
+                long id = IdOf(body);
+                if (!RemoteWildlife || id == 0 || ownedIds.Contains(id)) RemoveCarcass(body);
+            }
+            buried.Clear();
+            packCritters?.RemoveDeadCrabs(point => Buried(point, at));
+        }
+
+        // 몸 가운데가 쌓은 원 가까이(+.5m)에 있거나, 그 밖이라도 비탈에 가운데까지 묻혔으면 덮인 것으로 본다.
+        static bool Buried(Vector3 body, Vector3 fill)
+        {
+            if (!InChangedGround(body, fill) || TerrainDig.Current == null) return false;
+            float surface = TerrainDig.Current.SurfaceAt(body);
+            if (body.y > surface + 1.5f) return false;
+            float dx = body.x - fill.x, dz = body.z - fill.z, reach = TerrainDig.Radius + .5f;
+            return body.y < surface || dx * dx + dz * dz < reach * reach;
+        }
+
+        // 몸 가운데가 땅이 바뀌는 범위 안이면 밑을 판 것으로 본다.
         static bool DugUnder(Vector3 body, Vector3 dig)
         {
-            float dx = body.x - dig.x, dz = body.z - dig.z, reach = TerrainDig.Radius + 1f;
+            float dx = body.x - dig.x, dz = body.z - dig.z, reach = TerrainDig.ChangeReach;
             return dx * dx + dz * dz < reach * reach;
         }
 

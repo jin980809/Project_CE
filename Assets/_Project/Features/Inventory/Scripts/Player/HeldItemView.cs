@@ -398,6 +398,11 @@ namespace ProjectCE.Features.Inventory
                     Part(root, PrimitiveType.Cylinder, new Vector3(0, .35f, 0), new Vector3(.035f, .55f, .035f), Handle);
                     Part(root, PrimitiveType.Cube, new Vector3(0, 1.0f, 0), new Vector3(.2f, .26f, .025f), color);
                     break;
+                case ResourceType.Soil:
+                    // 한 줌 쥔 흙덩이.
+                    Part(root, PrimitiveType.Sphere, new Vector3(0, .05f, 0), new Vector3(.17f, .13f, .15f), color);
+                    Part(root, PrimitiveType.Sphere, new Vector3(.05f, .08f, .02f), new Vector3(.09f, .08f, .09f), color * .85f);
+                    break;
                 default:
                     Part(root, PrimitiveType.Cube, new Vector3(0, .04f, 0), Vector3.one * .12f, color);
                     break;

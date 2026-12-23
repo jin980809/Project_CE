@@ -52,7 +52,7 @@ namespace ProjectCE.Features.Hunting
         /// </summary>
         internal bool TryPin(FieldWolf wolf, Vector3 target)
         {
-            if (RemoteWildlife || PinnedBy(wolf)) return false;
+            if (RemoteWildlife || PinnedBy(wolf) || WallBetween(wolf.Body.position, target)) return false;
             if ((target - _player.position).sqrMagnitude < 1e-6f)
             {
                 if (!CanBePinned()) return false;
@@ -139,6 +139,7 @@ namespace ProjectCE.Features.Hunting
                 pinShake = 1;
                 bool wasBleeding = Vitals.Bleeding;
                 if (!Vitals.TakeDamage(damage, wolf.Body.position, canBleed: true)) return;
+                RememberHurt("늑대(깔고 물어뜯음)", damage);
                 if (!wasBleeding && Vitals.Bleeding) camp.Notify("피를 흘리고 있어요! " + TreatHint().Trim());
             }
             else if (peerPins.TryGetValue(wolf, out int slot))

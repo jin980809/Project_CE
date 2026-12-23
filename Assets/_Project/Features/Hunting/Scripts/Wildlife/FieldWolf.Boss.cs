@@ -214,7 +214,8 @@ namespace ProjectCE.Features.Hunting
             var from = body.position + Vector3.up * LeapSight;
             leapTo = body.position;
             for (float back = 0; back < reach; back += LeapPullBack)
-                if (island.LandingPoint(spot - toward * back, out var ground) && island.ClearLine(from, ground + Vector3.up * LeapSight))
+                if (island.LandingPoint(spot - toward * back, out var ground) && island.ClearLine(from, ground + Vector3.up * LeapSight)
+                    && !island.WallBetween(body.position, ground))
                 {
                     leapTo = ground;
                     break;

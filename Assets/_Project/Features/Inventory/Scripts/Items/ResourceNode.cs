@@ -245,7 +245,7 @@ namespace ProjectCE.Features.Inventory
                     if (Grid.TryGetValue(new Vector2Int(x, y), out var cell)) results.AddRange(cell);
         }
 
-        // 다시 나타날 자리를 팠으면 기다렸다가 다시 본다(판 땅은 메워지지 않으므로 사실상 다시 안 자람).
+        // 다시 나타날 자리를 팠으면 기다렸다가 다시 본다(흙으로 메워도 판 자리로 남으므로 사실상 다시 안 자람).
         private const float RegrowRetry = 60f;
         private float _nextDugCheck;
 
@@ -509,6 +509,9 @@ namespace ProjectCE.Features.Inventory
             }
             bool hadLog = _fall != null;
             ClearFall();
+            // 12-22: 남은 토막 수도 비운다. 1이 남아 있으면 늦게 들어온 사람·저장본·거절 답장에 "통나무 1토막"으로 나가,
+            // 이미 다 캔 나무의 통나무가 그 사람 화면에만 다시 생겼다(캐면 방장이 DEPLETED로 거절).
+            if (IsTree) _pieces = 0;
             if (Available)
             {
                 // 통나무까지 다 치운 나무(저장 불러오기·늦게 들어온 사람): 그루터기에 벤 자국을 남긴다.
@@ -731,6 +734,13 @@ namespace ProjectCE.Features.Inventory
         }
 
         /// <summary>
+        /// 방장 판정: 거절한 찍기(standing, pieces)에서 그 사람 PC가 만들 재료 수. 방장 섬에서는 이미 다 캔 나무인데
+        /// 그 사람 화면에만 통나무가 남아 있으면, 자른 토막의 목재가 계속 생기지 않게 이만큼 막는다.
+        /// </summary>
+        public int RejectedDrops(bool standing, int pieces) =>
+            IsTree && !Available && !standing && pieces >= 0 && pieces < LogPieces ? LogDrops(pieces + 1) : 0;
+
+        /// <summary>
         /// 섬 생성이 놓은 바위를 채집물로 만든다(12-15, RockMining). 프리팹을 고치지 않고 Play 중에 붙인다.
         /// mined면 곡괭이로 캐고(찍을 때마다 1개), 아니면 E로 한 번에 amount개를 줍는다.
         /// 켜진 채로 붙이면 Awake가 설정 전에 돌므로 잠깐 끄고 붙인다.
@@ -798,7 +808,13 @@ namespace ProjectCE.Features.Inventory
             // 누운 통나무는 줄기 위의 가장 가까운 점.
             if (_fall != null) return _fall.Nearest(playerPosition);
             Vector3 probe = playerPosition + Vector3.up * ChopHandHeight;
-            if (_trunk != null && TrunkTarget(probe, out var bark)) return bark;
+            if (_trunk != null)
+            {
+                if (TrunkTarget(probe, out var bark)) return bark;
+                // 그 높이에 줄기가 없으면(비탈 위·아래) 밑동. 아래의 감싸는 상자는 가지까지 들어가 줄기에서 몇 m 떨어진 허공을 가리킨다(12-22).
+                Vector3 foot = transform.position;
+                return new Vector3(foot.x, Mathf.Clamp(probe.y, foot.y, foot.y + ChopHandHeight), foot.z);
+            }
             if (IsRock && _renderers.Length > 0
                 && RockSurface(playerPosition, _renderers[0].bounds.center - playerPosition, float.PositiveInfinity, out var side)) return side;
             Vector3 target = transform.position;
