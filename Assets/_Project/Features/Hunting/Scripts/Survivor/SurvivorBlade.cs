@@ -3,17 +3,19 @@ using UnityEngine;
 namespace ProjectCE.Features.Hunting
 {
     // 손에 드는 돌 창(12-08, 돌칼·나무 방패 대신). 모양만 맡고, 찌르기·낚시 판정은 IslandField가 한다.
-    // - 평소(Tick): 오른손에 자루 가운데쯤을 쥐고 촉을 위로 비스듬히 세워 든다. 땅에서 찌를 때는 몸 앞으로 내질렀다 돌아온다(팔 동작 클립이 없어 창만 움직임).
+    // - 평소(Tick): 오른손에 자루 가운데쯤을 쥐고 촉을 위로 비스듬히 세워 든다. 땅에서 찌를 때는 촉을 앞으로 눕히고, 내지르는 것은 두 손 찌르기 클립(SurvivorMotion.Attack)이 한다.
     // - 낚시 클립이 도는 동안(Hold): 두 손을 잇는 선을 따라 쥔다(클립의 손 동작에 붙어 움직임). 촉은 겨누는 물속 쪽.
     // - 던진 뒤(Plant): 손을 떠나 겨눈 곳 물속에 꽂혀 있다가, 거두는 클립에서 다시 손으로 돌아온다.
     // 가져온 뼈대가 100배 크기라 손의 자식으로 두지 않고, 매 프레임 손 위치로 옮긴다(횃불과 같은 방식).
     public sealed class SurvivorBlade : System.IDisposable
     {
-        // 창 길이, 쥐는 곳(자루 끝에서), 땅에서 내지르는 거리(m).
+        // 창 길이, 쥐는 곳(자루 끝에서, m).
         public const float Length = 1.5f;
-        const float Grip = .65f, MeleeThrust = .5f;
+        const float Grip = .65f;
         // 평소 촉을 세우는 각도(수평에서 위로, 도).
         const float CarryRaise = 60;
+        // 찌를 때 촉을 내리는 각도(도).
+        const float StabLower = 5;
         // 두 손이 이보다 가까우면(m) 두 손 선으로 방향을 정하지 못한다.
         const float HandsApart = .1f;
         // 잡힌 물고기 크기(바다 물고기 기본 크기 대비). 창 끝에서 너무 커 보이지 않게 조금 줄인다.
@@ -66,27 +68,21 @@ namespace ProjectCE.Features.Hunting
             return part;
         }
 
-        /// <summary>
-        /// 평소 들기와 땅에서 찌르기. stab: 찌르는 중이면 0→1 진행도(나갔다 돌아옴), 아니면 음수.
-        /// target: 걸으며 물속을 겨누는 중이면 그 지점(촉이 그쪽을 향함), 아니면 null.
-        /// </summary>
-        public void Tick(bool show, Vector3 rightHand, Vector3 forward, float stab, Vector3? target)
+        /// <summary>평소 들기(촉을 위로 세움)와 찌르기. level: 찌르느라 촉을 앞으로 눕힌 정도(0~1). 손 동작은 공격 클립이 한다.</summary>
+        // turn: 상체를 시선 쪽으로 돌린 회전(Archer.LeanTurn). 두 손과 같이 돌아야 창이 손에서 벗어나지 않는다.
+        public void Tick(bool show, Vector3 rightHand, Vector3 forward, float level, Quaternion turn)
         {
             if (!Show(show, false)) return;
+            var dir = Direction(forward, level);
+            dir = turn * dir;
+            Place(rightHand - dir * Grip, dir);
+        }
+
+        /// <summary>창이 향하는 쪽. 찌를 때는 살짝 아래를 겨눈다. Archer가 왼손을 자루에 얹을 때도 쓴다.</summary>
+        public static Vector3 Direction(Vector3 forward, float level)
+        {
             var flat = Flat(forward);
-            var side = Vector3.Cross(Vector3.up, flat);
-            // 처음엔 빠르게 나가고 천천히 돌아온다.
-            float reach = stab >= 0 ? Mathf.Sin(Mathf.PI * Mathf.Pow(Mathf.Clamp01(stab), .6f)) : 0;
-            Vector3 dir;
-            float push = 0;
-            if (target.HasValue) dir = Toward(target.Value - rightHand, flat);
-            else if (stab >= 0)
-            {
-                dir = Quaternion.AngleAxis(5, side) * flat;
-                push = MeleeThrust * reach;
-            }
-            else dir = Quaternion.AngleAxis(-CarryRaise, side) * flat;
-            Place(rightHand - dir * Grip + dir * push, dir);
+            return Quaternion.AngleAxis(Mathf.Lerp(-CarryRaise, StabLower, level), Vector3.Cross(Vector3.up, flat)) * flat;
         }
 
         /// <summary>

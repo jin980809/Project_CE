@@ -22,6 +22,7 @@ namespace ProjectCE.Features.Hunting
                 case Activity.Build:
                 case Activity.Craft:
                 case Activity.Dig:
+                case Activity.Crack:
                 case Activity.FireStick:
                 case Activity.RodCast:
                 case Activity.RodSit:

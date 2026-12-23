@@ -1,4 +1,3 @@
-using ProjectCE.Core;
 using UnityEngine;
 
 namespace ProjectCE.Features.Hunting
@@ -16,7 +15,6 @@ namespace ProjectCE.Features.Hunting
         const float StartAfter = .4f, FullAfter = 2.2f;
         // 초당 덩이 수(처음, 가장 짙을 때), 오르는 빠르기(m/s), 크기(m, 날 때, 사라질 때), 짙기(처음, 가장 짙을 때).
         const float RateMin = 4f, RateMax = 10f, Rise = .38f, SizeFrom = .05f, SizeTo = .30f, AlphaMin = .18f, AlphaMax = .42f;
-        static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         static readonly Color Gray = new Color(.80f, .79f, .77f);
 
         struct Puff
@@ -29,10 +27,8 @@ namespace ProjectCE.Features.Hunting
 
         readonly Puff[] puffs = new Puff[Count];
         readonly Transform root;
-        readonly MaterialPropertyBlock block = new MaterialPropertyBlock();
-        Material material;
-        Texture2D soft;
-        Mesh mesh;
+        // 처음 불을 피울 때 한 번만 만든다.
+        SoftPuff look;
         float wait;
         int next, alive;
 
@@ -75,26 +71,19 @@ namespace ProjectCE.Features.Hunting
                 p.quad.localScale = Vector3.one * (Mathf.Lerp(SizeFrom, SizeTo, Mathf.Sqrt(t)) / Mathf.Max(.01f, root.lossyScale.x));
                 // 금방 나타났다가 서서히 흩어진다.
                 float alpha = p.alpha * Mathf.Clamp01(t / .12f) * (1 - t);
-                block.SetColor(BaseColorId, new Color(Gray.r, Gray.g, Gray.b, alpha));
-                p.renderer.SetPropertyBlock(block);
+                look.Tint(p.renderer, new Color(Gray.r, Gray.g, Gray.b, alpha));
             }
         }
 
         void Emit(Vector3 from, float alpha)
         {
-            if (material == null) Prepare();
+            look ??= new SoftPuff("Kindling smoke");
             ref var p = ref puffs[next];
             next = (next + 1) % Count;
             if (p.quad == null)
             {
-                p.quad = new GameObject("Puff", typeof(MeshFilter), typeof(MeshRenderer)).transform;
-                p.quad.SetParent(root, false);
-                p.quad.GetComponent<MeshFilter>().sharedMesh = mesh;
-                p.renderer = p.quad.GetComponent<MeshRenderer>();
-                p.renderer.sharedMaterial = material;
-                p.renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                p.renderer.receiveShadows = false;
-                p.quad.gameObject.SetActive(false);
+                p.renderer = look.Create(root);
+                p.quad = p.renderer.transform;
             }
             if (!p.quad.gameObject.activeSelf) alive++;
             var aside = Random.insideUnitCircle;
@@ -106,41 +95,10 @@ namespace ProjectCE.Features.Hunting
             p.quad.gameObject.SetActive(true);
         }
 
-        // 처음 불을 피울 때 한 번만 만든다.
-        void Prepare()
-        {
-            const int size = 32;
-            soft = new Texture2D(size, size, TextureFormat.RGBA32, false) { name = "Kindling smoke", wrapMode = TextureWrapMode.Clamp };
-            var pixels = new Color32[size * size];
-            for (int y = 0; y < size; y++)
-                for (int x = 0; x < size; x++)
-                {
-                    float d = new Vector2((x + .5f) / size * 2 - 1, (y + .5f) / size * 2 - 1).magnitude;
-                    float a = Mathf.SmoothStep(0, 1, 1 - d);
-                    pixels[y * size + x] = new Color32(255, 255, 255, (byte)(a * 255));
-                }
-            soft.SetPixels32(pixels);
-            soft.Apply(false, true);
-            material = CampfireBuilder.MakeTransparent(RuntimeMaterials.Lit);
-            material.name = "Kindling smoke";
-            material.SetTexture("_BaseMap", soft);
-            material.SetFloat("_Smoothness", 0);
-            // 앞면이 카메라를 보게 한 사각형. 빛은 위에서 받는 것으로 쳐서 보는 방향에 따라 어두워지지 않게 한다.
-            mesh = new Mesh { name = "Kindling smoke" };
-            mesh.vertices = new[] { new Vector3(-.5f, -.5f), new Vector3(-.5f, .5f), new Vector3(.5f, .5f), new Vector3(.5f, -.5f) };
-            mesh.uv = new[] { new Vector2(0, 0), new Vector2(0, 1), new Vector2(1, 1), new Vector2(1, 0) };
-            var normal = new Vector3(0, .8f, -.6f);
-            mesh.normals = new[] { normal, normal, normal, normal };
-            mesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
-            mesh.RecalculateBounds();
-        }
-
         public void Dispose()
         {
             if (root) Object.Destroy(root.gameObject);
-            if (material != null) Object.Destroy(material);
-            if (soft != null) Object.Destroy(soft);
-            if (mesh != null) Object.Destroy(mesh);
+            look?.Dispose();
         }
     }
 }

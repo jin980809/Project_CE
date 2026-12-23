@@ -116,11 +116,8 @@ namespace ProjectCE.Features.Hunting
         // 12/8: 기본 시점을 다시 3인칭 백뷰로(V로 탑뷰 전환은 그대로).
         static readonly bool TopViewStart = false;
         // 휘두르는 중이면 지난 시간(초), 아니면 음수.
-        float swingTime = -1, swingCool;
+        float swingTime = -1;
         bool swingHit;
-        // 한 번 휘두르는 시간과 맞는 순간(그 비율), 다음 휘두르기까지 쉬는 시간. 수치는 임시.
-        internal const float SwingSeconds = .42f, SwingHitAt = .35f, SwingRest = .2f, SwingStamina = 12;
-        // 창 찌르기 수치는 SpearMelee, 도끼·곡괭이는 AxeMelee·PickaxeMelee(근접 전투 아래).
         // 들이받혔을 때: 밀려나는 속도(줄어듦)와 조작이 안 되는 남은 시간. KnockDistance를 KnockSeconds 동안 밀려난다.
         const float KnockDistance = 4, KnockSeconds = .6f, GoreHop = 3.5f;
         Vector3 knock;
@@ -988,7 +985,11 @@ namespace ProjectCE.Features.Hunting
                 HighlightBody();
                 UpdateTreat(dt);
             }
-            else Look();
+            else
+            {
+                StopSwing();
+                Look();
+            }
             cam?.Close(Picking, pickFacing, dt);
             stunned -= dt;
             UpdatePin(dt);
@@ -1019,7 +1020,7 @@ namespace ProjectCE.Features.Hunting
             bool walking = Approach(dt) || butcherWalked || StepToSpot(dt);
             FaceOneShot(dt);
             FaceStation(dt);
-            if (MovementLocked && WorkMotion == SurvivorMotion.Activity.Chop)
+            if (MovementLocked && WorkMotion is SurvivorMotion.Activity.Chop or SurvivorMotion.Activity.Mine or SurvivorMotion.Activity.Crack)
                 _player.rotation = Quaternion.RotateTowards(_player.rotation, ChopFacing(), dt * SpotTurn);
             // 몸은 커서 쪽(조준 중에는 조준 방향, 달릴 때는 가는 쪽)을 본다. 그래서 걸을 때는 옆걸음·뒷걸음도 된다.
             // 줍기·손질·건설·나무베기·치료 중에는 그쪽 코드가 몸을 돌리거나 멈춰 있으므로 건드리지 않는다.
@@ -1107,13 +1108,14 @@ namespace ProjectCE.Features.Hunting
             playerMotion.UpperWant = swimming || Climbing ? SurvivorMotion.Activity.None : upperAct;
             playerMotion.Mood = motionMood;
             // 활을 겨누는 동안은 서기 클립의 숨쉬기·두리번거림을 멈춰 몸이 흔들리지 않게 한다.
-            playerMotion.Steady = aiming || archer.Aim > 0;
+            playerMotion.Steady = aiming || archer.Aim > 0 || spearRaise > 0;
             playerMotion.Crouch = motionCrouch;
             playerMotion.ActivityRate = swimming ? Mathf.Lerp(.6f, 1f, swimDrive) : 1f;
             // 헤엄 클립 섞기: 나아가면 앞으로 헤엄, 멈추면 떠 있기, 그 자리에서 Ctrl·Space면 가라앉기·떠오르기.
             playerMotion.SwimDrive = swimming ? swimDrive : 0f;
             playerMotion.SwimVertical = !swimming ? 0f : diveHeld ? -1f : riseHeld ? 1f : 0f;
             PoseLadder(dt);
+            playerMotion.Attack(swings, swingMove, SwingPhase);
             playerMotion.Tick(dt, _player.InverseTransformDirection(travel), blend, runBlend, wasAirborne);
             TickOneShot();
             // 헤엄칠 때처럼 사다리에서도 활은 등에 멘다(두 손으로 가로대를 잡음).
@@ -2578,7 +2580,7 @@ namespace ProjectCE.Features.Hunting
 
         // ---- 근접 전투 (12-10: 도끼·곡괭이 추가)
         // 돌 창: 좌클릭 = 앞으로 찌르기(우클릭으로 겨누는 중에는 던지기, UpdateSpearThrow).
-        // 돌도끼·돌곡괭이·삽: 좌클릭 = 위에서 내려찍기(Archer.ToolSwing). 조준점이 벨 나무·캘 바위·팔 땅을 가리키면
+        // 돌도끼 = 옆으로 크게, 돌곡괭이 = 위에서 내려찍기, 삽 = 양손으로 휘두르기(동작·시간·맞는 순간은 SurvivorMotion.Attack). 조준점이 벨 나무·캘 바위·팔 땅을 가리키면
         // 짧게 = 공격, 길게 = 작업(12-11, PlayerFocus.ChopTargeted·DigTargeted·ToolTapRequested).
         // 무기는 짐승에게 주는 힘의 크기로 구분된다: 방장 판정(HostAuthority HuntRule)이 이 크기로 무기를 알아보고 가방에 그 무기가 있는지 본다.
         // 찌르기 15m/s 이하 안에서 창 6.3, 도끼 9, 곡괭이 11, 삽 13. 받은 쪽(ApplyHitLocal)도 이 크기로 데미지를 정한다(MeleeDamage).
@@ -2586,26 +2588,26 @@ namespace ProjectCE.Features.Hunting
 
         sealed class MeleeStats
         {
-            // 휘두르는 시간(초), 맞는 순간(그 비율), 기력, 닿는 거리(m), 앞쪽 각도(한쪽, 도), 데미지(체력: 사슴 40 · 늑대 60 · 멧돼지 90).
-            public float seconds, hitAt, stamina, reach, arc;
+            // 닿는 거리(m), 앞쪽 각도(한쪽, 도), 데미지(체력: 사슴 40 · 늑대 60 · 멧돼지 90).
+            public float reach, arc;
             // 데미지는 시트 Weapon 표의 이 줄(x100)에서 읽는다. 줄이 없으면 15.
             public int row;
             public float damage => WeaponDamage(row, 15);
             // 짐승에게 주는 힘: 앞으로(m/s), 위로(m/s).
             public float push, lift;
+            // 맞힌 순간 동작이 멈칫하는 시간(초)과 화면이 흔들리는 각도(도), 효과 크기(1이 보통).
+            public float stop, shake, burst;
         }
 
         // 창은 칼보다 멀고 좁게 찌른다. 도끼는 넓게 베고, 곡괭이는 느리지만 세게 찍는다(모두 임시값).
         // 12-18 기획 수치(100 단위): 돌칼 10 · 도끼·곡괭이·삽 15 · 창 찌르기 20. 화살 20 · 던진 창 25(MeleeDamage), 머리는 짐승 쪽에서 두 배.
         // (동물 체력도 같은 날 100 단위로: 사슴 40 · 늑대 60 · 멧돼지 90)
-        static readonly MeleeStats KnifeMelee = new MeleeStats { seconds = .42f, hitAt = .45f, stamina = 4, reach = 1.15f, arc = 45, row = 9209, push = 4, lift = 1 };
-        static readonly MeleeStats SpearMelee = new MeleeStats { seconds = SwingSeconds, hitAt = SwingHitAt, stamina = SwingStamina, reach = 2.3f, arc = 30, row = 9202, push = 6, lift = 2 };
-        static readonly MeleeStats AxeMelee = new MeleeStats { seconds = ToolSwingSeconds, hitAt = ToolSwingHitAt, stamina = 14, reach = 2.0f, arc = 50, row = 9206, push = 8.5f, lift = 3 };
-        static readonly MeleeStats PickaxeMelee = new MeleeStats { seconds = ToolSwingSeconds, hitAt = ToolSwingHitAt, stamina = 16, reach = 1.8f, arc = 40, row = 9207, push = 10.4f, lift = 3.6f };
+        static readonly MeleeStats KnifeMelee = new MeleeStats { reach = 1.15f, arc = 45, row = 9209, push = 4, lift = 1, stop = .04f, shake = .25f, burst = .75f };
+        static readonly MeleeStats SpearMelee = new MeleeStats { reach = 2.3f, arc = 30, row = 9202, push = 6, lift = 2, stop = .06f, shake = .4f, burst = .9f };
+        static readonly MeleeStats AxeMelee = new MeleeStats { reach = 2.0f, arc = 50, row = 9206, push = 8.5f, lift = 3, stop = .07f, shake = .5f, burst = 1.1f };
+        static readonly MeleeStats PickaxeMelee = new MeleeStats { reach = 1.8f, arc = 40, row = 9207, push = 10.4f, lift = 3.6f, stop = .08f, shake = .6f, burst = 1.2f };
         // 삽(12-11): 곡괭이보다 넓게, 도끼보다 약하게 친다. 힘의 크기(약 13m/s)로 방장이 삽으로 알아본다.
-        static readonly MeleeStats ShovelMelee = new MeleeStats { seconds = ToolSwingSeconds, hitAt = ToolSwingHitAt, stamina = 14, reach = 2.1f, arc = 45, row = 9210, push = 12.4f, lift = 4 };
-        // 도끼·곡괭이 내려찍기 시간과 맞는 순간(비율). 다른 사람 아바타(SurvivorGear)도 같은 값으로 보인다.
-        internal const float ToolSwingSeconds = .6f, ToolSwingHitAt = .55f;
+        static readonly MeleeStats ShovelMelee = new MeleeStats { reach = 2.1f, arc = 45, row = 9210, push = 12.4f, lift = 4, stop = .07f, shake = .5f, burst = 1.1f };
         // 몸 바로 앞(이 거리 안)은 각도와 상관없이 맞는다.
         const float MeleeClose = .5f;
         // 힘의 크기 → 무기 경계(m/s). HuntRule과 같은 값.
@@ -2645,8 +2647,24 @@ namespace ProjectCE.Features.Hunting
         MeleeWeapon swingWeapon;
         MeleeStats swingStats = SpearMelee;
 
-        // 도끼·곡괭이를 내려찍는 진행도(0→1). 아니면 음수. Archer.ToolSwing에 넘긴다.
-        internal float ToolSwingPhase => swingTime >= 0 && swingWeapon != MeleeWeapon.Spear && swingWeapon != MeleeWeapon.None ? swingTime / swingStats.seconds : -1;
+        SurvivorMotion.AttackMove swingMove;
+        // 맞힌 순간 멈칫하는 남은 시간.
+        float hitStop;
+        // 휘두르는 끝 무렵(이 진행도부터) 누른 클릭은 기억했다가 끝나자마자 다음 공격으로 잇는다.
+        const float QueueFrom = .3f;
+        bool swingQueued;
+        // 휘두르기 시작할 때부터 좌클릭을 계속 누르고 있다. 그동안은 이어서 공격한다.
+        bool swingHeld;
+        // 돌칼: 지난 베기가 끝나고 이 시간(초) 안에 이으면 두 번째 베기, 늦으면 첫 번째부터.
+        const float ComboSeconds = .35f;
+        float swingEndedAt = -10;
+        HitBurst hitBurst;
+
+        float SwingPhase => swingTime >= 0 ? swingTime / SurvivorMotion.AttackSeconds(swingMove) : -1;
+
+        // 도구(돌칼 포함, 창 말고)를 휘두르는 중. 손에 든 도구 모델(HeldItemView)이 손을 그대로 따라간다.
+        internal bool SwingingTool => playerMotion != null && playerMotion.SwingingTool;
+        internal float ToolSlide => playerMotion != null ? playerMotion.ToolSlide : 0;
 
         bool knifePending, knifeButcherStarted, butcherWithKnife;
         float knifeHeldSeconds;
@@ -2686,45 +2704,65 @@ namespace ProjectCE.Features.Hunting
             return false;
         }
 
+        void StopSwing()
+        {
+            swingTime = -1;
+            hitStop = 0;
+            swingQueued = swingHeld = false;
+        }
+
         void UpdateMelee(float dt)
         {
-            swingCool -= dt;
             var weapon = HeldMelee;
             bool free = Application.isFocused && !Picking && !butchering && !treating && !MovementLocked && !Stunned && !Climbing;
             bool windowOpen = PlayerFocus.CursorWanted;
             // 돌칼도 바닥의 코코넛 앞에서는 도끼처럼 짧게 = 공격, 길게 = 깨기로 가른다(12-21).
             bool knifeWork = weapon == MeleeWeapon.Knife && (PlayerFocus.ChopTargeted || PlayerFocus.ToolTapRequested);
             bool knifeAttack = UpdateKnifeInput(dt, weapon == MeleeWeapon.Knife && !knifeWork && !swimming && !Health.Fainted
-                && free && !windowOpen && !PlayerFocus.LeftClickTaken && !PlayerFocus.HandsFull && !ActionBusy && swingTime < 0 && swingCool <= 0);
-            if (swimming || weapon == MeleeWeapon.None || weapon != swingWeapon && swingTime >= 0 || Health.Fainted
+                && free && !windowOpen && !PlayerFocus.LeftClickTaken && !PlayerFocus.HandsFull && !ActionBusy && swingTime < 0);
+            // 휘두르다 나무 베기 같은 작업을 시작하면(MovementLocked) 공격은 그만둔다.
+            if (swimming || weapon == MeleeWeapon.None || swingTime >= 0 && (weapon != swingWeapon || MovementLocked) || Health.Fainted
                 || weapon == MeleeWeapon.Spear && (SpearAimView || SpearFlying))
             {
-                swingTime = -1;
+                StopSwing();
                 return;
-            }
-            if (swingTime >= 0)
-            {
-                swingTime += dt;
-                if (!swingHit && swingTime >= swingStats.seconds * swingStats.hitAt)
-                {
-                    swingHit = true;
-                    MeleeHit();
-                }
-                if (swingTime >= swingStats.seconds)
-                {
-                    swingTime = -1;
-                    swingCool = SwingRest;
-                }
             }
             // 도구(도끼·곡괭이·삽)로 작업할 대상 앞에서는 누른 순간 휘두르지 않는다: 길게 누르면 작업, 짧게 떼면
             // 채집·삽 쪽이 알려 준다(PlayerFocus.ToolTapRequested, 12-11 마인크래프트처럼).
-            bool tool = weapon != MeleeWeapon.Spear && (weapon != MeleeWeapon.Knife || knifeWork);
+            bool blade = weapon == MeleeWeapon.Knife && !knifeWork;
+            bool tool = weapon != MeleeWeapon.Spear && !blade;
             bool tap = tool && PlayerFocus.ToolTapRequested;
-            if (swingTime >= 0 || swingCool > 0 || !free || windowOpen || PlayerFocus.LeftClickTaken || !(weapon == MeleeWeapon.Knife && !knifeWork ? knifeAttack : HuntInput.FirePressed || tap)) return;
-            if (tool && (ActionBusy || !tap && (PlayerFocus.ChopTargeted || PlayerFocus.DigTargeted))) return;
+            bool work = tool && (PlayerFocus.ChopTargeted || PlayerFocus.DigTargeted);
+            bool blocked = !free || windowOpen || PlayerFocus.LeftClickTaken || tool && ActionBusy || blade && (ActionBusy || PlayerFocus.HandsFull);
+            // 휘두르는 중의 돌칼 클릭은 시체 앞이면 손질일 수 있으므로 공격으로 기억하지 않는다.
+            bool press = blade ? knifeAttack || swingTime >= 0 && HuntInput.FirePressed && NearestCarcass() == null
+                : tap || HuntInput.FirePressed && !work;
+            if (!HuntInput.FireHeld || blocked) swingHeld = false;
+            if (swingTime >= 0)
+            {
+                if (hitStop > 0) hitStop -= dt;
+                else swingTime += dt;
+                if (tap) PlayerFocus.ConsumeToolTap();
+                if (press && !blocked && SwingPhase >= QueueFrom) swingQueued = true;
+                if (!swingHit && SwingPhase >= SurvivorMotion.AttackHitAt(swingMove))
+                {
+                    swingHit = true;
+                    if (MeleeHit()) hitStop = swingStats.stop;
+                }
+                if (SwingPhase < 1) return;
+                swingTime = -1;
+                swingEndedAt = Time.time;
+                press = false;
+            }
+            bool again = swingQueued;
+            swingQueued = false;
+            if (blocked) return;
+            // 누르고 있으면 이어서 공격한다. 작업 대상·시체 앞에서는 길게 누르기가 작업·손질이므로 멈춘다.
+            if (!press && !again && !(swingHeld && !work && !(blade && NearestCarcass() != null))) return;
             if (tap) PlayerFocus.ConsumeToolTap();
             if (!Stamina.Usable)
             {
+                swingHeld = false;
                 camp.Notify(Stamina.Locked ? "다리가 부러져 휘두를 수 없어요" : "지쳐서 휘두를 수 없어요");
                 return;
             }
@@ -2733,15 +2771,20 @@ namespace ProjectCE.Features.Hunting
             // 12-21: 근접 공격은 무기와 상관없이 한 번에 MeleeStamina(3).
             Stamina.Spend(Vitals.Tuning.MeleeStamina);
             swingTime = 0;
-            spearSwings++;
             swingHit = false;
+            swingHeld = HuntInput.FireHeld;
+            // 돌칼은 짝수가 첫 번째 베기다. 이어서 휘두르지 않았으면 다음 짝수로 맞춘다(다른 사람 화면도 이 수로 같은 동작을 고름).
+            swings += Time.time - swingEndedAt > ComboSeconds && (swings & 1) == 0 ? 2 : 1;
+            heldItem.TryGetHeld(out var held);
+            swingMove = SurvivorMotion.MoveFor(held, swings);
         }
 
         // 휘두른 무기가 닿는 순간: 앞쪽 부채꼴 안의 짐승을 모두 맞힌다. 토끼·쥐는 한 번에 죽고, 멧돼지·늑대·사슴은 무기 데미지만큼 깎인다.
-        void MeleeHit()
+        // 맞힌 짐승이 있으면 true.
+        bool MeleeHit()
         {
             var origin = _player.position;
-            var ahead = Flat(_player.forward);
+            var ahead = SwingAhead;
             var blow = ahead * swingStats.push + Vector3.up * swingStats.lift;
             bool any = false;
             Vector3 struck = origin + ahead;
@@ -2783,11 +2826,17 @@ namespace ProjectCE.Features.Hunting
             if (MeleeHitWolves(origin, ahead, blow, ref struck)) any = true;
             if (MeleeHitDeer(origin, ahead, blow, ref struck)) any = true;
             if (MeleeHitPups(origin, ahead, blow, ref struck)) any = true;
-            if (!any) return;
+            if (!any) return false;
             Startle(struck);
+            // 효과는 몸 가운데가 아니라 때린 사람 쪽 겉에서 터지게 조금 당긴다.
+            var toward = origin + Vector3.up * SwingHeight - struck;
+            hitBurst ??= new HitBurst(_player);
+            hitBurst.Play(struck + toward.normalized * Mathf.Min(.35f, toward.magnitude * .3f), ahead, swingStats.burst);
+            cam?.Shake(swingStats.shake);
             // 맞혔을 때만 닳는다(한 번 휘둘러 여럿을 맞혀도 한 번). 방장에게 맞힌 소식이 먼저 가야 하므로 맨 뒤에 둔다.
             if (heldWear != null && heldItem.TryGetHeld(out var weapon))
                 heldWear.Wear(weapon, (swingWeapon == MeleeWeapon.Spear || swingWeapon == MeleeWeapon.Knife) ? ItemDurability.WeaponHit : ItemDurability.ToolHit);
+            return true;
         }
 
         bool InSwing(Vector3 target, Vector3 origin, Vector3 ahead)
@@ -2797,7 +2846,20 @@ namespace ProjectCE.Features.Hunting
             gap.y = 0;
             float distance = gap.magnitude;
             if (distance > swingStats.reach) return false;
-            return distance < MeleeClose || Vector3.Angle(ahead, gap) <= swingStats.arc;
+            if (distance < MeleeClose) return true;
+            return Vector3.Angle(ahead, gap) <= swingStats.arc && !SwingBlocked(origin, target);
+        }
+
+        // 무기를 휘두르는 높이(m).
+        const float SwingHeight = 1.1f;
+
+        // 나무·바위·벽이 사이에 있으면 맞지 않는다. 바위에 기대거나 가지에 앉은 짐승까지 막히지 않게 짐승 바로 앞(.25m)은 보지 않는다.
+        bool SwingBlocked(Vector3 origin, Vector3 target)
+        {
+            var from = origin + Vector3.up * SwingHeight;
+            var way = target + Vector3.up * .2f - from;
+            float length = way.magnitude - .25f;
+            return length > 0 && world.Obstacle(new Ray(from, way), length) || WallBetween(origin, target);
         }
 
         // ---- 창 던지기 (12-10, 물가에서만 찌르던 창 낚시를 대신함)
@@ -2975,8 +3037,7 @@ namespace ProjectCE.Features.Hunting
                 blade.Aim(grip, Vector3.Slerp(carry, toward.normalized, raise));
                 return;
             }
-            float stab = swingTime >= 0 && swingWeapon == MeleeWeapon.Spear ? swingTime / SwingSeconds : -1;
-            blade.Tick(true, archer.RightFist, _player.forward, stab, null);
+            blade.Tick(true, archer.SpearGrip, _player.forward, playerMotion.AttackShown == SurvivorMotion.AttackMove.Stab ? playerMotion.AttackWeight : 0, archer.LeanTurn);
         }
 
         // 창이 손을 떠나 십자선 쪽으로 날아간다(활처럼 SpearZero m에 영점). 가방에서는 멈출 때 뺀다(Settle).
@@ -3958,6 +4019,7 @@ namespace ProjectCE.Features.Hunting
         internal bool HandsOnLadder => Climbing;
         /// <summary>두 손으로 나뭇가지를 비비는 중(KindlingProps). 손에 든 것을 보이지 않는다.</summary>
         internal bool RubbingSticks => playerMotion?.Shown == SurvivorMotion.Activity.FireStick;
+        internal bool HasMotion(SurvivorMotion.Activity activity) => playerMotion != null && playerMotion.Has(activity);
         internal bool IsPlayingChop => playerMotion?.Shown == SurvivorMotion.Activity.Chop;
         /// <summary>도끼질하며 날이 닿은 횟수(12-15). 도끼질 클립이 없으면 -1(채집 쪽이 시간으로 센다).</summary>
         internal int ChopStrikes => playerMotion != null && playerMotion.Has(SurvivorMotion.Activity.Chop) ? playerMotion.ChopStrikes : -1;
@@ -5406,9 +5468,13 @@ namespace ProjectCE.Features.Hunting
         }
 
         /// <summary>나무 베기를 시작할 때(HuntingWorker): 찍는 순간 도끼날이 줄기 표면에 닿는 자리로 걸어가 그 방향으로 돈다.</summary>
-        internal void WalkToChop(Vector3 tree)
+        internal void WalkToChop(Vector3 tree) => WalkToStrike(tree, SurvivorMotion.ChopPoint, true);
+
+        /// <summary>도구가 닿는 곳(point, 몸 기준)이 대상에 오는 자리로 걸어간다. trunk면 대상 앞의 줄기 표면을 찾아 거기에 맞춘다.</summary>
+        internal void WalkToStrike(Vector3 target, Vector3 point, bool trunk = false)
         {
-            var dir = tree - _player.position;
+            AimWork(target, trunk ? ChopTargetHeight : point.y, new Vector2(point.x, point.z).magnitude);
+            var dir = target - _player.position;
             dir.y = 0;
             if (dir.sqrMagnitude < 1e-4f)
             {
@@ -5418,12 +5484,11 @@ namespace ProjectCE.Features.Hunting
             dir.Normalize();
             // 도끼질 클립은 몸 정면이 아니라 왼쪽 앞을 찍는다. 줄기를 똑바로 보면 도끼가 허공을 찍으므로,
             // 찍는 곳(ChopPoint)이 줄기 쪽에 오도록 몸을 그 각도만큼 반대로(오른쪽으로) 돌린다.
-            var point = SurvivorMotion.ChopPoint;
             float aside = Mathf.Atan2(point.x, point.z) * Mathf.Rad2Deg;
             var facing = Quaternion.Euler(0, -aside, 0) * dir;
             chopFacing = Quaternion.LookRotation(facing);
             // 날 끝이 줄기 표면에 닿도록 줄기에서 (날 끝까지 거리)만큼 떨어진 자리로 옮긴다. 너무 멀면 GoToSpot이 제자리에서 돌기만 한다.
-            var surface = TrunkSurface(tree, dir, point.y);
+            var surface = trunk ? TrunkSurface(target, dir, point.y) : target;
             float reach = Mathf.Clamp(new Vector2(point.x, point.z).magnitude, ChopGapMin, ChopGapMax);
             GoToSpot(surface - dir * reach, facing, true, null);
         }
@@ -5977,9 +6042,12 @@ namespace ProjectCE.Features.Hunting
             var target = AimPoint(out bool solid);
             PosePickUp();
             archer.Javelin(spearRaise, spearThrow >= 0 ? spearThrow / SpearThrowSeconds : -1, cam.AimRotation);
-            archer.ToolSwing(ToolSwingPhase);
+            archer.Attack(playerMotion);
+            TickLean(dt);
+            archer.Lean(lean);
             archer.Pose(cam.AimRotation, Ahead(target));
             TickKindlingProps();
+            hitBurst?.Tick(dt, view.transform.rotation);
             UpdateDropMarks();
             // Touching a tree or rock lowers the bow until the right button is pressed again.
             if (aiming && BowTouches())
@@ -6053,6 +6121,7 @@ namespace ProjectCE.Features.Hunting
             foreach (var c in camps) c.Dispose();
             torch?.Dispose();
             kindlingProps?.Dispose();
+            hitBurst?.Dispose();
             blade?.Dispose();
             rodView?.Dispose();
             fishSchool?.Dispose();

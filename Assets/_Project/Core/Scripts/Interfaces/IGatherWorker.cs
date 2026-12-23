@@ -8,7 +8,16 @@ namespace ProjectCE.Core
         Transform WorkerTransform { get; }
         bool IsBusy { get; }
         void BeginChop(Vector3 lookAt);
+        /// <summary>바위 캐기 동작을 시작합니다. 멈출 때는 StopChop. 따로 구현하지 않으면 벌목 동작으로 대신합니다.</summary>
+        void BeginMine(Vector3 lookAt) => BeginChop(lookAt);
+
+        /// <summary>바닥의 것(코코넛)을 내려쳐 깨는 동작을 시작합니다. 멈출 때는 StopChop.</summary>
+        void BeginCrack(Vector3 lookAt) => BeginChop(lookAt);
+
         void StopChop();
+
+        /// <summary>지금 동작이 빨라서 두 번 닿아야 한 번 찍은 것으로 치는지(바위 캐기).</summary>
+        bool StrikesInPairs => false;
 
         /// <summary>
         /// 도끼질 동작에서 날이 줄기·바위에 닿은 횟수(12-15). 늘어날 때마다 한 번 찍은 것으로 친다.

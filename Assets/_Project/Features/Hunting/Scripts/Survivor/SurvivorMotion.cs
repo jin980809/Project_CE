@@ -33,6 +33,7 @@ namespace ProjectCE.Features.Hunting
             RodCast, RodSit,
             Dig,
             Climb, ClimbExit, ClimbEnter,
+            Mine, Crack,
         }
         // Limp: 다리 골절. 몸은 보통 걸음 그대로 두고 다리만 부상 걸음 클립으로 덮는다(12-15).
         // 부상 걸음(Hurt)은 몸통을 팔로 감싸 쥐는 동작이라 다리만 다친 모습과 맞지 않았다.
@@ -204,7 +205,14 @@ namespace ProjectCE.Features.Hunting
         /// 1.70~1.90초의 큰 움직임은 박힌 날을 빼는 동작이라 세지 않는다(예전 값 1.88은 도끼를 뺄 때 나무가 파였다, 12-15 사용자).
         /// </summary>
         static readonly float[] ChopImpacts = { 1.07f };
-        /// <summary>도끼질하며 날이 닿은 횟수. 찍을 때마다 1씩 오른다(나무 베기·바위 캐기가 이것으로 센다).</summary>
+        /// <summary>
+        /// 곡괭이질(Mine)·코코넛 깨기(Crack) 클립이 찍는 순간 도구 머리가 닿는 곳(모델 기준, m).
+        /// 클립의 손 위치(앞 .42 / .60, 높이 .45 / .25)에 자루 길이를 더해 계산했다(12-23).
+        /// </summary>
+        public static readonly Vector3 MinePoint = new Vector3(.08f, .45f, .78f), CrackPoint = new Vector3(.07f, .15f, .85f);
+        // 두 클립에서 도구가 닿는 순간(초). 곡괭이질 한 바퀴 1.67초, 내려치기 한 바퀴 1초. 손이 멈추는 때로 쟀다.
+        static readonly float[] MineImpacts = { .85f }, CrackImpacts = { .52f };
+        /// <summary>도끼질·곡괭이질·내려치기로 도구가 닿은 횟수. 찍을 때마다 1씩 오른다(나무 베기·바위 캐기·코코넛 깨기가 이것으로 센다).</summary>
         public int ChopStrikes { get; private set; }
         /// <summary>엎드려 마실 때 땅을 짚은 두 손의 가운데(모델 기준, m). 이 점이 물가 끝에 오도록 엎드린다. 머리는 이보다 .3m쯤 더 앞이다.</summary>
         public static readonly Vector3 DrinkHands = new Vector3(-.17f, .17f, .34f);
@@ -293,6 +301,11 @@ namespace ProjectCE.Features.Hunting
             // 도끼질은 반복 클립만 쓴다. 시작·끝 클립은 골반이 60~70° 돌아간 자세에서 끝나·시작해서(반복 클립은 10° 안팎)
             // 넘어갈 때 몸이 홱 돌아 순간이동한 것처럼 보였다(2026-12-08 확인).
             Define(Activity.Chop, null, "IP_Chop_Loop_01", null, .35f);
+            // 바위는 두 손으로 머리 위까지 들어 내려찍고, 코코넛은 한쪽 무릎을 꿇고 한 손으로 내려친다(12-23 사용자: 전부 나무 패는 동작이었다).
+            Define(Activity.Mine, null, "HumanM@Mining01 - Loop Ground", null, .3f);
+            var crack = Define(Activity.Crack, "HumanM@HammeringGround01_R - Begin", "HumanM@HammeringGround01_R - Loop", "HumanM@HammeringGround01_R - Stop", .2f);
+            // 꿇는 데 약 .55초: 치는 순간이 예전 도끼질(1.07초)과 같게.
+            if (crack != null) Trim(crack, 0, 0, 0, 0, 1.9f);
             Define(Activity.Build, "IP_Build_Standing_Start", "IP_Build_Standing_Loop", "IP_Build_Standing_End", .25f);
             Define(Activity.Craft, "IP_Build_Ground_Start", "IP_Build_Ground_Loop", "IP_Build_Ground_End", .25f);
             // 삽질(12-10): IP_Dig를 반복. 아직 휴머노이드로 변환하지 않았으면 서서 망치질(건설) 클립으로 대신한다.
@@ -364,7 +377,7 @@ namespace ProjectCE.Features.Hunting
             weights = new float[playables.Count];
             times = new float[playables.Count];
             // 횃불을 든 오른팔: 온몸 자세(mixer) 위에 오른팔만 횃불 든 클립으로 덮는다(걸으면서도 횃불을 들고 있게).
-            layers = AnimationLayerMixerPlayable.Create(graph, 5);
+            layers = AnimationLayerMixerPlayable.Create(graph, 7);
             graph.Connect(mixer, 0, layers, 0);
             layers.SetInputWeight(0, 1);
             if (library.TryGetValue(TorchArmClip, out var torchClip))
@@ -403,6 +416,7 @@ namespace ProjectCE.Features.Hunting
             }
             layers.SetInputWeight(3, 0);
             ConnectUpper();
+            ConnectAttack();
             AnimationPlayableOutput.Create(graph, "Pose", animator).SetSourcePlayable(layers);
             graph.Play();
         }
@@ -721,6 +735,7 @@ namespace ProjectCE.Features.Hunting
                 layers.SetInputWeight(3, limpWeight * Mathf.Clamp01(legs));
             }
             TickUpper(dt);
+            TickAttack(dt, !frozen && move < .5f && act <= 0 && bend < .5f);
             graph.Evaluate(0);
             PlaceClimb(dt);
             // 걷기·달리기 클립은 고개를 숙여 땅을 보고 걸어서, 움직이는 만큼 시선을 수평으로 들어 준다.
@@ -867,7 +882,8 @@ namespace ProjectCE.Features.Hunting
                 && want != current && (want == Activity.None || acts[(int)want].via != current)) rate *= LeaveRate;
             float before = actTime;
             actTime += dt * rate;
-            if (current == Activity.Chop && stage == Stage.Loop && shown == act.loop) CountChopImpacts(before, actTime, lengths[act.loop]);
+            var impacts = current == Activity.Chop ? ChopImpacts : current == Activity.Mine ? MineImpacts : current == Activity.Crack ? CrackImpacts : null;
+            if (impacts != null && stage == Stage.Loop && shown == act.loop) CountImpacts(impacts, before, actTime, lengths[act.loop]);
             float target = 1;
             switch (stage)
             {
@@ -915,12 +931,12 @@ namespace ProjectCE.Features.Hunting
         }
 
         // 지난 프레임과 이번 프레임 사이에 찍는 순간이 지나갔으면 센다. 한 바퀴를 넘어간 경우도 센다.
-        void CountChopImpacts(float from, float to, float length)
+        void CountImpacts(float[] impacts, float from, float to, float length)
         {
             if (length <= 0 || to <= from) return;
             int laps = Mathf.FloorToInt(from / length);
             for (int lap = laps; lap * length < to; lap++)
-                foreach (float impact in ChopImpacts)
+                foreach (float impact in impacts)
                 {
                     float at = lap * length + impact;
                     if (at > from && at <= to) ChopStrikes++;

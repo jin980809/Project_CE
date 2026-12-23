@@ -42,8 +42,11 @@ namespace ProjectCE.Features.Inventory
             return true;
         }
 
-        /// <summary>손잡이 원점을 주먹에 맞추고, 손잡이 축을 손가락 마디 방향으로 정렬한다.</summary>
-        public static bool TryGetHandle(Animator animator, bool right, Vector3 bodyForward, out Vector3 origin, out Quaternion rotation, bool stabilize = false)
+        /// <summary>
+        /// 손잡이 원점을 주먹에 맞추고, 손잡이 축을 손가락 마디 방향으로 정렬한다. 날은 평소에는 아래,
+        /// 휘두르는 중(swinging)에는 손가락 끝 쪽(휘두르는 쪽)을 본다.
+        /// </summary>
+        public static bool TryGetHandle(Animator animator, bool right, Vector3 bodyForward, out Vector3 origin, out Quaternion rotation, bool stabilize = false, bool swinging = false)
         {
             if (!TryGet(animator, right, out origin, out rotation)) return false;
             Vector3 handleAxis = rotation * Vector3.up;
@@ -63,7 +66,7 @@ namespace ProjectCE.Features.Inventory
                 }
                 handleAxis = Quaternion.AngleAxis(-(35f + swing), side) * forward;
             }
-            Vector3 blade = Vector3.ProjectOnPlane(Vector3.down, handleAxis);
+            Vector3 blade = Vector3.ProjectOnPlane(swinging ? rotation * Vector3.right : Vector3.down, handleAxis);
             if (blade.sqrMagnitude < .04f)
                 blade = Vector3.ProjectOnPlane(bodyForward, handleAxis);
             if (blade.sqrMagnitude < 1e-6f) blade = rotation * Vector3.right;
