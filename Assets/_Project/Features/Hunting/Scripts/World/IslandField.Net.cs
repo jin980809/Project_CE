@@ -139,7 +139,7 @@ namespace ProjectCE.Features.Hunting
         {
             if (_player == null || FlatGap(_player.position, point) > radius * radius) return;
             if (Mathf.Abs(_player.position.y - point.y) > 2.5f) return;
-            Gore(point, Vector3.zero, damage);
+            Gore(point, Vector3.zero, damage, "떨어진 구조물(둥지)");
         }
 
         static long IdOf(object animal) =>

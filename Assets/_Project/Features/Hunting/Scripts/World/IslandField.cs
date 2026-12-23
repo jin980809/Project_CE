@@ -1346,6 +1346,7 @@ namespace ProjectCE.Features.Hunting
                 camp?.Notify("신고 있던 신발이 다 닳아 부서졌어요");
             // 기절할 만큼 다쳤으면 깨어날 때 상태이상이 처음으로 돌아가므로 골절은 걸지 않는다.
             if (Health.Fainted || height < t.FractureFallHeight)
+            RememberHurt($"떨어짐({height:0.0}m)", damage);
             {
                 camp?.Notify("높은 곳에서 떨어져 다쳤어요 (체력 -" + Mathf.CeilToInt(damage) + ")");
                 return;
@@ -3897,6 +3898,7 @@ namespace ProjectCE.Features.Hunting
         }
 
         // 테스트용 날씨 바꾸기(에디터에서만 F12). 날씨 시스템(S-03)이 생기면 그쪽 값으로 바꾼다.
+            RememberHurt("테스트 키(F11)", DebugHurtAmount);
         void DebugWeather()
         {
             if (!HuntInput.DebugWeatherPressed) return;
@@ -3988,7 +3990,11 @@ namespace ProjectCE.Features.Hunting
             if (underwater) Stamina.Spend(t.DiveCost * dt);
             else if (moving) Stamina.Spend(t.SwimCost * dt);
             bool drowning = underwater && Stamina.Current <= 0;
-            if (drowning) Health.Drain(t.DrownDamage * dt);
+            if (drowning)
+            {
+                Health.Drain(t.DrownDamage * dt);
+                drownedAt = Time.time;
+            }
             // 알림은 한 번만: 숨이 30% 아래로 떨어질 때, 숨이 막히기 시작할 때. 수면으로 나오면 다시 알릴 수 있다.
             if (underwater && !breathWarned && Stamina.Current < SurvivorStamina.Max * .3f)
             {
@@ -4011,6 +4017,7 @@ namespace ProjectCE.Features.Hunting
                 butchering = false;
                 treating = false;
                 rest = RestPose.None;
+                LogFaint();
             }
             wasFainted = Health.Fainted;
             UpdateFaintWait();
@@ -4628,7 +4635,8 @@ namespace ProjectCE.Features.Hunting
         // 멧돼지에게 들이받힘·늑대에게 물림: 체력이 깎이고 push 방향으로 밀려나며 잠깐 조작이 안 된다.
         // push의 길이는 밀려나는 비율이다(1 = KnockDistance 4m, 0.25 = 1m). 멀티 메시지가 push를 그대로 보내므로 참가자에게도 같다.
         // 줍는 중이면 허리띠 상태가 꼬이지 않게 밀지는 않고 피해만 받는다. 피해가 들어갔으면 true(무적 시간이면 false).
-        internal bool Gore(Vector3 from, Vector3 push, float damage)
+        // source: 쓰러진 원인 로그에 적을 이름(없으면 때린 자리 곁의 짐승을 찾는다).
+        internal bool Gore(Vector3 from, Vector3 push, float damage, string source = null)
         {
             bool wasBleeding = Vitals.Bleeding;
             if (!Vitals.TakeDamage(damage, from, canBleed: true)) return false;
@@ -4638,6 +4646,7 @@ namespace ProjectCE.Features.Hunting
             if (aiming) SetAiming(false);
             butchering = false;
             // 줍는 중이거나 늑대에게 깔려 있으면 밀지 않는다(깔려 있으면 화면만 흔들림: 참가자가 방장 늑대에게 물릴 때).
+            RememberHurt(source ?? AttackerAt(from), damage);
             if (Pinned) pinShake = 1;
             if (Picking || Pinned) return true;
             push.y = 0;

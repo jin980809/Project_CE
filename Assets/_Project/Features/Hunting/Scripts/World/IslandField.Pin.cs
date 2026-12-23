@@ -139,6 +139,7 @@ namespace ProjectCE.Features.Hunting
                 pinShake = 1;
                 bool wasBleeding = Vitals.Bleeding;
                 if (!Vitals.TakeDamage(damage, wolf.Body.position, canBleed: true)) return;
+                RememberHurt("늑대(깔고 물어뜯음)", damage);
                 if (!wasBleeding && Vitals.Bleeding) camp.Notify("피를 흘리고 있어요! " + TreatHint().Trim());
             }
             else if (peerPins.TryGetValue(wolf, out int slot))
