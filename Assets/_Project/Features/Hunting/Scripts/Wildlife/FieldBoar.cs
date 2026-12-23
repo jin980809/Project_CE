@@ -31,15 +31,26 @@ namespace ProjectCE.Features.Hunting
         const float RamCommit = 6, RamLureNear = 3, RamAngle = 40, RamReach = .8f, RamLockTurn = 240;
         // 노린 바위 가운데(null이면 생존자를 쫓는 보통 돌진).
         Vector3? ramLock;
-        // 들이받기 판정: 주둥이에서 생존자까지 평면 거리와 높이 차.
-        const float GoreReach = .9f, GoreHeight = 1.2f;
+        // 들이받기 판정: 머리를 치켜드는 동안(TossHitFrom~TossHitTo)에만, 몸 앞 GoreAngle° 안에서 주둥이에서 생존자까지 평면 거리와 높이 차로 본다.
+        // 예전에는 동작과 상관없이 주둥이 둘레에 있기만 하면 맞아서, 붙어 있으면 몸만 돌려도 다쳤다(12-23 사용자).
+        const float GoreReach = .9f, GoreHeight = 1.2f, GoreAngle = 40;
+        // 밀려나는 비율(1 = 4m). 처음에는 1이었는데 너무 심해서 1.6m로 줄였다(12-23 사용자).
+        const float GorePush = .4f;
+        // 들이받은 뒤 밀려난 생존자를 뚫고 가지 않게 이 빠르기(m/s)로 줄여 선다.
+        const float GoreStop = 2.5f;
         public const float GoreDamage = 25;
-        // 맞았을 때 멈칫하는 시간.
-        const float FlinchSeconds = .3f;
-        // 들이받기(ATTACK, 21프레임): 돌진 중 주둥이가 생존자에게 GoreReach + TossLead 안으로 들어오면 시작해 닿는 순간 머리가 올라가게 한다.
-        // 대머리 멧돼지는 HEADBUTT(1.3초, 0.67초에 주둥이가 가장 앞)를 쓰고, 닿는 순간 머리가 올라가게 TossFrom초부터 튼다.
-        readonly float TossSeconds = .7f, TossFrom = 0;
-        const float TossLead = 1.6f;
+        // 맞았을 때 멈칫하는 시간(12-23 사용자: 0.3초에서 늘림). 멈칫하는 중에 또 맞아도 처음부터 다시 세지 않는다(빠른 무기로 계속 묶이지 않게).
+        const float FlinchSeconds = .5f;
+        // 쉬거나 노려보던 중에 맞았으면, 멈칫한 뒤 돌진하기까지 더 쉴 시간(초). 때리면 오히려 빨리 덤비던 것을 막는다(12-23 사용자).
+        float rest;
+        // 들이받기(ATTACK, 21프레임): 머리를 숙였다가 TossHitFrom~TossHitTo초에 치켜든다(Blender에서 머리 뼈 높이로 잼).
+        // 닿을 때 머리가 올라가게, 지금 빠르기로 달려 그 시간 뒤에 닿을 거리에서 시작한다. 한 번 돌진에 한 번만 한다.
+        // 대머리 멧돼지는 HEADBUTT(1.3초, 0.45~0.7초에 받음)를 머리를 웅크린 TossFrom초부터 튼다.
+        readonly float TossSeconds = .7f, TossFrom = 0, TossHitFrom = .19f, TossHitTo = .4f;
+        // 이미 붙어 있으면 주둥이가 이만큼(m) 앞에 온 뒤로는 더 밀고 들어가지 않고 제자리에서 치켜든다.
+        const float TossStand = .35f;
+        // 이번 돌진에 머리를 치켜들었는지.
+        bool tossed;
         // 대머리 멧돼지(박치기 바위 서식지, 12-17)는 바위를 들이받으면 ROCK_HIT_STAGGER(5.2초, 이마가 0.63초에 닿음)를 닿은 순간부터 튼다.
         // 그동안이 멍한 시간이다. 비틀거리는 동안은 움직이지 않는다.
         const float StaggerSeconds = 5.2f, StaggerContact = .63f;
@@ -112,14 +123,19 @@ namespace ProjectCE.Features.Hunting
         // ---- 로컬 멀티: 참가자 화면에서는 방장이 보낸 위치를 따라가기만 한다(IslandField.Net.cs).
         public long NetId { get; set; }
 
-        /// <summary>방장: 참가자 화면에 보낼 동작 번호. 멧돼지는 출혈 여부만 싣는다.</summary>
-        public byte Act => wound.WriteAct((byte)(Staggering ? 1 : 0));
+        /// <summary>방장: 참가자 화면에 보낼 동작 번호(1 = 비틀거림, 2 = 머리 치켜들기)와 출혈 여부.</summary>
+        public byte Act => wound.WriteAct((byte)(Staggering ? 1 : toss >= 0 ? 2 : 0));
 
-        /// <summary>참가자: 방장 멧돼지의 출혈 여부(핏자국)와 바위에 박고 비틀거리는지.</summary>
+        byte netAct;
+
+        /// <summary>참가자: 방장 멧돼지의 출혈 여부(핏자국)와 바위에 박고 비틀거리는지, 머리를 치켜드는지.</summary>
         public void SetAct(byte act)
         {
-            bool reeling = wound.ReadAct(act) == 1;
-            if (reeling && !Staggering && Bald) stagger = StaggerContact;
+            byte now = wound.ReadAct(act);
+            if (now == 1 && !Staggering && Bald) stagger = StaggerContact;
+            // 바뀔 때만 시작한다(이 화면에서 먼저 끝나도 다시 틀지 않게).
+            if (now == 2 && netAct != 2) toss = TossFrom;
+            netAct = now;
         }
         Vector3 netPos;
         Quaternion netRot;
@@ -187,7 +203,9 @@ namespace ProjectCE.Features.Hunting
                 BodyRadius = p.bodyRadius;
                 HeadReach = p.headReach;
                 TossSeconds = 1.3f;
-                TossFrom = .67f - TossLead / ChargeSpeed;
+                TossFrom = .25f;
+                TossHitFrom = .47f;
+                TossHitTo = .72f;
                 PackBodies.FaceForward(body, model.transform, "Pelvis", "Head");
                 ragdoll = new PackRagdoll(model.transform, surface, p.parts, "bald boar", body);
                 motion = new FieldMotion(model, "BaldBoar", "IDLE", "WALK", "RUN", "HEADBUTT", "ROCK_HIT_STAGGER");
@@ -212,7 +230,7 @@ namespace ProjectCE.Features.Hunting
             return v.sqrMagnitude > 1e-6f ? v.normalized : Vector3.forward;
         }
 
-        // 화살에 맞음. 머리면 2, 몸통이면 1. 체력이 남으면 멈칫한 뒤 쏜 쪽으로 돌진한다. 죽었으면 true.
+        // 화살에 맞음. 머리면 2, 몸통이면 1. 체력이 남으면 멈칫한 뒤 쏜 쪽으로 돌진한다(쉬던 중이면 남은 만큼 마저 쉬고). 죽었으면 true.
         public bool Hit(Vector3 blow, Vector3 point, float damage = 1)
         {
             if (Dead) return false;
@@ -225,8 +243,11 @@ namespace ProjectCE.Features.Hunting
             calm = 0;
             push = Flat(blow) * (2 * HitPush / HitPushSeconds);
             // 바위에 박고 비틀거리는 동안은 맞아도 멍한 채로 있다(사냥할 틈).
-            if (state != State.Charge && !Staggering)
+            if (state != State.Charge && state != State.Flinch && !Staggering)
             {
+                float left = state == State.Skid ? RecoverSeconds + AlertSeconds : state == State.Recover ? Mathf.Max(0, timer) + AlertSeconds
+                    : state == State.Alert ? timer : 0;
+                rest = Mathf.Max(0, left - FlinchSeconds);
                 state = State.Flinch;
                 timer = FlinchSeconds;
                 moving = false;
@@ -266,6 +287,7 @@ namespace ProjectCE.Features.Hunting
             state = State.Charge;
             heading = Flat(player - body.position);
             travelled = 0;
+            tossed = false;
             ramLock = null;
             speed = Mathf.Max(speed, 1);
         }
@@ -329,7 +351,18 @@ namespace ProjectCE.Features.Hunting
                 case State.Flinch:
                     Face(toPlayer, AlertTurn * dt);
                     // 물속 생존자에게는 돌진하지 않고 경계로 돌아가 물가에서 기다린다(WaitAtShore).
-                    if (timer <= 0) { if (island.DeepWater(player)) BeginAlert(); else BeginCharge(player); }
+                    if (timer > 0) break;
+                    if (rest > AlertSeconds)
+                    {
+                        state = State.Recover;
+                        timer = rest - AlertSeconds;
+                    }
+                    else if (rest > 0 || island.DeepWater(player))
+                    {
+                        BeginAlert();
+                        if (rest > 0) timer = rest;
+                    }
+                    else BeginCharge(player);
                     break;
                 case State.Charge:
                     Charge(dt, player);
@@ -436,6 +469,7 @@ namespace ProjectCE.Features.Hunting
             }
             Face(heading, 720 * dt);
             float step = speed * dt;
+            if (toss >= 0 && ramLock == null && InFront(player, out _) && Vector3.Dot(player - Nose, Flat(body.forward)) < TossStand) step = 0;
             // 노린 바위에 닿으면 비껴 가지 않고 들이받아 멍해진다. 비껴 가는 길 찾기(Move)가 바위를 돌아가 버리기 전에 먼저 본다.
             if (ramLock != null && island.RamInto(Nose, heading, step + RamReach))
             {
@@ -454,18 +488,41 @@ namespace ProjectCE.Features.Hunting
                 return;
             }
             travelled += step;
-            var nose = Nose;
-            var gap = player - nose; float up = gap.y; gap.y = 0;
-            // 한 번 들이받으면 그대로 지나쳐 미끄러진다(밀려난 생존자를 연달아 들이받지 않게).
-            if (toss < 0 && gap.magnitude < GoreReach + TossLead) toss = TossFrom;
-            if (gap.magnitude < GoreReach && Mathf.Abs(up) < GoreHeight && island.Gore(body.position, heading, GoreDamage, player))
+            bool front = InFront(player, out float gap);
+            if (!tossed && front && gap < GoreReach * .5f + speed * (TossHitFrom - TossFrom))
             {
-                EndCharge(false);
-                return;
+                tossed = true;
+                toss = TossFrom;
+            }
+            // 머리를 치켜드는 동안에만 맞는다. 맞으면 돌진이 끝나므로 한 번 돌진에 한 번만 다친다.
+            if (tossed && toss >= TossHitFrom)
+            {
+                if (front && gap < GoreReach && Mathf.Abs(player.y - Nose.y) < GoreHeight
+                    && island.Gore(body.position, heading * GorePush, GoreDamage, player))
+                {
+                    speed = Mathf.Min(speed, GoreStop);
+                    EndCharge(false);
+                    return;
+                }
+                // 헛치면 그대로 미끄러지며 선다. 바위를 노렸으면 바위까지 달린다.
+                if (toss > TossHitTo && ramLock == null)
+                {
+                    EndCharge(false);
+                    return;
+                }
             }
             // 생존자를 지나쳤거나 너무 멀리 달렸으면 멈춘다. 바위를 노린 뒤로는 생존자를 지나쳐도 바위까지 달린다.
             if (ramLock != null) { if (travelled > ChargeReach + RamCommit * 2) EndCharge(false); return; }
             if (Vector3.Dot(player - body.position, heading) < -Overshoot || travelled > ChargeReach) EndCharge(false);
+        }
+
+        // 생존자가 몸 앞에 있는지. gap: 주둥이에서 생존자까지 평면 거리.
+        bool InFront(Vector3 player, out float gap)
+        {
+            var away = player - Nose; away.y = 0;
+            gap = away.magnitude;
+            var way = player - body.position; way.y = 0;
+            return Vector3.Angle(Flat(body.forward), way) <= GoreAngle;
         }
 
         // 맞아서 밀려나는 중이면 한 프레임만큼 옮긴다. 나무·바위에 막히면 멈춘다.
