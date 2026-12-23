@@ -38,12 +38,22 @@ namespace ProjectCE.Features.Outgame
         private readonly Dictionary<int, (string Nickname, bool Ready, CharacterLook Look)> _serverMembers = new Dictionary<int, (string, bool, CharacterLook)>();
         private bool _serverStarted;
 
+        // 선착장 자리. 방장 PC도 자기 것까지 이 길로 받는다.
+        private readonly Dictionary<int, Msg.Pose> _poses = new Dictionary<int, Msg.Pose>();
+        // 방장: 사람마다 마지막으로 전달한 시각. 너무 자주 보내는 사람 때문에 모두가 느려지지 않게 한다.
+        private readonly Dictionary<int, float> _poseRelayedAt = new Dictionary<int, float>();
+        private const float PoseRelayGap = .04f;
+        // 선착장 지형(한 변 400m) 밖의 값은 잘못된 것으로 본다.
+        private const float PoseLimit = 500f;
+        private uint _poseOrder;
+
         private IReadOnlyList<RoomMember> _members = Array.Empty<RoomMember>();
 
         public bool IsHosting => NetworkServer.active;
         public int PlayerCount => NetworkServer.active ? Mathf.Clamp(NetworkServer.connections.Count, 1, MaxConnections) : 0;
         public string LocalAddress { get; private set; } = FindLanAddress();
         public IReadOnlyList<RoomMember> Members => _members;
+        public int MyId { get; private set; } = -1;
         public bool GameStarted { get; private set; }
         public event Action RoomStateChanged;
         public event Action Disconnected;
@@ -84,7 +94,9 @@ namespace ProjectCE.Features.Outgame
             NetworkServer.ReplaceHandler<Msg.Hello>(OnServerHello);
             NetworkServer.ReplaceHandler<Msg.SetReady>(OnServerSetReady);
             NetworkServer.ReplaceHandler<Msg.SetLook>(OnServerSetLook);
+            NetworkServer.ReplaceHandler<Msg.Pose>(OnServerPose);
             NetworkClient.ReplaceHandler<Msg.RoomState>(OnClientRoomState);
+            NetworkClient.ReplaceHandler<Msg.PoseOf>(OnClientPose);
             return true;
         }
 
@@ -110,6 +122,7 @@ namespace ProjectCE.Features.Outgame
 
             NetworkClient.ReplaceHandler<Msg.RoomState>(OnClientRoomState);
             NetworkClient.ReplaceHandler<Msg.MyMap>(OnClientMap);
+            NetworkClient.ReplaceHandler<Msg.PoseOf>(OnClientPose);
             _started = true;
             _clientExpected = true;
         }
@@ -130,6 +143,30 @@ namespace ProjectCE.Features.Outgame
             {
                 NetworkClient.Send(new Msg.SetLook { Look = look.Pack() });
             }
+        }
+
+        public void SendPose(DockPose pose, float prep)
+        {
+            // 대기실 연결일 때만. 섬 접속에 보내면 모르는 메시지라 섬이 끊는다(_started 설명 참고).
+            if (!_started || !_helloSent || !NetworkClient.isConnected)
+            {
+                return;
+            }
+
+            NetworkClient.Send(new Msg.Pose
+            {
+                Order = ++_poseOrder, Position = pose.Position, Yaw = pose.Yaw, Motion = pose.Motion,
+                // 99.9%가 100으로 보이지 않게 내린다.
+                Prep = (byte)Mathf.FloorToInt(Mathf.Clamp01(prep) * 100f),
+            }, Channels.Unreliable);
+        }
+
+        public bool TryGetPose(int id, out DockPose pose, out float prep)
+        {
+            var found = _poses.TryGetValue(id, out var p);
+            pose = new DockPose(p.Position, p.Yaw, p.Motion);
+            prep = p.Prep / 100f;
+            return found;
         }
 
         public void StartGame()
@@ -263,18 +300,41 @@ namespace ProjectCE.Features.Outgame
             }
         }
 
+        private void OnServerPose(NetworkConnectionToClient conn, Msg.Pose msg)
+        {
+            var id = conn.connectionId;
+            // 다른 PC가 보낸 값이라 숫자가 아니거나 터무니없으면 버린다(NaN은 비교가 늘 거짓이라 함께 걸린다).
+            var fine = Mathf.Abs(msg.Position.x) < PoseLimit && Mathf.Abs(msg.Position.y) < PoseLimit &&
+                       Mathf.Abs(msg.Position.z) < PoseLimit && Mathf.Abs(msg.Yaw) < 100000f;
+            var now = Time.unscaledTime;
+            if (!fine || !_serverMembers.ContainsKey(id) || (_poseRelayedAt.TryGetValue(id, out var last) && now - last < PoseRelayGap))
+            {
+                return;
+            }
+
+            _poseRelayedAt[id] = now;
+            NetworkServer.SendToAll(new Msg.PoseOf { Id = id, Pose = msg }, Channels.Unreliable);
+        }
+
         private void BroadcastRoomState()
         {
             // 방장(로컬 연결 = 0번)을 맨 앞에 둔다.
             var ordered = _serverMembers.OrderBy(p => p.Key).ToList();
-            NetworkServer.SendToAll(new Msg.RoomState
+            var state = new Msg.RoomState
             {
+                Ids = ordered.Select(p => p.Key).ToArray(),
                 Nicknames = ordered.Select(p => p.Value.Nickname).ToArray(),
                 Ready = ordered.Select(p => p.Value.Ready).ToArray(),
                 IsHost = ordered.Select(p => p.Key == 0).ToArray(),
                 Looks = ordered.Select(p => p.Value.Look.Pack()).ToArray(),
                 Started = _serverStarted,
-            });
+            };
+            // 받는 사람마다 자기 번호가 달라서 한 명씩 보낸다. 보내다 끊기면 목록이 바뀌므로 복사해서 돈다.
+            foreach (var conn in NetworkServer.connections.Values.ToList())
+            {
+                state.You = conn.connectionId;
+                conn.Send(state);
+            }
         }
 
         // ---- 모두 (방장 포함) ----
@@ -285,12 +345,27 @@ namespace ProjectCE.Features.Outgame
             var members = new List<RoomMember>(count);
             for (var i = 0; i < count; i++)
             {
-                members.Add(new RoomMember(msg.Nicknames[i], msg.Ready?[i] ?? false, msg.IsHost?[i] ?? false, CharacterLook.Unpack(msg.Looks?[i])));
+                members.Add(new RoomMember(msg.Ids?[i] ?? i, msg.Nicknames[i], msg.Ready?[i] ?? false, msg.IsHost?[i] ?? false, CharacterLook.Unpack(msg.Looks?[i])));
             }
 
             _members = members;
+            MyId = msg.You;
+            // 나간 사람의 자리는 지운다.
+            foreach (var id in _poses.Keys.Where(id => members.All(m => m.Id != id)).ToList())
+            {
+                _poses.Remove(id);
+            }
+
             GameStarted = msg.Started;
             RoomStateChanged?.Invoke();
+        }
+
+        private void OnClientPose(Msg.PoseOf msg)
+        {
+            if (!_poses.TryGetValue(msg.Id, out var known) || msg.Pose.Order > known.Order)
+            {
+                _poses[msg.Id] = msg.Pose;
+            }
         }
 
         private void OnClientMap(Msg.MyMap msg) =>
@@ -302,6 +377,10 @@ namespace ProjectCE.Features.Outgame
             _ticket = "";
             _helloSent = false;
             _serverMembers.Clear();
+            _poses.Clear();
+            _poseRelayedAt.Clear();
+            _poseOrder = 0;
+            MyId = -1;
             _serverStarted = false;
             _members = Array.Empty<RoomMember>();
             GameStarted = false;

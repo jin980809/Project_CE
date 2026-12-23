@@ -23,11 +23,19 @@ namespace ProjectCE.Core
             if (seed <= 0) return;
             Builder?.Prebuild(seed);
         }
+
+        /// <summary>
+        /// 미리 계산이 얼마나 됐는지(0~1). 계산하고 있지 않거나 실패했으면 1이다(기다려도 달라지지 않으니 출발을 막지 않게).
+        /// </summary>
+        public static float Progress(long seed) => seed <= 0 || Builder == null ? 1f : Builder.Progress(seed);
     }
 
     public interface IIslandPrebuilder
     {
         /// <summary>seed의 섬 데이터를 다른 스레드에서 계산하기 시작한다. 메인 스레드에서 부른다.</summary>
         void Prebuild(long seed);
+
+        /// <summary>이 seed의 계산 진행률(0~1). 하고 있지 않으면 1.</summary>
+        float Progress(long seed);
     }
 }

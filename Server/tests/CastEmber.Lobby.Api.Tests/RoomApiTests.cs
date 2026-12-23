@@ -42,6 +42,7 @@ public class RoomApiTests(LobbyApiFactory factory)
         var joined = (await join.Content.ReadFromJsonAsync<JoinRoomResponse>())!;
         Assert.Equal(HostAddress, joined.Address);
         Assert.Equal(7777, joined.Port);
+        Assert.Equal(0, joined.Seed); // 월드 없이 만든 방
         Assert.False(string.IsNullOrEmpty(joined.Ticket));
 
         Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Post, $"/api/v1/rooms/{created.RoomId}/close", host.Token)).StatusCode);

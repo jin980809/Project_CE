@@ -36,6 +36,9 @@ namespace ProjectCE.Features.Outgame
         public RoomStep Room { get; private set; }
         public SettingsStep Settings { get; private set; }
 
+        /// <summary>대기실로 쓰는 선착장 씬.</summary>
+        public OutgameDock Dock { get; private set; }
+
         /// <summary>지금 단계.</summary>
         public OutgameStep Current { get; private set; } = OutgameStep.Login;
 
@@ -51,6 +54,7 @@ namespace ProjectCE.Features.Outgame
         // 플레이 로비 목록을 저절로 새로 받는 간격(와이어프레임에 새로고침 버튼이 없음).
         private const float LobbyRefreshSeconds = 5f;
         private float _nextLobbyRefresh;
+        private bool _prepared = true;
 
         /// <summary>내 계정. 로그인 전이면 null.</summary>
         public AccountProfile Me => Api.Me;
@@ -73,6 +77,9 @@ namespace ProjectCE.Features.Outgame
             Wardrobe = new WardrobeStep(this);
             Room = new RoomStep(this);
             Settings = new SettingsStep(this);
+            // 씬을 다시 만들지 않아도 되게 코드로 붙인다.
+            Dock = gameObject.AddComponent<OutgameDock>();
+            Dock.Bind(this);
 
             Api.SessionLost += OnSessionLost;
             Network.Disconnected += OnNetworkDisconnected;
@@ -112,6 +119,14 @@ namespace ProjectCE.Features.Outgame
         private void Update()
         {
             Network.Tick();
+
+            // 섬 준비가 끝나는 순간 준비·출발 버튼이 풀리게 화면에 알린다.
+            var prepared = Current != OutgameStep.WaitingRoom || Room.Prepared;
+            if (prepared != _prepared)
+            {
+                _prepared = prepared;
+                NotifyChanged();
+            }
 
             // 플레이 로비에 있는 동안 방 목록을 저절로 새로 받는다. 요청 중이거나 팝업(로비 생성하기)이 떠 있으면 건너뛴다.
             if (Current == OutgameStep.Join && !Busy && Time.unscaledTime >= _nextLobbyRefresh)
@@ -274,7 +289,7 @@ namespace ProjectCE.Features.Outgame
             NotifyChanged();
         }
 
-        // 진행 중인 방에 참가: 대기실 없이 바로 섬으로 (참가자만).
+        // 진행 중인 방에 늦게 온 참가자가 섬 준비를 끝내고 출발했다.
         internal void JoinRunningIsland()
         {
             Current = OutgameStep.InGame;

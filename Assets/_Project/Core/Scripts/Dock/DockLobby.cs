@@ -1,0 +1,49 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace ProjectCE.Core
+{
+    /// <summary>
+    /// 대기실로 쓰는 선착장 씬과 아웃게임(방·준비·출발·옷)을 잇는 창구.
+    /// 두 기능이 서로 직접 참조하지 않게 Core에 둔다. 아웃게임이 <see cref="Room"/>을 채우고, 선착장이 읽고 부른다.
+    /// </summary>
+    public static class DockLobby
+    {
+        public const string SceneName = "Dock";
+
+        /// <summary>지금 들어가 있는 방. 선착장 씬만 따로 Play하면 null(혼자 걸어 다니기만 한다).</summary>
+        public static IDockRoom Room { get; set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics() => Room = null;
+    }
+
+    public interface IDockRoom
+    {
+        /// <summary>방에 있는 사람들(방장이 맨 앞). 바뀔 때마다 새 목록이 된다.</summary>
+        IReadOnlyList<DockPerson> People { get; }
+
+        /// <summary>메뉴나 옷 고르기가 열려 있어 마우스를 화면이 쓰는 중. 이때는 걷지 않는다.</summary>
+        bool MenuOpen { get; }
+
+        bool WardrobeOpen { get; }
+
+        /// <summary>이미 출발한 방에 늦게 와서 혼자 있는지. 준비 대신 바로 섬으로 들어간다.</summary>
+        bool Late { get; }
+
+        /// <summary>출발 안내판에서 지금 할 수 있는 일(예: "준비", "출발"). 아직 못 하면 그 까닭.</summary>
+        string BoardLabel { get; }
+
+        /// <summary>그 사람의 섬 준비 진행률(0~1).</summary>
+        float Prep(DockPerson person);
+
+        bool TryGetPose(int id, out DockPose pose);
+
+        void SendPose(DockPose pose);
+
+        /// <summary>출발 안내판을 눌렀다: 방장은 출발, 참가자는 준비 ↔ 준비 취소, 늦게 온 사람은 섬으로.</summary>
+        void UseBoard();
+
+        void OpenWardrobe();
+    }
+}

@@ -198,7 +198,7 @@ namespace ProjectCE.Core.Api
 
             room.Summary.Joined = true;
             room.Summary.LastPlayedAt = DateTimeOffset.UtcNow;
-            return new JoinRoomResult { Address = "127.0.0.1", Port = 7777, Ticket = MockTicketPrefix + _session.Profile.AccountId + ":" + _session.Profile.Nickname };
+            return new JoinRoomResult { Address = "127.0.0.1", Port = 7777, Seed = 12345, Ticket = MockTicketPrefix + _session.Profile.AccountId + ":" + _session.Profile.Nickname };
         }
 
         // 목업에서는 방장이 튕긴 상황을 만들 수 없어 늘 닫힌 방으로 답한다(바로 타이틀로 돌아감).
