@@ -485,10 +485,10 @@ namespace ProjectCE.Features.LocalMulti
                 return;
             }
             ServerTaken.Add(msg.Id);
-            // 장부: 이 몸을 손질하면 가방에 들어올 고기·가죽. 들고 가서 나중에 손질할 수 있어 오래 기다린다.
+            // 장부: 이 몸을 손질하면 바닥에 나올 고기·가죽. 들고 가서 나중에 손질할 수 있어 오래 기다린다.
             if (field != null && field.TryGetButcherYield(msg.Id, ButcherYield))
                 foreach (var (type, amount) in ButcherYield)
-                    HostAuthority.HostAuthorityServer.Granted(conn, type, amount, HostAuthority.HostAuthorityServer.CorpseSeconds);
+                    HostAuthority.HostAuthorityServer.ExpectDrops(conn, type, amount, HostAuthority.HostAuthorityServer.CorpseSeconds);
             int by = LocalWorldSync.SlotOf(conn);
             Instance?._field?.ApplyTaken(msg.Id, by == LocalSession.Slot);
             NetworkServer.SendToReady(new Msg.AnimalTaken { Id = msg.Id, By = by });

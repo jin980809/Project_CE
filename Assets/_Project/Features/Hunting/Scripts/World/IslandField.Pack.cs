@@ -67,7 +67,8 @@ namespace ProjectCE.Features.Hunting
             bool shark = packCatch == PackCritters.Catch.Shark;
             var item = shark ? ResourceType.Meat : ResourceType.SmallMeat;
             int count = shark ? SharkMeat : 1;
-            if (supplies.SpaceFor(item) < 1)
+            // 상어 고기는 바닥에 나오므로 가방 자리를 보지 않는다(12-23).
+            if (!shark && supplies.SpaceFor(item) < 1)
             {
                 camp.Notify("가방이 가득 찼어요");
                 return;
@@ -99,9 +100,11 @@ namespace ProjectCE.Features.Hunting
         void TakeShark(PackCritters.Critter body)
         {
             if (supplies == null || !packCritters.Has(body)) return;
-            int added = supplies.Add(ResourceType.Meat, SharkMeat);
+            // 몸은 물 위에 있어서 고기는 내 앞에 떨어뜨린다.
+            var toBody = Vector3.ProjectOnPlane(body.Body.position - _player.position, Vector3.up);
+            DropFromBush(ResourceType.Meat, SharkMeat, toBody.sqrMagnitude > 1e-4f ? toBody.normalized : _player.forward);
             packCritters.RemoveShark(body);
-            camp.Notify("+고기 " + added + " (상어)");
+            camp.Notify("상어에서 고기 " + SharkMeat + "개가 나왔어요");
         }
 
         string PackHint() =>

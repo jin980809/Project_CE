@@ -2238,9 +2238,13 @@ namespace ProjectCE.Features.Hunting
         void Butcher(object body)
         {
             var gained = new System.Text.StringBuilder();
+            // 고기·가죽은 가방이 아니라 바닥에 나온다(12-23 사용자). 가방이 가득 차도 사라지지 않고 남는다.
+            var toBody = Vector3.ProjectOnPlane(CarcassPoint(body) - _player.position, Vector3.up);
+            var dropWay = toBody.sqrMagnitude > 1e-4f ? toBody.normalized : _player.forward;
             foreach (var (item, amount) in ButcherYield(body))
             {
-                camp.Add(item, amount);
+                if (supplies != null) DropFromBush(Camp.TypeOf(item), amount, dropWay);
+                else camp.Add(item, amount);
                 gained.Append(gained.Length > 0 ? ", " : "").Append(Camp.Name(item)).Append(' ').Append(amount);
             }
             // 몸에 박혀 있던 내 화살은 뽑아 가방에 넣는다.

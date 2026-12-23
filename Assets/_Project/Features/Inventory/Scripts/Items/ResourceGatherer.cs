@@ -408,7 +408,7 @@ namespace ProjectCE.Features.Inventory
         }
 
         // ---------------- 코코넛 깨기(12-21) ----------------
-        // 바닥의 코코넛을 도끼·돌칼로 한 번 찍으면 과육 1·껍데기 1이 바로 가방에 들어오고 도구가 1 닳는다.
+        // 바닥의 코코넛을 도끼·돌칼로 한 번 찍으면 과육 1·껍데기 1이 바닥에 나오고 도구가 1 닳는다.
 
         private bool CanCrack(GroundItem item) => item != null && item.Type == ResourceType.Coconut && item.Ready && !item.Pending;
 
@@ -451,13 +451,11 @@ namespace ProjectCE.Features.Inventory
             WearHeld(ItemDurability.ToolStrike);
         }
 
-        /// <summary>깬 코코넛의 과육과 껍데기를 가방에 넣는다. 안 들어가면 깬 자리(at)에 떨어뜨린다. 멀티에서는 방장이 허락한 뒤에 불린다.</summary>
+        /// <summary>깬 코코넛의 과육과 껍데기를 깬 자리(at)에 떨어뜨린다. 멀티에서는 방장이 허락한 뒤에 불린다.</summary>
         public void TakeCracked(Vector3 at)
         {
-            int flesh = _inventory.Add(ResourceType.CoconutFlesh, 1), shell = _inventory.Add(ResourceType.CoconutShell, 1);
-            if (flesh <= 0) GroundItem.Spawn(ResourceType.CoconutFlesh, 1, at + Vector3.up * .3f, Vector3.up * 2f + transform.right * .6f);
-            if (shell <= 0) GroundItem.Spawn(ResourceType.CoconutShell, 1, at + Vector3.up * .3f, Vector3.up * 2f - transform.right * .6f);
-            ShowMessage(flesh > 0 && shell > 0 ? "코코넛 과육 +1, 코코넛 껍데기 +1" : "가방이 가득 차서 바닥에 떨어졌어요");
+            GroundItem.Spawn(ResourceType.CoconutFlesh, 1, at + Vector3.up * .3f, Vector3.up * 2f + transform.right * .6f);
+            GroundItem.Spawn(ResourceType.CoconutShell, 1, at + Vector3.up * .3f, Vector3.up * 2f - transform.right * .6f);
         }
 
         // 손에 든 도구를 닳게 한다. 퀵슬롯이 없는 씬에서는 닳지 않는다. 부서졌으면 true.
