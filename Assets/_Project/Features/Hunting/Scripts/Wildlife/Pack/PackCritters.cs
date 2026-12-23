@@ -8,7 +8,7 @@ namespace ProjectCE.Features.Hunting
     // - 게: 바닷가 모래, 옆으로 걷다가 가까이 오면 재빨리 달아난다. 맨손(E)으로 잡거나 화살·창으로 잡는다.
     //   맨손으로 산 게를 잡으면 CrabPinch 확률로 집게에 찔려 출혈.
     // - 상어: 섬에서 멀리 떨어진 깊은 바다(SharkDepth 이상)에만 산다. 생존자가 그 바다에서 헤엄치면 다가와 문다(출혈).
-    //   화살·창에 SharkHealth번 맞으면 죽어 수면 가까이 떠오르고, 다가가 E로 고기를 얻는다.
+    //   화살·창에 SharkHealth번 맞으면 죽어 배를 위로 뒤집으며 수면 가까이 떠오르고, 다가가 E로 고기를 얻는다.
     // - 개구리·달팽이·나비·거위·독사: 12-15 사용자 요청으로 보류(Counts 0). 움직임 코드는 다시 쓸 수 있게 남겨 둔다.
     // 생존자 둘레에서만 만들고 멀어지면 없앤다. 게는 멀티에서 PC마다 따로 움직인다(나무 위 다람쥐·새처럼 맞추지 않음).
     // 상어(12-17 플레이테스트: 사람마다 다른 상어가 보였다)는 방장이 만들고 움직인다. 방장은 모든 사람(SharkPrey) 둘레에 한 마리씩 두고,
@@ -22,8 +22,10 @@ namespace ProjectCE.Features.Hunting
             public int Slot;
             public Vector3 Position;
             public bool AtSea;
-            // 뗏목 위(12-17 GDD: 뗏목 위는 안전). 상어가 둘레를 맴돌며 따라오기만 하고 물지 않는다.
+            // 뗏목 위(몰거나 갑판에 서 있음). 상어가 둘레를 맴돌다가 가끔 가장자리(SharkEdge) 사람에게 솟구친다(12-23 사용자). 가운데와 노 젓는 자리는 안전하다.
             public bool Rafting;
+            // 타고 있는 뗏목. 못 찾았으면 null(그때는 맴돌기만 한다).
+            public FieldRaft Raft;
         }
 
         /// <summary>섬(IslandField)이 알려 주는 것. 기능 사이를 직접 묶지 않으려고 대리자로 받는다.</summary>
@@ -47,6 +49,10 @@ namespace ProjectCE.Features.Hunting
             public System.Func<Critter, long> SharkSpawned;
             /// <summary>번호가 있는 상어를 장면에서 치웠다.</summary>
             public System.Action<long> SharkGone;
+            /// <summary>물보라: 수면 위 자리, 크기.</summary>
+            public System.Action<Vector3, float> Splash;
+            /// <summary>물에 번지는 피: 수면 자리, 맞은 순간이면 true(한꺼번에 퍼짐).</summary>
+            public System.Action<Vector3, bool> Blood;
         }
 
         /// <summary>E로 잡을 수 있는 것.</summary>
@@ -68,8 +74,16 @@ namespace ProjectCE.Features.Hunting
         const float ViperWarn = 4, ViperStrike = 1.3f, ViperDamage = 8, ViperRest = 3;
         // 상어: 바다 수심이 이만큼은 돼야 산다(물가에서 대략 50m 밖), 수면 아래 깊이, 생존자를 쫓는 거리, 무는 거리, 피해, 다시 물 때까지(초).
         const float SharkDepth = 8, SharkSwimDepth = 1.1f, SharkHunt = 22, SharkBiteReach = 2.2f, SharkDamage = 20, SharkRest = 5;
-        // 뗏목 탄 사람 둘레를 맴도는 거리(m).
-        const float SharkCircle = 5;
+        // 맞으면 달아나지 않고 반격한다(12-23 사용자): 성난 시간(초), 그동안 쫓는 거리(m), 물고 빠지던 중이면 되돌아올 때까지·솟구칠 때까지 최대(초), 솟구친 뒤 다음까지(초).
+        const float AngerSeconds = 12, AngerHunt = 45, AngerTurn = 1, AngerLunge = .4f, AngerWaitMin = 2, AngerWaitMax = 3.5f;
+        // 출혈(AnimalWound와 같은 비율): 이 시간(초) 동안 최대 체력의 10%가 줄고, 끝나면 천천히 찬다. 출혈만으로는 죽지 않는다. 피를 흘리는 간격(초).
+        const float SharkBleedSeconds = 10, SharkBleedShare = .1f, SharkRegenShare = .005f, SharkBleedMin = .05f, SharkDripEvery = .25f;
+        // 뗏목 가운데에서 맴도는 거리(m, 갑판 가장자리에서 창 찌르기가 닿을 만큼 가깝게)와 그때 빠르기(m/s).
+        const float SharkCircle = 3.4f, SharkCircleSpeed = 2.8f;
+        // 솟구쳐 물기: 갑판 가장자리에서 이 안(m)에 있는 사람만 노린다. 다음 솟구치기까지(초).
+        const float SharkEdge = .75f, LungeWaitMin = 7, LungeWaitMax = 12;
+        // 가라앉아 겨누는 시간(이때 알리므로 피할 수 있다), 솟는 시간, 떠 있는 시간, 떨어지는 시간(초), 치켜드는 각도.
+        const float LungeAim = .9f, LungeRise = .3f, LungeHold = .2f, LungeFall = .7f, LungePitch = 40;
         // 사냥: 체력(화살 1, 창 2), 맨손으로 잡는 거리, 산 게를 잡다 찔릴 확률, 죽은 상어에게서 고기를 얻는 거리.
         const int CrabHealth = 1, SharkHealth = 6;
         public const float CatchReach = 1.4f, SharkReach = 4f, CrabPinch = .05f;
@@ -77,6 +91,8 @@ namespace ProjectCE.Features.Hunting
         const float CrabRadius = .2f, SharkTail = 2.4f, SharkNose = 1.8f, SharkRadius = .75f;
         // 죽은 상어가 떠오르는 깊이(수면 아래, m).
         const float SharkFloat = .5f;
+        // 죽은 상어가 배를 위로 뒤집는 데 걸리는 시간(초).
+        const float SharkRollTime = 2;
 
         /// <summary>한 마리. 밖(IslandField)에서는 상어를 네트워크 동물로 다룰 때만 쓴다.</summary>
         public sealed class Critter
@@ -84,9 +100,22 @@ namespace ProjectCE.Features.Hunting
             internal Kind kind;
             internal Transform body, model;
             internal PackMotion motion;
+            // 맞으면 깜빡임(상어만, 나머지는 null).
+            internal HitFlash flash;
             internal Vector3 goal;
             internal float timer, cooldown, phase, size;
-            internal int health;
+            // 죽은 상어가 뒤집힌 정도(0 그대로, 1 배가 위).
+            internal float belly;
+            // 뗏목 옆 솟구치기: 지난 시간(하지 않는 중이면 -1), 다음까지 남은 시간, 노리는 뗏목과 가장자리(뗏목 기준), 시작 자세.
+            internal float lunge = -1, lungeWait = 5;
+            internal FieldRaft raft;
+            internal Vector3 lungeEdge, lungeOut, lungeFrom;
+            internal Quaternion lungeTurn;
+            internal bool lungeBit, lungeWarned, breached;
+            internal float health;
+            // 상어: 성난 남은 시간, 출혈 남은 시간(방장), 참가자 화면의 출혈 여부, 다음 피까지, 방금 맞아 피가 터질 차례.
+            internal float anger, bleedLeft, dripClock;
+            internal bool netBleeding, bloodBurst;
             internal bool fleeing, floating, dead;
             // 네트워크(상어만): 번호, 참가자 화면이면 remote(방장 위치를 따라감), 방장이 보낸 위치·방향·동작.
             internal long netId;
@@ -98,12 +127,18 @@ namespace ProjectCE.Features.Hunting
             public long NetId => netId;
             public bool Dead => dead;
             public Transform Body => body;
-            /// <summary>방장: 지금 동작(0 헤엄, 1 돌진, 2 물기). 참가자 화면이 같은 동작을 튼다.</summary>
-            public byte Act => act;
+            /// <summary>방장: 지금 동작(0 헤엄, 1 돌진, 2 물기, 3 솟구치려고 겨눔). 출혈 중이면 AnimalWound.BleedBit도 싣는다. 참가자 화면이 같은 동작을 튼다.</summary>
+            public byte Act => bleedLeft > 0 ? (byte)(act | AnimalWound.BleedBit) : act;
+            /// <summary>맞은 몸을 잠깐 하얗게 깜빡이고 피가 터진다. 맞힌 사람 화면에서 부른다(IslandField.HitAnimal).</summary>
+            public void Flash()
+            {
+                flash?.Trigger(.22f);
+                bloodBurst = true;
+            }
         }
 
         // 상어 동작 번호(Act).
-        const byte SwimAct = 0, DashAct = 1, BiteAct = 2;
+        const byte SwimAct = 0, DashAct = 1, BiteAct = 2, AimAct = 3;
 
         readonly Transform parent;
         readonly IWaterMap water;
@@ -125,12 +160,12 @@ namespace ProjectCE.Features.Hunting
 
         /// <summary>
         /// player: 이 PC 생존자 위치. inSea: 바다에서 헤엄치거나 뗏목을 타는 중. night: 밤이면 나비가 없다.
-        /// others: 방장이면 다른 참가자들(상어가 함께 본다). 혼자·참가자는 null. rafting: 이 PC 생존자가 뗏목 위(물지 않음).
+        /// others: 방장이면 다른 참가자들(상어가 함께 본다). 혼자·참가자는 null. rafting: 이 PC 생존자가 뗏목 위, raft: 그 뗏목.
         /// </summary>
-        public void Tick(float dt, Vector3 player, bool inSea, bool night, List<SharkPrey> others = null, bool rafting = false)
+        public void Tick(float dt, Vector3 player, bool inSea, bool night, List<SharkPrey> others = null, bool rafting = false, FieldRaft raft = null)
         {
             prey.Clear();
-            prey.Add(new SharkPrey { Slot = -1, Position = player, AtSea = inSea, Rafting = rafting && inSea });
+            prey.Add(new SharkPrey { Slot = -1, Position = player, AtSea = inSea, Rafting = rafting && inSea, Raft = raft });
             if (others != null && !RemoteSharks) prey.AddRange(others);
             if (!inSea) sharkWarned = false;
             for (int i = critters.Count - 1; i >= 0; i--)
@@ -155,7 +190,13 @@ namespace ProjectCE.Features.Hunting
                         case Kind.Shark: Shark(c, dt); break;
                         default: Walk(c, dt, player); break;
                     }
+                if (shark)
+                {
+                    SharkSurface(c);
+                    SharkBlood(c, dt);
+                }
                 c.motion.Tick(dt);
+                c.flash?.Tick(dt);
             }
             if ((spawnClock -= dt) > 0) return;
             spawnClock = SpawnEvery;
@@ -264,6 +305,7 @@ namespace ProjectCE.Features.Hunting
                 body = body,
                 model = model.transform,
                 motion = new PackMotion(model, species),
+                flash = kind == Kind.Shark ? SharkFlash(model) : null,
                 goal = at,
                 timer = Random.Range(1f, 4f),
                 phase = Random.Range(0, 10f),
@@ -276,6 +318,9 @@ namespace ProjectCE.Features.Hunting
             // 방장: 상어에 번호를 붙여 참가자에게 알린다.
             if (kind == Kind.Shark && hooks.SharkSpawned != null) c.netId = hooks.SharkSpawned(c);
         }
+
+        // 다른 짐승(늑대·사슴·멧돼지)과 같은 흰 깜빡임. 상어는 물속에 있어서 물 아래로도 보이게 한다.
+        static HitFlash SharkFlash(GameObject model) => new HitFlash(model, new Color(1, 1, 1, .85f), true);
 
         // ---- 상어 네트워크 (참가자: 방장이 보낸 상어)
 
@@ -292,6 +337,7 @@ namespace ProjectCE.Features.Hunting
                 body = body,
                 model = model.transform,
                 motion = new PackMotion(model, PackSpecies.Shark),
+                flash = SharkFlash(model),
                 goal = position,
                 size = PackModels.Scale(PackSpecies.Shark),
                 health = SharkHealth,
@@ -307,6 +353,7 @@ namespace ProjectCE.Features.Hunting
                 // 늦게 들어왔을 때 이미 떠 있는 몸: 안내 없이 쓰러진 채로 둔다.
                 c.dead = true;
                 c.health = 0;
+                c.belly = 1;
                 c.motion.Play("DIE", true);
             }
             else c.motion.Play("SWIM", true, Random.value);
@@ -320,6 +367,8 @@ namespace ProjectCE.Features.Hunting
             c.netPos = position;
             c.netRot = rotation;
             c.netSet = true;
+            c.netBleeding = (act & AnimalWound.BleedBit) != 0;
+            act = (byte)(act & ~AnimalWound.BleedBit);
             if (act == BiteAct && c.act != BiteAct) c.motion.Play("ATTACK", true);
             c.act = act;
         }
@@ -332,6 +381,30 @@ namespace ProjectCE.Features.Hunting
             c.health = 0;
             c.motion.Play("DIE", true);
             SharkDownNotice(c);
+        }
+
+        /// <summary>
+        /// 창 찌르기: origin에서 ahead로 reach(m) 안에 산 상어가 있으면 그 상어(없으면 null). 갑판에서 물속을 내려 찌르므로
+        /// 높이 차는 따로 보고 수평으로 몸통과 잰다. point: 효과를 낼 자리.
+        /// </summary>
+        public Critter Stab(Vector3 origin, Vector3 ahead, float reach, out Vector3 point)
+        {
+            point = origin;
+            Critter best = null;
+            var ray = new Ray(origin, ahead);
+            float nearest = reach;
+            foreach (var c in critters)
+            {
+                if (c.kind != Kind.Shark || c.dead || !c.body || Mathf.Abs(c.body.position.y - origin.y) > 2.4f) continue;
+                Vector3 tail = c.body.TransformPoint(0, 0, -SharkTail * c.size), nose = c.body.TransformPoint(0, 0, SharkNose * c.size);
+                tail.y = nose.y = origin.y;
+                if (!CapsuleHit(ray, tail, nose, SharkRadius * c.size + .2f, nearest, out float at)) continue;
+                nearest = at;
+                best = c;
+                point = ray.GetPoint(at);
+                point.y = c.body.position.y + .5f;
+            }
+            return best;
         }
 
         // 상어가 잡혔다는 안내는 근처(SharkHunt × 2 안) 사람에게만 띄운다(멀리 있는 방장 화면에 뜨지 않게).
@@ -391,17 +464,18 @@ namespace ProjectCE.Features.Hunting
             }
             if (c.netSet)
             {
-                float step = 1 - Mathf.Exp(-8 * dt);
+                // 솟구치는 동안은 빨라서 바짝 따라간다.
+                float step = 1 - Mathf.Exp((c.act >= BiteAct ? -16 : -8) * dt);
                 c.body.position = (c.body.position - c.netPos).sqrMagnitude > 25 ? c.netPos : Vector3.Lerp(c.body.position, c.netPos, step);
                 c.body.rotation = Quaternion.Slerp(c.body.rotation, c.netRot, step);
             }
             if (c.motion.Current == "ATTACK" && !c.motion.Finished) return;
-            c.motion.Play(c.act == DashAct ? "DASH" : "SWIM");
+            c.motion.Play(c.act == DashAct || c.act == AimAct ? "DASH" : "SWIM");
             // 방장 상어가 이 PC 생존자를 쫓아오면 여기서도 알린다.
             if (inSea && c.act == DashAct && !sharkWarned && Flat(player - c.body.position).sqrMagnitude < SharkHunt * SharkHunt)
             {
                 sharkWarned = true;
-                hooks.Notify(prey.Count > 0 && prey[0].Rafting ? "뗏목 아래로 커다란 그림자가… 물에 빠지지 마세요!" : "물속에 커다란 그림자가… 바다에서 나가세요!");
+                hooks.Notify(prey.Count > 0 && prey[0].Rafting ? "뗏목 옆으로 커다란 그림자가… 가장자리에서 떨어지세요!" : "물속에 커다란 그림자가… 바다에서 나가세요!");
             }
         }
 
@@ -466,19 +540,36 @@ namespace ProjectCE.Features.Hunting
                 return;
             }
             if (c.kind != Kind.Shark) return;
-            // 상어는 맞으면 사냥을 멈추고 화살이 온 쪽 반대로 빠졌다가 다시 온다.
-            c.cooldown = SharkRest;
-            var away = Flat(from);
-            if (away.sqrMagnitude > 1e-4f) c.goal = c.body.position + away.normalized * 15;
-            c.motion.Play("DASH");
+            // 상어는 맞으면 피를 흘리며 성나서 바로 덤빈다. 솟구치려고 겨누는 중에 맞아도 멈추지 않는다.
+            c.bleedLeft = SharkBleedSeconds;
+            c.anger = AngerSeconds;
+            c.cooldown = Mathf.Min(c.cooldown, AngerTurn);
+            c.lungeWait = Mathf.Min(c.lungeWait, AngerLunge);
+            // 바다에 덤빌 사람이 없으면(물가에서 쏨) 화살이 온 쪽으로 다가온다. 얕은 곳 앞에서 멈춘다.
+            var toward = -Flat(from);
+            if (toward.sqrMagnitude > 1e-4f)
+            {
+                c.goal = c.body.position + toward.normalized * 15;
+                c.timer = 6;
+            }
         }
 
-        // 죽은 게는 그 자리에 쓰러져 있다. 죽은 상어는 천천히 수면 가까이 떠오른다.
+        // 죽은 게는 그 자리에 쓰러져 있다. 죽은 상어는 배를 위로 뒤집으며 천천히 수면 가까이 떠오른다.
         void Dead(Critter c, float dt)
         {
-            if (c.kind != Kind.Shark || water == null || !water.TryGetWaterColumn(c.body.position, out float surface, out _)) return;
+            if (c.kind != Kind.Shark) return;
+            c.belly = Mathf.MoveTowards(c.belly, 1, dt / SharkRollTime);
+            // 팩 상어에는 DIE 클립이 없어서 헤엄 동작이 남는다. 뒤집히는 동안 서서히 멈춘다.
+            c.motion.Speed = 1 - c.belly;
+            // 모델이 아니라 body를 몸 앞뒤 축으로 돌려서 박힌 화살도 같이 돈다. 앞 방향은 그대로라 매번 다시 구해도 된다.
+            var forward = Flat(c.body.forward);
+            // 솟구치다 죽었으면 치켜든 머리를 서서히 내린다.
+            float pitch = Mathf.MoveTowards(-Mathf.Asin(Mathf.Clamp(c.body.forward.y, -1, 1)) * Mathf.Rad2Deg, 0, 90 * dt);
+            if (forward.sqrMagnitude > 1e-4f)
+                c.body.rotation = Quaternion.LookRotation(forward) * Quaternion.Euler(pitch, 0, 180 * Mathf.SmoothStep(0, 1, c.belly));
+            if (water == null || !water.TryGetWaterColumn(c.body.position, out float surface, out _)) return;
             var p = c.body.position;
-            p.y = Mathf.MoveTowards(p.y, surface - SharkFloat, .5f * dt);
+            p.y = Mathf.MoveTowards(p.y, surface - SharkFloat, (p.y > surface - SharkFloat ? 2.5f : .5f) * dt);
             c.body.position = p;
         }
 
@@ -672,13 +763,23 @@ namespace ProjectCE.Features.Hunting
         }
 
         // 상어: 먼바다 깊은 곳을 천천히 돌다가, 그 바다에서 헤엄치는 사람(prey 중 가장 가까운 사람)을 쫓아와 문다.
-        // 뗏목을 탄 사람은 따라와 둘레를 맴돌기만 하고 물지 않는다(12-17 플레이테스트: 쫓아오지 않았다 → 물기까지 했다, GDD: 뗏목 위는 안전).
+        // 뗏목을 탄 사람은 따라와 바로 옆을 맴돌다가, 가끔 가장자리에 선 사람에게 솟구쳐 문다(TryLunge, 12-23 사용자). 가운데는 안전하다.
         // 깊이가 SharkDepth의 0.8배보다 얕은 곳으로는 들어가지 않아서 섬 가까이에는 오지 않는다.
         void Shark(Critter c, float dt)
         {
             c.cooldown -= dt;
+            c.anger -= dt;
+            bool angry = c.anger > 0;
+            if (c.bleedLeft > 0)
+            {
+                float lost = SharkHealth * SharkBleedShare / SharkBleedSeconds * Mathf.Min(dt, c.bleedLeft);
+                c.bleedLeft -= dt;
+                c.health = Mathf.Max(Mathf.Min(c.health, SharkHealth * SharkBleedMin), c.health - lost);
+            }
+            else c.health = Mathf.Min(SharkHealth, c.health + SharkHealth * SharkRegenShare * dt);
+            if (c.lunge >= 0 && Lunge(c, dt)) return;
             int victim = -1;
-            float best = SharkHunt * SharkHunt;
+            float best = angry ? AngerHunt * AngerHunt : SharkHunt * SharkHunt;
             for (int i = 0; i < prey.Count; i++)
             {
                 if (!prey[i].AtSea) continue;
@@ -693,15 +794,21 @@ namespace ProjectCE.Features.Hunting
             if (hunting && prey[victim].Slot < 0 && !sharkWarned)
             {
                 sharkWarned = true;
-                hooks.Notify(prey[victim].Rafting ? "뗏목 아래로 커다란 그림자가… 물에 빠지지 마세요!" : "물속에 커다란 그림자가… 바다에서 나가세요!");
+                hooks.Notify(prey[victim].Rafting ? "뗏목 옆으로 커다란 그림자가… 가장자리에서 떨어지세요!" : "물속에 커다란 그림자가… 바다에서 나가세요!");
             }
-            c.act = c.motion.Current == "ATTACK" && !c.motion.Finished ? BiteAct : hunting || c.cooldown > SharkRest - 2 ? DashAct : SwimAct;
+            c.act = c.motion.Current == "ATTACK" && !c.motion.Finished ? BiteAct : hunting || angry || c.cooldown > SharkRest - 2 ? DashAct : SwimAct;
             Vector3 target;
+            bool circling = false;
             if (hunting && prey[victim].Rafting)
             {
-                // 뗏목 위는 안전하다(GDD 7-2): 둘레 SharkCircle(m)을 맴돌며 따라오기만 한다. 물에 빠지면 바로 덤빈다.
-                var round = Vector3.Cross(Vector3.up, Flat(toPlayer).normalized);
-                target = player - Flat(toPlayer).normalized * SharkCircle + round * SharkCircle;
+                // 뗏목 둘레 SharkCircle(m)을 맴돈다. 물에 빠지면 바로 덤빈다.
+                var raft = prey[victim].Raft;
+                var center = raft ? raft.transform.position : player;
+                var toCenter = Flat(center - c.body.position);
+                circling = toCenter.magnitude < SharkCircle + 2.5f;
+                if (raft && circling && (c.lungeWait -= dt) <= 0 && TryLunge(c, raft)) return;
+                var inward = toCenter.normalized;
+                target = center - inward * SharkCircle + Vector3.Cross(Vector3.up, inward) * SharkCircle;
             }
             else if (hunting)
             {
@@ -731,8 +838,8 @@ namespace ProjectCE.Features.Hunting
                 target = c.goal;
             }
             if (c.motion.Current == "ATTACK" && !c.motion.Finished) return;
-            float speed = hunting ? RunSpeed[(int)Kind.Shark] : WalkSpeed[(int)Kind.Shark];
-            c.motion.Play(hunting || c.cooldown > SharkRest - 2 ? "DASH" : "SWIM");
+            float speed = circling ? SharkCircleSpeed : hunting || angry ? RunSpeed[(int)Kind.Shark] : WalkSpeed[(int)Kind.Shark];
+            c.motion.Play(hunting || angry || c.cooldown > SharkRest - 2 ? "DASH" : "SWIM");
             var dir = Flat(target - c.body.position);
             if (dir.sqrMagnitude < 1e-4f) return;
             var next = c.body.position + c.body.forward * (speed * dt);
@@ -743,7 +850,129 @@ namespace ProjectCE.Features.Hunting
                 c.body.position = next;
             }
             else c.goal = c.body.position - c.body.forward * 10;
-            c.body.rotation = Quaternion.RotateTowards(c.body.rotation, Quaternion.LookRotation(dir.normalized), (hunting ? 90 : 35) * dt);
+            c.body.rotation = Quaternion.RotateTowards(c.body.rotation, Quaternion.LookRotation(dir.normalized), (hunting || angry ? 90 : 35) * dt);
+        }
+
+        // 이 뗏목 가장자리에 선 사람이 상어 쪽에 있으면 솟구치기를 시작한다.
+        bool TryLunge(Critter c, FieldRaft raft)
+        {
+            foreach (var p in prey)
+            {
+                if (!p.AtSea || p.Raft != raft || raft.EdgeGap(p.Position, out var edge, out var outward) > SharkEdge) continue;
+                // 뗏목 밑을 가로지르지 않게 같은 쪽을 지날 때만.
+                if (Vector3.Dot(Flat(c.body.position - edge).normalized, outward) < .5f) continue;
+                if (water == null || !DeepSea(edge + outward * 2.6f, SharkDepth * .8f, out _)) continue;
+                c.lunge = 0;
+                c.raft = raft;
+                c.lungeEdge = raft.transform.InverseTransformPoint(edge);
+                c.lungeOut = raft.transform.InverseTransformDirection(outward);
+                c.lungeFrom = c.body.position;
+                c.lungeTurn = c.body.rotation;
+                c.lungeBit = false;
+                c.act = AimAct;
+                return true;
+            }
+            return false;
+        }
+
+        // 솟구치기 한 프레임: 가라앉아 겨눔 → 물 밖으로 머리를 내밀며 물기 → 옆으로 돌며 떨어짐. 끝났으면 false.
+        // 팩에 이 동작이 없어서 ATTACK 클립에 몸 움직임을 얹는다. 위치·방향이 그대로 참가자에게 가므로 따로 보낼 것은 없다.
+        bool Lunge(Critter c, float dt)
+        {
+            float before = c.lunge;
+            c.lunge += dt;
+            float t = c.lunge - LungeAim;
+            if (!c.raft || t >= LungeRise + LungeHold + LungeFall)
+            {
+                EndLunge(c);
+                return false;
+            }
+            // 뗏목이 움직여도 그 가장자리를 따라간다.
+            var edge = c.raft.transform.TransformPoint(c.lungeEdge);
+            var outward = Flat(c.raft.transform.TransformDirection(c.lungeOut)).normalized;
+            if (water == null || !water.TryGetWaterColumn(edge + outward * 2.6f, out float surface, out _))
+            {
+                EndLunge(c);
+                return false;
+            }
+            Vector3 low = edge + outward * 2.6f, top = edge + outward;
+            low.y = surface - 1.5f;
+            top.y = surface + .1f;
+            var face = Quaternion.LookRotation(-outward);
+            if (t < 0)
+            {
+                float k = Mathf.SmoothStep(0, 1, c.lunge / LungeAim);
+                c.act = AimAct;
+                c.motion.Play("DASH");
+                c.body.SetPositionAndRotation(Vector3.Lerp(c.lungeFrom, low, k), Quaternion.Slerp(c.lungeTurn, face, k));
+                return true;
+            }
+            c.act = BiteAct;
+            if (before < LungeAim) c.motion.Play("ATTACK", true);
+            float rise = 1 - Mathf.Clamp01(t / LungeRise);
+            float fall = Mathf.SmoothStep(0, 1, (t - LungeRise - LungeHold) / LungeFall);
+            float lift = (1 - rise * rise) * (1 - fall);
+            // 떨어지면서 맴돌던 방향으로 돌아서 뗏목 밑으로 파고들지 않게 한다.
+            c.body.SetPositionAndRotation(Vector3.Lerp(low, top, lift), face * Quaternion.Euler(0, 80 * fall, 0) * Quaternion.Euler(-LungePitch * lift, 0, 0));
+            if (c.lungeBit || t < LungeRise) return true;
+            c.lungeBit = true;
+            foreach (var p in prey)
+            {
+                // 겨누는 동안 가운데로 물러났으면 빗나간다.
+                if (!p.AtSea || p.Raft != c.raft || c.raft.EdgeGap(p.Position, out _, out _) > SharkEdge || Flat(p.Position - edge).magnitude > 1.3f) continue;
+                // 갑판 안쪽으로 조금만 민다(반대편 물에 빠지지 않게).
+                var push = -outward * .3f;
+                if (p.Slot < 0) hooks.Bite(c.body.position, push, SharkDamage);
+                else hooks.PeerBite?.Invoke(p.Slot, c.body.position, push, SharkDamage);
+            }
+            return true;
+        }
+
+        static void EndLunge(Critter c)
+        {
+            c.lunge = -1;
+            c.raft = null;
+            c.lungeWait = c.anger > 0 ? Random.Range(AngerWaitMin, AngerWaitMax) : Random.Range(LungeWaitMin, LungeWaitMax);
+        }
+
+        // 모든 PC: 맞은 순간 피가 터지고, 출혈 중인 동안 지나간 수면에 피가 번진다.
+        void SharkBlood(Critter c, float dt)
+        {
+            bool bleeding = !c.dead && (c.remote ? c.netBleeding : c.bleedLeft > 0);
+            c.dripClock -= dt;
+            bool drip = bleeding && c.dripClock <= 0;
+            if (!c.bloodBurst && !drip) return;
+            bool burst = c.bloodBurst;
+            c.bloodBurst = false;
+            c.dripClock = SharkDripEvery;
+            var at = c.body.position;
+            if (water == null || !water.TryGetWaterColumn(at, out float surface, out _)) return;
+            hooks.Blood?.Invoke(new Vector3(at.x, surface, at.z), burst);
+        }
+
+        // 모든 PC: 주둥이가 수면을 뚫고 나오거나 들어갈 때 물보라를 내고, 솟구치려고 겨누면 가장자리의 이 PC 생존자에게 알린다.
+        void SharkSurface(Critter c)
+        {
+            var nose = c.body.TransformPoint(0, 0, SharkNose * c.size);
+            if (water != null && water.TryGetWaterColumn(nose, out float surface, out _))
+            {
+                bool above = nose.y > surface + (c.breached ? 0 : .15f);
+                if (above != c.breached)
+                {
+                    c.breached = above;
+                    hooks.Splash?.Invoke(new Vector3(nose.x, surface, nose.z), above ? 1 : 1.3f);
+                }
+            }
+            if (c.dead || c.act != AimAct)
+            {
+                c.lungeWarned = false;
+                return;
+            }
+            if (c.lungeWarned || prey.Count == 0) return;
+            c.lungeWarned = true;
+            var me = prey[0];
+            if (me.Raft && me.Raft.EdgeGap(me.Position, out _, out _) <= SharkEdge + .2f && Flat(me.Position - c.body.position).sqrMagnitude < 25)
+                hooks.Notify("상어가 솟구치려 해요! 뗏목 가운데로!");
         }
 
         void Remove(int i, bool tell = true)
@@ -752,6 +981,7 @@ namespace ProjectCE.Features.Hunting
             // 번호가 있는 상어: 방장은 참가자에게서도 치우게 알리고, 모두 번호 목록에서 지운다(IslandField.Forget).
             if (tell && c.netId != 0) hooks.SharkGone?.Invoke(c.netId);
             c.motion.Dispose();
+            c.flash?.Dispose();
             if (c.body)
             {
                 // 꽂힌 화살은 몸과 같이 없애지 않고 그 자리에 남긴다(회수할 수 있게).

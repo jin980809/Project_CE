@@ -38,7 +38,7 @@ namespace ProjectCE.Features.Hunting
             foreach (var w in wolves) Take(w.Body, w.Dead, "늑대");
             foreach (var b in boars) Take(b.Body, b.Dead, "멧돼지");
             foreach (var s in netSharks) Take(s.Body, s.Dead, "상어");
-            return name ?? (packCritters != null && AtSea(_player.position, swimming, ridingRaft != null) ? "상어(추정)" : "알 수 없는 공격");
+            return name ?? (packCritters != null && AtSea(_player.position, swimming, ridingRaft != null || FieldRaft.DeckAround(_player.position) != null) ? "상어(추정)" : "알 수 없는 공격");
         }
 
         void LogFaint()

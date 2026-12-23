@@ -184,6 +184,7 @@ namespace ProjectCE.Features.Hunting
             else if (animal is FieldWolf fw && !fw.Dead) fw.Flash();
             else if (animal is FieldDeer fd && !fd.Dead) fd.Flash();
             else if (animal is FieldWolfPup fp && !fp.Dead) fp.Flash();
+            else if (animal is PackCritters.Critter ps && !ps.Dead) ps.Flash();
             if (RemoteWildlife)
             {
                 long id = IdOf(animal);
@@ -291,7 +292,7 @@ namespace ProjectCE.Features.Hunting
         // ---- 방장 → 참가자
 
         /// <summary>방장: 살아 있는 동물의 번호·위치·방향.</summary>
-        // acts: 동물마다 지금 동작(늑대·사슴은 상태 번호, 나머지는 0). 늑대·사슴·멧돼지는 출혈 여부(AnimalWound.BleedBit)도 싣는다. 참가자 화면이 같은 동작을 하게 한다.
+        // acts: 동물마다 지금 동작(늑대·사슴은 상태 번호, 나머지는 0). 늑대·사슴·멧돼지·상어는 출혈 여부(AnimalWound.BleedBit)도 싣는다. 참가자 화면이 같은 동작을 하게 한다.
         public void CollectPoses(List<long> ids, List<Vector3> positions, List<Quaternion> rotations, List<byte> acts)
         {
             ids.Clear();

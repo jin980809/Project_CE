@@ -12,6 +12,8 @@ namespace ProjectCE.Features.Hunting
     public sealed partial class IslandField
     {
         PackCritters packCritters;
+        WaterSplash waterSplash;
+        WaterBlood waterBlood;
         // 손 닿는 곳에 잡을 게·죽은 상어가 있는지(E 안내와 물 마시기 양보에 씀).
         PackCritters.Catch packCatch;
         // 맨손으로 잡은 게: 작은 고기 1. 죽은 상어: 고기 SharkMeat.
@@ -33,6 +35,8 @@ namespace ProjectCE.Features.Hunting
                 PeerBite = (slot, from, push, damage) => PeerGored?.Invoke(slot, from, push, damage),
                 SharkSpawned = shark => Announce(WildlifeKind.Shark, shark, shark.Body),
                 SharkGone = Forget,
+                Splash = (at, strength) => (waterSplash ??= new WaterSplash(transform)).Play(at, strength),
+                Blood = (at, burst) => (waterBlood ??= new WaterBlood(transform)).Play(at, burst),
             });
         }
 
@@ -41,16 +45,22 @@ namespace ProjectCE.Features.Hunting
             if (packCritters == null) return;
             packCritters.RemoteSharks = RemoteWildlife;
             // 바다에서 헤엄치거나(연못은 아님) 뗏목을 타는 중이면 상어가 노린다.
-            bool inSea = AtSea(_player.position, swimming, ridingRaft != null);
+            // 몰지 않고 갑판에 서 있는 사람도 뗏목을 탄 것으로 친다(12-23).
+            var myRaft = swimming ? null : ridingRaft != null ? ridingRaft : FieldRaft.DeckAround(_player.position);
+            bool inSea = !Health.Fainted && AtSea(_player.position, swimming, myRaft != null);
             List<PackCritters.SharkPrey> others = null;
             if (wildlifeRole == WildlifeRole.Host)
             {
                 sharkPrey.Clear();
                 foreach (var p in peers)
-                    sharkPrey.Add(new PackCritters.SharkPrey { Slot = p.Slot, Position = p.Position, AtSea = !p.Down && AtSea(p.Position, p.Swimming, p.Rafting), Rafting = p.Rafting && !p.Swimming });
+                {
+                    var raft = p.Swimming ? null : FieldRaft.DeckAround(p.Position);
+                    bool rafting = !p.Swimming && (p.Rafting || raft != null);
+                    sharkPrey.Add(new PackCritters.SharkPrey { Slot = p.Slot, Position = p.Position, AtSea = !p.Down && AtSea(p.Position, p.Swimming, rafting), Rafting = rafting, Raft = raft });
+                }
                 others = sharkPrey;
             }
-            packCritters.Tick(dt, _player.position, inSea, WorldClock.Running && WorldClock.IsNight, others, ridingRaft != null && !swimming);
+            packCritters.Tick(dt, _player.position, inSea, WorldClock.Running && WorldClock.IsNight, others, myRaft != null, myRaft);
             bool free = !Health.Fainted && !PlayerFocus.CursorWanted && !MovementLocked && !Stunned && !Picking && !aiming && !butchering;
             packCatch = free ? packCritters.Nearest(_player.position) : PackCritters.Catch.None;
             if (packCatch == PackCritters.Catch.None) return;
@@ -134,7 +144,18 @@ namespace ProjectCE.Features.Hunting
             return true;
         }
 
-        // 상어가 받는 피해: 던진 창(힘 15~32m/s, HuntRule.ThrownBlow 20) 2, 화살 1.
+        // 창 찌르기가 닿은 상어(12-23 사용자: 뗏목 위에서 찌르기). 다른 근접 무기는 짧아서 물속까지 닿지 않는다.
+        bool MeleeHitShark(Vector3 origin, Vector3 ahead, Vector3 blow, ref Vector3 struck)
+        {
+            if (swingWeapon != MeleeWeapon.Spear || packCritters == null) return false;
+            var shark = packCritters.Stab(origin, ahead, swingStats.reach, out var point);
+            if (shark == null) return false;
+            struck = point;
+            HitAnimal(shark, blow, shark.Body.position);
+            return true;
+        }
+
+        // 상어가 받는 피해: 창 찌르기 1, 던진 창(힘 15~32m/s, HuntRule.ThrownBlow 20) 2, 화살 1.
         static int SharkDamageOf(Vector3 blow)
         {
             float speed = blow.magnitude;

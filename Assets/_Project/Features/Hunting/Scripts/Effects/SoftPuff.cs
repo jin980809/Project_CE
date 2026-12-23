@@ -12,7 +12,8 @@ namespace ProjectCE.Features.Hunting
         readonly Mesh mesh;
         readonly MaterialPropertyBlock block = new MaterialPropertyBlock();
 
-        public SoftPuff(string name)
+        /// <summary>queue: 그리는 순서(0이면 재질 기본값).</summary>
+        public SoftPuff(string name, int queue = 0)
         {
             const int size = 32;
             soft = new Texture2D(size, size, TextureFormat.RGBA32, false) { name = name, wrapMode = TextureWrapMode.Clamp };
@@ -28,6 +29,7 @@ namespace ProjectCE.Features.Hunting
             soft.Apply(false, true);
             material = CampfireBuilder.MakeTransparent(RuntimeMaterials.Lit);
             material.name = name;
+            if (queue > 0) material.renderQueue = queue;
             material.SetTexture("_BaseMap", soft);
             material.SetFloat("_Smoothness", 0);
             // 앞면이 카메라를 보게 한 사각형. 빛은 위에서 받는 것으로 쳐서 보는 방향에 따라 어두워지지 않게 한다.

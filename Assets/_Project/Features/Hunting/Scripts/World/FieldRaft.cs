@@ -72,6 +72,30 @@ namespace ProjectCE.Features.Hunting
             return null;
         }
 
+        /// <summary>at이 갑판 바로 위면 그 뗏목. DeckUnder와 달리 갑판에서 뛰어올라 있는 동안도 친다(상어가 노릴 사람을 찾을 때).</summary>
+        internal static FieldRaft DeckAround(Vector3 at)
+        {
+            foreach (var raft in rafts)
+            {
+                var local = raft.transform.InverseTransformPoint(at);
+                if (Mathf.Abs(local.x) <= Half.x + .1f && Mathf.Abs(local.z) <= Half.y + .1f
+                    && local.y >= DeckHeight - .35f && local.y <= DeckHeight + 1.6f) return raft;
+            }
+            return null;
+        }
+
+        /// <summary>갑판 위 자리에서 가장 가까운 가장자리까지 거리(m). edge: 그 가장자리 자리, outward: 바깥(물) 쪽.</summary>
+        internal float EdgeGap(Vector3 at, out Vector3 edge, out Vector3 outward)
+        {
+            var local = transform.InverseTransformPoint(at);
+            float x = Half.x - Mathf.Abs(local.x), z = Half.y - Mathf.Abs(local.z);
+            bool side = x < z;
+            var way = side ? new Vector3(local.x < 0 ? -1 : 1, 0, 0) : new Vector3(0, 0, local.z < 0 ? -1 : 1);
+            edge = transform.TransformPoint(new Vector3(side ? way.x * Half.x : local.x, DeckHeight, side ? local.z : way.z * Half.y));
+            outward = transform.TransformDirection(way);
+            return side ? x : z;
+        }
+
         public long NetId { get; set; }
         public bool IsControlledLocally { get; set; }
         public int Driver { get; set; } = -1;

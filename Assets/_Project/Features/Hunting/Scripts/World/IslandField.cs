@@ -2842,6 +2842,7 @@ namespace ProjectCE.Features.Hunting
             if (MeleeHitWolves(origin, ahead, blow, ref struck)) any = true;
             if (MeleeHitDeer(origin, ahead, blow, ref struck)) any = true;
             if (MeleeHitPups(origin, ahead, blow, ref struck)) any = true;
+            if (MeleeHitShark(origin, ahead, blow, ref struck)) any = true;
             if (!any) return false;
             Startle(struck);
             // 효과는 몸 가운데가 아니라 때린 사람 쪽 겉에서 터지게 조금 당긴다.
@@ -6116,6 +6117,8 @@ namespace ProjectCE.Features.Hunting
             archer.Pose(cam.AimRotation, Ahead(target));
             TickKindlingProps();
             hitBurst?.Tick(dt, view.transform.rotation);
+            waterSplash?.Tick(dt, view.transform.rotation);
+            waterBlood?.Tick(dt);
             UpdateDropMarks();
             // Touching a tree or rock lowers the bow until the right button is pressed again.
             if (aiming && BowTouches())
@@ -6191,6 +6194,8 @@ namespace ProjectCE.Features.Hunting
             torch?.Dispose();
             kindlingProps?.Dispose();
             hitBurst?.Dispose();
+            waterSplash?.Dispose();
+            waterBlood?.Dispose();
             blade?.Dispose();
             rodView?.Dispose();
             fishSchool?.Dispose();
