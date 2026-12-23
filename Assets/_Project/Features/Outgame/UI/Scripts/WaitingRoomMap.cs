@@ -1,6 +1,4 @@
 using System;
-using System.Threading.Tasks;
-using ProjectCE.Core;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -48,10 +46,7 @@ namespace ProjectCE.Features.Outgame
 
         private async void Draw(WaitingMap map)
         {
-            var revealed = MapRevealSnapshot.Parse(map.Revealed);
-            var painter = IslandMapPreview.Painter;
-            // 생성기 버전이 다르면 같은 seed라도 다른 섬이 그려지므로 빈 지도로 둔다.
-            if (revealed == null || painter == null || _revealed == null || map.GenVersion != WorldLaunch.GenVersion)
+            if (_revealed == null || !WaitingMapPicture.CanPaint(map))
             {
                 return;
             }
@@ -59,8 +54,7 @@ namespace ProjectCE.Features.Outgame
             SetStatus(LoadingText);
             try
             {
-                var picture = await (_card ? painter.PaintOnlyAsync(map.Seed) : painter.PaintAsync(map.Seed));
-                var pixels = revealed.Fits(picture.Area) ? await Task.Run(() => Compose(picture, revealed)) : null;
+                var (pixels, size) = await WaitingMapPicture.PaintAsync(map, _card);
                 if (this == null || !ReferenceEquals(map, _shown))
                 {
                     return; // 기다리는 동안 방을 나갔거나 다른 지도로 바뀜
@@ -69,7 +63,7 @@ namespace ProjectCE.Features.Outgame
                 SetStatus("");
                 if (pixels != null)
                 {
-                    SetPicture(pixels, picture.Size);
+                    SetPicture(pixels, size);
                 }
             }
             catch (Exception e)
@@ -83,36 +77,9 @@ namespace ProjectCE.Features.Outgame
             }
         }
 
-        // 밝힌 정도를 투명도로 넣어, 안 밝힌 곳은 뒤의 빈 지도가 보이게 한다.
-        private static Color32[] Compose(IslandMapPicture picture, MapRevealSnapshot revealed)
-        {
-            var size = picture.Size;
-            var step = picture.Area.width / size;
-            var pixels = new Color32[size * size];
-            for (var y = 0; y < size; y++)
-            {
-                for (var x = 0; x < size; x++)
-                {
-                    var color = picture.Pixels[y * size + x];
-                    color.a = (byte)(revealed.Sample((x + .5f) * step, (y + .5f) * step) * 255f);
-                    pixels[y * size + x] = color;
-                }
-            }
-
-            return pixels;
-        }
-
         private void SetPicture(Color32[] pixels, int size)
         {
-            // 화면에는 절반 크기쯤으로 보이므로 밉맵을 만들어 자글거리지 않게 한다.
-            _texture = new Texture2D(size, size, TextureFormat.RGBA32, true)
-            {
-                name = "WaitingRoomMap",
-                wrapMode = TextureWrapMode.Clamp,
-                filterMode = FilterMode.Trilinear,
-            };
-            _texture.SetPixels32(pixels);
-            _texture.Apply(true, true);
+            _texture = WaitingMapPicture.ToTexture(pixels, size);
             _revealed.texture = _texture;
             _revealed.enabled = true;
         }

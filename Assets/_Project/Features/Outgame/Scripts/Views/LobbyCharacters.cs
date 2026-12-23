@@ -53,6 +53,12 @@ namespace ProjectCE.Features.Outgame
 
         private void Refresh()
         {
+            // 알림을 도는 중에 꺼지면(선착장을 열 때) 그 알림이 한 번 더 온다. 꺼진 채로 세우지 않는다.
+            if (!isActiveAndEnabled)
+            {
+                return;
+            }
+
             // 섬으로 넘어가는 동안(InGame)에도 로딩 화면이 덮을 때까지 그대로 세워 둔다.
             var shown = _flow.Current == OutgameStep.WaitingRoom || _flow.Current == OutgameStep.InGame;
             if (!shown || _rig == null)

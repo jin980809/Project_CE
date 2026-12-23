@@ -24,6 +24,9 @@ namespace ProjectCE.Features.WorldGen
         private static Task<IslandPrebuilt> _task;
         // 섬 데이터를 읽는 다른 작업(미니맵 그림). 섬을 만들면서 데이터를 고치기 전에 끝나기를 기다린다.
         private static readonly List<Task> _readers = new List<Task>();
+        // 진행률 어림용: 계산을 시작한 시각과 섬 데이터 단계가 끝난 것을 처음 본 시각(초).
+        private static float _startedAt;
+        private static float _mapDoneAt = -1f;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetOnPlay() => Forget();
@@ -47,6 +50,8 @@ namespace ProjectCE.Features.WorldGen
             _settings = settings;
             _profile = profile;
             _readers.Clear();
+            _startedAt = Time.realtimeSinceStartup;
+            _mapDoneAt = -1f;
             _mapTask = Task.Run(() =>
             {
                 var clock = Stopwatch.StartNew();
@@ -63,6 +68,22 @@ namespace ProjectCE.Features.WorldGen
             }, TaskScheduler.Default);
             return _mapTask;
         }
+
+        /// <summary>
+        /// 이 seed의 계산 진행률(0~1). 계산하고 있지 않거나 실패했으면 1.
+        /// 계산 속은 들여다볼 수 없어서, 끝난 단계(섬 데이터 60%, 지형 배열 100%) 사이는 지난 시간으로 어림해 채운다. 1은 정말 끝났을 때만 나온다.
+        /// </summary>
+        public static float Progress(ulong seed)
+        {
+            if (_task == null || _seed != seed || _task.IsCompleted) return 1f;
+            float now = Time.realtimeSinceStartup;
+            if (!_mapTask.IsCompleted) return .6f * Ease(now - _startedAt);
+            if (_mapDoneAt < 0f) _mapDoneAt = now;
+            return .6f + .39f * Ease(now - _mapDoneAt);
+        }
+
+        // 처음에는 빨리, 뒤로 갈수록 천천히 1에 다가간다(8초에 63%).
+        private static float Ease(float seconds) => 1f - Mathf.Exp(-seconds / 8f);
 
         /// <summary>
         /// <see cref="Start"/>로 받은 섬 데이터를 다른 스레드에서 읽는 작업을 알린다. 꺼내 가기 전에 그 작업이 끝나기를 기다린다.

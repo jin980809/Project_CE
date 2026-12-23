@@ -1,0 +1,400 @@
+using System.Collections.Generic;
+using System.Linq;
+using ProjectCE.Core;
+using ProjectCE.Features.Hunting;
+using ProjectCE.Shared.UI;
+using UnityEngine;
+
+namespace ProjectCE.Features.Dock
+{
+    /// <summary>
+    /// 선착장 사다리 연습(기획 C01): 재료 줍기 → 작업대에서 만들기 → 1단에 세우고 오르기 → 회수 → 2단에 다시 세우기. 단마다 도장 하나.
+    ///
+    /// 조작과 시간은 섬과 같다(가까이 가면 줍기, 좌클릭 놓기, 우클릭 길게 챙기기). 세울 자리도 섬과 같은 계산(LadderFitter)으로 찾는다.
+    /// 가방·제작 창을 쓰지 않는 이유: 섬의 것은 생존·저장·퀵슬롯과 한 덩어리다. 여기서는 개수만 세고, 출발하면 씬과 함께 모두 사라진다.
+    /// 주운 재료와 세운 사다리는 내 화면에만 있다. 다른 사람과 맞추지 않는다.
+    /// </summary>
+    [DefaultExecutionOrder(10)] // 내 캐릭터(DockWalker)가 움직이고 가까운 사다리를 찾은 뒤.
+    public sealed class DockPractice : MonoBehaviour
+    {
+        // 섬의 값과 같게: ResourceGatherer 줍기 반경, LadderBuilder 설치 시간, IslandField 회수 시간·사다리 간격.
+        private const float PickupRadius = 2f, PickupHeight = 2f, PickupGap = .1f;
+        private const float BuildSeconds = 4f, ReclaimSeconds = .5f, LadderClearance = 1.5f;
+        private const float ProbeMove = .3f, ProbeTurn = 12f;
+
+        private const float CraftReach = 2.2f, CraftSeconds = 1.5f, BuildMoveLimit = .4f, NoticeSeconds = 4f;
+        // 재료는 사다리 3개 분까지만 든다(기획: 작업대 옆에 놓인 양).
+        private const int MaxSets = 3;
+        // 도장을 찍는 높이(선착장 기준, m): 1단 위가 약 3m, 꼭대기가 약 6m다. 절벽은 Z 11보다 북쪽에만 있다.
+        private const float LowTop = 2.3f, HighTop = 5f, CliffSouth = 11f;
+        // 시트 아이템 번호: 사다리, 줄.
+        private const int LadderItem = 6203, RopeItem = 6506;
+
+        private static readonly Color GhostColor = new Color(.35f, 1f, .45f, .35f);
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        private static readonly int ColorId = Shader.PropertyToID("_Color");
+
+        [SerializeField] private DockWalker _walker;
+        [SerializeField] private Transform _workbench;
+
+        private readonly List<FieldLadder> _mine = new List<FieldLadder>();
+        private int _wood, _rope, _ladders, _woodCost = 6, _ropeCost = 2;
+        private bool _lowStamp, _highStamp;
+        private float _nextPickup, _crafting, _reclaiming, _building = -1f, _noticeUntil;
+        private string _notice;
+        private bool _craftReleased = true;
+        private Vector3 _buildFrom;
+        private FieldLadder _reclaim;
+
+        private LadderAnchor? _spot, _shown;
+        private bool _fromTop, _probeAgain = true;
+        private Vector3 _probeFeet, _probeLook;
+        private int _probeSide;
+        private GameObject _ghost;
+        private Material _ghostMaterial;
+
+        private static bool MenuOpen => DockLobby.Room != null && DockLobby.Room.MenuOpen;
+
+        private bool CanCraft => _wood >= _woodCost && _rope >= _ropeCost;
+        private bool AtWorkbench => _workbench != null && Flat(_workbench.position - _walker.transform.position) < CraftReach * CraftReach
+            && Mathf.Abs(_workbench.position.y - _walker.transform.position.y) < 2f;
+
+        private void OnEnable()
+        {
+            // 절벽과 땅에만 세운다. 건물·상자·야자나무·부두는 섬의 나무처럼 "걸칠 수 없는 것"으로 알려 준다.
+            // 이 목록은 섬을 만들 때 섬의 나무로 통째로 바뀐다.
+            LadderFitter.SetTrees(GetComponentsInChildren<Collider>(true).Where(c => !(c is TerrainCollider) && !OnCliff(c.transform)));
+            ReadRecipe();
+        }
+
+        private void OnDisable()
+        {
+            LadderFitter.SetTrees(System.Array.Empty<Collider>());
+            HideGhost();
+        }
+
+        private void OnDestroy()
+        {
+            if (_ghost != null) Destroy(_ghost);
+            if (_ghostMaterial != null) Destroy(_ghostMaterial);
+        }
+
+        private bool OnCliff(Transform part)
+        {
+            for (; part != null && part != transform; part = part.parent)
+                if (part.name.StartsWith("IslandCliff", System.StringComparison.Ordinal)) return true;
+            return false;
+        }
+
+        // 섬과 같은 재료 수. 시트에서 못 읽으면 기획서 값(나무 6, 줄 2)을 쓴다.
+        private void ReadRecipe()
+        {
+            var row = Tables.Recipe.FirstOrDefault(r => r.ResultItemID == LadderItem);
+            if (row == null || row.Mat2ItemID != RopeItem || row.Mat1Count < 1 || (row.Mat2Count ?? 0) < 1) return;
+            _woodCost = row.Mat1Count;
+            _ropeCost = row.Mat2Count.Value;
+        }
+
+        private void Update()
+        {
+            if (_walker == null || !_walker.Begun) return;
+            _mine.RemoveAll(l => l == null);
+            float dt = Time.deltaTime;
+            bool free = _walker.Controlled && !_walker.Climbing && !_walker.Swimming;
+            PickUp();
+            Craft(free, dt);
+            Reclaim(free, dt);
+            Place(free, dt);
+            Stamp();
+        }
+
+        // ---------------- 재료와 작업대 ----------------
+
+        private void PickUp()
+        {
+            if (Time.time < _nextPickup || _walker.Climbing) return;
+            _nextPickup = Time.time + PickupGap;
+            var feet = _walker.transform.position;
+            foreach (var item in DockMaterial.All)
+            {
+                if (!item.Ready || (item.IsRope ? _rope >= _ropeCost * MaxSets : _wood >= _woodCost * MaxSets)) continue;
+                var gap = item.transform.position - feet;
+                if (Mathf.Abs(gap.y) > PickupHeight || Flat(gap) > PickupRadius * PickupRadius) continue;
+                item.Take();
+                if (item.IsRope) _rope++;
+                else _wood++;
+                // 한 번에 하나씩 주워져야 무엇이 늘었는지 보인다.
+                return;
+            }
+        }
+
+        private void Craft(bool free, float dt)
+        {
+            bool held = free && AtWorkbench && HuntInput.InteractHeld;
+            // 하나 만든 뒤 계속 누르고 있어도 이어서 만들지 않는다.
+            if (!held) _craftReleased = true;
+            if (!held || !_craftReleased || !CanCraft)
+            {
+                _crafting = 0f;
+                return;
+            }
+
+            _crafting += dt;
+            if (_crafting < CraftSeconds) return;
+            _crafting = 0f;
+            _craftReleased = false;
+            _wood -= _woodCost;
+            _rope -= _ropeCost;
+            _ladders++;
+            Notify("사다리를 만들었어요! 건물 북쪽 절벽으로 가세요");
+        }
+
+        // ---------------- 회수 ----------------
+
+        private void Reclaim(bool free, float dt)
+        {
+            var near = free && _building < 0f ? _walker.NearLadder : null;
+            // 다이빙대처럼 원래 있던 사다리는 챙기지 못한다.
+            if (near != null && !_mine.Contains(near)) near = null;
+            if (near != null && HuntInput.AimPressed)
+            {
+                _reclaim = near;
+                _reclaiming = 0f;
+            }
+
+            if (_reclaim == null || near != _reclaim || !HuntInput.AimHeld)
+            {
+                _reclaim = null;
+                _reclaiming = 0f;
+                return;
+            }
+
+            _reclaiming += dt;
+            if (_reclaiming < ReclaimSeconds) return;
+            _mine.Remove(near);
+            near.Demolish();
+            _reclaim = null;
+            _reclaiming = 0f;
+            _ladders++;
+            _probeAgain = true;
+        }
+
+        // ---------------- 세우기 ----------------
+
+        private void Place(bool free, float dt)
+        {
+            if (_building >= 0f)
+            {
+                bool moved = (_walker.transform.position - _buildFrom).sqrMagnitude > BuildMoveLimit * BuildMoveLimit;
+                if (!free || moved || !_spot.HasValue)
+                {
+                    _building = -1f;
+                    Notify("움직여서 사다리 세우기를 멈췄어요");
+                    return;
+                }
+
+                _building += dt;
+                if (_building < BuildSeconds) return;
+                _building = -1f;
+                if (FieldLadder.ShapeOf(_spot.Value, out var foot, out var facing, out float length, out float lean, out var landing))
+                {
+                    _mine.Add(FieldLadder.Build(foot, facing, length, lean, landing));
+                    _ladders--;
+                }
+
+                Forget();
+                return;
+            }
+
+            if (!free || !_walker.Grounded || _ladders <= 0 || _walker.NearLadder != null) Forget();
+            else Probe();
+            ShowGhost();
+            if (!_spot.HasValue || !HuntInput.FirePressed) return;
+            _building = 0f;
+            _buildFrom = _walker.transform.position;
+        }
+
+        // 바라보는 벽에서 세울 자리를 찾는다. 레이를 많이 쏘므로 움직였을 때만, 한 프레임에 한 곳씩 본다(섬의 IslandField.LadderSpot과 같은 순서).
+        private void Probe()
+        {
+            var feet = _walker.transform.position;
+            var look = Vector3.ProjectOnPlane(_walker.transform.forward, Vector3.up).normalized;
+            if (_spot.HasValue)
+            {
+                var spot = _spot.Value;
+                float facing = Vector3.Dot(spot.Front, look);
+                bool ok = Flat((_fromTop ? spot.Top : spot.Foot) - feet) <= LadderFitter.Reach * LadderFitter.Reach
+                    && (_fromTop ? facing >= .25f : facing <= -.25f);
+                if (!ok || FieldLadder.Occupied(spot.Foot, LadderClearance)) Forget();
+            }
+
+            if (_probeAgain || (feet - _probeFeet).sqrMagnitude > ProbeMove * ProbeMove || Vector3.Angle(look, _probeLook) > ProbeTurn)
+            {
+                _probeAgain = false;
+                _probeFeet = feet;
+                _probeLook = look;
+                _probeSide = 0;
+            }
+
+            if (_probeSide >= LadderFitter.Sides.Count) return;
+            float side = LadderFitter.Sides[_probeSide];
+            bool fromTop = false;
+            bool hit = LadderFitter.TryFindAt(_probeFeet, _probeLook, side, out var found) && !FieldLadder.Occupied(found.Foot, LadderClearance);
+            if (!hit) hit = fromTop = LadderFitter.TryFindFromTop(_probeFeet, _probeLook, side, out found) && !FieldLadder.Occupied(found.Foot, LadderClearance);
+            if (hit)
+            {
+                _spot = found;
+                _fromTop = fromTop;
+                _probeSide = LadderFitter.Sides.Count;
+            }
+            else if (++_probeSide >= LadderFitter.Sides.Count) _spot = null;
+        }
+
+        private void Forget()
+        {
+            _spot = null;
+            _probeAgain = true;
+        }
+
+        // 세워질 모양을 윤곽으로 보여 주고, 카메라가 꼭대기까지 담게 한다.
+        private void ShowGhost()
+        {
+            if (!_spot.HasValue || !FieldLadder.ShapeOf(_spot.Value, out var foot, out var facing, out float length, out float lean, out _))
+            {
+                HideGhost();
+                return;
+            }
+
+            var spot = _spot.Value;
+            if (_fromTop) _walker.Frame(null, (spot.Top, spot.Top.y - spot.Foot.y));
+            else _walker.Frame(spot.Top.y - _walker.transform.position.y, null);
+            if (_shown.HasValue && _shown.Value.Foot == spot.Foot && _shown.Value.Top == spot.Top) return;
+            _shown = spot;
+            if (_ghost == null)
+            {
+                _ghost = new GameObject("LadderPreview");
+                _ghost.transform.SetParent(transform, false);
+                _ghostMaterial = CampfireBuilder.MakeTransparent(FieldLadder.BaseMaterial());
+                if (_ghostMaterial.HasProperty(BaseColorId)) _ghostMaterial.SetColor(BaseColorId, GhostColor);
+                if (_ghostMaterial.HasProperty(ColorId)) _ghostMaterial.SetColor(ColorId, GhostColor);
+            }
+
+            FieldLadder.Shape(_ghost.transform, length, lean, _ghostMaterial, false);
+            _ghost.transform.SetPositionAndRotation(foot, facing);
+            _ghost.SetActive(true);
+        }
+
+        private void HideGhost()
+        {
+            _shown = null;
+            if (_ghost != null) _ghost.SetActive(false);
+            if (_walker != null) _walker.Frame(null, null);
+        }
+
+        // ---------------- 도장 ----------------
+
+        // 절벽 위에 발을 디디고 섰는지. 사다리에 매달려 있거나 뛰는 중에는 찍지 않는다.
+        private float CliffHeight()
+        {
+            var at = transform.InverseTransformPoint(_walker.transform.position);
+            return at.z > CliffSouth && _walker.Grounded && !_walker.Climbing ? at.y : 0f;
+        }
+
+        private void Stamp()
+        {
+            float height = CliffHeight();
+            if (!_highStamp && height > HighTop)
+            {
+                _lowStamp = _highStamp = true;
+                Notify("도장 2개 완성! 섬에서도 똑같이 하면 돼요");
+            }
+            else if (!_lowStamp && height > LowTop)
+            {
+                _lowStamp = true;
+                Notify("첫 번째 도장! 이제 사다리를 챙겨서 한 단 더 올라가요");
+            }
+        }
+
+        private void Notify(string text)
+        {
+            _notice = text;
+            _noticeUntil = Time.unscaledTime + NoticeSeconds;
+        }
+
+        // 지금 할 일 한 줄.
+        private string Goal()
+        {
+            if (_highStamp) return "연습을 마쳤어요. 섬에서도 똑같이 하면 돼요";
+            bool onLow = CliffHeight() > LowTop;
+            foreach (var ladder in _mine)
+                if (transform.InverseTransformPoint(ladder.Landing).y > HighTop) return "사다리를 [E]로 잡고 [W]로 꼭대기까지 올라가세요";
+            if (_ladders > 0)
+                return onLow ? "2단 절벽을 보고 [좌클릭]으로 사다리를 세우세요"
+                    : "건물 북쪽 절벽 앞에서 [좌클릭]으로 사다리를 세우세요";
+            if (_mine.Count > 0)
+                return _lowStamp && onLow ? "타고 온 사다리 꼭대기에서 [우클릭 길게]로 사다리를 챙기세요" : "사다리를 [E]로 잡고 [W]로 1단까지 올라가세요";
+            return CanCraft ? "작업대에서 [E]를 길게 눌러 사다리를 만드세요" : "작업대 옆에서 나무와 줄을 주우세요. 가까이 가면 저절로 주워져요";
+        }
+
+        // ---------------- 화면 ----------------
+
+        private void OnGUI()
+        {
+            if (_walker == null || !_walker.Begun || MenuOpen || GameUi.Covered || Event.current.type != EventType.Repaint) return;
+            Panel();
+            if (Time.unscaledTime < _noticeUntil) GameUi.Prompt(new Vector2(Screen.width * .5f, Screen.height * .24f), _notice, 16f);
+            if (_walker.Climbing) return;
+
+            if (_building >= 0f)
+            {
+                GameUi.WorldProgressRing(Hand(), _building / BuildSeconds, 0);
+                return;
+            }
+
+            if (_reclaiming > 0f)
+            {
+                GameUi.WorldProgressRing(Hand(), _reclaiming / ReclaimSeconds, 0, false);
+                return;
+            }
+
+            if (_spot.HasValue) GameUi.WorldMouse((_fromTop ? _spot.Value.Top : _spot.Value.Foot) + Vector3.up * 1.2f, true, false, "사다리 세우기");
+            else if (_walker.NearLadder != null && _mine.Contains(_walker.NearLadder)) GameUi.WorldMouse(Hand(), false, true, "사다리 챙기기");
+            else if (AtWorkbench) Workbench();
+        }
+
+        private Vector3 Hand() => _walker.transform.position + Vector3.up * 1.2f + _walker.transform.forward * .6f;
+
+        private void Workbench()
+        {
+            string label = _crafting > 0f ? $"만드는 중 {Mathf.FloorToInt(_crafting / CraftSeconds * 100f)}%"
+                : CanCraft ? "사다리 만들기"
+                : $"사다리: 나무 {_wood}/{_woodCost}, 줄 {_rope}/{_ropeCost}";
+            GameUi.WorldKey(_workbench, "E", true, label);
+        }
+
+        // 왼쪽 위: 도장 두 칸, 지금 할 일, 가진 것.
+        private void Panel()
+        {
+            float s = GameUi.Scale, w = 270f * s, pad = 14f * s;
+            string goal = Goal();
+            float goalHeight = GameUi.TextHeight(goal, 13f, w - pad * 2f);
+            var box = new Rect(16f * s, 16f * s, w, 40f * s + goalHeight + 34f * s);
+            GameUi.Rounded(box, new Color(GameUi.Ink.r, GameUi.Ink.g, GameUi.Ink.b, .8f), 10f * s);
+            GameUi.Text(new Rect(box.x + pad, box.y + 8f * s, w, 26f * s), "사다리 연습", 15f, GameUi.Gold, TextAnchor.MiddleLeft, true);
+            StampMark(new Rect(box.xMax - pad - 58f * s, box.y + 8f * s, 26f * s, 26f * s), "1", _lowStamp);
+            StampMark(new Rect(box.xMax - pad - 26f * s, box.y + 8f * s, 26f * s, 26f * s), "2", _highStamp);
+            GameUi.Text(new Rect(box.x + pad, box.y + 40f * s, w - pad * 2f, goalHeight), goal, 13f, GameUi.Paper, TextAnchor.UpperLeft, false, true);
+            GameUi.Text(new Rect(box.x + pad, box.yMax - 28f * s, w - pad * 2f, 20f * s), $"나무 {_wood}   줄 {_rope}   사다리 {_ladders}", 12f, GameUi.Muted, TextAnchor.MiddleLeft);
+        }
+
+        private static void StampMark(Rect r, string text, bool done)
+        {
+            float round = r.height * .5f;
+            if (done) GameUi.Rounded(r, GameUi.Gold, round);
+            else GameUi.Rounded(r, Texture2D.whiteTexture, GameUi.GoldLine, round, Mathf.Max(1f, 1.5f * GameUi.Scale));
+            GameUi.Text(r, text, 13f, done ? GameUi.Ink : GameUi.Muted, TextAnchor.MiddleCenter, true);
+        }
+
+        private static float Flat(Vector3 gap) => gap.x * gap.x + gap.z * gap.z;
+    }
+}

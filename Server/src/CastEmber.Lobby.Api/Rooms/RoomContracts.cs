@@ -34,7 +34,8 @@ public sealed record JoinRoomRequest(string? Password);
 /// <param name="Address">방장의 같은 공유기용 IP. Mirror NetworkManager.networkAddress에 넣을 값.</param>
 /// <param name="OnlineAddress">방장의 인터넷용 EOS 주소. 없으면 null. 참가자 PC가 EOS를 쓸 수 있으면 이쪽으로 접속한다(다른 공유기에서도 됨).</param>
 /// <param name="Ticket">참가표. 방장 PC에 접속할 때 내밀면 방장이 로비 API로 확인한다(RoomOptions.TicketSeconds 동안).</param>
-public sealed record JoinRoomResponse(string Address, int Port, string Ticket, string? OnlineAddress = null);
+/// <param name="Seed">방장 월드의 섬 시드. 이미 출발한 방에 온 사람이 방장에게 접속하기 전에 섬을 미리 계산하는 데 쓴다. 월드 없이 만든 방이면 0.</param>
+public sealed record JoinRoomResponse(string Address, int Port, string Ticket, string? OnlineAddress = null, long Seed = 0);
 
 /// <summary>
 /// 섬에서 끊긴 참가자가 "돌아가도 되나요?"를 물었을 때의 답. 방장이 돌아올 때까지 몇 초마다 다시 묻는다.

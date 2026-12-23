@@ -50,6 +50,18 @@ namespace ProjectCE.Features.Outgame
             SetActive(_passwordPopup, false);
         }
 
+        public override void OnEscape()
+        {
+            if (_pending != null)
+            {
+                CancelPopup();
+            }
+            else
+            {
+                Flow.BackToMainMenu();
+            }
+        }
+
         // 비밀번호 팝업이 떠 있으면 실패(비밀번호 틀림, 방이 닫힘 등)를 팝업 안에 보인다.
         public override bool HandlesError(string code) => _pending != null;
 

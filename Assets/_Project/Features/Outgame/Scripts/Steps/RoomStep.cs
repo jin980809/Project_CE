@@ -44,7 +44,22 @@ namespace ProjectCE.Features.Outgame
         public ushort Port { get; private set; }
 
         /// <summary>대기실 명단 (방장이 맨 앞).</summary>
-        public IReadOnlyList<RoomMember> Members => _flow.Network.Members;
+        public IReadOnlyList<RoomMember> Members => Late ? _alone : _flow.Network.Members;
+
+        /// <summary>
+        /// 이미 출발한 방에 늦게 왔는지. 방장 PC는 대기실을 닫고 섬을 열어 두어서 대기실로 접속할 수 없다.
+        /// 그래서 접속하지 않고 대기실에 혼자 있다가, 섬 준비가 끝나면 직접 출발한다(기획 C02).
+        /// </summary>
+        public bool Late { get; private set; }
+
+        /// <summary>명단에서 내 번호. 아직 모르면 -1.</summary>
+        public int MyId => Late ? LateId : _flow.Network.MyId;
+
+        private const int LateId = 1;
+        private RoomMember[] _alone = Array.Empty<RoomMember>();
+
+        // 늦게 온 참가자가 출발할 때 입장을 다시 확인하는 데 쓴다. 방에서 나오면 지운다.
+        private string _password;
 
         /// <summary>비공개 방인지. 방을 열 때만 정하고, 바꾸려면 방을 다시 연다(12/11 결정).</summary>
         public bool IsPrivate { get; private set; }
@@ -54,14 +69,33 @@ namespace ProjectCE.Features.Outgame
 
         public const int DefaultMaxPlayers = RoomLimits.MaxPlayers;
 
-        /// <summary>방장이 출발했는지. 참가자는 출발 뒤에 들어와도 준비하면 합류한다.</summary>
-        public bool GameStarted => _flow.Network.GameStarted;
+        /// <summary>방장이 출발했는지. 참가자는 출발 뒤에 들어와도 합류할 수 있다(<see cref="Late"/>).</summary>
+        public bool GameStarted => Late || _flow.Network.GameStarted;
 
         /// <summary>내가 준비했는지. (참가자만. 방장은 준비 없이 출발한다)</summary>
         public bool IsReady { get; private set; }
 
-        /// <summary>방장: 참가자가 모두 준비했으면 출발할 수 있다. (혼자여도 출발 가능)</summary>
-        public bool CanStart => IsHost && !GameStarted && Members.Where(m => !m.IsHost).All(m => m.Ready);
+        /// <summary>내 PC의 섬 미리 계산 진행률(0~1). 계산할 것이 없으면 1.</summary>
+        public float PrepProgress
+        {
+            get
+            {
+                if (IsHost)
+                {
+                    return IslandPrebuild.Progress(WorldLaunch.Seed);
+                }
+
+                // 방장이 seed를 알려 주기 전이면 아직 시작도 못 했다.
+                return Map.State == WaitingMap.Kind.Loading ? 0f
+                    : Map.GenVersion != WorldLaunch.GenVersion ? 1f : IslandPrebuild.Progress(Map.Seed);
+            }
+        }
+
+        /// <summary>섬 미리 계산이 끝났는지. 끝나야 준비·출발할 수 있다(선착장 기획, 12-23 다시 확인).</summary>
+        public bool Prepared => PrepProgress >= 1f;
+
+        /// <summary>방장: 섬 준비가 끝났고 참가자가 모두 준비했으면 출발할 수 있다. (혼자여도 출발 가능)</summary>
+        public bool CanStart => IsHost && !GameStarted && Prepared && Members.Where(m => !m.IsHost).All(m => m.Ready);
 
         /// <summary>방장: 마지막 하트비트 결과. 실패하면 실패 코드 (방이 목록에서 빠질 수 있음).</summary>
         public string LastHeartbeatError { get; private set; }
@@ -128,7 +162,7 @@ namespace ProjectCE.Features.Outgame
             }
         }
 
-        internal async Task EnterAsGuestAsync(RoomSummary room, JoinRoomResult target)
+        internal async Task EnterAsGuestAsync(RoomSummary room, JoinRoomResult target, string password)
         {
             IsHost = false;
             IsReady = false;
@@ -144,16 +178,21 @@ namespace ProjectCE.Features.Outgame
             _ticket = target.Ticket;
             Map = new WaitingMap(WaitingMap.Kind.Loading);
 
+            _flow.Wardrobe.LoadFromAccount();
+
             // 이미 출발한 방: 방장 PC는 대기실을 닫고 같은 포트로 섬 방을 열어 두었다. 대기실로 접속하면 섬 쪽이
-            // 알아듣지 못해 바로 끊으므로, 대기실을 건너뛰고 참가표를 들고 섬 접속으로 바로 간다.
+            // 알아듣지 못해 바로 끊으므로, 접속하지 않고 섬만 준비한다. 시드는 방장 대신 서버가 알려 준 것을 쓴다.
             if (room.InProgress)
             {
-                IsReady = true;
-                _flow.JoinRunningIsland();
+                Late = true;
+                _password = password;
+                _alone = new[] { new RoomMember(LateId, _flow.Me?.Nickname, false, false, _flow.Wardrobe.Look) };
+                Map = new WaitingMap(WaitingMap.Kind.Unknown, target.Seed, WorldLaunch.GenVersion);
+                IslandPrebuild.Request(target.Seed);
+                await _flow.AfterEnterRoom();
                 return;
             }
 
-            _flow.Wardrobe.LoadFromAccount();
             _flow.Network.StartClient(Address, (ushort)target.Port, _flow.Me?.Nickname, _ticket, _flow.Wardrobe.Look);
             await _flow.AfterEnterRoom();
         }
@@ -237,14 +276,54 @@ namespace ProjectCE.Features.Outgame
         /// <summary>참가자: 준비 / 준비 취소. 방장이 이미 출발했으면 준비하는 순간 합류한다.</summary>
         public void SetReady(bool ready)
         {
-            if (IsHost)
+            if (IsHost || (ready && !Prepared))
             {
+                return;
+            }
+
+            if (Late)
+            {
+                _flow.Run(JoinIslandAsync);
                 return;
             }
 
             IsReady = ready;
             _flow.Network.SetReady(ready);
             _flow.NotifyChanged();
+        }
+
+        // 늦게 온 참가자: 섬으로 출발. 대기실에 있는 동안 방이 닫히거나 가득 찼을 수 있고, 참가표도 30분이면 만료되므로
+        // 서버에 입장을 다시 확인하고 새 주소와 참가표를 받는다.
+        private async Task JoinIslandAsync()
+        {
+            var room = RoomId;
+            JoinRoomResult target;
+            try
+            {
+                target = await _flow.Api.JoinRoomAsync(room, _password);
+            }
+            catch (ApiException e) when (e.Code == ApiErrorCodes.RoomNotFound)
+            {
+                // 방이 닫혔다. 더 기다릴 것이 없으니 방 목록으로 돌려보낸다(실패 문구는 Run이 띄운다).
+                if (RoomId == room)
+                {
+                    await LeaveAsync();
+                }
+
+                throw;
+            }
+
+            // 기다리는 동안 로그아웃되는 등으로 방에서 나왔다.
+            if (RoomId != room || !Late)
+            {
+                return;
+            }
+
+            Address = OnlineSession.PickAddress(target.Address, target.OnlineAddress);
+            Port = (ushort)target.Port;
+            _ticket = target.Ticket;
+            IsReady = true;
+            _flow.JoinRunningIsland();
         }
 
         /// <summary>방장: 출발. 준비한 참가자와 함께 인게임으로 간다.</summary>
@@ -333,6 +412,9 @@ namespace ProjectCE.Features.Outgame
             WorldLaunch.Clear();
             IsHost = false;
             IsReady = false;
+            Late = false;
+            _password = null;
+            _alone = Array.Empty<RoomMember>();
             Launched = false;
             RoomId = 0;
             World = null;
