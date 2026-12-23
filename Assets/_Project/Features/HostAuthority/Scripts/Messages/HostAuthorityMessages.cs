@@ -135,7 +135,7 @@ namespace ProjectCE.Features.HostAuthority
 
         /// <summary>
         /// 방장 → 그 참가자: 회수 결과. 허락이면 방장이 자기 섬에서 지웠고(모두에게 철거 소식이 감),
-        /// 돌려받을 재료(Types·Counts)를 참가자가 가방에 넣는다. 상자 안 물건은 방장이 자기 사본을 바닥에 쏟는다.
+        /// 재료도 방장이 그 사람 앞 바닥에 떨어뜨렸다. Types·Counts는 안내 문구용이라 가방에 넣지 않는다. 상자 안 물건은 방장이 자기 사본을 바닥에 쏟는다.
         /// </summary>
         public struct RemoveResult : NetworkMessage
         {
