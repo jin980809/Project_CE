@@ -399,15 +399,29 @@ namespace ProjectCE.Features.Inventory
                 hover = can ? "좌클릭: " + recipe.Name + (amount > 1 ? " " + amount + "개" : "") + " 만들어 가방에 넣기" : complete ? reason : "아직 채워지지 않은 부분이 있어요";
                 if (can && e.type == EventType.MouseDown && e.button == 0)
                 {
-                    // 올려 둔 재료를 가방에 되돌린 뒤 보통 제작으로 만든다(멀티에서는 방장이 가방 사본으로 판정).
-                    // 거절되면 재료는 가방에 그대로 있고, 다시 넣으면 된다.
-                    ReturnAll();
-                    _crafter.TryCraftNow(recipe, _batch);
+                    Make(recipe);
                     UiSound.Click();
                     e.Use();
                 }
             }
             return Message(area, s) ?? hover;
+        }
+
+        // 올려 둔 재료를 가방에 되돌린 뒤 보통 제작으로 만든다(멀티에서는 방장이 가방 사본으로 판정).
+        // 바로 막히면(가방이 가득 참 등) 되돌린 재료를 다시 올려, 가방을 비우고 만들기만 누르면 되게 한다(12-28).
+        // 방장이 나중에 거절하면 재료는 가방에 그대로 있고, 다시 넣으면 된다.
+        private void Make(CraftingRecipe recipe)
+        {
+            // 재료를 올린 뒤 가방이 차서 되돌릴 자리가 없으면, 되돌리다 발밑에 쏟지 않고 여기서 멈춘다.
+            if (!_store.FitsAll(_placed))
+            {
+                _crafter.ShowMessage(Crafter.BagFull);
+                return;
+            }
+            var put = new List<KeyValuePair<ResourceType, int>>(_placed);
+            ReturnAll();
+            if (_crafter.TryCraftNow(recipe, _batch)) return;
+            foreach (var pair in put) Add(pair.Key, pair.Value);
         }
 
         private bool StepButton(Rect rect, string label, bool enabled, Event e, ref string hover, string tip)
@@ -425,9 +439,12 @@ namespace ProjectCE.Features.Inventory
 
         private string Message(Rect area, float s)
         {
-            string message = Time.unscaledTime < _noticeUntil ? _notice : _crafter != null ? _crafter.Message : null;
+            string message = _crafter != null ? _crafter.Message : null;
+            // 가방이 가득 찼다는 것은 재료 안내보다 먼저, 빨갛게 보인다.
+            bool full = message == Crafter.BagFull;
+            if (!full && Time.unscaledTime < _noticeUntil) message = _notice;
             if (message == null) return null;
-            _small.normal.textColor = Accent;
+            _small.normal.textColor = full ? Short : Accent;
             GUI.Label(new Rect(area.x, area.yMax - 22 * s, area.width, 20 * s), message, Centered(_small));
             return null;
         }

@@ -20,6 +20,9 @@ namespace ProjectCE.Features.Inventory
         private string _message;
         private float _messageUntil;
 
+        /// <summary>결과가 들어갈 자리가 없어 만들지 않았을 때의 안내. 제작 창이 열려 있어도 화면 알림으로 크게 띄운다(12-28 사용자).</summary>
+        public const string BagFull = "가방이 가득 차서 만들 수 없어요";
+
         // 한 번이라도 만들어 본 제작법(12-15 사용자: 만들어 본 것은 + - 로 여러 개 만들 수 있다). 섬 세이브에 사람마다 남는다.
         private readonly HashSet<string> _known = new HashSet<string>();
 
@@ -88,8 +91,8 @@ namespace ProjectCE.Features.Inventory
                         reason = "재료가 모자라요";
                         break;
                     }
-                // 결과가 들어갈 자리가 없으면 만들지 않고 알리기만 한다(12-23 사용자).
-                if (reason == null && _store.SpaceFor(recipe.Output) < recipe.OutputAmount * count) reason = "가방이 가득 찼어요";
+                // 결과가 들어갈 자리가 없으면 만들지 않고 알리기만 한다(12-23 사용자). 재료를 쓰면 비는 칸도 자리로 친다(12-28).
+                if (reason == null && !_store.FitsAfterSpending(recipe.CostsFor(count), recipe.Output, recipe.OutputAmount * count)) reason = BagFull;
             }
             return reason == null;
         }
@@ -114,7 +117,12 @@ namespace ProjectCE.Features.Inventory
             }
             // 로컬 멀티 참가자: 방장 사본에 재료가 있는지 먼저 묻는다(방장 판정 C8). 허락이 오면 그때 재료를 빼고 시작한다.
             if (HostAuthority.HostAuthorityClient.RequestCraft(recipe.Id, 1,
-                    () => { if (this != null && Current == null && CanCraft(recipe, out _)) Begin(recipe); },
+                    () =>
+                    {
+                        if (this == null) return;
+                        if (CanCraft(recipe, out var why)) Begin(recipe);
+                        else ShowMessage(why);
+                    },
                     denied => { if (this != null) ShowMessage(HostAuthority.RejectReasons.Korean(denied)); }))
                 return true;
             return Begin(recipe);
@@ -133,7 +141,13 @@ namespace ProjectCE.Features.Inventory
                 return false;
             }
             if (HostAuthority.HostAuthorityClient.RequestCraft(recipe.Id, count,
-                    () => { if (this != null && Current == null && CanCraft(recipe, out _, count)) CompleteNow(recipe, count); },
+                    () =>
+                    {
+                        if (this == null) return;
+                        // 방장 답을 기다리는 사이 가방이 찼을 수도 있다.
+                        if (CanCraft(recipe, out var why, count)) CompleteNow(recipe, count);
+                        else ShowMessage(why);
+                    },
                     denied => { if (this != null) ShowMessage(HostAuthority.RejectReasons.Korean(denied)); }))
                 return true;
             return CompleteNow(recipe, count);
@@ -233,12 +247,13 @@ namespace ProjectCE.Features.Inventory
             _worker?.EndCraft();
         }
 
-        private void ShowMessage(string message)
+        /// <summary>안내를 띄운다. 조립 창이 재료를 들고 있어 제작을 시작하기 전에 막힐 때도 쓴다.</summary>
+        public void ShowMessage(string message)
         {
             _message = message;
-            _messageUntil = Time.unscaledTime + 2f;
+            _messageUntil = Time.unscaledTime + (message == BagFull ? 3f : 2f);
             // 제작 창이 열려 있으면 창 안에 보이고, 닫혀 있으면(걸으면서 만드는 중 등) 화면 알림으로 띄운다.
-            if (!PlayerFocus.CursorWanted) ProjectCE.Shared.UI.GameNotice.Post(message);
+            if (!PlayerFocus.CursorWanted || message == BagFull) ProjectCE.Shared.UI.GameNotice.Post(message);
         }
 
         private void OnDisable()
