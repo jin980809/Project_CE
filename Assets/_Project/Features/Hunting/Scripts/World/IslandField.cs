@@ -3819,7 +3819,7 @@ namespace ProjectCE.Features.Hunting
             return world.Obstacle(new Ray(a, way), length) || world.Obstacle(new Ray(b, -way), length);
         }
 
-        // Nearest tree, rock, ground, rabbit or living rat on the way from one point to another.
+        // Nearest tree, rock, ground, player-built thing, rabbit or living rat on the way from one point to another.
         bool HitAlong(Vector3 from, Vector3 to, out Vector3 point, out Hare struck, out FieldRat struckRat, out TreeCritters.Critter struckCritter,
             out FieldBoar struckBoar, out FieldWolf struckWolf, out FieldDeer struckDeer, out FieldWolfPup struckPup)
         {
@@ -3838,6 +3838,7 @@ namespace ProjectCE.Features.Hunting
             if (nearest < .0001f) return false;
             if (world.Obstacle(ray, out var hit, nearest)) { found = true; nearest = hit.distance; point = hit.point; }
             if (world.Ground(ray, out hit, nearest)) { found = true; nearest = hit.distance; point = hit.point; }
+            if (BuiltOnWay(ray, out hit, nearest)) { found = true; nearest = hit.distance; point = hit.point; }
             foreach (var h in hares)
             {
                 float s = h.body.lossyScale.z;
