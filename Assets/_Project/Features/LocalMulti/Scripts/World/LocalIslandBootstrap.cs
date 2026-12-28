@@ -76,6 +76,8 @@ namespace ProjectCE.Features.LocalMulti
 
         private IEnumerator BuildIsland()
         {
+            // 날씨는 섬 시드와 날짜로 정해지므로 방장·참가자가 따로 주고받지 않아도 같다.
+            WorldWeather.Seed = LocalSession.Seed;
             var steps = _world.BuildSteps(LocalSession.Seed);
             bool finishing = false;
             while (true)

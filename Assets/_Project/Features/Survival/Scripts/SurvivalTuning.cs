@@ -99,6 +99,8 @@ namespace ProjectCE.Features.Survival
         [SerializeField] private float _sunnyRestTarget = 37.8f;
         [Tooltip("밤에 따뜻하지 않은 곳에서 쉬면 그때 목표 체온에 더한다.")]
         [SerializeField] private float _coldRestOffset = -.4f;
+        [Tooltip("쉼터(지붕 + 벽 3면) 안에서 목표 체온에 더한다(°C). GDD 5-1, 시트에 없음.")]
+        [SerializeField, Min(0f)] private float _shelterBonus = 1f;
         [SerializeField] private float _minTarget = 30, _maxTarget = 40;
         [Tooltip("고체온이 이만큼 이어지면 체력이 줄기 시작한다(초). 시트 HPLossDelay는 저체온에 쓰고, 고체온은 기획서가 '일정 시간'이라 임시값.")]
         [FormerlySerializedAs("_temperatureDamageDelay")]
@@ -246,6 +248,7 @@ namespace ProjectCE.Features.Survival
         public const float HypothermiaWarmScale = 2f;
         public float HypothermiaWarmPerSecond => WarmPerSecond * HypothermiaWarmScale;
         public float CoolPerSecond => (BodyTemp.ChangePerMinValue ?? 0) / 60f;
+        public float ShelterBonus => _shelterBonus;
         public float MinTarget => _minTarget;
         public float MaxTarget => _maxTarget;
         public float HypothermiaAt => Hundredth(BodyTemp.LowThreshold) ?? float.NegativeInfinity;

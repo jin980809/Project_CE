@@ -88,6 +88,11 @@ namespace ProjectCE.Features.Hunting
         {
             clock += dt;
             float strength = fire.Strength;
+            // 폭풍우에 꺼졌으면 자루만 남는다.
+            bool lit = strength > 0;
+            if (flame.gameObject.activeSelf != lit) flame.gameObject.SetActive(lit);
+            glow.enabled = lit;
+            if (!lit) return;
             float flicker = .85f + .1f * Mathf.Sin(clock * 13) + .07f * Mathf.Sin(clock * 29.3f + .7f);
             flame.localScale = new Vector3(1 + .1f * Mathf.Sin(clock * 10.3f), flicker * 1.1f, 1 + .1f * Mathf.Cos(clock * 8.1f)) * Mathf.Lerp(.35f, 1, strength);
             flame.rotation = Quaternion.Euler(0, clock * 60, 0);

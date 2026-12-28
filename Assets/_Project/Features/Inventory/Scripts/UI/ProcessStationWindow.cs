@@ -197,7 +197,7 @@ namespace ProjectCE.Features.Inventory
             var fire = Fire;
             if (fire.WoodSpace <= 0)
             {
-                Notice("장작이 가득 찼어요 (연료 " + FireSource.Duration(fire.Fuel) + ")");
+                Notice(fire.Battered ? fire.FullText : "장작이 가득 찼어요 (연료 " + FireSource.Duration(fire.Fuel) + ")");
                 return;
             }
             if (_bag.TakeFrom(index, 1) <= 0) return;

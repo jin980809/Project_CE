@@ -48,7 +48,7 @@ namespace ProjectCE.Features.Hunting
         bool NearPlacedTorch(float range)
         {
             foreach (var placed in PlacedTorch.All)
-                if ((placed.transform.position - _player.position).sqrMagnitude < range * range) return true;
+                if (placed.Lit && (placed.transform.position - _player.position).sqrMagnitude < range * range) return true;
             return false;
         }
 

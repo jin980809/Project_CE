@@ -288,6 +288,7 @@ namespace ProjectCE.Features.HostAuthority
                 Msg.RemoveKind.Board => Find(PlacedBoard.All, msg.TargetId),
                 Msg.RemoveKind.Lookout => Find(FieldLadder.All, msg.TargetId),
                 Msg.RemoveKind.Raft => Find(FieldRaft.All, msg.TargetId),
+                Msg.RemoveKind.Campfire => Find(PlacedCampfire.All, msg.TargetId),
                 _ => null,
             };
             return target != null ? target.transform.position : Vector3.zero;
@@ -349,6 +350,14 @@ namespace ProjectCE.Features.HostAuthority
                     refund.AddRange(raft.Demolish());
                     return null;
                 }
+                case Msg.RemoveKind.Campfire:
+                {
+                    var fire = Find(PlacedCampfire.All, msg.TargetId);
+                    if (fire == null) return RejectReasons.NotFound;
+                    if (!Reach(conn, fire.DistanceTo, ReachRule.Remove)) return RejectReasons.TooFar;
+                    refund.AddRange(fire.Demolish()); // 방장 사본의 음식·물을 바닥에 쏟는다
+                    return null;
+                }
                 default:
                     return RejectReasons.BadValue;
             }
@@ -370,6 +379,7 @@ namespace ProjectCE.Features.HostAuthority
             PlacedBoard board => board.NetId,
             FieldLadder ladder => ladder.NetId,
             FieldRaft raft => raft.NetId,
+            PlacedCampfire fire => fire.NetId,
             _ => 0,
         };
 
