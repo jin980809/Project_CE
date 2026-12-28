@@ -18,7 +18,7 @@ namespace ProjectCE.Features.Dock
     public sealed class DockPractice : MonoBehaviour
     {
         // 섬의 값과 같게: ResourceGatherer 줍기 반경, LadderBuilder 설치 시간, IslandField 회수 시간·사다리 간격.
-        private const float PickupRadius = 2f, PickupHeight = 2f, PickupGap = .1f;
+        private const float PickupRadius = 2f, PickupHeight = 1.5f, PickupGap = .1f;
         private const float BuildSeconds = 4f, ReclaimSeconds = .5f, LadderClearance = 1.5f;
         private const float ProbeMove = .3f, ProbeTurn = 12f;
 
@@ -54,6 +54,9 @@ namespace ProjectCE.Features.Dock
         private Material _ghostMaterial;
 
         private static bool MenuOpen => DockLobby.Room != null && DockLobby.Room.MenuOpen;
+
+        // 키 안내(지금 할 일)는 계정 첫 판에만. 도장과 가진 재료는 늘 보인다.
+        private static bool Guided => DockLobby.Room == null || DockLobby.Room.FirstGame;
 
         private bool CanCraft => _wood >= _woodCost && _rope >= _ropeCost;
         private bool AtWorkbench => _workbench != null && Flat(_workbench.position - _walker.transform.position) < CraftReach * CraftReach
@@ -376,14 +379,14 @@ namespace ProjectCE.Features.Dock
         private void Panel()
         {
             float s = GameUi.Scale, w = 270f * s, pad = 14f * s;
-            string goal = Goal();
-            float goalHeight = GameUi.TextHeight(goal, 13f, w - pad * 2f);
+            string goal = Guided ? Goal() : null;
+            float goalHeight = goal != null ? GameUi.TextHeight(goal, 13f, w - pad * 2f) : 0f;
             var box = new Rect(16f * s, 16f * s, w, 40f * s + goalHeight + 34f * s);
             GameUi.Rounded(box, new Color(GameUi.Ink.r, GameUi.Ink.g, GameUi.Ink.b, .8f), 10f * s);
             GameUi.Text(new Rect(box.x + pad, box.y + 8f * s, w, 26f * s), "사다리 연습", 15f, GameUi.Gold, TextAnchor.MiddleLeft, true);
             StampMark(new Rect(box.xMax - pad - 58f * s, box.y + 8f * s, 26f * s, 26f * s), "1", _lowStamp);
             StampMark(new Rect(box.xMax - pad - 26f * s, box.y + 8f * s, 26f * s, 26f * s), "2", _highStamp);
-            GameUi.Text(new Rect(box.x + pad, box.y + 40f * s, w - pad * 2f, goalHeight), goal, 13f, GameUi.Paper, TextAnchor.UpperLeft, false, true);
+            if (goal != null) GameUi.Text(new Rect(box.x + pad, box.y + 40f * s, w - pad * 2f, goalHeight), goal, 13f, GameUi.Paper, TextAnchor.UpperLeft, false, true);
             GameUi.Text(new Rect(box.x + pad, box.yMax - 28f * s, w - pad * 2f, 20f * s), $"나무 {_wood}   줄 {_rope}   사다리 {_ladders}", 12f, GameUi.Muted, TextAnchor.MiddleLeft);
         }
 

@@ -109,6 +109,9 @@ namespace ProjectCE.Features.Survival
         /// <summary>피로가 막은 최대 스태미나(0 ~ FatigueMax). 하루 동안 안 자면 쌓인다.</summary>
         public float Fatigue { get; private set; }
 
+        // 켜진 횃불을 손에 들고 있는지(TickNeeds가 적음).
+        bool torchHeld;
+
         // 마지막으로 잔 뒤 깨어 있던 시간(초)과 지금 침대에 누워 있던 시간(초).
         float awake;
 
@@ -140,9 +143,10 @@ namespace ProjectCE.Features.Survival
             }
         }
 
-        /// <summary>스태미나 회복 배율. 쉬면 빨라지고, 허기·탈수·저체온이면 곱해서 느려진다(겹치면 0.6 × 0.4처럼).</summary>
+        /// <summary>스태미나 회복 배율. 쉬거나 횃불을 들고 있으면 빨라지고, 허기·탈수·저체온이면 곱해서 느려진다(겹치면 0.6 × 0.4처럼).</summary>
         public float StaminaRegenScale(RestPose pose) => Tuning.RestStaminaRegen(pose)
-            * (Starving ? Tuning.HungryStaminaRegen : 1) * (Dehydrated ? Tuning.ThirstyStaminaRegen : 1) * (Cold ? Tuning.ColdStaminaRegen : 1);
+            * (Starving ? Tuning.HungryStaminaRegen : 1) * (Dehydrated ? Tuning.ThirstyStaminaRegen : 1) * (Cold ? Tuning.ColdStaminaRegen : 1)
+            * (torchHeld ? Tuning.TorchStaminaRegen : 1);
 
         /// <summary>스태미나 소모 배율. 고체온·탈수의 증가분은 더한다(둘 다면 1.8배).</summary>
         public float StaminaCostScale => 1 + (Hot ? Tuning.HeatStaminaCost : 0) + (Dehydrated ? Tuning.ThirstyStaminaCost : 0);
@@ -160,22 +164,22 @@ namespace ProjectCE.Features.Survival
 
         /// <summary>
         /// 포만감·수분·상태이상·체온·피로를 한 프레임 진행하고 그 결과로 체력·스태미나에 반영합니다. 기절해 있으면 아무것도 하지 않습니다.
-        /// restPlace: 쉬고 있을 때 그 장소의 체온 목표(쉬지 않으면 None).
+        /// torchHeld: 켜진 횃불을 손에 듦(저체온을 막고 스태미나 회복 2배). warmTorch: 가까운 다른 횃불의 온기를 받음. sheltered: 쉼터 안.
         /// weather: 날씨(비·폭풍우는 목표 체온을 낮춘다). 날씨 시스템이 생기기 전에는 맑음.
         /// inBed: 침대에 누워 있는 중. BedRecoverSeconds에 걸쳐 피로가 서서히 풀린다.
         /// </summary>
-        public void TickNeeds(float dt, RestPose pose, bool running, bool walking, bool night, bool nearFire, bool torchHeld, SurvivorTemperature.Rest restPlace,
+        public void TickNeeds(float dt, RestPose pose, bool running, bool walking, bool night, bool nearFire, bool torchHeld, bool warmTorch, bool sheltered,
             SurvivorTemperature.Weather weather = SurvivorTemperature.Weather.Clear, TravelWear clothing = default, bool inWater = false, bool inBed = false)
         {
             // 기믹 카메라 연출을 보는 동안은 허기·출혈·체온이 흐르지 않는다(12-16).
             if (GimmickCutscene.Protecting) return;
             if (Health.Fainted) return;
+            this.torchHeld = torchHeld;
             float activity = Activity(pose, running, walking);
             Hunger.Tick(dt, activity);
             Thirst.Tick(dt, activity * (night ? 1 : Tuning.DayThirstScale));
             Effects.Tick(dt, Tuning.RestIllness(pose));
-            // 12-21: 중독의 열은 없어졌다.
-            Warmth.Tick(dt, night, nearFire, torchHeld, restPlace, 0, weather, clothing, inWater);
+            Warmth.Tick(dt, night, nearFire, torchHeld, warmTorch, sheltered, weather, clothing, inWater);
             TickFatigue(dt, inBed);
             Health.Drain((Hunger.HealthDrain + Thirst.HealthDrain + Warmth.HealthDrain + Effects.HealthDrain) * dt);
             Health.Cover(Effects.PoisonCover);
@@ -189,7 +193,7 @@ namespace ProjectCE.Features.Survival
         }
 
         // 하루(낮+밤) 동안 침대에서 안 자면 피로가 초당 FatigueRate씩 쌓인다. 침대에 누우면 BedRecoverSeconds에 걸쳐 풀린다.
-        // 쉼터 맨바닥에서 자기(4분)는 바닥에 눕는 동작이 아직 없어 넣지 않았다.
+        // 맨바닥에서는 풀리지 않는다(GDD 5-4).
         void TickFatigue(float dt, bool inBed)
         {
             if (inBed)
@@ -276,7 +280,7 @@ namespace ProjectCE.Features.Survival
         }
 
         /// <summary>
-        /// 동료가 깨웠을 때(H-03). HP는 거점이면 AllyReviveHealth, 쓰러진 자리면 AllyFieldReviveHealth 비율(12-17), 체온·상태이상은 처음으로.
+        /// 동료가 깨웠을 때(H-03). HP는 쉼터 안이면 AllyReviveHealth, 밖이면 AllyFieldReviveHealth 비율(12-17), 체온·상태이상은 처음으로.
         /// 포만감·수분은 깨어날 때 값보다 많으면 그대로 둔다(굶어 쓰러진 사람이 바로 다시 쓰러지지 않을 만큼만 채움).
         /// </summary>
         public void ReviveByAlly(bool atBase = true)

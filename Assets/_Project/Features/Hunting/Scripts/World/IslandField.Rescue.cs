@@ -111,7 +111,7 @@ namespace ProjectCE.Features.Hunting
                 if (Effects.Bleeding) faintConditions |= SurvivalCondition.Bleed;
                 if (Effects.Fracture) faintConditions |= SurvivalCondition.Fracture;
             }
-            // 줍던 동작이 끝난 뒤의 가방을 센다. WakeAtBase(KeepOnlyEquipment)가 지우는 것과 같은 기준.
+            // 줍던 동작이 끝난 뒤의 가방을 센다. WakeAtBase(SpillAndKeepEquipment)가 쏟는 것과 같은 기준.
             if (Dead && !lostRead && !Picking)
             {
                 lostRead = true;
@@ -370,7 +370,7 @@ namespace ProjectCE.Features.Hunting
                     : !Dead ? null
                     : EveryoneDown ? "오늘 한 일이 사라져요"
                     : hungOrder.Count > 0 ? "매단 짐승도 잃고, 장비는 남아요"
-                    : lostItems.Count > 0 ? "장비는 그대로 남아요" : null,
+                    : lostItems.Count > 0 ? "장비는 그대로 남고, 재료는 쓰러진 자리에 5분 동안 남아요" : null,
                 When = faintWhen,
                 Conditions = faintConditions,
                 Drowned = drownedOut,
@@ -401,7 +401,7 @@ namespace ProjectCE.Features.Hunting
             var ally = nearAlly.Value;
             return ally.AtBase
                 ? "[E 길게] " + ally.Name + " 님 깨우기   [E] 업기"
-                : "[E 길게] " + ally.Name + " 님 깨우기   [E] 업기 (거점에서 깨우면 체력이 더 많이 차요)";
+                : "[E 길게] " + ally.Name + " 님 깨우기   [E] 업기 (쉼터 안에서 깨우면 체력이 더 많이 차요)";
         }
 
         void ClearRescue()

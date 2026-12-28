@@ -3,19 +3,15 @@ using UnityEngine;
 
 namespace ProjectCE.Features.Survival
 {
-    // 생존자 체온(통합기획서 6-1, 12-07 확정 R-15·R-16). 수치는 SurvivalTuning.
-    // 목표 체온 방식: 체온은 목표 체온 쪽으로 움직이다가 닿으면 멈춘다. 데워질 때와 식을 때 속도가 다르다(분당 1.0 / 0.6°C).
-    // - 목표 = 맑은 낮 기준 + 밤 보정(비 보정의 1.5배) + 비 또는 폭풍우 보정 + 모닥불·횃불 보정 + 병의 열. MinTarget~MaxTarget으로 자른다.
-    //   폭풍우는 목표를 낮추고, 여행복은 추울 때 체온이 식는 속도를 늦춘다.
-    // - 쉴 때: 정상 장소면 36.5(날씨 무관), 낮에 그늘이 없으면 더 덥고, 밤에 따뜻하지 않으면 그때 목표보다 더 춥다.
-    // - 35.5°C 이하면 저체온, 38.0°C 이상이면 고체온.
+    // 생존자 체온(GDD 5-1). 수치는 SurvivalTuning.
+    // 목표 체온 방식: 체온은 목표 체온 쪽으로 움직이다가 닿으면 멈춘다. 데워질 때 분당 1.0°C, 식을 때 분당 0.6°C로 늘 같다.
+    // - 목표 = 맑은 낮 맨몸 기준 + 옷 + 밤 + (비·폭풍우와 젖음 중 큰 것 하나) + (모닥불·횃불 중 큰 것 하나) + 쉼터. MinTarget~MaxTarget으로 자른다.
+    //   환경은 목표 체온만 바꾸고 변하는 속도는 바꾸지 않는다.
+    // - 35.5°C 이하면 저체온, 38.0°C 이상이면 고체온. 횃불을 손에 들고 있으면 저체온에 걸리지 않는다.
     //   저체온이 30초 이어지면 초당 0.6 × (35.5 − 목표 체온)만큼 HP가 준다(목표가 낮을수록, 즉 날씨가 험할수록 빨리, 초당 1까지 12-22).
-    //   고체온은 예전 규칙 그대로(일정 시간 뒤 고정량).
-    //   (이동·작업 속도 감소는 SurvivorVitals가 Condition을 읽어 넣는다.)
+    //   고체온은 60초 뒤부터 고정량.
     public sealed class SurvivorTemperature
     {
-        public enum Rest { None, Normal, Sunny, Cold }
-
         public enum State { Normal, Hypothermia, Hyperthermia }
 
         // 날씨. 날씨 시스템(S-03)이 생기기 전에는 늘 맑음.
@@ -77,45 +73,24 @@ namespace ProjectCE.Features.Survival
         /// <summary>물속에 있거나 아직 젖어 있는지. 젖어 있으면 목표 체온이 내려간다.</summary>
         public bool Wet => wetLeft > 0;
 
-        /// <summary>지금 물속에 있는지(Tick에 넘긴 값). 젖음보다 목표 체온이 더 내려간다.</summary>
+        /// <summary>지금 물속에 있는지(Tick에 넘긴 값).</summary>
         public bool InWater { get; private set; }
 
-        // inWater: 물속에 서 있거나 헤엄치는 중(연못에 숨기 페널티, 12-15). 낮에는 목표가 조금만, 밤에는 크게 내려간다. 나오면 WetSeconds 동안 젖어 있고 불 곁에서는 빨리 마른다.
-        public void Tick(float dt, bool night, bool nearFire, bool torch, Rest rest, float fever, Weather weather = Weather.Clear, TravelWear clothing = default, bool inWater = false)
+        // torchHeld: 켜진 횃불을 손에 듦. warmTorch: 내 횃불이나 가까운 횃불(동료가 든 것, 세운 것)의 온기를 받음. sheltered: 쉼터 안.
+        // inWater: 물속에 서 있거나 헤엄치는 중. 나오면 WetSeconds 동안 젖어 있고 모닥불 곁에서는 빨리 마른다.
+        public void Tick(float dt, bool night, bool nearFire, bool torchHeld, bool warmTorch, bool sheltered, Weather weather = Weather.Clear, TravelWear clothing = default, bool inWater = false)
         {
             InWater = inWater;
             if (inWater) wetLeft = tuning.WetSeconds;
-            else if (wetLeft > 0) wetLeft = Mathf.Max(0, wetLeft - dt * (nearFire || torch ? tuning.FireDryScale : 1));
-            float outside = tuning.BaseTarget + (night ? tuning.NightOffset : 0) + WeatherOffset(weather);
-            float target;
-            switch (rest)
-            {
-                case Rest.Normal: target = tuning.BaseTarget; break;
-                case Rest.Sunny:
-                    target = tuning.SunnyRestTarget;
-                    if (!night && weather == Weather.Clear)
-                        target -= Mathf.Max(0, target - tuning.BaseTarget) * (1f - clothing.DirectSunHeatMultiplier);
-                    break;
-                case Rest.Cold: target = outside + tuning.ColdRestOffset; break;
-                default:
-                    target = outside;
-                    if (nearFire) target += tuning.FireBonus;
-                    else if (torch) target += tuning.TorchBonus;
-                    break;
-            }
-            // 낮에는 물에 들어가도 조금만 내려간다(12-15). 밤 값은 예전 그대로.
-            if (inWater) target += tuning.InWaterOffset(night);
-            else if (Wet) target += tuning.WetOffset(night);
-            Target = Mathf.Clamp(target + fever, tuning.MinTarget, tuning.MaxTarget);
-            // 12-18 사용자: 횃불을 들고 있으면 비·밤·물속이어도 저체온 경계 아래로 내려가지 않는다. 이미 저체온이면 경계 바로 위까지 데워진다.
-            if (torch) Target = Mathf.Max(Target, tuning.HypothermiaAt + TorchFloorMargin);
-            float rate = Target > Current ? tuning.WarmPerSecond : tuning.CoolPerSecond;
-            // 12-18 사용자: 저체온에서 데워질 때는 더 빨리 회복한다.
-            if (Target > Current && Current <= tuning.HypothermiaAt) rate = tuning.HypothermiaWarmPerSecond;
-            if (Target < tuning.BaseTarget && Target < Current) rate *= clothing.CoolingMultiplier;
-            // 물속에서는 빨리 식는다. 방장이 믿어 주는 체온 변화 빠르기(데워짐·식음 중 빠른 쪽, HostVitalsServer)를 넘지 않게 그 값까지만.
-            if (inWater && Target < Current) rate = Mathf.Max(tuning.WarmPerSecond, tuning.CoolPerSecond);
-            Current = Mathf.MoveTowards(Current, Target, rate * dt);
+            else if (wetLeft > 0) wetLeft = Mathf.Max(0, wetLeft - dt * (nearFire ? tuning.FireDryScale : 1));
+            float target = tuning.BaseTarget + clothing.TargetTemperature(night) + (night ? tuning.NightOffset : 0)
+                + Mathf.Min(WeatherOffset(weather), Wet ? tuning.WetOffset : 0)
+                + Mathf.Max(nearFire ? tuning.FireBonus : 0, torchHeld || warmTorch ? tuning.TorchBonus : 0)
+                + (sheltered ? tuning.ShelterBonus : 0);
+            Target = Mathf.Clamp(target, tuning.MinTarget, tuning.MaxTarget);
+            // 횃불을 들고 있으면 저체온 경계 아래로 내려가지 않는다. 이미 저체온이면 경계 바로 위까지 데워진다.
+            if (torchHeld) Target = Mathf.Max(Target, tuning.HypothermiaAt + TorchFloorMargin);
+            Current = Mathf.MoveTowards(Current, Target, (Target > Current ? tuning.WarmPerSecond : tuning.CoolPerSecond) * dt);
             abnormalTime = Abnormal ? abnormalTime + dt : 0;
             heatLost = Condition == State.Hyperthermia ? heatLost + HealthDrain * dt : 0;
         }

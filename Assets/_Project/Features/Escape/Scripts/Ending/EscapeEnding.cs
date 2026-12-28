@@ -7,8 +7,8 @@ namespace ProjectCE.Features.Escape
 {
     /// <summary>
     /// 떠나기 결과 연출(12-10 임시 엔딩). 방장이 기장에게 '떠난다'를 고르면 모든 PC에서 <see cref="Play"/>가 불린다.
-    /// - 실패(연료통 부족): 화면이 어두워지고 → 실패 문구 → 다시 밝아지며 섬으로 돌아온다(섬 상태는 그대로).
-    /// - 성공(연료통 충분): 화면이 어두워지고 → 성공 문구 → 방에서 나와 로비 씬(LocalLobby)으로 간다. 로비가 열리면 밝아진다.
+    /// - 실패(연료통 부족): 화면이 어두워지고 → 실패 문구 → 다시 밝아지며 섬으로 돌아온다(섬 상태는 그대로). "섬으로" 버튼을 누르면 돌아간다.
+    /// - 성공(연료통 충분): 화면이 어두워지고 → 성공 문구 → "타이틀로"를 누르면 방에서 나와 메인 화면으로 간다. 방장이 누르면 방이 닫히고 모두 나간다(GDD 4-2).
     /// 씬이 바뀌어도 검은 화면이 이어지도록 DontDestroyOnLoad로 둔다. 시간은 timeScale과 상관없이 흐른다.
     /// </summary>
     public sealed class EscapeEnding : MonoBehaviour
@@ -16,6 +16,8 @@ namespace ProjectCE.Features.Escape
         private const string LobbyScene = "LocalLobby";
         // 로비 씬이 이만큼 지나도 안 열리면(나가기 실패 등) 그냥 밝힌다.
         private const float LobbyWaitSeconds = 10f;
+        // 로비 씬은 메인 화면으로 가는 길에 잠깐 거친다. 이만큼 지나도 다음 씬이 안 열리면(로비에서 바로 시작한 테스트) 로비에서 밝힌다.
+        private const float LobbyPassSeconds = 2f;
 
         private enum Phase { FadeOut, Result, Leaving, FadeIn }
 
@@ -32,12 +34,32 @@ namespace ProjectCE.Features.Escape
         {
             var go = new GameObject("EscapeEnding");
             DontDestroyOnLoad(go);
-            go.AddComponent<EscapeEnding>()._success = success;
+            _current = go.AddComponent<EscapeEnding>();
+            _current._success = success;
         }
 
-        private void OnEnable() => SceneManager.activeSceneChanged += OnSceneChanged;
+        private static EscapeEnding _current;
 
-        private void OnDisable() => SceneManager.activeSceneChanged -= OnSceneChanged;
+        /// <summary>방장이 방을 닫는다고 알려 왔다: 버튼을 기다리지 않고 나간다.</summary>
+        public static void LeaveNow()
+        {
+            if (_current != null && _current._phase == Phase.Leaving) return;
+            if (_current != null) _current.Next(Phase.Leaving);
+            Leave();
+        }
+
+        private void OnEnable()
+        {
+            SceneManager.activeSceneChanged += OnSceneChanged;
+            GimmickCutscene.EndingShown = true;
+        }
+
+        private void OnDisable()
+        {
+            SceneManager.activeSceneChanged -= OnSceneChanged;
+            GimmickCutscene.EndingShown = false;
+            if (_phase == Phase.Result) PlayerFocus.CursorNeeded = false;
+        }
 
         private void Update()
         {
@@ -50,13 +72,8 @@ namespace ProjectCE.Features.Escape
                     break;
                 case Phase.Result:
                     _alpha = 1f;
-                    if (_time < T.ResultSeconds) break;
-                    if (_success)
-                    {
-                        Next(Phase.Leaving);
-                        Leave();
-                    }
-                    else Next(Phase.FadeIn);
+                    // 버튼을 누를 수 있게 커서를 꺼내 둔다. 다른 창이 닫히며 커서를 가져가도 다시 꺼낸다.
+                    PlayerFocus.CursorNeeded = true;
                     break;
                 case Phase.Leaving:
                     _alpha = 1f;
@@ -73,6 +90,18 @@ namespace ProjectCE.Features.Escape
             }
         }
 
+        private void Confirm()
+        {
+            if (_phase != Phase.Result) return;
+            PlayerFocus.CursorNeeded = false;
+            if (_success)
+            {
+                Next(Phase.Leaving);
+                Leave();
+            }
+            else Next(Phase.FadeIn);
+        }
+
         private void Next(Phase phase)
         {
             _phase = phase;
@@ -84,17 +113,19 @@ namespace ProjectCE.Features.Escape
             // 커서를 쓰던 창이 있었다면 로비에서 커서가 잠긴 채로 남지 않게 푼다.
             PlayerFocus.CursorNeeded = false;
             if (EscapeFuel.Net != null) EscapeFuel.Net.LeaveToLobby();
-            else SceneManager.LoadScene(LobbyScene);
+            else SceneManager.LoadScene(Application.CanStreamedLevelBeLoaded(SessionLaunch.OutgameScene) ? SessionLaunch.OutgameScene : LobbyScene);
         }
 
         private void OnSceneChanged(Scene from, Scene to)
         {
-            if (_phase == Phase.Leaving) Next(Phase.FadeIn);
+            if (_phase != Phase.Leaving) return;
+            if (to.name == LobbyScene) _time = Mathf.Max(_time, LobbyWaitSeconds - LobbyPassSeconds);
+            else Next(Phase.FadeIn);
         }
 
         private void OnGUI()
         {
-            if (Event.current.type != EventType.Repaint || _alpha <= 0f) return;
+            if (_alpha <= 0f) return;
             GUI.depth = -1000;
             var old = GUI.color;
             GUI.color = new Color(0f, 0f, 0f, _alpha);
@@ -123,7 +154,7 @@ namespace ProjectCE.Features.Escape
             var days = new Rect(box.center.x - 90 * s, box.y + 156 * s, 180 * s, 30 * s);
             GameUi.Well(days);
             GameUi.Text(days, "버틴 일수  " + WorldClock.Day + "일", 13, GameUi.Gold, TextAnchor.MiddleCenter, true);
-            GameUi.Text(new Rect(box.x, box.yMax - 40 * s, box.width, 24 * s), _success ? "잠시 후 로비로 돌아갑니다" : "잠시 후 섬으로 돌아갑니다", 10, GameUi.Faint);
+            if (_phase == Phase.Result && GameUi.Button(new Rect(box.center.x - 80 * s, box.yMax - 46 * s, 160 * s, 32 * s), _success ? "타이틀로" : "섬으로", GameUi.ButtonKind.Primary)) Confirm();
             GUI.color = old;
         }
     }

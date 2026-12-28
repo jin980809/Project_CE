@@ -9,7 +9,7 @@ namespace ProjectCE.Features.LocalMulti
     /// <summary>
     /// 연료통 들기·내려놓기·기장 급유 동기화(12-09). 방장이 판정한다.
     /// - 연료통 번호는 섬 생성 순서라 같은 시드면 모든 PC에서 같다(EscapeSites).
-    /// - 들기: 먼저 부탁한 한 사람만 든다. 내려놓기·붓기: 들고 있는 사람만 할 수 있다. 붓기는 방장이 새 합계를 정해 보낸다.
+    /// - 들기: 먼저 부탁한 한 사람만 든다. 내려놓기·붓기: 들고 있는 사람만 할 수 있다. 붓기는 방장이 받은 순서대로 정한다(처음 준 통).
     /// - 남이 든 통은 그 사람 아바타의 오른손에 매달아 보인다.
     /// - 든 채로 나가면 방장이 그 사람이 마지막으로 있던 자리에 내려놓는다.
     /// - 떠나기(12-10 엔딩): 방장만 고르고 결과를 모두에게 알린다. 성공이면 각자 방에서 나와 로비로 간다.
@@ -103,9 +103,10 @@ namespace ProjectCE.Features.LocalMulti
 
         // ---- IEscapeFuelNet: 내 부탁 → 방장 ----
 
-        public void RequestPickUp(int index) => Send(index, PickUp, Vector3.zero, 0f);
-        public void RequestPutDown(int index, Vector3 ground, float yaw) => Send(index, PutDown, ground, yaw);
-        public void RequestPour(int index) => Send(index, Pour, Vector3.zero, 0f);
+        public void RequestPickUp(int index) => Send(new Msg.FuelCanRequest { Index = index, Action = PickUp });
+        public void RequestPutDown(int index, Vector3 ground, float yaw, long deckId) =>
+            Send(new Msg.FuelCanRequest { Index = index, Action = PutDown, Ground = ground, Yaw = yaw, Deck = deckId });
+        public void RequestPour(int index) => Send(new Msg.FuelCanRequest { Index = index, Action = Pour });
 
         public bool IsHost => NetworkServer.active;
 
@@ -119,7 +120,11 @@ namespace ProjectCE.Features.LocalMulti
         {
             var manager = LocalNetworkManager.Instance;
             if (manager == null) return;
-            if (NetworkServer.active) manager.StartCoroutine(LeaveLater(manager));
+            if (NetworkServer.active)
+            {
+                NetworkServer.SendToReady(new Msg.EscapeClosing());
+                manager.StartCoroutine(LeaveLater(manager));
+            }
             else manager.Leave();
         }
 
@@ -129,10 +134,9 @@ namespace ProjectCE.Features.LocalMulti
             if (manager != null) manager.Leave();
         }
 
-        private static void Send(int index, byte action, Vector3 ground, float yaw)
+        private static void Send(Msg.FuelCanRequest request)
         {
-            if (!NetworkClient.isConnected) return;
-            NetworkClient.Send(new Msg.FuelCanRequest { Index = index, Action = action, Ground = ground, Yaw = yaw });
+            if (NetworkClient.isConnected) NetworkClient.Send(request);
         }
 
         // ---- 방장 ----
@@ -147,7 +151,7 @@ namespace ProjectCE.Features.LocalMulti
             {
                 if (can == null || can.State != FuelCanState.Carried || _present.Contains(can.CarrierSlot)) continue;
                 var at = _lastSeen.TryGetValue(can.CarrierSlot, out var p) ? p : can.Bottom;
-                EscapeFuel.ApplyRest(can.Index, at, can.transform.eulerAngles.y);
+                EscapeFuel.ApplyRest(can.Index, EscapeFuel.Settle(at), can.transform.eulerAngles.y);
                 Broadcast(can, 0f);
             }
         }
@@ -169,13 +173,20 @@ namespace ProjectCE.Features.LocalMulti
                 Index = can.Index,
                 State = (byte)can.State,
                 Slot = can.CarrierSlot,
-                Ground = can.Bottom,
-                Yaw = can.State == FuelCanState.Resting ? can.transform.eulerAngles.y : yaw,
-                Liters = EscapeFuel.Liters,
+                Ground = GroundOf(can),
+                Yaw = can.State == FuelCanState.Resting ? YawOf(can) : yaw,
+                Deck = DeckOf(can),
             };
         }
 
-        /// <summary>방장: 막 들어온 참가자에게 옮겨진 통과 연료 합계를 보낸다.</summary>
+        // 뗏목에 실린 통은 뗏목 기준 자리로 보낸다(뗏목은 PC마다 조금 늦게 따라가므로).
+        private static long DeckOf(FuelCan can) => can.State == FuelCanState.Resting && can.Deck != null ? can.Deck.DeckId : 0;
+
+        private static Vector3 GroundOf(FuelCan can) => DeckOf(can) != 0 ? can.Deck.Deck.InverseTransformPoint(can.Bottom) : can.Bottom;
+
+        private static float YawOf(FuelCan can) => can.transform.eulerAngles.y - (DeckOf(can) != 0 ? can.Deck.Deck.eulerAngles.y : 0f);
+
+        /// <summary>방장: 막 들어온 참가자에게 옮겨진 통과 처음 준 통을 보낸다.</summary>
         public void SendSnapshot(NetworkConnectionToClient conn) => conn.Send(Snapshot(false));
 
         // 방장: 저장본으로 되살렸다(아침 되감기 등). 이미 들어온 사람도 모든 통을 다시 맞춘다(처음 자리로 돌아간 통 포함).
@@ -191,6 +202,7 @@ namespace ProjectCE.Features.LocalMulti
             var slots = new List<int>();
             var grounds = new List<Vector3>();
             var yaws = new List<float>();
+            var decks = new List<long>();
             foreach (var can in FuelCan.All)
             {
                 if (can == null || (!all && !can.Moved)) continue;
@@ -198,13 +210,14 @@ namespace ProjectCE.Features.LocalMulti
                 states.Add((byte)can.State);
                 // 옮겨진 적 없는 통은 자리 대신 HomeSlot을 보내 받는 쪽도 처음 자리·모양 그대로 둔다.
                 slots.Add(can.Moved ? can.CarrierSlot : HomeSlot);
-                grounds.Add(can.Bottom);
-                yaws.Add(can.transform.eulerAngles.y);
+                grounds.Add(GroundOf(can));
+                yaws.Add(YawOf(can));
+                decks.Add(DeckOf(can));
             }
             return new Msg.FuelSnapshot
             {
                 Indices = indices.ToArray(), States = states.ToArray(), Slots = slots.ToArray(),
-                Grounds = grounds.ToArray(), Yaws = yaws.ToArray(), Liters = EscapeFuel.Liters,
+                Grounds = grounds.ToArray(), Yaws = yaws.ToArray(), Decks = decks.ToArray(), First = EscapeFuel.FirstCan,
             };
         }
 
@@ -220,6 +233,7 @@ namespace ProjectCE.Features.LocalMulti
             NetworkClient.ReplaceHandler<Msg.FuelCanUpdate>(OnUpdate);
             NetworkClient.ReplaceHandler<Msg.FuelSnapshot>(OnSnapshot);
             NetworkClient.ReplaceHandler<Msg.EscapeDeparted>(OnDeparted);
+            NetworkClient.ReplaceHandler<Msg.EscapeClosing>(OnClosing);
         }
 
         // 방장은 판정하면서 바로 적용하고 모두에게 보낸다(방장 화면은 OnUpdate에서 다시 적용하지 않음).
@@ -241,17 +255,28 @@ namespace ProjectCE.Features.LocalMulti
                     break;
                 case PutDown:
                     if (can.State != FuelCanState.Carried || can.CarrierSlot != slot) { Resend(conn, can); return; }
-                    if (!HostAuthority.HostAuthorityServer.AllowFuelCan(conn, msg.Ground, "연료통 내려놓기")) { DenyFar(conn); return; }
-                    EscapeFuel.ApplyRest(can.Index, msg.Ground, msg.Yaw);
-                    break;
-                case Pour:
-                    if (EscapeFuel.Full) return;
-                    if (can.State != FuelCanState.Carried || can.CarrierSlot != slot) { Resend(conn, can); return; }
-                    if (ProjectCE.Core.EscapeSites.HasCaptain && !HostAuthority.HostAuthorityServer.AllowFuelCan(conn, ProjectCE.Core.EscapeSites.CaptainPosition, "연료 붓기")) { DenyFar(conn); return; }
-                    EscapeFuel.ApplyPour(can.Index, EscapeFuel.LitersAfterPour(can), slot);
+                    var deck = ProjectCE.Core.MovingDecks.Find(msg.Deck);
+                    // 방금 없어진 뗏목이면 자리를 알 수 없으므로 그 사람 발밑에 놓는다.
+                    if (msg.Deck != 0 && deck == null)
+                    {
+                        msg.Deck = 0;
+                        msg.Ground = EscapeFuel.Settle(Instance._lastSeen.TryGetValue(slot, out var seen) ? seen : can.Bottom);
+                    }
+                    var world = deck != null ? deck.Deck.TransformPoint(msg.Ground) : msg.Ground;
+                    if (!HostAuthority.HostAuthorityServer.AllowFuelCan(conn, world, "연료통 내려놓기")) { DenyFar(conn); return; }
+                    EscapeFuel.ApplyRest(can.Index, msg.Ground, msg.Yaw, msg.Deck);
                     NetworkServer.SendToReady(new Msg.FuelCanUpdate
                     {
-                        Index = can.Index, State = (byte)FuelCanState.Used, Slot = slot, Liters = EscapeFuel.Liters,
+                        Index = can.Index, State = (byte)FuelCanState.Resting, Slot = -1, Ground = msg.Ground, Yaw = msg.Yaw, Deck = msg.Deck,
+                    });
+                    return;
+                case Pour:
+                    if (can.State != FuelCanState.Carried || can.CarrierSlot != slot) { Resend(conn, can); return; }
+                    if (ProjectCE.Core.EscapeSites.HasCaptain && !HostAuthority.HostAuthorityServer.AllowFuelCan(conn, ProjectCE.Core.EscapeSites.CaptainPosition, "연료 붓기")) { DenyFar(conn); return; }
+                    EscapeFuel.ApplyPour(can.Index, slot);
+                    NetworkServer.SendToReady(new Msg.FuelCanUpdate
+                    {
+                        Index = can.Index, State = (byte)FuelCanState.Used, Slot = slot,
                     });
                     return;
                 default:
@@ -269,10 +294,10 @@ namespace ProjectCE.Features.LocalMulti
                     EscapeFuel.ApplyPickUp(msg.Index, msg.Slot);
                     break;
                 case FuelCanState.Resting:
-                    EscapeFuel.ApplyRest(msg.Index, msg.Ground, msg.Yaw);
+                    EscapeFuel.ApplyRest(msg.Index, msg.Ground, msg.Yaw, msg.Deck);
                     break;
                 case FuelCanState.Used:
-                    EscapeFuel.ApplyPour(msg.Index, msg.Liters, msg.Slot);
+                    EscapeFuel.ApplyPour(msg.Index, msg.Slot);
                     break;
             }
         }
@@ -284,10 +309,16 @@ namespace ProjectCE.Features.LocalMulti
             EscapeFuel.ApplyDepart(msg.Success);
         }
 
+        private static void OnClosing(Msg.EscapeClosing msg)
+        {
+            if (NetworkServer.active || Instance == null) return;
+            EscapeEnding.LeaveNow();
+        }
+
         private static void OnSnapshot(Msg.FuelSnapshot msg)
         {
             if (NetworkServer.active || Instance == null) return;
-            EscapeFuel.ApplyLiters(msg.Liters);
+            EscapeFuel.ApplyFirstCan(msg.First);
             if (msg.Indices == null) return;
             for (int i = 0; i < msg.Indices.Length; i++)
             {
@@ -300,7 +331,7 @@ namespace ProjectCE.Features.LocalMulti
                         break;
                     case FuelCanState.Resting:
                         if (msg.Slots[i] == HomeSlot) EscapeFuel.ApplyHome(msg.Indices[i]);
-                        else EscapeFuel.ApplyRest(msg.Indices[i], msg.Grounds[i], msg.Yaws[i]);
+                        else EscapeFuel.ApplyRest(msg.Indices[i], msg.Grounds[i], msg.Yaws[i], msg.Decks[i]);
                         break;
                     case FuelCanState.Used:
                         // 이미 쓰인 통: 기장이 다시 말하지 않게 상태만 바꾼다.

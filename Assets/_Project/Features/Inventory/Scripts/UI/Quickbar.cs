@@ -118,8 +118,6 @@ namespace ProjectCE.Features.Inventory
                     if (!NumberKey(keyboard, i).wasPressedThisFrame) continue;
                     _selected = _selected == i ? -1 : i;
                 }
-            // X: 선택을 풀고 맨손.
-            if (free && GameKeys.Pressed(GameAction.EmptyHand)) _selected = -1;
             // 휠: 아래로 굴리면 다음 칸, 위로 굴리면 앞 칸(빈 칸도 들름, 0번 다음은 1번). 활 조준(우클릭) 중에는 바꾸지 않는다.
             if (mouse != null && free && !mouse.rightButton.isPressed)
             {
@@ -273,7 +271,7 @@ namespace ProjectCE.Features.Inventory
             var bar = BarRect;
             if (_hint != null && !PlayerFocus.CursorWanted)
             {
-                GameUi.Prompt(new Vector2(Screen.width * .5f, bar.y - 36 * s), _hint, 11);
+                GameUi.HintPrompt("quickbar", new Vector2(Screen.width * .5f, bar.y - 36 * s), _hint, 11);
             }
             // 시안 23: 금색 테두리 상자 안에 움푹한 칸, 고른 칸은 금색 테두리.
             GameUi.Panel(bar);
@@ -291,7 +289,7 @@ namespace ProjectCE.Features.Inventory
                 if (!slot.Empty)
                 {
                     // 시안 13: 칸에는 그림만 크게, 개수는 오른쪽 아래. 이름을 칸 안에 쓰면 그림을 가려서 고른 칸 이름만 칸 위에 띄운다.
-                    ItemIcons.Draw(new Rect(rect.x + 8 * s, rect.y + 9 * s, rect.width - 16 * s, rect.height - 18 * s), slot.Type, dragged ? .3f : 1f);
+                    ItemIcons.Draw(new Rect(rect.x + 8 * s, rect.y + 9 * s, rect.width - 16 * s, rect.height - 18 * s), slot.Type, dragged ? .3f : 1f, DurabilityBar.Low(slot.Type, slot.Durability) ? DurabilityBar.LowTint : (Color?)null);
                     if (selected && !dragged)
                     {
                         string itemName = ResourceTypeNames.Korean(slot.Type);

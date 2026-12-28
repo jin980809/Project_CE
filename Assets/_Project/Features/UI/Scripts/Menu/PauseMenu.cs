@@ -8,7 +8,7 @@ namespace ProjectCE.Features.UI
 {
     /// <summary>
     /// 인게임 Esc 메뉴(UI/UX 기획서 5장 메뉴·5.7, UI 시안 23).
-    /// [계속하기] [설정] [섬 저장(방장)] [타이틀로] [게임 종료]. 혼자 하든 여럿이든 시간은 멈추지 않고, 메뉴가 떠 있는 동안 내 캐릭터만 멈춘다(12-21 사용자 요청, 지도와 같은 규칙).
+    /// [계속하기] [설정] [저장(방장)] [나가기] [게임 종료]. 혼자 하든 여럿이든 시간은 멈추지 않고, 메뉴가 떠 있는 동안 내 캐릭터만 멈춘다(12-21 사용자 요청, 지도와 같은 규칙).
     /// 열려 있는 동안은 커서를 풀어 이동·공격을 막는다(생존자 쪽이 PlayerFocus.CursorWanted를 본다).
     /// 다른 창이나 팝업이 떠 있으면 Esc는 그쪽을 먼저 닫고, 메뉴는 열지 않는다.
     /// SurvivalHud가 같은 오브젝트에 붙인다.
@@ -225,7 +225,7 @@ namespace ProjectCE.Features.UI
             {
                 case Page.Main: DrawMain(); break;
                 case Page.ConfirmTitle:
-                    DrawConfirm("타이틀로", "타이틀로 돌아갈까요?",
+                    DrawConfirm("나가기", "타이틀로 돌아갈까요?",
                         IslandExit.IsHost ? "방장이 나가면 섬이 저장되고 모두 타이틀로 돌아가요." : "참가자는 나만 나가고 방은 그대로예요.",
                         "나가기");
                     break;
@@ -267,8 +267,8 @@ namespace ProjectCE.Features.UI
         {
             Item.Continue => "계속하기",
             Item.Settings => "설정",
-            Item.Save => saving ? "저장하는 중…" : "섬 저장",
-            Item.Title => "타이틀로",
+            Item.Save => saving ? "저장하는 중…" : "저장",
+            Item.Title => "나가기",
             _ => "게임 종료",
         };
 

@@ -9,6 +9,17 @@ namespace ProjectCE.Features.Inventory
         private static readonly Color Back = new Color(0, 0, 0, .55f);
         private static readonly Color Good = new Color(.45f, .8f, .4f), Worn = new Color(.95f, .75f, .3f), Bad = new Color(.92f, .33f, .27f);
 
+        /// <summary>곧 부서지는 도구의 퀵슬롯 그림에 입히는 빨강(GDD 7-3).</summary>
+        public static readonly Color LowTint = new Color(1f, .32f, .26f);
+
+        /// <summary>남은 내구도가 시트 DurabilityWarnRate(만분율, 기본 10%) 이하인지.</summary>
+        public static bool Low(ResourceType type, int durability)
+        {
+            int max = ItemDurability.Max(type);
+            if (max <= 0 || durability <= 0) return false;
+            return durability * 10000L <= (long)max * (GameTables.ConfigOrNull("DurabilityWarnRate") ?? 1000);
+        }
+
         public static void Draw(Rect slot, ResourceType type, int durability, float scale)
         {
             if (Event.current.type != EventType.Repaint) return;

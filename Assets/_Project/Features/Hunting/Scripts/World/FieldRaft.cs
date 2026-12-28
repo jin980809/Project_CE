@@ -9,7 +9,7 @@ namespace ProjectCE.Features.Hunting
     /// 도끼를 들고 바라보며 우클릭을 길게 누르면 회수한다(IDemolishable). 누가 타고 있으면 안 된다.
     /// </summary>
     [DefaultExecutionOrder(-50)]
-    public sealed class FieldRaft : MonoBehaviour, IDemolishable
+    public sealed class FieldRaft : MonoBehaviour, IDemolishable, IMovingDeck
     {
         public const float DeckHeight = .30f;
         public const string SailModel = "raft_flax_sail";
@@ -103,8 +103,21 @@ namespace ProjectCE.Features.Hunting
         /// <summary>가장 최근에 받은(또는 직접 몬) 자리. 화면의 뗏목은 조금 늦게 따라가므로 판정과 알림에는 이것을 쓴다.</summary>
         public Pose NetPose => following ? to : new Pose(transform.position, transform.rotation);
 
-        void OnEnable() => rafts.Add(this);
-        void OnDisable() => rafts.Remove(this);
+        void OnEnable()
+        {
+            rafts.Add(this);
+            MovingDecks.Add(this);
+        }
+
+        void OnDisable()
+        {
+            rafts.Remove(this);
+            MovingDecks.Remove(this);
+        }
+
+        long IMovingDeck.DeckId => NetId;
+        Transform IMovingDeck.Deck => transform;
+        bool IMovingDeck.Holds(Vector3 point) => IsDeckPoint(transform.InverseTransformPoint(point));
 
         public static FieldRaft Build(Vector3 position, Quaternion rotation, bool hasSail = false)
         {

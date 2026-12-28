@@ -47,6 +47,11 @@ namespace ProjectCE.Features.Outgame
 
         public bool WardrobeOpen => _wardrobe;
 
+        // 계정마다 따로, 이 PC에 적어 둔다(다른 PC에서 로그인하면 한 번 더 보인다).
+        private string PlayedKey => "dock.played." + _flow.Me.AccountId;
+
+        public bool FirstGame { get; private set; } = true;
+
         public bool PauseOpen => _menu && _flow.Current == OutgameStep.WaitingRoom;
 
         public string Info
@@ -83,6 +88,11 @@ namespace ProjectCE.Features.Outgame
         {
             // 대기실에서 출발한 InGame은 섬이 열릴 때까지 둔다.
             bool want = _flow.Current == OutgameStep.WaitingRoom || (_open && _flow.Current == OutgameStep.InGame);
+            if (_flow.Current == OutgameStep.InGame && _flow.Me != null && PlayerPrefs.GetInt(PlayedKey, 0) == 0)
+            {
+                PlayerPrefs.SetInt(PlayedKey, 1);
+                PlayerPrefs.Save();
+            }
             if (want && !_open && _available) Open();
             else if (!want && _open) Close();
             if (!_open) return;
@@ -97,6 +107,7 @@ namespace ProjectCE.Features.Outgame
             _openedAt = Time.realtimeSinceStartup;
             _timed = false;
             _people = Array.Empty<DockPerson>();
+            FirstGame = _flow.Me == null || PlayerPrefs.GetInt(PlayedKey, 0) == 0;
             DockLobby.Room = this;
             ShowOutgame(false);
             if (_scene.isLoaded) Reveal();

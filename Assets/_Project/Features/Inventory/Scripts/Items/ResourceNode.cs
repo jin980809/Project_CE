@@ -14,7 +14,7 @@ namespace ProjectCE.Features.Inventory
     ///   통나무를 다 없애야 다시 자라기 시작한다(12-15 사용자).
     /// - 큰 바위(RockMining): 크기에 따라 3~8번 찍고, 찍을 때마다 돌이 1개 나온다. 모양은 그대로 있다가 마지막에 사라진다.
     /// </summary>
-    public class ResourceNode : MonoBehaviour
+    public partial class ResourceNode : MonoBehaviour
     {
         private static readonly List<ResourceNode> Nodes = new List<ResourceNode>();
         // 섬 전체 채집물을 매 프레임 다 훑으면 무거워서, 가까운 칸만 찾도록 4m 격자로 나눠 둔다.
@@ -169,6 +169,7 @@ namespace ProjectCE.Features.Inventory
             Harvested = null;
             Worked = null;
             Fallen = null;
+            BananaGate = null;
         }
 
         private void Awake()
@@ -204,6 +205,8 @@ namespace ProjectCE.Features.Inventory
         }
 
         private bool IsDepletedPart(Transform t) => _depletedVisual != null && t.IsChildOf(_depletedVisual.transform);
+
+        private void Start() => SetUpBananas();
 
         private void OnDestroy()
         {
@@ -928,6 +931,7 @@ namespace ProjectCE.Features.Inventory
             if (!available) EnsureCutStump();
             foreach (var r in _renderers) r.enabled = available;
             foreach (var c in _colliders) c.enabled = available;
+            ShowBunch();
             var stump = StumpVisual;
             if (stump != null) stump.SetActive(!available && !DugHere());
         }

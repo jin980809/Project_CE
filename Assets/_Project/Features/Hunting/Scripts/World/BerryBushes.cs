@@ -9,7 +9,7 @@ namespace ProjectCE.Features.Hunting
     /// 맨손으로 좌클릭하면 IslandField가 조준점이 열매 송이(AimsAtBerries)·덤불 몸통(AimsAtBush) 중 무엇을 가리키는지 묻는다.
     /// 덤불은 지형 나무라 콜라이더도 오브젝트도 없어서, 지형 데이터에서 위치를 읽고 크기는 프리팹 모델에서 잰다.
     /// 돌산 위 덤불은 오브젝트로 놓여 있어 Core PropBushes 목록에서 같이 읽는다(12-11).
-    /// 딴 덤불은 RegrowSeconds 뒤에 다시 열린다. 가지·풀은 다시 자라지 않고 꺾을 때마다 덤불이 작아지며, 열매까지 다 딴 덤불은 영영 사라진다(12-21).
+    /// 딴 덤불은 다음 날 아침 다시 열린다(12-28). 가지·풀은 다시 자라지 않고 꺾을 때마다 덤불이 작아지며, 열매까지 다 딴 덤불은 영영 사라진다(12-21).
     /// 이 상태는 모든 PC가 같고(IslandField.Net) 저장된다(BushSaveSection).
     ///
     /// 열매가 열리는 덤불(12-08): 모든 덤불이 아니라 FruitChance만큼만 열린다. 어느 덤불인지는 덤불 위치로 정하는데,
@@ -22,13 +22,28 @@ namespace ProjectCE.Features.Hunting
     /// </summary>
     public sealed class BerryBushes
     {
-        // 열매가 다시 열리는 시간(초)과 열매가 열리는 덤불 비율. 기획 수치표에 없는 값이라 IslandField 인스펙터에서 정한다.
-        public readonly float RegrowSeconds, FruitChance;
+        // 열매가 열리는 덤불 비율. 기획 수치표에 없는 값이라 IslandField 인스펙터에서 정한다.
+        public readonly float FruitChance;
 
-        public BerryBushes(float fruitChance, float regrowSeconds)
+        /// <summary>지금 딴 덤불이 다시 열릴 때(다음 날 아침)까지 남은 초(12-28 GDD).</summary>
+        public static float RegrowSeconds => Mathf.Max(1f, WorldClock.CycleSeconds - WorldClock.Time);
+
+        // 모두 자서 밤을 건너뛰면 남은 초가 맞지 않으므로 날이 바뀐 것을 보고 연다. -1이면 지금 날짜부터 새로 본다.
+        private int seenDay = -1;
+        // 날이 바뀐 직후(초)만 아침으로 본다. 늦게 들어와 방장 날짜로 한꺼번에 맞춰진 것은 아침이 아니다.
+        private const float DawnSeconds = 10f;
+
+        private void OpenAtDawn()
+        {
+            int day = WorldClock.Day;
+            if (day == seenDay) return;
+            if (seenDay >= 0 && day > seenDay && WorldClock.Time < DawnSeconds) pickedUntil.Clear();
+            seenDay = day;
+        }
+
+        public BerryBushes(float fruitChance)
         {
             FruitChance = Mathf.Clamp01(fruitChance);
-            RegrowSeconds = Mathf.Max(1f, regrowSeconds);
         }
         // 열매 모양을 다시 맞추는 간격(초). 다시 열리는 것은 분 단위라 자주 볼 필요가 없다.
         const float ShowInterval = .5f;
@@ -205,6 +220,7 @@ namespace ProjectCE.Features.Hunting
             if (shapesDirty) BuildShapes(parent, paint);
             if (Time.time < nextShow) return;
             nextShow = Time.time + ShowInterval;
+            OpenAtDawn();
             TickSizes();
             TickCleared();
             for (int i = 0; i < fruit.Count; i++)
@@ -590,6 +606,7 @@ namespace ProjectCE.Features.Hunting
             foreach (var key in strips.Keys) resize.Add(key);
             strips.Clear();
             pickedUntil.Clear();
+            seenDay = -1;
             bare.Clear();
             foreach (var state in states)
             {

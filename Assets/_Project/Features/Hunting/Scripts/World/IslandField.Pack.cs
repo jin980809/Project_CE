@@ -29,10 +29,11 @@ namespace ProjectCE.Features.Hunting
                 Land = at => (GroundAt(at, out var point), point),
                 Blocked = ObstacleAt,
                 Aware = Aware,
+                CrabSpots = CrabSpots,
                 Bite = (from, push, damage) => !Health.Fainted && Gore(from, push, damage),
                 Venom = () => Effects.Apply(SurvivorStatusEffects.Effect.Venom),
                 Notify = text => camp?.Notify(text),
-                PeerBite = (slot, from, push, damage) => PeerGored?.Invoke(slot, from, push, damage),
+                PeerBite = (slot, from, push, damage) => PeerGored?.Invoke(slot, from, push, damage, false),
                 SharkSpawned = shark => Announce(WildlifeKind.Shark, shark, shark.Body),
                 SharkGone = Forget,
                 Splash = (at, strength) => (waterSplash ??= new WaterSplash(transform)).Play(at, strength),
@@ -66,6 +67,52 @@ namespace ProjectCE.Features.Hunting
             if (packCatch == PackCritters.Catch.None) return;
             packOffer.Show(packCritters.NearestPoint(_player.position) ?? _player.position);
             if (packOffer.Wins && HuntInput.InteractTapped && !ActionBusy) TakePackCatch();
+        }
+
+        // ---- 게 자리 (GDD 6-3: 해안 몇 곳에 2마리씩, 섬 전체 1~2인 6·3~4인 8·5~6인 10마리)
+        const int CrabRow = 3510;
+        // 섬 바깥에서 안쪽으로 훑는 간격(m), 한 방향에서 못 찾으면 비켜 보는 각도와 횟수, 모래밭으로 보는 높이 차(안쪽 4m까지, m).
+        const float CrabMarch = 4, CrabTurn = 6, CrabRise = 1.6f;
+        const int CrabTurns = 10;
+        List<Vector3> crabSpots;
+
+        // 모든 PC에서 같은 순서로 고른다(자리 번호로 잡힌 게를 맞춤): 섬 가운데에서 본 방향을 정해 두고 바다 쪽에서 들어오며 처음 닿는 모래밭.
+        IReadOnlyList<Vector3> CrabSpots()
+        {
+            if (habitat != null && !habitat.HabitatReady) return System.Array.Empty<Vector3>();
+            if (!RemoteWildlife)
+            {
+                int people = 1 + peers.Count;
+                int count = WildlifeSpawner.SheetCount(CrabRow, people);
+                CrabStock.Count = count > 0 ? count : people <= 2 ? 6 : people <= 4 ? 8 : 10;
+            }
+            if (crabSpots != null) return crabSpots;
+            crabSpots = new List<Vector3>();
+            // 섬마다 방향이 다르게 서식지 점 위치로 돌린다.
+            float turn = 0;
+            if (habitat != null && habitat.HabitatPoints.Count > 0) turn = Mathf.Repeat(habitat.HabitatPoints[0].x * 7 + habitat.HabitatPoints[0].z * 13, 360);
+            for (int i = 0; i < CrabStock.MaxSlots / PackCritters.CrabsPerSpot; i++)
+                for (int k = 0; k < CrabTurns; k++)
+                {
+                    float angle = turn + i * 144 + (k % 2 == 0 ? 1 : -1) * ((k + 1) / 2) * CrabTurn;
+                    if (!FindBeach(Quaternion.Euler(0, angle, 0) * Vector3.forward, out var beach)) continue;
+                    crabSpots.Add(beach);
+                    break;
+                }
+            return crabSpots;
+        }
+
+        bool FindBeach(Vector3 way, out Vector3 beach)
+        {
+            beach = default;
+            var area = world.Area;
+            for (float d = Mathf.Max(area.extents.x, area.extents.z); d > 0; d -= CrabMarch)
+            {
+                if (!GroundAt(area.center + way * d, out beach)) continue;
+                return waterMap.WaterNear(beach, 6) == WaterKind.Sea && !ObstacleAt(beach)
+                    && GroundAt(beach - way * 4, out var inland) && Mathf.Abs(inland.y - beach.y) < CrabRise;
+            }
+            return false;
         }
 
         // 바다(연못 아님) 위에서 헤엄치거나 뗏목을 타는지.
@@ -127,7 +174,7 @@ namespace ProjectCE.Features.Hunting
 
         /// <summary>
         /// 화살·창이 from→to 사이에서 게·상어에 맞았으면 true(나무·바위·땅이 먼저 막으면 false).
-        /// damage: 게에게 주는 피해(화살 1, 창 2). 상어는 다른 동물처럼 blow로 방장에게 맞혔다고 알린다(HitAnimal, 데미지는 SharkDamageOf).
+        /// damage: 게에게 주는 피해(화살 1, 창 2). 상어는 다른 동물처럼 blow로 방장에게 맞혔다고 알린다(HitAnimal, 데미지는 MeleeDamage).
         /// point: 맞은 자리, bone: 꽂을 곳.
         /// </summary>
         bool PackStrike(Vector3 from, Vector3 to, int damage, Vector3 blow, out Vector3 point, out Transform bone)
@@ -158,11 +205,5 @@ namespace ProjectCE.Features.Hunting
             return true;
         }
 
-        // 상어가 받는 피해: 창 찌르기 1, 던진 창(힘 15~32m/s, HuntRule.ThrownBlow 20) 2, 화살 1.
-        static int SharkDamageOf(Vector3 blow)
-        {
-            float speed = blow.magnitude;
-            return speed > MeleeBlowTop && speed <= 32f ? 2 : 1;
-        }
     }
 }

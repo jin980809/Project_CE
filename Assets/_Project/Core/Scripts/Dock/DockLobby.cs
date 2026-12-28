@@ -31,6 +31,9 @@ namespace ProjectCE.Core
 
         bool WardrobeOpen { get; }
 
+        /// <summary>연습 순서와 키를 알려 줄지. 이 계정이 아직 섬에 가 본 적이 없을 때만(GDD 9장).</summary>
+        bool FirstGame { get; }
+
         /// <summary>Esc 메뉴를 보일 때.</summary>
         bool PauseOpen { get; }
 

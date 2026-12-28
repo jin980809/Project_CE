@@ -130,6 +130,7 @@ namespace ProjectCE.Features.LocalMulti
                     Slot = avatar.Slot, Position = avatar.transform.position, Down = avatar.Down,
                     Head = head ? head.position : Vector3.zero, Hips = hips ? hips.position : Vector3.zero,
                     Swimming = avatar.Swimming, Rafting = Drives(avatar.Slot),
+                    Eye = avatar.SightEye, Look = avatar.SightLook, Span = avatar.SightSpan,
                 });
             }
             _field.SetPeers(_peers);
@@ -253,12 +254,12 @@ namespace ProjectCE.Features.LocalMulti
             if (NetworkServer.active) NetworkServer.SendToReady(new Msg.AnimalRemove { Id = id });
         }
 
-        private void OnPeerGored(int slot, Vector3 from, Vector3 push, float damage)
+        private void OnPeerGored(int slot, Vector3 from, Vector3 push, float damage, bool charge)
         {
             foreach (var conn in NetworkServer.connections.Values)
                 if (LocalWorldSync.SlotOf(conn) == slot && !(conn is LocalConnectionToClient))
                 {
-                    conn.Send(new Msg.PeerGore { From = from, Push = push, Damage = damage });
+                    conn.Send(new Msg.PeerGore { From = from, Push = push, Damage = damage, Charge = charge });
                     return;
                 }
         }
@@ -467,7 +468,7 @@ namespace ProjectCE.Features.LocalMulti
                 conn.Send(new Msg.BerryDenied { Key = msg.Key });
                 return;
             }
-            NetworkServer.SendToReady(new Msg.BerryPicked { Key = msg.Key, Left = field.BerryRegrowSeconds, By = LocalWorldSync.SlotOf(conn) });
+            NetworkServer.SendToReady(new Msg.BerryPicked { Key = msg.Key, Left = IslandField.BerryRegrowSeconds, By = LocalWorldSync.SlotOf(conn) });
         }
 
         private static readonly List<(ResourceType Type, int Amount)> ButcherYield = new List<(ResourceType Type, int Amount)>();
@@ -565,7 +566,7 @@ namespace ProjectCE.Features.LocalMulti
             NetworkClient.ReplaceHandler<Msg.PeerGore>(msg =>
             {
                 if (NetworkServer.active) return;
-                Instance?.Apply(f => f.ApplyGore(msg.From, msg.Push, msg.Damage));
+                Instance?.Apply(f => f.ApplyGore(msg.From, msg.Push, msg.Damage, msg.Charge));
             });
             NetworkClient.ReplaceHandler<Msg.FishSpawn>(msg =>
             {

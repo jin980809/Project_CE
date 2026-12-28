@@ -97,7 +97,7 @@ namespace ProjectCE.Features.Construction
             }
             Rect prompt = new Rect(Screen.width * .5f - 430*s, bottom - 67*s, 860*s, 32*s);
             // 안내 줄은 다른 안내와 같은 알약 모양([키]는 키 모양).
-            GameUi.Prompt(prompt.center, _controller.Prompt, 12);
+            GameUi.HintPrompt("build", prompt.center, _controller.Prompt, 12);
             if (Cursor.lockState == CursorLockMode.Locked && (_controller.Selection >= 0 || _controller.DemolishMode))
             {
                 Vector2 center = new Vector2(Screen.width * .5f, Screen.height * .5f);

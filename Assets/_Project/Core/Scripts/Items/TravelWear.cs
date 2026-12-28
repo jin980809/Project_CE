@@ -1,25 +1,29 @@
 namespace ProjectCE.Core
 {
-    /// <summary>현재 입고 있는 여행복과 운동화의 보정. 가방에만 있는 아이템은 포함하지 않는다.</summary>
+    /// <summary>현재 입고 있는 옷과 신발의 효과(GDD 5-4 복장 슬롯). 가방에만 있는 아이템은 포함하지 않는다.</summary>
     public readonly struct TravelWear
     {
         public const byte Hat = 1, Top = 2, Bottom = 4, Shoes = 8;
-        const int SpeedBonus = 5, ColdReductionPerPiece = 5, SunReduction = 15;
+        // 목표 체온에 더하는 값(°C)과 낙하 피해를 줄이는 비율(%).
+        const float ClothesWarmth = .3f, HatCooling = .3f;
+        const int FallReduction = 10;
 
         public byte Mask { get; }
         public TravelWear(byte mask) => Mask = mask;
 
         public bool Has(byte piece) => (Mask & piece) != 0;
-        public float GroundSpeedMultiplier => Has(Shoes) ? 1f + SpeedBonus / 100f : 1f;
-        public float CoolingMultiplier => 1f - ((Has(Top) ? ColdReductionPerPiece : 0)
-            + (Has(Bottom) ? ColdReductionPerPiece : 0)) / 100f;
-        public float DirectSunHeatMultiplier => Has(Hat) ? 1f - SunReduction / 100f : 1f;
+
+        /// <summary>목표 체온에 더하는 값(°C). 상의·하의는 늘 따뜻하게, 모자는 낮에만 시원하게 한다.</summary>
+        public float TargetTemperature(bool night) => (Has(Top) ? ClothesWarmth : 0f) + (Has(Bottom) ? ClothesWarmth : 0f) - (Has(Hat) && !night ? HatCooling : 0f);
+
+        /// <summary>떨어져 다칠 때 피해에 곱하는 값.</summary>
+        public float FallDamageMultiplier => Has(Shoes) ? 1f - FallReduction / 100f : 1f;
 
         public static string EffectText(ResourceType item) => CosmeticItems.Original(item) switch
         {
-            ResourceType.Sneakers => $"지상 걷기·달리기 속도 +{SpeedBonus}%",
-            ResourceType.HawaiianShirt or ResourceType.CottonShorts => $"추울 때 체온 하락 속도 -{ColdReductionPerPiece}%",
-            ResourceType.IslandFedora => $"햇볕 아래에서 쉴 때 햇빛으로 오르는 체온 -{SunReduction}%",
+            ResourceType.Sneakers => $"떨어질 때 피해 -{FallReduction}%",
+            ResourceType.HawaiianShirt or ResourceType.CottonShorts => $"체온 +{ClothesWarmth:0.0}°C",
+            ResourceType.IslandFedora => $"낮에 체온 -{HatCooling:0.0}°C",
             _ => null,
         };
     }

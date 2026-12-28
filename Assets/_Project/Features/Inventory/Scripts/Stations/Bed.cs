@@ -5,7 +5,7 @@ using UnityEngine;
 namespace ProjectCE.Features.Inventory
 {
     /// <summary>
-    /// 풀 침대(시설, 12-23 사용자 요청). 통나무 틀에 풀을 두툼하게 깔았다. 침대 세트를 들고 놓으면 세워진다.
+    /// 풀 침대(시설, 12-23 사용자 요청). 통나무 틀에 풀을 두툼하게 깔았다. 침대 세트를 들고 쉼터 안(땅이나 통나무 바닥 위)에 놓으면 세워진다.
     /// 가까이서 E로 누우면 피로가 빠르게 풀리고, 밤에 (멀티면 모두) 누우면 아침이 된다(LieSpot, IslandField.Bed, NightSleep).
     /// 머리맡은 -z라서 벽에 붙여 놓으면 머리가 벽 쪽이다. 철거하면 만들 때 든 재료를 돌려받는다.
     /// 모델: Tools/Blender/grass_bed.py.
@@ -98,6 +98,11 @@ namespace ProjectCE.Features.Inventory
             if (EdgeGap(Quaternion.Inverse(rotation) * (person.position - floor)) < PersonGap)
             {
                 reason = "몸과 겹치지 않게 조금 떨어진 곳에 놓아야 해요";
+                return false;
+            }
+            if (!Shelter.Inside(floor))
+            {
+                reason = "쉼터 안에 놓아야 해요 (지붕과 벽 3면)";
                 return false;
             }
             var center = floor + Vector3.up * (Size.y * .5f + .08f);

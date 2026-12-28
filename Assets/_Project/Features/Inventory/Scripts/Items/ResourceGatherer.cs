@@ -135,12 +135,12 @@ namespace ProjectCE.Features.Inventory
                 if (_pickingUp != null || _pickingItems.Count > 0) return null;
                 if (_aimedNut != null) return "[좌클릭 길게] 코코넛 깨기" + (_groundOffer.Wins ? "   [E] 줍기" : "");
                 if (_aimed != null && HasTool(_aimed))
-                    return HoldsTool(_aimed) ? "[좌클릭 길게] " + ChopVerb(_aimed) + "   [좌클릭] 공격" : "[좌클릭 길게] " + ChopVerb(_aimed) + " (맨손이라 느려요)";
+                    return HoldsTool(_aimed) ? "[좌클릭 길게] " + ChopVerb(_aimed) + (_nearby != null && _nearby.IsBanana && _nodeOffer.Wins ? "   [E] 바나나 따기" : "   [좌클릭] 공격") : "[좌클릭 길게] " + ChopVerb(_aimed) + " (맨손이라 느려요)";
                 if (_groundCount > 0 && _groundOffer.Wins)
                     return _groundMixed ? "[E] 물건 " + _groundCount + "개 줍기"
                         : "[E] " + ResourceTypeNames.Korean(_groundType) + " 줍기" + (_groundCount > 1 ? " (" + _groundCount + "묶음)" : "")
                             + (_groundType == ResourceType.Coconut ? "  ·  도끼나 돌칼을 들면 깰 수 있어요" : "");
-                if (_nearby != null && _nodeOffer.Wins) return _nearby.Searchable ? "[E] 화물 뒤지기" : "[E] " + ResourceTypeNames.Korean(_nearby.Type) + " 줍기";
+                if (_nearby != null && _nodeOffer.Wins) return _nearby.IsBanana ? "[E] 바나나 따기" : _nearby.Searchable ? "[E] 화물 뒤지기" : "[E] " + ResourceTypeNames.Korean(_nearby.Type) + " 줍기";
                 // 맨손이거나 다른 도구를 들고 나무·바위를 가리키면 무엇을 들어야 하는지 알려 준다.
                 if (_aimed != null && HandsFreeOrTool()) return NeedTool(_aimed);
                 if (_groundFull || _groundCount > 0 && !_groundFits) return "가방이 가득 차서 주울 수 없어요";
@@ -204,7 +204,8 @@ namespace ProjectCE.Features.Inventory
             if (_pickingUp != null)
             {
                 if (Time.time < _pickupAt) return;
-                DropFrom(_pickingUp);
+                if (_pickingUp.IsBanana) PickBananas(_pickingUp);
+                else DropFrom(_pickingUp);
                 _pickingUp = null;
                 return;
             }
@@ -333,6 +334,8 @@ namespace ProjectCE.Features.Inventory
         // 나무가 쓰러지거나 다 캤으면 멈춘다(통나무는 땅에 누운 뒤 다시 눌러 찍는다). 도구가 부서져도 멈춘다.
         private void Strike(ResourceNode node)
         {
+            // 쓰러지면 달려 있는지 알 수 없으므로 먼저 본다.
+            bool ripe = node.BananasRipe;
             var outcome = node.Strike(transform.position, out var dropAt, out int drops);
             if (outcome == ResourceNode.StrikeOutcome.None)
             {
@@ -345,11 +348,13 @@ namespace ProjectCE.Features.Inventory
                 case ResourceNode.StrikeOutcome.Felled:
                     StopChop();
                     DropCoconuts(node);
+                    if (ripe) TakeBananas(node);
                     // 12-21 피드백: 나무가 쓰러질 때 띄우던 "나무가 쓰러져요!" 안내는 화면을 가려서 뺐다(쓰러지는 모습으로 충분).
                     return;
                 case ResourceNode.StrikeOutcome.Gone:
                     StopChop();
                     DropCoconuts(node);
+                    if (ripe) TakeBananas(node);
                     DropFrom(node);
                     return;
                 case ResourceNode.StrikeOutcome.Last:
@@ -417,6 +422,28 @@ namespace ProjectCE.Features.Inventory
                 var velocity = along * (height * Random.Range(.35f, .5f) / seconds) + aside * Random.Range(1f, 1.6f);
                 GroundItem.Spawn(ResourceType.Coconut, 1, crown, velocity);
                 aside = -aside;
+            }
+        }
+
+        // 바나나 나무에서 E로 딴다(12-28). 멀티에서는 방장이 허락한 뒤 TakeBananas가 불린다.
+        private void PickBananas(ResourceNode node)
+        {
+            if (!node.BananasRipe) return;
+            if (ResourceNode.BananaGate != null && !ResourceNode.BananaGate(node)) return;
+            node.MarkBananasPicked();
+            TakeBananas(node);
+        }
+
+        /// <summary>딴 바나나를 나무와 나 사이에 떨어뜨린다.</summary>
+        public void TakeBananas(ResourceNode node)
+        {
+            var toMe = Vector3.ProjectOnPlane(transform.position - node.transform.position, Vector3.up);
+            toMe = toMe.sqrMagnitude > .01f ? toMe.normalized : -transform.forward;
+            var at = node.transform.position + toMe * (node.InteractRadius + .2f) + Vector3.up * 1.4f;
+            for (int i = 0; i < ResourceNode.BananasPerTree; i++)
+            {
+                var dir = Quaternion.Euler(0f, Random.Range(-50f, 50f), 0f) * toMe;
+                GroundItem.Spawn(ResourceType.Banana, 1, at, dir * Random.Range(.4f, 1f) + Vector3.up * Random.Range(.5f, 1.2f));
             }
         }
 
@@ -522,13 +549,14 @@ namespace ProjectCE.Features.Inventory
         // E로 주울 것 둘: 손 닿는 바닥 재료(그중 가장 정면인 것의 자리로 겨룬다)와 채집물. 둘 중 하나, 또는 다른 기능의 대상이 E를 받는다(InteractArbiter).
         private readonly InteractOffer _groundOffer = new InteractOffer(InteractKind.Pickup), _nodeOffer = new InteractOffer(InteractKind.Pickup);
 
-        // 손 닿는 곳(반경 _pickupRadius, 높이 2m 안)의 땅에 닿은 바닥 재료인지. 캐릭터 정면 쪽만(12-11, 발밑에 붙은 것은 넓게).
+        // 손 닿는 곳(반경 HandReach, 높이 차 ReachHeight 안)의 땅에 닿은 바닥 재료인지. 캐릭터 정면 쪽만(12-11, 발밑에 붙은 것은 넓게).
+        private const float HandReach = 1.4f, ReachHeight = 1.5f;
         private bool InReach(GroundItem item, Vector3 position)
         {
             if (!item.Ready || item.Pending) return false;
             var delta = item.transform.position - position;
             float flat = delta.x * delta.x + delta.z * delta.z;
-            return Mathf.Abs(delta.y) <= 2f && flat <= _pickupRadius * _pickupRadius
+            return Mathf.Abs(delta.y) <= ReachHeight && flat <= HandReach * HandReach
                 && InteractFacing.Faces(position, item.transform.position, Mathf.Sqrt(flat));
         }
 
@@ -562,7 +590,8 @@ namespace ProjectCE.Features.Inventory
                 }
                 // 연료통을 두 손으로 들고 있으면 줍지 않는다.
                 if (PlayerFocus.HandsFull || item.Pending || ByHand(item)) continue;
-                if (Mathf.Abs(delta.y) > 2f || delta.x * delta.x + delta.z * delta.z > _pickupRadius * _pickupRadius) continue;
+                // 땅에 닿고 1초가 지난 뒤부터.
+                if (!item.Settled || Mathf.Abs(delta.y) > ReachHeight || delta.x * delta.x + delta.z * delta.z > _pickupRadius * _pickupRadius) continue;
                 if (Reserve(item)) item.TryBeginPickup(transform);
                 else _groundFull = true;
             }
@@ -768,7 +797,7 @@ namespace ProjectCE.Features.Inventory
             ResourceNode.Near(position, _range, _nearbyNodes);
             foreach (var node in _nearbyNodes)
             {
-                if (node.RequiresChop || !node.Available || Mathf.Abs(node.transform.position.y - position.y) > 2f) continue;
+                if (node.RequiresChop && !node.BananasRipe || !node.Available || Mathf.Abs(node.transform.position.y - position.y) > ReachHeight) continue;
                 float distance = node.DistanceTo(position);
                 if (distance > _range || !InteractFacing.Faces(position, node.transform.position, distance)) continue;
                 if (pick.Take(node.transform.position, distance)) closest = node;
@@ -822,7 +851,41 @@ namespace ProjectCE.Features.Inventory
                 }
             }
             for (int i = used; i < _groundOutlines.Count; i++) _groundOutlines[i].Clear();
+            GlowGround(show);
         }
+
+        // 가까이 가면 바닥 아이템 테두리가 은은하게 빛난다(GDD 8-1). E로 주울 것의 또렷한 흰 테두리와 겹치지 않게 그것은 뺀다.
+        private const float GlowReach = 5f;
+        private static readonly Color GlowColor = new Color(1f, .95f, .78f, .38f);
+        private readonly List<OutlineMarker> _glows = new List<OutlineMarker>();
+        private readonly List<GroundItem> _glowing = new List<GroundItem>();
+
+        private void GlowGround(bool handShown)
+        {
+            Vector3 position = transform.position;
+            // 이미 빛나는 것은 자리를 지켜, 하나가 사라질 때 나머지 테두리를 모두 다시 만들지 않게 한다.
+            for (int i = 0; i < _glowing.Count; i++)
+                if (_glowing[i] != null && !Glows(_glowing[i], position, handShown)) _glowing[i] = null;
+            foreach (var item in GroundItem.All)
+            {
+                if (item == null || _glowing.Contains(item) || !Glows(item, position, handShown)) continue;
+                int slot = _glowing.FindIndex(g => g == null);
+                if (slot >= 0) _glowing[slot] = item;
+                else if (_glowing.Count < GroundOutlineMax) _glowing.Add(item);
+                else break;
+            }
+            for (int i = 0; i < _glowing.Count; i++)
+            {
+                if (i == _glows.Count) _glows.Add(new OutlineMarker());
+                _glows[i].Set(_glowing[i] != null ? _glowing[i].gameObject : null);
+                if (_glowing[i] != null) _glows[i].Tint(GlowColor);
+            }
+        }
+
+        private bool Glows(GroundItem item, Vector3 position, bool handShown) =>
+            item.Ready && (item.transform.position - position).sqrMagnitude <= GlowReach * GlowReach
+            && !(handShown && ByHand(item) && InReach(item, position))
+            && (_aimedNut == null || _aimedNut != item);
 
         private void OnEnable() => GroundDrops.Handler = DropForOthers;
 
@@ -834,6 +897,8 @@ namespace ProjectCE.Features.Inventory
             GroundDrops.Handler = null;
             _outline.Clear();
             foreach (var marker in _groundOutlines) marker.Clear();
+            foreach (var marker in _glows) marker.Clear();
+            _glowing.Clear();
             _press.Cancel();
             if (_chopping != null || !ReferenceEquals(_cracking, null)) StopChop();
             PlayerFocus.ChopTargeted = false;

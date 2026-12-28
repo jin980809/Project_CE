@@ -106,13 +106,16 @@ namespace ProjectCE.Core
         /// </summary>
         public static bool FuelCanHeld { get; set; }
 
+        /// <summary>내가 헤엄치는 깊이의 물에 있음(사냥 쪽이 적음). 연료통을 든 채로는 헤엄칠 수 없어 통을 놓친다(GDD 4-1).</summary>
+        public static bool Swimming { get; set; }
+
         /// <summary>기절한 동료를 업고 있음(사냥 쪽이 적음). 연료통과 같은 것들이 막히고 이동이 느려진다(H-03).</summary>
         public static bool AllyHeld { get; set; }
 
         /// <summary>쓰러진 동료가 손 닿는 앞에 있거나 깨우는 중(사냥 쪽이 적음). 그동안 E는 동료 구조 것이다.</summary>
         public static bool AllyTargeted { get; set; }
 
-        /// <summary>연료통이나 동료를 들어 두 손이 다 찼음. 퀵슬롯·조준·달리기·점프·채집을 하지 않는다.</summary>
+        /// <summary>연료통이나 동료를 들어 두 손이 다 찼음. 퀵슬롯·조준·점프·채집을 하지 않는다(달리기는 연료통이면 된다).</summary>
         public static bool HandsFull => FuelCanHeld || AllyHeld;
 
         /// <summary>사다리에 매달림·뗏목에 탐·누움(사냥 쪽이 적음). 그동안 다른 대상은 E를 받지 않는다.</summary>
@@ -133,9 +136,12 @@ namespace ProjectCE.Core
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Reset()
         {
+            // 창이나 부활 판자가 떠 있으면 알림이 그 아래로 비킨다. Shared는 창을 몰라서 여기서 넣어 준다(12-28).
+            ProjectCE.Shared.UI.GameNotice.WindowOpen = () => CursorWanted || FaintScreen.Current.Dead;
             _cancelFrame = -10;
             TorchHeld = false;
             FuelCanHeld = false;
+            Swimming = false;
             InteractTaken = false;
             AllyHeld = false;
             AllyTargeted = false;
