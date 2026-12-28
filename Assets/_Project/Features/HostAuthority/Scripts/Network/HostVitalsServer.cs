@@ -37,8 +37,8 @@ namespace ProjectCE.Features.HostAuthority
             _limits = new VitalsLimits
             {
                 HealthRegen = t.Regen * Mathf.Max(1f, t.RestHealthRegen(RestPose.Sit), t.RestHealthRegen(RestPose.Lie)),
-                StaminaRegen = t.StaminaRegen * Mathf.Max(1f, t.RestStaminaRegen(RestPose.Sit), t.RestStaminaRegen(RestPose.Lie)),
-                TemperatureRate = Mathf.Max(t.HypothermiaWarmPerSecond, t.WarmPerSecond, t.CoolPerSecond),
+                StaminaRegen = t.StaminaRegen * Mathf.Max(1f, t.RestStaminaRegen(RestPose.Sit), t.RestStaminaRegen(RestPose.Lie)) * t.TorchStaminaRegen,
+                TemperatureRate = Mathf.Max(t.WarmPerSecond, t.CoolPerSecond),
                 EffectDecay = Mathf.Max(1f, t.RestIllness(RestPose.Sit), t.RestIllness(RestPose.Lie)),
                 HandDrinkPerSecond = Mathf.Max(0f, pondSip) / HandDrinkSeconds,
                 WakeHealth = SurvivorHealth.Max * Mathf.Max(t.SoloWakeHealth, t.AllyReviveHealth),

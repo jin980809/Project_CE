@@ -34,7 +34,8 @@ namespace ProjectCE.Core
         public static bool Removed(ResourceType type)
         {
 #pragma warning disable CS0618 // 옛 저장에 남아 있는지 보려고 여기서만 쓴다.
-            return type is ResourceType.Sword or ResourceType.Shield or ResourceType.StoneHammer or ResourceType.TentKit;
+            return type is ResourceType.Sword or ResourceType.Shield or ResourceType.StoneHammer or ResourceType.TentKit
+                or ResourceType.Mushroom or ResourceType.PoisonMushroom;
 #pragma warning restore CS0618
         }
 

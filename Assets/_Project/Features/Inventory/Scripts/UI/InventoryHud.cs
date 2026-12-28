@@ -46,7 +46,7 @@ namespace ProjectCE.Features.Inventory
             }
             if (string.IsNullOrEmpty(prompt) && _digger != null) prompt = _digger.Prompt;
             // 먹기·손질 같은 진행 막대가 바로 위 줄에서 내려와 이 자리를 쓰므로 그동안은 비켜 준다.
-            if (!ProjectCE.Shared.UI.GameUi.WorkShown) ProjectCE.Shared.UI.GameUi.Prompt(center, prompt);
+            if (!ProjectCE.Shared.UI.GameUi.WorkShown) ProjectCE.Shared.UI.GameUi.HintPrompt("gather", center, prompt);
         }
     }
 }

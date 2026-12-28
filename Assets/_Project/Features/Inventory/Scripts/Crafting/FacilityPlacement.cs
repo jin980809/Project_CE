@@ -516,7 +516,7 @@ namespace ProjectCE.Features.Inventory
 
         // 12-21: 다른 안내와 같은 알약(Shared GameUi.Prompt, [키]는 키 모양). 놓을 수 없을 때도 같은 모양(이유 글자로 알 수 있음).
         private static void DrawBottomLine(float s, string text) =>
-            ProjectCE.Shared.UI.GameUi.Prompt(new Vector2(Screen.width * .5f, Screen.height - 125 * s), text, 13);
+            ProjectCE.Shared.UI.GameUi.HintPrompt("place", new Vector2(Screen.width * .5f, Screen.height - 125 * s), text, 13);
 
         private void OnDisable()
         {

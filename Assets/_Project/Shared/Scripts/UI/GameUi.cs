@@ -148,7 +148,9 @@ namespace ProjectCE.Shared.UI
             if (nl >= 0)
             {
                 Prompt(new Vector2(center.x, center.y - h * .55f), line.Substring(0, nl), size, alpha);
+                float first = promptWidth;
                 Prompt(new Vector2(center.x, center.y + h * .55f), line.Substring(nl + 1), size, alpha);
+                promptWidth = Mathf.Max(first, promptWidth);
                 return;
             }
 
@@ -175,6 +177,7 @@ namespace ProjectCE.Shared.UI
             }
             total = Mathf.Max(0, total - gap);
             var pill = new Rect(center.x - total * .5f - padX, center.y - h * .5f, total + padX * 2, h);
+            promptWidth = pill.width;
             var old = GUI.color;
             GUI.color = new Color(1, 1, 1, alpha);
             if (Event.current.type == EventType.Repaint)
@@ -202,6 +205,85 @@ namespace ProjectCE.Shared.UI
             GUI.color = old;
         }
 
+        // ---- 화면 아래 안내 줄(12-28): 기능마다 따로 그려도 서로 겹치지 않게 한다
+
+        struct HintRow
+        {
+            public string Owner;
+            public int Frame;
+            public float Top, Bottom, Left, Right;
+        }
+
+        // QuickbarTop은 퀵슬롯 위에 뜨는 고른 아이템 이름(아래에서 90~106)까지 비운 높이.
+        const float HintGap = 4, QuickbarTop = 108;
+        // 마지막에 그린 Prompt 알약의 너비.
+        static float promptWidth;
+        static readonly System.Collections.Generic.List<HintRow> hintRows = new System.Collections.Generic.List<HintRow>();
+
+        /// <summary>
+        /// 화면 아래 가운데에 쓰는 안내 한 줄. 원하는 자리(center)에 이번 프레임의 다른 안내가 있으면 그 바로 아래로,
+        /// 퀵슬롯에 닿으면 위로 비켜 그린다. owner는 안내를 내는 기능 이름(같은 기능이 다시 그리면 제 자리를 그대로 쓴다).
+        /// </summary>
+        public static void HintPrompt(string owner, Vector2 center, string line, float size = 13)
+        {
+            if (string.IsNullOrEmpty(line) || Event.current.type != EventType.Repaint) return;
+            float s = Scale, h = (size + 14) * s;
+            // 줄바꿈이 있으면 Prompt가 두 알약으로 나눠 그린다.
+            if (line.IndexOf('\n') >= 0) h *= 2.1f;
+            float y = FreeHintRow(owner, center.y, h, 1);
+            if (y + h * .5f > Mathf.Max(center.y + h * .5f, Screen.height - QuickbarTop * s)) y = FreeHintRow(owner, center.y, h, -1);
+            Prompt(new Vector2(center.x, y), line, size);
+            ClaimHintRow(owner, center.x, promptWidth, y - h * .5f, y + h * .5f);
+        }
+
+        // y에서 시작해 way(1 아래, -1 위) 쪽으로 처음 비는 자리의 가운데.
+        static float FreeHintRow(string owner, float y, float h, int way)
+        {
+            float gap = HintGap * Scale;
+            // 비킨 자리에서 또 걸릴 수 있어 줄 수만큼 되풀이한다.
+            for (int pass = 0; pass <= hintRows.Count; pass++)
+            {
+                bool moved = false;
+                foreach (var row in hintRows)
+                {
+                    if (row.Frame != Time.frameCount || row.Owner == owner) continue;
+                    if (y - h * .5f >= row.Bottom || y + h * .5f <= row.Top) continue;
+                    y = way > 0 ? row.Bottom + gap + h * .5f : row.Top - gap - h * .5f;
+                    moved = true;
+                }
+                if (!moved) break;
+            }
+            return y;
+        }
+
+        // 동그란 E가 아래 안내 글자에 걸리면 그 위로 올린다. area는 E와 설명이 차지하는 자리, 돌려주는 값은 옮길 높이(0 이하).
+        // E가 안내보다 먼저 그려지기도 해서 지난 프레임의 자리까지 본다.
+        static float LiftOffHints(Rect area)
+        {
+            float gap = HintGap * Scale, y = area.y;
+            for (int pass = 0; pass <= hintRows.Count; pass++)
+            {
+                bool moved = false;
+                foreach (var row in hintRows)
+                {
+                    if (Time.frameCount - row.Frame > 1 || area.xMax <= row.Left || area.x >= row.Right) continue;
+                    if (y >= row.Bottom || y + area.height <= row.Top) continue;
+                    y = row.Top - gap - area.height;
+                    moved = true;
+                }
+                if (!moved) break;
+            }
+            return y - area.y;
+        }
+
+        static void ClaimHintRow(string owner, float x, float width, float top, float bottom)
+        {
+            var row = new HintRow { Owner = owner, Frame = Time.frameCount, Top = top, Bottom = bottom, Left = x - width * .5f, Right = x + width * .5f };
+            int at = hintRows.FindIndex(r => r.Owner == owner);
+            if (at < 0) hintRows.Add(row);
+            else hintRows[at] = row;
+        }
+
         // ---- 진행 표시(12-23: 먹기·채집·제작·설치·회수가 모두 같은 모양)
 
         const float WorkBarWidth = 220, WorkBarHeight = 18, WorkBarGap = 5;
@@ -219,7 +301,9 @@ namespace ProjectCE.Shared.UI
             if (Event.current.type != EventType.Repaint) return;
             workFrame = Time.frameCount;
             float s = Scale, w = WorkBarWidth * s;
+            float half = (size + 14) * s * .5f;
             Prompt(center, line, size);
+            ClaimHintRow("work", center.x, Mathf.Max(promptWidth, w), center.y - half, center.y + half + (WorkBarGap + WorkBarHeight) * s);
             ProgressBar(new Rect(center.x - w * .5f, center.y + (size + 14) * s * .5f + WorkBarGap * s, w, WorkBarHeight * s), progress01, Color.white);
         }
 
@@ -552,12 +636,18 @@ namespace ProjectCE.Shared.UI
         static void WorldLabel(Vector2 center, float radius, string label)
         {
             if (string.IsNullOrEmpty(label)) return;
+            var r = WorldLabelRect(center, radius, label);
+            float h = r.height;
+            Rounded(r, new Color(Ink.r, Ink.g, Ink.b, .78f), h * .5f);
+            Text(r, label, 12, Paper, TextAnchor.MiddleCenter, true);
+        }
+
+        static Rect WorldLabelRect(Vector2 center, float radius, string label)
+        {
             float s = Scale, h = 22 * s, w = TextWidth(label, 12, true) + 16 * s, gap = 5 * s;
             float x = center.x + radius + gap;
             if (x + w > Screen.width - 6 * s) x = center.x - radius - gap - w;
-            var r = new Rect(x, center.y - h * .5f, w, h);
-            Rounded(r, new Color(Ink.r, Ink.g, Ink.b, .78f), h * .5f);
-            Text(r, label, 12, Paper, TextAnchor.MiddleCenter, true);
+            return new Rect(x, center.y - h * .5f, w, h);
         }
 
         /// <summary>world 자리에 동그란 키 표시. 물체가 따로 없을 때(물가, 화살 등) 쓴다.</summary>
@@ -581,6 +671,15 @@ namespace ProjectCE.Shared.UI
             center.x = Mathf.Clamp(center.x, d, Screen.width - d);
             center.y = Mathf.Clamp(center.y, d, Screen.height - WorldKeyBottom * s);
             if (Event.current.type != EventType.Repaint) return true;
+            float ring = hold ? 5 * s : 0, reach = wide * .5f + ring, tall = d * .5f + ring;
+            var area = new Rect(center.x - reach, center.y - tall, reach * 2, tall * 2);
+            if (!string.IsNullOrEmpty(label))
+            {
+                var side = WorldLabelRect(center, reach, label);
+                area.xMin = Mathf.Min(area.xMin, side.xMin);
+                area.xMax = Mathf.Max(area.xMax, side.xMax);
+            }
+            center.y = Mathf.Max(d, center.y + LiftOffHints(area));
             var r = new Rect(center.x - wide * .5f, center.y - d * .5f, wide, d);
             Rounded(new Rect(r.x, r.y + 2 * s, wide, d), new Color(0, 0, 0, .35f), d * .5f);
             if (hold)

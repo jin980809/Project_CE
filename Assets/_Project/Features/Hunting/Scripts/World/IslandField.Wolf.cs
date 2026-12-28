@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using ProjectCE.Core;
+using ProjectCE.Features.Survival;
 using UnityEngine;
 
 namespace ProjectCE.Features.Hunting
@@ -76,7 +77,9 @@ namespace ProjectCE.Features.Hunting
                     target = BoarTarget(wolf.Body.position, out targetRunning, out targetable, wolf.Unaware);
                     if (wolf.Alpha) wolf.Hunt(false);
                 }
+                wadeDeep = !wolf.Unaware;
                 wolf.Tick(dt, target, targetRunning, targetable);
+                wadeDeep = false;
             }
             TickBossHealth();
         }
@@ -219,17 +222,69 @@ namespace ProjectCE.Features.Hunting
             return false;
         }
 
+        // 다른 PC 생존자들의 핏자국(로컬 멀티의 아바타가 넣고 뺀다). 짐승을 움직이는 방장이 늑대에게 맡게 한다(12-28).
+        readonly List<BloodTrail> peerTrails = new List<BloodTrail>();
+
+        public void AddPeerTrail(BloodTrail trail)
+        {
+            if (trail != null && !peerTrails.Contains(trail)) peerTrails.Add(trail);
+        }
+
+        public void RemovePeerTrail(BloodTrail trail) => peerTrails.Remove(trail);
+
         /// <summary>
-        /// 이 PC 생존자가 남긴 핏방울 중 around에서 range 안, youngerThan초보다 새로운 것 가운데 가장 새로운 방울.
-        /// 늑대가 핏자국을 따라간다(기획 시트 Animal: 늑대 TrackBlood). 불 곁 방울은 무시한다.
+        /// 생존자들이 남긴 핏방울 중 around에서 range 안, youngerThan초보다 새로운 것 가운데 가장 새로운 방울(기획 시트 Animal: 늑대 TrackBlood).
+        /// trail이 null이면 모두의 핏자국에서 찾아 그 주인의 자국을 trail에 담고, 아니면 그 자국만 이어서 본다. 불 곁·깊은 물의 방울은 무시한다.
         /// </summary>
-        internal bool BloodScent(Vector3 around, float range, float youngerThan, out Vector3 point, out float age)
+        internal bool BloodScent(Vector3 around, float range, float youngerThan, ref BloodTrail trail, out Vector3 point, out float age)
         {
             point = default;
-            age = 0;
-            if (bloodTrail == null || !bloodTrail.Freshest(around, range, youngerThan, out point, out age)) return false;
-            return !Repels(point);
+            age = float.MaxValue;
+            if (trail != null) return trail.Freshest(around, range, youngerThan, out point, out age) && !Repels(point);
+            for (int i = -1; i < peerTrails.Count; i++)
+            {
+                var one = i < 0 ? bloodTrail : peerTrails[i];
+                if (one == null || !one.Freshest(around, range, youngerThan, out var at, out float old) || old >= age || Repels(at)) continue;
+                trail = one;
+                point = at;
+                age = old;
+            }
+            return trail != null;
         }
+
+        /// <summary>
+        /// around에서 range 안의 가장 가까운 동물 사체나 손질한 자리(피가 마르기 전). 늑대 사체는 동족이라 뺀다. 허리에 맨 것, 불 곁, 깊은 물,
+        /// 이미 다녀간 자리(seen에서 seenGap 안)도 뺀다.
+        /// </summary>
+        internal bool CarcassScent(Vector3 around, float range, List<Vector3> seen, float seenGap, out Vector3 point)
+        {
+            var best = default(Vector3);
+            float bestGap = range * range;
+            void Consider(Vector3 at)
+            {
+                float gap = FlatGap(at, around);
+                if (gap >= bestGap) return;
+                foreach (var s in seen)
+                    if (FlatGap(at, s) < seenGap * seenGap) return;
+                if (Repels(at)) return;
+                bestGap = gap;
+                best = at;
+            }
+            foreach (var d in deer) if (d.Lying) Consider(d.Center);
+            foreach (var b in boars) if (b.Lying) Consider(b.Center);
+            foreach (var h in hares) if (h.state == HareState.Dead) Consider(h.ragdoll.Center);
+            foreach (var r in rats) if (r.Lying) Consider(r.Center);
+            if (remains != null)
+            {
+                scentPiles.Clear();
+                remains.CollectFresh(scentPiles);
+                foreach (var p in scentPiles) Consider(p);
+            }
+            point = best;
+            return bestGap < range * range;
+        }
+
+        readonly List<Vector3> scentPiles = new List<Vector3>();
 
         void RemoveWolf(FieldWolf w)
         {
@@ -293,14 +348,6 @@ namespace ProjectCE.Features.Hunting
                 float limit = w.Pack != null && w.Pack.Resident ? Mathf.Max(r2, WolfPack.ResidentKeep * WolfPack.ResidentKeep) : r2;
                 if (!w.Dead && FarFromAll(w.Body.position, from, limit) && !InView(w.Body.position)) RemoveWolf(w);
             }
-        }
-
-        // 쉬는 곳 판정: 살아 있는 늑대가 가까우면 정상 휴식이 아니다.
-        bool WolfNear()
-        {
-            foreach (var w in wolves)
-                if (!w.Dead && (w.Center - _player.position).sqrMagnitude < RestDanger * RestDanger) return true;
-            return false;
         }
 
         // 쓰러진 늑대 중 손이 닿는 가장 가까운 것. 멧돼지처럼 몸이 커서 몸통 중심이 조금 멀어도 닿는다.

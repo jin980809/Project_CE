@@ -56,8 +56,7 @@ namespace ProjectCE.Features.Inventory
                 case ResourceType.DistillKit: return new Color(.6f, .48f, .32f);
                 case ResourceType.Berry: return new Color(.82f, .18f, .3f);
                 case ResourceType.PoisonBerry: return new Color(.45f, .2f, .6f);
-                case ResourceType.Mushroom: return new Color(.82f, .7f, .55f);
-                case ResourceType.PoisonMushroom: return new Color(.85f, .3f, .15f);
+                case ResourceType.Banana: return new Color(.96f, .8f, .2f);
                 default: return Color.white;
             }
         }

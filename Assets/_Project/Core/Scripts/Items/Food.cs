@@ -30,11 +30,11 @@ namespace ProjectCE.Core
                 // 생선은 작은 고기와 큰 고기 사이(임시 값).
                 case ResourceType.RoastFish: return 25;
                 case ResourceType.Fish: return 10;
-                // 열매·버섯은 구하기 어렵고 고기보다 적게 찬다(기획서에 수치가 없어 임시 값).
+                // 열매는 구하기 어렵고 고기보다 적게 찬다(기획서에 수치가 없어 임시 값).
                 case ResourceType.Berry:
                 case ResourceType.PoisonBerry: return 6;
-                case ResourceType.Mushroom:
-                case ResourceType.PoisonMushroom: return 10;
+                // 바나나는 열매(시트 10)보다 많이 찬다(GDD 5-2). 시트에 아직 없어 임시 값.
+                case ResourceType.Banana: return 15;
                 case ResourceType.CoconutFlesh: return 5;
                 default: return 0;
             }
@@ -60,12 +60,13 @@ namespace ProjectCE.Core
                 case ResourceType.Fish: return 4;
                 case ResourceType.Berry:
                 case ResourceType.PoisonBerry: return 4;
+                case ResourceType.Banana: return 5;
                 case ResourceType.CoconutFlesh: return 20;
                 default: return 0;
             }
         }
 
-        /// <summary>먹으면 바로 차는 HP(12-18 기획). 12-21 절반으로 줄임: 날것·열매·버섯·작은 날고기·탄 음식·코코넛 과육 5, 구운 고기·생선 10, 물은 없음.</summary>
+        /// <summary>먹으면 바로 차는 HP(12-18 기획). 12-21 절반으로 줄임: 날것·열매·바나나·작은 날고기·탄 음식·코코넛 과육 5, 구운 고기·생선 10, 물은 없음.</summary>
         public static float Heal(ResourceType type)
         {
             switch (type)
@@ -79,8 +80,7 @@ namespace ProjectCE.Core
                 case ResourceType.BurntMeat:
                 case ResourceType.Berry:
                 case ResourceType.PoisonBerry:
-                case ResourceType.Mushroom:
-                case ResourceType.PoisonMushroom:
+                case ResourceType.Banana:
                 case ResourceType.CoconutFlesh: return 5;
                 default: return 0;
             }
@@ -109,7 +109,7 @@ namespace ProjectCE.Core
         public static float VenomChance(ResourceType type)
         {
             var sheet = SheetFood(type);
-            bool poisonous = sheet != null ? sheet.Poisonous : type == ResourceType.PoisonBerry || type == ResourceType.PoisonMushroom;
+            bool poisonous = sheet != null ? sheet.Poisonous : type == ResourceType.PoisonBerry;
             if (!poisonous) return 0;
             return Tables.InteractionRule.TryGet(5006, out var rule) && rule.Chance.HasValue ? rule.Chance.Value / 10000f : 1;
         }

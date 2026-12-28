@@ -457,6 +457,16 @@ namespace ProjectCE.Features.HostAuthority
             return reason == null;
         }
 
+        /// <summary>방장: 바나나를 따도 되는지(달려 있고 손이 닿음). 허락하면 떨어질 바나나를 장부에 적는다.</summary>
+        public static bool AllowBananas(NetworkConnectionToClient conn, ResourceNode node)
+        {
+            if (node == null || !node.BananasRipe) return false;
+            if (conn == null || conn is LocalConnectionToClient) return true;
+            if (!InReach(conn, node.transform.position, ReachRule.Harvest, "바나나 따기")) return false;
+            ExpectDrops(conn, ResourceType.Banana, ResourceNode.BananasPerTree, BerrySeconds);
+            return true;
+        }
+
         /// <summary>
         /// 방장 판정: 바닥의 코코넛을 깨도 되는지(손이 닿고 도끼·돌칼이 있음). 허락하면 나올 과육·껍데기를 장부에 적는다.
         /// 가방이 차면 바닥에 떨어지므로 바닥에 생기는 장부에도 적는다.
@@ -505,6 +515,10 @@ namespace ProjectCE.Features.HostAuthority
             if (node != null && node.HasCoconuts && node.Available && !standing)
                 for (int i = 0; i < ResourceNode.MostCoconuts; i++)
                     HostPlayers.GetOrCreate(conn.connectionId)?.ExpectSpawn(ResourceType.Coconut, 1, Time.unscaledTime, reason == null);
+            // 열린 채 쓰러진 바나나 나무(12-28).
+            if (node != null && node.BananasRipe && !standing)
+                for (int i = 0; i < ResourceNode.BananasPerTree; i++)
+                    HostPlayers.GetOrCreate(conn.connectionId)?.ExpectSpawn(ResourceType.Banana, 1, Time.unscaledTime, reason == null);
             if (reason != null && reason != RejectReasons.TooFar)
                 Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 찍기 거절: {reason} (받은 상태 서 있음 {standing}·남은 {pieces}, 방장 남은 {(node != null ? node.Pieces : -1)})");
             return reason == null;

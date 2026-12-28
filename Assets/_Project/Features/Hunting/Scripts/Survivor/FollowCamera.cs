@@ -113,14 +113,6 @@ namespace ProjectCE.Features.Hunting
             reach = quarterDistance;
         }
 
-        // 쿼터뷰 ↔ 3인칭. 3인칭으로 갈 때는 몸 뒤에서 시작한다.
-        public void Toggle(float bodyYaw)
-        {
-            ThirdPerson = !ThirdPerson;
-            Rotating = false;
-            if (ThirdPerson) thirdYaw = bodyYaw;
-        }
-
         // 처음부터 3인칭으로 둔다(전환 연출 없이 바로). 시점을 3인칭으로 고정할 때 쓴다.
         public void StartThird(float bodyYaw)
         {
@@ -136,12 +128,6 @@ namespace ProjectCE.Features.Hunting
             StartThird(bodyYaw);
             TopView = true;
             top = 1;
-        }
-
-        // 탑뷰 ↔ 3인칭 백뷰(통합기획서 9-2: 탑뷰로 진행하고, 문제가 생기면 백뷰로 바꾼다). 조작은 둘 다 3인칭과 같다.
-        public void ToggleTopBack()
-        {
-            TopView = !TopView;
         }
 
         // 지금 섞인 내려다보는 각과 거리(탑뷰·백뷰 전환 중에는 사이 값).

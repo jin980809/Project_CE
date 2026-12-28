@@ -226,6 +226,22 @@
       "costs": [ { "id": "wood", "count": 4 } ]
     },
     {
+      "id": "saline_boiled",
+      "name": "소금물 (끓인 물)",
+      "place": "hand",
+      "seconds": 2,
+      "output": { "id": "medical_saline", "count": 1 },
+      "costs": [ { "id": "boiled_water", "count": 1 }, { "id": "salt", "count": 1 } ]
+    },
+    {
+      "id": "saline_pure",
+      "name": "소금물 (정제수)",
+      "place": "hand",
+      "seconds": 2,
+      "output": { "id": "medical_saline", "count": 1 },
+      "costs": [ { "id": "pure_water", "count": 1 }, { "id": "salt", "count": 1 } ]
+    },
+    {
       "id": "house_plan",
       "name": "집 설계도",
       "place": "workbench",

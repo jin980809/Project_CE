@@ -10,7 +10,7 @@ namespace ProjectCE.Features.Inventory
     /// 누운 뒤에도 가끔 발밑을 살펴, 받치던 것(땅·판자·바위·통나무)이 없어지면 다시 떨어집니다(12-17).
     /// 줍기는 ResourceGatherer가 반경 2m 안의 것을 자동으로 끌어당겨 가방에 넣습니다(12-21).
     /// 손에 드는 모델을 눕혀 보여 주고, 모델이 없으면 재료 색의 기본 도형으로 보여 줍니다.
-    /// 풀에 묻히지 않게 작은 것은 최소 크기로 키우고, 땅에 닿으면 살짝 떠서 천천히 돕니다(12-14). 보이는 모양만 바뀌고 줍기 거리·저장 위치는 그대로입니다.
+    /// 풀에 묻히지 않게 작은 것은 최소 크기로 키우고, 땅에 닿으면 누운 채 멈춰 있습니다(12-28, 떠서 도는 것은 뺌). 보이는 모양만 바뀌고 줍기 거리·저장 위치는 그대로입니다.
     /// </summary>
     public class GroundItem : MonoBehaviour
     {
@@ -21,16 +21,17 @@ namespace ProjectCE.Features.Inventory
         private const float FlySeconds = .18f;
         // 가장 긴 쪽이 MinVisualSize(m)보다 작으면 거기까지 키운다. 열매처럼 아주 작은 것이 어색해지지 않게 MaxEnlarge배까지만.
         private const float MinVisualSize = .35f, MaxEnlarge = 3f;
-        // 땅에 닿은 뒤 떠오르는 높이(m)·걸리는 시간(초)·도는 빠르기(초당 도).
-        private const float HoverHeight = .15f, HoverSeconds = .4f, SpinSpeed = 60f;
+        // 바닥에 놓인 나무토막의 길이(m, GDD 8-1), 땅에 닿은 뒤 저절로 주워지기까지(초, 12-28 사용자: GDD의 1초는 늦게 느껴져 줄임).
+        private const float LogLength = .5f, SettleSeconds = .25f;
         // 받침을 살피는 간격(초), 이보다(m) 아래에 닿는 것이 없으면 떨어진다, 다시 떨어질 바닥을 찾는 깊이(m).
         private const float SupportEvery = .4f, SupportGap = .12f, FallReach = 80f;
         private static readonly int GroundMask = 1 | (1 << WorldLayers.Ground) | (1 << WorldLayers.Obstacle);
 
         private Vector3 _velocity;
-        // 보이는 모양의 뿌리. 이 오브젝트의 위치는 땅에 둔 채 모양만 띄우고 돌린다.
+        // 보이는 모양의 뿌리. 크기를 키우는 것은 이쪽에만 한다.
         private Transform _visual;
         private bool _landed;
+        private float _landedAt;
         private float _nextSupport;
         private float _dieAt;
         private Transform _flyTo;
@@ -85,6 +86,9 @@ namespace ProjectCE.Features.Inventory
         public bool Flying => _flyTo != null;
         // 날아가는 중이 아니고, 땅에 닿은 뒤에만 줍는다(튀어나오는 중에 바로 빨려 들지 않게).
         public bool Ready => _landed && !Flying;
+
+        /// <summary>땅에 닿고 잠깐(SettleSeconds) 지났는지. 자동으로 줍는 것은 이때부터다.</summary>
+        public bool Settled => Ready && Time.time - _landedAt >= SettleSeconds;
 
         /// <summary>사라질 때까지 남은 시간(초). 늦게 들어온 사람에게 같은 시각에 사라지도록 넘겨준다.</summary>
         public float RemainingLife => Mathf.Max(0, _dieAt - Time.time);
@@ -243,7 +247,6 @@ namespace ProjectCE.Features.Inventory
             }
             if (_landed)
             {
-                Hover(dt);
                 if (Time.time >= _nextSupport) CheckSupport();
                 return;
             }
@@ -255,12 +258,18 @@ namespace ProjectCE.Features.Inventory
                 transform.position = hit.point;
                 // 한 번만 살짝 튀고 멈춘다.
                 if (_velocity.y < -2.5f) _velocity = new Vector3(_velocity.x * .5f, -_velocity.y * Bounce, _velocity.z * .5f);
-                else _landed = true;
+                else Land();
                 return;
             }
             transform.position += step;
             // 땅 밑으로 빠졌거나 바다로 떨어지면 거기서 멈춘다.
-            if (transform.position.y < -20) _landed = true;
+            if (transform.position.y < -20) Land();
+        }
+
+        private void Land()
+        {
+            _landed = true;
+            _landedAt = Time.time;
         }
 
         private static int DigCount => TerrainDig.Current?.Digs?.Count ?? 0;
@@ -285,7 +294,7 @@ namespace ProjectCE.Features.Inventory
                 if (Time.time - _buriedSince < BuryWait)
                 {
                     // 기다리는 동안 더 떨어지지 않게 멈춰 둔다.
-                    _landed = true;
+                    if (!_landed) Land();
                     return true;
                 }
             }
@@ -308,14 +317,6 @@ namespace ProjectCE.Features.Inventory
             _velocity = Vector3.zero;
         }
 
-        private void Hover(float dt)
-        {
-            if (_visual == null) return;
-            float height = Mathf.MoveTowards(_visual.localPosition.y, HoverHeight, HoverHeight / HoverSeconds * dt);
-            _visual.localPosition = new Vector3(0, height, 0);
-            _visual.Rotate(0, SpinSpeed * dt, 0, Space.Self);
-        }
-
         private void BuildVisual(int amount)
         {
             _visual = new GameObject("Visual").transform;
@@ -326,7 +327,8 @@ namespace ProjectCE.Features.Inventory
             if (TryLocalBox(_visual, out var box))
             {
                 float longest = Mathf.Max(box.size.x, box.size.y, box.size.z);
-                if (longest > 0) grow *= Mathf.Clamp(MinVisualSize / longest, 1, MaxEnlarge);
+                if (longest > 0 && Type == ResourceType.Wood) grow *= LogLength / longest;
+                else if (longest > 0) grow *= Mathf.Clamp(MinVisualSize / longest, 1, MaxEnlarge);
             }
             _visual.localScale = Vector3.one * grow;
         }
@@ -334,6 +336,11 @@ namespace ProjectCE.Features.Inventory
         private void BuildShape()
         {
             if (BuildModel()) return;
+            if (Type == ResourceType.Banana)
+            {
+                BananaModel.Hand(_visual);
+                return;
+            }
             PrimitiveType shape;
             Vector3 size;
             Color color = ItemColors.Of(Type);
@@ -345,8 +352,6 @@ namespace ProjectCE.Features.Inventory
                 case ResourceType.Herb: shape = PrimitiveType.Cube; size = new Vector3(.22f, .03f, .12f); break;
                 case ResourceType.Berry:
                 case ResourceType.PoisonBerry: shape = PrimitiveType.Sphere; size = Vector3.one * .1f; break;
-                case ResourceType.Mushroom:
-                case ResourceType.PoisonMushroom: shape = PrimitiveType.Sphere; size = new Vector3(.14f, .07f, .14f); break;
                 case ResourceType.Soil: shape = PrimitiveType.Sphere; size = new Vector3(.34f, .18f, .3f); break;
                 default: shape = PrimitiveType.Cube; size = Vector3.one * .15f; break;
             }

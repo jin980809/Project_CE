@@ -21,6 +21,27 @@ namespace ProjectCE.Features.Escape
             FuelCanRelease.AtHome = AtHome;
             FuelCanRelease.Rest = Release;
             FuelCanRelease.Carried = Carried;
+            FuelCanRelease.DropMine = () => { if (FuelCarrier.Local != null) FuelCarrier.Local.DropNow(); };
+            _water = null;
+        }
+
+        private static IWaterMap _water;
+
+        /// <summary>섬의 물. 없으면 null.</summary>
+        internal static IWaterMap Water
+        {
+            get
+            {
+                if (_water is Object alive && alive != null) return _water;
+                _water = null;
+                foreach (var behaviour in Object.FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None))
+                    if (behaviour is IWaterMap water)
+                    {
+                        _water = water;
+                        break;
+                    }
+                return _water;
+            }
         }
 
         private static bool Carried(FuelSite site, out Vector3 position)

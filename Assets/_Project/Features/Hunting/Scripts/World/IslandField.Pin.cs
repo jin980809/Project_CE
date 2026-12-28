@@ -142,7 +142,7 @@ namespace ProjectCE.Features.Hunting
                 if (!wasBleeding && Vitals.Bleeding) camp.Notify("피를 흘리고 있어요! " + TreatHint().Trim());
             }
             else if (peerPins.TryGetValue(wolf, out int slot))
-                PeerGored?.Invoke(slot, wolf.Body.position, Vector3.zero, damage);
+                PeerGored?.Invoke(slot, wolf.Body.position, Vector3.zero, damage, false);
         }
 
         /// <summary>참가자: 방장이 늑대(번호)가 나를 깔았다고/풀었다고 알려 왔다.</summary>

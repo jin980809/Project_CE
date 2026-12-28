@@ -288,7 +288,7 @@ namespace ProjectCE.Features.Construction
             if (ReclaimName != null)
                 text = (door != null ? door + "  ·  " : string.Empty)
                     + (_reclaimFar ? "더 가까이 가면 " + ReclaimName + " 챙기기" : "[우클릭 길게] " + ReclaimName + " 챙기기");
-            if (!ProjectCE.Shared.UI.GameUi.WorkShown) ProjectCE.Shared.UI.GameUi.Prompt(center, text);
+            if (!ProjectCE.Shared.UI.GameUi.WorkShown) ProjectCE.Shared.UI.GameUi.HintPrompt("reclaim", center, text);
         }
     }
 }

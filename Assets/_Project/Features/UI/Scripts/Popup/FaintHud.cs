@@ -205,7 +205,7 @@ namespace ProjectCE.Features.UI
             }
             if (lost > 0)
             {
-                GameUi.Text(new Rect(x, y, w, LabelHeight * s), "잃는 물건", 12, Label, TextAnchor.MiddleLeft);
+                GameUi.Text(new Rect(x, y, w, LabelHeight * s), "떨어뜨린 물건", 12, Label, TextAnchor.MiddleLeft);
                 y += LabelHeight * s;
                 // 한 줄에 다 안 들어가면 마지막 칸 자리에 남은 종류 수를 적는다.
                 int shown = lost > SlotsPerRow ? SlotsPerRow - 1 : lost;
