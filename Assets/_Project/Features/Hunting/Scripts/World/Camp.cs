@@ -57,6 +57,8 @@ namespace ProjectCE.Features.Hunting
         Pot pot;
         float potHeat;
         readonly Transform potBody;
+        // 불꽃을 뺀 화덕(돌·장작).
+        readonly Transform pit;
 
         readonly int[] counts = new int[Names.Length];
         readonly Piece[] spit = new Piece[3];
@@ -162,6 +164,7 @@ namespace ProjectCE.Features.Hunting
             }
             // E로 모닥불 칸을 열 수 있을 때 아웃라인은 화덕(돌·장작)만(불꽃 판까지 테두리가 생기면 어색하다).
             Station.OutlineBody = pit.gameObject;
+            this.pit = pit;
 
             // The flames are drawn unlit and added on top, so they glow in shade too.
             var shader = Resources.Load<Shader>("Hunting/Shaders/CampFlame");
@@ -908,7 +911,38 @@ namespace ProjectCE.Features.Hunting
         {
             Retired = true;
             Dispose();
-            if (root != null) Object.Destroy(root.gameObject);
+            if (root == null) return;
+            // 지우는 것은 프레임 끝이라, 그 전에 다른 쪽이 아직 있는 모닥불로 찾지 않게 먼저 끈다.
+            root.gameObject.SetActive(false);
+            Object.Destroy(root.gameObject);
+        }
+
+        /// <summary>도끼로 회수할 수 있게 한다(세트로 피운 모닥불).</summary>
+        internal void MakeReclaimable(IslandField field) => pit.gameObject.AddComponent<PlacedCampfire>().Setup(field, this);
+
+        /// <summary>올려 둔 것을 모두 비우고 돌려준다. 다 된 것은 나온 것으로, 아직이면 넣은 것 그대로.</summary>
+        internal System.Collections.Generic.List<ResourceCost> TakeContents()
+        {
+            var all = Station.TakeAll();
+            for (int i = 0; i < spit.Length; i++)
+            {
+                var p = spit[i];
+                if (p == null) continue;
+                bool done = Ready(p);
+                all.Add(new ResourceCost(p.fish ? done ? ResourceType.RoastFish : ResourceType.Fish
+                    : p.small ? done ? ResourceType.SmallRoastMeat : ResourceType.SmallMeat
+                    : done ? ResourceType.RoastMeat : ResourceType.Meat, 1));
+                Discard(p);
+                spit[i] = null;
+            }
+            if (pot == Pot.None) return all;
+            if (PotReady)
+                foreach (var load in PotLoads()) all.Add(new ResourceCost(load.Key, load.Value));
+            else if (pot == Pot.Distill) all.Add(new ResourceCost(ResourceType.SeaWater, 2));
+            else all.Add(new ResourceCost(pot == Pot.BoilShell ? ResourceType.ShellPondWater : ResourceType.PondWater, 1));
+            pot = Pot.None;
+            potBody.gameObject.SetActive(false);
+            return all;
         }
 
         static void DisposePieces(Piece[] pieces)

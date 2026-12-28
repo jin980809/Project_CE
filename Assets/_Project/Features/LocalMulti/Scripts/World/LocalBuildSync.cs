@@ -60,12 +60,14 @@ namespace ProjectCE.Features.LocalMulti
         private void Awake()
         {
             Instance = this;
+            PlacedCampfire.Reclaimed += OnFireReclaimed;
             _nextId = (long)Random.Range(0, 1 << 20) << 16;
         }
 
         private void OnDestroy()
         {
             if (Instance == this) Instance = null;
+            PlacedCampfire.Reclaimed -= OnFireReclaimed;
         }
 
         private ConstructionController Controller => _controller != null ? _controller : _controller = FindFirstObjectByType<ConstructionController>();
@@ -328,7 +330,17 @@ namespace ProjectCE.Features.LocalMulti
                 }
         }
 
-        // 방장이 내가 피운 모닥불을 거절했다. 다른 PC에는 없는 불이므로 내 섬에서도 치운다(재료 없이, 작업대·사다리 거절과 같게).
+        // 방장 PC에서 모닥불이 회수됐다(방장이 했거나 참가자 부탁을 들어줌). 참가자에게 치우라고 알린다.
+        private void OnFireReclaimed(FireSource fire)
+        {
+            if (!_fireIds.TryGetValue(fire, out long id)) return;
+            _fires.Remove(id);
+            _fireIds.Remove(fire);
+            _fireFuel.Remove(fire);
+            if (NetworkServer.active) NetworkServer.SendToReady(new Msg.FireRemoved { Id = id });
+        }
+
+        // 방장이 내가 피운 모닥불을 거절했거나, 누가 회수했다. 재료 없이 치운다(재료는 방장이 떨어뜨림).
         private void ApplyFireRemoved(long id)
         {
             if (!_fires.TryGetValue(id, out var fire)) return;
@@ -338,7 +350,7 @@ namespace ProjectCE.Features.LocalMulti
             _fireFuel.Remove(fire);
             var field = FindFirstObjectByType<IslandField>();
             if (field == null || !field.RemoveCampfire(fire))
-                Debug.LogWarning($"[LocalMulti] 방장이 거절한 모닥불 {id}을 치우지 못했어요.");
+                Debug.LogWarning($"[LocalMulti] 없어진 모닥불 {id}을 치우지 못했어요.");
         }
 
         private Msg.FireFuel FuelMessage()

@@ -234,7 +234,7 @@ namespace ProjectCE.Features.LocalMulti
             public int From;
         }
 
-        /// <summary>방장 → 피운 사람: 그 모닥불을 거절했다(닿지 않는 곳에 놓음). 피운 사람 PC에서 치운다.</summary>
+        /// <summary>방장 → 피운 사람: 그 모닥불을 거절했다(닿지 않는 곳에 놓음). 방장 → 모두: 누가 회수했거나 되감아 없어졌다. 받은 PC에서 치운다.</summary>
         public struct FireRemoved : NetworkMessage
         {
             public long Id;

@@ -5877,6 +5877,7 @@ namespace ProjectCE.Features.Hunting
             // 땅보다 높이 있으면 지은 바닥 위라서 밑 땅의 기울기를 따르지 않는다.
             var normal = LandHit(at, out var hit) && at.y - hit.point.y < .1f ? hit.normal : Vector3.up;
             var fire = new Camp(transform, at, normal, paint, false) { Store = supplies };
+            fire.MakeReclaimable(this);
             AddCamp(fire);
             if (kindledFrame != Time.frameCount) return;
             StepBackFromFire(fire.Fire);
@@ -5884,8 +5885,7 @@ namespace ProjectCE.Features.Hunting
         }
 
         /// <summary>
-        /// 멀티: 방장이 거절한 모닥불(이 PC에서만 피운 것)을 치운다. 본진 모닥불은 치우지 않는다. 치웠으면 true.
-        /// 치우지 않으면 다른 사람에게는 없는 불이 이 PC에만 남는다.
+        /// 모닥불을 치운다(회수, 멀티에서 방장이 거절했거나 다른 사람이 회수한 것). 본진 모닥불은 치우지 않는다. 치웠으면 true.
         /// </summary>
         public bool RemoveCampfire(FireSource source)
         {
