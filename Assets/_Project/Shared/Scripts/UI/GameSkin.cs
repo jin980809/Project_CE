@@ -73,6 +73,9 @@ namespace ProjectCE.Shared.UI
             float w = tex.width, h = tex.height;
             xs[0] = r.x; xs[1] = r.x + left * px; xs[2] = r.xMax - right * px; xs[3] = r.xMax;
             ys[0] = r.y; ys[1] = r.y + top * px; ys[2] = r.yMax - bottom * px; ys[3] = r.yMax;
+            // 조각이 맞닿는 곳이 픽셀 중간에 걸리면 1px 틈이 벌어져 뒤 배경이 세로줄로 비친다(12-28). 정수 픽셀에서 만나게 한다.
+            xs[1] = Mathf.Clamp(Mathf.Round(xs[1]), xs[0], xs[3]); xs[2] = Mathf.Clamp(Mathf.Round(xs[2]), xs[1], xs[3]);
+            ys[1] = Mathf.Clamp(Mathf.Round(ys[1]), ys[0], ys[3]); ys[2] = Mathf.Clamp(Mathf.Round(ys[2]), ys[1], ys[3]);
             // 텍스처 v는 아래에서 위라서 화면 위쪽 칸이 v 1 쪽이다.
             us[0] = 0; us[1] = left / w; us[2] = 1 - right / w; us[3] = 1;
             vs[0] = 1; vs[1] = 1 - top / h; vs[2] = bottom / h; vs[3] = 0;

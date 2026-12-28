@@ -418,6 +418,7 @@ namespace ProjectCE.Features.Hunting
             WorldHazards.Impact += OnWorldImpact;
             // 늑대 굴 우두머리 번호(참가자 화면에서 같은 늑대를 우두머리 모습으로).
             GimmickStates.Changed += OnGimmickChanged;
+            HookStew();
             GimmickCutscene.IntroStarted += OnIntroStarted;
             GimmickCutscene.Subject = CutsceneSubject;
             // 기절하면 가운데 상자로 보이게(UI 기능이 읽음).
@@ -1913,6 +1914,7 @@ namespace ProjectCE.Features.Hunting
             // 치료·휴식·경직 중에도 짐승을 줍거나 손질하지 않는다(무릎을 이미 꿇고 있다).
             waterHere = WaterKind.None;
             campHere = null;
+            potHere = null;
             nearBush = -1;
             aimedBush = -1;
             bushAim = BushAim.None;
@@ -1982,9 +1984,11 @@ namespace ProjectCE.Features.Hunting
                 // At the fire, E takes off roasted meat, puts raw meat on the spit, or adds a log.
                 // 퀵슬롯이 있는 씬: E로 다 된 것을 꺼내고, 꺼낼 것이 없으면 손에 든 것(장작·고기·물)을 넣는다(12-11, 예전엔 들고 좌클릭).
                 // 꺼내면 모닥불 앞에 쪼그려 앉아 꼬챙이에서 빼는 동작을 한다(효과는 바로).
+                if (UseAsidePot()) return;
                 campHere = NearCamp;
                 campUsable = campHere != null && CanUseCamp(campHere);
                 if (campUsable) campOffer.Show(campHere.Fire);
+                if (campUsable && campOffer.Wins && UsePotAt(campHere)) return;
                 if (campUsable && campOffer.Wins && HuntInput.InteractTapped && !ActionBusy)
                 {
                     var fire = campHere;
@@ -2426,7 +2430,7 @@ namespace ProjectCE.Features.Hunting
         {
             float unit = Mathf.Max(1, Screen.height / 720f);
             var middle = new Rect(0, Screen.height * .72f, Screen.width, 32 * unit);
-            string line = null;
+            string line = null, fireLine = null;
             string work = WorkLine(out float workProgress);
             DrawSightLimit();
             DrawInjuryOverlay();
@@ -2450,7 +2454,8 @@ namespace ProjectCE.Features.Hunting
                 else if (nearbyCritter != null && (carriedCritters.Count >= CritterCapacity ? idle : bodyOffer.Wins))
                     line = carriedCritters.Count >= CritterCapacity ? "작은 짐승을 더 매달 수 없어요"
                         : nearbyCritter.chicken ? "[E] 닭 줍기" : nearbyCritter.bird ? "[E] 새 줍기" : "[E] 다람쥐 줍기";
-                else if (campOffer.Wins && campHere != null) line = heldItem == null ? campHere.FireHint() : campHere.FireHint(true, HeldType);
+                else if (potOffer.Wins && potHere != null) line = potHere.AsideHint();
+                else if (campOffer.Wins && campHere != null) line = fireLine = heldItem == null ? campHere.FireHint() : campHere.FireHint(true, HeldType);
                 else if (bushOffer.Wins && bushAim != BushAim.None) line = BushHint(nearBush);
                 else if (waterOffer.Wins && waterHere != WaterKind.None) line = WaterHint();
                 line = GearHint() ?? line;
@@ -2460,7 +2465,7 @@ namespace ProjectCE.Features.Hunting
                 line = RaftHint() ?? line;
                 if (line == null && idle && BeltButcher) line = "[E 길게] 허리의 " + CarcassName(hungOrder[hungOrder.Count - 1]) + " 손질";
                 // 넣거나 꺼낼 것이 없어도 불 앞이면 남은 연료를 보여 준다(그때 E는 모닥불 창이다).
-                if (line == null && campHere != null && !campUsable) line = campHere.FireHint(true, HeldType);
+                if (line == null && campHere != null && !campUsable) line = fireLine = campHere.FireHint(true, HeldType);
                 if (line == null && idle && bushAim != BushAim.None) line = BushHint(nearBush);
                 // 돌칼 손질·사다리 회수·횃불 뽑기는 마우스라 E 안내와 겹치지 않으므로 옆에 덧붙인다.
                 if (carcass != null && (!ButcherWithE || bodyOffer.Wins)) line = Beside(line, ButcherHint());
@@ -2481,6 +2486,8 @@ namespace ProjectCE.Features.Hunting
             if (line == null && !PlayerFocus.CursorWanted && archer.Switching) line = archer.Stowing ? "활을 등에 메는 중" : "활 꺼내는 중";
             if (RodHeld && !PlayerFocus.CursorWanted && !swimming) line = WithRodHint(line);
             if (!Health.Fainted && !PlayerFocus.CursorWanted) line = RescueHint() ?? line;
+            // 다른 안내에 밀려나지 않고 실제로 보이는 것만 막대를 그린다.
+            if (work == null && line != null) DrawMeters(middle.center, fireLine != null && line.StartsWith(fireLine, System.StringComparison.Ordinal), nearTorch != null && line.Contains(TorchHint()));
             // 12-21 피드백: E로 하는 일은 글자 대신 그 물체 옆에 동그란 E만 띄운다(물체를 모르면 예전처럼 글자).
             if (work == null && line != null && !PlayerFocus.CursorWanted) line = KeyBesideTarget(line);
             // 진행 중인 일이 있으면 그것만 보인다(알약 + 막대).
@@ -2601,6 +2608,11 @@ namespace ProjectCE.Features.Hunting
                 else if (carcass != null) point = CarcassPoint(carcass);
                 return null;
             }
+            if (potOffer.Wins && potHere != null)
+            {
+                point = potHere.PotSpot(potHere.Station.Pot.Side);
+                return null;
+            }
             if (campOffer.Wins && campHere != null)
             {
                 point = campHere.Fire;
@@ -2674,7 +2686,7 @@ namespace ProjectCE.Features.Hunting
         bool BowVisible => BowOwned && (!archer.Stowed || archer.Switching || BowHeld || hungTools == null || hungTools.Hangs(ResourceType.Bow));
 
         /// <summary>손에 보이는 것. 배낭의 도구를 넣고 꺼내는 동안은 손이 등에 닿을 때 바뀐다.</summary>
-        public ResourceType? ShownTool => toolSwap.Shown;
+        public ResourceType? ShownTool => HoldingStew ? ResourceType.Bowl : toolSwap.Shown;
 
         // 팔을 다른 일에 쓰면 넣고 꺼내는 동작을 건너뛴다.
         bool CanSwapTools => !aiming && archer.Aim <= 0 && spearRaise <= 0 && spearThrow < 0 && SwingPhase < 0 && !swimming && !Climbing
@@ -4947,7 +4959,7 @@ namespace ProjectCE.Features.Hunting
             if (Vitals.Bleeding) tags.Add(new StatusTag(treating && !treatSplint ? "치료 중" : HasBandage ? "피가 나요 · 붕대 감기" : "피가 나요", 4));
             if (Effects.Venom) tags.Add(new StatusTag("독이 퍼졌어요", 4));
             if (Effects.Fracture)
-                tags.Add(new StatusTag(treating && treatSplint ? "부목 대는 중" : HasSplint ? "다리 골절 · 부목 대기" : "다리가 부러졌어요 " + Mathf.CeilToInt(Effects.Left(SurvivorStatusEffects.Effect.Fracture)) + "초", 3));
+                tags.Add(new StatusTag(treating && treatSplint ? "부목 대는 중" : HasSplint ? "다리 골절 · 부목 대기" : FractureText, 3));
             if (underwater && Stamina.Current <= 0) tags.Add(new StatusTag("숨이 막혀요!", 4));
             else if (swimming && Stamina.Exhausted) tags.Add(new StatusTag("지쳐서 잠수 못 해요", 3));
             else if (underwater) tags.Add(new StatusTag("숨 참는 중", 2));
@@ -5270,6 +5282,7 @@ namespace ProjectCE.Features.Hunting
         {
             camps.Add(fire);
             fire.Station.Used += use => OnStationUsed(fire, use);
+            fire.Ground = at => GroundAt(at, out var land) ? land : (Vector3?)null;
         }
 
         // 모닥불 창에서 넣거나 꺼냈다(효과는 창이 이미 줬다). 창을 연 동안 이미 불 앞에 쪼그려 앉아 있으므로(FaceStation)
@@ -5907,7 +5920,7 @@ namespace ProjectCE.Features.Hunting
             AddCamp(fire);
             if (kindledFrame != Time.frameCount) return;
             StepBackFromFire(fire.Fire);
-            camp.Notify("나무를 비벼 모닥불을 피웠어요 (연료 " + FireSource.Duration(fire.Source.Fuel) + (heldItem == null ? ", E로 장작 넣기)" : ", 나무를 들고 E로 장작 넣기)"));
+            camp.Notify("나무를 비벼 모닥불을 피웠어요 (" + (heldItem == null ? "E로 장작 넣기)" : "나무를 들고 E로 장작 넣기)"));
         }
 
         /// <summary>
@@ -6325,6 +6338,7 @@ namespace ProjectCE.Features.Hunting
             InteractFacing.ClearBody(_player);
             WorldHazards.Impact -= OnWorldImpact;
             GimmickStates.Changed -= OnGimmickChanged;
+            UnhookStew();
             GimmickCutscene.IntroStarted -= OnIntroStarted;
             if (GimmickCutscene.Subject == (System.Func<string, Vector3?>)CutsceneSubject) GimmickCutscene.Subject = null;
             foreach (var rat in rats) rat.Dispose();

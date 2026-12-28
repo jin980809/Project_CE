@@ -88,14 +88,18 @@ namespace ProjectCE.Features.Hunting
             var fire = camp.Source;
             var from = Position + Vector3.up * SpillHeight;
             int i = 0;
-            foreach (var item in camp.TakeContents())
+            var contents = camp.TakeContents();
+            var refund = new List<ResourceCost>(Refund);
+            // 냄비: 끓이기 전에 넣어 둔 것은 쏟고, 끓인 요리는 사라진다. 돌은 일부만 돌려준다(GDD 5-2).
+            camp.Station.Pot.Dismantle(contents, refund);
+            foreach (var item in contents)
             {
                 var way = Quaternion.Euler(0, i++ * 70f, 0) * Vector3.forward;
                 GroundItem.Spawn(item.Type, item.Amount, from + way * .2f, way * 1.6f + Vector3.up * 2.4f);
             }
             field.RemoveCampfire(fire);
             Reclaimed?.Invoke(fire);
-            return Salvage.Breakdown(Refund);
+            return Salvage.Breakdown(refund);
         }
     }
 }

@@ -193,7 +193,8 @@ namespace ProjectCE.Features.Inventory
                     bool found = handle && !chopping
                         ? HandGrip.TryGetHandle(_animator, !left, body * Vector3.forward, out grip, out fist, stabilize: axe && !swinging, swinging: swinging)
                         : HandGrip.TryGet(_animator, !left, out grip, out fist);
-                    if (found)
+                    if (found && entry != null && entry.Hangs) held.SetPositionAndRotation(grip + body * entry.HeldPosition, body);
+                    else if (found)
                     {
                         // 자리는 손가락 뼈로 잰 주먹 안을 매 프레임 따라간다(어떤 애니메이션에서도 손에 쥔 채로 움직임).
                         // 도구는 손잡이 축을 손가락에 맞추고, 나머지도 손 회전을 따른다.

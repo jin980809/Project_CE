@@ -227,6 +227,15 @@ MonoBehaviour:
     _costs:
     - _type: 0
       _amount: 2
+  - _id: stone_pot
+    _name: "\uB3CC \uB0C4\uBE44"
+    _where: 1
+    _seconds: 5
+    _output: 68
+    _outputAmount: 1
+    _costs:
+    - _type: 1
+      _amount: 5
   - _id: stone_spear
     _name: "\uB3CC \uCC3D"
     _where: 1

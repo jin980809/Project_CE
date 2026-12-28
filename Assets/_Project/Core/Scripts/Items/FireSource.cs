@@ -140,13 +140,6 @@ namespace ProjectCE.Core
             return false;
         }
 
-        /// <summary>"1분 40초" 같은 남은 연료 표시.</summary>
-        public static string Duration(float seconds)
-        {
-            int s = Mathf.CeilToInt(seconds);
-            return s >= 60 ? s / 60 + "분" + (s % 60 > 0 ? " " + s % 60 + "초" : "") : s + "초";
-        }
-
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetRegistry() => Fires.Clear();
     }
