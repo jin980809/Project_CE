@@ -253,17 +253,9 @@ MonoBehaviour:
     _hold: 0
     _sheet: 6404
     _durability: 0
-  - _id: mushroom
-    _type: 30
-    _name: "\uBC84\uC12F"
-    _category: 4
-    _stack: 10
-    _hold: 0
-    _sheet: 0
-    _durability: 0
-  - _id: poison_mushroom
-    _type: 31
-    _name: "\uB3C5\uBC84\uC12F"
+  - _id: banana
+    _type: 67
+    _name: "\uBC14\uB098\uB098"
     _category: 4
     _stack: 10
     _hold: 0
@@ -518,7 +510,7 @@ MonoBehaviour:
     _sheet: 0
     _durability: 0
   - _id: stone_pot
-    _type: 67
+    _type: 68
     _name: "\uB3CC \uB0C4\uBE44"
     _category: 6
     _stack: 1

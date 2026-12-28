@@ -231,7 +231,7 @@ MonoBehaviour:
     _name: "\uB3CC \uB0C4\uBE44"
     _where: 1
     _seconds: 5
-    _output: 67
+    _output: 68
     _outputAmount: 1
     _costs:
     - _type: 1
@@ -327,6 +327,28 @@ MonoBehaviour:
     _costs:
     - _type: 0
       _amount: 4
+  - _id: saline_boiled
+    _name: "\uC18C\uAE08\uBB3C (\uB053\uC778 \uBB3C)"
+    _where: 0
+    _seconds: 2
+    _output: 50
+    _outputAmount: 1
+    _costs:
+    - _type: 24
+      _amount: 1
+    - _type: 26
+      _amount: 1
+  - _id: saline_pure
+    _name: "\uC18C\uAE08\uBB3C (\uC815\uC81C\uC218)"
+    _where: 0
+    _seconds: 2
+    _output: 50
+    _outputAmount: 1
+    _costs:
+    - _type: 25
+      _amount: 1
+    - _type: 26
+      _amount: 1
   - _id: house_plan
     _name: "\uC9D1 \uC124\uACC4\uB3C4"
     _where: 1
