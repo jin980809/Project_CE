@@ -21,8 +21,8 @@ namespace ProjectCE.Features.Inventory
         private const float FlySeconds = .18f;
         // 가장 긴 쪽이 MinVisualSize(m)보다 작으면 거기까지 키운다. 열매처럼 아주 작은 것이 어색해지지 않게 MaxEnlarge배까지만.
         private const float MinVisualSize = .35f, MaxEnlarge = 3f;
-        // 바닥에 놓인 나무토막의 길이(m, GDD 8-1), 땅에 닿은 뒤 저절로 주워지기까지(초).
-        private const float LogLength = .5f, SettleSeconds = 1f;
+        // 바닥에 놓인 나무토막의 길이(m, GDD 8-1), 땅에 닿은 뒤 저절로 주워지기까지(초, 12-28 사용자: GDD의 1초는 늦게 느껴져 줄임).
+        private const float LogLength = .5f, SettleSeconds = .25f;
         // 받침을 살피는 간격(초), 이보다(m) 아래에 닿는 것이 없으면 떨어진다, 다시 떨어질 바닥을 찾는 깊이(m).
         private const float SupportEvery = .4f, SupportGap = .12f, FallReach = 80f;
         private static readonly int GroundMask = 1 | (1 << WorldLayers.Ground) | (1 << WorldLayers.Obstacle);
@@ -87,7 +87,7 @@ namespace ProjectCE.Features.Inventory
         // 날아가는 중이 아니고, 땅에 닿은 뒤에만 줍는다(튀어나오는 중에 바로 빨려 들지 않게).
         public bool Ready => _landed && !Flying;
 
-        /// <summary>땅에 닿고 1초가 지났는지. 자동으로 줍는 것은 이때부터다.</summary>
+        /// <summary>땅에 닿고 잠깐(SettleSeconds) 지났는지. 자동으로 줍는 것은 이때부터다.</summary>
         public bool Settled => Ready && Time.time - _landedAt >= SettleSeconds;
 
         /// <summary>사라질 때까지 남은 시간(초). 늦게 들어온 사람에게 같은 시각에 사라지도록 넘겨준다.</summary>

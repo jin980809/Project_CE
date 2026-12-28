@@ -39,7 +39,7 @@ namespace ProjectCE.Features.Inventory
                     Id = pair.Key,
                     Remaining = node.RespawnRemaining,
                     Standing = node.Available,
-                    Pieces = node.Pieces > 0 ? node.Pieces : 0,
+                    Pieces = node.SharedPieces,
                     Yaw = node.StateYaw,
                 });
             }

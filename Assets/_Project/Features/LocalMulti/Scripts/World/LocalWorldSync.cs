@@ -132,7 +132,7 @@ namespace ProjectCE.Features.LocalMulti
 
         private static Msg.NodeWorked StateOf(int id, ResourceNode node) => new Msg.NodeWorked
         {
-            NodeId = id, Standing = node.Available, Pieces = node.Pieces > 0 ? node.Pieces : 0, Yaw = node.StateYaw, From = -1,
+            NodeId = id, Standing = node.Available, Pieces = node.SharedPieces, Yaw = node.StateYaw, From = -1,
         };
 
         private void OnLocalSpawn(GroundItem item, Vector3 velocity)
@@ -231,7 +231,7 @@ namespace ProjectCE.Features.LocalMulti
                 nodeIds.Add(pair.Value);
                 remaining.Add(pair.Key.RespawnRemaining);
                 standing.Add(pair.Key.Available);
-                pieces.Add(pair.Key.Pieces > 0 ? pair.Key.Pieces : 0);
+                pieces.Add(pair.Key.SharedPieces);
                 yaws.Add(pair.Key.StateYaw);
             }
             conn.Send(new Msg.NodeSnapshot

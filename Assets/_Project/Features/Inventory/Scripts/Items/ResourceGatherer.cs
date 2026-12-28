@@ -590,7 +590,7 @@ namespace ProjectCE.Features.Inventory
                 }
                 // 연료통을 두 손으로 들고 있으면 줍지 않는다.
                 if (PlayerFocus.HandsFull || item.Pending || ByHand(item)) continue;
-                // 땅에 닿고 1초가 지난 뒤부터.
+                // 땅에 닿고 잠깐 지난 뒤부터.
                 if (!item.Settled || Mathf.Abs(delta.y) > ReachHeight || delta.x * delta.x + delta.z * delta.z > _pickupRadius * _pickupRadius) continue;
                 if (Reserve(item)) item.TryBeginPickup(transform);
                 else _groundFull = true;

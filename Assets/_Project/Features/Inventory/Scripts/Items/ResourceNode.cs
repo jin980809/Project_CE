@@ -73,6 +73,9 @@ namespace ProjectCE.Features.Inventory
         private const int SmallTreeStrikes = 2;
         // 쓰러진 통나무의 남은 토막 수 / 캐다 만 바위의 남은 돌 수. -1 = 손대지 않음(통나무 없음).
         private int _pieces = -1;
+        // 그루터기를 삽으로 파냈는지(12-28). 남은 수 자리에 NoStump로 실어 보낸다.
+        private const int NoStump = -2;
+        private bool _uprooted;
         // 쓰러진 쪽(°, 월드 y축). 멀티·저장으로 같은 쪽에 눕힌다.
         private float _fallYaw;
         private TreeFall _fall;
@@ -131,6 +134,8 @@ namespace ProjectCE.Features.Inventory
         public bool Felled => _fall != null;
         /// <summary>베다 만 나무를 쓰러뜨리기까지 남은 횟수 / 쓰러진 통나무의 남은 토막 / 캐다 만 바위의 남은 돌. -1 = 손대지 않음.</summary>
         public int Pieces => IsTree && Available ? (_strikes > 0 ? Mathf.Max(1, StrikesNeeded - _strikes) : -1) : _pieces;
+        /// <summary>저장·멀티로 보내는 남은 수. 손대지 않았거나 다 캤으면 0, 그루터기까지 파냈으면 <see cref="NoStump"/>.</summary>
+        public int SharedPieces => _uprooted ? NoStump : Mathf.Max(0, Pieces);
         /// <summary>저장·멀티로 같이 보내는 방향(°, 월드 y축): 서 있으면 처음 찍은 쪽, 쓰러졌으면 쓰러진 쪽.</summary>
         public float StateYaw => Available ? _struckYaw : _fallYaw;
         /// <summary>저장·멀티로 알릴 상태가 있는지: 사라졌거나, 베다 만 나무·캐다 만 바위.</summary>
@@ -483,7 +488,7 @@ namespace ProjectCE.Features.Inventory
 
         /// <summary>
         /// 다른 PC가 찍은 상태를 이 PC에도 적용한다(<see cref="Worked"/>를 보내지 않음). 저장 불러오기·늦게 들어온 사람도 이것으로 맞춘다.
-        /// standing: 서 있는지(사라지지 않았는지). pieces·yaw: <see cref="Pieces"/>·<see cref="StateYaw"/>(pieces -1·0 = 손대지 않음).
+        /// standing: 서 있는지(사라지지 않았는지). pieces·yaw: <see cref="Pieces"/>·<see cref="StateYaw"/>(pieces -1·0 = 손대지 않음, 사라졌는데 -2면 그루터기도 파냄).
         /// respawnSeconds가 0 이상이면 그 시간 뒤 다시 나타난다. animate면 나무가 넘어가는 모습을 보인다.
         /// </summary>
         public void ApplyRemoteState(bool standing, int pieces, float yaw, float respawnSeconds = -1f, bool animate = false)
@@ -513,7 +518,7 @@ namespace ProjectCE.Features.Inventory
                     return;
                 }
             }
-            bool hadLog = _fall != null;
+            bool hadLog = _fall != null, hadStump = HasStump;
             ClearFall();
             // 12-22: 남은 토막 수도 비운다. 1이 남아 있으면 늦게 들어온 사람·저장본·거절 답장에 "통나무 1토막"으로 나가,
             // 이미 다 캔 나무의 통나무가 그 사람 화면에만 다시 생겼다(캐면 방장이 DEPLETED로 거절).
@@ -534,6 +539,56 @@ namespace ProjectCE.Features.Inventory
             // 다른 PC에서 마지막 토막을 잘랐다: 그때부터 다시 자라는 시간을 센다.
             if (hadLog) _respawnAt = Time.time + RegrowSeconds;
             if (respawnSeconds >= 0f) _respawnAt = Time.time + respawnSeconds;
+            if (!IsTree) return;
+            _uprooted = pieces == NoStump;
+            ShowStump();
+            if (_uprooted && hadStump && animate) StumpChips(transform.position + Vector3.up);
+        }
+
+        // ---------------- 그루터기 파내기(12-28) ----------------
+
+        /// <summary>통나무까지 다 치운 나무의 그루터기가 남아 있는지.</summary>
+        public bool HasStump => IsTree && !Available && _fall == null && StumpVisual != null && StumpVisual.activeSelf;
+
+        /// <summary>
+        /// center를 파면 뽑혀 나갈 그루터기 중 가장 가까운 것. 땅보다 이것을 먼저 없앤다. 없으면 null.
+        /// 통나무가 아직 누워 있는 나무도 돌려준다(<see cref="Felled"/>). 그때는 통나무부터 치워야 한다.
+        /// </summary>
+        public static ResourceNode StumpAt(Vector3 center)
+        {
+            Near(center, TerrainDig.Radius, StumpSearch);
+            ResourceNode best = null;
+            float nearest = TerrainDig.Radius;
+            foreach (var node in StumpSearch)
+            {
+                if (!node.HasStump && !(node.IsTree && node.Felled)) continue;
+                float distance = node.DistanceTo(center);
+                if (distance > nearest || best != null && distance >= nearest) continue;
+                nearest = distance;
+                best = node;
+            }
+            return best;
+        }
+
+        private static readonly List<ResourceNode> StumpSearch = new List<ResourceNode>();
+
+        /// <summary>그루터기를 파낸다. 재료는 나오지 않는다. 바뀌면 <see cref="Worked"/>를 알린다.</summary>
+        public bool Uproot(Vector3 from)
+        {
+            if (!HasStump) return false;
+            _uprooted = true;
+            ShowStump();
+            StumpChips(from);
+            Worked?.Invoke(this);
+            return true;
+        }
+
+        private void StumpChips(Vector3 from) => Chips(transform.position + Vector3.up * .3f, from, 10);
+
+        private void ShowStump()
+        {
+            var stump = StumpVisual;
+            if (stump != null) stump.SetActive(!Available && !_uprooted && !DugHere());
         }
 
         // 다 벤 나무를 yaw 쪽으로 쓰러뜨린다. 서 있던 나무는 숨기고 그루터기를 남긴다. 모양을 못 만들면 false(아무것도 안 바뀜).
@@ -720,6 +775,7 @@ namespace ProjectCE.Features.Inventory
         {
             drops = 0;
             if (!RequiresChop) return false;
+            if (pieces == NoStump) return !standing && HasStump;
             if (IsTree && Available)
             {
                 int more = StrikesNeeded - _strikes - 1;
@@ -925,6 +981,7 @@ namespace ProjectCE.Features.Inventory
             {
                 ClearFall();
                 _pieces = -1;
+                _uprooted = false;
             }
             else if (IsRock) _pieces = -1;
             // 나무 렌더러를 끄기 전에 만든다(꺼진 렌더러는 LOD 판정에서 빠질 수 있어서).
@@ -932,8 +989,7 @@ namespace ProjectCE.Features.Inventory
             foreach (var r in _renderers) r.enabled = available;
             foreach (var c in _colliders) c.enabled = available;
             ShowBunch();
-            var stump = StumpVisual;
-            if (stump != null) stump.SetActive(!available && !DugHere());
+            ShowStump();
         }
 
         private GameObject StumpVisual => _cutStump != null ? _cutStump : _depletedVisual;
