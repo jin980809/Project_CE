@@ -65,7 +65,7 @@ namespace ProjectCE.Features.Dock
 
             var activity = DockAvatar.Unpack(_pose.Motion, out bool airborne);
             bool swimming = activity == SurvivorMotion.Activity.Swim, climbing = SurvivorMotion.OnLadder(activity);
-            bool walking = _speed > .3f && !swimming && !climbing;
+            bool walking = _speed > .3f && !swimming && !climbing && activity != SurvivorMotion.Activity.SitBench;
             _blend = Mathf.MoveTowards(_blend, walking ? 1f : 0f, dt * 8f);
             _runBlend = Mathf.MoveTowards(_runBlend, walking ? Mathf.InverseLerp(WalkSpeed + .4f, RunSpeed - .6f, _speed) : 0f, dt * 6f);
 
@@ -79,6 +79,7 @@ namespace ProjectCE.Features.Dock
             else if (_ladder == null) _ladder = FieldLadder.HeldAt(transform.position);
             if (_ladder != null) motion.SetLadder(_ladder, transform.position, dt);
             motion.Tick(dt, transform.InverseTransformDirection(travel), _blend, _runBlend, airborne);
+            _avatar.Hold((_pose.Flags & DockPractice.HeldLadder) != 0 && !climbing && !swimming);
         }
     }
 }

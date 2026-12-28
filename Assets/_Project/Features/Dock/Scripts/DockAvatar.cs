@@ -1,5 +1,6 @@
 using ProjectCE.Core;
 using ProjectCE.Features.Hunting;
+using ProjectCE.Features.Inventory;
 using UnityEngine;
 
 namespace ProjectCE.Features.Dock
@@ -14,6 +15,7 @@ namespace ProjectCE.Features.Dock
         private GameObject _model;
         private GameObject _shoes;
         private CharacterLook _look;
+        private HeldItemView _hands;
 
         /// <summary>몸 동작. 모델을 만들지 못했으면 null.</summary>
         public SurvivorMotion Motion { get; private set; }
@@ -65,6 +67,20 @@ namespace ProjectCE.Features.Dock
             CharacterDresser.Dress(_model, look);
         }
 
+        /// <summary>사다리를 손에 들려 보인다. 동작(Motion.Tick) 다음에 매 프레임 불러야 손을 따라간다.</summary>
+        public void Hold(bool ladder)
+        {
+            if (_hands == null)
+            {
+                if (!ladder) return;
+                _hands = gameObject.AddComponent<HeldItemView>();
+            }
+
+            // 섬에서 다른 사람 손을 그리는 방식을 내 캐릭터에도 쓴다. 섬의 내 손은 가방(PlayerInventory)이 있어야 그려진다.
+            _hands.SetRemote(ladder ? ResourceType.LadderKit : (ResourceType?)null, 0);
+            _hands.Refresh();
+        }
+
         private void OnDestroy() => Motion?.Dispose();
 
         // ---- 다른 PC로 보내는 동작 ----
@@ -82,6 +98,7 @@ namespace ProjectCE.Features.Dock
                 case SurvivorMotion.Activity.Climb:
                 case SurvivorMotion.Activity.ClimbEnter:
                 case SurvivorMotion.Activity.ClimbExit:
+                case SurvivorMotion.Activity.SitBench:
                     return activity;
                 default:
                     return SurvivorMotion.Activity.None;

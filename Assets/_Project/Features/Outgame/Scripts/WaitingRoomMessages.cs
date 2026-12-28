@@ -38,6 +38,8 @@ namespace ProjectCE.Features.Outgame
             public byte Motion;
             /// <summary>섬 준비 진행률(0~100).</summary>
             public byte Prep;
+            /// <summary>선착장 사다리 연습 도장과 손에 든 것(DockPose.Flags).</summary>
+            public byte Flags;
         }
 
         /// <summary>방장 → 모두: 그 사람(접속 번호)의 자리.</summary>

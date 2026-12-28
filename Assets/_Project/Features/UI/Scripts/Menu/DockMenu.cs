@@ -60,6 +60,7 @@ namespace ProjectCE.Features.UI
                 if (!keys.escapeKey.wasPressedThisFrame) return;
                 // 옷을 고르는 중이면 그 창만 닫는다.
                 if (room.WardrobeOpen) room.CloseMenu();
+                else if (DockLobby.WindowOpen) DockLobby.WindowOpen = false;
                 else room.OpenMenu();
                 return;
             }

@@ -34,6 +34,7 @@ namespace ProjectCE.Features.Hunting
             Dig,
             Climb, ClimbExit, ClimbEnter,
             Mine, Crack,
+            SitBench,
         }
         // Limp: 다리 골절. 몸은 보통 걸음 그대로 두고 다리만 부상 걸음 클립으로 덮는다(12-15).
         // 부상 걸음(Hurt)은 몸통을 팔로 감싸 쥐는 동작이라 다리만 다친 모습과 맞지 않았다.
@@ -362,6 +363,8 @@ namespace ProjectCE.Features.Hunting
                 SetRodTimes(Activity.RodSit, rodSit, 3.97f, .95f, 1.4f);
                 if (sit != null) rodSit.via = Activity.Sit;
             }
+            // 벤치에 걸터앉기(선착장 대기맵): 앉아서 낚시 클립의 원래 의자 자세를 그대로 쓴다. 손은 무릎 위에 모인다.
+            Define(Activity.SitBench, null, "IP_fishing_sit_cane_loop", null, .35f);
             // 물가에서 무릎 꿇고 엎드려 물 마시기(14초 클립). 골반 높이로 잰 움직임: 1.2초에 앉기 시작, 4.2~8초 엎드려 마심, 11.4초에 다 일어섬.
             // 앞뒤 가만히 있는 부분과 엎드려 있는 가운데(5.4~7.4초)를 잘라 2.4배로 튼다(약 3.5초).
             OnceSkipping(Activity.Drink, "IP_drink_floor", 1.1f, 5.4f, 7.4f, 11.5f, DrinkRate);
