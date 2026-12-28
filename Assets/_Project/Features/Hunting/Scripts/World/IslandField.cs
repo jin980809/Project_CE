@@ -419,6 +419,7 @@ namespace ProjectCE.Features.Hunting
             // 늑대 굴 우두머리 번호(참가자 화면에서 같은 늑대를 우두머리 모습으로).
             GimmickStates.Changed += OnGimmickChanged;
             HookStew();
+            Spoilage.InMyBag += OnFoodSpoiled;
             GimmickCutscene.IntroStarted += OnIntroStarted;
             GimmickCutscene.Subject = CutsceneSubject;
             // 기절하면 가운데 상자로 보이게(UI 기능이 읽음).
@@ -5058,8 +5059,11 @@ namespace ProjectCE.Features.Hunting
             bool drink = Food.IsDrink(food);
             if (supplies != null && !supplies.TrySpend(new[] { new ResourceCost(food, 1) }, null)) return;
             if (drink) supplies?.Add(WaterVessels.Empty(food), 1);
-            Consume(food, 1, ResourceTypeNames.Korean(food) + (drink ? "을 마셨어요" : "를 먹었어요"));
+            Consume(food, 1, ResourceTypeNames.KoreanObject(food) + (drink ? " 마셨어요" : " 먹었어요"));
         }
+
+        // 아침에 가방의 날고기·날생선이 상했다. 아무 말 없이 바뀌면 고기가 사라진 것처럼 보인다.
+        void OnFoodSpoiled(int count) => camp?.Notify("밤사이 날고기·날생선 " + count + "개가 상했어요. 구워 두면 상하지 않아요");
 
         // 먹고 마신 효과. share: 손으로 떠 마시면 반 잔.
         void Consume(ResourceType food, float share, string what)
@@ -5303,7 +5307,7 @@ namespace ProjectCE.Features.Hunting
 
         // 손에 든 것을 모닥불에 쓸 때 보일 동작: 장작은 넣기, 고기·물은 올리기.
         static SurvivorMotion.Activity FireActivity(ResourceType held) =>
-            held == ResourceType.Wood ? SurvivorMotion.Activity.AddWood : SurvivorMotion.Activity.CookPut;
+            FireSource.IsFuel(held) ? SurvivorMotion.Activity.AddWood : SurvivorMotion.Activity.CookPut;
 
         // ---- 모닥불 세트 설치 = 나무 비벼 불 피우기 (FacilityPlacement → CampfireBuilder)
 
@@ -6339,6 +6343,7 @@ namespace ProjectCE.Features.Hunting
             WorldHazards.Impact -= OnWorldImpact;
             GimmickStates.Changed -= OnGimmickChanged;
             UnhookStew();
+            Spoilage.InMyBag -= OnFoodSpoiled;
             GimmickCutscene.IntroStarted -= OnIntroStarted;
             if (GimmickCutscene.Subject == (System.Func<string, Vector3?>)CutsceneSubject) GimmickCutscene.Subject = null;
             foreach (var rat in rats) rat.Dispose();

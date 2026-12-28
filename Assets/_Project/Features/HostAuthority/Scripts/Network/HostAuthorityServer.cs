@@ -68,6 +68,7 @@ namespace ProjectCE.Features.HostAuthority
                 Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 가방 보고를 받지 않음 (적용한 요청 {msg.AppliedRequest} < 방장이 답한 요청 {player.LastAnswered}, 또는 칸 수·개수가 맞지 않음)");
                 return;
             }
+            player.BagDay = WorldClock.Day;
             // 섬에 막 들어온 사람: 섬 저장본에 그 사람 가방·수치가 남아 있으면 되돌려 보낸다.
             if (first)
             {

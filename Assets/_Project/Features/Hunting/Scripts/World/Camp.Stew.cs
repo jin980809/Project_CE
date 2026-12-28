@@ -19,7 +19,7 @@ namespace ProjectCE.Features.Hunting
             // 굽던 것이 있으면 냄비를 걸 자리가 없다(창에서 꺼낸 뒤에).
             if (!pot.Installed) return held == ResourceType.StonePot && !pot.Aside && Station.AllFree() ? StewAct.Install : StewAct.None;
             // 장작을 들었으면 불부터 살린다.
-            return pot.Now == CookingPot.Phase.Done && !(held == ResourceType.Wood && fire.WoodSpace > 0) ? StewAct.SetAside : StewAct.None;
+            return pot.Now == CookingPot.Phase.Done && !(held.HasValue && fire.SpaceFor(held.Value) > 0) ? StewAct.SetAside : StewAct.None;
         }
 
         string StewHint(ResourceType? held)

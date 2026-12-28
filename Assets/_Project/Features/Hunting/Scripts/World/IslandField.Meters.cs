@@ -20,7 +20,7 @@ namespace ProjectCE.Features.Hunting
         {
             if (Event.current.type != EventType.Repaint) return;
             // 남은 장작은 장작을 들었거나 곧 꺼질 때만 보인다. 늘 떠 있으면 무엇인지 모를 빈 막대가 된다(12-28 피드백).
-            var source = fire && campHere != null && campHere.Source.Burning && (HeldType == ResourceType.Wood || campHere.Source.Fuel < Camp.WarnSeconds) ? campHere.Source : null;
+            var source = fire && campHere != null && campHere.Source.Burning && (HeldType is ResourceType held && FireSource.IsFuel(held) || campHere.Source.Fuel < Camp.WarnSeconds) ? campHere.Source : null;
             var pot = fire && campHere != null && campHere.Station.Pot.Now == CookingPot.Phase.Cooking ? campHere.Station.Pot : null;
             float width = 0;
             if (source != null) width += MeterSize(FuelLabel);

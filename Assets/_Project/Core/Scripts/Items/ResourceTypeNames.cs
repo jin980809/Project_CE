@@ -27,6 +27,15 @@ namespace ProjectCE.Core
             return !string.IsNullOrEmpty(def?.Name) ? def.Name : type.ToString();
         }
 
+        /// <summary>표시 이름에 을/를을 붙인다. 예: "상한 음식을", "바나나를".</summary>
+        public static string KoreanObject(ResourceType type)
+        {
+            string name = Korean(type);
+            char last = name.Length > 0 ? name[name.Length - 1] : ' ';
+            bool batchim = last >= '가' && last <= '힣' && (last - '가') % 28 != 0;
+            return name + (batchim ? "을" : "를");
+        }
+
         /// <summary>채집으로 얻는 기본 재료인지(나무·돌·천·풀잎). 왼쪽 위 재료 표시에 씁니다.</summary>
         public static bool IsMaterial(ResourceType type) => type <= ResourceType.Herb;
 

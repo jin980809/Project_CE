@@ -375,8 +375,9 @@ namespace ProjectCE.Features.Hunting
             switch (held)
             {
                 case ResourceType.Wood:
-                    if (fire.WoodSpace <= 0) return false;
-                    hint = "[E] 장작 넣기";
+                case ResourceType.SpoiledFood:
+                    if (fire.SpaceFor(held) <= 0) return false;
+                    hint = held == ResourceType.Wood ? "[E] 장작 넣기" : "[E] 상한 음식을 땔감으로 넣기";
                     return true;
                 case ResourceType.Meat:
                 case ResourceType.SmallMeat:
@@ -404,9 +405,10 @@ namespace ProjectCE.Features.Hunting
             switch (held)
             {
                 case ResourceType.Wood:
-                    if (!Store.TrySpend(new[] { new ResourceCost(ResourceType.Wood, 1) }, null)) return false;
-                    fire.AddWood(1);
-                    Notify(Title + "에 장작을 넣었어요");
+                case ResourceType.SpoiledFood:
+                    if (!Store.TrySpend(new[] { new ResourceCost(held, 1) }, null)) return false;
+                    fire.Add(held, 1);
+                    Notify(Title + (held == ResourceType.Wood ? "에 장작을 넣었어요" : "에 상한 음식을 넣었어요"));
                     return true;
                 case ResourceType.Meat:
                 case ResourceType.SmallMeat:

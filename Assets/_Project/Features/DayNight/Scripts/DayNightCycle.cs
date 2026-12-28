@@ -84,6 +84,7 @@ namespace ProjectCE.Features.DayNight
                 WorldClock.Day = 1;
                 WorldClock.Time = ToClock(_time);
                 WorldClock.Running = true;
+                WorldMorning.Forget();
                 if (_weather == null)
                 {
                     _weather = gameObject.AddComponent<WeatherSky>();
@@ -118,6 +119,7 @@ namespace ProjectCE.Features.DayNight
                     WorldClock.Time = time;
                 }
                 _time = ToFraction(WorldClock.Time);
+                if (_driver == this) WorldMorning.Tick();
             }
             Apply(false);
         }

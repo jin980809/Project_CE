@@ -188,6 +188,12 @@ namespace ProjectCE.Features.LocalMulti
             public int By;
         }
 
+        /// <summary>방장 → 모두: 아침이 되어 바닥의 이 날고기·날생선이 상했다.</summary>
+        public struct ItemsSpoiled : NetworkMessage
+        {
+            public long[] Ids;
+        }
+
         /// <summary>방장 → 늦게 들어온 사람: 지금 바닥에 있는 아이템.</summary>
         public struct ItemSnapshot : NetworkMessage
         {
