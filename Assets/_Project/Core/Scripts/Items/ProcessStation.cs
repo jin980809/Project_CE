@@ -85,6 +85,9 @@ namespace ProjectCE.Core
         public long NetId { get; set; }
         public NetKind Kind { get; set; }
 
+        /// <summary>모닥불에 다는 냄비(아직 안 달았어도 있음, <see cref="CookingPot.Installed"/>). 냄비를 달 수 없는 시설은 null.</summary>
+        public CookingPot Pot { get; set; }
+
         /// <summary>칸 내용이 바뀌었다(넣기·꺼내기·맞추기). 시간이 흐르는 것은 따로 알리지 않는다.</summary>
         public event Action Changed;
 
@@ -107,6 +110,7 @@ namespace ProjectCE.Core
         {
             if (!IsRunning) return;
             float dt = Time.deltaTime;
+            Pot?.Tick(dt);
             bool gone = false;
             for (int i = 0; i < _slots.Length; i++)
             {
@@ -252,6 +256,14 @@ namespace ProjectCE.Core
                 return put;
             }
             return 0;
+        }
+
+        /// <summary>칸이 모두 비었는지. 냄비는 굽는 자리를 통째로 차지하므로 비어 있을 때만 건다.</summary>
+        public bool AllFree()
+        {
+            foreach (var s in _slots)
+                if (!s.Empty) return false;
+            return true;
         }
 
         /// <summary>빈 칸이 있는지.</summary>

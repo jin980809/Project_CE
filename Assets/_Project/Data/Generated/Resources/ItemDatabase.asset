@@ -517,6 +517,14 @@ MonoBehaviour:
     _hold: 0
     _sheet: 0
     _durability: 0
+  - _id: stone_pot
+    _type: 67
+    _name: "\uB3CC \uB0C4\uBE44"
+    _category: 6
+    _stack: 1
+    _hold: 0
+    _sheet: 0
+    _durability: 0
   - _id: hat_red
     _type: 6901
     _name: 

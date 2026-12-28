@@ -8,7 +8,7 @@ namespace ProjectCE.Features.LocalMulti
     /// <summary>
     /// 연료통 기믹 상태(Core <see cref="GimmickStates"/>)를 방장 기준으로 맞춘다(12-16).
     /// 동물은 방장 PC에서만 움직이므로 박치기·우두머리 같은 기믹 결과(확률 포함)는 방장만 정하고, 참가자는 받기만 한다.
-    /// 참가자가 보내는 것은 없다. 늦게 들어온 사람에게는 지금 값을 연출 없이(Live = false) 한꺼번에 보낸다.
+    /// 참가자가 보내는 것은 독 열매에 중독됐다는 소식뿐이다. 늦게 들어온 사람에게는 지금 값을 연출 없이(Live = false) 한꺼번에 보낸다.
     /// </summary>
     public sealed class LocalGimmickSync : MonoBehaviour
     {
@@ -19,6 +19,7 @@ namespace ProjectCE.Features.LocalMulti
             Instance = this;
             GimmickStates.IsAuthority = IsAuthority;
             GimmickStates.Send = Broadcast;
+            BerryLore.Ask = () => { if (NetworkClient.isConnected) NetworkClient.Send(new Msg.PoisonBerryLearned()); };
         }
 
         private void OnDestroy()
@@ -27,6 +28,7 @@ namespace ProjectCE.Features.LocalMulti
             Instance = null;
             GimmickStates.IsAuthority = null;
             GimmickStates.Send = null;
+            BerryLore.Ask = null;
         }
 
         // 접속이 끊겨 혼자 남았으면(방장이 튕겨 기다리는 중 포함) 결과를 정하지 않는다. 방장이거나 아예 연결 전(혼자)이면 정한다.
@@ -49,6 +51,7 @@ namespace ProjectCE.Features.LocalMulti
         {
             // 참가자가 기믹 상태를 보낼 일은 없다. 모르는 메시지로 끊기지 않게만 받아서 버린다.
             NetworkServer.ReplaceHandler<Msg.GimmickState>((conn, msg) => { });
+            NetworkServer.ReplaceHandler<Msg.PoisonBerryLearned>((conn, msg) => BerryLore.Learn());
         }
 
         public static void RegisterClientHandlers()

@@ -146,6 +146,14 @@
       "costs": [ { "id": "wood", "count": 2 } ]
     },
     {
+      "id": "stone_pot",
+      "name": "돌 냄비",
+      "place": "workbench",
+      "seconds": 5,
+      "output": { "id": "stone_pot", "count": 1 },
+      "costs": [ { "id": "stone", "count": 5 } ]
+    },
+    {
       "id": "stone_spear",
       "name": "돌 창",
       "place": "workbench",

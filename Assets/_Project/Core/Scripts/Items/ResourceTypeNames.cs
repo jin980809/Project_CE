@@ -19,6 +19,8 @@ namespace ProjectCE.Core
         /// <summary>표시 이름. 시트 아이템은 Language 글자, 아니면 items.json의 name 칸.</summary>
         public static string Korean(ResourceType type)
         {
+            // 섬에서 누가 중독되기 전에는 독 열매도 그냥 열매로 보인다.
+            if (type == ResourceType.PoisonBerry && !BerryLore.Known) type = ResourceType.Berry;
             string sheetName = Sheet(type)?.Text;
             if (!string.IsNullOrEmpty(sheetName)) return sheetName;
             var def = ItemDatabase.Find(type);

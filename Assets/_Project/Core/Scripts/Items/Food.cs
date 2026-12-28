@@ -140,8 +140,11 @@ namespace ProjectCE.Core
             float hunger = Hunger(type), thirst = Thirst(type), raw = RawChance(type);
             if (hunger > 0) text.Append("포만감 +").Append(hunger);
             if (thirst != 0) text.Append(text.Length > 0 ? " · " : "").Append("수분 ").Append(thirst > 0 ? "+" : "").Append(thirst);
-            // 독 있는 종류를 겉보기로 구분하는 규칙(R-06)이 정해지기 전이라 지금은 그대로 보여 준다.
-            if (VenomChance(type) > 0) text.Append(" · 독이 있어요");
+            // 섬에서 누가 중독되기 전에는 독이 있는 줄 모른다(BerryLore).
+            if (VenomChance(type) > 0)
+            {
+                if (type != ResourceType.PoisonBerry || BerryLore.Known) text.Append(" · 독이 있어요");
+            }
             else if (raw > 0) text.Append(" · 배탈 날 확률 ").Append(UnityEngine.Mathf.RoundToInt(raw * 100)).Append('%');
             return text.ToString();
         }

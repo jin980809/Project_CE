@@ -9,7 +9,7 @@ namespace ProjectCE.Features.Hunting
     // 본진 모닥불은 완전히 꺼지지 않고 작은 불씨로 남는다(빛만 줄고 고기는 굽지 못함).
     // 퀵슬롯이 있는 씬: E로 다 된 것을 꺼내고(TakeOut), 꺼낼 것이 없으면 들고 있는 나무·날고기·연못 물·바닷물을 넣는다(UseHeld, 12-11 E로 옮김). 없는 씬은 E 하나로 다 한다(Interact).
     // 가방(Store)이 있으면 고기·가죽 등은 가방에 넣고, 없는 씬(HuntingTest)에서는 예전처럼 여기서 센다.
-    public sealed class Camp : System.IDisposable
+    public sealed partial class Camp : System.IDisposable
     {
         public enum Item { Meat, SmallMeat, Hide, Feather, Roast, SmallRoast, Burnt, Fish, RoastFish }
         static readonly string[] Names = { "고기", "작은 고기", "가죽", "깃털", "구운 고기", "구운 작은 고기", "탄 고기", "날생선", "구운 생선" };
@@ -65,6 +65,7 @@ namespace ProjectCE.Features.Hunting
         // 모닥불 창의 칸을 그대로 보여 주는 것. 굽기는 Station이 하고 여기서는 그리기만 한다.
         readonly Piece[] shown = new Piece[StationSlots];
         readonly ResourceType[] shownType = new ResourceType[StationSlots];
+        readonly CampPotView potView;
         readonly Transform root, flames;
         readonly Light glow;
         readonly Material paint, flameMaterial;
@@ -134,6 +135,7 @@ namespace ProjectCE.Features.Hunting
             // 12-11 사용자: 불이 꺼지면 굽기를 멈추고, 다시 붙으면 이어서 굽는다.
             Station.Running = () => fire.Burning;
             Station.PausedText = WoodText;
+            Station.Pot = new CookingPot();
 
             var pit = WorldPropModels.Create("campfire", root);
             if (pit == null)
@@ -202,6 +204,7 @@ namespace ProjectCE.Features.Hunting
             b.Blob(new Vector3(0, .062f, 0), new Vector3(.062f, .008f, .062f), new Color(.35f, .58f, .72f), 8, 2);
             potBody = Part("Water bowl", Keep(b.Build("Water bowl")), root, paint);
             potBody.gameObject.SetActive(false);
+            potView = new CampPotView(root, flameMaterial);
         }
 
         Mesh Keep(Mesh mesh)
@@ -300,9 +303,13 @@ namespace ProjectCE.Features.Hunting
         // 퀵슬롯이 있는 씬에서는 E로 꺼내고, 꺼낼 것이 없으면 손에 든 아이템을 넣거나 올린다(12-11, 예전엔 들고 좌클릭).
         public string FireHint(bool quickbar, ResourceType? held)
         {
-            string fuel = Title + " " + (fire.Burning ? "연료 " + FireSource.Duration(fire.Fuel) : Home ? "불씨만 남음" : "꺼짐");
+            // 남은 연료와 끓는 정도는 글 대신 막대로 보인다(IslandField.Meters, 12-28 사용자).
+            string fuel = Title + (fire.Burning ? "" : Home ? " 불씨만 남음" : " 꺼짐");
             string status = PotStatus();
             if (status != null) fuel += "   " + status;
+            // 냄비에 할 일이 있으면 그것이 E의 첫 동작이라 맨 앞에 쓴다(불 옆 동그란 E). 나머지는 화면 아래에 남는다.
+            if (quickbar && TakeOutAction() == null && StewHint(held) is string stew) return stew + "   " + fuel + StewStatus();
+            fuel += StewStatus();
             string action;
             if (!quickbar)
             {
@@ -312,7 +319,7 @@ namespace ProjectCE.Features.Hunting
                 {
                     int wood = Store != null ? Store.Get(ResourceType.Wood) : 0;
                     action = fire.WoodSpace <= 0 ? fire.FullText
-                        : wood > 0 ? "[E] 장작 넣기 (+" + FireSource.Duration(FireSource.WoodSeconds) + ", 나무 " + wood + ")" : "장작(나무)이 없어요";
+                        : wood > 0 ? "[E] 장작 넣기 (나무 " + wood + ")" : "장작(나무)이 없어요";
                 }
                 return fuel + "   " + action;
             }
@@ -333,8 +340,8 @@ namespace ProjectCE.Features.Hunting
             if (raw && FreeSlot() >= 0) return fire.Burning ? "[E] 꼬챙이에 고기 올리기" : null;
             if (pot == Pot.None && fire.Burning)
             {
-                if (Has(ResourceType.PondWater, 1) || Has(ResourceType.ShellPondWater, 1)) return "[E] 연못 물 끓이기 (" + BoilSeconds + "초)";
-                if (Has(ResourceType.DistillKit, 1) && Has(ResourceType.SeaWater, 2)) return "[E] 바닷물 2잔 증류하기 (" + DistillSeconds + "초)";
+                if (Has(ResourceType.PondWater, 1) || Has(ResourceType.ShellPondWater, 1)) return "[E] 연못 물 끓이기";
+                if (Has(ResourceType.DistillKit, 1) && Has(ResourceType.SeaWater, 2)) return "[E] 바닷물 2잔 증류하기";
             }
             return null;
         }
@@ -369,7 +376,7 @@ namespace ProjectCE.Features.Hunting
             {
                 case ResourceType.Wood:
                     if (fire.WoodSpace <= 0) return false;
-                    hint = "[E] 장작 넣기 (+" + FireSource.Duration(FireSource.WoodSeconds) + ")";
+                    hint = "[E] 장작 넣기";
                     return true;
                 case ResourceType.Meat:
                 case ResourceType.SmallMeat:
@@ -380,11 +387,11 @@ namespace ProjectCE.Features.Hunting
                 case ResourceType.PondWater:
                 case ResourceType.ShellPondWater:
                     if (pot != Pot.None || !fire.Burning) return false;
-                    hint = "[E] 연못 물 끓이기 (" + BoilSeconds + "초)";
+                    hint = "[E] 연못 물 끓이기";
                     return true;
                 case ResourceType.SeaWater:
                     if (StationCooking || pot != Pot.None || !fire.Burning || !Has(ResourceType.DistillKit, 1) || !Has(ResourceType.SeaWater, 2)) return false;
-                    hint = "[E] 바닷물 2잔 증류하기 (" + DistillSeconds + "초)";
+                    hint = "[E] 바닷물 2잔 증류하기";
                     return true;
             }
             return false;
@@ -399,7 +406,7 @@ namespace ProjectCE.Features.Hunting
                 case ResourceType.Wood:
                     if (!Store.TrySpend(new[] { new ResourceCost(ResourceType.Wood, 1) }, null)) return false;
                     fire.AddWood(1);
-                    Notify(Title + "에 장작을 넣었어요 (연료 " + FireSource.Duration(fire.Fuel) + ")");
+                    Notify(Title + "에 장작을 넣었어요");
                     return true;
                 case ResourceType.Meat:
                 case ResourceType.SmallMeat:
@@ -527,7 +534,7 @@ namespace ProjectCE.Features.Hunting
             }
             if (Store == null || fire.WoodSpace <= 0 || !Store.TrySpend(new[] { new ResourceCost(ResourceType.Wood, 1) }, null)) return;
             fire.AddWood(1);
-            Notify(Title + "에 장작을 넣었어요 (연료 " + FireSource.Duration(fire.Fuel) + ")");
+            Notify(Title + "에 장작을 넣었어요");
         }
 
         // Takes off a finished piece if there is one, otherwise puts a raw piece on the spit.
@@ -688,6 +695,19 @@ namespace ProjectCE.Features.Hunting
                 }
                 shown[i].heat = slot.Elapsed;
                 ShowPiece(shown[i], slot.Recipe.BurnSeconds);
+            }
+        }
+
+        // 냄비가 걸리면 가운데를 비켜 양옆으로 모으고, 옆 것·줄과 닿지 않게 막대와 엇갈리게 돌려 단다.
+        static readonly float[] BesidePotPlaces = { -.28f, -.19f, .19f, .28f };
+        void PlaceShown()
+        {
+            bool beside = Station.Pot.Installed;
+            for (int i = 0; i < shown.Length; i++)
+            {
+                if (shown[i] == null) continue;
+                shown[i].body.localPosition = new Vector3((beside ? BesidePotPlaces : StationPlaces)[i], SpitHeight, 0);
+                if (beside) shown[i].body.localRotation = Quaternion.Euler(clock * 25, 0, 0);
             }
         }
 
@@ -865,6 +885,10 @@ namespace ProjectCE.Features.Hunting
                 ShowPiece(p, BurnSeconds);
             }
             ShowStation();
+            PlaceShown();
+            // 불꽃이 냄비 바닥을 뚫고 국물 위로 올라오지 않게 낮춘다.
+            if (Station.Pot.Installed) flames.localScale = Vector3.Scale(flames.localScale, new Vector3(1.25f, .38f, 1.25f));
+            potView.Show(Station.Pot, fire.Burning, clock, Station.Pot.Aside ? PotSpot(Station.Pot.Side) : (Vector3?)null);
             return wentOut;
         }
 
@@ -962,6 +986,7 @@ namespace ProjectCE.Features.Hunting
             DisposePieces(spit);
             DisposePieces(shown);
             foreach (var mesh in meshes) if (mesh) Object.Destroy(mesh);
+            potView.Dispose();
             if (flameMaterial) Object.Destroy(flameMaterial);
         }
     }

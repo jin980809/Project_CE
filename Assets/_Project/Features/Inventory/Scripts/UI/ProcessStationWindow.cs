@@ -17,10 +17,12 @@ namespace ProjectCE.Features.Inventory
     /// E는 사냥(손질·다 끓은 물 꺼내기)·건설도 쓰므로 보관 상자 창과 같은 조건으로 양보한다. 상자·작업대가 더 가까우면 그쪽이 먼저다.
     /// </summary>
     [RequireComponent(typeof(InventoryWindow))]
-    public class ProcessStationWindow : MonoBehaviour
+    public partial class ProcessStationWindow : MonoBehaviour
     {
         private const float TapSeconds = .35f;
         private const float CloseRange = 3f;
+        // 연료가 이만큼(초) 밑이면 막대를 빨갛게(모닥불이 곧 꺼진다고 알리는 때와 같음).
+        private const float LowFuel = 60f;
         private static readonly Color HeaderColor = new Color(.17f, .115f, .075f, 1);
         private static readonly Color SlotColor = GameUi.Slot;
         private static readonly Color SlotHover = GameUi.SlotHover;
@@ -81,8 +83,10 @@ namespace ProjectCE.Features.Inventory
             if (!ReferenceEquals(_station, null))
             {
                 if (_station == null || !_station.isActiveAndEnabled || !_window.IsOpen || _station.DistanceTo(transform.position) > CloseRange) Close();
+                else CheckPlan();
                 return;
             }
+
             if (!PlayerFocus.InteractTaken && !(_worker != null && _worker.IsBusy)) _near = ProcessStation.Nearest(transform.position);
             if (_near != null) _offer.Show(_near.Position);
             if (GameKeys.Pressed(GameAction.Interact)) _pressedAt = Time.unscaledTime;
@@ -99,6 +103,8 @@ namespace ProjectCE.Features.Inventory
         {
             _station = station;
             OpenStation = station;
+            _pressedAt = -1;
+            ClearPlan();
             InventoryWindow.BagSlotClick = PutFromBag;
             // 12-11 사용자: 시설 창이 열려 있으면 제작 탭 없이 가방만 오른쪽에, 시설 창은 가운데.
             InventoryWindow.StationMode = true;
@@ -107,6 +113,7 @@ namespace ProjectCE.Features.Inventory
 
         private void Close()
         {
+            ClearPlan();
             _station = null;
             OpenStation = null;
             if (InventoryWindow.BagSlotClick == (System.Func<PlayerInventory, int, bool>)PutFromBag) InventoryWindow.BagSlotClick = null;
@@ -117,6 +124,13 @@ namespace ProjectCE.Features.Inventory
         private bool PutFromBag(PlayerInventory bag, int index)
         {
             if (_station == null) return false;
+
+            if (PotTakes(index))
+            {
+                PutToPot(index, ItemDrag.Whole ? 1 : CookingPot.Ingredients);
+                return true;
+            }
+
             // 칸마다 1개씩. Shift+클릭이면 빈 칸(장작은 불에 들어갈 만큼) 수만큼 여러 개 넣는다(12-11 사용자).
             int times = 1;
             if (!ItemDrag.Whole)
@@ -141,7 +155,9 @@ namespace ProjectCE.Features.Inventory
         /// <summary>드래그로 가방 칸의 amount개(0이면 통째로)를 시설에 넣는다.</summary>
         public void PutDragged(int index, int amount)
         {
-            if (_station != null) Put(index, amount);
+            if (_station == null) return;
+            if (PotTakes(index)) PutToPot(index, 1);
+            else Put(index, amount);
         }
 
         private void Put(int index, int amount)
@@ -197,13 +213,13 @@ namespace ProjectCE.Features.Inventory
             var fire = Fire;
             if (fire.WoodSpace <= 0)
             {
-                Notice(fire.Battered ? fire.FullText : "장작이 가득 찼어요 (연료 " + FireSource.Duration(fire.Fuel) + ")");
+                Notice(fire.Battered ? fire.FullText : "장작이 가득 찼어요");
                 return;
             }
             if (_bag.TakeFrom(index, 1) <= 0) return;
             fire.AddWood(1);
             _station.ReportUse(ProcessStation.Use.Fuel);
-            Notice("장작을 넣었어요 (연료 " + FireSource.Duration(fire.Fuel) + ")");
+            Notice("장작을 넣었어요");
         }
 
         private readonly List<ResourceCost> _peek = new List<ResourceCost>();
@@ -272,7 +288,7 @@ namespace ProjectCE.Features.Inventory
                 var near = Offered;
                 if (near == null) return;
                 // 12-21 피드백: 화면 아래 "[E 짧게] … 열기" 글자 대신 시설 옆에 동그란 E와 짧은 설명을 띄운다.
-                GameUi.WorldKey(near.transform, label: near.Title + " 열기");
+                GameUi.WorldKey(near.transform, label: near.Title + " 열기" + PotLabel(near.Pot));
                 return;
             }
             if (!_window.IsOpen) return;
@@ -291,10 +307,14 @@ namespace ProjectCE.Features.Inventory
             bool still = _station.Style == ProcessStation.Look.Still;
             float bodyHeight = still ? cell * 2 + 84 * s : cell + 203 * s;
             float footer = 30 * s;
-            float height = pad * 2 + header + bodyHeight + footer;
+            float potHeight = PotShown ? PotHeight * s : PotBeside ? BesideHeight * s : 0f;
+            float height = pad * 2 + header + bodyHeight + potHeight + footer;
             // 화면 가운데(가방은 오른쪽 끝, InventoryWindow.StationMode). 가방과 같은 높이에서 시작한다.
             var bagPanel = InventoryWindow.LastPanel;
-            var panel = new Rect((Screen.width - width) * .5f, bagPanel.y > 0 ? bagPanel.y : (Screen.height - height) * .5f, width, height);
+            float panelTop = bagPanel.y > 0 ? bagPanel.y : (Screen.height - height) * .5f;
+            // 냄비 줄까지 더해 길어져도 화면 아래로 나가지 않게 한다.
+            panelTop = Mathf.Max(0f, Mathf.Min(panelTop, Screen.height - height - 8 * s));
+            var panel = new Rect((Screen.width - width) * .5f, panelTop, width, height);
             PanelRect = panel;
             GameUi.Panel(panel); // 시안 상자(그라데이션 + 금색 테두리)
             var head = new Rect(panel.x + pad, panel.y + pad, width - pad * 2, header - 6 * s);
@@ -306,9 +326,12 @@ namespace ProjectCE.Features.Inventory
             var e = Event.current;
             float left = panel.x + (width - gridWidth) * .5f, top = panel.y + pad + header + 8 * s;
             string hover = still ? DrawStill(panel.x + pad, width - pad * 2, top, cell, gap, s, e) : DrawFire(head, left, top, cell, gap, gridWidth, s, e);
+            var potArea = new Rect(panel.x + pad, panel.y + pad + header + bodyHeight, width - pad * 2, potHeight);
+            if (PotShown) DrawPotButtons(potArea, s);
+            else if (PotBeside) DrawPotBeside(potArea, s);
             string message = Time.unscaledTime < _noticeUntil ? _notice : null;
             GUI.Label(new Rect(panel.x + pad * .5f, panel.yMax - pad - 27 * s, width - pad, 36 * s),
-                message ?? hover ?? (still ? "가방의 물을 누르면 들어가요" : "가방의 음식을 누르면 불에 올라가요"), _footer);
+                message ?? hover ?? (still ? "가방의 물을 누르면 들어가요" : PotShown ? PotTip() : "가방의 음식을 누르면 불에 올라가요"), _footer);
         }
 
         // 모닥불: 불 바로 위에 나뭇가지 석쇠가 걸려 있고, 음식은 칸 없이 그 위에 얹혀 익는다(12-22 피드백: 불 위에 올리는 느낌).
@@ -319,13 +342,16 @@ namespace ProjectCE.Features.Inventory
             float slotTop = top + 12 * s, rackTop = slotTop + cell - 57 * s;
             const float fireTop = 76, fireHeight = 154; // 불꽃 끝이 가로 막대와 익는 막대에 닿지 않는 높이(12-22 피드백)
             float fireWidth = Mathf.Min(gridWidth - 34 * s, 224 * s);
-            DrawFlames(new Rect(left + (gridWidth - fireWidth) * .5f, rackTop + fireTop * s, fireWidth, fireHeight * s), s);
-            var rack = GameSkin.Get("Station/Rack");
-            if (rack != null && e.type == EventType.Repaint)
-                GUI.DrawTexture(new Rect(left - 8 * s, rackTop, gridWidth + 16 * s, 234 * s), rack, ScaleMode.StretchToFill, true);
-            for (int i = 0; i < _station.SlotCount; i++)
+            var fireRect = new Rect(left + (gridWidth - fireWidth) * .5f, rackTop + fireTop * s, fireWidth, fireHeight * s);
+            // 냄비 줄은 가로 막대에 감겨야 하므로 냄비가 있으면 걸이부터 그린다.
+            if (PotShown) DrawRack(left, rackTop, gridWidth, s);
+            DrawFlames(fireRect, s, PotShown ? PotRect(left, rackTop, gridWidth, s) : (Rect?)null);
+            if (!PotShown) DrawRack(left, rackTop, gridWidth, s);
+            if (PotShown)
+                hover = DrawPot(left, slotTop, rackTop, gridWidth, s, e) ?? hover;
+            else for (int i = 0; i < _station.SlotCount; i++)
                 hover = DrawFood(new Rect(left + i * (cell + gap), slotTop, cell, cell), rackTop + 58 * s, i, s, e) ?? hover;
-            if (!_station.IsRunning)
+            if (!_station.IsRunning && !PotShown)
             {
                 _center.normal.textColor = new Color(1f, .66f, .5f);
                 GUI.Label(new Rect(left, rackTop + 72 * s, gridWidth, 24 * s), _station.PausedText, _center);
@@ -333,18 +359,29 @@ namespace ProjectCE.Features.Inventory
             return hover;
         }
 
-        // 제목 오른쪽: 장작 그림과 남은 시간.
+        private static void DrawRack(float left, float rackTop, float gridWidth, float s)
+        {
+            var rack = GameSkin.Get("Station/Rack");
+            if (rack != null && Event.current.type == EventType.Repaint)
+                GUI.DrawTexture(new Rect(left - 8 * s, rackTop, gridWidth + 16 * s, 234 * s), rack, ScaleMode.StretchToFill, true);
+        }
+
+        // 제목 오른쪽: 장작 그림과 남은 연료 막대(12-28 사용자: 초 대신 막대). 곧 꺼질 만큼 적으면 빨갛게.
         private string DrawFuel(Rect head, float s, Event e)
         {
             var fire = Fire;
             if (fire == null) return null;
-            string left = fire.Burning ? FireSource.Duration(fire.Fuel) : "꺼짐";
-            float w = GameUi.TextWidth(left, 13, true) + 8 * s;
+            float w = 84 * s;
             var text = new Rect(head.xMax - w, head.y, w, head.height);
             var icon = new Rect(text.x - 28 * s, head.y + 1 * s, 26 * s, 26 * s);
             ItemIcons.Draw(icon, ResourceType.Wood, fire.Burning ? 1f : .45f);
-            _center.normal.textColor = fire.Burning ? GameUi.Paper : new Color(1f, .6f, .5f);
-            GUI.Label(text, left, _center);
+            if (fire.Burning)
+                GameUi.Gauge(new Rect(text.x + 4 * s, text.center.y - 7 * s, w - 8 * s, 14 * s), fire.Fuel < LowFuel ? GameSkin.Gauge.Health : GameSkin.Gauge.Progress, fire.Fuel / fire.MaxFuel);
+            else
+            {
+                _center.normal.textColor = new Color(1f, .6f, .5f);
+                GUI.Label(text, "꺼짐", _center);
+            }
             var area = Rect.MinMaxRect(icon.x, head.y, head.xMax, head.yMax);
             return area.Contains(e.mousePosition) && !ItemDrag.Pending ? "가방의 나무를 누르면 불이 더 오래 타요" : null;
         }
@@ -364,6 +401,7 @@ namespace ProjectCE.Features.Inventory
                 GameUi.Rounded(spot, Texture2D.whiteTexture, line, d * .5f, Mathf.Max(1, 1.5f * s));
                 GameUi.Solid(new Rect(spot.center.x - 5 * s, spot.center.y - .75f * s, 10 * s, 1.5f * s), line);
                 GameUi.Solid(new Rect(spot.center.x - .75f * s, spot.center.y - 5 * s, 1.5f * s, 10 * s), line);
+
                 return null;
             }
 
@@ -393,7 +431,7 @@ namespace ProjectCE.Features.Inventory
 
             if (!over || ItemDrag.Pending) return null;
             string name = ResourceTypeNames.Korean(shown);
-            int seconds = Mathf.CeilToInt(_station.Remaining(i));
+
             bool vanishes = ProcessStation.Vanishes(slot.Recipe), burns = slot.Recipe.BurnSeconds > 0f;
             if (e.type == EventType.MouseDown && e.button == 0)
             {
@@ -402,8 +440,8 @@ namespace ProjectCE.Features.Inventory
                 return null;
             }
             if (stage == ProcessStation.Stage.Burnt) return name + " · 눌러서 꺼내기";
-            if (!done) return name + " · " + seconds + "초 남았어요";
-            return vanishes ? name + " · " + seconds + "초 뒤 졸아 없어져요" : burns ? name + " · " + seconds + "초 뒤 타요" : name + " · 눌러서 꺼내기";
+            if (!done) return name + " · 익는 중";
+            return vanishes ? name + " · 빨간 막대가 차면 졸아 없어져요" : burns ? name + " · 빨간 막대가 차면 타요" : name + " · 눌러서 꺼내기";
         }
 
         // 가운데가 진하고 가장자리로 갈수록 사라지는 빛(불빛·김). 단색 동그라미를 겹치면 테두리가 보여서 따로 만든다.
@@ -454,7 +492,8 @@ namespace ProjectCE.Features.Inventory
 
         // 돌과 장작은 멈춘 그림 한 장이고, 불꽃은 미리 만들어 둔 48장(Station/Flames, 8×6)을 돌려 실제로 타오르게 한다(12-22 피드백).
         // 장작 뒤에 큰 불꽃, 장작 앞에 작은 불꽃 둘을 두어 불이 장작을 감싼다. 꺼지면 그을린 장작과 돌만 남는다.
-        private void DrawFlames(Rect rect, float s)
+        // pot은 걸린 냄비 자리: 뒤 불꽃과 장작 사이에 그려야 불 속에 걸린 것으로 보인다(12-28 피드백: 불 앞으로 튀어나와 보임).
+        private void DrawFlames(Rect rect, float s, Rect? pot = null)
         {
             if (Event.current.type != EventType.Repaint) return;
             var logs = GameSkin.Get("Station/CampfireOn");
@@ -467,6 +506,7 @@ namespace ProjectCE.Features.Inventory
             Glow(ash, new Color(.07f, .035f, .02f, 1f));
             if (!_station.IsRunning)
             {
+                if (pot.HasValue) DrawHungPot(pot.Value, 0f, s);
                 GUI.color = old * new Color(.42f, .4f, .42f, 1f);
                 GUI.DrawTexture(rect, logs, ScaleMode.StretchToFill, true);
                 GUI.color = old;
@@ -480,7 +520,16 @@ namespace ProjectCE.Features.Inventory
             Glow(new Rect(cx - w * .32f, rect.y + h * .54f, w * .64f, h * .36f), new Color(1f, .42f, .08f, .8f + .2f * flicker));
             var flames = GameSkin.Get("Station/Flames");
             float bottom = rect.y + h * .8f;
-            Flame(flames, new Rect(cx - w * .475f, bottom - h * 1.18f, w * .95f, h * 1.18f), 0);
+            // 냄비가 걸렸으면 불꽃 끝이 매듭 뒤로 삐져나오지 않게 낮춘다.
+            float tall = pot.HasValue ? .95f : 1.18f;
+            Flame(flames, new Rect(cx - w * .475f, bottom - h * tall, w * .95f, h * tall), 0);
+            if (pot.HasValue)
+            {
+                // 냄비가 가운데 불꽃을 가리므로 양옆으로 갈라져 오르는 불꽃을 더한다.
+                Flame(flames, new Rect(cx - w * .47f, bottom - h * .92f, w * .42f, h * .92f), 9);
+                Flame(flames, new Rect(cx + w * .05f, bottom - h * .86f, w * .42f, h * .86f), 23);
+                DrawHungPot(pot.Value, flicker, s);
+            }
             // 돌은 움직이지 않고 불빛만 조금씩 밝아졌다 어두워진다.
             float light = .9f + .1f * flicker;
             GUI.color = old * new Color(light, light, light, 1f);
@@ -488,6 +537,13 @@ namespace ProjectCE.Features.Inventory
             GUI.color = old * new Color(1f, 1f, 1f, .85f);
             Flame(flames, new Rect(cx - w * .25f, bottom - h * .43f, w * .3f, h * .42f), 17);
             Flame(flames, new Rect(cx - w * .03f, bottom - h * .38f, w * .26f, h * .36f), 31);
+            if (pot.HasValue)
+            {
+                // 냄비 바닥을 핥는 불꽃.
+                GUI.color = old * new Color(1f, 1f, 1f, .6f);
+                Flame(flames, new Rect(cx - w * .3f, bottom - h * .62f, w * .3f, h * .56f), 5);
+                Flame(flames, new Rect(cx, bottom - h * .6f, w * .3f, h * .54f), 40);
+            }
             GUI.color = old;
             Sparks(cx, bottom - h * .25f, w, h, t, s);
         }
@@ -591,7 +647,7 @@ namespace ProjectCE.Features.Inventory
             ItemIcons.Draw(new Rect(rect.x + 6 * s, rect.y + 4 * s, rect.width - 12 * s, rect.height - 20 * s), type, done ? 1f : .3f);
             if (amount > 0 && done) GUI.Label(new Rect(rect.x, rect.yMax - 20 * s, rect.width - 4 * s, 18 * s), amount.ToString(), _count);
             if (!over) return null;
-            if (!done) return label + " · " + Mathf.CeilToInt(_station.Remaining(i)) + "초 뒤 나와요";
+            if (!done) return label + " · 위 막대가 다 차면 나와요";
             if (e.type == EventType.MouseDown && e.button == 0)
             {
                 TakeOut(i);
@@ -647,12 +703,12 @@ namespace ProjectCE.Features.Inventory
                     return name + " · 탔어요 · 좌클릭: 꺼내기";
                 case ProcessStation.Stage.Done:
                     if (ProcessStation.Vanishes(_station.GetSlot(i).Recipe))
-                        return name + " · 다 됐어요(" + Mathf.CeilToInt(_station.Remaining(i)) + "초 뒤 졸아 없어짐)" + paused + " · 좌클릭: 꺼내기";
+                        return name + " · 다 됐어요(두면 졸아 없어짐)" + paused + " · 좌클릭: 꺼내기";
                     return _station.GetSlot(i).Recipe.BurnSeconds > 0f
-                        ? name + " · 다 됐어요(" + Mathf.CeilToInt(_station.Remaining(i)) + "초 뒤 탐)" + paused + " · 좌클릭: 꺼내기"
+                        ? name + " · 다 됐어요(두면 탐)" + paused + " · 좌클릭: 꺼내기"
                         : name + " · 다 됐어요 · 좌클릭: 꺼내기";
                 default:
-                    return name + " · " + Mathf.CeilToInt(_station.Remaining(i)) + "초 남음" + paused + " · 좌클릭: 그대로 돌려받기";
+                    return name + " · 되는 중" + paused + " · 좌클릭: 그대로 돌려받기";
             }
         }
 

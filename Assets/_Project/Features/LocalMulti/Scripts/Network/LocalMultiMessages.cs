@@ -137,6 +137,9 @@ namespace ProjectCE.Features.LocalMulti
             public int Durability; // 남은 내구도, 닳지 않는 것은 0
         }
 
+        /// <summary>참가자 → 방장: 독 열매를 먹고 중독됐다(BerryLore).</summary>
+        public struct PoisonBerryLearned : NetworkMessage { }
+
         /// <summary>방장 → 부탁한 사람: 거절했다. 답이 없으면 게이지만 차고 아무 일도 안 일어나 고장처럼 보인다(12-18 테스트).</summary>
         public struct RequestDenied : NetworkMessage
         {

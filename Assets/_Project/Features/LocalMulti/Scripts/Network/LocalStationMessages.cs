@@ -50,6 +50,32 @@ namespace ProjectCE.Features.LocalMulti
             public int[] Types;
             public int[] Counts;
             public float[] Elapsed;
+            // 냄비(CookingPot.State). 냄비를 달 수 없는 시설이거나 아직 안 달았으면 PotInstalled가 false.
+            public bool PotInstalled;
+            // 불 옆에 내려놓은 쪽. 안 내려놓았으면 -1.
+            public int PotSide;
+            public int[] PotItems;
+            public float PotElapsed;
+            public int PotLeft;
+        }
+
+        /// <summary>참가자 → 방장: 이 모닥불의 냄비에 할 일(Act = CookingPot.Act 번호). Value는 Put이면 넣을 아이템, SetAside면 내려놓을 쪽.</summary>
+        public struct PotRequest : NetworkMessage
+        {
+            public byte Kind;
+            public long Id;
+            public byte Act;
+            public int Value;
+        }
+
+        /// <summary>방장 → 부탁한 사람: 요리를 한 그릇 떴다. Ok가 false면 남은 것이 없었다.</summary>
+        public struct PotServed : NetworkMessage
+        {
+            public bool Ok;
+            public string Name;
+            public float Hunger;
+            public float Thirst;
+            public bool PoisonBerry;
         }
 
         /// <summary>방장 → 부탁한 사람: 가방에 넣을 것(못 들어간 것·꺼낸 것).</summary>
