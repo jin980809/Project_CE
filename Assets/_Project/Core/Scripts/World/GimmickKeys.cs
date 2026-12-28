@@ -23,5 +23,11 @@ namespace ProjectCE.Core
 
         /// <summary>늑대 굴 순찰 늑대를 잡은 수(누적). 12마리를 모두 잡으면 더 나오지 않는다(12-17).</summary>
         public const string WolfPatrolKilled = "wolfden.patrolKilled";
+
+        /// <summary>늑대 굴에 처음 둔 새끼 늑대 수. 아직 두지 않았으면 0. 한 번 정하면 인원이 바뀌어도 그대로 쓴다(12-28).</summary>
+        public const string WolfPupsPlaced = "wolfden.pupsPlaced";
+
+        /// <summary>잡은 새끼 늑대 수(누적). 섬을 다시 열어도 잡은 만큼은 나오지 않는다(12-28).</summary>
+        public const string WolfPupsKilled = "wolfden.pupsKilled";
     }
 }

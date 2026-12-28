@@ -41,6 +41,9 @@ namespace ProjectCE.Features.LocalMulti
         private bool _loggingOut;
         private bool _checking;
         private bool _leftByMe;
+        // 나갈 때 거치는 임시 로비를 가리는 화면. 방장을 기다리는 동안(_waiting)은 기다리는 화면이 대신 가린다.
+        private HostReturnScreen _cover;
+        private bool _waiting;
         private long _roomId;
         private bool _host;
         private bool _roomClosed;
@@ -67,7 +70,11 @@ namespace ProjectCE.Features.LocalMulti
             var manager = LocalNetworkManager.Instance;
             if (manager == null) return;
             // 감시가 연결 끊김을 보고 타이틀로 데려간다(Start의 끝). 스스로 나갔으니 안내는 없다.
-            if (_instance != null) _instance._leftByMe = true;
+            if (_instance != null)
+            {
+                _instance._leftByMe = true;
+                _instance.ShowCover();
+            }
             manager.Leave();
         }
 
@@ -87,12 +94,40 @@ namespace ProjectCE.Features.LocalMulti
         {
             _api = LobbyApi.Current;
             _api.SessionLost += OnSessionLost;
+            SceneManager.sceneLoaded += OnSceneLoaded;
         }
 
         private void OnDestroy()
         {
             if (_api != null) _api.SessionLost -= OnSessionLost;
+            SceneManager.sceneLoaded -= OnSceneLoaded;
             if (_instance == this) _instance = null;
+        }
+
+        // 섬이 닫히면 Mirror가 임시 로비 씬을 연다. 어떻게 나왔든 그 씬이 그려지기 전에 가린다(12-28).
+        // 처음 섬에 들어갈 때 거치는 임시 로비는 이 감시가 생기기 전에 열리므로 해당되지 않는다.
+        private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+        {
+            if (scene.name == LobbyScene)
+            {
+                if (!_waiting) ShowCover();
+            }
+            else if (scene.name != SessionLaunch.OutgameScene) HideCover(); // 섬으로 다시 들어갔다
+        }
+
+        private void ShowCover()
+        {
+            if (_cover != null) return;
+            _cover = HostReturnScreen.Show(transform);
+            _cover.ShowLeaving();
+        }
+
+        private void HideCover()
+        {
+            if (_cover == null) return;
+            _cover.gameObject.SetActive(false);
+            Destroy(_cover.gameObject);
+            _cover = null;
         }
 
         private IEnumerator Start()
@@ -127,7 +162,10 @@ namespace ProjectCE.Features.LocalMulti
 
                 // 참가자: 방장이 튕겼거나 내 인터넷이 끊겼을 수 있다. 로그인 대체는 방 상태를 물을 때 같이 드러난다(SessionLost).
                 var wait = new HostReturnWait(_api, _roomId, () => _loggingOut);
+                _waiting = true;
+                HideCover();
                 yield return wait.Run(transform);
+                _waiting = false;
                 if (_loggingOut) yield break;
                 if (!wait.Returned)
                 {
@@ -200,6 +238,7 @@ namespace ProjectCE.Features.LocalMulti
         // 섬에서 나온 뒤 아웃게임 씬으로 간다. 로그인 화면으로 갈지 타이틀로 갈지는 아웃게임이 로그인 상태를 보고 정한다.
         private IEnumerator ReturnToOutgame()
         {
+            ShowCover();
             // Mirror가 섬을 닫으며 로비 씬(offline scene)을 여는 중에 다른 씬을 열면 꼬여서, 로비 씬이 열린 뒤에 넘어간다.
             float giveUpAt = Time.realtimeSinceStartup + LeaveWaitSeconds;
             while ((NetworkClient.active || NetworkServer.active || SceneManager.GetActiveScene().name != LobbyScene)
@@ -220,6 +259,8 @@ namespace ProjectCE.Features.LocalMulti
             yield return null;
 
             SceneManager.LoadScene(SessionLaunch.OutgameScene);
+            // 씬은 다음 프레임에 바뀐다. 아웃게임이 첫 화면을 그릴 때까지 가리개를 남긴다(이 오브젝트와 함께 사라짐).
+            for (int i = 0; i < 3; i++) yield return null;
             Destroy(gameObject);
         }
     }
