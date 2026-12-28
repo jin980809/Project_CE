@@ -155,7 +155,7 @@ namespace ProjectCE.Features.Outgame
 
             NetworkClient.Send(new Msg.Pose
             {
-                Order = ++_poseOrder, Position = pose.Position, Yaw = pose.Yaw, Motion = pose.Motion,
+                Order = ++_poseOrder, Position = pose.Position, Yaw = pose.Yaw, Motion = pose.Motion, Flags = pose.Flags,
                 // 99.9%가 100으로 보이지 않게 내린다.
                 Prep = (byte)Mathf.FloorToInt(Mathf.Clamp01(prep) * 100f),
             }, Channels.Unreliable);
@@ -164,7 +164,7 @@ namespace ProjectCE.Features.Outgame
         public bool TryGetPose(int id, out DockPose pose, out float prep)
         {
             var found = _poses.TryGetValue(id, out var p);
-            pose = new DockPose(p.Position, p.Yaw, p.Motion);
+            pose = new DockPose(p.Position, p.Yaw, p.Motion, p.Flags);
             prep = p.Prep / 100f;
             return found;
         }

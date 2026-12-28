@@ -42,15 +42,19 @@ namespace ProjectCE.Features.Outgame
         /// <summary>선착장을 대기실로 쓰는 중(여는 중 포함). false면 예전 대기실 화면을 쓴다.</summary>
         public bool Active => _open;
 
+        /// <summary>출발 장면을 보여 줄 수 있는지(선착장이 화면에 나와 있음).</summary>
+        internal bool CanDepart => _open && _visible;
+
+        public bool Departing => _flow.Departing;
+
+        public bool FirstTrip { get; private set; }
+
+        private string TripKey => "dock.left." + _flow.Me?.AccountId;
+
         /// <summary>걷지 않고 화면 버튼을 쓰는 중. 섬으로 넘어가는 동안도 여기 든다.</summary>
         public bool MenuOpen => _menu || _wardrobe || _flow.Current != OutgameStep.WaitingRoom;
 
         public bool WardrobeOpen => _wardrobe;
-
-        // 계정마다 따로, 이 PC에 적어 둔다(다른 PC에서 로그인하면 한 번 더 보인다).
-        private string PlayedKey => "dock.played." + _flow.Me.AccountId;
-
-        public bool FirstGame { get; private set; } = true;
 
         public bool PauseOpen => _menu && _flow.Current == OutgameStep.WaitingRoom;
 
@@ -88,14 +92,16 @@ namespace ProjectCE.Features.Outgame
         {
             // 대기실에서 출발한 InGame은 섬이 열릴 때까지 둔다.
             bool want = _flow.Current == OutgameStep.WaitingRoom || (_open && _flow.Current == OutgameStep.InGame);
-            if (_flow.Current == OutgameStep.InGame && _flow.Me != null && PlayerPrefs.GetInt(PlayedKey, 0) == 0)
-            {
-                PlayerPrefs.SetInt(PlayedKey, 1);
-                PlayerPrefs.Save();
-            }
             if (want && !_open && _available) Open();
             else if (!want && _open) Close();
             if (!_open) return;
+            if (FirstTrip && _flow.Current == OutgameStep.InGame)
+            {
+                FirstTrip = false;
+                PlayerPrefs.SetInt(TripKey, 1);
+                PlayerPrefs.Save();
+            }
+
             RefreshPeople();
             RefreshMap();
         }
@@ -103,11 +109,11 @@ namespace ProjectCE.Features.Outgame
         private void Open()
         {
             _open = true;
+            FirstTrip = PlayerPrefs.GetInt(TripKey, 0) == 0;
             _menu = _wardrobe = false;
             _openedAt = Time.realtimeSinceStartup;
             _timed = false;
             _people = Array.Empty<DockPerson>();
-            FirstGame = _flow.Me == null || PlayerPrefs.GetInt(PlayedKey, 0) == 0;
             DockLobby.Room = this;
             ShowOutgame(false);
             if (_scene.isLoaded) Reveal();

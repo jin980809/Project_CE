@@ -9,6 +9,7 @@ namespace ProjectCE.Features.DayNight
     /// 섬의 낮밤. 시간은 Core의 WorldClock이 기준입니다(기획서: 낮 10분 + 밤 7분 = 17분, 날짜는 끝없이 이어짐).
     /// 생존 수치(체온·수분)는 WorldClock을 읽고, 여기서는 그 시간을 하루 비율로 바꿔 해와 달을 돌립니다.
     /// 하늘·안개·해 색은 Pure Nature의 BK_EnvironmentManager가 해 각도를 읽어 바꾸므로 여기서는 각도와 밝기만 다룹니다.
+    /// 날씨에 따른 하늘·비·소리는 같은 오브젝트에 붙이는 WeatherSky가 맡습니다.
     /// 하루 비율: 0 = 자정, 0.25 = 해 뜸, 0.5 = 정오, 0.75 = 해 짐. 낮 10분이 0.25~0.75, 밤 7분이 0.75~1.25에 대응합니다.
     /// - 테스트용: 에디터에서 F10을 누르고 있는 동안 시간이 빨리 갑니다.
     /// 씬에 없으면, 생존자(IEater)가 있는 씬에 자동으로 하나 만들어집니다.
@@ -37,6 +38,8 @@ namespace ProjectCE.Features.DayNight
 
         // 두 개가 씬에 있어도 시간은 하나만 돌립니다(둘 다 돌리면 시간이 두 배로 갑니다).
         private static DayNightCycle _driver;
+        private WeatherSky _weather;
+        private float _sunShadow = 1f;
         private bool _isNight;
         private float _night;
 
@@ -81,6 +84,11 @@ namespace ProjectCE.Features.DayNight
                 WorldClock.Day = 1;
                 WorldClock.Time = ToClock(_time);
                 WorldClock.Running = true;
+                if (_weather == null)
+                {
+                    _weather = gameObject.AddComponent<WeatherSky>();
+                    if (_sun != null) _sunShadow = _sun.shadowStrength;
+                }
             }
             Apply(true);
         }
@@ -153,10 +161,12 @@ namespace ProjectCE.Features.DayNight
         {
             float elevation = _maxSunElevation * Mathf.Sin((_time - 0.25f) * Mathf.PI * 2f);
             float azimuth = _sunAzimuth + (_time - 0.5f) * 160f;
+            float light = _weather != null ? _weather.LightScale : 1f;
             if (_sun != null)
             {
                 _sun.transform.rotation = Quaternion.Euler(elevation, azimuth, 0f);
-                _sun.intensity = _sunIntensity * Mathf.Clamp01(elevation / 8f + 0.3f);
+                _sun.intensity = _sunIntensity * Mathf.Clamp01(elevation / 8f + 0.3f) * light;
+                if (_weather != null) _sun.shadowStrength = _sunShadow * _weather.ShadowScale;
                 _sun.enabled = elevation > -6f;
             }
 
@@ -164,7 +174,7 @@ namespace ProjectCE.Features.DayNight
             if (_moon != null)
             {
                 _moon.enabled = _night > 0.01f;
-                _moon.intensity = _moonIntensity * _night;
+                _moon.intensity = _moonIntensity * _night * light;
                 _moon.color = _moonColor;
                 _moon.transform.rotation = Quaternion.Euler(Mathf.Max(25f, -elevation), azimuth + 180f, 0f);
             }

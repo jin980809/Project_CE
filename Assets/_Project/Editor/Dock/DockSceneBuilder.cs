@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using ProjectCE.Core;
+using ProjectCE.Features.DayNight;
 using ProjectCE.Features.Dock;
 using ProjectCE.Features.WorldGen;
 using UnityEditor;
@@ -42,6 +43,8 @@ namespace ProjectCE.Editor
         private const int HeightResolution = 513, SurfaceResolution = 512;
         private const float TerrainSize = 400f, TerrainX = -190f, TerrainZ = -200f, TerrainMin = -6f, TerrainRange = 40f;
         private const float SeaFloor = -4.5f;
+        // 멈춰 둘 시각(하루 비율, 0.5 = 정오).
+        private const float DayTime = .4f;
 
         // 플레이 구역(읽어주세요.md: X -8.1, Z -14.5, Z 23.5). 동쪽은 부표 줄(X 32.5) 안쪽.
         private const float West = -8.1f, East = 32f, South = -14.5f, North = 23.5f;
@@ -94,6 +97,7 @@ namespace ProjectCE.Editor
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             var environment = (GameObject)PrefabUtility.InstantiatePrefab(profile.EnvironmentPrefab);
             float sea = SeaLevel(environment.transform);
+            StopClock(environment);
 
             var dock = new GameObject("Dock").transform;
             dock.position = Vector3.up * (sea - Water);
@@ -116,6 +120,22 @@ namespace ProjectCE.Editor
             AddToBuildSettings();
             if (missing.Count > 0) Debug.LogWarning("[DockSceneBuilder] 모델을 찾지 못해 빠진 것: " + string.Join(", ", missing));
             Debug.Log($"[DockSceneBuilder] 선착장 씬을 만들었습니다: {ScenePath}. Play하면 바로 걸어 다닐 수 있습니다.");
+        }
+
+        // 대기맵은 늘 맑은 낮이다(기획 C01). 그대로 두면 몇 분 뒤 밤이 된다.
+        private static void StopClock(GameObject environment)
+        {
+            var cycle = environment.GetComponentInChildren<DayNightCycle>(true);
+            if (cycle == null)
+            {
+                Debug.LogWarning("[DockSceneBuilder] 낮밤(DayNightCycle)을 찾지 못해 시간을 멈추지 못했습니다.");
+                return;
+            }
+
+            var so = new SerializedObject(cycle);
+            so.FindProperty("_autoAdvance").boolValue = false;
+            so.FindProperty("_time").floatValue = DayTime;
+            so.ApplyModifiedPropertiesWithoutUndo();
         }
 
         private static float SeaLevel(Transform environment)
@@ -599,6 +619,7 @@ namespace ProjectCE.Editor
             var walker = new SerializedObject(player.AddComponent<DockWalker>());
             walker.FindProperty("_site").objectReferenceValue = site;
             walker.FindProperty("_view").objectReferenceValue = camera;
+            walker.FindProperty("_bench").objectReferenceValue = dock.Find("Props/CE_Dock_Bench");
             walker.ApplyModifiedPropertiesWithoutUndo();
 
             // 대기실로 쓸 때: 옷걸이(배치표 자리)와 출발 안내판(건물 북쪽 벽 안쪽, Departure_Board).
@@ -612,6 +633,13 @@ namespace ProjectCE.Editor
             practice.FindProperty("_walker").objectReferenceValue = player.GetComponent<DockWalker>();
             practice.FindProperty("_workbench").objectReferenceValue = dock.Find("Props/workbench");
             practice.ApplyModifiedPropertiesWithoutUndo();
+
+            var departure = new SerializedObject(dock.gameObject.AddComponent<DockDeparture>());
+            departure.FindProperty("_walker").objectReferenceValue = player.GetComponent<DockWalker>();
+            departure.FindProperty("_view").objectReferenceValue = camera;
+            departure.FindProperty("_plane").objectReferenceValue = dock.Find("Props/CE_CoastalFloatplane_Repaired");
+            departure.FindProperty("_captain").objectReferenceValue = dock.Find("Props/CastEmber_Captain");
+            departure.ApplyModifiedPropertiesWithoutUndo();
         }
 
         // 서쪽 문 위의 섬 그림 액자(폭 2.6m, 높이 3.5~5.2m, Z -2.3~0.3, 앞면 X -5.317) 자리에 거는 섬 지도 액자.

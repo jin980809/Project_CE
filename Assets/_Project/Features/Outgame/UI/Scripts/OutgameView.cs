@@ -32,6 +32,7 @@ namespace ProjectCE.Features.Outgame
 
         private OutgameScreen[] _screens;
         private OutgameStep? _shown;
+        private bool _loadingShown;
         private float _busySince = -1f;
 
         // 지금 선택된 칸과, 그게 비밀번호 칸이면 그 칸(선택이 바뀔 때만 다시 찾는다).
@@ -204,11 +205,14 @@ namespace ProjectCE.Features.Outgame
             var step = _flow.Current;
             var entered = _shown != step;
             _shown = step;
-            if (entered && step == OutgameStep.InGame)
+            var loading = step == OutgameStep.InGame && !_flow.Departing;
+            if (loading && !_loadingShown)
             {
                 // 출발: 씬이 바뀌어도 남는 로딩 화면을 띄운다. 임시 로비 씬을 거쳐 섬이 열릴 때까지 가린다.
                 IslandLoadingScreen.Show(_errorText != null ? _errorText.font : null);
             }
+
+            _loadingShown = loading;
             foreach (var screen in _screens)
             {
                 var show = screen.Shows(step);

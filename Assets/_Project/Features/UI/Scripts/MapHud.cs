@@ -396,7 +396,7 @@ namespace ProjectCE.Features.UI
             GameSkin.Draw(view, bezel, Color.white);
             DrawDayMarker(view, s);
             // 버틴 날 수(12-22): 하늘 띠 바로 위 가운데.
-            if (WorldClock.Running) GameUi.Prompt(new Vector2(view.center.x, view.y - (DomeOut + 17) * s), WorldClock.Day + "일차", 11);
+            if (WorldClock.Running) GameUi.Prompt(new Vector2(view.center.x, view.y - (DomeOut + 17) * s), WorldClock.Day + "일차 · " + WorldWeather.Korean(WorldWeather.Today), 11);
             GameUi.KeyCap(new Vector2(view.x - 2 * s, view.yMax - 14 * s), "M", 10); // 지도 키(설정에서 바꾸면 따라 바뀐다)
         }
 
@@ -432,7 +432,7 @@ namespace ProjectCE.Features.UI
             var r = new Rect(c.x - outer, c.y - outer, outer * 2, outer);
             GUI.DrawTexture(r, dome, ScaleMode.StretchToFill, true, 0, SkyAt(night, t), 0, 0);
             // 밤에는 별이 떴다가 새벽에 진다.
-            float starry = night ? Mathf.Clamp01(Mathf.Min(t, 1 - t) / .12f) : 0;
+            float starry = night && WorldWeather.Today == WeatherKind.Clear ? Mathf.Clamp01(Mathf.Min(t, 1 - t) / .12f) : 0;
             if (starry > 0) GUI.DrawTexture(r, stars, ScaleMode.StretchToFill, true, 0, new Color(1, 1, 1, starry), 0, 0);
         }
 
@@ -468,6 +468,25 @@ namespace ProjectCE.Features.UI
                 Rounded(new Rect(r.x - 3 * s, r.y - 3 * s, r.width + 6 * s, r.height + 6 * s), Texture2D.whiteTexture, Fade(new Color(1f, .93f, .6f, .3f), alpha), d);
                 GUI.DrawTexture(r, sun, ScaleMode.ScaleToFit, true, 0, tint, 0, 0);
             }
+            DrawCloud(r, s, alpha);
+        }
+
+        // 흐린 날은 해·달 앞에 구름을, 비 오는 날은 그 아래 빗줄기까지 그린다.
+        static void DrawCloud(Rect r, float s, float alpha)
+        {
+            var today = WorldWeather.Today;
+            if (today == WeatherKind.Clear) return;
+            bool rain = WorldWeather.IsRain(today);
+            float d = r.width, top = r.y + d * (rain ? .18f : .32f);
+            var color = Fade(rain ? new Color(.7f, .75f, .82f) : new Color(.93f, .95f, .97f), alpha);
+            void Puff(float x, float y, float w, float h) => Rounded(new Rect(r.x + d * x, top + d * y, d * w, d * h), Texture2D.whiteTexture, color, d * h * .5f);
+            Puff(-.08f, .24f, 1.16f, .34f);
+            Puff(.1f, .06f, .44f, .44f);
+            Puff(.42f, -.06f, .5f, .5f);
+            if (!rain) return;
+            var drop = Fade(new Color(.55f, .78f, 1f), alpha);
+            for (int i = 0; i < 3; i++)
+                Rounded(new Rect(r.x + d * (.16f + .3f * i), top + d * (i == 1 ? .72f : .64f), 2 * s, 5 * s), Texture2D.whiteTexture, drop, s);
         }
 
         // 띠 밝기: 안쪽(테두리 쪽) 1, 바깥쪽으로 조금 어둡게. 0 = 안쪽 끝, 1 = 바깥 끝(드러난 부분 기준 아님, 띠 전체).
@@ -546,7 +565,17 @@ namespace ProjectCE.Features.UI
             (1f, new Color(.27f, .24f, .45f)),   // 새벽
         };
 
+        // 흐리거나 비가 오면 하늘 띠도 잿빛.
         static Color SkyAt(bool night, float t)
+        {
+            var sky = ClearSkyAt(night, t);
+            var today = WorldWeather.Today;
+            if (today == WeatherKind.Clear) return sky;
+            float gray = sky.grayscale * (today == WeatherKind.Cloudy ? 1f : .75f);
+            return Color.Lerp(sky, new Color(gray * .95f, gray, gray * 1.06f, sky.a), .85f);
+        }
+
+        static Color ClearSkyAt(bool night, float t)
         {
             var keys = night ? NightSkies : DaySkies;
             for (int i = 1; i < keys.Length; i++)

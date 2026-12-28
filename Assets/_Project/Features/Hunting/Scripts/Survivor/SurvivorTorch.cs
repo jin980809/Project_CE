@@ -21,9 +21,14 @@ namespace ProjectCE.Features.Hunting
         readonly Transform root, owner;
         readonly TorchVisual visual;
         readonly FireSource fire;
+        readonly FireWeather weather = new FireWeather();
         Animator animator;
 
         public bool Held { get; private set; }
+        // 들고 있고 불도 붙어 있는지. 쉼터 밖에서 폭풍우를 맞으면 들고 있어도 꺼진다(남은 시간은 그대로).
+        public bool Lit => Held && fire.Enabled;
+        // 폭풍우를 맞아 꺼져 가는 중인지.
+        public bool Guttering => Lit && weather.Battered;
         // 타다 만 횃불이 남아 있으면 그 남은 시간(초). 0이면 새 횃불이 필요하다.
         public float Left => fire.Fuel;
 
@@ -46,7 +51,7 @@ namespace ProjectCE.Features.Hunting
         public void Light(bool fresh)
         {
             if (fresh) fire.SetFuel(BurnSeconds);
-            fire.Enabled = true;
+            fire.Enabled = !weather.TorchOut;
             Held = true;
             root.gameObject.SetActive(true);
         }
@@ -73,8 +78,11 @@ namespace ProjectCE.Features.Hunting
         public bool Tick(float dt, Vector3 hand, Vector3 forward)
         {
             if (!Held) return false;
+            weather.Tick(dt, owner.position, PlacedTorch.RoofFrom, PlacedTorch.WallFrom, owner);
+            fire.Enabled = !weather.TorchOut;
+            fire.Dimming = weather.TorchStrength;
             if (Endless) fire.SetFuel(BurnSeconds);
-            else if (fire.Tick(dt))
+            else if (fire.Tick(dt * weather.BurnRate))
             {
                 Stow();
                 return true;

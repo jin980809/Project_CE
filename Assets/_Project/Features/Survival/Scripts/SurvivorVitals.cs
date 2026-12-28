@@ -164,12 +164,13 @@ namespace ProjectCE.Features.Survival
 
         /// <summary>
         /// 포만감·수분·상태이상·체온·피로를 한 프레임 진행하고 그 결과로 체력·스태미나에 반영합니다. 기절해 있으면 아무것도 하지 않습니다.
-        /// torchHeld: 켜진 횃불을 손에 듦(저체온을 막고 스태미나 회복 2배). warmTorch: 가까운 다른 횃불의 온기를 받음. sheltered: 쉼터 안.
-        /// weather: 날씨(비·폭풍우는 목표 체온을 낮춘다). 날씨 시스템이 생기기 전에는 맑음.
+        /// torchHeld: 켜진 횃불을 손에 듦(저체온을 막고 스태미나 회복 2배). warmTorch: 가까운 다른 횃불의 온기를 받음.
+        /// weather: 오늘 날씨. 비·폭풍우는 맞고 있으면(지붕이 없으면) 목표 체온을 낮추고 젖게 한다.
+        /// cover: 지금 자리. 지붕이면 비를 막고, 쉼터면 따뜻하기까지 하다.
         /// inBed: 침대에 누워 있는 중. BedRecoverSeconds에 걸쳐 피로가 서서히 풀린다.
         /// </summary>
-        public void TickNeeds(float dt, RestPose pose, bool running, bool walking, bool night, bool nearFire, bool torchHeld, bool warmTorch, bool sheltered,
-            SurvivorTemperature.Weather weather = SurvivorTemperature.Weather.Clear, TravelWear clothing = default, bool inWater = false, bool inBed = false)
+        public void TickNeeds(float dt, RestPose pose, bool running, bool walking, bool night, bool nearFire, bool torchHeld, bool warmTorch, CoverKind cover,
+            WeatherKind weather = WeatherKind.Clear, TravelWear clothing = default, bool inWater = false, bool inBed = false)
         {
             // 기믹 카메라 연출을 보는 동안은 허기·출혈·체온이 흐르지 않는다(12-16).
             if (GimmickCutscene.Protecting) return;
@@ -179,7 +180,7 @@ namespace ProjectCE.Features.Survival
             Hunger.Tick(dt, activity);
             Thirst.Tick(dt, activity * (night ? 1 : Tuning.DayThirstScale));
             Effects.Tick(dt, Tuning.RestIllness(pose));
-            Warmth.Tick(dt, night, nearFire, torchHeld, warmTorch, sheltered, weather, clothing, inWater);
+            Warmth.Tick(dt, night, nearFire, torchHeld, warmTorch, cover, weather, clothing, inWater);
             TickFatigue(dt, inBed);
             Health.Drain((Hunger.HealthDrain + Thirst.HealthDrain + Warmth.HealthDrain + Effects.HealthDrain) * dt);
             Health.Cover(Effects.PoisonCover);

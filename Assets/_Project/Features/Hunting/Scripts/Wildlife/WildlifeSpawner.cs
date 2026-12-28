@@ -326,34 +326,53 @@ namespace ProjectCE.Features.Hunting
         }
 
         // ---- 새끼 늑대 (GDD 4-1, 12-16) ----
-        // 늑대 굴 안 통 둘레에 새끼 늑대. 한 판에 한 번만 둔다(잡혀도 다시 채우지 않음). 새끼가 다치면 굴 둘레 늑대(우두머리가 잡혔으면
+        // 늑대 굴 안 통 둘레에 새끼 늑대. 섬 하나에 한 번만 나온다(잡혀도 다시 채우지 않음). 처음 둔 수와 잡은 수를 GimmickStates에 적어
+        // 저장되게 하고(12-28), 섬을 다시 열거나 아침으로 되감으면 남은 수만큼만 다시 둔다. 새끼가 다치면 굴 둘레 늑대(우두머리가 잡혔으면
         // 달아났던 무리)가 RallySeconds 동안 굴 입구로 몰려온다. 입구 가까이 오면 평소처럼 사람을 알아채고 덤빈다.
         // 마릿수는 시트 AnimalSpawn 3503. 표에 없으면 2마리.
         const int PupFallback = 2;
         const float RallySeconds = 20;
-        bool pupsPlaced, rallying;
+        // 새끼는 굴 둘레(FieldWolfPup.Leash)를 벗어나지 않으므로 이 안(m)이면 모두 센다.
+        const float PupsAround = 100;
+        bool pupsFailed, rallying;
         float rallyLeft;
 
         void TryPlacePups()
         {
-            if (pupsPlaced) return;
-            field.GetPlayerPositions(players);
-            int pupCount = SheetCount(PupRow, players.Count);
-            if (pupCount <= 0) pupCount = PupFallback;
+            if (pupsFailed) return;
+            int total = GimmickStates.Get(GimmickKeys.WolfPupsPlaced);
+            if (total <= 0)
+            {
+                field.GetPlayerPositions(players);
+                total = SheetCount(PupRow, players.Count);
+                if (total <= 0) total = PupFallback;
+            }
+            int left = total - GimmickStates.Get(GimmickKeys.WolfPupsKilled);
+            if (left <= 0) return;
             // 굴 안 둥지에 눕혀 둔다(12-17 사용자). 둥지를 모르면 예전처럼 통 둘레.
             if (GimmickSpots.TryGet(GimmickSpots.WolfDenNest, out var nest))
             {
-                pupsPlaced = true;
-                field.SpawnPups(nest, pupCount, true);
+                FillPups(nest, total, left, true);
                 return;
             }
             foreach (var can in EscapeSites.FuelCans)
             {
                 if (can.Site != FuelSite.WolfHabitat || can.Prop == null) continue;
-                pupsPlaced = true;
-                field.SpawnPups(can.Prop.transform.position, pupCount);
+                // 누가 통을 굴 밖으로 옮겼으면 통을 따라 새끼를 새로 두지 않는다.
+                if (TryDen(out var den) && Vector3.Distance(can.Prop.transform.position, den) > PupsAround) return;
+                FillPups(can.Prop.transform.position, total, left, false);
                 return;
             }
+        }
+
+        // 살아 있는 새끼가 left보다 적으면 모자란 만큼 둔다(처음, 섬을 다시 열었을 때, 아침으로 되감아 잡은 수가 줄었을 때).
+        void FillPups(Vector3 home, int total, int left, bool nested)
+        {
+            GimmickStates.Set(GimmickKeys.WolfPupsPlaced, total);
+            int missing = left - field.CountPups(home, PupsAround);
+            if (missing <= 0) return;
+            // 모델이 없으면 확인할 때마다 경고가 쌓이지 않게 그만둔다.
+            if (field.SpawnPups(home, missing, nested) < missing) pupsFailed = true;
         }
 
         // 굴 입구(상주 무리가 나오는 자리). 없으면 굴 가운데.
@@ -372,6 +391,7 @@ namespace ProjectCE.Features.Hunting
 
         void OnPupHurt(FieldWolfPup pup)
         {
+            GimmickStates.Set(GimmickKeys.WolfPupsKilled, GimmickStates.Get(GimmickKeys.WolfPupsKilled) + 1);
             if (!TryDen(out var den)) return;
             rallyLeft = RallySeconds;
             // 우두머리가 살아 있으면 굴 둘레에 머무는 무리를 부른다. 잡혔으면 달아났던 무리(denWolves)를 그대로 부른다.

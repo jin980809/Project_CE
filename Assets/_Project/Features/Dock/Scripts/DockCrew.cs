@@ -54,7 +54,7 @@ namespace ProjectCE.Features.Dock
                 room.SendPose(_walker.Pose);
             }
 
-            if (room.MenuOpen || _walker.Climbing || !HuntInput.InteractPressed) return;
+            if (room.MenuOpen || DockLobby.WindowOpen || _walker.Climbing || _walker.Sitting || !HuntInput.InteractPressed) return;
             if (Near(_wardrobe, WardrobeReach)) room.OpenWardrobe();
             else if (Near(_board, BoardReach)) room.UseBoard();
         }
@@ -118,7 +118,7 @@ namespace ProjectCE.Features.Dock
             foreach (var person in _shown)
                 if (!person.IsMe && _remotes.TryGetValue(person.Id, out var remote) && remote.isActiveAndEnabled) Name(person, remote.transform);
 
-            if (room.MenuOpen) return;
+            if (room.MenuOpen || DockLobby.WindowOpen) return;
             if (Near(_wardrobe, WardrobeReach)) GameUi.WorldKey(_wardrobe.position, "E", false, "옷 고르기");
             else if (Near(_board, BoardReach)) GameUi.WorldKey(_board.position, "E", false, room.BoardLabel);
             if (Near(_board, ListReach)) List();
@@ -133,6 +133,13 @@ namespace ProjectCE.Features.Dock
             return Room.Late ? "출발 가능" : person.IsHost ? "방장" : person.Ready ? "준비 완료" : "준비 가능";
         }
 
+        // 머리 위에는 짧게(기획 배치도): 준비 중 42% → ✓ → 준비 ✓. 굵은 체크(✔)는 글꼴에 없어 같은 체크를 쓴다.
+        private static string Mark(DockPerson person) =>
+            Room.Prep(person) < 1f ? State(person) : person.Ready ? "준비 ✓" : "✓";
+
+        private byte Stamps(DockPerson person) =>
+            person.IsMe ? _walker.Flags : Room.TryGetPose(person.Id, out var pose) ? pose.Flags : (byte)0;
+
         private static Color StateColor(DockPerson person) =>
             Room.Prep(person) < 1f ? GameUi.Muted : person.IsHost || person.Ready ? GameUi.Good : GameUi.Gold;
 
@@ -144,7 +151,7 @@ namespace ProjectCE.Features.Dock
             if (at.z <= 0f || at.z > NameDistance) return;
             float s = GameUi.Scale, x = at.x - 150f * s, y = Screen.height - at.y;
             GameUi.Text(new Rect(x, y - 38f * s, 300f * s, 20f * s), person.Nickname, 14, GameUi.Paper, TextAnchor.MiddleCenter, true);
-            GameUi.Text(new Rect(x, y - 19f * s, 300f * s, 18f * s), State(person), 12, StateColor(person), TextAnchor.MiddleCenter, true);
+            GameUi.Text(new Rect(x, y - 19f * s, 300f * s, 18f * s), Mark(person), 12, StateColor(person), TextAnchor.MiddleCenter, true);
         }
 
         // 화면 위 가운데: 내 상태. 준비가 끝나면 어디로 가야 하는지 알려 준다.
@@ -162,10 +169,10 @@ namespace ProjectCE.Features.Dock
             }
         }
 
-        // 안내판 가까이: 모두의 상태.
+        // 안내판 가까이: 모두의 상태와 사다리 연습 도장.
         private void List()
         {
-            float s = GameUi.Scale, row = 26f * s, w = 300f * s, h = row * _shown.Count + 52f * s;
+            float s = GameUi.Scale, row = 26f * s, w = 350f * s, mark = 18f * s, h = row * _shown.Count + 52f * s;
             var box = new Rect((Screen.width - w) * .5f, 16f * s, w, h);
             GameUi.Rounded(box, new Color(GameUi.Ink.r, GameUi.Ink.g, GameUi.Ink.b, .85f), 10f * s);
             GameUi.Text(new Rect(box.x, box.y + 8f * s, w, 26f * s), "출발 안내", 15, GameUi.Gold, TextAnchor.MiddleCenter, true);
@@ -173,6 +180,10 @@ namespace ProjectCE.Features.Dock
             {
                 var line = new Rect(box.x + 18f * s, box.y + 40f * s + row * i, w - 36f * s, row);
                 GameUi.Text(line, _shown[i].Nickname, 13, GameUi.Paper, TextAnchor.MiddleLeft, _shown[i].IsMe);
+                byte stamps = Stamps(_shown[i]);
+                float markY = line.y + (row - mark) * .5f;
+                DockPractice.StampMark(new Rect(line.x + 176f * s, markY, mark, mark), "1", (stamps & DockPractice.MadeStamp) != 0);
+                DockPractice.StampMark(new Rect(line.x + 198f * s, markY, mark, mark), "2", (stamps & DockPractice.TopStamp) != 0);
                 GameUi.Text(line, State(_shown[i]), 13, StateColor(_shown[i]), TextAnchor.MiddleRight, true);
             }
         }
