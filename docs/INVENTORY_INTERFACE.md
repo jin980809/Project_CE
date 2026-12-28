@@ -18,14 +18,14 @@
 
 ## 0. 지금 코드와 다른 곳 (2026-12-28)
 
-dev f950018의 코드를 읽고 적었습니다.
+dev 5d63692의 코드를 읽고 적었습니다.
 
 | 이 문서의 제안 | 지금 코드 |
 | --- | --- |
 | 아이템 ID를 문자열로 바꾸고 enum을 걷어 냄 (2-1) | 표와 저장본은 문자열 ID(`Data/Tables/items.json`의 `id`), 코드는 `ResourceType` enum을 그대로 씀. `ItemDef`가 둘을 이어 줌(`legacy` 칸) |
 | `IInventory`, `IHands`, `IEquipment`, `ItemStack` (3장) | 만들지 않음. `IResourceStore`를 넓혀 쓰고, 손에 든 것은 `IHeldItem`, 복장은 `PlayerEquipment` |
 | 칸마다 상태 값 하나 (3-1) | 칸에 남은 내구도(`Durability`)만 있음 |
-| 음식 부패도를 칸마다 계산 (3-1, F-02) | 없음. 기획도 바뀌어 부패도 수치 없이, 날고기와 날생선만 아침에 상한 음식이 됨(알파, GDD 5-4) |
+| 음식 부패도를 칸마다 계산 (3-1, F-02) | 부패도 수치는 없음. 날고기와 날생선만 아침에 상한 음식 아이템으로 바뀜(`Spoilage`, `WorldMorning`, GDD 5-4) |
 | 수치표는 JSON (6장) | 기획 시트(구글 시트)가 원본이고 서버에서 받음(`Core/Scripts/Tables/`). `items.json`과 `recipes.json`은 아이템 목록과 코드 연결용 |
 | `IDownable`, `IBaseZone` (7장) | 만들지 않음. 기절은 `SurvivorHealth`와 `IslandField.Rescue.cs`가 맡음 |
 | `ISaveParticipant` (8장) | `ISaveSection`(`Core/Scripts/Save/`)으로 구현 |
@@ -248,7 +248,7 @@ namespace ProjectCE.Core
 | C-03 작업대 | 작업대가 가까이 있는지 확인 (인벤토리와 무관. 작업대 단계는 없어짐) | `Workbench.Near` |
 | C-06 배낭 제작 | 완료 때 배낭 칸을 10칸 또는 20칸으로 `Resize` | 없음 |
 | F-01 먹기 | 가방 창·퀵슬롯(박진호)이 `IEater.CanEat` → `TrySpend(1개, reason: Eat)` → `IEater.Eat(id)` | `IEater` 그대로 |
-| F-02 상한 음식 (알파) | 아침에 호스트가 가방·보관함·바닥의 날고기와 날생선을 같은 개수의 상한 음식으로 바꿈 | 없음 |
+| F-02 상한 음식 (알파) | 아침에 호스트가 가방·보관함·바닥의 날고기와 날생선을 같은 개수의 상한 음식으로 바꿈 | `Spoilage`, `WorldMorning` |
 | F-03 굽기 | 불 쪽이 `TrySpend(raw_meat)` → `Add(roast_meat)` | `Camp`가 같은 방식 |
 | F-06 그릇 | 물 1잔이 든 그릇 = 아이템 1개. 마시면 빈 그릇이 남음(GDD 5-2) | 같음 |
 | F-07 땔감 | 불 쪽이 `TrySpend(wood, reason: Fuel)` | `Camp`가 같은 방식 |

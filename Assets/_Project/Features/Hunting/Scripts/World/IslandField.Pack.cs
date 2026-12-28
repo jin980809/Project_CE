@@ -188,6 +188,7 @@ namespace ProjectCE.Features.Hunting
             var ray = new Ray(from, way / length);
             if (world.Obstacle(ray, out var hit, length)) length = hit.distance;
             if (world.Ground(ray, out hit, length)) length = hit.distance;
+            if (BuiltOnWay(ray, out hit, length)) length = hit.distance;
             if (!packCritters.Strike(ray, length, damage, out point, out bone, out var shark)) return false;
             // 맞은 자리는 몸 가운데로 보낸다: 상어는 길어서 꼬리 끝이 방장 판정(맞은 자리와 몸 사이 4m)을 넘을 수 있고, 머리 판정도 없다.
             if (shark != null) HitAnimal(shark, blow, shark.Body.position);

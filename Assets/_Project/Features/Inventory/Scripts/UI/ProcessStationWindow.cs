@@ -12,7 +12,7 @@ namespace ProjectCE.Features.Inventory
     /// - 시설 칸 좌클릭: 다 됐으면 나온 것을 모두 가방에, 아직이면 넣은 것을 그대로 돌려받기.
     /// - 시간은 칸마다 넣은 때부터 잰다(ProcessStation).
     /// 12-11 사용자: 한 번에 하나씩만 넣는다(칸마다 1개, 클릭·드래그 모두 1개). 모닥불 창에는 장작(나무)도 넣을 수 있다(불 연료 +2분).
-    ///   장작 넣기는 그 모닥불의 FireSource.AddWood로 하고, 멀티에서는 연료가 는 것을 로컬 멀티 동기화가 방장에게 알린다(가방 창 장작 넣기와 같은 길).
+    ///   장작 넣기는 그 모닥불의 FireSource.Add로 하고, 멀티에서는 연료가 는 것을 로컬 멀티 동기화가 방장에게 알린다(가방 창 장작 넣기와 같은 길).
     /// 모닥불은 불 위 석쇠에 음식을 얹은 모습(12-22), 증류기는 위에 넣는 칸·아래에 나오는 것(정제수·소금)을 그린다(사용자 스케치).
     /// E는 사냥(손질·다 끓은 물 꺼내기)·건설도 쓰므로 보관 상자 창과 같은 조건으로 양보한다. 상자·작업대가 더 가까우면 그쪽이 먼저다.
     /// </summary>
@@ -137,7 +137,7 @@ namespace ProjectCE.Features.Inventory
             {
                 var slot = _bag.GetSlot(index);
                 var fire = Fire;
-                times = !slot.Empty && slot.Type == ResourceType.Wood && fire != null ? fire.WoodSpace : FreeSlots();
+                times = !slot.Empty && FireSource.IsFuel(slot.Type) && fire != null ? fire.SpaceFor(slot.Type) : FreeSlots();
                 times = Mathf.Max(1, times);
             }
             for (int k = 0; k < times && !_bag.GetSlot(index).Empty; k++) Put(index, 0);
@@ -164,9 +164,9 @@ namespace ProjectCE.Features.Inventory
         {
             var slot = _bag.GetSlot(index);
             if (slot.Empty) return;
-            if (slot.Type == ResourceType.Wood && Fire != null)
+            if (FireSource.IsFuel(slot.Type) && Fire != null)
             {
-                FeedWood(index);
+                Feed(index, slot.Type);
                 return;
             }
             var recipe = _station.RecipeFor(slot.Type);
@@ -207,19 +207,19 @@ namespace ProjectCE.Features.Inventory
             ? FireSource.NearestFeedable(_station.Position, .5f)
             : null;
 
-        // 장작 1개를 불에 넣는다(가방에서 1개 빼고 연료 +2분).
-        private void FeedWood(int index)
+        // 땔감 1개를 불에 넣는다(가방에서 1개 빼고 장작은 +2분, 상한 음식은 +30초).
+        private void Feed(int index, ResourceType type)
         {
             var fire = Fire;
-            if (fire.WoodSpace <= 0)
+            if (fire.SpaceFor(type) <= 0)
             {
                 Notice(fire.Battered ? fire.FullText : "장작이 가득 찼어요");
                 return;
             }
             if (_bag.TakeFrom(index, 1) <= 0) return;
-            fire.AddWood(1);
+            fire.Add(type, 1);
             _station.ReportUse(ProcessStation.Use.Fuel);
-            Notice("장작을 넣었어요");
+            Notice(type == ResourceType.Wood ? "장작을 넣었어요" : "상한 음식을 땔감으로 넣었어요");
         }
 
         private readonly List<ResourceCost> _peek = new List<ResourceCost>();

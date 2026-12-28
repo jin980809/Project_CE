@@ -80,7 +80,9 @@ namespace ProjectCE.Features.Inventory
                     if (float.IsNaN(life) || float.IsInfinity(life) || life < 0f) life = 0f;
                     if (saved.Life.HasValue && life < MinLife) continue;
 
-                    restore.Add((type, saved.Amount, at, life, saved.Durability ?? 0));
+                    // 저장한 뒤 한 칸 개수가 줄었으면 나눠 놓는다(한 칸보다 큰 묶음은 줍지 못한다).
+                    int stack = Math.Max(1, ResourceTypeNames.StackLimit(type, saved.Amount));
+                    for (int left = saved.Amount; left > 0; left -= stack) restore.Add((type, Math.Min(left, stack), at, life, saved.Durability ?? 0));
                 }
             }
 

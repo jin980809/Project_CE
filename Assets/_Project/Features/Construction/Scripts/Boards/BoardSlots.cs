@@ -23,6 +23,8 @@ namespace ProjectCE.Features.Construction
         private const float FootBias = .13f;
         // 양옆이 막힌 틈은 조준선이 지나가기만 하면 무엇보다 먼저 고른다.
         private const float GapBias = -1f, GapReach = .35f;
+        // 윗단 벽 옆의 빈칸(12-28 사용자: 창문을 비워 두고 그 위를 막기). 쌓기와 같은 값이라 두 칸의 경계에서 갈리고, 조준선이 칸을 지나면 지붕 위 벽보다 먼저다.
+        private const float HangBias = .1f, HangRayBias = .2f;
         // 1칸 = 통나무 굵기 하나(묶음은 3 × 3 × 1칸). 자리는 1칸 단위로 밀 수 있다(12-23 사용자).
         private const float Unit = 1f / 3f;
         // 밀 수 있는 자리는 가운데가 조준에 가까운 쪽을 고르되, 딱 맞는 자리는 조준이 .25m 벗어날 때까지 지킨다(밀린 자리에 붙는 값).
@@ -61,6 +63,8 @@ namespace ProjectCE.Features.Construction
             public int Courses;
             public float Bias;
             public bool Stack, Roof, Gap;
+            // 밑이 빈 채 윗단 벽 옆에 붙는 자리.
+            public bool Hang;
             // 조준을 따라 1칸씩 밀 수 있는 축.
             public bool SlideX, SlideZ;
             // 가리킨 표면으로만 고르는 자리(밀린 자리 등). 허공의 조준선으로는 딱 맞는 자리만 고른다.
@@ -116,7 +120,7 @@ namespace ProjectCE.Features.Construction
         }
 
         /// <summary>
-        /// 세우기(문 포함): 바닥 네 변의 바로 바깥 칸 줄, 벽 양옆으로 잇기, 벽면에 나란히 덧대기, 벽 끝을 돌아가는 모서리(빈 모서리 칸은 BoardJoints가 기둥으로 채움), 통나무마다 직각으로 꺾기, 벽 위로 쌓기(문은 쌓지 않음).
+        /// 세우기(문 포함): 바닥 네 변의 바로 바깥 칸 줄, 벽 양옆으로 잇기(1단이면 밑이 빈 윗단 옆에도), 벽면에 나란히 덧대기, 벽 끝을 돌아가는 모서리(빈 모서리 칸은 BoardJoints가 기둥으로 채움), 통나무마다 직각으로 꺾기, 벽 위로 쌓기(문은 쌓지 않음).
         /// courses가 3이면 이미 있는 단을 세어 3단을 채울 만큼만 쌓는다.
         /// </summary>
         public static void CollectUpright(List<Piece> pieces, in Aim aim, int courses, bool door, List<Slot> slots)
@@ -151,6 +155,7 @@ namespace ProjectCE.Features.Construction
                     }
                 }
                 if (door) continue;
+                if (courses == 1 && HasWallAt(pieces, p, p.Bottom, false)) AddHanging(pieces, slots, p, height);
                 bool capped = HasWallAt(pieces, p, p.Top, true);
                 int below = CoursesUpTo(pieces, p), full = below % 3;
                 if (PointsAtFace(p, aim, out float face) && (capped || aim.Hit.y < p.Top - TopZone))
@@ -170,6 +175,23 @@ namespace ProjectCE.Features.Construction
                 if (capped) continue;
                 int add = courses > 1 ? 3 - full : 1;
                 AddWallSlide(pieces, slots, p.Center, p.Top, p.AlongX, height, add, courses > 1 && full == 0 ? .4f : .1f, true, Vector3.zero, aim);
+            }
+        }
+
+        // 윗단 벽의 양옆 칸. 바로 밑에 벽이 있으면 쌓기 자리가 이미 있으므로 밑이 빈 칸만 넣는다.
+        private static void AddHanging(List<Piece> pieces, List<Slot> slots, in Piece p, float height)
+        {
+            for (int s = -1; s <= 1; s += 2)
+            {
+                var next = p;
+                next.Center += Line(p.AlongX) * s;
+                if (HasWallAt(pieces, next, p.Bottom, false)) continue;
+                AddWall(pieces, slots, next.Center, p.Bottom, p.AlongX, height, 1, HangBias, false);
+                var slot = slots[slots.Count - 1];
+                slot.Hang = true;
+                slot.SlideX = p.AlongX;
+                slot.SlideZ = !p.AlongX;
+                slots[slots.Count - 1] = slot;
             }
         }
 
@@ -357,8 +379,10 @@ namespace ProjectCE.Features.Construction
             if (!slot.HitOnly && Cross(slot, aim, out var at))
             {
                 float d = Distance(slot, at);
-                if (slot.Gap && d < GapReach) return GapBias + d;
-                best = Mathf.Min(best, d + OffCenter(slot, at) + (slot.Upright ? WallRayBias : slot.Roof ? RoofRayBias : FlatRayBias));
+                // 윗단의 틈은 그 칸 안을 지날 때만: 조금 벗어나도 잡으면 바로 밑 칸(창문 자리)을 고를 수 없다.
+                if (slot.Gap && d < (slot.Hang ? .001f : GapReach)) return GapBias + d;
+                float ray = slot.Hang && d < .001f ? HangRayBias : slot.Upright ? WallRayBias : slot.Roof ? RoofRayBias : FlatRayBias;
+                best = Mathf.Min(best, d + OffCenter(slot, at) + ray);
             }
             // 거의 같은 점수면 나에게 가까운 쪽.
             var away = slot.Base - aim.Person;
@@ -393,7 +417,7 @@ namespace ProjectCE.Features.Construction
         {
             at = default;
             // 한참 아래를 가리키고 있으면 그 위를 지나는 조준선으로 지붕·윗단을 고르지 않는다(쿼터뷰).
-            if (aim.HasHit && (!slot.Upright || slot.Stack) && aim.Hit.y < slot.Base.y - .6f) return false;
+            if (aim.HasHit && (!slot.Upright || slot.Stack || slot.Hang) && aim.Hit.y < slot.Base.y - .6f) return false;
             if (!CrossPlane(aim, slot.Base + (slot.Upright ? Vector3.zero : Vector3.up * (T * .5f)), slot.Upright ? Normal(slot.AlongX) : Vector3.up, out at, out float t)) return false;
             if (aim.HasHit && t > (aim.Hit - aim.Origin).magnitude + .05f) return false;
             if (!aim.Centered) return true;

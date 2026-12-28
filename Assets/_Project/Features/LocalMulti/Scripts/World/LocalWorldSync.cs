@@ -54,6 +54,8 @@ namespace ProjectCE.Features.LocalMulti
             ResourceNode.BananaGate = AllowBananas;
             TerrainDig.RequestGate = RequestDig;
             GroundItem.BuryGate = BuryItem;
+            GroundItem.SpoiledByHost = true;
+            WorldMorning.Came += SpoilItems;
         }
 
         private void Start()
@@ -66,6 +68,8 @@ namespace ProjectCE.Features.LocalMulti
             ResourceNode.Harvested -= OnLocalHarvest;
             ResourceNode.Worked -= OnLocalWorked;
             GroundItem.Spawned -= OnLocalSpawn;
+            GroundItem.SpoiledByHost = false;
+            WorldMorning.Came -= SpoilItems;
             if (GroundItem.PickupGate == (System.Func<GroundItem, bool>)AllowPickup) GroundItem.PickupGate = null;
             if (GroundItem.CrackGate == (System.Func<GroundItem, bool>)AllowCrack) GroundItem.CrackGate = null;
             if (ResourceNode.BananaGate == (System.Func<ResourceNode, bool>)AllowBananas) ResourceNode.BananaGate = null;
@@ -317,6 +321,7 @@ namespace ProjectCE.Features.LocalMulti
             NetworkClient.ReplaceHandler<Msg.ItemTaken>(OnItemTaken);
             NetworkClient.ReplaceHandler<Msg.ItemCracked>(OnItemCracked);
             NetworkClient.ReplaceHandler<Msg.ItemSnapshot>(OnItemSnapshot);
+            NetworkClient.ReplaceHandler<Msg.ItemsSpoiled>(OnItemsSpoiled);
             NetworkClient.ReplaceHandler<Msg.BananaPick>(OnBananaPick);
             NetworkClient.ReplaceHandler<Msg.DigApplied>(OnDigApplied);
             NetworkClient.ReplaceHandler<Msg.DigSnapshot>(OnDigSnapshot);
@@ -591,6 +596,24 @@ namespace ProjectCE.Features.LocalMulti
             if (msg.Left <= 0) sync._items.Remove(msg.Id);
             // 이 PC에서는 그사이 사라졌어도 방장이 허락한 것은 받는다.
             if (msg.By == LocalSession.Slot && survivor != null && survivor.TryGetComponent<ResourceGatherer>(out var gatherer)) gatherer.TakeCracked(at);
+        }
+
+        // 방장: 아침에 바닥의 날고기·날생선이 상한다. 이미 누가 집어 간 것(날아가는 중)은 집은 사람 것이라 그대로 둔다.
+        private void SpoilItems()
+        {
+            if (!NetworkServer.active) return;
+            var ids = new List<long>();
+            foreach (var pair in _items)
+                if (pair.Value != null && !_claimed.Contains(pair.Key) && pair.Value.Spoil()) ids.Add(pair.Key);
+            if (ids.Count > 0) NetworkServer.SendToReady(new Msg.ItemsSpoiled { Ids = ids.ToArray() });
+        }
+
+        private static void OnItemsSpoiled(Msg.ItemsSpoiled msg)
+        {
+            var sync = Instance;
+            if (sync == null || msg.Ids == null || NetworkServer.active) return;
+            foreach (long id in msg.Ids)
+                if (sync._items.TryGetValue(id, out var item) && item != null) item.Spoil();
         }
 
         private static void OnItemSnapshot(Msg.ItemSnapshot msg)

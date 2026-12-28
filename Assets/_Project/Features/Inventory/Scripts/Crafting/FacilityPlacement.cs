@@ -250,7 +250,7 @@ namespace ProjectCE.Features.Inventory
         // 아이템을 빼고 바로 짓는다(12-18 사용자: 설치 시간 없이). 모닥불처럼 설치하는 동안 할 일이 있는 시설만 예전처럼 시간을 들인다.
         private bool ConfirmPlacement()
         {
-            if (!_store.TrySpend(new[] { new ResourceCost(_item, 1) }, null)) return false;
+            if (!TakeOne()) return false;
             if (_builder is IFacilityInstallWork)
             {
                 BeginInstall();
@@ -259,6 +259,13 @@ namespace ProjectCE.Features.Inventory
             _builder.Build(_spot, _rotation);
             ShowMessage(_label + " 설치 완료");
             return true;
+        }
+
+        // 놓을 것 하나를 가방에서 뺀다. 닳는 것(횃불)은 아무 칸이 아니라 손에 든 바로 그것을 뺀다.
+        private bool TakeOne()
+        {
+            if (ItemDurability.Has(_item) && TryGetComponent<IHeldWear>(out var wear)) return wear.TryTake(_item, wear.HeldDurability(_item), out _);
+            return _store.TrySpend(new[] { new ResourceCost(_item, 1) }, null);
         }
 
         private void BeginInstall()

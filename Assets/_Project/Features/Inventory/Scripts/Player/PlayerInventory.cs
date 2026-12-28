@@ -42,6 +42,25 @@ namespace ProjectCE.Features.Inventory
 
         private Slot[] Slots => _slots ??= new Slot[QuickCount + _slotCount];
 
+        private void OnEnable() => WorldMorning.Came += Spoil;
+        private void OnDisable() => WorldMorning.Came -= Spoil;
+
+        // 아침: 날고기·날생선이 그 칸에서 그대로 상한 음식이 된다. 칸을 합치지 않아 놓아둔 자리가 흐트러지지 않는다.
+        private void Spoil()
+        {
+            var slots = Slots;
+            int spoiled = 0;
+            for (int i = 0; i < slots.Length; i++)
+            {
+                if (slots[i].Empty || !Spoilage.Spoils(slots[i].Type)) continue;
+                slots[i].Type = Spoilage.After(slots[i].Type);
+                spoiled += slots[i].Count;
+            }
+            if (spoiled == 0) return;
+            Changed?.Invoke();
+            Spoilage.TellMine(spoiled);
+        }
+
         public Slot GetSlot(int index) => Slots[index];
 
         public int UsedSlots
@@ -72,12 +91,22 @@ namespace ProjectCE.Features.Inventory
             return total;
         }
 
-        public int SpaceFor(ResourceType type)
+        public int SpaceFor(ResourceType type) => SpaceIn(Slots, type);
+
+        private int SpaceIn(Slot[] slots, ResourceType type)
         {
             int space = 0;
-            foreach (var slot in Slots)
+            foreach (var slot in slots)
                 space += slot.Empty ? StackFor(type) : slot.Type == type ? StackFor(type) - slot.Count : 0;
             return space;
+        }
+
+        public bool FitsAfterSpending(IReadOnlyList<ResourceCost> costs, ResourceType type, int amount)
+        {
+            var after = (Slot[])Slots.Clone();
+            if (costs != null)
+                foreach (var cost in costs) Remove(after, cost.Type, cost.Amount);
+            return SpaceIn(after, type) >= amount;
         }
 
         /// <summary>이 재료들이 한꺼번에 모두 들어가는지. 종류마다 SpaceFor로 따로 보면 빈 칸 하나를 여럿이 함께 쓰는 것으로 잘못 센다.</summary>
@@ -139,7 +168,7 @@ namespace ProjectCE.Features.Inventory
             }
             if (!enough) return false;
             if (costs != null)
-                foreach (var cost in costs) Remove(cost.Type, cost.Amount);
+                foreach (var cost in costs) Remove(Slots, cost.Type, cost.Amount);
             Changed?.Invoke();
             return true;
         }
@@ -283,9 +312,8 @@ namespace ProjectCE.Features.Inventory
         }
 
         // 뒤쪽 칸부터 빼서, 앞쪽에 모아 둔 칸(퀵슬롯 포함)이 오래 남게 합니다.
-        private void Remove(ResourceType type, int amount)
+        private static void Remove(Slot[] slots, ResourceType type, int amount)
         {
-            var slots = Slots;
             for (int i = slots.Length - 1; i >= 0 && amount > 0; i--)
             {
                 if (slots[i].Empty || slots[i].Type != type) continue;

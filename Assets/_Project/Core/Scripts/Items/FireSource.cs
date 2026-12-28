@@ -18,6 +18,14 @@ namespace ProjectCE.Core
 
         /// <summary>장작(나무) 1개가 타는 시간(초). 기획서 예시 "나무조각 1개 = 2분".</summary>
         public const float WoodSeconds = 120;
+        /// <summary>상한 음식 1개가 타는 시간(초, GDD 5-4).</summary>
+        public const float SpoiledSeconds = 30;
+
+        /// <summary>땔감 1개가 타는 시간(초). 땔감이 아니면 0.</summary>
+        public static float SecondsOf(ResourceType type) =>
+            type == ResourceType.Wood ? WoodSeconds : type == ResourceType.SpoiledFood ? SpoiledSeconds : 0;
+
+        public static bool IsFuel(ResourceType type) => SecondsOf(type) > 0;
 
         public string Name { get; }
         public Vector3 Position { get; set; }
@@ -95,16 +103,26 @@ namespace ProjectCE.Core
         public void SetFuel(float seconds) => Fuel = Mathf.Clamp(seconds, 0, MaxFuel);
 
         /// <summary>장작을 넣을 수 있는 개수(가득 차거나 폭풍우를 맞는 중이면 0).</summary>
-        public int WoodSpace => Feedable && !Battered ? Mathf.FloorToInt((MaxFuel - Fuel) / WoodSeconds + .001f) : 0;
+        public int WoodSpace => SpaceFor(ResourceType.Wood);
 
-        /// <summary>WoodSpace가 0인 까닭.</summary>
+        /// <summary>이 땔감을 넣을 수 있는 개수. 땔감이 아니면 0.</summary>
+        public int SpaceFor(ResourceType type)
+        {
+            float each = SecondsOf(type);
+            return each > 0 && Feedable && !Battered ? Mathf.FloorToInt((MaxFuel - Fuel) / each + .001f) : 0;
+        }
+
+        /// <summary>넣을 자리가 없는 까닭.</summary>
         public string FullText => Battered ? "폭풍우 때문에 불이 안 붙어요. 쉼터(지붕과 벽 3면) 안에서만 피울 수 있어요" : "장작이 가득해요";
 
         /// <summary>장작 count개를 넣는다. 실제로 넣은 개수를 돌려준다.</summary>
-        public int AddWood(int count)
+        public int AddWood(int count) => Add(ResourceType.Wood, count);
+
+        /// <summary>땔감(장작·상한 음식) count개를 넣는다. 실제로 넣은 개수를 돌려준다.</summary>
+        public int Add(ResourceType type, int count)
         {
-            int put = Mathf.Min(count, WoodSpace);
-            if (put > 0) Fuel = Mathf.Min(MaxFuel, Fuel + put * WoodSeconds);
+            int put = Mathf.Min(count, SpaceFor(type));
+            if (put > 0) Fuel = Mathf.Min(MaxFuel, Fuel + put * SecondsOf(type));
             return put;
         }
 

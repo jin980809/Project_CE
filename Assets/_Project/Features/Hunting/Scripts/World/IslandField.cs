@@ -419,6 +419,7 @@ namespace ProjectCE.Features.Hunting
             // 늑대 굴 우두머리 번호(참가자 화면에서 같은 늑대를 우두머리 모습으로).
             GimmickStates.Changed += OnGimmickChanged;
             HookStew();
+            Spoilage.InMyBag += OnFoodSpoiled;
             GimmickCutscene.IntroStarted += OnIntroStarted;
             GimmickCutscene.Subject = CutsceneSubject;
             // 기절하면 가운데 상자로 보이게(UI 기능이 읽음).
@@ -3819,7 +3820,7 @@ namespace ProjectCE.Features.Hunting
             return world.Obstacle(new Ray(a, way), length) || world.Obstacle(new Ray(b, -way), length);
         }
 
-        // Nearest tree, rock, ground, rabbit or living rat on the way from one point to another.
+        // Nearest tree, rock, ground, player-built thing, rabbit or living rat on the way from one point to another.
         bool HitAlong(Vector3 from, Vector3 to, out Vector3 point, out Hare struck, out FieldRat struckRat, out TreeCritters.Critter struckCritter,
             out FieldBoar struckBoar, out FieldWolf struckWolf, out FieldDeer struckDeer, out FieldWolfPup struckPup)
         {
@@ -3838,6 +3839,7 @@ namespace ProjectCE.Features.Hunting
             if (nearest < .0001f) return false;
             if (world.Obstacle(ray, out var hit, nearest)) { found = true; nearest = hit.distance; point = hit.point; }
             if (world.Ground(ray, out hit, nearest)) { found = true; nearest = hit.distance; point = hit.point; }
+            if (BuiltOnWay(ray, out hit, nearest)) { found = true; nearest = hit.distance; point = hit.point; }
             foreach (var h in hares)
             {
                 float s = h.body.lossyScale.z;
@@ -5058,8 +5060,11 @@ namespace ProjectCE.Features.Hunting
             bool drink = Food.IsDrink(food);
             if (supplies != null && !supplies.TrySpend(new[] { new ResourceCost(food, 1) }, null)) return;
             if (drink) supplies?.Add(WaterVessels.Empty(food), 1);
-            Consume(food, 1, ResourceTypeNames.Korean(food) + (drink ? "을 마셨어요" : "를 먹었어요"));
+            Consume(food, 1, ResourceTypeNames.KoreanObject(food) + (drink ? " 마셨어요" : " 먹었어요"));
         }
+
+        // 아침에 가방의 날고기·날생선이 상했다. 아무 말 없이 바뀌면 고기가 사라진 것처럼 보인다.
+        void OnFoodSpoiled(int count) => camp?.Notify("밤사이 날고기·날생선 " + count + "개가 상했어요. 구워 두면 상하지 않아요");
 
         // 먹고 마신 효과. share: 손으로 떠 마시면 반 잔.
         void Consume(ResourceType food, float share, string what)
@@ -5303,7 +5308,7 @@ namespace ProjectCE.Features.Hunting
 
         // 손에 든 것을 모닥불에 쓸 때 보일 동작: 장작은 넣기, 고기·물은 올리기.
         static SurvivorMotion.Activity FireActivity(ResourceType held) =>
-            held == ResourceType.Wood ? SurvivorMotion.Activity.AddWood : SurvivorMotion.Activity.CookPut;
+            FireSource.IsFuel(held) ? SurvivorMotion.Activity.AddWood : SurvivorMotion.Activity.CookPut;
 
         // ---- 모닥불 세트 설치 = 나무 비벼 불 피우기 (FacilityPlacement → CampfireBuilder)
 
@@ -5755,8 +5760,7 @@ namespace ProjectCE.Features.Hunting
 
         // ---- 횃불 (퀵슬롯 아이템)
 
-        // 퀵슬롯에서 횃불 칸을 들면 불이 붙고, 다른 칸으로 바꾸면 꺼진다. 남은 시간은 꺼 둬도 유지된다.
-        // 가방의 횃불 1개는 다 탔을 때 줄어든다(들 때 줄이면 마지막 1개를 드는 순간 칸이 비어 손에서 사라지므로).
+        // 퀵슬롯에서 횃불 칸을 들면 불이 붙고, 다른 칸으로 바꾸면 꺼진다. 남은 시간은 그 칸의 내구도(초)라 꺼 둔 동안은 줄지 않는다.
         // 퀵슬롯이 없는 씬(HuntingTest)에서는 횃불을 쓰지 않는다.
         void UpdateTorch()
         {
@@ -5766,16 +5770,19 @@ namespace ProjectCE.Features.Hunting
             // 수영하려고 바다에 들어갈 때도 같다(예전에는 넣어 두기만 해서 남은 시간이 그대로였다).
             if (deep && torch.Held)
             {
+                heldWear?.TryTake(ResourceType.Torch, Mathf.RoundToInt(torch.Left), out _);
                 torch.Lose();
-                supplies?.TrySpend(TorchCost, null);
                 int left = supplies != null ? supplies.Get(ResourceType.Torch) : 0;
                 camp.Notify(left > 0 ? "횃불이 물에 젖어 꺼졌어요 (남은 횃불 " + left + ")" : "횃불이 물에 젖어 꺼졌어요");
             }
             bool want = heldItem != null && supplies != null && heldItem.TryGetHeld(out var held) && held == ResourceType.Torch
                 && !deep && !Health.Fainted;
+            int seconds = want && heldWear != null ? heldWear.HeldDurability(ResourceType.Torch) : 0;
+            want = seconds > 0;
+            if (want && torch.Held) torch.SetLeft(seconds);
             if (want && !torch.Held)
             {
-                torch.Light(torch.Left <= 0);
+                torch.Light(seconds);
                 // 왼손으로 불을 붙여 오른손에 드는 동작. 횃불은 오른손(RightFist)에 붙어 있다.
                 if (torch.Lit) StartUpperAct(SurvivorMotion.Activity.LightTorch);
             }
@@ -5799,8 +5806,6 @@ namespace ProjectCE.Features.Hunting
             torchGuttering = gutters;
             torchOut = dark;
         }
-
-        static readonly ResourceCost[] TorchCost = { new ResourceCost(ResourceType.Torch, 1) };
 
         // ---- 모닥불 여러 개
 
@@ -6289,10 +6294,11 @@ namespace ProjectCE.Features.Hunting
             TickSpear(armed, target, solid);
             TickRod(dt);
             TickFish(dt);
-            if (torch != null && torch.Tick(dt, archer.RightFist, _player.forward))
+            torch?.Tick(dt, archer.RightFist, _player.forward);
+            // 손에 든 횃불의 내구도가 1초에 1씩 닳고(비를 맞으면 2배), 다 닳으면 가방에서 사라진다.
+            if (torch != null && torch.Lit && heldWear != null && heldWear.Wear(ResourceType.Torch, dt * torch.BurnRate))
             {
-                // 다 탄 횃불 1개를 가방에서 뺀다. 남아 있고 계속 들고 있으면 다음 프레임에 새 횃불에 불이 붙는다.
-                supplies?.TrySpend(TorchCost, null);
+                torch.Lose();
                 int left = supplies != null ? supplies.Get(ResourceType.Torch) : 0;
                 camp.Notify(left > 0 ? "횃불 하나가 다 탔어요 (남은 횃불 " + left + ")" : "횃불이 다 탔어요");
             }
@@ -6339,6 +6345,7 @@ namespace ProjectCE.Features.Hunting
             WorldHazards.Impact -= OnWorldImpact;
             GimmickStates.Changed -= OnGimmickChanged;
             UnhookStew();
+            Spoilage.InMyBag -= OnFoodSpoiled;
             GimmickCutscene.IntroStarted -= OnIntroStarted;
             if (GimmickCutscene.Subject == (System.Func<string, Vector3?>)CutsceneSubject) GimmickCutscene.Subject = null;
             foreach (var rat in rats) rat.Dispose();

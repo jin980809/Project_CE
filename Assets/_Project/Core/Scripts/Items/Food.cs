@@ -36,6 +36,7 @@ namespace ProjectCE.Core
                 // 바나나는 열매(시트 10)보다 많이 찬다(GDD 5-2). 시트에 아직 없어 임시 값.
                 case ResourceType.Banana: return 15;
                 case ResourceType.CoconutFlesh: return 5;
+                case ResourceType.SpoiledFood: return 5;
                 default: return 0;
             }
         }
@@ -87,10 +88,14 @@ namespace ProjectCE.Core
         }
 
         /// <summary>
-        /// 먹거나 마셨을 때 중독될 확률(12-21: 식중독이 중독으로 합쳐짐). 독 음식은 VenomChance, 날고기·날생선·연못 물은 20%.
-        /// 상한 음식(신선도)은 아직 반영하지 않는다.
+        /// 먹거나 마셨을 때 중독될 확률(12-21: 식중독이 중독으로 합쳐짐). 독 음식은 VenomChance, 날고기·날생선·연못 물은 20%, 상한 음식은 100%.
         /// </summary>
-        public static float PoisonChance(ResourceType type) => UnityEngine.Mathf.Max(VenomChance(type), RawChance(type));
+        public static float PoisonChance(ResourceType type) =>
+            type == ResourceType.SpoiledFood ? SpoiledChance : UnityEngine.Mathf.Max(VenomChance(type), RawChance(type));
+
+        // 시트 InteractionRule I-01(5009, 지금 100%).
+        static float SpoiledChance =>
+            Tables.InteractionRule.TryGet(5009, out var rule) && rule.Chance.HasValue ? rule.Chance.Value / 10000f : 1;
 
         static float RawChance(ResourceType type)
         {
@@ -140,6 +145,7 @@ namespace ProjectCE.Core
             float hunger = Hunger(type), thirst = Thirst(type), raw = RawChance(type);
             if (hunger > 0) text.Append("포만감 +").Append(hunger);
             if (thirst != 0) text.Append(text.Length > 0 ? " · " : "").Append("수분 ").Append(thirst > 0 ? "+" : "").Append(thirst);
+            if (type == ResourceType.SpoiledFood) text.Append(" · 먹으면 중독돼요 · 땔감으로 쓸 수 있어요");
             // 섬에서 누가 중독되기 전에는 독이 있는 줄 모른다(BerryLore).
             if (VenomChance(type) > 0)
             {

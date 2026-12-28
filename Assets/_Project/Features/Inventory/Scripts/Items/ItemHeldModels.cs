@@ -96,11 +96,32 @@ namespace ProjectCE.Features.Inventory
                 entry = _stonePot;
                 return entry != null;
             }
+            // 상한 음식은 날고기 모양에 상한 빛깔을 입힌다(Dress).
+            if (item == ResourceType.SpoiledFood) return TryGet(ResourceType.Meat, out entry);
             // 색 옷은 원래 옷과 모양이 같다. 색은 만든 뒤 CharacterDresser.DressItem으로 입힌다.
             var original = CosmeticItems.Original(item);
             if (original != item) return TryGet(original, out entry);
             entry = null;
             return false;
+        }
+
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        private static readonly Color SpoiledTint = new Color(.55f, .72f, .38f);
+
+        /// <summary>같은 모델을 나눠 쓰는 아이템에 제 빛깔을 입힌다(색 옷, 상한 음식). 만든 직후 부른다.</summary>
+        internal static void Dress(GameObject model, ResourceType item)
+        {
+            CharacterDresser.DressItem(model, item);
+            if (item != ResourceType.SpoiledFood) return;
+            var block = new MaterialPropertyBlock();
+            foreach (var renderer in model.GetComponentsInChildren<Renderer>())
+            {
+                var material = renderer.sharedMaterial;
+                if (material == null || !material.HasProperty(BaseColorId)) continue;
+                renderer.GetPropertyBlock(block);
+                block.SetColor(BaseColorId, material.GetColor(BaseColorId) * SpoiledTint);
+                renderer.SetPropertyBlock(block);
+            }
         }
 
         /// <summary>

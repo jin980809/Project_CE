@@ -20,6 +20,24 @@ namespace ProjectCE.Features.Hunting
 
         static bool IsBuilt(Collider c) => Shelter.IsBuilt(c);
 
+        /// <summary>
+        /// ray가 distance 안에서 처음 닿는 지은 것(벽·문·목책·상자 등). 화살과 던진 창이 여기에 박힌다(12-28 사용자: 구조물을 뚫고 지나감).
+        /// 짓는 중인 부지와 사람·짐승은 지나친다.
+        /// </summary>
+        static bool BuiltOnWay(Ray ray, out RaycastHit hit, float distance)
+        {
+            hit = default;
+            bool found = false;
+            int n = Physics.RaycastNonAlloc(ray, wallHits, distance, BuiltMask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+            {
+                if (found && wallHits[i].distance >= hit.distance || !IsBuilt(wallHits[i].collider)) continue;
+                hit = wallHits[i];
+                found = true;
+            }
+            return found;
+        }
+
         static bool AnyBuilt(int count)
         {
             for (int i = 0; i < count; i++)
