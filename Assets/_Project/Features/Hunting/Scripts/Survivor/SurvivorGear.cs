@@ -141,10 +141,11 @@ namespace ProjectCE.Features.Hunting
             kindling.Tick(motion);
 
             bool torchHeld = state.Held == Hand.Torch && !swimming;
-            if (torchHeld && !torch.Held) torch.Light(true);
+            if (torchHeld && !torch.Held) torch.Light(SurvivorTorch.BurnSeconds);
             else if (!torchHeld && torch.Held) torch.Stow();
             // 다 타도 그 사람이 계속 들고 있으면 새 횃불로 본다(남은 시간은 든 사람 PC가 센다).
-            if (torch.Tick(dt, archer.RightFist, body.forward) && torchHeld) torch.Light(true);
+            torch.Tick(dt, archer.RightFist, body.forward);
+            if (torch.Burn(dt) && torchHeld) torch.Light(SurvivorTorch.BurnSeconds);
 
             TickSpear(dt, motion, state, swimming);
 

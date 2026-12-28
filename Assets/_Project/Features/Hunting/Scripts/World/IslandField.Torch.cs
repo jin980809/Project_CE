@@ -1,4 +1,5 @@
 using ProjectCE.Core;
+using ProjectCE.Features.Inventory;
 using UnityEngine;
 
 namespace ProjectCE.Features.Hunting
@@ -6,7 +7,7 @@ namespace ProjectCE.Features.Hunting
     // 땅에 세우거나 벽에 거는 횃불(12-14 사용자 요청).
     // - 횃불을 들고 좌클릭하면 다른 설치물처럼 자리를 골라 세운다(퀵슬롯 → FacilityPlacement → TorchBuilder → PlantTorch).
     // - 세운 횃불 앞에서 우클릭을 길게 누르면 뽑는다. 사다리 회수와 같은 손(ladderGrip)이라 그동안 활·창을 겨누지 않는다.
-    // - 타는 시간은 늘지도 줄지도 않는다. 가방은 "새 횃불 여러 개 + 타다 만 것 하나"만 기억하므로, 뽑을 때 남은 시간을 거기에 더한다.
+    // - 남은 시간은 횃불마다 따로다(12-28 사용자). 세우면 손에 있던 횃불의 남은 시간을 가져가고, 뽑으면 그만큼 남은 횃불로 가방에 들어온다.
     public sealed partial class IslandField
     {
         /// <summary>이보다 낮은 땅은 물속으로 본다(LandHit과 같은 기준).</summary>
@@ -27,6 +28,8 @@ namespace ProjectCE.Features.Hunting
             torchBuilder = new TorchBuilder(this);
             Facilities.Register(FacilityKind.Torch, torchBuilder);
             SurfaceProbe.Water = () => waterMap;
+            GroundItem.Water = () => waterMap;
+            PlacedTorch.Following = () => RemoteWildlife;
         }
 
         void UnregisterTorch()
@@ -34,9 +37,11 @@ namespace ProjectCE.Features.Hunting
             if (torchBuilder == null) return;
             Facilities.Unregister(FacilityKind.Torch, torchBuilder);
             SurfaceProbe.Water = null;
+            GroundItem.Water = null;
+            PlacedTorch.Following = null;
         }
 
-        /// <summary>설치가 끝났다. 들고 있던 타다 만 횃불을 꽂은 것이므로 남은 시간을 옮긴다(아이템 1개는 놓기 화면이 이미 뺌).</summary>
+        /// <summary>설치가 끝났다. 들고 있던 횃불을 꽂은 것이므로 남은 시간을 옮긴다(그 횃불은 놓기 화면이 가방에서 이미 뺌).</summary>
         internal void PlantTorch(Vector3 position, Quaternion rotation)
         {
             float left = torch != null && torch.Left > 0 ? torch.Left : SurvivorTorch.BurnSeconds;
@@ -110,23 +115,17 @@ namespace ProjectCE.Features.Hunting
             return best;
         }
 
-        // 남은 시간을 합쳐 5분이 넘으면 횃불 1개가 늘고, 안 넘으면 타다 만 횃불에 보태기만 한다.
-        // 그냥 1개로 돌려주면 세웠다 뽑기만 해도 새 횃불이 되어 시간이 불어난다.
+        // 내구도 0은 새것이라는 뜻이라 적어도 1초는 남긴다. 버림이라 세웠다 뽑아도 시간이 늘지 않는다.
         void PullTorch(PlacedTorch placed)
         {
-            if (torch == null) return;
-            float full = SurvivorTorch.BurnSeconds;
-            bool have = supplies.Get(ResourceType.Torch) > 0;
-            float sum = placed.Left + (!have ? 0 : torch.Left > 0 ? torch.Left : full);
-            bool gain = !have || sum > full;
-            if (gain && supplies.Add(ResourceType.Torch, 1) < 1)
+            int left = Mathf.Max(1, Mathf.FloorToInt(placed.Left));
+            if (supplies.Add(ResourceType.Torch, 1, left) < 1)
             {
                 camp.Notify("가방이 가득 차 횃불을 뽑을 수 없어요");
                 return;
             }
-            torch.SetLeft(have && gain ? sum - full : sum);
             placed.Remove();
-            camp.Notify(gain ? "+횃불 1" : "타다 만 횃불에 합쳤어요");
+            camp.Notify("+횃불 1");
         }
 
         string TorchHint()

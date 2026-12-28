@@ -21,6 +21,8 @@ namespace ProjectCE.Core
         /// <summary>새것의 내구도. 0이면 닳지 않는 아이템. 한 칸에 여러 개 쌓이는 것은 낱개마다 값을 둘 수 없어 닳지 않습니다.</summary>
         public static int Max(ResourceType type)
         {
+            // 횃불의 내구도는 남은 시간(초)이다(12-28 사용자). 타는 시간은 시트 GlobalConfig TorchBurnTime에 있다.
+            if (type == ResourceType.Torch) return System.Math.Max(1, (Tables.Config.TorchBurnTime ?? 30000) / 100);
             int? sheet = ResourceTypeNames.Sheet(type)?.Durability;
             int max = sheet.HasValue && sheet.Value > 0 ? sheet.Value : ItemDatabase.Find(type)?.Durability ?? 0;
             return max > 0 && ResourceTypeNames.StackLimit(type, 2) == 1 ? max : 0;

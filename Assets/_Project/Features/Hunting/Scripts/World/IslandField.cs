@@ -5756,8 +5756,7 @@ namespace ProjectCE.Features.Hunting
 
         // ---- 횃불 (퀵슬롯 아이템)
 
-        // 퀵슬롯에서 횃불 칸을 들면 불이 붙고, 다른 칸으로 바꾸면 꺼진다. 남은 시간은 꺼 둬도 유지된다.
-        // 가방의 횃불 1개는 다 탔을 때 줄어든다(들 때 줄이면 마지막 1개를 드는 순간 칸이 비어 손에서 사라지므로).
+        // 퀵슬롯에서 횃불 칸을 들면 불이 붙고, 다른 칸으로 바꾸면 꺼진다. 남은 시간은 그 칸의 내구도(초)라 꺼 둔 동안은 줄지 않는다.
         // 퀵슬롯이 없는 씬(HuntingTest)에서는 횃불을 쓰지 않는다.
         void UpdateTorch()
         {
@@ -5767,16 +5766,19 @@ namespace ProjectCE.Features.Hunting
             // 수영하려고 바다에 들어갈 때도 같다(예전에는 넣어 두기만 해서 남은 시간이 그대로였다).
             if (deep && torch.Held)
             {
+                heldWear?.TryTake(ResourceType.Torch, Mathf.RoundToInt(torch.Left), out _);
                 torch.Lose();
-                supplies?.TrySpend(TorchCost, null);
                 int left = supplies != null ? supplies.Get(ResourceType.Torch) : 0;
                 camp.Notify(left > 0 ? "횃불이 물에 젖어 꺼졌어요 (남은 횃불 " + left + ")" : "횃불이 물에 젖어 꺼졌어요");
             }
             bool want = heldItem != null && supplies != null && heldItem.TryGetHeld(out var held) && held == ResourceType.Torch
                 && !deep && !Health.Fainted;
+            int seconds = want && heldWear != null ? heldWear.HeldDurability(ResourceType.Torch) : 0;
+            want = seconds > 0;
+            if (want && torch.Held) torch.SetLeft(seconds);
             if (want && !torch.Held)
             {
-                torch.Light(torch.Left <= 0);
+                torch.Light(seconds);
                 // 왼손으로 불을 붙여 오른손에 드는 동작. 횃불은 오른손(RightFist)에 붙어 있다.
                 if (torch.Lit) StartUpperAct(SurvivorMotion.Activity.LightTorch);
             }
@@ -5800,8 +5802,6 @@ namespace ProjectCE.Features.Hunting
             torchGuttering = gutters;
             torchOut = dark;
         }
-
-        static readonly ResourceCost[] TorchCost = { new ResourceCost(ResourceType.Torch, 1) };
 
         // ---- 모닥불 여러 개
 
@@ -6290,10 +6290,11 @@ namespace ProjectCE.Features.Hunting
             TickSpear(armed, target, solid);
             TickRod(dt);
             TickFish(dt);
-            if (torch != null && torch.Tick(dt, archer.RightFist, _player.forward))
+            torch?.Tick(dt, archer.RightFist, _player.forward);
+            // 손에 든 횃불의 내구도가 1초에 1씩 닳고(비를 맞으면 2배), 다 닳으면 가방에서 사라진다.
+            if (torch != null && torch.Lit && heldWear != null && heldWear.Wear(ResourceType.Torch, dt * torch.BurnRate))
             {
-                // 다 탄 횃불 1개를 가방에서 뺀다. 남아 있고 계속 들고 있으면 다음 프레임에 새 횃불에 불이 붙는다.
-                supplies?.TrySpend(TorchCost, null);
+                torch.Lose();
                 int left = supplies != null ? supplies.Get(ResourceType.Torch) : 0;
                 camp.Notify(left > 0 ? "횃불 하나가 다 탔어요 (남은 횃불 " + left + ")" : "횃불이 다 탔어요");
             }

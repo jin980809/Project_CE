@@ -8,6 +8,7 @@ namespace ProjectCE.Features.Inventory
     /// 바닥에 떨어진 재료(기획서 5장 채집·줍기). 채집하거나 가방에서 버리면 생깁니다.
     /// 튀어 올랐다 땅에 떨어지고, 아무도 줍지 않으면 3분 뒤 사라집니다(죽어서 쏟은 가방은 5분). 가까이 있어도 합치지 않습니다.
     /// 누운 뒤에도 가끔 발밑을 살펴, 받치던 것(땅·판자·바위·통나무)이 없어지면 다시 떨어집니다(12-17).
+    /// 깊은 물에서는 가라앉지 않고 수면에 떠 있습니다(12-28).
     /// 줍기는 ResourceGatherer가 반경 2m 안의 것을 자동으로 끌어당겨 가방에 넣습니다(12-21).
     /// 손에 드는 모델을 눕혀 보여 주고, 모델이 없으면 재료 색의 기본 도형으로 보여 줍니다.
     /// 풀에 묻히지 않게 작은 것은 최소 크기로 키우고, 땅에 닿으면 누운 채 멈춰 있습니다(12-28, 떠서 도는 것은 뺌). 보이는 모양만 바뀌고 줍기 거리·저장 위치는 그대로입니다.
@@ -69,6 +70,15 @@ namespace ProjectCE.Features.Inventory
         /// </summary>
         public static System.Func<GroundItem, bool> BuryGate;
 
+        /// <summary>섬의 물(IslandField가 넣는다). 없으면 물이 없는 것으로 본다.</summary>
+        public static System.Func<IWaterMap> Water;
+
+        // 이보다(m) 깊은 물에서는 가라앉지 않고 수면에 뜬다(12-28 사용자, 무엇이든). 물속에서 떠오르는 빠르기(m/s), 수면에서 이만큼 아래까지는 뜬 것으로 본다.
+        private const float FloatDepth = .3f, FloatRise = 2.5f, FloatSlack = .1f;
+        // 떠서 천천히 흔들리는 높이(m)와 빠르기.
+        private const float BobHeight = .03f, BobSpeed = 1.6f;
+        private bool _floating;
+
         // 땅이 이만큼(m)보다 많이 올라와 덮이면 사라진다. 그보다 얕으면(쌓은 흙의 비탈 끝) 위로 올린다.
         private const float BuryDepth = .15f;
         // 방장 답을 기다리는 시간(초). 방장 쪽에서는 안 묻혔으면 답이 없으므로 그 뒤 위로 올린다.
@@ -101,6 +111,14 @@ namespace ProjectCE.Features.Inventory
             PickupGate = null;
             CrackGate = null;
             BuryGate = null;
+            Water = null;
+        }
+
+        /// <summary>amount개를 한 칸에 쌓이는 만큼씩 나눠 놓는다. 한 묶음이 한 칸보다 크면 통째로 들어가지 않아 주울 수 없다.</summary>
+        public static void SpawnStacks(ResourceType type, int amount, Vector3 at, float lifeSeconds = LifeSeconds, int durability = 0)
+        {
+            int stack = Mathf.Max(1, ResourceTypeNames.StackLimit(type, amount));
+            for (; amount > 0; amount -= stack) Spawn(type, Mathf.Min(amount, stack), at, Vector3.up * 2, lifeSeconds: lifeSeconds, durability: durability);
         }
 
         /// <summary>묶음의 개수를 바꾼다(코코넛을 하나 깸). 0이면 없앤다.</summary>
@@ -248,12 +266,25 @@ namespace ProjectCE.Features.Inventory
             if (_landed)
             {
                 if (Time.time >= _nextSupport) CheckSupport();
+                if (_floating && _visual != null)
+                    _visual.localPosition = Vector3.up * (Mathf.Sin(Time.time * BobSpeed + transform.position.x + transform.position.z) * BobHeight);
+                return;
+            }
+            bool overWater = TryWater(out float water);
+            // 물속에서는(잠수해서 버린 것, 물에 잠겨 있던 것) 떨어지지 않고 떠오른다.
+            if (overWater && transform.position.y <= water)
+            {
+                var up = transform.position;
+                up.y = Mathf.MoveTowards(up.y, water, FloatRise * dt);
+                transform.position = up;
+                if (up.y >= water) Float();
                 return;
             }
             _velocity += Vector3.down * Gravity * dt;
             var step = _velocity * dt;
             var from = transform.position + Vector3.up * .05f;
-            if (_velocity.y < 0 && Physics.Raycast(from, step.normalized, out var hit, step.magnitude + .05f, GroundMask, QueryTriggerInteraction.Ignore))
+            if (_velocity.y < 0 && Physics.Raycast(from, step.normalized, out var hit, step.magnitude + .05f, GroundMask, QueryTriggerInteraction.Ignore)
+                && (!overWater || hit.point.y > water - FloatSlack))
             {
                 transform.position = hit.point;
                 // 한 번만 살짝 튀고 멈춘다.
@@ -262,6 +293,12 @@ namespace ProjectCE.Features.Inventory
                 return;
             }
             transform.position += step;
+            if (overWater && transform.position.y <= water)
+            {
+                transform.position = new Vector3(transform.position.x, water, transform.position.z);
+                Float();
+                return;
+            }
             // 땅 밑으로 빠졌거나 바다로 떨어지면 거기서 멈춘다.
             if (transform.position.y < -20) Land();
         }
@@ -270,6 +307,30 @@ namespace ProjectCE.Features.Inventory
         {
             _landed = true;
             _landedAt = Time.time;
+        }
+
+        private void Float()
+        {
+            _floating = true;
+            Land();
+        }
+
+        // 받치던 것이 없어졌거나 물에 잠겼다. 다시 떨어지거나 떠오른다.
+        private void Unland()
+        {
+            _landed = _floating = false;
+            _velocity = Vector3.zero;
+            if (_visual != null) _visual.localPosition = Vector3.zero;
+        }
+
+        // 이 자리가 뜰 만큼 깊은 물이면 수면 높이. 연못·강을 먼저 본다(바다보다 낮은 바닥의 연못도 수면은 따로다).
+        private bool TryWater(out float surface)
+        {
+            surface = 0f;
+            var map = Water?.Invoke();
+            if (map == null) return false;
+            var at = transform.position;
+            return (map.TryGetPondColumn(at, out surface, out float depth) || map.TryGetWaterColumn(at, out surface, out depth)) && depth > FloatDepth;
         }
 
         private static int DigCount => TerrainDig.Current?.Digs?.Count ?? 0;
@@ -309,12 +370,21 @@ namespace ProjectCE.Features.Inventory
             // 한꺼번에 떨어진 아이템들이 같은 프레임에 몰리지 않게 조금씩 어긋나게 한다.
             _nextSupport = Time.time + SupportEvery * Random.Range(.8f, 1.2f);
             if (Buried()) return;
+            if (TryWater(out float water) && transform.position.y <= water + FloatSlack)
+            {
+                // 물에 잠겨 있으면(저장본에서 가라앉아 있던 것) 떠오르게 한다.
+                if (transform.position.y < water - FloatSlack) Unland();
+                return;
+            }
             var from = transform.position + Vector3.up * .1f;
             // 아래에 바닥이 전혀 없으면(땅에 묻혔거나 섬이 아직 없음) 끝없이 떨어지므로 그대로 둔다.
             if (!Physics.Raycast(from, Vector3.down, out var hit, FallReach, GroundMask, QueryTriggerInteraction.Ignore)) return;
-            if (hit.distance <= .1f + SupportGap) return;
-            _landed = false;
-            _velocity = Vector3.zero;
+            if (hit.distance <= .1f + SupportGap)
+            {
+                _floating = false;
+                return;
+            }
+            Unland();
         }
 
         private void BuildVisual(int amount)

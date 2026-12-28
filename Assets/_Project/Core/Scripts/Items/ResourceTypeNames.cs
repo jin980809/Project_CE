@@ -53,19 +53,12 @@ namespace ProjectCE.Core
 
         /// <summary>
         /// 한 칸에 몇 개까지 쌓이는지. 순서: 시트 Item MaxStack → items.json stack → 재료면 GlobalConfig MaterialMaxStack → 가방·상자 기본값(normal).
+        /// 12-28: 모두 30개로 올리던 것(12-18)을 빼고 시트대로 되돌렸다.
         /// </summary>
         public static int StackLimit(ResourceType type, int normal)
         {
-            int limit = BaseStackLimit(type, normal);
-            // 12-18 사용자: 쌓이는 아이템은 한 칸에 30개까지(시트·items.json의 5·10·20보다 우선). 도구·복장처럼 1개짜리는 그대로.
-            return limit > 1 ? System.Math.Max(limit, SlotStack) : limit;
-        }
-
-        /// <summary>쌓이는 아이템(한도 2 이상)의 한 칸 한도(12-18 사용자).</summary>
-        public const int SlotStack = 30;
-
-        private static int BaseStackLimit(ResourceType type, int normal)
-        {
+            // 12-28 사용자: 횃불은 하나하나 남은 시간이 달라서 겹치지 않는다(시트는 5개).
+            if (type == ResourceType.Torch) return 1;
             int? sheetStack = Sheet(type)?.MaxStack;
             if (sheetStack.HasValue && sheetStack.Value > 0) return sheetStack.Value;
             var def = ItemDatabase.Find(type);

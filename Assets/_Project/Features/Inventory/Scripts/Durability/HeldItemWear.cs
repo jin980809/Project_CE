@@ -36,7 +36,8 @@ namespace ProjectCE.Features.Inventory
                 if (Is(i, type)) index = i;
             if (index < 0 || !_inventory.WearSlot(index, whole)) return false;
             _rest.Remove(type);
-            if (_quickbar != null) _quickbar.ShowMessage(WithSubject(ResourceTypeNames.Korean(type)) + " 부서졌어요");
+            // 횃불이 다 탄 것은 불을 든 쪽(IslandField)이 알린다.
+            if (_quickbar != null && type != ResourceType.Torch) _quickbar.ShowMessage(WithSubject(ResourceTypeNames.Korean(type)) + " 부서졌어요");
             return true;
         }
 
