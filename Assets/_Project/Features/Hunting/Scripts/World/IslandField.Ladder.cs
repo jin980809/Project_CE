@@ -93,6 +93,7 @@ namespace ProjectCE.Features.Hunting
             bool free = Application.isFocused && !PlayerFocus.CursorWanted && !PlayerFocus.HandsFull && !Resting && !swimming
                 && !Health.Fainted && !Picking && !butchering && !treating && !MovementLocked && !Stunned
                 && !Airborne && !ActionBusy;
+            TellFuelLadder();
             if (!free) return;
             nearLadder = NearestLadder(out nearLadderTop);
             if (nearLadder == null)
@@ -107,6 +108,16 @@ namespace ProjectCE.Features.Hunting
             if (UpdateLadderReclaim(dt) || !ladderOffer.Wins || !HuntInput.InteractTapped) return;
             GrabLadder(nearLadder, nearLadderTop);
             HuntInput.ConsumeInteract();
+        }
+
+        // 연료통을 든 채 사다리에 다가서면 왜 못 타는지 한 번 알린다. 멀어졌다 다시 오면 또 알린다.
+        bool fuelLadderTold;
+
+        void TellFuelLadder()
+        {
+            bool blocked = PlayerFocus.FuelCanHeld && !Health.Fainted && NearestLadder(out _) != null;
+            if (blocked && !fuelLadderTold) camp.Notify("연료통을 들고는 사다리를 탈 수 없어요");
+            fuelLadderTold = blocked;
         }
 
         FieldLadder NearestLadder(out bool fromTop)

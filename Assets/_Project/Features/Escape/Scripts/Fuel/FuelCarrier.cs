@@ -189,6 +189,7 @@ namespace ProjectCE.Features.Escape
             {
                 _nextDrop = Time.time + DropRetry;
                 PutDown(can, transform.position);
+                ProjectCE.Shared.UI.GameNotice.Post("연료통을 놓쳤어요");
             }
             _carried = null;
             PlayerFocus.FuelCanHeld = false;

@@ -366,10 +366,10 @@ namespace ProjectCE.Features.Hunting
                 State = state,
                 SecondsLeft = awaitingRescue && !BeingRevived ? Health.FaintLeft : 0,
                 Rescue = awaitingRescue,
-                Note = awaitingRescue ? "시간이 다 되면 재료와 음식을 잃고 " + WakePlaceName + "에서 깨어나요"
+                Note = awaitingRescue ? "시간이 다 되면 재료와 음식을 이 자리에 떨어뜨리고 " + WakePlaceName + "에서 깨어나요"
                     : !Dead ? null
                     : EveryoneDown ? "오늘 한 일이 사라져요"
-                    : hungOrder.Count > 0 ? "매단 짐승도 잃고, 장비는 남아요"
+                    : hungOrder.Count > 0 ? "매단 짐승은 잃고, 재료는 쓰러진 자리에 5분 동안 남아요"
                     : lostItems.Count > 0 ? "장비는 그대로 남고, 재료는 쓰러진 자리에 5분 동안 남아요" : null,
                 When = faintWhen,
                 Conditions = faintConditions,
@@ -387,8 +387,8 @@ namespace ProjectCE.Features.Hunting
         {
             if (Carried && TryAlly(myCarrier, out var carrier)) return carrier.Name + " 님이 업고 있어요 (깨울 수 있는 시간 " + Mathf.CeilToInt(Health.FaintLeft) + "초, 업힌 동안 멈춤)";
             if (awaitingRescue && BeingRevived) return "동료가 깨우고 있어요…";
-            if (awaitingRescue) return "기절했어요… " + Mathf.CeilToInt(Health.FaintLeft) + "초 안에 동료가 깨워 주지 않으면 재료·음식을 잃고 " + WakePlaceName + "에서 깨어나요";
-            return "기절했어요… " + Mathf.CeilToInt(Health.FaintLeft) + "초 뒤 " + WakePlaceName + "에서 깨어납니다 (재료·음식을 잃고 장비는 남아요)";
+            if (awaitingRescue) return "기절했어요… " + Mathf.CeilToInt(Health.FaintLeft) + "초 안에 동료가 깨워 주지 않으면 재료·음식을 떨어뜨리고 " + WakePlaceName + "에서 깨어나요";
+            return "기절했어요… " + Mathf.CeilToInt(Health.FaintLeft) + "초 뒤 " + WakePlaceName + "에서 깨어납니다 (재료·음식은 이 자리에 5분 동안 남아요)";
         }
 
         const string RevivingLine = "동료를 깨우는 중";

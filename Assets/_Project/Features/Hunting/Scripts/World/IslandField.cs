@@ -6295,7 +6295,7 @@ namespace ProjectCE.Features.Hunting
                 // 퀵슬롯 방식에서는 쏠 때마다 가방의 화살을 하나 쓴다.
                 if (heldItem != null && supplies != null && !supplies.TrySpend(ArrowCost, null))
                 {
-                    camp.Notify("화살이 없어요 (작업대에서 화살 10개 제작)");
+                    camp.Notify("화살이 없어요 (작업대에서 화살 5개 제작)");
                     return;
                 }
                 Shoot(target, solid);

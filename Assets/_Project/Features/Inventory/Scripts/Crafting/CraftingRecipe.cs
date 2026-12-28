@@ -36,7 +36,14 @@ namespace ProjectCE.Features.Inventory
 
         /// <summary>recipes.json의 id. RecipeDatabase.Get으로 찾을 때 씁니다.</summary>
         public string Id => _id;
-        public string Name => Now.Name;
+        public string Name => Plain(Now.Name);
+
+        // 이름 뒤 괄호("그릇 (임시)", "소금물 (끓인 물)")는 제작법을 구분하려고 적은 것이라 화면에는 보이지 않게 뺀다.
+        private static string Plain(string name)
+        {
+            int at = name == null ? -1 : name.IndexOf(" (", System.StringComparison.Ordinal);
+            return at > 0 ? name.Substring(0, at) : name;
+        }
         public Place Where => Now.Where;
         public float Seconds => _seconds;
         public IReadOnlyList<ResourceCost> Costs => Now.Costs;
