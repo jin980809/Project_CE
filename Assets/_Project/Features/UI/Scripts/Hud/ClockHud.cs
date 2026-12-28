@@ -7,7 +7,7 @@ namespace ProjectCE.Features.UI
     /// <summary>
     /// 왼쪽 위 시간 다이얼과 동료 상태(UI/UX 기획서 4.1 ① "시간·날씨 다이얼, 동료상태").
     /// 해·달 원판, 며칠째, 해 질 때(뜰 때)까지 남은 시간과 그 막대, 그 아래 동료 이름과 기절 여부를 그린다.
-    /// 날씨는 아직 게임에 없어서 자리만 비워 둔다.
+    /// 날씨는 미니맵 하늘 띠(MapHud)가 보여 준다.
     /// </summary>
     public sealed class ClockHud : MonoBehaviour
     {

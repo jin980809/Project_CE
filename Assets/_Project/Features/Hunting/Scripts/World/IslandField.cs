@@ -67,8 +67,11 @@ namespace ProjectCE.Features.Hunting
         BloodTrail bloodTrail;
         // 손질한 자리에 남는 뼈와 피 웅덩이.
         CarcassRemains remains;
-        // 지금 날씨. 날씨 시스템(S-03)이 생기기 전에는 맑음(에디터에서 F12로 바꿔 볼 수 있음).
-        SurvivorTemperature.Weather weather = SurvivorTemperature.Weather.Clear;
+        // 날씨는 Core의 WorldWeather가 정한다. 여기서는 지붕 아래인지와, 마지막으로 알린 날씨만 기억한다.
+        const float RoofHeight = 12, RoofCheckEvery = .25f, WeatherTellAfter = 3;
+        bool underRoof;
+        float roofCheck, weatherSame;
+        WeatherKind weatherSeen = WeatherKind.Clear, weatherTold = WeatherKind.Clear;
         // 이 거리 안에 타고 있는 모닥불이 있으면 몸이 데워진다(m, 임시).
         const float WarmRadius = 4;
         // ---- 물 뜨기·휴식 (휴식 배율은 SurvivalTuning)
@@ -4048,13 +4051,19 @@ namespace ProjectCE.Features.Hunting
             camp.Notify("[테스트] HP -" + DebugHurtAmount + (!wasBleeding && Vitals.Bleeding ? " · 출혈!" : ""));
         }
 
-        // 테스트용 날씨 바꾸기(에디터에서만 F12). 날씨 시스템(S-03)이 생기면 그쪽 값으로 바꾼다.
+        // 테스트용 날씨 바꾸기(에디터에서만 F12): 비 → 폭풍우 → 흐림 → 맑음 → 원래 날씨. 내 화면만 바뀐다.
         void DebugWeather()
         {
             if (!HuntInput.DebugWeatherPressed) return;
-            weather = weather == SurvivorTemperature.Weather.Clear ? SurvivorTemperature.Weather.Rain
-                : weather == SurvivorTemperature.Weather.Rain ? SurvivorTemperature.Weather.Storm : SurvivorTemperature.Weather.Clear;
-            camp.Notify("[테스트] 날씨: " + (weather == SurvivorTemperature.Weather.Rain ? "비" : weather == SurvivorTemperature.Weather.Storm ? "폭풍우" : "맑음"));
+            WorldWeather.Override = WorldWeather.Override switch
+            {
+                null => WeatherKind.Rain,
+                WeatherKind.Rain => WeatherKind.Storm,
+                WeatherKind.Storm => WeatherKind.Cloudy,
+                WeatherKind.Cloudy => WeatherKind.Clear,
+                _ => null,
+            };
+            camp.Notify("[테스트] 날씨: " + WorldWeather.Korean(WorldWeather.Today) + (WorldWeather.Override.HasValue ? "" : " (원래 날씨)"));
         }
 #endif
 
@@ -4885,19 +4894,44 @@ namespace ProjectCE.Features.Hunting
             }
             // 물에 들어가 있거나 젖어 있으면 몸이 식는다(연못에 숨기 페널티, 12-15).
             if (Warmth.InWater) tags.Add(new StatusTag(Wading ? "물속이라 느리고 추워요" : "물속이라 추워요", 2));
+            else if (Warmth.RainedOn) tags.Add(new StatusTag("비를 맞아 추워요", 2));
             else if (Warmth.Wet) tags.Add(new StatusTag("옷이 젖었어요", 1));
         }
 
         // ---- 포만감 · 수분 · 체온 · 병 (규칙은 SurvivorVitals, 수치는 SurvivalTuning)
 
+        // 비를 막아 주는 것(지붕·바위 처마)이 머리 위에 있는지와, 날씨가 바뀐 것을 알리기.
+        void UpdateWeather(float dt)
+        {
+            roofCheck -= dt;
+            if (roofCheck <= 0)
+            {
+                roofCheck = RoofCheckEvery;
+                underRoof = cam != null && cam.Covered(RoofHeight);
+                WorldWeather.UnderRoof = underRoof;
+            }
+            WorldWeather.Submerged = underwater;
+
+            // 참가자는 막 들어왔을 때 방장 날짜를 받기 전이라 잠깐 다른 날 날씨일 수 있다. 잠시 그대로일 때만 알린다.
+            var today = WorldWeather.Today;
+            weatherSame = today == weatherSeen ? weatherSame + dt : 0;
+            weatherSeen = today;
+            if (today == weatherTold || weatherSame < WeatherTellAfter) return;
+            bool rained = WorldWeather.IsRain(weatherTold), rains = WorldWeather.IsRain(today);
+            weatherTold = today;
+            if (rains && !rained) camp.Notify("비가 와요. 지붕 아래에서는 젖지 않아요");
+            else if (rained && !rains) camp.Notify("비가 그쳤어요");
+        }
+
         void UpdateNeeds(float dt, bool walking)
         {
+            UpdateWeather(dt);
             if (Health.Fainted) return;
             bool night = WorldClock.Running && WorldClock.IsNight;
             var restPlace = Resting ? RestPlace() : SurvivorTemperature.Rest.None;
             bool hadFatigue = Vitals.Fatigue > 0;
-            Vitals.TickNeeds(dt, rest, playerRunning, walking, night, NearWarmFire(), torch != null && torch.Held || NearPlacedTorch(TorchWarm), restPlace, weather,
-                travelWear?.WornTravelGear ?? default, InWater, InBed);
+            Vitals.TickNeeds(dt, rest, playerRunning, walking, night, NearWarmFire(), torch != null && torch.Held || NearPlacedTorch(TorchWarm), restPlace, WorldWeather.Today,
+                travelWear?.WornTravelGear ?? default, InWater, InBed, underRoof);
             if (hadFatigue && Vitals.Fatigue <= 0) camp.Notify("푹 잤어요. 피로가 풀렸어요");
             int stage = Vitals.HungerNoticeStage;
             if (stage > hungerStage) camp.Notify(stage == 2 ? "굶주려서 체력이 줄고 있어요. 무엇이든 먹어야 해요" : "배가 고파요");
@@ -5627,9 +5661,9 @@ namespace ProjectCE.Features.Hunting
         SurvivorTemperature.Rest RestPlace()
         {
             bool night = WorldClock.Running && WorldClock.IsNight;
-            // 낮에는 그늘, 밤에는 따뜻한 불 곁이어야 한다(통합기획서 7-1).
+            // 낮에는 그늘, 밤에는 따뜻한 불 곁이어야 한다(통합기획서 7-1). 흐리거나 비가 오면 낮에도 햇볕이 없다.
             bool covered = night ? NearWarmFire()
-                : Physics.CheckSphere(_player.position + Vector3.up, ShadeRadius, _obstacleLayers, QueryTriggerInteraction.Ignore);
+                : WorldWeather.Today != WeatherKind.Clear || Physics.CheckSphere(_player.position + Vector3.up, ShadeRadius, _obstacleLayers, QueryTriggerInteraction.Ignore);
             if (!covered) return night ? SurvivorTemperature.Rest.Cold : SurvivorTemperature.Rest.Sunny;
             return BoarNear() || WolfNear() ? SurvivorTemperature.Rest.None : SurvivorTemperature.Rest.Normal;
         }
@@ -5645,7 +5679,7 @@ namespace ProjectCE.Features.Hunting
         {
             switch (RestPlace())
             {
-                case SurvivorTemperature.Rest.Normal: return "편한 자리";
+                case SurvivorTemperature.Rest.Normal: return Warmth.RainedOn ? "비 맞는 자리" : "편한 자리";
                 case SurvivorTemperature.Rest.Sunny: return "더운 자리";
                 case SurvivorTemperature.Rest.Cold: return "추운 자리";
                 default: return "멧돼지가 가까워요";
