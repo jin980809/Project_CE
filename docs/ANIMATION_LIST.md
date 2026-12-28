@@ -1,6 +1,6 @@
 # 플레이어 애니메이션 목록 (505 Survival Mocap)
 
-> 2026-12-08 정리. 원본 팩 구성과, 우리 게임 조작·시스템 기준 추천 클립을 정리한 문서입니다.
+> 2026-12-08 정리, 2026-12-28에 지금 기획([GDD.md](GDD.md))에 맞춰 고침(방패, 검, 구토, 버섯, 텐트, 다친 걸음을 뺌). 원본 팩 구성과, 우리 게임 조작·시스템 기준 추천 클립을 정리한 문서입니다.
 > 원본은 유료 에셋이라 저장소에 올리지 않습니다(`Assets/_RawImport/`, git 제외). 변환한 클립(`Features/Player/Resources/Player/Animations/`)은 커밋합니다.
 
 ## 1. 팩 개요
@@ -13,35 +13,34 @@
 | 확인 | `ProjectCE → Test → Build Player Model Test Scene` → Play 후 왼쪽 목록에서 재생 |
 | 쓸 쪽 | **IP**. 이동은 CharacterController가 맡으므로 루트 모션이 필요 없음 |
 
-없는 동작(따로 구해야 함): **점프**(Space), **검 휘두르기·방패 막기**, **활**(지금은 Archer 코드가 절차적으로 처리), **기절해서 쓰러지기**. **수영**은 Tripo 모델에 들어 있는 `Swim`을 씁니다.
+없는 동작(따로 구해야 함): **점프**(Space), **활**(지금은 Archer 코드가 절차적으로 처리), **기절해서 쓰러지기**. **수영**은 Tripo 모델에 들어 있는 `Swim`을 씁니다.
 
 ## 2. 추천 — 1차 (프로토타입, 12/31까지)
 
-지금 있는 조작·시스템에 바로 붙일 클립 57개입니다(던지기 조각 3개는 별도). 변환 창의 **추천 세트 선택**이 이 목록과 같습니다.
+지금 있는 조작·시스템에 바로 붙일 클립입니다(던지기 조각 3개는 별도). 변환 창의 **추천 세트 선택**은 12-08에 만든 목록이라, 여기서 뺀 구토(`IP_vomit`)와 다친 걸음 클립(`IP_*Hurt*`)이 아직 들어 있습니다.
 
 | 시스템 | 조작·상황 | 클립 |
 | --- | --- | --- |
 | 기본 이동 | 대기 / 걷기 2.6 m/s / 달리기 5.6 m/s | `IP_idle_normal`, `IP_Walk_Front_Loop`, `IP_Jog_Front`, `IP_Sprint` |
-| 조준·방패 중 이동 | 우클릭(활 조준·방패 막기) 중에는 몸이 조준 방향을 봄 → 뒷걸음·옆걸음 | `IP_Walk_Back_Loop`, `IP_Walk_Strafe_Left`, `IP_Walk_Strafe_Right`, `IP_Jog_Back`, `IP_Jog_Strafe_Left`, `IP_Jog_Strafe_Right` |
+| 조준 중 이동 | 우클릭(활·돌 창 조준) 중에는 몸이 조준 방향을 봄 → 뒷걸음·옆걸음 | `IP_Walk_Back_Loop`, `IP_Walk_Strafe_Left`, `IP_Walk_Strafe_Right`, `IP_Jog_Back`, `IP_Jog_Strafe_Left`, `IP_Jog_Strafe_Right` |
 | 체온 이상 | 저체온·고체온 감속 중 | `IP_Cold_Idle`, `IP_Cold_Walk_Loop_Front`, `IP_Cold_Jog_Front_Loop` |
-| 부상 | HP 낮음·출혈 | `IP_Hurt_Idle`, `IP_Walk_Hurt_Front_Loop`, `IP_Jog_Hurt_Front_Loop` |
-| 휴식 | Z 앉기 ↔ 일어나기(이동 키로도 일어남). 눕기는 나중에 침대 상호작용으로 | `IP_standing_to_sitting_on_floor`, `IP_idle_sit_ground`, `IP_sitting_on_floor_to_standing`, `IP_sleep_ground_start_01`, `IP_sleep_ground_loop`, `IP_sleep_ground_end_01` |
+| 휴식 | Z 앉기 ↔ 일어나기(이동 키로도 일어남). 눕기는 침대에서 E | `IP_standing_to_sitting_on_floor`, `IP_idle_sit_ground`, `IP_sitting_on_floor_to_standing`, `IP_sleep_ground_start_01`, `IP_sleep_ground_loop`, `IP_sleep_ground_end_01` |
 | 횃불 | 퀵슬롯에서 꺼내기·들고 대기 | `IP_turn_on_torch_01`, `IP_Idle_torch_01`, `IP_Look_around_torch_01` |
-| 모닥불 | E 불 붙이기·장작 넣기·꼬치 굽기 | `IP_Fire_Light_Flint_All_In`, `IP_Fire_Add_Wood`, `IP_standed_crouched_fire`, `IP_cook_ground_put_food_on_stick`, `IP_cook_ground_cook_on_stick`, `IP_cook_ground_remove_food_from_stick` |
-| 먹기·마시기 | 음식 먹기 / 물병 / 물가에서 마시기 / 물 뜨기 | `IP_eat_standing_01`, `IP_drink_bottle`, `IP_drink_floor`, `IP_fill_bottle` |
-| 치료·상태이상 | H 붕대·바닷물 / 중독·식중독 | `IP_healing_torso`, `IP_healing_left_leg`, `IP_vomit` |
+| 모닥불 | E 불 붙이기·장작 넣기·굽기 | `IP_Fire_Light_Flint_All_In`, `IP_Fire_Add_Wood`, `IP_standed_crouched_fire`, `IP_cook_ground_put_food_on_stick`, `IP_cook_ground_cook_on_stick`, `IP_cook_ground_remove_food_from_stick` |
+| 먹기·마시기 | 음식 먹기 / 그릇 / 물가에서 마시기 / 물 뜨기 | `IP_eat_standing_01`, `IP_drink_bottle`, `IP_drink_floor`, `IP_fill_bottle` |
+| 치료 | 붕대·부목을 들고 좌클릭 길게, 쓰러진 동료 살리기 | `IP_healing_torso`, `IP_healing_left_leg` |
 | 도축 | 돌칼 들고 좌클릭 길게 | `IP_butcher_start`, `IP_butcher_loop`, `IP_butcher_end` |
 | 벌목 | 나무 베기 → 나무 줍기 | `IP_Chop_Start_01`, `IP_Chop_Loop_01`, `IP_Chop_End_01`, `IP_Pick_Up_Wood` |
-| 채집 | 열매(서서) / 버섯·풀(앉아서) | `IP_Standing_Harvest_Mid`, `IP_Standing_Harvest_Down`, `IP_Crouch_Harvest_Down` |
+| 채집 | 열매(서서) / 풀(앉아서) | `IP_Standing_Harvest_Mid`, `IP_Standing_Harvest_Down`, `IP_Crouch_Harvest_Down` |
 | 땅 파기 (12-10) | 삽 들고 좌클릭 길게 | `IP_Dig` |
-| 건설 | B 건축·E 이어서 짓기 (서서 / 바닥) | `IP_Build_Standing_Start`, `IP_Build_Standing_Loop`, `IP_Build_Standing_End`, `IP_Build_Ground_Start`, `IP_Build_Ground_Loop`, `IP_Build_Ground_End` |
+| 건설 | 키트 설치 (서서 / 바닥) | `IP_Build_Standing_Start`, `IP_Build_Standing_Loop`, `IP_Build_Standing_End`, `IP_Build_Ground_Start`, `IP_Build_Ground_Loop`, `IP_Build_Ground_End` |
 | 피격 | 동물에게 맞음 | `IP_hit` |
 | 기절 | HP 0 누운 자세 (확인 필요: 쓰러진 사람 자세인지) | `IP_loot_body_looted_death_pose_01` |
 | 던지기 | 잡고 당기기 → 놓기(거리에 따라 속도) → 복귀 | `IP_throw_01` + 조각 `IP_throw_01_Windup`, `IP_throw_01_Release`, `IP_throw_01_Recover` |
 
 메모
 
-- 평소에는 몸이 이동 방향으로 돌아서 앞으로 걷는 클립만 씁니다. 뒷걸음·옆걸음은 **조준·방패 중**에만 씁니다. 대각선(`*_Strafe_*_Front`, `*_Strafe_*_Back`)은 블렌드가 어색하면 추가합니다.
+- 평소에는 몸이 이동 방향으로 돌아서 앞으로 걷는 클립만 씁니다. 뒷걸음·옆걸음은 **조준 중**에만 씁니다. 대각선(`*_Strafe_*_Front`, `*_Strafe_*_Back`)은 블렌드가 어색하면 추가합니다.
 - **앉아 걷기(Crouch)는 뺐습니다.** 앉기 조작이 없습니다.
 - 횃불을 들고 걷는 클립은 없습니다. 걷기 위에 `IP_Idle_torch_01`의 상체만 덮어씌우는 방식(아바타 마스크 레이어)으로 처리합니다.
 - 걷기 속도 2.6 m/s는 일반 걷기보다 빨라서 발이 미끄러질 수 있습니다. 테스트 씬에서 `IP_Walk_Front_Loop`과 `IP_Jog_Front` 중 어느 쪽이 맞는지 보고 정합니다.
@@ -73,26 +72,25 @@
 | --- | --- | --- |
 | 서기 / 걷기 / 달리기 | `IP_idle_normal` / `IP_Walk_Front_Loop` / `IP_Sprint` | 게임 걷기 2.6m/s가 걷기 클립(0.94m/s)보다 빨라 걷기 클립만 최대 1.7배로 틀고 나머지는 발이 조금 미끄러짐(조깅 클립은 뛰는 것처럼 보여 뺌). 다른 걸음은 0.6~1.35배. 활 조준 중에는 서기 첫 프레임으로 고정 |
 | 추위(저체온) | `IP_Cold_Idle` / `IP_Cold_Jog_Front_Loop` (걷기·달리기 공통) | 추운 걷기 클립은 0.4m/s라 너무 느림 |
-| 부상(체력 30 이하, 경직) | `IP_Hurt_Idle` / `IP_Jog_Hurt_Front_Loop` (걷기·달리기 공통) | 체력 기준은 임시값 |
-| 조준·방패 중 옆걸음·뒷걸음 | `IP_Walk_Back_Loop`, `IP_Walk_Strafe_Left/Right` (달리기는 `IP_Jog_Back`, `IP_Jog_Strafe_Left/Right`) | 몸 기준 이동 방향으로 나눠 섞음 |
+| 다리 골절 | 두 다리만 `IP_Hurt_Idle` / `IP_Walk_Hurt_Front_Loop`로 덮음 | 다친 걸음과 절뚝이는 걸음은 12-23에 빼기로 함. 코드(`SurvivorMotion`의 Hurt·Limp)에는 아직 남아 있음 |
+| 조준 중 옆걸음·뒷걸음 | `IP_Walk_Back_Loop`, `IP_Walk_Strafe_Left/Right` (달리기는 `IP_Jog_Back`, `IP_Jog_Strafe_Left/Right`) | 몸 기준 이동 방향으로 나눠 섞음 |
 | 앉아 쉬기 (Z) | `IP_standing_to_sitting_on_floor` → `IP_idle_sit_ground` → `IP_sitting_on_floor_to_standing` | 앞뒤 가만히 있는 구간을 잘라 쓰고(앉기 1.0~3.7초, 일어나기 1.6~4.2초) 1.2배로 틈. 도는 동안은 이동 불가 |
-| 누워 쉬기 (지금은 조작 없음, 나중에 침대) | `IP_sleep_ground_start_01` → `IP_sleep_ground_loop` → `IP_sleep_ground_end_01` | 앉은 자세에서 눕고 앉은 자세로 일어나므로 앉기를 거침(일어설 때: 누움 → 앉음 → 섬). 눕기 1.0~3.3초, 앉기 3.4~5.6초 구간을 1.2배로 |
+| 침대에 눕기 (E) | `IP_sleep_ground_start_01` → `IP_sleep_ground_loop` → `IP_sleep_ground_end_01` | 앉은 자세에서 눕고 앉은 자세로 일어나므로 앉기를 거침(일어설 때: 누움 → 앉음 → 섬). 눕기 1.0~3.3초, 앉기 3.4~5.6초 구간을 1.2배로 |
 | 클립 사이 연결 | (활동 전체) | 시작 → 반복 → 끝 클립, 앉음 ↔ 누움으로 넘어갈 때 앞 자세를 0.35초 겹쳐서 넘김(툭 끊기지 않게) |
 | 수영 | 모델 FBX의 `Swim` | 잠수(Ctrl)는 그 위에서 몸을 앞으로 숙임 |
 | 짐승 줍기 | `IP_idle_crouched` (쪼그린 정도만큼 섞음) | 오른손은 Archer가 짐승에 맞춤 |
 | 손질(도축) | `IP_butcher_start` → `IP_butcher_loop` → `IP_butcher_end` | |
-| 출혈 치료 (H) | `IP_healing_torso` | |
+| 붕대 치료, 쓰러진 동료 살리기 | `IP_healing_torso` | |
 | 벌목 / 건설 / 제작 | `IP_Chop_Loop_01`만 / `IP_Build_Standing_*` / 맨손 제작·시설 설치 `IP_Build_Ground_*`, 작업대 제작 `IP_Build_Standing_*`(작업대 쪽을 보고 서서) | HuntingWorker가 작업 종류를 알려 줌. 벌목 시작·끝 클립은 골반이 60~70° 돌아간 자세라 넘어갈 때 몸이 홱 돌아서 빼고 반복 클립만 씀. 벌목은 줄기 표면에서 (찍는 손까지 거리 + 도끼날 0.3m, 0.6~1.3m) 떨어져 서고, 옆으로 찍는 클립이라 찍는 손이 줄기를 향하게 몸을 돌린 뒤 시작(손 위치는 클립에서 잼, 줄기는 손 높이로 쏴서 찾음) |
 | 땅 파기 | `IP_Dig` 반복 (변환 전이면 `IP_Build_Standing_*`로 대신) | 삽을 들고 좌클릭을 누르는 2초 동안 제자리에서 몸 앞 1.5m 땅 쪽을 보고 반복 |
 | 손으로 물 마시기 (물가 E, 그릇 없을 때) | `IP_drink_floor` / 물속이면 `IP_Standing_Harvest_Down` → `IP_drink_bottle` | 연못 안에 서 있으면 엎드리지 않고 선 채로 떠 마심. 물가면 가장 가까운 물가(2.5m 안)를 찾아, 엎드렸을 때 땅을 짚은 두 손이 물가 끝에 오는 자리로 걸어가 물 쪽을 본 뒤 클립을 한 번 틂(1.1~11.6초 구간을 1.6배, 약 6.5초). 수분은 엎드리기 시작할 때 오름. 도는 동안은 이동 불가 |
 | 채집·나무 줍기 | `IP_Pick_Up_Wood` | 0.8~3.6초를 2.2배로 (허리 굽혀 줍는 구간만) |
-| 덤불 열매 따기 (맨손 E) | `IP_Standing_Harvest_Mid` | 덤불(지형 나무 Bush1~3) 가장자리로 걸어가 1.2배로 한 번. 열매 1~2개, 25%는 독 열매, 게임 3일(51분) 뒤 다시 열림. 가지는 덤불 크기에 따라 1·2·3번 꺾을 수 있고 꺾을 때마다 덤불이 작아지며, 다 꺾으면 영영 사라짐 |
+| 덤불 열매 따기 (맨손 E) | `IP_Standing_Harvest_Mid` | 덤불(지형 나무 Bush1~3) 가장자리로 걸어가 1.2배로 한 번. 열매 1~2개, 다음 날 아침 다시 열림. 가지는 꺾을 때마다 덤불이 작아지며, 다 꺾으면 영영 사라짐 |
 | 먹기 / 물(그릇) 마시기 | `IP_eat_standing_01` / `IP_drink_bottle` | 가방·퀵슬롯에서 먹을 때. 효과는 바로, 동작만 한 번(먹기 0.8~8.2초 2배, 물 0.5~4.9초 1.4배) |
 | 그릇에 물 뜨기 | `IP_fill_bottle` | 물가 끝에 오른손이 닿는 자리로 걸어가 1.2~10.5초를 1.6배로 |
-| 토하기 | `IP_vomit` | 바닷물·식중독으로 토할 때. 마시는 동작이 끝난 다음에 이어서 |
-| 모닥불 장작 넣기 / 꼬챙이 올리기 / 꺼내기 | `IP_standed_crouched_fire`(쪼그려 앉기) → `IP_Fire_Add_Wood` / `IP_cook_ground_put_food_on_stick` / `IP_cook_ground_remove_food_from_stick` | 효과는 바로. 불 앞 0.3m에 오른손이 오는 자리로 걸어가서 |
-| 모닥불 세트 설치 = 나무 비벼 불 피우기 | `IP_Fire_Stick_Start` → `_Loop` → `_End` (**아직 변환 안 함**) | 모닥불 세트(나무 2개, 맨손 제작)를 놓으면 그 자리 앞에 쪼그려 앉아 6초 비비고, 끝나면 불 붙은 모닥불이 생김. 이동 키를 누르면 그만두고 세트를 돌려받음. 클립을 변환하기 전에는 가만히 서 있음 |
-| 창 낚시 (돌 창, 물가 우클릭 → 좌클릭) | `IP_fishing_spear_start` → `IP_fishing_spear_aim_loop` / `IP_fishing_spear_throw` → `IP_fishing_spear_collect_loaded`(잡음) 또는 `_collect_empty`(빗나감) | 찌르는 순간은 던지기 클립에서 오른손이 가장 앞으로 나간 때(클립에서 잼). 변환 전에는 창만 움직임 |
+| 모닥불 장작 넣기 / 음식 올리기 / 꺼내기 | `IP_standed_crouched_fire`(쪼그려 앉기) → `IP_Fire_Add_Wood` / `IP_cook_ground_put_food_on_stick` / `IP_cook_ground_remove_food_from_stick` | 효과는 바로. 불 앞 0.3m에 오른손이 오는 자리로 걸어가서 |
+| 모닥불 세트 설치 = 나무 비벼 불 피우기 | `IP_Fire_Stick_Start` → `_Loop` → `_End` | 모닥불 세트(나무 2개, 맨손 제작)를 놓으면 그 자리 앞에 쪼그려 앉아 6초 비비고, 끝나면 불 붙은 모닥불이 생김. 이동 키를 누르면 그만두고 세트를 돌려받음. |
+| 창 던지기 (돌 창, 우클릭 조준 → 좌클릭) | 조준하고 던지는 자세는 `Archer`가 클립 위에 얹음 | 12-10에 물가에서 찌르던 창 낚시를 어디서나 던지기로 바꿈. 던진 창은 E로 회수하고, 물에 던져 물고기를 잡음(GDD 5-2) |
 | 낚시대 낚시 (서서) | `IP_fishing_cane_start`(던지기) → `IP_fishing_cane_loop`(기다리기) → `IP_fishing_cane_end_01`(감아 거두기) | 던지기 1.8~4.6초, 거두기 0.5초~ 구간만 1.4배로. 찌를 놓는 때 3.80초, 낚아채기 0.73~1.2초(소품 뼈 weapon_r로 분석). `IP_fishing_cane_end_02`(16.9초)는 쓰지 않음 |
 | 낚시대 낚시 (Z로 앉아서) | `IP_fishing_sit_cane_start` → `IP_fishing_sit_cane_loop` → `IP_fishing_sit_cane_end` | 원래 의자에 걸터앉는 동작이라 엉덩이·몸통·다리는 `IP_idle_sit_ground`로 덮고 팔·머리만 씀. 던지기 1.6~5.6초, 거두기 0.7초~ 구간, 찌를 놓는 때 3.97초, 낚아채기 0.95~1.4초. 앉은 자세를 거쳐 들어가고 끝나면 앉은 자세로 돌아감 |
 | 횃불 켜기 / 들고 있기 | `IP_turn_on_torch_01` / `IP_Idle_torch_01`(오른팔만, 아바타 마스크 레이어) | 퀵슬롯에서 횃불을 들면 켜는 동작(0.4~5.5초 1.5배) 뒤 오른팔을 들고 다님. 횃불은 오른손에 붙음 |
@@ -114,7 +112,7 @@
 | 잔해 뒤지기(화물·가방) | `IP_loot_standing`, `IP_open_drawer_start`, `IP_open_drawer_loop`, `IP_open_drawer_and_pick_up_object_end`, `IP_Break_in_chest`, `IP_search_for_clue` |
 | 수상비행기 수리 | `IP_Repair_on_wall_start`, `IP_Repair_on_wall_loop`, `IP_Repair_on_wall_end` |
 | 작업대 제작 | `IP_Repair_on_workbench_start`, `IP_Repair_on_workbench_loop`, `IP_Repair_on_workbench_end` |
-| 텐트·오두막 | `IP_enter_tent`, `IP_exit_tent`, `IP_sleep_bed_start`, `IP_sleep_bed_loop`, `IP_sleep_bed_end` |
+| 침대 | `IP_sleep_bed_start`, `IP_sleep_bed_loop`, `IP_sleep_bed_end` |
 | 지도(M)·관찰 | `IP_idle_read_map_start`, `IP_idle_read_map_loop`, `IP_idle_read_map_end`, `IP_look_through_binoculors_start`, `IP_look_through_binoculors_loop`, `IP_look_through_binoculors_end` |
 | (1차로 옮김) 작살 낚시 | 아래 "게임에 연결된 클립" 참고 |
 | 채광·땅파기 | `IP_Pick_axe_hit_01`, `IP_Dig` |
@@ -123,10 +121,11 @@
 
 ## 4. 쓰지 않을 것
 
-- 자동차·오토바이·보트 (`IP_Get_in_car_*`, `IP_Ride_a_motorbike_*`, `Boat/*`): 해당 시스템 없음. 보트 패들은 엔딩 연출이 정해지면 다시 검토합니다.
+- 자동차·오토바이·보트 (`IP_Get_in_car_*`, `IP_Ride_a_motorbike_*`, `Boat/*`): 해당 시스템 없음. 보트 패들은 뗏목 노 젓기에 쓸 수 있습니다(GDD 7-2).
+- 텐트 (`IP_enter_tent`, `IP_exit_tent`), 구토 (`IP_vomit`), 다친 걸음 (`Locomotion/Hurt`): 기획에서 뺐습니다(GDD 5-4·7-1).
 - 문 (`Door/*`), 손전등 (`Flashlight/*`), 의자 (`*_sit_chair*`), 유리 깨기
 - 앉아 걷기 전체 (`Locomotion/Normal/Crouching`)
-- 추위·부상·짐 상태의 뒷걸음·옆걸음 (`*_Cold_*_Back*`, `*_Hurt_*_Left` 등): 그 상태로 조준하는 경우는 기본 옆걸음으로 대신합니다
+- 추위·짐 상태의 뒷걸음·옆걸음 (`*_Cold_*_Back*` 등): 그 상태로 조준하는 경우는 기본 옆걸음으로 대신합니다
 - 원본에 섞여 있는 불필요 파일: `NewAnimMontage`, `RM_push_object_with_shoulder_start_PreviewMesh`, `IP/Boat/RM_Paddle_End`(IP 폴더에 잘못 들어간 RM 클립)
 
 ## 5. 전체 목록 (IP 353개)
