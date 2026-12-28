@@ -366,11 +366,10 @@ namespace ProjectCE.Features.Hunting
         }
 
         // 머리 위가 덮였는지: 건축물(기본 레이어의 움직이지 않는 것)이나 땅. 사람·동물·들고 있는 물건은 빼고.
-        // 머리 위 height(m) 안에 지붕·바위가 있는지.
-        public bool Covered(float height = CoverHeight)
+        bool Covered()
         {
             var from = player.position + Vector3.up * CoverFrom;
-            int count = Physics.RaycastNonAlloc(from, Vector3.up, coverHits, height, CoverMask, QueryTriggerInteraction.Ignore);
+            int count = Physics.RaycastNonAlloc(from, Vector3.up, coverHits, CoverHeight, CoverMask, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
                 if (Solid(coverHits[i].collider)) return true;
             return false;

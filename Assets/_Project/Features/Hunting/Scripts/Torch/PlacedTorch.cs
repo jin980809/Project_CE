@@ -30,11 +30,19 @@ namespace ProjectCE.Features.Hunting
         public static IReadOnlyList<PlacedTorch> All => all;
         static Material paint;
 
+        // 비바람을 막는 지붕·벽을 보기 시작하는 높이(m). 벽에 건 것은 이미 높이 있어 그 자리에서 본다.
+        internal const float RoofFrom = 1.6f, WallFrom = 1.3f;
+        const float HungRoofFrom = .3f, HungOut = .25f;
+
+        readonly FireWeather weather = new FireWeather();
         FireSource fire;
         TorchVisual visual;
 
         /// <summary>로컬 멀티 번호. 0이면 아직 알리지 않은 새 횃불.</summary>
         public long NetId { get; set; }
+
+        /// <summary>불이 붙어 있는지. 쉼터 밖에서 폭풍우를 맞는 동안은 꺼져 있고, 그치면 다시 붙는다.</summary>
+        public bool Lit => fire.Burning;
 
         /// <summary>남은 시간(초).</summary>
         public float Left => fire.Fuel;
@@ -114,8 +122,12 @@ namespace ProjectCE.Features.Hunting
         void Update()
         {
             // 꺼지지 않는 횃불(SurvivorTorch.Endless)이면 연료를 늘 가득 둔다.
+            bool hung = OnWall;
+            weather.Tick(Time.deltaTime, transform.position + (hung ? Out * HungOut : Vector3.zero), hung ? HungRoofFrom : RoofFrom, hung ? 0 : WallFrom, transform);
+            fire.Enabled = !weather.TorchOut;
+            fire.Dimming = weather.TorchStrength;
             if (SurvivorTorch.Endless) fire.SetFuel(SurvivorTorch.BurnSeconds);
-            else if (fire.Tick(Time.deltaTime))
+            else if (fire.Tick(Time.deltaTime * weather.BurnRate))
             {
                 BurnedOut = true;
                 Remove();

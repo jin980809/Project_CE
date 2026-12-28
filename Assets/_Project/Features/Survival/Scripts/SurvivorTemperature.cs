@@ -5,7 +5,7 @@ namespace ProjectCE.Features.Survival
 {
     // 생존자 체온(통합기획서 6-1, 12-07 확정 R-15·R-16). 수치는 SurvivalTuning.
     // 목표 체온 방식: 체온은 목표 체온 쪽으로 움직이다가 닿으면 멈춘다. 데워질 때와 식을 때 속도가 다르다(분당 1.0 / 0.6°C).
-    // - 목표 = 맑은 낮 기준 + 밤 보정(비 보정의 1.5배) + 비·물속·젖음 중 가장 추운 것 하나 + 모닥불·횃불 보정 + 병의 열. MinTarget~MaxTarget으로 자른다.
+    // - 목표 = 맑은 낮 기준 + 밤 보정(비 보정의 1.5배) + 비·물속·젖음 중 가장 추운 것 하나 + 모닥불·횃불 보정 + 쉼터 보정 + 병의 열. MinTarget~MaxTarget으로 자른다.
     //   폭풍우는 목표를 낮추고, 여행복은 추울 때 체온이 식는 속도를 늦춘다.
     // - 쉴 때: 정상 장소면 36.5(날씨 무관), 낮에 그늘이 없으면 더 덥고, 밤에 따뜻하지 않으면 그때 목표보다 더 춥다.
     // - 35.5°C 이하면 저체온, 38.0°C 이상이면 고체온.
@@ -21,6 +21,8 @@ namespace ProjectCE.Features.Survival
         readonly SurvivalTuning tuning;
         // 횃불을 들었을 때 체온을 붙잡아 두는 높이: 저체온 경계(이하면 저체온)보다 이만큼(°C) 위.
         const float TorchFloorMargin = .05f;
+        // 쉼터 온기로 올라갈 수 있는 높이: 맑은 낮 기준보다 이만큼(°C) 위까지.
+        const float ShelterComfort = .5f;
         // 저체온·고체온이 이어진 시간. 정상으로 돌아오면 0.
         float abnormalTime;
         // 이번 고체온으로 잃은 체력. 고체온이 풀리면 0.
@@ -81,10 +83,10 @@ namespace ProjectCE.Features.Survival
         public bool InWater { get; private set; }
 
         // inWater: 물속에 서 있거나 헤엄치는 중(연못에 숨기 페널티, 12-15). 낮에는 목표가 조금만, 밤에는 크게 내려간다. 나오면 WetSeconds 동안 젖어 있고 불 곁에서는 빨리 마른다.
-        public void Tick(float dt, bool night, bool nearFire, bool torch, Rest rest, float fever, WeatherKind weather = WeatherKind.Clear, TravelWear clothing = default, bool inWater = false, bool underRoof = false)
+        public void Tick(float dt, bool night, bool nearFire, bool torch, Rest rest, float fever, WeatherKind weather = WeatherKind.Clear, TravelWear clothing = default, bool inWater = false, CoverKind cover = CoverKind.Open)
         {
             InWater = inWater;
-            RainedOn = WorldWeather.IsRain(weather) && !underRoof;
+            RainedOn = WorldWeather.IsRain(weather) && cover == CoverKind.Open;
             float dry = dt * (nearFire || torch ? tuning.FireDryScale : 1);
             // 비를 맞는 동안에는 물에 젖은 것도 마르지 않는다. 그치거나 지붕 아래로 들어가야 마르기 시작한다.
             if (inWater) wetLeft = tuning.WetSeconds;
@@ -109,6 +111,8 @@ namespace ProjectCE.Features.Survival
             }
             // 낮에는 물에 들어가도 조금만 내려간다(12-15). 밤 값은 예전 그대로.
             target += WetChill(night, weather);
+            // 쉼터 온기는 추위를 막는 것이라 편한 체온까지만 올린다. 그대로 더하면 낮에 쉼터 안 모닥불 곁에서 고체온이 된다.
+            if (cover == CoverKind.Shelter) target = Mathf.Max(target, Mathf.Min(target + tuning.ShelterBonus, tuning.BaseTarget + ShelterComfort));
             Target = Mathf.Clamp(target + fever, tuning.MinTarget, tuning.MaxTarget);
             // 12-18 사용자: 횃불을 들고 있으면 비·밤·물속이어도 저체온 경계 아래로 내려가지 않는다. 이미 저체온이면 경계 바로 위까지 데워진다.
             if (torch) Target = Mathf.Max(Target, tuning.HypothermiaAt + TorchFloorMargin);

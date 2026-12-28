@@ -67,11 +67,15 @@ namespace ProjectCE.Features.Hunting
         BloodTrail bloodTrail;
         // 손질한 자리에 남는 뼈와 피 웅덩이.
         CarcassRemains remains;
-        // 날씨는 Core의 WorldWeather가 정한다. 여기서는 지붕 아래인지와, 마지막으로 알린 날씨만 기억한다.
-        const float RoofHeight = 12, RoofCheckEvery = .25f, WeatherTellAfter = 3;
-        bool underRoof;
+        // 날씨는 Core의 WorldWeather가 정한다. 여기서는 지붕·쉼터 안인지와, 마지막으로 알린 날씨만 기억한다.
+        const float RoofFrom = 1.6f, WallFrom = 1.3f, RoofCheckEvery = .25f, WeatherTellAfter = 3;
+        CoverKind cover;
+        // 폭풍우에 횃불이 꺼져 가거나 꺼진 것을 이미 알렸는지.
+        bool torchGuttering, torchOut;
         float roofCheck, weatherSame;
         WeatherKind weatherSeen = WeatherKind.Clear, weatherTold = WeatherKind.Clear;
+        // 이보다 가까운 모닥불이 폭풍우에 꺼져 갈 때만 미리 알린다(m).
+        const float FireTellRange = 20;
         // 이 거리 안에 타고 있는 모닥불이 있으면 몸이 데워진다(m, 임시).
         const float WarmRadius = 4;
         // ---- 물 뜨기·휴식 (휴식 배율은 SurvivalTuning)
@@ -1172,7 +1176,21 @@ namespace ProjectCE.Features.Hunting
             TickPackCritters(dt);
             if (!RemoteWildlife) SeparateAnimals(dt);
             foreach (var c in camps)
-                if (c.Tick(dt)) camp.Notify(c.Home ? "본진 모닥불이 불씨만 남았어요. 장작을 넣어 주세요" : "모닥불이 꺼졌어요");
+            {
+                bool battered = c.Source.Battered;
+                bool wentOut = c.Tick(dt);
+                if (!wentOut)
+                {
+                    if (!battered && c.Source.Battered && c.Source.Burning && Across(c.Fire, _player.position) < FireTellRange) camp.Notify("폭풍우에 모닥불이 꺼지려고 해요");
+                    continue;
+                }
+                if (c.Source.Battered)
+                {
+                    if (!c.StormDoused) camp.Notify(c.Title + "이 폭풍우에 꺼졌어요");
+                    c.StormDoused = true;
+                }
+                else camp.Notify(c.Home ? "본진 모닥불이 불씨만 남았어요. 장작을 넣어 주세요" : "모닥불이 꺼졌어요");
+            }
             if (!RemoteWildlife) Repopulate(dt);
             wildlife?.Tick(dt);
             if (!RemoteWildlife) ClearBodies();
@@ -4063,7 +4081,8 @@ namespace ProjectCE.Features.Hunting
                 WeatherKind.Cloudy => WeatherKind.Clear,
                 _ => null,
             };
-            camp.Notify("[테스트] 날씨: " + WorldWeather.Korean(WorldWeather.Today) + (WorldWeather.Override.HasValue ? "" : " (원래 날씨)"));
+            camp.Notify("[테스트] 날씨: " + WorldWeather.Korean(WorldWeather.Today) + (WorldWeather.Override.HasValue ? "" : " (원래 날씨)")
+                + " · 지금 자리: " + (cover == CoverKind.Shelter ? "쉼터" : cover == CoverKind.Roof ? "지붕 아래" : "트인 곳"));
         }
 #endif
 
@@ -4289,7 +4308,7 @@ namespace ProjectCE.Features.Hunting
         {
             if (_sightDarkness <= 0 || cam == null || aiming) return;
             bool night = WorldClock.Running && WorldClock.IsNight;
-            float target = (night ? _nightSightRadius : _sightRadius) + (torch != null && torch.Held || NearPlacedTorch(SurvivorTorch.LightRadius) ? _torchSight : 0);
+            float target = (night ? _nightSightRadius : _sightRadius) + (torch != null && torch.Lit || NearPlacedTorch(SurvivorTorch.LightRadius) ? _torchSight : 0);
             // 낮밤·횃불이 바뀔 때 시야가 한 번에 튀지 않게 천천히 따라간다.
             sightNow = sightNow <= 0 ? target : Mathf.MoveTowards(sightNow, target, 6 * Time.unscaledDeltaTime);
             var camView = cam.View;
@@ -4907,8 +4926,8 @@ namespace ProjectCE.Features.Hunting
             if (roofCheck <= 0)
             {
                 roofCheck = RoofCheckEvery;
-                underRoof = cam != null && cam.Covered(RoofHeight);
-                WorldWeather.UnderRoof = underRoof;
+                cover = WeatherCover.At(_player.position, RoofFrom, WallFrom, _player);
+                WorldWeather.UnderRoof = cover != CoverKind.Open;
             }
             WorldWeather.Submerged = underwater;
 
@@ -4919,6 +4938,11 @@ namespace ProjectCE.Features.Hunting
             if (today == weatherTold || weatherSame < WeatherTellAfter) return;
             bool rained = WorldWeather.IsRain(weatherTold), rains = WorldWeather.IsRain(today);
             weatherTold = today;
+            if (today == WeatherKind.Storm)
+            {
+                camp.Notify("폭풍우가 몰아쳐요. 지붕과 벽 3면이 있는 쉼터 안에서만 불이 버텨요");
+                return;
+            }
             if (rains && !rained) camp.Notify("비가 와요. 지붕 아래에서는 젖지 않아요");
             else if (rained && !rains) camp.Notify("비가 그쳤어요");
         }
@@ -4930,8 +4954,8 @@ namespace ProjectCE.Features.Hunting
             bool night = WorldClock.Running && WorldClock.IsNight;
             var restPlace = Resting ? RestPlace() : SurvivorTemperature.Rest.None;
             bool hadFatigue = Vitals.Fatigue > 0;
-            Vitals.TickNeeds(dt, rest, playerRunning, walking, night, NearWarmFire(), torch != null && torch.Held || NearPlacedTorch(TorchWarm), restPlace, WorldWeather.Today,
-                travelWear?.WornTravelGear ?? default, InWater, InBed, underRoof);
+            Vitals.TickNeeds(dt, rest, playerRunning, walking, night, NearWarmFire(), torch != null && torch.Lit || NearPlacedTorch(TorchWarm), restPlace, WorldWeather.Today,
+                travelWear?.WornTravelGear ?? default, InWater, InBed, cover);
             if (hadFatigue && Vitals.Fatigue <= 0) camp.Notify("푹 잤어요. 피로가 풀렸어요");
             int stage = Vitals.HungerNoticeStage;
             if (stage > hungerStage) camp.Notify(stage == 2 ? "굶주려서 체력이 줄고 있어요. 무엇이든 먹어야 해요" : "배가 고파요");
@@ -5710,12 +5734,27 @@ namespace ProjectCE.Features.Hunting
             {
                 torch.Light(torch.Left <= 0);
                 // 왼손으로 불을 붙여 오른손에 드는 동작. 횃불은 오른손(RightFist)에 붙어 있다.
-                StartUpperAct(SurvivorMotion.Activity.LightTorch);
+                if (torch.Lit) StartUpperAct(SurvivorMotion.Activity.LightTorch);
             }
             else if (!want && torch.Held) torch.Stow();
             PlayerFocus.TorchHeld = torch.Held;
             // 든 동안 오른팔을 횃불 든 자세로 올린다(SurvivorMotion의 팔 레이어).
             if (playerMotion != null) playerMotion.TorchArm = torch.Held ? 1 : 0;
+        }
+
+        // 폭풍우에 든 횃불이 꺼져 갈 때와 꺼졌을 때 한 번씩 알린다.
+        void TellTorchStorm()
+        {
+            if (torch == null || !torch.Held)
+            {
+                torchGuttering = torchOut = false;
+                return;
+            }
+            bool gutters = torch.Guttering, dark = !torch.Lit;
+            if (gutters && !torchGuttering) camp.Notify("폭풍우에 횃불이 꺼지려고 해요");
+            if (dark && !torchOut) camp.Notify("횃불이 폭풍우에 꺼졌어요. 쉼터 안에 들어가면 다시 켜져요");
+            torchGuttering = gutters;
+            torchOut = dark;
         }
 
         static readonly ResourceCost[] TorchCost = { new ResourceCost(ResourceType.Torch, 1) };
@@ -5776,6 +5815,8 @@ namespace ProjectCE.Features.Hunting
                 else if (camps.Count - (camps.Contains(camp) ? 1 : 0) >= _campfireLimit) reason = "모닥불은 본진 말고 " + _campfireLimit + "개까지 피울 수 있어요";
                 // 몸과는 겹쳐도 된다: 다 피우면 몸을 뒤로 뺀다(StepBackFromFire). 비비러 다가가 겹친다고 설치가 끊기던 문제(12-08).
                 else if (built && !BuiltFloorHolds(floor)) reason = "바닥 끝에 걸쳐요 (조금 안쪽에 놓기)";
+                else if (WorldWeather.Today == WeatherKind.Storm && WeatherCover.At(floor, Camp.RoofFrom, Camp.WallFrom, person) != CoverKind.Shelter)
+                    reason = "폭풍우에는 쉼터(지붕과 벽 3면) 안에서만 피울 수 있어요";
                 else if (built ? !OpenOnFloor(floor, person) : !OpenAround(floor)) reason = "다른 물체와 겹쳐요";
                 else
                 {
@@ -6220,6 +6261,7 @@ namespace ProjectCE.Features.Hunting
                 int left = supplies != null ? supplies.Get(ResourceType.Torch) : 0;
                 camp.Notify(left > 0 ? "횃불 하나가 다 탔어요 (남은 횃불 " + left + ")" : "횃불이 다 탔어요");
             }
+            TellTorchStorm();
             HangRats();
             shotWanted -= dt;
             FlyArrows(dt);

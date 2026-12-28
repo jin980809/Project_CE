@@ -34,6 +34,11 @@ namespace ProjectCE.Core
         /// <summary>꺼지면 안 타고, 켜면 연료를 먹는다(횃불을 넣어 두면 꺼짐).</summary>
         public bool Enabled { get; set; } = true;
 
+        /// <summary>쉼터 밖에서 폭풍우를 맞는 중(FireWeather). 곧 꺼지고, 그동안 장작을 넣을 수 없다.</summary>
+        public bool Battered { get; set; }
+        /// <summary>비바람에 약해진 정도(1이면 그대로). 불꽃과 빛만 줄고 연료는 그대로다.</summary>
+        public float Dimming { get; set; } = 1f;
+
         public bool Burning => Enabled && Fuel > 0;
         public bool Lit => Burning || (Enabled && KeepsEmber);
 
@@ -44,7 +49,7 @@ namespace ProjectCE.Core
             {
                 if (!Enabled) return 0;
                 if (Fuel <= 0) return KeepsEmber ? EmberStrength : 0;
-                return Mathf.Lerp(.3f, 1, Mathf.Clamp01(Fuel / WarnSeconds));
+                return Mathf.Lerp(.3f, 1, Mathf.Clamp01(Fuel / WarnSeconds)) * Dimming;
             }
         }
 
@@ -79,10 +84,21 @@ namespace ProjectCE.Core
             return Fuel <= 0;
         }
 
+        // 폭풍우에 꺼지는 빠르기. 남은 연료에 비례하는 몫과 일정한 몫이 있어, 가득 찬 불(20분)은 20초쯤, 갓 피운 불(3분)은 13초쯤에 꺼진다.
+        private const float BatterSeconds = 4f, BatterFuel = 2f;
+
+        /// <summary>
+        /// 폭풍우에 불이 꺼져 간다. 다 꺼진 순간 true. 연료만으로 정해지므로, 연료를 방장이 맞춰 주는 멀티에서도 PC마다 어긋나지 않는다.
+        /// </summary>
+        public bool Batter(float dt) => Tick(dt * (Fuel / BatterSeconds + BatterFuel));
+
         public void SetFuel(float seconds) => Fuel = Mathf.Clamp(seconds, 0, MaxFuel);
 
-        /// <summary>장작을 넣을 수 있는 개수(가득 차면 0).</summary>
-        public int WoodSpace => Feedable ? Mathf.FloorToInt((MaxFuel - Fuel) / WoodSeconds + .001f) : 0;
+        /// <summary>장작을 넣을 수 있는 개수(가득 차거나 폭풍우를 맞는 중이면 0).</summary>
+        public int WoodSpace => Feedable && !Battered ? Mathf.FloorToInt((MaxFuel - Fuel) / WoodSeconds + .001f) : 0;
+
+        /// <summary>WoodSpace가 0인 까닭.</summary>
+        public string FullText => Battered ? "폭풍우 때문에 불이 안 붙어요. 쉼터(지붕과 벽 3면) 안에서만 피울 수 있어요" : "장작이 가득해요";
 
         /// <summary>장작 count개를 넣는다. 실제로 넣은 개수를 돌려준다.</summary>
         public int AddWood(int count)
