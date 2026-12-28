@@ -78,12 +78,12 @@ namespace ProjectCE.Features.Inventory
         // 다 된 요리가 남아 있으면 더 넣을 수 없다.
         private bool Closed => _station.Pot.Now == CookingPot.Phase.Done;
 
-        // 가방의 이 칸이 냄비 몫인지. 장작은 냄비가 걸려 있어도 불로 간다.
+        // 가방의 이 칸이 냄비 몫인지. 땔감(장작·상한 음식)은 냄비가 걸려 있어도 불로 간다.
         private bool PotTakes(int index)
         {
             var slot = _bag.GetSlot(index);
             if (slot.Empty || _station.Pot == null) return false;
-            return slot.Type == ResourceType.StonePot || _station.Pot.Installed && slot.Type != ResourceType.Wood;
+            return slot.Type == ResourceType.StonePot || _station.Pot.Installed && !FireSource.IsFuel(slot.Type);
         }
 
         private void PutToPot(int index, int times)

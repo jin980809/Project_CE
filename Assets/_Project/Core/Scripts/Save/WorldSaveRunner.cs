@@ -145,6 +145,8 @@ namespace ProjectCE.Core
         {
             if (Session == null || _left) return;
 
+            // 아침에 바뀌는 것(상한 음식)이 다 바뀐 뒤를 저장한다.
+            WorldMorning.Tick();
             if (WorldClock.Day > _lastDay)
             {
                 // 하루가 바뀜(여러 날을 한 번에 건너뛰어도 아침 저장은 한 번).

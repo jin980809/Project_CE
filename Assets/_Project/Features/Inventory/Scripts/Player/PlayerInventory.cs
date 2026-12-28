@@ -42,6 +42,25 @@ namespace ProjectCE.Features.Inventory
 
         private Slot[] Slots => _slots ??= new Slot[QuickCount + _slotCount];
 
+        private void OnEnable() => WorldMorning.Came += Spoil;
+        private void OnDisable() => WorldMorning.Came -= Spoil;
+
+        // 아침: 날고기·날생선이 그 칸에서 그대로 상한 음식이 된다. 칸을 합치지 않아 놓아둔 자리가 흐트러지지 않는다.
+        private void Spoil()
+        {
+            var slots = Slots;
+            int spoiled = 0;
+            for (int i = 0; i < slots.Length; i++)
+            {
+                if (slots[i].Empty || !Spoilage.Spoils(slots[i].Type)) continue;
+                slots[i].Type = Spoilage.After(slots[i].Type);
+                spoiled += slots[i].Count;
+            }
+            if (spoiled == 0) return;
+            Changed?.Invoke();
+            Spoilage.TellMine(spoiled);
+        }
+
         public Slot GetSlot(int index) => Slots[index];
 
         public int UsedSlots

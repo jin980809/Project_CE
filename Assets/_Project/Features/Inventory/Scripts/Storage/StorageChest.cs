@@ -89,8 +89,37 @@ namespace ProjectCE.Features.Inventory
         }
 
         private void Awake() => _slots = new PlayerInventory.Slot[SlotCount];
-        private void OnEnable() => Chests.Add(this);
-        private void OnDisable() => Chests.Remove(this);
+        private void OnEnable()
+        {
+            Chests.Add(this);
+            WorldMorning.Came += OnMorning;
+        }
+
+        private void OnDisable()
+        {
+            Chests.Remove(this);
+            WorldMorning.Came -= OnMorning;
+        }
+
+        // 멀티에서는 방장이 바꿔서 내용을 다시 보낸다(LocalStorageSync).
+        private void OnMorning()
+        {
+            if (Net == null) Spoil();
+        }
+
+        /// <summary>안의 날고기·날생선을 상한 음식으로 바꾼다. 바뀐 것이 있으면 true.</summary>
+        public bool Spoil()
+        {
+            bool changed = false;
+            for (int i = 0; i < _slots.Length; i++)
+            {
+                if (_slots[i].Empty || !Spoilage.Spoils(_slots[i].Type)) continue;
+                _slots[i].Type = Spoilage.After(_slots[i].Type);
+                changed = true;
+            }
+            if (changed) Changed?.Invoke();
+            return changed;
+        }
 
         /// <summary>position에서 가장 가까운, UseRange 안의 상자. 없으면 null.</summary>
         public static StorageChest Nearest(Vector3 position)

@@ -149,11 +149,13 @@ namespace ProjectCE.Features.HostAuthority
             var types = new int[slots];
             var counts = new int[slots];
             var durabilities = new int[slots];
+            // 나가 있는 동안, 또는 이 가방을 적은 뒤 밤이 지났으면 날고기·날생선은 상해 있다.
+            bool overnight = saved.Day.HasValue && saved.Day.Value < WorldClock.Day;
             foreach (var item in saved.Bag ?? new List<SavedItem>())
             {
                 if (item == null || item.Slot < 0 || item.Slot >= slots || item.Count <= 0) continue;
                 if (!TryParse(item.Type, out var type)) continue;
-                types[item.Slot] = (int)type;
+                types[item.Slot] = (int)(overnight ? Spoilage.After(type) : type);
                 counts[item.Slot] = item.Count;
                 durabilities[item.Slot] = Math.Max(0, item.Durability ?? 0);
             }
@@ -183,6 +185,7 @@ namespace ProjectCE.Features.HostAuthority
             var recipes = saved.Recipes?.ToArray();
             if (recipes != null) player.Recipes = recipes;
             int seq = player.Restored(types, counts, vitals, Time.unscaledTime, durabilities);
+            player.BagDay = WorldClock.Day;
             conn.Send(new Msg.PlayerRestore
             {
                 Seq = seq,
@@ -201,7 +204,7 @@ namespace ProjectCE.Features.HostAuthority
 
         private static SavedPlayer FromLive(HostPlayer player)
         {
-            var saved = new SavedPlayer();
+            var saved = new SavedPlayer { Day = player.BagDay > 0 ? player.BagDay : (int?)null };
             for (int i = 0; i < player.Bag.SlotCount; i++)
             {
                 if (player.Bag.IsEmpty(i)) continue;
@@ -247,6 +250,10 @@ namespace ProjectCE.Features.HostAuthority
         {
             [JsonProperty("bag")]
             public List<SavedItem> Bag { get; set; } = new List<SavedItem>();
+
+            /// <summary>가방을 적은 날(며칠째). 12-28 전 저장본에는 없다(그때 것은 상하지 않은 것으로 본다).</summary>
+            [JsonProperty("day", NullValueHandling = NullValueHandling.Ignore)]
+            public int? Day { get; set; }
 
             [JsonProperty("worn", NullValueHandling = NullValueHandling.Ignore)]
             public List<string> Worn { get; set; }

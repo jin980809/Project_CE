@@ -28,6 +28,7 @@ namespace ProjectCE.Features.Inventory
                 case ResourceType.RoastMeat: return new Color(.55f, .32f, .15f);
                 case ResourceType.SmallRoastMeat: return new Color(.62f, .4f, .2f);
                 case ResourceType.BurntMeat: return new Color(.15f, .11f, .09f);
+                case ResourceType.SpoiledFood: return new Color(.42f, .43f, .24f);
                 case ResourceType.CampfireKit: return new Color(.8f, .38f, .15f);
                 case ResourceType.StonePot: return new Color(.46f, .47f, .45f);
                 case ResourceType.Spear: return new Color(.6f, .52f, .4f);

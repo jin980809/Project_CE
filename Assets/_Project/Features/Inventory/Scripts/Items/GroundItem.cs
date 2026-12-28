@@ -70,6 +70,9 @@ namespace ProjectCE.Features.Inventory
         /// </summary>
         public static System.Func<GroundItem, bool> BuryGate;
 
+        /// <summary>멀티: 아침에 상하는 것을 방장이 정해 알려 준다(LocalWorldSync). 각자 바꾸면 막 생긴 것의 종류가 PC마다 어긋날 수 있다.</summary>
+        public static bool SpoiledByHost { get; set; }
+
         /// <summary>섬의 물(IslandField가 넣는다). 없으면 물이 없는 것으로 본다.</summary>
         public static System.Func<IWaterMap> Water;
 
@@ -111,6 +114,7 @@ namespace ProjectCE.Features.Inventory
             PickupGate = null;
             CrackGate = null;
             BuryGate = null;
+            SpoiledByHost = false;
             Water = null;
         }
 
@@ -135,6 +139,22 @@ namespace ProjectCE.Features.Inventory
             Amount = amount;
             if (_visual != null) Destroy(_visual.gameObject);
             BuildVisual(amount);
+        }
+
+        /// <summary>날고기·날생선이면 상한 음식으로 바꾼다. 바뀌었으면 true. 남은 시간과 자리는 그대로다.</summary>
+        public bool Spoil()
+        {
+            if (!Spoilage.Spoils(Type)) return false;
+            Type = Spoilage.After(Type);
+            name = "Ground_" + Type;
+            if (_visual != null) Destroy(_visual.gameObject);
+            BuildVisual(Amount);
+            return true;
+        }
+
+        private void OnMorning()
+        {
+            if (!SpoiledByHost) Spoil();
         }
 
         /// <summary>at에서 튀어나오는 재료를 만듭니다. blockedFor가 있으면 그 사람에게는 잠깐 자동으로 줍히지 않습니다(내가 버린 것, <see cref="BlockFor"/>).</summary>
@@ -236,8 +256,17 @@ namespace ProjectCE.Features.Inventory
 
         public bool Arrived => Flying && _flyTime >= FlySeconds;
 
-        private void OnEnable() => Items.Add(this);
-        private void OnDisable() => Items.Remove(this);
+        private void OnEnable()
+        {
+            Items.Add(this);
+            WorldMorning.Came += OnMorning;
+        }
+
+        private void OnDisable()
+        {
+            Items.Remove(this);
+            WorldMorning.Came -= OnMorning;
+        }
 
         private void Update()
         {
@@ -445,7 +474,7 @@ namespace ProjectCE.Features.Inventory
             var holder = new GameObject("Model").transform;
             holder.SetParent(_visual, false);
             var visual = Instantiate(entry.Prefab, holder, false).transform;
-            CharacterDresser.DressItem(visual.gameObject, Type);
+            ItemHeldModels.Dress(visual.gameObject, Type);
             visual.localPosition = Vector3.zero;
             visual.localRotation = Quaternion.identity;
             // 줍기는 거리로 판정하므로 모델의 부딪힘은 끈다(플레이어가 걸려 넘어지지 않게).
