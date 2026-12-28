@@ -11,6 +11,7 @@ namespace ProjectCE.Features.Inventory
     /// 삽을 들고 있으면 팔 자리를 땅 위 원으로 미리 보여 준다(팔 수 있으면 노란색, 못 파면 빨간색, 파는 중이면 주황색).
     /// 12-22: 한 번 파면 흙이 1개 나온다(바닥에 떨어져 자동으로 줍는다). 흙을 들면 같은 원이 뜨고, 좌클릭을
     /// <see cref="TerrainDig.FillSeconds"/>초 누르고 있으면 흙 1개를 써서 그 자리 땅을 반대로 쌓아 올린다.
+    /// 12-28: 팔 자리에 그루터기가 있으면 땅은 파지 않고 그루터기만 파낸다. 한 번 더 누르면 그때부터 땅을 판다.
     /// 땅을 실제로 바꾸는 것은 섬(WorldGen)이 하고, 멀티면 방장이 허락한 뒤에 모두의 땅이 같이 바뀐다(<see cref="TerrainDig"/>).
     /// Quickbar가 붙인다.
     /// </summary>
@@ -29,6 +30,8 @@ namespace ProjectCE.Features.Inventory
         private PlayerInventory _inventory;
         // 지금 하는 일(또는 마지막으로 한 일)이 흙 쌓기인지.
         private bool _filling;
+        // 지금 파내는 그루터기. 땅을 파는 중이면 null.
+        private ResourceNode _stump;
         private static readonly ResourceCost[] SoilCost = { new ResourceCost(ResourceType.Soil, TerrainDig.SoilPerDig) };
         private readonly ToolPress _press = new ToolPress();
         private bool _canDigHere;
@@ -48,7 +51,7 @@ namespace ProjectCE.Features.Inventory
         {
             get
             {
-                if (_digging) return (_filling ? "흙 쌓는 중" : "땅 파는 중") + "  ·  좌클릭에서 손을 떼면 멈춥니다";
+                if (_digging) return (_filling ? "흙 쌓는 중" : _stump != null ? "그루터기 파내는 중" : "땅 파는 중") + "  ·  좌클릭에서 손을 떼면 멈춥니다";
                 return _hint;
             }
         }
@@ -103,7 +106,15 @@ namespace ProjectCE.Features.Inventory
                 ShowRing(_spot, RingDigging);
                 _progress += Time.deltaTime / (_filling ? TerrainDig.FillSeconds : TerrainDig.DigSeconds);
                 if (_progress < 1f) return;
+                var stump = _stump;
                 StopDig();
+                if (stump != null)
+                {
+                    // 그사이 다른 사람이 파냈으면 아무 일도 없다.
+                    if (stump.Uproot(transform.position)) WearShovel();
+                    _ringDirty = true;
+                    return;
+                }
                 // 그사이 누가 옆에 건물을 지었을 수도 있으니 끝날 때 한 번 더 본다.
                 if (!Can(_spot, _filling, out var reason)) ShowMessage(reason);
                 else if (_filling) Fill();
@@ -125,7 +136,16 @@ namespace ProjectCE.Features.Inventory
                 return;
             }
             var spot = TerrainDig.FrontOf(transform);
-            bool can = Can(spot, soil, out var why);
+            var root = shovel ? ResourceNode.StumpAt(spot) : null;
+            string why = null;
+            bool can;
+            if (root != null)
+            {
+                spot = root.transform.position;
+                can = !root.Felled;
+                if (!can) why = "쓰러진 통나무를 먼저 치워 주세요";
+            }
+            else can = Can(spot, soil, out why);
             ShowRing(spot, can ? RingOk : RingBlocked);
             bool start;
             if (soil)
@@ -138,12 +158,13 @@ namespace ProjectCE.Features.Inventory
             }
             else
             {
-                _hint = can ? "[좌클릭 길게] 땅 파기   [좌클릭] 공격" : why;
+                _hint = can ? "[좌클릭 길게] " + (root != null ? "그루터기 파내기" : "땅 파기") + "   [좌클릭] 공격" : why;
                 start = _press.Step(can && _canDigHere, mouse.leftButton.wasPressedThisFrame, mouse.leftButton.isPressed);
                 _canDigHere = can;
             }
             if (!start) return;
             _filling = soil;
+            _stump = root;
             _spot = spot;
             _progress = 0f;
             _digging = true;
@@ -157,12 +178,14 @@ namespace ProjectCE.Features.Inventory
         {
             if (!TerrainDig.Request(_spot)) return;
             // 다 팠을 때만 걸린 시간만큼 닳는다(손을 떼면 판 만큼이 사라지므로). 부탁을 보낸 뒤라야 방장이 삽을 볼 수 있다.
-            GetComponent<IHeldWear>()?.Wear(ResourceType.Shovel, TerrainDig.DigSeconds * ItemDurability.WorkPerSecond);
+            WearShovel();
             // 파낸 흙은 내 쪽으로 튀어나온다. 멀티면 부탁을 보낸 뒤에 만들어야, 방장이 파기를 거절했을 때 흙도 막는다.
             var toMe = Vector3.ProjectOnPlane(transform.position - _spot, Vector3.up).normalized;
             for (int i = 0; i < TerrainDig.SoilPerDig; i++)
                 GroundItem.Spawn(ResourceType.Soil, 1, _spot + Vector3.up * .5f, toMe * Random.Range(.8f, 1.4f) + Vector3.up * 2.2f);
         }
+
+        private void WearShovel() => GetComponent<IHeldWear>()?.Wear(ResourceType.Shovel, TerrainDig.DigSeconds * ItemDurability.WorkPerSecond);
 
         private void Fill()
         {
@@ -174,6 +197,7 @@ namespace ProjectCE.Features.Inventory
         private void StopDig()
         {
             _digging = false;
+            _stump = null;
             _progress = 0f;
             _worker?.StopDig();
         }

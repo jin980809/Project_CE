@@ -49,8 +49,9 @@ namespace ProjectCE.Core
         // 저장된 값이 밀리지 않게 항상 맨 뒤에 추가한다.
         Berry,
         PoisonBerry,
-        Mushroom,
-        PoisonMushroom,
+        // 버섯(12-28 GDD에서 삭제): 저장된 번호가 밀리지 않게 자리만 남긴다.
+        [System.Obsolete("게임에서 뺀 아이템")] Mushroom,
+        [System.Obsolete("게임에서 뺀 아이템")] PoisonMushroom,
         WorkbenchKit,
         StorageChestKit,
         // 텐트: 12-23 침대(BedKit)로 바꾸며 삭제. 번호 자리만 남긴다.
@@ -102,6 +103,8 @@ namespace ProjectCE.Core
         Soil,
         // 풀 침대(12-23): 작업대에서 나무·풀잎·줄로 만든다. 누우면 피로가 풀리고, 밤에 모두 누우면 아침이 된다.
         BedKit,
+        // 바나나(12-28): 바나나 나무에서 E로 따거나 베면 2개 나온다.
+        Banana,
         // ▲ 새 아이템은 여기(위 줄 바로 다음)에 번호 없이 추가한다. 아래 색 옷 뒤에 붙이면 번호가 6900번대로 이어진다.
 
         // 색·무늬만 다른 옷(12-16). 일반 아이템 번호와 섞이지 않게 6901번부터, 부위마다 20칸씩 쓴다.

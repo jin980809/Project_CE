@@ -9,7 +9,7 @@ namespace ProjectCE.Features.Construction
     public partial class ConstructionController
     {
         // 문 가장자리까지 이 거리(m) 안이고, 대략 문 쪽을 보고 있어야 한다.
-        private const float DoorReach = 1.8f;
+        private const float DoorReach = 1.5f;
         private BoardDoor _nearDoor;
         private readonly InteractOffer _doorOffer = new InteractOffer(InteractKind.Facility);
         // E로 여닫을 문에 흰 테두리(12-11).

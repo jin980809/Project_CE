@@ -50,8 +50,8 @@ namespace ProjectCE.Features.Hunting
             if (field == null) return;
             _states.Clear();
             var save = data?.ToObject<BushesSave>();
-            Read(save?.Cleared, true, field.BerryRegrowSeconds);
-            Read(save?.Touched, false, field.BerryRegrowSeconds);
+            Read(save?.Cleared, true, WorldClock.CycleSeconds);
+            Read(save?.Touched, false, WorldClock.CycleSeconds);
             field.RestoreBushStates(_states);
         }
 

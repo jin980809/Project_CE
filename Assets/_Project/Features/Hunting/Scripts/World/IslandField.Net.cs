@@ -36,7 +36,7 @@ namespace ProjectCE.Features.Hunting
         /// <summary>방장: 동물이 죽었다(번호, 맞은 방향, 맞은 자리).</summary>
         public event Action<long, Vector3, Vector3> AnimalKilled;
         /// <summary>방장: 멧돼지가 다른 참가자를 들이받았다(자리 번호, 멧돼지 위치, 미는 방향, 피해).</summary>
-        public event Action<int, Vector3, Vector3, float> PeerGored;
+        public event Action<int, Vector3, Vector3, float, bool> PeerGored;
         /// <summary>참가자: 동물을 맞혔다(번호, 맞은 방향, 맞은 자리).</summary>
         public event Action<long, Vector3, Vector3> HitRequested;
         /// <summary>참가자: 화살·칼이 이 근처에 떨어져 동물이 놀랄 자리.</summary>
@@ -122,21 +122,29 @@ namespace ProjectCE.Features.Hunting
         }
 
         // 멧돼지가 노린 사람이 다른 참가자면 그 사람 PC에 피해를 넘긴다. 맞았는지(무적 시간)는 그쪽이 정한다.
-        internal bool Gore(Vector3 from, Vector3 push, float damage, Vector3 target)
+        // charge: 멧돼지 돌진. 맞으면 들고 있던 연료통을 떨어뜨린다(GDD 4-1).
+        internal bool Gore(Vector3 from, Vector3 push, float damage, Vector3 target, bool charge = false)
         {
             // 벽·목책 너머의 사람은 물거나 들이받지 못한다(12-22).
             if (WallBetween(from, target)) return false;
             foreach (var p in peers)
                 if ((p.Position - target).sqrMagnitude < 1e-6f)
                 {
-                    PeerGored?.Invoke(p.Slot, from, push, damage);
+                    PeerGored?.Invoke(p.Slot, from, push, damage, charge);
                     return true;
                 }
-            return Gore(from, push, damage);
+            return GoreMe(from, push, damage, charge);
+        }
+
+        bool GoreMe(Vector3 from, Vector3 push, float damage, bool charge)
+        {
+            if (!Gore(from, push, damage)) return false;
+            if (charge) FuelCanRelease.DropMine?.Invoke();
+            return true;
         }
 
         /// <summary>참가자: 방장 화면의 멧돼지에게 들이받혔다.</summary>
-        public void ApplyGore(Vector3 from, Vector3 push, float damage) => Gore(from, push, damage);
+        public void ApplyGore(Vector3 from, Vector3 push, float damage, bool charge) => GoreMe(from, push, damage, charge);
 
         // 박치기 바위(GDD 4-1, Core RamTargets). 멧돼지는 방장에서만 움직이므로 방장에서만 불린다. 결과는 섬 생성 쪽이 모두에게 맞춘다.
         internal bool RamInto(Vector3 nose, Vector3 heading, float reach) => RamTargets.TryRam(nose, heading, reach);
@@ -231,7 +239,7 @@ namespace ProjectCE.Features.Hunting
                 if (critter.bird) point = critter.land;
             }
             // 상어(12-17): 던진 창 2, 화살 1.
-            else if (animal is PackCritters.Critter shark) died = packCritters != null && packCritters.HurtShark(shark, SharkDamageOf(blow), blow);
+            else if (animal is PackCritters.Critter shark) died = packCritters != null && packCritters.HurtShark(shark, MeleeDamage(blow), blow);
             long id = IdOf(animal);
             if (died && id != 0 && wildlifeRole == WildlifeRole.Host) AnimalKilled?.Invoke(id, blow, point);
             if (died) WildKilled?.Invoke(animal);
@@ -675,7 +683,7 @@ namespace ProjectCE.Features.Hunting
         {
             if (blade == null || velocity.sqrMagnitude < 1e-4f) return;
             RemoveRemoteSpear(key);
-            var s = new ThrownSpear { body = blade.CreateThrown(), tip = tip, velocity = velocity, ghost = true, paid = true, key = key };
+            var s = new ThrownSpear { body = blade.CreateThrown(), tip = tip, start = tip, velocity = velocity, ghost = true, paid = true, key = key };
             spears.Add(s);
             PlaceSpear(s);
             TrailSpear(s);
@@ -796,7 +804,7 @@ namespace ProjectCE.Features.Hunting
         Vector3Int pendingBush = new Vector3Int(int.MinValue, 0, 0);
 
         /// <summary>딴 덤불이 다시 열리는 시간(초).</summary>
-        public float BerryRegrowSeconds => (bushes ??= NewBushes()).RegrowSeconds;
+        public static float BerryRegrowSeconds => BerryBushes.RegrowSeconds;
 
         void TickBerries()
         {
@@ -827,7 +835,7 @@ namespace ProjectCE.Features.Hunting
                 return;
             }
             PickBerries(bush);
-            if (wildlifeRole == WildlifeRole.Host) BerryPicked?.Invoke(bushes.KeyOf(bush), bushes.RegrowSeconds);
+            if (wildlifeRole == WildlifeRole.Host) BerryPicked?.Invoke(bushes.KeyOf(bush), BerryRegrowSeconds);
         }
 
         /// <summary>방장: 참가자가 이 덤불을 따겠다고 했다. 아직 열려 있으면 비우고 true(그 사람이 딴다).</summary>

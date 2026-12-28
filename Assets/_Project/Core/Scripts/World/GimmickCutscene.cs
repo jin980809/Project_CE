@@ -53,8 +53,11 @@ namespace ProjectCE.Core
         /// <summary>연출이 화면을 가져가 있는 동안 true.</summary>
         public static bool Playing { get; internal set; }
 
+        /// <summary>엔딩 화면이 떠 있는 동안 true(탈출 기능이 적음).</summary>
+        public static bool EndingShown { get; set; }
+
         /// <summary>내 생존자가 보호받는 중(피해·출혈·허기를 받지 않음).</summary>
-        public static bool Protecting => Playing;
+        public static bool Protecting => Playing || EndingShown;
 
         /// <summary>지금 연출이 시간을 멈췄는지(혼자 할 때).</summary>
         public static bool Frozen { get; internal set; }

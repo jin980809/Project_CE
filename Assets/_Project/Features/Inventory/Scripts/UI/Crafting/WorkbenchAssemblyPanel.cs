@@ -15,7 +15,7 @@ namespace ProjectCE.Features.Inventory
     ///   가방에서 넣어 보며 알아낸다. 재료 칸 클릭으로 넣기는 없앴다.
     /// 12-15 사용자: 몇 가지가 드는지는 보이게 한다. 가운데 아래에 재료 종류 수만큼 물음표 동그라미를 두고, 맞는 재료를 넣으면 그 칸에 재료가 드러난다(우클릭으로 빼기).
     ///   한 번 만들어 본 제작법은 처음부터 재료와 필요한 개수를 보여 준다.
-    /// 12-22 사용자: 물음표 대신 드는 재료의 그림을 흐리게 보여 준다. 필요한 개수는 전처럼 만들어 본 것만 알려 준다.
+    /// 12-28 사용자(GDD 8-2): 안 만들어 본 제작법은 다시 물음표로 가린다(12-22의 흐린 그림은 뺌). 만들어 본 것은 재료와 개수를 보여 준다.
     /// 12-15 사용자: 한 번 만들어 본 것은 만들기 왼쪽의 - + 로 여러 개를 고른다. 재료도 그 배수만큼 넣어야 한다.
     /// - 다 넣으면 "만들기"가 켜지고, 누르면 바로 가방에 들어가며 가운데 모델은 없어진다(Crafter.TryCraftNow).
     /// 12-11 사용자: 넣은 재료는 가방에서 바로 빠지고, 만들지 않으면 돌려준다(창 닫기·다른 것 고르기·탭 바꾸기·작업대에서 멀어짐).
@@ -327,7 +327,7 @@ namespace ProjectCE.Features.Inventory
             if (_rotating && e.rawType == EventType.MouseUp) _rotating = false;
             if (shown && !_rotating && e.type == EventType.Repaint) _preview.Rotate(Time.unscaledDeltaTime * 12f);
 
-            // 재료 동그라미: 드는 재료 종류마다 하나. 넣기 전에는 그림이 흐리고, 맞는 재료를 넣으면 밝아지며 넣은 개수가 보인다.
+            // 재료 동그라미: 드는 재료 종류마다 하나. 안 만들어 본 것은 물음표이고, 맞는 재료를 넣으면 그 재료와 넣은 개수가 드러난다.
             // 필요한 개수는 만들어 본 제작법만 알려 주고, 다 넣은 재료만 테두리를 초록으로 바꾼다. 우클릭하면 가방으로 뺀다.
             float chipTop = _previewRect.yMax + pad;
             var row = new Rect(area.x + pad, chipTop, area.width - pad * 2, chipHeight);
@@ -348,12 +348,18 @@ namespace ProjectCE.Features.Inventory
                 Disc(ring, placed <= 0 ? new Color(1, 1, 1, .3f) : placed >= Need(recipe, type) * _batch ? Ready : Accent);
                 Disc(Shrink(ring, 3 * s), over ? SlotHover : ListColor);
                 int need = Need(recipe, type) * _batch;
-                ItemIcons.Draw(Shrink(ring, disc * .2f), type, placed > 0 ? 1f : .4f);
+                bool hidden = !known && placed <= 0;
+                if (hidden)
+                {
+                    _title.normal.textColor = Muted;
+                    GUI.Label(ring, "?", Centered(_title));
+                }
+                else ItemIcons.Draw(Shrink(ring, disc * .2f), type, placed > 0 ? 1f : .4f);
                 _count.normal.textColor = placed >= need ? Ready : Color.white;
                 if (known || placed > 0)
                     GUI.Label(new Rect(ring.x, ring.yMax - 19 * s, ring.width, 18 * s), known ? placed + "/" + need : placed.ToString(), _count);
                 if (!over) continue;
-                hover = ResourceTypeNames.Korean(type) + (known ? " " + need + "개 중 " + placed + "개 넣음" : placed > 0 ? " " + placed + "개 넣음" : "")
+                hover = hidden ? "아직 모르는 재료  ·  가방 칸을 좌클릭하거나 끌어 놓아 넣어 보기" : ResourceTypeNames.Korean(type) + (known ? " " + need + "개 중 " + placed + "개 넣음" : placed > 0 ? " " + placed + "개 넣음" : "")
                     + (placed > 0 ? "  ·  우클릭: 가방으로 빼기" : "  ·  가방 칸을 좌클릭하거나 끌어 놓아 넣기");
                 if (placed > 0 && e.type == EventType.MouseDown && e.button == 1)
                 {

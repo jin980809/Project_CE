@@ -21,7 +21,7 @@ namespace ProjectCE.Features.Dock
     public sealed partial class DockPractice : MonoBehaviour
     {
         // 섬의 값과 같게: ResourceGatherer 줍기 반경, LadderBuilder 설치 시간, IslandField 회수 시간·사다리 간격.
-        private const float PickupRadius = 2f, PickupHeight = 2f, PickupGap = .1f;
+        private const float PickupRadius = 2f, PickupHeight = 1.5f, PickupGap = .1f;
         private const float BuildSeconds = 4f, ReclaimSeconds = .5f, LadderClearance = 1.5f;
         private const float ProbeMove = .3f, ProbeTurn = 12f;
 

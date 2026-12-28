@@ -9,7 +9,7 @@ namespace ProjectCE.Features.Hunting
     // - 사다리는 벽 쪽으로 기울어 있어 몸도 사다리를 따라 비스듬히 올라간다(climbHeight는 사다리를 따라 잰 거리).
     // - 매달린 동안 W 오르기, S 내리기. 맨 위에서 W를 계속 누르면 꼭대기 면에 올라서고, 맨 아래에서 S면 땅에 내려선다.
     // - [E]를 다시 누르면 손을 놓아 그 자리에서 떨어진다. 맞아서 비틀거리거나 기절·경직되거나 물에 빠져도 손을 놓친다.
-    // - 매달린 동안은 걷기·점프·조준·공격·줍기·채집·제작을 하지 않는다. 연료통을 든 채로도 오를 수 있지만 걷기처럼 느려진다(6-5).
+    // - 매달린 동안은 걷기·점프·조준·공격·줍기·채집·제작을 하지 않는다. 연료통을 든 채로는 탈 수 없다(GDD 4-1).
     // - 오르기 클립은 움직인 높이만큼 돈다(SurvivorMotion.Climb). 멈추면 가던 쪽 다음 가로대까지 가서 손발을 딛고 선다.
     // - 꼭대기에 올라서고 꼭대기에서 잡을 때는 전용 클립(SurvivorMotion의 ClimbExit·ClimbEnter)을 틀고, 몸은 그 클립의 진행에 맞춰 옮긴다.
     //   바닥에서 잡고 내려설 때는 잠깐 옮겨 간다(ladderMove).
@@ -90,9 +90,10 @@ namespace ProjectCE.Features.Hunting
                 Climb(dt);
                 return;
             }
-            bool free = Application.isFocused && !PlayerFocus.CursorWanted && !PlayerFocus.AllyHeld && !Resting && !swimming
+            bool free = Application.isFocused && !PlayerFocus.CursorWanted && !PlayerFocus.HandsFull && !Resting && !swimming
                 && !Health.Fainted && !Picking && !butchering && !treating && !MovementLocked && !Stunned
                 && !Airborne && !ActionBusy;
+            TellFuelLadder();
             if (!free) return;
             nearLadder = NearestLadder(out nearLadderTop);
             if (nearLadder == null)
@@ -107,6 +108,16 @@ namespace ProjectCE.Features.Hunting
             if (UpdateLadderReclaim(dt) || !ladderOffer.Wins || !HuntInput.InteractTapped) return;
             GrabLadder(nearLadder, nearLadderTop);
             HuntInput.ConsumeInteract();
+        }
+
+        // 연료통을 든 채 사다리에 다가서면 왜 못 타는지 한 번 알린다. 멀어졌다 다시 오면 또 알린다.
+        bool fuelLadderTold;
+
+        void TellFuelLadder()
+        {
+            bool blocked = PlayerFocus.FuelCanHeld && !Health.Fainted && NearestLadder(out _) != null;
+            if (blocked && !fuelLadderTold) camp.Notify("연료통을 들고는 사다리를 탈 수 없어요");
+            fuelLadderTold = blocked;
         }
 
         FieldLadder NearestLadder(out bool fromTop)
@@ -220,8 +231,8 @@ namespace ProjectCE.Features.Hunting
                 LetGoLadder();
                 return;
             }
-            // 손을 놓친다: 맞아 비틀거림·기절·경직·물.
-            if (Stunned || swimming || Resting)
+            // 손을 놓친다: 맞아 비틀거림·기절·경직·물. 잡는 순간 연료통을 들게 됐을 때도.
+            if (Stunned || swimming || Resting || PlayerFocus.FuelCanHeld)
             {
                 LetGoLadder();
                 return;
@@ -239,7 +250,7 @@ namespace ProjectCE.Features.Hunting
             }
             float input = Application.isFocused && !PlayerFocus.MoveBlocked ? HuntInput.Move.y : 0f;
             float top = ladder.TopHold;
-            float step = ClimbSpeed * Vitals.MoveSpeedScale(PlayerFocus.FuelCanHeld) * dt;
+            float step = ClimbSpeed * Vitals.MoveSpeedScale(false) * dt;
             if (Mathf.Abs(input) > .1f)
             {
                 climbWay = Mathf.Sign(input);
@@ -331,8 +342,7 @@ namespace ProjectCE.Features.Hunting
             {
                 string up = climbHeight >= climbLadder.TopHold - FieldLadder.RungStep ? "[W] 올라서기" : "[W] 오르기";
                 string down = climbHeight <= .01f ? "[S] 내려서기" : "[S] 내려가기";
-                // 연료통을 들고 오르는 중이면 E는 통 내려놓기 몫이다(FuelCarrier가 안내).
-                return up + "   " + down + (PlayerFocus.FuelCanHeld ? "" : "   [E] 손 놓기");
+                return up + "   " + down + "   [E] 손 놓기";
             }
             if (nearLadder == null) return null;
             if (!ladderOffer.Wins) return null;

@@ -207,6 +207,7 @@ namespace ProjectCE.Features.LocalMulti
                 WatchShots();
                 ReportInstall();
                 ReportRescue();
+                ReportSight();
                 if (isServer)
                 {
                     WatchBase();
@@ -411,6 +412,45 @@ namespace ProjectCE.Features.LocalMulti
             _sentLeanPitch = pitch;
             _sentLeanYaw = yaw;
             CmdSetLean(pitch, yaw);
+        }
+
+        // 참가자가 보는 화면. 방장이 그 안에서 동물을 만들거나 치우지 않게(12-28) 방장에게만 알린다. 많이 바뀌었을 때만 SightInterval마다.
+        private const float SightInterval = .25f, SightDegrees = 3f, SightMove = .5f, SightReach = 30f;
+        private Vector3 _sightOffset, _sentSightOffset;
+        private Vector2 _sightAngles, _sentSightAngles, _sightSpan, _sentSightSpan;
+        private float _nextSight;
+
+        /// <summary>방장: 이 사람 카메라 자리·방향과 화면 절반의 가로·세로 탄젠트(아직 못 받았으면 0).</summary>
+        public Vector3 SightEye => transform.position + _sightOffset;
+        public Quaternion SightLook => Quaternion.Euler(_sightAngles.x, _sightAngles.y, 0f);
+        public Vector2 SightSpan => _sightSpan;
+
+        private void ReportSight()
+        {
+            if (isServer || Time.unscaledTime < _nextSight) return;
+            var cam = Camera.main;
+            if (cam == null) return;
+            var turn = cam.transform.eulerAngles;
+            var angles = new Vector2(turn.x, turn.y);
+            var offset = cam.transform.position - transform.position;
+            float tall = Mathf.Tan(cam.fieldOfView * .5f * Mathf.Deg2Rad);
+            var span = new Vector2(tall * cam.aspect, tall);
+            if (Mathf.Abs(Mathf.DeltaAngle(angles.x, _sentSightAngles.x)) < SightDegrees && Mathf.Abs(Mathf.DeltaAngle(angles.y, _sentSightAngles.y)) < SightDegrees
+                && (offset - _sentSightOffset).sqrMagnitude < SightMove * SightMove && (span - _sentSightSpan).sqrMagnitude < .0025f) return;
+            _nextSight = Time.unscaledTime + SightInterval;
+            _sentSightAngles = angles;
+            _sentSightOffset = offset;
+            _sentSightSpan = span;
+            CmdSetSight(offset, angles, span);
+        }
+
+        [Command]
+        private void CmdSetSight(Vector3 offset, Vector2 angles, Vector2 span)
+        {
+            if (!Finite(offset) || !Finite(angles) || !Finite(span)) return;
+            _sightOffset = Vector3.ClampMagnitude(offset, SightReach);
+            _sightAngles = angles;
+            _sightSpan = new Vector2(Mathf.Clamp(span.x, 0f, 5f), Mathf.Clamp(span.y, 0f, 3f));
         }
 
         [Command]
@@ -806,6 +846,8 @@ namespace ProjectCE.Features.LocalMulti
                 var field = Field;
                 int mask = field != null && field.StandMask != 0 ? field.StandMask : Physics.DefaultRaycastLayers;
                 _blood = new BloodTrail(mask);
+                // 방장이면 늑대가 이 사람의 핏자국도 맡는다.
+                if (field != null) field.AddPeerTrail(_blood);
             }
             var deck = _remoteDeck != null ? _remoteDeck.transform : null;
             var feet = deck != null ? deck.TransformPoint(_shownDeckPoint) : transform.position;
@@ -855,6 +897,7 @@ namespace ProjectCE.Features.LocalMulti
             _gear?.Dispose();
             _installView?.Dispose();
             _motion?.Dispose();
+            if (_field != null) _field.RemovePeerTrail(_blood);
             _blood?.Dispose();
         }
     }

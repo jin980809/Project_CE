@@ -15,8 +15,8 @@ namespace ProjectCE.Features.Hunting
         const float TorchReach = 2.2f, TorchReachHeight = 1.5f, TorchReclaimSeconds = .5f;
         // 벽에 건 횃불은 머리 위까지 손이 닿는다(TorchBuilder가 허락하는 높이보다 조금 넉넉하게).
         const float TorchReachUp = TorchBuilder.WallHeight + .3f;
-        // 세운 횃불 곁에서 든 것처럼 따뜻해지는 거리(m). 시트 TorchWarmRadius가 비어 있어 임시값.
-        const float TorchWarm = 3f;
+        // 세운 횃불이나 동료가 든 횃불 곁에서 목표 체온이 오르는 거리(m). 시트 GlobalConfig TorchWarmRadius(300 = 3m).
+        static float TorchWarm => (Tables.Config.TorchWarmRadius ?? 300) / 100f;
 
         TorchBuilder torchBuilder;
         PlacedTorch nearTorch, reclaimTorch;
@@ -49,6 +49,16 @@ namespace ProjectCE.Features.Hunting
         {
             foreach (var placed in PlacedTorch.All)
                 if (placed.Lit && (placed.transform.position - _player.position).sqrMagnitude < range * range) return true;
+            return false;
+        }
+
+        /// <summary>세운 횃불이나 횃불을 든 동료 곁이라 온기를 받는지. 저체온을 막아 주는 것은 내 손에 든 횃불뿐이다.</summary>
+        bool NearWarmTorch()
+        {
+            float range = TorchWarm;
+            if (NearPlacedTorch(range)) return true;
+            foreach (var ally in allies)
+                if (ally.TorchHeld && !ally.Down && ally.Root != null && (ally.Root.position - _player.position).sqrMagnitude < range * range) return true;
             return false;
         }
 

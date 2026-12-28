@@ -262,20 +262,22 @@ namespace ProjectCE.Features.Inventory
         }
 
         // 죽은 자리에 칸마다 한 묶음씩 둘레로 쏟는다. 누구든 가까이 가면(2m) 자동으로 줍는다.
-        public int DropAll(Vector3 at, float seconds)
+        public int DropAll(Vector3 at, float seconds) => DropExcept(at, null, seconds);
+
+        public int DropExcept(Vector3 at, Predicate<ResourceType> keep, float seconds)
         {
             var slots = Slots;
             int dropped = 0;
             for (int i = 0; i < slots.Length; i++)
             {
-                if (slots[i].Empty) continue;
+                if (slots[i].Empty || keep != null && keep(slots[i].Type)) continue;
                 float angle = dropped * 2.4f;
                 var outward = new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle));
                 GroundItem.Spawn(slots[i].Type, slots[i].Count, at + Vector3.up * .6f, outward * UnityEngine.Random.Range(1f, 2.2f) + Vector3.up * 3f,
                     lifeSeconds: seconds, durability: slots[i].Durability);
+                slots[i] = default;
                 dropped++;
             }
-            Array.Clear(slots, 0, slots.Length);
             Changed?.Invoke();
             return dropped;
         }

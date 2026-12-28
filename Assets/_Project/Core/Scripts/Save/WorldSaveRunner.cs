@@ -197,7 +197,8 @@ namespace ProjectCE.Core
         {
             try
             {
-                Save(morning: false);
+                // 이미 나가며 저장했으면(탈출 성공 포함) 그 저장본을 덮지 않는다.
+                if (!_left) Save(morning: false);
                 var upload = Session.UploadPendingAsync();
                 await Task.WhenAny(upload, Task.Delay(TimeSpan.FromSeconds(_quitUploadTimeoutSeconds)));
                 if (upload.IsFaulted) Debug.LogWarning("[WorldSaveRunner] 종료 전 올리기 실패(다음에 열 때 다시 올림): " + upload.Exception?.GetBaseException().Message);

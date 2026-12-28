@@ -397,7 +397,7 @@ namespace ProjectCE.Features.UI
             DrawDayMarker(view, s);
             // 버틴 날 수(12-22): 하늘 띠 바로 위 가운데.
             if (WorldClock.Running) GameUi.Prompt(new Vector2(view.center.x, view.y - (DomeOut + 17) * s), WorldClock.Day + "일차 · " + WorldWeather.Korean(WorldWeather.Today), 11);
-            GameUi.KeyCap(new Vector2(view.x - 2 * s, view.yMax - 14 * s), "N", 10); // 지도 키(설정에서 바꾸면 따라 바뀐다)
+            GameUi.KeyCap(new Vector2(view.x - 2 * s, view.yMax - 14 * s), "M", 10); // 지도 키(설정에서 바꾸면 따라 바뀐다)
         }
 
         // 낮밤(12-21 피드백 그림): 미니맵 테두리 위에 반달 모양 하늘 띠를 얹고, 그 띠 안을 해·달이 지나간다.
@@ -688,7 +688,7 @@ namespace ProjectCE.Features.UI
             DrawPins(view, world, s, true);
             if (view.Contains(ToScreen(view, world, status.Position))) DrawArrow(view, world, status.Position, s);
 
-            // 아래 띠: 왼쪽(나침반 그림 오른쪽)부터 범례, 가운데 조작 안내, 오른쪽 [N] / [Esc] 와 닫기(X).
+            // 아래 띠: 왼쪽(나침반 그림 오른쪽)부터 범례, 가운데 조작 안내, 오른쪽 [M] / [Esc] 와 닫기(X).
             var foot = new Rect(box.x + ChartFooter.x * k, box.y + ChartFooter.y * k, ChartFooter.width * k, ChartFooter.height * k);
             float closeSize = Mathf.Min(foot.height * .8f, 24 * s);
             var closeRect = new Rect(foot.xMax - closeSize, foot.center.y - closeSize * .5f, closeSize, closeSize);
@@ -699,8 +699,8 @@ namespace ProjectCE.Features.UI
             x -= escW;
             GameUi.KeyCap(new Vector2(x, foot.center.y), "Esc");
             GameUi.Text(new Rect(x - 12 * s, foot.y, 12 * s, foot.height), "/", 10, ChartInk);
-            x -= 12 * s + GameUi.KeyCapWidth("N");
-            GameUi.KeyCap(new Vector2(x, foot.center.y), "N");
+            x -= 12 * s + GameUi.KeyCapWidth("M");
+            GameUi.KeyCap(new Vector2(x, foot.center.y), "M");
 
             float lx = foot.x;
             // 12-21 피드백: 범례는 내 위치와 핀만, 나머지 자리에는 지도·핀 조작법(시안 UI_22_Map 아래 줄).
@@ -749,7 +749,7 @@ namespace ProjectCE.Features.UI
             var world = FullWorld(area);
             GameUi.Panel(box);
 
-            // 머리줄(시안 20): 왼쪽 지도 아이콘 + "섬 지도", 오른쪽 [N] / [Esc] 와 닫기(X) 단추.
+            // 머리줄(시안 20): 왼쪽 지도 아이콘 + "섬 지도", 오른쪽 [M] / [Esc] 와 닫기(X) 단추.
             // 12-21: 인게임 시안 묶음(Headers/Map, Controls/Close)을 다른 창과 같이 쓴다.
             var top = new Rect(box.x + pad, box.y + pad - 4 * s, view.width, head - 10 * s);
             float iconW = GameUi.HeaderIcon(new Rect(top.x - 6 * s, top.y, top.width, top.height), "Map");
@@ -763,8 +763,8 @@ namespace ProjectCE.Features.UI
             x -= escW + 6 * s;
             GameUi.KeyCap(new Vector2(x, top.center.y), "Esc");
             GameUi.Text(new Rect(x - 12 * s, top.y, 12 * s, top.height), "/", 10, Muted);
-            x -= 12 * s + GameUi.KeyCapWidth("N");
-            GameUi.KeyCap(new Vector2(x, top.center.y), "N");
+            x -= 12 * s + GameUi.KeyCapWidth("M");
+            GameUi.KeyCap(new Vector2(x, top.center.y), "M");
             // 확대 중이면 배율과 조작 안내.
             string zoomText = fullZoom > 1.01f ? "x" + fullZoom.ToString("0.0") + "   드래그: 이동 · 휠: 확대/축소" : "휠: 확대 · 드래그: 이동";
             GameUi.Text(new Rect(top.x + iconW + 80 * s, top.y, view.width * .5f, top.height), zoomText, 10, GameUi.Faint, TextAnchor.MiddleLeft);

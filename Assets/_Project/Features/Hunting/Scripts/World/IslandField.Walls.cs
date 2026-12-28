@@ -18,11 +18,7 @@ namespace ProjectCE.Features.Hunting
         static readonly RaycastHit[] wallHits = new RaycastHit[32];
         static readonly Collider[] wallOverlaps = new Collider[32];
 
-        static bool IsBuilt(Collider c)
-        {
-            var part = c.GetComponentInParent<IConstructionTraversal>();
-            return part != null ? part.IsSolidConstruction : c.GetComponentInParent<IDemolishable>() != null;
-        }
+        static bool IsBuilt(Collider c) => Shelter.IsBuilt(c);
 
         static bool AnyBuilt(int count)
         {
@@ -149,6 +145,36 @@ namespace ProjectCE.Features.Hunting
             if (target is ConstructionSite site) BreakSite(site);
             else ((IDemolishable)target).Demolish();
             return true;
+        }
+
+        /// <summary>보통 늑대·멧돼지가 하나를 부수는 데 걸리는 시간(초, GDD 6-3)과, 막힌 채 부술 것도 못 찾으면 포기하는 시간.</summary>
+        internal const float GnawSeconds = 20f, GnawIdle = 10f;
+
+        /// <summary>길을 막은 것을 조금씩 부수는 시간. 물거나 들이받을 때마다 Strike를 부르고, true면 그때 부순다(Smash).</summary>
+        internal struct GnawWatch
+        {
+            // 물기와 물기 사이가 이보다 벌어지면 처음부터 다시 센다(초).
+            const float Break = 5f;
+            float start, last;
+            bool on;
+
+            internal bool Strike(float now)
+            {
+                if (!on || now - last > Break) start = now;
+                on = true;
+                last = now;
+                if (now - start < GnawSeconds) return false;
+                on = false;
+                return true;
+            }
+        }
+
+        /// <summary>아직 부서지지 않은 것을 물거나 들이받을 때 조각을 조금 튀긴다.</summary>
+        internal static void ChipWall(Vector3 feet, Vector3 way, float reach)
+        {
+            if (!FindSmash(feet, way, reach, out var target, out var at)) return;
+            var look = target.GetComponentInChildren<Renderer>();
+            if (look != null) StrikeChips.Burst(at, way, look.sharedMaterial, 4, .06f);
         }
 
         // 위에 얹힌 부품이 공중에 남지 않게 먼저 부순다. 목책은 붙은 판자까지 같이 없어진다(RemoveForPeer).

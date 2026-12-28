@@ -51,6 +51,7 @@ namespace ProjectCE.Features.LocalMulti
             GroundItem.Spawned += OnLocalSpawn;
             GroundItem.PickupGate = AllowPickup;
             GroundItem.CrackGate = AllowCrack;
+            ResourceNode.BananaGate = AllowBananas;
             TerrainDig.RequestGate = RequestDig;
             GroundItem.BuryGate = BuryItem;
         }
@@ -67,6 +68,7 @@ namespace ProjectCE.Features.LocalMulti
             GroundItem.Spawned -= OnLocalSpawn;
             if (GroundItem.PickupGate == (System.Func<GroundItem, bool>)AllowPickup) GroundItem.PickupGate = null;
             if (GroundItem.CrackGate == (System.Func<GroundItem, bool>)AllowCrack) GroundItem.CrackGate = null;
+            if (ResourceNode.BananaGate == (System.Func<ResourceNode, bool>)AllowBananas) ResourceNode.BananaGate = null;
             if (TerrainDig.RequestGate == (System.Func<DigSpot, bool>)RequestDig) TerrainDig.RequestGate = null;
             if (GroundItem.BuryGate == (System.Func<GroundItem, bool>)BuryItem) GroundItem.BuryGate = null;
             if (Instance == this) Instance = null;
@@ -130,7 +132,7 @@ namespace ProjectCE.Features.LocalMulti
 
         private static Msg.NodeWorked StateOf(int id, ResourceNode node) => new Msg.NodeWorked
         {
-            NodeId = id, Standing = node.Available, Pieces = node.Pieces > 0 ? node.Pieces : 0, Yaw = node.StateYaw, From = -1,
+            NodeId = id, Standing = node.Available, Pieces = node.SharedPieces, Yaw = node.StateYaw, From = -1,
         };
 
         private void OnLocalSpawn(GroundItem item, Vector3 velocity)
@@ -142,7 +144,7 @@ namespace ProjectCE.Features.LocalMulti
             NetworkClient.Send(new Msg.ItemSpawned
             {
                 Id = id, Type = (int)item.Type, Amount = item.Amount, Position = item.transform.position, Velocity = velocity,
-                Durability = item.Durability,
+                Durability = item.Durability, Life = item.RemainingLife,
             });
         }
 
@@ -185,6 +187,31 @@ namespace ProjectCE.Features.LocalMulti
             return false;
         }
 
+        // 바나나 따기(12-28): 방장은 바로, 참가자는 방장이 허락하면(OnBananaPick) 딴다.
+        private bool AllowBananas(ResourceNode node)
+        {
+            if (!NetworkClient.isConnected || NetworkServer.active) return true;
+            if (_nodeIds.Count == 0) IndexNodes();
+            if (_nodeIds.TryGetValue(node, out int id)) NetworkClient.Send(new Msg.BananaPick { NodeId = id });
+            return false;
+        }
+
+        private static void OnServerBananaPick(NetworkConnectionToClient conn, Msg.BananaPick msg)
+        {
+            var node = Instance?.FindNode(msg.NodeId);
+            if (!HostAuthority.HostAuthorityServer.AllowBananas(conn, node)) return;
+            // 딴 것은 GimmickStates로 모두에게 알려진다.
+            node.MarkBananasPicked();
+            conn.Send(msg);
+        }
+
+        private static void OnBananaPick(Msg.BananaPick msg)
+        {
+            var node = Instance?.FindNode(msg.NodeId);
+            var survivor = LocalIslandBootstrap.LocalSurvivor;
+            if (node != null && survivor != null && survivor.TryGetComponent<ResourceGatherer>(out var gatherer)) gatherer.TakeBananas(node);
+        }
+
         // ---- 늦게 들어온 사람 ----
 
         /// <summary>방장: 막 준비된 참가자에게 지금 섬 상태를 보낸다.</summary>
@@ -204,7 +231,7 @@ namespace ProjectCE.Features.LocalMulti
                 nodeIds.Add(pair.Value);
                 remaining.Add(pair.Key.RespawnRemaining);
                 standing.Add(pair.Key.Available);
-                pieces.Add(pair.Key.Pieces > 0 ? pair.Key.Pieces : 0);
+                pieces.Add(pair.Key.SharedPieces);
                 yaws.Add(pair.Key.StateYaw);
             }
             conn.Send(new Msg.NodeSnapshot
@@ -275,6 +302,7 @@ namespace ProjectCE.Features.LocalMulti
             NetworkServer.ReplaceHandler<Msg.ItemClaim>(OnServerItemClaim);
             NetworkServer.ReplaceHandler<Msg.ItemCrack>(OnServerItemCrack);
             NetworkServer.ReplaceHandler<Msg.DigRequest>(OnServerDig);
+            NetworkServer.ReplaceHandler<Msg.BananaPick>(OnServerBananaPick);
         }
 
         /// <summary>모두(방장 포함): 방장이 보내는 메시지 처리기. 클라이언트가 켜질 때 부른다.</summary>
@@ -289,6 +317,7 @@ namespace ProjectCE.Features.LocalMulti
             NetworkClient.ReplaceHandler<Msg.ItemTaken>(OnItemTaken);
             NetworkClient.ReplaceHandler<Msg.ItemCracked>(OnItemCracked);
             NetworkClient.ReplaceHandler<Msg.ItemSnapshot>(OnItemSnapshot);
+            NetworkClient.ReplaceHandler<Msg.BananaPick>(OnBananaPick);
             NetworkClient.ReplaceHandler<Msg.DigApplied>(OnDigApplied);
             NetworkClient.ReplaceHandler<Msg.DigSnapshot>(OnDigSnapshot);
             NetworkClient.ReplaceHandler<Msg.FillRefused>(OnFillRefused);
@@ -366,8 +395,12 @@ namespace ProjectCE.Features.LocalMulti
                 return;
             }
             msg.From = SlotOf(conn);
+            // 이상한 수명은 기본으로(0). 가장 긴 것은 기절해 쏟은 5분이다.
+            if (!(msg.Life > 0f && msg.Life <= MaxItemLife)) msg.Life = 0f;
             NetworkServer.SendToReady(msg);
         }
+
+        private const float MaxItemLife = 600f;
 
         private static void OnServerItemClaim(NetworkConnectionToClient conn, Msg.ItemClaim msg)
         {
@@ -528,7 +561,7 @@ namespace ProjectCE.Features.LocalMulti
         {
             var sync = Instance;
             if (sync == null || msg.From == LocalSession.Slot || sync._items.ContainsKey(msg.Id)) return;
-            sync._items[msg.Id] = GroundItem.SpawnRemote(msg.Id, (ResourceType)msg.Type, msg.Amount, msg.Position, msg.Velocity, durability: msg.Durability);
+            sync._items[msg.Id] = GroundItem.SpawnRemote(msg.Id, (ResourceType)msg.Type, msg.Amount, msg.Position, msg.Velocity, msg.Life, msg.Durability);
         }
 
         private static void OnItemTaken(Msg.ItemTaken msg)

@@ -32,8 +32,8 @@ namespace ProjectCE.Features.Hunting
             }
         }
 
-        // 연료통이나 동료를 두 손으로 들고 있으면 달리지 않는다(12-09).
-        public static bool Run => Keys != null && GameKeys.Held(GameAction.Run) && !PlayerFocus.HandsFull;
+        // 동료를 업으면 달리지 않는다. 연료통은 들고도 달릴 수 있다(GDD 4-1, 12-28).
+        public static bool Run => Keys != null && GameKeys.Held(GameAction.Run) && !PlayerFocus.AllyHeld;
 
 #if UNITY_EDITOR
         // 테스트용(에디터에서만): F11 = HP 깎기. F10 시간 빨리 감기와 나란히 둔다.
@@ -62,8 +62,6 @@ namespace ProjectCE.Features.Hunting
         public static bool RotateHeld => Keys != null && (Keys.leftAltKey.isPressed || Keys.rightAltKey.isPressed);
         // Alt 누른 채 휠 클릭: 카메라 기본값. 휠 클릭만 하면 핑(나중)과 겹치므로 Alt와 함께 쓴다(FollowCamera가 Alt를 확인).
         public static bool ResetViewPressed => Buttons != null && Buttons.middleButton.wasPressedThisFrame;
-        // V: 쿼터뷰 ↔ 3인칭 시점 전환.
-        public static bool ViewTogglePressed => Keys != null && GameKeys.Pressed(GameAction.View);
 
         // E = 상호작용(기획서 조작표). 짧게 눌렀다 떼면 줍기·모닥불(고기 굽기/꺼내기, 장작 넣기), 길게 누르면 손질.
         // 짧게/길게를 가르려고 줍기는 뗄 때 일어난다. Tick을 매 프레임 한 번 불러야 한다(IslandField.Update 처음).

@@ -305,7 +305,7 @@ namespace ProjectCE.Features.Hunting
         // 무리가 서식지(가운데에서 밤 150m)를 돌아다니므로 그보다 넓게 본다(12-17).
         const float ScatterRadius = 180, ReturnFrom = 45, DenCheck = .5f;
         const float ChaseDayDefault = 100, ChaseNightDefault = 150;
-        const int ChaseMin = 2, ChaseMax = 4;
+        const int ChaseMin = 2;
         readonly List<FieldWolf> denWolves = new List<FieldWolf>();
         int denFled;
         bool denReturned;
@@ -412,7 +412,7 @@ namespace ProjectCE.Features.Hunting
             GimmickStates.Set(GimmickKeys.WolfAlphaId, 0);
             var den = TryDen(out var centre) ? centre : alpha.Body.position;
             field.ScatterWolves(den, ScatterRadius, denWolves);
-            denFled = Mathf.Clamp(denWolves.Count, ChaseMin, ChaseMax);
+            denFled = Mathf.Max(denWolves.Count, ChaseMin);
             denReturned = false;
         }
 
@@ -432,6 +432,8 @@ namespace ProjectCE.Features.Hunting
                 return;
             }
             boss.HelpReady = false;
+            // 체력이 절반 아래로 떨어진 뒤부터 거든다(GDD 6-3). 그 전에는 순찰 팀이 제 구역만 지킨다(TickSectorGuard).
+            if (helpPack == null && boss.HealthShare >= .5f) return;
             if (Living(helpPack) == 0)
             {
                 helpPack = null;
@@ -619,6 +621,8 @@ namespace ProjectCE.Features.Hunting
                     away = away.sqrMagnitude > 1e-4f ? away.normalized : Vector3.forward;
                     field.SpawnChasers(den + away * ReturnFrom, den, reach, missing, denWolves);
                 }
+                // 남은 무리 전체가 울부짖고 쫓아온다(GDD 6-3).
+                foreach (var w in denWolves) w.Cry();
             }
             foreach (var w in denWolves) w.Summon(carrier);
         }
