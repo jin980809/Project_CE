@@ -297,14 +297,28 @@ namespace ProjectCE.Features.Outgame
         internal void JoinRunningIsland()
         {
             Current = OutgameStep.InGame;
-            NotifyChanged();
             StartCoroutine(LaunchIsland());
+            NotifyChanged();
         }
 
         // 대기실 → 섬 (T01). 대기실 접속을 닫고 로비 씬을 연다. 로비 씬의 섬 접속(LocalMulti)이 SessionLaunch를 읽어
         // 방장은 같은 월드로 방을 다시 열고, 참가자는 같은 방장에게 다시 접속한다. 그 뒤 섬 씬으로 가는 건 지금 로컬 멀티와 같다.
         private System.Collections.IEnumerator LaunchIsland()
         {
+            // 선착장에서 비행기가 떠나는 장면(DockDeparture). 접속은 그대로 두고, 모두 같은 시간만큼 본 뒤 넘어간다.
+            if (Dock.CanDepart)
+            {
+                _departing = true;
+                yield return new WaitForSecondsRealtime(DockLobby.DepartSeconds);
+                _departing = false;
+                if (Current != OutgameStep.InGame)
+                {
+                    yield break; // 보는 동안 방장이 나감
+                }
+
+                NotifyChanged();
+            }
+
             // 방장은 "출발" 상태가 참가자들에게 도착할 시간을 준 뒤 닫는다. 바로 닫으면 참가자는 끊김으로 받는다.
             if (Room.IsHost)
             {
@@ -320,7 +334,13 @@ namespace ProjectCE.Features.Outgame
             SceneManager.LoadScene(_islandLobbyScene);
         }
 
-        private const float HostLaunchDelay = 1f;
+        // 출발 장면이 길어진 만큼 PC마다 끝나는 때가 더 어긋날 수 있어 1초에서 늘렸다.
+        private const float HostLaunchDelay = 2f;
+
+        private bool _departing;
+
+        /// <summary>선착장에서 비행기가 떠나는 장면을 보여 주는 중. 이때는 로딩 화면으로 가리지 않는다.</summary>
+        public bool Departing => _departing && Current == OutgameStep.InGame;
 
         // ================= 끊김 처리 =================
 

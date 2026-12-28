@@ -51,7 +51,12 @@ namespace ProjectCE.Features.Dock
 
         /// <summary>내 자리와 동작. 다른 PC에 이대로 보인다.</summary>
         public DockPose Pose => new DockPose(transform.position, transform.eulerAngles.y,
-            DockAvatar.Pack(_swimming ? SurvivorMotion.Activity.Swim : LadderMotion, Airborne && !Climbing));
+            DockAvatar.Pack(BodyMotion, Airborne && !Climbing), Flags);
+
+        /// <summary>받은 사다리 연습 도장과 손에 든 것(DockPractice의 비트). DockPractice가 채운다.</summary>
+        public byte Flags { get; set; }
+
+        private SurvivorMotion.Activity BodyMotion => _swimming ? SurvivorMotion.Activity.Swim : Climbing ? LadderMotion : BenchMotion;
 
         /// <summary>옷을 갈아입는다. 켜지기 전에 불러도 된다.</summary>
         public void Wear(CharacterLook look)
@@ -146,7 +151,7 @@ namespace ProjectCE.Features.Dock
             var before = transform.position;
             var keys = control ? HuntInput.Move : Vector2.zero;
             var input = Vector3.ClampMagnitude(new Vector3(keys.x, 0f, keys.y), 1f);
-            if (TickLadder(control, dt)) input = Vector3.zero;
+            if (TickBench(control, dt) || TickLadder(control, dt)) input = Vector3.zero;
             else
             {
                 UpdateSwimming();
@@ -191,14 +196,14 @@ namespace ProjectCE.Features.Dock
         // 안내 모양과 자리는 섬(IslandField.DrawHints)과 같다: E는 사다리 옆에 동그랗게, 오르는 중 조작은 아래 알약으로.
         private void OnGUI()
         {
-            if (Event.current.type != EventType.Repaint || GameUi.Covered || DockLobby.Room is { MenuOpen: true }) return;
+            if (Event.current.type != EventType.Repaint || GameUi.Covered || DockLobby.WindowOpen || DockLobby.Room is { MenuOpen: true }) return;
             if (Climbing)
             {
                 if (_step == LadderStep.Hold) GameUi.Prompt(new Vector2(Screen.width * .5f, Screen.height * .72f + 16f * Mathf.Max(1f, Screen.height / 720f)), ClimbHint);
                 return;
             }
 
-            if (_nearLadder == null) return;
+            if (DrawBenchHint() || _nearLadder == null) return;
             string label = _nearTop ? "사다리 내려가기" : "사다리 타기";
             // 사다리가 화면 밖(카메라 뒤)이면 내 어깨 옆에 띄운다.
             if (!GameUi.WorldKey(_nearLadder.transform, "E", false, label)) GameUi.WorldKey(transform.position + Vector3.up * 1.2f, "E", false, label);
@@ -210,7 +215,14 @@ namespace ProjectCE.Features.Dock
             // 대기실일 때는 메뉴가 열렸는지에 따른다(Esc는 OutgameDock이 받는다).
             if (DockLobby.Room != null)
             {
-                LockCursor(!DockLobby.Room.MenuOpen);
+                LockCursor(!DockLobby.Room.MenuOpen && !DockLobby.WindowOpen);
+                return;
+            }
+
+            if (DockLobby.WindowOpen)
+            {
+                LockCursor(false);
+                if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame) DockLobby.WindowOpen = false;
                 return;
             }
 
@@ -231,6 +243,7 @@ namespace ProjectCE.Features.Dock
             var spawn = _site.Spawn(Mathf.Max(0, _seat));
             if (spawn == null) return;
             _ladder = null;
+            _seatSlot = -1;
             _swimming = false;
             Teleport(spawn.position, Quaternion.Euler(0f, spawn.eulerAngles.y, 0f));
         }
@@ -323,12 +336,13 @@ namespace ProjectCE.Features.Dock
             _blend = Mathf.MoveTowards(_blend, walking && !_swimming ? 1f : 0f, dt * 8f);
             _runBlend = Mathf.MoveTowards(_runBlend, walking && _running ? 1f : 0f, dt * 6f);
             _swimDrive = Mathf.MoveTowards(_swimDrive, _swimming ? Mathf.Clamp01(travel.magnitude / (SwimSpeed * dt)) : 0f, dt * 3f);
-            _motion.Want = _swimming ? SurvivorMotion.Activity.Swim : LadderMotion;
+            _motion.Want = BodyMotion;
             _motion.ActivityRate = _swimming ? Mathf.Lerp(.6f, 1f, _swimDrive) : 1f;
             _motion.SwimDrive = _swimDrive;
             _motion.SwimVertical = !_swimming || !control ? 0f : HuntInput.DiveHeld ? -1f : HuntInput.SwimUpHeld ? 1f : 0f;
             if (Climbing) _motion.SetLadder(_ladder, transform.position, dt);
             _motion.Tick(dt, transform.InverseTransformDirection(travel), _blend, _runBlend, Airborne);
+            _avatar.Hold((Flags & DockPractice.HeldLadder) != 0 && !Climbing && !_swimming);
         }
     }
 }

@@ -173,7 +173,7 @@ namespace ProjectCE.Features.Outgame
             }
 
             RefreshWardrobe(launching, dock, menu);
-            SetActive(_launching, launching);
+            SetActive(_launching, launching && !Flow.Departing);
         }
 
         private void RefreshWardrobe(bool launching, bool dock, bool menu)
