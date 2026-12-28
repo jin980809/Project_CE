@@ -39,6 +39,7 @@ namespace ProjectCE.Features.LocalMulti
                 else if (isClient)
                 {
                     ShowRemoteShoes();
+                    if (_pack != null) _pack.SetRollColor(NameColor);
                     DressModel(_travelOutfit, CharacterLook.Unpack(_look));
                 }
                 yield return wait;
@@ -57,6 +58,8 @@ namespace ProjectCE.Features.LocalMulti
         {
             var survivor = LocalIslandBootstrap.LocalSurvivor;
             if (survivor == null) return;
+            if (_pack == null) _pack = SurvivorPack.Of(survivor);
+            if (_pack != null) _pack.SetRollColor(NameColor);
             if (_lookEquipment == null) _lookEquipment = survivor.GetComponentInChildren<PlayerEquipment>();
             if (_lookEquipment != null)
                 DressModel(survivor.GetComponentInChildren<SurvivorOutfit>(true), CosmeticItems.LookOf(_lookEquipment.CaptureWorn()));

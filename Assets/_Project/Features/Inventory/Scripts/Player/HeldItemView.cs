@@ -19,7 +19,7 @@ namespace ProjectCE.Features.Inventory
     // 사냥 쪽(IslandField·Archer)이 LateUpdate에서 팔 자세(도구 휘두르기 등)를 얹은 뒤에 손 자리를 읽어야 해서 늦게 돈다(12-11).
     [DefaultExecutionOrder(100)]
     [DisallowMultipleComponent]
-    public class HeldItemView : MonoBehaviour
+    public class HeldItemView : MonoBehaviour, IHungTools
     {
         // 뼈를 다시 찾는 간격(초). 모델을 바꿔 끼웠을 때 따라가려고 둔다.
         private const float RefindSeconds = 1f;
@@ -43,13 +43,21 @@ namespace ProjectCE.Features.Inventory
         private bool _remoteHas;
         private ResourceType _remoteHeld;
         private ulong _remoteStow;
+        // 내 생존자: 자리마다 골라 건 도구(종류 비트), 손에 보이는 것, 도구마다 마지막으로 든 차례(0이면 든 적 없음).
+        private ulong _hung;
+        private ResourceType? _inHand;
+        private readonly int[] _heldTurns = new int[64];
+        private int _turn;
+        private readonly Dictionary<int, ResourceType> _hooks = new Dictionary<int, ResourceType>();
+        private readonly List<Mesh> _madeMeshes = new List<Mesh>();
+        private SurvivorPack _pack;
         private bool _remoteChop;
         private bool _remoteSwing;
         private float _remoteSlide;
         private bool _remoteClimb;
         private HuntingWorker _worker;
 
-        /// <summary>다른 사람 아바타용: 손에 든 것(없으면 null)과 퀵슬롯에 넣어 둔 종류(ResourceType 번호 비트).</summary>
+        /// <summary>다른 사람 아바타용: 손에 보이는 것(없으면 null)과 배낭·허리에 걸린 종류(ResourceType 번호 비트).</summary>
         public void SetRemote(ResourceType? held, ulong stowMask, bool chopping = false, bool swinging = false, bool climbing = false, float slide = 0f)
         {
             _remoteClimb = climbing;
@@ -62,18 +70,62 @@ namespace ProjectCE.Features.Inventory
             _remoteChop = chopping;
         }
 
-        /// <summary>내 퀵슬롯 상태를 보낼 값으로 바꾼다(손에 든 칸은 빼고 퀵슬롯에 있는 종류 비트).</summary>
-        public static ulong StowMaskOf(Quickbar quickbar, PlayerInventory inventory)
+        /// <summary>지금 배낭·허리에 걸려 보이는 도구(종류 비트). 다른 사람에게도 이 값을 보내 같은 도구가 보이게 한다.</summary>
+        public ulong Hung => _hung;
+
+        /// <summary>손에 보이는 것. 넣고 꺼내는 동안은 실제로 든 것보다 조금 늦게 바뀐다.</summary>
+        public ResourceType? InHand => _inHand;
+
+        public bool Hangs(ResourceType type) => (int)type < 64 && (_hung & (1UL << (int)type)) != 0;
+
+        public bool InQuickbar(ResourceType type)
         {
-            ulong mask = 0;
-            if (quickbar == null || inventory == null) return mask;
+            for (int i = 0; _inventory != null && i < Quickbar.Count; i++)
+            {
+                var slot = _inventory.GetSlot(i);
+                if (!slot.Empty && slot.Type == type) return true;
+            }
+            return false;
+        }
+
+        // 자리마다 하나만 건다(12-23): 마지막에 든 것, 아직 든 적이 없으면 퀵슬롯 번호가 앞선 것. 손에 든 도구의 자리는 비워 둔다.
+        private void PickHung(ItemHeldModels data)
+        {
+            if (_worker == null || !_worker.TryGetShownTool(out var shown))
+                shown = _quickbar.TryGetHeld(out var type) ? type : (ResourceType?)null;
+            if (shown != _inHand)
+            {
+                _inHand = shown;
+                if (shown is ResourceType taken && (int)taken < 64) _heldTurns[(int)taken] = ++_turn;
+            }
+            int emptied = _inHand is ResourceType inHand ? HookOf(inHand, data) : 0;
+            _hooks.Clear();
             for (int i = 0; i < Quickbar.Count; i++)
             {
-                var slot = inventory.GetSlot(i);
-                if (slot.Empty || i == quickbar.Selected || (int)slot.Type >= 64) continue;
-                mask |= 1UL << (int)slot.Type;
+                var slot = _inventory.GetSlot(i);
+                if (slot.Empty || (int)slot.Type >= 64) continue;
+                int hook = HookOf(slot.Type, data);
+                if (hook == 0 || hook == emptied) continue;
+                if (!_hooks.TryGetValue(hook, out var before) || _heldTurns[(int)slot.Type] > _heldTurns[(int)before]) _hooks[hook] = slot.Type;
             }
-            return mask;
+            _hung = 0;
+            foreach (var tool in _hooks.Values) _hung |= 1UL << (int)tool;
+        }
+
+        // 도구가 걸리는 자리 번호. 걸지 않는 물건은 0. 배낭 자리(PackHooks)가 먼저고, 허리는 예전 자리(StowPlace)를 그대로 쓴다.
+        private static int HookOf(ResourceType type, ItemHeldModels data)
+        {
+            var hook = PackHooks.Of(type);
+            if (hook != PackHooks.Hook.None) return (int)hook;
+            var place = PlaceOf(type, data, out _);
+            return place == ItemHeldModels.StowPlace.None ? 0 : 10 + (int)place;
+        }
+
+        private static ItemHeldModels.StowPlace PlaceOf(ResourceType type, ItemHeldModels data, out ItemHeldModels.Entry entry)
+        {
+            entry = null;
+            data?.TryGet(type, out entry);
+            return entry != null ? entry.Stow : DefaultStow(type);
         }
 
         private void Awake()
@@ -94,6 +146,7 @@ namespace ProjectCE.Features.Inventory
         {
             foreach (var model in _heldModels.Values) if (model) Destroy(model.gameObject);
             foreach (var model in _stowModels.Values) if (model) Destroy(model.gameObject);
+            foreach (var mesh in _madeMeshes) Destroy(mesh);
             _centers.Clear();
         }
 
@@ -113,10 +166,15 @@ namespace ProjectCE.Features.Inventory
             // 손에 든 것
             Transform held = null;
             ResourceType type = _remoteHeld;
-            if (!_remote && _worker == null) _worker = GetComponentInParent<HuntingWorker>();
+            if (!_remote)
+            {
+                if (_worker == null) _worker = GetComponentInParent<HuntingWorker>();
+                PickHung(data);
+                type = _inHand ?? default;
+            }
             // 사다리에서는 두 손으로 가로대를 잡으므로 든 것을 보이지 않는다.
             bool climbing = _remote ? _remoteClimb : _worker != null && _worker.HandsOnLadder;
-            if (!climbing && (_remote ? _remoteHas : _quickbar.TryGetHeld(out type)))
+            if (!climbing && (_remote ? _remoteHas : _inHand.HasValue))
             {
                 if (!DrawnElsewhereInHand(type))
                 {
@@ -169,22 +227,12 @@ namespace ProjectCE.Features.Inventory
                 _shownHeld = held;
             }
 
-            // 퀵슬롯에 넣어 둔 도구(손에 든 칸은 빼고)
+            // 배낭·허리에 거는 도구. 누워서 배낭을 숨기면 같이 숨긴다.
             _keys.Clear();
-            if (_remote)
-            {
-                for (int t = 0; t < 64; t++)
-                    if ((_remoteStow & (1UL << t)) != 0) Stow((ResourceType)t, data, body);
-            }
-            else
-            {
-                for (int i = 0; i < Quickbar.Count; i++)
-                {
-                    var slot = _inventory.GetSlot(i);
-                    if (slot.Empty || i == _quickbar.Selected) continue;
-                    Stow(slot.Type, data, body);
-                }
-            }
+            if (_pack == null) _pack = SurvivorPack.Of(transform);
+            ulong stow = _pack != null && _pack.Hidden ? 0 : _remote ? _remoteStow : _hung;
+            for (int t = 0; stow >> t != 0 && t < 64; t++)
+                if ((stow & (1UL << t)) != 0) Stow((ResourceType)t, data, body);
             foreach (var shown in _shownStow)
                 if (!_keys.Contains(shown) && _stowModels.TryGetValue(shown, out var hide) && hide) hide.gameObject.SetActive(false);
             _shownStow.Clear();
@@ -195,14 +243,20 @@ namespace ProjectCE.Features.Inventory
             }
         }
 
-        // 퀵슬롯에 넣어 둔 도구 하나를 몸에 붙인다(같은 종류는 한 번만).
+        // 도구 하나를 배낭이나 허리에 붙인다.
         private void Stow(ResourceType type, ItemHeldModels data, Quaternion body)
         {
-            if (_keys.Contains(type)) return;
-            ItemHeldModels.Entry entry = null;
-            data?.TryGet(type, out entry);
-            var place = entry != null ? entry.Stow : DefaultStow(type);
-            if (place == ItemHeldModels.StowPlace.None || type == ResourceType.Bow) return;
+            var place = PlaceOf(type, data, out var entry);
+            if (type == ResourceType.Bow) return;
+            if (_pack != null && PackHooks.TryGet(type, out var point, out var turn))
+            {
+                var hung = Model(_stowModels, type, data);
+                _pack.Place(point, turn, out var middle, out var facing);
+                hung.SetPositionAndRotation(_centers.TryGetValue(hung, out var half) ? middle - facing * half : middle, facing);
+                _keys.Add(type);
+                return;
+            }
+            if (place == ItemHeldModels.StowPlace.None) return;
             var model = Model(_stowModels, type, data);
             Vector3 offset = entry != null ? entry.StowPosition : Vector3.zero;
             Vector3 euler = entry != null && entry.StowRotation != Vector3.zero ? entry.StowRotation : DefaultStowRotation(place);
@@ -351,10 +405,30 @@ namespace ProjectCE.Features.Inventory
             model.name = "Held " + type;
             model.SetParent(transform, true);
             model.localScale = Vector3.one * (entry != null && entry.Scale > 0 ? entry.Scale : 1f);
+            if (type == ResourceType.FishingRod && cache == _stowModels) HideLine(model);
             _centers[model] = Center(model);
             model.gameObject.SetActive(false);
             cache[type] = model;
             return model;
+        }
+
+        // 등에 멘 낚싯대는 줄·찌·바늘을 숨긴다(12-23). 한 메시에 재질로만 나뉘어 있어 그 재질의 면을 뺀 메시로 바꾼다.
+        private void HideLine(Transform rod)
+        {
+            foreach (var filter in rod.GetComponentsInChildren<MeshFilter>())
+            {
+                if (filter.sharedMesh == null || !filter.TryGetComponent<MeshRenderer>(out var renderer)) continue;
+                var materials = renderer.sharedMaterials;
+                Mesh bare = null;
+                for (int i = 0; i < materials.Length && i < filter.sharedMesh.subMeshCount; i++)
+                {
+                    if (materials[i] == null || !(materials[i].name is "Twine" or "Float" or "Flint")) continue;
+                    if (!filter.sharedMesh.isReadable) return;
+                    if (bare == null) _madeMeshes.Add(bare = Instantiate(filter.sharedMesh));
+                    bare.SetTriangles(System.Array.Empty<int>(), i);
+                }
+                if (bare != null) filter.sharedMesh = bare;
+            }
         }
 
         // 회전 0일 때 모델 원점에서 모든 렌더러를 합친 상자 한가운데까지(크기 배율 포함). 켜져 있을 때 재야 한다.

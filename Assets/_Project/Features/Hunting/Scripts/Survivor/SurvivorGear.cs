@@ -64,6 +64,7 @@ namespace ProjectCE.Features.Hunting
         readonly Transform body;
         readonly Material paint;
         readonly Archer archer;
+        readonly SurvivorPack pack;
         readonly SurvivorBlade spear;
         readonly SurvivorTorch torch;
         readonly SurvivorRod rod;
@@ -84,6 +85,7 @@ namespace ProjectCE.Features.Hunting
             this.body = body;
             paint = new Material(Resources.Load<Shader>("Hunting/Shaders/IslandPaint"));
             archer = new Archer(body, paint);
+            pack = SurvivorPack.Of(body);
             archer.StowNow();
             archer.Visible = false;
             spear = new SurvivorBlade(body, paint);
@@ -97,7 +99,7 @@ namespace ProjectCE.Features.Hunting
         /// <summary>클립을 틀기 전에: 활 상태를 진행하고 지난 프레임에 얹은 자세를 되돌린다.</summary>
         public void BeforeMotion(float dt, SurvivorMotion motion, State state, bool walking, float run, bool swimming)
         {
-            archer.Visible = state.BowShown;
+            archer.Visible = state.BowShown && !(pack != null && pack.Hidden && archer.Stowed);
             bool aim = state.Aiming && state.BowOut && !swimming;
             if (!aim && !archer.Switching && archer.Stowed == state.BowOut) archer.Toggle();
             archer.Tick(dt, aim, walking, run);

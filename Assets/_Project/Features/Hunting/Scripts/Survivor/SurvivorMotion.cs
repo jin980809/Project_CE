@@ -377,7 +377,7 @@ namespace ProjectCE.Features.Hunting
             weights = new float[playables.Count];
             times = new float[playables.Count];
             // 횃불을 든 오른팔: 온몸 자세(mixer) 위에 오른팔만 횃불 든 클립으로 덮는다(걸으면서도 횃불을 들고 있게).
-            layers = AnimationLayerMixerPlayable.Create(graph, 7);
+            layers = AnimationLayerMixerPlayable.Create(graph, 8);
             graph.Connect(mixer, 0, layers, 0);
             layers.SetInputWeight(0, 1);
             if (library.TryGetValue(TorchArmClip, out var torchClip))
@@ -417,6 +417,7 @@ namespace ProjectCE.Features.Hunting
             layers.SetInputWeight(3, 0);
             ConnectUpper();
             ConnectAttack();
+            ConnectSwap();
             AnimationPlayableOutput.Create(graph, "Pose", animator).SetSourcePlayable(layers);
             graph.Play();
         }
@@ -735,6 +736,7 @@ namespace ProjectCE.Features.Hunting
                 layers.SetInputWeight(3, limpWeight * Mathf.Clamp01(legs));
             }
             TickUpper(dt);
+            TickSwap(dt);
             TickAttack(dt, !frozen && move < .5f && act <= 0 && bend < .5f);
             graph.Evaluate(0);
             PlaceClimb(dt);

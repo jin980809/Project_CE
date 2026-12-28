@@ -26,6 +26,11 @@ namespace ProjectCE.Features.Hunting
         /// <summary>돌칼·도끼·곡괭이·삽을 휘두르는 중. 손에 든 도구 모델이 휘두르는 손을 따라가게 한다.</summary>
         internal bool IsSwingingTool => _field != null && _field.SwingingTool;
         internal float ToolSlide => _field != null ? _field.ToolSlide : 0;
+        internal bool TryGetShownTool(out ResourceType? shown)
+        {
+            shown = _field != null ? _field.ShownTool : null;
+            return _field != null;
+        }
         private bool _crafting;
         // 작업대 제작이면 서서 망치질(건설 클립), 맨손 제작·시설 설치면 바닥에서(제작 클립).
         private bool _atBench;

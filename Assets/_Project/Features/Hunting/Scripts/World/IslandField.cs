@@ -142,6 +142,9 @@ namespace ProjectCE.Features.Hunting
         // 퀵슬롯(손에 든 것). 있으면 활은 퀵슬롯에서 활을 들었을 때만 쓰고, 쏠 때마다 화살을 하나 쓴다.
         // 없는 씬(HuntingTest)은 예전처럼 Q로 메고 꺼내며 화살이 끝없다.
         IHeldItem heldItem;
+        IHungTools hungTools;
+        SurvivorPack pack;
+        readonly ToolSwap toolSwap = new ToolSwap();
         // 손에 든 무기가 닳는 것(12-14). 퀵슬롯이 없는 씬(HuntingTest)에서는 null이고 닳지 않는다.
         IHeldWear heldWear;
         // 신은 신발이 걸은 거리로 닳는 것(12-14). 장비 칸이 없는 씬에서는 null.
@@ -475,6 +478,7 @@ namespace ProjectCE.Features.Hunting
             playerMotion.Tick(0, Vector3.zero, 0, 0, true);
             playerFlash = new HitFlash(playerModel.gameObject, new Color(1, .18f, .12f, .9f));
             archer = new Archer(_player, paint);
+            pack = SurvivorPack.Of(_player);
             belt = new Belt(_player, paint);
             fur = new PhysicsMaterial("Fur") { dynamicFriction = .45f, staticFriction = .6f, bounciness = 0 };
             // Small bodies need finer physics steps than the default.
@@ -529,6 +533,7 @@ namespace ProjectCE.Features.Hunting
                     }
             supplies = _player.GetComponent<IResourceStore>();
             heldItem = _player.GetComponent<IHeldItem>();
+            hungTools = _player.GetComponent<IHungTools>();
             heldWear = _player.GetComponent<IHeldWear>();
             footwear = _player.GetComponent<IFootwear>();
             travelWear = _player.GetComponent<ITravelWear>();
@@ -1120,7 +1125,11 @@ namespace ProjectCE.Features.Hunting
             playerMotion.SwimVertical = !swimming ? 0f : diveHeld ? -1f : riseHeld ? 1f : 0f;
             PoseLadder(dt);
             playerMotion.Attack(swings, swingMove, SwingPhase);
+            toolSwap.Tick(dt, HeldType, CanSwapTools, KeepsTool);
+            playerMotion.Swap(toolSwap);
             playerMotion.Tick(dt, _player.InverseTransformDirection(travel), blend, runBlend, wasAirborne);
+            // 누우면 배낭이 바닥·침대를 뚫어서 걸린 도구와 함께 숨긴다. 기절해 쓰러졌을 때는 그대로 둔다(12-23 사용자).
+            if (pack != null) pack.Hidden = playerMotion.Shown == SurvivorMotion.Activity.Sleep;
             TickOneShot();
             // 헤엄칠 때처럼 사다리에서도 활은 등에 멘다(두 손으로 가로대를 잡음).
             archer.SetSwimming(Mathf.Max(swimWeight, climbWeight));
@@ -2589,8 +2598,8 @@ namespace ProjectCE.Features.Hunting
             else
             {
                 // 퀵슬롯에서 활을 들면 꺼내고, 다른 것을 들거나 맨손이면 등에 멘다. 활이 없으면 등에도 보이지 않는다.
-                archer.Visible = BowOwned;
                 if (free && !aiming && !archer.Switching && archer.Stowed == BowHeld) archer.Toggle();
+                archer.Visible = BowVisible && !(pack != null && pack.Hidden && archer.Stowed);
             }
             // V: 탑뷰 ↔ 3인칭 백뷰(통합기획서 9-2). 쿼터뷰를 쓰던 예전 설정이면 쿼터뷰 ↔ 3인칭. 조준 중에는 바꾸지 않는다.
             if (Application.isFocused && !aiming && HuntInput.ViewTogglePressed && cam != null)
@@ -2620,6 +2629,18 @@ namespace ProjectCE.Features.Hunting
 
         bool BowHeld => heldItem != null && heldItem.TryGetHeld(out var type) && type == ResourceType.Bow;
         bool SpearHeld => heldItem != null && heldItem.TryGetHeld(out var type) && type == ResourceType.Spear;
+
+        // 활은 손에 있거나 넣고 꺼내는 중이거나, 배낭 뒷면에 걸 차례일 때만 보인다. 곡괭이가 걸려 있으면 배낭 안에 든 것으로 본다(12-23).
+        bool BowVisible => BowOwned && (!archer.Stowed || archer.Switching || BowHeld || hungTools == null || hungTools.Hangs(ResourceType.Bow));
+
+        /// <summary>손에 보이는 것. 배낭의 도구를 넣고 꺼내는 동안은 손이 등에 닿을 때 바뀐다.</summary>
+        public ResourceType? ShownTool => toolSwap.Shown;
+
+        // 팔을 다른 일에 쓰면 넣고 꺼내는 동작을 건너뛴다.
+        bool CanSwapTools => !aiming && archer.Aim <= 0 && spearRaise <= 0 && spearThrow < 0 && SwingPhase < 0 && !swimming && !Climbing
+            && !Health.Fainted && !Pinned && !Picking && motionActivity == SurvivorMotion.Activity.None && upperAct == SurvivorMotion.Activity.None;
+
+        bool KeepsTool(ResourceType type) => hungTools == null || hungTools.InQuickbar(type);
 
         // ---- 근접 전투 (12-10: 도끼·곡괭이 추가)
         // 돌 창: 좌클릭 = 앞으로 찌르기(우클릭으로 겨누는 중에는 던지기, UpdateSpearThrow).
@@ -6154,7 +6175,7 @@ namespace ProjectCE.Features.Hunting
                 aimBlocked = true;
             }
             belt.Follow(archer.RightFist);
-            bool armed = !swimming && !Climbing && SpearHeld && !Health.Fainted;
+            bool armed = !swimming && !Climbing && ShownTool == ResourceType.Spear && !Health.Fainted;
             TickSpear(armed, target, solid);
             TickRod(dt);
             TickFish(dt);

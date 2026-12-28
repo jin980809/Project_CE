@@ -65,6 +65,8 @@ namespace ProjectCE.Features.LocalMulti
         // 퀵슬롯에서 든 아이템(ResourceType 번호, -1 맨손)과 퀵슬롯 도구(종류 비트): HeldItemView가 손·등·허리에 그린다.
         [SyncVar] private short _heldItem = -1;
         [SyncVar] private ulong _stow;
+        // 손에 보이는 것. 배낭의 도구를 넣고 꺼내는 동안은 _heldItem보다 늦게, 손이 등에 닿을 때 바뀐다.
+        [SyncVar] private short _shownItem = -1;
         [SyncVar(hook = nameof(TravelWearChanged))] private byte _travelWear;
         private SurvivorOutfit _travelOutfit;
 
@@ -81,6 +83,7 @@ namespace ProjectCE.Features.LocalMulti
         // 가방 보고가 조금 늦게 와도 저절로 맞도록 가끔 다시 맞춘다.
         private const float ItemRecheckInterval = .5f;
         private short _askedHeldItem = -1;
+        private short _askedShownItem = -1;
         private ulong _askedStow;
         private byte _askedHand, _askedBits;
         private float _itemRecheckAt;
@@ -151,7 +154,10 @@ namespace ProjectCE.Features.LocalMulti
         private byte _sentHares, _sentRats, _sentInstall;
 
         // 남의 아바타: 손에 든 아이템·퀵슬롯 도구 모습과 설치 중 모습.
-        private HeldItemView _heldView;
+        private HeldItemView _heldView, _myView;
+        private short _sentShownItem = -1;
+        private readonly ToolSwap _toolSwap = new ToolSwap();
+        private SurvivorPack _pack;
         private FacilityInstallView _installView;
         private byte _shownInstall;
         private float _installElapsed;
@@ -545,7 +551,7 @@ namespace ProjectCE.Features.LocalMulti
             _rats = rats;
         }
 
-        // 퀵슬롯에서 든 아이템과 퀵슬롯 도구(등·허리에 메는 것)가 바뀔 때만 방장에게 알린다.
+        // 퀵슬롯에서 든 아이템, 손에 보이는 것, 배낭·허리에 걸린 도구가 바뀔 때만 방장에게 알린다.
         private void ReportItems()
         {
             var survivor = LocalIslandBootstrap.LocalSurvivor;
@@ -556,17 +562,21 @@ namespace ProjectCE.Features.LocalMulti
                 _placement = survivor.GetComponent<FacilityPlacement>();
             }
             short held = _quickbar != null && _quickbar.TryGetHeld(out var type) ? (short)type : (short)-1;
-            ulong stow = HeldItemView.StowMaskOf(_quickbar, _inventory);
-            if (held == _sentHeldItem && stow == _sentStow) return;
+            if (_myView == null && _quickbar != null) _myView = _quickbar.GetComponent<HeldItemView>();
+            short shown = _myView != null ? (short?)_myView.InHand ?? -1 : held;
+            ulong stow = _myView != null ? _myView.Hung : 0;
+            if (held == _sentHeldItem && shown == _sentShownItem && stow == _sentStow) return;
             _sentHeldItem = held;
+            _sentShownItem = shown;
             _sentStow = stow;
-            CmdSetItems(held, stow);
+            CmdSetItems(held, shown, stow);
         }
 
         [Command]
-        private void CmdSetItems(short held, ulong stow)
+        private void CmdSetItems(short held, short shown, ulong stow)
         {
             _askedHeldItem = held;
+            _askedShownItem = shown;
             _askedStow = stow;
             ApplyAskedItems();
         }
@@ -579,6 +589,7 @@ namespace ProjectCE.Features.LocalMulti
             bool Has(ResourceType type) => HostAuthority.HostAuthorityServer.HasItem(conn, type);
 
             _heldItem = _askedHeldItem >= 0 && !Has((ResourceType)_askedHeldItem) ? (short)-1 : _askedHeldItem;
+            _shownItem = _askedShownItem >= 0 && !Has((ResourceType)_askedShownItem) ? (short)-1 : _askedShownItem;
             ulong stow = _askedStow;
             for (int i = 0; i < 64; i++)
                 if ((stow & (1UL << i)) != 0 && !Has((ResourceType)i)) stow &= ~(1UL << i);
@@ -667,6 +678,8 @@ namespace ProjectCE.Features.LocalMulti
             model.name = "Model";
             KeepModel(model.transform);
             _travelOutfit = model.GetComponentInChildren<SurvivorOutfit>();
+            _pack = SurvivorPack.Of(model.transform);
+            if (_pack != null) _pack.SetRollColor(NameColor);
             _travelOutfit?.Show(new TravelWear(_travelWear));
 
             try
@@ -747,17 +760,24 @@ namespace ProjectCE.Features.LocalMulti
             var gear = ReceivedGear;
             if (_down) gear.Held = SurvivorGear.Hand.None;
             _gear?.BeforeMotion(dt, _motion, gear, walking, _runBlend, swimming || climbing);
+            bool armFree = activity == SurvivorMotion.Activity.None && !gear.Aiming && !gear.SpearAiming && _motion.AttackShown == SurvivorMotion.AttackMove.None;
+            _toolSwap.Follow(dt, ItemOf(_heldItem), ItemOf(_shownItem), armFree);
+            _motion.Swap(_toolSwap);
             _motion.Tick(dt, distance > 0f ? motionDirection : Vector3.zero, _blend, _runBlend, false);
+            // 누우면 배낭과 걸린 도구를 숨긴다(내 화면의 IslandField와 같음).
+            if (_pack != null) _pack.Hidden = _motion.Shown == SurvivorMotion.Activity.Sleep;
             _gear?.AfterMotion(dt, _motion, gear, swimming);
 
             // 손에 든 아이템·퀵슬롯 도구는 자세가 정해진 뒤에 붙인다.
             if (_heldView != null)
             {
-                _heldView.SetRemote(_heldItem >= 0 && !_down ? (ResourceType)_heldItem : (ResourceType?)null, _stow, _motion.Shown == SurvivorMotion.Activity.Chop,
+                _heldView.SetRemote(_down ? null : ItemOf(_shownItem), _stow, _motion.Shown == SurvivorMotion.Activity.Chop,
                     _motion.SwingingTool, climbing || _motion.Shown == SurvivorMotion.Activity.FireStick, _motion.ToolSlide);
                 _heldView.Refresh();
             }
         }
+
+        private static ResourceType? ItemOf(short item) => item >= 0 ? (ResourceType)item : (ResourceType?)null;
 
         // 다른 사람이 시설을 설치하는 동안 그 자리에 윤곽과 차오르는 모습을 보인다. 다 지은 시설은 LocalBuildSync가 세운다.
         private void ShowInstall(float dt)

@@ -587,9 +587,9 @@ namespace ProjectCE.Features.Hunting
                 return new SurvivorGear.State
                 {
                     Held = torch != null && torch.Held ? SurvivorGear.Hand.Torch
-                        : SpearHeld && !SpearFlying && !swimming && !Climbing && !fainted ? SurvivorGear.Hand.Spear
-                        : RodHeld && !swimming && !Climbing && !fainted ? SurvivorGear.Hand.Rod : SurvivorGear.Hand.None,
-                    BowShown = heldItem == null || BowOwned,
+                        : ShownTool == ResourceType.Spear && !SpearFlying && !swimming && !Climbing && !fainted ? SurvivorGear.Hand.Spear
+                        : ShownTool == ResourceType.FishingRod && !swimming && !Climbing && !fainted ? SurvivorGear.Hand.Rod : SurvivorGear.Hand.None,
+                    BowShown = heldItem == null || BowVisible,
                     BowOut = heldItem == null ? archer != null && !archer.Stowed : BowHeld,
                     Aiming = aiming,
                     SpearAiming = spearAiming,
