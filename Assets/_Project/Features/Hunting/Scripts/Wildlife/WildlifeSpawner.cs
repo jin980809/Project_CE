@@ -34,9 +34,7 @@ namespace ProjectCE.Features.Hunting
         // 영역 안 서식지에 2~3마리 무리를 낸다. 잡혔으면 다음 날 아침까지 다시 내지 않는다(12-17).
         const int WolfTerritories = 2;
         const float TerritoryRadius = 40, TerritoryFromStart = 120, TerritoryApart = 120, PackWake = 110;
-        const float WolfCheck = 5;
-        // 밤에는 40m에서 알아채므로 그보다 멀리서 나오게 한다(나오자마자 달려들지 않게).
-        static float WolfNear => WorldClock.Running && WorldClock.IsNight ? 45 : 35;
+        const float WolfCheck = 5, WolfNear = 35;
         const int PackMin = 2, PackMax = 3;
         // 늑대 서식지 상주 무리(12-10 "서식지 주변에 좀 더 많이 머물러야"): 생존자가 서식지 가운데에서 ResidentWake(m) 안에 오면
         // 굴 앞 우두머리와 굴 둘레 순찰 구역 무리(아래 Sectors)를 채운다. 잡힌 늑대는 다음 날 아침에 다시 채운다(12-17). 상주 늑대는 생존자가 WolfPack.ResidentKeep(m)보다 멀어져야 치운다.
