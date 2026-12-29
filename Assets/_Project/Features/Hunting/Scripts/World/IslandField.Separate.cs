@@ -153,7 +153,7 @@ namespace ProjectCE.Features.Hunting
                 else if (d.Small) open = RatStep(d.Body.position, turned, step, out next, out _);
                 else open = BoarStep(d.Body.position, turned, step, out next, out _);
                 if (!open) continue;
-                d.Body.position = next;
+                d.Body.position = EaseStep(d.Body, next);
                 return;
             }
         }

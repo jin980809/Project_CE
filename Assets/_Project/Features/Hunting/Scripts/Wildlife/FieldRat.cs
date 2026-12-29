@@ -282,6 +282,7 @@ namespace ProjectCE.Features.Hunting
                 var way = turn * Vector3.forward;
                 if (island.RatStep(body.position, way, speed * dt, out var next, out var up))
                 {
+                    next = island.EaseStep(body, next);
                     float travel = Vector3.Distance(next, body.position);
                     velocity = dt > 0 ? (next - body.position) / dt : Vector3.zero;
                     body.position = next;

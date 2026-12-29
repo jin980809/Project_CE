@@ -38,16 +38,118 @@ namespace ProjectCE.Features.Hunting
             return found;
         }
 
-        static bool AnyBuilt(int count)
+        // ---- 바닥에 깐 묶음 딛기 (12-29 사용자: 늑대가 묶음 바닥 위로 못 올라옴) ----
+        // 걸음은 지형만 땅으로 보고 몸통 캡슐은 발에서 .3m부터라, 윗면이 .33m 넘는 바닥 묶음이 벽처럼 짐승을 막았다.
+        // 윗면이 발에서 DeckClimb(m) 안인 바닥은 벽이 아니라 땅으로 보고 올라선다. 고르지 않은 땅에 깔아 뜬 바닥(.83m까지)은 넘고 1m 벽은 못 넘는 높이.
+        const float DeckClimb = .9f;
+        // 올라서고 내려설 때 몸 높이가 바뀌는 빠르기(m/s)와, 이보다 완만하면 그냥 따라가는 비탈(높이 ÷ 수평 거리).
+        const float DeckRise = 3f, DeckDrop = 6f, DeckSlope = 1.2f;
+        static readonly RaycastHit[] deckHits = new RaycastHit[32];
+
+        // 딛고 설 수 있는 바닥(눕힌 묶음, 다 지은 토대·바닥)이면 true와 윗면 높이.
+        static bool FloorTop(Collider c, out float top)
+        {
+            top = 0;
+            var board = c.GetComponentInParent<PlacedBoard>();
+            if (board != null)
+            {
+                top = board.Top;
+                return !board.IsDoor && !board.Upright;
+            }
+            var site = c.GetComponentInParent<ConstructionSite>();
+            if (site == null || !site.IsLevelConstruction) return false;
+            top = c.bounds.max.y;
+            return true;
+        }
+
+        // at의 수평 자리에서, 발 높이 feet인 짐승이 딛게 되는 가장 높은 바닥. 머리 위층 바닥은 보지 않는다.
+        static bool DeckAt(Vector3 at, float feet, float climb, float below, out float top)
+        {
+            top = float.MinValue;
+            if (PlacedBoard.All.Count == 0 && ConstructionSite.All.Count == 0) return false;
+            int n = Physics.RaycastNonAlloc(new Vector3(at.x, feet + climb, at.z), Vector3.down, deckHits, climb + below, BuiltMask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+                if (deckHits[i].normal.y > .7f && deckHits[i].point.y > top && FloorTop(deckHits[i].collider, out _)) top = deckHits[i].point.y;
+            return top > float.MinValue;
+        }
+
+        // 땅 자리 ground를, 발 높이 feet인 짐승이 딛게 되는 바닥 윗면으로 올린다. 바닥이 있으면 true.
+        static bool OntoDeck(ref Vector3 ground, float feet)
+        {
+            if (!DeckAt(ground, feet, DeckClimb, Mathf.Max(0, feet - ground.y), out float top) || top <= ground.y) return false;
+            ground.y = top;
+            return true;
+        }
+
+        // 땅이나 그 위에 깐 바닥(발 높이 feet에서 올라설 수 있는 것).
+        bool FootAt(Vector3 at, float feet, out Vector3 point)
+        {
+            if (!GroundAt(at, out point)) return false;
+            OntoDeck(ref point, feet);
+            return true;
+        }
+
+        static bool StandsOnDeck(Vector3 feet) => DeckAt(feet, feet.y, .1f, .1f, out _);
+
+        // 바닥에 올라서거나 내려서는 중에 멈춘 짐승을 마저 옮길 높이.
+        struct DeckEase
+        {
+            public Transform Body;
+            public Vector3 At;
+            public float Height;
+            public int Frame;
+        }
+
+        readonly List<DeckEase> deckEases = new List<DeckEase>();
+
+        /// <summary>한 걸음의 높이 변화를 고르게 한다: 묶음 가장자리에서 몸이 한 번에 솟거나 꺼져 보이지 않게.</summary>
+        internal Vector3 EaseStep(Transform animal, Vector3 next)
+        {
+            for (int i = deckEases.Count - 1; i >= 0; i--)
+                if (deckEases[i].Body == animal) deckEases.RemoveAt(i);
+            var from = animal.position;
+            float rise = next.y - from.y;
+            if (Mathf.Abs(rise) < .02f || rise > 0 && !StandsOnDeck(next)) return next;
+            float flat = Mathf.Sqrt(FlatGap(next, from));
+            float most = Mathf.Max(flat * (OnDugGround(next) ? DugClimb : DeckSlope), (rise > 0 ? DeckRise : DeckDrop) * Time.deltaTime);
+            if (Mathf.Abs(rise) <= most) return next;
+            float height = next.y;
+            next.y = from.y + Mathf.Sign(rise) * most;
+            deckEases.Add(new DeckEase { Body = animal, At = next, Height = height, Frame = Time.frameCount });
+            return next;
+        }
+
+        // 오르내리는 중에 물기·으르렁처럼 제자리에 서면 걸음이 없어 높이가 남으므로 여기서 마저 옮긴다. 다른 까닭으로 움직였으면 그만둔다.
+        void SettleDeckEases(float dt)
+        {
+            for (int i = deckEases.Count - 1; i >= 0; i--)
+            {
+                var ease = deckEases[i];
+                if (ease.Frame == Time.frameCount) continue;
+                if (!ease.Body || (ease.Body.position - ease.At).sqrMagnitude > 1e-6f)
+                {
+                    deckEases.RemoveAt(i);
+                    continue;
+                }
+                ease.At.y = Mathf.MoveTowards(ease.At.y, ease.Height, (ease.Height > ease.At.y ? DeckRise : DeckDrop) * dt);
+                ease.Body.position = ease.At;
+                if (Mathf.Approximately(ease.At.y, ease.Height)) deckEases.RemoveAt(i);
+                else deckEases[i] = ease;
+            }
+        }
+
+        // deck: 윗면이 이 높이보다 낮은 바닥은 딛고 넘을 수 있으므로 막는 것으로 치지 않는다.
+        static bool AnyBuilt(int count, float deck = float.MinValue)
         {
             for (int i = 0; i < count; i++)
                 // 처음부터 겹쳐 있던 것(거리 0)은 막는 것으로 치지 않는다(끼인 짐승이 빠져나오게, LeavesWall이 다룸).
-                if ((wallHits[i].distance > 0 || wallHits[i].point != Vector3.zero) && IsBuilt(wallHits[i].collider)) return true;
+                if ((wallHits[i].distance > 0 || wallHits[i].point != Vector3.zero) && IsBuilt(wallHits[i].collider)
+                    && !(FloorTop(wallHits[i].collider, out float top) && top <= deck)) return true;
             return false;
         }
 
         static bool WallAhead(Vector3 feet, Vector3 way, float reach) =>
-            AnyBuilt(Physics.CapsuleCastNonAlloc(feet + Vector3.up * WallLow, feet + Vector3.up * WallHigh, AnimalBody, way, wallHits, reach, BuiltMask, QueryTriggerInteraction.Ignore));
+            AnyBuilt(Physics.CapsuleCastNonAlloc(feet + Vector3.up * WallLow, feet + Vector3.up * WallHigh, AnimalBody, way, wallHits, reach, BuiltMask, QueryTriggerInteraction.Ignore), feet.y + DeckClimb);
 
         // 이미 건축물에 몸이 걸쳐 있으면(동물 자리에 지은 경우 등) 더 파고드는 걸음만 막는다.
         static bool LeavesWall(Vector3 from, Vector3 to)
@@ -57,7 +159,7 @@ namespace ProjectCE.Features.Hunting
             for (int i = 0; i < n; i++)
             {
                 var c = wallOverlaps[i];
-                if (!IsBuilt(c)) continue;
+                if (!IsBuilt(c) || FloorTop(c, out float top) && top <= from.y + DeckClimb) continue;
                 if ((Near(c, b) - b).sqrMagnitude < (Near(c, a) - a).sqrMagnitude - 1e-5f) return false;
             }
             return true;
@@ -104,11 +206,12 @@ namespace ProjectCE.Features.Hunting
             float length = way.magnitude;
             if (length < 1e-3f) return false;
             way /= length;
-            return BarredFrom(a, way, length) || BarredFrom(b, -way, length);
+            float deck = Mathf.Min(a.y, b.y) + DeckClimb;
+            return BarredFrom(a, way, length, deck) || BarredFrom(b, -way, length, deck);
         }
 
-        static bool BarredFrom(Vector3 feet, Vector3 way, float length) =>
-            AnyBuilt(Physics.CapsuleCastNonAlloc(feet + Vector3.up * .75f, feet + Vector3.up * 1f, .1f, way, wallHits, length, BuiltMask, QueryTriggerInteraction.Ignore));
+        static bool BarredFrom(Vector3 feet, Vector3 way, float length, float deck) =>
+            AnyBuilt(Physics.CapsuleCastNonAlloc(feet + Vector3.up * .75f, feet + Vector3.up * 1f, .1f, way, wallHits, length, BuiltMask, QueryTriggerInteraction.Ignore), deck);
 
         // ---- 길을 막은 것 부수기 (12-23 사용자: 대머리 멧돼지와 우두머리 늑대는 앞을 막는 것을 부순다) ----
         // 걸음을 막는 것(WallAhead)과 같은 몸통 캡슐로 앞을 본다. 나무·바위는 부수지 않는다(박치기 바위 기믹, 돌진 뒤 휘청임이 그것으로 돌아간다).
@@ -129,6 +232,8 @@ namespace ProjectCE.Features.Hunting
             {
                 var hit = wallHits[i];
                 if (hit.distance >= nearest) continue;
+                // 딛고 넘는 바닥은 길을 막은 것이 아니다.
+                if (FloorTop(hit.collider, out float top) && top <= feet.y + DeckClimb) continue;
                 var point = hit.point;
                 if (hit.distance <= 0 && point == Vector3.zero)
                 {
@@ -263,7 +368,7 @@ namespace ProjectCE.Features.Hunting
         {
             way.y = 0;
             return way.sqrMagnitude > 1e-8f
-                && AnyBuilt(Physics.SphereCastNonAlloc(feet + Vector3.up * .15f, .06f, way.normalized, wallHits, reach, BuiltMask, QueryTriggerInteraction.Ignore));
+                && AnyBuilt(Physics.SphereCastNonAlloc(feet + Vector3.up * .15f, .06f, way.normalized, wallHits, reach, BuiltMask, QueryTriggerInteraction.Ignore), feet.y + DeckClimb);
         }
     }
 }
