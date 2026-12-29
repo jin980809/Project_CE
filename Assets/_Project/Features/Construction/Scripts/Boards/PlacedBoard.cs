@@ -11,6 +11,7 @@ namespace ProjectCE.Features.Construction
     /// - 눕힌 것(바닥): 1m 칸 하나를 덮는다. 생존자가 올라설 수 있다(기본 레이어 = 딛고 서는 건축물).
     /// - 세운 것(벽): 통나무가 세로로 서서 칸 경계선 위에 폭 1m·높이 1m로 선다(울타리처럼). 옆으로 잇고 위로 쌓아 벽을 만든다.
     /// 모양의 로컬 축: x = 폭, y = 두께, z = 길이(통나무 방향).
+    /// - 비스듬한 것(12-29): 45°로 한 칸에 1m 오른다. 길이는 √2m(BoardSlope).
     /// 눕힌 것은 y축으로만 돌고(길이가 x 또는 z), 세운 것은 x축으로 -90° 세워 길이가 위를 본 뒤 y축으로 돈다.
     /// 그래서 회전만 보면 눕혔는지 세웠는지 알 수 있다(멀티에 따로 담지 않음).
     /// 아래가 받쳐지지 않은 덩어리(맞닿은 묶음들)는 떨어진다(BoardSupport).
@@ -48,17 +49,29 @@ namespace ProjectCE.Features.Construction
         private MaterialPropertyBlock _block;
         // 문인지(Door는 AddComponent 뒤에 붙어서, 크기를 바로 알 수 있게 따로 둔다).
         private bool _door;
+        // 두 경사 사이에 맞춘 판(12-29)의 길이. 0이면 정해진 크기.
+        private float _fit;
+        // 잘라 낸 위 끝(m).
+        private float _trim;
 
         /// <summary>로컬 멀티 번호. 0이면 아직 알리지 않은 새 묶음.</summary>
         public long NetId { get; set; }
 
-        public bool Upright => IsUpright(transform.rotation);
+        public bool Upright => _fit <= 0f && IsUpright(transform.rotation);
 
-        /// <summary>위아래 반 높이: 눕힌 것은 두께의 반, 세운 것은 길이의 반.</summary>
-        public float HalfHeight => Upright ? Span * .5f : Thickness * .5f;
+        /// <summary>두 경사 사이에 맞춘 판의 길이(저장·멀티에 담는다). 0이면 정해진 크기.</summary>
+        public float Fit => _fit;
 
-        /// <summary>길이(문 2m, 묶음 1m). 세우면 높이.</summary>
-        public float Span => LengthOf(_door);
+        /// <summary>비스듬히 놓은 것(BoardSlope). 맞춘 판은 평평해도 격자에 맞지 않아 여기에 든다.</summary>
+        public bool Sloped => _fit > 0f || BoardSlope.Is(transform.rotation);
+
+        /// <summary>위아래 반 높이: 눕힌 것은 두께의 반, 세운 것은 길이의 반, 비스듬한 것은 오르는 높이의 반.</summary>
+        public float HalfHeight => Upright ? Span * .5f : Sloped ? Mathf.Max(Thickness * .5f, Mathf.Abs(transform.forward.y) * Span * .5f) : Thickness * .5f;
+
+        /// <summary>길이(문 2m, 묶음 1m, 비스듬한 묶음 √2m). 세우면 높이.</summary>
+        public float Span => _fit > 0f ? _fit : SpanOf(transform.rotation, _door);
+
+        internal static float SpanOf(Quaternion rotation, bool door) => !door && BoardSlope.Is(rotation) ? BoardSlope.Length : LengthOf(door);
 
         public static float LengthOf(bool door) => door ? DoorLength : Length;
 
@@ -76,7 +89,30 @@ namespace ProjectCE.Features.Construction
         /// <summary>이음부 마감 통나무(BoardJointView). 붙을 이음부가 없으면 null.</summary>
         internal BoardJointView Joints { get; set; }
 
-        /// <summary>자리·이음부 계산에 쓰는 모양.</summary>
+        /// <summary>비스듬한 것의 자리(Sloped이고 맞춘 판이 아닐 때만 뜻이 있음).</summary>
+        internal BoardSlope.Piece Slope => new BoardSlope.Piece { Base = transform.position + Vector3.down * (BoardSlope.Rise * .5f), Run = BoardSlope.RunOf(transform.rotation) };
+
+        /// <summary>위 끝을 top(m)만큼 잘라 보이고 부딪히게 한다(맞은편 경사와 만나는 꼭대기, BoardSlope.Trim). 0이면 원래대로. 자리 계산에 쓰는 크기는 그대로다.</summary>
+        internal void TrimTop(float top)
+        {
+            if (Mathf.Abs(top - _trim) < .001f) return;
+            _trim = top;
+            float length = Span - top;
+            if (TryGetComponent<BoxCollider>(out var box))
+            {
+                box.size = new Vector3(Width, Thickness, length);
+                box.center = Vector3.back * (top * .5f);
+            }
+            var model = transform.Find("Fit");
+            if (model == null) return;
+            model.localScale = new Vector3(1f, 1f, length / Length);
+            model.localPosition = Vector3.back * (top * .5f);
+        }
+
+        /// <summary>길이 방향 끝의 가운데 점(-1 아래쪽, 1 위쪽).</summary>
+        internal Vector3 EndPoint(float side) => transform.position + transform.forward * (Span * .5f * side);
+
+        /// <summary>자리·이음부 계산에 쓰는 모양. 비스듬한 것에는 쓰지 않는다(Slope).</summary>
         internal BoardSlots.Piece Piece
         {
             get
@@ -108,14 +144,15 @@ namespace ProjectCE.Features.Construction
         public static bool IsUpright(Quaternion rotation) => Mathf.Abs(Vector3.Dot(rotation * Vector3.up, Vector3.up)) < .5f;
 
         /// <summary>묶음(또는 문)을 놓는다(자리·방향은 BoardBuilder가 격자에 맞춘 것, 또는 다른 PC가 보낸 것).</summary>
-        public static PlacedBoard Build(Vector3 position, Quaternion rotation, bool door = false)
+        public static PlacedBoard Build(Vector3 position, Quaternion rotation, bool door = false, float fit = 0f)
         {
             Transform hinge = null;
-            var go = door ? DoorShape(WoodMaterial(), BandMaterial(), true, out hinge) : Shape(WoodMaterial(), BandMaterial(), true);
+            var go = door ? DoorShape(WoodMaterial(), BandMaterial(), true, out hinge) : Shape(WoodMaterial(), BandMaterial(), true, size: fit > 0f ? fit : SpanOf(rotation, false));
             go.name = door ? "Log Door" : "Log Bundle";
             go.transform.SetPositionAndRotation(position, rotation);
             var board = go.AddComponent<PlacedBoard>();
             board._door = door;
+            board._fit = door ? 0f : fit;
             board._renderers = go.GetComponentsInChildren<Renderer>();
             if (door)
             {
@@ -163,23 +200,25 @@ namespace ProjectCE.Features.Construction
         /// 묶음 모양(가운데 기준). 통나무는 로컬 z 방향(길이)으로 눕혀 x 방향(폭)으로 나란히 놓는다.
         /// collider면 뿌리에 상자 충돌체 하나를 붙인다(미리보기는 없이).
         /// </summary>
-        internal static GameObject Shape(Material log, Material band, bool collider, bool door = false)
+        internal static GameObject Shape(Material log, Material band, bool collider, bool door = false, float size = 0f)
         {
             var root = new GameObject("Log Bundle");
             // 기본 레이어(0): 생존자가 딛고 서는 건축물. 놓기 레이캐스트에도 걸린다.
             root.layer = 0;
             float thick = door ? DoorThickness : Thickness;
+            float span = size > 0f ? size : LengthOf(door);
             if (collider)
             {
                 var box = root.AddComponent<BoxCollider>();
-                box.size = new Vector3(Width, thick, LengthOf(door));
+                box.size = new Vector3(Width, thick, span);
             }
             // 모델은 실제 크기 그대로다: log_panel은 통나무 굵기 1칸(1/3m)씩 1m × 1m × 1칸(12-23, Tools/Blender/log_panel.py), log_door는 1m × 2m로 얇다.
             var fit = new GameObject("Fit") { layer = root.layer };
             fit.transform.SetParent(root.transform, false);
+            // 비스듬한 묶음은 통나무 길이만 늘린다.
+            fit.transform.localScale = new Vector3(1f, 1f, span / LengthOf(door));
             if (WorldPropModels.Create(door ? "log_door" : "log_panel", fit.transform) != null) return root;
             Object.Destroy(fit);
-            float span = LengthOf(door);
             float diameter = Width / LogCount;
             for (int i = 0; i < LogCount; i++)
             {

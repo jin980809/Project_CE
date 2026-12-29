@@ -129,7 +129,7 @@ namespace ProjectCE.Features.Construction
                         {
                             if (!_cells.TryGetValue(CellKey(cx + dx, cy + dy, cz + dz), out var list)) continue;
                             foreach (int j in list)
-                                if (j > i && bounds[i].Intersects(bounds[j])) Union(i, j);
+                                if (j > i && bounds[i].Intersects(bounds[j]) && Meets(_boards[i], _boards[j])) Union(i, j);
                         }
             }
 
@@ -176,7 +176,7 @@ namespace ProjectCE.Features.Construction
         // 판 아래(아랫면 몇 군데)에 묶음가 아닌 단단한 것이 바로 붙어 있는지.
         private bool Rests(PlacedBoard board)
         {
-            foreach (var point in BottomPoints(board))
+            foreach (var point in BottomPoints(board, false))
             {
                 int count = Physics.RaycastNonAlloc(point + Vector3.up * .05f, Vector3.down, _hits, RestGap + .05f, ~(1 << 2), QueryTriggerInteraction.Ignore);
                 for (int k = 0; k < count; k++)
@@ -195,7 +195,7 @@ namespace ProjectCE.Features.Construction
             foreach (var board in boards) _group.Add(board);
             float best = float.PositiveInfinity;
             foreach (var board in boards)
-                foreach (var point in BottomPoints(board))
+                foreach (var point in BottomPoints(board, true))
                 {
                     int count = Physics.RaycastNonAlloc(point + Vector3.up * .02f, Vector3.down, _hits, MaxDrop, ~(1 << 2), QueryTriggerInteraction.Ignore);
                     for (int k = 0; k < count; k++)
@@ -219,8 +219,23 @@ namespace ProjectCE.Features.Construction
         }
 
         // 아랫면 점들: 눕힌 묶음은 가운데·양 끝 가운데·네 모서리 근처, 세운 묶음은 아랫변 가운데와 양 끝 근처(가장자리에서 .1m 안쪽).
-        private static IEnumerable<Vector3> BottomPoints(PlacedBoard board)
+        // 비스듬한 묶음은 오르막을 따라 세 줄. 아래 끝이 땅에 조금 묻히므로, 받침을 볼 때는 가운데 면에서 내려다보고 떨어질 거리만 아랫면(under)에서 잰다.
+        private static IEnumerable<Vector3> BottomPoints(PlacedBoard board, bool under)
         {
+            if (board.Sloped)
+            {
+                var slope = board.transform;
+                var side = slope.right * (PlacedBoard.Width * .5f - .1f);
+                float drop = under ? PlacedBoard.Thickness * .5f / Mathf.Max(.3f, Mathf.Abs(slope.up.y)) : 0f;
+                for (int i = -1; i <= 1; i++)
+                {
+                    var middle = slope.position + slope.forward * (i * .4f * board.Span) + Vector3.down * drop;
+                    yield return middle;
+                    yield return middle + side;
+                    yield return middle - side;
+                }
+                yield break;
+            }
             var t = board.transform;
             var c = t.position;
             float bottom = board.Bottom;
@@ -245,12 +260,23 @@ namespace ProjectCE.Features.Construction
             }
         }
 
-        // 묶음이 차지하는 상자(회전은 90° 단위라 축에 나란함). 충돌체로 재지 않는 건 문짝이 열려 돌아가도 문 자리는 그대로라서.
+        // 묶음을 감싸는 상자. 비스듬한 것이 아니면 회전이 90° 단위라 묶음 자리와 같다. 충돌체로 재지 않는 건 문짝이 열려 돌아가도 문 자리는 그대로라서.
         private static Bounds BoundsOf(PlacedBoard board)
         {
-            var size = board.transform.rotation * new Vector3(PlacedBoard.Width, PlacedBoard.Thickness, board.Span);
-            return new Bounds(board.transform.position, new Vector3(Mathf.Abs(size.x), Mathf.Abs(size.y), Mathf.Abs(size.z)));
+            var rotation = board.transform.rotation;
+            Vector3 x = rotation * Vector3.right * PlacedBoard.Width, y = rotation * Vector3.up * PlacedBoard.Thickness, z = rotation * Vector3.forward * board.Span;
+            return new Bounds(board.transform.position, new Vector3(
+                Mathf.Abs(x.x) + Mathf.Abs(y.x) + Mathf.Abs(z.x),
+                Mathf.Abs(x.y) + Mathf.Abs(y.y) + Mathf.Abs(z.y),
+                Mathf.Abs(x.z) + Mathf.Abs(y.z) + Mathf.Abs(z.z)));
         }
+
+        // 감싸는 상자가 닿은 두 묶음이 정말 맞닿았는지. 비스듬한 것은 감싸는 상자의 두 모서리가 비어 있어 기울어진 상자로 다시 본다.
+        private static bool Meets(PlacedBoard a, PlacedBoard b) =>
+            !a.Sloped && !b.Sloped || BoardSlope.Intersects(TouchBox(a), TouchBox(b));
+
+        private static BoardSlope.Box TouchBox(PlacedBoard board) => BoardSlope.BoxOf(board.transform.position, board.transform.rotation,
+            new Vector3(PlacedBoard.Width, PlacedBoard.Thickness, board.Span) * .5f + Vector3.one * Touch);
 
         private static long CellKey(int x, int y, int z) => ((long)(x & 0xFFFFF) << 40) | ((long)(y & 0xFFFFF) << 20) | (long)(z & 0xFFFFF);
 

@@ -69,6 +69,12 @@ namespace ProjectCE.Features.Construction
             public bool SlideX, SlideZ;
             // 가리킨 표면으로만 고르는 자리(밀린 자리 등). 허공의 조준선으로는 딱 맞는 자리만 고른다.
             public bool HitOnly;
+            // 비스듬한 자리(BoardSlope)와 오르는 쪽. Layer는 바닥 위에 바로 놓는 자리.
+            public bool Sloped, Layer;
+            public Vector3 Run;
+            // 두 경사 사이에 맞춘 판(12-29)의 길이와 기울기. 0이면 정해진 크기.
+            public float Length;
+            public Vector3 Along;
             public float Score;
         }
 
@@ -116,6 +122,16 @@ namespace ProjectCE.Features.Construction
                     if ((up > Near || HasWallAt(pieces, p, p.Bottom, false)) && up < p.Height - Near)
                         slots.Add(new Slot { Base = new Vector3(p.Center.x, p.Bottom + up, p.Center.z) + normal * (face * Beside), AlongX = !p.AlongX, Height = T, Courses = 1, Bias = MidBias, SlideX = p.AlongX, SlideZ = !p.AlongX, HitOnly = true });
                 }
+            }
+        }
+
+        /// <summary>경사의 위 끝에 이어지는 바닥. 윗면이 경사 끝 높이와 같다. CollectFlat 뒤에 부른다.</summary>
+        public static void AddFlatOnSlopes(List<BoardSlope.Piece> slopes, in Aim aim, List<Slot> slots)
+        {
+            foreach (var q in slopes)
+            {
+                bool alongX = Mathf.Abs(q.Run.x) > .5f;
+                AddFlatSlide(slots, q.Base + q.Run, q.Base.y + BoardSlope.Rise - T, alongX, true, .05f, !alongX, alongX, true, aim);
             }
         }
 
@@ -226,7 +242,7 @@ namespace ProjectCE.Features.Construction
             }
         }
 
-        private static int Units(float d) => Mathf.Clamp(Mathf.RoundToInt(d / Unit), -2, 2);
+        public static int Units(float d) => Mathf.Clamp(Mathf.RoundToInt(d / Unit), -2, 2);
 
         // under: 벽 밑을 받치는 것이 벽 바로 아래가 아니라 옆(바닥)일 때 그쪽으로 옮겨 볼 거리.
         // 벽: 딱 맞는 자리와 선을 따라 1칸씩 민 자리. 밑이 비는 쪽으로는 그 끝을 넘어서 가리켜야 밀린다(모서리에서 저절로 튀어나오지 않게).
@@ -269,7 +285,7 @@ namespace ProjectCE.Features.Construction
             }
         }
 
-        private static bool PointsAtTop(in Piece p, in Aim aim) =>
+        public static bool PointsAtTop(in Piece p, in Aim aim) =>
             aim.HasHit && Mathf.Abs(aim.Hit.y - p.Top) < Near && Mathf.Abs(aim.Hit.x - p.Center.x) <= .5f && Mathf.Abs(aim.Hit.z - p.Center.z) <= .5f;
 
         // 벽의 앞뒤 면을 가리키는지. side는 어느 면인지(두께 방향 ±1).
@@ -313,7 +329,7 @@ namespace ProjectCE.Features.Construction
         private static bool Close(float a, float b) => Mathf.Abs(a - b) < Near;
 
         // p와 같은 자리에서 아랫변(above) 또는 윗변(!above)이 y에 닿은 벽이 있는지.
-        private static bool HasWallAt(List<Piece> pieces, Piece p, float y, bool above)
+        public static bool HasWallAt(List<Piece> pieces, Piece p, float y, bool above)
         {
             foreach (var o in pieces)
                 if (o.Upright && o.AlongX == p.AlongX && Close(o.Center.x, p.Center.x) && Close(o.Center.z, p.Center.z) && Close(above ? o.Bottom : o.Top, y)) return true;
@@ -425,7 +441,7 @@ namespace ProjectCE.Features.Construction
             return Vector3.Dot(slot.Base - aim.Person, forward) > -.6f * forward.magnitude;
         }
 
-        private static bool CrossPlane(in Aim aim, Vector3 point, Vector3 normal, out Vector3 at, out float t)
+        public static bool CrossPlane(in Aim aim, Vector3 point, Vector3 normal, out Vector3 at, out float t)
         {
             at = default;
             t = 0f;

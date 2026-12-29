@@ -23,27 +23,40 @@ namespace ProjectCE.Features.Construction
         private bool? _turnAlongX;
         private Vector3 _turnAt;
 
+        // 경사가 오르는 쪽. R을 누르기 전에는 내가 보는 쪽으로 오른다.
+        private Vector3 _run = Vector3.forward;
+        private bool _runSet, _runFixed;
+
         private BoardSlots.Slot _current;
         private bool _hasCurrent, _currentSnapped;
         private Transform _person;
         private readonly List<BoardSlots.Piece> _pieces = new List<BoardSlots.Piece>();
+        private readonly List<BoardSlope.Piece> _slopes = new List<BoardSlope.Piece>();
+        private readonly List<BoardSlope.Tip> _tips = new List<BoardSlope.Tip>();
+        private readonly List<Vector3> _ends = new List<Vector3>();
         private readonly List<BoardSlots.Slot> _slots = new List<BoardSlots.Slot>();
         private static readonly Comparison<BoardSlots.Slot> ByScore = (a, b) => a.Score.CompareTo(b.Score);
 
-        public string ShapeName => _door ? "문" : !_upright ? "통나무 바닥" : _courses > 1 ? "통나무 벽 3단" : "통나무 벽 1단";
+        public string ShapeName => _door ? "문" : _slope ? _fit > 0f ? "통나무 맞춤 판" : "통나무 경사" : !_upright ? "통나무 바닥" : _courses > 1 ? "통나무 벽 3단" : "통나무 벽 1단";
 
-        public string ToggleHint => _door ? null : !_upright ? "[T] 벽 3단" : _courses > 1 ? "[T] 벽 1단" : "[T] 눕히기";
+        public string ToggleHint => _door ? null : _slope ? "[T] 눕히기" : !_upright ? "[T] 벽 3단" : _courses > 1 ? "[T] 벽 1단" : "[T] 경사";
 
         public void Toggle()
         {
             if (_door) return;
-            if (!_upright)
+            if (_slope) _slope = false;
+            else if (!_upright)
             {
                 _upright = true;
                 _courses = 3;
             }
             else if (_courses > 1) _courses = 1;
-            else _upright = false;
+            else
+            {
+                _upright = false;
+                _slope = true;
+                _runSet = _runFixed = false;
+            }
             _turnAlongX = null;
             _hasCurrent = false;
         }
@@ -51,6 +64,7 @@ namespace ProjectCE.Features.Construction
         public void Begin()
         {
             _alongSet = _alongFixed = false;
+            _runSet = _runFixed = false;
             _flatAlongX = null;
             _turnAlongX = null;
             _hasCurrent = false;
@@ -58,6 +72,11 @@ namespace ProjectCE.Features.Construction
 
         public void Turn()
         {
+            if (_slope)
+            {
+                TurnSlope();
+                return;
+            }
             if (!_upright)
             {
                 _flatAlongX = !(_hasCurrent ? _current.AlongX : _flatAlongX ?? !_alongX);
@@ -72,8 +91,8 @@ namespace ProjectCE.Features.Construction
 
         public void BuildSlot(Pose pose, int count)
         {
-            if (!_upright && _person != null && UnderFeet(pose.position, _person)) LiftPerson(_person, pose.position.y + T * .5f + .02f);
-            for (int i = 0; i < count; i++) PlacedBoard.Build(pose.position + Vector3.up * (i * L), pose.rotation, _door);
+            if (!_upright && !_slope && _person != null && UnderFeet(pose.position, _person)) LiftPerson(_person, pose.position.y + T * .5f + .02f);
+            for (int i = 0; i < count; i++) PlacedBoard.Build(pose.position + Vector3.up * (i * L), pose.rotation, _door, _fit);
         }
 
         public bool FindSlot(in FacilityAim aim, out Pose pose, out int count, out string reason)
@@ -81,8 +100,12 @@ namespace ProjectCE.Features.Construction
             _person = aim.Person;
             UpdateAlong(aim);
             CollectPieces(aim);
-            bool found = aim.Fine ? FindFine(aim, out pose, out count, out reason) : FindSnapped(aim, out pose, out count, out reason);
+            // 경사는 붙을 자리가 정해져 있어 세밀하게 놓기가 없다.
+            bool found = _slope ? FindSlope(aim, out pose, out count, out reason)
+                : aim.Fine ? FindFine(aim, out pose, out count, out reason) : FindSnapped(aim, out pose, out count, out reason);
             _ghostCount = Mathf.Max(1, count);
+            _fit = _slope && _hasCurrent ? _current.Length : 0f;
+            SizeGhost();
             return found;
         }
 
@@ -90,7 +113,11 @@ namespace ProjectCE.Features.Construction
         {
             var look = AimOf(aim);
             if (_upright) BoardSlots.CollectUpright(_pieces, look, _door ? 1 : _courses, _door, _slots);
-            else BoardSlots.CollectFlat(_pieces, look, _slots);
+            else
+            {
+                BoardSlots.CollectFlat(_pieces, look, _slots);
+                BoardSlots.AddFlatOnSlopes(_slopes, look, _slots);
+            }
             for (int i = _slots.Count - 1; i >= 0; i--)
             {
                 var slot = _slots[i];
@@ -111,7 +138,7 @@ namespace ProjectCE.Features.Construction
         }
 
         // 가까운 순서로 놓을 수 있는 첫 자리. 이미 찬 자리는 조용히 건너뛰고, 다른 까닭으로 막혔으면 비슷하게 가까운 자리로만 넘어간다.
-        private bool Pick(in FacilityAim aim, bool? alongX, out Pose pose, out int count, out string reason)
+        private bool Pick(in FacilityAim aim, bool? alongX, out Pose pose, out int count, out string reason, Vector3? run = null)
         {
             pose = default;
             count = 0;
@@ -122,6 +149,7 @@ namespace ProjectCE.Features.Construction
             foreach (var slot in _slots)
             {
                 if (alongX.HasValue && slot.AlongX != alongX.Value) continue;
+                if (run.HasValue && slot.Length <= 0f && Vector3.Dot(slot.Run, run.Value) < .5f) continue;
                 if (blocked && slot.Score > blockedSlot.Score + .3f) break;
                 if (Check(slot, aim, out count, out bool taken, out reason))
                 {
@@ -170,6 +198,7 @@ namespace ProjectCE.Features.Construction
         {
             var board = aim.HasHit && aim.Hit.collider != null ? aim.Hit.collider.GetComponentInParent<PlacedBoard>() : null;
             if (board == null) return FindGround(aim, out pose, out count, out reason);
+            if (board.Sloped) return FindSnapped(aim, out pose, out count, out reason);
             SnapToBoard(board, aim.Hit, aim.Person, _flatAlongX ?? !_alongX, out var at);
             var axis = at.rotation * (_upright ? Vector3.right : Vector3.forward);
             return Finish(at, Mathf.Abs(axis.x) > .5f, aim, out pose, out count, out reason);
@@ -208,7 +237,7 @@ namespace ProjectCE.Features.Construction
             int want = Mathf.Min(slot.Courses, Mathf.Max(1, aim.Have));
             for (; count < want; count++)
             {
-                if (Validate(pose.position + Vector3.up * (count * L), pose.rotation, aim.Person, _door, out var why, out bool occupied)) continue;
+                if (Validate(pose.position + Vector3.up * (count * L), pose.rotation, aim.Person, _door, out var why, out bool occupied, slot.Length)) continue;
                 if (count > 0) break;
                 reason = why;
                 taken = occupied;
@@ -217,6 +246,8 @@ namespace ProjectCE.Features.Construction
             if (Buried(slot))
             {
                 count = 0;
+                // 땅 위 바닥에서 내려가는 자리는 늘 묻힌다. 막힌 자리로 보여 주지 않고 다음 자리로 넘어간다.
+                taken = slot.Sloped;
                 reason = "땅에 묻혀요 (삽으로 파서 고르게)";
                 return false;
             }
@@ -239,13 +270,14 @@ namespace ProjectCE.Features.Construction
         // 옆 부품 높이에 맞추면 비탈에서 땅속에 들어갈 수 있다: 바닥은 윗면까지, 벽은 반 단까지만 묻혀도 된다.
         private static bool Buried(in BoardSlots.Slot slot)
         {
+            if (slot.Sloped) return BuriedSlope(slot);
             float limit = slot.Upright ? .5f : T;
             return ConstructionPlacement.TryGround(new Ray(slot.Base + Vector3.up * 4f, Vector3.down), 4f - limit, out _);
         }
 
         private Pose PoseOf(in BoardSlots.Slot slot)
         {
-            var rotation = slot.Upright ? UprightRotation(slot.AlongX) : FlatRotation(slot.AlongX);
+            var rotation = slot.Length > 0f ? BoardSlope.Rotation(slot.Along, slot.Run) : slot.Sloped ? BoardSlope.Rotation(slot.Run) : slot.Upright ? UprightRotation(slot.AlongX) : FlatRotation(slot.AlongX);
             var center = slot.Base + Vector3.up * (slot.Height * .5f);
             return new Pose(center, _door ? HingeTowardWall(center, rotation) : rotation);
         }
@@ -258,7 +290,7 @@ namespace ProjectCE.Features.Construction
         }
 
         private static bool SameSpot(in BoardSlots.Slot a, in BoardSlots.Slot b) =>
-            a.Upright == b.Upright && a.AlongX == b.AlongX && (a.Base - b.Base).sqrMagnitude < 1e-3f;
+            a.Upright == b.Upright && a.AlongX == b.AlongX && a.Run == b.Run && Mathf.Abs(a.Length - b.Length) < .01f && (a.Base - b.Base).sqrMagnitude < 1e-3f;
 
         private static float Planar(Vector3 v) => new Vector2(v.x, v.z).magnitude;
 
@@ -288,10 +320,22 @@ namespace ProjectCE.Features.Construction
         private void CollectPieces(in FacilityAim aim)
         {
             _pieces.Clear();
+            _slopes.Clear();
+            _tips.Clear();
+            _ends.Clear();
             foreach (var board in PlacedBoard.All)
             {
                 if (board == null || Planar(board.transform.position - aim.Person.position) > aim.Reach + 2.5f) continue;
-                _pieces.Add(board.Piece);
+                if (!board.Sloped)
+                {
+                    _pieces.Add(board.Piece);
+                    continue;
+                }
+                if (board.Fit <= 0f) _slopes.Add(board.Slope);
+                if (Mathf.Abs(board.transform.forward.y - 1f / BoardSlope.Length) < .02f)
+                    _tips.Add(new BoardSlope.Tip { Point = board.EndPoint(1f), Run = BoardSlope.RunOf(board.transform.rotation), Length = board.Span });
+                _ends.Add(board.EndPoint(-1f));
+                _ends.Add(board.EndPoint(1f));
             }
         }
     }
