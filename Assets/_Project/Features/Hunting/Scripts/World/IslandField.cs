@@ -140,7 +140,8 @@ namespace ProjectCE.Features.Hunting
         const float BandageSeconds = 1.5f, WashSeconds = 2, SplintSeconds = 2;
         static readonly ResourceCost[] SplintCosts = { new ResourceCost(ResourceType.Splint, 1) };
         static readonly ResourceCost[] BandageCosts = { new ResourceCost(ResourceType.Bandage, 1) };
-        static readonly ResourceCost[] SalineCosts = { new ResourceCost(ResourceType.MedicalSaline, 1) };
+        // 상처를 씻는 데 쓰는 소금물(그릇 또는 코코넛 껍데기에 담긴 것).
+        ResourceType washItem = ResourceType.MedicalSaline;
         // 생존자 오브젝트의 가방. 없는 씬(HuntingTest)에서는 출혈을 치료할 수 없고 쉬어서 줄인다.
         IResourceStore supplies;
         // 퀵슬롯(손에 든 것). 있으면 활은 퀵슬롯에서 활을 들었을 때만 쓰고, 쏠 때마다 화살을 하나 쓴다.
@@ -2687,7 +2688,7 @@ namespace ProjectCE.Features.Hunting
         bool BowVisible => BowOwned && (!archer.Stowed || archer.Switching || BowHeld || hungTools == null || hungTools.Hangs(ResourceType.Bow));
 
         /// <summary>손에 보이는 것. 배낭의 도구를 넣고 꺼내는 동안은 손이 등에 닿을 때 바뀐다.</summary>
-        public ResourceType? ShownTool => HoldingStew ? ResourceType.Bowl : toolSwap.Shown;
+        public ResourceType? ShownTool => HoldingStew ? stewVessel : toolSwap.Shown;
 
         // 팔을 다른 일에 쓰면 넣고 꺼내는 동작을 건너뛴다.
         bool CanSwapTools => !aiming && archer.Aim <= 0 && spearRaise <= 0 && spearThrow < 0 && SwingPhase < 0 && !swimming && !Climbing
@@ -4315,10 +4316,10 @@ namespace ProjectCE.Features.Hunting
 
         bool HasSplint => supplies != null && supplies.Get(ResourceType.Splint) > 0;
         float TreatSeconds => treatSplint ? SplintSeconds : treatByWash ? WashSeconds : BandageSeconds;
-        ResourceType TreatItem => treatSplint ? ResourceType.Splint : treatByWash ? ResourceType.MedicalSaline : ResourceType.Bandage;
+        ResourceType TreatItem => treatSplint ? ResourceType.Splint : treatByWash ? washItem : ResourceType.Bandage;
 
         bool HasBandage => supplies != null && supplies.Get(ResourceType.Bandage) > 0;
-        bool HasSaline => supplies != null && supplies.Get(ResourceType.MedicalSaline) > 0;
+        bool HasSaline => supplies != null && supplies.Get(ResourceType.MedicalSaline) + supplies.Get(ResourceType.ShellMedicalSaline) > 0;
 
         void UpdateTreat(float dt)
         {
@@ -4346,9 +4347,9 @@ namespace ProjectCE.Features.Hunting
                     Vitals.Bandage();
                     camp.Notify("붕대로 상처를 감아 피를 멈췄어요 (붕대 -1)");
                 }
-                else if (treatByWash && Vitals.CanWashWound && supplies.TrySpend(SalineCosts, null))
+                else if (treatByWash && Vitals.CanWashWound && supplies.TrySpend(new[] { new ResourceCost(washItem, 1) }, null))
                 {
-                    supplies.Add(ResourceType.Bowl, 1);
+                    supplies.Add(WaterVessels.Empty(washItem), 1);
                     Vitals.WashWound();
                     camp.Notify("소금물로 상처를 씻었어요. 출혈이 빨리 멎어요 (소금물 -1)");
                 }
@@ -5971,6 +5972,7 @@ namespace ProjectCE.Features.Hunting
                     hint = "[좌클릭 길게] 다리에 부목 대기";
                     return true;
                 case ResourceType.MedicalSaline:
+                case ResourceType.ShellMedicalSaline:
                     if (!Vitals.Bleeding || !Vitals.CanWashWound) break;
                     hint = "[좌클릭 길게] 소금물로 상처 씻기";
                     return true;
@@ -5995,6 +5997,8 @@ namespace ProjectCE.Features.Hunting
                     StartTreat(false, true);
                     return true;
                 case ResourceType.MedicalSaline:
+                case ResourceType.ShellMedicalSaline:
+                    washItem = type;
                     StartTreat(true);
                     return true;
                 case ResourceType.LadderKit:

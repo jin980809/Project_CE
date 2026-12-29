@@ -137,7 +137,12 @@ namespace ProjectCE.Features.Inventory
                 ProcessStation.Make(ResourceType.SeaWater, 1, DistillSeconds,
                     new ResourceCost(ResourceType.PureWater, 1), new ResourceCost(ResourceType.Salt, 1)),
                 ProcessStation.Make(ResourceType.PondWater, 1, DistillSeconds,
-                    new ResourceCost(ResourceType.PureWater, 1)));
+                    new ResourceCost(ResourceType.PureWater, 1)),
+                // 코코넛 껍데기에 담아 넣으면 정제수도 껍데기에 담겨 나온다(12-29 사용자).
+                ProcessStation.Make(ResourceType.ShellSeaWater, 1, DistillSeconds,
+                    new ResourceCost(ResourceType.ShellPureWater, 1), new ResourceCost(ResourceType.Salt, 1)),
+                ProcessStation.Make(ResourceType.ShellPondWater, 1, DistillSeconds,
+                    new ResourceCost(ResourceType.ShellPureWater, 1)));
             distiller.Station.UseRange = Size.x * .5f + 1.4f;
             distiller.Station.Style = ProcessStation.Look.Still;
             distiller.Station.Kind = ProcessStation.NetKind.Distiller;

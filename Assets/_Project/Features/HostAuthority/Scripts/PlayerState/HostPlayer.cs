@@ -295,7 +295,8 @@ namespace ProjectCE.Features.HostAuthority
             }
             int bowlsSpent = Lost(ResourceType.Bowl), shellsSpent = Lost(ResourceType.CoconutShell);
             // 코코넛 껍데기에 든 물도 그릇처럼 마시면 껍데기로 바뀐다(12-21).
-            int shellDrunk = Lost(ResourceType.ShellSeaWater) + Lost(ResourceType.ShellPondWater) + Lost(ResourceType.ShellBoiledWater);
+            int shellDrunk = Lost(ResourceType.ShellSeaWater) + Lost(ResourceType.ShellPondWater) + Lost(ResourceType.ShellBoiledWater)
+                + Lost(ResourceType.ShellPureWater) + Lost(ResourceType.ShellMedicalSaline);
             // 마시기·상처 씻기: 그릇에 든 물 1잔이 같은 보고 안에서 빈 그릇 1개로 바뀐다.
             int drunk = Lost(ResourceType.SeaWater) + Lost(ResourceType.PondWater) + Lost(ResourceType.BoiledWater) + Lost(ResourceType.PureWater)
                 + Lost(ResourceType.MedicalSaline);
@@ -319,7 +320,7 @@ namespace ProjectCE.Features.HostAuthority
                 float hunger = HostPlayers.HungerOf?.Invoke(pair.Key) ?? 0f;
                 float thirst = HostPlayers.ThirstOf?.Invoke(pair.Key) ?? 0f;
                 if (hunger > 0 || thirst > 0) Vitals.AddFood(hunger * lost, thirst * lost, now);
-                if (pair.Key == ResourceType.Bandage || pair.Key == ResourceType.MedicalSaline) Vitals.AddCure(now);
+                if (pair.Key == ResourceType.Bandage || WaterVessels.Water(pair.Key) == ResourceType.MedicalSaline) Vitals.AddCure(now);
                 if (pair.Key == ResourceType.Splint) Vitals.AddSplint(now);
             }
             foreach (var pair in _after)

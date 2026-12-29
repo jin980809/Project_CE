@@ -501,6 +501,22 @@ MonoBehaviour:
     _hold: 0
     _sheet: 0
     _durability: 0
+  - _id: shell_pure_water
+    _type: 70
+    _name: "\uAECD\uB370\uAE30\uC5D0 \uB2F4\uAE34 \uC815\uC81C\uC218"
+    _category: 5
+    _stack: 10
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: shell_medical_saline
+    _type: 71
+    _name: "\uAECD\uB370\uAE30\uC5D0 \uB2F4\uAE34 \uC18C\uAE08\uBB3C"
+    _category: 0
+    _stack: 5
+    _hold: 0
+    _sheet: 0
+    _durability: 0
   - _id: soil
     _type: 65
     _name: "\uD759"

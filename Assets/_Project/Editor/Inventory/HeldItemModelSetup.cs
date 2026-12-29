@@ -31,6 +31,9 @@ namespace ProjectCE.Editor.Inventory
             (ResourceType.ShellSeaWater, "shell_sea_water", ItemHeldModels.StowPlace.None),
             (ResourceType.ShellPondWater, "shell_pond_water", ItemHeldModels.StowPlace.None),
             (ResourceType.ShellBoiledWater, "shell_boiled_water", ItemHeldModels.StowPlace.None),
+            // 맑은 물이라 끓인 물 껍데기 모델을 같이 쓴다.
+            (ResourceType.ShellPureWater, "shell_boiled_water", ItemHeldModels.StowPlace.None),
+            (ResourceType.ShellMedicalSaline, "shell_boiled_water", ItemHeldModels.StowPlace.None),
         };
 
         [MenuItem("ProjectCE/Inventory/새 손 모델 등록 (창·물고기·낚시대·사다리·코코넛)")]

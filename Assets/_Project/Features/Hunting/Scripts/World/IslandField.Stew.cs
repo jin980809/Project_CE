@@ -16,6 +16,15 @@ namespace ProjectCE.Features.Hunting
 
         // 뜬 그릇을 들고 있는 동안은 손에 든 도구 대신 그릇이 보인다(다른 사람에게도).
         bool HoldingStew => stewing && Eating;
+        ResourceType stewVessel = ResourceType.Bowl;
+
+        // 떠먹을 때 드는 그릇: 손에 든 빈 그릇·껍데기, 없으면 가방에 있는 것. 떠먹어도 닳거나 없어지지 않는다.
+        ResourceType StewVessel()
+        {
+            if (Holding(ResourceType.CoconutShell)) return ResourceType.CoconutShell;
+            if (Holding(ResourceType.Bowl) || supplies == null || supplies.Get(ResourceType.Bowl) > 0) return ResourceType.Bowl;
+            return supplies.Get(ResourceType.CoconutShell) > 0 ? ResourceType.CoconutShell : ResourceType.Bowl;
+        }
 
         void HookStew()
         {
@@ -154,6 +163,7 @@ namespace ProjectCE.Features.Hunting
             }
             if (oneShot != SurvivorMotion.Activity.None || spotActive) return;
             swallowed = false;
+            stewVessel = StewVessel();
             stewing = true;
             StartUpperAct(SurvivorMotion.Activity.Eat);
         }

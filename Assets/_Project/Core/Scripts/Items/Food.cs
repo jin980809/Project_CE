@@ -11,8 +11,8 @@ namespace ProjectCE.Core
         public static bool IsFood(ResourceType type) => Hunger(type) > 0 || IsDrink(type);
 
         /// <summary>그릇이나 코코넛 껍데기에 담긴 물이라 마시면 그 그릇이 남는지(<see cref="WaterVessels.Empty"/>).</summary>
-        public static bool IsDrink(ResourceType type) => WaterVessels.InShell(type) ||
-            type == ResourceType.SeaWater || type == ResourceType.PondWater || type == ResourceType.BoiledWater || type == ResourceType.PureWater;
+        public static bool IsDrink(ResourceType type) => WaterVessels.Water(type) is
+            ResourceType.SeaWater or ResourceType.PondWater or ResourceType.BoiledWater or ResourceType.PureWater;
 
         /// <summary>먹으면 차는 포만감(최대 100).</summary>
         public static float Hunger(ResourceType type)
