@@ -55,6 +55,28 @@ namespace ProjectCE.Core.Api
             return result;
         }
 
+        public async Task ResumeAsync(string token, CancellationToken ct = default)
+        {
+            _token = token;
+            try
+            {
+                try
+                {
+                    Me = await SendJsonAsync<AccountProfile>("POST", "/api/v1/me/extend", null, ct);
+                }
+                catch (ApiException e) when (e.Status == 404)
+                {
+                    // 만료 늘리기가 없는 예전 서버: 로그인만 이어서 쓴다.
+                    await GetMeAsync(ct);
+                }
+            }
+            catch
+            {
+                ClearSession();
+                throw;
+            }
+        }
+
         public async Task<string> ResetPasswordAsync(string loginId, string recoveryCode, string newPassword, CancellationToken ct = default)
         {
             var result = await SendJsonAsync<RecoveryCodeBody>("POST", "/api/v1/auth/reset-password", new { loginId, recoveryCode, newPassword }, ct);

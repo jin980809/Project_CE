@@ -9,6 +9,8 @@ namespace ProjectCE.Features.Outgame
     {
         private const string LastLoginIdKey = "ProjectCE.Outgame.LastLoginId";
 
+        private const string RememberKey = "ProjectCE.Outgame.AutoLogin";
+
         private readonly OutgameFlow _flow;
 
         /// <summary>가입 직후 받은 복구 코드. 화면은 이 값이 있으면 꼭 보여 준다. (이때 한 번만 받음)</summary>
@@ -23,6 +25,13 @@ namespace ProjectCE.Features.Outgame
         /// <summary>지난번에 로그인한 아이디. 입력칸 기본값으로 쓴다.</summary>
         public string LastLoginId => PlayerPrefs.GetString(LastLoginIdKey, "");
 
+        /// <summary>자동 로그인 체크박스. 켜 둔 채 로그인(가입)하면 다음에 게임을 켤 때 저절로 로그인된다. 처음에는 켜져 있다.</summary>
+        public bool Remember
+        {
+            get => PlayerPrefs.GetInt(RememberKey, 1) != 0;
+            set => PlayerPrefs.SetInt(RememberKey, value ? 1 : 0);
+        }
+
         internal LoginStep(OutgameFlow flow)
         {
             _flow = flow;
@@ -31,10 +40,35 @@ namespace ProjectCE.Features.Outgame
         public async Task LoginAsync(string loginId, string password)
         {
             Require(loginId, password);
-            await _flow.Api.LoginAsync(loginId.Trim(), password);
-            PlayerPrefs.SetString(LastLoginIdKey, loginId.Trim());
+            await SignInAsync(loginId.Trim(), password);
             RecoveryCode = null;
             await _flow.AfterLogin();
+        }
+
+        /// <summary>자동 로그인. 끊긴 로그인이면 로그인 화면에 이유가 보이고, 서버에 닿지 못했으면 저장해 둔 것을 남겨 다음에 다시 쓴다.</summary>
+        internal async Task ResumeAsync(string token)
+        {
+            await _flow.Api.ResumeAsync(token);
+            await _flow.AfterLogin();
+        }
+
+        private async Task SignInAsync(string loginId, string password)
+        {
+            var result = await _flow.Api.LoginAsync(loginId, password);
+            PlayerPrefs.SetString(LastLoginIdKey, loginId);
+            if (LobbyApi.IsMock)
+            {
+                return;
+            }
+
+            if (Remember)
+            {
+                SavedLogin.Save(result.Token);
+            }
+            else
+            {
+                SavedLogin.Clear();
+            }
         }
 
         /// <summary>가입하고 바로 로그인한다. 복구 코드는 <see cref="RecoveryCode"/>에 남는다.</summary>
@@ -51,8 +85,7 @@ namespace ProjectCE.Features.Outgame
             RecoveryCode = result.RecoveryCode;
             NewAccountRecoveryCode = result.RecoveryCode;
             _flow.NotifyChanged();
-            await _flow.Api.LoginAsync(loginId.Trim(), password);
-            PlayerPrefs.SetString(LastLoginIdKey, loginId.Trim());
+            await SignInAsync(loginId.Trim(), password);
             await _flow.AfterLogin();
         }
 
@@ -71,8 +104,16 @@ namespace ProjectCE.Features.Outgame
             _flow.Room.LeaveWithoutWaiting();
             RecoveryCode = null;
             NewAccountRecoveryCode = null;
-            await _flow.Api.LogoutAsync();
-            await _flow.AfterLogout();
+            SavedLogin.Clear();
+            try
+            {
+                await _flow.Api.LogoutAsync();
+            }
+            finally
+            {
+                // 서버에 닿지 못해도 이 PC에서는 로그아웃됐으므로 로그인 화면으로 간다.
+                await _flow.AfterLogout();
+            }
         }
 
         /// <summary>서버 설정이 없는 빌드면 막는다. 그대로 두면 목업이 아무 비밀번호나 받아 줘 닉네임 화면으로 넘어간다.</summary>

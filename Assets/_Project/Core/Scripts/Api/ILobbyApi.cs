@@ -33,6 +33,12 @@ namespace ProjectCE.Core.Api
         /// <summary>로그인. 성공하면 토큰을 보관해서 이후 요청에 붙인다. 같은 계정의 이전 로그인은 끊긴다.</summary>
         Task<LoginResult> LoginAsync(string loginId, string password, CancellationToken ct = default);
 
+        /// <summary>
+        /// 자동 로그인. 지난번에 받아 저장해 둔 토큰(<see cref="LoginResult.Token"/>)으로 이어서 쓰고, 만료를 지금부터 다시 센다.
+        /// 실패하면 로그인 안 된 상태로 남는다. 토큰이 끊겼으면 <see cref="SessionLost"/>도 불린다.
+        /// </summary>
+        Task ResumeAsync(string token, CancellationToken ct = default);
+
         /// <summary>복구 코드로 비밀번호 재설정. 새 복구 코드를 돌려준다. (로그인 불필요)</summary>
         Task<string> ResetPasswordAsync(string loginId, string recoveryCode, string newPassword, CancellationToken ct = default);
 
