@@ -123,6 +123,17 @@ namespace ProjectCE.Features.Construction
             }
         }
 
+        /// <summary>위에 목책이 서 있는지. 서 있으면 목책부터 회수해야 한다(12-29).</summary>
+        public bool HasPosts
+        {
+            get
+            {
+                foreach (var site in ConstructionSite.All)
+                    if (site != null && site.isActiveAndEnabled && site.Deck == this) return true;
+                return false;
+            }
+        }
+
         public string DisplayName => IsDoor ? "문" : "통나무 묶음";
 
         public Vector3 Position => transform.position;

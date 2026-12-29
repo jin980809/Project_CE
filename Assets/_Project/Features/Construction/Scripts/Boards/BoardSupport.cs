@@ -27,6 +27,8 @@ namespace ProjectCE.Features.Construction
         private sealed class Fall
         {
             public readonly List<PlacedBoard> Boards = new List<PlacedBoard>();
+            // 위에 서서 같이 떨어지는 목책.
+            public readonly List<ConstructionSite> Posts = new List<ConstructionSite>();
             public float Remaining;
             public float Speed;
         }
@@ -88,7 +90,11 @@ namespace ProjectCE.Features.Construction
                 fall.Remaining -= step;
                 foreach (var board in fall.Boards)
                     if (board != null) board.transform.position += Vector3.down * step;
+                foreach (var post in fall.Posts)
+                    if (post != null) post.Drop(step);
                 if (fall.Remaining > 1e-4f) continue;
+                foreach (var post in fall.Posts)
+                    if (post != null) post.Settle();
                 _falls.RemoveAt(f);
                 _dirty = true;
             }
@@ -146,9 +152,16 @@ namespace ProjectCE.Features.Construction
                 if (!groups.TryGetValue(root, out var fall)) groups[root] = fall = new Fall();
                 fall.Boards.Add(_boards[i]);
             }
+            if (groups.Count == 0) return;
+            foreach (var site in ConstructionSite.All)
+            {
+                var deck = site != null && site.isActiveAndEnabled ? site.Deck : null;
+                int at = deck != null ? _boards.IndexOf(deck) : -1;
+                if (at >= 0 && groups.TryGetValue(Find(at), out var fall)) fall.Posts.Add(site);
+            }
             foreach (var fall in groups.Values)
             {
-                fall.Remaining = DropDistance(fall.Boards);
+                fall.Remaining = DropDistance(fall);
                 if (fall.Remaining > .005f) _falls.Add(fall);
             }
         }
@@ -182,15 +195,31 @@ namespace ProjectCE.Features.Construction
                 for (int k = 0; k < count; k++)
                 {
                     var hit = _hits[k].collider;
-                    if (Support(hit) && hit.GetComponentInParent<PlacedBoard>() == null) return true;
+                    if (Support(hit) && hit.GetComponentInParent<PlacedBoard>() == null && !OnDeck(hit)) return true;
                 }
             }
             return false;
         }
 
-        // 덩어리가 처음 무언가(덩어리 밖)에 닿을 때까지 내려갈 거리.
-        private float DropDistance(List<PlacedBoard> boards)
+        // 통나무 바닥 위의 목책과 거기 걸린 판자는 땅이 아니다(위층을 받친 것으로 치면 아래층이 없어도 떠 있게 된다).
+        private static bool OnDeck(Collider hit)
         {
+            var site = hit.GetComponentInParent<ConstructionSite>();
+            return site != null && (site.Deck != null || site.PlankA != null && site.PlankA.Deck != null || site.PlankB != null && site.PlankB.Deck != null);
+        }
+
+        // 같이 떨어지는 목책이거나 거기 걸린 판자.
+        private static bool Carried(Fall fall, Collider hit)
+        {
+            if (fall.Posts.Count == 0) return false;
+            var site = hit.GetComponentInParent<ConstructionSite>();
+            return site != null && (fall.Posts.Contains(site) || fall.Posts.Contains(site.PlankA) || fall.Posts.Contains(site.PlankB));
+        }
+
+        // 덩어리가 처음 무언가(덩어리 밖)에 닿을 때까지 내려갈 거리.
+        private float DropDistance(Fall fall)
+        {
+            var boards = fall.Boards;
             _group.Clear();
             foreach (var board in boards) _group.Add(board);
             float best = float.PositiveInfinity;
@@ -201,7 +230,7 @@ namespace ProjectCE.Features.Construction
                     for (int k = 0; k < count; k++)
                     {
                         var hit = _hits[k].collider;
-                        if (!Support(hit)) continue;
+                        if (!Support(hit) || Carried(fall, hit)) continue;
                         var other = hit.GetComponentInParent<PlacedBoard>();
                         if (other != null && _group.Contains(other)) continue;
                         best = Mathf.Min(best, _hits[k].distance - .02f);
