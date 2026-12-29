@@ -63,6 +63,20 @@ namespace ProjectCE.Features.Construction
         public bool IsReservation(Collider collider) => collider == _reservation;
         public ConstructionSite Support { get; set; }
         public bool HasDependents => Sites.Exists(site => site != null && site.Support == this);
+
+        /// <summary>목책이 딛고 선 통나무 묶음(12-29). 땅에 섰거나 목책이 아니면 null. 자리로 찾으므로 저장·멀티에 담지 않는다.</summary>
+        internal PlacedBoard Deck => _blueprint != null && _blueprint.IsFencePost && ConstructionPlacement.TryDeck(transform.position, out _, out var board) ? board : null;
+
+        /// <summary>딛고 선 바닥이 떨어질 때 목책을 같이 내린다(BoardSupport). 걸린 판자도 따라온다.</summary>
+        internal void Drop(float step)
+        {
+            transform.position += Vector3.down * step;
+            _fences?.FollowPost(this);
+        }
+
+        /// <summary>다 떨어진 뒤 판자를 걸 수 있는 자리를 다시 계산한다.</summary>
+        internal void Settle() => _fences?.Refresh();
+
         public ConstructionStage CurrentStage => IsComplete ? null : _blueprint.Stages[_stage];
         public bool StagePaid => _stagePaid;
         public float StageProgress => _stageProgress;

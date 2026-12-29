@@ -97,6 +97,7 @@ namespace ProjectCE.Features.Inventory
                 return entry != null;
             }
             if (TrySouvenir(item, out entry)) return true;
+            if (TryRawMeat(item, out entry)) return true;
             // 상한 음식은 날고기 모양에 상한 빛깔을 입힌다(Dress).
             if (item == ResourceType.SpoiledFood) return TryGet(ResourceType.Meat, out entry);
             // 색 옷은 원래 옷과 모양이 같다. 색은 만든 뒤 CharacterDresser.DressItem으로 입힌다.
@@ -130,6 +131,19 @@ namespace ProjectCE.Features.Inventory
                 entry.HeldPosition = new Vector3(0, -.30f, 0);
             }
             Souvenir[item] = entry;
+            return true;
+        }
+
+        // 종류별 날고기. 모델은 Tools/Blender/meat_models.py가 만든다. 모델이 없으면 원래 날것 모델을 쓴다.
+        private bool TryRawMeat(ResourceType item, out Entry entry)
+        {
+            entry = null;
+            var original = RawMeats.Original(item);
+            if (original == item) return false;
+            if (RawMeat.TryGetValue(item, out entry) && entry.Prefab != null) return true;
+            var prefab = Resources.Load<GameObject>("WorldProps/RawMeats/" + item);
+            if (prefab == null) return TryGet(original, out entry);
+            RawMeat[item] = entry = new Entry { Item = item, Prefab = prefab, HeldPosition = new Vector3(0, 0, .03f) };
             return true;
         }
 
@@ -225,6 +239,7 @@ namespace ProjectCE.Features.Inventory
         private const float KnifeScale = 1.4f;
         private static Entry _stoneKnife, _bedKit, _stonePot;
         private static readonly Dictionary<ResourceType, Entry> Souvenir = new Dictionary<ResourceType, Entry>();
+        private static readonly Dictionary<ResourceType, Entry> RawMeat = new Dictionary<ResourceType, Entry>();
         private static ItemHeldModels _loaded;
         private static bool _tried;
 
@@ -236,6 +251,7 @@ namespace ProjectCE.Features.Inventory
             _loaded = null;
             _stoneKnife = _bedKit = _stonePot = null;
             Souvenir.Clear();
+            RawMeat.Clear();
             ItemModels.SetSource(item =>
             {
                 var data = Load();

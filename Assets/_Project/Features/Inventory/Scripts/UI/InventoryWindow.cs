@@ -659,6 +659,12 @@ namespace ProjectCE.Features.Inventory
             {
                 string food = Food.Describe(type);
                 if (!string.IsNullOrEmpty(food)) _infoLines.Add(food);
+                var dish = SignatureDishes.Of(type);
+                if (dish != null && SignatureDishes.CanMake(dish))
+                {
+                    _infoLines.Add("대표 요리 · " + dish.Name);
+                    _infoLines.Add("냄비 · " + SignatureDishes.NeedsText(dish));
+                }
             }
             string durability = DurabilityBar.Text(type, slot.Durability);
             if (durability != null) _infoLines.Add(durability);

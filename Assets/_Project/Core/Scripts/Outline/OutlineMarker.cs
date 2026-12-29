@@ -18,8 +18,9 @@ namespace ProjectCE.Core
         GameObject target;
         // 윤곽을 부풀리는 기준점(대상 기준 자리)과 마지막으로 재질에 준 월드 자리.
         Vector3 localCenter, shownCenter;
-        static readonly int ColorId = Shader.PropertyToID("_Color");
+        static readonly int ColorId = Shader.PropertyToID("_Color"), WidthId = Shader.PropertyToID("_Width");
         Color? tint;
+        float? thickness;
 
         /// <summary>지금 아웃라인을 붙인 대상. 없으면 null.</summary>
         public GameObject Target => target;
@@ -56,11 +57,12 @@ namespace ProjectCE.Core
             foreach (var line in lines) if (line) Apply(line);
         }
 
-        /// <summary>흰 선의 색을 바꾼다(놓을 수 없는 자리의 빨간 미리보기). null이면 원래 흰색. 검은 테와 가림막은 그대로.</summary>
-        public void Tint(Color? color)
+        /// <summary>흰 선의 색을 바꾼다(놓을 수 없는 자리의 빨간 미리보기). null이면 원래 흰색. width를 주면 굵기(1080p 기준 픽셀)도 바꾼다. 검은 테와 가림막은 그대로.</summary>
+        public void Tint(Color? color, float? width = null)
         {
-            if (tint == color) return;
+            if (tint == color && thickness == width) return;
             tint = color;
+            thickness = width;
             foreach (var line in lines) if (line) Apply(line);
         }
 
@@ -68,7 +70,11 @@ namespace ProjectCE.Core
         {
             block.Clear();
             block.SetVector(OutlineMaterials.CenterId, shownCenter);
-            if (tint.HasValue && line.name == "Outline line") block.SetColor(ColorId, tint.Value);
+            if (line.name == "Outline line")
+            {
+                if (tint.HasValue) block.SetColor(ColorId, tint.Value);
+                if (thickness.HasValue) block.SetFloat(WidthId, thickness.Value);
+            }
             line.SetPropertyBlock(block);
         }
 
@@ -83,6 +89,7 @@ namespace ProjectCE.Core
             lines.Clear();
             target = null;
             tint = null;
+            thickness = null;
         }
 
         void Build(bool includeHidden, bool onBright, System.Predicate<Renderer> skip)

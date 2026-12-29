@@ -266,7 +266,7 @@ namespace ProjectCE.Features.Hunting
         {
             into.Clear();
             if (!netAnimals.TryGetValue(id, out var animal)) return false;
-            foreach (var (item, amount) in ButcherYield(animal)) into.Add((Camp.TypeOf(item), amount));
+            foreach (var (item, amount) in ButcherYield(animal)) into.Add((item, amount));
             return true;
         }
 
@@ -648,8 +648,9 @@ namespace ProjectCE.Features.Hunting
 
         /// <summary>내가 창을 던졌다(창 번호, 창끝 위치, 속도).</summary>
         public event Action<int, Vector3, Vector3> SpearThrown;
-        /// <summary>내 창이 멈췄다(창 번호, 창 자루 끝 위치, 방향, 창끝에 물고기).</summary>
-        public event Action<int, Vector3, Quaternion, bool> SpearSettled;
+        /// <summary>내 창이 멈췄다(창 번호, 창 자루 끝 위치, 방향, 창끝에 꿴 물고기 종류. 없으면 NoFish).</summary>
+        public event Action<int, Vector3, Quaternion, int> SpearSettled;
+        const int NoFish = -1;
         /// <summary>내 창이 없어졌다(회수했거나 잃어버림).</summary>
         public event Action<int> SpearGone;
 
@@ -663,7 +664,7 @@ namespace ProjectCE.Features.Hunting
             if (wildlifeRole == WildlifeRole.Solo || !s.body) return;
             // 떨어지는 중이면 지금 모습이 아니라 누울 자리를 알린다.
             var rest = s.perch != null && s.perch.falling ? s.perch.to : new Pose(s.body.position, s.body.rotation);
-            SpearSettled?.Invoke(s.id, rest.position, rest.rotation, s.fish);
+            SpearSettled?.Invoke(s.id, rest.position, rest.rotation, s.fish ? (int)s.fishType : NoFish);
         }
 
         void NotifySpearGone(ThrownSpear s)
@@ -690,7 +691,7 @@ namespace ProjectCE.Features.Hunting
         }
 
         /// <summary>다른 사람 창이 멈춘 자리(자루 끝 위치·방향). 날아가던 모양과 조금 달라도 여기로 맞춘다.</summary>
-        public void SettleRemote(long key, Vector3 position, Quaternion rotation, bool fish)
+        public void SettleRemote(long key, Vector3 position, Quaternion rotation, int fish)
         {
             var s = FindRemoteSpear(key);
             if (s == null || !s.body) return;
@@ -700,7 +701,7 @@ namespace ProjectCE.Features.Hunting
             // 멀면(이 PC에서는 빗나갔거나, 주인이 짐승에서 뽑아 내려놓음) 몸에서 빼서 알린 자리로 옮긴다.
             if (s.host != null && (s.body.position - position).sqrMagnitude < GhostHostSnap * GhostHostSnap)
             {
-                SurvivorBlade.ShowFish(s.body, fish);
+                SurvivorBlade.ShowFish(s.body, fish != NoFish, (ResourceType)fish);
                 return;
             }
             s.host = null;
@@ -709,7 +710,7 @@ namespace ProjectCE.Features.Hunting
             s.perch = wasStuck && s.body.position.y - position.y > .3f ? FallTo(s.body, new Pose(position, rotation), position) : null;
             if (s.perch == null) s.body.SetPositionAndRotation(position, rotation);
             s.tip = position + rotation * Vector3.forward * SurvivorBlade.Length;
-            SurvivorBlade.ShowFish(s.body, fish);
+            SurvivorBlade.ShowFish(s.body, fish != NoFish, (ResourceType)fish);
         }
 
         /// <summary>다른 사람 창이 없어졌다(회수·잃어버림).</summary>

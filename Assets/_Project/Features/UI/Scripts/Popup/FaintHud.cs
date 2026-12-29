@@ -213,7 +213,7 @@ namespace ProjectCE.Features.UI
                 {
                     var slot = new Rect(x + i * (SlotSize + SlotGap) * s, y, SlotSize * s, SlotSize * s);
                     GameUi.Well(slot);
-                    var icon = Icon("InventoryIcons/" + info.Lost[i].Key);
+                    var icon = Icon("InventoryIcons/" + info.Lost[i].Key) ?? Icon("InventoryIcons/" + RawMeats.Original(info.Lost[i].Key));
                     if (icon != null) GUI.DrawTexture(new Rect(slot.x + 6 * s, slot.y + 5 * s, slot.width - 12 * s, slot.height - 12 * s), icon, ScaleMode.ScaleToFit, true);
                     GameUi.Text(new Rect(slot.x, slot.yMax - 16 * s, slot.width - 5 * s, 14 * s), info.Lost[i].Value.ToString(), 11, GameUi.Paper, TextAnchor.MiddleRight, true);
                 }

@@ -8,6 +8,7 @@ namespace ProjectCE.Features.Inventory
     {
         public static Color Of(ResourceType type)
         {
+            if (RawMeatColors.TryGet(type, out var raw)) return raw;
             switch (type)
             {
                 case ResourceType.Wood: return new Color(.55f, .36f, .2f);

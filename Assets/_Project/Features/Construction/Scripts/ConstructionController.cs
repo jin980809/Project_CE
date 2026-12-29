@@ -215,7 +215,15 @@ namespace ProjectCE.Features.Construction
             public virtual bool CheckSpot(Vector3 at, Quaternion rotation, Transform person, out Vector3 floor, out string reason)
             {
                 floor = at;
-                if (!ConstructionPlacement.TryGround(new Ray(at + Vector3.up * 2f, Vector3.down), 4f, out var ground))
+                bool grounded = ConstructionPlacement.TryGround(new Ray(at + Vector3.up * 2f, Vector3.down), 4f, out var ground);
+                // 목책은 통나무 바닥과 벽 위에도 세운다(12-29 사용자).
+                if (Blueprint.IsFencePost && ConstructionPlacement.TryDeck(at, out var deck, out var board) && (!grounded || ground.point.y <= deck.y))
+                {
+                    bool fits = ConstructionPlacement.CanPlaceOnDeck(Blueprint, ref deck, board, rotation, out reason);
+                    floor = deck;
+                    return fits;
+                }
+                if (!grounded)
                 {
                     reason = "땅 위에 놓아 주세요";
                     return false;
@@ -781,6 +789,11 @@ namespace ProjectCE.Features.Construction
             if (!InWorkRange(other))
             {
                 ShowMessage("가까이 가서 철거하세요");
+                return;
+            }
+            if (other is PlacedBoard board && board.HasPosts)
+            {
+                ShowMessage("위에 세운 목책을 먼저 치우세요");
                 return;
             }
             SetOtherTarget(null);

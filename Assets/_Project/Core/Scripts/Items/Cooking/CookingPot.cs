@@ -59,7 +59,7 @@ namespace ProjectCE.Core
         public Phase Now => !_installed && !Aside ? Phase.None : !Started ? Phase.Filling : _elapsed < StewRules.CookSeconds ? Phase.Cooking : Phase.Done;
         public float Progress => Started ? Mathf.Clamp01(_elapsed / StewRules.CookSeconds) : 0f;
         public float Remaining => Mathf.Max(0f, StewRules.CookSeconds - _elapsed);
-        public string Name => StewRules.Name(_ingredients);
+        public string Name => StewRules.Name(_ingredients, _items[SaltSlot].HasValue);
         public bool HasPoisonBerry => _ingredients.Contains(ResourceType.PoisonBerry);
 
         public ResourceType? Item(int slot) => _items[slot];

@@ -126,15 +126,7 @@ namespace ProjectCE.Features.Hunting
             root.SetParent(parent, false);
             root.SetPositionAndRotation(at, Quaternion.FromToRotation(Vector3.up, normal) * Quaternion.Euler(0, Random.Range(0f, 360f), 0));
             Station = root.gameObject.AddComponent<ProcessStation>();
-            Station.Setup(home ? "본진 모닥불" : "모닥불", "날음식(고기·작은 고기·날생선), 연못 물, 장작(나무)을 넣을 수 있어요", StationSlots,
-                // 12-11 사용자: 다 익은 뒤 더 두면 탄 고기.
-                ProcessStation.MakeBurnable(ResourceType.Meat, CookSeconds, new ResourceCost(ResourceType.RoastMeat, 1), MeatBurnSeconds, new ResourceCost(ResourceType.BurntMeat, 1)),
-                ProcessStation.MakeBurnable(ResourceType.SmallMeat, SmallCookSeconds, new ResourceCost(ResourceType.SmallRoastMeat, 1), MeatBurnSeconds, new ResourceCost(ResourceType.BurntMeat, 1)),
-                ProcessStation.MakeBurnable(ResourceType.Fish, FishCookSeconds, new ResourceCost(ResourceType.RoastFish, 1), FishBurnSeconds, new ResourceCost(ResourceType.BurntMeat, 1)),
-                // 12-18 사용자: 연못 물을 넣으면 끓인 물이 되고, 다 끓은 뒤 StationBurnSeconds 더 두면 다 졸아 없어진다.
-                ProcessStation.MakeVanishing(ResourceType.PondWater, BoilSeconds, new ResourceCost(ResourceType.BoiledWater, 1), StationBurnSeconds),
-                ProcessStation.MakeVanishing(ResourceType.ShellPondWater, BoilSeconds, new ResourceCost(ResourceType.ShellBoiledWater, 1), StationBurnSeconds),
-                ProcessStation.MakeVanishing(ResourceType.BottlePondWater, BoilSeconds, new ResourceCost(ResourceType.BottleBoiledWater, 1), StationBurnSeconds));
+            Station.Setup(home ? "본진 모닥불" : "모닥불", "날음식(고기·생선), 연못 물, 장작(나무)을 넣을 수 있어요", StationSlots, StationRecipes());
             Station.UseRange = FireReach + .3f;
             Station.Style = ProcessStation.Look.Fire;
             Station.Kind = ProcessStation.NetKind.Campfire;
@@ -228,7 +220,40 @@ namespace ProjectCE.Features.Hunting
             return part;
         }
 
+        // 모닥불 창에서 바꿀 수 있는 것.
+        static ProcessStation.Recipe[] StationRecipes()
+        {
+            var recipes = new System.Collections.Generic.List<ProcessStation.Recipe>();
+            // 12-11 사용자: 다 익은 뒤 더 두면 탄 고기. 종류별 날고기(12-29)도 원래 날것과 같은 시간에 같은 것이 된다.
+            RawMeats.ForEach(raw =>
+            {
+                var from = ItemOf(raw);
+                bool fish = from == Item.Fish, small = from == Item.SmallMeat;
+                recipes.Add(ProcessStation.MakeBurnable(raw, fish ? FishCookSeconds : small ? SmallCookSeconds : CookSeconds,
+                    new ResourceCost(RawMeats.Roasted(raw), 1),
+                    fish ? FishBurnSeconds : MeatBurnSeconds, new ResourceCost(ResourceType.BurntMeat, 1)));
+            });
+            // 12-18 사용자: 연못 물을 넣으면 끓인 물이 되고, 다 끓은 뒤 StationBurnSeconds 더 두면 다 졸아 없어진다.
+            recipes.Add(ProcessStation.MakeVanishing(ResourceType.PondWater, BoilSeconds, new ResourceCost(ResourceType.BoiledWater, 1), StationBurnSeconds));
+            recipes.Add(ProcessStation.MakeVanishing(ResourceType.ShellPondWater, BoilSeconds, new ResourceCost(ResourceType.ShellBoiledWater, 1), StationBurnSeconds));
+            recipes.Add(ProcessStation.MakeVanishing(ResourceType.BottlePondWater, BoilSeconds, new ResourceCost(ResourceType.BottleBoiledWater, 1), StationBurnSeconds));
+            return recipes.ToArray();
+        }
+
         // ---- Inventory
+
+        /// <summary>손질해서 나온 것을 가방 없는 씬(HuntingTest)에서 셀 때와 꼬챙이 모양을 고를 때 쓰는 묶음.</summary>
+        public static Item ItemOf(ResourceType type)
+        {
+            switch (RawMeats.Original(type))
+            {
+                case ResourceType.SmallMeat: return Item.SmallMeat;
+                case ResourceType.Fish: return Item.Fish;
+                case ResourceType.Hide: return Item.Hide;
+                case ResourceType.Feather: return Item.Feather;
+                default: return Item.Meat;
+            }
+        }
 
         public static ResourceType TypeOf(Item item)
         {
@@ -611,31 +636,44 @@ namespace ProjectCE.Features.Hunting
             spit[slot] = MakePiece(from, SpitPlaces[slot], heat);
         }
 
-        Piece MakePiece(Item from, float place, float heat)
+        // look: 종류별 날고기면 그 모양과 색으로 보인다.
+        Piece MakePiece(Item from, float place, float heat, ResourceType? look = null)
         {
             bool small = from == Item.SmallMeat, fish = from == Item.Fish;
-            if (fish)
+            // 고기는 날것과 구운 것 모델이 둘 다 있을 때만 모델로 단다. 하나라도 없으면 예전 고기 덩어리 모양.
+            if (fish || look.HasValue && OwnModel(look.Value) && OwnModel(RawMeats.Roasted(look.Value)))
             {
-                var model = MakeFishModel(place, heat);
+                var model = MakeWholeModel(place, heat, look ?? ResourceType.Fish);
                 if (model != null) return model;
             }
             var mesh = Object.Instantiate(fish ? fishMesh : small ? smallMeatMesh : meatMesh);
-            var piece = new Piece { mesh = mesh, colors = mesh.colors, small = small, fish = fish, raw = fish ? FishSchool.Scales : Raw, heat = heat };
+            var piece = new Piece { mesh = mesh, colors = mesh.colors, small = small, fish = fish,
+                raw = look.HasValue && RawMeatColors.TryGet(look.Value, out var tint) ? tint : fish ? FishSchool.Scales : Raw, heat = heat };
             piece.body = Part(fish ? "Fish" : small ? "Small meat" : "Meat", mesh, root, paint);
             piece.body.localPosition = new Vector3(place, SpitHeight, 0);
             piece.body.localRotation = Quaternion.Euler(0, 90, 0);
             return piece;
         }
 
-        // 인벤토리의 날생선·구운 생선 모델을 꼬챙이에 꽂는다. 모델이 없으면 null(코드 모양을 씀).
-        Piece MakeFishModel(float place, float heat)
+        // 원래 고기 모델을 빌려 쓰지 않고 자기 모델이 있는지.
+        static bool OwnModel(ResourceType type)
         {
-            var holder = new GameObject("Fish").transform;
+            var original = RawMeats.Original(type);
+            var model = original != type ? ItemModels.Prefab(type) : null;
+            return model != null && model != ItemModels.Prefab(original);
+        }
+
+        // 인벤토리의 날것·구운 것 모델을 꼬챙이에 꽂는다. 모델이 없으면 null(코드 모양을 씀).
+        Piece MakeWholeModel(float place, float heat, ResourceType type)
+        {
+            bool fish = RawMeats.IsFish(type);
+            var cooked = RawMeats.Roasted(type);
+            var holder = new GameObject(type.ToString()).transform;
             holder.SetParent(root, false);
             holder.localPosition = new Vector3(place, SpitHeight, 0);
             holder.localRotation = Quaternion.Euler(0, 90, 0);
-            var raw = ItemModelShape.Fish(ResourceType.Fish, "Raw fish", holder, .75f);
-            var roast = ItemModelShape.Fish(ResourceType.RoastFish, "Roast fish", holder, .75f);
+            var raw = fish ? ItemModelShape.Fish(type, "Raw", holder, .75f) : ItemModelShape.Whole(type, "Raw", holder);
+            var roast = fish ? ItemModelShape.Fish(cooked, "Roast", holder, .75f) : ItemModelShape.Whole(cooked, "Roast", holder);
             if (raw == null || roast == null)
             {
                 Object.Destroy(holder.gameObject);
@@ -648,7 +686,7 @@ namespace ProjectCE.Features.Hunting
             for (int i = 0; i < colors.Length; i++) colors[i] = BaseColor(materials[i]);
             return new Piece
             {
-                body = holder, fish = true, heat = heat, raw = FishSchool.Scales,
+                body = holder, fish = fish, small = ItemOf(type) == Item.SmallMeat, heat = heat, raw = FishSchool.Scales,
                 rawModel = raw, roastModel = roast, roastMaterials = materials.ToArray(), roastColors = colors,
             };
         }
@@ -661,7 +699,7 @@ namespace ProjectCE.Features.Hunting
             else m.color = c;
         }
 
-        // 생선 모델: 반쯤 익으면 구운 모델로, 다 익은 뒤 더 두면 검게 탄다.
+        // 모델로 단 것: 반쯤 익으면 구운 모델로, 다 익은 뒤 더 두면 검게 탄다.
         static void ShowFishModel(Piece p, float cook, float burnSeconds)
         {
             bool roasted = p.heat >= cook * FishLooksRoasted;
@@ -701,10 +739,10 @@ namespace ProjectCE.Features.Hunting
                 if (slot.Empty) continue;
                 if (shown[i] == null)
                 {
-                    var from = slot.Type == ResourceType.Fish ? Item.Fish : slot.Type == ResourceType.SmallMeat ? Item.SmallMeat : Item.Meat;
-                    shown[i] = MakePiece(from, StationPlaces[i], slot.Elapsed);
+                    var from = ItemOf(slot.Type);
+                    shown[i] = MakePiece(from, StationPlaces[i], slot.Elapsed, slot.Type);
                     shownType[i] = slot.Type;
-                    shown[i].body.localScale = Vector3.one * (from == Item.Fish ? StationFishScale : StationMeatScale);
+                    shown[i].body.localScale = Vector3.one * (from == Item.Fish || shown[i].rawModel != null ? StationFishScale : StationMeatScale);
                 }
                 shown[i].heat = slot.Elapsed;
                 ShowPiece(shown[i], slot.Recipe.BurnSeconds);
@@ -720,7 +758,10 @@ namespace ProjectCE.Features.Hunting
             {
                 if (shown[i] == null) continue;
                 shown[i].body.localPosition = new Vector3((beside ? BesidePotPlaces : StationPlaces)[i], SpitHeight, 0);
-                if (beside) shown[i].body.localRotation = Quaternion.Euler(clock * 25, 0, 0);
+                if (!beside) continue;
+                shown[i].body.localRotation = Quaternion.Euler(clock * 25, 0, 0);
+                // 통게와 고기 모델은 넓어서, 옆 것과 덜 겹치게 세워 단다.
+                if (shown[i].rawModel != null && !shown[i].fish) shown[i].body.localRotation *= Quaternion.Euler(0, 0, 90);
             }
         }
 

@@ -96,8 +96,12 @@ namespace ProjectCE.Features.Hunting
             return fishSchool != null && fishSchool.TryGetPosition(id, out position);
         }
 
+        /// <summary>방장: 참가자가 잡은 물고기의 종류. 번호를 모르면(입질로만 잡음) 그 물에 사는 종 하나.</summary>
+        public ResourceType CaughtSpecies(long id, Vector3 at) =>
+            fishSchool == null ? ResourceType.Salmon : fishSchool.TryGetSpecies(id, out var type) ? type : fishSchool.AnySpecies(at);
+
         // 물고기를 잡았다. 혼자·방장은 바로 가방에 넣고, 참가자는 방장에게 묻는다.
-        void LandFish(Vector3 at, bool rod)
+        void LandFish(Vector3 at, bool rod, ResourceType type)
         {
             if (RemoteWildlife)
             {
@@ -105,24 +109,25 @@ namespace ProjectCE.Features.Hunting
                 caughtFishId = 0;
                 return;
             }
-            AddCaughtFish(rod);
+            AddCaughtFish(rod, type);
         }
 
-        void AddCaughtFish(bool rod)
+        void AddCaughtFish(bool rod, ResourceType type)
         {
-            int added = supplies != null ? supplies.Add(ResourceType.Fish, 1) : 0;
-            if (rod) camp.Notify(added > 0 ? "+날생선 1 (낚시)" : "가방이 가득 차 물고기를 놓아줬어요");
-            else camp.Notify(added > 0 ? "+날생선 1" : "가방이 가득 차 물고기를 놓쳤어요");
+            int added = supplies != null ? supplies.Add(type, 1) : 0;
+            string name = ResourceTypeNames.Korean(type);
+            if (rod) camp.Notify(added > 0 ? "+" + name + " 1 (낚시)" : "가방이 가득 차 물고기를 놓아줬어요");
+            else camp.Notify(added > 0 ? "+" + name + " 1" : "가방이 가득 차 물고기를 놓쳤어요");
             // 낚싯대는 낚을 때마다 닳는다. 창은 박힐 때 이미 닳았다(Settle).
             if (rod) heldWear?.Wear(ResourceType.FishingRod, ItemDurability.WeaponHit);
         }
 
-        /// <summary>참가자: 방장이 잡은 물고기를 가방에 넣어도 된다고(ok) 또는 안 된다고 답했다.</summary>
-        public void ApplyFishLanded(bool ok, bool rod)
+        /// <summary>참가자: 방장이 잡은 물고기를 가방에 넣어도 된다고(ok) 또는 안 된다고 답했다. type: 방장이 정한 물고기 종류.</summary>
+        public void ApplyFishLanded(bool ok, bool rod, ResourceType type)
         {
             // 창으로 잡은 물고기는 창을 회수할 때 넣는다(12-11). 이미 회수한 창이면 아래에서 바로 넣는다.
-            if (!rod && SpearFishAnswered(ok)) return;
-            if (ok) AddCaughtFish(rod);
+            if (!rod && SpearFishAnswered(ok, type)) return;
+            if (ok) AddCaughtFish(rod, type);
             else camp.Notify("물고기를 놓쳤어요");
         }
 

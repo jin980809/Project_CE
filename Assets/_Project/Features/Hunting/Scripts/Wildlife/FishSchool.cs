@@ -5,7 +5,7 @@ using UnityEngine;
 namespace ProjectCE.Features.Hunting
 {
     /// <summary>
-    /// 생존자 근처 얕은 물(바다·연못)에서 헤엄치는 물고기. 돌 창으로 찔러 잡는다(IslandField의 창 낚시).
+    /// 생존자 근처 얕은 물(바다·강)에서 헤엄치는 물고기. 연못·샘에는 살지 않는다(12-29 사용자). 돌 창으로 찔러 잡는다(IslandField의 창 낚시).
     /// - 생존자가 물가에 있을 때만 주변 물에 몇 마리를 만들고, 모두에게서 멀어지면 없앤다(섬 전체에 두지 않음).
     /// - 천천히 물속을 돌아다니다가, 낚시 중이면 겨누는 곳 근처로 자주 지나간다. 빗나가면 놀라서 흩어진다.
     /// - 물인지는 IWaterMap(섬 생성)에 묻는다. 연못 수면 높이는 모르므로 가까운 물가 땅 높이를 수면으로 본다.
@@ -65,6 +65,8 @@ namespace ProjectCE.Features.Hunting
             public float retry;
             public long id;
             public Transform body;
+            // 잡으면 얻는 것(농어·강꼬치고기·연어).
+            public ResourceType species;
             // Animal pack 물고기면 헤엄 동작(없으면 null: 예전 코드 모양·인벤토리 모델).
             public PackMotion motion;
             public Vector3 goal;
@@ -178,7 +180,32 @@ namespace ProjectCE.Features.Hunting
                     TrySpawn(player);
         }
 
-        static readonly PackSpecies[] PackFish = { PackSpecies.Perch, PackSpecies.Pike, PackSpecies.Salmon };
+        // 강에는 강꼬치고기와 연어, 바다에는 농어와 연어가 산다(12-29 사용자). 번호로 정해서 방장과 참가자가 같은 종을 보고,
+        // 연어는 어느 물에서나 같은 번호라 강과 바다를 오가도 종이 바뀌지 않는다.
+        ResourceType SpeciesOf(long id, Vector3 at) =>
+            id % 2 == 1 ? ResourceType.Salmon : River(at) ? ResourceType.Pike : ResourceType.Perch;
+
+        // 하구의 깊은 강은 바닥이 해수면보다 낮아 바다로도 잡히므로 강인지를 먼저 묻는다.
+        bool River(Vector3 at) => water.TryGetPondColumn(at, out _, out _);
+
+        // 강꼬치고기는 강에, 농어는 바다에 머문다. 찌를 따라 밖으로 나와 있으면 막지 않는다(그 자리에 갇히지 않게).
+        bool Home(Fish f, Vector3 at)
+        {
+            if (f.species == ResourceType.Salmon) return true;
+            bool river = f.species == ResourceType.Pike;
+            return River(at) == river || River(f.body.position) != river;
+        }
+
+        /// <summary>물고기 무리와 상관없이 입질로 잡았을 때 그 물에 사는 종 하나.</summary>
+        public ResourceType AnySpecies(Vector3 at) => SpeciesOf(Random.Range(0, 2), at);
+
+        /// <summary>방장 판정용: 그 번호 물고기의 종류. 없으면 false.</summary>
+        public bool TryGetSpecies(long id, out ResourceType species)
+        {
+            int i = Find(id);
+            species = i >= 0 ? fish[i].species : ResourceType.Salmon;
+            return i >= 0;
+        }
 
         // Animal pack 물고기의 꼬리 동작: 놀라 달아날 때(참가자는 방장 위치를 빨리 따라갈 때) 빠른 헤엄.
         void Animate(float dt)
@@ -233,23 +260,23 @@ namespace ProjectCE.Features.Hunting
 
         Fish Add(long id, Vector3 position, Quaternion rotation)
         {
-            var body = Body(parent, id, position, out var motion);
+            var species = SpeciesOf(id, position);
+            var body = Body(parent, species, out var motion);
             body.position = position;
             body.rotation = rotation;
-            var f = new Fish { id = id, body = body, motion = motion, shownAt = position, shownFacing = rotation, mouth = motion != null ? PackMouth : BaitMouth };
+            var f = new Fish { id = id, species = species, body = body, motion = motion, shownAt = position, shownFacing = rotation, mouth = motion != null ? PackMouth : BaitMouth };
             f.heading = FlatDir(rotation * Vector3.forward);
             fish.Add(f);
             return f;
         }
 
-        // 바다 물고기는 Animal pack 물고기(농어·강꼬치고기·연어, 번호로 골라 방장과 참가자가 같은 종을 봄, preview/animal 12-15).
-        // 연못 물고기와 팩 모델이 없을 때는 인벤토리의 물고기 모델(fish.fbx), 그것도 없으면 예전 코드 모양을 쓴다.
-        // 바다인지는 만든 자리로 정해서 참가자도 같은 모델을 본다.
-        Transform Body(Transform under, long id, Vector3 at, out PackMotion motion)
+        // Animal pack 물고기(preview/animal 12-15). 팩 모델이 없을 때는 인벤토리의 물고기 모델, 그것도 없으면 예전 코드 모양을 쓴다.
+        // 종은 만든 자리와 번호로 정해서 참가자도 같은 모델을 본다.
+        Transform Body(Transform under, ResourceType type, out PackMotion motion)
         {
             motion = null;
-            var species = PackFish[(int)(id % PackFish.Length)];
-            if (Sea(at) && PackModels.Prefab(species))
+            var species = PackModels.FishOf(type);
+            if (PackModels.Prefab(species))
             {
                 var holder = new GameObject("Fish " + species).transform;
                 holder.SetParent(under, false);
@@ -259,7 +286,7 @@ namespace ProjectCE.Features.Hunting
                 motion.Play("SWIM", true, Random.value);
                 return holder;
             }
-            var model = ItemModelShape.Fish(ResourceType.Fish, "Fish", under);
+            var model = ItemModelShape.Fish(type, "Fish", under);
             if (model != null) return model;
             var body = new GameObject("Fish", typeof(MeshFilter), typeof(MeshRenderer)).transform;
             body.SetParent(under, false);
@@ -452,7 +479,7 @@ namespace ProjectCE.Features.Hunting
                     at = from + dir * Random.Range(WanderMin, WanderRange);
                 }
                 // 가벼운 검사(수심·가는 길)를 먼저 하고 물가 검사(SwimPoint)는 마지막에.
-                if (!Column(at, from.y, out _) || !PathClear(from, at) || !SwimPoint(at, from.y, out var point)) continue;
+                if (!Column(at, from.y, out _) || !PathClear(from, at) || !Home(f, new Vector3(at.x, from.y, at.z)) || !SwimPoint(at, from.y, out var point)) continue;
                 f.goal = point;
                 f.speed = SwimSpeed * Random.Range(.6f, 1.3f);
                 return;
@@ -503,7 +530,7 @@ namespace ProjectCE.Features.Hunting
                 for (int tries = 0; tries < 4; tries++)
                 {
                     var dir = Quaternion.Euler(0, (tries % 2 == 0 ? 1 : -1) * tries * 35f, 0) * away.normalized;
-                    if (!SwimPoint(f.body.position + dir * FleeRun, f.body.position.y, out var p) || !PathClear(f.body.position, p)) continue;
+                    if (!SwimPoint(f.body.position + dir * FleeRun, f.body.position.y, out var p) || !Home(f, p) || !PathClear(f.body.position, p)) continue;
                     f.goal = p;
                     break;
                 }
@@ -547,14 +574,15 @@ namespace ProjectCE.Features.Hunting
                 if (away.sqrMagnitude < 1e-4f) away = Random.insideUnitSphere;
                 away.y = 0;
                 var at = f.body.position + away.normalized * WanderRange;
-                if (SwimPoint(at, f.body.position.y, out var p) && PathClear(f.body.position, p)) f.goal = p;
+                if (SwimPoint(at, f.body.position.y, out var p) && Home(f, p) && PathClear(f.body.position, p)) f.goal = p;
                 f.flee = FleeSeconds;
             }
         }
 
-        /// <summary>point에서 수평 radius(m) 안의 가장 가까운 물고기를 잡는다(없앰). 잡았으면 true.</summary>
-        public bool TryCatch(Vector3 point, float radius)
+        /// <summary>point에서 수평 radius(m) 안의 가장 가까운 물고기를 잡는다(없앰). 잡았으면 true와 그 종류.</summary>
+        public bool TryCatch(Vector3 point, float radius, out ResourceType species)
         {
+            species = ResourceType.Salmon;
             int best = -1;
             float bestGap = radius * radius;
             for (int i = 0; i < fish.Count; i++)
@@ -566,6 +594,7 @@ namespace ProjectCE.Features.Hunting
                 best = i;
             }
             if (best < 0) return false;
+            species = fish[best].species;
             // 참가자는 자기 화면에서 바로 없애고(잡은 느낌이 늦지 않게) 방장에게 알린다.
             if (Remote) Caught?.Invoke(fish[best].id);
             Remove(best);
@@ -648,6 +677,7 @@ namespace ProjectCE.Features.Hunting
         public bool SwimPoint(Vector3 at, float nearY, out Vector3 point)
         {
             point = at;
+            if (water.InStillWater(new Vector3(at.x, nearY, at.z))) return false;
             // 둘레가 물인지부터 본다. 땅에서 TrySurface를 부르면 5m 둘레의 물가를 다 뒤져서, 강가에서 프레임마다 15ms까지 썼다(12-17 프로파일러).
             foreach (var probe in Probes)
                 if (!water.TryFindShore(new Vector3(at.x, nearY, at.z) + probe * InWaterProbe, .15f, out _, out _)) return false;
@@ -658,10 +688,11 @@ namespace ProjectCE.Features.Hunting
         }
 
         // at에 물고기가 헤엄칠 만큼 깊은 물이 있으면 헤엄칠 높이(true). 물가 찾기(TryFindShore)를 하지 않아 매 프레임 불러도 가볍다.
-        // 얕은 곳에서는 수면과 바닥 가운데쯤으로 올라와 바닥에 묻히지 않는다(연못은 수심 0.5m부터 사는데 0.35m 아래로 헤엄쳐 바닥에 닿았다).
+        // 얕은 곳에서는 수면과 바닥 가운데쯤으로 올라와 바닥에 묻히지 않는다(민물은 수심 0.5m부터 사는데 0.35m 아래로 헤엄쳐 바닥에 닿았다).
         bool Column(Vector3 at, float nearY, out float swimY)
         {
             swimY = 0;
+            if (water.InStillWater(new Vector3(at.x, nearY, at.z))) return false;
             if (water.TryGetPondColumn(new Vector3(at.x, nearY, at.z), out float surface, out float depth))
             {
                 if (depth < MinFreshDepth) return false;

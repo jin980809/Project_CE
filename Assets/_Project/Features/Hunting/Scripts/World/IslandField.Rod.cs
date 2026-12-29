@@ -30,6 +30,7 @@ namespace ProjectCE.Features.Hunting
         RodState rodState;
         float rodClock, biteClock, baitClock;
         bool rodSitting, rodHooked;
+        ResourceType rodFish = ResourceType.Salmon;
         Vector3 bobberAt;
 
         bool RodHeld => heldItem != null && heldItem.TryGetHeld(out var type) && type == ResourceType.FishingRod;
@@ -152,10 +153,11 @@ namespace ProjectCE.Features.Hunting
                 return;
             }
             var ahead = Flat(_player.forward);
-            bool found = false;
+            bool found = false, pond = false;
             foreach (float d in CastDistances)
             {
                 var at = _player.position + ahead * d;
+                pond |= waterMap.InStillWater(new Vector3(at.x, _player.position.y, at.z));
                 if (!fishSchool.SwimPoint(at, _player.position.y, out _) || !fishSchool.TrySurface(at, _player.position.y, out float surface)) continue;
                 bobberAt = new Vector3(at.x, surface, at.z);
                 found = true;
@@ -163,7 +165,7 @@ namespace ProjectCE.Features.Hunting
             }
             if (!found)
             {
-                camp.Notify("앞에 물이 없어요. 물 쪽을 보고 던지세요");
+                camp.Notify(pond ? "연못에는 물고기가 없어요. 바다나 강에서 낚으세요" : "앞에 물이 없어요. 물 쪽을 보고 던지세요");
                 return;
             }
             if (aiming) SetAiming(false);
@@ -185,9 +187,9 @@ namespace ProjectCE.Features.Hunting
             {
                 // 찌를 물고 있던 물고기(찌에 가장 가까운 것)가 걸려 올라온다.
                 caughtFishId = 0;
-                fishSchool?.TryCatch(bobberAt, 1f);
+                if (fishSchool != null && !fishSchool.TryCatch(bobberAt, 1f, out rodFish)) rodFish = fishSchool.AnySpecies(bobberAt);
                 fishSchool?.ReleaseBait();
-                LandFish(bobberAt, true);
+                LandFish(bobberAt, true, rodFish);
                 return;
             }
             // 빈 낚시를 거두면 찌로 오던 물고기는 놀라 달아난다.
@@ -231,7 +233,7 @@ namespace ProjectCE.Features.Hunting
                 bobber = t >= 1 ? (Vector3?)null : Vector3.Lerp(bobberAt, rodView.Tip + Vector3.down * .5f, t);
                 hooked = rodHooked;
             }
-            rodView.Tick(dt, show, archer.RightFist, archer.RightGripAxis, clipHands, _player.forward, bobber, rodState == RodState.Biting, hooked);
+            rodView.Tick(dt, show, archer.RightFist, archer.RightGripAxis, clipHands, _player.forward, bobber, rodState == RodState.Biting, hooked, rodFish);
         }
 
         string RodHint()

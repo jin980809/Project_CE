@@ -2364,9 +2364,9 @@ namespace ProjectCE.Features.Hunting
             var dropWay = toBody.sqrMagnitude > 1e-4f ? toBody.normalized : _player.forward;
             foreach (var (item, amount) in ButcherYield(body))
             {
-                if (supplies != null) DropFromBush(Camp.TypeOf(item), amount, dropWay);
-                else camp.Add(item, amount);
-                gained.Append(gained.Length > 0 ? ", " : "").Append(Camp.Name(item)).Append(' ').Append(amount);
+                if (supplies != null) DropFromBush(item, amount, dropWay);
+                else camp.Add(Camp.ItemOf(item), amount);
+                gained.Append(gained.Length > 0 ? ", " : "").Append(ResourceTypeNames.Korean(item)).Append(' ').Append(amount);
             }
             // 몸에 박혀 있던 내 화살은 뽑아 가방에 넣는다.
             int arrowsBack = ReturnArrows(a => InBody(a, body));
@@ -2382,22 +2382,22 @@ namespace ProjectCE.Features.Hunting
         }
 
         // 손질해서 나오는 것. 방장 장부(IslandField.Net TryGetButcherYield)도 같은 표를 쓴다.
-        static (Camp.Item Item, int Amount)[] ButcherYield(object body)
+        static (ResourceType Item, int Amount)[] ButcherYield(object body)
         {
-            if (body is Hare) return new[] { (Camp.Item.Meat, 2), (Camp.Item.Hide, 1) };
-            if (body is FieldRat) return new[] { (Camp.Item.SmallMeat, 1) };
-            if (body is FieldBoar) return new[] { (Camp.Item.Meat, 4), (Camp.Item.Hide, 2) };
-            // 임시 값. 기획 표(Animal)가 정해지면 바꾼다.
-            if (body is FieldWolf) return new[] { (Camp.Item.Meat, 2), (Camp.Item.Hide, 2) };
+            if (body is Hare) return new[] { (ResourceType.RabbitMeat, 2), (ResourceType.Hide, 1) };
+            // 쥐는 섬에 나오지 않는다(12-29 사용자). 사냥 테스트 씬에만 있어 종류별 고기를 두지 않는다.
+            if (body is FieldRat) return new[] { (ResourceType.SmallMeat, 1) };
+            if (body is FieldBoar) return new[] { (ResourceType.BoarMeat, 4), (ResourceType.Hide, 2) };
+            // 늑대는 새끼·우두머리까지 같은 고기이고 개수만 다르다(12-29 사용자, 개수는 GDD 6-3).
+            if (body is FieldWolf w) return new[] { (ResourceType.WolfMeat, w.Alpha ? 4 : 2), (ResourceType.Hide, w.Alpha ? 3 : 2) };
             // 임시 값. 기획 표(Animal 3102)가 정해지면 바꾼다.
-            if (body is FieldDeer) return new[] { (Camp.Item.Meat, 4), (Camp.Item.Hide, 2) };
-            // 새끼 늑대(GDD 동물 표에 손질 결과 없음). 임시 값.
-            if (body is FieldWolfPup) return new[] { (Camp.Item.Meat, 1) };
+            if (body is FieldDeer) return new[] { (ResourceType.Venison, 4), (ResourceType.Hide, 2) };
+            if (body is FieldWolfPup) return new[] { (ResourceType.WolfMeat, 1) };
             // 죽은 상어: 손질 없이 E로 고기만 얻는다(IslandField.Pack TakeShark). 방장 장부도 이 표를 쓴다.
-            if (body is PackCritters.Critter) return new[] { (Camp.Item.Meat, SharkMeat) };
+            if (body is PackCritters.Critter) return new[] { (ResourceType.SharkMeat, SharkMeat) };
             return body is TreeCritters.Critter c && c.bird
-                ? new[] { (Camp.Item.Meat, 1), (Camp.Item.Feather, 2) }
-                : new[] { (Camp.Item.Meat, 1), (Camp.Item.Hide, 1) };
+                ? new[] { (c.chicken ? ResourceType.ChickenMeat : ResourceType.BirdMeat, 1), (ResourceType.Feather, 2) }
+                : new[] { (ResourceType.Meat, 1), (ResourceType.Hide, 1) };
         }
 
         static bool InBody(Arrow a, object body) =>
@@ -2974,6 +2974,7 @@ namespace ProjectCE.Features.Hunting
             public long key;
             // 물에 들어가며 물고기를 잡아 창끝에 꽂혀 있다. 물고기는 창을 회수할 때 가방에 들어간다(12-11).
             public bool fish;
+            public ResourceType fishType;
             // fishOk: 회수하면 가방에 넣을 물고기(혼자·방장은 바로, 참가자는 방장이 허락한 뒤). fishPending: 참가자가 방장 답을 기다리는 중.
             public bool fishOk, fishPending;
             // 던진 창의 남은 내구도(0: 닳지 않음). 회수하면 이 값 그대로 가방에 돌아온다.
@@ -3204,16 +3205,16 @@ namespace ProjectCE.Features.Hunting
             // 다른 사람 창은 보이기만 한다(물고기는 던진 사람 PC가 잡고, 박힌 자리 소식에 물고기가 같이 온다).
             if (s.ghost || fishSchool == null) return;
             caughtFishId = 0;
-            if (fishSchool.TryCatch(at, SpearFishRadius))
+            if (fishSchool.TryCatch(at, SpearFishRadius, out s.fishType))
             {
                 // 물고기는 창끝에 꿰여 보이기만 하고, 창을 회수할 때 가방에 넣는다.
                 s.fish = true;
-                SurvivorBlade.ShowFish(s.body, true);
+                SurvivorBlade.ShowFish(s.body, true, s.fishType);
                 if (RemoteWildlife)
                 {
                     // 참가자: 방장 물속의 그 물고기를 지금 없애고 판정받아야 하므로 바로 묻는다. 허락이 오면 회수할 때 넣는다(ApplyFishLanded).
                     s.fishPending = true;
-                    LandFish(at, false);
+                    LandFish(at, false, s.fishType);
                 }
                 else s.fishOk = true;
             }
@@ -3221,13 +3222,14 @@ namespace ProjectCE.Features.Hunting
         }
 
         /// <summary>참가자: 창으로 잡은 물고기에 방장이 답했다. 기다리는 창이 있으면 회수할 때 넣고, 이미 회수했으면 지금 넣는다. 그 창이면 true.</summary>
-        bool SpearFishAnswered(bool ok)
+        bool SpearFishAnswered(bool ok, ResourceType type)
         {
             foreach (var s in spears)
             {
                 if (s.ghost || !s.fishPending) continue;
                 s.fishPending = false;
                 s.fishOk = ok;
+                if (ok) s.fishType = type;
                 if (!ok)
                 {
                     s.fish = false;
@@ -3451,8 +3453,8 @@ namespace ProjectCE.Features.Hunting
                 camp.Notify(retrieved);
                 return;
             }
-            int fish = supplies != null ? supplies.Add(ResourceType.Fish, 1) : 1;
-            camp.Notify(retrieved + (fish > 0 ? " +날생선 1" : " (가방이 가득 차 물고기를 놓쳤어요)"));
+            int fish = supplies != null ? supplies.Add(s.fishType, 1) : 1;
+            camp.Notify(retrieved + (fish > 0 ? " +" + ResourceTypeNames.Korean(s.fishType) + " 1" : " (가방이 가득 차 물고기를 놓쳤어요)"));
         }
 
         // 손 닿는 곳의 내 화살을 가방에 들어가는 만큼 모두 줍는다.

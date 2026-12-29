@@ -17,7 +17,7 @@ namespace ProjectCE.Core
         /// <summary>먹으면 차는 포만감(최대 100).</summary>
         public static float Hunger(ResourceType type)
         {
-            type = Souvenirs.Original(type);
+            type = RawMeats.Original(Souvenirs.Original(type));
             // 시트 FullnessAdd는 포만감 표(10000 = 100)와 같은 x100 단위로 본다.
             var sheet = SheetFood(type);
             if (sheet?.FullnessAdd != null) return sheet.FullnessAdd.Value / 100f;
@@ -45,7 +45,7 @@ namespace ProjectCE.Core
         /// <summary>먹거나 마시면 바뀌는 수분. 바닷물은 오히려 줄인다.</summary>
         public static float Thirst(ResourceType type)
         {
-            type = Souvenirs.Original(WaterVessels.Water(type));
+            type = RawMeats.Original(Souvenirs.Original(WaterVessels.Water(type)));
             var sheet = SheetFood(type);
             if (sheet?.HydrationAdd != null) return sheet.HydrationAdd.Value / 100f;
             switch (type)
@@ -71,7 +71,7 @@ namespace ProjectCE.Core
         /// <summary>먹으면 바로 차는 HP(12-18 기획). 12-21 절반으로 줄임: 날것·열매·바나나·작은 날고기·탄 음식·코코넛 과육 5, 구운 고기·생선 10, 물은 없음.</summary>
         public static float Heal(ResourceType type)
         {
-            switch (Souvenirs.Original(type))
+            switch (RawMeats.Original(Souvenirs.Original(type)))
             {
                 case ResourceType.RoastMeat:
                 case ResourceType.RoastFish:
@@ -100,7 +100,7 @@ namespace ProjectCE.Core
 
         static float RawChance(ResourceType type)
         {
-            switch (WaterVessels.Water(type))
+            switch (RawMeats.Original(WaterVessels.Water(type)))
             {
                 // 코코넛 과육은 날음식이지만 중독되지 않는다(12-21 사용자).
                 case ResourceType.Meat:
@@ -124,14 +124,14 @@ namespace ProjectCE.Core
         public static bool IsRaw(ResourceType type)
         {
             var sheet = SheetFood(type);
-            return sheet != null ? sheet.Raw : type == ResourceType.Meat || type == ResourceType.SmallMeat || type == ResourceType.Fish
+            return sheet != null ? sheet.Raw : RawMeats.Is(type)
                 || type == ResourceType.CoconutFlesh;
         }
 
-        /// <summary>기획 시트 Food 표에서 이 아이템(Item ID)의 줄. 시트에 없으면 null.</summary>
+        /// <summary>기획 시트 Food 표에서 이 아이템(Item ID)의 줄. 종류별 날고기는 원래 날것의 줄. 시트에 없으면 null.</summary>
         public static FoodRow SheetFood(ResourceType type)
         {
-            var item = ResourceTypeNames.Sheet(type);
+            var item = ResourceTypeNames.Sheet(RawMeats.Original(type));
             if (item == null) return null;
             // Food 표는 몇 줄뿐이라 매번 훑어도 부담이 없다.
             foreach (var food in Tables.Food)

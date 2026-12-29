@@ -521,7 +521,7 @@ namespace ProjectCE.Features.LocalMulti
             if (isLocalPlayer) CmdThrowSpear(id, tip, velocity);
         }
 
-        private void OnSpearSettled(int id, Vector3 position, Quaternion rotation, bool fish)
+        private void OnSpearSettled(int id, Vector3 position, Quaternion rotation, int fish)
         {
             if (isLocalPlayer) CmdSettleSpear(id, position, rotation, fish);
         }
@@ -544,7 +544,7 @@ namespace ProjectCE.Features.LocalMulti
         }
 
         [Command]
-        private void CmdSettleSpear(int id, Vector3 position, Quaternion rotation, bool fish)
+        private void CmdSettleSpear(int id, Vector3 position, Quaternion rotation, int fish)
         {
             if (!_allowedSpears.Contains(id) || !Finite(position) || !Finite(rotation)) return;
             RpcSettleSpear(id, position, rotation, fish);
@@ -572,7 +572,7 @@ namespace ProjectCE.Features.LocalMulti
         }
 
         [ClientRpc(includeOwner = false)]
-        private void RpcSettleSpear(int id, Vector3 position, Quaternion rotation, bool fish)
+        private void RpcSettleSpear(int id, Vector3 position, Quaternion rotation, int fish)
         {
             var field = Field;
             if (field != null) field.SettleRemote(SpearKey(id), position, rotation, fish);

@@ -304,14 +304,16 @@ namespace ProjectCE.Features.HostAuthority
             // 아침: 날고기·날생선이 같은 보고 안에서 같은 개수의 상한 음식으로 바뀐다(Core Spoilage). 먹은 것으로 치지 않는다.
             _before.TryGetValue(ResourceType.SpoiledFood, out int spoiledWas);
             _after.TryGetValue(ResourceType.SpoiledFood, out int spoiledNow);
-            int spoiled = Math.Min(Math.Max(0, spoiledNow - spoiledWas), Lost(ResourceType.Meat) + Lost(ResourceType.SmallMeat) + Lost(ResourceType.Fish));
+            int rawLost = 0;
+            RawMeats.ForEach(raw => rawLost += Lost(raw));
+            int spoiled = Math.Min(Math.Max(0, spoiledNow - spoiledWas), rawLost);
             int notEaten = spoiled;
             foreach (var pair in _before)
             {
                 _after.TryGetValue(pair.Key, out int left);
                 int lost = pair.Value - left;
                 if (lost <= 0) continue;
-                if (pair.Key == ResourceType.Meat || pair.Key == ResourceType.SmallMeat || pair.Key == ResourceType.Fish)
+                if (RawMeats.Is(pair.Key))
                 {
                     int use = Math.Min(lost, notEaten);
                     lost -= use;

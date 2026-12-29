@@ -64,6 +64,14 @@ namespace ProjectCE.Features.WorldGen
             return depth > 0f;
         }
 
+        public bool InStillWater(Vector3 position)
+        {
+            if (Map == null) return false;
+            foreach (var pond in PondShapes())
+                if (position.y < pond.Center.y + 2f && pond.Contains(position.x, position.z)) return true;
+            return false;
+        }
+
         // (x, z)가 강물 위면 그 자리의 수면 높이. 강은 위에서 아래로 기울어 자리마다 수면이 다르다.
         private bool RiverAt(float x, float z, float nearY, out float surface, out float centre)
         {

@@ -14,10 +14,9 @@ namespace ProjectCE.Features.Hunting
     {
         // 첫 등장은 시작하고 조금 뒤, 그다음부터는 MinWait~MaxWait초마다 한 번 확인한다.
         const float FirstWait = 3f, MinWait = 15f, MaxWait = 35f, RetryWait = 4f;
-        // 플레이어 CountRadius 안에 살아 있는 토끼가 MaxRabbits, 쥐가 MaxRats 마리보다 적을 때만 내보낸다.
+        // 플레이어 CountRadius 안에 살아 있는 토끼가 MaxRabbits마리보다 적을 때만 내보낸다. 쥐는 섬에 나오지 않는다(12-29 사용자).
         const float CountRadius = 80f;
-        const int MaxRabbits = 2, MaxRats = 1;
-        const float RabbitShare = .7f;
+        const int MaxRabbits = 2;
         // 너무 가까우면 눈앞에서 튀어나오고, 너무 멀면 보이지 않는다.
         const float SpawnNear = 30f, SpawnFar = 70f;
         // 다른 동물과 이만큼 떨어진 자리만 쓴다(한곳에 몰리지 않게).
@@ -152,12 +151,9 @@ namespace ProjectCE.Features.Hunting
             for (int g = 0; g < groupAt.Count; g++)
             {
                 var player = Member(g);
-                field.CountLiving(groupAt[g], CountRadius + groupReach[g], out int rabbits, out int rats);
-                bool wantRabbit = rabbits < MaxRabbits, wantRat = rats < MaxRats;
-                if (!wantRabbit && !wantRat) continue;
-                bool rabbit = wantRabbit && (!wantRat || Random.value < RabbitShare);
-
-                if (!PickPoint(player, SpawnNear, out var point) || !(rabbit ? field.SpawnRabbitNear(point) : field.SpawnRatNear(point)))
+                field.CountLiving(groupAt[g], CountRadius + groupReach[g], out int rabbits, out _);
+                if (rabbits >= MaxRabbits) continue;
+                if (!PickPoint(player, SpawnNear, out var point) || !field.SpawnRabbitNear(point))
                     wait = RetryWait;
             }
         }

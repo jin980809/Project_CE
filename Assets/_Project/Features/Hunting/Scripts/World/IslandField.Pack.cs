@@ -16,7 +16,7 @@ namespace ProjectCE.Features.Hunting
         WaterBlood waterBlood;
         // 손 닿는 곳에 잡을 게·죽은 상어가 있는지(E 안내와 물 마시기 양보에 씀).
         PackCritters.Catch packCatch;
-        // 맨손으로 잡은 게: 작은 고기 1. 죽은 상어: 고기 SharkMeat.
+        // 맨손으로 잡은 게: 통게 1. 죽은 상어: 상어고기 SharkMeat.
         const int SharkMeat = 3;
         // 방장: 상어가 함께 보는 다른 참가자(매 프레임 채움).
         readonly List<PackCritters.SharkPrey> sharkPrey = new List<PackCritters.SharkPrey>();
@@ -129,7 +129,7 @@ namespace ProjectCE.Features.Hunting
         {
             if (supplies == null) return;
             bool shark = packCatch == PackCritters.Catch.Shark;
-            var item = shark ? ResourceType.Meat : ResourceType.SmallMeat;
+            var item = shark ? ResourceType.SharkMeat : ResourceType.Crab;
             int count = shark ? SharkMeat : 1;
             // 상어 고기는 바닥에 나오므로 가방 자리를 보지 않는다(12-23).
             if (!shark && supplies.SpaceFor(item) < 1)
@@ -148,7 +148,7 @@ namespace ProjectCE.Features.Hunting
             bool alive = packCatch == PackCritters.Catch.Crab;
             packCritters.Take(_player.position);
             supplies.Add(item, count);
-            camp.Notify("+작은 고기 1 (게)");
+            camp.Notify("+" + ResourceTypeNames.Korean(item) + " 1");
             // 게는 땅에 있으니 재료 줍기와 같은 쪼그려 줍는 동작을 튼다(12-16 사용자). 상어는 물가에서 고기만 얻는다(TakeShark).
             PlayOnce(SurvivorMotion.Activity.Gather);
             // 산 게를 맨손으로 잡으면 가끔 집게에 찔린다.
@@ -166,9 +166,9 @@ namespace ProjectCE.Features.Hunting
             if (supplies == null || !packCritters.Has(body)) return;
             // 몸은 물 위에 있어서 고기는 내 앞에 떨어뜨린다.
             var toBody = Vector3.ProjectOnPlane(body.Body.position - _player.position, Vector3.up);
-            DropFromBush(ResourceType.Meat, SharkMeat, toBody.sqrMagnitude > 1e-4f ? toBody.normalized : _player.forward);
+            DropFromBush(ResourceType.SharkMeat, SharkMeat, toBody.sqrMagnitude > 1e-4f ? toBody.normalized : _player.forward);
             packCritters.RemoveShark(body);
-            camp.Notify("상어에서 고기 " + SharkMeat + "개가 나왔어요");
+            camp.Notify("상어에서 상어고기 " + SharkMeat + "개가 나왔어요");
         }
 
         string PackHint() =>

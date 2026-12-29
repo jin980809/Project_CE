@@ -378,6 +378,8 @@ namespace ProjectCE.Features.LocalMulti
             // 문(12-10)이면 true, 그때 여닫힌 상태(0 닫힘, ±1 열린 쪽).
             public bool Door;
             public int DoorState;
+            // 두 경사 사이에 맞춘 판(12-29)의 길이. 다른 부품은 0.
+            public float Fit;
         }
 
         public struct BoardRemoved : NetworkMessage
@@ -690,6 +692,8 @@ namespace ProjectCE.Features.LocalMulti
         {
             public bool Ok;
             public bool Rod;
+            /// <summary>방장이 정한 물고기 종류(ResourceType).</summary>
+            public int Type;
         }
 
         /// <summary>참가자 → 방장: 빗나간 창이 이 둘레 물고기를 놀라게 했다.</summary>

@@ -94,7 +94,7 @@ namespace ProjectCE.Features.Hunting
         // 건더기 모양 번호. 바나나처럼 모양이 따로 없는 과일은 흰 과육으로 보인다.
         static int KindOf(ResourceType type)
         {
-            switch (type)
+            switch (RawMeats.Original(type))
             {
                 case ResourceType.Meat:
                 case ResourceType.SmallMeat: return 0;

@@ -1,0 +1,88 @@
+{
+  "title": "만들 모델 주문서: 생고기 11개, 구운 고기 11개, 대표 요리 11개, 프라이팬 1개",
+  "readme": [
+    "이 파일은 모델을 만드는 AI 도구(Codex)가 읽는 주문서다. 먼저 저장소 루트의 AGENTS.md를 읽는다.",
+    "status가 todo인 것만 만들고, 만든 뒤 done으로 바꾼다.",
+    "Blender 파이썬 스크립트로 만든다. Tools/Blender/meat_models.py에 이어서 쓴다. 이미 있는 FBX와 PNG를 바꿀 때는 옆의 .meta를 지우거나 고치지 않는다(연결이 유지된다).",
+    "만드는 순서: 생고기(raw) → 구운 고기(roast) → 요리(dish) → 프라이팬(tool). 구운 고기와 요리는 새로 만든 생고기 모양을 바탕으로 한다.",
+    "실행: 프로젝트 루트에서 blender -b -P Tools/Blender/meat_models.py -- <임시 폴더> 로 먼저 뽑아 그림을 눈으로 확인하고, 괜찮으면 인자 없이 다시 실행한다.",
+    ".meta 파일은 만들지 않는다(Unity가 만든다). 씬, 프리팹, .asset 파일은 고치지 않는다. 커밋과 푸시는 사용자가 시킬 때만 한다."
+  ],
+  "rules": {
+    "style": "단순한 도형에 모델마다 1024x1024 BaseColor 텍스처 한 장(Textures/<id>_BaseColor.png). 화풍은 지금 있는 meat_models.py 모델에 맞춘다. 투명 재질, 파티클, 뼈대, 애니메이션 없음. 생고기, 구운 고기, 요리가 한 세트로 보여야 한다.",
+    "units": "미터. size는 Blender 기준 [x 길이, y 폭, z 높이]의 대략값이고 15% 안에서 달라도 된다.",
+    "axes": "x가 길이, z가 위. 원점은 물건 한가운데(요리와 프라이팬은 originNote를 따른다).",
+    "mesh": "내보낼 때 한 오브젝트로 합친다. 삼각형 1000~5000개, 요리는 7000개까지. 재질은 1개.",
+    "colors": "color 값은 Principled BSDF Base Color에 그대로 넣는 선형 RGB다. 재질 이름은 'Meat '로 시작한다.",
+    "fbx": "meat_models.py의 export_scene.fbx 인자를 똑같이 쓴다(axis_forward -Z, axis_up Y, bake_space_transform, FBX_SCALE_UNITS, FACE, 애니메이션 없음).",
+    "icon": "meat_models.py와 같은 조명·정투영·투명 배경 512x512 PNG. 물건이 그림에 꽉 차게. 구운 고기는 같은 고기의 생고기 아이콘과 같은 각도로 찍는다.",
+    "raw": "가방 아이콘 크기(48px쯤)에서도 어느 짐승인지 윤곽과 색만으로 구별돼야 한다. 피가 흐르거나 잔인해 보이지 않게, 손질이 끝난 깨끗한 고기로 만든다.",
+    "roast": "날것 모델과 윤곽이 같아야 한다. 모닥불에서 반쯤 익으면 날것이 구운 것으로 바뀌므로 크기나 자세가 달라지면 튀어 보인다. 살만 5~8% 줄이고 뼈는 조금 더 드러낸다. 색은 갈색으로 굽고, 그을음은 검정이 아니라 짙은 갈색으로 면의 일부에만 준다.",
+    "fish": "생선은 날것과 구운 것 모두 ItemModelShape.Fish가 모양으로 방향을 찾는다. 머리 +x, 등 +z, 몸 한가운데가 원점. 등지느러미가 배지느러미보다 더 튀어나오고, 머리 끝 15%가 꼬리 끝 15%보다 두꺼워야 한다. 꼬챙이나 접시를 붙이면 안 된다.",
+    "dish": "코코넛 껍데기나 나무 접시에 담긴 한 사람 몫. 대표 고기가 무엇인지 한눈에 보이게 크게 올린다. 재료에 없는 채소나 허브는 넣지 않는다. 김이나 연기도 넣지 않는다."
+  },
+  "sharedColors": {
+    "bone": [0.80, 0.72, 0.56],
+    "scorch": [0.060, 0.018, 0.010],
+    "coconutShell": [0.10, 0.045, 0.020],
+    "coconutFlesh": [0.86, 0.82, 0.72],
+    "woodPlate": [0.24, 0.105, 0.038],
+    "berry": [0.62, 0.027, 0.073],
+    "banana": [0.91, 0.60, 0.10],
+    "clearBroth": [0.62, 0.40, 0.16],
+    "coconutBroth": [0.80, 0.70, 0.52],
+    "saltGrain": [0.90, 0.90, 0.92]
+  },
+  "folders": {
+    "raw": { "model": "Assets/_Project/Core/Resources/WorldProps/RawMeats/<id>.fbx", "icon": "Assets/_Project/Features/Inventory/Art/Resources/InventoryIcons/<id>.png", "inGame": "덮어쓰면 가방, 손, 바닥, 모닥불 꼬챙이에 바로 바뀐다. 코드는 고칠 필요가 없다." },
+    "roast": { "model": "Assets/_Project/Core/Resources/WorldProps/RawMeats/<id>.fbx", "icon": "Assets/_Project/Features/Inventory/Art/Resources/InventoryIcons/<id>.png", "inGame": "파일을 넣으면 가방, 손, 바닥, 모닥불 꼬챙이에 바로 나온다. 코드는 고칠 필요가 없다." },
+    "dish": { "model": "Assets/_Project/Core/Resources/WorldProps/Dishes/<id>.fbx", "icon": "Assets/_Project/Features/Inventory/Art/Resources/DishIcons/<id>.png", "inGame": "아직 화면에 붙이는 코드가 없다. 모델과 아이콘만 만들어 둔다. id는 SignatureDishes.cs의 Id와 같다." },
+    "tool": { "model": "Assets/_Project/Core/Resources/WorldProps/<file>.fbx", "icon": "Assets/_Project/Features/Inventory/Art/Resources/InventoryIcons/<id>.png", "inGame": "아직 아이템이 없다. 모델과 아이콘만 만들어 둔다." }
+  },
+  "models": [
+    { "id": "RabbitMeat", "name": "토끼고기", "type": "raw", "status": "done", "size": [0.28, 0.09, 0.11], "colors": { "meat": [0.68, 0.25, 0.21], "dark": [0.52, 0.13, 0.12], "sinew": [0.72, 0.56, 0.54] }, "look": "옅은 분홍빛 토끼 뒷다리 한 짝. 허벅지가 통통하고 정강이뼈가 가늘고 길다." },
+    { "id": "Venison", "name": "사슴고기", "type": "raw", "status": "done", "size": [0.22, 0.12, 0.10], "colors": { "meat": [0.17, 0.014, 0.018], "cut": [0.29, 0.022, 0.026], "silverskin": [0.72, 0.56, 0.54] }, "look": "검붉은 등심 덩어리. 비계가 거의 없고 윗면에 은빛 근막이 길게 있다. +x 쪽이 잘린 단면이고 고운 결이 보인다." },
+    { "id": "BoarMeat", "name": "멧돼지고기", "type": "raw", "status": "done", "size": [0.21, 0.18, 0.10], "colors": { "meat": [0.52, 0.070, 0.062], "fat": [0.83, 0.66, 0.54], "skin": [0.13, 0.066, 0.038] }, "look": "껍질, 두꺼운 비계, 붉은 살이 층진 갈비 덩어리. 갈비뼈 네 개가 한쪽으로 나온다." },
+    { "id": "WolfMeat", "name": "늑대고기", "type": "raw", "status": "done", "size": [0.30, 0.10, 0.10], "colors": { "meat": [0.21, 0.037, 0.042], "dark": [0.11, 0.018, 0.024], "sinew": [0.72, 0.56, 0.54] }, "look": "비계 없이 질긴 짙은 적갈색 정강이 살. 양쪽으로 굵은 뼈가 나오고 힘줄이 세로로 도드라진다. 토끼 다리보다 굵고 어두워서 구별돼야 한다." },
+    { "id": "BirdMeat", "name": "새고기", "type": "raw", "status": "done", "size": [0.20, 0.10, 0.08], "colors": { "skin": [0.43, 0.13, 0.10], "dark": [0.28, 0.065, 0.055], "leg": [0.40, 0.25, 0.10] }, "look": "깃털을 뽑은 작고 마른 새 한 마리. 가슴이 둥글게 솟고 날개는 옆구리에 접혀 있다. 짧은 목이 남아 있고, 나란히 뒤로 뻗은 가는 다리에 노란 발이 있다. 머리는 없다. 팔다리를 벌리면 개구리처럼 보이니 벌리지 않는다." },
+    { "id": "ChickenMeat", "name": "닭고기", "type": "raw", "status": "done", "size": [0.25, 0.20, 0.13], "colors": { "skin": [0.82, 0.50, 0.35], "dark": [0.68, 0.34, 0.22] }, "look": "통통한 생닭 한 마리. 옅은 살구색 껍질, 다리와 날개를 몸에 붙여 오므렸다. 머리와 발은 없고 다리뼈 끝이 보인다." },
+    { "id": "SharkMeat", "name": "상어고기", "type": "raw", "status": "done", "size": [0.21, 0.16, 0.06], "colors": { "flesh": [0.80, 0.60, 0.56], "skin": [0.13, 0.17, 0.20], "red": [0.45, 0.07, 0.06] }, "look": "몸통을 가로로 썬 두툼한 토막. 회색 껍질 테, 옅은 분홍 살, 가운데 물렁뼈, 양옆에 붉은 살. 위에서 보면 위가 살짝 뾰족한 타원이다." },
+    { "id": "Crab", "name": "통게", "type": "raw", "status": "done", "size": [0.27, 0.21, 0.05], "colors": { "shell": [0.045, 0.032, 0.034], "claw": [0.60, 0.21, 0.045], "leg": [0.34, 0.19, 0.085], "tip": [0.050, 0.015, 0.012] }, "look": "살아 있던 모습 그대로의 게 한 마리. 앞(집게)이 -y, 폭이 x. 검은 등딱지, 갈색 다리 여덟, 주황 집게 둘. 색은 섬의 게(Assets/_Project/Features/Hunting/Resources/Hunting/Textures/Pack/PackCrab_BaseColor.png)와 맞춘다." },
+    { "id": "Perch", "name": "농어", "type": "raw", "status": "done", "rule": "fish", "size": [0.40, 0.08, 0.21], "colors": { "top": [0.12, 0.16, 0.045], "side": [0.40, 0.43, 0.13], "belly": [0.76, 0.73, 0.52], "bar": [0.055, 0.080, 0.030], "fin": [0.72, 0.13, 0.03] }, "look": "등이 높은 초록빛 생선. 짙은 세로 줄무늬 다섯, 가시가 선 등지느러미, 주황 배지느러미와 꼬리." },
+    { "id": "Pike", "name": "강꼬치고기", "type": "raw", "status": "done", "rule": "fish", "size": [0.53, 0.06, 0.14], "colors": { "top": [0.055, 0.095, 0.040], "side": [0.14, 0.22, 0.085], "belly": [0.70, 0.69, 0.48], "spot": [0.52, 0.54, 0.24], "fin": [0.36, 0.20, 0.07] }, "look": "화살처럼 길고 가는 초록 생선. 오리 부리처럼 납작하고 긴 주둥이, 밝은 점무늬, 꼬리 바로 앞에 붙은 등지느러미." },
+    { "id": "Salmon", "name": "연어", "type": "raw", "status": "done", "rule": "fish", "size": [0.47, 0.08, 0.18], "colors": { "top": [0.075, 0.13, 0.19], "side": [0.50, 0.57, 0.62], "belly": [0.82, 0.81, 0.78], "blush": [0.72, 0.36, 0.32], "spot": [0.025, 0.035, 0.05] }, "look": "은빛 몸에 푸른 등, 옆구리에 분홍 띠. 등에 작은 검은 점, 꼬리 앞에 작은 기름지느러미." },
+
+    { "id": "RoastRabbit", "name": "구운 토끼고기", "type": "roast", "status": "done", "raw": "RabbitMeat", "size": [0.27, 0.08, 0.10], "colors": { "skin": [0.30, 0.074, 0.020], "dark": [0.15, 0.030, 0.010] }, "look": "토끼 뒷다리 한 짝. 통통한 허벅지가 노릇한 갈색이고 정강이뼈가 길게 드러난다. 허벅지 위에 비스듬한 칼집 두 줄." },
+    { "id": "RoastVenison", "name": "구운 사슴고기", "type": "roast", "status": "done", "raw": "Venison", "size": [0.21, 0.11, 0.09], "colors": { "crust": [0.11, 0.024, 0.010], "cut": [0.38, 0.065, 0.045], "grain": [0.52, 0.15, 0.10] }, "look": "겉이 짙은 갈색으로 구워진 등심 덩어리. +x 쪽 단면은 가운데가 분홍빛으로 남고 결이 보인다. 겉에 석쇠 자국 세 줄." },
+    { "id": "RoastBoar", "name": "구운 멧돼지고기", "type": "roast", "status": "done", "raw": "BoarMeat", "size": [0.20, 0.17, 0.10], "colors": { "meat": [0.32, 0.069, 0.014], "fat": [0.66, 0.36, 0.13], "crackling": [0.36, 0.11, 0.022] }, "look": "갈비뼈 네 개가 나온 갈비 덩어리. 껍질은 바삭하게 부풀어 울퉁불퉁하고, 비계 층은 노랗게 녹아 윤기가 난다." },
+    { "id": "RoastWolf", "name": "구운 늑대고기", "type": "roast", "status": "done", "raw": "WolfMeat", "size": [0.30, 0.09, 0.10], "colors": { "meat": [0.084, 0.030, 0.015], "sinew": [0.40, 0.22, 0.10] }, "look": "양쪽으로 뼈가 나온 질긴 정강이 살. 아주 짙은 갈색이고 힘줄 세 가닥이 말라붙어 도드라진다." },
+    { "id": "RoastBird", "name": "구운 새고기", "type": "roast", "status": "done", "raw": "BirdMeat", "size": [0.195, 0.095, 0.075], "colors": { "skin": [0.26, 0.074, 0.015], "dark": [0.13, 0.030, 0.008], "leg": [0.12, 0.060, 0.022] }, "look": "날개를 옆구리에 접은 작은 통새구이. 날개 끝과 발이 그을렸다. 목과 긴 발이 있고 닭보다 작고 짙어서 구별돼야 한다." },
+    { "id": "RoastChicken", "name": "구운 닭고기", "type": "roast", "status": "done", "raw": "ChickenMeat", "size": [0.25, 0.20, 0.13], "colors": { "skin": [0.60, 0.20, 0.022], "dark": [0.32, 0.080, 0.012] }, "look": "황금빛 통닭구이. 다리를 오므렸고 다리뼈 끝이 보인다. 가슴 위와 다리 바깥쪽이 더 짙다." },
+    { "id": "RoastShark", "name": "구운 상어고기", "type": "roast", "status": "done", "raw": "SharkMeat", "size": [0.20, 0.15, 0.06], "colors": { "flesh": [0.54, 0.27, 0.11], "skin": [0.055, 0.060, 0.062], "ring": [0.34, 0.14, 0.050] }, "look": "두툼한 가로 토막 구이. 회색 껍질 테는 그을리고, 위아래 살에 석쇠 자국 세 줄. 가운데 물렁뼈가 남아 있다." },
+    { "id": "RoastCrab", "name": "구운 통게", "type": "roast", "status": "done", "raw": "Crab", "size": [0.27, 0.21, 0.05], "colors": { "shell": [0.72, 0.095, 0.018], "dark": [0.42, 0.035, 0.010], "belly": [0.88, 0.55, 0.30] }, "look": "생 통게와 똑같은 모양에 온통 붉은 주황색. 등딱지에 그을린 줄 세 개, 다리와 집게 끝이 그을렸다. 게는 살이 줄지 않으므로 크기를 줄이지 않는다." },
+    { "id": "RoastPerch", "name": "구운 농어", "type": "roast", "status": "done", "raw": "Perch", "rule": "fish", "size": [0.39, 0.075, 0.20], "colors": { "top": [0.20, 0.090, 0.022], "side": [0.40, 0.19, 0.033], "belly": [0.66, 0.42, 0.16], "bar": [0.10, 0.040, 0.012] }, "look": "통째로 구운 농어. 세로 줄무늬가 짙은 갈색으로 남는다. 양옆에 비스듬한 칼집 세 줄, 지느러미 끝이 그을렸다." },
+    { "id": "RoastPike", "name": "구운 강꼬치고기", "type": "roast", "status": "done", "raw": "Pike", "rule": "fish", "size": [0.52, 0.055, 0.135], "colors": { "top": [0.12, 0.058, 0.018], "side": [0.21, 0.12, 0.025], "belly": [0.60, 0.40, 0.16] }, "look": "길고 납작한 주둥이의 생선을 통째로 구운 것. 등지느러미가 꼬리 바로 앞에 있다. 양옆에 칼집 네 줄. 점무늬는 옅게 몇 개만." },
+    { "id": "RoastSalmon", "name": "구운 연어", "type": "roast", "status": "done", "raw": "Salmon", "rule": "fish", "size": [0.47, 0.072, 0.18], "colors": { "top": [0.13, 0.075, 0.045], "side": [0.46, 0.21, 0.070], "flesh": [0.72, 0.20, 0.080] }, "look": "통째로 구운 연어. 양옆 칼집 세 줄 사이로 주황빛 속살이 보인다. 껍질은 은빛이 조금 남은 갈색." },
+
+    { "id": "RabbitBerryStew", "name": "토끼 열매 스튜", "type": "dish", "status": "done", "tool": "pot", "needs": [ { "item": "RabbitMeat", "count": 1 }, { "item": "Berry", "count": 1 } ], "salt": true, "size": [0.17, 0.17, 0.11], "vessel": "coconutShell", "look": "붉은 갈색 국물에 토끼 다리 하나가 비스듬히 꽂혀 있고 빨간 열매 다섯 알이 떠 있다." },
+    { "id": "WolfHotpot", "name": "늑대 전골", "type": "dish", "status": "done", "tool": "pot", "needs": [ { "item": "WolfMeat", "count": 2 } ], "salt": true, "size": [0.18, 0.18, 0.11], "vessel": "coconutShell", "look": "짙고 탁한 갈색 국물에 큼직한 늑대고기 덩어리 셋과 굵은 뼈 하나." },
+    { "id": "BirdBananaSoup", "name": "새고기 바나나 수프", "type": "dish", "status": "done", "tool": "pot", "needs": [ { "item": "BirdMeat", "count": 1 }, { "item": "Banana", "count": 1 } ], "salt": true, "size": [0.17, 0.17, 0.10], "vessel": "coconutShell", "look": "노란 국물에 작은 새다리 두 개와 동그랗게 썬 바나나 네 조각." },
+    { "id": "CoconutChickenStew", "name": "코코넛 닭 스튜", "type": "dish", "status": "done", "tool": "pot", "needs": [ { "item": "ChickenMeat", "count": 1 }, { "item": "CoconutFlesh", "count": 1 } ], "salt": true, "size": [0.18, 0.18, 0.12], "vessel": "coconutShell", "look": "뽀얀 코코넛 국물에 닭다리 두 개, 얇게 저민 하얀 코코넛 과육 네 조각." },
+    { "id": "CrabPot", "name": "통게탕", "type": "dish", "status": "done", "tool": "pot", "needs": [ { "item": "Crab", "count": 2 } ], "salt": true, "size": [0.22, 0.20, 0.13], "vessel": "coconutShell", "look": "맑은 주황 국물에 붉게 익은 통게 한 마리가 그릇 가장자리에 집게를 걸치고 앉아 있다. 게 모양은 새로 만든 RoastCrab을 줄여 쓴다." },
+    { "id": "CoconutPikeSoup", "name": "강꼬치 코코넛 수프", "type": "dish", "status": "done", "tool": "pot", "needs": [ { "item": "Pike", "count": 1 }, { "item": "CoconutFlesh", "count": 1 } ], "salt": true, "size": [0.18, 0.17, 0.12], "vessel": "coconutShell", "look": "뽀얀 국물에 길쭉한 강꼬치고기 머리와 토막 두 개, 코코넛 과육 세 조각." },
+    { "id": "VenisonBerrySteak", "name": "사슴 열매 스테이크", "type": "dish", "status": "done", "tool": "pan", "needs": [ { "item": "Venison", "count": 1 }, { "item": "Berry", "count": 1 } ], "salt": true, "size": [0.22, 0.22, 0.05], "vessel": "woodPlate", "look": "두툼한 사슴 스테이크를 세 조각으로 썰어 분홍 단면이 보인다. 붉은 열매 소스와 열매 네 알." },
+    { "id": "BoarBananaFry", "name": "멧돼지 바나나 볶음", "type": "dish", "status": "done", "tool": "pan", "needs": [ { "item": "BoarMeat", "count": 1 }, { "item": "Banana", "count": 1 } ], "salt": true, "size": [0.22, 0.22, 0.06], "vessel": "woodPlate", "look": "비계 층이 보이는 네모난 고기 여섯 조각과 갈색으로 지진 바나나 조각 다섯 개가 수북하다." },
+    { "id": "SharkCoconutSteak", "name": "상어 코코넛 스테이크", "type": "dish", "status": "done", "tool": "pan", "needs": [ { "item": "SharkMeat", "count": 1 }, { "item": "CoconutFlesh", "count": 1 } ], "salt": true, "size": [0.23, 0.22, 0.05], "vessel": "woodPlate", "look": "석쇠 자국이 난 상어 토막 하나. 위에 노릇하게 구운 코코넛 조각이 흩어져 있다." },
+    { "id": "PerchSaltFry", "name": "농어 소금구이", "type": "dish", "status": "done", "tool": "pan", "needs": [ { "item": "Perch", "count": 1 } ], "salt": true, "size": [0.30, 0.17, 0.05], "vessel": "woodPlate", "look": "긴 타원 접시에 옆으로 누운 농어 한 마리. 칼집 세 줄과 굵은 소금 알갱이 열 개쯤." },
+    { "id": "SalmonBerrySteak", "name": "연어 열매 스테이크", "type": "dish", "status": "done", "tool": "pan", "needs": [ { "item": "Salmon", "count": 1 }, { "item": "Berry", "count": 1 } ], "salt": true, "size": [0.22, 0.22, 0.05], "vessel": "woodPlate", "look": "껍질이 바삭한 주황빛 연어 살 한 토막. 살에 흰 결 네 줄. 붉은 열매 소스와 열매 세 알." },
+
+    { "id": "FryingPan", "file": "frying_pan", "name": "프라이팬", "type": "tool", "status": "done", "size": [0.46, 0.26, 0.06], "originNote": "원점은 팬 바닥 한가운데 아랫면. 손잡이는 +x 쪽.", "colors": { "iron": [0.035, 0.036, 0.040], "worn": [0.10, 0.10, 0.105], "wood": [0.24, 0.105, 0.038] }, "look": "섬에서 쓰던 낡은 무쇠 프라이팬. 지름 26cm, 깊이 4cm, 안쪽이 비어 있어야 한다(위에 요리를 올린다). 손잡이는 나무를 끈으로 감았고 끝에 구멍이 있다." }
+  ],
+  "dishOriginNote": "요리의 원점은 그릇 바닥 한가운데 아랫면이다. 땅이나 탁자에 바로 놓을 수 있게 한다.",
+  "doneWhen": [
+    "todo였던 34개의 FBX와 아이콘이 folders에 적힌 자리에 있다.",
+    "아이콘 34장을 한 장에 모아 눈으로 확인했다. 서로 구별되고, 구운 고기 11개는 생고기와 윤곽이 같다.",
+    "생선 6개(생것 3, 구운 것 3)는 머리 +x, 등 +z다.",
+    "삼각형 수와 크기를 출력해 rules와 비교했다."
+  ]
+}

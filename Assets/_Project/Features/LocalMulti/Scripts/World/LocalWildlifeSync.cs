@@ -422,9 +422,11 @@ namespace ProjectCE.Features.LocalMulti
                 // 방장 판정: 물고기 번호가 있으면 방장 물속에 있는지, 잡은 자리가 닿는 거리인지, 창·낚싯대가 있는지,
                 // 낚싯대는 너무 자주 잡지 않는지. 허락하면 그 사람이 가방에 넣고, 아니면 놓친 것으로 한다.
                 Vector3? fish = msg.Id != 0 && field != null && field.TryGetFishPosition(msg.Id, out var position) ? position : (Vector3?)null;
-                bool ok = HostAuthority.HostAuthorityServer.AllowFishCatch(conn, msg.Id, fish, msg.Point, msg.Rod);
+                // 종류는 방장 물속의 그 물고기를 따른다. 없애기 전에 읽는다.
+                var type = field != null ? field.CaughtSpecies(msg.Id, msg.Point) : ResourceType.Salmon;
+                bool ok = HostAuthority.HostAuthorityServer.AllowFishCatch(conn, msg.Id, fish, msg.Point, msg.Rod, type);
                 if (ok && msg.Id != 0) field?.RemoveFish(msg.Id);
-                conn.Send(new Msg.FishLanded { Ok = ok, Rod = msg.Rod });
+                conn.Send(new Msg.FishLanded { Ok = ok, Rod = msg.Rod, Type = (int)type });
             });
             NetworkServer.ReplaceHandler<Msg.FishScare>((conn, msg) =>
             {
@@ -539,7 +541,7 @@ namespace ProjectCE.Features.LocalMulti
             NetworkClient.ReplaceHandler<Msg.FishLanded>(msg =>
             {
                 if (NetworkServer.active) return;
-                Instance?.Apply(f => f.ApplyFishLanded(msg.Ok, msg.Rod));
+                Instance?.Apply(f => f.ApplyFishLanded(msg.Ok, msg.Rod, (ResourceType)msg.Type));
             });
             NetworkClient.ReplaceHandler<Msg.BushStripped>(msg =>
             {

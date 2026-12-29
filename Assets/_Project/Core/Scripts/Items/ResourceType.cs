@@ -122,6 +122,31 @@ namespace ProjectCE.Core
         BottleBoiledWater,
         BottlePureWater,
         BottleMedicalSaline,
+        // 짐승·물고기 종류별 날고기 11종(12-29). 이름과 모양만 다르고 굽기·수치는 원래 날것과 같다(RawMeats).
+        RabbitMeat,
+        Venison,
+        BoarMeat,
+        WolfMeat,
+        BirdMeat,
+        ChickenMeat,
+        SharkMeat,
+        // 게는 살을 바르지 않고 통째로 줍고 통째로 굽는다(12-29 사용자).
+        Crab,
+        Perch,
+        Pike,
+        Salmon,
+        RoastCrab,
+        // 종류별 구운 고기·생선(12-29). 수치는 원래 구운 고기·구운 생선과 같다(RawMeats).
+        RoastRabbit,
+        RoastVenison,
+        RoastBoar,
+        RoastWolf,
+        RoastBird,
+        RoastChicken,
+        RoastShark,
+        RoastPerch,
+        RoastPike,
+        RoastSalmon,
         // ▲ 새 아이템은 여기(위 줄 바로 다음)에 번호 없이 추가한다. 아래 색 옷 뒤에 붙이면 번호가 6900번대로 이어진다.
 
         // 색·무늬만 다른 옷(12-16). 일반 아이템 번호와 섞이지 않게 6901번부터, 부위마다 20칸씩 쓴다.
