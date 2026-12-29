@@ -52,7 +52,7 @@ RabbitIsland 테스트베드에서 만든 사냥·요리 1차 버전을 팀 프�
 | `FieldRat.cs` | 쥐 이동·도주·죽음 |
 | `FieldBoar.cs` / `BoarRagdoll.cs` | 멧돼지(적대 동물) 배회·발견·경계·돌진·피격 / 랙돌 |
 | `SurvivorBlade.cs` | 손에 드는 돌 창 모양(찌르기와 던지기 판정은 `IslandField`) |
-| `FishSchool.cs` | 생존자 근처 얕은 물(바다·연못)에서 헤엄치는 물고기(창 낚시) |
+| `FishSchool.cs` | 생존자 근처 얕은 물(바다·연못)에서 헤엄치는 물고기(창 낚시). 기획은 강과 바다에만 두고 연못에는 없음(GDD 5-2) |
 | `SurvivorRod.cs` | 손에 드는 나무 낚시대 모양(대·줄·찌·걸린 물고기). 던지기·입질 판정은 `IslandField.Rod.cs` |
 | `SurvivorGear.cs` | 로컬 멀티: 다른 사람 아바타 손의 활·돌 창·횃불을 그림(받은 상태는 `NetworkSurvivor`가 줌) |
 | `SurvivorHealth.cs` | 생존자 HP와 기절. `Core/Scripts/Interfaces/IDamageable.cs` 구현. 상태이상은 `SurvivorStatusEffects.cs`, 체온은 `SurvivorTemperature.cs`, 모두 묶는 곳은 `SurvivorVitals.cs` |
@@ -160,7 +160,7 @@ RabbitIsland 테스트베드에서 만든 사냥·요리 1차 버전을 팀 프�
 
 2026-12-28에 이미 고쳐졌거나 없어진 항목(부상 단계, 돌망치, 쏜 화살 회수, Mirror 동기화 등)을 뺐습니다. 남은 일의 전체 목록은 클라 전달 문서와 우선순위 문서에 있습니다.
 
-- 구멍 난 배낭(물건이 떨어지고 고치는 규칙), 연료통이 가라앉은 연못의 탁한 물고기가 아직 없습니다.
+- 구멍 난 배낭(물건이 떨어지고 고치는 규칙)이 아직 없습니다.
 - 공격·작업 중에는 상체가 카메라가 보는 쪽으로 돌고 숙여집니다(`IslandField.Lean.cs`). 근접 공격은 상체가 향한 쪽을 때리고, 작업은 대상 높이에 맞춰 숙입니다.
 - 근접 공격은 무기마다 동작이 다르고(`SurvivorMotion.Attack.cs`) 나무·바위·벽에 막힙니다.
 - 작업 동작은 나무 = 도끼질, 바위 = 곡괭이질, 코코넛 = 무릎 꿇고 내려치기, 땅 = 삽질로 나뉩니다.
