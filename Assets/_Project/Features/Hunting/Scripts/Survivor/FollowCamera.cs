@@ -63,7 +63,13 @@ namespace ProjectCE.Features.Hunting
         // 지붕 아래(12-10): 머리 위 CoverHeight m 안에 건축물(기본 레이어)이나 땅이 덮여 있으면 가까운 3인칭으로 들어간다.
         // 나무·바위(장애물 레이어)는 덮개로 치지 않는다(나무 밑에 설 때마다 시점이 바뀌지 않게).
         const float CoverHeight = 7, CoverFrom = 1.6f, IndoorSeconds = .5f;
-        const float IndoorDistance = 2.8f, IndoorPitch = 16, IndoorHeight = 1.45f, IndoorFov = 55;
+        const float IndoorDistance = 3, IndoorPitch = 14, IndoorHeight = 1.5f, IndoorFov = 65;
+        // 좁은 실내에서는 몸이 화면 가운데를 가려 앞이 안 보였다(12-29 사용자). 오른쪽 어깨 너머로 비켜서 보고,
+        // 벽에 막혀 카메라가 몸에 붙을수록 더 비키고 높인다. 오른쪽이 벽이면 그만큼 덜 비킨다.
+        const float IndoorSide = .55f, TightSide = .25f, TightLift = .2f, TightDistance = 1.6f;
+        // 벽에서 띄우는 거리(m). 통나무 틈·모서리에 화면이 파고들지 않게 굵은 선(CameraRadius)으로도 잰다.
+        const float WallGap = .25f, CameraRadius = .18f;
+        float side;
         static readonly int CoverMask = 1 | (1 << ProjectCE.Core.WorldLayers.Ground);
         readonly RaycastHit[] coverHits = new RaycastHit[8];
         float indoor;
@@ -285,7 +291,8 @@ namespace ProjectCE.Features.Hunting
             indoor = Mathf.MoveTowards(indoor, Covered() ? 1 : 0, Time.deltaTime / IndoorSeconds);
             float inMix = Mathf.SmoothStep(0, 1, indoor) * mode;
             height = Mathf.Lerp(height, IndoorHeight, inMix);
-            basePitch = Mathf.Lerp(basePitch, Mathf.Min(backPitch, IndoorPitch), inMix);
+            // 기본 각도만 낮추고 마우스로 위아래를 보는 만큼은 그대로 더한다(예전에는 실내에서 아래를 볼 수 없었다).
+            basePitch = Mathf.Lerp(basePitch, Mathf.Max(MinPitch, backPitch + IndoorPitch - ThirdPitch), inMix);
             baseDistance = Mathf.Lerp(baseDistance, Mathf.Min(baseDistance, IndoorDistance), inMix);
             baseFov = Mathf.Lerp(baseFov, IndoorFov, inMix);
             // 점프하는 동안은 뛰어오른 자리 높이를 기준으로 본다. 카메라가 몸을 따라 오르내리면 화면에서 포물선이 뭉개져
@@ -315,13 +322,14 @@ namespace ProjectCE.Features.Hunting
                 fov = Mathf.Lerp(fov, CloseFov, near);
             }
             var rotation = Quaternion.Euler(lookPitch, lookYaw, 0);
+            from = StepAside(from, rotation, inMix * (1 - aim) * (1 - close));
             var back = new Ray(from, rotation * Vector3.back);
             // 비탈·언덕이 가리면 바로 당겨 온다. 나무·바위는 3인칭과 어깨 시점에서만 당긴다
             // (쿼터뷰에서는 나무가 자주 걸려 카메라가 튀므로, 기획서대로 나중에 가리는 나무를 반투명으로 처리한다).
             // 탑뷰는 위에서 보므로 나무에 걸려 당겨지면 화면이 튄다. 조준(어깨 시점)할 때만 당긴다.
             float pull = Mathf.Max(Mathf.Max(aim, mode * (1 - topMix)), inMix);
             if (pull > 0 && world.Obstacle(back, out var block, clear)) clear = Mathf.Lerp(clear, Mathf.Max(.6f, block.distance - .25f), pull);
-            if (pull > 0 && Building(back, clear, out float wall)) clear = Mathf.Lerp(clear, Mathf.Max(.6f, wall - .25f), pull);
+            if (pull > 0 && Building(back, clear, out float wall)) clear = Mathf.Lerp(clear, Mathf.Max(.6f, wall - WallGap), pull);
             if (world.Ground(back, out block, clear)) clear = Mathf.Max(.6f, block.distance - .25f);
             reach = clear < reach ? clear : Mathf.Lerp(reach, clear, factor);
             View.fieldOfView = fov;
@@ -351,6 +359,24 @@ namespace ProjectCE.Features.Hunting
             return Quaternion.Euler(Mathf.Cos(gone * 70) * size, Mathf.Sin(gone * 55) * size * .7f, 0);
         }
 
+        // 실내에서 보는 점을 어깨 너머로 옮긴다. weight 0이면 그대로.
+        Vector3 StepAside(Vector3 from, Quaternion rotation, float weight)
+        {
+            float want = 0, lift = 0;
+            if (weight > 0)
+            {
+                // 지난 프레임에 카메라가 벽에 얼마나 눌려 있었는지로 정한다.
+                float tight = 1 - Mathf.InverseLerp(.6f, TightDistance, reach);
+                want = (IndoorSide + TightSide * tight) * weight;
+                lift = TightLift * tight * weight;
+                if (Building(new Ray(from, Vector3.up), lift + WallGap, out float roof)) lift = Mathf.Max(0, roof - WallGap);
+                if (Building(new Ray(from, rotation * Vector3.right), want + WallGap, out float wall)) want = Mathf.Max(0, wall - WallGap);
+            }
+            // 벽이 가까우면 바로 줄이고, 넓어질 때는 천천히 비켜선다.
+            side = want < side ? want : Mathf.MoveTowards(side, want, Time.deltaTime * 1.5f);
+            return from + rotation * Vector3.right * side + Vector3.up * lift;
+        }
+
         // 머리 위가 덮였는지: 건축물(기본 레이어의 움직이지 않는 것)이나 땅. 사람·동물·들고 있는 물건은 빼고.
         bool Covered()
         {
@@ -371,6 +397,16 @@ namespace ProjectCE.Features.Hunting
             {
                 if (!Solid(coverHits[i].collider) || coverHits[i].distance >= hitDistance) continue;
                 hitDistance = coverHits[i].distance;
+                any = true;
+            }
+            // 가는 선은 통나무 틈으로 빠져나간다. 굵은 선으로 한 번 더 재되, 시작부터 겹친 것(거리 0)은 건너뛴다.
+            // 굵은 선은 벽에 반지름만큼 일찍 닿으므로, 가는 선과 같은 뜻(벽까지의 거리)이 되게 반지름을 더한다.
+            count = Physics.SphereCastNonAlloc(ray, CameraRadius, coverHits, distance, 1, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                float at = coverHits[i].distance + CameraRadius;
+                if (coverHits[i].distance <= 0 || at >= hitDistance || !Solid(coverHits[i].collider)) continue;
+                hitDistance = at;
                 any = true;
             }
             return any;
