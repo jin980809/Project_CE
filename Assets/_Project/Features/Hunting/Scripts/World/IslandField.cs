@@ -3586,13 +3586,22 @@ namespace ProjectCE.Features.Hunting
         }
 
         // 화살이 나가는 속도. 십자선이 ZeroRange 안의 물체에 닿으면 그 점을 바로 맞히고(활과 눈 높이 차이만 보정),
-        // 그 밖은 십자선 위 ZeroRange 지점에 영점을 맞춰 쏜다. 그래서 먼 곳은 낙차만큼 아래에 떨어지고, 낙차 보정선을 보고 위를 겨눠야 한다.
+        // 그 밖은 십자선 위 ZeroRange 지점에 높이 영점을 맞춰 쏜다. 그래서 먼 곳은 낙차만큼 아래에 떨어지고, 낙차 보정선을 보고 위를 겨눠야 한다.
+        // 좌우는 화살이 실제로 닿을 거리에서 십자선과 만나게 한다. 활이 시선(AimShoulder)보다 왼쪽에 있어, 좌우까지 ZeroRange에
+        // 맞추면 그 뒤로 화살이 계속 오른쪽으로 벌어졌다(12-29 사용자: 화살이 오른쪽으로 휨).
         // 덜 당긴 활은 느리게 나가 더 많이 떨어진다.
         Vector3 LaunchVelocity(Vector3 nock, Vector3 tip, Vector3 target, bool solid)
         {
             var eye = cam.AimRay;
             var origin = eye.origin;
-            if (!solid || Vector3.Dot(target - origin, eye.direction) > ZeroRange) target = eye.GetPoint(ZeroRange);
+            if (!solid || Vector3.Dot(target - origin, eye.direction) > ZeroRange)
+            {
+                var lined = SightLaunch(tip, out var start);
+                var right = cam.AimRotation * Vector3.right;
+                // 공기 저항은 나아가는 쪽 그대로 줄이므로 좌우 : 앞 비율이 끝까지 같다. 곧게 날아 그 거리에서 십자선 아래에 온다.
+                var flat = new Vector3(lined.x, 0, lined.z);
+                return lined + right * (Vector3.Dot(start - tip, right) * flat.magnitude / FlightRange(start, lined));
+            }
             var delta = target - tip;
             var along = (tip - nock).normalized;
             float power = ArrowSpeed * Mathf.Lerp(WeakShot, 1, archer.Draw);
@@ -3600,6 +3609,38 @@ namespace ProjectCE.Features.Hunting
             // 영점 거리에서 중력으로 떨어질 만큼만 살짝 위로 쏜다.
             float time = delta.magnitude / power;
             return delta / time - Physics.gravity * (time * .5f);
+        }
+
+        // 활이 시선 바로 아래(좌우 차이 없음)에 있다고 보고 ZeroRange에 높이 영점을 맞춘 발사. start: 그때의 화살촉 자리.
+        Vector3 SightLaunch(Vector3 tip, out Vector3 start)
+        {
+            var eye = cam.AimRay;
+            var right = cam.AimRotation * Vector3.right;
+            start = tip + right * Vector3.Dot(eye.origin - tip, right);
+            var delta = eye.GetPoint(ZeroRange) - start;
+            float power = ArrowSpeed * Mathf.Lerp(WeakShot, 1, archer.Draw);
+            float time = delta.magnitude / power;
+            return delta / time - Physics.gravity * (time * .5f);
+        }
+
+        // start에서 velocity로 쏜 화살이 처음 닿는 곳까지의 수평 거리(m). 멀리 있는 표적은 십자선을 위로 올려 쏘므로
+        // 십자선이 가리키는 곳이 아니라 화살 길을 따라가며 잰다.
+        float FlightRange(Vector3 start, Vector3 velocity)
+        {
+            const float Step = 1 / 30f;
+            var p = start;
+            for (float t = 0; t < 6; t += Step)
+            {
+                var from = p;
+                StepArrow(ref p, ref velocity, Step);
+                if (HitAlong(from, p, out var point, out _, out _, out _, out _, out _, out _, out _))
+                {
+                    p = point;
+                    break;
+                }
+                if (p.y <= SeaLevel || (p - _player.position).sqrMagnitude > MaxArrowRange * MaxArrowRange) break;
+            }
+            return Mathf.Max(ZeroRange, Mathf.Sqrt(FlatGap(p, start)));
         }
 
         // 화살 한 걸음: 중력과 공기 저항. 비행(FlyArrows)과 낙차 보정선 계산(UpdateDropMarks)이 같이 쓴다.
@@ -3611,16 +3652,15 @@ namespace ProjectCE.Features.Hunting
         }
 
         // 지금 쏘면 화살이 지나갈 길을 미리 따라가, 시선 방향으로 25·50·100m가 되는 곳을 화면 위 점으로 기억한다.
-        // 하늘을 겨눈 것처럼(영점 기준) 계산하고, 흩어짐은 넣지 않는다. 닿기 전에 사라지는 거리는 그리지 않는다.
+        // 그 거리에 표적이 있을 때의 높이라 십자선 바로 아래에 선다(좌우는 LaunchVelocity가 맞춤). 흩어짐은 넣지 않는다. 닿기 전에 사라지는 거리는 그리지 않는다.
         void UpdateDropMarks()
         {
             for (int i = 0; i < dropMarkShown.Length; i++) dropMarkShown[i] = false;
             if (!aiming || archer.Aim < .5f) return;
-            archer.ArrowLine(out var nock, out var tip);
+            archer.ArrowLine(out _, out var tip);
             var eye = cam.AimRay;
             var origin = eye.origin;
-            var p = tip;
-            var v = LaunchVelocity(nock, tip, default, false);
+            var v = SightLaunch(tip, out var p);
             const float Step = 1 / 60f;
             int next = 0;
             for (float t = 0; t < 6 && next < DropMarks.Length; t += Step)
