@@ -25,9 +25,10 @@ public class SouvenirShopTests
     [Theory]
     [InlineData(ResourceType.SwissKnife)]
     [InlineData(ResourceType.TinPot)]
+    [InlineData(ResourceType.FryingPan)]
     public void Tool_leaves_money_for_exactly_one_more(ResourceType tool)
     {
-        foreach (var other in SouvenirShop.Wares.Where(w => w.Item != ResourceType.SwissKnife && w.Item != ResourceType.TinPot))
+        foreach (var other in SouvenirShop.Wares.Where(w => w.Item != ResourceType.SwissKnife && w.Item != ResourceType.TinPot && w.Item != ResourceType.FryingPan))
         {
             SouvenirShop.Open();
             Assert.True(SouvenirShop.Buy(Ware(tool)));

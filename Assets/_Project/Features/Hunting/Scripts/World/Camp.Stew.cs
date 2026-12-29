@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace ProjectCE.Features.Hunting
 {
-    // 모닥불에 거는 냄비(GDD 5-2 냄비 요리). 냄비를 들고 E로 걸고, 물·재료는 모닥불 창에서 골라 한 번에 넣는다.
+    // 모닥불에 거는 냄비와 올려놓는 프라이팬(GDD 5-2 냄비 요리). 냄비를 들고 E로 걸고, 물·재료는 모닥불 창에서 골라 한 번에 넣는다.
     // 다 되면 첫 E가 냄비를 불 옆에 내려놓고(12-28 사용자: 요리가 있어도 모닥불 창이 바로 열리게), 내려놓은 냄비에서 따로 떠먹는다(IslandField.Stew).
     // 상태와 규칙은 Core의 CookingPot, 창은 ProcessStationWindow.Pot, 모습은 CampPotView.
     public sealed partial class Camp
@@ -26,7 +26,7 @@ namespace ProjectCE.Features.Hunting
         {
             switch (StewFor(held))
             {
-                case StewAct.Install: return "[E] 냄비 걸기";
+                case StewAct.Install: return "[E] " + CookingPot.Word(held.Value, " 걸기", " 올리기");
                 case StewAct.SetAside: return "[E] " + Station.Pot.Name + " 옆에 내려놓기";
                 default: return null;
             }
@@ -42,9 +42,10 @@ namespace ProjectCE.Features.Hunting
             switch (pot.Now)
             {
                 case CookingPot.Phase.Filling:
-                    return "   " + (!pot.HasContents ? "냄비가 비었어요 · 열어서 물과 재료를 넣어요" : pot.Item(CookingPot.WaterSlot).HasValue ? "냄비에 재료를 넣으면 끓어요" : "냄비에 물을 부으면 끓어요") + venom;
+                    return "   " + (pot.Pan ? pot.HasContents ? "요리법대로 재료와 소금을 넣으면 익어요" : "프라이팬이 비었어요 · 열어서 재료를 넣어요"
+                        : !pot.HasContents ? "냄비가 비었어요 · 열어서 물과 재료를 넣어요" : pot.Item(CookingPot.WaterSlot).HasValue ? "냄비에 재료를 넣으면 끓어요" : "냄비에 물을 부으면 끓어요") + venom;
                 case CookingPot.Phase.Cooking:
-                    return "   " + pot.Name + (fire.Burning ? " 끓는 중" : " · 불이 꺼져 멈췄어요") + venom;
+                    return "   " + pot.Name + (!fire.Burning ? " · 불이 꺼져 멈췄어요" : pot.Pan ? " 굽는 중" : " 끓는 중") + venom;
                 case CookingPot.Phase.Done: return "   " + pot.Name + " 다 됐어요" + venom;
                 default: return "";
             }
@@ -57,7 +58,7 @@ namespace ProjectCE.Features.Hunting
             // 멀티: 가방에서 먼저 빼고 방장에게 맡긴다. 못 걸면 방장이 돌려준다(석쇠와 같은 길).
             if (ProcessStation.Net != null) ProcessStation.Net.RequestPot(Station, CookingPot.Act.Install, (int)held.Value);
             else Station.Pot.Install(held.Value);
-            Notify("냄비를 걸었어요");
+            Notify(CookingPot.Word(held.Value, "를 걸었어요", "을 올렸어요"));
             return true;
         }
 
@@ -87,16 +88,24 @@ namespace ProjectCE.Features.Hunting
             return level ? land.Value : at;
         }
 
+        // 요리 그릇도 땅에 붙인다. 땅 높이가 냄비와 많이 다르면 냄비와 같은 높이에 둔다(지은 바닥 위).
+        Vector3 DishSpot(Vector3 pot)
+        {
+            var at = CampPotView.DishSpot(fire.Position, pot);
+            var land = Ground?.Invoke(at);
+            return land.HasValue && Mathf.Abs(land.Value.y - pot.y) <= PotStep ? land.Value : at;
+        }
+
         public bool PotAside => !Retired && Station.Pot.Aside;
 
         /// <summary>내려놓은 냄비에서 지금 E로 할 일.</summary>
         public string AsideHint()
         {
             var pot = Station.Pot;
-            if (!pot.HasContents) return "[E] 빈 냄비 챙기기";
+            if (!pot.HasContents) return "[E] 빈 " + pot.Word() + " 챙기기";
             pot.PerBowl(out float hunger, out float thirst);
-            return "[E] " + pot.Name + " 떠먹기 · " + pot.Left + "그릇 남음   " + (pot.HasPoisonBerry && BerryLore.Known ? "독 열매가 들어 있다"
-                : "체력 +" + Mathf.RoundToInt(StewRules.Heal) + " 포만감 +" + Mathf.RoundToInt(hunger) + " 수분 +" + Mathf.RoundToInt(thirst));
+            return "[E] " + pot.Name + (pot.Pan ? " 먹기 · " : " 떠먹기 · ") + pot.Left + "그릇 남음   " + (pot.HasPoisonBerry && BerryLore.Known ? "독 열매가 들어 있다"
+                : "체력 +" + Mathf.RoundToInt(pot.Heal) + " 포만감 +" + Mathf.RoundToInt(hunger) + " 수분 +" + Mathf.RoundToInt(thirst));
         }
 
         /// <summary>한 그릇 뜬다. 멀티에서는 방장에게 부탁한다. 뜬 그릇은 <see cref="CookingPot.Served"/>로 온다. 남은 것이 없으면 false.</summary>

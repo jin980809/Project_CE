@@ -69,6 +69,7 @@
     { "id": "spoiled_food", "name": "상한 음식", "category": "food", "stack": 30, "hold": false, "legacy": "SpoiledFood" },
     { "id": "swiss_knife", "name": "맥가이버 칼", "category": "tool", "stack": 1, "hold": true, "legacy": "SwissKnife" },
     { "id": "tin_pot", "name": "양철 냄비", "category": "placeable", "stack": 1, "hold": false, "legacy": "TinPot" },
+    { "id": "frying_pan", "name": "프라이팬", "category": "placeable", "stack": 1, "hold": false, "legacy": "FryingPan" },
     { "id": "choco_bar", "name": "초코바", "category": "food", "stack": 5, "hold": false, "legacy": "ChocoBar" },
     { "id": "bottle", "name": "빈 물통", "category": "misc", "stack": 10, "hold": false, "legacy": "Bottle" },
     { "id": "bottle_sea_water", "name": "바닷물이 든 물통", "category": "drink", "stack": 10, "hold": false, "legacy": "BottleSeaWater" },

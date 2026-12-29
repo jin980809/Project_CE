@@ -6,7 +6,9 @@ namespace ProjectCE.Features.Hunting
     /// <summary>
     /// 모닥불 꼬챙이에 걸거나 불 옆에 내려놓은 돌 냄비의 모습. 냄비 상태(<see cref="CookingPot"/>)를 그대로 보여 주기만 한다.
     /// 물을 부으면 국물이 차고, 넣은 재료가 칸마다 떠오르고, 끓는 동안과 요리가 남아 있는 동안 김이 오른다.
-    /// 모델: WorldProps/cooking_pot(줄로 걸린 냄비), cooking_pot_down(불 옆에 내려놓은 냄비), cooking_stew(국물·건더기·국자). Tools/Blender/cooking_pot.py가 만든다.
+    /// 프라이팬(12-29)은 장작 위에 올라가고, 넣은 재료가 그대로 놓였다가 다 되면 구운 모양이 된다.
+    /// 대표 요리는 불 옆에 내려놓으면 그 요리를 담은 그릇(WorldProps/Dishes)이 냄비 옆에 놓인다.
+    /// 모델: WorldProps/frying_pan, WorldProps/cooking_pot(줄로 걸린 냄비), cooking_pot_down(불 옆에 내려놓은 냄비), cooking_stew(국물·건더기·국자). Tools/Blender/cooking_pot.py가 만든다.
     /// </summary>
     sealed class CampPotView
     {
@@ -14,6 +16,13 @@ namespace ProjectCE.Features.Hunting
         const float SpitBar = .425f, BarHeight = .30f;
         // 그릇이 줄 때마다 국물이 내려가는 깊이(다 먹기 직전 기준, m).
         const float SoupDrop = .045f, SoupHeight = .152f;
+        // 프라이팬 바닥이 놓이는 높이(모은 장작 꼭대기)와, 손잡이가 걸이 기둥에 닿지 않게 돌리는 각도.
+        const float PanHeight = .262f, PanTurn = 62f;
+        // 팬 안쪽 바닥, 그 위에 놓는 고기·과일의 크기(m).
+        const float PanFloor = .014f, MeatSize = .13f, FruitSize = .06f;
+        static readonly Vector3[] PanPlaces = { new Vector3(-.045f, PanFloor, .035f), new Vector3(.045f, PanFloor, .025f), new Vector3(0, PanFloor, -.05f) };
+        // 대표 요리 그릇을 놓는 자리: 냄비에서 불을 돌아 옆으로(m).
+        const float DishAway = .30f;
         const int Puffs = 4;
         static readonly string[] Kinds = { "meat", "fish", "berry", "coconut" };
         static readonly Color Water = new Color(.35f, .58f, .72f);
@@ -21,7 +30,14 @@ namespace ProjectCE.Features.Hunting
         static readonly Color Steam = new Color(.10f, .10f, .10f);
 
         readonly Transform body, stew;
-        readonly GameObject soup, ladle, hung, laid, tinHung, tinLaid;
+        readonly GameObject soup, ladle, hung, laid, tinHung, tinLaid, pan;
+        readonly GameObject[] models;
+        // 프라이팬에 놓인 재료: 보이는 아이템이 바뀔 때만 다시 만든다.
+        readonly Transform[] pieces = new Transform[CookingPot.Ingredients];
+        readonly ResourceType?[] pieceTypes = new ResourceType?[CookingPot.Ingredients];
+        readonly Transform dishSpot;
+        SignatureDishes.Dish dishShown;
+        Transform dish;
         readonly GameObject[,] bits = new GameObject[CookingPot.Ingredients, Kinds.Length];
         readonly Transform[] puffs = new Transform[0];
         readonly Material soupMaterial;
@@ -44,6 +60,12 @@ namespace ProjectCE.Features.Hunting
             var tinDown = WorldPropModels.Create("tin_pot_down", body);
             tinHung = tinUp != null ? tinUp.gameObject : hung;
             tinLaid = tinDown != null ? tinDown.gameObject : tinHung;
+            var frying = WorldPropModels.Create("frying_pan", body);
+            if (frying != null) frying.localRotation = Quaternion.Euler(0, -PanTurn, 0) * frying.localRotation;
+            pan = frying != null ? frying.gameObject : null;
+            models = new[] { hung, laid, tinHung, tinLaid, pan };
+            dishSpot = new GameObject("Dish").transform;
+            dishSpot.SetParent(body, false);
             stew = WorldPropModels.Create("cooking_stew", body);
             if (stew != null)
             {
@@ -105,34 +127,64 @@ namespace ProjectCE.Features.Hunting
             }
         }
 
-        // spot은 내려놓은 자리(월드). 걸려 있으면 null.
-        public void Show(CookingPot pot, bool burning, float clock, Vector3? spot)
+        // 프라이팬 위 재료. 다 되면 날고기가 구운 고기로 바뀐다.
+        void ShowPieces(CookingPot pot, bool done)
+        {
+            for (int i = 0; i < pieces.Length; i++)
+            {
+                var item = pot.Pan ? pot.Item(CookingPot.FirstIngredient + i) : null;
+                bool meat = item.HasValue && RawMeats.Is(item.Value);
+                if (done && meat) item = RawMeats.Roasted(item.Value);
+                if (item == pieceTypes[i]) continue;
+                pieceTypes[i] = item;
+                if (pieces[i] != null) Object.Destroy(pieces[i].gameObject);
+                pieces[i] = item.HasValue ? ItemModelShape.Resting(item.Value, "Pan food", body, meat ? MeatSize : FruitSize) : null;
+                if (pieces[i] == null) continue;
+                pieces[i].localPosition = PanPlaces[i];
+                pieces[i].localRotation = Quaternion.Euler(0, i * 120f, 0);
+            }
+        }
+
+        // 내려놓은 대표 요리의 상차림. 마지막 그릇을 먹으면 같이 없어진다.
+        void ShowDish(SignatureDishes.Dish now)
+        {
+            if (now == dishShown) return;
+            dishShown = now;
+            if (dish != null) Object.Destroy(dish.gameObject);
+            dish = now != null ? WorldPropModels.Create("Dishes/" + now.Id, dishSpot) : null;
+        }
+
+        // spot은 내려놓은 자리(월드), dishAt은 그 옆에 요리 그릇을 놓을 자리. 불 위에 있으면 null.
+        public void Show(CookingPot pot, bool burning, float clock, Vector3? spot, Vector3? dishAt)
         {
             bool shown = pot.Now != CookingPot.Phase.None;
             Set(body.gameObject, shown);
             if (!shown) return;
             bool tin = pot.Kind == ResourceType.TinPot;
-            var now = spot.HasValue ? tin ? tinLaid : laid : tin ? tinHung : hung;
-            foreach (var model in new[] { hung, laid, tinHung, tinLaid })
+            var now = pot.Pan ? pan : spot.HasValue ? tin ? tinLaid : laid : tin ? tinHung : hung;
+            foreach (var model in models)
                 if (model != now) Set(model, false);
             Set(now, true);
             if (spot.HasValue) body.SetPositionAndRotation(spot.Value, Quaternion.Euler(0, pot.Side * 45f, 0));
             else
             {
-                body.localPosition = new Vector3(0, SpitBar - BarHeight, 0);
+                body.localPosition = new Vector3(0, pot.Pan ? PanHeight : SpitBar - BarHeight, 0);
                 body.localRotation = Quaternion.identity;
             }
 
             bool water = pot.Item(CookingPot.WaterSlot).HasValue, done = pot.Now == CookingPot.Phase.Done, boiling = pot.Now == CookingPot.Phase.Cooking && burning;
+            ShowPieces(pot, done);
+            ShowDish(dishAt.HasValue && done ? pot.Dish : null);
+            if (dishAt.HasValue) dishSpot.position = dishAt.Value;
             Set(soup, water);
-            Set(ladle, pot.HasContents);
+            Set(ladle, pot.HasContents && !pot.Pan);
             // 먹은 만큼 국물이 내려간다. 물을 붓기 전 재료는 바닥에 깔린다.
             float eaten = done ? 1f - pot.Left / (float)pot.Bowls : 0f;
             if (stew != null) stew.localPosition = Vector3.down * (water ? SoupDrop * eaten : SoupHeight - .05f);
             for (int i = 0; i < CookingPot.Ingredients; i++)
             {
                 var item = pot.Item(CookingPot.FirstIngredient + i);
-                int kind = item.HasValue ? KindOf(item.Value) : -1;
+                int kind = item.HasValue && !pot.Pan ? KindOf(item.Value) : -1;
                 for (int k = 0; k < Kinds.Length; k++)
                 {
                     Set(bits[i, k], k == kind);
@@ -149,15 +201,24 @@ namespace ProjectCE.Features.Hunting
             }
 
             bool steaming = done || boiling;
+            float steamFrom = pot.Pan ? PanFloor + .03f : SoupHeight + .05f;
             for (int i = 0; i < puffs.Length; i++)
             {
                 Set(puffs[i].gameObject, steaming);
                 if (!steaming) continue;
                 float t = Mathf.Repeat(clock * .35f + i / (float)puffs.Length, 1);
-                puffs[i].localPosition = new Vector3(Mathf.Sin(clock * .9f + i * 2.1f) * .05f, SoupHeight + .05f + t * .45f, Mathf.Cos(clock * .7f + i * 1.7f) * .05f);
+                puffs[i].localPosition = new Vector3(Mathf.Sin(clock * .9f + i * 2.1f) * .05f, steamFrom + t * .45f, Mathf.Cos(clock * .7f + i * 1.7f) * .05f);
                 // 피어오르다 사라진다.
                 puffs[i].localScale = Vector3.one * Mathf.Sin(t * Mathf.PI) * (1 + t);
             }
+        }
+
+        /// <summary>내려놓은 냄비 옆, 불을 돌아 한 걸음 옆의 요리 그릇 자리(높이는 부르는 쪽이 땅에 맞춘다).</summary>
+        public static Vector3 DishSpot(Vector3 fire, Vector3 pot)
+        {
+            var outward = pot - fire;
+            outward.y = 0;
+            return pot + Vector3.Cross(Vector3.up, outward.normalized) * DishAway;
         }
 
         public void Dispose()

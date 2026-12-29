@@ -191,7 +191,7 @@ namespace ProjectCE.Features.LocalMulti
                 msg.PotItems = pot.Items;
                 msg.PotElapsed = pot.Elapsed;
                 msg.PotLeft = pot.Left;
-                msg.PotTin = pot.Tin;
+                msg.PotKind = (int)pot.Kind;
             }
             return msg;
         }
@@ -204,7 +204,7 @@ namespace ProjectCE.Features.LocalMulti
             for (int i = 0; i < n; i++) station.SetSlot(i, (ResourceType)msg.Types[i], msg.Counts[i], msg.Elapsed[i], i == n - 1);
             station.Pot?.Apply(new CookingPot.State
             {
-                Installed = msg.PotInstalled, Side = msg.PotSide, Items = msg.PotItems, Elapsed = msg.PotElapsed, Left = msg.PotLeft, Tin = msg.PotTin,
+                Installed = msg.PotInstalled, Side = msg.PotSide, Items = msg.PotItems, Elapsed = msg.PotElapsed, Left = msg.PotLeft, Kind = (ResourceType)msg.PotKind,
             });
         }
 
@@ -293,7 +293,7 @@ namespace ProjectCE.Features.LocalMulti
                     case CookingPot.Act.Eat:
                         ok = pot.TakeBowl(out var bowl);
                         if (ok) HostAuthority.HostAuthorityServer.AteStew(conn, bowl.Hunger, bowl.Thirst);
-                        conn.Send(new Msg.PotServed { Ok = ok, Name = bowl.Name, Hunger = bowl.Hunger, Thirst = bowl.Thirst, PoisonBerry = bowl.PoisonBerry });
+                        conn.Send(new Msg.PotServed { Ok = ok, Name = bowl.Name, Hunger = bowl.Hunger, Thirst = bowl.Thirst, Heal = bowl.Heal, PoisonBerry = bowl.PoisonBerry });
                         break;
                     case CookingPot.Act.Dump:
                         var back = new List<ResourceCost>();
@@ -338,8 +338,8 @@ namespace ProjectCE.Features.LocalMulti
             NetworkClient.ReplaceHandler<Msg.StationReturn>(msg => StorageChest.GiveToLocal((ResourceType)msg.Type, msg.Amount));
             NetworkClient.ReplaceHandler<Msg.PotServed>(msg =>
             {
-                if (msg.Ok) CookingPot.Serve(new StewBowl { Name = msg.Name, Hunger = msg.Hunger, Thirst = msg.Thirst, PoisonBerry = msg.PoisonBerry });
-                else ProjectCE.Shared.UI.GameNotice.Post("지금은 냄비에서 뜰 요리가 없어요");
+                if (msg.Ok) CookingPot.Serve(new StewBowl { Name = msg.Name, Hunger = msg.Hunger, Thirst = msg.Thirst, Heal = msg.Heal, PoisonBerry = msg.PoisonBerry });
+                else ProjectCE.Shared.UI.GameNotice.Post("지금은 먹을 요리가 없어요");
             });
             NetworkClient.ReplaceHandler<Msg.DistillerBuilt>(msg => { if (msg.From == LocalSession.Slot) return; Instance?.ApplyBuilt(msg); });
             NetworkClient.ReplaceHandler<Msg.DistillerRemoved>(msg => { if (msg.From == LocalSession.Slot) return; Instance?.ApplyRemoved(msg.Id); });

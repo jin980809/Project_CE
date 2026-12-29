@@ -942,7 +942,8 @@ namespace ProjectCE.Features.Hunting
             PlaceShown();
             // 불꽃이 냄비 바닥을 뚫고 국물 위로 올라오지 않게 낮춘다.
             if (Station.Pot.Installed) flames.localScale = Vector3.Scale(flames.localScale, new Vector3(1.25f, .38f, 1.25f));
-            potView.Show(Station.Pot, fire.Burning, clock, Station.Pot.Aside ? PotSpot(Station.Pot.Side) : (Vector3?)null);
+            var potAt = Station.Pot.Aside ? PotSpot(Station.Pot.Side) : (Vector3?)null;
+            potView.Show(Station.Pot, fire.Burning, clock, potAt, potAt.HasValue && Station.Pot.Dish != null ? DishSpot(potAt.Value) : (Vector3?)null);
             return wentOut;
         }
 

@@ -53,8 +53,8 @@ namespace ProjectCE.Core
         /// <summary>돌칼과 하는 일이 같은 칼인지.</summary>
         public static bool IsKnife(ResourceType type) => Souvenirs.Original(type) == ResourceType.StoneKnife;
 
-        /// <summary>모닥불에 거는 냄비인지.</summary>
-        public static bool IsPot(ResourceType type) => Souvenirs.Original(type) == ResourceType.StonePot;
+        /// <summary>모닥불에 올려 요리하는 것(냄비·프라이팬)인지.</summary>
+        public static bool IsPot(ResourceType type) => Souvenirs.Original(type) == ResourceType.StonePot || type == ResourceType.FryingPan;
 
         /// <summary>바닥에 놓인 코코넛을 깰 수 있는 도구인지(12-21).</summary>
         public static bool CracksCoconut(ResourceType type) => IsAxe(type) || IsKnife(type);

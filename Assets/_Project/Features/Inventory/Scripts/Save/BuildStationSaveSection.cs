@@ -100,9 +100,17 @@ namespace ProjectCE.Features.Inventory
         {
             if (pot == null || pot.Now == CookingPot.Phase.None) return null;
             var state = pot.Read();
-            var entry = new PotEntry { Side = state.Installed ? (int?)null : state.Side, Elapsed = state.Elapsed, Left = state.Left, Tin = state.Tin };
+            var entry = new PotEntry { Side = state.Installed ? (int?)null : state.Side, Elapsed = state.Elapsed, Left = state.Left, Kind = state.Kind == ResourceType.StonePot ? null : state.Kind.ToString() };
             foreach (int item in state.Items) entry.Items.Add(item >= 0 ? ((ResourceType)item).ToString() : null);
             return entry;
+        }
+
+        // 올린 것의 종류. 프라이팬이 생기기 전 저장본은 양철 냄비인지(tin)만 적었다.
+        private static ResourceType PotKind(PotEntry entry)
+        {
+            if (entry == null) return ResourceType.StonePot;
+            if (!string.IsNullOrEmpty(entry.Kind) && Enum.TryParse(entry.Kind, out ResourceType kind)) return kind;
+            return entry.Tin ? ResourceType.TinPot : ResourceType.StonePot;
         }
 
         private static void WritePot(CookingPot pot, PotEntry entry)
@@ -119,7 +127,7 @@ namespace ProjectCE.Features.Inventory
             }
             pot.Apply(new CookingPot.State
             {
-                Installed = entry != null && !entry.Side.HasValue, Side = entry?.Side ?? -1, Items = items, Elapsed = entry?.Elapsed ?? 0f, Left = entry?.Left ?? 0, Tin = entry?.Tin ?? false,
+                Installed = entry != null && !entry.Side.HasValue, Side = entry?.Side ?? -1, Items = items, Elapsed = entry?.Elapsed ?? 0f, Left = entry?.Left ?? 0, Kind = PotKind(entry),
             });
         }
 
@@ -203,7 +211,11 @@ namespace ProjectCE.Features.Inventory
             [JsonProperty("side", NullValueHandling = NullValueHandling.Ignore)]
             public int? Side { get; set; }
 
-            /// <summary>양철 냄비인지. 돌 냄비면 적지 않는다.</summary>
+            /// <summary>냄비 종류의 이름. 돌 냄비면 적지 않는다.</summary>
+            [JsonProperty("kind", NullValueHandling = NullValueHandling.Ignore)]
+            public string Kind { get; set; }
+
+            /// <summary>옛 저장본의 양철 냄비 표시. 읽기만 한다.</summary>
             [JsonProperty("tin", DefaultValueHandling = DefaultValueHandling.Ignore)]
             public bool Tin { get; set; }
 

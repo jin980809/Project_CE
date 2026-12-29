@@ -316,6 +316,12 @@ namespace ProjectCE.Features.Inventory
             panelTop = Mathf.Max(0f, Mathf.Min(panelTop, Screen.height - height - 8 * s));
             var panel = new Rect((Screen.width - width) * .5f, panelTop, width, height);
             PanelRect = panel;
+            if (_station.Pot != null)
+            {
+                // 요리법 위에 끌어다 놓아도 땅에 떨어지지 않고 모닥불에 들어가게 창 자리를 넓힌다.
+                var recipes = DrawRecipes(panel, s);
+                PanelRect = Rect.MinMaxRect(Mathf.Min(panel.x, recipes.x), Mathf.Min(panel.y, recipes.y), panel.xMax, Mathf.Max(panel.yMax, recipes.yMax));
+            }
             GameUi.Panel(panel); // 시안 상자(그라데이션 + 금색 테두리)
             var head = new Rect(panel.x + pad, panel.y + pad, width - pad * 2, header - 6 * s);
             Fill(head, HeaderColor);

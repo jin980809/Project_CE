@@ -122,7 +122,7 @@ namespace ProjectCE.Features.Hunting
             else ActAtPot(at, pot, () =>
             {
                 stewSpot = at;
-                if (!pot.TakeBowl()) camp.Notify("지금은 냄비에서 뜰 요리가 없어요");
+                if (!pot.TakeBowl()) camp.Notify("지금은 먹을 요리가 없어요");
             });
             return true;
         }
@@ -180,9 +180,9 @@ namespace ProjectCE.Features.Hunting
             swallowed = true;
             if (Health.Fainted) return;
             Vitals.Consume(bowl.Hunger, bowl.Thirst);
-            Health.Heal(StewRules.Heal);
+            Health.Heal(bowl.Heal);
             hungerStage = Vitals.HungerNoticeStage;
-            string text = bowl.Name + " 한 그릇을 먹었어요 (체력 +" + Mathf.RoundToInt(StewRules.Heal) + ", 포만감 +" + Mathf.RoundToInt(bowl.Hunger)
+            string text = bowl.Name + " 한 그릇을 먹었어요 (체력 +" + Mathf.RoundToInt(bowl.Heal) + ", 포만감 +" + Mathf.RoundToInt(bowl.Hunger)
                 + ", 수분 +" + Mathf.RoundToInt(bowl.Thirst) + ")";
             if (bowl.PoisonBerry && Effects.TryApply(SurvivorStatusEffects.Effect.Venom, Food.VenomChance(ResourceType.PoisonBerry)))
             {

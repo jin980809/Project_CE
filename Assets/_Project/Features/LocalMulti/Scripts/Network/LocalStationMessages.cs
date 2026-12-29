@@ -57,7 +57,8 @@ namespace ProjectCE.Features.LocalMulti
             public int[] PotItems;
             public float PotElapsed;
             public int PotLeft;
-            public bool PotTin;
+            // 올린 것의 종류(ResourceType 번호).
+            public int PotKind;
         }
 
         /// <summary>참가자 → 방장: 이 모닥불의 냄비에 할 일(Act = CookingPot.Act 번호). Value는 Install이면 냄비 종류, Put이면 넣을 아이템, SetAside면 내려놓을 쪽.</summary>
@@ -76,6 +77,7 @@ namespace ProjectCE.Features.LocalMulti
             public string Name;
             public float Hunger;
             public float Thirst;
+            public float Heal;
             public bool PoisonBerry;
         }
 

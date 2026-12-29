@@ -4,8 +4,8 @@ namespace ProjectCE.Core
 {
     /// <summary>
     /// 날고기 종류마다 하나씩 있는 대표 요리(12-29 사용자). 섬에서 구하는 재료만 쓴다.
-    /// 냄비 요리는 아무 재료나 섞을 수 있고(StewRules), 재료가 여기 적힌 조합이면 이름만 대표 요리로 바뀐다. 회복량은 StewRules 그대로다.
-    /// 프라이팬 요리는 프라이팬이 들어올 때까지 레시피만 적어 둔다. 모델 주문서는 Tools/Blender/model_requests.json이고 Id가 파일 이름이다.
+    /// 냄비에는 아무 재료나 섞을 수 있고, 여기 적힌 조합이면 대표 요리가 되어 더 많이 회복한다(StewRules.DishBonus).
+    /// 프라이팬은 물 없이 굽고, 여기 적힌 조합만 만들 수 있다. 모델 주문서는 Tools/Blender/model_requests.json이고 Id가 모델·그림의 파일 이름이다.
     /// </summary>
     public static class SignatureDishes
     {
@@ -56,8 +56,11 @@ namespace ProjectCE.Core
             return null;
         }
 
-        /// <summary>지금 게임에서 만들 수 있는지. 프라이팬은 아직 없다.</summary>
-        public static bool CanMake(Dish dish) => dish.Tool == Tool.Pot;
+        /// <summary>요리할 때 쓰는 것의 이름.</summary>
+        public static string ToolName(Tool tool) => tool == Tool.Pan ? "프라이팬" : "냄비";
+
+        /// <summary>넣은 것이 이 재료로 치는지. 독 열매를 가려 내면 독을 알아챌 수 있어 열매로 센다.</summary>
+        public static bool Counts(ResourceType item, ResourceType need) => (item == ResourceType.PoisonBerry ? ResourceType.Berry : item) == need;
 
         /// <summary>"토끼고기 + 열매 + 소금"처럼 재료를 한 줄로.</summary>
         public static string NeedsText(Dish dish)
@@ -79,9 +82,8 @@ namespace ProjectCE.Core
             foreach (var need in dish.Needs)
             {
                 int have = 0;
-                // 독 열매를 넣었다고 이름이 달라지면 독을 알아챌 수 있어 열매로 센다.
                 foreach (var type in ingredients)
-                    if ((type == ResourceType.PoisonBerry ? ResourceType.Berry : type) == need.Type) have++;
+                    if (Counts(type, need.Type)) have++;
                 if (have < need.Amount) return false;
                 used += have;
             }
