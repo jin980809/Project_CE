@@ -2,8 +2,8 @@ using UnityEngine;
 
 namespace ProjectCE.Features.Hunting
 {
-    // 바라보는 쪽으로 상체 기울이기(12-23 사용자): 몸(다리)은 가던 방향 그대로 두고, 공격과 작업을 하는 동안만
-    // 상체를 카메라가 보는 쪽으로 돌리고 숙이거나 젖힌다. 자세는 Archer.Lean이 만든다.
+    // 바라보는 쪽으로 상체 기울이기(12-23 사용자): 공격과 작업을 하는 동안만 상체를 카메라가 보는 쪽으로 돌리고
+    // 숙이거나 젖힌다. 자세는 Archer.Lean이 만든다. 공격은 12-29부터 몸 전체가 카메라 쪽으로 돌고(SwingFacing) 상체는 위아래만 따라간다.
     public sealed partial class IslandField
     {
         // 카메라가 위아래로 움직인 만큼 중 상체가 따라가는 비율과, 젖히기·숙이기·좌우 돌리기 한도(도).
@@ -34,7 +34,12 @@ namespace ProjectCE.Features.Hunting
         void TickLean(float dt)
         {
             leanWanted = Vector2.zero;
-            if (SwingPhase >= 0) leanWanted = LookLean();
+            if (SwingPhase >= 0)
+            {
+                leanWanted = LookLean();
+                // 몸이 이미 카메라 쪽으로 도므로 상체까지 더 돌리지 않는다.
+                if (SwingFacing) leanWanted.y = 0;
+            }
             else if (playerMotion != null && !playerMotion.Cutting)
                 switch (playerMotion.Shown)
                 {
@@ -60,7 +65,7 @@ namespace ProjectCE.Features.Hunting
             workPitch = Mathf.Clamp(Down(target.y - _player.position.y) - Down(clipHeight), -LeanBack, LeanDown);
         }
 
-        /// <summary>공격이 향하는 쪽(수평). 상체를 돌린 쪽을 때린다.</summary>
+        /// <summary>공격이 향하는 쪽(수평). 맞은 짐승을 이쪽으로 민다.</summary>
         Vector3 SwingAhead => Quaternion.Euler(0, lean.y, 0) * Flat(_player.forward);
     }
 }

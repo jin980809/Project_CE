@@ -363,22 +363,5 @@ namespace ProjectCE.Features.Hunting
                 best = w;
             }
         }
-
-        // 창 찌르기가 닿는 늑대. 멧돼지처럼 몸통·코 중 가까운 쪽으로 재고, 몸통 쪽 점으로 맞힌다(창은 몸통 1).
-        bool MeleeHitWolves(Vector3 origin, Vector3 ahead, Vector3 blow, ref Vector3 struck)
-        {
-            bool any = false;
-            for (int i = 0; i < wolves.Count; i++)
-            {
-                var w = wolves[i];
-                if (w.Dead) continue;
-                var at = (w.Nose - origin).sqrMagnitude < (w.Body.position - origin).sqrMagnitude ? w.Nose : w.Body.position;
-                if (!InSwing(at, origin, ahead)) continue;
-                struck = w.Body.position + Vector3.up * .4f;
-                HitAnimal(w, blow, struck);
-                any = true;
-            }
-            return any;
-        }
     }
 }

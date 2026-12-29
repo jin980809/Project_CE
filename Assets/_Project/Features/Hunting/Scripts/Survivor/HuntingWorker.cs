@@ -26,6 +26,8 @@ namespace ProjectCE.Features.Hunting
         /// <summary>돌칼·도끼·곡괭이·삽을 휘두르는 중. 손에 든 도구 모델이 휘두르는 손을 따라가게 한다.</summary>
         internal bool IsSwingingTool => _field != null && _field.SwingingTool;
         internal float ToolSlide => _field != null ? _field.ToolSlide : 0;
+        /// <summary>휘두르는 도구가 지금 놓인 선(쥔 손 → 도구 끝). 이 선이 지나간 자리로 짐승을 맞힌다.</summary>
+        internal void SetWeaponLine(Vector3 grip, Vector3 tip) => _field?.SetWeaponLine(grip, tip);
         internal bool TryGetShownTool(out ResourceType? shown)
         {
             shown = _field != null ? _field.ShownTool : null;

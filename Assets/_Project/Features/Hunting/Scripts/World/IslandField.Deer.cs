@@ -140,22 +140,5 @@ namespace ProjectCE.Features.Hunting
                 best = d;
             }
         }
-
-        // 창 찌르기가 닿는 사슴. 몸통·코 중 가까운 쪽으로 재고, 몸통 쪽 점으로 맞힌다.
-        bool MeleeHitDeer(Vector3 origin, Vector3 ahead, Vector3 blow, ref Vector3 struck)
-        {
-            bool any = false;
-            for (int i = 0; i < deer.Count; i++)
-            {
-                var d = deer[i];
-                if (d.Dead) continue;
-                var at = (d.Nose - origin).sqrMagnitude < (d.Body.position - origin).sqrMagnitude ? d.Nose : d.Body.position;
-                if (!InSwing(at, origin, ahead)) continue;
-                struck = d.Body.position + Vector3.up * .7f;
-                HitAnimal(d, blow, struck);
-                any = true;
-            }
-            return any;
-        }
     }
 }

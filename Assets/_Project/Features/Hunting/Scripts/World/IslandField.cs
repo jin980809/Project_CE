@@ -122,7 +122,6 @@ namespace ProjectCE.Features.Hunting
         static readonly bool TopViewStart = false;
         // 휘두르는 중이면 지난 시간(초), 아니면 음수.
         float swingTime = -1;
-        bool swingHit;
         // 들이받혔을 때: 밀려나는 속도(줄어듦)와 조작이 안 되는 남은 시간. KnockDistance를 KnockSeconds 동안 밀려난다.
         const float KnockDistance = 4, KnockSeconds = .6f, GoreHop = 3.5f;
         Vector3 knock;
@@ -1068,16 +1067,24 @@ namespace ProjectCE.Features.Hunting
             // 쿼터뷰: WASD는 화면 기준(W = 화면 위쪽). 3인칭은 카메라 방향 기준(W = 화면 안쪽), 조준 중에는 조준 방향 기준(A/D 옆걸음, S 뒷걸음).
             float moveYaw = cam == null ? _player.eulerAngles.y : aiming ? cam.AimYaw : cam.Yaw;
             var direction = Quaternion.Euler(0, moveYaw, 0) * input;
-            bool runRequested = !swimming && !aiming && !SpearAimView && input.sqrMagnitude > .01f && HuntInput.Run && Stamina.CanRun && !Eating;
+            bool runWanted = !swimming && !aiming && !SpearAimView && input.sqrMagnitude > .01f && HuntInput.Run && Stamina.CanRun && !Eating;
+            // 공격하며 옆·뒤로 갈 때는 달리지 못한다(12-29). 그 속도(5.6m/s)를 내는 옆걸음 클립이 없어 발이 미끄러진다. 앞과 앞 대각선은 그대로 달린다.
+            bool swingFacing = SwingFacing;
+            bool swingAside = swingFacing && Vector3.Angle(Quaternion.Euler(0, swingYaw, 0) * Vector3.forward, direction) > SurvivorMotion.AttackFrontArc;
+            bool runRequested = runWanted && !swingAside;
+            swingSlow = Mathf.MoveTowards(swingSlow, swingAside ? 1 : 0, dt / SwingSlowSeconds);
+            float runPace = runWanted ? Mathf.Lerp(RunSpeed, WalkSpeed, swingSlow) : WalkSpeed;
             // 골절·연료통 같은 감소 요인은 곱해서 적용하고, 기본값의 50% 아래로는 내려가지 않는다(통합기획서 6-5).
-            float speed = (swimming ? SwimSpeed * (Stamina.Usable ? 1f : ExhaustedSwimScale) : aiming || SpearAimView ? AimWalkSpeed : runRequested ? RunSpeed : WalkSpeed) * Vitals.MoveSpeedScale(PlayerFocus.FuelCanHeld, allyHeld);
+            float speed = (swimming ? SwimSpeed * (Stamina.Usable ? 1f : ExhaustedSwimScale) : aiming || SpearAimView ? AimWalkSpeed : runPace) * Vitals.MoveSpeedScale(PlayerFocus.FuelCanHeld, allyHeld);
             // 물을 헤치고 걸으면 느리다. 연못에 숨었다가 물가로 나가는 순간 짐승에게 따라잡힐 수 있게(연못이 무적 자리가 되지 않게).
             if (Wading) speed *= WadeSpeed;
             float yaw = FaceYaw(direction, runRequested);
             // 3인칭(탑뷰·백뷰): 어느 방향이든 옆걸음·뒷걸음하지 않고 몸을 가려는 쪽으로 돌린 뒤 몸 앞쪽으로 걷는다.
             // 마우스로 시점만 돌려 몸과 카메라 방향이 달라도 W는 화면 안쪽으로 몸을 돌려 걷는다.
             // 조준 중에는 예전처럼 옆걸음·뒷걸음(시선을 유지해야 하므로).
-            bool turnToWalk = (swimming || cam != null && cam.ThirdPerson) && !aiming && !SpearAimView && input.sqrMagnitude > .01f;
+            // 근접 공격 중에도 카메라 쪽을 보고 옆걸음·뒷걸음한다(12-29 사용자).
+            if (swingFacing) yaw = swingYaw;
+            bool turnToWalk = (swimming || cam != null && cam.ThirdPerson) && !aiming && !SpearAimView && !swingFacing && input.sqrMagnitude > .01f;
             if (turnToWalk) yaw = Quaternion.LookRotation(direction).eulerAngles.y;
             Vector3 beforeMove = _player.position;
             bool walking = Approach(dt) || butcherWalked || StepToSpot(dt);
@@ -1088,7 +1095,7 @@ namespace ProjectCE.Features.Hunting
             // 몸은 커서 쪽(조준 중에는 조준 방향, 달릴 때는 가는 쪽)을 본다. 그래서 걸을 때는 옆걸음·뒷걸음도 된다.
             // 줍기·손질·건설·나무베기·치료 중에는 그쪽 코드가 몸을 돌리거나 멈춰 있으므로 건드리지 않는다.
             if (!Picking && !butchering && !treating && !reviving && !MovementLocked && !Health.Fainted && !Pinned && !Resting && !motionHold && !Climbing && !onRaft)
-                _player.rotation = Quaternion.RotateTowards(_player.rotation, Quaternion.Euler(0, yaw, 0), dt * 720);
+                _player.rotation = Quaternion.RotateTowards(_player.rotation, Quaternion.Euler(0, yaw, 0), dt * (swingFacing ? SwingTurn : 720));
             // 앉아서 활을 겨누면 앉은 몸이 조준 쪽으로 돈다. 조준이 앉은 방향 ± SeatAimArc로 묶여 있어 그 밖으로는 돌지 않는다(Look).
             else if (rest == RestPose.Sit && aiming && cam != null && !Health.Fainted && !Stunned)
                 _player.rotation = Quaternion.RotateTowards(_player.rotation, Quaternion.Euler(0, cam.AimYaw, 0), dt * 240);
@@ -2731,9 +2738,9 @@ namespace ProjectCE.Features.Hunting
 
         sealed class MeleeStats
         {
-            // 닿는 거리(m), 앞쪽 각도(한쪽, 도), 데미지(체력: 사슴 40 · 늑대 60 · 멧돼지 90).
-            public float reach, arc;
-            // 데미지는 시트 Weapon 표의 이 줄(x100)에서 읽는다. 줄이 없으면 15.
+            // 무기가 지나간 선에서 이만큼(m) 떨어진 몸까지 맞은 것으로 본다. 닿는 거리는 무기 모델 길이와 동작이 정한다(IslandField.Melee).
+            public float width;
+            // 데미지(체력: 사슴 40 · 늑대 60 · 멧돼지 90)는 시트 Weapon 표의 이 줄(x100)에서 읽는다. 줄이 없으면 15.
             public int row;
             public float damage => WeaponDamage(row, 15);
             // 짐승에게 주는 힘: 앞으로(m/s), 위로(m/s).
@@ -2742,17 +2749,15 @@ namespace ProjectCE.Features.Hunting
             public float stop, shake, burst;
         }
 
-        // 창은 칼보다 멀고 좁게 찌른다. 도끼는 넓게 베고, 곡괭이는 느리지만 세게 찍는다(모두 임시값).
+        // 창은 좁게 찌르므로 조금 더 너그럽게 본다. 곡괭이는 느리지만 세게 찍는다(모두 임시값).
         // 12-18 기획 수치(100 단위): 돌칼 10 · 도끼·곡괭이·삽 15 · 창 찌르기 20. 화살 20 · 던진 창 25(MeleeDamage), 머리는 짐승 쪽에서 두 배.
         // (동물 체력도 같은 날 100 단위로: 사슴 40 · 늑대 60 · 멧돼지 90)
-        static readonly MeleeStats KnifeMelee = new MeleeStats { reach = 1.15f, arc = 45, row = 9209, push = 4, lift = 1, stop = .04f, shake = .25f, burst = .75f };
-        static readonly MeleeStats SpearMelee = new MeleeStats { reach = 2.3f, arc = 30, row = 9202, push = 6, lift = 2, stop = .06f, shake = .4f, burst = .9f };
-        static readonly MeleeStats AxeMelee = new MeleeStats { reach = 2.0f, arc = 50, row = 9206, push = 8.5f, lift = 3, stop = .07f, shake = .5f, burst = 1.1f };
-        static readonly MeleeStats PickaxeMelee = new MeleeStats { reach = 1.8f, arc = 40, row = 9207, push = 10.4f, lift = 3.6f, stop = .08f, shake = .6f, burst = 1.2f };
-        // 삽(12-11): 곡괭이보다 넓게, 도끼보다 약하게 친다. 힘의 크기(약 13m/s)로 방장이 삽으로 알아본다.
-        static readonly MeleeStats ShovelMelee = new MeleeStats { reach = 2.1f, arc = 45, row = 9210, push = 12.4f, lift = 4, stop = .07f, shake = .5f, burst = 1.1f };
-        // 몸 바로 앞(이 거리 안)은 각도와 상관없이 맞는다.
-        const float MeleeClose = .5f;
+        static readonly MeleeStats KnifeMelee = new MeleeStats { width = .15f, row = 9209, push = 4, lift = 1, stop = .04f, shake = .25f, burst = .75f };
+        static readonly MeleeStats SpearMelee = new MeleeStats { width = .2f, row = 9202, push = 6, lift = 2, stop = .06f, shake = .4f, burst = .9f };
+        static readonly MeleeStats AxeMelee = new MeleeStats { width = .15f, row = 9206, push = 8.5f, lift = 3, stop = .07f, shake = .5f, burst = 1.1f };
+        static readonly MeleeStats PickaxeMelee = new MeleeStats { width = .15f, row = 9207, push = 10.4f, lift = 3.6f, stop = .08f, shake = .6f, burst = 1.2f };
+        // 삽(12-11): 힘의 크기(약 13m/s)로 방장이 삽으로 알아본다.
+        static readonly MeleeStats ShovelMelee = new MeleeStats { width = .15f, row = 9210, push = 12.4f, lift = 4, stop = .07f, shake = .5f, burst = 1.1f };
         // 힘의 크기 → 무기 경계(m/s). HuntRule과 같은 값.
         const float KnifeBlowTop = 5f, SpearBlowTop = 7.5f, AxeBlowTop = 10f, PickaxeBlowTop = 12f, MeleeBlowTop = 15f;
         // 던진 창은 근접보다 세고 화살(가장 약한 것 33m/s)보다 약하다.
@@ -2887,11 +2892,8 @@ namespace ProjectCE.Features.Hunting
                 else swingTime += dt;
                 if (tap) PlayerFocus.ConsumeToolTap();
                 if (press && !blocked && SwingPhase >= QueueFrom) swingQueued = true;
-                if (!swingHit && SwingPhase >= SurvivorMotion.AttackHitAt(swingMove))
-                {
-                    swingHit = true;
-                    if (MeleeHit()) hitStop = swingStats.stop;
-                }
+                AimSwing();
+                SweepWeapon();
                 if (SwingPhase < 1) return;
                 swingTime = -1;
                 swingEndedAt = Time.time;
@@ -2914,96 +2916,13 @@ namespace ProjectCE.Features.Hunting
             // 12-21: 근접 공격은 무기와 상관없이 한 번에 MeleeStamina(3).
             Stamina.Spend(Vitals.Tuning.MeleeStamina);
             swingTime = 0;
-            swingHit = false;
+            BeginSweep();
+            AimSwing();
             swingHeld = HuntInput.FireHeld;
             // 돌칼은 짝수가 첫 번째 베기다. 이어서 휘두르지 않았으면 다음 짝수로 맞춘다(다른 사람 화면도 이 수로 같은 동작을 고름).
             swings += Time.time - swingEndedAt > ComboSeconds && (swings & 1) == 0 ? 2 : 1;
             heldItem.TryGetHeld(out var held);
             swingMove = SurvivorMotion.MoveFor(held, swings);
-        }
-
-        // 휘두른 무기가 닿는 순간: 앞쪽 부채꼴 안의 짐승을 모두 맞힌다. 토끼·쥐는 한 번에 죽고, 멧돼지·늑대·사슴은 무기 데미지만큼 깎인다.
-        // 맞힌 짐승이 있으면 true.
-        bool MeleeHit()
-        {
-            var origin = _player.position;
-            var ahead = SwingAhead;
-            var blow = ahead * swingStats.push + Vector3.up * swingStats.lift;
-            bool any = false;
-            Vector3 struck = origin + ahead;
-            foreach (var h in hares)
-            {
-                if (h.state == HareState.Dead || !InSwing(h.body.position, origin, ahead)) continue;
-                struck = h.body.position + Vector3.up * .1f;
-                HitAnimal(h, blow, struck);
-                any = true;
-            }
-            for (int i = 0; i < rats.Count; i++)
-            {
-                var r = rats[i];
-                if (r.Dead || !InSwing(r.Body.position, origin, ahead)) continue;
-                struck = r.Body.position + Vector3.up * .05f;
-                HitAnimal(r, blow, struck);
-                any = true;
-            }
-            for (int i = 0; i < boars.Count; i++)
-            {
-                var b = boars[i];
-                if (b.Dead) continue;
-                // 몸통 가운데와 코 중 가까운 쪽으로 잰다(큰 짐승이라 코끝만 닿아도 맞음).
-                var at = (b.Nose - origin).sqrMagnitude < (b.Body.position - origin).sqrMagnitude ? b.Nose : b.Body.position;
-                if (!InSwing(at, origin, ahead)) continue;
-                // 머리 판정에 걸리지 않게 몸통 쪽 점으로 맞힌다(근접은 무기 데미지 그대로).
-                struck = b.Body.position + Vector3.up * .45f;
-                HitAnimal(b, blow, struck);
-                any = true;
-            }
-            // 땅의 닭과, 손 닿는 높이의 새·다람쥐.
-            foreach (var c in critters.All)
-            {
-                if (c.Dead || !InSwing(c.Root.position, origin, ahead)) continue;
-                struck = TreeCritters.Center(c);
-                HitAnimal(c, blow, struck);
-                any = true;
-            }
-            if (MeleeHitWolves(origin, ahead, blow, ref struck)) any = true;
-            if (MeleeHitDeer(origin, ahead, blow, ref struck)) any = true;
-            if (MeleeHitPups(origin, ahead, blow, ref struck)) any = true;
-            if (MeleeHitShark(origin, ahead, blow, ref struck)) any = true;
-            if (!any) return false;
-            Startle(struck);
-            // 효과는 몸 가운데가 아니라 때린 사람 쪽 겉에서 터지게 조금 당긴다.
-            var toward = origin + Vector3.up * SwingHeight - struck;
-            hitBurst ??= new HitBurst(_player);
-            hitBurst.Play(struck + toward.normalized * Mathf.Min(.35f, toward.magnitude * .3f), ahead, swingStats.burst);
-            cam?.Shake(swingStats.shake);
-            // 맞혔을 때만 닳는다(한 번 휘둘러 여럿을 맞혀도 한 번). 방장에게 맞힌 소식이 먼저 가야 하므로 맨 뒤에 둔다.
-            if (heldWear != null && heldItem.TryGetHeld(out var weapon))
-                heldWear.Wear(weapon, (swingWeapon == MeleeWeapon.Spear || swingWeapon == MeleeWeapon.Knife) ? ItemDurability.WeaponHit : ItemDurability.ToolHit);
-            return true;
-        }
-
-        bool InSwing(Vector3 target, Vector3 origin, Vector3 ahead)
-        {
-            var gap = target - origin;
-            if (Mathf.Abs(gap.y) > 1.5f) return false;
-            gap.y = 0;
-            float distance = gap.magnitude;
-            if (distance > swingStats.reach) return false;
-            if (distance < MeleeClose) return true;
-            return Vector3.Angle(ahead, gap) <= swingStats.arc && !SwingBlocked(origin, target);
-        }
-
-        // 무기를 휘두르는 높이(m).
-        const float SwingHeight = 1.1f;
-
-        // 나무·바위·벽이 사이에 있으면 맞지 않는다. 바위에 기대거나 가지에 앉은 짐승까지 막히지 않게 짐승 바로 앞(.25m)은 보지 않는다.
-        bool SwingBlocked(Vector3 origin, Vector3 target)
-        {
-            var from = origin + Vector3.up * SwingHeight;
-            var way = target + Vector3.up * .2f - from;
-            float length = way.magnitude - .25f;
-            return length > 0 && world.Obstacle(new Ray(from, way), length) || WallBetween(origin, target);
         }
 
         // ---- 창 던지기 (12-10, 물가에서만 찌르던 창 낚시를 대신함)
@@ -3186,6 +3105,7 @@ namespace ProjectCE.Features.Hunting
                 return;
             }
             blade.Tick(true, archer.SpearGrip, _player.forward, playerMotion.AttackShown == SurvivorMotion.AttackMove.Stab ? playerMotion.AttackWeight : 0, archer.LeanTurn);
+            SetWeaponLine(archer.SpearGrip, blade.Tip);
         }
 
         // 창이 손을 떠나 십자선 쪽으로 날아간다(활처럼 SpearZero m에 영점). 가방에서는 멈출 때 뺀다(Settle).

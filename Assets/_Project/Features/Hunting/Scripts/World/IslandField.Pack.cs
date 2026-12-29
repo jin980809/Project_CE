@@ -205,7 +205,7 @@ namespace ProjectCE.Features.Hunting
         bool MeleeHitShark(Vector3 origin, Vector3 ahead, Vector3 blow, ref Vector3 struck)
         {
             if (swingWeapon != MeleeWeapon.Spear || packCritters == null) return false;
-            var shark = packCritters.Stab(origin, ahead, swingStats.reach, out var point);
+            var shark = packCritters.Stab(origin, ahead, SharkReach, out var point);
             if (shark == null) return false;
             struck = point;
             HitAnimal(shark, blow, shark.Body.position);
