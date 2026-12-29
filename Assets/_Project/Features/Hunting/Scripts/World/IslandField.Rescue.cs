@@ -313,6 +313,7 @@ namespace ProjectCE.Features.Hunting
             wasFainted = false;
             wakeAlone = false;
             awaitingRescue = false;
+            StandUp();
             camp.Notify(rescuer + " 님이 깨워 줬어요");
         }
 

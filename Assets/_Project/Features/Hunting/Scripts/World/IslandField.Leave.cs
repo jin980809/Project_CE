@@ -31,8 +31,9 @@ namespace ProjectCE.Features.Hunting
             if (HuntInput.MovePressed)
             {
                 if (spotActive && !spotNeedsLock) CancelSpot();
-                // 줍기는 짧아서, 토하기는 벌이라서 끊지 않는다.
-                if (oneShot != SurvivorMotion.Activity.None && oneShot != SurvivorMotion.Activity.Gather && oneShot != SurvivorMotion.Activity.Vomit)
+                // 줍기는 짧아서, 토하기는 벌이라서, 일어나기는 누워 있어서 끊지 않는다.
+                if (oneShot != SurvivorMotion.Activity.None && oneShot != SurvivorMotion.Activity.Gather && oneShot != SurvivorMotion.Activity.Vomit
+                    && oneShot != SurvivorMotion.Activity.GetUp)
                 {
                     oneShot = nextOneShot = SurvivorMotion.Activity.None;
                     oneShotEffect = null;

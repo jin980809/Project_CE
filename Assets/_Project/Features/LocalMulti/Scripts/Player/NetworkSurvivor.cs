@@ -225,6 +225,7 @@ namespace ProjectCE.Features.LocalMulti
             ResolveDeck(Time.deltaTime);
             Animate(Time.deltaTime);
             PlaceModel(Time.deltaTime);
+            TickRagdoll(Time.deltaTime);
             Bleed(Time.deltaTime);
             ShowInstall(Time.deltaTime);
         }
@@ -737,6 +738,7 @@ namespace ProjectCE.Features.LocalMulti
                 // 손에 든 아이템·퀵슬롯 도구(활·횃불·창·낚시대 말고)는 HeldItemView가 받은 값으로 그린다.
                 _heldView = gameObject.AddComponent<HeldItemView>();
                 _motion.Tick(0f, Vector3.zero, 0f, 0f, true);
+                _ragdoll = SurvivorRagdoll.Create(transform, model, turnRoot: false);
             }
             catch (System.Exception e)
             {
@@ -896,6 +898,7 @@ namespace ProjectCE.Features.LocalMulti
             UnwatchRescue();
             _gear?.Dispose();
             _installView?.Dispose();
+            _ragdoll?.Dispose();
             _motion?.Dispose();
             if (_field != null) _field.RemovePeerTrail(_blood);
             _blood?.Dispose();

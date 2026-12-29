@@ -35,6 +35,7 @@ namespace ProjectCE.Features.Hunting
             Climb, ClimbExit, ClimbEnter,
             Mine, Crack,
             SitBench,
+            GetUp,
         }
         // Limp: 다리 골절. 몸은 보통 걸음 그대로 두고 다리만 부상 걸음 클립으로 덮는다(12-15).
         // 부상 걸음(Hurt)은 몸통을 팔로 감싸 쥐는 동작이라 다리만 다친 모습과 맞지 않았다.
@@ -175,7 +176,7 @@ namespace ProjectCE.Features.Hunting
         float fromTime, fromBlend, fromSeconds = DirectBlend;
         // 방금 끝난 한 번 동작. Want가 다른 것으로 바뀌기 전에는 다시 시작하지 않는다(끝나자마자 또 마시지 않게).
         Activity finishedOnce;
-        const float DirectBlend = .7f;
+        const float DirectBlend = .7f, WakeBlend = .4f;
 
         /// <summary>지금 보여 주는 상태(걸음 종류). 매 프레임 정해도 된다.</summary>
         public Style Mood { get; set; }
@@ -191,6 +192,8 @@ namespace ProjectCE.Features.Hunting
         public float SwimVertical { get; set; }
         /// <summary>지금 화면에 보이는 활동(끝 클립을 트는 동안은 아직 그 활동).</summary>
         public Activity Shown => current;
+        /// <summary>쓰러진 자세를 랙돌이 덮고 있다. 그 밑의 클립은 보이지 않으므로 일어나는 클립으로 겹치지 않고 바로 넘긴다(섞기는 랙돌이 한다).</summary>
+        public bool FaintCovered { get; set; }
         /// <summary>true면 서 있을 때 숨쉬기·두리번거림 없이 고정된 자세로 선다(활 조준 중).</summary>
         public bool Steady { get; set; }
 
@@ -321,6 +324,9 @@ namespace ProjectCE.Features.Hunting
                 Once(Activity.Gather, PickUpUpClip, 0, 0, 2.8f, PickUpDownClip, 0, 0, .12f);
             else Once(Activity.Gather, "IP_Pick_Up_Wood", .8f, 3.6f, 4.4f);
             Define(Activity.Faint, null, "IP_loot_body_looted_death_pose_01", null, .6f);
+            // 기절에서 깨어나 일어나기(12-29 사용자): 누운 자세에서 일어나 앉고(3.2~5.6초), 앉은 자세에서 선다(1.6~4.2초). 합쳐 3초쯤.
+            Once(Activity.GetUp, "IP_sitting_on_floor_to_standing", 1.6f, 4.2f, 1.7f, "IP_sleep_ground_end_01", 3.2f, 5.6f, .3f);
+            if (acts[(int)Activity.GetUp] != null) acts[(int)Activity.GetUp].enterRate = 1.6f;
             // 한 번 동작들. 구간은 팔 근육 곡선·골반 높이로 잰 움직이는 부분(2026-12-08).
             // 12-23 사용자: 멈춰 서는 시간이 길어 1.3~3.5초로 줄였다. 가만히 있는 가운데 구간은 잘라 내고, 효과는 손이 닿는 순간(Moment)에 준다.
             // 먹기·물병 마시기·횃불 켜기는 걸으면서 하므로 상체 동작(SurvivorMotion.Upper)에 있다.
@@ -849,6 +855,17 @@ namespace ProjectCE.Features.Hunting
                 CrossTo(want, OnLadder(want) ? LadderBlend : DirectBlend);
                 stage = Stage.Loop;
                 shown = acts[(int)want].loop;
+            }
+            else if (want == Activity.GetUp && current == Activity.Faint)
+            {
+                // 쓰러진 자세가 서기로 섞여 빠지지 않게, 누운 채로 일어나는 클립에 이어 붙인다.
+                var up = acts[(int)want];
+                CrossTo(want, FaintCovered ? .01f : WakeBlend);
+                stage = up.enter >= 0 ? Stage.Enter : Stage.Exit;
+                shown = up.enter >= 0 ? up.enter : up.exit;
+                actWeight = 1;
+                actSeconds = 0;
+                cutTime = -1;
             }
             // 한 번 동작(물 마시기)은 끝까지 튼다.
             else if (acts[(int)current].once) { }

@@ -481,6 +481,7 @@ namespace ProjectCE.Features.Hunting
             SetUpBody();
             playerMotion = new SurvivorMotion(playerModel.gameObject);
             playerMotion.Tick(0, Vector3.zero, 0, 0, true);
+            selfRagdoll = SurvivorRagdoll.Create(_player, playerModel.gameObject, turnRoot: true);
             playerFlash = new HitFlash(playerModel.gameObject, new Color(1, .18f, .12f, .9f));
             archer = new Archer(_player, paint);
             pack = SurvivorPack.Of(_player);
@@ -2650,7 +2651,7 @@ namespace ProjectCE.Features.Hunting
             bool held = HuntInput.AimHeld && !ladderGrip && ridingRaft == null;
             if (!held) aimBlocked = false;
             // 퀵슬롯이 없는 테스트 씬에서는 우클릭으로 활을 먼저 꺼냅니다.
-            bool free = Application.isFocused && !Picking && !butchering && !treating && !MovementLocked && !Stunned && !Climbing && ridingRaft == null;
+            bool free = Application.isFocused && !Picking && !butchering && !treating && !MovementLocked && !Stunned && !Climbing && oneShot != SurvivorMotion.Activity.GetUp && ridingRaft == null;
             if (heldItem == null)
             {
                 if (free && !aiming && archer.Stowed && HuntInput.AimPressed && !ladderGrip) archer.Toggle();
@@ -4302,6 +4303,7 @@ namespace ProjectCE.Features.Hunting
             // HP는 SoloWakeHealth 비율, 포만감·수분은 조금 비운 채로, 체온·상태이상은 처음으로.
             Vitals.WakeUp();
             wasFainted = false;
+            StandUp();
             snapCamera = true;
         }
 
@@ -6282,6 +6284,7 @@ namespace ProjectCE.Features.Hunting
             TickLean(dt);
             archer.Lean(lean);
             archer.Pose(cam.AimRotation, Ahead(target));
+            TickRagdoll(dt);
             TickKindlingProps();
             hitBurst?.Tick(dt, view.transform.rotation);
             waterSplash?.Tick(dt, view.transform.rotation);
@@ -6357,6 +6360,7 @@ namespace ProjectCE.Features.Hunting
             foreach (var wolf in wolves) wolf.Dispose();
             foreach (var d in deer) d.Dispose();
             foreach (var p in pups) p.Dispose();
+            selfRagdoll?.Dispose();
             playerFlash?.Dispose();
             critters?.Dispose();
             packCritters?.Dispose();
