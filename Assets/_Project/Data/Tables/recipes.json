@@ -266,6 +266,22 @@
       "costs": [ { "id": "shell_pure_water", "count": 1 }, { "id": "salt", "count": 1 } ]
     },
     {
+      "id": "saline_bottle_boiled",
+      "name": "소금물·물통 (끓인 물)",
+      "place": "hand",
+      "seconds": 2,
+      "output": { "id": "bottle_medical_saline", "count": 1 },
+      "costs": [ { "id": "bottle_boiled_water", "count": 1 }, { "id": "salt", "count": 1 } ]
+    },
+    {
+      "id": "saline_bottle_pure",
+      "name": "소금물·물통 (정제수)",
+      "place": "hand",
+      "seconds": 2,
+      "output": { "id": "bottle_medical_saline", "count": 1 },
+      "costs": [ { "id": "bottle_pure_water", "count": 1 }, { "id": "salt", "count": 1 } ]
+    },
+    {
       "id": "house_plan",
       "name": "집 설계도",
       "place": "workbench",

@@ -353,7 +353,7 @@ namespace ProjectCE.Features.Inventory
 
         private static bool IsTool(ResourceType type) =>
             ResourceTypeNames.IsAxe(type) || type == ResourceType.StonePickaxe
-            || type == ResourceType.Spear || type == ResourceType.FishingRod || type == ResourceType.Shovel || type == ResourceType.StoneKnife;
+            || type == ResourceType.Spear || type == ResourceType.FishingRod || type == ResourceType.Shovel || ResourceTypeNames.IsKnife(type);
 
         // ---- 뼈 찾기
 

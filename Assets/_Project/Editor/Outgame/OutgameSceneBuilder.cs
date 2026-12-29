@@ -302,6 +302,24 @@ namespace ProjectCE.Editor
             return button;
         }
 
+        // 네모 칸 + 글자. 글자를 눌러도 켜지고 꺼진다.
+        private static Toggle CheckBox(RectTransform parent, string name, string text, Placement place)
+        {
+            // 거의 투명한 바탕: 줄 전체에서 눌리게.
+            var root = MakePanel(parent, name, new Color(1f, 1f, 1f, .001f), place);
+            var frame = MakePanel(root, "Box", Ink, Left(8, 0, 42, 42));
+            var inside = MakePanel(frame, "Inside", new Color(.98f, .92f, .78f, 1f), Stretch(4));
+            // 글자색은 부모에 Toggle이 붙기 전에 만들어야 양피지용 짙은 갈색이 된다(OnPaper).
+            MakeLabel(root, "Label", text, 28, _bold, Color.white, TextAnchor.MiddleLeft, Left(64, 0, place.Size.x - 64, place.Size.y));
+            var check = MakeLabel(inside, "Check", "V", 32, _bold, InkWarning, TextAnchor.MiddleCenter, Stretch());
+
+            var toggle = root.gameObject.AddComponent<Toggle>();
+            toggle.targetGraphic = inside.GetComponent<Image>();
+            toggle.graphic = check;
+            toggle.isOn = true;
+            return toggle;
+        }
+
         // 와이어프레임 12p
         private static void LoginScreen(RectTransform parent)
         {
@@ -313,11 +331,12 @@ namespace ProjectCE.Editor
             TitleBadge(form, "로그인");
             var id = LabeledInput(form, "LoginIdInput", "아이디", -170, 520);
             var pw = LabeledInput(form, "PasswordInput", "비밀번호", -320, 520, password: true);
+            var remember = CheckBox(form, "RememberToggle", "자동 로그인", Top(0, -462, 260, 52));
             var login = MakeButton(form, "LoginButton", "로그인", 36, Accent, AccentText, Top(0, -520, 470, 96));
             var register = LinkButton(form, "RegisterButton", "회원가입", 28, Color.white, Bottom(-120, 90, 200, 56));
             var forgot = LinkButton(form, "ForgotButton", "비밀번호 재설정", 28, Muted, Bottom(120, 90, 260, 56));
             Wire(screen.gameObject.AddComponent<LoginScreen>(),
-                ("_loginId", id), ("_password", pw), ("_login", login), ("_register", register), ("_forgot", forgot));
+                ("_loginId", id), ("_password", pw), ("_remember", remember), ("_login", login), ("_register", register), ("_forgot", forgot));
         }
 
         // 와이어프레임 12p 오른쪽 팝업
@@ -438,18 +457,19 @@ namespace ProjectCE.Editor
         private static void SettingsScreen(RectTransform parent)
         {
             var screen = MakeScreen(parent, "SettingsScreen");
-            // 왼쪽 위 [← 타이틀], 왼쪽 양피지에 화면·소리, 오른쪽 양피지에 계정 삭제.
+            // 왼쪽 위 [← 타이틀], 왼쪽 양피지에 화면·소리, 오른쪽 양피지에 로그아웃·계정 삭제.
             var back = MakeButton(screen, "BackButton", "← 타이틀", 26, ButtonColor, Color.white, TopLeft(40, -36, 260, 80));
 
             // 닉네임 바꾸기는 타이틀의 닉네임을 누르면 뜨는 창으로 옮겼다.
             var del = PaperPanel(screen, "DeleteSection", Center(470, -40, 800, 780));
             TitleBadge(del, "계정 관리");
-            MakeLabel(del, "Title", "계정 삭제", 36, _bold, Color.white, TextAnchor.MiddleCenter, Top(0, -150, 680, 50));
-            MakeLabel(del, "Body", "계정과 내 섬(클라우드 저장본 포함)이 지워져요.", 26, _font, Muted, TextAnchor.MiddleCenter, Top(0, -215, 700, 40));
-            var password = MakeInput(del, "PasswordInput", "비밀번호", 30, Top(0, -280, 620, 96));
+            var logout = MakeButton(del, "LogoutButton", "로그아웃", 30, ButtonColor, Color.white, Top(0, -138, 400, 90));
+            MakeLabel(del, "Title", "계정 삭제", 34, _bold, Color.white, TextAnchor.MiddleCenter, Top(0, -268, 680, 48));
+            MakeLabel(del, "Body", "계정과 내 섬(클라우드 저장본 포함)이 지워져요.", 26, _font, Muted, TextAnchor.MiddleCenter, Top(0, -322, 700, 40));
+            var password = MakeInput(del, "PasswordInput", "비밀번호", 30, Top(0, -374, 620, 96));
             password.contentType = InputField.ContentType.Password;
-            var hint = MakeLabel(del, "Hint", "", 24, _font, Warning, TextAnchor.MiddleCenter, Top(0, -400, 640, 70));
-            var delete = MakeButton(del, "DeleteButton", "계정 삭제", 30, Danger, Color.white, Bottom(0, 110, 400, 90));
+            var hint = MakeLabel(del, "Hint", "", 24, _font, Warning, TextAnchor.MiddleCenter, Top(0, -480, 640, 70));
+            var delete = MakeButton(del, "DeleteButton", "계정 삭제", 30, Danger, Color.white, Bottom(0, 100, 400, 90));
 
             // 화면·소리: 인게임 Esc 설정과 같은 값(GameSettings).
             var box = PaperPanel(screen, "Options", Center(-400, -40, 860, 780));
@@ -464,7 +484,7 @@ namespace ProjectCE.Editor
             var apply = MakeButton(box, "ApplyButton", "적용", 32, Accent, AccentText, Bottom(150, 60, 270, 84));
 
             Wire(screen.gameObject.AddComponent<SettingsScreen>(),
-                ("_password", password), ("_delete", delete), ("_deleteHint", hint), ("_back", back),
+                ("_logout", logout), ("_password", password), ("_delete", delete), ("_deleteHint", hint), ("_back", back),
                 ("_mode", mode), ("_modePrev", modePrev), ("_modeNext", modeNext),
                 ("_resolution", size), ("_resolutionPrev", sizePrev), ("_resolutionNext", sizeNext),
                 ("_master", master), ("_masterValue", masterValue), ("_sfx", sfx), ("_sfxValue", sfxValue),

@@ -102,7 +102,7 @@ namespace ProjectCE.Features.Hunting
         /// <summary>손에 든 것으로 하는 공격 동작. 돌칼은 swings(휘두른 횟수)가 짝수면 첫 번째, 홀수면 두 번째 베기.</summary>
         public static AttackMove MoveFor(ResourceType held, int swings) =>
             held == ResourceType.Spear ? AttackMove.Stab
-            : held == ResourceType.StoneKnife ? (swings & 1) == 0 ? AttackMove.SlashIn : AttackMove.SlashOut
+            : ResourceTypeNames.IsKnife(held) ? (swings & 1) == 0 ? AttackMove.SlashIn : AttackMove.SlashOut
             : ResourceTypeNames.IsAxe(held) ? AttackMove.Cleave
             : held == ResourceType.StonePickaxe ? AttackMove.Smash
             : held == ResourceType.Shovel ? AttackMove.Sweep : AttackMove.None;

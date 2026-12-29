@@ -48,7 +48,7 @@ namespace ProjectCE.Features.Inventory
         // 좌클릭을 채집·사냥 쪽이 직접 쓰는 도구(여기서는 들기만).
         public static bool UsedByOthers(ResourceType type) =>
             ResourceTypeNames.IsAxe(type) || type == ResourceType.StonePickaxe
-            || type == ResourceType.StoneKnife || type == ResourceType.Bow || type == ResourceType.Spear || type == ResourceType.FishingRod
+            || ResourceTypeNames.IsKnife(type) || type == ResourceType.Bow || type == ResourceType.Spear || type == ResourceType.FishingRod
             || type == ResourceType.Shovel;
 
         private void Awake()

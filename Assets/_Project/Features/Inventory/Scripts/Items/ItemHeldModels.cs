@@ -96,6 +96,7 @@ namespace ProjectCE.Features.Inventory
                 entry = _stonePot;
                 return entry != null;
             }
+            if (TrySouvenir(item, out entry)) return true;
             // 상한 음식은 날고기 모양에 상한 빛깔을 입힌다(Dress).
             if (item == ResourceType.SpoiledFood) return TryGet(ResourceType.Meat, out entry);
             // 색 옷은 원래 옷과 모양이 같다. 색은 만든 뒤 CharacterDresser.DressItem으로 입힌다.
@@ -105,6 +106,53 @@ namespace ProjectCE.Features.Inventory
             return false;
         }
 
+        // 기념품점 물건. 모델은 Tools/Blender/souvenirs.py가 만든다.
+        private static bool TrySouvenir(ResourceType item, out Entry entry)
+        {
+            if (Souvenir.TryGetValue(item, out entry) && entry.Prefab != null) return true;
+            bool bottle = IsBottle(item);
+            string model = item == ResourceType.SwissKnife ? "swiss_knife" : item == ResourceType.TinPot ? "tin_pot"
+                : item == ResourceType.ChocoBar ? "choco_bar" : bottle ? "water_bottle" : null;
+            var prefab = model != null ? Resources.Load<GameObject>("WorldProps/" + model) : null;
+            entry = null;
+            if (prefab == null) return false;
+            entry = new Entry { Item = item, Prefab = prefab, HeldPosition = new Vector3(0, 0, bottle ? .05f : .03f) };
+            if (item == ResourceType.SwissKnife)
+            {
+                // 돌칼과 같은 크기·같은 자리.
+                entry.Scale = KnifeScale;
+                entry.Stow = StowPlace.HipRight;
+                entry.HandOffset = new Vector3(0, .04f * KnifeScale, 0);
+            }
+            else if (item == ResourceType.TinPot)
+            {
+                entry.Hangs = true;
+                entry.HeldPosition = new Vector3(0, -.30f, 0);
+            }
+            Souvenir[item] = entry;
+            return true;
+        }
+
+        private static bool IsBottle(ResourceType item) =>
+            item == ResourceType.Bottle || WaterVessels.Water(item) != item && WaterVessels.Empty(item) == ResourceType.Bottle;
+
+        // 물통은 모델이 하나다. 몸통 재질을 담긴 물 색으로 칠한다.
+        private static void FillBottle(GameObject model, ResourceType item)
+        {
+            var block = new MaterialPropertyBlock();
+            foreach (var renderer in model.GetComponentsInChildren<Renderer>())
+            {
+                var materials = renderer.sharedMaterials;
+                for (int i = 0; i < materials.Length; i++)
+                {
+                    if (materials[i] == null || !materials[i].name.StartsWith("Bottle water", StringComparison.Ordinal)) continue;
+                    renderer.GetPropertyBlock(block, i);
+                    block.SetColor(BaseColorId, ItemColors.Of(item));
+                    renderer.SetPropertyBlock(block, i);
+                }
+            }
+        }
+
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private static readonly Color SpoiledTint = new Color(.55f, .72f, .38f);
 
@@ -112,6 +160,7 @@ namespace ProjectCE.Features.Inventory
         internal static void Dress(GameObject model, ResourceType item)
         {
             CharacterDresser.DressItem(model, item);
+            if (IsBottle(item)) FillBottle(model, item);
             if (item != ResourceType.SpoiledFood) return;
             var block = new MaterialPropertyBlock();
             foreach (var renderer in model.GetComponentsInChildren<Renderer>())
@@ -175,6 +224,7 @@ namespace ProjectCE.Features.Inventory
         // 원래 크기(31cm)는 몸에 비해 작아 잘 안 보여 키운다(약 43cm, 12-15 사용자). 쥐는 자리도 같은 비율로 옮겨 손잡이 가운데를 쥔다.
         private const float KnifeScale = 1.4f;
         private static Entry _stoneKnife, _bedKit, _stonePot;
+        private static readonly Dictionary<ResourceType, Entry> Souvenir = new Dictionary<ResourceType, Entry>();
         private static ItemHeldModels _loaded;
         private static bool _tried;
 
@@ -185,6 +235,7 @@ namespace ProjectCE.Features.Inventory
             _tried = false;
             _loaded = null;
             _stoneKnife = _bedKit = _stonePot = null;
+            Souvenir.Clear();
             ItemModels.SetSource(item =>
             {
                 var data = Load();

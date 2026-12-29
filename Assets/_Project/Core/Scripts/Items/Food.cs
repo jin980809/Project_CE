@@ -17,6 +17,7 @@ namespace ProjectCE.Core
         /// <summary>먹으면 차는 포만감(최대 100).</summary>
         public static float Hunger(ResourceType type)
         {
+            type = Souvenirs.Original(type);
             // 시트 FullnessAdd는 포만감 표(10000 = 100)와 같은 x100 단위로 본다.
             var sheet = SheetFood(type);
             if (sheet?.FullnessAdd != null) return sheet.FullnessAdd.Value / 100f;
@@ -44,7 +45,7 @@ namespace ProjectCE.Core
         /// <summary>먹거나 마시면 바뀌는 수분. 바닷물은 오히려 줄인다.</summary>
         public static float Thirst(ResourceType type)
         {
-            type = WaterVessels.Water(type);
+            type = Souvenirs.Original(WaterVessels.Water(type));
             var sheet = SheetFood(type);
             if (sheet?.HydrationAdd != null) return sheet.HydrationAdd.Value / 100f;
             switch (type)
@@ -70,7 +71,7 @@ namespace ProjectCE.Core
         /// <summary>먹으면 바로 차는 HP(12-18 기획). 12-21 절반으로 줄임: 날것·열매·바나나·작은 날고기·탄 음식·코코넛 과육 5, 구운 고기·생선 10, 물은 없음.</summary>
         public static float Heal(ResourceType type)
         {
-            switch (type)
+            switch (Souvenirs.Original(type))
             {
                 case ResourceType.RoastMeat:
                 case ResourceType.RoastFish:

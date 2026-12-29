@@ -30,11 +30,13 @@ namespace ProjectCE.Core
             public int[] Items;
             public float Elapsed;
             public int Left;
+            /// <summary>기념품점의 양철 냄비인지. 아니면 돌 냄비.</summary>
+            public bool Tin;
         }
 
         private readonly ResourceType?[] _items = new ResourceType?[SlotCount];
         private readonly List<ResourceType> _ingredients = new List<ResourceType>(Ingredients);
-        private bool _installed;
+        private bool _installed, _tin;
         public const int Sides = 8;
         private int _side = -1;
         private float _elapsed;
@@ -43,6 +45,8 @@ namespace ProjectCE.Core
         /// <summary>내용이 바뀌었다(시간이 흐르는 것은 알리지 않음).</summary>
         public event Action Changed;
 
+        /// <summary>단 냄비의 종류. 내리거나 챙기면 이것으로 돌려받는다.</summary>
+        public ResourceType Kind => _tin ? ResourceType.TinPot : ResourceType.StonePot;
         /// <summary>불 위에 걸려 있는지.</summary>
         public bool Installed => _installed;
         /// <summary>불 옆 땅에 내려놓았는지(다 된 요리나 빈 냄비). 그동안 불에는 다시 구울 수 있다.</summary>
@@ -78,11 +82,12 @@ namespace ProjectCE.Core
             if (Now == Phase.Done) Changed?.Invoke();
         }
 
-        public bool Install()
+        public bool Install(ResourceType kind)
         {
             // 옆에 내려놓은 냄비가 있으면 그것부터 치운다(모닥불 하나에 냄비 하나).
             if (_installed || Aside) return false;
             _installed = true;
+            _tin = kind == ResourceType.TinPot;
             Changed?.Invoke();
             return true;
         }
@@ -107,7 +112,7 @@ namespace ProjectCE.Core
             return true;
         }
 
-        /// <summary>빈 냄비를 챙긴다(돌 냄비로 돌려받음). 무엇이 들어 있으면 챙기지 못한다.</summary>
+        /// <summary>빈 냄비를 챙긴다(<see cref="Kind"/>로 돌려받음). 무엇이 들어 있으면 챙기지 못한다.</summary>
         public bool Remove()
         {
             if (!_installed && !Aside || HasContents) return false;
@@ -178,12 +183,12 @@ namespace ProjectCE.Core
             return true;
         }
 
-        /// <summary>모닥불을 회수한다: 끓지 않은 재료와 돌 일부를 돌려주고 냄비를 없앤다. 끓인 요리는 사라진다.</summary>
+        /// <summary>모닥불을 회수한다: 끓지 않은 재료와 돌 일부(양철 냄비는 다시 만들 수 없어 냄비 그대로)를 돌려주고 냄비를 없앤다. 끓인 요리는 사라진다.</summary>
         public void Dismantle(List<ResourceCost> staged, List<ResourceCost> refund)
         {
             if (!_installed && !Aside) return;
             Dump(staged);
-            refund.Add(new ResourceCost(ResourceType.Stone, StewRules.StoneRefund));
+            refund.Add(_tin ? new ResourceCost(ResourceType.TinPot, 1) : new ResourceCost(ResourceType.Stone, StewRules.StoneRefund));
             _installed = false;
             _side = -1;
             Changed?.Invoke();
@@ -193,13 +198,14 @@ namespace ProjectCE.Core
         {
             var items = new int[SlotCount];
             for (int i = 0; i < SlotCount; i++) items[i] = _items[i].HasValue ? (int)_items[i].Value : -1;
-            return new State { Installed = _installed, Side = _side, Items = items, Elapsed = _elapsed, Left = Left };
+            return new State { Installed = _installed, Side = _side, Items = items, Elapsed = _elapsed, Left = Left, Tin = _tin };
         }
 
         /// <summary>방장·저장본의 상태로 통째로 바꾼다. 그 칸에 들어갈 수 없는 것은 비운다.</summary>
         public void Apply(State state)
         {
             _installed = state.Installed;
+            _tin = state.Tin;
             _side = !_installed && state.Side >= 0 && state.Side < Sides ? state.Side : -1;
             for (int i = 0; i < SlotCount; i++)
             {

@@ -112,6 +112,16 @@ namespace ProjectCE.Core
         // 코코넛 껍데기에 담긴 정제수·소금물(12-29): 껍데기도 그릇이 하는 일을 모두 한다. 쓰고 나면 껍데기가 남는다(WaterVessels).
         ShellPureWater,
         ShellMedicalSaline,
+        // 선착장 기념품점에서 사는 것(12-29). 이름과 모양만 다르고 하는 일은 돌칼·돌 냄비·구운 고기·그릇과 같다(Souvenirs, WaterVessels).
+        SwissKnife,
+        TinPot,
+        ChocoBar,
+        Bottle,
+        BottleSeaWater,
+        BottlePondWater,
+        BottleBoiledWater,
+        BottlePureWater,
+        BottleMedicalSaline,
         // ▲ 새 아이템은 여기(위 줄 바로 다음)에 번호 없이 추가한다. 아래 색 옷 뒤에 붙이면 번호가 6900번대로 이어진다.
 
         // 색·무늬만 다른 옷(12-16). 일반 아이템 번호와 섞이지 않게 6901번부터, 부위마다 20칸씩 쓴다.
@@ -120,6 +130,8 @@ namespace ProjectCE.Core
         HatNavy,
         HatWhite,
         HatDark,
+        // 기념품점에서만 파는 모자(12-29).
+        HatSouvenir,
         ShirtSunsetPalm = 6921,
         ShirtNavyWave,
         ShirtCreamLeaf,
