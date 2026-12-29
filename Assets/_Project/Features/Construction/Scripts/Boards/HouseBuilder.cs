@@ -171,12 +171,10 @@ namespace ProjectCE.Features.Construction
             foreach (var piece in Pieces())
             {
                 var at = position + rotation * piece.Position;
-                var half = BoardBuilder.HalfSize(rotation * piece.Rotation, piece.Door);
                 foreach (var other in PlacedBoard.All)
                 {
                     if (other == null) continue;
-                    var t = other.transform;
-                    if (!BoardBuilder.Overlap(at, half, t.position, BoardBuilder.HalfSize(t.rotation, other.IsDoor))) continue;
+                    if (!BoardBuilder.Overlap(at, rotation * piece.Rotation, piece.Door, other)) continue;
                     reason = "이미 통나무 묶음이 있어요";
                     return false;
                 }

@@ -466,12 +466,13 @@ namespace ProjectCE.Features.LocalMulti
             Rotation = board.transform.rotation,
             Door = board.IsDoor,
             DoorState = board.IsDoor ? board.Door.State : 0,
+            Fit = board.Fit,
         };
 
         private void ApplyBoardBuilt(Msg.BoardBuilt msg)
         {
             if (_boards.ContainsKey(msg.Id)) return;
-            var board = PlacedBoard.Build(msg.Position, msg.Rotation, msg.Door);
+            var board = PlacedBoard.Build(msg.Position, msg.Rotation, msg.Door, msg.Fit);
             board.NetId = msg.Id;
             _boards[msg.Id] = board;
             if (board.IsDoor)

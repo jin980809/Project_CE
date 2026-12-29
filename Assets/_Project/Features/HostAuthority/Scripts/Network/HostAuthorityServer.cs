@@ -330,6 +330,7 @@ namespace ProjectCE.Features.HostAuthority
                 {
                     var board = Find(PlacedBoard.All, msg.TargetId);
                     if (board == null) return RejectReasons.NotFound;
+                    if (board.HasPosts) return RejectReasons.HasDependents;
                     if (!Reach(conn, board.DistanceTo, ReachRule.Remove)) return RejectReasons.TooFar;
                     refund.AddRange(board.Demolish());
                     return null;

@@ -378,6 +378,8 @@ namespace ProjectCE.Features.LocalMulti
             // 문(12-10)이면 true, 그때 여닫힌 상태(0 닫힘, ±1 열린 쪽).
             public bool Door;
             public int DoorState;
+            // 두 경사 사이에 맞춘 판(12-29)의 길이. 다른 부품은 0.
+            public float Fit;
         }
 
         public struct BoardRemoved : NetworkMessage

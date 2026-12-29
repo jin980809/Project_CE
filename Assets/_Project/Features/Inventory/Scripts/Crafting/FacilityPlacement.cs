@@ -196,7 +196,11 @@ namespace ProjectCE.Features.Inventory
         {
             if (GameKeys.Pressed(GameAction.Rotate)) _slots.Turn();
             if (GameKeys.Pressed(GameAction.Flip))
+            {
                 _slots.Toggle();
+                // 개수가 같아도 모양이 달라지므로 다시 그리게 한다.
+                _ghostCount = 0;
+            }
             if (_camera == null) _camera = Camera.main;
             if (_camera == null)
             {

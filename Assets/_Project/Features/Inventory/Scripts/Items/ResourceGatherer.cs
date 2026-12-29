@@ -863,8 +863,9 @@ namespace ProjectCE.Features.Inventory
         }
 
         // 가까이 가면 바닥 아이템 테두리가 은은하게 빛난다(GDD 8-1). E로 주울 것의 또렷한 흰 테두리와 겹치지 않게 그것은 뺀다.
-        private const float GlowReach = 5f;
-        private static readonly Color GlowColor = new Color(1f, .95f, .78f, .38f);
+        // 켜지는 거리(m)는 자동 줍기(2m)보다 멀어야 줍기 전에 보인다. 굵기는 흰 테두리(OutlineMaterials.Width)보다 가늘게(12-29 요청서 D4).
+        private const float GlowReach = 3f, GlowWidth = 3f;
+        private static readonly Color GlowColor = new Color(1f, 238f / 255f, 195f / 255f, .38f);
         private readonly List<OutlineMarker> _glows = new List<OutlineMarker>();
         private readonly List<GroundItem> _glowing = new List<GroundItem>();
 
@@ -886,7 +887,7 @@ namespace ProjectCE.Features.Inventory
             {
                 if (i == _glows.Count) _glows.Add(new OutlineMarker());
                 _glows[i].Set(_glowing[i] != null ? _glowing[i].gameObject : null);
-                if (_glowing[i] != null) _glows[i].Tint(GlowColor);
+                if (_glowing[i] != null) _glows[i].Tint(GlowColor, GlowWidth);
             }
         }
 

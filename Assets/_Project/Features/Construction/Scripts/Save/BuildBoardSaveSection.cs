@@ -40,6 +40,7 @@ namespace ProjectCE.Features.Construction
                     P = SaveVectors.Write(board.transform.position),
                     R = SaveVectors.Write(board.transform.rotation),
                     Door = board.IsDoor,
+                    Fit = board.Fit,
                     DoorState = board.IsDoor ? board.Door.State : 0,
                 });
             }
@@ -60,7 +61,7 @@ namespace ProjectCE.Features.Construction
                     continue;
                 }
                 if (entry.Door && version < 2) position += Vector3.down * OldDoorRise;
-                var board = PlacedBoard.Build(position, rotation, entry.Door);
+                var board = PlacedBoard.Build(position, rotation, entry.Door, SaveVectors.Finite(entry.Fit) ? Mathf.Clamp(entry.Fit, 0f, 3f) : 0f);
                 if (board.IsDoor && entry.DoorState != 0) board.Door.SnapState(entry.DoorState > 0 ? 1 : -1);
                 BuildIds.Set(board, entry.Uid);
             }
@@ -86,6 +87,10 @@ namespace ProjectCE.Features.Construction
 
             [JsonProperty("door", DefaultValueHandling = DefaultValueHandling.Ignore)]
             public bool Door { get; set; }
+
+            /// <summary>두 경사 사이에 맞춘 판의 길이(m). 다른 부품에는 적지 않는다.</summary>
+            [JsonProperty("fit", DefaultValueHandling = DefaultValueHandling.Ignore)]
+            public float Fit { get; set; }
 
             /// <summary>0 닫힘, 1·-1 열림(여는 쪽).</summary>
             [JsonProperty("doorState", DefaultValueHandling = DefaultValueHandling.Ignore)]
