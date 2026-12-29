@@ -248,6 +248,63 @@ namespace ProjectCE.Features.Hunting
             }
         }
 
+        // ---- 공격하며 움직이는 다리(12-29 사용자: 좌우로 움직이며 공격하면 미끄러져 보임)
+        // 몸은 카메라 쪽을 보므로 다리는 앞·뒤·옆 클립 중 하나를 골라 틀고, 남는 각도(대각선)는 골반을 가는 쪽으로 돌려 메운다.
+        // 앞 클립과 옆 클립을 섞으면 두 클립의 발 박자가 달라 발이 땅을 문지르기 때문이다.
+
+        // 옆·뒤로 조깅하는 클립(1.3~1.8m/s)을 이 배수까지 빨리 틀어 걷는 빠르기(2.6m/s)에 맞춘다.
+        const float AttackSideCadence = 1.8f;
+        /// <summary>몸 앞에서 이 각도(도) 안으로 가면 앞으로 달리는 클립을 쓴다. 그보다 옆·뒤는 달리기 속도를 낼 클립이 없다.</summary>
+        public const float AttackFrontArc = 67;
+        // 대각선(45°)은 앞·뒤 클립이 맡고, 옆 클립은 이보다 옆으로 갈 때만 쓴다. 경계에서 오락가락하지 않게 들고 나는 각도를 다르게 둔다.
+        const float AttackSideKeep = 37, AttackFrontEnter = 60;
+        // 골반이 가는 쪽으로 도는 빠르기.
+        const float LegTurnSharpness = 15;
+
+        // 공격 중에 쓰는 다리 클립의 방향(0 앞, ±90 옆, 180 뒤). 공격하지 않으면 NaN.
+        float legWay = float.NaN;
+        float legTurn, legTurnWant, attackLegs;
+        Transform legHips;
+        Transform[] legSpine;
+
+        // 가는 방향(몸 기준)을 다리 클립의 방향으로 바꾼다. 남는 각도는 TurnLegs가 골반을 돌려 메운다.
+        Vector2 AttackHeading(Vector2 to)
+        {
+            if (attackPhase < 0)
+            {
+                legWay = float.NaN;
+                legTurnWant = 0;
+                return to;
+            }
+            float angle = Mathf.Atan2(to.x, to.y) * Mathf.Rad2Deg, across = Mathf.Abs(angle);
+            bool side = Mathf.Abs(legWay) == 90;
+            if (float.IsNaN(legWay) || Mathf.Abs(Mathf.DeltaAngle(legWay, angle)) > (side ? AttackSideKeep : AttackFrontArc))
+                legWay = across <= AttackFrontEnter ? 0 : across >= 180 - AttackFrontEnter ? 180 : 90 * Mathf.Sign(angle);
+            legTurnWant = Mathf.DeltaAngle(legWay, angle);
+            return new Vector2(Mathf.Sin(legWay * Mathf.Deg2Rad), Mathf.Cos(legWay * Mathf.Deg2Rad));
+        }
+
+        // 골반과 다리만 돌리고, 등뼈에서 나눠 되돌려 가슴·머리·팔은 그대로 둔다.
+        void TurnLegs(float dt, float moving, bool frozen)
+        {
+            if (!frozen) legTurn = Mathf.Lerp(legTurn, moving > 0 ? legTurnWant : 0, 1 - Mathf.Exp(-LegTurnSharpness * dt));
+            float turn = legTurn * moving;
+            if (Mathf.Abs(turn) < .1f || !animator.isHuman) return;
+            if (legHips == null)
+            {
+                legHips = animator.GetBoneTransform(HumanBodyBones.Hips);
+                var found = new System.Collections.Generic.List<Transform>();
+                foreach (var bone in new[] { HumanBodyBones.Spine, HumanBodyBones.Chest, HumanBodyBones.UpperChest })
+                    if (animator.GetBoneTransform(bone) is Transform t && t) found.Add(t);
+                legSpine = found.ToArray();
+            }
+            if (legHips == null || legSpine.Length == 0) return;
+            var up = animator.transform.up;
+            legHips.rotation = Quaternion.AngleAxis(turn, up) * legHips.rotation;
+            var back = Quaternion.AngleAxis(-turn / legSpine.Length, up);
+            foreach (var bone in legSpine) bone.rotation = back * bone.rotation;
+        }
+
         // 클립의 time초에 해당하는 turn 두 칸과 그 사이 비율.
         static float TurnAt(AttackAct act, float time, out Vector3 a, out Vector3 b)
         {

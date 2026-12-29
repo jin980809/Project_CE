@@ -599,14 +599,15 @@ namespace ProjectCE.Features.Hunting
                 foreach (int i in gaitClips)
                 {
                     // 클립 속도에 맞춰 빠르기를 정한다(MinCadence~MaxCadence). 클립 속도를 모르면 시계대로.
-                    float most = i == gait[0, 1] ? WalkMaxCadence : MaxCadence;
+                    float most = i == gait[0, 1] ? WalkMaxCadence : Array.IndexOf(sideRun, i) >= 0 ? Mathf.Lerp(MaxCadence, AttackSideCadence, attackLegs) : MaxCadence;
                     float cadence = clipSpeeds[i] > 0 ? Mathf.Clamp(speed / clipSpeeds[i], MinCadence, most) : 1;
                     clocks[i] = Mathf.Repeat(clocks[i] + dt * cadence, lengths[i]);
                 }
             steady = Mathf.MoveTowards(steady, Steady ? 1 : 0, dt / SteadyBlend);
+            attackLegs = Mathf.MoveTowards(attackLegs, attackPhase >= 0 ? 1 : 0, dt / AttackStand);
             if (!frozen && distance > 1e-5f)
             {
-                var to = new Vector2(travel.x, travel.z) / distance;
+                var to = AttackHeading(new Vector2(travel.x, travel.z) / distance);
                 heading = Vector2.MoveTowards(heading, to, dt / DirectionBlend * 2);
                 if (heading.sqrMagnitude < 1e-4f) heading = to;
             }
@@ -646,10 +647,12 @@ namespace ProjectCE.Features.Hunting
                 weights[gait[s, 2]] += moveWeight * front * run * w;
             }
             float[] sides = { back, left, right };
+            // 공격하며 옆·뒤로 갈 때는 걷는 빠르기(2.6m/s)여도 조깅 클립을 쓴다. 옆으로 걷는 클립은 0.6m/s라 발이 많이 미끄러진다.
+            float sideRunShare = Mathf.Max(run, attackLegs);
             for (int i = 0; i < 3; i++)
             {
-                weights[sideWalk[i]] += moveWeight * sides[i] * (1 - run);
-                weights[sideRun[i]] += moveWeight * sides[i] * run;
+                weights[sideWalk[i]] += moveWeight * sides[i] * (1 - sideRunShare);
+                weights[sideRun[i]] += moveWeight * sides[i] * sideRunShare;
             }
             weights[crouch] += low;
             if (from >= 0)
@@ -748,6 +751,7 @@ namespace ProjectCE.Features.Hunting
             TickSwap(dt);
             TickAttack(dt, !frozen && move < .5f && act <= 0 && bend < .5f);
             graph.Evaluate(0);
+            TurnLegs(dt, moveWeight, frozen);
             PlaceClimb(dt);
             // 걷기·달리기 클립은 고개를 숙여 땅을 보고 걸어서, 움직이는 만큼 시선을 수평으로 들어 준다.
             LevelHead(moveWeight);

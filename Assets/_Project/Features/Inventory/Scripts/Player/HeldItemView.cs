@@ -34,6 +34,8 @@ namespace ProjectCE.Features.Inventory
         private readonly Dictionary<ResourceType, Transform> _stowModels = new Dictionary<ResourceType, Transform>();
         // 모델 원점에서 모양 한가운데까지(모델 회전 0 기준). 등에 멜 때 한가운데를 등에 맞추려고 둔다.
         private readonly Dictionary<Transform, Vector3> _centers = new Dictionary<Transform, Vector3>();
+        // 모델 원점(손잡이)에서 위쪽 끝까지(m). 휘두를 때 도구 끝이 어디인지 사냥 쪽에 알린다.
+        private readonly Dictionary<Transform, float> _tops = new Dictionary<Transform, float>();
         private readonly HashSet<ResourceType> _shownStow = new HashSet<ResourceType>();
         private readonly List<ResourceType> _keys = new List<ResourceType>();
         private Transform _shownHeld;
@@ -148,6 +150,7 @@ namespace ProjectCE.Features.Inventory
             foreach (var model in _stowModels.Values) if (model) Destroy(model.gameObject);
             foreach (var mesh in _madeMeshes) Destroy(mesh);
             _centers.Clear();
+            _tops.Clear();
         }
 
         private void LateUpdate()
@@ -209,6 +212,8 @@ namespace ProjectCE.Features.Inventory
                         // 손잡이가 없는 것(고기·나무·붕대 등)은 원점이 모양 끝이라 그대로 두면 손에서 떨어져 보인다. 모양 한가운데를 주먹에 맞춘다.
                         if (!handle && _centers.TryGetValue(held, out var middle)) position -= rotation * middle;
                         held.SetPositionAndRotation(position, rotation);
+                        if (swinging && !_remote && _tops.TryGetValue(held, out float top))
+                            _worker.SetWeaponLine(grip, position + rotation * Vector3.up * top);
                     }
                     else
                     {
@@ -407,7 +412,8 @@ namespace ProjectCE.Features.Inventory
             model.SetParent(transform, true);
             model.localScale = Vector3.one * (entry != null && entry.Scale > 0 ? entry.Scale : 1f);
             if (type == ResourceType.FishingRod && cache == _stowModels) HideLine(model);
-            _centers[model] = Center(model);
+            _centers[model] = Center(model, out float top);
+            _tops[model] = top;
             model.gameObject.SetActive(false);
             cache[type] = model;
             return model;
@@ -432,14 +438,16 @@ namespace ProjectCE.Features.Inventory
             }
         }
 
-        // 회전 0일 때 모델 원점에서 모든 렌더러를 합친 상자 한가운데까지(크기 배율 포함). 켜져 있을 때 재야 한다.
-        private static Vector3 Center(Transform model)
+        // 회전 0일 때 모델 원점에서 모든 렌더러를 합친 상자 한가운데까지와 위쪽 끝까지(top)(크기 배율 포함). 켜져 있을 때 재야 한다.
+        private static Vector3 Center(Transform model, out float top)
         {
+            top = 0;
             var renderers = model.GetComponentsInChildren<Renderer>();
             if (renderers.Length == 0) return Vector3.zero;
             model.rotation = Quaternion.identity;
             var bounds = renderers[0].bounds;
             for (int i = 1; i < renderers.Length; i++) bounds.Encapsulate(renderers[i].bounds);
+            top = bounds.max.y - model.position.y;
             return bounds.center - model.position;
         }
 

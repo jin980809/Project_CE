@@ -696,6 +696,7 @@ namespace ProjectCE.Features.Hunting
         // ---- Butchering
 
         internal static Vector3 Center(Critter c) => Middle(c);
+        internal static float Radius(Critter c) => Size(c);
 
         internal IReadOnlyList<Critter> All => critters;
 
