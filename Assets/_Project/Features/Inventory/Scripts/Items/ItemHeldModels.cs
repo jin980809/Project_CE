@@ -45,6 +45,8 @@ namespace ProjectCE.Features.Inventory
 
             [Header("퀵슬롯에 넣어 두었을 때 (도구만)")]
             public StowPlace Stow = StowPlace.None;
+            /// <summary>손에서 늘어뜨려 드는 것(냄비): 손이 기울어도 똑바로 매달린다. 손에서 원점까지가 HeldPosition. 코드로만 정한다.</summary>
+            [NonSerialized] public bool Hangs;
             [Tooltip("자리 기준 위치(m). 몸 방향 기준")]
             public Vector3 StowPosition;
             [Tooltip("몸 방향 기준 회전(도)")]
@@ -83,11 +85,43 @@ namespace ProjectCE.Features.Inventory
                 entry = _bedKit;
                 return entry != null;
             }
+            if (item == ResourceType.StonePot)
+            {
+                if (_stonePot == null)
+                {
+                    var prefab = Resources.Load<GameObject>("WorldProps/cooking_pot");
+                    // 줄이 막대에 걸리는 매듭(바닥에서 30cm)을 쥔다.
+                    if (prefab != null) _stonePot = new Entry { Item = item, Prefab = prefab, Hangs = true, HeldPosition = new Vector3(0, -.30f, 0) };
+                }
+                entry = _stonePot;
+                return entry != null;
+            }
+            // 상한 음식은 날고기 모양에 상한 빛깔을 입힌다(Dress).
+            if (item == ResourceType.SpoiledFood) return TryGet(ResourceType.Meat, out entry);
             // 색 옷은 원래 옷과 모양이 같다. 색은 만든 뒤 CharacterDresser.DressItem으로 입힌다.
             var original = CosmeticItems.Original(item);
             if (original != item) return TryGet(original, out entry);
             entry = null;
             return false;
+        }
+
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        private static readonly Color SpoiledTint = new Color(.55f, .72f, .38f);
+
+        /// <summary>같은 모델을 나눠 쓰는 아이템에 제 빛깔을 입힌다(색 옷, 상한 음식). 만든 직후 부른다.</summary>
+        internal static void Dress(GameObject model, ResourceType item)
+        {
+            CharacterDresser.DressItem(model, item);
+            if (item != ResourceType.SpoiledFood) return;
+            var block = new MaterialPropertyBlock();
+            foreach (var renderer in model.GetComponentsInChildren<Renderer>())
+            {
+                var material = renderer.sharedMaterial;
+                if (material == null || !material.HasProperty(BaseColorId)) continue;
+                renderer.GetPropertyBlock(block);
+                block.SetColor(BaseColorId, material.GetColor(BaseColorId) * SpoiledTint);
+                renderer.SetPropertyBlock(block);
+            }
         }
 
         /// <summary>
@@ -140,7 +174,7 @@ namespace ProjectCE.Features.Inventory
         }
         // 원래 크기(31cm)는 몸에 비해 작아 잘 안 보여 키운다(약 43cm, 12-15 사용자). 쥐는 자리도 같은 비율로 옮겨 손잡이 가운데를 쥔다.
         private const float KnifeScale = 1.4f;
-        private static Entry _stoneKnife, _bedKit;
+        private static Entry _stoneKnife, _bedKit, _stonePot;
         private static ItemHeldModels _loaded;
         private static bool _tried;
 
@@ -150,7 +184,7 @@ namespace ProjectCE.Features.Inventory
         {
             _tried = false;
             _loaded = null;
-            _stoneKnife = _bedKit = null;
+            _stoneKnife = _bedKit = _stonePot = null;
             ItemModels.SetSource(item =>
             {
                 var data = Load();

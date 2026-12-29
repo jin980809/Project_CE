@@ -20,8 +20,8 @@ namespace ProjectCE.Features.Hunting
         const float AlertSeconds = .8f, AlertTurn = 300;
         // 돌진: 최고 속도, 거기까지 걸리는 시간, 돌진 중 꺾는 속도(도/초), 최대 거리.
         const float ChargeSpeed = 7, ChargeRamp = .4f, ChargeTurn = 25, ChargeReach = 25;
-        // 생존자를 이만큼 지나치면 돌진을 끝내고 SkidDistance 동안 미끄러지며 선다. 그 뒤 RecoverSeconds 숨 고르기(12-17: 1.5초에서 절반으로).
-        const float Overshoot = 1.5f, SkidDistance = 3, RecoverSeconds = .75f;
+        // 생존자를 이만큼 지나치면 돌진을 끝내고 SkidDistance 동안 미끄러지며 선다. 그 뒤 RecoverSeconds 숨 고르기(GDD 6-3: 1.5초).
+        const float Overshoot = 1.5f, SkidDistance = 3, RecoverSeconds = 1.5f;
         // 나무·바위에 들이받으면 더 오래 멍하다.
         const float StunSeconds = 2.5f;
         // 박치기 바위 유도(GDD 4-1, 12-16): 돌진하다 주둥이가 바위 둘레 RamCommit(m) 안에 들어왔을 때 생존자가 아직 바위 둘레
@@ -70,8 +70,8 @@ namespace ProjectCE.Features.Hunting
         const float KeptSpeed = .6f, KnockSpeed = .6f, RollSpin = 2.5f, KnockImpulse = 25;
         const float StuckSeconds = 2;
         // 생존자가 깊은 연못 물(짐승이 못 들어감)에 있으면 돌진하지 않고 물가(ShoreWait m 안)까지 와서 앞발을 구르며 기다린다.
-        // WaterBesiegeSeconds 넘게 기다리면 포기하고 WaterCalmSeconds 동안 다시 노리지 않는다(12-15, 연못이 무적 자리가 되지 않게).
-        const float WaterBesiegeSeconds = 35, ShoreWait = 2.5f, WaterCalmSeconds = 25;
+        // IslandField.ShoreGiveUp(낮 30초·밤 45초) 넘게 기다리면 포기하고 WaterCalmSeconds 동안 다시 노리지 않는다(12-15, 연못이 무적 자리가 되지 않게).
+        const float ShoreWait = 2.5f, WaterCalmSeconds = 25;
         float besiege;
         // 맞고 살아남으면 맞은 방향으로 HitPush(m)만큼 HitPushSeconds 동안 밀려난다(처음이 가장 빠르고 줄어듦).
         const float HitPush = .5f, HitPushSeconds = .2f;
@@ -330,7 +330,9 @@ namespace ProjectCE.Features.Hunting
             var toPlayer = player - body.position; toPlayer.y = 0;
             float distance = toPlayer.magnitude;
             float action = 0;
-            if (state == State.Wander) cut = 0;
+            // 밤에는 GiveUp보다 멀리서도 알아채므로, 그때는 한 번 가까워질 때까지 알아챈 거리만큼 봐준다.
+            leash = Unaware ? Mathf.Max(GiveUp, SightRange * IslandField.SenseScale + 5) : Mathf.Max(GiveUp, Mathf.Min(leash, distance + 5));
+            if (state == State.Wander) cut = gnawIdle = 0;
             switch (state)
             {
                 case State.Wander:
@@ -340,11 +342,14 @@ namespace ProjectCE.Features.Hunting
                 case State.Alert:
                     Face(toPlayer, AlertTurn * dt);
                     // 경계: 머리 치켜들기는 들이받을 때 쓰므로 여기서는 노려보기만 한다.
-                    if (distance > GiveUp) { besiege = 0; state = State.Wander; timer = 0; break; }
+                    if (distance > leash) { besiege = 0; state = State.Wander; timer = 0; break; }
                     // 물체에 막힌 사람: 잠깐 노려보다가 포기하고 돌아선다(12-23 사용자).
                     cut = Sees(player, true) ? Mathf.Max(0, cut - 2 * dt) : cut + dt;
+                    // 쫓던 사람이 벽·문 뒤로 들어갔으면 길을 막은 것을 부순다(GDD 6-3, 하나에 20초).
+                    if (cut >= IslandField.GiveUpAfter && GnawWall(dt, player, toPlayer, distance)) break;
                     if (cut >= IslandField.GiveUpAfter)
                     {
+                        gnawIdle = 0;
                         calm = IslandField.CalmAfter;
                         besiege = 0;
                         state = State.Wander;
@@ -389,7 +394,7 @@ namespace ProjectCE.Features.Hunting
                     break;
                 case State.Recover:
                     if (timer > 0) break;
-                    if (calm <= 0 && targetable && distance < GiveUp) BeginAlert();
+                    if (calm <= 0 && targetable && distance < leash) BeginAlert();
                     else { state = State.Wander; timer = 0; }
                     break;
             }
@@ -412,15 +417,47 @@ namespace ProjectCE.Features.Hunting
 
         // 노리는 사람이 물체에 막혀 있던 시간(초).
         float cut;
+        // 지금 포기하는 거리(m).
+        float leash = GiveUp;
+        // 벽 부수기: 부순 시간, 부술 것을 못 찾은 시간, 다음 들이받기까지(초). GnawEvery초마다 머리로 들이받는다.
+        IslandField.GnawWatch gnaw;
+        float gnawIdle, gnawWait;
+        const float GnawEvery = 1.4f;
+
+        // 막힌 벽 앞까지 걸어가 머리로 들이받는다. 부술 것이 없거나 오래 못 찾으면 false(포기).
+        bool GnawWall(float dt, Vector3 player, Vector3 toPlayer, float distance)
+        {
+            if (Bald || island.DeepWater(player) || !IslandField.Barred(body.position, player)) return false;
+            cut = IslandField.GiveUpAfter;
+            besiege = 0;
+            timer = AlertSeconds;
+            float reach = Mathf.Min(SmashSee, distance);
+            if (!IslandField.FindSmash(body.position, toPlayer, reach, out _, out _))
+            {
+                if ((gnawIdle += dt) >= IslandField.GnawIdle) return false;
+                speed = WalkSpeed * 1.5f;
+                Move(Flat(toPlayer), speed * dt);
+                return true;
+            }
+            gnawIdle = 0;
+            speed = 0;
+            if ((gnawWait -= dt) > 0) return true;
+            gnawWait = GnawEvery;
+            toss = TossFrom;
+            if (gnaw.Strike(clock)) IslandField.Smash(body.position, toPlayer, reach);
+            else IslandField.ChipWall(body.position, toPlayer, reach);
+            return true;
+        }
 
         /// <summary>아직 아무도 알아채지 못한 상태.</summary>
         internal bool Unaware => state == State.Wander;
 
         bool Notices(Vector3 player, float distance, bool running)
         {
-            if (distance > SightRange) return false;
+            float scale = IslandField.SenseScale;
+            if (distance > SightRange * scale) return false;
             var toPlayer = player - body.position; toPlayer.y = 0;
-            bool heard = running && distance < HearRange;
+            bool heard = running && distance < HearRange * scale;
             if (!heard && Vector3.Angle(Flat(body.forward), toPlayer) > SightAngle) return false;
             // 나무·바위나 지은 것 너머의 사람은 보지도 듣지도 못한다(12-23 사용자).
             return Sees(player, false);
@@ -462,7 +499,7 @@ namespace ProjectCE.Features.Hunting
         {
             timer = AlertSeconds;
             besiege += dt;
-            if (besiege >= WaterBesiegeSeconds)
+            if (besiege >= IslandField.ShoreGiveUp)
             {
                 besiege = 0;
                 calm = WaterCalmSeconds;
@@ -547,7 +584,7 @@ namespace ProjectCE.Features.Hunting
             if (tossed && toss >= TossHitFrom)
             {
                 if (front && gap < GoreReach && Mathf.Abs(player.y - Nose.y) < GoreHeight
-                    && island.Gore(body.position, heading * GorePush, GoreDamage, player))
+                    && island.Gore(body.position, heading * GorePush, GoreDamage, player, true))
                 {
                     speed = Mathf.Min(speed, GoreStop);
                     EndCharge(false);
@@ -624,6 +661,7 @@ namespace ProjectCE.Features.Hunting
                 normal = awayUp;
             }
             island.DugContour(ref next, ref normal, used);
+            next = island.EaseStep(body, island.Afloat(next));
             float dt = Time.deltaTime;
             velocity = dt > 0 ? (next - body.position) / dt : Vector3.zero;
             phase =Mathf.Repeat(phase + Vector3.Distance(next, body.position) / (Mathf.Lerp(WalkStride, GallopStride, gallop) * body.lossyScale.z), 1);

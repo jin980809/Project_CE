@@ -10,5 +10,8 @@ namespace ProjectCE.Core
     {
         /// <summary>가방을 모두 비워 at 둘레 바닥에 떨어뜨리고, 떨어뜨린 칸 수를 돌려줍니다.</summary>
         int DropAll(Vector3 at, float seconds);
+
+        /// <summary>keep이 true인 종류만 제자리에 남기고 나머지를 at 둘레 바닥에 떨어뜨린다(기절에서 깨어남). 떨어뜨린 칸 수를 돌려준다.</summary>
+        int DropExcept(Vector3 at, System.Predicate<ResourceType> keep, float seconds);
     }
 }

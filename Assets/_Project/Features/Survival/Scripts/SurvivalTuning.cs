@@ -36,9 +36,9 @@ namespace ProjectCE.Features.Survival
         [SerializeField, Range(0f, 1f)] private float _carryAllySpeed = .7f;
         [Tooltip("쓰러진 동료 앞에서 E를 이만큼(초) 누르고 있으면 동료가 깨어난다.")]
         [SerializeField, Min(.1f)] private float _allyReviveSeconds = 4;
-        [Tooltip("동료가 거점에서 깨웠을 때 HP 비율.")]
-        [SerializeField, Range(0f, 1f)] private float _allyReviveHealth = .5f;
-        [Tooltip("동료가 거점 밖(쓰러진 자리)에서 깨웠을 때 HP 비율. 12-17 플레이테스트로 추가, 12-18 기획으로 거점과 같은 50%.")]
+        [Tooltip("동료가 쉼터 안에서 깨웠을 때 HP 비율. 시트 ReviveHPRateShelter가 비었을 때만 쓴다.")]
+        [SerializeField, Range(0f, 1f)] private float _allyReviveHealth = 1f;
+        [Tooltip("동료가 쉼터 밖에서 깨웠을 때 HP 비율. 시트 ReviveHPRate가 비었을 때만 쓴다.")]
         [SerializeField, Range(0f, 1f)] private float _allyFieldReviveHealth = .5f;
 
         [Header("스태미나")]
@@ -70,8 +70,8 @@ namespace ProjectCE.Features.Survival
         [Header("골절 (높은 곳에서 떨어지면 걸림, 12-15). 시트에 없어 임시값")]
         [Tooltip("이 높이(m) 이상에서 떨어지면 골절. 안전 높이~이 높이 사이는 HP만 준다.")]
         [SerializeField, Min(0f)] private float _fractureFallHeight = 7f;
-        [Tooltip("골절이 이어지는 시간(초). 쉬면 휴식 배율만큼 빨리 낫는다.")]
-        [SerializeField, Min(0f)] private float _fractureSeconds = 60;
+        [Tooltip("골절이 저절로 낫는 데 걸리는 시간(초, GDD 5-4 3분). 쉬면 휴식 배율만큼 빨리 낫는다.")]
+        [SerializeField, Min(0f)] private float _fractureSeconds = 180;
         [Tooltip("골절일 때 이동속도 배율. 시트 4006이 비었을 때만 쓴다. 다른 감소 요인과 곱한다.")]
         [SerializeField, Range(0f, 1f)] private float _fractureSpeed = .6f;
 
@@ -95,29 +95,19 @@ namespace ProjectCE.Features.Survival
         [SerializeField, Min(0f)] private float _lieActivity = .5f;
 
         [Header("체온 (°C) · 목표 체온 방식 (나머지는 시트 SurvivalStat 2003·GlobalConfig·DayPhase·Weather)")]
-        [Tooltip("낮에 그늘 없이 쉴 때 목표 체온.")]
-        [SerializeField] private float _sunnyRestTarget = 37.8f;
-        [Tooltip("밤에 따뜻하지 않은 곳에서 쉬면 그때 목표 체온에 더한다.")]
-        [SerializeField] private float _coldRestOffset = -.4f;
+        [Tooltip("쉼터 안에 있으면 목표 체온에 더한다. 모닥불과 더한다(GDD 7-1).")]
+        [SerializeField] private float _shelterBonus = 1f;
         [SerializeField] private float _minTarget = 30, _maxTarget = 40;
         [Tooltip("고체온이 이만큼 이어지면 체력이 줄기 시작한다(초). 시트 HPLossDelay는 저체온에 쓰고, 고체온은 기획서가 '일정 시간'이라 임시값.")]
         [FormerlySerializedAs("_temperatureDamageDelay")]
         [SerializeField, Min(0f)] private float _hyperthermiaDamageDelay = 60;
 
-        [Header("젖음 (물에 들어가면 체온 목표가 내려감, 12-15 연못 숨기 페널티). 시트에 없어 임시값")]
-        [Tooltip("밤에 물속에 서 있거나 헤엄치는 동안 목표 체온에 더한다(°C).")]
-        [SerializeField] private float _inWaterOffset = -6f;
-        [Tooltip("밤에 물에서 나온 뒤 젖어 있는 동안 목표 체온에 더한다(°C).")]
-        [SerializeField] private float _wetOffset = -3f;
-        // 12-15: 낮에 물에 잠깐 들어갔다 나와 걷기만 해도 저체온이 와서 낮 값을 따로 둔다.
-        // 맑은 낮 목표 36.5에 더해도 저체온 경계(35.5)보다 높게 둬서, 비·폭풍우가 겹치지 않으면 낮 물놀이로는 저체온이 오지 않는다.
-        [Tooltip("낮에 물속에 있는 동안 목표 체온에 더한다(°C).")]
-        [SerializeField] private float _dayInWaterOffset = -.8f;
-        [Tooltip("낮에 물에서 나온 뒤 젖어 있는 동안 목표 체온에 더한다(°C).")]
-        [SerializeField] private float _dayWetOffset = -.3f;
+        [Header("젖음 (물에 들어가면 체온 목표가 내려감, GDD 5-1). 시트가 비었을 때 쓰는 값")]
+        [Tooltip("물속이거나 젖어 있는 동안 목표 체온에 더한다(°C).")]
+        [SerializeField] private float _wetOffset = -.9f;
         [Tooltip("물에서 나온 뒤 마르는 데 걸리는 시간(초).")]
         [SerializeField, Min(0f)] private float _wetSeconds = 90f;
-        [Tooltip("모닥불·횃불 곁에서는 이 배율로 빨리 마른다.")]
+        [Tooltip("모닥불 곁에서는 이 배율로 빨리 마른다.")]
         [SerializeField, Min(1f)] private float _fireDryScale = 3f;
 
         // 출혈·중독의 시간과 초당 양은 시트 StatusEffect에서 읽는다. 아래는 12-21 결정(상태이상 8종) 중 시트에 칸이 없는 값.
@@ -155,10 +145,13 @@ namespace ProjectCE.Features.Survival
         [SerializeField, Min(0f)] private float _fatigueRate = .1f;
         [Tooltip("피로가 막는 최대 양.")]
         [SerializeField, Min(0f)] private float _fatigueMax = 30;
-        [Tooltip("가득 쌓인 피로가 침대에 누워 다 풀리는 데 걸리는 시간(초). 중간에 일어나도 줄어든 만큼 남는다(12-23 사용자).")]
-        [SerializeField, Min(1f)] private float _bedRecoverSeconds = 30;
+        [Tooltip("가득 쌓인 피로가 침대에 누워 다 풀리는 데 걸리는 시간(초). 중간에 일어나도 줄어든 만큼 남는다. 시트 FatigueClearBed가 비었을 때만 쓴다.")]
+        [SerializeField, Min(1f)] private float _bedRecoverSeconds = 60;
         [Tooltip("피로·허기·탈수가 막는 양의 합은 최대 스태미나의 이 비율까지.")]
         [SerializeField, Range(0f, 1f)] private float _blockedMax = .9f;
+
+        [Tooltip("횃불을 손에 들고 있을 때 스태미나 회복 배율(GDD 5-1).")]
+        [SerializeField, Min(1f)] private float _torchStaminaRegen = 2;
 
         [Header("휴식 배율 (앉기 / 눕기). 병이 줄어드는 배율은 시트 StatusCure 4103·4104")]
         [Tooltip("체력 자연 회복 배율.")]
@@ -179,8 +172,8 @@ namespace ProjectCE.Features.Survival
         public float AllyRescueSeconds => _allyRescueSeconds;
         public float CarryAllySpeed => _carryAllySpeed;
         public float AllyReviveSeconds => _allyReviveSeconds;
-        public float AllyReviveHealth => _allyReviveHealth;
-        public float AllyFieldReviveHealth => _allyFieldReviveHealth;
+        public float AllyReviveHealth => Tables.Config.ReviveHPRateShelter / 10000f ?? _allyReviveHealth;
+        public float AllyFieldReviveHealth => Tables.Config.ReviveHPRate / 10000f ?? _allyFieldReviveHealth;
 
         public float RunCost => _runCost;
         public float StaminaRegen => _staminaRegen;
@@ -233,18 +226,14 @@ namespace ProjectCE.Features.Survival
         public float StormOffset => Tables.Weather[7104].TargetTempAddValue ?? 0;
         public float FireBonus => Hundredth(Tables.Config.CampfireTargetTempAdd) ?? 0;
         public float TorchBonus => Hundredth(Tables.Config.TorchTargetTempAdd) ?? 0;
-        public float InWaterOffset(bool night) => night ? _inWaterOffset : _dayInWaterOffset;
-        public float WetOffset(bool night) => night ? _wetOffset : _dayWetOffset;
+        public float ShelterBonus => _shelterBonus;
+        /// <summary>젖었을 때 목표 체온 보정. 시트 StatusEffect 4007 TargetTempAdd(-90 = -0.9).</summary>
+        public float WetOffset => Tables.StatusEffect.TryGet(4007, out var wet) ? wet.TargetTempAddValue : _wetOffset;
         /// <summary>물에서 나와 마르기까지(초). 시트 GlobalConfig WetDuration.</summary>
         public float WetSeconds => Hundredth(Tables.Config.WetDuration) ?? _wetSeconds;
         /// <summary>불 곁에서 마르는 배율. 시트에는 불 곁에서 다 마르는 시간(WetDryNearFire)으로 적혀 있어 나눠서 구한다.</summary>
         public float FireDryScale => Tables.Config.WetDryNearFire is int near && near > 0 ? Mathf.Max(1f, WetSeconds / (near / 100f)) : _fireDryScale;
-        public float SunnyRestTarget => _sunnyRestTarget;
-        public float ColdRestOffset => _coldRestOffset;
         public float WarmPerSecond => (BodyTemp.WarmPerMinValue ?? 0) / 60f;
-        /// <summary>저체온일 때 데워지는 빠르기의 배율(12-18 사용자 "저체온에서 회복되는 시간 빠르게"). 시트에 없는 값이라 코드에 둔다.</summary>
-        public const float HypothermiaWarmScale = 2f;
-        public float HypothermiaWarmPerSecond => WarmPerSecond * HypothermiaWarmScale;
         public float CoolPerSecond => (BodyTemp.ChangePerMinValue ?? 0) / 60f;
         public float MinTarget => _minTarget;
         public float MaxTarget => _maxTarget;
@@ -294,7 +283,8 @@ namespace ProjectCE.Features.Survival
         public float HeatStaminaCost => _heatStaminaCost;
         public float FatigueRate => _fatigueRate;
         public float FatigueMax => _fatigueMax;
-        public float BedRecoverSeconds => _bedRecoverSeconds;
+        public float BedRecoverSeconds => Mathf.Max(1f, Hundredth(Tables.Config.FatigueClearBed) ?? _bedRecoverSeconds);
+        public float TorchStaminaRegen => _torchStaminaRegen;
         public float BlockedMax => _blockedMax;
 
         /// <summary>소금물(바닷물)로 씻으면 출혈 남은 시간에 곱하는 값(시트 StatusCure 4102, 5000 = 0.5).</summary>

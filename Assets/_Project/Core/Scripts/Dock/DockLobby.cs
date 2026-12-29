@@ -17,8 +17,18 @@ namespace ProjectCE.Core
         /// <summary>지금 들어가 있는 방. 선착장 씬만 따로 Play하면 null(혼자 걸어 다니기만 한다).</summary>
         public static IDockRoom Room { get; set; }
 
+        /// <summary>출발하면 비행기가 떠나는 장면을 보여 주는 시간(초). 모든 PC가 이만큼 기다린 뒤 섬으로 넘어간다.</summary>
+        public const float DepartSeconds = 8f;
+
+        /// <summary>선착장의 작업대·가방 창이 열려 마우스를 쓰는 중. Esc를 받는 쪽은 메뉴를 여는 대신 이것을 false로 바꿔 창을 닫는다.</summary>
+        public static bool WindowOpen { get; set; }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() => Room = null;
+        private static void ResetStatics()
+        {
+            Room = null;
+            WindowOpen = false;
+        }
     }
 
     public interface IDockRoom
@@ -39,6 +49,12 @@ namespace ProjectCE.Core
 
         /// <summary>이미 출발한 방에 늦게 와서 혼자 있는지. 준비 대신 바로 섬으로 들어간다.</summary>
         bool Late { get; }
+
+        /// <summary>출발했고, 비행기가 떠나는 장면을 보여 줄 때.</summary>
+        bool Departing { get; }
+
+        /// <summary>이 계정이 이 PC에서 아직 한 번도 섬으로 떠난 적이 없는지. 이때만 연습 안내를 보여 준다.</summary>
+        bool FirstTrip { get; }
 
         /// <summary>출발 안내판에서 지금 할 수 있는 일(예: "준비", "출발"). 아직 못 하면 그 까닭.</summary>
         string BoardLabel { get; }

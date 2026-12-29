@@ -73,7 +73,7 @@ namespace ProjectCE.Features.Escape
             if (!depart) return;
             string body = EscapeFuel.Ready
                 ? "비행기에 오르면 되돌릴 수 없어요.\n정말 섬을 떠날까요?"
-                : "연료가 모자라 돌아오게 될 거예요.\n그래도 떠날까요?";
+                : "연료가 부족합니다, 그래도 떠날까요?";
             GamePopup.Close("탈출", body, "떠나기", EscapeFuel.RequestDepart, "취소");
         }
 

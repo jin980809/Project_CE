@@ -13,15 +13,15 @@ namespace ProjectCE.Features.Escape
 
         void RequestPickUp(int index);
 
-        /// <summary>ground는 통 바닥이 닿을 땅 위 점, yaw는 통이 볼 방향(도).</summary>
-        void RequestPutDown(int index, Vector3 ground, float yaw);
+        /// <summary>ground는 통 바닥이 닿을 땅 위 점, yaw는 통이 볼 방향(도). deckId가 0이 아니면 둘 다 그 뗏목 기준.</summary>
+        void RequestPutDown(int index, Vector3 ground, float yaw, long deckId);
 
         void RequestPour(int index);
 
         /// <summary>방장: 떠나기 결과를 참가자 모두에게 알린다(방장 자신은 EscapeFuel이 바로 적용).</summary>
         void BroadcastDepart(bool success);
 
-        /// <summary>탈출 성공 뒤 방에서 나와 로비 씬(LocalLobby)으로 간다.</summary>
+        /// <summary>탈출 성공 뒤 방에서 나온다. 방장이면 모두 내보내고 방을 닫는다.</summary>
         void LeaveToLobby();
     }
 }

@@ -68,6 +68,7 @@ namespace ProjectCE.Features.HostAuthority
                 Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 가방 보고를 받지 않음 (적용한 요청 {msg.AppliedRequest} < 방장이 답한 요청 {player.LastAnswered}, 또는 칸 수·개수가 맞지 않음)");
                 return;
             }
+            player.BagDay = WorldClock.Day;
             // 섬에 막 들어온 사람: 섬 저장본에 그 사람 가방·수치가 남아 있으면 되돌려 보낸다.
             if (first)
             {
@@ -288,6 +289,7 @@ namespace ProjectCE.Features.HostAuthority
                 Msg.RemoveKind.Board => Find(PlacedBoard.All, msg.TargetId),
                 Msg.RemoveKind.Lookout => Find(FieldLadder.All, msg.TargetId),
                 Msg.RemoveKind.Raft => Find(FieldRaft.All, msg.TargetId),
+                Msg.RemoveKind.Campfire => Find(PlacedCampfire.All, msg.TargetId),
                 _ => null,
             };
             return target != null ? target.transform.position : Vector3.zero;
@@ -349,6 +351,14 @@ namespace ProjectCE.Features.HostAuthority
                     refund.AddRange(raft.Demolish());
                     return null;
                 }
+                case Msg.RemoveKind.Campfire:
+                {
+                    var fire = Find(PlacedCampfire.All, msg.TargetId);
+                    if (fire == null) return RejectReasons.NotFound;
+                    if (!Reach(conn, fire.DistanceTo, ReachRule.Remove)) return RejectReasons.TooFar;
+                    refund.AddRange(fire.Demolish()); // 방장 사본의 음식·물을 바닥에 쏟는다
+                    return null;
+                }
                 default:
                     return RejectReasons.BadValue;
             }
@@ -370,6 +380,7 @@ namespace ProjectCE.Features.HostAuthority
             PlacedBoard board => board.NetId,
             FieldLadder ladder => ladder.NetId,
             FieldRaft raft => raft.NetId,
+            PlacedCampfire fire => fire.NetId,
             _ => 0,
         };
 
@@ -447,6 +458,16 @@ namespace ProjectCE.Features.HostAuthority
             return reason == null;
         }
 
+        /// <summary>방장: 바나나를 따도 되는지(달려 있고 손이 닿음). 허락하면 떨어질 바나나를 장부에 적는다.</summary>
+        public static bool AllowBananas(NetworkConnectionToClient conn, ResourceNode node)
+        {
+            if (node == null || !node.BananasRipe) return false;
+            if (conn == null || conn is LocalConnectionToClient) return true;
+            if (!InReach(conn, node.transform.position, ReachRule.Harvest, "바나나 따기")) return false;
+            ExpectDrops(conn, ResourceType.Banana, ResourceNode.BananasPerTree, BerrySeconds);
+            return true;
+        }
+
         /// <summary>
         /// 방장 판정: 바닥의 코코넛을 깨도 되는지(손이 닿고 도끼·돌칼이 있음). 허락하면 나올 과육·껍데기를 장부에 적는다.
         /// 가방이 차면 바닥에 떨어지므로 바닥에 생기는 장부에도 적는다.
@@ -495,6 +516,10 @@ namespace ProjectCE.Features.HostAuthority
             if (node != null && node.HasCoconuts && node.Available && !standing)
                 for (int i = 0; i < ResourceNode.MostCoconuts; i++)
                     HostPlayers.GetOrCreate(conn.connectionId)?.ExpectSpawn(ResourceType.Coconut, 1, Time.unscaledTime, reason == null);
+            // 열린 채 쓰러진 바나나 나무(12-28).
+            if (node != null && node.BananasRipe && !standing)
+                for (int i = 0; i < ResourceNode.BananasPerTree; i++)
+                    HostPlayers.GetOrCreate(conn.connectionId)?.ExpectSpawn(ResourceType.Banana, 1, Time.unscaledTime, reason == null);
             if (reason != null && reason != RejectReasons.TooFar)
                 Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 찍기 거절: {reason} (받은 상태 서 있음 {standing}·남은 {pieces}, 방장 남은 {(node != null ? node.Pieces : -1)})");
             return reason == null;
@@ -613,6 +638,13 @@ namespace ProjectCE.Features.HostAuthority
         {
             if (conn == null || conn is LocalConnectionToClient) return true;
             return InReach(conn, fire, ReachRule.Camp, "모닥불 요리");
+        }
+
+        /// <summary>방장: 이 사람이 냄비 요리를 한 그릇 먹었다. 가방에서 빠지는 것이 없으므로 오를 포만감·수분을 따로 적어 둔다.</summary>
+        public static void AteStew(NetworkConnectionToClient conn, float hunger, float thirst)
+        {
+            if (conn == null || conn is LocalConnectionToClient) return;
+            HostPlayers.GetOrCreate(conn.connectionId)?.Vitals.AddFood(hunger, thirst, Time.unscaledTime);
         }
 
         // ================= 땅 파기 (12-10) =================

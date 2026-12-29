@@ -15,18 +15,20 @@ namespace ProjectCE.Core
     public static class GameKeys
     {
         private const string Prefix = "settings.key.";
+        // 지도 기본 키가 N이던 때(12-28 전) 저장한 키를 한 번만 새 기본 키 M으로 옮기는 표시.
+        private const string MapMovedKey = Prefix + "mapMoved";
 
         // GameAction 순서와 같다.
         private static readonly Key[] Defaults =
         {
             Key.W, Key.S, Key.A, Key.D, Key.LeftShift, Key.Space, Key.LeftCtrl, Key.E,
-            Key.Z, Key.G, Key.R, Key.T, Key.V, Key.X, Key.Tab, Key.N,
+            Key.Z, Key.G, Key.R, Key.T, Key.Tab, Key.M,
         };
 
         private static readonly string[] Titles =
         {
             "앞으로", "뒤로", "왼쪽", "오른쪽", "달리기", "점프", "잠수", "상호작용",
-            "쉬기", "내려놓기", "설치 방향", "설치 모양", "시점 바꾸기", "손 비우기", "가방", "지도",
+            "쉬기", "내려놓기", "설치 방향", "설치 모양", "가방", "지도",
         };
 
         private static Key[] _keys = (Key[])Defaults.Clone();
@@ -87,6 +89,7 @@ namespace ProjectCE.Core
         {
             _keys = (Key[])keys.Clone();
             for (int i = 0; i < _keys.Length; i++) PlayerPrefs.SetString(Prefix + (GameAction)i, _keys[i].ToString());
+            PlayerPrefs.SetInt(MapMovedKey, 1);
             PlayerPrefs.Save();
             BuildLabels();
         }
@@ -98,6 +101,9 @@ namespace ProjectCE.Core
             {
                 if (Enum.TryParse(PlayerPrefs.GetString(Prefix + (GameAction)i, ""), out Key saved) && Allowed(saved)) _keys[i] = saved;
             }
+            // 예전 기본값 N이 저장된 PC도 M을 쓴다. M을 다른 동작에 주었으면 그대로 둔다. 바꾼 뒤 다시 N을 고르면 그 뜻을 따른다.
+            int map = (int)GameAction.Map;
+            if (PlayerPrefs.GetInt(MapMovedKey, 0) == 0 && _keys[map] == Key.N && Array.IndexOf(_keys, Key.M) < 0) _keys[map] = Key.M;
             // 버전이 바뀌어 새 동작의 기본 키가 저장된 키와 겹치면 한 키로 두 가지가 되므로 기본값으로 돌린다.
             if (new HashSet<Key>(_keys).Count != _keys.Length) _keys = (Key[])Defaults.Clone();
             BuildLabels();

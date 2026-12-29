@@ -135,6 +135,22 @@ namespace ProjectCE.Features.LocalMulti
             public UnityEngine.Vector3 Velocity;
             public int From;
             public int Durability; // 남은 내구도, 닳지 않는 것은 0
+            public float Life; // 사라지기까지 남은 초(기절해 쏟은 것은 5분)
+        }
+
+        /// <summary>참가자 → 방장: 이 나무의 바나나를 따겠다. 방장 → 그 참가자: 땄다(그 PC가 바나나를 떨어뜨린다).</summary>
+        public struct BananaPick : NetworkMessage
+        {
+            public int NodeId;
+        }
+
+        /// <summary>참가자 → 방장: 독 열매를 먹고 중독됐다(BerryLore).</summary>
+        public struct PoisonBerryLearned : NetworkMessage { }
+
+        /// <summary>참가자 → 방장: 이 자리의 게를 잡았다(CrabStock).</summary>
+        public struct CrabTaken : NetworkMessage
+        {
+            public byte Slot;
         }
 
         /// <summary>방장 → 부탁한 사람: 거절했다. 답이 없으면 게이지만 차고 아무 일도 안 일어나 고장처럼 보인다(12-18 테스트).</summary>
@@ -170,6 +186,12 @@ namespace ProjectCE.Features.LocalMulti
             public long Id;
             public int Left;
             public int By;
+        }
+
+        /// <summary>방장 → 모두: 아침이 되어 바닥의 이 날고기·날생선이 상했다.</summary>
+        public struct ItemsSpoiled : NetworkMessage
+        {
+            public long[] Ids;
         }
 
         /// <summary>방장 → 늦게 들어온 사람: 지금 바닥에 있는 아이템.</summary>
@@ -234,7 +256,7 @@ namespace ProjectCE.Features.LocalMulti
             public int From;
         }
 
-        /// <summary>방장 → 피운 사람: 그 모닥불을 거절했다(닿지 않는 곳에 놓음). 피운 사람 PC에서 치운다.</summary>
+        /// <summary>방장 → 피운 사람: 그 모닥불을 거절했다(닿지 않는 곳에 놓음). 방장 → 모두: 누가 회수했거나 되감아 없어졌다. 받은 PC에서 치운다.</summary>
         public struct FireRemoved : NetworkMessage
         {
             public long Id;
@@ -567,20 +589,23 @@ namespace ProjectCE.Features.LocalMulti
             public UnityEngine.Vector3 From;
             public UnityEngine.Vector3 Push;
             public float Damage;
+            /// <summary>멧돼지 돌진(들고 있던 연료통을 떨어뜨린다).</summary>
+            public bool Charge;
         }
 
         // ---- 연료통·기장 급유 (LocalEscapeSync) ----
 
-        /// <summary>→ 방장: 연료통 부탁(Action: 0 들기, 1 내려놓기, 2 기장에게 붓기). 내려놓기는 Ground(바닥 점)·Yaw를 쓴다.</summary>
+        /// <summary>→ 방장: 연료통 부탁(Action: 0 들기, 1 내려놓기, 2 기장에게 붓기). 내려놓기는 Ground(바닥 점)·Yaw를 쓰고, Deck이 0이 아니면 그 뗏목 기준이다.</summary>
         public struct FuelCanRequest : NetworkMessage
         {
             public int Index;
             public byte Action;
             public UnityEngine.Vector3 Ground;
             public float Yaw;
+            public long Deck;
         }
 
-        /// <summary>방장 → 모두: 연료통 하나의 새 상태(State = Escape.FuelCanState 번호)와 연료 합계(L).</summary>
+        /// <summary>방장 → 모두: 연료통 하나의 새 상태(State = Escape.FuelCanState 번호). Deck은 FuelCanRequest와 같다.</summary>
         public struct FuelCanUpdate : NetworkMessage
         {
             public int Index;
@@ -588,7 +613,12 @@ namespace ProjectCE.Features.LocalMulti
             public int Slot;
             public UnityEngine.Vector3 Ground;
             public float Yaw;
-            public float Liters;
+            public long Deck;
+        }
+
+        /// <summary>방장 → 모두: 탈출 결과 화면에서 방장이 "타이틀로"를 눌렀다. 방이 곧 닫히므로 각자 나간다.</summary>
+        public struct EscapeClosing : NetworkMessage
+        {
         }
 
         /// <summary>방장 → 모두: 방장이 기장에게 떠나기를 골랐다(Success = 연료통이 충분해 탈출 성공). 12-10 엔딩.</summary>
@@ -597,7 +627,7 @@ namespace ProjectCE.Features.LocalMulti
             public bool Success;
         }
 
-        /// <summary>방장 → 늦게 들어온 참가자: 옮겨진 연료통들의 상태와 연료 합계.</summary>
+        /// <summary>방장 → 늦게 들어온 참가자: 옮겨진 연료통들의 상태와 기장에게 처음 준 통 번호(없으면 -1).</summary>
         public struct FuelSnapshot : NetworkMessage
         {
             public int[] Indices;
@@ -605,7 +635,8 @@ namespace ProjectCE.Features.LocalMulti
             public int[] Slots;
             public UnityEngine.Vector3[] Grounds;
             public float[] Yaws;
-            public float Liters;
+            public long[] Decks;
+            public int First;
         }
 
         /// <summary>방장 → 깔린 참가자 한 명: 늑대(WolfId)가 나를 깔았다(On) / 풀었다.</summary>

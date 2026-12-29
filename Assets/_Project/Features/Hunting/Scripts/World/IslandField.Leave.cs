@@ -31,8 +31,9 @@ namespace ProjectCE.Features.Hunting
             if (HuntInput.MovePressed)
             {
                 if (spotActive && !spotNeedsLock) CancelSpot();
-                // 줍기는 짧아서, 토하기는 벌이라서 끊지 않는다.
-                if (oneShot != SurvivorMotion.Activity.None && oneShot != SurvivorMotion.Activity.Gather && oneShot != SurvivorMotion.Activity.Vomit)
+                // 줍기는 짧아서, 토하기는 벌이라서, 일어나기는 누워 있어서 끊지 않는다.
+                if (oneShot != SurvivorMotion.Activity.None && oneShot != SurvivorMotion.Activity.Gather && oneShot != SurvivorMotion.Activity.Vomit
+                    && oneShot != SurvivorMotion.Activity.GetUp)
                 {
                     oneShot = nextOneShot = SurvivorMotion.Activity.None;
                     oneShotEffect = null;
@@ -68,9 +69,10 @@ namespace ProjectCE.Features.Hunting
             if (station != null)
                 foreach (var c in camps)
                     if (c.Station == station) fire = c;
-            bool kneel = fire != null && HuntInput.Move == Vector2.zero && !swimming && !Airborne && !Climbing && !Resting && !Stunned
+            Vector3? look = fire != null ? fire.Fire : HoldingStew && Gap(stewSpot) < PotReach * PotReach ? stewSpot : (Vector3?)null;
+            bool kneel = look.HasValue && HuntInput.Move == Vector2.zero && !swimming && !Airborne && !Climbing && !Resting && !Stunned
                 && !Picking && !butchering && !treating && !aiming && !MovementLocked && !spotActive && ridingRaft == null;
-            if (kneel) TurnToward(fire.Fire - _player.position, dt);
+            if (kneel) TurnToward(look.Value - _player.position, dt);
             stationKneel = Mathf.MoveTowards(stationKneel, kneel ? 1 : 0, dt / StationKneelSeconds);
         }
 
@@ -103,14 +105,17 @@ namespace ProjectCE.Features.Hunting
 
         void TickUpperAct(float dt)
         {
+            TickStew();
             if (upperAct == SurvivorMotion.Activity.None) return;
             bool stop = Health.Fainted || Stunned || aiming || Picking || butchering || treating || MovementLocked
                 || spotActive || oneShot != SurvivorMotion.Activity.None;
-            if (Eating) stop |= !swallowed && (!HuntInput.FireHeld || !Holding(upperFood) || PlayerFocus.CursorWanted);
+            if (stewing) stop |= swimming;
+            else if (Eating) stop |= !swallowed && (!HuntInput.FireHeld || !Holding(upperFood) || PlayerFocus.CursorWanted);
             // 횃불을 세우거나 다른 것을 들거나 물에 들어가면 불 붙이는 손도 내린다.
             else stop |= torch == null || !torch.Held || Climbing;
             if (stop)
             {
+                FinishStew();
                 upperAct = SurvivorMotion.Activity.None;
                 return;
             }
@@ -119,12 +124,13 @@ namespace ProjectCE.Features.Hunting
             if (Eating && !swallowed && upperTime >= seconds * SwallowShare)
             {
                 swallowed = true;
-                Swallow(upperFood);
+                if (stewing) FinishStew();
+                else Swallow(upperFood);
             }
             if (upperTime >= seconds) upperAct = SurvivorMotion.Activity.None;
         }
 
-        string EatingLine() => ResourceTypeNames.Korean(upperFood)
+        string EatingLine() => stewing ? (stew.HasValue ? stew.Value.Name + " 먹는 중" : null) : ResourceTypeNames.Korean(upperFood)
             + (upperAct == SurvivorMotion.Activity.DrinkBottle ? " 마시는 중" : " 먹는 중") + "   ·   떼면 그만두기";
 
         // ---- 불 피우기 소품

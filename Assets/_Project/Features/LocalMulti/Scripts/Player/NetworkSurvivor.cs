@@ -65,6 +65,8 @@ namespace ProjectCE.Features.LocalMulti
         // 퀵슬롯에서 든 아이템(ResourceType 번호, -1 맨손)과 퀵슬롯 도구(종류 비트): HeldItemView가 손·등·허리에 그린다.
         [SyncVar] private short _heldItem = -1;
         [SyncVar] private ulong _stow;
+        // 손에 보이는 것. 배낭의 도구를 넣고 꺼내는 동안은 _heldItem보다 늦게, 손이 등에 닿을 때 바뀐다.
+        [SyncVar] private short _shownItem = -1;
         [SyncVar(hook = nameof(TravelWearChanged))] private byte _travelWear;
         private SurvivorOutfit _travelOutfit;
 
@@ -81,6 +83,7 @@ namespace ProjectCE.Features.LocalMulti
         // 가방 보고가 조금 늦게 와도 저절로 맞도록 가끔 다시 맞춘다.
         private const float ItemRecheckInterval = .5f;
         private short _askedHeldItem = -1;
+        private short _askedShownItem = -1;
         private ulong _askedStow;
         private byte _askedHand, _askedBits;
         private float _itemRecheckAt;
@@ -151,7 +154,10 @@ namespace ProjectCE.Features.LocalMulti
         private byte _sentHares, _sentRats, _sentInstall;
 
         // 남의 아바타: 손에 든 아이템·퀵슬롯 도구 모습과 설치 중 모습.
-        private HeldItemView _heldView;
+        private HeldItemView _heldView, _myView;
+        private short _sentShownItem = -1;
+        private readonly ToolSwap _toolSwap = new ToolSwap();
+        private SurvivorPack _pack;
         private FacilityInstallView _installView;
         private byte _shownInstall;
         private float _installElapsed;
@@ -201,6 +207,7 @@ namespace ProjectCE.Features.LocalMulti
                 WatchShots();
                 ReportInstall();
                 ReportRescue();
+                ReportSight();
                 if (isServer)
                 {
                     WatchBase();
@@ -218,6 +225,7 @@ namespace ProjectCE.Features.LocalMulti
             ResolveDeck(Time.deltaTime);
             Animate(Time.deltaTime);
             PlaceModel(Time.deltaTime);
+            TickRagdoll(Time.deltaTime);
             Bleed(Time.deltaTime);
             ShowInstall(Time.deltaTime);
         }
@@ -407,6 +415,45 @@ namespace ProjectCE.Features.LocalMulti
             CmdSetLean(pitch, yaw);
         }
 
+        // 참가자가 보는 화면. 방장이 그 안에서 동물을 만들거나 치우지 않게(12-28) 방장에게만 알린다. 많이 바뀌었을 때만 SightInterval마다.
+        private const float SightInterval = .25f, SightDegrees = 3f, SightMove = .5f, SightReach = 30f;
+        private Vector3 _sightOffset, _sentSightOffset;
+        private Vector2 _sightAngles, _sentSightAngles, _sightSpan, _sentSightSpan;
+        private float _nextSight;
+
+        /// <summary>방장: 이 사람 카메라 자리·방향과 화면 절반의 가로·세로 탄젠트(아직 못 받았으면 0).</summary>
+        public Vector3 SightEye => transform.position + _sightOffset;
+        public Quaternion SightLook => Quaternion.Euler(_sightAngles.x, _sightAngles.y, 0f);
+        public Vector2 SightSpan => _sightSpan;
+
+        private void ReportSight()
+        {
+            if (isServer || Time.unscaledTime < _nextSight) return;
+            var cam = Camera.main;
+            if (cam == null) return;
+            var turn = cam.transform.eulerAngles;
+            var angles = new Vector2(turn.x, turn.y);
+            var offset = cam.transform.position - transform.position;
+            float tall = Mathf.Tan(cam.fieldOfView * .5f * Mathf.Deg2Rad);
+            var span = new Vector2(tall * cam.aspect, tall);
+            if (Mathf.Abs(Mathf.DeltaAngle(angles.x, _sentSightAngles.x)) < SightDegrees && Mathf.Abs(Mathf.DeltaAngle(angles.y, _sentSightAngles.y)) < SightDegrees
+                && (offset - _sentSightOffset).sqrMagnitude < SightMove * SightMove && (span - _sentSightSpan).sqrMagnitude < .0025f) return;
+            _nextSight = Time.unscaledTime + SightInterval;
+            _sentSightAngles = angles;
+            _sentSightOffset = offset;
+            _sentSightSpan = span;
+            CmdSetSight(offset, angles, span);
+        }
+
+        [Command]
+        private void CmdSetSight(Vector3 offset, Vector2 angles, Vector2 span)
+        {
+            if (!Finite(offset) || !Finite(angles) || !Finite(span)) return;
+            _sightOffset = Vector3.ClampMagnitude(offset, SightReach);
+            _sightAngles = angles;
+            _sightSpan = new Vector2(Mathf.Clamp(span.x, 0f, 5f), Mathf.Clamp(span.y, 0f, 3f));
+        }
+
         [Command]
         private void CmdSetLean(sbyte pitch, sbyte yaw)
         {
@@ -545,7 +592,7 @@ namespace ProjectCE.Features.LocalMulti
             _rats = rats;
         }
 
-        // 퀵슬롯에서 든 아이템과 퀵슬롯 도구(등·허리에 메는 것)가 바뀔 때만 방장에게 알린다.
+        // 퀵슬롯에서 든 아이템, 손에 보이는 것, 배낭·허리에 걸린 도구가 바뀔 때만 방장에게 알린다.
         private void ReportItems()
         {
             var survivor = LocalIslandBootstrap.LocalSurvivor;
@@ -556,17 +603,21 @@ namespace ProjectCE.Features.LocalMulti
                 _placement = survivor.GetComponent<FacilityPlacement>();
             }
             short held = _quickbar != null && _quickbar.TryGetHeld(out var type) ? (short)type : (short)-1;
-            ulong stow = HeldItemView.StowMaskOf(_quickbar, _inventory);
-            if (held == _sentHeldItem && stow == _sentStow) return;
+            if (_myView == null && _quickbar != null) _myView = _quickbar.GetComponent<HeldItemView>();
+            short shown = _myView != null ? (short?)_myView.InHand ?? -1 : held;
+            ulong stow = _myView != null ? _myView.Hung : 0;
+            if (held == _sentHeldItem && shown == _sentShownItem && stow == _sentStow) return;
             _sentHeldItem = held;
+            _sentShownItem = shown;
             _sentStow = stow;
-            CmdSetItems(held, stow);
+            CmdSetItems(held, shown, stow);
         }
 
         [Command]
-        private void CmdSetItems(short held, ulong stow)
+        private void CmdSetItems(short held, short shown, ulong stow)
         {
             _askedHeldItem = held;
+            _askedShownItem = shown;
             _askedStow = stow;
             ApplyAskedItems();
         }
@@ -579,6 +630,7 @@ namespace ProjectCE.Features.LocalMulti
             bool Has(ResourceType type) => HostAuthority.HostAuthorityServer.HasItem(conn, type);
 
             _heldItem = _askedHeldItem >= 0 && !Has((ResourceType)_askedHeldItem) ? (short)-1 : _askedHeldItem;
+            _shownItem = _askedShownItem >= 0 && !Has((ResourceType)_askedShownItem) ? (short)-1 : _askedShownItem;
             ulong stow = _askedStow;
             for (int i = 0; i < 64; i++)
                 if ((stow & (1UL << i)) != 0 && !Has((ResourceType)i)) stow &= ~(1UL << i);
@@ -667,6 +719,8 @@ namespace ProjectCE.Features.LocalMulti
             model.name = "Model";
             KeepModel(model.transform);
             _travelOutfit = model.GetComponentInChildren<SurvivorOutfit>();
+            _pack = SurvivorPack.Of(model.transform);
+            if (_pack != null) _pack.SetRollColor(NameColor);
             _travelOutfit?.Show(new TravelWear(_travelWear));
 
             try
@@ -684,6 +738,7 @@ namespace ProjectCE.Features.LocalMulti
                 // 손에 든 아이템·퀵슬롯 도구(활·횃불·창·낚시대 말고)는 HeldItemView가 받은 값으로 그린다.
                 _heldView = gameObject.AddComponent<HeldItemView>();
                 _motion.Tick(0f, Vector3.zero, 0f, 0f, true);
+                _ragdoll = SurvivorRagdoll.Create(transform, model, turnRoot: false);
             }
             catch (System.Exception e)
             {
@@ -747,17 +802,24 @@ namespace ProjectCE.Features.LocalMulti
             var gear = ReceivedGear;
             if (_down) gear.Held = SurvivorGear.Hand.None;
             _gear?.BeforeMotion(dt, _motion, gear, walking, _runBlend, swimming || climbing);
+            bool armFree = activity == SurvivorMotion.Activity.None && !gear.Aiming && !gear.SpearAiming && _motion.AttackShown == SurvivorMotion.AttackMove.None;
+            _toolSwap.Follow(dt, ItemOf(_heldItem), ItemOf(_shownItem), armFree);
+            _motion.Swap(_toolSwap);
             _motion.Tick(dt, distance > 0f ? motionDirection : Vector3.zero, _blend, _runBlend, false);
+            // 누우면 배낭과 걸린 도구를 숨긴다(내 화면의 IslandField와 같음).
+            if (_pack != null) _pack.Hidden = _motion.Shown == SurvivorMotion.Activity.Sleep;
             _gear?.AfterMotion(dt, _motion, gear, swimming);
 
             // 손에 든 아이템·퀵슬롯 도구는 자세가 정해진 뒤에 붙인다.
             if (_heldView != null)
             {
-                _heldView.SetRemote(_heldItem >= 0 && !_down ? (ResourceType)_heldItem : (ResourceType?)null, _stow, _motion.Shown == SurvivorMotion.Activity.Chop,
+                _heldView.SetRemote(_down ? null : ItemOf(_shownItem), _stow, _motion.Shown == SurvivorMotion.Activity.Chop,
                     _motion.SwingingTool, climbing || _motion.Shown == SurvivorMotion.Activity.FireStick, _motion.ToolSlide);
                 _heldView.Refresh();
             }
         }
+
+        private static ResourceType? ItemOf(short item) => item >= 0 ? (ResourceType)item : (ResourceType?)null;
 
         // 다른 사람이 시설을 설치하는 동안 그 자리에 윤곽과 차오르는 모습을 보인다. 다 지은 시설은 LocalBuildSync가 세운다.
         private void ShowInstall(float dt)
@@ -786,6 +848,8 @@ namespace ProjectCE.Features.LocalMulti
                 var field = Field;
                 int mask = field != null && field.StandMask != 0 ? field.StandMask : Physics.DefaultRaycastLayers;
                 _blood = new BloodTrail(mask);
+                // 방장이면 늑대가 이 사람의 핏자국도 맡는다.
+                if (field != null) field.AddPeerTrail(_blood);
             }
             var deck = _remoteDeck != null ? _remoteDeck.transform : null;
             var feet = deck != null ? deck.TransformPoint(_shownDeckPoint) : transform.position;
@@ -834,7 +898,9 @@ namespace ProjectCE.Features.LocalMulti
             UnwatchRescue();
             _gear?.Dispose();
             _installView?.Dispose();
+            _ragdoll?.Dispose();
             _motion?.Dispose();
+            if (_field != null) _field.RemovePeerTrail(_blood);
             _blood?.Dispose();
         }
     }

@@ -95,6 +95,7 @@ namespace ProjectCE.Features.Inventory
                 ResourceType.DistillKit => "water_purifier",
                 ResourceType.BedKit => "grass_bed",
                 ResourceType.CampfireKit => "campfire",
+                ResourceType.StonePot => "cooking_pot",
                 ResourceType.BoardKit => "log_panel",
                 ResourceType.DoorKit => "log_door",
                 _ => null,

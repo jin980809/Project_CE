@@ -64,6 +64,7 @@ namespace ProjectCE.Features.Hunting
         readonly Transform body;
         readonly Material paint;
         readonly Archer archer;
+        readonly SurvivorPack pack;
         readonly SurvivorBlade spear;
         readonly SurvivorTorch torch;
         readonly SurvivorRod rod;
@@ -84,6 +85,7 @@ namespace ProjectCE.Features.Hunting
             this.body = body;
             paint = new Material(Resources.Load<Shader>("Hunting/Shaders/IslandPaint"));
             archer = new Archer(body, paint);
+            pack = SurvivorPack.Of(body);
             archer.StowNow();
             archer.Visible = false;
             spear = new SurvivorBlade(body, paint);
@@ -97,7 +99,7 @@ namespace ProjectCE.Features.Hunting
         /// <summary>클립을 틀기 전에: 활 상태를 진행하고 지난 프레임에 얹은 자세를 되돌린다.</summary>
         public void BeforeMotion(float dt, SurvivorMotion motion, State state, bool walking, float run, bool swimming)
         {
-            archer.Visible = state.BowShown;
+            archer.Visible = state.BowShown && !(pack != null && pack.Hidden && archer.Stowed);
             bool aim = state.Aiming && state.BowOut && !swimming;
             if (!aim && !archer.Switching && archer.Stowed == state.BowOut) archer.Toggle();
             archer.Tick(dt, aim, walking, run);
@@ -139,10 +141,11 @@ namespace ProjectCE.Features.Hunting
             kindling.Tick(motion);
 
             bool torchHeld = state.Held == Hand.Torch && !swimming;
-            if (torchHeld && !torch.Held) torch.Light(true);
+            if (torchHeld && !torch.Held) torch.Light(SurvivorTorch.BurnSeconds);
             else if (!torchHeld && torch.Held) torch.Stow();
             // 다 타도 그 사람이 계속 들고 있으면 새 횃불로 본다(남은 시간은 든 사람 PC가 센다).
-            if (torch.Tick(dt, archer.RightFist, body.forward) && torchHeld) torch.Light(true);
+            torch.Tick(dt, archer.RightFist, body.forward);
+            if (torch.Burn(dt) && torchHeld) torch.Light(SurvivorTorch.BurnSeconds);
 
             TickSpear(dt, motion, state, swimming);
 

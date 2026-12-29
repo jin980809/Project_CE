@@ -6,7 +6,9 @@ namespace ProjectCE.Editor.Inventory
     sealed class StarterTravelOutfitImport : AssetPostprocessor
     {
         const string Root = "Assets/_Project/Features/Player/Resources/Player/";
-        bool IsOutfit => assetPath == Root + "IslandHawaiianOutfit.fbx";
+        bool IsOutfit => assetPath == Root + "IslandHawaiianOutfit.fbx" || IsBackpack;
+        // 배낭(12-23)도 여행복처럼 생존자 뼈에 묶는다. 등만 감싸 쓰지 않는 뼈가 많지만, 그 뼈로 기준 자세를 재므로 지우지 않는다.
+        bool IsBackpack => assetPath == Root + "CE_Backpack.fbx";
 
         void OnPreprocessModel()
         {
@@ -15,6 +17,7 @@ namespace ProjectCE.Editor.Inventory
             importer.globalScale = 1.75f;
             importer.importAnimation = false;
             importer.animationType = ModelImporterAnimationType.Generic;
+            if (IsBackpack) importer.optimizeBones = false;
         }
 
         void OnPostprocessMaterial(Material material)

@@ -18,6 +18,14 @@ namespace ProjectCE.Core
 
         /// <summary>장작(나무) 1개가 타는 시간(초). 기획서 예시 "나무조각 1개 = 2분".</summary>
         public const float WoodSeconds = 120;
+        /// <summary>상한 음식 1개가 타는 시간(초, GDD 5-4).</summary>
+        public const float SpoiledSeconds = 30;
+
+        /// <summary>땔감 1개가 타는 시간(초). 땔감이 아니면 0.</summary>
+        public static float SecondsOf(ResourceType type) =>
+            type == ResourceType.Wood ? WoodSeconds : type == ResourceType.SpoiledFood ? SpoiledSeconds : 0;
+
+        public static bool IsFuel(ResourceType type) => SecondsOf(type) > 0;
 
         public string Name { get; }
         public Vector3 Position { get; set; }
@@ -34,6 +42,11 @@ namespace ProjectCE.Core
         /// <summary>꺼지면 안 타고, 켜면 연료를 먹는다(횃불을 넣어 두면 꺼짐).</summary>
         public bool Enabled { get; set; } = true;
 
+        /// <summary>쉼터 밖에서 폭풍우를 맞는 중(FireWeather). 곧 꺼지고, 그동안 장작을 넣을 수 없다.</summary>
+        public bool Battered { get; set; }
+        /// <summary>비바람에 약해진 정도(1이면 그대로). 불꽃과 빛만 줄고 연료는 그대로다.</summary>
+        public float Dimming { get; set; } = 1f;
+
         public bool Burning => Enabled && Fuel > 0;
         public bool Lit => Burning || (Enabled && KeepsEmber);
 
@@ -44,7 +57,7 @@ namespace ProjectCE.Core
             {
                 if (!Enabled) return 0;
                 if (Fuel <= 0) return KeepsEmber ? EmberStrength : 0;
-                return Mathf.Lerp(.3f, 1, Mathf.Clamp01(Fuel / WarnSeconds));
+                return Mathf.Lerp(.3f, 1, Mathf.Clamp01(Fuel / WarnSeconds)) * Dimming;
             }
         }
 
@@ -79,16 +92,37 @@ namespace ProjectCE.Core
             return Fuel <= 0;
         }
 
+        // 폭풍우에 꺼지는 빠르기. 남은 연료에 비례하는 몫과 일정한 몫이 있어, 가득 찬 불(20분)은 20초쯤, 갓 피운 불(3분)은 13초쯤에 꺼진다.
+        private const float BatterSeconds = 4f, BatterFuel = 2f;
+
+        /// <summary>
+        /// 폭풍우에 불이 꺼져 간다. 다 꺼진 순간 true. 연료만으로 정해지므로, 연료를 방장이 맞춰 주는 멀티에서도 PC마다 어긋나지 않는다.
+        /// </summary>
+        public bool Batter(float dt) => Tick(dt * (Fuel / BatterSeconds + BatterFuel));
+
         public void SetFuel(float seconds) => Fuel = Mathf.Clamp(seconds, 0, MaxFuel);
 
-        /// <summary>장작을 넣을 수 있는 개수(가득 차면 0).</summary>
-        public int WoodSpace => Feedable ? Mathf.FloorToInt((MaxFuel - Fuel) / WoodSeconds + .001f) : 0;
+        /// <summary>장작을 넣을 수 있는 개수(가득 차거나 폭풍우를 맞는 중이면 0).</summary>
+        public int WoodSpace => SpaceFor(ResourceType.Wood);
+
+        /// <summary>이 땔감을 넣을 수 있는 개수. 땔감이 아니면 0.</summary>
+        public int SpaceFor(ResourceType type)
+        {
+            float each = SecondsOf(type);
+            return each > 0 && Feedable && !Battered ? Mathf.FloorToInt((MaxFuel - Fuel) / each + .001f) : 0;
+        }
+
+        /// <summary>넣을 자리가 없는 까닭.</summary>
+        public string FullText => Battered ? "폭풍우 때문에 불이 안 붙어요. 쉼터(지붕과 벽 3면) 안에서만 피울 수 있어요" : "장작이 가득해요";
 
         /// <summary>장작 count개를 넣는다. 실제로 넣은 개수를 돌려준다.</summary>
-        public int AddWood(int count)
+        public int AddWood(int count) => Add(ResourceType.Wood, count);
+
+        /// <summary>땔감(장작·상한 음식) count개를 넣는다. 실제로 넣은 개수를 돌려준다.</summary>
+        public int Add(ResourceType type, int count)
         {
-            int put = Mathf.Min(count, WoodSpace);
-            if (put > 0) Fuel = Mathf.Min(MaxFuel, Fuel + put * WoodSeconds);
+            int put = Mathf.Min(count, SpaceFor(type));
+            if (put > 0) Fuel = Mathf.Min(MaxFuel, Fuel + put * SecondsOf(type));
             return put;
         }
 
@@ -122,13 +156,6 @@ namespace ProjectCE.Core
                 if (gap.sqrMagnitude <= r * r) return true;
             }
             return false;
-        }
-
-        /// <summary>"1분 40초" 같은 남은 연료 표시.</summary>
-        public static string Duration(float seconds)
-        {
-            int s = Mathf.CeilToInt(seconds);
-            return s >= 60 ? s / 60 + "분" + (s % 60 > 0 ? " " + s % 60 + "초" : "") : s + "초";
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]

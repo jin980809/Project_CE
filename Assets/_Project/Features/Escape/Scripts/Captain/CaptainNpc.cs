@@ -132,9 +132,7 @@ namespace ProjectCE.Features.Escape
         /// <summary>비행기를 고쳤지만 방장이 아닌 사람이 말을 걸었을 때.</summary>
         public void SayWaitForHost() => Say(T.Format(EscapeFuel.Ready ? T.StatusReadyLine : T.StatusWaitHostLine, EscapeFuel.CansPoured));
 
-        public void SayFull() => Say(T.Format(T.FullLine, EscapeFuel.CansPoured));
-
-        private void OnPoured(FuelCan can, float liters, int slot)
+        private void OnPoured(FuelCan can, int slot)
         {
             int cans = EscapeFuel.CansPoured;
             string line;
@@ -228,7 +226,7 @@ namespace ProjectCE.Features.Escape
             if (_hasWingStand) return true;
             var plane = EscapePlane.Current;
             if (plane == null || !plane.TryGetWing(out _wing)) return false;
-            var water = FindWater();
+            var water = EscapeWorld.Water;
             var flat = _wing - _home;
             flat.y = 0f;
             float length = flat.magnitude - WingStandOff;
@@ -243,13 +241,6 @@ namespace ProjectCE.Features.Escape
             _wingStand = stand;
             _hasWingStand = true;
             return true;
-        }
-
-        private static IWaterMap FindWater()
-        {
-            foreach (var behaviour in FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None))
-                if (behaviour is IWaterMap water) return water;
-            return null;
         }
 
         // ---- 애니메이션 ----

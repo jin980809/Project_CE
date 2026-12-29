@@ -118,7 +118,14 @@ namespace ProjectCE.Features.Hunting
                     LeaveRaft(true);
                     return false;
                 }
-                ridingRaft.Steer(this, controls ? HuntInput.Move : Vector2.zero, dt);
+                var row = controls ? HuntInput.Move : Vector2.zero;
+                // 갑판에 뛰어 올라오는 것은 막지 않고, 정원을 넘으면 노를 저어도 나아가지 않는다.
+                if (row != Vector2.zero && OthersOn(ridingRaft) >= RaftSeats)
+                {
+                    row = Vector2.zero;
+                    RaftFull();
+                }
+                ridingRaft.Steer(this, row, dt);
                 TeleportPlayer(ridingRaft.Seat);
                 _player.rotation = ridingRaft.transform.rotation;
                 return true;
@@ -145,6 +152,11 @@ namespace ProjectCE.Features.Hunting
             raftOffer.Show(InteractFacing.DistanceTo(raftEdge) < .2f ? nearRaft.Seat : raftEdge);
             if (!raftOffer.Wins || !HuntInput.InteractTapped) return false;
             HuntInput.ConsumeInteract();
+            if (FieldRaft.DeckAround(_player.position) != nearRaft && OthersOn(nearRaft) >= RaftSeats)
+            {
+                RaftFull();
+                return false;
+            }
             if (nearRaft.Occupied)
             {
                 Physics.SyncTransforms();
@@ -159,6 +171,26 @@ namespace ProjectCE.Features.Hunting
             TeleportPlayer(ridingRaft.Seat);
             _player.rotation = ridingRaft.transform.rotation;
             return true;
+        }
+
+        // ---- 정원 (12-28 사용자: 한 척에 3명까지, 시트 RaftMaxRiders)
+        static int RaftSeats => GameTables.ConfigOrNull("RaftMaxRiders") ?? 3;
+        float raftFullAt;
+
+        // 그 뗏목에 있는 다른 사람 수(서 있거나 누워 있거나 업힌 사람 모두).
+        int OthersOn(FieldRaft raft)
+        {
+            int count = 0;
+            foreach (var ally in allies)
+                if (FieldRaft.DeckAround(ally.Root != null ? ally.Root.position : ally.Position) == raft) count++;
+            return count;
+        }
+
+        void RaftFull()
+        {
+            if (Time.time < raftFullAt) return;
+            raftFullAt = Time.time + 2f;
+            camp.Notify("뗏목에는 " + RaftSeats + "명까지 탈 수 있어요");
         }
 
         void LeaveRaft(bool standOnDeck)

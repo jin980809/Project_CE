@@ -35,15 +35,18 @@ namespace ProjectCE.Features.Hunting
             if (material != null)
             {
                 var outfit = model.transform.Find(SurvivorOutfit.ObjectName);
+                var pack = model.transform.Find(SurvivorPack.ObjectName);
                 foreach (var renderer in model.GetComponentsInChildren<Renderer>(true))
                 {
                     if (outfit != null && renderer.transform.IsChildOf(outfit)) continue;
+                    if (pack != null && renderer.transform.IsChildOf(pack)) continue;
                     var shared = renderer.sharedMaterials;
                     for (int i = 0; i < shared.Length; i++) shared[i] = material;
                     renderer.sharedMaterials = shared.Length > 0 ? shared : new[] { material };
                 }
             }
             SurvivorOutfit.Wear(model);
+            SurvivorPack.Wear(model);
         }
 
         /// <summary>

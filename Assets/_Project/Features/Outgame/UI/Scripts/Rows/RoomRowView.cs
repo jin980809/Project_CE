@@ -28,7 +28,7 @@ namespace ProjectCE.Features.Outgame
             Write(_access, room.Locked ? "비공개" : "공개");
             Write(_players, $"{room.CurrentPlayers} / {room.MaxPlayers}");
             Write(_days, $"{room.DaysSurvived}일");
-            Write(_state, room.InProgress ? "진행 중" : "대기 중");
+            Write(_state, room.InProgress ? "진행 중" : "출발 대기 중");
             if (_joinedBadge != null)
             {
                 _joinedBadge.SetActive(room.Joined);

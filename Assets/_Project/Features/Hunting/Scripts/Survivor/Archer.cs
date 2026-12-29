@@ -56,6 +56,16 @@ namespace ProjectCE.Features.Hunting
         // about 1.5cm off the body.
         static readonly Vector3 BackGrip = new Vector3(0, 1.10f, -.195f), BackLimb = new Vector3(-.55f, 1, 0),
             BackBulge = new Vector3(-1, -.55f, 0);
+        // 배낭을 메면(12-23) 배낭 뒷면에 건다. 기준 자세에서 발밑을 원점으로 잰 활 한가운데와 회전(요청서 3장).
+        // 활은 위 끝이 오른쪽으로 기울고, 나무가 왼쪽 위로 불룩하다. 손에서 등으로 갈 때 활의 위아래가 뒤집혀 있으므로
+        // 그대로 걸리게 뒤집어 건다(위아래 모양이 거의 같다).
+        static readonly Vector3 PackPoint = new Vector3(0, 1.140f, -.394f);
+        static readonly Quaternion PackTurn = Quaternion.Euler(1, 0, -36) * Quaternion.LookRotation(Vector3.left, Vector3.down);
+        // 넣고 꺼낼 때(12-23) 활을 놓는 순간 손목이 가는 곳(배낭 덮개 바로 뒤)과, 활이 배낭을 뚫지 않게 뒤로 돌아가는 거리(m).
+        static readonly Vector3 PackHand = new Vector3(-.03f, 1.50f, -.33f);
+        const float PackSwing = .12f;
+        // 손이 배낭으로 가기 시작하는 때, 활이 손을 떠나는 때, 배낭에 걸리는 때, 손이 평소 동작으로 돌아오는 때(초).
+        const float PackLeave = .26f, PackRelease = .42f, PackLaid = .60f, PackBack = .70f;
         // Putting the bow away or taking it out: how long it takes.
         const float SwitchSeconds = 1.14f;
         // Putting the bow away, in the user's keyed poses (2026-12-02). Each row: time in seconds, then the
@@ -131,6 +141,10 @@ namespace ProjectCE.Features.Hunting
         // The bow on the back: the grip in UpperChest space and the bow's turn relative to that bone.
         Vector3 backGrip;
         Quaternion backTurn;
+        // 배낭이 없으면(모델을 못 찾음) 예전처럼 등에 멘다.
+        readonly SurvivorPack pack;
+        // 당기지 않은 활 모양의 한가운데(활 기준).
+        readonly Vector3 bowCenter;
         // Putting away / taking out: 0 to 1 while it happens, and which way. Running with the bow: how far into that pose.
         float switching = -1, running;
         // How far this frame's pose is the running carry, for closing the left fist after the clip's finger curl.
@@ -258,6 +272,8 @@ namespace ProjectCE.Features.Hunting
             var onBack = Quaternion.LookRotation(player.TransformDirection(BackBulge), player.TransformDirection(BackLimb));
             backGrip = upperChest.InverseTransformPoint(player.TransformPoint(BackGrip));
             backTurn = Quaternion.Inverse(upperChest.rotation) * onBack;
+            pack = SurvivorPack.Of(player);
+            bowCenter = bowMesh.bounds.center;
         }
 
         // 활을 가지고 있지 않으면 등의 활도 보이지 않게 한다(퀵슬롯 방식에서 활을 만들기 전).
@@ -870,9 +886,14 @@ namespace ProjectCE.Features.Hunting
 
         void OnBack() => bow.SetPositionAndRotation(BackOrigin(out var turn), turn);
 
-        // Where the bow's origin goes on the back (and its turn), so that its grip sits at backGrip.
+        // Where the bow's origin goes on the back (and its turn), so that its grip sits at backGrip (or its middle on the pack).
         Vector3 BackOrigin(out Quaternion turn)
         {
+            if (pack != null)
+            {
+                pack.Place(PackPoint, PackTurn, out var middle, out turn);
+                return middle - turn * bowCenter;
+            }
             turn = upperChest.rotation * backTurn;
             return upperChest.TransformPoint(backGrip) - turn * Grip;
         }
@@ -885,11 +906,38 @@ namespace ProjectCE.Features.Hunting
             // Seconds into putting it away (taking it out runs the same time backwards).
             float there = (toBack ? switching : 1 - switching) * SwitchSeconds;
             StowPose(there);
+            if (pack != null) HandToPack(there);
             HoldBow(Quaternion.identity, 0, HeldReach);
-            if (there <= StowRelease) return;
+            float release = pack != null ? PackRelease : StowRelease, end = pack != null ? PackLaid : StowLaid;
+            if (there <= release) return;
             var backAt = BackOrigin(out var backTurnNow);
-            float laid = Mathf.SmoothStep(0, 1, (there - StowRelease) / (StowLaid - StowRelease));
-            bow.SetPositionAndRotation(Vector3.Lerp(bow.position, backAt, laid), Quaternion.Slerp(bow.rotation, backTurnNow, laid));
+            float laid = Mathf.SmoothStep(0, 1, (there - release) / (end - release));
+            var turn = Quaternion.Slerp(bow.rotation, backTurnNow, laid);
+            if (pack == null)
+            {
+                bow.SetPositionAndRotation(Vector3.Lerp(bow.position, backAt, laid), turn);
+                return;
+            }
+            // 배낭에 거는 활은 한가운데를 기준으로 옮긴다. 곧장 가면 배낭과 어깨를 뚫으므로 뒤로 돌아간다.
+            pack.Place(Vector3.zero, Quaternion.identity, out _, out var packTurn);
+            var middle = Vector3.Lerp(bow.TransformPoint(bowCenter), backAt + backTurnNow * bowCenter, laid)
+                + packTurn * Vector3.back * (PackSwing * Mathf.Sin(laid * Mathf.PI));
+            bow.SetPositionAndRotation(middle - turn * bowCenter, turn);
+        }
+
+        // 활을 놓을 때 왼손을 배낭 덮개 뒤까지 뻗는다. 손이 향한 방향은 StowKeys 자세 그대로 둔다.
+        void HandToPack(float there)
+        {
+            float weight = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(PackLeave, PackRelease, there))
+                * (1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(PackLaid - .1f, PackBack, there)));
+            if (weight <= 0) return;
+            pack.Place(PackHand, Quaternion.identity, out var goal, out _);
+            var facing = left.hand.rotation;
+            var elbow = left.lower.position - left.upper.position;
+            Solve(left, Vector3.Lerp(left.hand.position, goal, weight), elbow, out var joint, out var end, out _);
+            left.upper.rotation = Quaternion.FromToRotation(left.lower.position - left.upper.position, joint - left.upper.position) * left.upper.rotation;
+            left.lower.rotation = Quaternion.FromToRotation(left.hand.position - left.lower.position, end - left.lower.position) * left.lower.rotation;
+            left.hand.rotation = facing;
         }
 
         // Turns the left arm into the StowKeys pose for this many seconds into the switch, on top of the clip pose.

@@ -20,7 +20,7 @@ namespace ProjectCE.Core
         public static LieSpot Mine { get; set; }
 
         /// <summary>이 거리(m) 안(가장자리에서)에서 E로 눕는다.</summary>
-        public float Reach { get; private set; } = 1.3f;
+        public float Reach { get; private set; } = 1.5f;
 
         /// <summary>다른 PC의 사람이 누워 있으면 true(한 침대에 한 명).</summary>
         public bool Taken { get; set; }

@@ -8,7 +8,7 @@ namespace ProjectCE.Features.Hunting
     // - 게: 바닷가 모래, 옆으로 걷다가 가까이 오면 재빨리 달아난다. 맨손(E)으로 잡거나 화살·창으로 잡는다.
     //   맨손으로 산 게를 잡으면 CrabPinch 확률로 집게에 찔려 출혈.
     // - 상어: 섬에서 멀리 떨어진 깊은 바다(SharkDepth 이상)에만 산다. 생존자가 그 바다에서 헤엄치면 다가와 문다(출혈).
-    //   화살·창에 SharkHealth번 맞으면 죽어 배를 위로 뒤집으며 수면 가까이 떠오르고, 다가가 E로 고기를 얻는다.
+    //   무기 데미지를 합쳐 SharkHealth만큼 맞으면 죽어 배를 위로 뒤집으며 수면 가까이 떠오르고, 다가가 E로 고기를 얻는다.
     // - 개구리·달팽이·나비·거위·독사: 12-15 사용자 요청으로 보류(Counts 0). 움직임 코드는 다시 쓸 수 있게 남겨 둔다.
     // 생존자 둘레에서만 만들고 멀어지면 없앤다. 게는 멀티에서 PC마다 따로 움직인다(나무 위 다람쥐·새처럼 맞추지 않음).
     // 상어(12-17 플레이테스트: 사람마다 다른 상어가 보였다)는 방장이 만들고 움직인다. 방장은 모든 사람(SharkPrey) 둘레에 한 마리씩 두고,
@@ -33,10 +33,16 @@ namespace ProjectCE.Features.Hunting
         {
             /// <summary>그 자리의 땅(연못 물 위는 아님). 없으면 false.</summary>
             public System.Func<Vector3, (bool ok, Vector3 point)> Land;
+            /// <summary>몸을 그 자리로 옮길 때 딛는 땅. 깔아 둔 묶음 바닥에도 올라선다.</summary>
+            public System.Func<Transform, Vector3, (bool ok, Vector3 point)> Step;
+            /// <summary>바닥에 오르내리는 높이를 고르게 한 다음 자리.</summary>
+            public System.Func<Transform, Vector3, Vector3> Ease;
             /// <summary>나무·바위에 막히면 true.</summary>
             public System.Func<Vector3, bool> Blocked;
             /// <summary>그 자리·눈높이의 동물이 사람을 알아챌 수 있으면 true(사이에 물체가 없음).</summary>
             public System.Func<Vector3, float, Vector3, bool> Aware;
+            /// <summary>해안의 게 자리(모든 PC에서 같은 순서).</summary>
+            public System.Func<IReadOnlyList<Vector3>> CrabSpots;
             /// <summary>생존자가 물림: 물린 자리, 밀려나는 방향·비율, 피해. 들어갔으면 true.</summary>
             public System.Func<Vector3, Vector3, float, bool> Bite;
             /// <summary>독사에게 물렸을 때 중독.</summary>
@@ -61,7 +67,10 @@ namespace ProjectCE.Features.Hunting
         internal enum Kind { Crab, Frog, Snail, Butterfly, Goose, Viper, Shark }
 
         // 종류마다 생존자 둘레에 두는 수. 개구리·달팽이·나비·거위·독사는 보류(0).
-        static readonly int[] Counts = { 4, 0, 0, 0, 0, 0, 1 };
+        static readonly int[] Counts = { 0, 0, 0, 0, 0, 0, 1 };
+        // 게는 해안 정해진 자리(Hooks.CrabSpots)에 2마리씩(12-28). 자리에서 돌아다니는 거리, 사람이 이 안(m)에 오면 만들고 더 멀어지면 치운다.
+        public const int CrabsPerSpot = 2;
+        const float CrabRoam = 10, CrabScatter = 5, CrabShow = 70, CrabHide = 85;
         // 만드는 거리(m). 모두에게서 Despawn보다 멀면 없앤다. 상어는 먼바다에 있어서 더 멀리까지 둔다.
         const float SpawnNear = 14, SpawnFar = 40, Despawn = 60, SpawnEvery = .7f;
         const float SharkSpawnNear = 30, SharkSpawnFar = 80, SharkDespawn = 110;
@@ -84,8 +93,8 @@ namespace ProjectCE.Features.Hunting
         const float SharkEdge = .75f, LungeWaitMin = 7, LungeWaitMax = 12;
         // 가라앉아 겨누는 시간(이때 알리므로 피할 수 있다), 솟는 시간, 떠 있는 시간, 떨어지는 시간(초), 치켜드는 각도.
         const float LungeAim = .9f, LungeRise = .3f, LungeHold = .2f, LungeFall = .7f, LungePitch = 40;
-        // 사냥: 체력(화살 1, 창 2), 맨손으로 잡는 거리, 산 게를 잡다 찔릴 확률, 죽은 상어에게서 고기를 얻는 거리.
-        const int CrabHealth = 1, SharkHealth = 6;
+        // 사냥: 체력(게는 화살 1·창 2, 상어는 무기 데미지: 화살 20 8번·던진 창 25 6번, GDD 6-3), 맨손으로 잡는 거리, 산 게를 잡다 찔릴 확률, 죽은 상어에게서 고기를 얻는 거리.
+        const int CrabHealth = 1, SharkHealth = 150;
         public const float CatchReach = 1.4f, SharkReach = 4f, CrabPinch = .05f;
         // 맞을 판정 크기(모델 크기 1 기준, m). 게는 공, 상어는 꼬리~주둥이 캡슐.
         const float CrabRadius = .2f, SharkTail = 2.4f, SharkNose = 1.8f, SharkRadius = .75f;
@@ -113,6 +122,9 @@ namespace ProjectCE.Features.Hunting
             internal Quaternion lungeTurn;
             internal bool lungeBit, lungeWarned, breached;
             internal float health;
+            // 게 자리 번호(CrabStock)와 그 자리. 게가 아니면 -1.
+            internal int slot = -1;
+            internal Vector3 home;
             // 상어: 성난 남은 시간, 출혈 남은 시간(방장), 참가자 화면의 출혈 여부, 다음 피까지, 방금 맞아 피가 터질 차례.
             internal float anger, bleedLeft, dripClock;
             internal bool netBleeding, bloodBurst;
@@ -174,7 +186,8 @@ namespace ProjectCE.Features.Hunting
                 bool shark = c.kind == Kind.Shark;
                 // 참가자 화면의 상어는 방장이 치울 때까지 둔다. 방장 상어는 모든 사람에게서 멀어야 치운다.
                 bool gone = !c.body || night && c.kind == Kind.Butterfly
-                    || !c.remote && (shark ? FarFromAll(c.body.position, SharkDespawn) : Flat(c.body.position - player).sqrMagnitude > Despawn * Despawn);
+                    || !c.remote && (shark ? FarFromAll(c.body.position, SharkDespawn) : c.kind == Kind.Crab ? Flat(c.body.position - player).sqrMagnitude > CrabHide * CrabHide
+                        : Flat(c.body.position - player).sqrMagnitude > Despawn * Despawn);
                 if (gone)
                 {
                     Remove(i);
@@ -200,6 +213,7 @@ namespace ProjectCE.Features.Hunting
             }
             if ((spawnClock -= dt) > 0) return;
             spawnClock = SpawnEvery;
+            TickCrabs(player);
             for (int k = 0; k < Counts.Length; k++)
             {
                 var kind = (Kind)k;
@@ -218,6 +232,34 @@ namespace ProjectCE.Features.Hunting
             foreach (var p in prey)
                 if (Flat(at - p.Position).sqrMagnitude <= far * far) return false;
             return true;
+        }
+
+        // 자리마다 2마리. 누가 잡았으면(다른 PC 포함) 이틀 뒤까지 비워 둔다.
+        void TickCrabs(Vector3 player)
+        {
+            var spots = hooks.CrabSpots?.Invoke();
+            if (spots == null || spots.Count == 0) return;
+            for (int i = critters.Count - 1; i >= 0; i--)
+                if (critters[i].kind == Kind.Crab && !critters[i].dead && (critters[i].slot >= CrabStock.Count || !CrabStock.Available(critters[i].slot))) Remove(i);
+            int count = Mathf.Min(CrabStock.Count, spots.Count * CrabsPerSpot);
+            for (int slot = 0; slot < count; slot++)
+            {
+                var home = spots[slot / CrabsPerSpot];
+                if (Flat(home - player).sqrMagnitude > CrabShow * CrabShow || !CrabStock.Available(slot)) continue;
+                bool here = false;
+                foreach (var c in critters)
+                    if (c.slot == slot && !c.dead) here = true;
+                if (here) continue;
+                for (int attempt = 0; attempt < 6; attempt++)
+                {
+                    var around = Random.insideUnitCircle * CrabScatter;
+                    if (!Place(Kind.Crab, home + new Vector3(around.x, 0, around.y), out var point, out _)) continue;
+                    var crab = Spawn(Kind.Crab, point, false);
+                    crab.slot = slot;
+                    crab.home = home;
+                    break;
+                }
+            }
         }
 
         // 방장·혼자: 사람마다 둘레(SharkSpawnFar)에 상어가 Counts만큼 있게 한다. 여럿이 모여 있으면 한 마리를 같이 본다.
@@ -291,7 +333,7 @@ namespace ProjectCE.Features.Hunting
             }
         }
 
-        void Spawn(Kind kind, Vector3 at, bool floating)
+        Critter Spawn(Kind kind, Vector3 at, bool floating)
         {
             var body = new GameObject("Pack " + kind).transform;
             body.SetParent(parent, false);
@@ -317,6 +359,7 @@ namespace ProjectCE.Features.Hunting
             critters.Add(c);
             // 방장: 상어에 번호를 붙여 참가자에게 알린다.
             if (kind == Kind.Shark && hooks.SharkSpawned != null) c.netId = hooks.SharkSpawned(c);
+            return c;
         }
 
         // 다른 짐승(늑대·사슴·멧돼지)과 같은 흰 깜빡임. 상어는 물속에 있어서 물 아래로도 보이게 한다.
@@ -415,7 +458,7 @@ namespace ProjectCE.Features.Hunting
         }
 
         /// <summary>방장·혼자: 상어가 맞았다(화살 1, 창 2). 죽었으면 true.</summary>
-        public bool HurtShark(Critter c, int damage, Vector3 from)
+        public bool HurtShark(Critter c, float damage, Vector3 from)
         {
             if (c == null || c.dead || c.remote) return false;
             Hurt(c, damage, from);
@@ -529,13 +572,14 @@ namespace ProjectCE.Features.Hunting
             return true;
         }
 
-        void Hurt(Critter c, int damage, Vector3 from)
+        void Hurt(Critter c, float damage, Vector3 from)
         {
             c.health -= damage;
             if (c.health <= 0)
             {
                 c.dead = true;
                 c.motion.Play("DIE", true);
+                if (c.slot >= 0) CrabStock.Take(c.slot);
                 if (c.kind == Kind.Shark) SharkDownNotice(c);
                 return;
             }
@@ -612,6 +656,8 @@ namespace ProjectCE.Features.Hunting
             var c = Find(player, out int index);
             if (c == null) return Catch.None;
             var what = c.kind == Kind.Shark ? Catch.Shark : c.dead ? Catch.DeadCrab : Catch.Crab;
+            // 화살에 죽은 게는 죽을 때 이미 알렸다.
+            if (c.slot >= 0 && !c.dead) CrabStock.Take(c.slot);
             Remove(index);
             return what;
         }
@@ -678,7 +724,9 @@ namespace ProjectCE.Features.Hunting
                 if ((c.timer -= dt) > 0) return;
                 c.timer = Random.Range(2f, 6f);
                 var step = Random.insideUnitCircle * WanderRange;
-                c.goal = c.body.position + new Vector3(step.x, 0, step.y);
+                // 게는 제 자리에서 멀어지면 돌아온다.
+                bool strayed = c.kind == Kind.Crab && Flat(c.body.position - c.home).sqrMagnitude > CrabRoam * CrabRoam;
+                c.goal = (strayed ? Vector3.MoveTowards(c.body.position, c.home, WanderRange) : c.body.position) + new Vector3(step.x, 0, step.y) * (strayed ? .3f : 1);
                 return;
             }
             float speed = c.fleeing ? RunSpeed[k] : WalkSpeed[k];
@@ -696,7 +744,7 @@ namespace ProjectCE.Features.Hunting
             }
             else
             {
-                var land = hooks.Land(next);
+                var land = hooks.Step(c.body, next);
                 if (!land.ok || hooks.Blocked(land.point) || water != null && water.TryGetPondColumn(land.point, out _, out float depth) && depth > .15f)
                 {
                     // 막히면 다른 곳을 고른다.
@@ -704,7 +752,7 @@ namespace ProjectCE.Features.Hunting
                     c.fleeing = false;
                     return;
                 }
-                next = land.point;
+                next = hooks.Ease(c.body, land.point);
                 c.motion.Play(c.fleeing && c.motion.Has("RUN") ? "RUN" : "WALK");
             }
             c.body.position = next;

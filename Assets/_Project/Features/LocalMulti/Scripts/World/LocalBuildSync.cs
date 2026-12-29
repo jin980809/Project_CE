@@ -60,12 +60,14 @@ namespace ProjectCE.Features.LocalMulti
         private void Awake()
         {
             Instance = this;
+            PlacedCampfire.Reclaimed += OnFireReclaimed;
             _nextId = (long)Random.Range(0, 1 << 20) << 16;
         }
 
         private void OnDestroy()
         {
             if (Instance == this) Instance = null;
+            PlacedCampfire.Reclaimed -= OnFireReclaimed;
         }
 
         private ConstructionController Controller => _controller != null ? _controller : _controller = FindFirstObjectByType<ConstructionController>();
@@ -328,7 +330,17 @@ namespace ProjectCE.Features.LocalMulti
                 }
         }
 
-        // 방장이 내가 피운 모닥불을 거절했다. 다른 PC에는 없는 불이므로 내 섬에서도 치운다(재료 없이, 작업대·사다리 거절과 같게).
+        // 방장 PC에서 모닥불이 회수됐다(방장이 했거나 참가자 부탁을 들어줌). 참가자에게 치우라고 알린다.
+        private void OnFireReclaimed(FireSource fire)
+        {
+            if (!_fireIds.TryGetValue(fire, out long id)) return;
+            _fires.Remove(id);
+            _fireIds.Remove(fire);
+            _fireFuel.Remove(fire);
+            if (NetworkServer.active) NetworkServer.SendToReady(new Msg.FireRemoved { Id = id });
+        }
+
+        // 방장이 내가 피운 모닥불을 거절했거나, 누가 회수했다. 재료 없이 치운다(재료는 방장이 떨어뜨림).
         private void ApplyFireRemoved(long id)
         {
             if (!_fires.TryGetValue(id, out var fire)) return;
@@ -338,7 +350,7 @@ namespace ProjectCE.Features.LocalMulti
             _fireFuel.Remove(fire);
             var field = FindFirstObjectByType<IslandField>();
             if (field == null || !field.RemoveCampfire(fire))
-                Debug.LogWarning($"[LocalMulti] 방장이 거절한 모닥불 {id}을 치우지 못했어요.");
+                Debug.LogWarning($"[LocalMulti] 없어진 모닥불 {id}을 치우지 못했어요.");
         }
 
         private Msg.FireFuel FuelMessage()
@@ -681,6 +693,16 @@ namespace ProjectCE.Features.LocalMulti
             NetworkServer.SendToReady(msg);
         }
 
+        private const int SpoiledPerWood = (int)(FireSource.WoodSeconds / FireSource.SpoiledSeconds);
+
+        private static void ReturnFuel(NetworkConnectionToClient conn, ResourceType type, int amount)
+        {
+            if (amount <= 0) return;
+            HostAuthority.HostAuthorityServer.Granted(conn, type, amount);
+            // 시설 칸에서 돌려받을 때와 같은 메시지(받는 쪽은 가방에 넣고, 가득 차면 발밑에 놓음).
+            conn.Send(new LocalStationMessages.StationReturn { Type = (int)type, Amount = amount });
+        }
+
         private static void OnServerFireFed(NetworkConnectionToClient conn, Msg.FireFed msg)
         {
             // 방장 자신이 넣은 장작은 이미 방장 불에 들어가 있다.
@@ -690,14 +712,11 @@ namespace ProjectCE.Features.LocalMulti
             // 방장 판정(C5): 불에 손이 닿는지. 멀면 넣지 않는다(방장 연료 알림이 그 사람 불을 되돌린다). 최대치는 SetFuel이 막는다.
             if (!HostAuthority.HostAuthorityServer.InReach(conn, fire.Position, HostAuthority.ReachRule.Fire, "장작 넣기"))
             {
-                // 그 사람 PC에서는 장작이 이미 가방에서 빠졌다. 돌려주지 않으면 장작만 잃고 불은 방장 값으로 돌아간다.
-                int wood = Mathf.Clamp(Mathf.RoundToInt(Mathf.Max(0f, msg.Seconds) / FireSource.WoodSeconds), 0, MaxReturnedWood);
-                if (wood > 0)
-                {
-                    HostAuthority.HostAuthorityServer.Granted(conn, ResourceType.Wood, wood);
-                    // 시설 칸에서 돌려받을 때와 같은 메시지(받는 쪽은 가방에 넣고, 가득 차면 발밑에 놓음).
-                    conn.Send(new LocalStationMessages.StationReturn { Type = (int)ResourceType.Wood, Amount = wood });
-                }
+                // 그 사람 PC에서는 땔감이 이미 가방에서 빠졌다. 돌려주지 않으면 땔감만 잃고 불은 방장 값으로 돌아간다.
+                // 늘어난 시간만 오므로 상한 음식(30초) 단위로 세고, 장작만큼 되는 것은 장작으로 본다.
+                int spoiled = Mathf.Clamp(Mathf.RoundToInt(Mathf.Max(0f, msg.Seconds) / FireSource.SpoiledSeconds), 0, MaxReturnedWood * SpoiledPerWood);
+                ReturnFuel(conn, ResourceType.Wood, spoiled / SpoiledPerWood);
+                ReturnFuel(conn, ResourceType.SpoiledFood, spoiled % SpoiledPerWood);
                 return;
             }
             fire.SetFuel(fire.Fuel + Mathf.Max(0f, msg.Seconds));

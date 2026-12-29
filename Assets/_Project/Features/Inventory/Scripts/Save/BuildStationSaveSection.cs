@@ -8,7 +8,7 @@ using UnityEngine;
 namespace ProjectCE.Features.Inventory
 {
     /// <summary>
-    /// 저장 칸 "build.stations": 증류기(자리 + 안의 것)와 모닥불에 올려 둔 음식. 칸마다 돌아간 시간도 담아 이어서 익는다.
+    /// 저장 칸 "build.stations": 증류기(자리 + 안의 것)와 모닥불에 올려 둔 음식·냄비. 칸마다 돌아간 시간도 담아 이어서 익는다.
     /// 모닥불 자체(자리·연료)는 "build.fires"가 먼저 되살린다(Id 순서). 여기서는 같은 자리의 모닥불을 찾아 음식만 올린다.
     /// 물건 종류는 이름("SeaWater")으로 적는다(<see cref="GroundItemSaveSection"/>과 같은 까닭).
     /// 멀티: 증류기는 LocalStationSync가 새로 생긴 것을 찾아 알리고, 아침으로 되돌린 뒤의 칸 내용은 MorningRollback이 보낸다.
@@ -22,7 +22,8 @@ namespace ProjectCE.Features.Inventory
 
         public string Id => "build.stations";
 
-        public int Version => 1;
+        // 2: 모닥불 냄비(pot) 추가. 1로 저장한 섬은 냄비 없이 되살린다.
+        public int Version => 2;
 
         public int Order => SaveOrder.Build;
 
@@ -44,7 +45,8 @@ namespace ProjectCE.Features.Inventory
             {
                 if (station == null || station.Kind != ProcessStation.NetKind.Campfire) continue;
                 var slots = ReadSlots(station);
-                if (slots.Count > 0) save.Fires.Add(new StationEntry { P = SaveVectors.Write(station.Position), Slots = slots });
+                var pot = ReadPot(station.Pot);
+                if (slots.Count > 0 || pot != null) save.Fires.Add(new StationEntry { P = SaveVectors.Write(station.Position), Slots = slots, Pot = pot });
             }
             return JToken.FromObject(save);
         }
@@ -81,11 +83,44 @@ namespace ProjectCE.Features.Inventory
                 }
                 filled.Add(station);
                 WriteSlots(station, entry.Slots);
+                WritePot(station.Pot, entry.Pot);
             }
 
             // 저장본에서 비어 있던 모닥불은 지금 올라간 음식을 치운다. 남겨 두면 되돌아온 가방과 겹쳐 음식이 두 배가 된다.
             foreach (var station in ProcessStation.All)
-                if (station != null && station.Kind == ProcessStation.NetKind.Campfire && !filled.Contains(station)) WriteSlots(station, null);
+                if (station != null && station.Kind == ProcessStation.NetKind.Campfire && !filled.Contains(station))
+                {
+                    WriteSlots(station, null);
+                    WritePot(station.Pot, null);
+                }
+        }
+
+        // 달지 않은 냄비는 저장하지 않는다(null).
+        private static PotEntry ReadPot(CookingPot pot)
+        {
+            if (pot == null || pot.Now == CookingPot.Phase.None) return null;
+            var state = pot.Read();
+            var entry = new PotEntry { Side = state.Installed ? (int?)null : state.Side, Elapsed = state.Elapsed, Left = state.Left };
+            foreach (int item in state.Items) entry.Items.Add(item >= 0 ? ((ResourceType)item).ToString() : null);
+            return entry;
+        }
+
+        private static void WritePot(CookingPot pot, PotEntry entry)
+        {
+            if (pot == null) return;
+            var items = new int[CookingPot.SlotCount];
+            for (int i = 0; i < items.Length; i++)
+            {
+                items[i] = -1;
+                string name = entry?.Items != null && i < entry.Items.Count ? entry.Items[i] : null;
+                if (string.IsNullOrEmpty(name)) continue;
+                if (Enum.TryParse(name, out ResourceType type)) items[i] = (int)type;
+                else Debug.LogWarning($"[Save] build.stations: 냄비의 {i}칸({name})을 읽지 못해 비웁니다.");
+            }
+            pot.Apply(new CookingPot.State
+            {
+                Installed = entry != null && !entry.Side.HasValue, Side = entry?.Side ?? -1, Items = items, Elapsed = entry?.Elapsed ?? 0f, Left = entry?.Left ?? 0,
+            });
         }
 
         private static List<SlotEntry> ReadSlots(ProcessStation station)
@@ -131,13 +166,13 @@ namespace ProjectCE.Features.Inventory
             return best;
         }
 
-        /// <summary>파일 모양: {"distillers":[{"uid":8,"p":[..],"r":[..],"slots":[{"slot":0,"type":"SeaWater","count":1,"elapsed":12.5}]}], "fires":[{"p":[..],"slots":[..]}]}</summary>
+        /// <summary>파일 모양: {"distillers":[{"uid":8,"p":[..],"r":[..],"slots":[{"slot":0,"type":"SeaWater","count":1,"elapsed":12.5}]}], "fires":[{"p":[..],"slots":[..],"pot":{"items":["PondWater","Meat",null,null,null],"elapsed":20,"left":2}}]}</summary>
         private sealed class StationsSave
         {
             [JsonProperty("distillers")]
             public List<DistillerEntry> Distillers { get; set; } = new List<DistillerEntry>();
 
-            /// <summary>음식이 올라간 모닥불만.</summary>
+            /// <summary>음식이 올라갔거나 냄비를 단 모닥불만.</summary>
             [JsonProperty("fires")]
             public List<StationEntry> Fires { get; set; } = new List<StationEntry>();
         }
@@ -149,6 +184,28 @@ namespace ProjectCE.Features.Inventory
 
             [JsonProperty("slots")]
             public List<SlotEntry> Slots { get; set; } = new List<SlotEntry>();
+
+            /// <summary>모닥불에 단 냄비. 안 달았으면 없음.</summary>
+            [JsonProperty("pot", NullValueHandling = NullValueHandling.Ignore)]
+            public PotEntry Pot { get; set; }
+        }
+
+        private sealed class PotEntry
+        {
+            /// <summary>칸 순서(물, 재료 셋, 소금)대로 물건 이름. 빈 칸은 null.</summary>
+            [JsonProperty("items")]
+            public List<string> Items { get; set; } = new List<string>();
+
+            [JsonProperty("elapsed")]
+            public float Elapsed { get; set; }
+
+            /// <summary>불 옆에 내려놓은 쪽(<see cref="CookingPot.Side"/>). 불 위에 걸려 있으면 없음.</summary>
+            [JsonProperty("side", NullValueHandling = NullValueHandling.Ignore)]
+            public int? Side { get; set; }
+
+            /// <summary>남은 그릇 수.</summary>
+            [JsonProperty("left")]
+            public int Left { get; set; }
         }
 
         private sealed class DistillerEntry : StationEntry

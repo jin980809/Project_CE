@@ -17,6 +17,9 @@ namespace ProjectCE.Core
         /// <summary>통을 ground(바닥이 닿을 땅 위 점)에 yaw(°)로 내려놓는다. 이미 옮겨진 통이면 아무것도 하지 않는다.</summary>
         public static Action<GameObject, Vector3, float> Rest;
 
+        /// <summary>내가 든 통을 발밑에 떨어뜨린다(멧돼지 돌진에 맞음). 들고 있지 않으면 아무것도 하지 않는다.</summary>
+        public static Action DropMine;
+
         /// <summary>
         /// 그 구조물의 통을 누가 들고 있으면 통의 자리(늑대 굴 통을 든 사람을 무리가 쫓는 데 씀). 아무도 안 들면 false.
         /// 탈출 기능이 채운다.

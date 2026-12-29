@@ -1,19 +1,24 @@
-using System;
+using ProjectCE.Shared.UI;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace ProjectCE.Features.LocalMulti
 {
     /// <summary>
-    /// 방장을 기다리는 화면(<see cref="HostReturnWait"/>). 남은 시간과 "메인 화면으로" 버튼이 있다.
+    /// 방장을 기다리는 화면(<see cref="HostReturnWait"/>). 남은 시간과 "메인 화면으로" 버튼이 있다. 섬에서 나갈 때도 이 화면으로 임시 로비를 가린다(<see cref="LocalSessionWatch"/>).
+    /// 모양은 섬 로딩 화면과 같게 맞췄다(12-28).
     /// 씬·프리팹 없이 코드로 만든다: 끊기면 임시 로비 씬이 열리는데, 그 씬을 고치지 않고 위를 덮으려고.
     /// </summary>
     public sealed class HostReturnScreen : MonoBehaviour
     {
+        private static readonly Color Ink = new Color(.24f, .16f, .08f, 1f);
+        private static readonly Color TimeInk = new Color(.62f, .3f, .08f, 1f);
+
         private Text _title;
         private Text _status;
         private Text _time;
         private Button _leave;
+        private Texture2D _mapTexture;
 
         /// <summary>남은 시간을 세는 중인지.</summary>
         public bool Counting { get; private set; }
@@ -22,9 +27,14 @@ namespace ProjectCE.Features.LocalMulti
         public bool LeavePressed { get; private set; }
 
         // 섬으로 돌아왔을 때 이 화면이 없어진 뒤에 섬 HUD가 나온다.
-        private void OnEnable() => ProjectCE.Shared.UI.GameUi.Cover(this, true);
+        private void OnEnable() => GameUi.Cover(this, true);
 
-        private void OnDisable() => ProjectCE.Shared.UI.GameUi.Cover(this, false);
+        private void OnDisable() => GameUi.Cover(this, false);
+
+        private void OnDestroy()
+        {
+            if (_mapTexture != null) Destroy(_mapTexture);
+        }
 
         public static HostReturnScreen Show(Transform owner)
         {
@@ -79,34 +89,78 @@ namespace ProjectCE.Features.LocalMulti
             scaler.matchWidthOrHeight = .5f;
             gameObject.AddComponent<GraphicRaycaster>();
 
-            var font = FindFont();
-            // 뒤의 임시 로비 버튼을 누르지 못하게 배경이 클릭을 받는다.
-            var background = Panel(transform, "Background", new Color(.035f, .05f, .05f, 1f));
-            Stretch(background);
+            BuildPaper(out var background);
 
-            _title = Label(background, "Title", 64, font, new Color(.93f, .76f, .42f, 1f), FontStyle.Bold);
-            Place(_title.rectTransform, new Vector2(0f, 150f), new Vector2(1400f, 90f));
-            _status = Label(background, "Status", 32, font, new Color(1f, 1f, 1f, .7f), FontStyle.Normal);
-            Place(_status.rectTransform, new Vector2(0f, 60f), new Vector2(1500f, 60f));
-            _time = Label(background, "Time", 72, font, Color.white, FontStyle.Bold);
-            Place(_time.rectTransform, new Vector2(0f, -50f), new Vector2(600f, 100f));
+            _title = Label(background, "Title", 52, GameUi.BoldFont, Ink);
+            Place(_title.rectTransform, new Vector2(0f, -268f), new Vector2(1400f, 70f));
+            _status = Label(background, "Status", 28, GameUi.Font, Ink);
+            Place(_status.rectTransform, new Vector2(0f, -328f), new Vector2(1500f, 50f));
+            _time = Label(background, "Time", 44, GameUi.BoldFont, TimeInk);
+            Place(_time.rectTransform, new Vector2(0f, -384f), new Vector2(600f, 60f));
 
-            var button = Panel(background, "LeaveButton", new Color(.15f, .2f, .19f, 1f));
-            Place(button, new Vector2(0f, -200f), new Vector2(360f, 84f));
+            var button = Panel(background, "LeaveButton", Color.white);
+            Place(button, new Vector2(0f, -468f), new Vector2(320f, 80f));
+            var face = button.GetComponent<Image>();
+            face.sprite = Resources.Load<Sprite>("Shared/UI/Ingame/Frames/Button");
+            if (face.sprite != null) face.type = Image.Type.Sliced;
+            else face.color = new Color(.42f, .28f, .17f, 1f);
             _leave = button.gameObject.AddComponent<Button>();
-            _leave.targetGraphic = button.GetComponent<Image>();
+            _leave.targetGraphic = face;
             _leave.onClick.AddListener(() => LeavePressed = true);
-            var text = Label(button, "Text", 30, font, Color.white, FontStyle.Bold);
+            var text = Label(button, "Text", 28, GameUi.BoldFont, GameUi.Paper);
             text.text = "메인 화면으로";
             Stretch(text.rectTransform);
         }
 
-        // 끊긴 순간에는 섬 HUD가 쓰던 Pretendard가 메모리에 있다. 없으면 기본 글꼴(한글은 윈도우 글꼴로 보임).
-        private static Font FindFont()
+        // 섬 로딩 화면(IslandLoadingScreen)과 같은 그림·자리: 종이 배경, 가운데 섬 지도, 오른쪽 위 로고.
+        // 그 화면은 다른 어셈블리(Outgame.UI)에 있어 부를 수 없어서 같은 그림을 여기서 놓는다.
+        private void BuildPaper(out RectTransform background)
         {
-            foreach (var font in Resources.FindObjectsOfTypeAll<Font>())
-                if (font.name.StartsWith("Pretendard", StringComparison.Ordinal)) return font;
-            return Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            // 뒤의 임시 로비 버튼을 누르지 못하게 배경이 클릭을 받는다.
+            background = Panel(transform, "Background", new Color(.86f, .78f, .62f, 1f));
+            Stretch(background);
+
+            var paper = Resources.Load<Texture2D>("Shared/UI/Loading/PaperBack");
+            if (paper != null)
+            {
+                var sheet = Raw(background, "Paper", paper);
+                Stretch(sheet.rectTransform);
+                // 화면 비율이 달라도 종이가 찌그러지지 않게 화면을 덮도록 키운다.
+                var fitter = sheet.gameObject.AddComponent<AspectRatioFitter>();
+                fitter.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
+                fitter.aspectRatio = paper.width / (float)paper.height;
+                var shade = Panel(background, "Shade", new Color(.1f, .07f, .03f, .18f));
+                Stretch(shade);
+                shade.GetComponent<Image>().raycastTarget = false;
+            }
+
+            var logo = Resources.Load<Texture2D>("Shared/UI/Loading/Logo");
+            if (logo != null)
+            {
+                var rect = Raw(background, "Logo", logo).rectTransform;
+                rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.one;
+                rect.anchoredPosition = new Vector2(-40f, -26f);
+                rect.sizeDelta = new Vector2(380f, 380f * logo.height / logo.width);
+            }
+
+            // 지도는 로딩 화면이 픽셀을 고쳐 그리려고 PNG 바이트로 두었다.
+            var bytes = Resources.Load<TextAsset>("Shared/UI/Loading/IslandMap");
+            if (bytes == null) return;
+            _mapTexture = new Texture2D(2, 2, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            if (!_mapTexture.LoadImage(bytes.bytes, true)) return;
+            const float height = 640f;
+            Place(Raw(background, "Map", _mapTexture).rectTransform, new Vector2(0f, 90f),
+                new Vector2(height * _mapTexture.width / _mapTexture.height, height));
+        }
+
+        private static RawImage Raw(Transform parent, string name, Texture texture)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            var image = go.AddComponent<RawImage>();
+            image.texture = texture;
+            image.raycastTarget = false;
+            return image;
         }
 
         private static RectTransform Panel(Transform parent, string name, Color color)
@@ -117,14 +171,13 @@ namespace ProjectCE.Features.LocalMulti
             return (RectTransform)go.transform;
         }
 
-        private static Text Label(Transform parent, string name, int size, Font font, Color color, FontStyle style)
+        private static Text Label(Transform parent, string name, int size, Font font, Color color)
         {
             var go = new GameObject(name, typeof(RectTransform));
             go.transform.SetParent(parent, false);
             var text = go.AddComponent<Text>();
             text.font = font;
             text.fontSize = size;
-            text.fontStyle = style;
             text.color = color;
             text.alignment = TextAnchor.MiddleCenter;
             text.raycastTarget = false;

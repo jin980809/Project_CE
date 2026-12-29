@@ -80,6 +80,9 @@ namespace ProjectCE.Features.HostAuthority
         /// <summary>참가자에게서 가방 보고를 한 번이라도 받았다. 그 전에는 가방 판정을 모두 거절한다.</summary>
         public bool BagKnown { get; private set; }
 
+        /// <summary>가방 사본이 며칠째의 것인지(Core WorldClock.Day). 아침이 지나기 전의 사본이면 되돌려 줄 때 날음식을 상하게 한다. 0이면 모름.</summary>
+        public int BagDay { get; set; }
+
         /// <summary>방장이 마지막으로 답한 요청 번호. 참가자는 결과를 적용한 뒤 이 번호를 보고에 실어 보낸다.</summary>
         public int LastAnswered { get; private set; }
 
@@ -292,18 +295,32 @@ namespace ProjectCE.Features.HostAuthority
             }
             int bowlsSpent = Lost(ResourceType.Bowl), shellsSpent = Lost(ResourceType.CoconutShell);
             // 코코넛 껍데기에 든 물도 그릇처럼 마시면 껍데기로 바뀐다(12-21).
-            int shellDrunk = Lost(ResourceType.ShellSeaWater) + Lost(ResourceType.ShellPondWater) + Lost(ResourceType.ShellBoiledWater);
+            int shellDrunk = Lost(ResourceType.ShellSeaWater) + Lost(ResourceType.ShellPondWater) + Lost(ResourceType.ShellBoiledWater)
+                + Lost(ResourceType.ShellPureWater) + Lost(ResourceType.ShellMedicalSaline);
             // 마시기·상처 씻기: 그릇에 든 물 1잔이 같은 보고 안에서 빈 그릇 1개로 바뀐다.
-            int drunk = Lost(ResourceType.SeaWater) + Lost(ResourceType.PondWater) + Lost(ResourceType.BoiledWater) + Lost(ResourceType.PureWater);
+            int drunk = Lost(ResourceType.SeaWater) + Lost(ResourceType.PondWater) + Lost(ResourceType.BoiledWater) + Lost(ResourceType.PureWater)
+                + Lost(ResourceType.MedicalSaline);
+            // 아침: 날고기·날생선이 같은 보고 안에서 같은 개수의 상한 음식으로 바뀐다(Core Spoilage). 먹은 것으로 치지 않는다.
+            _before.TryGetValue(ResourceType.SpoiledFood, out int spoiledWas);
+            _after.TryGetValue(ResourceType.SpoiledFood, out int spoiledNow);
+            int spoiled = Math.Min(Math.Max(0, spoiledNow - spoiledWas), Lost(ResourceType.Meat) + Lost(ResourceType.SmallMeat) + Lost(ResourceType.Fish));
+            int notEaten = spoiled;
             foreach (var pair in _before)
             {
                 _after.TryGetValue(pair.Key, out int left);
                 int lost = pair.Value - left;
                 if (lost <= 0) continue;
+                if (pair.Key == ResourceType.Meat || pair.Key == ResourceType.SmallMeat || pair.Key == ResourceType.Fish)
+                {
+                    int use = Math.Min(lost, notEaten);
+                    lost -= use;
+                    notEaten -= use;
+                    if (lost <= 0) continue;
+                }
                 float hunger = HostPlayers.HungerOf?.Invoke(pair.Key) ?? 0f;
                 float thirst = HostPlayers.ThirstOf?.Invoke(pair.Key) ?? 0f;
                 if (hunger > 0 || thirst > 0) Vitals.AddFood(hunger * lost, thirst * lost, now);
-                if (pair.Key == ResourceType.Bandage || pair.Key == ResourceType.SeaWater || pair.Key == ResourceType.ShellSeaWater) Vitals.AddCure(now);
+                if (pair.Key == ResourceType.Bandage || WaterVessels.Water(pair.Key) == ResourceType.MedicalSaline) Vitals.AddCure(now);
                 if (pair.Key == ResourceType.Splint) Vitals.AddSplint(now);
             }
             foreach (var pair in _after)
@@ -311,6 +328,7 @@ namespace ProjectCE.Features.HostAuthority
                 _before.TryGetValue(pair.Key, out int was);
                 int gained = pair.Value - was;
                 if (gained <= 0) continue;
+                if (pair.Key == ResourceType.SpoiledFood) gained -= spoiled;
                 // 물 뜨기: 빈 그릇 1개가 같은 보고 안에서 물 1잔으로 바뀐다(참가자 PC에서 한 프레임에 일어남).
                 if (pair.Key == ResourceType.SeaWater || pair.Key == ResourceType.PondWater)
                 {

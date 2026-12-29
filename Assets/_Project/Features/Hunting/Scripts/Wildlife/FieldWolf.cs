@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using ProjectCE.Features.Survival;
 using UnityEngine;
 
 namespace ProjectCE.Features.Hunting
@@ -86,11 +88,17 @@ namespace ProjectCE.Features.Hunting
         // 핏자국 냄새: 돌아다니다 SmellRange(m) 안의 핏방울을 맡으면 더 새로운 방울 쪽으로 따라간다. SmellEvery초마다 확인.
         // 방울에 SniffReach(m)까지 다가가면 다음(더 새로운) 방울을 찾는다. 없으면 그만둔다.
         const float SmellRange = 25, SmellEvery = 1, SniffReach = 1.5f, TrackSpeed = 1.6f;
+        // 떠돌이 늑대는 더 멀리서(FarSmellRange) 맡고, 동물 사체와 손질한 자리의 피 냄새에도 온다(12-28 사용자). 굴을 지키는 무리와 우두머리는
+        // 자리를 비우지 않게 SmellRange 안의 사람 핏자국만 따라간다. 냄새가 TrackTrot(m)보다 멀면 속보로 온다.
+        // 사체에 다다르면 SniffSeconds 동안 맡다가 떠나고, 다녀간 자리(SniffedGap 안)에는 다시 끌리지 않는다. 길이 막혀 SniffTries번 못 가도 포기한다.
+        const float FarSmellRange = 45, TrackTrot = 12, SniffSeconds = 6, SniffedGap = 3, SniffBlocked = 4;
+        const int SniffTries = 3, SniffedMax = 8;
         // 생존자가 불 곁(늑대가 들어가지 않는 곳)에 있으면 가장자리에서 으르렁거리며 BesiegeSeconds초 기다리다 포기한다.
         const float BesiegeSeconds = 12;
         // 깊은 연못 물(짐승이 못 들어감)에 선 생존자는 더 오래 기다린다. 물속에서 몸이 식는 생존자와 누가 먼저 버티지 못하나 겨루게(12-15).
         // 물가에서 ShoreWait(m)보다 멀면 물가까지 살금살금 다가와 기다린다. 포기하면 WaterCalmSeconds 동안 다시 노리지 않고 돌아다닌다.
-        const float WaterBesiegeSeconds = 40, ShoreWait = 2.5f, WaterCalmSeconds = 25;
+        // 기다리는 시간은 IslandField.ShoreGiveUp(낮 30초·밤 45초).
+        const float ShoreWait = 2.5f, WaterCalmSeconds = 25;
         // 돌아다니다 멈출 때 울부짖을 확률.
         const float HowlChance = .15f;
         // 생존자가 쓰러져 있으면 이 시간 동안 관심을 끄고 돌아다닌다.
@@ -175,6 +183,11 @@ namespace ProjectCE.Features.Hunting
         /// <summary>속한 무리(혼자면 null). 방장 PC에서만 쓴다.</summary>
         public WolfPack Pack { get; set; }
         Vector3 trackPoint;
+        // 따라가는 핏자국의 주인. 사체 냄새를 따라가는 중이면 null.
+        BloodTrail trackTrail;
+        readonly List<Vector3> sniffed = new List<Vector3>();
+        bool sniffing;
+        int sniffFails;
         float trackAge, smellWait, besiege, circleSide = 1;
 
         // ---- 로컬 멀티: 참가자 화면에서는 방장이 보낸 위치를 따라가기만 한다(IslandField.Net.cs).
@@ -290,7 +303,21 @@ namespace ProjectCE.Features.Hunting
             if (at == null || Dead) return;
             // 달아난 뒤 쉬던 늑대도 바로 돌아온다.
             calm = 0;
-            if (state == State.Flee || state == State.Howl || state == State.Track) BeginWander();
+            if (state == State.Flee || state == State.Howl && !(crying && timer > 0) || state == State.Track) BeginWander();
+        }
+
+        // 굴에서 통을 들고 나온 사람을 알아챈 울부짖음(부름에 끊기지 않게 끝까지 한다).
+        bool crying;
+
+        /// <summary>그 자리에서 한 번 울부짖는다(통을 들고 나온 사람을 쫓기 시작할 때). 이미 노리는 중이면 하지 않는다.</summary>
+        public void Cry()
+        {
+            if (Dead || !Unaware && state != State.Flee) return;
+            state = State.Howl;
+            timer = HowlSeconds;
+            speed = 0;
+            moving = false;
+            crying = true;
         }
 
         public bool Summoned => lure != null;
@@ -514,6 +541,8 @@ namespace ProjectCE.Features.Hunting
             bool sheltered = island.Repels(player);
             if (!sheltered) besiege = 0;
             travelSpeed = 0;
+            // 밤에는 GiveUp보다 멀리서도 알아채므로, 그때는 한 번 가까워질 때까지 알아챈 거리만큼 봐준다.
+            leash = Unaware ? Mathf.Max(GiveUp, SightRange * IslandField.SenseScale + 5) : Mathf.Max(GiveUp, Mathf.Min(leash, distance + 5));
             LoseBlocked(dt, player, toPlayer);
             switch (state)
             {
@@ -533,7 +562,7 @@ namespace ProjectCE.Features.Hunting
                 case State.Growl:
                 {
                     Face(toPlayer, GrowlTurn * dt);
-                    if (distance > GiveUp && !hunting) { BeginWander(); break; }
+                    if (distance > leash && !hunting) { BeginWander(); break; }
                     bool inWater = sheltered && island.DeepWater(player);
                     // 물에 숨은 생존자: 물가(깊은 물 앞)까지 다가와 기다린다.
                     if (inWater && distance > ShoreWait && !island.DeepWater(body.position + Flat(toPlayer).normalized))
@@ -546,7 +575,7 @@ namespace ProjectCE.Features.Hunting
                     if (!sheltered) { BeginChase(); break; }
                     // 불 곁·물속의 생존자: 가장자리에서 노려보다가 오래 기다리면 포기하고 돌아간다.
                     besiege += GrowlAgain;
-                    if (besiege >= (inWater ? WaterBesiegeSeconds : BesiegeSeconds))
+                    if (besiege >= (inWater ? IslandField.ShoreGiveUp : BesiegeSeconds))
                     {
                         calm = inWater ? WaterCalmSeconds : CalmSeconds;
                         BeginWander();
@@ -584,7 +613,7 @@ namespace ProjectCE.Features.Hunting
                     speed = TrotSpeed * Scale;
                     if (!Move(Flat(body.forward), speed * dt)) timer = 0;
                     if (timer > 0) break;
-                    if (calm <= 0 && targetable && distance < GiveUp) BeginGrowl(GrowlAgain);
+                    if (calm <= 0 && targetable && distance < leash) BeginGrowl(GrowlAgain);
                     else BeginWander();
                     break;
                 case State.LeapAim:
@@ -598,7 +627,7 @@ namespace ProjectCE.Features.Hunting
                     break;
                 case State.Call:
                     Face(toPlayer, GrowlTurn * dt);
-                    if (distance > GiveUp && !hunting) { BeginWander(); break; }
+                    if (distance > leash && !hunting) { BeginWander(); break; }
                     if (timer <= 0) BeginChase();
                     break;
                 case State.Flee:
@@ -618,18 +647,27 @@ namespace ProjectCE.Features.Hunting
         /// <summary>뛰어올라 몸이 땅에 없는 중.</summary>
         internal bool Airborne => state == State.Leap;
 
-        // 노리는 사람이 물체에 막혀 있던 시간(초).
-        float cut;
+        // 노리는 사람이 물체에 막혀 있던 시간(초), 지금 포기하는 거리(m).
+        float cut, leash = GiveUp;
+        // 벽 부수기: 부순 시간, 막힌 채 부술 것을 못 찾은 시간(초).
+        IslandField.GnawWatch gnaw;
+        float gnawIdle;
 
         // 쫓던 사람이 물체에 막힌 채 GiveUpAfter초가 지나면 포기하고 돌아선다(12-23 사용자). 돌아 들어갈 길이 있으면 그 전에 다시 보인다.
         // 굴에 들어온 사람을 쫓는 우두머리(hunting)는 포기하지 않는다.
         void LoseBlocked(float dt, Vector3 player, Vector3 toPlayer)
         {
-            if (Unaware || hunting) { cut = 0; return; }
+            if (Unaware || hunting) { cut = gnawIdle = 0; return; }
             if (state != State.Growl && state != State.Chase && state != State.Circle && state != State.Retreat && state != State.Call) return;
             cut = Sees(player, true) ? Mathf.Max(0, cut - 2 * dt) : cut + dt;
-            if (cut < IslandField.GiveUpAfter) return;
-            cut = 0;
+            if (cut < IslandField.GiveUpAfter) { gnawIdle = 0; return; }
+            // 쫓던 사람이 벽·문 뒤로 들어갔으면 길을 막은 것을 부수러 간다(GDD 6-3, 하나에 20초. Chase·Bite).
+            if (!Alpha && !island.Repels(player) && IslandField.Barred(body.position, player) && (gnawIdle += dt) < IslandField.GnawIdle)
+            {
+                cut = IslandField.GiveUpAfter;
+                return;
+            }
+            cut = gnawIdle = 0;
             calm = IslandField.CalmAfter;
             BeginWander();
             heading = -Flat(toPlayer);
@@ -641,9 +679,10 @@ namespace ProjectCE.Features.Hunting
 
         bool Notices(Vector3 player, float distance, bool running)
         {
-            if (distance > SightRange) return false;
+            float scale = IslandField.SenseScale;
+            if (distance > SightRange * scale) return false;
             var toPlayer = player - body.position; toPlayer.y = 0;
-            bool heard = running && distance < HearRange;
+            bool heard = running && distance < HearRange * scale;
             if (!heard && Vector3.Angle(Flat(body.forward), toPlayer) > SightAngle) return false;
             // 나무·바위나 지은 것 너머의 사람은 보지도 듣지도 못한다(12-23 사용자).
             return Sees(player, false);
@@ -724,6 +763,7 @@ namespace ProjectCE.Features.Hunting
                     state = State.Howl;
                     timer = HowlSeconds;
                     speed = 0;
+                    crying = false;
                     return;
                 }
                 else timer = Random.Range(2f, 5f);
@@ -747,46 +787,86 @@ namespace ProjectCE.Features.Hunting
             moving = false;
         }
 
-        // 바람결에 핏자국 냄새를 맡으면 따라가기 시작한다(무리면 우두머리만, 나머지는 우두머리를 따라간다).
+        // 바람결에 피 냄새를 맡으면 따라가기 시작한다(무리면 우두머리만, 나머지는 우두머리를 따라간다). 불려 가는 중(lure)에는 맡지 않는다.
         bool Smell()
         {
-            if (smellWait > 0 || Pack != null && Pack.Leader != this) return false;
+            if (smellWait > 0 || lure != null || Pack != null && Pack.Leader != this) return false;
             smellWait = SmellEvery;
-            if (!island.BloodScent(body.position, SmellRange, float.MaxValue, out trackPoint, out trackAge)) return false;
+            bool roams = !Alpha && (Pack == null || !Pack.Resident);
+            trackTrail = null;
+            if (!island.BloodScent(body.position, roams ? FarSmellRange : SmellRange, float.MaxValue, ref trackTrail, out trackPoint, out trackAge)
+                && !(roams && island.CarcassScent(body.position, FarSmellRange, sniffed, SniffedGap, out trackPoint))) return false;
             state = State.Track;
             moving = true;
+            sniffing = false;
             return true;
         }
 
-        // 핏방울을 하나씩 더 새로운 쪽으로 따라간다. 코를 낮추고 속보보다 느리게.
+        // 핏방울을 하나씩 더 새로운 쪽으로 따라가거나 사체로 간다. 가까워지면 코를 낮추고 속보보다 느리게.
         void Track(float dt)
         {
+            if (sniffing)
+            {
+                speed = 0;
+                if (timer <= 0) LeaveScent();
+                return;
+            }
             var to = trackPoint - body.position; to.y = 0;
             if (to.magnitude < SniffReach * Scale)
             {
-                if (!island.BloodScent(body.position, SmellRange, trackAge - .01f, out trackPoint, out trackAge))
+                if (trackTrail == null)
+                {
+                    BeginSniff();
+                    return;
+                }
+                if (!island.BloodScent(body.position, SmellRange, trackAge - .01f, ref trackTrail, out trackPoint, out trackAge))
                 {
                     // 자국이 끊겼다.
-                    BeginWander();
-                    smellWait = SmellEvery * 5;
+                    LeaveScent();
                     return;
                 }
                 to = trackPoint - body.position; to.y = 0;
             }
-            speed = TrackSpeed * Scale;
+            speed = (to.magnitude > TrackTrot ? TrotSpeed : TrackSpeed) * Scale;
             Face(to, 180 * dt);
-            if (!Move(Flat(body.forward), speed * dt))
+            if (Move(Flat(body.forward), speed * dt)) return;
+            // 사체의 몸이나 옆 물건에 막혔어도 이만큼 가까우면 다다른 것으로 본다.
+            if (trackTrail == null && to.magnitude < SniffBlocked)
             {
-                BeginWander();
-                smellWait = SmellEvery * 5;
+                BeginSniff();
+                return;
             }
+            if (trackTrail == null && ++sniffFails >= SniffTries) Remember(trackPoint);
+            LeaveScent();
+        }
+
+        void BeginSniff()
+        {
+            Remember(trackPoint);
+            sniffing = true;
+            timer = SniffSeconds;
+            speed = 0;
+        }
+
+        void Remember(Vector3 point)
+        {
+            sniffFails = 0;
+            if (sniffed.Count >= SniffedMax) sniffed.RemoveAt(0);
+            sniffed.Add(point);
+        }
+
+        void LeaveScent()
+        {
+            sniffing = false;
+            BeginWander();
+            smellWait = SmellEvery * 5;
         }
 
         // 무리의 다른 늑대가 막 물었다: 생존자 둘레를 돌며 기다렸다가 다시 달려든다.
         void Circle(float dt, Vector3 player, Vector3 toPlayer, float distance, bool sheltered)
         {
             if (sheltered) { BeginGrowl(GrowlAgain); return; }
-            if (distance > GiveUp) { BeginWander(); return; }
+            if (distance > leash) { BeginWander(); return; }
             var round = Vector3.Cross(Vector3.up, Flat(toPlayer)) * circleSide;
             // 반지름을 유지하도록 안쪽·바깥쪽으로 조금 기운다.
             var way = round + Flat(toPlayer) * Mathf.Clamp((distance - CircleRadius * Scale / 1.5f) * .5f, -.7f, .7f);
@@ -799,13 +879,15 @@ namespace ProjectCE.Features.Hunting
         void Chase(float dt, Vector3 player, float distance)
         {
             if (hunting) timer = Mathf.Max(timer, 1);
-            if (distance > GiveUp && !hunting || timer <= 0) { BeginWander(); return; }
+            if (distance > leash && !hunting || timer <= 0) { BeginWander(); return; }
             if (island.Repels(player)) { BeginGrowl(GrowlAgain); return; }
             // 우두머리는 앞을 막은 목책·벽·가구를 물어뜯어 부순다(12-23 사용자). 사람보다 뒤에 있는 것은 그대로 둔다.
-            if (Alpha && IslandField.FindSmash(body.position, player - body.position, Mathf.Min(SmashReach, distance), out _, out _))
+            // 보통 늑대는 돌아 들어갈 길을 찾다가 계속 막히면(cut) 부순다.
+            if ((Alpha || cut >= IslandField.GiveUpAfter) && IslandField.FindSmash(body.position, player - body.position, Mathf.Min(SmashReach, distance), out _, out _))
             {
                 BeginBite(player);
                 smashing = true;
+                gnawIdle = 0;
                 return;
             }
             // 굴 우두머리(보스)는 거리에 맞는 패턴(덮치기·휩쓸기·돌진)을 쓴다.
@@ -889,7 +971,8 @@ namespace ProjectCE.Features.Hunting
                     bitten = true;
                     if (smashing)
                     {
-                        IslandField.Smash(body.position, heading, SmashReach);
+                        if (Alpha || gnaw.Strike(clock)) IslandField.Smash(body.position, heading, SmashReach);
+                        else IslandField.ChipWall(body.position, heading, SmashReach);
                         return;
                     }
                     var nose = Nose;
@@ -1032,6 +1115,7 @@ namespace ProjectCE.Features.Hunting
                 normal = awayUp;
             }
             island.DugContour(ref next, ref normal, used);
+            next = island.EaseStep(body, island.Afloat(next));
             float dt = Time.deltaTime;
             velocity = dt > 0 ? (next - body.position) / dt : Vector3.zero;
             float travel = Vector3.Distance(next, body.position);

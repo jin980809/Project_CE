@@ -19,10 +19,21 @@ namespace ProjectCE.Core
         /// <summary>표시 이름. 시트 아이템은 Language 글자, 아니면 items.json의 name 칸.</summary>
         public static string Korean(ResourceType type)
         {
+            // 섬에서 누가 중독되기 전에는 독 열매도 그냥 열매로 보인다.
+            if (type == ResourceType.PoisonBerry && !BerryLore.Known) type = ResourceType.Berry;
             string sheetName = Sheet(type)?.Text;
             if (!string.IsNullOrEmpty(sheetName)) return sheetName;
             var def = ItemDatabase.Find(type);
             return !string.IsNullOrEmpty(def?.Name) ? def.Name : type.ToString();
+        }
+
+        /// <summary>표시 이름에 을/를을 붙인다. 예: "상한 음식을", "바나나를".</summary>
+        public static string KoreanObject(ResourceType type)
+        {
+            string name = Korean(type);
+            char last = name.Length > 0 ? name[name.Length - 1] : ' ';
+            bool batchim = last >= '가' && last <= '힣' && (last - '가') % 28 != 0;
+            return name + (batchim ? "을" : "를");
         }
 
         /// <summary>채집으로 얻는 기본 재료인지(나무·돌·천·풀잎). 왼쪽 위 재료 표시에 씁니다.</summary>
@@ -32,7 +43,8 @@ namespace ProjectCE.Core
         public static bool Removed(ResourceType type)
         {
 #pragma warning disable CS0618 // 옛 저장에 남아 있는지 보려고 여기서만 쓴다.
-            return type is ResourceType.Sword or ResourceType.Shield or ResourceType.StoneHammer or ResourceType.TentKit;
+            return type is ResourceType.Sword or ResourceType.Shield or ResourceType.StoneHammer or ResourceType.TentKit
+                or ResourceType.Mushroom or ResourceType.PoisonMushroom;
 #pragma warning restore CS0618
         }
 
@@ -50,19 +62,12 @@ namespace ProjectCE.Core
 
         /// <summary>
         /// 한 칸에 몇 개까지 쌓이는지. 순서: 시트 Item MaxStack → items.json stack → 재료면 GlobalConfig MaterialMaxStack → 가방·상자 기본값(normal).
+        /// 12-28: 모두 30개로 올리던 것(12-18)을 빼고 시트대로 되돌렸다.
         /// </summary>
         public static int StackLimit(ResourceType type, int normal)
         {
-            int limit = BaseStackLimit(type, normal);
-            // 12-18 사용자: 쌓이는 아이템은 한 칸에 30개까지(시트·items.json의 5·10·20보다 우선). 도구·복장처럼 1개짜리는 그대로.
-            return limit > 1 ? System.Math.Max(limit, SlotStack) : limit;
-        }
-
-        /// <summary>쌓이는 아이템(한도 2 이상)의 한 칸 한도(12-18 사용자).</summary>
-        public const int SlotStack = 30;
-
-        private static int BaseStackLimit(ResourceType type, int normal)
-        {
+            // 12-28 사용자: 횃불은 하나하나 남은 시간이 달라서 겹치지 않는다(시트는 5개).
+            if (type == ResourceType.Torch) return 1;
             int? sheetStack = Sheet(type)?.MaxStack;
             if (sheetStack.HasValue && sheetStack.Value > 0) return sheetStack.Value;
             var def = ItemDatabase.Find(type);

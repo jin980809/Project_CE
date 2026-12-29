@@ -4,6 +4,7 @@ using Mirror;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using ProjectCE.Core;
+using ProjectCE.Features.Inventory;
 using UnityEngine;
 using Msg = ProjectCE.Features.HostAuthority.HostAuthorityMessages;
 
@@ -117,9 +118,10 @@ namespace ProjectCE.Features.HostAuthority
         }
 
         // 저장한 뒤 기획 표에서 겹침이 줄었으면(12-22 사다리 5 → 1) 넘치는 만큼 빈 칸으로 나눈다.
-        // 그대로 두면 방장 가방 사본이 통째로 거절한다. 빈 칸이 없으면 넘치는 것은 잃는다.
-        private static void SplitOverStacks(HostPlayer player, int[] types, int[] counts)
+        // 그대로 두면 방장 가방 사본이 통째로 거절한다. 빈 칸이 없으면 넘치는 것은 발밑에 떨어뜨린다(12-28 사용자).
+        private static void SplitOverStacks(NetworkConnectionToClient conn, HostPlayer player, int[] types, int[] counts)
         {
+            const float DropSeconds = 300f;
             for (int i = 0; i < counts.Length; i++)
             {
                 if (counts[i] <= 0) continue;
@@ -134,7 +136,10 @@ namespace ProjectCE.Features.HostAuthority
                     counts[free] = Math.Min(stack, over);
                     over -= counts[free];
                 }
-                if (over > 0) Debug.LogWarning($"[Save] 겹침이 줄어 {(ResourceType)types[i]} {over}개를 넣을 칸이 없음");
+                if (over <= 0) continue;
+                var at = HostAuthorityServer.PositionOf(conn);
+                if (at.HasValue) GroundItem.SpawnStacks((ResourceType)types[i], over, at.Value + Vector3.up, DropSeconds);
+                else Debug.LogWarning($"[Save] 겹침이 줄어 {(ResourceType)types[i]} {over}개를 넣을 칸이 없음");
             }
         }
 
@@ -144,15 +149,17 @@ namespace ProjectCE.Features.HostAuthority
             var types = new int[slots];
             var counts = new int[slots];
             var durabilities = new int[slots];
+            // 나가 있는 동안, 또는 이 가방을 적은 뒤 밤이 지났으면 날고기·날생선은 상해 있다.
+            bool overnight = saved.Day.HasValue && saved.Day.Value < WorldClock.Day;
             foreach (var item in saved.Bag ?? new List<SavedItem>())
             {
                 if (item == null || item.Slot < 0 || item.Slot >= slots || item.Count <= 0) continue;
                 if (!TryParse(item.Type, out var type)) continue;
-                types[item.Slot] = (int)type;
+                types[item.Slot] = (int)(overnight ? Spoilage.After(type) : type);
                 counts[item.Slot] = item.Count;
                 durabilities[item.Slot] = Math.Max(0, item.Durability ?? 0);
             }
-            SplitOverStacks(player, types, counts);
+            SplitOverStacks(conn, player, types, counts);
 
             int[] worn = null;
             if (saved.Worn != null)
@@ -178,6 +185,7 @@ namespace ProjectCE.Features.HostAuthority
             var recipes = saved.Recipes?.ToArray();
             if (recipes != null) player.Recipes = recipes;
             int seq = player.Restored(types, counts, vitals, Time.unscaledTime, durabilities);
+            player.BagDay = WorldClock.Day;
             conn.Send(new Msg.PlayerRestore
             {
                 Seq = seq,
@@ -196,7 +204,7 @@ namespace ProjectCE.Features.HostAuthority
 
         private static SavedPlayer FromLive(HostPlayer player)
         {
-            var saved = new SavedPlayer();
+            var saved = new SavedPlayer { Day = player.BagDay > 0 ? player.BagDay : (int?)null };
             for (int i = 0; i < player.Bag.SlotCount; i++)
             {
                 if (player.Bag.IsEmpty(i)) continue;
@@ -242,6 +250,10 @@ namespace ProjectCE.Features.HostAuthority
         {
             [JsonProperty("bag")]
             public List<SavedItem> Bag { get; set; } = new List<SavedItem>();
+
+            /// <summary>가방을 적은 날(며칠째). 12-28 전 저장본에는 없다(그때 것은 상하지 않은 것으로 본다).</summary>
+            [JsonProperty("day", NullValueHandling = NullValueHandling.Ignore)]
+            public int? Day { get; set; }
 
             [JsonProperty("worn", NullValueHandling = NullValueHandling.Ignore)]
             public List<string> Worn { get; set; }

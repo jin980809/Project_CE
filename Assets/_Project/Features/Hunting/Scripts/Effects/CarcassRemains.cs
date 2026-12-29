@@ -86,6 +86,13 @@ namespace ProjectCE.Features.Hunting
             foreach (var r in pending) list.Add(new Entry { Point = r.point, Size = r.size, Seed = r.seed, Age = r.age, Species = r.species });
         }
 
+        /// <summary>피가 아직 마르지 않은 손질 자리(늑대가 냄새를 맡고 옴). 늑대를 손질한 자리는 뺀다.</summary>
+        public void CollectFresh(List<Vector3> into)
+        {
+            foreach (var p in piles)
+                if (p.age < BloodLifeSeconds && p.species != Kind.Wolf) into.Add(p.point);
+        }
+
         /// <summary>매 프레임 부른다.</summary>
         public void Tick(float dt)
         {

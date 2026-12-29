@@ -16,10 +16,23 @@ namespace ProjectCE.Features.LocalMulti
     /// </summary>
     public sealed class LocalStorageSync : MonoBehaviour, IStorageNet
     {
-        private void Awake() => StorageChest.Net = this;
+        private void Awake()
+        {
+            StorageChest.Net = this;
+            WorldMorning.Came += SpoilChests;
+        }
+
+        // 방장: 아침에 상자 안의 날고기·날생선이 상한다. 바뀐 상자만 모두에게 다시 보낸다.
+        private static void SpoilChests()
+        {
+            if (!NetworkServer.active) return;
+            foreach (var chest in StorageChest.All)
+                if (chest != null && chest.Spoil() && chest.NetId != 0) NetworkServer.SendToReady(ContentsMessage(chest));
+        }
 
         private void OnDestroy()
         {
+            WorldMorning.Came -= SpoilChests;
             if (ReferenceEquals(StorageChest.Net, this)) StorageChest.Net = null;
         }
 

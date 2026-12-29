@@ -18,8 +18,6 @@ namespace ProjectCE.Core
         Drop,
         Rotate,
         Flip,
-        View,
-        EmptyHand,
         Bag,
         Map,
     }

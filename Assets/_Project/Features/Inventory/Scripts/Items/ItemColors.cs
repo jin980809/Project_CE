@@ -28,7 +28,9 @@ namespace ProjectCE.Features.Inventory
                 case ResourceType.RoastMeat: return new Color(.55f, .32f, .15f);
                 case ResourceType.SmallRoastMeat: return new Color(.62f, .4f, .2f);
                 case ResourceType.BurntMeat: return new Color(.15f, .11f, .09f);
+                case ResourceType.SpoiledFood: return new Color(.42f, .43f, .24f);
                 case ResourceType.CampfireKit: return new Color(.8f, .38f, .15f);
+                case ResourceType.StonePot: return new Color(.46f, .47f, .45f);
                 case ResourceType.Spear: return new Color(.6f, .52f, .4f);
                 case ResourceType.FishingRod: return new Color(.66f, .5f, .3f);
                 case ResourceType.Shovel: return new Color(.52f, .5f, .46f);
@@ -50,13 +52,14 @@ namespace ProjectCE.Features.Inventory
                 case ResourceType.ShellSeaWater: return new Color(.2f, .38f, .42f);
                 case ResourceType.ShellPondWater: return new Color(.38f, .5f, .36f);
                 case ResourceType.ShellBoiledWater: return new Color(.52f, .7f, .78f);
+                case ResourceType.ShellPureWater: return new Color(.74f, .88f, .95f);
+                case ResourceType.ShellMedicalSaline: return new Color(.66f, .76f, .74f);
                 case ResourceType.Soil: return new Color(.42f, .29f, .18f);
                 case ResourceType.Salt: return new Color(.95f, .95f, .97f);
                 case ResourceType.DistillKit: return new Color(.6f, .48f, .32f);
                 case ResourceType.Berry: return new Color(.82f, .18f, .3f);
                 case ResourceType.PoisonBerry: return new Color(.45f, .2f, .6f);
-                case ResourceType.Mushroom: return new Color(.82f, .7f, .55f);
-                case ResourceType.PoisonMushroom: return new Color(.85f, .3f, .15f);
+                case ResourceType.Banana: return new Color(.96f, .8f, .2f);
                 default: return Color.white;
             }
         }

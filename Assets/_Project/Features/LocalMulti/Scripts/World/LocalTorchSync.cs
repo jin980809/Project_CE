@@ -115,7 +115,8 @@ namespace ProjectCE.Features.LocalMulti
                 {
                     if (torch == null || !HostAuthority.HostAuthorityServer.InReach(conn, torch.transform.position, HostAuthority.ReachRule.Remove, "횃불 뽑기")) return;
                     // 뽑은 사람 가방에 횃불이 늘어나는 것은 정상이다.
-                    HostAuthority.HostAuthorityServer.Granted(conn, ResourceType.Torch, 1);
+                    // 남은 시간은 PC마다 따로 세어 조금 다를 수 있어 넉넉하게 적는다.
+                    HostAuthority.HostAuthorityServer.Granted(conn, ResourceType.Torch, 1, Mathf.CeilToInt(torch.Left) + 3);
                 }
                 msg.From = LocalWorldSync.SlotOf(conn);
                 NetworkServer.SendToReady(msg);

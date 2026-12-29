@@ -42,6 +42,15 @@ namespace ProjectCE.Features.Outgame
         /// <summary>선착장을 대기실로 쓰는 중(여는 중 포함). false면 예전 대기실 화면을 쓴다.</summary>
         public bool Active => _open;
 
+        /// <summary>출발 장면을 보여 줄 수 있는지(선착장이 화면에 나와 있음).</summary>
+        internal bool CanDepart => _open && _visible;
+
+        public bool Departing => _flow.Departing;
+
+        public bool FirstTrip { get; private set; }
+
+        private string TripKey => "dock.left." + _flow.Me?.AccountId;
+
         /// <summary>걷지 않고 화면 버튼을 쓰는 중. 섬으로 넘어가는 동안도 여기 든다.</summary>
         public bool MenuOpen => _menu || _wardrobe || _flow.Current != OutgameStep.WaitingRoom;
 
@@ -86,6 +95,13 @@ namespace ProjectCE.Features.Outgame
             if (want && !_open && _available) Open();
             else if (!want && _open) Close();
             if (!_open) return;
+            if (FirstTrip && _flow.Current == OutgameStep.InGame)
+            {
+                FirstTrip = false;
+                PlayerPrefs.SetInt(TripKey, 1);
+                PlayerPrefs.Save();
+            }
+
             RefreshPeople();
             RefreshMap();
         }
@@ -93,6 +109,7 @@ namespace ProjectCE.Features.Outgame
         private void Open()
         {
             _open = true;
+            FirstTrip = PlayerPrefs.GetInt(TripKey, 0) == 0;
             _menu = _wardrobe = false;
             _openedAt = Time.realtimeSinceStartup;
             _timed = false;

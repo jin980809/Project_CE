@@ -11,8 +11,8 @@ namespace ProjectCE.Core
         public static bool IsFood(ResourceType type) => Hunger(type) > 0 || IsDrink(type);
 
         /// <summary>그릇이나 코코넛 껍데기에 담긴 물이라 마시면 그 그릇이 남는지(<see cref="WaterVessels.Empty"/>).</summary>
-        public static bool IsDrink(ResourceType type) => WaterVessels.InShell(type) ||
-            type == ResourceType.SeaWater || type == ResourceType.PondWater || type == ResourceType.BoiledWater || type == ResourceType.PureWater;
+        public static bool IsDrink(ResourceType type) => WaterVessels.Water(type) is
+            ResourceType.SeaWater or ResourceType.PondWater or ResourceType.BoiledWater or ResourceType.PureWater;
 
         /// <summary>먹으면 차는 포만감(최대 100).</summary>
         public static float Hunger(ResourceType type)
@@ -30,12 +30,13 @@ namespace ProjectCE.Core
                 // 생선은 작은 고기와 큰 고기 사이(임시 값).
                 case ResourceType.RoastFish: return 25;
                 case ResourceType.Fish: return 10;
-                // 열매·버섯은 구하기 어렵고 고기보다 적게 찬다(기획서에 수치가 없어 임시 값).
+                // 열매는 구하기 어렵고 고기보다 적게 찬다(기획서에 수치가 없어 임시 값).
                 case ResourceType.Berry:
                 case ResourceType.PoisonBerry: return 6;
-                case ResourceType.Mushroom:
-                case ResourceType.PoisonMushroom: return 10;
+                // 바나나는 열매(시트 10)보다 많이 찬다(GDD 5-2). 시트에 아직 없어 임시 값.
+                case ResourceType.Banana: return 15;
                 case ResourceType.CoconutFlesh: return 5;
+                case ResourceType.SpoiledFood: return 5;
                 default: return 0;
             }
         }
@@ -60,12 +61,13 @@ namespace ProjectCE.Core
                 case ResourceType.Fish: return 4;
                 case ResourceType.Berry:
                 case ResourceType.PoisonBerry: return 4;
+                case ResourceType.Banana: return 5;
                 case ResourceType.CoconutFlesh: return 20;
                 default: return 0;
             }
         }
 
-        /// <summary>먹으면 바로 차는 HP(12-18 기획). 12-21 절반으로 줄임: 날것·열매·버섯·작은 날고기·탄 음식·코코넛 과육 5, 구운 고기·생선 10, 물은 없음.</summary>
+        /// <summary>먹으면 바로 차는 HP(12-18 기획). 12-21 절반으로 줄임: 날것·열매·바나나·작은 날고기·탄 음식·코코넛 과육 5, 구운 고기·생선 10, 물은 없음.</summary>
         public static float Heal(ResourceType type)
         {
             switch (type)
@@ -79,18 +81,21 @@ namespace ProjectCE.Core
                 case ResourceType.BurntMeat:
                 case ResourceType.Berry:
                 case ResourceType.PoisonBerry:
-                case ResourceType.Mushroom:
-                case ResourceType.PoisonMushroom:
+                case ResourceType.Banana:
                 case ResourceType.CoconutFlesh: return 5;
                 default: return 0;
             }
         }
 
         /// <summary>
-        /// 먹거나 마셨을 때 중독될 확률(12-21: 식중독이 중독으로 합쳐짐). 독 음식은 VenomChance, 날고기·날생선·연못 물은 20%.
-        /// 상한 음식(신선도)은 아직 반영하지 않는다.
+        /// 먹거나 마셨을 때 중독될 확률(12-21: 식중독이 중독으로 합쳐짐). 독 음식은 VenomChance, 날고기·날생선·연못 물은 20%, 상한 음식은 100%.
         /// </summary>
-        public static float PoisonChance(ResourceType type) => UnityEngine.Mathf.Max(VenomChance(type), RawChance(type));
+        public static float PoisonChance(ResourceType type) =>
+            type == ResourceType.SpoiledFood ? SpoiledChance : UnityEngine.Mathf.Max(VenomChance(type), RawChance(type));
+
+        // 시트 InteractionRule I-01(5009, 지금 100%).
+        static float SpoiledChance =>
+            Tables.InteractionRule.TryGet(5009, out var rule) && rule.Chance.HasValue ? rule.Chance.Value / 10000f : 1;
 
         static float RawChance(ResourceType type)
         {
@@ -109,7 +114,7 @@ namespace ProjectCE.Core
         public static float VenomChance(ResourceType type)
         {
             var sheet = SheetFood(type);
-            bool poisonous = sheet != null ? sheet.Poisonous : type == ResourceType.PoisonBerry || type == ResourceType.PoisonMushroom;
+            bool poisonous = sheet != null ? sheet.Poisonous : type == ResourceType.PoisonBerry;
             if (!poisonous) return 0;
             return Tables.InteractionRule.TryGet(5006, out var rule) && rule.Chance.HasValue ? rule.Chance.Value / 10000f : 1;
         }
@@ -140,8 +145,12 @@ namespace ProjectCE.Core
             float hunger = Hunger(type), thirst = Thirst(type), raw = RawChance(type);
             if (hunger > 0) text.Append("포만감 +").Append(hunger);
             if (thirst != 0) text.Append(text.Length > 0 ? " · " : "").Append("수분 ").Append(thirst > 0 ? "+" : "").Append(thirst);
-            // 독 있는 종류를 겉보기로 구분하는 규칙(R-06)이 정해지기 전이라 지금은 그대로 보여 준다.
-            if (VenomChance(type) > 0) text.Append(" · 독이 있어요");
+            if (type == ResourceType.SpoiledFood) text.Append(" · 먹으면 중독돼요 · 땔감으로 쓸 수 있어요");
+            // 섬에서 누가 중독되기 전에는 독이 있는 줄 모른다(BerryLore).
+            if (VenomChance(type) > 0)
+            {
+                if (type != ResourceType.PoisonBerry || BerryLore.Known) text.Append(" · 독이 있어요");
+            }
             else if (raw > 0) text.Append(" · 배탈 날 확률 ").Append(UnityEngine.Mathf.RoundToInt(raw * 100)).Append('%');
             return text.ToString();
         }

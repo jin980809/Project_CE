@@ -7,7 +7,7 @@ namespace ProjectCE.Features.Construction
 {
     // 건축물 회수(12-09, 12-10 바뀜). 도끼를 들고 건축물을 바라본 채 우클릭을 누르고 있으면 회수한다.
     // (처음엔 가까이 서서 B 길게였는데, 집처럼 부품이 빽빽하면 어느 것이 잡힐지 몰라 불편해서 바라보는 것으로 바꿨다)
-    // - 대상: 다 지은 구조물(목책·울타리 판자 등 ConstructionSite)과 다른 기능이 만든 시설(작업대·보관 상자·통나무 묶음·문 등 IDemolishable).
+    // - 대상: 다 지은 구조물(목책·울타리 판자 등 ConstructionSite)과 다른 기능이 만든 시설(작업대·보관 상자·통나무 묶음·문·모닥불 등 IDemolishable).
     //   화면 가운데(커서가 보이면 커서)가 가리키는 첫 물체의 부모에서 찾고, 손이 닿는 거리(InWorkRange)여야 한다. 노리는 것은 빨간 아웃라인으로 보인다(12-23 사용자, 다른 대상의 흰 선과 구분).
     // - 우클릭을 HoldSeconds 동안 누르고 있으면 회수한다(실수로 지우지 않게). 떼거나 다른 곳을 보면 처음부터.
     // - 돌려받는 재료는 철거 모드와 같다: 구조물은 DemolitionRefund(다 지은 것도 전부), 시설은 만들 때 든 재료 전부(Salvage).
@@ -106,17 +106,38 @@ namespace ProjectCE.Features.Construction
                 best = hit.distance;
                 first = hit.collider;
             }
+            // 충돌체가 없는 모닥불은 조준선이 다른 것에 막히기 전에 지나가는지로 본다.
+            other = LookedAt(ray, best, 0f);
+            if (other != null) return;
             FindHit(first, out site, out other);
             // 지붕 아래에서는 시점이 낮고 내려다보는 각도가 묶여, 조준선이 작업대·상자 위로 지나가 뒤 벽을 가리킨다(12-22 사용자: 회수 안 됨).
             // 커서로 직접 가리킬 때는 보정하지 않는다.
             if (Cursor.lockState != CursorLockMode.Locked) return;
             bool reachable = (site != null || other != null) && !_reclaimFar;
             if (reachable && other != null && !(other is PlacedBoard)) return;
-            var low = FacilityUnder(ray, reachable ? best : float.MaxValue);
+            float limit = reachable ? best : float.MaxValue;
+            var low = FacilityUnder(ray, limit);
+            if (low == null) low = LookedAt(ray, limit, OverLook);
             if (low == null) return;
             site = null;
             other = low;
             _reclaimFar = false;
+        }
+
+        // 조준선이 limit(m) 안에서 지나가는, 손 닿는 곳의 충돌체 없는 시설(모닥불). above: 시설 위로 이만큼(m) 지나가도 노린 것으로 친다.
+        private MonoBehaviour LookedAt(Ray ray, float limit, float above)
+        {
+            MonoBehaviour best = null;
+            foreach (var target in LookDemolishables.All)
+            {
+                if (!(target is MonoBehaviour facility) || !facility.isActiveAndEnabled || !InWorkRange(target)) continue;
+                var box = target.LookBounds;
+                box.max += Vector3.up * above;
+                if (!box.IntersectRay(ray, out float distance) || distance >= limit) continue;
+                limit = distance;
+                best = facility;
+            }
+            return best;
         }
 
         // 조준선 바로 아래, 손 닿는 곳에 있는 시설 중 가장 가까운 것. limit: 조준선이 닿은 곳까지의 거리(그 뒤의 것은 고르지 않음).
@@ -267,7 +288,7 @@ namespace ProjectCE.Features.Construction
             if (ReclaimName != null)
                 text = (door != null ? door + "  ·  " : string.Empty)
                     + (_reclaimFar ? "더 가까이 가면 " + ReclaimName + " 챙기기" : "[우클릭 길게] " + ReclaimName + " 챙기기");
-            if (!ProjectCE.Shared.UI.GameUi.WorkShown) ProjectCE.Shared.UI.GameUi.Prompt(center, text);
+            if (!ProjectCE.Shared.UI.GameUi.WorkShown) ProjectCE.Shared.UI.GameUi.HintPrompt("reclaim", center, text);
         }
     }
 }

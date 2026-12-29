@@ -85,6 +85,9 @@ namespace ProjectCE.Core
         public long NetId { get; set; }
         public NetKind Kind { get; set; }
 
+        /// <summary>모닥불에 다는 냄비(아직 안 달았어도 있음, <see cref="CookingPot.Installed"/>). 냄비를 달 수 없는 시설은 null.</summary>
+        public CookingPot Pot { get; set; }
+
         /// <summary>칸 내용이 바뀌었다(넣기·꺼내기·맞추기). 시간이 흐르는 것은 따로 알리지 않는다.</summary>
         public event Action Changed;
 
@@ -107,6 +110,7 @@ namespace ProjectCE.Core
         {
             if (!IsRunning) return;
             float dt = Time.deltaTime;
+            Pot?.Tick(dt);
             bool gone = false;
             for (int i = 0; i < _slots.Length; i++)
             {
@@ -254,6 +258,14 @@ namespace ProjectCE.Core
             return 0;
         }
 
+        /// <summary>칸이 모두 비었는지. 냄비는 굽는 자리를 통째로 차지하므로 비어 있을 때만 건다.</summary>
+        public bool AllFree()
+        {
+            foreach (var s in _slots)
+                if (!s.Empty) return false;
+            return true;
+        }
+
         /// <summary>빈 칸이 있는지.</summary>
         public bool HasFreeSlot()
         {
@@ -274,6 +286,13 @@ namespace ProjectCE.Core
             _slots[index] = default;
             Changed?.Invoke();
             return _outputs;
+        }
+
+        /// <summary>지금 <see cref="Take"/>하면 받을 것 그대로(아직이면 넣은 재료). 칸은 바뀌지 않는다. 가방에 다 들어가는지 먼저 볼 때 쓴다.</summary>
+        public void Peek(int index, List<ResourceCost> into)
+        {
+            into.Clear();
+            if (index >= 0 && index < _slots.Length && !_slots[index].Empty) Collect(index, into);
         }
 
         private void Collect(int index, List<ResourceCost> into)
