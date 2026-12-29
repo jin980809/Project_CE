@@ -38,6 +38,8 @@ namespace ProjectCE.Features.Outgame
         private WaitingMap _map;
         private Texture2D _mapPicture;
         private bool _mapDrawing;
+        // 늦게 와서 방장과 이어지지 않았을 때 혼자 쓰는 공동 상태.
+        private DockSoloTeam _solo;
 
         /// <summary>선착장을 대기실로 쓰는 중(여는 중 포함). false면 예전 대기실 화면을 쓴다.</summary>
         public bool Active => _open;
@@ -114,6 +116,8 @@ namespace ProjectCE.Features.Outgame
             _openedAt = Time.realtimeSinceStartup;
             _timed = false;
             _people = Array.Empty<DockPerson>();
+            Team = DockTeamView.Unknown;
+            _solo = new DockSoloTeam();
             DockLobby.Room = this;
             ShowOutgame(false);
             if (_scene.isLoaded) Reveal();
@@ -140,6 +144,7 @@ namespace ProjectCE.Features.Outgame
         private void Update()
         {
             TickScene();
+            RefreshTeam();
             if (_timed || !_open || !Ready) return;
             // 느리다고 할 때 씬 때문인지 접속 때문인지 로그로 가린다.
             _timed = true;
@@ -254,6 +259,13 @@ namespace ProjectCE.Features.Outgame
             if (!same) _people = people;
         }
 
+        // 섬으로 넘어가며 대기실 연결을 닫으면 공동 상태도 비워진다. 산 것이 사라지지 않게, 출발 장면까지 받은 마지막 것을 지킨다.
+        private void RefreshTeam()
+        {
+            if (!_open || (_flow.Current != OutgameStep.WaitingRoom && !_flow.Departing)) return;
+            Team = _flow.Room.Late ? _solo.View : _flow.Network.Team;
+        }
+
         private async void RefreshMap()
         {
             var map = _flow.Room.Map;
@@ -302,6 +314,14 @@ namespace ProjectCE.Features.Outgame
         public bool TryGetPose(int id, out DockPose pose) => _flow.Network.TryGetPose(id, out pose, out _);
 
         public void SendPose(DockPose pose) => _flow.Network.SendPose(pose, _flow.Room.PrepProgress);
+
+        public DockTeamView Team { get; private set; } = DockTeamView.Unknown;
+
+        public void AskTeam(DockAsk what, int number, LadderAnchor at)
+        {
+            if (_flow.Room.Late) _solo.Ask(what, number, at);
+            else _flow.Network.AskTeam(what, number, at);
+        }
 
         public bool Late => _flow.Room.Late;
 

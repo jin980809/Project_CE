@@ -53,7 +53,7 @@ namespace ProjectCE.Features.Dock
         public DockPose Pose => new DockPose(transform.position, transform.eulerAngles.y,
             DockAvatar.Pack(BodyMotion, Airborne && !Climbing), Flags);
 
-        /// <summary>받은 사다리 연습 도장과 손에 든 것(DockPractice의 비트). DockPractice가 채운다.</summary>
+        /// <summary>손에 든 것(DockPractice의 비트). DockPractice가 채운다.</summary>
         public byte Flags { get; set; }
 
         private SurvivorMotion.Activity BodyMotion => _swimming ? SurvivorMotion.Activity.Swim : Climbing ? LadderMotion : BenchMotion;

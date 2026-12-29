@@ -46,8 +46,8 @@ namespace ProjectCE.Editor
         // 멈춰 둘 시각(하루 비율, 0.5 = 정오).
         private const float DayTime = .4f;
 
-        // 플레이 구역(읽어주세요.md: X -8.1, Z -14.5, Z 23.5). 동쪽은 부표 줄(X 32.5) 안쪽.
-        private const float West = -8.1f, East = 32f, South = -14.5f, North = 23.5f;
+        // 플레이 구역(읽어주세요.md: X -8.1, Z -14.5, Z 23.5). 남쪽은 넓힌 기념품점 뒤로 지나다니게 울타리(Z -16) 앞까지 물렸다. 동쪽은 부표 줄(X 32.5) 안쪽.
+        private const float West = -8.1f, East = 32f, South = -15.5f, North = 23.5f;
 
         // 사다리를 못 세우는 예시 흙 비탈(배치표: 지름 약 5m, 높이 1.6m).
         private static readonly Vector2 Mound = new Vector2(-7f, 11.2f);
@@ -353,7 +353,9 @@ namespace ProjectCE.Editor
                 if (row.Model.StartsWith("(", System.StringComparison.Ordinal)) continue;
                 var at = row;
                 // 기념품점 방이 들어서는 자리의 화분 두 개를 옆으로 옮긴다: 서쪽 벽 옆, 동쪽 벽 뒤편.
-                if (row.Model == "CE_Dock_Pot" && row.Position.z < -8f) at.Position = row.Position.x < 3f ? new Vector3(.4f, 0f, -8.4f) : new Vector3(5.75f, 0f, -11.6f);
+                if (row.Model == "CE_Dock_Pot" && row.Position.z < -8f) at.Position = row.Position.x < 3f ? new Vector3(-2.9f, 0f, -8.5f) : new Vector3(5.75f, 0f, -11.6f);
+                // 서쪽 마당의 통나무도 넓힌 가게 자리라 더 서쪽으로 옮긴다.
+                if (row.Model == "log_panel" && row.Position.x > -3f && row.Position.x < 1f && row.Position.z < -8f) at.Position = new Vector3(-4.2f, 0f, -10.5f);
                 var go = Place(at, props, missing);
                 if (go == null) continue;
                 if (row.Model == "CE_Dock_Crate_Float") go.AddComponent<DockFloater>();
@@ -702,7 +704,7 @@ namespace ProjectCE.Editor
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 
-        // 기념품점: 작업대 옆 남쪽 문(X 1.5~3.9) 뒤로 이어 붙인 방(12-29 사용자). 원점은 문 가운데 바깥벽 면이고 방 안쪽이 -Z다.
+        // 기념품점: 작업대 옆 남쪽 문(X 1.5~3.9) 뒤로 이어 붙인 방(12-29 사용자). 서쪽으로 X -2.2까지 넓어 건물 창의 반이 가게 안에 있다. 원점은 문 가운데 바깥벽 면이고 방 안쪽이 -Z다.
         // 모델은 Tools/Blender/dock_shop.py가 만든다. 마당은 서쪽 문으로 나간다.
         private static void BuildShop(Transform dock, SortedSet<string> missing)
         {
@@ -713,45 +715,58 @@ namespace ProjectCE.Editor
             var shutter = ShopPart("CE_Dock_Shop_Shutter", root, missing);
             if (house == null || shutter == null) return;
 
-            var sign = ShopSign(root, "Sign", new Vector2(700f, 160f), new Vector3(0f, 4.18f, .28f), .003f);
-            ShopText(sign, "기념품점", 110);
-            var outside = ShopSign(root, "SignOutside", new Vector2(600f, 130f), new Vector3(2.6f, 3.21f, -2.1f), .003f);
-            // 부두에서 보이게 동쪽(+X)을 본다.
-            outside.localRotation = Quaternion.Euler(0f, -90f, 0f);
-            ShopText(outside, "기념품점", 90);
             var closed = ShopSign(shutter.transform, "Closed", new Vector2(620f, 180f), new Vector3(0f, 1.925f, .19f), .003f);
             ShopText(closed, "처음 가는 섬일 때만 열어요", 46);
 
-            var lamp = new GameObject("Lamp").AddComponent<Light>();
-            lamp.transform.SetParent(root, false);
-            lamp.transform.localPosition = new Vector3(.4f, 2.6f, -1.9f);
-            lamp.type = LightType.Point;
-            lamp.color = new Color(1f, .88f, .7f);
-            lamp.range = 6f;
-            lamp.intensity = 2f;
+            foreach (var place in new[] { new Vector3(1f, 2.6f, -3f), new Vector3(-1.6f, 2.6f, -4.6f), new Vector3(-3.2f, 2.6f, -1.8f) })
+            {
+                var lamp = new GameObject("Lamp").AddComponent<Light>();
+                lamp.transform.SetParent(root, false);
+                lamp.transform.localPosition = place;
+                lamp.type = LightType.Point;
+                lamp.color = new Color(1f, .88f, .7f);
+                lamp.range = 7f;
+                lamp.intensity = 1.8f;
+            }
 
             var so = new SerializedObject(root.gameObject.AddComponent<DockShop>());
             so.FindProperty("_walker").objectReferenceValue = Object.FindFirstObjectByType<DockWalker>();
             so.FindProperty("_shutter").objectReferenceValue = shutter;
             var spots = so.FindProperty("_spots");
             var tags = so.FindProperty("_tags");
-            spots.arraySize = tags.arraySize = SouvenirShop.Wares.Count;
-            for (int i = 0; i < SouvenirShop.Wares.Count; i++)
+            spots.arraySize = tags.arraySize = SouvenirShop.Slots;
+            for (int i = 0; i < SouvenirShop.Slots; i++)
             {
-                // 받침 다섯 개의 자리(dock_shop.py의 CX, STEP). 모자는 모자 걸이(동쪽 끝) 위에 씌운다.
-                float x = .4f + (i - 2) * .78f;
-                bool hat = SouvenirShop.Wares[i].Item == ResourceType.HatSouvenir;
+                var (at, facing) = ShopSlot(i);
+                // 모자는 5번 칸의 모자 걸이(받침에서 0.2m) 위에 씌운다.
+                bool hat = i < SouvenirShop.Wares.Count && SouvenirShop.Wares[i].Item == ResourceType.HatSouvenir;
                 var spot = new GameObject("Ware" + (i + 1)).transform;
                 spot.SetParent(root, false);
-                spot.localPosition = new Vector3(x, hat ? 1.52f : 1.32f, -3.94f);
+                spot.localPosition = at + Vector3.up * (hat ? .2f : 0f);
+                spot.localRotation = Quaternion.Euler(0f, facing, 0f);
                 spots.GetArrayElementAtIndex(i).objectReferenceValue = spot;
-                var tag = ShopSign(root, "Tag" + (i + 1), new Vector2(300f, 110f), new Vector3(x, 1.05f, -3.5f), .0023f);
+                var tag = ShopSign(root, "Tag" + (i + 1), new Vector2(290f, 110f), Vector3.zero, .0021f);
+                tag.localPosition = at + Vector3.down * .27f + spot.localRotation * Vector3.forward * .335f;
+                tag.localRotation = spot.localRotation * tag.localRotation;
                 var paper = MapImage(tag, "Paper", tag.sizeDelta, Vector2.zero, new Color(.94f, .9f, .8f));
                 paper.transform.SetAsFirstSibling();
                 tags.GetArrayElementAtIndex(i).objectReferenceValue = ShopText(tag, "", 38);
             }
 
             so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        // 진열대 i번째 칸(0부터)의 받침 윗면(가게 기준)과 손님 쪽 방향(°). dock_shop.py의 받침 자리와 같다.
+        // 1~3번은 들어오면 마주 보는 가운데 진열대 앞쪽, 4~9번은 안쪽 벽, 10~12번은 가운데 진열대 뒤쪽,
+        // 13~16번은 왼쪽(동쪽) 벽, 17~20번은 오른쪽 벽. 벽 쪽은 안에서 문 쪽으로 센다.
+        private static (Vector3 at, float facing) ShopSlot(int i)
+        {
+            const float high = 1.32f, low = 1.05f;
+            if (i < 3) return (new Vector3(-.75f + (1 - i) * .78f, low, -2.95f), 0f);
+            if (i < 9) return (new Vector3(1.3f - (i - 3), high, -5.71f), 0f);
+            if (i < 12) return (new Vector3(-.75f + (1 - (i - 9)) * .78f, low, -3.85f), 180f);
+            float z = -5.04f + (i - 12) % 4 * .66f;
+            return i < 16 ? (new Vector3(2.11f, high, z), -90f) : (new Vector3(-4.51f, high, z), 90f);
         }
 
         // 모델에는 재질 이름만 있다. 선착장의 같은 이름 재질로 바꿔 끼운다.

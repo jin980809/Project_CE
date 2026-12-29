@@ -137,9 +137,6 @@ namespace ProjectCE.Features.Dock
         private static string Mark(DockPerson person) =>
             Room.Prep(person) < 1f ? State(person) : person.Ready ? "준비 ✓" : "✓";
 
-        private byte Stamps(DockPerson person) =>
-            person.IsMe ? _walker.Flags : Room.TryGetPose(person.Id, out var pose) ? pose.Flags : (byte)0;
-
         private static Color StateColor(DockPerson person) =>
             Room.Prep(person) < 1f ? GameUi.Muted : person.IsHost || person.Ready ? GameUi.Good : GameUi.Gold;
 
@@ -169,21 +166,19 @@ namespace ProjectCE.Features.Dock
             }
         }
 
-        // 안내판 가까이: 모두의 상태와 사다리 연습 도장.
+        // 안내판 가까이: 모두의 상태와, 함께 찍은 사다리 연습 도장.
         private void List()
         {
             float s = GameUi.Scale, row = 26f * s, w = 350f * s, mark = 18f * s, h = row * _shown.Count + 52f * s;
             var box = new Rect((Screen.width - w) * .5f, 16f * s, w, h);
             GameUi.Rounded(box, new Color(GameUi.Ink.r, GameUi.Ink.g, GameUi.Ink.b, .85f), 10f * s);
             GameUi.Text(new Rect(box.x, box.y + 8f * s, w, 26f * s), "출발 안내", 15, GameUi.Gold, TextAnchor.MiddleCenter, true);
+            DockPractice.StampMark(new Rect(box.xMax - 58f * s, box.y + 12f * s, mark, mark), "1", DockLobby.Team.Made);
+            DockPractice.StampMark(new Rect(box.xMax - 36f * s, box.y + 12f * s, mark, mark), "2", DockLobby.Team.Top);
             for (int i = 0; i < _shown.Count; i++)
             {
                 var line = new Rect(box.x + 18f * s, box.y + 40f * s + row * i, w - 36f * s, row);
                 GameUi.Text(line, _shown[i].Nickname, 13, GameUi.Paper, TextAnchor.MiddleLeft, _shown[i].IsMe);
-                byte stamps = Stamps(_shown[i]);
-                float markY = line.y + (row - mark) * .5f;
-                DockPractice.StampMark(new Rect(line.x + 176f * s, markY, mark, mark), "1", (stamps & DockPractice.MadeStamp) != 0);
-                DockPractice.StampMark(new Rect(line.x + 198f * s, markY, mark, mark), "2", (stamps & DockPractice.TopStamp) != 0);
                 GameUi.Text(line, State(_shown[i]), 13, StateColor(_shown[i]), TextAnchor.MiddleRight, true);
             }
         }

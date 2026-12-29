@@ -10,12 +10,13 @@ namespace ProjectCE.Features.Dock
 {
     /// <summary>
     /// 선착장 사다리 연습(기획 C01): 재료 줍기 → 작업대에서 만들기 → 1단에 세우고 오르기 → 회수 → 2단에 다시 세우기. 도장 1은 만들었을 때, 2는 꼭대기에 올랐을 때.
+    /// 도장은 단체 목표다(12-29 사용자). 한 사람만 해내도 모두에게 찍힌다.
     ///
     /// 조작과 시간은 섬과 같다(가까이 가면 줍기, 좌클릭 놓기, 우클릭 길게 챙기기). 세울 자리도 섬과 같은 계산(LadderFitter)으로 찾는다.
     /// 섬의 가방·제작 창을 쓰지 않는 이유: 생존·저장·퀵슬롯과 한 덩어리다. 여기서는 개수만 세고 창은 작게 따로 그린다(DockPractice.Windows.cs).
     /// 안내 상자는 첫 출발 전에만, 연습하는 세 곳 가까이에서만 보인다(기획 배치도 v0.9).
     /// 출발하면 씬과 함께 모두 사라진다.
-    /// 주운 재료와 세운 사다리는 내 화면에만 있다. 다른 사람과 맞추지 않는다.
+    /// 세운 사다리는 모두에게 보이고 누구나 타고 챙긴다(방장이 정한다, DockTeam). 주운 재료와 손에 든 사다리는 각자 것이다.
     /// </summary>
     [DefaultExecutionOrder(10)] // 내 캐릭터(DockWalker)가 움직이고 가까운 사다리를 찾은 뒤.
     public sealed partial class DockPractice : MonoBehaviour
@@ -40,9 +41,12 @@ namespace ProjectCE.Features.Dock
         [SerializeField] private DockWalker _walker;
         [SerializeField] private Transform _workbench;
 
-        private readonly List<FieldLadder> _mine = new List<FieldLadder>();
+        // 함께 세운 사다리: 방장이 매긴 번호 → 사다리.
+        private readonly Dictionary<int, FieldLadder> _team = new Dictionary<int, FieldLadder>();
+        private readonly List<int> _gone = new List<int>();
+        private DockTeamView _seen = DockTeamView.Unknown;
         private int _wood, _rope, _ladders, _woodCost = 6, _ropeCost = 2;
-        private bool _madeStamp, _topStamp, _reachedLow;
+        private bool _iMade, _iTopped, _reachedLow;
         private float _nextPickup, _crafting, _reclaiming, _building = -1f, _noticeUntil;
         private string _notice;
         private bool _held;
@@ -102,7 +106,7 @@ namespace ProjectCE.Features.Dock
         private void Update()
         {
             if (_walker == null || !_walker.Begun) return;
-            _mine.RemoveAll(l => l == null);
+            Sync(DockLobby.Team);
             float dt = Time.deltaTime;
             bool free = _walker.Controlled && !_walker.Climbing && !_walker.Swimming && !_walker.Sitting;
             PickUp();
@@ -112,6 +116,54 @@ namespace ProjectCE.Features.Dock
             Reclaim(free, dt);
             Place(free, dt);
             Stamp();
+        }
+
+        // ---------------- 함께 쓰는 것 ----------------
+
+        // 방장이 정한 상태에 내 화면을 맞춘다.
+        private void Sync(DockTeamView team)
+        {
+            if (ReferenceEquals(team, _seen)) return;
+            var old = _seen;
+            _seen = team;
+
+            _gone.Clear();
+            _gone.AddRange(_team.Keys);
+            foreach (var ladder in team.Ladders)
+            {
+                if (_gone.Remove(ladder.Id)) continue;
+                if (FieldLadder.ShapeOf(ladder.At, out var foot, out var facing, out float length, out float lean, out var landing))
+                    _team.Add(ladder.Id, FieldLadder.Build(foot, facing, length, lean, landing));
+            }
+
+            foreach (int id in _gone)
+            {
+                if (_team[id] != null) _team[id].Demolish();
+                _team.Remove(id);
+            }
+
+            _probeAgain = true;
+            for (int i = old.Returned; i < team.Returned; i++) TakeLadder();
+            // 들어왔을 때 이미 찍혀 있던 도장은 알리지 않는다.
+            if (!old.Known) return;
+            if (team.Top && !old.Top) Notify(_iTopped ? "도장 2개 완성! 섬에서도 똑같이 하면 돼요" : "친구가 꼭대기에 올랐어요! 도장 2개 완성");
+            else if (team.Made && !old.Made)
+                Notify(_iMade ? "첫 번째 도장! 이제 건물 북쪽 절벽에 사다리를 세워요" : "친구가 사다리를 만들었어요! 첫 번째 도장이 찍혔어요");
+        }
+
+        private int IdOf(FieldLadder ladder)
+        {
+            foreach (var pair in _team)
+                if (pair.Value == ladder) return pair.Key;
+            return 0;
+        }
+
+        // 다른 사람이 타고 있는 사다리를 빼면 떨어진다.
+        private bool SomeoneOn(FieldLadder ladder)
+        {
+            foreach (var remote in GetComponentsInChildren<DockRemote>())
+                if (remote.On(ladder)) return true;
+            return false;
         }
 
         // ---------------- 재료와 작업대 ----------------
@@ -153,8 +205,12 @@ namespace ProjectCE.Features.Dock
             _rope -= _ropeCost;
             TakeLadder();
             CloseWindow();
-            Notify(_madeStamp ? "사다리를 만들었어요! 건물 북쪽 절벽으로 가세요" : "첫 번째 도장! 이제 건물 북쪽 절벽에 사다리를 세워요");
-            _madeStamp = true;
+            if (_seen.Made) Notify("사다리를 만들었어요! 건물 북쪽 절벽으로 가세요");
+            else
+            {
+                _iMade = true;
+                DockLobby.AskTeam(DockAsk.Made);
+            }
         }
 
         // 만들거나 챙긴 사다리는 바로 손에 든다.
@@ -178,7 +234,13 @@ namespace ProjectCE.Features.Dock
         {
             var near = free && _building < 0f ? _walker.NearLadder : null;
             // 다이빙대처럼 원래 있던 사다리는 챙기지 못한다.
-            if (near != null && !_mine.Contains(near)) near = null;
+            if (near != null && IdOf(near) == 0) near = null;
+            if (near != null && HuntInput.AimPressed && SomeoneOn(near))
+            {
+                Notify("친구가 타고 있어서 챙길 수 없어요");
+                return;
+            }
+
             if (near != null && HuntInput.AimPressed)
             {
                 _reclaim = near;
@@ -194,12 +256,10 @@ namespace ProjectCE.Features.Dock
 
             _reclaiming += dt;
             if (_reclaiming < ReclaimSeconds) return;
-            _mine.Remove(near);
-            near.Demolish();
+            // 사다리가 사라지고 내 손에 들리는 것은 방장이 정한 뒤다(Sync). 둘이 함께 챙기면 먼저 온 쪽만 받는다.
+            if (!SomeoneOn(near)) DockLobby.AskTeam(DockAsk.Reclaim, IdOf(near));
             _reclaim = null;
             _reclaiming = 0f;
-            TakeLadder();
-            _probeAgain = true;
         }
 
         // ---------------- 세우기 ----------------
@@ -219,11 +279,9 @@ namespace ProjectCE.Features.Dock
                 _building += dt;
                 if (_building < BuildSeconds) return;
                 _building = -1f;
-                if (FieldLadder.ShapeOf(_spot.Value, out var foot, out var facing, out float length, out float lean, out var landing))
-                {
-                    _mine.Add(FieldLadder.Build(foot, facing, length, lean, landing));
-                    _ladders--;
-                }
+                // 친구가 그새 같은 자리에 세웠으면 방장이 돌려준다(Sync).
+                _ladders--;
+                DockLobby.AskTeam(DockAsk.Place, 0, _spot.Value);
 
                 Forget();
                 return;
@@ -316,8 +374,8 @@ namespace ProjectCE.Features.Dock
 
         // ---------------- 도장 ----------------
 
-        /// <summary>다른 PC로 보내는 값(<see cref="DockPose.Flags"/>)의 비트: 도장 1(사다리 만들기), 도장 2(꼭대기), 사다리를 손에 듦.</summary>
-        internal const byte MadeStamp = 1, TopStamp = 2, HeldLadder = 4;
+        /// <summary>다른 PC로 보내는 값(<see cref="DockPose.Flags"/>)의 비트: 사다리를 손에 듦.</summary>
+        internal const byte HeldLadder = 1;
 
         // 절벽 위에 발을 디디고 섰는지. 사다리에 매달려 있거나 뛰는 중에는 찍지 않는다.
         private float CliffHeight()
@@ -329,19 +387,20 @@ namespace ProjectCE.Features.Dock
         private void Stamp()
         {
             float height = CliffHeight();
-            if (!_topStamp && height > HighTop)
+            if (!_seen.Top && height > HighTop)
             {
-                _topStamp = _reachedLow = true;
-                Notify("도장 2개 완성! 섬에서도 똑같이 하면 돼요");
+                _reachedLow = true;
+                if (!_iTopped) DockLobby.AskTeam(DockAsk.Top);
+                _iTopped = true;
             }
-            else if (!_reachedLow && height > LowTop)
+            else if (!_seen.Top && !_reachedLow && height > LowTop)
             {
                 _reachedLow = true;
                 Notify("1단에 올랐어요! 이제 사다리를 챙겨서 한 단 더 올라가요");
             }
 
-            // 도장은 출발 게시판에서, 든 사다리는 손에서 모두가 보게 내 자리와 함께 보낸다.
-            _walker.Flags = (byte)((_madeStamp ? MadeStamp : 0) | (_topStamp ? TopStamp : 0) | (_held ? HeldLadder : 0));
+            // 든 사다리가 모두에게 보이게 내 자리와 함께 보낸다.
+            _walker.Flags = _held ? HeldLadder : (byte)0;
         }
 
         private void Notify(string text)
@@ -353,15 +412,15 @@ namespace ProjectCE.Features.Dock
         // 지금 할 일 한 줄.
         private string Goal()
         {
-            if (_topStamp) return "연습을 마쳤어요. 섬에서도 똑같이 하면 돼요";
+            if (_seen.Top) return "연습을 마쳤어요. 섬에서도 똑같이 하면 돼요";
             bool onLow = CliffHeight() > LowTop;
-            foreach (var ladder in _mine)
-                if (transform.InverseTransformPoint(ladder.Landing).y > HighTop) return "사다리를 [E]로 잡고 [W]로 꼭대기까지 올라가세요";
+            foreach (var ladder in _team.Values)
+                if (ladder != null && transform.InverseTransformPoint(ladder.Landing).y > HighTop) return "사다리를 [E]로 잡고 [W]로 꼭대기까지 올라가세요";
             if (_ladders > 0 && !_held) return "[1]을 눌러 사다리를 손에 드세요";
             if (_ladders > 0)
                 return onLow ? "2단 절벽을 보고 [좌클릭]으로 사다리를 세우세요"
                     : "건물 북쪽 절벽 앞에서 [좌클릭]으로 사다리를 세우세요";
-            if (_mine.Count > 0)
+            if (_team.Count > 0)
                 return onLow ? "타고 온 사다리 꼭대기에서 [우클릭 길게]로 사다리를 챙기세요" : "사다리를 [E]로 잡고 [W]로 1단까지 올라가세요";
             return CanCraft ? "작업대에서 [E]를 눌러 사다리를 만드세요" : "작업대 옆에서 나무와 줄을 주우세요. 가까이 가면 저절로 주워져요";
         }
@@ -395,7 +454,7 @@ namespace ProjectCE.Features.Dock
             }
 
             if (_spot.HasValue) GameUi.WorldMouse((_fromTop ? _spot.Value.Top : _spot.Value.Foot) + Vector3.up * 1.2f, true, false, "사다리 세우기");
-            else if (_walker.NearLadder != null && _mine.Contains(_walker.NearLadder)) GameUi.WorldMouse(Hand(), false, true, "사다리 챙기기");
+            else if (_walker.NearLadder != null && IdOf(_walker.NearLadder) != 0) GameUi.WorldMouse(Hand(), false, true, "사다리 챙기기");
             else if (AtWorkbench) GameUi.WorldKey(_workbench, "E", false, "작업대 쓰기");
         }
 
@@ -409,9 +468,9 @@ namespace ProjectCE.Features.Dock
             float goalHeight = GameUi.TextHeight(goal, 13f, w - pad * 2f);
             var box = new Rect(16f * s, 16f * s, w, 40f * s + goalHeight + 34f * s);
             GameUi.Rounded(box, new Color(GameUi.Ink.r, GameUi.Ink.g, GameUi.Ink.b, .8f), 10f * s);
-            GameUi.Text(new Rect(box.x + pad, box.y + 8f * s, w, 26f * s), "사다리 연습", 15f, GameUi.Gold, TextAnchor.MiddleLeft, true);
-            StampMark(new Rect(box.xMax - pad - 58f * s, box.y + 8f * s, 26f * s, 26f * s), "1", _madeStamp);
-            StampMark(new Rect(box.xMax - pad - 26f * s, box.y + 8f * s, 26f * s, 26f * s), "2", _topStamp);
+            GameUi.Text(new Rect(box.x + pad, box.y + 8f * s, w, 26f * s), "함께 하는 사다리 연습", 15f, GameUi.Gold, TextAnchor.MiddleLeft, true);
+            StampMark(new Rect(box.xMax - pad - 58f * s, box.y + 8f * s, 26f * s, 26f * s), "1", _seen.Made);
+            StampMark(new Rect(box.xMax - pad - 26f * s, box.y + 8f * s, 26f * s, 26f * s), "2", _seen.Top);
             GameUi.Text(new Rect(box.x + pad, box.y + 40f * s, w - pad * 2f, goalHeight), goal, 13f, GameUi.Paper, TextAnchor.UpperLeft, false, true);
             GameUi.Text(new Rect(box.x + pad, box.yMax - 28f * s, w - pad * 2f, 20f * s), $"나무 {_wood}   줄 {_rope}   사다리 {_ladders}   [Tab] 가방", 12f, GameUi.Muted, TextAnchor.MiddleLeft);
         }

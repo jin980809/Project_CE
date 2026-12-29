@@ -38,7 +38,7 @@ namespace ProjectCE.Features.Outgame
             public byte Motion;
             /// <summary>섬 준비 진행률(0~100).</summary>
             public byte Prep;
-            /// <summary>선착장 사다리 연습 도장과 손에 든 것(DockPose.Flags).</summary>
+            /// <summary>선착장에서 손에 든 것(DockPose.Flags).</summary>
             public byte Flags;
         }
 
@@ -47,6 +47,30 @@ namespace ProjectCE.Features.Outgame
         {
             public int Id;
             public Pose Pose;
+        }
+
+        /// <summary>모두 → 방장: 선착장에서 함께 쓰는 것에 대한 부탁(<see cref="ProjectCE.Core.DockAsk"/>).</summary>
+        public struct TeamAsk : NetworkMessage
+        {
+            public byte What;
+            public int Number;
+            public Vector3 Foot;
+            public Vector3 Top;
+            public Vector3 Landing;
+            public Vector3 Front;
+        }
+
+        /// <summary>방장 → 한 사람: 선착장의 공동 상태 전체(<see cref="ProjectCE.Core.DockTeamView"/>). 산 것과 돌아온 사다리는 받는 사람 것이다.</summary>
+        public struct TeamState : NetworkMessage
+        {
+            public int[] LadderIds;
+            /// <summary>사다리마다 네 개씩: 발, 꼭대기, 올라설 자리, 앞 방향.</summary>
+            public Vector3[] LadderPoints;
+            public bool Made;
+            public bool Top;
+            public int Money;
+            public int[] Bought;
+            public int Returned;
         }
 
         /// <summary>방장 → 참가자 한 명: 이 섬에서 그 사람이 밝힌 지도(<see cref="WaitingMap"/>). 다른 사람 것은 보내지 않는다.</summary>
