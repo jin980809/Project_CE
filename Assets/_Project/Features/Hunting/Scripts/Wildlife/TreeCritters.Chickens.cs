@@ -230,7 +230,7 @@ namespace ProjectCE.Features.Hunting
             if (facing <= 0) return;
             if (island.RatStep(c.root.position, ahead.normalized, (c.fleeing ? FleeSpeed(c) : ChickenWalk) * facing * dt, out var next, out _))
             {
-                c.root.position = next;
+                c.root.position = island.EaseStep(c.root, next);
                 c.stuck = 0;
                 return;
             }

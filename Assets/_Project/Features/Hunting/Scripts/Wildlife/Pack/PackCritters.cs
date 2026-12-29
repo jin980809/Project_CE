@@ -33,6 +33,10 @@ namespace ProjectCE.Features.Hunting
         {
             /// <summary>그 자리의 땅(연못 물 위는 아님). 없으면 false.</summary>
             public System.Func<Vector3, (bool ok, Vector3 point)> Land;
+            /// <summary>몸을 그 자리로 옮길 때 딛는 땅. 깔아 둔 묶음 바닥에도 올라선다.</summary>
+            public System.Func<Transform, Vector3, (bool ok, Vector3 point)> Step;
+            /// <summary>바닥에 오르내리는 높이를 고르게 한 다음 자리.</summary>
+            public System.Func<Transform, Vector3, Vector3> Ease;
             /// <summary>나무·바위에 막히면 true.</summary>
             public System.Func<Vector3, bool> Blocked;
             /// <summary>그 자리·눈높이의 동물이 사람을 알아챌 수 있으면 true(사이에 물체가 없음).</summary>
@@ -740,7 +744,7 @@ namespace ProjectCE.Features.Hunting
             }
             else
             {
-                var land = hooks.Land(next);
+                var land = hooks.Step(c.body, next);
                 if (!land.ok || hooks.Blocked(land.point) || water != null && water.TryGetPondColumn(land.point, out _, out float depth) && depth > .15f)
                 {
                     // 막히면 다른 곳을 고른다.
@@ -748,7 +752,7 @@ namespace ProjectCE.Features.Hunting
                     c.fleeing = false;
                     return;
                 }
-                next = land.point;
+                next = hooks.Ease(c.body, land.point);
                 c.motion.Play(c.fleeing && c.motion.Has("RUN") ? "RUN" : "WALK");
             }
             c.body.position = next;
