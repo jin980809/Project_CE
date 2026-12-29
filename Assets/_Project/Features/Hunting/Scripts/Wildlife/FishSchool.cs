@@ -180,13 +180,24 @@ namespace ProjectCE.Features.Hunting
                     TrySpawn(player);
         }
 
-        static readonly ResourceType[] SeaFish = { ResourceType.Perch, ResourceType.Pike, ResourceType.Salmon };
+        // 강에는 강꼬치고기와 연어, 바다에는 농어와 연어가 산다(12-29 사용자). 번호로 정해서 방장과 참가자가 같은 종을 보고,
+        // 연어는 어느 물에서나 같은 번호라 강과 바다를 오가도 종이 바뀌지 않는다.
+        ResourceType SpeciesOf(long id, Vector3 at) =>
+            id % 2 == 1 ? ResourceType.Salmon : River(at) ? ResourceType.Pike : ResourceType.Perch;
 
-        // 바다에는 세 종이 번호대로 섞여 살고(방장과 참가자가 같은 종을 봄), 강에는 연어만 산다(12-29).
-        ResourceType SpeciesOf(long id, Vector3 at) => Sea(at) ? SeaFish[(int)(id % SeaFish.Length)] : ResourceType.Salmon;
+        // 하구의 깊은 강은 바닥이 해수면보다 낮아 바다로도 잡히므로 강인지를 먼저 묻는다.
+        bool River(Vector3 at) => water.TryGetPondColumn(at, out _, out _);
+
+        // 강꼬치고기는 강에, 농어는 바다에 머문다. 찌를 따라 밖으로 나와 있으면 막지 않는다(그 자리에 갇히지 않게).
+        bool Home(Fish f, Vector3 at)
+        {
+            if (f.species == ResourceType.Salmon) return true;
+            bool river = f.species == ResourceType.Pike;
+            return River(at) == river || River(f.body.position) != river;
+        }
 
         /// <summary>물고기 무리와 상관없이 입질로 잡았을 때 그 물에 사는 종 하나.</summary>
-        public ResourceType AnySpecies(Vector3 at) => SpeciesOf(Random.Range(0, SeaFish.Length), at);
+        public ResourceType AnySpecies(Vector3 at) => SpeciesOf(Random.Range(0, 2), at);
 
         /// <summary>방장 판정용: 그 번호 물고기의 종류. 없으면 false.</summary>
         public bool TryGetSpecies(long id, out ResourceType species)
@@ -468,7 +479,7 @@ namespace ProjectCE.Features.Hunting
                     at = from + dir * Random.Range(WanderMin, WanderRange);
                 }
                 // 가벼운 검사(수심·가는 길)를 먼저 하고 물가 검사(SwimPoint)는 마지막에.
-                if (!Column(at, from.y, out _) || !PathClear(from, at) || !SwimPoint(at, from.y, out var point)) continue;
+                if (!Column(at, from.y, out _) || !PathClear(from, at) || !Home(f, new Vector3(at.x, from.y, at.z)) || !SwimPoint(at, from.y, out var point)) continue;
                 f.goal = point;
                 f.speed = SwimSpeed * Random.Range(.6f, 1.3f);
                 return;
@@ -519,7 +530,7 @@ namespace ProjectCE.Features.Hunting
                 for (int tries = 0; tries < 4; tries++)
                 {
                     var dir = Quaternion.Euler(0, (tries % 2 == 0 ? 1 : -1) * tries * 35f, 0) * away.normalized;
-                    if (!SwimPoint(f.body.position + dir * FleeRun, f.body.position.y, out var p) || !PathClear(f.body.position, p)) continue;
+                    if (!SwimPoint(f.body.position + dir * FleeRun, f.body.position.y, out var p) || !Home(f, p) || !PathClear(f.body.position, p)) continue;
                     f.goal = p;
                     break;
                 }
@@ -563,7 +574,7 @@ namespace ProjectCE.Features.Hunting
                 if (away.sqrMagnitude < 1e-4f) away = Random.insideUnitSphere;
                 away.y = 0;
                 var at = f.body.position + away.normalized * WanderRange;
-                if (SwimPoint(at, f.body.position.y, out var p) && PathClear(f.body.position, p)) f.goal = p;
+                if (SwimPoint(at, f.body.position.y, out var p) && Home(f, p) && PathClear(f.body.position, p)) f.goal = p;
                 f.flee = FleeSeconds;
             }
         }
