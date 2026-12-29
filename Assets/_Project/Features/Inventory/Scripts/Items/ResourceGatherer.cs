@@ -161,10 +161,18 @@ namespace ProjectCE.Features.Inventory
 
         private void Start()
         {
+            // 이어 하는 섬이면 산 것이 있을 수 없지만, 다음 섬으로 넘어가지 않게 늘 비운다.
+            var bought = SouvenirShop.TakeAll();
             if (!_starterAxe || _inventory == null || WorldLaunch.Save != null) return;
             if (_inventory.Get(ResourceType.EmergencyAxe) == 0) _inventory.Add(ResourceType.EmergencyAxe, 1);
             // 운동화는 가방이 아니라 신발 칸에 신은 채로 시작한다(기획서 8-3). 장비 칸이 없거나 이미 신고 있으면 예전처럼 가방에.
             var equipment = (_inventoryBehaviour as Component)?.GetComponent<PlayerEquipment>();
+            foreach (var item in bought)
+            {
+                // 산 모자는 쓰고 시작한다. 모자 칸이 차므로 원래 모자는 받지 않는다.
+                if (CosmeticItems.Original(item) == ResourceType.IslandFedora && equipment != null && equipment.TryWearNew(item)) continue;
+                _inventory.Add(item, 1);
+            }
             if (equipment != null)
             {
                 // 대기실에서 고른 색의 옷을 입고 시작한다(고르지 않았으면 원래 옷, 벗기를 고른 부위는 없이).

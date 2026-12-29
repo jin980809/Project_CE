@@ -476,7 +476,8 @@ namespace ProjectCE.Features.HostAuthority
         {
             if (conn == null || conn is LocalConnectionToClient) return true;
             if (!InReach(conn, coconut, ReachRule.Pickup, "코코넛 깨기")) return false;
-            if (!HasItem(conn, ResourceType.StoneAxe) && !HasItem(conn, ResourceType.EmergencyAxe) && !HasItem(conn, ResourceType.StoneKnife))
+            if (!HasItem(conn, ResourceType.StoneAxe) && !HasItem(conn, ResourceType.EmergencyAxe) && !HasItem(conn, ResourceType.StoneKnife)
+                && !HasItem(conn, ResourceType.SwissKnife))
             {
                 Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 코코넛 깨기 거절: 도끼·돌칼이 없다");
                 return false;
@@ -576,7 +577,7 @@ namespace ProjectCE.Features.HostAuthority
                 !bagKnown || player.Bag.Count(ResourceType.StoneAxe) > 0 || player.Bag.Count(ResourceType.EmergencyAxe) > 0,
                 !bagKnown || player.Bag.Count(ResourceType.StonePickaxe) > 0,
                 !bagKnown || player.Bag.Count(ResourceType.Shovel) > 0,
-                !bagKnown || player.Bag.Count(ResourceType.StoneKnife) > 0);
+                !bagKnown || player.Bag.Count(ResourceType.StoneKnife) > 0 || player.Bag.Count(ResourceType.SwissKnife) > 0);
             if (!verdict.Ok)
             {
                 Debug.Log($"[HostAuthority] 접속 {conn.connectionId} 동물 공격 거절: {verdict.Reason} (거리 {distance:0.0}m, 힘 {blow.magnitude:0.0})");

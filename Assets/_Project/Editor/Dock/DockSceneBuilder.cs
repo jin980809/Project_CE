@@ -110,6 +110,7 @@ namespace ProjectCE.Editor
             BuildWalls(dock);
             BuildPlayer(dock, terrain, sea);
             BuildMapFrame(dock);
+            BuildShop(dock, missing);
 
             // 하늘·안개·주변광은 씬 설정이라 저장 전에 한 번 적용한다.
             var atmosphere = Object.FindFirstObjectByType<IslandAtmosphere>();
@@ -350,7 +351,10 @@ namespace ProjectCE.Editor
             {
                 // 흙 비탈은 모델이 아니라 땅으로 만들었다.
                 if (row.Model.StartsWith("(", System.StringComparison.Ordinal)) continue;
-                var go = Place(row, props, missing);
+                var at = row;
+                // 기념품점 방이 들어서는 자리의 화분 두 개를 옆으로 옮긴다: 서쪽 벽 옆, 동쪽 벽 뒤편.
+                if (row.Model == "CE_Dock_Pot" && row.Position.z < -8f) at.Position = row.Position.x < 3f ? new Vector3(.4f, 0f, -8.4f) : new Vector3(5.75f, 0f, -11.6f);
+                var go = Place(at, props, missing);
                 if (go == null) continue;
                 if (row.Model == "CE_Dock_Crate_Float") go.AddComponent<DockFloater>();
                 if (row.Model == "CE_Dock_Pier") AddDivingLadder(go.transform);
@@ -696,6 +700,105 @@ namespace ProjectCE.Editor
             so.FindProperty("_lock").objectReferenceValue = fresh;
             so.FindProperty("_status").objectReferenceValue = status;
             so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        // 기념품점: 작업대 옆 남쪽 문(X 1.5~3.9) 뒤로 이어 붙인 방(12-29 사용자). 원점은 문 가운데 바깥벽 면이고 방 안쪽이 -Z다.
+        // 모델은 Tools/Blender/dock_shop.py가 만든다. 마당은 서쪽 문으로 나간다.
+        private static void BuildShop(Transform dock, SortedSet<string> missing)
+        {
+            var root = new GameObject("SouvenirShop").transform;
+            root.SetParent(dock, false);
+            root.localPosition = new Vector3(2.7f, 0f, -7.58f);
+            var house = ShopPart("CE_Dock_Shop", root, missing);
+            var shutter = ShopPart("CE_Dock_Shop_Shutter", root, missing);
+            if (house == null || shutter == null) return;
+
+            var sign = ShopSign(root, "Sign", new Vector2(700f, 160f), new Vector3(0f, 4.18f, .28f), .003f);
+            ShopText(sign, "기념품점", 110);
+            var outside = ShopSign(root, "SignOutside", new Vector2(600f, 130f), new Vector3(2.6f, 3.21f, -2.1f), .003f);
+            // 부두에서 보이게 동쪽(+X)을 본다.
+            outside.localRotation = Quaternion.Euler(0f, -90f, 0f);
+            ShopText(outside, "기념품점", 90);
+            var closed = ShopSign(shutter.transform, "Closed", new Vector2(620f, 180f), new Vector3(0f, 1.925f, .19f), .003f);
+            ShopText(closed, "처음 가는 섬일 때만 열어요", 46);
+
+            var lamp = new GameObject("Lamp").AddComponent<Light>();
+            lamp.transform.SetParent(root, false);
+            lamp.transform.localPosition = new Vector3(.4f, 2.6f, -1.9f);
+            lamp.type = LightType.Point;
+            lamp.color = new Color(1f, .88f, .7f);
+            lamp.range = 6f;
+            lamp.intensity = 2f;
+
+            var so = new SerializedObject(root.gameObject.AddComponent<DockShop>());
+            so.FindProperty("_walker").objectReferenceValue = Object.FindFirstObjectByType<DockWalker>();
+            so.FindProperty("_shutter").objectReferenceValue = shutter;
+            var spots = so.FindProperty("_spots");
+            var tags = so.FindProperty("_tags");
+            spots.arraySize = tags.arraySize = SouvenirShop.Wares.Count;
+            for (int i = 0; i < SouvenirShop.Wares.Count; i++)
+            {
+                // 받침 다섯 개의 자리(dock_shop.py의 CX, STEP). 모자는 모자 걸이(동쪽 끝) 위에 씌운다.
+                float x = .4f + (i - 2) * .78f;
+                bool hat = SouvenirShop.Wares[i].Item == ResourceType.HatSouvenir;
+                var spot = new GameObject("Ware" + (i + 1)).transform;
+                spot.SetParent(root, false);
+                spot.localPosition = new Vector3(x, hat ? 1.52f : 1.32f, -3.94f);
+                spots.GetArrayElementAtIndex(i).objectReferenceValue = spot;
+                var tag = ShopSign(root, "Tag" + (i + 1), new Vector2(300f, 110f), new Vector3(x, 1.05f, -3.5f), .0023f);
+                var paper = MapImage(tag, "Paper", tag.sizeDelta, Vector2.zero, new Color(.94f, .9f, .8f));
+                paper.transform.SetAsFirstSibling();
+                tags.GetArrayElementAtIndex(i).objectReferenceValue = ShopText(tag, "", 38);
+            }
+
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        // 모델에는 재질 이름만 있다. 선착장의 같은 이름 재질로 바꿔 끼운다.
+        private static GameObject ShopPart(string name, Transform parent, SortedSet<string> missing)
+        {
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(FeatureDir + "Art/Models/" + name + ".fbx");
+            if (model == null)
+            {
+                missing.Add(name);
+                return null;
+            }
+
+            var go = (GameObject)PrefabUtility.InstantiatePrefab(model, parent);
+            foreach (var renderer in go.GetComponentsInChildren<Renderer>())
+            {
+                renderer.sharedMaterials = renderer.sharedMaterials.Select(m =>
+                {
+                    var ours = m != null ? AssetDatabase.LoadAssetAtPath<Material>(FeatureDir + "Art/Materials/" + m.name + ".mat") : null;
+                    if (ours == null) missing.Add(name + " 재질 " + (m != null ? m.name : "(없음)"));
+                    return ours != null ? ours : m;
+                }).ToArray();
+            }
+
+            MakeSolid(go, false);
+            return go;
+        }
+
+        // 앞(+Z)에서 읽는 글자판. 캔버스는 앞이 보는 사람 반대쪽이라 돌려 둔다.
+        private static RectTransform ShopSign(Transform parent, string name, Vector2 size, Vector3 at, float scale)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
+            go.transform.SetParent(parent, false);
+            go.GetComponent<Canvas>().renderMode = RenderMode.WorldSpace;
+            go.GetComponent<CanvasScaler>().dynamicPixelsPerUnit = 2f;
+            var rect = (RectTransform)go.transform;
+            rect.sizeDelta = size;
+            rect.localScale = Vector3.one * scale;
+            rect.localPosition = at;
+            rect.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            return rect;
+        }
+
+        private static Text ShopText(RectTransform sign, string words, int size)
+        {
+            var text = MapText(sign, words, size, Vector2.zero);
+            text.rectTransform.sizeDelta = sign.sizeDelta;
+            return text;
         }
 
         // 예전 대기실 화면의 지도와 같은 그림을 쓴다.

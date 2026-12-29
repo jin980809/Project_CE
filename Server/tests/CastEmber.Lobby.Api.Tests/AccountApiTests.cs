@@ -294,6 +294,62 @@ public class AccountApiTests(LobbyApiFactory factory)
         return (await response.Content.ReadFromJsonAsync<LoginResponse>())!.Token;
     }
 
+    [Fact]
+    public async Task 여러_명이_동시에_처음_로그인해도_모두_성공한다()
+    {
+        var ids = Enumerable.Range(0, 40).Select(_ => NewLoginId()).ToArray();
+        foreach (var id in ids)
+        {
+            await Register(id);
+        }
+
+        var responses = await Task.WhenAll(ids.Select(id => _client.PostAsJsonAsync("/api/v1/auth/login", new LoginRequest(id, Password))));
+        Assert.All(responses, r => Assert.Equal(HttpStatusCode.OK, r.StatusCode));
+    }
+
+    [Fact]
+    public async Task 같은_계정으로_동시에_로그인하면_한_곳만_남는다()
+    {
+        var loginId = NewLoginId();
+        await Register(loginId);
+        var tokens = await Task.WhenAll(Enumerable.Range(0, 10).Select(_ => Login(loginId)));
+
+        var alive = 0;
+        foreach (var token in tokens)
+        {
+            alive += (await Get("/api/v1/me", token)).StatusCode == HttpStatusCode.OK ? 1 : 0;
+        }
+
+        Assert.Equal(1, alive);
+    }
+
+    [Fact]
+    public async Task 자동_로그인하면_만료가_다시_늘어난다()
+    {
+        var loginId = NewLoginId();
+        await Register(loginId);
+        var token = await Login(loginId);
+        const string mine = "FROM auth_session s JOIN account a ON a.account_id = s.account_id WHERE a.login_id = @loginId";
+        await factory.ExecuteSqlAsync(
+            "UPDATE auth_session s JOIN account a ON a.account_id = s.account_id SET s.expires_at = UTC_TIMESTAMP(6) + INTERVAL 1 HOUR WHERE a.login_id = @loginId",
+            new { loginId });
+
+        var response = await Send(HttpMethod.Post, "/api/v1/me/extend", token);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(loginId, (await response.Content.ReadFromJsonAsync<AccountProfile>())!.LoginId);
+        Assert.InRange(await factory.QueryScalarAsync("SELECT TIMESTAMPDIFF(HOUR, UTC_TIMESTAMP(6), s.expires_at) " + mine, new { loginId }), 166, 168);
+    }
+
+    [Fact]
+    public async Task 로그아웃한_토큰으로는_자동_로그인할_수_없다()
+    {
+        var loginId = NewLoginId();
+        await Register(loginId);
+        var token = await Login(loginId);
+        await Send(HttpMethod.Post, "/api/v1/me/logout", token);
+        await AssertError(await Send(HttpMethod.Post, "/api/v1/me/extend", token), HttpStatusCode.Unauthorized, ErrorCodes.SessionExpired);
+    }
+
     private Task<HttpResponseMessage> SetNickname(string token, string nickname) =>
         Send(HttpMethod.Put, "/api/v1/me/nickname", token, new SetNicknameRequest(nickname));
 

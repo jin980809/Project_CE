@@ -733,9 +733,9 @@ namespace ProjectCE.Shared.UI
 
         /// <summary>
         /// world 자리에 둥근 진행 고리(0~1)를 그린다. segments가 2 이상이면 한 번 찍을 때마다 차는 칸으로 나눈다.
-        /// 가운데에는 누르고 있는 단추를 보여 주는 마우스 그림(12-21 피드백: 나무 손질도를 자르는 자리에).
+        /// 가운데에는 누르고 있는 단추를 보여 주는 마우스 그림(12-21 피드백: 나무 손질도를 자르는 자리에). key를 주면 그 키 이름.
         /// </summary>
-        public static bool WorldProgressRing(Vector3 world, float progress01, int segments, bool left = true)
+        public static bool WorldProgressRing(Vector3 world, float progress01, int segments, bool left = true, string key = null)
         {
             float s = Scale, radius = 22 * s;
             if (!ScreenOf(world, radius * 2, out var center)) return false;
@@ -748,7 +748,8 @@ namespace ProjectCE.Shared.UI
             // 12-21 2차 피드백: 점을 둘러 찍으면 고리가 울퉁불퉁해서, 가장자리를 부드럽게 칠한 고리 그림을 만들어 한 장으로 그린다.
             float half = radius + RingHalfWidth * s;
             GUI.DrawTexture(new Rect(center.x - half, center.y - half, half * 2, half * 2), RingTexture(progress01, segments));
-            MouseGlyph(center, radius * 1.05f, left);
+            if (key != null) Flat(plate, Named(key), 16, Paper, TextAnchor.MiddleCenter, true);
+            else MouseGlyph(center, radius * 1.05f, left);
             return true;
         }
 
