@@ -3,7 +3,7 @@ using UnityEngine;
 namespace ProjectCE.Core
 {
     /// <summary>
-    /// 사다리를 놓을 자리 하나. 섬 생성이 정해 두거나(LadderAnchors), 사람이 보는 벽에서 바로 찾는다(LadderFitter).
+    /// 사다리를 놓을 자리 하나. 사람이 보는 벽에서 바로 찾는다(LadderFitter).
     /// 모든 값은 월드 좌표다.
     /// </summary>
     public struct LadderAnchor
