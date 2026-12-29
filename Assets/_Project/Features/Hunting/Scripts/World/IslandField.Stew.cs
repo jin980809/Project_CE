@@ -21,9 +21,12 @@ namespace ProjectCE.Features.Hunting
         // 떠먹을 때 드는 그릇: 손에 든 빈 그릇·껍데기, 없으면 가방에 있는 것. 떠먹어도 닳거나 없어지지 않는다.
         ResourceType StewVessel()
         {
-            if (Holding(ResourceType.CoconutShell)) return ResourceType.CoconutShell;
-            if (Holding(ResourceType.Bowl) || supplies == null || supplies.Get(ResourceType.Bowl) > 0) return ResourceType.Bowl;
-            return supplies.Get(ResourceType.CoconutShell) > 0 ? ResourceType.CoconutShell : ResourceType.Bowl;
+            foreach (var vessel in WaterVessels.Vessels)
+                if (Holding(vessel)) return vessel;
+            if (supplies != null)
+                foreach (var vessel in WaterVessels.Vessels)
+                    if (supplies.Get(vessel) > 0) return vessel;
+            return ResourceType.Bowl;
         }
 
         void HookStew()

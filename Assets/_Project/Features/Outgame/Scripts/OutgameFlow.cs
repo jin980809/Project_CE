@@ -97,12 +97,22 @@ namespace ProjectCE.Features.Outgame
             {
                 Current = OutgameStep.Login;
                 ErrorCode = loggedOut;
+                SavedLogin.Clear();
             }
 
             // 다른 씬에서 돌아왔는데 이미 로그인돼 있으면 로그인을 건너뛴다(섬에서 나오면 타이틀로).
             if (Api.IsLoggedIn)
             {
                 Run(AfterLogin);
+            }
+            else if (loggedOut == null && !LobbyApi.IsMock)
+            {
+                // 게임을 켰다: 지난번에 자동 로그인을 켜 두었으면 바로 로그인한다.
+                var saved = SavedLogin.Load();
+                if (saved != null)
+                {
+                    Run(() => Login.ResumeAsync(saved));
+                }
             }
 
             // 섬에서 돌아온 이유(방장이 방을 닫음, 접속 실패 등). Run이 시작할 때 안내를 지우므로 그 뒤에 넣는다.
@@ -348,6 +358,7 @@ namespace ProjectCE.Features.Outgame
         private void OnSessionLost(string code)
         {
             Room.LeaveWithoutWaiting();
+            SavedLogin.Clear();
             Current = OutgameStep.Login;
             ErrorCode = code;
             NotifyChanged();

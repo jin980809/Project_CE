@@ -4,13 +4,14 @@ using UnityEngine.UI;
 namespace ProjectCE.Features.Outgame
 {
     /// <summary>
-    /// 로그인(와이어프레임 12p): 제목 로고, 아이디·비밀번호, 로그인, 회원가입, 비밀번호 재설정.
+    /// 로그인(와이어프레임 12p): 제목 로고, 아이디·비밀번호, 자동 로그인, 로그인, 회원가입, 비밀번호 재설정.
     /// 비밀번호 재설정은 이 화면 위에 팝업으로 뜨므로(<see cref="PasswordResetScreen"/>) 그때도 이 화면을 켜 둔다.
     /// </summary>
     public sealed class LoginScreen : OutgameScreen
     {
         [SerializeField] private InputField _loginId;
         [SerializeField] private InputField _password;
+        [SerializeField] private Toggle _remember;
         [SerializeField] private Button _login;
         [SerializeField] private Button _register;
         [SerializeField] private Button _forgot;
@@ -24,6 +25,11 @@ namespace ProjectCE.Features.Outgame
             Click(_login, Submit);
             Click(_register, Flow.OpenRegister);
             Click(_forgot, Flow.OpenPasswordReset);
+            if (_remember != null)
+            {
+                _remember.onValueChanged.AddListener(on => Flow.Login.Remember = on);
+            }
+
             if (_password != null)
             {
                 // 비밀번호 칸에서 Enter = 로그인
@@ -36,6 +42,11 @@ namespace ProjectCE.Features.Outgame
             if (_loginId != null && string.IsNullOrEmpty(_loginId.text))
             {
                 _loginId.text = Flow.Login.LastLoginId;
+            }
+
+            if (_remember != null)
+            {
+                _remember.SetIsOnWithoutNotify(Flow.Login.Remember);
             }
 
             if (_password != null)

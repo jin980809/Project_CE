@@ -26,7 +26,7 @@ namespace ProjectCE.Editor.Cosmetics
         // 화면에 보이는 이름. 키 = "부위_옷 id"
         private static readonly Dictionary<string, string> Names = new Dictionary<string, string>
         {
-            ["Hat_Red"] = "빨간 띠", ["Hat_Navy"] = "남색 띠", ["Hat_White"] = "흰 모자", ["Hat_Dark"] = "짙은 갈색",
+            ["Hat_Red"] = "빨간 띠", ["Hat_Navy"] = "남색 띠", ["Hat_White"] = "흰 모자", ["Hat_Dark"] = "짙은 갈색", ["Hat_Souvenir"] = "산호 리본",
             ["Shirt_SunsetPalm"] = "노을 야자", ["Shirt_NavyWave"] = "남색 파도", ["Shirt_CreamLeaf"] = "크림 잎", ["Shirt_MintPineapple"] = "파인애플",
             ["Shorts_Navy"] = "남색", ["Shorts_Olive"] = "올리브", ["Shorts_Brick"] = "벽돌색", ["Shorts_Stripe"] = "줄무늬",
             ["Sneakers_White"] = "흰색", ["Sneakers_Black"] = "검정", ["Sneakers_Red"] = "빨강", ["Sneakers_Navy"] = "남색",

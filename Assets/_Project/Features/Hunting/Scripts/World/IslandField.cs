@@ -2053,6 +2053,7 @@ namespace ProjectCE.Features.Hunting
                     if (heldItem == null) ScoopWater(waterHere);
                     else if (Holding(ResourceType.Bowl)) ScoopWithBowl(waterHere, ResourceType.Bowl);
                     else if (Holding(ResourceType.CoconutShell)) ScoopWithBowl(waterHere, ResourceType.CoconutShell);
+                    else if (Holding(ResourceType.Bottle)) ScoopWithBowl(waterHere, ResourceType.Bottle);
                     else DrinkByHand(waterHere);
                 }
                 return;
@@ -2340,6 +2341,7 @@ namespace ProjectCE.Features.Hunting
             string name = CarcassName(carcass);
             if (ButcherWithE) return "[E 길게] " + name + " 손질";
             if (HeldMelee == MeleeWeapon.Knife) return "[좌클릭 길게] " + name + " 손질";
+            if (supplies != null && supplies.Get(ResourceType.SwissKnife) > 0) return "맥가이버 칼을 들어야 손질할 수 있어요";
             return supplies != null && supplies.Get(ResourceType.StoneKnife) > 0 ? "돌칼을 들어야 손질할 수 있어요" : "손질하려면 돌칼을 만들어야 해요";
         }
 
@@ -2769,7 +2771,7 @@ namespace ProjectCE.Features.Hunting
             get
             {
                 if (heldItem == null || !heldItem.TryGetHeld(out var type)) return MeleeWeapon.None;
-                return type == ResourceType.StoneKnife ? MeleeWeapon.Knife : type == ResourceType.Spear ? MeleeWeapon.Spear : ResourceTypeNames.IsAxe(type) ? MeleeWeapon.Axe
+                return ResourceTypeNames.IsKnife(type) ? MeleeWeapon.Knife : type == ResourceType.Spear ? MeleeWeapon.Spear : ResourceTypeNames.IsAxe(type) ? MeleeWeapon.Axe
                     : type == ResourceType.StonePickaxe ? MeleeWeapon.Pickaxe : type == ResourceType.Shovel ? MeleeWeapon.Shovel : MeleeWeapon.None;
             }
         }
@@ -4385,7 +4387,7 @@ namespace ProjectCE.Features.Hunting
         ResourceType TreatItem => treatSplint ? ResourceType.Splint : treatByWash ? washItem : ResourceType.Bandage;
 
         bool HasBandage => supplies != null && supplies.Get(ResourceType.Bandage) > 0;
-        bool HasSaline => supplies != null && supplies.Get(ResourceType.MedicalSaline) + supplies.Get(ResourceType.ShellMedicalSaline) > 0;
+        bool HasSaline => supplies != null && supplies.Get(ResourceType.MedicalSaline) + supplies.Get(ResourceType.ShellMedicalSaline) + supplies.Get(ResourceType.BottleMedicalSaline) > 0;
 
         void UpdateTreat(float dt)
         {
@@ -5185,14 +5187,15 @@ namespace ProjectCE.Features.Hunting
                 return bowls > 0 ? "[E] " + name + " 뜨기 (빈 그릇 " + bowls + ")" : "[E] " + name + " 마시기 (반 잔)";
             string drink = "[E] " + name + " 마시기 (반 잔)";
             if (Holding(ResourceType.Bowl)) return "[E] " + name + " 뜨기";
-            if (Holding(ResourceType.CoconutShell)) return "[E] " + name + " 뜨기";
-            return bowls > 0 ? drink + "   ·   빈 그릇을 들고 [E] 뜨기" : shells > 0 ? drink + "   ·   코코넛 껍데기를 들고 [E] 뜨기" : drink;
+            if (Holding(ResourceType.CoconutShell) || Holding(ResourceType.Bottle)) return "[E] " + name + " 뜨기";
+            return bowls > 0 ? drink + "   ·   빈 그릇을 들고 [E] 뜨기" : shells > 0 ? drink + "   ·   코코넛 껍데기를 들고 [E] 뜨기"
+                : supplies != null && supplies.Get(ResourceType.Bottle) > 0 ? drink + "   ·   물통을 들고 [E] 뜨기" : drink;
         }
 
         // 퀵슬롯이 없는 씬: 그릇이 있으면 뜨고, 없으면 손으로 마신다.
         void ScoopWater(WaterKind kind)
         {
-            if (!ScoopWithBowl(kind, ResourceType.Bowl) && !ScoopWithBowl(kind, ResourceType.CoconutShell)) DrinkByHand(kind);
+            if (!ScoopWithBowl(kind, ResourceType.Bowl) && !ScoopWithBowl(kind, ResourceType.CoconutShell) && !ScoopWithBowl(kind, ResourceType.Bottle)) DrinkByHand(kind);
         }
 
         // 빈 그릇(또는 코코넛 껍데기) 1개로 물을 뜬다. 없으면 false.
@@ -6054,6 +6057,7 @@ namespace ProjectCE.Features.Hunting
                     return true;
                 case ResourceType.MedicalSaline:
                 case ResourceType.ShellMedicalSaline:
+                case ResourceType.BottleMedicalSaline:
                     if (!Vitals.Bleeding || !Vitals.CanWashWound) break;
                     hint = "[좌클릭 길게] 소금물로 상처 씻기";
                     return true;
@@ -6079,6 +6083,7 @@ namespace ProjectCE.Features.Hunting
                     return true;
                 case ResourceType.MedicalSaline:
                 case ResourceType.ShellMedicalSaline:
+                case ResourceType.BottleMedicalSaline:
                     washItem = type;
                     StartTreat(true);
                     return true;

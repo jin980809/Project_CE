@@ -100,7 +100,7 @@ namespace ProjectCE.Features.Inventory
         {
             if (pot == null || pot.Now == CookingPot.Phase.None) return null;
             var state = pot.Read();
-            var entry = new PotEntry { Side = state.Installed ? (int?)null : state.Side, Elapsed = state.Elapsed, Left = state.Left };
+            var entry = new PotEntry { Side = state.Installed ? (int?)null : state.Side, Elapsed = state.Elapsed, Left = state.Left, Tin = state.Tin };
             foreach (int item in state.Items) entry.Items.Add(item >= 0 ? ((ResourceType)item).ToString() : null);
             return entry;
         }
@@ -119,7 +119,7 @@ namespace ProjectCE.Features.Inventory
             }
             pot.Apply(new CookingPot.State
             {
-                Installed = entry != null && !entry.Side.HasValue, Side = entry?.Side ?? -1, Items = items, Elapsed = entry?.Elapsed ?? 0f, Left = entry?.Left ?? 0,
+                Installed = entry != null && !entry.Side.HasValue, Side = entry?.Side ?? -1, Items = items, Elapsed = entry?.Elapsed ?? 0f, Left = entry?.Left ?? 0, Tin = entry?.Tin ?? false,
             });
         }
 
@@ -202,6 +202,10 @@ namespace ProjectCE.Features.Inventory
             /// <summary>불 옆에 내려놓은 쪽(<see cref="CookingPot.Side"/>). 불 위에 걸려 있으면 없음.</summary>
             [JsonProperty("side", NullValueHandling = NullValueHandling.Ignore)]
             public int? Side { get; set; }
+
+            /// <summary>양철 냄비인지. 돌 냄비면 적지 않는다.</summary>
+            [JsonProperty("tin", DefaultValueHandling = DefaultValueHandling.Ignore)]
+            public bool Tin { get; set; }
 
             /// <summary>남은 그릇 수.</summary>
             [JsonProperty("left")]

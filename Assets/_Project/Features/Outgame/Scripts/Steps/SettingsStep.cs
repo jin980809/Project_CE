@@ -83,6 +83,7 @@ namespace ProjectCE.Features.Outgame
 
             _flow.Room.LeaveWithoutWaiting();
             await _flow.Api.DeleteAccountAsync(password);
+            SavedLogin.Clear();
             await _flow.AfterLogout();
         }
 

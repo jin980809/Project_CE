@@ -15,6 +15,7 @@ namespace ProjectCE.Core
             (ResourceType.IslandFedora, CosmeticPart.Hat, new[]
             {
                 (ResourceType.HatRed, "Red"), (ResourceType.HatNavy, "Navy"), (ResourceType.HatWhite, "White"), (ResourceType.HatDark, "Dark"),
+                (ResourceType.HatSouvenir, "Souvenir"),
             }),
             (ResourceType.HawaiianShirt, CosmeticPart.Top, new[]
             {

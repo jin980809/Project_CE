@@ -1,3 +1,4 @@
+using System.Data;
 using System.Text.Json;
 using CastEmber.Lobby.Api.Infrastructure.Database;
 using CastEmber.Lobby.Api.Infrastructure.Errors;
@@ -101,7 +102,7 @@ public sealed class AccountService(
         var expiresAt = now.AddHours(Options.SessionLifetimeHours);
         var token = SecretTokens.CreateSessionToken();
 
-        await using var tx = await connection.BeginTransactionAsync(ct);
+        await using var tx = await BeginLockedAsync(connection, account.AccountId, ct);
 
         // 한 계정은 한 곳에서만 로그인한다. 새로 로그인하면 이전 세션은 끊는다. (이전 기기는 SESSION_REPLACED를 받는다)
         await RevokeAllSessionsAsync(connection, tx, account.AccountId, RevokeReplaced, now);
@@ -157,6 +158,22 @@ public sealed class AccountService(
         }
 
         return session.AccountId;
+    }
+
+    /// <summary>
+    /// 자동 로그인: 저장해 둔 토큰으로 게임을 켰을 때 만료를 지금부터 다시 센다. 자주 하는 사람이 놀던 중에 만료로 끊기지 않게 한다.
+    /// 토큰이 살아 있는지는 부르기 전에 AuthenticateAsync가 확인한다.
+    /// </summary>
+    public async Task<AccountProfile> ExtendSessionAsync(long accountId, string token, CancellationToken ct)
+    {
+        await using (var connection = await db.OpenAsync(ct))
+        {
+            await connection.ExecuteAsync(
+                "UPDATE auth_session SET expires_at = @ExpiresAt WHERE token_hash = @TokenHash AND revoked_at IS NULL",
+                new { ExpiresAt = UtcNow.AddHours(Options.SessionLifetimeHours), TokenHash = SecretTokens.HashSessionToken(token) });
+        }
+
+        return await GetProfileAsync(accountId, ct);
     }
 
     public async Task LogoutAsync(string token, CancellationToken ct)
@@ -351,6 +368,17 @@ public sealed class AccountService(
         connection.QuerySingleOrDefaultAsync<AccountRow>(
             AccountSelect + " WHERE account_id = @AccountId AND status = @Active",
             new { AccountId = accountId, Active = StatusActive });
+
+    /// <summary>
+    /// "내 예전 기록 닫기 → 새 기록 넣기"(로그인, 방 만들기)용 트랜잭션. 내 계정 행만 잠가 같은 계정끼리만 차례를 기다린다.
+    /// 기본 격리 수준(REPEATABLE READ)은 닫을 기록이 없을 때 옆 계정 자리까지 잠가서, 여러 명이 동시에 로그인하면 교착으로 일부가 실패했다. (12/29 측정)
+    /// </summary>
+    internal static async Task<MySqlTransaction> BeginLockedAsync(MySqlConnection connection, long accountId, CancellationToken ct)
+    {
+        var tx = await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        await connection.ExecuteAsync("SELECT account_id FROM account WHERE account_id = @AccountId FOR UPDATE", new { AccountId = accountId }, tx);
+        return tx;
+    }
 
     private static Task RevokeAllSessionsAsync(MySqlConnection connection, MySqlTransaction tx, long accountId, string reason, DateTime now) =>
         connection.ExecuteAsync(
