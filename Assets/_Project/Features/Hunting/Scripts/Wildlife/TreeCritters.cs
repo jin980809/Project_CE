@@ -542,7 +542,7 @@ namespace ProjectCE.Features.Hunting
             {
                 c.stuck = 0;
                 // Quick hops: the body bobs with each bound.
-                c.root.position = next + Vector3.up * (.02f * Mathf.Abs(Mathf.Sin(c.clock * 14)));
+                c.root.position = island.EaseStep(c.root, next) + Vector3.up * (.02f * Mathf.Abs(Mathf.Sin(c.clock * 14)));
                 c.root.rotation = Quaternion.LookRotation(Vector3.ProjectOnPlane(way, normal), normal);
                 Wag(c, .6f);
                 return;

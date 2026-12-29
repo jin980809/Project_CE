@@ -27,6 +27,12 @@ namespace ProjectCE.Features.Hunting
             packCritters = new PackCritters(transform, waterMap, new PackCritters.Hooks
             {
                 Land = at => (GroundAt(at, out var point), point),
+                Step = (body, at) =>
+                {
+                    bool ok = FootAt(at, body.position.y, out var point);
+                    return (ok, point);
+                },
+                Ease = EaseStep,
                 Blocked = ObstacleAt,
                 Aware = Aware,
                 CrabSpots = CrabSpots,

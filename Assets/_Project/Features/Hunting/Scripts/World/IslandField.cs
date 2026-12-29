@@ -689,14 +689,27 @@ namespace ProjectCE.Features.Hunting
             next = from;
             up = Vector3.up;
             var end = from + direction * distance;
-            if (!StepHit(from, end, out var hit) || hit.normal.y < .76f && !DugSlope(hit)) return false;
-            if (!StepHit(from, end + direction * .14f, out var noseHit) || ObstacleAt(noseHit.point) || ObstacleAt(hit.point)) return false;
-            Vector3 delta = hit.point - from;
+            if (!StepHit(from, end, out var hit)) return false;
+            // 깔아 둔 묶음 바닥에도 올라선다(IslandField.Walls).
+            var foot = hit.point;
+            bool deck = OntoDeck(ref foot, from.y);
+            if (!deck && hit.normal.y < .76f && !DugSlope(hit)) return false;
+            if (!StepHit(from, end + direction * .14f, out var noseHit)) return false;
+            var nose = noseHit.point;
+            OntoDeck(ref nose, from.y);
+            if (ObstacleAt(nose) || ObstacleAt(foot)) return false;
+            Vector3 delta = foot - from;
+            var feet = from;
+            if (deck || StandsOnDeck(from))
+            {
+                feet.y = Mathf.Max(from.y, foot.y);
+                delta.y = 0;
+            }
             if (delta.sqrMagnitude > .000001f &&
-                world.Obstacle(new Ray(from + Vector3.up * .065f, delta.normalized), delta.magnitude + .09f)) return false;
-            if (SmallWallAhead(from, delta, delta.magnitude + .14f)) return false;
-            next = hit.point;
-            up = hit.normal;
+                world.Obstacle(new Ray(feet + Vector3.up * .065f, delta.normalized), delta.magnitude + .09f)) return false;
+            if (SmallWallAhead(feet, delta, delta.magnitude + .14f)) return false;
+            next = foot;
+            up = deck ? Vector3.up : hit.normal;
             return true;
         }
 
@@ -812,8 +825,13 @@ namespace ProjectCE.Features.Hunting
         }
 
         /// <summary>짐승이 내려앉을 수 있는 땅(바위 속·밑이 아니고 몸이 들어감). 우두머리 덮치기 자리를 고를 때 쓴다.</summary>
-        internal bool LandingPoint(Vector3 at, out Vector3 point) =>
-            GroundAt(at, out point) && !RockOver(point, BoarRock) && AnimalFits(point);
+        internal bool LandingPoint(Vector3 at, out Vector3 point)
+        {
+            if (!GroundAt(at, out point)) return false;
+            // 노리는 사람이 묶음 바닥 위에 있으면 그 바닥에 내려앉는다(at의 높이 = 그 사람 발 높이).
+            OntoDeck(ref point, at.y);
+            return !RockOver(point, BoarRock) && AnimalFits(point);
+        }
 
         // ---- 생존자 이동: CharacterController(캡슐)로 물리 충돌한다.
         // 예전에는 레이 몇 줄로 설 곳·막힘을 직접 판정했는데, 둥근 바위·비스듬한 면에서 걸리거나 빠지는 문제가 계속 생겨 바꿨다.
@@ -951,9 +969,11 @@ namespace ProjectCE.Features.Hunting
         bool CanMove(Vector3 from, Vector3 to, out Vector3 ground)
         {
             if (!GroundAt(to, out ground)) return false;
+            bool deck = OntoDeck(ref ground, from.y);
             var delta = to - from; delta.y = 0;
             // Too short a move has no direction to check.
             if (delta.sqrMagnitude < 1e-8f) return true;
+            if (deck || StandsOnDeck(from)) from.y = Mathf.Max(from.y, ground.y);
             return !world.Obstacle(new Ray(from + Vector3.up * .32f, delta.normalized), delta.magnitude + .11f)
                 && !SmallWallAhead(from, delta, delta.magnitude + HareNose);
         }
@@ -1202,6 +1222,8 @@ namespace ProjectCE.Features.Hunting
             critters.Tick(dt, _player.position);
             TickPackCritters(dt);
             if (!RemoteWildlife) SeparateAnimals(dt);
+            // 게는 참가자 PC에서도 스스로 움직이므로 모든 PC에서 부른다.
+            SettleDeckEases(dt);
             foreach (var c in camps)
             {
                 bool battered = c.Source.Battered;
@@ -1541,7 +1563,7 @@ namespace ProjectCE.Features.Hunting
             if (CanHareMove(p, forward, step, out var ground))
             {
                 h.stuck = 0;
-                h.body.position = ground;
+                h.body.position = EaseStep(h.body, ground);
                 // The clip advances with the distance covered, so planted feet do not slide.
                 float stride = Mathf.Lerp(HareWalkStride, HareRunStride, RunBlend(h.speed)) * h.body.lossyScale.z;
                 float before = h.phase;
@@ -1577,8 +1599,10 @@ namespace ProjectCE.Features.Hunting
             var p = h.body.position;
             float reach = LongLeap.reach * h.body.lossyScale.z;
             if (!CanMove(p, p + forward * reach, out var landing)) return;
+            // 바닥 가장자리는 뛰어넘지 않고 걸어서 오르내린다(뛰는 길이 묶음 옆면을 뚫는다).
+            if (StandsOnDeck(p) != StandsOnDeck(landing)) return;
             for (float d = .3f; d < reach + HareNose; d += .15f)
-                if (!GroundAt(p + forward * d, out var g) || ObstacleAt(g)) return;
+                if (!FootAt(p + forward * d, p.y, out var g) || ObstacleAt(g)) return;
             h.leapWait = Random.Range(2.5f, 5f);
             BeginLeap(h, LongLeap, landing, false);
         }
@@ -1599,8 +1623,8 @@ namespace ProjectCE.Features.Hunting
             h.leapTo = to;
             h.takeoffY = h.leapFrom.y;
             h.touchdownY = to.y;
-            if (!fromLedge && GroundAt(Vector3.Lerp(h.leapFrom, to, style.lead), out var g)) h.takeoffY = g.y;
-            if (!ontoLedge && GroundAt(Vector3.Lerp(h.leapFrom, to, 1 - style.tail), out g)) h.touchdownY = g.y;
+            if (!fromLedge && FootAt(Vector3.Lerp(h.leapFrom, to, style.lead), h.leapFrom.y, out var g)) h.takeoffY = g.y;
+            if (!ontoLedge && FootAt(Vector3.Lerp(h.leapFrom, to, 1 - style.tail), to.y, out g)) h.touchdownY = g.y;
             h.perched = ontoLedge;
             h.actionTime = 0;
             h.heading = Flat(to - h.leapFrom);
@@ -1704,7 +1728,7 @@ namespace ProjectCE.Features.Hunting
             // Sample the whole way to the nose, so a probe cannot skip over a small rock.
             int samples = 1 + Mathf.CeilToInt(step / .1f);
             for (int i = 0; i <= samples; i++)
-                if (GroundAt(from + way * (HareNose + step * i / samples), out var nose) && ObstacleAt(nose)) return false;
+                if (FootAt(from + way * (HareNose + step * i / samples), from.y, out var nose) && ObstacleAt(nose)) return false;
             return true;
         }
 
@@ -4569,7 +4593,7 @@ namespace ProjectCE.Features.Hunting
         /// <summary>판 자리에서는 앞발·뒷발 자리(가운데에서 half m)의 땅 높이를 같이 봐서 몸 높이와 기울기를 정한다. 비탈이 꺾여도 몸이 이어서 움직인다.</summary>
         internal void DugContour(ref Vector3 point, ref Vector3 normal, Vector3 way, float half = .7f)
         {
-            if (!OnDugGround(point)) return;
+            if (!OnDugGround(point) || StandsOnDeck(point)) return;
             way = Flat(way);
             if (!GroundAt(point, out var here) || !GroundAt(point + way * half, out var front) || !GroundAt(point - way * half, out var back)) return;
             float most = half * 1.5f;
@@ -4587,12 +4611,27 @@ namespace ProjectCE.Features.Hunting
             up = Vector3.up;
             var end = from + direction * distance;
             if (!StepHit(from, end, out var hit)) return false;
-            if ((hit.normal.y < .7f || hit.point.y - from.y > BoarClimb)
+            // 깔아 둔 묶음 바닥은 땅으로 보고 올라선다(IslandField.Walls).
+            var foot = hit.point;
+            bool deck = OntoDeck(ref foot, from.y);
+            if (deck)
+            {
+                hit.point = foot;
+                hit.normal = Vector3.up;
+            }
+            else if ((hit.normal.y < .7f || hit.point.y - from.y > BoarClimb)
                 && (hit.point.y - from.y > BoarClimb + distance * DugClimb || !DugSlope(hit))) return false;
             // 나무 줄기 메시(갈래·받침뿌리)는 바위로 보지 않는다(짐승은 가운데 기둥만 막힘, TreeRing).
             if (AnimalSceneryBelow(hit.point + Vector3.up * .8f, .8f, out var rock) && rock.point.y - hit.point.y > BoarRock) return false;
             if (AnimalRockOver(hit.point, BoarRock)) return false;
             var delta = hit.point - from;
+            var feet = from;
+            if (deck || StandsOnDeck(from))
+            {
+                // 단을 오르내리는 걸음은 높은 쪽 높이에서 수평으로 앞을 본다. 비스듬히 보면 하늘이나 바닥만 훑어 앞의 벽을 놓친다.
+                feet.y = Mathf.Max(from.y, hit.point.y);
+                delta.y = 0;
+            }
             if (delta.sqrMagnitude > 1e-6f)
             {
                 var ray = delta.normalized;
@@ -4600,11 +4639,11 @@ namespace ProjectCE.Features.Hunting
                 // (12-17) 예전에는 몸 한가운데로 레이 두 줄(.3m·.65m)만 쏴서, 줄기가 중심선에서 조금만 비켜 있어도 못 보고
                 // 몸통이 나무 속으로 들어갔다(몸보다 좁은 나무 사이도 지나가려 함). 이제 몸 폭(AnimalBody)만 한 구로 쓸어 본다.
                 // 구는 .3~.7m 높이를 덮어 예전 두 레이 높이와 같다(그보다 낮은 돌은 지금처럼 넘는다).
-                var center = from + Vector3.up * AnimalBodyLift;
+                var center = feet + Vector3.up * AnimalBodyLift;
                 if (BodyBlocked(center, ray, reach)) return false;
                 if (!BodyLeaves(center, hit.point + Vector3.up * AnimalBodyLift)) return false;
                 if (!ForkClear(from, hit.point)) return false;
-                if (WallAhead(from, ray, reach) || !LeavesWall(from, hit.point)) return false;
+                if (WallAhead(feet, ray, reach) || !LeavesWall(feet, hit.point)) return false;
             }
             next = hit.point;
             up = hit.normal;
@@ -5556,7 +5595,7 @@ namespace ProjectCE.Features.Hunting
             {
                 if (h.state == HareState.Dead || h.perched) continue;
                 if (h.state != HareState.Leap) SettleAnimal(h.body, at);
-                else if (InChangedGround(h.leapTo, at) && GroundAt(h.leapTo, out var land)) h.leapTo.y = h.touchdownY = land.y;
+                else if (InChangedGround(h.leapTo, at) && FootAt(h.leapTo, h.leapTo.y, out var land)) h.leapTo.y = h.touchdownY = land.y;
             }
             foreach (var r in rats) if (!r.Dead) SettleAnimal(r.Body, at);
             foreach (var b in boars) if (!b.Dead) SettleAnimal(b.Body, at);
@@ -5568,7 +5607,7 @@ namespace ProjectCE.Features.Hunting
         void SettleAnimal(Transform animal, Vector3 at)
         {
             var p = animal.position;
-            if (!InChangedGround(p, at) || !GroundAt(p, out var ground)) return;
+            if (!InChangedGround(p, at) || StandsOnDeck(p) || !GroundAt(p, out var ground)) return;
             // 땅보다 한참 위면 뛰어오른 중(우두머리 덮치기)이라 내리지 않는다.
             if (p.y - ground.y > 1.5f) return;
             // 걸을 때와 같은 높이로 세운다. 다시 걷기 시작할 때 튀지 않게.

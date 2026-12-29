@@ -661,7 +661,7 @@ namespace ProjectCE.Features.Hunting
                 normal = awayUp;
             }
             island.DugContour(ref next, ref normal, used);
-            next = island.Afloat(next);
+            next = island.EaseStep(body, island.Afloat(next));
             float dt = Time.deltaTime;
             velocity = dt > 0 ? (next - body.position) / dt : Vector3.zero;
             phase =Mathf.Repeat(phase + Vector3.Distance(next, body.position) / (Mathf.Lerp(WalkStride, GallopStride, gallop) * body.lossyScale.z), 1);

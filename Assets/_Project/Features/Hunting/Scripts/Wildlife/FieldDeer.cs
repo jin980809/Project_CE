@@ -480,6 +480,7 @@ namespace ProjectCE.Features.Hunting
                 normal = awayUp;
             }
             island.DugContour(ref next, ref normal, used);
+            next = island.EaseStep(body, next);
             float dt = Time.deltaTime;
             velocity = dt > 0 ? (next - body.position) / dt : Vector3.zero;
             float travel = Vector3.Distance(next, body.position);
