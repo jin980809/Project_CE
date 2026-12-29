@@ -230,6 +230,11 @@ namespace ProjectCE.Features.Construction
             if (_reclaimOther == null) return;
             var other = (IDemolishable)_reclaimOther;
             var target = _reclaimOther;
+            if (target is PlacedBoard board && board.HasPosts)
+            {
+                ShowReclaimMessage("위에 세운 목책을 먼저 챙기세요");
+                return;
+            }
             SetReclaimTarget(null, null);
             if (AskHost(target, other.DisplayName, axe)) return;
             var spot = other.Position;

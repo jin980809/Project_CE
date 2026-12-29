@@ -22,6 +22,9 @@ namespace ProjectCE.Features.Construction
         // 강조·빨강 표시는 실제 판자와 겹쳐도 보이도록 길이·두께 방향으로만 조금 키웁니다(높이 축은 판자 높이가 바뀌므로 그대로).
         private static readonly Vector3 Thick = new Vector3(1.02f, 1f, 1.7f);
 
+        // 두 판자의 높이 차가 이보다(m) 크면 서로 닿지 않는다.
+        private const float StoreyGap = 1.3f;
+
         private class Node
         {
             public ConstructionSite Site;
@@ -124,6 +127,17 @@ namespace ProjectCE.Features.Construction
                 if ((plank.A == post || plank.B == post) && plank.Site != null) list.Add(plank.Site);
         }
 
+        /// <summary>목책이 바닥과 함께 떨어질 때 걸린 판자를 두 목책 사이에 맞춘다.</summary>
+        internal void FollowPost(ConstructionSite post)
+        {
+            foreach (var plank in _planks)
+            {
+                if (plank.Site == null || plank.A == null || plank.B == null || plank.A != post && plank.B != post) continue;
+                SpanPose(plank.A.transform.position, plank.B.transform.position, out var position, out var rotation, out _);
+                plank.Site.transform.SetPositionAndRotation(position, rotation);
+            }
+        }
+
         public void Refresh()
         {
             if (!_quitting) Rebuild();
@@ -166,10 +180,13 @@ namespace ProjectCE.Features.Construction
         {
             picked = default;
             index = -1;
-            float best = _guidePickDistance;
+            float best = float.PositiveInfinity;
             for (int i = 0; i < _guides.Count; i++)
             {
                 float distance = DistanceToSegment(point, _guides[i].PositionA, _guides[i].PositionB);
+                if (distance >= _guidePickDistance) continue;
+                // 위아래 층에 겹쳐 있으면 가리킨 높이에 가까운 쪽을 고른다.
+                distance += Mathf.Max(0f, Mathf.Abs(point.y - (_guides[i].PositionA.y + _guides[i].PositionB.y) * .5f) - .5f) * .25f;
                 if (distance >= best) continue;
                 best = distance;
                 index = i;
@@ -364,6 +381,8 @@ namespace ProjectCE.Features.Construction
                 if (edge.A == existing.A || edge.A == existing.B || edge.B == existing.A || edge.B == existing.B) continue;
                 Vector3 a = edge.A.Position, b = edge.B.Position;
                 Vector3 c = existing.A.Position, d = existing.B.Position;
+                // 다른 층의 판자와는 위에서 볼 때만 겹친다.
+                if (Mathf.Abs(a.y + b.y - c.y - d.y) * .5f > StoreyGap) continue;
                 if (Side(a, b, c) * Side(a, b, d) < 0 && Side(c, d, a) * Side(c, d, b) < 0) return true;
             }
             return false;

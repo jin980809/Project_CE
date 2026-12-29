@@ -54,6 +54,48 @@ namespace ProjectCE.Features.Construction
             return nearest < float.PositiveInfinity;
         }
 
+        // 통나무 묶음 윗면을 찾을 때 자리에서 위아래로 보는 거리(m). 위층 바닥을 잡지 않게 짧게 본다.
+        private const float DeckLook = .3f;
+
+        /// <summary>자리 바로 아래의 평평한 통나무 묶음 윗면(바닥, 벽 윗변). 문과 경사는 아니다.</summary>
+        internal static bool TryDeck(Vector3 at, out Vector3 top, out PlacedBoard board)
+        {
+            top = at;
+            board = null;
+            int count = Physics.RaycastNonAlloc(new Ray(at + Vector3.up * DeckLook, Vector3.down), Hits, DeckLook * 2f, Mask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                if (Hits[i].normal.y < .94f || board != null && Hits[i].point.y <= top.y) continue;
+                var found = Hits[i].collider.GetComponentInParent<PlacedBoard>();
+                if (found == null || found.IsDoor) continue;
+                top = Hits[i].point;
+                board = found;
+            }
+            return board != null;
+        }
+
+        /// <summary>목책을 통나무 묶음 위(deck은 TryDeck이 찾은 윗면)에 세울 수 있는지. 벽 윗변이면 벽 가운데 선에 맞춘다.</summary>
+        internal static bool CanPlaceOnDeck(ConstructionBlueprint blueprint, ref Vector3 deck, PlacedBoard board, Quaternion rotation, out string reason)
+        {
+            if (board.Upright)
+            {
+                var across = board.transform.up;
+                across.y = 0f;
+                across.Normalize();
+                deck -= across * Vector3.Dot(deck - board.transform.position, across);
+            }
+            // 기둥 굵기의 절반까지는 바닥 끝에 걸쳐도 된다.
+            Vector2 half = blueprint.Footprint * .25f;
+            for (int i = 0; i < 4; i++)
+            {
+                var sample = deck + rotation * new Vector3((i < 2 ? -1 : 1) * half.x, 0f, (i % 2 == 0 ? -1 : 1) * half.y);
+                if (TryDeck(sample, out var top, out _) && Mathf.Abs(top.y - deck.y) < .05f) continue;
+                reason = "바닥 끝에서 조금 안쪽에 세워 주세요";
+                return false;
+            }
+            return CanPlace(blueprint, deck, rotation, out reason, false);
+        }
+
         public static bool CanPlace(ConstructionBlueprint blueprint, Vector3 position, Quaternion rotation, out string reason,
             bool groundRequired = true, float skirt = 0f)
         {

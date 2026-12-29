@@ -4,11 +4,11 @@ using UnityEngine;
 namespace ProjectCE.Features.Construction
 {
     /// <summary>
-    /// 통나무 묶음·문 놓기. 묶음은 1m × 1m(12-18, PlacedBoard), 문은 폭 1m·높이 2m. 모든 부품은 x·z 축에 나란해서(90° 단위) 겹침을 상자로 셀 수 있다.
+    /// 통나무 묶음·문 놓기. 묶음은 1m × 1m(12-18, PlacedBoard), 문은 폭 1m·높이 2m. 경사(BoardSlope) 말고는 모두 x·z 축에 나란해서(90° 단위) 겹침을 상자로 셀 수 있다.
     /// - 12-23(러스트처럼): 근처 부품에 붙을 수 있는 자리를 모두 찾아(BoardSlots) 놓을 수 있는 것 중 조준에 가장 가까운 곳에 붙인다(BoardBuilder.Slots).
     ///   근처에 부품이 없으면 땅에 놓는다(1/3m 격자, 받치는 땅의 높낮이 차 <see cref="FlatTolerance"/>m 안).
-    /// - T: 눕히기 → 벽 3단 → 벽 1단. 3단은 한 번에 묶음 3개를 쓰고, 모자라거나 위가 막혔으면 되는 만큼만 세운다.
-    /// - R: 다른 방향의 자리로(벽은 모서리로 꺾기, 바닥은 통나무 방향).
+    /// - T: 눕히기 → 벽 3단 → 벽 1단 → 경사(12-29 사용자). 3단은 한 번에 묶음 3개를 쓰고, 모자라거나 위가 막혔으면 되는 만큼만 세운다.
+    /// - R: 다른 방향의 자리로(벽은 모서리로 꺾기, 바닥은 통나무 방향, 경사는 오르는 쪽 넷).
     /// - Ctrl(잠수 키)을 누르는 동안: 예전처럼 가리킨 표면에 1/3m 단위로 맞춘다(어긋나게 얹기).
     /// - 좌클릭 한 번에 한 번만 놓는다(12-23 사용자: 누른 채 이어 놓기는 뺌).
     /// 부품끼리는 맞닿아도 되고, 1칸이라도 같은 자리를 차지하면 안 된다. 사람·동물·건물·바위와 겹치면 안 된다.
@@ -36,6 +36,11 @@ namespace ProjectCE.Features.Construction
         // 문(12-10): 늘 세운 모양으로만 놓고(T 전환 없음), 다 지으면 문짝이 달린 묶음이 된다.
         private readonly bool _door;
         private bool _upright;
+        // 비스듬히 놓는 중(_upright와 함께 켜지지 않음).
+        private bool _slope;
+        // 두 경사 사이에 맞춘 판이면 그 길이(아니면 0)와, 길이를 바꿔 보여 줄 미리보기 모양.
+        private float _fit;
+        private Transform _slopeShape;
 
         public BoardBuilder(Material valid, Material invalid, bool door = false)
         {
@@ -54,14 +59,17 @@ namespace ProjectCE.Features.Construction
             // 놓기 화면이 뿌리의 자리와 방향을 정하므로, 묶음 모양은 자식으로 둔다.
             var ghost = new GameObject("BoardPreview") { layer = 2 }; // Ignore Raycast: 미리보기가 커서 레이캐스트를 막지 않게
             var look = _valid != null ? _valid : PlacedBoard.WoodMaterial();
+            _slopeShape = null;
             // 여러 단이면 맨 아랫단이 기준이고, 세운 묶음은 로컬 z가 위라 그쪽으로 쌓는다.
             for (int i = 0; i < _ghostCount; i++)
             {
-                var shape = _door ? PlacedBoard.DoorShape(look, look, false, out _) : PlacedBoard.Shape(look, look, false);
+                var shape = _door ? PlacedBoard.DoorShape(look, look, false, out _) : PlacedBoard.Shape(look, look, false, size: _slope ? BoardSlope.Length : 0f);
                 foreach (var child in shape.GetComponentsInChildren<Transform>(true)) child.gameObject.layer = 2;
                 shape.transform.SetParent(ghost.transform, false);
                 shape.transform.localPosition = Vector3.forward * (i * L);
+                if (_slope) _slopeShape = shape.transform;
             }
+            SizeGhost();
             return ghost;
         }
 
@@ -277,14 +285,28 @@ namespace ProjectCE.Features.Construction
         // ---- 검사
 
         // 묶음이 차지하는 월드 상자의 반 크기(축에 나란한 회전만 쓰므로 회전한 크기의 절댓값).
-        internal static Vector3 HalfSize(Quaternion rotation, bool door = false)
+        // 경사는 차지하는 칸(1m × 1m × 1m)으로 본다. 겹침은 이것이 아니라 BoardSlope.Overlap으로 센다.
+        internal static Vector3 HalfSize(Quaternion rotation, bool door = false, float fit = 0f)
         {
+            if (fit > 0f) return new Vector3(W * .5f, Mathf.Max(T, Mathf.Abs((rotation * Vector3.forward).y) * fit) * .5f, W * .5f);
+            if (!door && BoardSlope.Is(rotation)) return new Vector3(W, BoardSlope.Rise, W) * .5f;
             var size = rotation * new Vector3(W, T, PlacedBoard.LengthOf(door));
             return new Vector3(Mathf.Abs(size.x), Mathf.Abs(size.y), Mathf.Abs(size.z)) * .5f;
         }
 
+        /// <summary>이 자리·방향의 부품이 놓인 부품과 같은 자리를 차지하는지.</summary>
+        internal static bool Overlap(Vector3 center, Quaternion rotation, bool door, PlacedBoard other, float fit = 0f)
+        {
+            var t = other.transform;
+            bool sloped = fit > 0f || !door && BoardSlope.Is(rotation);
+            if (!sloped && !other.Sloped) return Overlap(center, HalfSize(rotation, door), t.position, HalfSize(t.rotation, other.IsDoor));
+            return BoardSlope.Overlap(
+                BoardSlope.BoxOf(center, rotation, new Vector3(W, T, fit > 0f ? fit : PlacedBoard.SpanOf(rotation, door)) * .5f, fit > 0f), sloped,
+                BoardSlope.BoxOf(t.position, t.rotation, new Vector3(W, T, other.Span) * .5f, other.Fit > 0f), other.Sloped);
+        }
+
         // 두 묶음이 같은 자리를 차지하는지: 두께 축은 Shrink, 1m 이상인 축은 EdgeShrink만큼 줄인 상자끼리 겹치는지.
-        internal static bool Overlap(Vector3 a, Vector3 aHalf, Vector3 b, Vector3 bHalf)
+        private static bool Overlap(Vector3 a, Vector3 aHalf, Vector3 b, Vector3 bHalf)
         {
             for (int i = 0; i < 3; i++)
             {
@@ -297,11 +319,11 @@ namespace ProjectCE.Features.Construction
         // 두께 축은 예전 격자의 반 칸 겹침을 봐주려고 더 줄인다.
         private static float ShrinkOf(float half) => half < T ? Shrink : EdgeShrink;
 
-        private static bool Validate(Vector3 center, Quaternion rotation, Transform person, bool door, out string reason, out bool taken)
+        private static bool Validate(Vector3 center, Quaternion rotation, Transform person, bool door, out string reason, out bool taken, float fit = 0f)
         {
             reason = null;
             taken = false;
-            var half = HalfSize(rotation, door);
+            var half = HalfSize(rotation, door, fit);
             float bottom = center.y - half.y;
             if (bottom < MinBottom)
             {
@@ -316,8 +338,7 @@ namespace ProjectCE.Features.Construction
             foreach (var other in PlacedBoard.All)
             {
                 if (other == null) continue;
-                var t = other.transform;
-                if (Overlap(center, half, t.position, HalfSize(t.rotation, other.IsDoor)))
+                if (Overlap(center, rotation, door, other, fit))
                 {
                     reason = "이미 통나무 묶음이 있어요";
                     taken = true;
@@ -326,8 +347,8 @@ namespace ProjectCE.Features.Construction
             }
             // 묶음보다 조금 작은 상자로 다른 물체와의 겹침을 본다.
             // 내 발밑에 까는 바닥은 내 몸과 겹쳐도 된다(깔면서 몸을 올린다, BuildSlot).
-            var standing = person != null && !PlacedBoard.IsUpright(rotation) && UnderFeet(center, person) ? person : null;
-            reason = BlockedBy(center, new Vector3(W * .5f - .06f, T * .5f - .01f, PlacedBoard.LengthOf(door) * .5f - .06f), rotation, standing);
+            var standing = person != null && !PlacedBoard.IsUpright(rotation) && !BoardSlope.Is(rotation) && fit <= 0f && UnderFeet(center, person) ? person : null;
+            reason = BlockedBy(center, new Vector3(W * .5f - .06f, T * .5f - .01f, (fit > 0f ? fit : PlacedBoard.SpanOf(rotation, door)) * .5f - .06f), rotation, standing);
             return reason == null;
         }
 
