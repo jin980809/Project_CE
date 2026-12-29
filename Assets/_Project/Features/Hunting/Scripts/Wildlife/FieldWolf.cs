@@ -30,7 +30,9 @@ namespace ProjectCE.Features.Hunting
         // (Blender에서 앞발이 땅을 미는 거리를 재서 디딤 비율 0.6·0.4로 나눔). 질주도 RUN 클립이다.
         const float AttackSeconds = .8f, HitSeconds = .5f, HowlSeconds = 3, GrowlSeconds = 1.8f;
         // 우두머리 모델로 바꾸면(MakeAlpha) 그 모델 값으로 바뀐다.
-        float WalkStride = .82f * Fit, RunStride = 2.35f * Fit, GallopStride = 2.35f * Fit;
+        // 질주 보폭은 2.35였는데 발이 땅을 미는 빠르기로 다시 재니(12-29) 앞발 약 4.0m, 뒷발 2.3~3.5m라, 추격 중에 다리가 헛돌아
+        // 얼음판을 달리는 것 같았다. 앞뒤 발이 달라 가운데 값으로 둔다. 속보(RunStride)는 같은 클립을 느리게 트는 것이라, 더 늘리면 둥둥 떠 보여서 그대로 둔다.
+        float WalkStride = .82f * Fit, RunStride = 2.35f * Fit, GallopStride = 3.3f * Fit;
         // 팩 모델을 몸 크기 1.5에 맞추는 비율.
         const float Fit = 1 / 1.5f;
         // 발이 미끄러지지 않는 기준 속도(m/s, 모델 크기 1 기준). 실제 속도는 몸 크기(Scale)를 곱한다:
@@ -40,7 +42,9 @@ namespace ProjectCE.Features.Hunting
         const float WalkSpeed = 1.9f, TrotSpeed = 2.6f;
         // 질주 클립은 한 주기(0.4초)에 3.4m를 날아가는 큰 도약이라, 추격 속도(7m/s)에 보폭을 맞추면 다리가 반 속도로 느려져
         // 공중에 떠 있는 것처럼 보인다. 질주는 적어도 이 빠르기(주기/초)로 돌린다(땅에 닿는 순간이 짧아 발 밀림은 거의 안 보임).
-        const float GallopMinRate = 2.2f;
+        // 위 설명은 우두머리 모델(AlphaGallopMinRate) 이야기다. 팩 늑대는 원래 빠르기(1.9)보다 조금 느린 값이면 보폭에 맞게 돈다.
+        const float AlphaGallopMinRate = 2.2f;
+        float gallopMinRate = 1.8f;
 
         // 고리 순찰(WolfPack.InnerRadius) 무리가 안쪽·바깥 경계에 이만큼(m) 가까워지면 미리 돌아선다.
         const float RingMargin = 8;
@@ -56,6 +60,11 @@ namespace ProjectCE.Features.Hunting
         const float BiteStart = 1.7f, LungeSpeed = 3.2f;
         // ATTACK(수정판: 앞발 들고 고개를 흔든 뒤 문다) 18프레임(0.6초)에 턱이 닫힌다. 그때 주둥이에서 생존자까지 평면 거리와 높이 차로 판정한다.
         const float BiteMoment = .6f, BiteReach = .9f, BiteHeight = 1.2f;
+        // ATTACK은 네 발이 땅에 붙은 제자리 동작이라, 그 자세로 다가가면 미끄러져 보인다(12-29 사용자). 그래서 달리는 걸음으로 다가가며
+        // BiteBrake(m/s²)로 줄이고, PlantSpeed 아래로 느려지거나 PlantBy초가 되면 발을 딛고 ATTACK을 튼다. 턱이 닫히는 때(BiteMoment)와
+        // 나아가는 최대 거리(LungeSpeed × BiteMoment)는 그대로다. 남은 시간이 짧으면 ATTACK 앞부분을 건너뛰고 WindupRate배로 튼다.
+        // 우두머리(Alpha)는 예전 방식 그대로다.
+        const float BiteBrake = 20, PlantSpeed = 1, PlantBy = .45f, WindupRate = 1.5f;
         public const float BiteDamage = 15;
         // 물린 생존자가 밀려나는 비율(IslandField.Gore의 push 길이, 1 = 4m). 0.25 = 1m.
         const float BitePush = .25f;
@@ -115,6 +124,8 @@ namespace ProjectCE.Features.Hunting
         const float SteerTurn = 360f;
         // 물기를 시작하고 지난 시간. timer는 Tick마다 줄어들어서 따로 센다.
         float biteTime;
+        // 물려고 다가가다 발을 디딘 때(biteTime 기준, 아직이면 -1)와 더 나아갈 수 있는 거리(m).
+        float bitePlant = -1, lungeLeft;
         // 올라탄 뒤 지난 시간과 덮친 방향, 다시 덮칠 수 있을 때까지 남은 시간.
         float pinTime, pinWait;
         Vector3 pinDir;
@@ -182,6 +193,7 @@ namespace ProjectCE.Features.Hunting
             if (next == state) return;
             state = next;
             biteTime = pinTime = skillTime = 0;
+            bitePlant = -1;
             timer = next == State.Flinch ? HitSeconds : next == State.Howl ? HowlSeconds : next == State.Call ? CallSeconds : next == State.Thrown ? ThrownSeconds : 0;
             if (next == State.Thrown) flash.Trigger(.22f);
         }
@@ -224,6 +236,7 @@ namespace ProjectCE.Features.Hunting
             float travel = moved.magnitude;
             speed = Mathf.Lerp(speed, travel / dt, 1 - Mathf.Exp(-10 * dt));
             travelSpeed = speed;
+            if (state == State.Bite) PlantBite();
             Advance(travel);
             BossVisuals(dt);
             Animate(dt);
@@ -333,6 +346,7 @@ namespace ProjectCE.Features.Hunting
             WalkStride = 1.13f * Fit;
             RunStride = 1.45f * Fit;
             GallopStride = 3.24f * Fit;
+            gallopMinRate = AlphaGallopMinRate;
             ragdoll = new PackRagdoll(t, surface, profile.parts, "alpha wolf", body);
             NoteRestPose();
             motion = new FieldMotion(next, "AlphaWolf", 3, "IDLE", "WALK", "TROT", "RUN", "ATTACK", "COMBAT_IDLE", "HOWL", "COMBAT_IDLE");
@@ -453,6 +467,8 @@ namespace ProjectCE.Features.Hunting
             smashing = false;
             state = State.Bite;
             biteTime = 0;
+            bitePlant = -1;
+            lungeLeft = LungeSpeed * BiteMoment;
             bitten = false;
             heading = Flat(player - body.position);
         }
@@ -815,10 +831,48 @@ namespace ProjectCE.Features.Hunting
             BeginBite(player);
         }
 
+        // 다가가기를 마치고 발을 디딜 때가 됐는지.
+        void PlantBite()
+        {
+            if (bitePlant < 0 && (speed < PlantSpeed || biteTime >= PlantBy)) bitePlant = biteTime;
+        }
+
+        // 물기 직전: 달리던 걸음으로 다가가며 멈출 자리에 맞춰 속도를 줄인다. 발을 디딘 뒤에는 움직이지 않는다.
+        void RunIn(float dt, Vector3 player)
+        {
+            Face(Flat(player - body.position), 180 * dt);
+            if (bitePlant < 0)
+            {
+                var gap = player - Nose; gap.y = 0;
+                float left = smashing ? 0 : Mathf.Clamp(gap.magnitude - BiteReach * .5f, 0, lungeLeft);
+                speed = Mathf.Min(Mathf.MoveTowards(speed, ChaseSpeed, ChaseSpeed / ChaseRamp * dt), Mathf.Sqrt(2 * BiteBrake * left));
+                PlantBite();
+            }
+            if (bitePlant >= 0)
+            {
+                speed = 0;
+                velocity = Vector3.zero;
+                return;
+            }
+            float step = Mathf.Min(speed * dt, lungeLeft);
+            lungeLeft -= step;
+            // 막히면 그 자리에서 문다.
+            if (!Move(Flat(body.forward), step)) speed = 0;
+        }
+
+        // ATTACK 클립에서 지금 보일 때(초). 발을 디딘 뒤 남은 시간에 맞춰 턱이 BiteMoment에 닫히게 한다.
+        float BiteClipTime()
+        {
+            if (Alpha || biteTime >= BiteMoment) return biteTime;
+            float from = Mathf.Max(0, BiteMoment - (BiteMoment - bitePlant) * WindupRate);
+            return Mathf.Lerp(from, BiteMoment, Mathf.InverseLerp(bitePlant, BiteMoment, biteTime));
+        }
+
         void Bite(float dt, Vector3 player)
         {
             biteTime += dt;
-            if (biteTime < BiteMoment)
+            if (biteTime < BiteMoment && !Alpha) RunIn(dt, player);
+            else if (biteTime < BiteMoment)
             {
                 // 턱이 닫힐 때까지 앞으로 몸을 날린다. 주둥이가 이미 닿을 만큼 가까우면 더 나가지 않는다.
                 var gap = player - Nose; gap.y = 0;
@@ -997,7 +1051,7 @@ namespace ProjectCE.Features.Hunting
             float total = walk + trot + gallop;
             float stride = total > .01f ? (walk * WalkStride + trot * RunStride + gallop * GallopStride) / total : WalkStride;
             float step = travel / (stride * Scale);
-            if (travel > 0 && total > .01f) step = Mathf.Max(step, gallop / total * GallopMinRate * Time.deltaTime);
+            if (travel > 0 && total > .01f) step = Mathf.Max(step, gallop / total * gallopMinRate * Time.deltaTime);
             phase = Mathf.Repeat(phase + step, 1);
         }
 
@@ -1020,7 +1074,10 @@ namespace ProjectCE.Features.Hunting
             switch (state)
             {
                 case State.Growl: clip = GrowlClip; time = Mathf.Repeat(clock / growlLoop, 1); break;
-                case State.Bite: clip = AttackClip; time = biteTime / AttackSeconds; break;
+                case State.Bite:
+                    // 다가가는 동안(발을 딛기 전)은 달리는 걸음을 그대로 보인다.
+                    if (Alpha || bitePlant >= 0) { clip = AttackClip; time = BiteClipTime() / AttackSeconds; }
+                    break;
                 case State.Flinch: clip = HitClip; time = (1 - Mathf.Clamp01(timer / HitSeconds)) * hitSpan; break;
                 case State.Howl: clip = HowlClip; time = 1 - Mathf.Clamp01(timer / HowlSeconds); break;
                 case State.Call: clip = HowlClip; time = 1 - Mathf.Clamp01(timer / CallSeconds); break;
