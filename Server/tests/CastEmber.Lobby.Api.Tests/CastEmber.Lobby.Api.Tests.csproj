@@ -39,6 +39,7 @@
     <Compile Include="..\..\..\Assets\_Project\Core\Scripts\Items\ResourceCost.cs" Link="CoreItems\ResourceCost.cs" />
     <Compile Include="..\..\..\Assets\_Project\Core\Scripts\Items\WaterVessels.cs" Link="CoreItems\WaterVessels.cs" />
     <Compile Include="..\..\..\Assets\_Project\Core\Scripts\Items\SouvenirShop.cs" Link="CoreItems\SouvenirShop.cs" />
+    <Compile Include="..\..\..\Assets\_Project\Core\Scripts\Items\SouvenirPurse.cs" Link="CoreItems\SouvenirPurse.cs" />
     <Compile Include="..\..\..\Assets\_Project\Core\Scripts\Survival\PlayerVitals.cs" Link="CoreSurvival\PlayerVitals.cs" />
     <Compile Include="..\..\..\Assets\_Project\Features\HostAuthority\Scripts\Rules\*.cs" Link="HostAuthority\%(Filename)%(Extension)" />
     <Compile Include="..\..\..\Assets\_Project\Features\HostAuthority\Scripts\PlayerState\*.cs" Link="HostAuthority\%(Filename)%(Extension)" />

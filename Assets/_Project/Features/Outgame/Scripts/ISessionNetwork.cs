@@ -31,6 +31,12 @@ namespace ProjectCE.Features.Outgame
         /// <summary>그 사람이 마지막으로 알린 자리와 섬 준비 진행률. 아직 없으면 false.</summary>
         bool TryGetPose(int id, out DockPose pose, out float prep);
 
+        /// <summary>선착장에서 모두가 함께 쓰는 것. 방장이 보내 준 마지막 상태.</summary>
+        DockTeamView Team { get; }
+
+        /// <summary>선착장의 공동 상태를 바꿔 달라고 방장에게 부탁한다.</summary>
+        void AskTeam(DockAsk what, int number, LadderAnchor at);
+
         /// <summary>방장이 출발했는지. (출발 뒤에 들어온 사람은 준비하면 바로 합류)</summary>
         bool GameStarted { get; }
 

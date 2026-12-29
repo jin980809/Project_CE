@@ -9,9 +9,10 @@ using UnityEngine.UI;
 namespace ProjectCE.Features.Dock
 {
     /// <summary>
-    /// 선착장 기념품점(12-29 사용자): 진열된 물건 앞에서 [E]를 꾹 누르면 돈이 빠지고 산다. 산 것은 섬에서 받는다(<see cref="SouvenirShop"/>).
+    /// 선착장 기념품점(12-29 사용자): 진열된 물건 앞에서 [E]를 꾹 누르면 돈이 빠지고 산다. 산 것은 산 사람이 섬에서 받는다(<see cref="SouvenirShop"/>).
+    /// 돈은 모두가 함께 쓴다. 살 수 있는지는 방장이 정한다(DockTeam).
     /// 내가 처음 가는 섬일 때만 문을 연다. 아니면 덧문을 내리고 돈도 보이지 않는다.
-    /// 방 없이 씬만 따로 켰으면 시험해 볼 수 있게 연다. 산 것은 내 화면에만 있고 물건은 줄지 않는다.
+    /// 방 없이 씬만 따로 켰으면 시험해 볼 수 있게 연다. 진열된 물건은 줄지 않는다.
     /// </summary>
     [DefaultExecutionOrder(10)] // 내 캐릭터(DockWalker)가 움직인 뒤.
     public sealed class DockShop : MonoBehaviour
@@ -21,7 +22,7 @@ namespace ProjectCE.Features.Dock
         [SerializeField] private DockWalker _walker;
         [Tooltip("문을 닫았을 때 앞을 막는 덧문")]
         [SerializeField] private GameObject _shutter;
-        [Tooltip("물건을 놓을 자리(받침 윗면). SouvenirShop.Wares와 같은 순서")]
+        [Tooltip("물건을 놓을 자리(받침 윗면, 앞쪽이 손님 쪽). 칸 번호 순서이고 SouvenirShop.Wares보다 많다")]
         [SerializeField] private Transform[] _spots = Array.Empty<Transform>();
         [Tooltip("물건 이름과 값을 적을 글자. 자리와 같은 순서")]
         [SerializeField] private Text[] _tags = Array.Empty<Text>();
@@ -30,18 +31,26 @@ namespace ProjectCE.Features.Dock
         private int _near = -1;
         private float _holding, _noticeUntil;
         private string _notice;
+        private DockTeamView _seen;
 
         private void OnEnable()
         {
             SouvenirShop.Open();
+            _seen = null;
             SetOpen(ShouldOpen());
         }
 
         private void Start()
         {
-            int count = Mathf.Min(SouvenirShop.Wares.Count, _spots.Length);
-            for (int i = 0; i < count; i++)
+            for (int i = 0; i < _spots.Length; i++)
             {
+                if (i >= SouvenirShop.Wares.Count)
+                {
+                    // 빈 칸은 기획에서 물건을 정할 때 부를 수 있게 번호를 보인다.
+                    if (i < _tags.Length && _tags[i] != null) _tags[i].text = (i + 1) + "번\n준비 중";
+                    continue;
+                }
+
                 var ware = SouvenirShop.Wares[i];
                 Display(ware.Item, _spots[i]);
                 if (i < _tags.Length && _tags[i] != null) _tags[i].text = ResourceTypeNames.Korean(ware.Item) + "\n" + Won(ware.Price);
@@ -63,6 +72,7 @@ namespace ProjectCE.Features.Dock
 
         private void Update()
         {
+            Sync(DockLobby.Team);
             bool open = ShouldOpen();
             // 안에 있는 사람을 가두지 않는다.
             if (open != _open && (open || !Inside())) SetOpen(open);
@@ -86,9 +96,18 @@ namespace ProjectCE.Features.Dock
             _holding = 0f;
             // 손을 떼지 않으면 같은 것을 잇달아 사지 않는다.
             _mustRelease = true;
-            var ware = SouvenirShop.Wares[_near];
-            if (!SouvenirShop.Buy(ware)) return;
-            _notice = ResourceTypeNames.Korean(ware.Item) + "을(를) 샀어요. 섬에 도착하면 가지고 있어요";
+            DockLobby.AskTeam(DockAsk.Buy, _near);
+        }
+
+        // 방장이 정한 돈과 내가 산 것을 받는다.
+        private void Sync(DockTeamView team)
+        {
+            if (ReferenceEquals(team, _seen)) return;
+            _seen = team;
+            int had = SouvenirShop.Bought.Count;
+            SouvenirShop.Set(team.Money, team.Bought);
+            if (team.Bought.Count <= had) return;
+            _notice = ResourceTypeNames.Korean(team.Bought[team.Bought.Count - 1]) + "을(를) 샀어요. 섬에 도착하면 가지고 있어요";
             _noticeUntil = Time.unscaledTime + NoticeSeconds;
         }
 
@@ -99,12 +118,12 @@ namespace ProjectCE.Features.Dock
                 && !(room != null && (room.MenuOpen || room.Departing)) && !_walker.Climbing && !_walker.Sitting && !_walker.Swimming;
         }
 
-        // 문 가운데가 원점이고 방 안쪽이 -z다. 방은 문보다 동쪽으로 더 넓다. 문턱에 선 사람도 안에 있는 것으로 친다.
+        // 문 가운데가 원점이고 방 안쪽이 -z다. 방은 문보다 서쪽으로 더 넓다. 문턱에 선 사람도 안에 있는 것으로 친다.
         private bool Inside()
         {
             if (_walker == null) return false;
             var at = transform.InverseTransformPoint(_walker.transform.position);
-            return at.x > -1.8f && at.x < 2.6f && at.z < .7f && at.z > -4.5f;
+            return at.x > -5f && at.x < 2.6f && at.z < .7f && at.z > -6.2f;
         }
 
         private int Nearest()
@@ -170,15 +189,15 @@ namespace ProjectCE.Features.Dock
             else GameUi.WorldKey(at, "E", true, name + " 사기 · " + Won(ware.Price));
         }
 
-        // 오른쪽 위: 남은 돈과 산 것.
+        // 오른쪽 위: 함께 쓰는 남은 돈과 내가 산 것.
         private static void Purse()
         {
-            float s = GameUi.Scale, w = 190f * s, pad = 14f * s, icon = 30f * s;
+            float s = GameUi.Scale, w = 210f * s, pad = 14f * s, icon = 30f * s;
             var bought = SouvenirShop.Bought;
             var box = new Rect(Screen.width - w - 16f * s, 16f * s, w, (bought.Count > 0 ? 88f : 50f) * s);
             GameUi.Rounded(box, new Color(GameUi.Ink.r, GameUi.Ink.g, GameUi.Ink.b, .8f), 10f * s);
             var line = new Rect(box.x + pad, box.y + 10f * s, w - pad * 2f, 30f * s);
-            GameUi.Text(line, "가진 돈", 13f, GameUi.Muted, TextAnchor.MiddleLeft);
+            GameUi.Text(line, "함께 쓰는 돈", 13f, GameUi.Muted, TextAnchor.MiddleLeft);
             GameUi.Text(line, Won(SouvenirShop.Money), 17f, GameUi.Gold, TextAnchor.MiddleRight, true);
             for (int i = 0; i < bought.Count; i++) ItemIcons.Draw(new Rect(line.x + i * (icon + 4f * s), box.y + 46f * s, icon, icon), bought[i]);
         }
