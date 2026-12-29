@@ -54,7 +54,7 @@ dev 5d63692의 코드를 읽고 적었습니다.
 
 **기획서와 다른 점**
 
-- 배낭: 코드는 가방 20칸 고정 → 기획은 낡은 배낭 4칸, 엮은 배낭 10칸, 가죽 배낭 20칸(퀵슬롯 10칸은 따로, GDD 7-3).
+- 배낭: 칸 수는 코드와 기획이 같음(가방 20칸, 퀵슬롯 10칸은 따로). 기획에는 구멍 난 배낭에서 물건이 떨어지고 배낭을 고치는 규칙이 더 있음(GDD 7-3).
 - 겹치기: 종류별 개수는 GDD 7-3을 따름(재료 30, 음식·물 10, 횃불 1 등. 복장, 도구, 무기는 1개).
 
 ---
@@ -146,7 +146,7 @@ namespace ProjectCE.Core
     public interface IInventory
     {
         // ── 읽기 (서버·클라이언트 모두) ──
-        int SlotCount { get; }                       // 퀵슬롯 10칸 + 배낭 4·10·20칸 (GDD 7-3)
+        int SlotCount { get; }                       // 퀵슬롯 10칸 + 가방 20칸 (GDD 7-3)
         ItemStack GetSlot(int index);
         int Count(ItemId id);
         int SpaceFor(ItemId id);                      // 지금 더 넣을 수 있는 개수
@@ -168,7 +168,7 @@ namespace ProjectCE.Core
         /// 조건에 맞는 칸을 모두 빼서 돌려준다 (혼자 기절 H-05).
         List<ItemStack> RemoveWhere(Predicate<ItemStack> match, ItemChangeReason reason);
 
-        /// 칸 수를 바꾼다 (배낭 제작 I-01). 줄어들면 넘치는 칸을 돌려준다.
+        /// 칸 수를 바꾼다 (지금 기획은 20칸 고정이라 쓰는 곳이 없음). 줄어들면 넘치는 칸을 돌려준다.
         List<ItemStack> Resize(int slotCount);
 
         // ── 이벤트 (5-2) ──
@@ -246,7 +246,7 @@ namespace ProjectCE.Core
 | C-01 도구 검사 | `IHands.TryGetHeld(out id)` 후 `tools.json`의 도구 등급 확인 | `ResourceGatherer`가 `IHeldItem` 씀 |
 | C-02 제작 | `Has` → `TrySpend(costs, reason: Craft)` → 완료 때 `Add`, 남으면 바닥에 | `Crafter` 그대로, 레시피만 `recipes.json`으로 |
 | C-03 작업대 | 작업대가 가까이 있는지 확인 (인벤토리와 무관. 작업대 단계는 없어짐) | `Workbench.Near` |
-| C-06 배낭 제작 | 완료 때 배낭 칸을 10칸 또는 20칸으로 `Resize` | 없음 |
+| C-06 배낭 고치기 | 완료 때 배낭을 고친 상태로 바꿈(칸 수와 안의 물건은 그대로) | 없음 |
 | F-01 먹기 | 가방 창·퀵슬롯(박진호)이 `IEater.CanEat` → `TrySpend(1개, reason: Eat)` → `IEater.Eat(id)` | `IEater` 그대로 |
 | F-02 상한 음식 (알파) | 아침에 호스트가 가방·보관함·바닥의 날고기와 날생선을 같은 개수의 상한 음식으로 바꿈 | `Spoilage`, `WorldMorning` |
 | F-03 굽기 | 불 쪽이 `TrySpend(raw_meat)` → `Add(roast_meat)` | `Camp`가 같은 방식 |
@@ -462,7 +462,7 @@ namespace ProjectCE.Core
 1. 전원 기절 → `Downables.AllDowned` (박진호, 서버).
 2. 김표진 쪽 저장 시스템이 그걸 듣고 `RequestLoad(Morning)`.
 3. `BeforeLoad` → 각 `ISaveParticipant.Restore` → `AfterLoad`. 인벤토리는 `Restore`에서 `SyncList`를 통째로 바꾸고 `Changed`를 한 번만 발생시킵니다(`reason: Load`).
-4. 저장본에 없는 플레이어(그날 아침 뒤에 들어온 사람)는 빈 가방, 기본 복장으로 시작(지금 기획은 낡은 배낭과 비상용 도끼 1개도 가짐, GDD 7-3).
+4. 저장본에 없는 플레이어(그날 아침 뒤에 들어온 사람)는 빈 가방, 기본 복장으로 시작(지금 기획은 구멍 난 배낭과 비상용 도끼 1개도 가짐, GDD 7-3).
 
 ---
 
@@ -502,3 +502,4 @@ namespace ProjectCE.Core
 | --- | --- | --- |
 | 2026-12-07 | 김표진 (Claude 초안) | 초안 작성 |
 | 2026-12-28 | 김현호 (Claude) | 지금 코드와 다른 곳(0장) 추가, 바뀐 기획 값(배낭 칸, 겹침, 상한 음식, 작업대 단계, 기절)을 GDD에 맞춰 고침 |
+| 2026-12-29 | 김현호 (Claude) | 배낭 3단계를 구멍 난 배낭으로 바꾼 결정(12-29 15:14)에 맞춰 배낭 설명을 고침 |

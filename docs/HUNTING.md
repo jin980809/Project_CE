@@ -57,7 +57,7 @@ RabbitIsland 테스트베드에서 만든 사냥·요리 1차 버전을 팀 프�
 | `SurvivorGear.cs` | 로컬 멀티: 다른 사람 아바타 손의 활·돌 창·횃불을 그림(받은 상태는 `NetworkSurvivor`가 줌) |
 | `SurvivorHealth.cs` | 생존자 HP와 기절. `Core/Scripts/Interfaces/IDamageable.cs` 구현. 상태이상은 `SurvivorStatusEffects.cs`, 체온은 `SurvivorTemperature.cs`, 모두 묶는 곳은 `SurvivorVitals.cs` |
 | `Features/Inventory/Scripts/UI/InventoryWindow.cs` | Tab 가방 창. 가방 칸(`PlayerInventory`)과 장면의 다른 `IInventorySection`(식량·사냥감은 `IslandField`) |
-| `Features/Inventory/Scripts/Player/PlayerInventory.cs` | 가방: 앞 10칸이 퀵슬롯이고 그 뒤가 가방 칸. 지금 코드의 가방은 20칸 고정이고, 배낭 단계(4·10·20칸, GDD 7-3)는 아직 넣지 않음. 가득 차면 `Add`가 들어간 만큼만 받음 |
+| `Features/Inventory/Scripts/Player/PlayerInventory.cs` | 가방: 앞 10칸이 퀵슬롯이고 그 뒤가 가방 칸. 가방은 20칸 고정이고, 구멍 난 배낭 규칙(GDD 7-3)은 아직 넣지 않음. 가득 차면 `Add`가 들어간 만큼만 받음 |
 | `Features/Inventory/Scripts/Items/ResourceGatherer.cs` / `GroundItem.cs` | 좌클릭 길게 채집, 바닥에 떨어진 재료(3분 뒤, 기절한 자리의 재료는 5분 뒤 사라짐), 2m 자동 줍기 |
 | `Features/Inventory/Scripts/Crafting/Crafter.cs` / `CraftingRecipe.cs` / `Workbench.cs` | 제작, 제작법(목록은 `Data/Tables/recipes.json`, 재료와 개수는 기획 시트 Recipe 표가 먼저), 작업대(놓기·가까이 있는지), `FacilityPlacement.cs` 작업대·모닥불 놓을 자리 고르기 |
 | `Core/Scripts/Items/Facilities.cs` | 시설 종류와 짓는 방법(`IFacilityBuilder`) 등록. 작업대는 인벤토리, 모닥불·횃불·사다리·뗏목·정찰 망루는 사냥(`CampfireBuilder.cs` 등)이 등록 |
@@ -160,7 +160,7 @@ RabbitIsland 테스트베드에서 만든 사냥·요리 1차 버전을 팀 프�
 
 2026-12-28에 이미 고쳐졌거나 없어진 항목(부상 단계, 돌망치, 쏜 화살 회수, Mirror 동기화 등)을 뺐습니다. 남은 일의 전체 목록은 클라 전달 문서와 우선순위 문서에 있습니다.
 
-- 배낭 단계(4·10·20칸), 연료통이 가라앉은 연못의 탁한 물고기가 아직 없습니다.
+- 구멍 난 배낭(물건이 떨어지고 고치는 규칙), 연료통이 가라앉은 연못의 탁한 물고기가 아직 없습니다.
 - 공격·작업 중에는 상체가 카메라가 보는 쪽으로 돌고 숙여집니다(`IslandField.Lean.cs`). 근접 공격은 상체가 향한 쪽을 때리고, 작업은 대상 높이에 맞춰 숙입니다.
 - 근접 공격은 무기마다 동작이 다르고(`SurvivorMotion.Attack.cs`) 나무·바위·벽에 막힙니다.
 - 작업 동작은 나무 = 도끼질, 바위 = 곡괭이질, 코코넛 = 무릎 꿇고 내려치기, 땅 = 삽질로 나뉩니다.
