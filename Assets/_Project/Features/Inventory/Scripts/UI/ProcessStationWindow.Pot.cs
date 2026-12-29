@@ -269,16 +269,37 @@ namespace ProjectCE.Features.Inventory
                 return i == CookingPot.WaterSlot ? "연못 물, 끓인 물, 정제수 가운데 1잔" : i == CookingPot.SaltSlot ? "소금은 없어도 돼요 (회복량 +10%)" : "고기·생선·열매를 3개까지 (종류가 다르면 더 좋아요)";
             }
             // 아직 고르기만 한 것은 조금 흐리게 보인다.
-            ItemIcons.Draw(Shrink(rect, 5 * s), type, chosen ? .8f : 1f);
+            // 물은 그릇째 넣는 것이 아니라 붓는 것이라 물만 그린다. 그릇은 넣는 순간 가방으로 돌아온다(12-29 사용자).
+            bool water = i == CookingPot.WaterSlot;
+            if (water) DrawPouredWater(Shrink(rect, 6 * s), type, chosen ? .7f : 1f);
+            else ItemIcons.Draw(Shrink(rect, 5 * s), type, chosen ? .8f : 1f);
             if (!over || ItemDrag.Pending) return null;
-            if (!chosen) return ResourceTypeNames.Korean(type) + " · 냄비에 들어 있어요";
+            string name = ResourceTypeNames.Korean(WaterVessels.Water(type));
+            if (!chosen) return name + " · 냄비에 들어 있어요";
             if (e.type == EventType.MouseDown && e.button == 0)
             {
                 _plan[i] = null;
                 e.Use();
                 return null;
             }
-            return ResourceTypeNames.Korean(type) + " · 눌러서 빼기";
+            return name + " · 눌러서 빼기" + (water ? " (물만 붓고 " + ResourceTypeNames.Korean(WaterVessels.Empty(type)) + " 돌려받기)" : "");
+        }
+
+        // 칸에 부은 물: 물 종류 색의 둥근 수면과 물결 두 줄.
+        private static void DrawPouredWater(Rect rect, ResourceType type, float alpha)
+        {
+            var color = ItemColors.Of(type);
+            var deep = Color.Lerp(color, Color.black, .35f);
+            var light = Color.Lerp(color, Color.white, .55f);
+            deep.a = color.a = alpha;
+            light.a = alpha * .8f;
+            float size = rect.width, edge = size * .06f;
+            GameUi.Rounded(rect, deep, size * .5f);
+            var inside = Shrink(rect, edge);
+            GameUi.Rounded(inside, color, inside.width * .5f);
+            float line = Mathf.Max(1f, size * .06f);
+            GameUi.Rounded(new Rect(rect.x + size * .24f, rect.y + size * .34f, size * .34f, line), light, line * .5f);
+            GameUi.Rounded(new Rect(rect.x + size * .42f, rect.y + size * .56f, size * .30f, line), light, line * .5f);
         }
 
         private bool Boils => Shown(CookingPot.WaterSlot).HasValue && Mix().Count > 0;
