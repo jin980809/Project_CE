@@ -14,6 +14,8 @@ namespace ProjectCE.Features.Inventory
             {
                 icon = CosmeticIcons.Of(type);
                 if (icon == null) icon = Resources.Load<Texture2D>("InventoryIcons/" + type);
+                // 종류별 고기의 그림이 아직 없으면 원래 고기 그림을 쓴다.
+                if (icon == null) icon = Resources.Load<Texture2D>("InventoryIcons/" + RawMeats.Original(type));
                 Icons[type] = icon;
             }
 

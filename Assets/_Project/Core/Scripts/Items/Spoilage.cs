@@ -12,8 +12,7 @@ namespace ProjectCE.Core
     /// </summary>
     public static class Spoilage
     {
-        public static bool Spoils(ResourceType type) =>
-            type == ResourceType.Meat || type == ResourceType.SmallMeat || type == ResourceType.Fish;
+        public static bool Spoils(ResourceType type) => RawMeats.Is(type);
 
         /// <summary>아침이 되면 바뀌는 것. 상하지 않으면 그대로.</summary>
         public static ResourceType After(ResourceType type) => Spoils(type) ? ResourceType.SpoiledFood : type;

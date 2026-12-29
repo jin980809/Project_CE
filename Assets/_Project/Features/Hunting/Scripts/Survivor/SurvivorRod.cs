@@ -128,9 +128,10 @@ namespace ProjectCE.Features.Hunting
 
         /// <summary>
         /// show: 대를 들고 있는지. clipHands: 낚시 클립이 도는 중(두 손에 맞춰 쥠). forward: 몸 앞.
-        /// bobberAt: 던진 찌가 있는 곳(던지기 전·거둔 뒤면 null, 대 끝에 늘어짐). bite: 입질 중(찌가 잠김). hooked: 물고기가 걸려 있음.
+        /// bobberAt: 던진 찌가 있는 곳(던지기 전·거둔 뒤면 null, 대 끝에 늘어짐). bite: 입질 중(찌가 잠김). hooked: 물고기가 걸려 있음, caught: 걸린 종(다른 사람 것은 몰라서 연어로 보인다).
         /// </summary>
-        public void Tick(float dt, bool show, Vector3 rightHand, Vector3 gripAxis, bool clipHands, Vector3 forward, Vector3? bobberAt, bool bite, bool hooked)
+        public void Tick(float dt, bool show, Vector3 rightHand, Vector3 gripAxis, bool clipHands, Vector3 forward, Vector3? bobberAt, bool bite, bool hooked,
+            ProjectCE.Core.ResourceType caught = ProjectCE.Core.ResourceType.Salmon)
         {
             Show(show);
             if (!show) return;
@@ -163,6 +164,7 @@ namespace ProjectCE.Features.Hunting
             else end = tip + Vector3.down * HangLine;
             bobber.position = end;
             bobber.rotation = Quaternion.LookRotation(flat);
+            if (hooked && !fish.gameObject.activeSelf) PackModels.ShowCaught(fish, caught);
             fish.gameObject.SetActive(hooked);
             // 물고기가 몸을 흔든다.
             if (hooked) fish.localRotation = Quaternion.Euler(-90, Mathf.Sin(clock * 15) * 25, 0);

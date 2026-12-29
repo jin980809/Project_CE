@@ -117,10 +117,12 @@ namespace ProjectCE.Features.Hunting
         }
 
         /// <summary>CreateThrown으로 만든 창 끝에 잡은 물고기를 보이거나 숨긴다.</summary>
-        public static void ShowFish(Transform thrown, bool show)
+        public static void ShowFish(Transform thrown, bool show, ProjectCE.Core.ResourceType type = ProjectCE.Core.ResourceType.Salmon)
         {
             var fish = thrown ? thrown.Find("Speared fish") : null;
-            if (fish) fish.gameObject.SetActive(show);
+            if (!fish) return;
+            fish.gameObject.SetActive(show);
+            if (show) PackModels.ShowCaught(fish, type);
         }
 
         /// <summary>던진 창: 촉이 tip(물속)에 꽂혀 from(던진 사람 머리) 쪽으로 자루가 기운다.</summary>

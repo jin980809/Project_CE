@@ -17,6 +17,8 @@ namespace ProjectCE.Core
         /// 생존자가 물속에 서 있는지, 짐승이 얕은 물가까지 들어올 수 있는지 볼 때 씁니다.
         /// </summary>
         bool TryGetPondColumn(Vector3 position, out float surfaceY, out float depth);
+        /// <summary>position이 고인 민물(연못·샘) 안인지. 흐르는 강과 바다는 false. 물고기는 고인 물에 살지 않는다(12-29).</summary>
+        bool InStillWater(Vector3 position);
         /// <summary>
         /// position에서 reach(m) 안의 가장 가까운 물가. edge는 물이 시작되는 곳(땅 높이), toWater는 그 물 쪽 수평 방향.
         /// 생존자가 물가에 엎드려 마실 자리를 정할 때 씁니다. 물이 없으면 false.

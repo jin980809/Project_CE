@@ -613,6 +613,182 @@ MonoBehaviour:
     _hold: 0
     _sheet: 0
     _durability: 0
+  - _id: rabbit_meat
+    _type: 81
+    _name: "\uD1A0\uB07C\uACE0\uAE30"
+    _category: 4
+    _stack: 10
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: venison
+    _type: 82
+    _name: "\uC0AC\uC2B4\uACE0\uAE30"
+    _category: 4
+    _stack: 10
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: boar_meat
+    _type: 83
+    _name: "\uBA67\uB3FC\uC9C0\uACE0\uAE30"
+    _category: 4
+    _stack: 10
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: wolf_meat
+    _type: 84
+    _name: "\uB291\uB300\uACE0\uAE30"
+    _category: 4
+    _stack: 10
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: bird_meat
+    _type: 85
+    _name: "\uC0C8\uACE0\uAE30"
+    _category: 4
+    _stack: 10
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: chicken_meat
+    _type: 86
+    _name: "\uB2ED\uACE0\uAE30"
+    _category: 4
+    _stack: 10
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: shark_meat
+    _type: 87
+    _name: "\uC0C1\uC5B4\uACE0\uAE30"
+    _category: 4
+    _stack: 10
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: crab
+    _type: 88
+    _name: "\uD1B5\uAC8C"
+    _category: 4
+    _stack: 10
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: roast_crab
+    _type: 92
+    _name: "\uAD6C\uC6B4 \uD1B5\uAC8C"
+    _category: 4
+    _stack: 10
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: roast_rabbit
+    _type: 93
+    _name: "\uAD6C\uC6B4 \uD1A0\uB07C\uACE0\uAE30"
+    _category: 4
+    _stack: 10
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: roast_venison
+    _type: 94
+    _name: "\uAD6C\uC6B4 \uC0AC\uC2B4\uACE0\uAE30"
+    _category: 4
+    _stack: 10
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: roast_boar
+    _type: 95
+    _name: "\uAD6C\uC6B4 \uBA67\uB3FC\uC9C0\uACE0\uAE30"
+    _category: 4
+    _stack: 10
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: roast_wolf
+    _type: 96
+    _name: "\uAD6C\uC6B4 \uB291\uB300\uACE0\uAE30"
+    _category: 4
+    _stack: 10
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: roast_bird
+    _type: 97
+    _name: "\uAD6C\uC6B4 \uC0C8\uACE0\uAE30"
+    _category: 4
+    _stack: 10
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: roast_chicken
+    _type: 98
+    _name: "\uAD6C\uC6B4 \uB2ED\uACE0\uAE30"
+    _category: 4
+    _stack: 10
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: roast_shark
+    _type: 99
+    _name: "\uAD6C\uC6B4 \uC0C1\uC5B4\uACE0\uAE30"
+    _category: 4
+    _stack: 10
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: roast_perch
+    _type: 100
+    _name: "\uAD6C\uC6B4 \uB18D\uC5B4"
+    _category: 4
+    _stack: 10
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: roast_pike
+    _type: 101
+    _name: "\uAD6C\uC6B4 \uAC15\uAF2C\uCE58\uACE0\uAE30"
+    _category: 4
+    _stack: 10
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: roast_salmon
+    _type: 102
+    _name: "\uAD6C\uC6B4 \uC5F0\uC5B4"
+    _category: 4
+    _stack: 10
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: perch
+    _type: 89
+    _name: "\uB18D\uC5B4"
+    _category: 4
+    _stack: 10
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: pike
+    _type: 90
+    _name: "\uAC15\uAF2C\uCE58\uACE0\uAE30"
+    _category: 4
+    _stack: 10
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: salmon
+    _type: 91
+    _name: "\uC5F0\uC5B4"
+    _category: 4
+    _stack: 10
+    _hold: 0
+    _sheet: 0
+    _durability: 0
   - _id: hat_souvenir
     _type: 6905
     _name: "\uC0B0\uD638 \uB9AC\uBCF8 \uBAA8\uC790"

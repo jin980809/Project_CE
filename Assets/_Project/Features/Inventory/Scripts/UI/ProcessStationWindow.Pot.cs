@@ -311,7 +311,7 @@ namespace ProjectCE.Features.Inventory
             bool boils = Boils;
             string text = pot.Now == CookingPot.Phase.Done ? pot.Name + " · " + pot.Left + "/" + pot.Bowls + "그릇"
                 : pot.Now == CookingPot.Phase.Cooking && !HasPlan ? pot.Name + " · " + (_station.IsRunning ? "끓는 중" : _station.PausedText)
-                : boils ? StewRules.Name(_mix) + " · " + StewRules.Bowls(_mix.Count) + "그릇"
+                : boils ? StewRules.Name(_mix, Shown(CookingPot.SaltSlot).HasValue) + " · " + StewRules.Bowls(_mix.Count) + "그릇"
                 : "";
             if (text.Length > 0 && (_station.IsRunning || pot.Now != CookingPot.Phase.Cooking))
             {

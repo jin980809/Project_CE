@@ -734,7 +734,8 @@ namespace ProjectCE.Features.HostAuthority
         /// <param name="fishId">잡은 물고기 번호. 낚싯대가 입질로 잡았으면 0.</param>
         /// <param name="fishPosition">방장 물속의 그 물고기 자리. 모르는 물고기면 null.</param>
         /// <param name="point">잡은 자리(찌, 창으로 겨눈 곳).</param>
-        public static bool AllowFishCatch(NetworkConnectionToClient conn, long fishId, Vector3? fishPosition, Vector3 point, bool rod)
+        /// <param name="type">장부에 적을 물고기 종류. 방장 물속의 그 물고기를 따른다.</param>
+        public static bool AllowFishCatch(NetworkConnectionToClient conn, long fishId, Vector3? fishPosition, Vector3 point, bool rod, ResourceType type)
         {
             if (conn == null || conn is LocalConnectionToClient) return true;
             if (!Finite(point)) return false;
@@ -752,7 +753,7 @@ namespace ProjectCE.Features.HostAuthority
                 return false;
             }
             if (rod) player?.NoteRodCatch(now);
-            Granted(conn, ResourceType.Fish, 1);
+            Granted(conn, type, 1);
             return true;
         }
 

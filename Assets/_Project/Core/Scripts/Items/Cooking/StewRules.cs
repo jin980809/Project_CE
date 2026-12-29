@@ -33,7 +33,7 @@ namespace ProjectCE.Core
 
         private static Group GroupOf(ResourceType type)
         {
-            switch (type)
+            switch (RawMeats.Original(type))
             {
                 case ResourceType.Meat:
                 case ResourceType.SmallMeat: return Group.Meat;
@@ -48,7 +48,7 @@ namespace ProjectCE.Core
         // 끓이면 구운 것과 같은 값이 된다. 날것 값으로 하면 냄비가 굽기보다 손해다.
         private static ResourceType Cooked(ResourceType type)
         {
-            switch (type)
+            switch (RawMeats.Original(type))
             {
                 case ResourceType.Meat: return ResourceType.RoastMeat;
                 case ResourceType.SmallMeat: return ResourceType.SmallRoastMeat;
@@ -59,8 +59,11 @@ namespace ProjectCE.Core
 
         public static int Bowls(int ingredients) => ingredients + 1;
 
-        public static string Name(IReadOnlyList<ResourceType> ingredients)
+        /// <summary>요리 이름. 재료가 대표 요리(SignatureDishes) 조합이면 그 이름, 아니면 가장 많은 재료로 정한다.</summary>
+        public static string Name(IReadOnlyList<ResourceType> ingredients, bool salt)
         {
+            var dish = SignatureDishes.Find(ingredients, salt, SignatureDishes.Tool.Pot);
+            if (dish != null) return dish.Name;
             int meat = 0, fish = 0, fruit = 0;
             foreach (var type in ingredients)
                 switch (GroupOf(type))
@@ -86,8 +89,9 @@ namespace ProjectCE.Core
             return (kinds >= 3 ? ThreeKindsBonus : kinds == 2 ? TwoKindsBonus : 0f) + (salt ? SaltBonus : 0f);
         }
 
+        // 종류별 날고기는 원래 날것과 같은 종류로 센다. 따로 세면 고기만 여러 가지 넣어도 보너스가 붙는다.
         // 독 열매를 다른 종류로 세면 회복량으로 독을 알아챌 수 있어 열매와 같은 종류로 본다.
-        private static ResourceType Kind(ResourceType type) => type == ResourceType.PoisonBerry ? ResourceType.Berry : type;
+        private static ResourceType Kind(ResourceType type) => type == ResourceType.PoisonBerry ? ResourceType.Berry : RawMeats.Original(type);
 
         /// <summary>한 그릇의 포만감·수분.</summary>
         public static void PerBowl(IReadOnlyList<ResourceType> ingredients, ResourceType water, bool salt, out float hunger, out float thirst)

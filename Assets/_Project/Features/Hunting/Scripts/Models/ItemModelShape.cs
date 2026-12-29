@@ -33,6 +33,15 @@ namespace ProjectCE.Features.Hunting
             return root;
         }
 
+        /// <summary>방향을 바꾸지 않고 몸 한가운데만 원점에 맞춘 모델(통게).</summary>
+        public static Transform Whole(ResourceType item, string name, Transform parent)
+        {
+            var visual = Spawn(item, out var root, name, parent);
+            if (visual == null) return null;
+            visual.localPosition -= LocalBox(root).center;
+            return root;
+        }
+
         /// <summary>창 모델. 자루 끝이 원점, 촉이 +z, 전체 길이가 length(m).</summary>
         public static Transform Spear(string name, Transform parent, float length)
         {

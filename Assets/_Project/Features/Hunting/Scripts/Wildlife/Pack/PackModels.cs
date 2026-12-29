@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using ProjectCE.Core;
 using UnityEngine;
 
 namespace ProjectCE.Features.Hunting
@@ -52,17 +53,43 @@ namespace ProjectCE.Features.Hunting
         }
 
         /// <summary>
-        /// 잡힌 물고기(창 끝·낚싯줄에 걸린 것): 움직이지 않는 팩 물고기(농어·강꼬치고기·연어 중 하나). 바다 물고기와 같은 모델이다.
+        /// 잡힌 물고기(창 끝·낚싯줄에 걸린 것): 움직이지 않는 팩 물고기. 세 종을 모두 넣어 두고 ShowCaught로 잡은 종만 보인다. 헤엄치는 물고기와 같은 모델이다.
         /// ItemModelShape.Fish와 같은 축(머리 +z, 등 +y, 몸 가운데가 원점)이고 크기는 Scale × scale. 모델이 없으면 null.
         /// </summary>
         public static Transform Caught(string name, Transform parent, float scale = 1)
         {
-            var species = (PackSpecies)Random.Range((int)PackSpecies.Perch, (int)PackSpecies.Salmon + 1);
-            var prefab = Prefab(species);
-            if (!prefab) return null;
+            foreach (var type in CaughtKinds)
+                if (!Prefab(FishOf(type))) return null;
             var root = new GameObject(name).transform;
             root.SetParent(parent, false);
-            var model = Object.Instantiate(prefab, root, false).transform;
+            foreach (var type in CaughtKinds) AddCaught(root, type);
+            ShowCaught(root, ResourceType.Salmon);
+            root.localScale = Vector3.one * scale;
+            return root;
+        }
+
+        static readonly ResourceType[] CaughtKinds = { ResourceType.Perch, ResourceType.Pike, ResourceType.Salmon };
+
+        /// <summary>물고기 아이템의 팩 모델.</summary>
+        public static PackSpecies FishOf(ResourceType type) =>
+            type == ResourceType.Perch ? PackSpecies.Perch : type == ResourceType.Pike ? PackSpecies.Pike : PackSpecies.Salmon;
+
+        /// <summary>Caught로 만든 물고기를 잡은 종으로 바꿔 보인다. 팩 모델이 아니면(예비 모양) 그대로 둔다.</summary>
+        public static void ShowCaught(Transform caught, ResourceType type)
+        {
+            if (!caught || !caught.Find(type.ToString())) return;
+            foreach (var kind in CaughtKinds)
+            {
+                var model = caught.Find(kind.ToString());
+                if (model) model.gameObject.SetActive(kind == type);
+            }
+        }
+
+        static void AddCaught(Transform root, ResourceType type)
+        {
+            var species = FishOf(type);
+            var model = Object.Instantiate(Prefab(species), root, false).transform;
+            model.name = type.ToString();
             model.localScale = Vector3.one * Scale(species);
             // 보이기만 하는 소품: 애니메이션·부딪힘·그림자를 끈다(기본 자세가 곧게 편 물고기).
             foreach (var animator in model.GetComponentsInChildren<Animator>()) animator.enabled = false;
@@ -70,8 +97,6 @@ namespace ProjectCE.Features.Hunting
             var renderer = model.GetComponentInChildren<Renderer>();
             foreach (var r in model.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             if (renderer) model.localPosition -= root.InverseTransformPoint(renderer.bounds.center);
-            root.localScale = Vector3.one * scale;
-            return root;
         }
 
         public static string Folder(PackSpecies species) => "Pack/" + species;

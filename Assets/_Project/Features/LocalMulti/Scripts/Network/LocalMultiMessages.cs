@@ -690,6 +690,8 @@ namespace ProjectCE.Features.LocalMulti
         {
             public bool Ok;
             public bool Rod;
+            /// <summary>방장이 정한 물고기 종류(ResourceType).</summary>
+            public int Type;
         }
 
         /// <summary>참가자 → 방장: 빗나간 창이 이 둘레 물고기를 놀라게 했다.</summary>
