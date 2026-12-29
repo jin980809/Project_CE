@@ -17,6 +17,18 @@ namespace ProjectCE.Core
         /// <summary>지금 들어가 있는 방. 선착장 씬만 따로 Play하면 null(혼자 걸어 다니기만 한다).</summary>
         public static IDockRoom Room { get; set; }
 
+        private static DockSoloTeam _solo;
+
+        /// <summary>모두가 함께 쓰는 것(세운 사다리, 단체 목표, 기념품점 돈). 방이 없으면 이 PC 혼자 쓴다.</summary>
+        public static DockTeamView Team => Room != null ? Room.Team : (_solo ??= new DockSoloTeam()).View;
+
+        /// <summary>방장에게 부탁한다. 결과는 <see cref="Team"/>이 바뀌어 온다.</summary>
+        public static void AskTeam(DockAsk what, int number = 0, LadderAnchor at = default)
+        {
+            if (Room != null) Room.AskTeam(what, number, at);
+            else (_solo ??= new DockSoloTeam()).Ask(what, number, at);
+        }
+
         /// <summary>출발하면 비행기가 떠나는 장면을 보여 주는 시간(초). 모든 PC가 이만큼 기다린 뒤 섬으로 넘어간다.</summary>
         public const float DepartSeconds = 8f;
 
@@ -27,6 +39,7 @@ namespace ProjectCE.Core
         private static void ResetStatics()
         {
             Room = null;
+            _solo = null;
             WindowOpen = false;
         }
     }
@@ -73,6 +86,11 @@ namespace ProjectCE.Core
         bool TryGetPose(int id, out DockPose pose);
 
         void SendPose(DockPose pose);
+
+        /// <summary>모두가 함께 쓰는 것. 바뀔 때마다 새 객체가 된다.</summary>
+        DockTeamView Team { get; }
+
+        void AskTeam(DockAsk what, int number, LadderAnchor at);
 
         /// <summary>출발 안내판을 눌렀다: 방장은 출발, 참가자는 준비 ↔ 준비 취소, 늦게 온 사람은 섬으로.</summary>
         void UseBoard();

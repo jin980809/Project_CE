@@ -47,6 +47,9 @@ namespace ProjectCE.Features.Outgame
         private const float PoseLimit = 500f;
         private uint _poseOrder;
 
+        // 방장: 선착장에서 모두가 함께 쓰는 것(사다리·단체 목표·기념품점 돈).
+        private DockTeam _serverTeam = new DockTeam();
+
         private IReadOnlyList<RoomMember> _members = Array.Empty<RoomMember>();
 
         public bool IsHosting => NetworkServer.active;
@@ -55,6 +58,7 @@ namespace ProjectCE.Features.Outgame
         public IReadOnlyList<RoomMember> Members => _members;
         public int MyId { get; private set; } = -1;
         public bool GameStarted { get; private set; }
+        public DockTeamView Team { get; private set; } = DockTeamView.Unknown;
         public event Action RoomStateChanged;
         public event Action Disconnected;
         public event Action<int, string> GuestArrived;
@@ -95,6 +99,8 @@ namespace ProjectCE.Features.Outgame
             NetworkServer.ReplaceHandler<Msg.SetReady>(OnServerSetReady);
             NetworkServer.ReplaceHandler<Msg.SetLook>(OnServerSetLook);
             NetworkServer.ReplaceHandler<Msg.Pose>(OnServerPose);
+            NetworkServer.ReplaceHandler<Msg.TeamAsk>(OnServerTeamAsk);
+            NetworkClient.ReplaceHandler<Msg.TeamState>(OnClientTeam);
             NetworkClient.ReplaceHandler<Msg.RoomState>(OnClientRoomState);
             NetworkClient.ReplaceHandler<Msg.PoseOf>(OnClientPose);
             return true;
@@ -122,6 +128,7 @@ namespace ProjectCE.Features.Outgame
 
             NetworkClient.ReplaceHandler<Msg.RoomState>(OnClientRoomState);
             NetworkClient.ReplaceHandler<Msg.MyMap>(OnClientMap);
+            NetworkClient.ReplaceHandler<Msg.TeamState>(OnClientTeam);
             NetworkClient.ReplaceHandler<Msg.PoseOf>(OnClientPose);
             _started = true;
             _clientExpected = true;
@@ -159,6 +166,20 @@ namespace ProjectCE.Features.Outgame
                 // 99.9%가 100으로 보이지 않게 내린다.
                 Prep = (byte)Mathf.FloorToInt(Mathf.Clamp01(prep) * 100f),
             }, Channels.Unreliable);
+        }
+
+        public void AskTeam(DockAsk what, int number, LadderAnchor at)
+        {
+            // SendPose와 같은 까닭으로 대기실 연결일 때만 보낸다.
+            if (!_started || !_helloSent || !NetworkClient.isConnected)
+            {
+                return;
+            }
+
+            NetworkClient.Send(new Msg.TeamAsk
+            {
+                What = (byte)what, Number = number, Foot = at.Foot, Top = at.Top, Landing = at.Landing, Front = at.Front,
+            });
         }
 
         public bool TryGetPose(int id, out DockPose pose, out float prep)
@@ -232,12 +253,19 @@ namespace ProjectCE.Features.Outgame
             // 방장: 나간 사람을 명단에서 뺀다.
             if (NetworkServer.active && _serverMembers.Keys.Any(id => !NetworkServer.connections.ContainsKey(id)))
             {
+                var refunded = false;
                 foreach (var id in _serverMembers.Keys.Where(id => !NetworkServer.connections.ContainsKey(id)).ToList())
                 {
                     _serverMembers.Remove(id);
+                    // 출발하면서 나가는 사람은 산 것을 들고 섬으로 간다.
+                    refunded |= !_serverStarted && _serverTeam.Leave(id);
                 }
 
                 BroadcastRoomState();
+                if (refunded)
+                {
+                    BroadcastTeam();
+                }
             }
 
             // 참가자인데 클라이언트가 꺼졌다 = 접속 실패 또는 방장 쪽 종료. (직접 Stop하면 _clientExpected가 먼저 false가 된다)
@@ -262,6 +290,7 @@ namespace ProjectCE.Features.Outgame
             var arrived = !_serverMembers.ContainsKey(conn.connectionId);
             _serverMembers[conn.connectionId] = (name, false, CharacterLook.Unpack(msg.Look));
             BroadcastRoomState();
+            SendTeam(conn);
 
             // 한 접속에 한 번만. Hello를 여러 번 보내 방장이 서버에 계속 묻게 만들지 못하게 한다.
             if (arrived && !(conn is LocalConnectionToClient))
@@ -316,6 +345,44 @@ namespace ProjectCE.Features.Outgame
             NetworkServer.SendToAll(new Msg.PoseOf { Id = id, Pose = msg }, Channels.Unreliable);
         }
 
+        private void OnServerTeamAsk(NetworkConnectionToClient conn, Msg.TeamAsk msg)
+        {
+            // 출발한 뒤에 산 것은 받을 틈이 없어 돈만 사라진다. 그때부터는 바꾸지 않는다.
+            if (_serverStarted || !_serverMembers.ContainsKey(conn.connectionId))
+            {
+                return;
+            }
+
+            var at = new LadderAnchor { Foot = msg.Foot, Top = msg.Top, Landing = msg.Landing, Front = msg.Front };
+            if (_serverTeam.Ask(conn.connectionId, (DockAsk)msg.What, msg.Number, at))
+            {
+                BroadcastTeam();
+            }
+        }
+
+        private void BroadcastTeam()
+        {
+            foreach (var conn in NetworkServer.connections.Values.ToList())
+            {
+                if (_serverMembers.ContainsKey(conn.connectionId))
+                {
+                    SendTeam(conn);
+                }
+            }
+        }
+
+        private void SendTeam(NetworkConnectionToClient conn)
+        {
+            var view = _serverTeam.For(conn.connectionId);
+            conn.Send(new Msg.TeamState
+            {
+                LadderIds = view.Ladders.Select(l => l.Id).ToArray(),
+                LadderPoints = view.Ladders.SelectMany(l => new[] { l.At.Foot, l.At.Top, l.At.Landing, l.At.Front }).ToArray(),
+                Made = view.Made, Top = view.Top, Money = view.Money,
+                Bought = view.Bought.Select(item => (int)item).ToArray(), Returned = view.Returned,
+            });
+        }
+
         private void BroadcastRoomState()
         {
             // 방장(로컬 연결 = 0번)을 맨 앞에 둔다.
@@ -368,6 +435,22 @@ namespace ProjectCE.Features.Outgame
             }
         }
 
+        private void OnClientTeam(Msg.TeamState msg)
+        {
+            var points = msg.LadderPoints ?? Array.Empty<Vector3>();
+            var ladders = new DockTeamLadder[Mathf.Min(msg.LadderIds?.Length ?? 0, points.Length / 4)];
+            for (var i = 0; i < ladders.Length; i++)
+            {
+                ladders[i] = new DockTeamLadder(msg.LadderIds[i], new LadderAnchor
+                {
+                    Foot = points[i * 4], Top = points[i * 4 + 1], Landing = points[i * 4 + 2], Front = points[i * 4 + 3],
+                });
+            }
+
+            var bought = (msg.Bought ?? Array.Empty<int>()).Select(item => (ResourceType)item).ToArray();
+            Team = new DockTeamView(true, ladders, msg.Made, msg.Top, msg.Money, bought, msg.Returned);
+        }
+
         private void OnClientMap(Msg.MyMap msg) =>
             MapReceived?.Invoke(new WaitingMap((WaitingMap.Kind)msg.State, msg.Seed, msg.GenVersion, msg.Revealed));
 
@@ -380,6 +463,8 @@ namespace ProjectCE.Features.Outgame
             _poses.Clear();
             _poseRelayedAt.Clear();
             _poseOrder = 0;
+            _serverTeam = new DockTeam();
+            Team = DockTeamView.Unknown;
             MyId = -1;
             _serverStarted = false;
             _members = Array.Empty<RoomMember>();

@@ -32,6 +32,9 @@ namespace ProjectCE.Features.Dock
 
         public void Wear(CharacterLook look) => _avatar.Wear(look);
 
+        /// <summary>이 사람이 그 사다리를 타고 있는지.</summary>
+        internal bool On(FieldLadder ladder) => _ladder != null && _ladder == ladder;
+
         public void Set(DockPose pose)
         {
             _pose = pose;
