@@ -10,7 +10,7 @@ namespace ProjectCE.Features.Inventory
     /// 누운 뒤에도 가끔 발밑을 살펴, 받치던 것(땅·판자·바위·통나무)이 없어지면 다시 떨어집니다(12-17).
     /// 깊은 물에서는 가라앉지 않고 수면에 떠 있습니다(12-28).
     /// 줍기는 ResourceGatherer가 반경 2m 안의 것을 자동으로 끌어당겨 가방에 넣습니다(12-21).
-    /// 손에 드는 모델을 눕혀 보여 주고, 모델이 없으면 재료 색의 기본 도형으로 보여 줍니다.
+    /// 손에 드는 모델(나무는 바닥용 토막, <see cref="GroundItemLook"/>)을 땅 기울기대로 눕혀 보여 주고, 모델이 없으면 재료 색의 기본 도형으로 보여 줍니다.
     /// 풀에 묻히지 않게 작은 것은 최소 크기로 키우고, 땅에 닿으면 누운 채 멈춰 있습니다(12-28, 떠서 도는 것은 뺌). 보이는 모양만 바뀌고 줍기 거리·저장 위치는 그대로입니다.
     /// </summary>
     public class GroundItem : MonoBehaviour
@@ -22,8 +22,10 @@ namespace ProjectCE.Features.Inventory
         private const float FlySeconds = .18f;
         // 가장 긴 쪽이 MinVisualSize(m)보다 작으면 거기까지 키운다. 열매처럼 아주 작은 것이 어색해지지 않게 MaxEnlarge배까지만.
         private const float MinVisualSize = .35f, MaxEnlarge = 3f;
-        // 바닥에 놓인 나무토막의 길이(m, GDD 8-1), 땅에 닿은 뒤 저절로 주워지기까지(초, 12-28 사용자: GDD의 1초는 늦게 느껴져 줄임).
-        private const float LogLength = .5f, SettleSeconds = .25f;
+        // 땅에 닿은 뒤 저절로 주워지기까지(초, 12-28 사용자: GDD의 1초는 늦게 느껴져 줄임).
+        private const float SettleSeconds = .25f;
+        // 이보다 가파른 면(법선의 위쪽 성분)에는 기울여 눕히지 않는다. 벽에 스친 순간 세로로 서 보이지 않게.
+        private const float LieMinUp = .5f;
         // 받침을 살피는 간격(초), 이보다(m) 아래에 닿는 것이 없으면 떨어진다, 다시 떨어질 바닥을 찾는 깊이(m).
         private const float SupportEvery = .4f, SupportGap = .12f, FallReach = 80f;
         private static readonly int GroundMask = 1 | (1 << WorldLayers.Ground) | (1 << WorldLayers.Obstacle);
@@ -31,6 +33,8 @@ namespace ProjectCE.Features.Inventory
         private Vector3 _velocity;
         // 보이는 모양의 뿌리. 크기를 키우는 것은 이쪽에만 한다.
         private Transform _visual;
+        // 누운 자리의 기울기. 모양을 다시 만들어도(개수·종류가 바뀜) 그대로 입힌다.
+        private Quaternion _lie = Quaternion.identity;
         private bool _landed;
         private float _landedAt;
         private float _nextSupport;
@@ -318,7 +322,11 @@ namespace ProjectCE.Features.Inventory
                 transform.position = hit.point;
                 // 한 번만 살짝 튀고 멈춘다.
                 if (_velocity.y < -2.5f) _velocity = new Vector3(_velocity.x * .5f, -_velocity.y * Bounce, _velocity.z * .5f);
-                else Land();
+                else
+                {
+                    Lie(hit.normal);
+                    Land();
+                }
                 return;
             }
             transform.position += step;
@@ -338,9 +346,17 @@ namespace ProjectCE.Features.Inventory
             _landedAt = Time.time;
         }
 
+        // 비탈과 바위에서 긴 토막의 한쪽 끝이 묻히고 반대쪽이 뜨지 않게 보이는 모양만 면을 따라 기울인다. 줍는 자리는 그대로다.
+        private void Lie(Vector3 normal)
+        {
+            _lie = normal.y >= LieMinUp ? Quaternion.FromToRotation(Vector3.up, normal) : Quaternion.identity;
+            if (_visual != null) _visual.localRotation = _lie;
+        }
+
         private void Float()
         {
             _floating = true;
+            Lie(Vector3.up);
             Land();
         }
 
@@ -411,6 +427,7 @@ namespace ProjectCE.Features.Inventory
             if (hit.distance <= .1f + SupportGap)
             {
                 _floating = false;
+                Lie(hit.normal);
                 return;
             }
             Unland();
@@ -421,15 +438,16 @@ namespace ProjectCE.Features.Inventory
             _visual = new GameObject("Visual").transform;
             _visual.SetParent(transform, false);
             BuildShape();
-            // 버린 묶음(여러 개)은 조금 크게 보인다.
-            float grow = amount > 1 ? 1 + Mathf.Min(1, amount / 20f) * .6f : 1f;
+            bool sized = GroundItemLook.TrySize(Type, out float size);
+            // 버린 묶음(여러 개)은 조금 크게 보인다. 크기를 정해 둔 재료는 몇 개든 그 크기다(12-29 사용자).
+            float grow = amount > 1 && !sized ? 1 + Mathf.Min(1, amount / 20f) * .6f : 1f;
             if (TryLocalBox(_visual, out var box))
             {
                 float longest = Mathf.Max(box.size.x, box.size.y, box.size.z);
-                if (longest > 0 && Type == ResourceType.Wood) grow *= LogLength / longest;
-                else if (longest > 0) grow *= Mathf.Clamp(MinVisualSize / longest, 1, MaxEnlarge);
+                if (longest > 0) grow *= sized ? Mathf.Min(size / longest, MaxEnlarge) : Mathf.Clamp(MinVisualSize / longest, 1, MaxEnlarge);
             }
             _visual.localScale = Vector3.one * grow;
+            _visual.localRotation = _lie;
         }
 
         private void BuildShape()
@@ -464,17 +482,24 @@ namespace ProjectCE.Features.Inventory
             body.GetComponent<Renderer>().material.color = color;
         }
 
-        // 손에 드는 모델(ItemHeldModels)이 있으면 그것을 바닥에 눕혀 놓는다. 없으면 false(위의 임시 도형).
+        // 바닥용 모델(GroundItemLook)이나 손에 드는 모델(ItemHeldModels)이 있으면 그것을 바닥에 눕혀 놓는다. 없으면 false(위의 임시 도형).
         // 모델마다 가져오기 축이 달라서, 가장 얇은 축을 위로 세우고(눕힘) 가장 긴 축을 앞으로 둔 뒤 바닥에 붙인다.
         private bool BuildModel()
         {
-            var data = ItemHeldModels.Load();
-            if (data == null || !data.TryGet(Type, out var entry) || entry.Prefab == null) return false;
+            var prefab = GroundItemLook.Model(Type);
+            bool own = prefab != null;
+            if (!own)
+            {
+                var data = ItemHeldModels.Load();
+                if (data == null || !data.TryGet(Type, out var entry) || entry.Prefab == null) return false;
+                prefab = entry.Prefab;
+            }
 
             var holder = new GameObject("Model").transform;
             holder.SetParent(_visual, false);
-            var visual = Instantiate(entry.Prefab, holder, false).transform;
-            ItemHeldModels.Dress(visual.gameObject, Type);
+            var visual = Instantiate(prefab, holder, false).transform;
+            if (own) GroundItemLook.Dress(visual.gameObject);
+            else ItemHeldModels.Dress(visual.gameObject, Type);
             visual.localPosition = Vector3.zero;
             visual.localRotation = Quaternion.identity;
             // 줍기는 거리로 판정하므로 모델의 부딪힘은 끈다(플레이어가 걸려 넘어지지 않게).
