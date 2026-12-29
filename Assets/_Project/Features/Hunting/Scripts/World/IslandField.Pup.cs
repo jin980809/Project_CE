@@ -118,20 +118,5 @@ namespace ProjectCE.Features.Hunting
                 best = p;
             }
         }
-
-        // 창·칼 휘두르기가 닿는 새끼.
-        bool MeleeHitPups(Vector3 origin, Vector3 ahead, Vector3 blow, ref Vector3 struck)
-        {
-            bool any = false;
-            for (int i = 0; i < pups.Count; i++)
-            {
-                var p = pups[i];
-                if (p.Dead || !InSwing(p.Body.position, origin, ahead)) continue;
-                struck = p.Body.position + Vector3.up * .15f;
-                HitAnimal(p, blow, struck);
-                any = true;
-            }
-            return any;
-        }
     }
 }
