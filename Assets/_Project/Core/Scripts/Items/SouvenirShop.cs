@@ -3,13 +3,18 @@ using System.Collections.Generic;
 namespace ProjectCE.Core
 {
     /// <summary>
-    /// 선착장 기념품점의 물건·값·내 돈과, 산 물건을 섬까지 들고 가는 상자. 씬이 바뀌면 씬 오브젝트는 사라지므로 static으로 둔다.
+    /// 선착장 기념품점의 물건·값과, 내가 산 물건을 섬까지 들고 가는 상자. 씬이 바뀌면 씬 오브젝트는 사라지므로 static으로 둔다.
+    /// 돈은 모두가 함께 쓰고 방장이 센다(<see cref="SouvenirPurse"/>). 여기에는 방장이 알려 준 값이 <see cref="Set"/>으로 들어온다.
     /// 선착장이 켜질 때 <see cref="Open"/>으로 비우고, 섬에서 기본 물건을 받을 때 <see cref="TakeAll"/>로 꺼낸다.
     /// 값은 도구를 하나 사면 다른 것 하나, 소모품만 사면 3~4개가 되게 맞췄다(시트에 표가 없어 여기 둔다).
     /// </summary>
     public static class SouvenirShop
     {
+        /// <summary>방 하나가 함께 쓰는 돈.</summary>
         public const int StartMoney = 10000;
+
+        /// <summary>진열대 칸 수. 물건이 없는 칸은 번호만 적어 비워 둔다.</summary>
+        public const int Slots = 20;
 
         public readonly struct Ware
         {
@@ -26,7 +31,7 @@ namespace ProjectCE.Core
             }
         }
 
-        /// <summary>진열대 왼쪽부터의 순서. 씬 빌더가 이 순서대로 자리와 가격표를 만든다.</summary>
+        /// <summary>진열대 칸 번호 순서(1번부터). 뒤에 더하면 다음 빈 칸에 놓인다.</summary>
         public static readonly IReadOnlyList<Ware> Wares = new[]
         {
             new Ware(ResourceType.SwissKnife, 6000, true),
@@ -43,7 +48,7 @@ namespace ProjectCE.Core
 
         public static IReadOnlyList<ResourceType> Bought => Basket;
 
-        /// <summary>새로 장을 본다: 돈을 채우고 바구니를 비운다.</summary>
+        /// <summary>새로 장을 본다: 바구니를 비운다.</summary>
         public static void Open()
         {
             Money = StartMoney;
@@ -51,15 +56,22 @@ namespace ProjectCE.Core
         }
 
         /// <summary>살 수 없으면 그 까닭, 살 수 있으면 null.</summary>
-        public static string WhyNot(Ware ware) =>
-            ware.Single && Basket.Contains(ware.Item) ? "이미 샀어요" : Money < ware.Price ? "돈이 모자라요" : null;
+        public static string WhyNot(Ware ware) => WhyNot(ware, Money, Basket);
 
-        public static bool Buy(Ware ware)
+        internal static string WhyNot(Ware ware, int money, IReadOnlyList<ResourceType> bought)
         {
-            if (WhyNot(ware) != null) return false;
-            Money -= ware.Price;
-            Basket.Add(ware.Item);
-            return true;
+            if (ware.Single)
+                foreach (var item in bought)
+                    if (item == ware.Item) return "이미 샀어요";
+            return money < ware.Price ? "돈이 모자라요" : null;
+        }
+
+        /// <summary>방장이 알려 준 남은 돈과 내가 산 것.</summary>
+        public static void Set(int money, IReadOnlyList<ResourceType> bought)
+        {
+            Money = money;
+            Basket.Clear();
+            Basket.AddRange(bought);
         }
 
         /// <summary>산 것을 모두 꺼내고 비운다. 다음 섬에서 또 받지 않는다.</summary>
