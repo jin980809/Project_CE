@@ -74,6 +74,14 @@
       "costs": [ { "id": "bowl", "count": 2 }, { "id": "wood", "count": 2 }, { "id": "herb", "count": 1 } ]
     },
     {
+      "id": "distill_kit_shell",
+      "name": "증류 장치·껍데기",
+      "place": "workbench",
+      "seconds": 5,
+      "output": { "id": "distill_kit", "count": 1 },
+      "costs": [ { "id": "coconut_shell", "count": 2 }, { "id": "wood", "count": 2 }, { "id": "herb", "count": 1 } ]
+    },
+    {
       "id": "workbench",
       "name": "작업대",
       "place": "hand",
@@ -240,6 +248,22 @@
       "seconds": 2,
       "output": { "id": "medical_saline", "count": 1 },
       "costs": [ { "id": "pure_water", "count": 1 }, { "id": "salt", "count": 1 } ]
+    },
+    {
+      "id": "saline_shell_boiled",
+      "name": "소금물·껍데기 (끓인 물)",
+      "place": "hand",
+      "seconds": 2,
+      "output": { "id": "shell_medical_saline", "count": 1 },
+      "costs": [ { "id": "shell_boiled_water", "count": 1 }, { "id": "salt", "count": 1 } ]
+    },
+    {
+      "id": "saline_shell_pure",
+      "name": "소금물·껍데기 (정제수)",
+      "place": "hand",
+      "seconds": 2,
+      "output": { "id": "shell_medical_saline", "count": 1 },
+      "costs": [ { "id": "shell_pure_water", "count": 1 }, { "id": "salt", "count": 1 } ]
     },
     {
       "id": "house_plan",

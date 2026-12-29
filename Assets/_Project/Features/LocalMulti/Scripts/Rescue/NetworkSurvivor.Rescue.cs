@@ -208,6 +208,29 @@ namespace ProjectCE.Features.LocalMulti
             _hipsBone = SurvivorBody.Bone(model, "Hips");
         }
 
+        // 쓰러진 사람은 내 PC에서 따로 굴린다(보이는 모습만, 규칙은 IslandField.Ragdoll과 같음). 자세까지 맞추지는 않는다.
+        private SurvivorRagdoll _ragdoll;
+
+        // 동작·손에 든 것·모델 자리가 다 정해진 뒤 부른다.
+        private void TickRagdoll(float dt)
+        {
+            if (_ragdoll == null) return;
+            bool limp = _down && Find(_carrier) == null && _deckId == 0;
+            if (limp && !_ragdoll.Down)
+            {
+                // 물에서 쓰러졌으면 눕는 클립 그대로 둔다. 내려놓은 모델이 제자리로 다 온 뒤에 힘을 뺀다.
+                bool placed = _model.localPosition == _modelPosition && _model.localRotation == _modelRotation;
+                if (placed && (Field == null || !Field.InDeepWater(transform.position))) _ragdoll.Drop(Vector3.zero);
+            }
+            else if (!limp && _ragdoll.Down)
+            {
+                if (_down) _ragdoll.Cancel();
+                else _ragdoll.Release();
+            }
+            _ragdoll.Apply(dt);
+            _motion.FaintCovered = _ragdoll.Down;
+        }
+
         private void PlaceModel(float dt)
         {
             if (_model == null) return;

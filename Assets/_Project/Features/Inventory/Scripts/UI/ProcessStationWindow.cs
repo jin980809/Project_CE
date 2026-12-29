@@ -614,7 +614,7 @@ namespace ProjectCE.Features.Inventory
                 // 관: 위 통 오른쪽에서 나와 소금 칸 위로 내려간다.
                 // 12-18 사용자: 연못물은 소금이 안 나오므로 관과 소금 칸을 아예 그리지 않는다.
                 var held = _station.GetSlot(i);
-                bool salty = held.Empty || held.Type != ResourceType.PondWater;
+                bool salty = held.Empty || WaterVessels.Water(held.Type) != ResourceType.PondWater;
                 var saltRect = new Rect(upper.xMax + pipeGap, lower.y + (lower.height - saltSize) * .5f, saltSize, saltSize);
                 if (salty)
                 {
@@ -622,7 +622,8 @@ namespace ProjectCE.Features.Inventory
                     Pipe(new Rect(pipeX - 4 * s, pipeY - 4 * s, 8 * s, saltRect.y - pipeY + 4 * s), s);
                     Pipe(new Rect(upper.xMax - 2 * s, pipeY - 4 * s, pipeX - upper.xMax + 6 * s, 8 * s), s);
                 }
-                hover = DrawOutput(waterRect, i, ResourceType.PureWater, "정제수", s, e) ?? hover;
+                var pure = !held.Empty && WaterVessels.InShell(held.Type) ? ResourceType.ShellPureWater : ResourceType.PureWater;
+                hover = DrawOutput(waterRect, i, pure, "정제수", s, e) ?? hover;
                 if (salty) hover = DrawOutput(saltRect, i, ResourceType.Salt, "소금", s, e) ?? hover;
             }
             return hover;

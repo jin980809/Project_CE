@@ -62,6 +62,8 @@
     { "id": "shell_sea_water", "name": "껍데기에 담긴 바닷물", "category": "drink", "stack": 10, "hold": false, "legacy": "ShellSeaWater" },
     { "id": "shell_pond_water", "name": "껍데기에 담긴 연못 물", "category": "drink", "stack": 10, "hold": false, "legacy": "ShellPondWater" },
     { "id": "shell_boiled_water", "name": "껍데기에 담긴 끓인 물", "category": "drink", "stack": 10, "hold": false, "legacy": "ShellBoiledWater" },
+    { "id": "shell_pure_water", "name": "껍데기에 담긴 정제수", "category": "drink", "stack": 10, "hold": false, "legacy": "ShellPureWater" },
+    { "id": "shell_medical_saline", "name": "껍데기에 담긴 소금물", "category": "misc", "stack": 5, "hold": false, "legacy": "ShellMedicalSaline" },
     { "id": "soil", "name": "흙", "category": "material", "stack": 30, "hold": false, "legacy": "Soil" },
     { "id": "stone_pot", "name": "돌 냄비", "category": "placeable", "stack": 1, "hold": false, "legacy": "StonePot" },
     { "id": "spoiled_food", "name": "상한 음식", "category": "food", "stack": 30, "hold": false, "legacy": "SpoiledFood" },

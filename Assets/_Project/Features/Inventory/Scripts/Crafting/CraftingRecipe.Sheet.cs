@@ -35,7 +35,7 @@ namespace ProjectCE.Features.Inventory
         {
             var fromJson = new Values { From = tables, Name = _name, Where = _where, Amount = _outputAmount, Costs = _costs };
             int item = ItemDatabase.Find(_output)?.Sheet ?? 0;
-            var row = item > 0 ? Tables.Recipe.FirstOrDefault(r => r.ResultItemID == item) : null;
+            var row = item > 0 ? SheetRow(item) : null;
             if (row == null) return fromJson;
 
             var costs = new List<ResourceCost>();
@@ -58,6 +58,27 @@ namespace ProjectCE.Features.Inventory
                 Amount = row.ResultCount,
                 Costs = costs.ToArray(),
             };
+        }
+
+        // 완성품이 같은 제작법이 여럿이면(소금물: 끓인 물·정제수, 증류 장치: 그릇·껍데기) 재료가 같은 줄을 읽는다.
+        // 맞는 줄이 없으면 그 완성품의 첫 제작법만 시트를 따르고(시트에서 재료를 바꾼 경우), 나머지는 recipes.json 값을 쓴다.
+        private RecipeRow SheetRow(int item)
+        {
+            RecipeRow first = null;
+            foreach (var row in Tables.Recipe)
+            {
+                if (row.ResultItemID != item) continue;
+                if (SameMaterials(row)) return row;
+                first ??= row;
+            }
+            var main = RecipeDatabase.All.FirstOrDefault(r => r._output == _output);
+            return main == null || main._id == _id ? first : null;
+        }
+
+        private bool SameMaterials(RecipeRow row)
+        {
+            var sheet = new[] { row.Mat1ItemID, row.Mat2ItemID, row.Mat3ItemID }.Where(id => id != 0);
+            return new HashSet<int>(sheet).SetEquals(_costs.Select(c => ItemDatabase.Find(c.Type)?.Sheet ?? -1));
         }
 
         // 재료 한 칸. 빈 칸(0)이면 넘어가고, 게임에 없는 아이템이면 false.
