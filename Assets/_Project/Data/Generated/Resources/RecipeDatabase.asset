@@ -384,6 +384,28 @@ MonoBehaviour:
       _amount: 1
     - _type: 26
       _amount: 1
+  - _id: saline_bottle_boiled
+    _name: "\uC18C\uAE08\uBB3C\xB7\uBB3C\uD1B5 (\uB053\uC778 \uBB3C)"
+    _where: 0
+    _seconds: 2
+    _output: 80
+    _outputAmount: 1
+    _costs:
+    - _type: 78
+      _amount: 1
+    - _type: 26
+      _amount: 1
+  - _id: saline_bottle_pure
+    _name: "\uC18C\uAE08\uBB3C\xB7\uBB3C\uD1B5 (\uC815\uC81C\uC218)"
+    _where: 0
+    _seconds: 2
+    _output: 80
+    _outputAmount: 1
+    _costs:
+    - _type: 79
+      _amount: 1
+    - _type: 26
+      _amount: 1
   - _id: house_plan
     _name: "\uC9D1 \uC124\uACC4\uB3C4"
     _where: 1

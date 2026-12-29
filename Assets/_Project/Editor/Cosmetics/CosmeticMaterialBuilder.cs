@@ -87,6 +87,8 @@ namespace ProjectCE.Editor.Cosmetics
             Hat("Navy", "#22345A");
             Hat("White", "#2B2B2B", "#E9DFC7", "#F3EAD5", "#D5C6A9");
             Hat("Dark", "#D8A03A", "#5B4028", "#6D4E32", "#462F20");
+            // 선착장 기념품점에서만 판다(Souvenirs.ShopOnly).
+            Hat("Souvenir", "#EE7F73", "#8CCBBE", "#A9DCD0", "#F6ECD2");
 
             Shoes("White", "#E8E6DF", "#C9C7BF", "#B5B3AB", "#3D7EA6");
             Shoes("Black", "#26272B", "#3A3B40", "#17181A", "#C23B2E");

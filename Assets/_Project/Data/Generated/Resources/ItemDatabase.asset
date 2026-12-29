@@ -541,6 +541,86 @@ MonoBehaviour:
     _hold: 0
     _sheet: 0
     _durability: 0
+  - _id: swiss_knife
+    _type: 72
+    _name: "\uB9E5\uAC00\uC774\uBC84 \uCE7C"
+    _category: 2
+    _stack: 1
+    _hold: 1
+    _sheet: 0
+    _durability: 0
+  - _id: tin_pot
+    _type: 73
+    _name: "\uC591\uCCA0 \uB0C4\uBE44"
+    _category: 6
+    _stack: 1
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: choco_bar
+    _type: 74
+    _name: "\uCD08\uCF54\uBC14"
+    _category: 4
+    _stack: 5
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: bottle
+    _type: 75
+    _name: "\uBE48 \uBB3C\uD1B5"
+    _category: 0
+    _stack: 10
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: bottle_sea_water
+    _type: 76
+    _name: "\uBC14\uB2F7\uBB3C\uC774 \uB4E0 \uBB3C\uD1B5"
+    _category: 5
+    _stack: 10
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: bottle_pond_water
+    _type: 77
+    _name: "\uC5F0\uBABB \uBB3C\uC774 \uB4E0 \uBB3C\uD1B5"
+    _category: 5
+    _stack: 10
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: bottle_boiled_water
+    _type: 78
+    _name: "\uB053\uC778 \uBB3C\uC774 \uB4E0 \uBB3C\uD1B5"
+    _category: 5
+    _stack: 10
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: bottle_pure_water
+    _type: 79
+    _name: "\uBB3C\uD1B5"
+    _category: 5
+    _stack: 10
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: bottle_medical_saline
+    _type: 80
+    _name: "\uC18C\uAE08\uBB3C\uC774 \uB4E0 \uBB3C\uD1B5"
+    _category: 0
+    _stack: 5
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: hat_souvenir
+    _type: 6905
+    _name: "\uC0B0\uD638 \uB9AC\uBCF8 \uBAA8\uC790"
+    _category: 3
+    _stack: 1
+    _hold: 0
+    _sheet: 0
+    _durability: 0
   - _id: hat_red
     _type: 6901
     _name: 

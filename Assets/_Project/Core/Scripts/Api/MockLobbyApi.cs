@@ -84,6 +84,10 @@ namespace ProjectCE.Core.Api
             return new LoginResult { Token = "mock-token", ExpiresAt = DateTimeOffset.UtcNow.AddDays(7), Account = _session.Profile };
         }
 
+        // 목업 계정은 플레이를 멈추면 사라져서 이어서 쓸 수 없다. (목업일 때는 토큰을 저장하지도 않는다)
+        public Task ResumeAsync(string token, CancellationToken ct = default) =>
+            Task.FromException(Error(401, ApiErrorCodes.SessionExpired));
+
         public async Task<string> ResetPasswordAsync(string loginId, string recoveryCode, string newPassword, CancellationToken ct = default)
         {
             await Begin(ct, needsLogin: false);

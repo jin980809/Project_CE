@@ -78,7 +78,7 @@ public sealed class RoomService(
             : 0;
 
         var now = UtcNow;
-        await using var tx = await connection.BeginTransactionAsync(ct);
+        await using var tx = await AccountService.BeginLockedAsync(connection, accountId, ct);
 
         // 방장 한 명은 방 하나만 연다. 게임이 비정상 종료돼 남은 이전 방은 여기서 닫는다.
         await connection.ExecuteAsync(

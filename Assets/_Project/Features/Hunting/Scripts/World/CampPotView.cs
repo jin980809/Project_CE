@@ -21,7 +21,7 @@ namespace ProjectCE.Features.Hunting
         static readonly Color Steam = new Color(.10f, .10f, .10f);
 
         readonly Transform body, stew;
-        readonly GameObject soup, ladle, hung, laid;
+        readonly GameObject soup, ladle, hung, laid, tinHung, tinLaid;
         readonly GameObject[,] bits = new GameObject[CookingPot.Ingredients, Kinds.Length];
         readonly Transform[] puffs = new Transform[0];
         readonly Material soupMaterial;
@@ -39,6 +39,11 @@ namespace ProjectCE.Features.Hunting
             hung = up != null ? up.gameObject : null;
             // 내려놓은 모델이 없으면 걸린 모델을 그대로 쓴다.
             laid = down != null ? down.gameObject : hung;
+            // 양철 냄비(기념품점). 모델이 없으면 돌 냄비로 보인다.
+            var tinUp = WorldPropModels.Create("tin_pot", body);
+            var tinDown = WorldPropModels.Create("tin_pot_down", body);
+            tinHung = tinUp != null ? tinUp.gameObject : hung;
+            tinLaid = tinDown != null ? tinDown.gameObject : tinHung;
             stew = WorldPropModels.Create("cooking_stew", body);
             if (stew != null)
             {
@@ -106,11 +111,11 @@ namespace ProjectCE.Features.Hunting
             bool shown = pot.Now != CookingPot.Phase.None;
             Set(body.gameObject, shown);
             if (!shown) return;
-            if (hung != laid)
-            {
-                Set(hung, !spot.HasValue);
-                Set(laid, spot.HasValue);
-            }
+            bool tin = pot.Kind == ResourceType.TinPot;
+            var now = spot.HasValue ? tin ? tinLaid : laid : tin ? tinHung : hung;
+            foreach (var model in new[] { hung, laid, tinHung, tinLaid })
+                if (model != now) Set(model, false);
+            Set(now, true);
             if (spot.HasValue) body.SetPositionAndRotation(spot.Value, Quaternion.Euler(0, pot.Side * 45f, 0));
             else
             {

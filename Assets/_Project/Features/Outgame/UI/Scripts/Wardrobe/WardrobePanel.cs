@@ -45,6 +45,7 @@ namespace ProjectCE.Features.Outgame
                 var part = (CosmeticPart)i;
                 foreach (var option in catalog.For(part))
                 {
+                    if (Souvenirs.ShopOnly(part, option.Id)) continue;
                     var cell = Instantiate(_template, _rows[i]);
                     cell.gameObject.SetActive(true);
                     cell.Init(option, () => _flow.Wardrobe.Choose(part, option.Id));

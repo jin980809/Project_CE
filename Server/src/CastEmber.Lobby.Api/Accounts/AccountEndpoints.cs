@@ -64,6 +64,11 @@ public static class AccountEndpoints
             .Produces<AccountProfile>()
             .Produces<ApiError>(StatusCodes.Status400BadRequest);
 
+        me.MapPost("/extend", async (HttpContext http, AccountService accounts, CancellationToken ct) =>
+                Results.Ok(await accounts.ExtendSessionAsync(AccountId(http), Token(http), ct)))
+            .WithSummary("자동 로그인. 저장해 둔 토큰이 살아 있으면 만료를 지금부터 다시 세고 내 계정 정보를 돌려준다.")
+            .Produces<AccountProfile>();
+
         me.MapPost("/logout", async (HttpContext http, AccountService accounts, CancellationToken ct) =>
             {
                 await accounts.LogoutAsync(Token(http), ct);

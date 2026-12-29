@@ -142,7 +142,11 @@ namespace ProjectCE.Features.Inventory
                 ProcessStation.Make(ResourceType.ShellSeaWater, 1, DistillSeconds,
                     new ResourceCost(ResourceType.ShellPureWater, 1), new ResourceCost(ResourceType.Salt, 1)),
                 ProcessStation.Make(ResourceType.ShellPondWater, 1, DistillSeconds,
-                    new ResourceCost(ResourceType.ShellPureWater, 1)));
+                    new ResourceCost(ResourceType.ShellPureWater, 1)),
+                ProcessStation.Make(ResourceType.BottleSeaWater, 1, DistillSeconds,
+                    new ResourceCost(ResourceType.BottlePureWater, 1), new ResourceCost(ResourceType.Salt, 1)),
+                ProcessStation.Make(ResourceType.BottlePondWater, 1, DistillSeconds,
+                    new ResourceCost(ResourceType.BottlePureWater, 1)));
             distiller.Station.UseRange = Size.x * .5f + 1.4f;
             distiller.Station.Style = ProcessStation.Look.Still;
             distiller.Station.Kind = ProcessStation.NetKind.Distiller;

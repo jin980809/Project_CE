@@ -57,9 +57,10 @@ namespace ProjectCE.Features.LocalMulti
             public int[] PotItems;
             public float PotElapsed;
             public int PotLeft;
+            public bool PotTin;
         }
 
-        /// <summary>참가자 → 방장: 이 모닥불의 냄비에 할 일(Act = CookingPot.Act 번호). Value는 Put이면 넣을 아이템, SetAside면 내려놓을 쪽.</summary>
+        /// <summary>참가자 → 방장: 이 모닥불의 냄비에 할 일(Act = CookingPot.Act 번호). Value는 Install이면 냄비 종류, Put이면 넣을 아이템, SetAside면 내려놓을 쪽.</summary>
         public struct PotRequest : NetworkMessage
         {
             public byte Kind;

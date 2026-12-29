@@ -83,14 +83,14 @@ namespace ProjectCE.Features.Inventory
         {
             var slot = _bag.GetSlot(index);
             if (slot.Empty || _station.Pot == null) return false;
-            return slot.Type == ResourceType.StonePot || _station.Pot.Installed && !FireSource.IsFuel(slot.Type);
+            return ResourceTypeNames.IsPot(slot.Type) || _station.Pot.Installed && !FireSource.IsFuel(slot.Type);
         }
 
         private void PutToPot(int index, int times)
         {
             var type = _bag.GetSlot(index).Type;
             var pot = _station.Pot;
-            if (type == ResourceType.StonePot) HangPot();
+            if (ResourceTypeNames.IsPot(type)) HangPot(type);
             else if (!PotShown) Notice("굽던 음식을 먼저 꺼내 주세요");
             else if (!CookingPot.Accepts(type)) Notice(ResourceTypeNames.Korean(type) + " · 냄비에는 넣을 수 없어요");
             else if (Closed) Notice("남은 요리를 다 먹거나 비운 뒤에 넣을 수 있어요");
@@ -134,15 +134,15 @@ namespace ProjectCE.Features.Inventory
             return _bag.TrySpend(_one, null);
         }
 
-        private void HangPot()
+        private void HangPot(ResourceType kind)
         {
             if (_station.Pot.Installed) Notice("이미 냄비가 걸려 있어요");
             else if (_station.Pot.Aside) Notice("옆에 둔 냄비를 먼저 써 주세요");
             else if (!_station.AllFree()) Notice("굽던 음식을 먼저 꺼내 주세요");
-            else if (Spend(ResourceType.StonePot))
+            else if (Spend(kind))
             {
-                if (ProcessStation.Net != null) Ask(CookingPot.Act.Install, 0);
-                else _station.Pot.Install();
+                if (ProcessStation.Net != null) Ask(CookingPot.Act.Install, (int)kind);
+                else _station.Pot.Install(kind);
                 _station.ReportUse(ProcessStation.Use.Put);
                 Notice("냄비를 걸었어요");
             }
@@ -171,13 +171,13 @@ namespace ProjectCE.Features.Inventory
 
         private void RemovePot()
         {
-            if (_bag.SpaceFor(ResourceType.StonePot) <= 0)
+            if (_bag.SpaceFor(_station.Pot.Kind) <= 0)
             {
                 Notice("가방이 가득 찼어요");
                 return;
             }
             if (ProcessStation.Net != null) Ask(CookingPot.Act.Remove, 0);
-            else if (_station.Pot.Remove()) Return(ResourceType.StonePot, 1);
+            else if (_station.Pot.Remove()) Return(_station.Pot.Kind, 1);
             ClearPlan();
             _station.ReportUse(ProcessStation.Use.Take);
             Notice("냄비를 내렸어요");
@@ -227,7 +227,7 @@ namespace ProjectCE.Features.Inventory
         // 냄비 그림. 불빛(flicker 0~1)이 바닥에 비친다. 0이면 꺼진 불이라 어둡게만.
         private void DrawHungPot(Rect rect, float flicker, float s)
         {
-            var picture = GameSkin.Get(_station.Pot.Item(CookingPot.WaterSlot).HasValue ? "Station/PotFull" : "Station/Pot");
+            var picture = GameSkin.Get("Station/" + (_station.Pot.Kind == ResourceType.TinPot ? "Tin" : "") + (_station.Pot.Item(CookingPot.WaterSlot).HasValue ? "PotFull" : "Pot"));
             if (picture == null) return;
             var old = GUI.color;
             GUI.color = old * new Color(.80f, .74f, .70f, 1f);

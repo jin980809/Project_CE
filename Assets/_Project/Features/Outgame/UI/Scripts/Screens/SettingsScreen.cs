@@ -6,7 +6,7 @@ using UnityEngine.UI;
 namespace ProjectCE.Features.Outgame
 {
     /// <summary>
-    /// 설정: 화면과 소리(인게임 Esc 설정과 같은 <see cref="GameSettings"/> 값), 계정 삭제(두 번 눌러야 함).
+    /// 설정: 화면과 소리(인게임 Esc 설정과 같은 <see cref="GameSettings"/> 값), 로그아웃, 계정 삭제(두 번 눌러야 함).
     /// 바꾼 값은 [적용]을 눌러야 저장되고, 그냥 나가면 버린다. 닉네임 바꾸기는 타이틀의 닉네임을 누르면 뜬다.
     /// </summary>
     public sealed class SettingsScreen : OutgameScreen
@@ -31,7 +31,8 @@ namespace ProjectCE.Features.Outgame
         [SerializeField] private Button _defaults;
         [SerializeField] private Button _apply;
 
-        [Header("계정 삭제")]
+        [Header("계정 관리")]
+        [SerializeField] private Button _logout;
         [SerializeField] private InputField _password;
         [SerializeField] private Button _delete;
         [SerializeField] private Text _deleteHint;
@@ -49,6 +50,7 @@ namespace ProjectCE.Features.Outgame
 
         protected override void OnBind()
         {
+            Click(_logout, () => Flow.Run(Flow.Login.LogoutAsync));
             Click(_delete, OnDelete);
             Click(_back, Flow.BackToMainMenu);
             Click(_modePrev, ToggleMode);

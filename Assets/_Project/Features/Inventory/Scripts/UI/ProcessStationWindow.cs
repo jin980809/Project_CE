@@ -622,7 +622,7 @@ namespace ProjectCE.Features.Inventory
                     Pipe(new Rect(pipeX - 4 * s, pipeY - 4 * s, 8 * s, saltRect.y - pipeY + 4 * s), s);
                     Pipe(new Rect(upper.xMax - 2 * s, pipeY - 4 * s, pipeX - upper.xMax + 6 * s, 8 * s), s);
                 }
-                var pure = !held.Empty && WaterVessels.InShell(held.Type) ? ResourceType.ShellPureWater : ResourceType.PureWater;
+                var pure = held.Empty ? ResourceType.PureWater : WaterVessels.Fill(WaterVessels.Empty(held.Type), ResourceType.PureWater);
                 hover = DrawOutput(waterRect, i, pure, "정제수", s, e) ?? hover;
                 if (salty) hover = DrawOutput(saltRect, i, ResourceType.Salt, "소금", s, e) ?? hover;
             }

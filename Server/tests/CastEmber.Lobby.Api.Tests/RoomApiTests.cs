@@ -268,6 +268,20 @@ public class RoomApiTests(LobbyApiFactory factory)
     }
 
     // 참가자가 참가하고, 방장이 참가표를 확인하고, 출발한다.
+    [Fact]
+    public async Task 여러_명이_동시에_방을_만들어도_모두_성공한다()
+    {
+        var hosts = new List<Player>();
+        for (var i = 0; i < 40; i++)
+        {
+            hosts.Add(await NewPlayer());
+        }
+
+        var responses = await Task.WhenAll(hosts.Select(h => Send(HttpMethod.Post, "/api/v1/rooms", h.Token,
+            new CreateRoomRequest("동시에", null, HostAddress, 7777))));
+        Assert.All(responses, r => Assert.Equal(HttpStatusCode.Created, r.StatusCode));
+    }
+
     private async Task Enter(Player host, Player guest, long roomId, string? password)
     {
         var join = await Send(HttpMethod.Post, $"/api/v1/rooms/{roomId}/join", guest.Token, new JoinRoomRequest(password));

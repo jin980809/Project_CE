@@ -299,6 +299,25 @@ public class HostAuthorityTests
         Assert.Equal(new[] { (ResourceType.PondWater, 2) }, unexplained);
     }
 
+    [Fact]
+    public void Bottle_works_like_a_bowl_but_only_for_its_own_water()
+    {
+        var player = PlayerWith((0, ResourceType.BottlePureWater, 1), (1, ResourceType.Bowl, 1));
+        var unexplained = new List<(ResourceType Type, int Amount)>();
+
+        // 마시면 빈 물통이 남고, 그 물통으로 다시 뜬다.
+        var (types, counts) = Bag((0, ResourceType.Bottle, 1), (1, ResourceType.Bowl, 1));
+        Assert.True(player.AcceptReport(0, types, counts, 1f, unexplained));
+        (types, counts) = Bag((0, ResourceType.BottleSeaWater, 1), (1, ResourceType.Bowl, 1));
+        Assert.True(player.AcceptReport(0, types, counts, 2f, unexplained));
+        Assert.Empty(unexplained);
+
+        // 그릇을 쓰고 물통에 든 물이 늘면 설명이 안 된다.
+        (types, counts) = Bag((0, ResourceType.BottleSeaWater, 2));
+        Assert.True(player.AcceptReport(0, types, counts, 3f, unexplained));
+        Assert.Equal(new[] { (ResourceType.BottleSeaWater, 1) }, unexplained);
+    }
+
     // ---- 내구도 (12-14) ----
 
     private static List<(ResourceType Type, int Was, int Now)> ReportAxes(HostPlayer player, float now, params int[] axes)

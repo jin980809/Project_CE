@@ -17,7 +17,7 @@ namespace ProjectCE.Features.Hunting
             var pot = Station.Pot;
             if (Store == null || Retired) return StewAct.None;
             // 굽던 것이 있으면 냄비를 걸 자리가 없다(창에서 꺼낸 뒤에).
-            if (!pot.Installed) return held == ResourceType.StonePot && !pot.Aside && Station.AllFree() ? StewAct.Install : StewAct.None;
+            if (!pot.Installed) return held.HasValue && ResourceTypeNames.IsPot(held.Value) && !pot.Aside && Station.AllFree() ? StewAct.Install : StewAct.None;
             // 장작을 들었으면 불부터 살린다.
             return pot.Now == CookingPot.Phase.Done && !(held.HasValue && fire.SpaceFor(held.Value) > 0) ? StewAct.SetAside : StewAct.None;
         }
@@ -53,10 +53,10 @@ namespace ProjectCE.Features.Hunting
         /// <summary>손이 불에 닿았다: 든 냄비를 건다. 걸어가는 사이 다른 사람이 걸었으면 하지 않고 false.</summary>
         public bool HangPot(ResourceType? held)
         {
-            if (StewFor(held) != StewAct.Install || !Store.TrySpend(new[] { new ResourceCost(ResourceType.StonePot, 1) }, null)) return false;
+            if (StewFor(held) != StewAct.Install || !Store.TrySpend(new[] { new ResourceCost(held.Value, 1) }, null)) return false;
             // 멀티: 가방에서 먼저 빼고 방장에게 맡긴다. 못 걸면 방장이 돌려준다(석쇠와 같은 길).
-            if (ProcessStation.Net != null) ProcessStation.Net.RequestPot(Station, CookingPot.Act.Install, 0);
-            else Station.Pot.Install();
+            if (ProcessStation.Net != null) ProcessStation.Net.RequestPot(Station, CookingPot.Act.Install, (int)held.Value);
+            else Station.Pot.Install(held.Value);
             Notify("냄비를 걸었어요");
             return true;
         }
@@ -114,14 +114,15 @@ namespace ProjectCE.Features.Hunting
         {
             var pot = Station.Pot;
             if (Store == null || !pot.Aside || pot.HasContents) return;
-            if (Store.SpaceFor(ResourceType.StonePot) < 1)
+            if (Store.SpaceFor(pot.Kind) < 1)
             {
                 Notify("가방이 가득 찼어요");
                 return;
             }
+            var kind = pot.Kind;
             if (ProcessStation.Net != null) ProcessStation.Net.RequestPot(Station, CookingPot.Act.Remove, 0);
-            else if (pot.Remove()) PutInBag(ResourceType.StonePot, 1);
-            Notify("+돌 냄비 1");
+            else if (pot.Remove()) PutInBag(kind, 1);
+            Notify("+" + ResourceTypeNames.Korean(kind) + " 1");
         }
     }
 }
