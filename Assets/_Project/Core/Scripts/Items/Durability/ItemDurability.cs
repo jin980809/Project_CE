@@ -23,7 +23,7 @@ namespace ProjectCE.Core
         {
             // 횃불의 내구도는 남은 시간(초)이다(12-28 사용자). 타는 시간은 시트 GlobalConfig TorchBurnTime에 있다.
             if (type == ResourceType.Torch) return System.Math.Max(1, (Tables.Config.TorchBurnTime ?? 30000) / 100);
-            int? sheet = ResourceTypeNames.Sheet(type)?.Durability;
+            int? sheet = ResourceTypeNames.Sheet(Souvenirs.Original(type))?.Durability;
             int max = sheet.HasValue && sheet.Value > 0 ? sheet.Value : ItemDatabase.Find(type)?.Durability ?? 0;
             return max > 0 && ResourceTypeNames.StackLimit(type, 2) == 1 ? max : 0;
         }

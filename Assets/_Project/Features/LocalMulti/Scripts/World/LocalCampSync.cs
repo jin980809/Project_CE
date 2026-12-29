@@ -162,6 +162,7 @@ namespace ProjectCE.Features.LocalMulti
             {
                 if (give.Arg == 1) HostAuthority.HostAuthorityServer.Granted(conn, ResourceType.BoiledWater, 1);
                 else if (give.Arg == 3) HostAuthority.HostAuthorityServer.Granted(conn, ResourceType.ShellBoiledWater, 1);
+                else if (give.Arg == 4) HostAuthority.HostAuthorityServer.Granted(conn, ResourceType.BottleBoiledWater, 1);
                 else
                 {
                     HostAuthority.HostAuthorityServer.Granted(conn, ResourceType.PureWater, 1);

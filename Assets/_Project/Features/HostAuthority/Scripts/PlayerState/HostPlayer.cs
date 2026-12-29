@@ -293,13 +293,14 @@ namespace ProjectCE.Features.HostAuthority
                 if (left < pair.Value && ReturnRule.Returns(pair.Key))
                     _away.Add(new Credit { Type = pair.Key, Amount = pair.Value - left, Until = now + ReturnRule.Seconds, Durability = MostLeft(pair.Key) });
             }
-            int bowlsSpent = Lost(ResourceType.Bowl), shellsSpent = Lost(ResourceType.CoconutShell);
-            // 코코넛 껍데기에 든 물도 그릇처럼 마시면 껍데기로 바뀐다(12-21).
-            int shellDrunk = Lost(ResourceType.ShellSeaWater) + Lost(ResourceType.ShellPondWater) + Lost(ResourceType.ShellBoiledWater)
-                + Lost(ResourceType.ShellPureWater) + Lost(ResourceType.ShellMedicalSaline);
-            // 마시기·상처 씻기: 그릇에 든 물 1잔이 같은 보고 안에서 빈 그릇 1개로 바뀐다.
-            int drunk = Lost(ResourceType.SeaWater) + Lost(ResourceType.PondWater) + Lost(ResourceType.BoiledWater) + Lost(ResourceType.PureWater)
-                + Lost(ResourceType.MedicalSaline);
+            // 그릇·코코넛 껍데기·물통마다: 줄어든 빈 그릇(물 뜨기)과, 줄어든 물(마시기·상처 씻기, 1잔이 빈 그릇 1개로 바뀐다).
+            foreach (var vessel in WaterVessels.Vessels)
+            {
+                _vesselsSpent[vessel] = Lost(vessel);
+                int drunk = 0;
+                foreach (var water in Waters) drunk += Lost(WaterVessels.Fill(vessel, water));
+                _vesselsDrunk[vessel] = drunk;
+            }
             // 아침: 날고기·날생선이 같은 보고 안에서 같은 개수의 상한 음식으로 바뀐다(Core Spoilage). 먹은 것으로 치지 않는다.
             _before.TryGetValue(ResourceType.SpoiledFood, out int spoiledWas);
             _after.TryGetValue(ResourceType.SpoiledFood, out int spoiledNow);
@@ -330,30 +331,9 @@ namespace ProjectCE.Features.HostAuthority
                 if (gained <= 0) continue;
                 if (pair.Key == ResourceType.SpoiledFood) gained -= spoiled;
                 // 물 뜨기: 빈 그릇 1개가 같은 보고 안에서 물 1잔으로 바뀐다(참가자 PC에서 한 프레임에 일어남).
-                if (pair.Key == ResourceType.SeaWater || pair.Key == ResourceType.PondWater)
-                {
-                    int use = Math.Min(gained, bowlsSpent);
-                    gained -= use;
-                    bowlsSpent -= use;
-                }
-                if (pair.Key == ResourceType.ShellSeaWater || pair.Key == ResourceType.ShellPondWater)
-                {
-                    int use = Math.Min(gained, shellsSpent);
-                    gained -= use;
-                    shellsSpent -= use;
-                }
-                if (pair.Key == ResourceType.CoconutShell)
-                {
-                    int use = Math.Min(gained, shellDrunk);
-                    gained -= use;
-                    shellDrunk -= use;
-                }
-                if (pair.Key == ResourceType.Bowl)
-                {
-                    int use = Math.Min(gained, drunk);
-                    gained -= use;
-                    drunk -= use;
-                }
+                var kind = WaterVessels.Water(pair.Key);
+                if (kind == ResourceType.SeaWater || kind == ResourceType.PondWater) gained -= Turn(_vesselsSpent, WaterVessels.Empty(pair.Key), gained);
+                else if (WaterVessels.IsEmptyVessel(pair.Key)) gained -= Turn(_vesselsDrunk, pair.Key, gained);
                 for (int i = 0; i < _credits.Count && gained > 0; i++)
                 {
                     if (_credits[i].Type != pair.Key) continue;
@@ -375,6 +355,19 @@ namespace ProjectCE.Features.HostAuthority
                 if (gained > 0) unexplained?.Add((pair.Key, gained));
             }
             _credits.RemoveAll(c => c.Amount <= 0);
+        }
+
+        private static readonly ResourceType[] Waters =
+            { ResourceType.SeaWater, ResourceType.PondWater, ResourceType.BoiledWater, ResourceType.PureWater, ResourceType.MedicalSaline };
+
+        private readonly Dictionary<ResourceType, int> _vesselsSpent = new Dictionary<ResourceType, int>(), _vesselsDrunk = new Dictionary<ResourceType, int>();
+
+        // vessel 몫으로 남은 것에서 gained까지 쓰고, 쓴 만큼 돌려준다.
+        private static int Turn(Dictionary<ResourceType, int> left, ResourceType vessel, int gained)
+        {
+            int use = Math.Min(gained, left[vessel]);
+            left[vessel] -= use;
+            return use;
         }
 
         // 이번 보고 전에 가졌던 것 중 가장 많이 남은 내구도. 닳지 않는 것이면 0.

@@ -160,8 +160,8 @@ namespace ProjectCE.Features.LocalMulti
         // 이 일을 부탁하기 전에 가방에서 빼는 것.
         private static bool PotInput(CookingPot.Act act, int value, out ResourceCost cost)
         {
-            cost = act == CookingPot.Act.Install ? new ResourceCost(ResourceType.StonePot, 1) : new ResourceCost((ResourceType)value, 1);
-            return act == CookingPot.Act.Install || act == CookingPot.Act.Put && CookingPot.Accepts((ResourceType)value);
+            cost = new ResourceCost((ResourceType)value, 1);
+            return act == CookingPot.Act.Install && ResourceTypeNames.IsPot((ResourceType)value) || act == CookingPot.Act.Put && CookingPot.Accepts((ResourceType)value);
         }
 
         private static bool Used(ProcessStation station)
@@ -191,6 +191,7 @@ namespace ProjectCE.Features.LocalMulti
                 msg.PotItems = pot.Items;
                 msg.PotElapsed = pot.Elapsed;
                 msg.PotLeft = pot.Left;
+                msg.PotTin = pot.Tin;
             }
             return msg;
         }
@@ -203,7 +204,7 @@ namespace ProjectCE.Features.LocalMulti
             for (int i = 0; i < n; i++) station.SetSlot(i, (ResourceType)msg.Types[i], msg.Counts[i], msg.Elapsed[i], i == n - 1);
             station.Pot?.Apply(new CookingPot.State
             {
-                Installed = msg.PotInstalled, Side = msg.PotSide, Items = msg.PotItems, Elapsed = msg.PotElapsed, Left = msg.PotLeft,
+                Installed = msg.PotInstalled, Side = msg.PotSide, Items = msg.PotItems, Elapsed = msg.PotElapsed, Left = msg.PotLeft, Tin = msg.PotTin,
             });
         }
 
@@ -278,12 +279,12 @@ namespace ProjectCE.Features.LocalMulti
             if (pot != null)
                 switch (act)
                 {
-                    case CookingPot.Act.Install: ok = station.AllFree() && pot.Install(); break;
+                    case CookingPot.Act.Install: ok = paid && station.AllFree() && pot.Install(cost.Type); break;
                     case CookingPot.Act.SetAside: ok = pot.SetAside(msg.Value); break;
                     case CookingPot.Act.Rehang: ok = station.AllFree() && pot.Rehang(); break;
                     case CookingPot.Act.Remove:
                         ok = pot.Remove();
-                        if (ok) Give(conn, ResourceType.StonePot, 1);
+                        if (ok) Give(conn, pot.Kind, 1);
                         break;
                     case CookingPot.Act.Put:
                         ok = pot.Put((ResourceType)msg.Value, out var vessel);
