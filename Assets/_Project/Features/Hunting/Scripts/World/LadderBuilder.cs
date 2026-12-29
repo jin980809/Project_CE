@@ -13,15 +13,14 @@ namespace ProjectCE.Features.Hunting
         static readonly int ColorId = Shader.PropertyToID("_Color");
         float length = DefaultLength, lean = DefaultLean;
         Quaternion facing = Quaternion.identity;
-        // 사람이 보고 있는 벽에서 방금 찾은 자리. 섬이 정해 둔 목록(LadderAnchors)에는 없으므로 여기 적어 두고 검사·설치 때 쓴다.
+        // 사람이 보고 있는 벽에서 방금 찾은 자리. 여기 적어 두고 검사·설치 때 쓴다.
         LadderAnchor? offered;
 
         public void Offer(LadderAnchor spot) => offered = spot;
 
         bool Find(Vector3 at, out Vector3 foot, out Quaternion rotation, out float spotLength, out float spotLean, out Vector3 landing) =>
-            offered.HasValue && (offered.Value.Foot - at).sqrMagnitude < .01f
-                ? FieldLadder.ShapeOf(offered.Value, out foot, out rotation, out spotLength, out spotLean, out landing)
-                : FieldLadder.FindSpot(at, out foot, out rotation, out spotLength, out spotLean, out landing);
+            FieldLadder.ShapeOf(offered.HasValue && (offered.Value.Foot - at).sqrMagnitude < .01f ? offered.Value : default,
+                out foot, out rotation, out spotLength, out spotLean, out landing);
 
         public Quaternion SpotRotation => facing;
 
