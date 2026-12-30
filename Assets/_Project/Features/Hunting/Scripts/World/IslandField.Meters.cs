@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace ProjectCE.Features.Hunting
 {
-    // 안내 줄 밑에 나란히 놓는 작은 막대: 모닥불 연료, 끓는 냄비, 땅에 세운 횃불(12-28 사용자: 남은 시간을 초 대신 막대로).
+    // 안내 줄 밑에 나란히 놓는 작은 막대: 모닥불 연료, 땅에 세운 횃불(12-28 사용자: 남은 시간을 초 대신 막대로).
     public sealed partial class IslandField
     {
         const float MeterWidth = 84, MeterHeight = 12, MeterGap = 16;
@@ -21,16 +21,16 @@ namespace ProjectCE.Features.Hunting
             if (Event.current.type != EventType.Repaint) return;
             // 남은 장작은 장작을 들었거나 곧 꺼질 때만 보인다. 늘 떠 있으면 무엇인지 모를 빈 막대가 된다(12-28 피드백).
             var source = fire && campHere != null && campHere.Source.Burning && (HeldType is ResourceType held && FireSource.IsFuel(held) || campHere.Source.Fuel < Camp.WarnSeconds) ? campHere.Source : null;
-            var pot = fire && campHere != null && campHere.Station.Pot.Now == CookingPot.Phase.Cooking ? campHere.Station.Pot : null;
+
             float width = 0;
             if (source != null) width += MeterSize(FuelLabel);
-            if (pot != null) width += MeterSize(pot.Name);
+
             if (torchToo) width += MeterSize("횃불");
             if (width <= 0) return;
             float s = GameUi.Scale, y = center.y + 20 * s;
             float x = center.x - (width - MeterGap * s) * .5f;
             if (source != null) x = Meter(x, y, FuelLabel, source.Fuel / source.MaxFuel, source.Fuel < Camp.WarnSeconds);
-            if (pot != null) x = Meter(x, y, pot.Name, pot.Progress, false);
+
             if (torchToo) Meter(x, y, "횃불", nearTorch.Left / SurvivorTorch.BurnSeconds, nearTorch.Left < Camp.WarnSeconds);
         }
 

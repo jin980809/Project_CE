@@ -89,9 +89,7 @@ namespace ProjectCE.Features.Hunting
             var from = Position + Vector3.up * SpillHeight;
             int i = 0;
             var contents = camp.TakeContents();
-            var refund = new List<ResourceCost>(Refund);
-            // 냄비: 끓이기 전에 넣어 둔 것은 쏟고, 끓인 요리는 사라진다. 돌은 일부만 돌려준다(GDD 5-2).
-            camp.Station.Pot.Dismantle(contents, refund);
+            // 불 옆에 놓인 요리는 가방에 담을 수 없어 모닥불과 함께 사라진다(GDD 5-2).
             foreach (var item in contents)
             {
                 var way = Quaternion.Euler(0, i++ * 70f, 0) * Vector3.forward;
@@ -99,7 +97,7 @@ namespace ProjectCE.Features.Hunting
             }
             field.RemoveCampfire(fire);
             Reclaimed?.Invoke(fire);
-            return Salvage.Breakdown(refund);
+            return Salvage.Breakdown(Refund);
         }
     }
 }

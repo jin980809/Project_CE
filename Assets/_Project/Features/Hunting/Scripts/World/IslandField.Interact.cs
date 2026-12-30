@@ -27,7 +27,7 @@ namespace ProjectCE.Features.Hunting
         Vector3? shoreWay;
 
         bool CanUseCamp(Camp fire) =>
-            heldItem == null || fire.TakeOutAction() != null || fire.StewFor(HeldType) != Camp.StewAct.None || HeldType is ResourceType put && fire.CanUseHeld(put, out _);
+            heldItem == null || fire.TakeOutAction() != null || fire.CanCook(HeldType) || HeldType is ResourceType put && fire.CanUseHeld(put, out _);
 
         // 손이 물에 닿는지(12-22). WaterNear는 처음 땅 높이만 봐서, 물 위로 솟은 바위에 서 있어도 발밑이 물로 잡힌다.
         // 발이 수면보다 HandDown 넘게 높으면 닿지 않고, 둘레 물 자리를 위에서 내려다봐 바위 등에 덮이지 않은 곳이 하나는 있어야 한다.

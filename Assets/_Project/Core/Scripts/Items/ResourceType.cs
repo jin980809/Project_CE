@@ -105,7 +105,7 @@ namespace ProjectCE.Core
         BedKit,
         // 바나나(12-28): 바나나 나무에서 E로 따거나 베면 2개 나온다.
         Banana,
-        // 돌 냄비(12-28): 작업대에서 돌로 만들어 모닥불 꼬챙이에 건다. 걸고 나면 모닥불에 붙은 것이 된다(CookingPot).
+        // 돌 냄비(12-28): 작업대에서 돌로 만든다. 들고 모닥불에 E를 누르면 요리한다(12-29부터 불에 걸지 않음, Meal).
         StonePot,
         // 상한 음식(12-28): 날고기·날생선이 밤을 넘기면 바뀐다(Spoilage). 먹으면 반드시 중독되고, 땔감으로 쓸 수 있다.
         SpoiledFood,
@@ -147,7 +147,7 @@ namespace ProjectCE.Core
         RoastPerch,
         RoastPike,
         RoastSalmon,
-        // 프라이팬(12-29): 기념품점에서만 산다. 냄비처럼 모닥불에 올리고, 물 없이 대표 요리를 굽는다(CookingPot, SignatureDishes).
+        // 프라이팬(12-29): 기념품점에서만 산다. 냄비처럼 들고 모닥불에서 쓰고, 물 없이 대표 요리를 굽는다(Meal, SignatureDishes).
         FryingPan,
         // ▲ 새 아이템은 여기(위 줄 바로 다음)에 번호 없이 추가한다. 아래 색 옷 뒤에 붙이면 번호가 6900번대로 이어진다.
 

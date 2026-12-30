@@ -9,13 +9,12 @@ namespace ProjectCE.Core
     /// </summary>
     public static class StewRules
     {
-        /// <summary>냄비를 건 모닥불을 회수할 때 돌려받는 돌(만들 때는 5, recipes.json).</summary>
-        public const int StoneRefund = 2;
-        // 냄비가 끓는 시간과 프라이팬이 굽는 시간(초). 프라이팬은 물을 데우지 않아 빠르다.
-        private const float PotSeconds = 60f, PanSeconds = 40f;
+
         // 한 그릇에 차는 HP. 대표 요리는 두 배.
         private const float PlainHeal = 10f, DishHeal = 20f;
         private const float TwoKindsBonus = .1f, ThreeKindsBonus = .2f, SaltBonus = .1f, DishBonus = .3f;
+        // 조리 솜씨: 별 하나가 기본이고, 하나 늘 때마다 회복량이 이만큼 는다.
+        private const float StarBonus = .1f;
 
         // 이름을 정할 때 같은 것으로 보는 묶음.
         private enum Group { None, Meat, Fish, Fruit }
@@ -30,6 +29,12 @@ namespace ProjectCE.Core
         }
 
         public static bool IsIngredient(ResourceType type) => GroupOf(type) != Group.None;
+
+        /// <summary>열매·과육처럼 고기가 아닌 재료인지.</summary>
+        public static bool IsFruit(ResourceType type) => GroupOf(type) == Group.Fruit;
+
+        /// <summary>별(1~3)에 따른 회복량 배율.</summary>
+        public static float StarScale(int stars) => 1f + StarBonus * (stars - 1);
 
         private static Group GroupOf(ResourceType type)
         {
@@ -60,7 +65,6 @@ namespace ProjectCE.Core
         /// <summary>그릇 수. 냄비는 물이 있어 한 그릇 더 나오고, 프라이팬은 재료 수만큼이다.</summary>
         public static int Bowls(int ingredients, SignatureDishes.Tool tool) => tool == SignatureDishes.Tool.Pan ? ingredients : ingredients + 1;
 
-        public static float CookSeconds(SignatureDishes.Tool tool) => tool == SignatureDishes.Tool.Pan ? PanSeconds : PotSeconds;
 
         /// <summary>한 그릇에 차는 HP. dish는 대표 요리가 아니면 null.</summary>
         public static float Heal(SignatureDishes.Dish dish) => dish != null ? DishHeal : PlainHeal;

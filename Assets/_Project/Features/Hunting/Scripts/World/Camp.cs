@@ -70,7 +70,7 @@ namespace ProjectCE.Features.Hunting
         // 모닥불 창의 칸을 그대로 보여 주는 것. 굽기는 Station이 하고 여기서는 그리기만 한다.
         readonly Piece[] shown = new Piece[StationSlots];
         readonly ResourceType[] shownType = new ResourceType[StationSlots];
-        readonly CampPotView potView;
+        readonly MealView mealView;
         readonly Transform root, flames;
         readonly Light glow;
         readonly Material paint, flameMaterial;
@@ -133,7 +133,7 @@ namespace ProjectCE.Features.Hunting
             // 12-11 사용자: 불이 꺼지면 굽기를 멈추고, 다시 붙으면 이어서 굽는다.
             Station.Running = () => fire.Burning;
             Station.PausedText = WoodText;
-            Station.Pot = new CookingPot();
+            Station.Meals = new MealSpots();
 
             var pit = WorldPropModels.Create("campfire", root);
             if (pit == null)
@@ -202,7 +202,7 @@ namespace ProjectCE.Features.Hunting
             b.Blob(new Vector3(0, .062f, 0), new Vector3(.062f, .008f, .062f), new Color(.35f, .58f, .72f), 8, 2);
             potBody = Part("Water bowl", Keep(b.Build("Water bowl")), root, paint);
             potBody.gameObject.SetActive(false);
-            potView = new CampPotView(root, flameMaterial);
+            mealView = new MealView(root, flameMaterial);
         }
 
         Mesh Keep(Mesh mesh)
@@ -338,9 +338,8 @@ namespace ProjectCE.Features.Hunting
             string fuel = Title + (fire.Burning ? "" : Home ? " 불씨만 남음" : " 꺼짐");
             string status = PotStatus();
             if (status != null) fuel += "   " + status;
-            // 냄비에 할 일이 있으면 그것이 E의 첫 동작이라 맨 앞에 쓴다(불 옆 동그란 E). 나머지는 화면 아래에 남는다.
-            if (quickbar && TakeOutAction() == null && StewHint(held) is string stew) return stew + "   " + fuel + StewStatus();
-            fuel += StewStatus();
+            // 냄비나 프라이팬을 들었으면 요리하기가 E의 첫 동작이라 맨 앞에 쓴다(불 옆 동그란 E). 나머지는 화면 아래에 남는다.
+            if (quickbar && CookHint(held) is string cook) return cook + "   " + fuel + (Station.Meals.Any ? "   놓인 요리는 다른 것을 들고 먹어요" : "");
             string action;
             if (!quickbar)
             {
@@ -749,21 +748,6 @@ namespace ProjectCE.Features.Hunting
             }
         }
 
-        // 냄비가 걸리면 가운데를 비켜 양옆으로 모으고, 옆 것·줄과 닿지 않게 막대와 엇갈리게 돌려 단다.
-        static readonly float[] BesidePotPlaces = { -.28f, -.19f, .19f, .28f };
-        void PlaceShown()
-        {
-            bool beside = Station.Pot.Installed;
-            for (int i = 0; i < shown.Length; i++)
-            {
-                if (shown[i] == null) continue;
-                shown[i].body.localPosition = new Vector3((beside ? BesidePotPlaces : StationPlaces)[i], SpitHeight, 0);
-                if (!beside) continue;
-                shown[i].body.localRotation = Quaternion.Euler(clock * 25, 0, 0);
-                // 통게와 고기 모델은 넓어서, 옆 것과 덜 겹치게 세워 단다.
-                if (shown[i].rawModel != null && !shown[i].fish) shown[i].body.localRotation *= Quaternion.Euler(0, 0, 90);
-            }
-        }
 
         // 익은 정도에 맞춰 색을 바꾸고 꼬챙이를 돌린다.
         void ShowPiece(Piece p, float burnSeconds)
@@ -939,11 +923,7 @@ namespace ProjectCE.Features.Hunting
                 ShowPiece(p, BurnSeconds);
             }
             ShowStation();
-            PlaceShown();
-            // 불꽃이 냄비 바닥을 뚫고 국물 위로 올라오지 않게 낮춘다.
-            if (Station.Pot.Installed) flames.localScale = Vector3.Scale(flames.localScale, new Vector3(1.25f, .38f, 1.25f));
-            var potAt = Station.Pot.Aside ? PotSpot(Station.Pot.Side) : (Vector3?)null;
-            potView.Show(Station.Pot, fire.Burning, clock, potAt, potAt.HasValue && Station.Pot.Dish != null ? DishSpot(potAt.Value) : (Vector3?)null);
+            mealView.Show(Station.Meals, clock, MealSpot);
             return wentOut;
         }
 
@@ -1041,7 +1021,7 @@ namespace ProjectCE.Features.Hunting
             DisposePieces(spit);
             DisposePieces(shown);
             foreach (var mesh in meshes) if (mesh) Object.Destroy(mesh);
-            potView.Dispose();
+            mealView.Dispose();
             if (flameMaterial) Object.Destroy(flameMaterial);
         }
     }

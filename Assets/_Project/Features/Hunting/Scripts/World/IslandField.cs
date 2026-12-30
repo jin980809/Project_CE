@@ -1948,7 +1948,7 @@ namespace ProjectCE.Features.Hunting
             // 치료·휴식·경직 중에도 짐승을 줍거나 손질하지 않는다(무릎을 이미 꿇고 있다).
             waterHere = WaterKind.None;
             campHere = null;
-            potHere = null;
+            mealFire = null;
             nearBush = -1;
             aimedBush = -1;
             bushAim = BushAim.None;
@@ -2018,7 +2018,7 @@ namespace ProjectCE.Features.Hunting
                 // At the fire, E takes off roasted meat, puts raw meat on the spit, or adds a log.
                 // 퀵슬롯이 있는 씬: E로 다 된 것을 꺼내고, 꺼낼 것이 없으면 손에 든 것(장작·고기·물)을 넣는다(12-11, 예전엔 들고 좌클릭).
                 // 꺼내면 모닥불 앞에 쪼그려 앉아 꼬챙이에서 빼는 동작을 한다(효과는 바로).
-                if (UseAsidePot()) return;
+                if (UseMeal()) return;
                 campHere = NearCamp;
                 campUsable = campHere != null && CanUseCamp(campHere);
                 if (campUsable) campOffer.Show(campHere.Fire);
@@ -2490,7 +2490,7 @@ namespace ProjectCE.Features.Hunting
                 else if (nearbyCritter != null && (carriedCritters.Count >= CritterCapacity ? idle : bodyOffer.Wins))
                     line = carriedCritters.Count >= CritterCapacity ? "작은 짐승을 더 매달 수 없어요"
                         : nearbyCritter.chicken ? "[E] 닭 줍기" : nearbyCritter.bird ? "[E] 새 줍기" : "[E] 다람쥐 줍기";
-                else if (potOffer.Wins && potHere != null) line = potHere.AsideHint();
+                else if (potOffer.Wins && mealFire != null) line = mealFire.MealHint(mealSide);
                 else if (campOffer.Wins && campHere != null) line = fireLine = heldItem == null ? campHere.FireHint() : campHere.FireHint(true, HeldType);
                 else if (bushOffer.Wins && bushAim != BushAim.None) line = BushHint(nearBush);
                 else if (waterOffer.Wins && waterHere != WaterKind.None) line = WaterHint();
@@ -2644,9 +2644,9 @@ namespace ProjectCE.Features.Hunting
                 else if (carcass != null) point = CarcassPoint(carcass);
                 return null;
             }
-            if (potOffer.Wins && potHere != null)
+            if (potOffer.Wins && mealFire != null)
             {
-                point = potHere.PotSpot(potHere.Station.Pot.Side);
+                point = mealFire.MealSpot(mealSide);
                 return null;
             }
             if (campOffer.Wins && campHere != null)

@@ -57,19 +57,19 @@ namespace ProjectCE.Features.Hunting
             _player.rotation = Quaternion.RotateTowards(_player.rotation, Quaternion.LookRotation(way), dt * SpotTurn);
         }
 
-        // ---- 모닥불 창: 열어 둔 동안 불을 보고 쪼그려 앉아 있어, 칸에 넣는 순간 바로 손을 뻗는다.
+        // ---- 모닥불 창과 조리 화면: 열어 둔 동안 불을 보고 쪼그려 앉아 있어, 칸에 넣는 순간 바로 손을 뻗는다.
 
         const float StationKneelSeconds = .35f;
         float stationKneel;
 
         void FaceStation(float dt)
         {
-            var station = ProcessStationWindow.OpenStation;
+            var station = cookingWindow != null && cookingWindow.IsOpen ? cookingWindow.Station : ProcessStationWindow.OpenStation;
             Camp fire = null;
             if (station != null)
                 foreach (var c in camps)
                     if (c.Station == station) fire = c;
-            Vector3? look = fire != null ? fire.Fire : HoldingStew && Gap(stewSpot) < PotReach * PotReach ? stewSpot : (Vector3?)null;
+            Vector3? look = fire != null ? fire.Fire : (HoldingStew || dishWindow != null && dishWindow.IsOpen) && Gap(stewSpot) < DishStay * DishStay ? stewSpot : (Vector3?)null;
             bool kneel = look.HasValue && HuntInput.Move == Vector2.zero && !swimming && !Airborne && !Climbing && !Resting && !Stunned
                 && !Picking && !butchering && !treating && !aiming && !MovementLocked && !spotActive && ridingRaft == null;
             if (kneel) TurnToward(look.Value - _player.position, dt);

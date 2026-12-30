@@ -590,7 +590,7 @@ def soup(g, kind):
     broth, height = {
         "RabbitMeat": ("berrySoup", 76), "WolfMeat": ("darkSoup", 78),
         "BirdMeat": ("goldSoup", 73), "ChickenMeat": ("coconutBroth", 81),
-        "Crab": ("clearBroth", 92), "Pike": ("coconutBroth", 83)
+        "Crab": ("clearBroth", 92), "Pike": ("coconutBroth", 83), "Meat": ("stewBroth", 78)
     }[kind]
     with g.pose(scale=(1.16, 1.16, 1) if kind == "Crab" else 1):
         bowl(g, broth, height)
@@ -622,6 +622,15 @@ def soup(g, kind):
                 banana(g, (x, y, z+3), i*10-13, False)
             else:
                 coconut(g, (x, y, z+2), i*63+71)
+    elif kind == "Meat":
+        # 대표 요리가 아닌 냄비 요리: 무엇을 넣었든 어울리는 잡탕.
+        for x, y, a in ((-30, 14, -20), (22, 27, 31), (6, -28, 8), (47, -14, -35)):
+            with g.pose((x, y, z+4), (7, -6, a)):
+                g.oval((0, 0, 0), (19, 17, 14), "meat", 14, 8, exponent=.6)
+        for x, y in ((-45, -22), (-8, 52), (31, -48)):
+            berry(g, x, y, z+4, 9)
+        for x, y, a in ((-57, 12, 70), (56, 20, 15), (-20, -53, 130)):
+            coconut(g, (x, y, z+2), a)
     elif kind == "Crab":
         with g.pose((0, -19, z+17), (6, 0, 0), .79):
             crab(g, True)
@@ -763,7 +772,8 @@ def make(row):
                 meat(g, "Salmon", name == "RoastFish")
     elif group == "dish":
         kind = row["needs"][0]["item"]
-        colors.update(models[roasts[kind]]["colors"])
+        if kind in roasts:
+            colors.update(models[roasts[kind]]["colors"])
         if row["tool"] == "pot":
             soup(g, kind)
         else:
