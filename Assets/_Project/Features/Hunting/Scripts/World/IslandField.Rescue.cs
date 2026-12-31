@@ -229,7 +229,7 @@ namespace ProjectCE.Features.Hunting
             }
             carryDropSent = false;
             // 물에서는 업기·깨우기를 하지 않는다(12-17).
-            if (!free || swimming || PlayerFocus.FuelCanHeld || Resting || Picking || butchering || treating || MovementLocked || aiming
+            if (!free || swimming || PlayerFocus.LoadHeld || Resting || Picking || butchering || treating || MovementLocked || aiming
                 || Climbing || Airborne) return;
             nearAlly = NearestDownAlly();
             if (!nearAlly.HasValue)

@@ -190,6 +190,7 @@ namespace ProjectCE.Features.Survival
             Hunger.Tick(dt, activity);
             Thirst.Tick(dt, activity * (night ? 1 : Tuning.DayThirstScale));
             Effects.Tick(dt, Tuning.RestIllness(pose));
+            Effects.FitVenom(Health.Current);
             Warmth.Tick(dt, night, nearFire, torchHeld, warmTorch, cover, weather, clothing, inWater);
             TickFatigue(dt, inBed);
             Health.Drain((Hunger.HealthDrain + Thirst.HealthDrain + Warmth.HealthDrain + Effects.HealthDrain) * dt);

@@ -159,6 +159,17 @@ namespace ProjectCE.Features.Hunting
 
         int IGatherWorker.ChopStrikes => _field != null ? _field.ChopStrikes : -1;
 
+        bool IGatherWorker.CanStrike(out string reason)
+        {
+            reason = null;
+            return _field == null || _field.CanStrike(out reason);
+        }
+
+        void IGatherWorker.SpendStrike(bool light)
+        {
+            if (_field != null) _field.SpendStrike(light);
+        }
+
         public void StopChop()
         {
             _chopping = false;

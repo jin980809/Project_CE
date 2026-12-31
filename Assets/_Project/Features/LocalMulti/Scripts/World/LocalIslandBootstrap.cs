@@ -125,6 +125,8 @@ namespace ProjectCE.Features.LocalMulti
                 gameObject.AddComponent<LocalStorageSync>();
                 // 모닥불·증류기 칸과 증류기 설치(12-11).
                 gameObject.AddComponent<LocalStationSync>();
+                // 모닥불 옆에서 들어 옮기는 요리(12-31).
+                gameObject.AddComponent<LocalDishSync>();
                 // 침대와 모두 자면 아침으로 넘기기(12-23).
                 gameObject.AddComponent<LocalBedSync>();
                 gameObject.AddComponent<LocalTorchSync>();

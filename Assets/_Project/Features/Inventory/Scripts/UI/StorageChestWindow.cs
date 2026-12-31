@@ -35,6 +35,20 @@ namespace ProjectCE.Features.Inventory
         /// <summary>마지막으로 그린 상자 창 자리. 열려 있지 않으면 크기 0.</summary>
         public static Rect PanelRect { get; private set; }
 
+        // 커서를 올린 상자 칸(없으면 -1)과 그 자리. 정보 카드는 InventoryWindow가 그린다.
+        private int _hoverSlot = -1;
+        private Rect _hoverRect;
+
+        /// <summary>커서를 올린 상자 칸의 아이템과 화면 자리. 빈 칸이거나 가리킨 칸이 없으면 false.</summary>
+        public bool TryGetHover(out PlayerInventory.Slot slot, out Rect rect)
+        {
+            slot = default;
+            rect = _hoverRect;
+            if (_chest == null || _hoverSlot < 0) return false;
+            slot = _chest.GetSlot(_hoverSlot);
+            return !slot.Empty;
+        }
+
         private float Scale => Mathf.Clamp(Screen.height / 720f, .7f, 1.6f);
 
         private void Awake()
@@ -111,6 +125,7 @@ namespace ProjectCE.Features.Inventory
         private void Close()
         {
             _chest = null;
+            _hoverSlot = -1;
             if (InventoryWindow.BagSlotClick == (System.Func<PlayerInventory, int, bool>)PutFromBag) InventoryWindow.BagSlotClick = null;
             if (InventoryWindow.BagSlotRightClick == (System.Func<PlayerInventory, int, bool>)PutOneFromBag) InventoryWindow.BagSlotRightClick = null;
             InventoryWindow.ExtraWidth = 0;
@@ -186,6 +201,7 @@ namespace ProjectCE.Features.Inventory
 
             var e = Event.current;
             string hover = null;
+            _hoverSlot = -1;
             float top = panel.y + pad + header;
             for (int i = 0; i < StorageChest.SlotCount; i++)
             {
@@ -200,6 +216,8 @@ namespace ProjectCE.Features.Inventory
                 GUI.Label(new Rect(rect.x, rect.yMax - 22 * s, rect.width - 5 * s, 20 * s), slot.Count.ToString(), _count);
                 DurabilityBar.Draw(rect, slot.Type, slot.Durability, s);
                 if (!over) continue;
+                _hoverSlot = i;
+                _hoverRect = rect;
                 string wear = DurabilityBar.Text(slot.Type, slot.Durability);
                 hover = ResourceTypeNames.Korean(slot.Type) + " " + slot.Count + (wear != null ? "  ·  " + wear : "")
                     + (_window.CraftTabOpen ? "   ·   좌클릭: 재료 1개 넣기 (Shift: 모자란 만큼)" : "   ·   좌클릭: 모두 꺼내기")

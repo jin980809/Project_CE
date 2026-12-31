@@ -21,6 +21,7 @@ namespace ProjectCE.Features.Outgame
         [Header("모든 화면 위")]
         [SerializeField] private GameObject _errorBar;
         [SerializeField] private Text _errorText;
+        [SerializeField] private NoticeBar _notice;
         [SerializeField] private Button _errorClose;
         [SerializeField] private GameObject _busyOverlay;
         [SerializeField] private GameObject _recoveryPopup;
@@ -250,9 +251,9 @@ namespace ProjectCE.Features.Outgame
                 _errorBar.SetActive(message != null);
             }
 
-            if (_errorText != null && message != null)
+            if (_notice != null && message != null)
             {
-                _errorText.text = message;
+                _notice.Show(message, step == OutgameStep.MainMenu);
             }
 
             // 요청 중

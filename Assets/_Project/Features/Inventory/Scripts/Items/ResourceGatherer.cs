@@ -59,8 +59,9 @@ namespace ProjectCE.Features.Inventory
         // 맨손으로 작은 나무를 베는 중인지, 그리고 아직 안 센 손질 수. 맨손은 도끼의 2배를 쳐야 한 번 찍은 것으로 센다(12-18 사용자).
         private bool _bareHanded;
         private int _handHits;
-        // 두 번에 하나 떨어지는 동작(바위 캐기)에서 첫 번째를 찍은 뒤.
+        // 두 번에 하나 떨어지는 동작(바위 캐기)에서 첫 번째를 찍은 뒤. 손을 뗐다가 같은 바위를 다시 쳐도 채운 칸이 남게 그 바위를 기억한다.
         private bool _halfStruck;
+        private ResourceNode _halfNode;
         // 손질하던 나무. 손을 뗐다가 다시 쳐도 채워 둔 칸이 줄지 않게 기억한다.
         private ResourceNode _handNode;
         private const int HandHitsPerStrike = 2;
@@ -119,11 +120,15 @@ namespace ProjectCE.Features.Inventory
 
         public ResourceNode Aimed => _aimed;
         public ResourceNode Chopping => _chopping;
-        /// <summary>지금 캐는 것의 진행 막대 칸 수. 맨손은 도끼의 2배(2칸짜리 나무가 4칸)이고 한 번 칠 때마다 한 칸씩 찬다.</summary>
-        public int ChopSegments => _chopping == null ? 0 : _chopping.ChopSegments * (_bareHanded ? HandHitsPerStrike : 1);
-        /// <summary>지금 캐는 것의 진행도(0~1). 맨손은 아직 한 번으로 안 센 손질까지 더한다.</summary>
+        // 두 번 쳐야 한 번 찍은 것으로 치는 가벼운 타격인지(맨손, 곡괭이).
+        private bool LightStrikes => _bareHanded || _worker.StrikesInPairs;
+        // 가벼운 타격 중 아직 한 번으로 안 센 수(0 또는 1).
+        private int LooseHits => _bareHanded ? _handHits : _worker.StrikesInPairs && _halfStruck ? 1 : 0;
+        /// <summary>지금 캐는 것의 진행 막대 칸 수. 맨손·곡괭이는 도끼의 2배(2칸짜리가 4칸)이고 한 번 칠 때마다 한 칸씩 찬다.</summary>
+        public int ChopSegments => _chopping == null ? 0 : _chopping.ChopSegments * (LightStrikes ? HandHitsPerStrike : 1);
+        /// <summary>지금 캐는 것의 진행도(0~1). 맨손·곡괭이는 아직 한 번으로 안 센 타격까지 더한다.</summary>
         public float ChopProgress => _chopping == null ? 0f
-            : _chopping.ChopProgress + (_bareHanded && ChopSegments > 0 ? (float)_handHits / ChopSegments : 0f);
+            : _chopping.ChopProgress + (ChopSegments > 0 ? (float)LooseHits / ChopSegments : 0f);
 
         public string Prompt
         {
@@ -231,24 +236,14 @@ namespace ProjectCE.Features.Inventory
                 if (StopIfLogGone()) return;
                 int hits = CountStrikes();
                 if (hits <= 0 || StopIfTooFar()) return;
-                if (_bareHanded)
+                _worker.SpendStrike(LightStrikes);
+                Land(hits);
+                // 기운이 다하면 마지막 타격까지는 치고 멈춘다.
+                if (_chopping != null && !_worker.CanStrike(out string tired))
                 {
-                    _handHits += hits;
-                    if (_handHits < HandHitsPerStrike) return;
-                    _handHits = 0;
+                    StopChop();
+                    ShowMessage(tired);
                 }
-                if (hits == 1 && _worker.StrikesInPairs)
-                {
-                    _halfStruck = !_halfStruck;
-                    if (_halfStruck)
-                    {
-                        _chopping.Tap(transform.position);
-                        return;
-                    }
-                }
-                Strike(_chopping);
-                _worker.SpendStrike();
-                if (_chopping != null && _worker.Tired) StopTired();
                 return;
             }
 
@@ -278,13 +273,13 @@ namespace ProjectCE.Features.Inventory
             bool aimedNut = canAct && _aimedNut != null && CanCrack(_aimedNut) && HoldsCracker();
             if (_press.Step(aimedWithTool || aimedNut, mouse.leftButton.wasPressedThisFrame, mouse.leftButton.isPressed))
             {
-                if (_worker.Tired)
-                {
-                    StopTired();
-                    return;
-                }
                 if (aimedNut)
                 {
+                    if (_worker.Tired)
+                    {
+                        StopTired();
+                        return;
+                    }
                     _cracking = _aimedNut;
                     _lastStrikes = _worker.ChopStrikes;
                     _nextStrikeAt = Time.time + FallbackStrikeSeconds;
@@ -294,6 +289,11 @@ namespace ProjectCE.Features.Inventory
                     _nearby = null;
                     return;
                 }
+                if (!_worker.CanStrike(out string weak))
+                {
+                    ShowMessage(weak);
+                    return;
+                }
                 _chopping = _aimed;
                 _lastStrikes = _worker.ChopStrikes;
                 _bareHanded = !HoldsTool(_aimed);
@@ -301,7 +301,8 @@ namespace ProjectCE.Features.Inventory
                 _handNode = _bareHanded ? _aimed : null;
                 _nextStrikeAt = Time.time + FallbackStrikeSeconds;
                 _chopPoint = TargetOf(_aimed);
-                _halfStruck = false;
+                if (_halfNode != _aimed) _halfStruck = false;
+                _halfNode = _aimed;
                 if (_aimed.IsRock) _worker.BeginMine(_chopPoint);
                 else _worker.BeginChop(_chopPoint);
                 _aimed = null;
@@ -329,6 +330,27 @@ namespace ProjectCE.Features.Inventory
             _pickingUp = _nearby;
             _pickupAt = Time.time + _worker.PlayPickup(_nearby.transform.position) * _pickupMoment;
             _nearby = null;
+        }
+
+        // 날이 닿은 만큼 친다. 맨손·곡괭이는 두 번 쳐야 한 번 찍은 것으로 센다.
+        private void Land(int hits)
+        {
+            if (_bareHanded)
+            {
+                _handHits += hits;
+                if (_handHits < HandHitsPerStrike) return;
+                _handHits = 0;
+            }
+            if (hits == 1 && _worker.StrikesInPairs)
+            {
+                _halfStruck = !_halfStruck;
+                if (_halfStruck)
+                {
+                    _chopping.Tap(transform.position);
+                    return;
+                }
+            }
+            Strike(_chopping);
         }
 
         // 도끼질 동작에서 이번 프레임에 날이 닿은 횟수. 작업자가 셀 수 없으면 FallbackStrikeSeconds마다 한 번.

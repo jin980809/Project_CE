@@ -397,7 +397,10 @@ namespace ProjectCE.Features.Inventory
             _footer.normal.textColor = basic ? Muted : new Color(1, 1, 1, .85f);
             GUI.Label(new Rect(panel.x + pad, footerTop, width - pad * 2, footerHeight - 4 * s), basic ? controls : info, _footer);
             // 퀵슬롯 카드가 창 아래와 겹칠 수 있어 아래 안내보다 나중에 그린다.
-            if (_menuSlot >= 0) DrawInfo();
+            if (_menuSlot >= 0) DrawInfo(_inventory.GetSlot(_menuSlot), _menuSlotRect, PlayerInventory.IsQuickSlot(_menuSlot));
+            // 상자 칸 카드도 여기서 그린다: 이 창이 상자 창보다 위에 그려져서, 상자 쪽에서 그리면 가방에 가려질 수 있다.
+            else if (!ItemDrag.Pending && !craftTab && _chestWindow != null && _chestWindow.TryGetHover(out var chestSlot, out var chestRect))
+                DrawInfo(chestSlot, chestRect, false);
 
             HandleDrop(e);
             DrawDragGhost(e);
@@ -647,9 +650,9 @@ namespace ProjectCE.Features.Inventory
         }
 
         // 정보 카드: 이름, 종류, 가진 수, 음식 효과, 내구도, 놓을 수 있는지·입을 수 있는지. 누를 것은 없다.
-        private void DrawInfo()
+        // slotRect: 그 칸의 화면 자리. quick: 퀵슬롯 칸인지(카드를 판 위에 띄움). 보관 상자 칸도 같은 카드를 쓴다.
+        private void DrawInfo(PlayerInventory.Slot slot, Rect slotRect, bool quick)
         {
-            var slot = _inventory.GetSlot(_menuSlot);
             if (slot.Empty) return;
             var type = slot.Type;
             _infoLines.Clear();
@@ -675,13 +678,13 @@ namespace ProjectCE.Features.Inventory
 
             float s = Scale, line = 20 * s, width = 240 * s, head = 28 * s;
             float height = head + _infoLines.Count * line + 8 * s;
-            float x = _menuSlotRect.xMax + 2 * s, y = _menuSlotRect.y;
-            if (x + width > Screen.width) x = _menuSlotRect.x - width - 2 * s;
+            float x = slotRect.xMax + 2 * s, y = slotRect.y;
+            if (x + width > Screen.width) x = slotRect.x - width - 2 * s;
             if (y + height > Screen.height) y = Screen.height - height;
             // 퀵슬롯은 옆 칸을 가리지 않게 고른 칸 이름(판 위 한 줄)보다 위에 띄운다.
-            if (PlayerInventory.IsQuickSlot(_menuSlot))
+            if (quick)
             {
-                x = Mathf.Clamp(_menuSlotRect.center.x - width * .5f, 0, Screen.width - width);
+                x = Mathf.Clamp(slotRect.center.x - width * .5f, 0, Screen.width - width);
                 y = Quickbar.BarRect.y - 22 * Quickbar.Scale - height;
             }
             var card = new Rect(x, y, width, height);

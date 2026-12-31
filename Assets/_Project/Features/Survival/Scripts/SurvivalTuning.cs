@@ -59,6 +59,10 @@ namespace ProjectCE.Features.Survival
         [SerializeField, Min(0f)] private float _bowStamina = 5;
         [Tooltip("근접 공격 한 번에 쓰는 스태미나(무기 공통, 12-21).")]
         [SerializeField, Min(0f)] private float _meleeStamina = 3;
+        [Tooltip("도끼로 나무를 한 번 찍을 때 쓰는 스태미나(12-31).")]
+        [SerializeField, Min(0f)] private float _chopStamina = 3;
+        [Tooltip("곡괭이·맨손으로 한 번 칠 때 쓰는 스태미나. 두 번 쳐야 한 번 찍은 것으로 치므로 도끼의 절반(12-31).")]
+        [SerializeField, Min(0f)] private float _lightStrikeStamina = 1.5f;
 
         [Header("낙하 데미지")]
         // 12-15: 조금만 높아도 크게 다쳐서 안전 높이를 올리고(3.5 → 5m) 1m당 피해를 줄였다(12 → 8). 10m에서 떨어지면 78 → 40.
@@ -113,7 +117,8 @@ namespace ProjectCE.Features.Survival
         // 출혈·중독의 시간과 초당 양은 시트 StatusEffect에서 읽는다. 아래는 12-21 결정(상태이상 8종) 중 시트에 칸이 없는 값.
 
         [Header("상태이상 (12-21 결정, 상태이상·HUD 변경 전달)")]
-        [Tooltip("중독이 지금 HP 끝에서부터 덮을 수 있는 최대 양. 초당 시트 HPLossPerSec씩 늘어나고, 풀리면 돌아온다.")]
+        // 12-31 사용자: 한 번에 덮이고 서서히 걷힌다(전에는 서서히 덮이고 한 번에 풀렸다).
+        [Tooltip("중독되는 순간 지금 HP 끝에서부터 덮는 양. 남은 시간에 맞춰 0까지 서서히 걷힌다.")]
         [SerializeField, Min(0f)] private float _poisonCoverMax = 30;
         // 12-31 플레이테스트: 최대 120, 100 아래부터 허기·탈수. 막는 최대 스태미나는 단계가 아니라 수치로 정하고 상한이 없다(NeedBlock).
         [Tooltip("포만감·수분이 이 값 아래면 허기·탈수(아이콘과 막힌 칸이 보임). 둘 다 이 값 이상이면 포만감 상태(회복 배율).")]
@@ -277,13 +282,13 @@ namespace ProjectCE.Features.Survival
         public float BleedDamage => Bleed.HPLossPerSecValue;
 
         public float VenomSeconds => Poison.DurationSeconds;
-        /// <summary>중독이 HP를 덮는 빠르기(초당). 시트 HPLossPerSec를 그대로 쓴다(0.3 × 90초 ≈ 최대 30).</summary>
-        public float VenomCoverRate => Poison.HPLossPerSecValue;
         public float PoisonCoverMax => _poisonCoverMax;
 
         public float JumpStamina => _jumpStamina;
         public float BowStamina => _bowStamina;
         public float MeleeStamina => _meleeStamina;
+        public float ChopStamina => _chopStamina;
+        public float LightStrikeStamina => _lightStrikeStamina;
 
         public float NeedDebuffBelow => _needDebuffBelow;
         public float NeedBelow => _needBelow;

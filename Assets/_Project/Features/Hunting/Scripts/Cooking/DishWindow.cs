@@ -21,10 +21,10 @@ namespace ProjectCE.Features.Hunting
 
         private IslandField _field;
         private InventoryWindow _bag;
-        private Camp _camp;
+        private IServedDish _dish;
         // 열 때 있던 요리. 다 먹으면 자리에서 없어지므로 그림과 이름을 따로 들고 있는다.
         private Meal _meal;
-        private int _side, _bowls, _openedFrame;
+        private int _bowls, _openedFrame, _lastLeft;
         private float _shown, _emptyTime, _askedUntil;
 
         public bool IsOpen { get; private set; }
@@ -37,11 +37,11 @@ namespace ProjectCE.Features.Hunting
             return window;
         }
 
-        internal void Open(Camp camp, int side)
+        internal void Open(IServedDish dish)
         {
-            _camp = camp;
-            _side = side;
-            _meal = camp.MealAt(side);
+            _dish = dish;
+            _meal = dish.Meal;
+            _lastLeft = _meal.Left;
             _bowls = Mathf.Max(1, _meal.Bowls);
             _shown = _meal.Left / (float)_bowls;
             _emptyTime = 0f;
@@ -69,7 +69,7 @@ namespace ProjectCE.Features.Hunting
             get
             {
                 // 멀티에서는 상태를 받을 때마다 새로 만들어지므로 같은 요리인지 이름과 별로 본다.
-                var meal = _camp.MealAt(_side);
+                var meal = _dish.Meal;
                 return meal != null && meal.Name == _meal.Name && meal.Stars == _meal.Stars ? meal.Left : 0;
             }
         }
@@ -79,13 +79,14 @@ namespace ProjectCE.Features.Hunting
             if (!IsOpen) return;
             var keys = Keyboard.current;
             bool fresh = Time.frameCount == _openedFrame;
-            if (_camp.Retired || !_field.CanStayAtDish || _bag != null && _bag.IsOpen
+            if (_dish.Gone || Taken() || !_field.CanStayAtDish || _bag != null && _bag.IsOpen
                 || !fresh && keys != null && !PlayerFocus.Typing && (keys.escapeKey.wasPressedThisFrame || GameKeys.Pressed(GameAction.Bag) || HuntInput.MovePressed))
             {
                 Close();
                 return;
             }
 
+            if (_dish.Meal != null) _field.WatchDish(_dish);
             // 지금 먹는 그릇은 이미 요리에서 떠냈으므로, 씹는 만큼만 줄어들게 더해 준다.
             float left = (Left + (1f - _field.BiteProgress)) / _bowls;
             if (left < _shown) _shown = Mathf.MoveTowards(_shown, left, ShrinkSpeed * Time.deltaTime);
@@ -100,11 +101,20 @@ namespace ProjectCE.Features.Hunting
             if (!fresh && keys != null && !PlayerFocus.Typing && GameKeys.Pressed(GameAction.Interact)) Eat();
         }
 
+        // 여러 그릇이 남아 있다가 한꺼번에 없어졌으면 다 먹은 것이 아니라 누가 들고 간 것이다.
+        private bool Taken()
+        {
+            int left = Left;
+            bool taken = left == 0 && _lastLeft > 1;
+            _lastLeft = left;
+            return taken;
+        }
+
         private void Eat()
         {
             if (Left <= 0 || Time.unscaledTime < _askedUntil || _field.WhyNotStew() != null) return;
             _askedUntil = Time.unscaledTime + AskSeconds;
-            _field.EatDish(_camp, _side);
+            _field.EatDish(_dish);
         }
 
         private void OnGUI()

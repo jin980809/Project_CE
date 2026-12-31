@@ -32,6 +32,16 @@ namespace ProjectCE.Core
         /// </summary>
         int ChopStrikes => -1;
 
+        /// <summary>나무·바위를 찍을 기운이 있는지. 지쳤거나 골절이면 false이고 reason에 안내 문구가 담깁니다.</summary>
+        bool CanStrike(out string reason)
+        {
+            reason = null;
+            return true;
+        }
+
+        /// <summary>나무·바위를 한 번 친 만큼 스태미나를 씁니다. light: 곡괭이·맨손처럼 두 번 쳐야 한 번 찍은 것으로 치는 가벼운 타격.</summary>
+        void SpendStrike(bool light) { }
+
         /// <summary>줍기 동작을 재생하고 동작 길이(초)를 돌려줍니다.</summary>
         float PlayPickup(Vector3 lookAt);
 
