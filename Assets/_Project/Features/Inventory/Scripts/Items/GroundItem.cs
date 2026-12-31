@@ -452,7 +452,7 @@ namespace ProjectCE.Features.Inventory
 
         private void BuildShape()
         {
-            if (BuildModel()) return;
+            if (BuildModel() || BuildAnimal()) return;
             if (Type == ResourceType.Banana)
             {
                 BananaModel.Hand(_visual);
@@ -470,6 +470,16 @@ namespace ProjectCE.Features.Inventory
                 case ResourceType.Berry:
                 case ResourceType.PoisonBerry: shape = PrimitiveType.Sphere; size = Vector3.one * .1f; break;
                 case ResourceType.Soil: shape = PrimitiveType.Sphere; size = new Vector3(.34f, .18f, .3f); break;
+                case ResourceType.Carrot: shape = PrimitiveType.Sphere; size = new Vector3(.09f, .09f, .24f); break;
+                case ResourceType.Tomato: shape = PrimitiveType.Sphere; size = Vector3.one * .14f; break;
+                case ResourceType.Potato: shape = PrimitiveType.Sphere; size = new Vector3(.13f, .11f, .18f); break;
+                case ResourceType.CarrotSeed:
+                case ResourceType.TomatoSeed:
+                case ResourceType.PotatoSeed: shape = PrimitiveType.Sphere; size = new Vector3(.1f, .06f, .1f); break;
+                case ResourceType.Lasso: shape = PrimitiveType.Sphere; size = new Vector3(.36f, .07f, .36f); break;
+                case ResourceType.CaughtRabbit:
+                case ResourceType.CaughtChicken:
+                case ResourceType.CaughtDeer: shape = PrimitiveType.Cube; size = new Vector3(.4f, .3f, .55f); break;
                 default: shape = PrimitiveType.Cube; size = Vector3.one * .15f; break;
             }
             var body = RuntimeMaterials.CreatePrimitive(shape);
@@ -480,6 +490,26 @@ namespace ProjectCE.Features.Inventory
             body.transform.localRotation = shape == PrimitiveType.Cylinder ? Quaternion.Euler(90, Random.Range(0f, 180f), 0) : Quaternion.Euler(0, Random.Range(0f, 360f), 0);
             if (shape == PrimitiveType.Cylinder) body.transform.localPosition = Vector3.up * size.x * .5f;
             body.GetComponent<Renderer>().material.color = color;
+        }
+
+        // 잡은 동물(12-29)은 옆으로 뉘인 그 동물 모습으로 보인다. 섬이 아직 준비되지 않았으면 false(임시 도형).
+        private bool BuildAnimal()
+        {
+            if (!Crops.IsCaughtAnimal(Type)) return false;
+            var figure = Livestock.Yard?.Figure(Type);
+            if (figure == null) return false;
+            foreach (var collider in figure.GetComponentsInChildren<Collider>()) Destroy(collider);
+            var holder = new GameObject("Animal").transform;
+            holder.SetParent(_visual, false);
+            figure.transform.SetParent(holder, false);
+            figure.transform.localRotation = Quaternion.Euler(0, 0, 90);
+            // 뼈로 움직이는 모델이라 메시 상자(TryLocalBox) 대신 렌더러가 차지한 자리를 보고 바닥에 붙인다.
+            var renderers = figure.GetComponentsInChildren<Renderer>();
+            if (renderers.Length == 0) return true;
+            var bounds = renderers[0].bounds;
+            foreach (var renderer in renderers) bounds.Encapsulate(renderer.bounds);
+            figure.transform.position += holder.position - new Vector3(bounds.center.x, bounds.min.y, bounds.center.z);
+            return true;
         }
 
         // 바닥용 모델(GroundItemLook)이나 손에 드는 모델(ItemHeldModels)이 있으면 그것을 바닥에 눕혀 놓는다. 없으면 false(위의 임시 도형).

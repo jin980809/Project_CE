@@ -88,6 +88,7 @@ namespace ProjectCE.Features.WorldGen
         {
             _digs.Clear();
             _undo.Clear();
+            _trimmed.Clear();
             _treeCells = null;
             _treeCount = -1;
             if (_terrain != null && _terrain != world.Terrain && _ownedCopy != null)
@@ -176,6 +177,86 @@ namespace ProjectCE.Features.WorldGen
         }
 
         public float SurfaceAt(Vector3 position) => Ready ? SurfaceAt(position.x, position.z) : float.NegativeInfinity;
+
+        // 밭(12-29): 지면 텍스처에서 모래·조개·바닷속·바위 몫이 절반 넘으면 흙이 없는 땅으로 본다.
+        public bool CanFarm(Vector3 at, out string reason)
+        {
+            reason = null;
+            if (!Ready)
+            {
+                reason = "섬이 아직 준비되지 않았어요";
+                return false;
+            }
+            if (_world.WaterNear(at, .6f) != WaterKind.None)
+            {
+                reason = "물가에는 밭을 갈 수 없어요";
+                return false;
+            }
+            var terrain = _world.Terrain;
+            var td = terrain.terrainData;
+            var origin = terrain.transform.position;
+            int res = td.alphamapResolution;
+            if (td.alphamapLayers == 0) return true;
+            int x = Mathf.Clamp(Mathf.FloorToInt((at.x - origin.x) / td.size.x * res), 0, res - 1);
+            int z = Mathf.Clamp(Mathf.FloorToInt((at.z - origin.z) / td.size.z * res), 0, res - 1);
+            var alpha = td.GetAlphamaps(x, z, 1, 1);
+            var roles = _world.Map.Rules.Surface;
+            float barren = 0f;
+            for (int l = 0; l < td.alphamapLayers; l++)
+                if (l == roles.SeaFloor || l == roles.Beach || l == roles.Shells || l == roles.Shallow || l == roles.Rock) barren += alpha[0, 0, l];
+            if (barren < .5f) return true;
+            reason = "흙이나 풀밭에서만 밭을 갈 수 있어요";
+            return false;
+        }
+
+        // 밭 밑에서 없앤 풀(칸마다 레이어별 양)과 그 칸을 덮은 밭 수. 이웃한 밭은 가장자리 칸을 함께 덮는다.
+        private readonly Dictionary<Vector2Int, (int[] Grass, int Plots)> _trimmed = new Dictionary<Vector2Int, (int[], int)>();
+
+        public void TrimGrass(Vector3 at, float half) => ChangeGrass(at, half, true);
+
+        public void RestoreGrass(Vector3 at, float half) => ChangeGrass(at, half, false);
+
+        private void ChangeGrass(Vector3 at, float half, bool trim)
+        {
+            if (!Ready) return;
+            PrepareTerrain();
+            var td = _terrain.terrainData;
+            var origin = _world.Terrain.transform.position;
+            int res = td.detailResolution, layers = td.detailPrototypes.Length;
+            if (res == 0) return;
+            float cell = td.size.x / res;
+            int x0 = Mathf.Clamp(Mathf.FloorToInt((at.x - half - origin.x) / cell), 0, res - 1);
+            int x1 = Mathf.Clamp(Mathf.FloorToInt((at.x + half - origin.x) / cell), 0, res - 1);
+            int z0 = Mathf.Clamp(Mathf.FloorToInt((at.z - half - origin.z) / cell), 0, res - 1);
+            int z1 = Mathf.Clamp(Mathf.FloorToInt((at.z + half - origin.z) / cell), 0, res - 1);
+            int w = x1 - x0 + 1, h = z1 - z0 + 1;
+            var grass = new int[layers][,];
+            for (int l = 0; l < layers; l++) grass[l] = td.GetDetailLayer(x0, z0, w, h, l);
+            for (int j = 0; j < h; j++)
+                for (int i = 0; i < w; i++)
+                {
+                    var key = new Vector2Int(x0 + i, z0 + j);
+                    bool known = _trimmed.TryGetValue(key, out var kept);
+                    if (trim)
+                    {
+                        if (!known) kept.Grass = new int[layers];
+                        for (int l = 0; l < layers; l++)
+                        {
+                            if (!known) kept.Grass[l] = grass[l][j, i];
+                            grass[l][j, i] = 0;
+                        }
+                        kept.Plots++;
+                        _trimmed[key] = kept;
+                    }
+                    else if (known && --kept.Plots > 0) _trimmed[key] = kept;
+                    else if (known)
+                    {
+                        for (int l = 0; l < layers; l++) grass[l][j, i] = kept.Grass[l];
+                        _trimmed.Remove(key);
+                    }
+                }
+            for (int l = 0; l < layers; l++) td.SetDetailLayer(x0, z0, l, grass[l]);
+        }
 
         public void Dig(DigSpot spot)
         {
@@ -308,7 +389,7 @@ namespace ProjectCE.Features.WorldGen
         }
 
         // 풀·해초(디테일): 원에 걸친 칸은 모두 비운다.
-        private static void ClearGrass(TerrainData td, Vector3 origin, float x, float z, DigUndo undo)
+        private void ClearGrass(TerrainData td, Vector3 origin, float x, float z, DigUndo undo)
         {
             int layers = td.detailPrototypes.Length;
             if (layers == 0) return;
@@ -320,6 +401,13 @@ namespace ProjectCE.Features.WorldGen
             int z0 = Mathf.Clamp(Mathf.FloorToInt((z - reach - origin.z) / cell), 0, res - 1);
             int z1 = Mathf.Clamp(Mathf.FloorToInt((z + reach - origin.z) / cell), 0, res - 1);
             int w = x1 - x0 + 1, h = z1 - z0 + 1;
+            // 판 자리는 밭을 치워도 풀이 돌아오지 않는다.
+            for (int j = 0; j < h; j++)
+                for (int i = 0; i < w; i++)
+                {
+                    float dx = origin.x + (x0 + i + .5f) * cell - x, dz = origin.z + (z0 + j + .5f) * cell - z;
+                    if (dx * dx + dz * dz <= reach * reach) _trimmed.Remove(new Vector2Int(x0 + i, z0 + j));
+                }
             undo.DetailX = x0;
             undo.DetailZ = z0;
             undo.Details = new int[layers][,];

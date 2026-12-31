@@ -139,6 +139,7 @@ namespace ProjectCE.Features.HostAuthority
                 case PlacedLookout lookout: kind = Msg.RemoveKind.Lookout; id = lookout.Ladder.NetId; break;
                 case FieldRaft raft: kind = Msg.RemoveKind.Raft; id = raft.NetId; break;
                 case PlacedCampfire fire: kind = Msg.RemoveKind.Campfire; id = fire.NetId; break;
+                case Farming.FarmFacility farm: kind = Msg.RemoveKind.Farm; id = farm.Thing.Id; break;
                 default: return false;
             }
             // 모닥불은 참가자가 직접 지우면 다른 PC에 알릴 길이 없다. 번호가 붙을 때까지(피운 직후 잠깐) 지우지 않고 넘긴다.

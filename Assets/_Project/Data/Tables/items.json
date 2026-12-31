@@ -115,6 +115,18 @@
     { "id": "sneakers_white", "sheet": 6961, "category": "equipment", "hold": false, "legacy": "SneakersWhite" },
     { "id": "sneakers_black", "sheet": 6962, "category": "equipment", "hold": false, "legacy": "SneakersBlack" },
     { "id": "sneakers_red", "sheet": 6963, "category": "equipment", "hold": false, "legacy": "SneakersRed" },
-    { "id": "sneakers_navy", "sheet": 6964, "category": "equipment", "hold": false, "legacy": "SneakersNavy" }
+    { "id": "sneakers_navy", "sheet": 6964, "category": "equipment", "hold": false, "legacy": "SneakersNavy" },
+    { "id": "hoe", "name": "괭이", "category": "tool", "stack": 1, "hold": true, "durability": 60, "legacy": "Hoe" },
+    { "id": "carrot_seed", "name": "당근 씨앗", "category": "material", "stack": 30, "hold": false, "legacy": "CarrotSeed" },
+    { "id": "tomato_seed", "name": "토마토 씨앗", "category": "material", "stack": 30, "hold": false, "legacy": "TomatoSeed" },
+    { "id": "potato_seed", "name": "씨감자", "category": "material", "stack": 30, "hold": false, "legacy": "PotatoSeed" },
+    { "id": "carrot", "name": "당근", "category": "food", "stack": 10, "hold": false, "legacy": "Carrot" },
+    { "id": "tomato", "name": "토마토", "category": "food", "stack": 10, "hold": false, "legacy": "Tomato" },
+    { "id": "potato", "name": "감자", "category": "food", "stack": 10, "hold": false, "legacy": "Potato" },
+    { "id": "trough_kit", "name": "먹이통", "category": "placeable", "stack": 5, "hold": false, "legacy": "TroughKit" },
+    { "id": "lasso", "name": "올가미", "category": "tool", "stack": 1, "hold": true, "durability": 12, "legacy": "Lasso" },
+    { "id": "caught_rabbit", "name": "잡은 토끼", "category": "material", "stack": 1, "hold": false, "legacy": "CaughtRabbit" },
+    { "id": "caught_chicken", "name": "잡은 닭", "category": "material", "stack": 1, "hold": false, "legacy": "CaughtChicken" },
+    { "id": "caught_deer", "name": "잡은 사슴", "category": "material", "stack": 1, "hold": false, "legacy": "CaughtDeer" }
   ]
 }

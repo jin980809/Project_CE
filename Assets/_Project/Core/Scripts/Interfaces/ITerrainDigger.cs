@@ -30,5 +30,22 @@ namespace ProjectCE.Core
 
         /// <summary>지금 땅 높이(월드 y). 섬이 아직 없으면 음의 무한대.</summary>
         float SurfaceAt(Vector3 position);
+
+        /// <summary>at이 밭을 갈 수 있는 땅(흙·풀밭)인지(12-29). 모래·바위·물가면 false와 화면 안내.</summary>
+        bool CanFarm(Vector3 at, out string reason)
+        {
+            reason = null;
+            return true;
+        }
+
+        /// <summary>at 둘레 half(m) 안의 풀을 없앤다. 밭 위로 풀이 솟아 보이지 않게(12-29).</summary>
+        void TrimGrass(Vector3 at, float half)
+        {
+        }
+
+        /// <summary>TrimGrass로 없앤 풀을 되돌린다. 옆 밭이 아직 덮고 있거나 그사이 삽으로 판 자리는 그대로 둔다.</summary>
+        void RestoreGrass(Vector3 at, float half)
+        {
+        }
     }
 }

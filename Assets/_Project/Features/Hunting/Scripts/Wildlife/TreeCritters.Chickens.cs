@@ -85,7 +85,12 @@ namespace ProjectCE.Features.Hunting
             {
                 var player = island.NearestPlayer(before);
                 // 아무도 볼 수 없이 먼 닭은 쉬게 둔다(땅 찾기 비용).
-                if (Flat(before, player) < BirdDraw) Think(c, dt, player);
+                if (Flat(before, player) < BirdDraw)
+                {
+                    IslandField.PennedStep = c.tame != null;
+                    Think(c, dt, player);
+                    IslandField.PennedStep = false;
+                }
             }
             if (c.hop >= 0 && (c.hop += dt) >= HopSeconds) c.hop = -1;
             float hop = Mathf.Max(0, c.hop) / HopSeconds;
@@ -142,7 +147,7 @@ namespace ProjectCE.Features.Hunting
             bool penned = c.fleeing && c.corner.Cornered(at, dt);
             // 쉬는 동안에는 두 배로 빨리 기운을 찾는다.
             c.chased = c.fleeing ? c.chased + dt : Mathf.Max(0, Mathf.Min(c.chased, TireEnd) - 2 * dt);
-            if (!c.fleeing && (c.scare > 0 || gap < ChickenAlarm && c.calm <= 0 && island.Aware(at, .3f, player)))
+            if (!c.fleeing && c.tame == null && (c.scare > 0 || gap < ChickenAlarm && c.calm <= 0 && island.Aware(at, .3f, player)))
             {
                 c.fleeing = true;
                 c.eat = -1;
@@ -163,6 +168,7 @@ namespace ProjectCE.Features.Hunting
                 // 멀리 달아났으면 거기서 다시 자리를 잡는다.
                 if (Flat(at, c.home) > ChickenRoam * 2) c.home = at;
             }
+            if (!c.fleeing && c.snack.HasValue) HeadFor(c, c.snack.Value);
             if (c.state == State.Run)
             {
                 var way = c.fleeing ? at - threat : c.to - at;
@@ -195,6 +201,21 @@ namespace ProjectCE.Features.Hunting
             c.root.rotation = Quaternion.RotateTowards(c.root.rotation, Quaternion.Euler(0, c.yaw, 0), (c.fleeing ? ChickenTurn : ChickenTurn * .4f) * dt);
         }
 
+        // 작물·미끼·먹이통으로 걸어가 쪼아 먹는다(IslandField.Livestock).
+        static void HeadFor(Critter c, Vector3 goal)
+        {
+            c.timer = 2;
+            if (IslandField.Arrived(c, goal))
+            {
+                c.state = State.Perch;
+                if (c.eat < 0) c.eat = 0;
+                return;
+            }
+            c.state = State.Run;
+            c.eat = -1;
+            c.to = goal;
+        }
+
         static void Stand(Critter c)
         {
             c.state = State.Perch;
@@ -218,7 +239,7 @@ namespace ProjectCE.Features.Hunting
                 c.stuck = 0;
                 return;
             }
-            if (!c.fleeing)
+            if (!c.fleeing && !c.snack.HasValue)
             {
                 Stand(c);
                 return;

@@ -290,6 +290,7 @@ namespace ProjectCE.Features.HostAuthority
                 Msg.RemoveKind.Lookout => Find(FieldLadder.All, msg.TargetId),
                 Msg.RemoveKind.Raft => Find(FieldRaft.All, msg.TargetId),
                 Msg.RemoveKind.Campfire => Find(PlacedCampfire.All, msg.TargetId),
+                Msg.RemoveKind.Farm => Farming.FarmThing.Find(msg.TargetId),
                 _ => null,
             };
             return target != null ? target.transform.position : Vector3.zero;
@@ -308,6 +309,15 @@ namespace ProjectCE.Features.HostAuthority
                     var controller = Object.FindFirstObjectByType<ConstructionController>();
                     if (controller == null) return RejectReasons.NotFound;
                     controller.RemoveForPeer(site, refund);
+                    return null;
+                }
+                case Msg.RemoveKind.Farm:
+                {
+                    var thing = Farming.FarmThing.Find(msg.TargetId);
+                    var facility = thing != null ? thing.Facility : null;
+                    if (facility == null) return RejectReasons.NotFound;
+                    if (!Reach(conn, facility.DistanceTo, ReachRule.Remove)) return RejectReasons.TooFar;
+                    refund.AddRange(facility.Demolish());
                     return null;
                 }
                 case Msg.RemoveKind.Workbench:

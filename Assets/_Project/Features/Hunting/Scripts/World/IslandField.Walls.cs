@@ -367,8 +367,11 @@ namespace ProjectCE.Features.Hunting
         static bool SmallWallAhead(Vector3 feet, Vector3 way, float reach)
         {
             way.y = 0;
-            return way.sqrMagnitude > 1e-8f
-                && AnyBuilt(Physics.SphereCastNonAlloc(feet + Vector3.up * .15f, .06f, way.normalized, wallHits, reach, BuiltMask, QueryTriggerInteraction.Ignore), feet.y + DeckClimb);
+            if (way.sqrMagnitude <= 1e-8f) return false;
+            way.Normalize();
+            // 가축은 작아도 판자 밑으로 나가지 못한다(IslandField.Livestock). 덤으로 몸 반폭만큼 앞에서 멈춘다.
+            if (PennedStep && BarredFrom(feet, way, reach + .1f, feet.y + DeckClimb)) return true;
+            return AnyBuilt(Physics.SphereCastNonAlloc(feet + Vector3.up * .15f, .06f, way, wallHits, reach, BuiltMask, QueryTriggerInteraction.Ignore), feet.y + DeckClimb);
         }
     }
 }

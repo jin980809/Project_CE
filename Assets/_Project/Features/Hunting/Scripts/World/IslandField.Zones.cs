@@ -40,9 +40,9 @@ namespace ProjectCE.Features.Hunting
             meadowGame.RemoveAll(e => GameBody(e.Animal) == null || GameDead(e.Animal));
             int count = 0;
             foreach (var d in deer)
-                if (!d.Dead && Counts(d, d.Body)) count++;
+                if (!d.Dead && d.Tame == null && Counts(d, d.Body)) count++;
             foreach (var h in hares)
-                if (h.state != HareState.Dead && Counts(h, h.body)) count++;
+                if (h.state != HareState.Dead && h.tame == null && Counts(h, h.body)) count++;
             return count;
 
             bool Counts(object animal, Transform body)

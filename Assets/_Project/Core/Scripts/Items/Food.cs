@@ -36,6 +36,10 @@ namespace ProjectCE.Core
                 case ResourceType.PoisonBerry: return 6;
                 // 바나나는 열매(시트 10)보다 많이 찬다(GDD 5-2). 시트에 아직 없어 임시 값.
                 case ResourceType.Banana: return 15;
+                // 밭작물(12-29). 시트에 아직 없어 임시 값이고, 오래 걸리는 것일수록 많이 찬다.
+                case ResourceType.Carrot: return 12;
+                case ResourceType.Tomato: return 12;
+                case ResourceType.Potato: return 20;
                 case ResourceType.CoconutFlesh: return 5;
                 case ResourceType.SpoiledFood: return 5;
                 default: return 0;
@@ -63,6 +67,9 @@ namespace ProjectCE.Core
                 case ResourceType.Berry:
                 case ResourceType.PoisonBerry: return 4;
                 case ResourceType.Banana: return 5;
+                case ResourceType.Carrot: return 4;
+                case ResourceType.Tomato: return 15;
+                case ResourceType.Potato: return 2;
                 case ResourceType.CoconutFlesh: return 20;
                 default: return 0;
             }
@@ -83,6 +90,9 @@ namespace ProjectCE.Core
                 case ResourceType.Berry:
                 case ResourceType.PoisonBerry:
                 case ResourceType.Banana:
+                case ResourceType.Carrot:
+                case ResourceType.Tomato:
+                case ResourceType.Potato:
                 case ResourceType.CoconutFlesh: return 5;
                 default: return 0;
             }

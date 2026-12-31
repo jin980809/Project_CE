@@ -139,6 +139,8 @@ namespace ProjectCE.Features.LocalMulti
                 gameObject.AddComponent<LocalMapSync>();
                 // 동물 역할(방장/참가자)은 IslandField.Start 전에 정해야 한다. 꺼 둔 사냥을 켠 같은 프레임에 붙여 Start보다 앞선다.
                 gameObject.AddComponent<LocalWildlifeSync>();
+                // 밭·들작물·먹이통·가축(12-29).
+                gameObject.AddComponent<LocalFarmSync>();
             }
         }
 

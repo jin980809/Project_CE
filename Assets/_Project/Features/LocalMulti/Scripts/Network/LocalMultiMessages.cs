@@ -735,5 +735,62 @@ namespace ProjectCE.Features.LocalMulti
             public int Value;
             public bool Live;
         }
+
+        // ---- 농사·목축 (12-29, LocalFarmSync) ----
+
+        /// <summary>참가자 → 방장: 농사·목축에서 하려는 일(FarmRequest). 쓸 아이템은 이미 가방에서 뺐다.</summary>
+        public struct FarmAsk : NetworkMessage
+        {
+            public byte Op;
+            public long Id;
+            public int Item;
+            public UnityEngine.Vector3 Position;
+            public float Yaw;
+        }
+
+        /// <summary>방장 → 부탁한 사람: 하지 못했다. 뺀 아이템을 돌려받는다(Refund가 false면 돌려받을 것이 없음).</summary>
+        public struct FarmDenied : NetworkMessage
+        {
+            public byte Op;
+            public int Item;
+            public bool Refund;
+            public string Reason;
+        }
+
+        /// <summary>방장 → 일한 사람을 뺀 모두: 흙 튐·물방울·잎 조각 효과를 이 자리에 보인다(FarmOp).</summary>
+        public struct FarmWorked : NetworkMessage
+        {
+            public byte Op;
+            public UnityEngine.Vector3 Position;
+        }
+
+        /// <summary>방장 → 모두: 밭·들작물·먹이통 하나의 지금 상태(FarmState). 아이템은 없으면 -1.</summary>
+        public struct FarmChanged : NetworkMessage
+        {
+            public long Id;
+            public byte Kind;
+            public UnityEngine.Vector3 Position;
+            public float Yaw;
+            public int Item;
+            public float Grown;
+            public float Since;
+            public float WetUntil;
+            public bool Pure;
+            public int Count;
+        }
+
+        /// <summary>방장 → 모두: 밭·들작물·먹이통이 없어졌다.</summary>
+        public struct FarmGone : NetworkMessage
+        {
+            public long Id;
+        }
+
+        /// <summary>방장 → 모두: 이 동물은 가축이고 이만큼 자랐다. Tame이 false면 다시 야생.</summary>
+        public struct LivestockChanged : NetworkMessage
+        {
+            public long Id;
+            public float Size;
+            public bool Tame;
+        }
     }
 }

@@ -36,6 +36,8 @@ namespace ProjectCE.Features.Hunting
             Mine, Crack,
             SitBench,
             GetUp,
+            // 농사·목축(12-31, SurvivorMotion.Farm). 멀티에서 번호로 보내므로 뒤에만 더한다.
+            Till, Plant, WaterCrop, Harvest, Feed, Lasso, Release,
         }
         // Limp: 다리 골절. 몸은 보통 걸음 그대로 두고 다리만 부상 걸음 클립으로 덮는다(12-15).
         // 부상 걸음(Hurt)은 몸통을 팔로 감싸 쥐는 동작이라 다리만 다친 모습과 맞지 않았다.
@@ -226,7 +228,7 @@ namespace ProjectCE.Features.Hunting
         /// 그동안 몸을 움직이면 클립과 위치가 어긋나므로, 호출하는 쪽이 이동·회전·점프를 막는다.
         /// </summary>
         /// <summary>이 활동의 클립이 있는지(없으면 그 활동을 원해도 아무것도 틀지 않음).</summary>
-        public bool Has(Activity activity) => activity != Activity.None && (acts[(int)activity] != null || HasUpper(activity));
+        public bool Has(Activity activity) => activity != Activity.None && (acts[(int)activity] != null || HasUpper(activity) || HasFarm(activity));
 
         public bool Holds(Activity want)
         {
@@ -386,7 +388,7 @@ namespace ProjectCE.Features.Hunting
             weights = new float[playables.Count];
             times = new float[playables.Count];
             // 횃불을 든 오른팔: 온몸 자세(mixer) 위에 오른팔만 횃불 든 클립으로 덮는다(걸으면서도 횃불을 들고 있게).
-            layers = AnimationLayerMixerPlayable.Create(graph, 8);
+            layers = AnimationLayerMixerPlayable.Create(graph, 9);
             graph.Connect(mixer, 0, layers, 0);
             layers.SetInputWeight(0, 1);
             if (library.TryGetValue(TorchArmClip, out var torchClip))
@@ -427,6 +429,7 @@ namespace ProjectCE.Features.Hunting
             ConnectUpper();
             ConnectAttack();
             ConnectSwap();
+            ConnectFarm();
             AnimationPlayableOutput.Create(graph, "Pose", animator).SetSourcePlayable(layers);
             graph.Play();
         }
@@ -620,11 +623,12 @@ namespace ProjectCE.Features.Hunting
             for (int s = 0; s < 3; s++)
                 styleWeights[s] = Mathf.MoveTowards(styleWeights[s], s == mood ? 1 : 0, dt / StyleBlend);
             TickActivity(dt);
+            TickFarm(dt);
 
             Array.Clear(weights, 0, weights.Length);
             float act = actWeight;
-            // 쪼그림: 줍기(Crouch)와 점프(공중에서 무릎을 당김, 착지에서 무릎을 굽혀 받음) 중 큰 쪽.
-            float bend = Mathf.Clamp01(Mathf.Max(Crouch, JumpBend(dt, frozen)));
+            // 쪼그림: 줍기(Crouch)·농사 동작·점프(공중에서 무릎을 당김, 착지에서 무릎을 굽혀 받음) 중 가장 큰 쪽.
+            float bend = Mathf.Clamp01(Mathf.Max(Mathf.Max(Crouch, FarmBend), JumpBend(dt, frozen)));
             float low = bend * (1 - act);
             float stand = (1 - act) * (1 - bend);
             float idleWeight = stand * (1 - Mathf.Clamp01(move)), moveWeight = stand * Mathf.Clamp01(move);
@@ -1113,6 +1117,7 @@ namespace ProjectCE.Features.Hunting
             // 모델 FBX에 같이 든 클립(Idle, Walk, Run, Swim). 이름이 겹치지 않아 그대로 넣는다.
             foreach (var clip in Resources.LoadAll<AnimationClip>(ModelResource))
                 if (!clip.name.StartsWith("__")) library[clip.name] = clip;
+            LoadFarmClips();
         }
     }
 }

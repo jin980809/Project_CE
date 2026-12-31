@@ -288,6 +288,30 @@
       "seconds": 10,
       "output": { "id": "house_plan", "count": 1 },
       "costs": [ { "id": "wood", "count": 120 } ]
+    },
+    {
+      "id": "hoe",
+      "name": "괭이",
+      "place": "hand",
+      "seconds": 2.5,
+      "output": { "id": "hoe", "count": 1 },
+      "costs": [ { "id": "twig", "count": 3 }, { "id": "stone", "count": 2 }, { "id": "rope", "count": 1 } ]
+    },
+    {
+      "id": "trough",
+      "name": "먹이통",
+      "place": "workbench",
+      "seconds": 4,
+      "output": { "id": "trough_kit", "count": 1 },
+      "costs": [ { "id": "wood", "count": 4 }, { "id": "rope", "count": 1 } ]
+    },
+    {
+      "id": "lasso",
+      "name": "올가미",
+      "place": "hand",
+      "seconds": 2.5,
+      "output": { "id": "lasso", "count": 1 },
+      "costs": [ { "id": "rope", "count": 3 } ]
     }
   ]
 }

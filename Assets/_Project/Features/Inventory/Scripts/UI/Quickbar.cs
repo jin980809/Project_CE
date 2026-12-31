@@ -49,7 +49,7 @@ namespace ProjectCE.Features.Inventory
         public static bool UsedByOthers(ResourceType type) =>
             ResourceTypeNames.IsAxe(type) || type == ResourceType.StonePickaxe
             || ResourceTypeNames.IsKnife(type) || type == ResourceType.Bow || type == ResourceType.Spear || type == ResourceType.FishingRod
-            || type == ResourceType.Shovel;
+            || type == ResourceType.Shovel || type == ResourceType.Hoe || type == ResourceType.Lasso;
 
         private void Awake()
         {
@@ -61,6 +61,11 @@ namespace ProjectCE.Features.Inventory
             if (GetComponent<HeldItemWear>() == null) gameObject.AddComponent<HeldItemWear>();
             // 삽 들고 좌클릭 = 땅 파기(12-10).
             if (GetComponent<ShovelDigger>() == null) gameObject.AddComponent<ShovelDigger>();
+            // 농사·목축(12-29): 밭 갈기, 심기·물 주기·거두기, 올가미, 들작물 채우기.
+            if (GetComponent<Farming.HoeTiller>() == null) gameObject.AddComponent<Farming.HoeTiller>();
+            if (GetComponent<Farming.FarmHands>() == null) gameObject.AddComponent<Farming.FarmHands>();
+            if (GetComponent<Farming.LassoThrower>() == null) gameObject.AddComponent<Farming.LassoThrower>();
+            if (GetComponent<Farming.FarmKeeper>() == null) gameObject.AddComponent<Farming.FarmKeeper>();
         }
 
         private void Start()

@@ -246,8 +246,9 @@ namespace ProjectCE.Features.Hunting
             else if (animal is PackCritters.Critter shark) died = packCritters != null && packCritters.HurtShark(shark, MeleeDamage(blow), blow);
             long id = IdOf(animal);
             if (died && id != 0 && wildlifeRole == WildlifeRole.Host) AnimalKilled?.Invoke(id, blow, point);
-            if (died) WildKilled?.Invoke(animal);
-            if (died && (animal is FieldDeer || animal is Hare)) NoteZoneKill(animal);
+            bool wild = TameOf(animal) == null;
+            if (died && wild) WildKilled?.Invoke(animal);
+            if (died && wild && (animal is FieldDeer || animal is Hare)) NoteZoneKill(animal);
             // 늑대 굴 우두머리(GDD 4-1): 잡히면 남은 늑대가 달아나고 굴 안 통을 꺼낼 수 있게 된다(WildlifeSpawner).
             if (died && animal is FieldWolf killed && killed.Alpha) RaiseAlphaKilled(killed);
         }

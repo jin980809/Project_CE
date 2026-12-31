@@ -99,6 +99,9 @@ namespace ProjectCE.Features.Hunting
             internal float hop, hopWait, chased, lift, open;
             internal Transform pose;
             internal ChickenWings wings;
+            // 농사·목축(IslandField.Livestock): 가축 표시와 먹으러 가는 자리(닭만).
+            internal IslandField.Tamed tame;
+            internal Vector3? snack;
             internal byte act;
             // 로컬 멀티 번호(IslandField.Net). 혼자거나 다람쥐면 0.
             internal long netId;

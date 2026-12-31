@@ -30,6 +30,8 @@ namespace ProjectCE.Core
         RaftSail,
         // 풀 침대(12-23).
         Bed,
+        // 먹이통(12-29). 농사(Farming)가 등록한다.
+        Trough,
     }
 
     /// <summary>시설 하나를 미리보기·검사·짓는 방법. 그 시설을 가진 기능이 만들어 Facilities에 등록합니다.</summary>
@@ -204,6 +206,7 @@ namespace ProjectCE.Core
             ResourceType.RaftKit => FacilityKind.Raft,
             ResourceType.RaftSailKit => FacilityKind.RaftSail,
             ResourceType.LookoutKit => FacilityKind.Lookout,
+            ResourceType.TroughKit => FacilityKind.Trough,
             _ => FacilityKind.None,
         };
 

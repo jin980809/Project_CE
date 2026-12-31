@@ -805,6 +805,7 @@ namespace ProjectCE.Features.LocalMulti
             bool armFree = activity == SurvivorMotion.Activity.None && !gear.Aiming && !gear.SpearAiming && _motion.AttackShown == SurvivorMotion.AttackMove.None;
             _toolSwap.Follow(dt, ItemOf(_heldItem), ItemOf(_shownItem), armFree);
             _motion.Swap(_toolSwap);
+            _motion.Carrying = !_down && !swimming && !climbing && ItemOf(_shownItem) is ResourceType inArms && Crops.IsCaughtAnimal(inArms);
             _motion.Tick(dt, distance > 0f ? motionDirection : Vector3.zero, _blend, _runBlend, false);
             // 누우면 배낭과 걸린 도구를 숨긴다(내 화면의 IslandField와 같음).
             if (_pack != null) _pack.Hidden = _motion.Shown == SurvivorMotion.Activity.Sleep;

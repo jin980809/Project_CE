@@ -275,6 +275,9 @@ namespace ProjectCE.Features.Hunting
             public Vector3 netPos;
             public Quaternion netRot;
             public bool netSet;
+            // 농사·목축(IslandField.Livestock): 가축 표시와 먹으러 가는 자리.
+            public Tamed tame;
+            public Vector3? goal;
         }
 
         sealed class Spawn
@@ -1191,6 +1194,7 @@ namespace ProjectCE.Features.Hunting
             playerMotion.Attack(swings, swingMove, SwingPhase);
             toolSwap.Tick(dt, HeldType, CanSwapTools, KeepsTool);
             playerMotion.Swap(toolSwap);
+            playerMotion.Carrying = !swimming && !Climbing && ShownTool is ResourceType inArms && Crops.IsCaughtAnimal(inArms);
             playerMotion.Tick(dt, _player.InverseTransformDirection(travel), blend, runBlend, wasAirborne);
             // 누우면 배낭이 바닥·침대를 뚫어서 걸린 도구와 함께 숨긴다. 기절해 쓰러졌을 때는 그대로 둔다(12-23 사용자).
             if (pack != null) pack.Hidden = playerMotion.Shown == SurvivorMotion.Activity.Sleep;
@@ -1208,7 +1212,12 @@ namespace ProjectCE.Features.Hunting
             foreach (var h in hares)
             {
                 if (RemoteWildlife && h.state != HareState.Dead) Follow(h, dt);
-                else Advance(h, dt);
+                else
+                {
+                    PennedStep = h.tame != null;
+                    Advance(h, dt);
+                    PennedStep = false;
+                }
             }
             foreach (var rat in rats)
             {
@@ -1233,6 +1242,7 @@ namespace ProjectCE.Features.Hunting
             TickBirds();
             critters.Tick(dt, _player.position);
             TickPackCritters(dt);
+            TickLivestock(dt);
             if (!RemoteWildlife) SeparateAnimals(dt);
             // 게는 참가자 PC에서도 스스로 움직이므로 모든 PC에서 부른다.
             SettleDeckEases(dt);
@@ -1499,7 +1509,7 @@ namespace ProjectCE.Features.Hunting
             var away = p - (h.scare > 0 ? h.scareFrom : survivor); away.y = 0;
             float distance = away.magnitude;
             // 물체에 가려진 사람에게는 놀라지 않는다. 이미 달아나는 중이면 HareSafe만큼 멀어질 때까지 달아난다(12-23 사용자).
-            bool alarmed = h.scare > 0 || h.calm <= 0 && distance < HareAlarm && (h.state == HareState.Run || Aware(p, .3f, survivor));
+            bool alarmed = h.tame == null && (h.scare > 0 || h.calm <= 0 && distance < HareAlarm && (h.state == HareState.Run || Aware(p, .3f, survivor)));
             if (h.state != HareState.Run && h.state != HareState.Leap) h.corner.Reset();
             // 목책·벽 너머의 사람이거나 갇혀서 더 못 달아나면 그만 뛴다.
             else if (h.state == HareState.Run && (h.corner.Cornered(p, Time.deltaTime) || h.scare <= 0 && Barred(p, survivor)))
@@ -1536,6 +1546,11 @@ namespace ProjectCE.Features.Hunting
                 h.state = HareState.Run;
                 h.leapWait = Random.Range(.6f, 2.2f);
             }
+            else if (h.goal.HasValue)
+            {
+                HeadFor(h, p, h.goal.Value);
+                return;
+            }
             else
             {
                 if (h.timer > 0) return;
@@ -1555,6 +1570,23 @@ namespace ProjectCE.Features.Hunting
             }
             h.heading = OpenHeading(p, Quaternion.Euler(0, Random.Range(-25f, 25f), 0) * flee, h.ledgeWait <= 0);
             h.timer = Random.Range(.5f, .9f);
+        }
+
+        // 작물·미끼·먹이통으로 걸어가 먹는다(IslandField.Livestock).
+        void HeadFor(Hare h, Vector3 p, Vector3 goal)
+        {
+            if (Arrived(h, goal))
+            {
+                if (h.state == HareState.Graze && h.timer > 0) return;
+                h.state = HareState.Graze;
+                h.actionTime = 0;
+                h.timer = GrazeSeconds;
+                return;
+            }
+            if (h.state == HareState.Walk && h.timer > 0) return;
+            h.state = HareState.Walk;
+            h.timer = .6f;
+            h.heading = OpenHeading(p, Flat(goal - p), false);
         }
 
         void Travel(Hare h, float dt)
@@ -6118,7 +6150,7 @@ namespace ProjectCE.Features.Hunting
             rabbitCount = ratTotal = 0;
             float r2 = radius * radius;
             foreach (var h in hares)
-                if (h.state != HareState.Dead && FlatGap(h.body.position, around) < r2) rabbitCount++;
+                if (h.state != HareState.Dead && h.tame == null && FlatGap(h.body.position, around) < r2) rabbitCount++;
             foreach (var r in rats)
                 if (!r.Dead && FlatGap(r.Body.position, around) < r2) ratTotal++;
         }
@@ -6153,7 +6185,7 @@ namespace ProjectCE.Features.Hunting
             for (int i = hares.Count - 1; i >= 0; i--)
             {
                 var h = hares[i];
-                if (h.state != HareState.Dead && FarFromAll(h.body.position, from, r2) && !InView(h.body.position)) RemoveHare(h);
+                if (h.state != HareState.Dead && h.tame == null && FarFromAll(h.body.position, from, r2) && !InView(h.body.position)) RemoveHare(h);
             }
             for (int i = rats.Count - 1; i >= 0; i--)
             {
@@ -6384,6 +6416,7 @@ namespace ProjectCE.Features.Hunting
 
         void OnDestroy()
         {
+            if (ReferenceEquals(ProjectCE.Core.Livestock.Yard, this)) ProjectCE.Core.Livestock.Yard = null;
             ChoppableLandmarks.Felled -= OnLandmarkFelled;
             if (FaintScreen.Source == (System.Func<FaintScreen.Info>)FaintInfo)
             {

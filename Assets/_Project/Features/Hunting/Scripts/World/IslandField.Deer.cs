@@ -84,7 +84,7 @@ namespace ProjectCE.Features.Hunting
         {
             int count = 0;
             foreach (var d in deer)
-                if (!d.Dead && (d.Herd == null || d.Herd.Leader == d) && FlatGap(d.Body.position, around) < radius * radius) count++;
+                if (!d.Dead && d.Tame == null && (d.Herd == null || d.Herd.Leader == d) && FlatGap(d.Body.position, around) < radius * radius) count++;
             return count;
         }
 
@@ -123,7 +123,7 @@ namespace ProjectCE.Features.Hunting
             for (int i = deer.Count - 1; i >= 0; i--)
             {
                 var d = deer[i];
-                if (!d.Dead && FarFromAll(d.Body.position, from, r2) && !InView(d.Body.position)) RemoveDeer(d);
+                if (!d.Dead && d.Tame == null && FarFromAll(d.Body.position, from, r2) && !InView(d.Body.position)) RemoveDeer(d);
             }
         }
 

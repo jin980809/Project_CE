@@ -29,7 +29,13 @@ namespace ProjectCE.Features.Inventory
         }
 
         /// <summary>바닥에서만 쓰는 모델. 없으면 null(손에 드는 모델을 쓴다).</summary>
-        public static GameObject Model(ResourceType type) => type == ResourceType.Wood ? WorldPropModels.Load(WoodModel) : null;
+        public static GameObject Model(ResourceType type) => type == ResourceType.Wood ? WorldPropModels.Load(WoodModel) : FarmModel(type);
+
+        internal static GameObject FarmModel(ResourceType type)
+        {
+            if (!Crops.IsCrop(type) && !Crops.IsSeed(type) && type is not (ResourceType.Hoe or ResourceType.Lasso or ResourceType.TroughKit)) return null;
+            return Resources.Load<GameObject>("CEFarm/Ready/" + type);
+        }
 
         /// <summary>토막의 잘린 면에 통나무와 같은 나이테를 입힌다. 나무껍질 재질을 못 찾으면 모델의 단색 그대로 둔다.</summary>
         public static void Dress(GameObject model)

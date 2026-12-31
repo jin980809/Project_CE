@@ -142,6 +142,13 @@ namespace ProjectCE.Features.Hunting
         // 그 동물이 걸을 수 있는 곳으로만 민다(벽·바위·물 속으로 밀려 들어가지 않게). 막혔으면 비스듬히 밀어 본다.
         void Shove(AnimalDisc d, Vector3 push)
         {
+            PennedStep = TameOf(d.Animal) != null;
+            ShoveOpen(d, push);
+            PennedStep = false;
+        }
+
+        void ShoveOpen(AnimalDisc d, Vector3 push)
+        {
             float step = push.magnitude;
             var way = push / step;
             for (int i = 0; i < 3; i++)

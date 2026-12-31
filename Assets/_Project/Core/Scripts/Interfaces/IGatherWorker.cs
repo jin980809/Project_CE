@@ -49,5 +49,15 @@ namespace ProjectCE.Core
         void BeginDig(Vector3 lookAt) => BeginChop(lookAt);
 
         void StopDig() => StopChop();
+
+        /// <summary>괭이질 동작을 시작합니다(lookAt = 가는 땅). 멈출 때는 StopDig. 따로 구현하지 않으면 삽질 동작으로 대신합니다.</summary>
+        void BeginTill(Vector3 lookAt) => BeginDig(lookAt);
+
+        /// <summary>농사 동작을 한 번 재생하고, 손이 닿는 때까지의 시간(초)을 돌려줍니다. 그때 효과를 줍니다. 따로 구현하지 않으면 줍기 동작으로 대신합니다.</summary>
+        float PlayFarm(FarmMotion motion, Vector3 lookAt)
+        {
+            PlayPickup(lookAt);
+            return 0f;
+        }
     }
 }

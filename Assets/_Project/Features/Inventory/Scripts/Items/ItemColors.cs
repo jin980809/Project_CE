@@ -35,6 +35,18 @@ namespace ProjectCE.Features.Inventory
                 case ResourceType.Spear: return new Color(.6f, .52f, .4f);
                 case ResourceType.FishingRod: return new Color(.66f, .5f, .3f);
                 case ResourceType.Shovel: return new Color(.52f, .5f, .46f);
+                case ResourceType.Hoe: return new Color(.5f, .48f, .44f);
+                case ResourceType.CarrotSeed: return new Color(.86f, .62f, .36f);
+                case ResourceType.TomatoSeed: return new Color(.86f, .5f, .44f);
+                case ResourceType.PotatoSeed: return new Color(.7f, .6f, .42f);
+                case ResourceType.Carrot: return new Color(.94f, .48f, .12f);
+                case ResourceType.Tomato: return new Color(.86f, .16f, .12f);
+                case ResourceType.Potato: return new Color(.76f, .6f, .36f);
+                case ResourceType.TroughKit: return new Color(.5f, .36f, .22f);
+                case ResourceType.Lasso: return new Color(.74f, .6f, .36f);
+                case ResourceType.CaughtRabbit: return new Color(.72f, .66f, .58f);
+                case ResourceType.CaughtChicken: return new Color(.92f, .84f, .66f);
+                case ResourceType.CaughtDeer: return new Color(.62f, .42f, .26f);
                 case ResourceType.BoardKit: return new Color(.66f, .5f, .32f);
                 case ResourceType.DoorKit: return new Color(.56f, .4f, .25f);
                 case ResourceType.HousePlan: return new Color(.86f, .8f, .62f);

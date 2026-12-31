@@ -21,6 +21,8 @@ namespace ProjectCE.Features.Hunting
         private SurvivorMotion.Activity _strike = SurvivorMotion.Activity.Chop;
         // 삽으로 땅 파는 중(12-10, ShovelDigger).
         private bool _digging;
+        // 파는 동작(삽질·괭이질)과 한 번 동작(줍기·농사) 가운데 어느 것인지.
+        private SurvivorMotion.Activity _dig = SurvivorMotion.Activity.Dig, _once = SurvivorMotion.Activity.Gather;
         internal bool HandsOnLadder => _field != null && (_field.HandsOnLadder || _field.RubbingSticks);
         internal bool IsPlayingChop => _field != null && _field.IsPlayingChop;
         /// <summary>돌칼·도끼·곡괭이·삽을 휘두르는 중. 손에 든 도구 모델이 휘두르는 손을 따라가게 한다.</summary>
@@ -177,8 +179,13 @@ namespace ProjectCE.Features.Hunting
         }
 
         // 삽질은 제자리에서 파는 땅 쪽만 본다(벌목처럼 걸어가 자리를 맞추지 않음: 파는 자리가 원래 몸 앞이라).
-        public void BeginDig(Vector3 lookAt)
+        public void BeginDig(Vector3 lookAt) => BeginDig(SurvivorMotion.Activity.Dig, lookAt);
+
+        public void BeginTill(Vector3 lookAt) => BeginDig(SurvivorMotion.Activity.Till, lookAt);
+
+        private void BeginDig(SurvivorMotion.Activity motion, Vector3 lookAt)
         {
+            _dig = _field != null && _field.HasMotion(motion) ? motion : SurvivorMotion.Activity.Dig;
             Face(lookAt);
             _digging = true;
             RefreshLock();
@@ -192,10 +199,37 @@ namespace ProjectCE.Features.Hunting
 
         public float PlayPickup(Vector3 lookAt)
         {
-            Face(lookAt);
-            _pickupUntil = Time.time + _pickupSeconds;
-            RefreshLock();
+            PlayOnce(SurvivorMotion.Activity.Gather, _pickupSeconds, lookAt);
             return _pickupSeconds;
+        }
+
+        public float PlayFarm(FarmMotion motion, Vector3 lookAt)
+        {
+            var activity = motion switch
+            {
+                FarmMotion.Plant => SurvivorMotion.Activity.Plant,
+                FarmMotion.Water => SurvivorMotion.Activity.WaterCrop,
+                FarmMotion.Harvest => SurvivorMotion.Activity.Harvest,
+                FarmMotion.Feed => SurvivorMotion.Activity.Feed,
+                FarmMotion.Catch => SurvivorMotion.Activity.Lasso,
+                _ => SurvivorMotion.Activity.Release,
+            };
+            // 클립이 없으면 줍기로 대신하고 바로 효과를 준다.
+            if (_field == null || !_field.HasMotion(activity) || !SurvivorMotion.TryFarmTimes(activity, out float seconds, out float touch))
+            {
+                PlayPickup(lookAt);
+                return 0f;
+            }
+            PlayOnce(activity, seconds, lookAt);
+            return touch;
+        }
+
+        private void PlayOnce(SurvivorMotion.Activity activity, float seconds, Vector3 lookAt)
+        {
+            Face(lookAt);
+            _once = activity;
+            _pickupUntil = Time.time + seconds;
+            RefreshLock();
         }
 
         private void Face(Vector3 lookAt)
@@ -209,8 +243,8 @@ namespace ProjectCE.Features.Hunting
             if (_field == null) return;
             _field.MovementLocked = _building || _chopping || _digging || _crafting || PickingUp;
             // 어떤 작업인지도 알려 생존자가 그 동작 클립을 튼다(벌목 > 삽질 > 건설 > 제작 > 채집).
-            _field.WorkMotion = _chopping ? _strike : _digging ? SurvivorMotion.Activity.Dig : _building ? SurvivorMotion.Activity.Build
-                : _crafting ? (_atBench ? SurvivorMotion.Activity.Build : SurvivorMotion.Activity.Craft) : PickingUp ? SurvivorMotion.Activity.Gather : SurvivorMotion.Activity.None;
+            _field.WorkMotion = _chopping ? _strike : _digging ? _dig : _building ? SurvivorMotion.Activity.Build
+                : _crafting ? (_atBench ? SurvivorMotion.Activity.Build : SurvivorMotion.Activity.Craft) : PickingUp ? _once : SurvivorMotion.Activity.None;
         }
 
         private void OnDisable()

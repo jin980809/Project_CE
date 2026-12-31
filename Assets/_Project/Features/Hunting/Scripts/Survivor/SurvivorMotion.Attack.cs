@@ -136,13 +136,13 @@ namespace ProjectCE.Features.Hunting
         public bool AttackSmall => attackSlot >= 0 && AttackActs[attackSlot / 2].moving != AttackMove.None;
 
         /// <summary>두 손으로 휘두르는 동안 도구 손잡이를 아래로 미는 거리(m).</summary>
-        public float ToolSlide => attackSlot >= 0 ? AttackActs[attackSlot / 2].slide * AttackBothHands : 0;
+        public float ToolSlide => attackSlot >= 0 ? AttackActs[attackSlot / 2].slide * AttackBothHands : Tilling ? TillSlide : 0;
 
         /// <summary>왼손이 쥐는 곳(오른손에서 도구 머리 쪽으로, m). 0이면 왼손은 클립 그대로.</summary>
         public float LeftHold => attackSlot >= 0 ? AttackActs[attackSlot / 2].left : 0;
 
         /// <summary>도구(창 말고)를 휘두르거나 그 도구로 캐고 깨는 중, 또는 배낭에 넣고 꺼내는 중. 손에 든 도구 모델이 손을 그대로 따라가게 한다.</summary>
-        public bool SwingingTool => attackBlend > 0 && AttackShown != AttackMove.Stab || current == Activity.Mine || current == Activity.Crack || swapWeight > 0;
+        public bool SwingingTool => attackBlend > 0 && AttackShown != AttackMove.Stab || current == Activity.Mine || current == Activity.Crack || swapWeight > 0 || Tilling;
 
         /// <summary>곡괭이질 자세가 덮은 정도(0~1). Archer가 왼손을 자루에 붙이고 두 팔이 머리를 피하게 한다.</summary>
         public float MineWeight => current == Activity.Mine ? Mathf.SmoothStep(0, 1, actWeight) : 0;

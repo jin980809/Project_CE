@@ -196,13 +196,21 @@ namespace ProjectCE.Features.Inventory
                     bool found = handle && !chopping
                         ? HandGrip.TryGetHandle(_animator, !left, body * Vector3.forward, out grip, out fist, stabilize: axe && !swinging, swinging: swinging)
                         : HandGrip.TryGet(_animator, !left, out grip, out fist);
-                    if (found && entry != null && entry.Hangs) held.SetPositionAndRotation(grip + body * entry.HeldPosition, body * Quaternion.Euler(entry.HeldRotation));
+                    if (Crops.IsCaughtAnimal(type) && _leftHand != null && _rightHand != null)
+                    {
+                        // 잡은 동물은 두 팔로 안는다(12-31, SurvivorMotion.Carrying). 두 손 사이에 옆으로 누여 품에 올린다.
+                        var across = body * Quaternion.Euler(0, 90, 0);
+                        var arms = (_leftHand.position + _rightHand.position) * .5f + body * InArms;
+                        held.SetPositionAndRotation(_centers.TryGetValue(held, out var belly) ? arms - across * belly : arms, across);
+                    }
+                    else if (found && entry != null && entry.Hangs) held.SetPositionAndRotation(grip + body * entry.HeldPosition, body * Quaternion.Euler(entry.HeldRotation));
                     else if (found)
                     {
                         // 자리는 손가락 뼈로 잰 주먹 안을 매 프레임 따라간다(어떤 애니메이션에서도 손에 쥔 채로 움직임).
                         // 도구는 손잡이 축을 손가락에 맞추고, 나머지도 손 회전을 따른다.
                         Vector3 handOffset = entry != null ? entry.HandOffset : Vector3.zero;
-                        var tune = Quaternion.Euler(entry != null ? entry.HandRotation : Vector3.zero);
+                        // 괭이 모델은 날이 손가락 반대쪽으로 나 있어, 휘두를 때 날이 땅을 보게 자루를 반 바퀴 돌려 쥔다.
+                        var tune = Quaternion.Euler(entry != null ? entry.HandRotation : type == ResourceType.Hoe ? new Vector3(0, 180, 0) : Vector3.zero);
                         var rotation = handle
                             ? fist * tune
                             : fist * Quaternion.Euler(entry != null ? entry.HeldRotation : Vector3.zero) * tune;
@@ -282,6 +290,8 @@ namespace ProjectCE.Features.Inventory
         // ---- 기본 자리 (ItemHeldModels에 없는 아이템). 몸 방향 기준: 앞 +z, 위 +y, 오른쪽 +x.
 
         private static readonly Vector3 DefaultHeldPosition = new Vector3(0, 0, .03f);
+        // 안은 동물의 한가운데가 두 손 가운데보다 위·앞으로 나오는 거리(m). 팔 위에 얹힌 것처럼 보인다.
+        private static readonly Vector3 InArms = new Vector3(0, .1f, .04f);
 
         // 도구는 손잡이를 쥐고 앞으로 조금 기울여 세운다. 다른 것은 그대로.
         private static Vector3 DefaultHeldRotation(ResourceType type) => IsTool(type) ? new Vector3(30, 0, 0) : Vector3.zero;
@@ -297,7 +307,8 @@ namespace ProjectCE.Features.Inventory
                 // 낚시대도 길어서 창과 반대쪽 등에 비스듬히 멘다.
                 case ResourceType.FishingRod: return ItemHeldModels.StowPlace.BackRight;
                 // 삽도 길어서 등에 비스듬히 멘다(곡괭이·창과 같은 쪽. 모델이 생기면 자리를 다시 본다).
-                case ResourceType.Shovel: return ItemHeldModels.StowPlace.BackLeft;
+                case ResourceType.Shovel:
+                case ResourceType.Hoe: return ItemHeldModels.StowPlace.BackLeft;
                 default: return ItemHeldModels.StowPlace.None;
             }
         }
@@ -353,7 +364,7 @@ namespace ProjectCE.Features.Inventory
 
         private static bool IsTool(ResourceType type) =>
             ResourceTypeNames.IsAxe(type) || type == ResourceType.StonePickaxe
-            || type == ResourceType.Spear || type == ResourceType.FishingRod || type == ResourceType.Shovel || ResourceTypeNames.IsKnife(type);
+            || type == ResourceType.Spear || type == ResourceType.FishingRod || type == ResourceType.Shovel || type == ResourceType.Hoe || ResourceTypeNames.IsKnife(type);
 
         // ---- 뼈 찾기
 
@@ -407,6 +418,7 @@ namespace ProjectCE.Features.Inventory
                 }
                 else model = visual;
             }
+            else if (GroundItemLook.FarmModel(type) is GameObject farm) model = Instantiate(farm).transform;
             else model = Placeholder(type);
             model.name = "Held " + type;
             model.SetParent(transform, true);
@@ -456,8 +468,17 @@ namespace ProjectCE.Features.Inventory
         {
             var root = new GameObject("Placeholder").transform;
             var color = ItemColors.Of(type);
+            if (Crops.IsCaughtAnimal(type) && Animal(root, type)) return root;
             switch (type)
             {
+                case ResourceType.Lasso:
+                    // 둥글게 감은 줄.
+                    for (int i = 0; i < 12; i++)
+                    {
+                        var turn = Quaternion.Euler(0, 0, i * 30);
+                        Part(root, PrimitiveType.Cube, turn * Vector3.right * .13f + Vector3.down * .1f, new Vector3(.03f, .075f, .04f), color).localRotation = turn;
+                    }
+                    break;
                 case ResourceType.StoneAxe:
                     Part(root, PrimitiveType.Cylinder, new Vector3(0, .12f, 0), new Vector3(.035f, .22f, .035f), Handle);
                     Part(root, PrimitiveType.Cube, new Vector3(.05f, .31f, 0), new Vector3(.15f, .09f, .03f), color);
@@ -480,6 +501,11 @@ namespace ProjectCE.Features.Inventory
                     Part(root, PrimitiveType.Cylinder, new Vector3(0, .35f, 0), new Vector3(.035f, .55f, .035f), Handle);
                     Part(root, PrimitiveType.Cube, new Vector3(0, 1.0f, 0), new Vector3(.2f, .26f, .025f), color);
                     break;
+                case ResourceType.Hoe:
+                    // 나무 자루 끝에 옆으로 꺾인 돌 날(모델이 생기기 전 임시 모양). 자루 가운데쯤을 쥔다.
+                    Part(root, PrimitiveType.Cylinder, new Vector3(0, .35f, 0), new Vector3(.035f, .55f, .035f), Handle);
+                    Part(root, PrimitiveType.Cube, new Vector3(.12f, .88f, 0), new Vector3(.24f, .03f, .16f), color);
+                    break;
                 case ResourceType.Soil:
                     // 한 줌 쥔 흙덩이.
                     Part(root, PrimitiveType.Sphere, new Vector3(0, .05f, 0), new Vector3(.17f, .13f, .15f), color);
@@ -490,6 +516,21 @@ namespace ProjectCE.Features.Inventory
                     break;
             }
             return root;
+        }
+
+        // 잡은 동물(12-29)은 품에 들어올 크기로 줄인 그 동물 모습이다. 사슴은 토끼·닭보다 커 보이게 덜 줄인다. 만들 수 없으면 false.
+        private static bool Animal(Transform root, ResourceType type)
+        {
+            float most = type == ResourceType.CaughtDeer ? .95f : .55f;
+            var figure = Livestock.Yard?.Figure(type);
+            if (figure == null) return false;
+            foreach (var collider in figure.GetComponentsInChildren<Collider>()) collider.enabled = false;
+            figure.transform.SetParent(root, false);
+            var bounds = new Bounds(root.position, Vector3.zero);
+            foreach (var renderer in figure.GetComponentsInChildren<Renderer>()) bounds.Encapsulate(renderer.bounds);
+            float longest = Mathf.Max(bounds.size.x, bounds.size.y, bounds.size.z);
+            if (longest > most) figure.transform.localScale *= most / longest;
+            return true;
         }
 
         private static Transform Part(Transform parent, PrimitiveType shape, Vector3 position, Vector3 scale, Color color)

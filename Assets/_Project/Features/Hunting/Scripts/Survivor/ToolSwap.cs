@@ -27,7 +27,7 @@ namespace ProjectCE.Features.Hunting
 
         /// <summary>배낭에 걸어 두고 오른손으로 넣고 꺼내는 도구인지.</summary>
         public static bool FromPack(ResourceType? type) => type is ResourceType tool && (ResourceTypeNames.IsAxe(tool)
-            || tool == ResourceType.StonePickaxe || tool == ResourceType.Spear || tool == ResourceType.Shovel || tool == ResourceType.FishingRod);
+            || tool == ResourceType.StonePickaxe || tool == ResourceType.Spear || tool == ResourceType.Shovel || tool == ResourceType.Hoe || tool == ResourceType.FishingRod);
 
         /// <summary>내 생존자. held: 실제로 든 것, free: 팔을 써도 되는 때, kept: 그 도구를 아직 퀵슬롯에 가지고 있는지.</summary>
         public void Tick(float dt, ResourceType? held, bool free, Func<ResourceType, bool> kept)

@@ -35,8 +35,8 @@ namespace ProjectCE.Features.Hunting
         /// <summary>걸으면서 하는 상체 동작. 앉아서 먹을 때처럼 Want와 함께 틀 때 쓴다(Want에 넣어도 된다).</summary>
         public Activity UpperWant { get; set; }
 
-        /// <summary>걸으면서 하는 상체 동작인지.</summary>
-        public static bool IsUpper(Activity activity) => UpperIndex(activity) >= 0;
+        /// <summary>온몸이 아니라 상체 층에서 트는 동작인지(걸으면서 하는 상체 동작, 농사 동작).</summary>
+        public static bool IsUpper(Activity activity) => UpperIndex(activity) >= 0 || FarmIndex(activity) >= 0;
 
         /// <summary>상체 동작을 하는 데 걸리는 시간(초). 상체 동작이 아니면 0.</summary>
         public static float UpperSeconds(Activity activity) => UpperIndex(activity) is var i && i >= 0 ? UpperActs[i].seconds : 0;

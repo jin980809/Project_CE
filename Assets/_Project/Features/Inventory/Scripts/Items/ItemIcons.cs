@@ -13,6 +13,9 @@ namespace ProjectCE.Features.Inventory
             if (!Icons.TryGetValue(type, out var icon))
             {
                 icon = CosmeticIcons.Of(type);
+                if (icon == null && (Crops.IsCrop(type) || Crops.IsSeed(type) || Crops.IsCaughtAnimal(type)
+                    || type is ResourceType.Hoe or ResourceType.Lasso or ResourceType.TroughKit))
+                    icon = Resources.Load<Texture2D>("CEFarm/Icons/" + type);
                 if (icon == null) icon = Resources.Load<Texture2D>("InventoryIcons/" + type);
                 // 종류별 고기의 그림이 아직 없으면 원래 고기 그림을 쓴다.
                 if (icon == null) icon = Resources.Load<Texture2D>("InventoryIcons/" + RawMeats.Original(type));

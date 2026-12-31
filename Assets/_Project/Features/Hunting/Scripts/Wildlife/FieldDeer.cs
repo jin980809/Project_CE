@@ -91,6 +91,16 @@ namespace ProjectCE.Features.Hunting
         /// <summary>속한 무리(혼자면 null). 방장 PC에서만 쓴다.</summary>
         public DeerHerd Herd { get; set; }
 
+        // ---- 농사·목축(IslandField.Livestock). 방장 PC에서만 쓴다.
+        /// <summary>가축이면 그 사정, 야생이면 null. 가축은 사람을 겁내지 않는다.</summary>
+        internal IslandField.Tamed Tame { get; set; }
+        /// <summary>먹으러 가는 자리(작물·미끼·먹이통).</summary>
+        internal Vector3? Goal { get; set; }
+        internal bool Fleeing => state == State.Flee;
+        internal bool Wary => state == State.Alert;
+        // 막혀서 돌아가는 남은 시간(초). 그동안은 목적지 쪽으로 바로 틀지 않는다.
+        float detour;
+
         // ---- 로컬 멀티: 참가자 화면에서는 방장이 보낸 위치를 따라가기만 한다. 풀 뜯기·지켜보기는 Act(상태 번호)로 받는다.
         public long NetId { get; set; }
 
@@ -287,7 +297,11 @@ namespace ProjectCE.Features.Hunting
             calm -= dt;
             travelSpeed = 0;
             if (state != State.Flee) corner.Reset();
-            if (state != State.Flee) Watch(player, running);
+            if (state != State.Flee)
+            {
+                if (Tame == null) Watch(player, running);
+                if (Goal.HasValue && state < State.Alert) HeadFor(Goal.Value, dt);
+            }
             else if (startled) SpotWhileStartled(player);
             switch (state)
             {
@@ -311,6 +325,7 @@ namespace ProjectCE.Features.Hunting
                     {
                         heading = Quaternion.Euler(0, Random.Range(90f, 270f), 0) * heading;
                         timer = Mathf.Max(timer, 1.5f);
+                        detour = 1.5f;
                     }
                     if (timer <= 0) Next();
                     break;
@@ -325,6 +340,20 @@ namespace ProjectCE.Features.Hunting
                     break;
             }
             Animate(dt);
+        }
+
+        void HeadFor(Vector3 goal, float dt)
+        {
+            detour -= dt;
+            // Next가 다른 일을 고르지 않게 붙잡아 둔다.
+            timer = 2;
+            if (IslandField.Arrived(this, goal))
+            {
+                state = State.Graze;
+                return;
+            }
+            state = State.Walk;
+            if (detour <= 0) heading = Flat(goal - body.position);
         }
 
         // 생존자·늑대 살피기. 가까우면 달아나고, 멀리서 보이면 고개를 들고 지켜본다.
@@ -388,7 +417,7 @@ namespace ProjectCE.Features.Hunting
         void StayWithHerd()
         {
             var leader = Herd?.Leader;
-            if (leader == null || leader == this) return;
+            if (leader == null || leader == this || Goal.HasValue) return;
             int index = Herd.IndexOf(this);
             var spot = leader.Body.position + Quaternion.Euler(0, 90 * index + 45, 0) * Vector3.forward * (HerdGap * Scale / 1.5f);
             // 자리가 판다누스 갈래 밑이면 그 바깥으로 옮긴다. 안 그러면 들어가지 못할 자리로 계속 걸으려다 갈래 가에서 막혀 서 있었다(12-17 영상).

@@ -149,6 +149,20 @@ namespace ProjectCE.Core
         RoastSalmon,
         // 프라이팬(12-29): 기념품점에서만 산다. 냄비처럼 들고 모닥불에서 쓰고, 물 없이 대표 요리를 굽는다(Meal, SignatureDishes).
         FryingPan,
+        // 농사와 목축(12-29): 괭이로 밭을 갈아 씨앗을 심고, 올가미로 잡은 초식동물을 목책 안에 풀어 기른다(Crops, Features/Farming).
+        Hoe,
+        CarrotSeed,
+        TomatoSeed,
+        PotatoSeed,
+        Carrot,
+        Tomato,
+        Potato,
+        TroughKit,
+        Lasso,
+        // 올가미로 잡은 살아 있는 동물. 들고 좌클릭하면 내려놓는다.
+        CaughtRabbit,
+        CaughtChicken,
+        CaughtDeer,
         // ▲ 새 아이템은 여기(위 줄 바로 다음)에 번호 없이 추가한다. 아래 색 옷 뒤에 붙이면 번호가 6900번대로 이어진다.
 
         // 색·무늬만 다른 옷(12-16). 일반 아이템 번호와 섞이지 않게 6901번부터, 부위마다 20칸씩 쓴다.

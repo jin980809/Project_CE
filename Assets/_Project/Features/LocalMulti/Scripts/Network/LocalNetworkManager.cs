@@ -205,6 +205,7 @@ namespace ProjectCE.Features.LocalMulti
             LocalDishSync.RegisterServerHandlers();
             LocalBedSync.RegisterServerHandlers();
             LocalTorchSync.RegisterServerHandlers();
+            LocalFarmSync.RegisterServerHandlers();
             LocalCampSync.RegisterServerHandlers();
             LocalEscapeSync.RegisterServerHandlers();
             LocalGimmickSync.RegisterServerHandlers();
@@ -223,6 +224,7 @@ namespace ProjectCE.Features.LocalMulti
             LocalDishSync.RegisterClientHandlers();
             LocalBedSync.RegisterClientHandlers();
             LocalTorchSync.RegisterClientHandlers();
+            LocalFarmSync.RegisterClientHandlers();
             LocalCampSync.RegisterClientHandlers();
             LocalEscapeSync.RegisterClientHandlers();
             LocalGimmickSync.RegisterClientHandlers();
@@ -260,6 +262,8 @@ namespace ProjectCE.Features.LocalMulti
             LocalBedSync.Instance?.SendSnapshot(conn);
             LocalTorchSync.Instance?.SendSnapshot(conn);
             LocalWildlifeSync.Instance?.SendSnapshot(conn);
+            // 가축 표시는 동물이 먼저 있어야 붙는다(12-29).
+            LocalFarmSync.Instance?.SendSnapshot(conn);
             LocalEscapeSync.Instance?.SendSnapshot(conn);
             LocalGimmickSync.Instance?.SendSnapshot(conn);
             PerfRecorder.SendSnapshot(conn);

@@ -933,3 +933,99 @@ MonoBehaviour:
     _hold: 0
     _sheet: 6964
     _durability: 0
+  - _id: hoe
+    _type: 104
+    _name: "\uAD2D\uC774"
+    _category: 2
+    _stack: 1
+    _hold: 1
+    _sheet: 0
+    _durability: 60
+  - _id: carrot_seed
+    _type: 105
+    _name: "\uB2F9\uADFC \uC528\uC557"
+    _category: 1
+    _stack: 30
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: tomato_seed
+    _type: 106
+    _name: "\uD1A0\uB9C8\uD1A0 \uC528\uC557"
+    _category: 1
+    _stack: 30
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: potato_seed
+    _type: 107
+    _name: "\uC528\uAC10\uC790"
+    _category: 1
+    _stack: 30
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: carrot
+    _type: 108
+    _name: "\uB2F9\uADFC"
+    _category: 4
+    _stack: 10
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: tomato
+    _type: 109
+    _name: "\uD1A0\uB9C8\uD1A0"
+    _category: 4
+    _stack: 10
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: potato
+    _type: 110
+    _name: "\uAC10\uC790"
+    _category: 4
+    _stack: 10
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: trough_kit
+    _type: 111
+    _name: "\uBA39\uC774\uD1B5"
+    _category: 6
+    _stack: 5
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: lasso
+    _type: 112
+    _name: "\uC62C\uAC00\uBBF8"
+    _category: 2
+    _stack: 1
+    _hold: 1
+    _sheet: 0
+    _durability: 12
+  - _id: caught_rabbit
+    _type: 113
+    _name: "\uC7A1\uC740 \uD1A0\uB07C"
+    _category: 1
+    _stack: 1
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: caught_chicken
+    _type: 114
+    _name: "\uC7A1\uC740 \uB2ED"
+    _category: 1
+    _stack: 1
+    _hold: 0
+    _sheet: 0
+    _durability: 0
+  - _id: caught_deer
+    _type: 115
+    _name: "\uC7A1\uC740 \uC0AC\uC2B4"
+    _category: 1
+    _stack: 1
+    _hold: 0
+    _sheet: 0
+    _durability: 0

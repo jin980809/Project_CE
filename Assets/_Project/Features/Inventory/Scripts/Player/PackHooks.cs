@@ -23,6 +23,7 @@ namespace ProjectCE.Features.Inventory
                 case ResourceType.Bow: return Hook.Back;
                 case ResourceType.Spear:
                 case ResourceType.Shovel:
+                case ResourceType.Hoe:
                 case ResourceType.FishingRod: return Hook.Left;
                 default: return Hook.None;
             }
@@ -37,7 +38,8 @@ namespace ProjectCE.Features.Inventory
                 case ResourceType.EmergencyAxe: return At(.195f, 1.235f, -.270f, 0, 90, 3, out point, out turn);
                 case ResourceType.StonePickaxe: return At(.030f, 1.140f, -.420f, -3, 0, 0, out point, out turn);
                 case ResourceType.Spear: return At(-.196f, 1.420f, -.277f, -9, 90, 0, out point, out turn);
-                case ResourceType.Shovel: return At(-.190f, 1.440f, -.262f, -3, 90, 0, out point, out turn);
+                case ResourceType.Shovel:
+                case ResourceType.Hoe: return At(-.190f, 1.440f, -.262f, -3, 90, 0, out point, out turn);
                 case ResourceType.FishingRod: return At(-.200f, 1.385f, -.495f, -1, 90, 0, out point, out turn);
                 default:
                     point = default;
