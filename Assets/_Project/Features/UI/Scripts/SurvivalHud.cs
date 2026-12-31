@@ -30,9 +30,9 @@ namespace ProjectCE.Features.UI
         const float HitBlinks = 3, HitRing = 2.5f;
         // 상태 아이콘(1080 기준 34px ≈ 720 기준 23)과 줄 간격, 상자와의 거리, HP 묶음과 스태미나 묶음 사이.
         const float BadgeSize = 23, BadgeGap = 4, BadgesGap = 6, GroupGap = 10;
-        // 막는 칸이 걸려 있는 동안 보이는 가장 좁은 너비, 그림이 보이기 시작하는 너비, 다 합친 한도.
-        // 12-21: 탈수 1단계(5)와 2단계(10)가 같은 너비로 보이지 않게 가장 좁은 너비를 4%로 낮췄다.
-        const float MinBlock = .04f, BlockIconMin = .05f, MaxBlockTotal = .9f;
+        // 막는 칸이 걸려 있는 동안 보이는 가장 좁은 너비, 그림이 보이기 시작하는 너비.
+        // 12-31: 막는 양이 수치를 따라 끝까지 늘어나므로 다 합친 한도(90%)를 없애고, 막 걸렸을 때 실제보다 넓어 보이지 않게 줄였다.
+        const float MinBlock = .015f, BlockIconMin = .05f;
         const float HatchTile = 21, CrackTile = 32, OutlineWidth = 2, ShakeStep = .09f, ShakeAmount = 1;
         const float Follow = 20, ColorFollow = 10, PopTime = .6f;
 
@@ -46,30 +46,31 @@ namespace ProjectCE.Features.UI
         static readonly Color HungerDark = Hex(0x7a5a07), HungerLight = Hex(0xb8860b);
         static readonly Color ThirstDark = Hex(0x8f845e), ThirstLight = Hex(0xc2b280);
 
-        // 상태 8종(SurvivalCondition 순서): 그림 이름, 아이콘 동그라미 색, 그림을 어둡게 칠할지.
+        // 상태 8종과 포만감 상태(SurvivalCondition 순서, 포만감 상태는 허기 그림에 초록 바탕): 그림 이름, 아이콘 동그라미 색, 그림을 어둡게 칠할지.
         static readonly SurvivalCondition[] Kinds =
         {
             SurvivalCondition.Bleed, SurvivalCondition.Poison, SurvivalCondition.Fracture, SurvivalCondition.Cold,
             SurvivalCondition.Heat, SurvivalCondition.Fatigue, SurvivalCondition.Hunger, SurvivalCondition.Thirst,
+            SurvivalCondition.Sated,
         };
-        static readonly string[] Keys = { "bleed", "poison", "fracture", "cold", "heat", "fatigue", "hunger", "thirst" };
-        static readonly int[] BadgeHex = { 0xb8324a, 0x9b59b6, 0xf5f7fa, 0x4fc3f7, 0xff6b35, 0x78909c, 0xd4a017, 0xc2b280 };
-        static readonly bool[] DarkGlyph = { false, false, true, false, false, false, false, true };
-        static readonly int[] HpRow = { 0, 1 }, StRow = { 2, 3, 4, 5, 6, 7 };
+        static readonly string[] Keys = { "bleed", "poison", "fracture", "cold", "heat", "fatigue", "hunger", "thirst", "hunger" };
+        static readonly int[] BadgeHex = { 0xb8324a, 0x9b59b6, 0xf5f7fa, 0x4fc3f7, 0xff6b35, 0x78909c, 0xd4a017, 0xc2b280, 0x4caf50 };
+        static readonly bool[] DarkGlyph = { false, false, true, false, false, false, false, true, false };
+        static readonly int[] HpRow = { 0, 1 }, StRow = { 2, 3, 4, 5, 6, 7, 8 };
         const int Poison = 1, Fatigue = 5, Hunger = 6, Thirst = 7;
 
         static bool hooked;
 
         ISurvivalStatus status;
         SurvivalHudArt art;
-        readonly Texture2D[] icons = new Texture2D[8];
+        readonly Texture2D[] icons = new Texture2D[9];
         Texture2D circle, ring, hatch, crack, gloss;
 
         // 화면에 지금 그려진 값(목표를 부드럽게 따라간다).
-        float hp, poison, st, fatigue, hunger, thirst, lastTime = -1;
+        float hp, poison, mending, st, fatigue, hunger, thirst, lastTime = -1;
         Color hpColor = HpColor, stColor = StaminaColor;
-        readonly bool[] shown = new bool[8];
-        readonly float[] pop = new float[8];
+        readonly bool[] shown = new bool[9];
+        readonly float[] pop = new float[9];
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetHook() => hooked = false;
@@ -172,19 +173,20 @@ namespace ProjectCE.Features.UI
             float h = Block(c, SurvivalCondition.Hunger, status.HungerBlock01);
             float t = Block(c, SurvivalCondition.Thirst, status.ThirstBlock01);
             float total = f + h + t;
-            if (total > MaxBlockTotal)
+            if (total > 1)
             {
-                float scale = MaxBlockTotal / total;
-                f *= scale; h *= scale; t *= scale;
+                f /= total; h /= total; t /= total;
             }
             bool cold = Has(c, SurvivalCondition.Cold), heat = Has(c, SurvivalCondition.Heat) && !cold;
             Color hpTarget = Has(c, SurvivalCondition.Bleed) ? BleedColor : HpColor;
             Color stTarget = Has(c, SurvivalCondition.Fracture) ? FractureColor : cold ? ColdColor : heat ? HeatColor : StaminaColor;
 
+            float mendN = Mathf.Clamp(status.Mending01, 0, 1 - hpN);
             float a = instant ? 1 : 1 - Mathf.Exp(-Follow * dt);
             float b = instant ? 1 : 1 - Mathf.Exp(-ColorFollow * dt);
             hp = Mathf.Lerp(hp, hpN, a);
             poison = Mathf.Lerp(poison, poisonN, a);
+            mending = Mathf.Lerp(mending, mendN, a);
             st = Mathf.Lerp(st, Mathf.Clamp01(status.Stamina01), a);
             fatigue = Mathf.Lerp(fatigue, f, a);
             hunger = Mathf.Lerp(hunger, h, a);
@@ -235,6 +237,8 @@ namespace ProjectCE.Features.UI
             float shownPoison = Mathf.Min(poison, hp), green = Mathf.Max(0, hp - shownPoison);
             Fill(hpInner, 0, green, hpColor);
             if (hit > 0) Fill(hpInner, 0, green, new Color(1, 1, 1, .45f * hit));
+            // 먹은 음식으로 앞으로 찰 만큼은 지금 체력 뒤에 연하게 미리 보인다(12-31).
+            Fill(hpInner, hp, hp + mending, new Color(HpColor.r, HpColor.g, HpColor.b, .38f));
             Hatched(hpInner, green, green + shownPoison, PoisonDark, PoisonLight, Poison, s);
 
             // 스태미나: 오른쪽 끝부터 피로·허기·탈수 칸, 그 왼쪽까지만 찬다. 저체온이면 막대째 떨고, 체온 이상이면 색 테두리.

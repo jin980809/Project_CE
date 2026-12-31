@@ -985,7 +985,7 @@ namespace ProjectCE.Features.Hunting
             // Start가 도중에 실패하면 매 프레임 NullReference가 쌓여 첫 오류가 묻힌다. 준비가 안 됐으면 아무것도 하지 않는다.
             if (archer == null) return;
             var dt = Time.deltaTime;
-            PlayerFocus.PoseHeld = Climbing || ridingRaft != null || rest == RestPose.Lie;
+            PlayerFocus.PoseHeld = Climbing || ridingRaft != null || rest == RestPose.Lie || dozing;
             HuntInput.Tick(dt);
             movedThisFrame = 0;
             var input = Vector3.ClampMagnitude(new Vector3(HuntInput.Move.x, 0, HuntInput.Move.y), 1);
@@ -1012,6 +1012,7 @@ namespace ProjectCE.Features.Hunting
             DebugWeather();
 #endif
             UpdateFaint();
+            UpdateDoze(dt);
             UpdateSleep(dt);
             // 수심과 발 높이를 함께 검사해 다리 위와 공중에서는 걷기 상태를 유지한다.
             if (ridingRaft == null) CarryDeckPassenger();
@@ -2240,6 +2241,11 @@ namespace ProjectCE.Features.Hunting
                 // With nothing on the ground nearby (and away from the fire), E held takes the last one off the belt and cuts it up there.
                 if (carcass == null && BeltButcher) carcass = PutDown();
                 if (carcass == null) return;
+                if (WorkTired)
+                {
+                    camp.Notify(TiredLine);
+                    return;
+                }
                 butchering = true;
                 butcherWithKnife = knifeButcherStarted;
                 butcherTime = butcherApproach = 0;
@@ -2270,7 +2276,14 @@ namespace ProjectCE.Features.Hunting
             butcherKneel = Mathf.MoveTowards(butcherKneel, 1, dt / ButcherKneelSeconds);
             if (butcherKneel < 1) return;
             butcherTime += dt;
-            if (butcherTime < ButcherDuration(carcass)) return;
+            SpendSteadyWork(dt);
+            if (butcherTime < ButcherDuration(carcass))
+            {
+                if (!WorkTired) return;
+                butchering = false;
+                camp.Notify(TiredLine);
+                return;
+            }
             Butcher(carcass);
             butchering = false;
             carcass = null;
@@ -2468,6 +2481,7 @@ namespace ProjectCE.Features.Hunting
             var middle = new Rect(0, Screen.height * .72f, Screen.width, 32 * unit);
             string line = null, fireLine = null;
             string work = WorkLine(out float workProgress);
+            DrawDozeDark();
             DrawSightLimit();
             DrawInjuryOverlay();
             DrawPinOverlay(unit);
@@ -2548,6 +2562,11 @@ namespace ProjectCE.Features.Hunting
         {
             progress = 0;
             if (Health.Fainted) return null;
+            if (dozing)
+            {
+                progress = dozeTime / Vitals.Tuning.DozeSeconds;
+                return "너무 지쳐서 잠들었어요";
+            }
             if (reviving && !PlayerFocus.CursorWanted)
             {
                 progress = reviveTime / Vitals.Tuning.AllyReviveSeconds;
@@ -2620,6 +2639,7 @@ namespace ProjectCE.Features.Hunting
                 // 업은 동료는 내 등에 있으니 내 머리 위, 쓰러진 동료는 그 사람 옆.
                 if (allyHeld) point = me + Vector3.up * 1.4f;
                 else if (nearAlly.HasValue) point = nearAlly.Value.Position + Vector3.up * .5f;
+                else if (nearSleeper.HasValue) point = nearSleeper.Value.Position + Vector3.up * .5f;
                 return null;
             }
             if (Climbing) return null;
@@ -4141,8 +4161,8 @@ namespace ProjectCE.Features.Hunting
         }
 #endif
 
-        // 맞아서 밀려나는 중이거나 기절해 있거나 동료를 깨우는 중이면 걷기·조준·점프·줍기·손질을 하지 않는다.
-        bool Stunned => stunned > 0 || Health.Fainted || Pinned || reviving;
+        // 맞아서 밀려나는 중이거나 기절했거나 지쳐 잠들었거나 동료를 깨우는 중이면 걷기·조준·점프·줍기·손질을 하지 않는다.
+        bool Stunned => stunned > 0 || Health.Fainted || Pinned || reviving || dozing;
 
         /// <summary>출혈을 치료하거나 동료를 깨우거나 업고 있으면 true. 그동안 재료 줍기·건설을 하지 않는다.</summary>
         internal bool Treating => treating || reviving || allyHeld;
@@ -4172,12 +4192,13 @@ namespace ProjectCE.Features.Hunting
         /// <summary>도끼질하며 날이 닿은 횟수(12-15). 도끼질 클립이 없으면 -1(채집 쪽이 시간으로 센다).</summary>
         internal int ChopStrikes => playerMotion != null && playerMotion.Has(SurvivorMotion.Activity.Chop) ? playerMotion.ChopStrikes : -1;
 
-        // 여러 상태가 겹치면 앞의 것을 보인다: 기절 > 수영 > 사다리 > 한 번 동작(마시기·먹기 등) > 휴식 > 치료 > 손질 > 작업.
+        // 여러 상태가 겹치면 앞의 것을 보인다: 기절 > 수영 > 지쳐 잠듦 > 사다리 > 한 번 동작(마시기·먹기 등) > 휴식 > 치료 > 손질 > 작업.
         SurvivorMotion.Activity MotionActivity()
         {
             // 늑대에게 깔려 있을 때도 쓰러진 자세(누움)를 쓴다.
             if (Health.Fainted || Pinned) return SurvivorMotion.Activity.Faint;
             if (swimming) return SurvivorMotion.Activity.Swim;
+            if (dozing) return SurvivorMotion.Activity.Sleep;
             var ladderMotion = LadderMotion;
             if (ladderMotion != SurvivorMotion.Activity.None) return ladderMotion;
             if (oneShot != SurvivorMotion.Activity.None) return oneShot;
@@ -4943,6 +4964,7 @@ namespace ProjectCE.Features.Hunting
         float ISurvivalStatus.Hunger01 => Hunger.Current / SurvivorHunger.Max;
         float ISurvivalStatus.Thirst01 => Thirst.Current / SurvivorThirst.Max;
         float ISurvivalStatus.BodyTemperature => Warmth.Current;
+        float ISurvivalStatus.Mending01 => Health.Mending / SurvivorHealth.Max;
         SurvivalCondition ISurvivalStatus.Conditions => Vitals.Conditions;
         float ISurvivalStatus.PoisonCover01 => Health.Fainted ? 0 : Mathf.Min(Effects.PoisonCover, Health.Current) / SurvivorHealth.Max;
         float ISurvivalStatus.FatigueBlock01 => Block01(0);
@@ -4974,7 +4996,8 @@ namespace ProjectCE.Features.Hunting
             else if (swimming) tags.Add(new StatusTag("수영 중", 1));
             if (Resting) tags.Add(new StatusTag("쉬는 중", 1));
             if (cover == CoverKind.Shelter && Warmth.Condition != SurvivorTemperature.State.Hyperthermia) tags.Add(new StatusTag("쉼터 안이라 따뜻해요", 1));
-            if (Vitals.Fatigue > 0) tags.Add(new StatusTag("피곤해요 · 자면 풀려요", 3));
+            if (Vitals.Fatigue > 0) tags.Add(Vitals.Fatigue >= Vitals.Tuning.FatigueWarn ? new StatusTag("졸려요 · 곧 잠들어요", 4) : new StatusTag("피곤해요 · 자면 풀려요", 3));
+            if (Vitals.Sated) tags.Add(new StatusTag("포만감 · 빨리 나아요", 1));
             if (Hunger.Starving) tags.Add(new StatusTag("굶어서 체력이 줄어요", 4));
             else if (Vitals.Hungry) tags.Add(new StatusTag(Vitals.Starving ? "배가 너무 고파요" : Vitals.HungerStage >= 2 ? "배가 고파요" : "배가 조금 고파요", Vitals.Starving ? 3 : 2));
             if (Thirst.Parched) tags.Add(new StatusTag("목말라 체력이 줄어요", 4));
@@ -5077,12 +5100,12 @@ namespace ProjectCE.Features.Hunting
         {
             float full = Food.Hunger(food) * share, wet = Food.Thirst(food) * share;
             Vitals.Consume(full, wet);
-            // 12-18 기획: 음식은 먹으면 HP도 바로 찬다(물은 없음).
+            // 12-31: 음식의 HP는 바로 차지 않고 서서히 찬다(물은 없음).
             float heal = Food.Heal(food) * share;
-            Health.Heal(heal);
+            Health.Mend(heal);
             hungerStage = Vitals.HungerNoticeStage;
             var text = new System.Text.StringBuilder(what).Append(" (");
-            if (heal > 0) text.Append("체력 +").Append(Mathf.RoundToInt(heal)).Append(full > 0 || wet != 0 ? ", " : "");
+            if (heal > 0) text.Append("체력 천천히 +").Append(Mathf.RoundToInt(heal)).Append(full > 0 || wet != 0 ? ", " : "");
             if (full > 0) text.Append("포만감 +").Append(Mathf.RoundToInt(full)).Append(wet != 0 ? ", " : "");
             if (wet != 0) text.Append("수분 ").Append(wet > 0 ? "+" : "").Append(Mathf.RoundToInt(wet));
             text.Append(')');

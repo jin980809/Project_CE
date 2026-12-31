@@ -11,6 +11,9 @@ namespace ProjectCE.Core
         /// <summary>체력 0~1.</summary>
         float Health01 { get; }
 
+        /// <summary>먹은 음식으로 앞으로 찰 체력(최대 HP 대비 0~1).</summary>
+        float Mending01 { get; }
+
         /// <summary>맞은 직후 1에서 0으로 줄어드는 번쩍임.</summary>
         float HitFlash { get; }
 

@@ -36,8 +36,8 @@ namespace ProjectCE.Features.HostAuthority
             float pondSip = Mathf.Max(Food.Thirst(ResourceType.PondWater), Food.Thirst(ResourceType.SeaWater)) * IslandField.HandDrinkShare;
             _limits = new VitalsLimits
             {
-                HealthRegen = t.Regen * Mathf.Max(1f, t.RestHealthRegen(RestPose.Sit), t.RestHealthRegen(RestPose.Lie)),
-                StaminaRegen = t.StaminaRegen * Mathf.Max(1f, t.RestStaminaRegen(RestPose.Sit), t.RestStaminaRegen(RestPose.Lie)) * t.TorchStaminaRegen,
+                HealthRegen = t.Regen * Mathf.Max(1f, t.RestHealthRegen(RestPose.Sit), t.RestHealthRegen(RestPose.Lie)) * t.SatedRegen + t.MendRate,
+                StaminaRegen = t.StaminaRegen * Mathf.Max(1f, t.RestStaminaRegen(RestPose.Sit), t.RestStaminaRegen(RestPose.Lie)) * t.TorchStaminaRegen * t.SatedRegen,
                 TemperatureRate = Mathf.Max(t.WarmPerSecond, t.CoolPerSecond),
                 EffectDecay = Mathf.Max(1f, t.RestIllness(RestPose.Sit), t.RestIllness(RestPose.Lie)),
                 HandDrinkPerSecond = Mathf.Max(0f, pondSip) / HandDrinkSeconds,

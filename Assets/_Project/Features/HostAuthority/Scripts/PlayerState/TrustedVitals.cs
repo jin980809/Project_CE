@@ -9,7 +9,7 @@ namespace ProjectCE.Features.HostAuthority
     /// 그대로 믿으면 체력·포만감을 마음대로 채울 수 있다.
     ///
     /// 방장은 보고를 받을 때마다 직전 믿는 값에서 좋아질 수 있는 만큼만 따라간다.
-    /// - 체력·스태미나: 자연 회복 최대 속도까지. 쓰러졌다 깨어나면 깨어날 때 값까지.
+    /// - 체력·스태미나: 자연 회복(체력은 음식 회복 포함) 최대 속도까지. 쓰러졌다 깨어나면 깨어날 때 값까지.
     /// - 포만감·수분: 가방에서 음식·물이 빠진 만큼(<see cref="AddFood"/>). 수분은 물가에 있으면 손으로 떠 마신 만큼도.
     /// - 체온: 오르내리는 최대 속도까지.
     /// - 상태이상: 남은 시간이 쉬기 배율로 줄어드는 만큼. 출혈은 붕대·바닷물이 빠졌으면 바로 멎어도 된다.
@@ -21,8 +21,11 @@ namespace ProjectCE.Features.HostAuthority
     /// </summary>
     public sealed class TrustedVitals
     {
-        /// <summary>수치 최대값(체력·스태미나·포만감·수분 모두 100).</summary>
+        /// <summary>수치 최대값(체력·스태미나·피로).</summary>
         public const float Max = 100f;
+
+        /// <summary>포만감·수분 최대값(12-31). 생존 쪽 SurvivorHunger.Max·SurvivorThirst.Max와 같아야 한다.</summary>
+        public const float NeedMax = 120f;
 
         /// <summary>반올림·프레임 차이로 생기는 작은 차이는 넘긴다.</summary>
         public const float Slack = 1f;
@@ -107,16 +110,16 @@ namespace ProjectCE.Features.HostAuthority
                 if (now - _faintedAt < limits.FaintSeconds * .5f)
                     unexplained?.Add($"너무 빨리 깨어남 ({now - _faintedAt:0.#}초)");
                 next.Health = Up("체력", 0, reported.Health, limits.WakeHealth, unexplained);
-                next.Hunger = Up("포만감", was.Hunger, reported.Hunger, Math.Max(0, limits.WakeHunger - was.Hunger) + _hunger, unexplained);
-                next.Thirst = Up("수분", was.Thirst, reported.Thirst, Math.Max(0, limits.WakeThirst - was.Thirst) + _thirst, unexplained);
+                next.Hunger = Up("포만감", was.Hunger, reported.Hunger, Math.Max(0, limits.WakeHunger - was.Hunger) + _hunger, unexplained, NeedMax);
+                next.Thirst = Up("수분", was.Thirst, reported.Thirst, Math.Max(0, limits.WakeThirst - was.Thirst) + _thirst, unexplained, NeedMax);
                 next.Stamina = reported.Stamina;
             }
             else
             {
                 next.Health = Up("체력", was.Health, reported.Health, limits.HealthRegen * dt, unexplained);
                 next.Stamina = Up("스태미나", was.Stamina, reported.Stamina, limits.StaminaRegen * dt, unexplained);
-                next.Hunger = Up("포만감", was.Hunger, reported.Hunger, _hunger, unexplained);
-                next.Thirst = Up("수분", was.Thirst, reported.Thirst, _thirst, unexplained);
+                next.Hunger = Up("포만감", was.Hunger, reported.Hunger, _hunger, unexplained, NeedMax);
+                next.Thirst = Up("수분", was.Thirst, reported.Thirst, _thirst, unexplained, NeedMax);
                 next.Temperature = Toward("체온", was.Temperature, reported.Temperature, limits.TemperatureRate * dt, unexplained);
                 float decay = limits.EffectDecay * dt;
                 bool cured = now <= _cureUntil, slept = now <= _sleptUntil;
@@ -138,11 +141,11 @@ namespace ProjectCE.Features.HostAuthority
         }
 
         // 좋아진 양이 allow를 넘으면 allow까지만 믿는다.
-        private static float Up(string name, float was, float got, float allow, List<string> log)
+        private static float Up(string name, float was, float got, float allow, List<string> log, float max = Max)
         {
             if (got <= was + allow + Slack) return got;
             log?.Add($"{name} {was:0.#} → {got:0.#} (허용 +{allow:0.#})");
-            return Math.Min(Max, was + allow);
+            return Math.Min(max, was + allow);
         }
 
         // 체온은 양쪽 모두 최대 속도까지만 따라간다.
@@ -166,8 +169,8 @@ namespace ProjectCE.Features.HostAuthority
         {
             v.Health = Math.Min(Max, Math.Max(0, v.Health));
             v.Stamina = Math.Min(Max, Math.Max(0, v.Stamina));
-            v.Hunger = Math.Min(Max, Math.Max(0, v.Hunger));
-            v.Thirst = Math.Min(Max, Math.Max(0, v.Thirst));
+            v.Hunger = Math.Min(NeedMax, Math.Max(0, v.Hunger));
+            v.Thirst = Math.Min(NeedMax, Math.Max(0, v.Thirst));
             v.Bleeding = Math.Max(0, v.Bleeding);
             v.Venom = Math.Max(0, v.Venom);
             v.FoodPoisoning = Math.Max(0, v.FoodPoisoning);

@@ -115,24 +115,19 @@ namespace ProjectCE.Features.Survival
         [Header("상태이상 (12-21 결정, 상태이상·HUD 변경 전달)")]
         [Tooltip("중독이 지금 HP 끝에서부터 덮을 수 있는 최대 양. 초당 시트 HPLossPerSec씩 늘어나고, 풀리면 돌아온다.")]
         [SerializeField, Min(0f)] private float _poisonCoverMax = 30;
-        // 12-21 변경: 허기·탈수는 60부터 세 단계(화면에 포만감·수분 게이지가 없어 20 아래에서만 걸리면 걷기로 12분 뒤에야 드러났다).
-        // 시트에 단계 기준 열이 아직 없어 60·40은 코드 값. 3단계 기준(20)은 시트 SurvivalStat LowThreshold와 같은 값.
-        [Tooltip("포만감·수분이 이 값 아래면 허기·탈수 1단계(최대 스태미나만 막음).")]
-        [SerializeField, Min(0f)] private float _needStage1Below = 60;
-        [Tooltip("포만감·수분이 이 값 아래면 2단계(최대 스태미나만 더 막음).")]
-        [SerializeField, Min(0f)] private float _needStage2Below = 40;
-        [Tooltip("포만감·수분이 이 값 아래면 3단계(스태미나 회복 감소·소모 증가가 붙고 HP 자연 회복이 멈춘다).")]
+        // 12-31 플레이테스트: 최대 120, 100 아래부터 허기·탈수. 막는 최대 스태미나는 단계가 아니라 수치로 정하고 상한이 없다(NeedBlock).
+        [Tooltip("포만감·수분이 이 값 아래면 허기·탈수(아이콘과 막힌 칸이 보임). 둘 다 이 값 이상이면 포만감 상태(회복 배율).")]
+        [SerializeField, Min(1f)] private float _needBelow = 100;
+        [Tooltip("이 값 아래면 2단계(상태 글자만 세짐).")]
+        [SerializeField, Min(0f)] private float _needStrongBelow = 50;
+        [Tooltip("이 값 아래면 3단계(스태미나 회복 감소·소모 증가가 붙고 HP 자연 회복이 멈춘다).")]
         [SerializeField, Min(0f)] private float _needDebuffBelow = 20;
-        [Tooltip("허기 1·2·3단계에서 막는 최대 스태미나.")]
-        [SerializeField, Min(0f)] private float _hungerBlock1 = 10;
-        [SerializeField, Min(0f)] private float _hungerBlock2 = 20;
-        [SerializeField, Min(0f)] private float _hungerBlock = 30;
+        [Tooltip("흐린 시야·어지러움은 이 값 아래부터 서서히 나타난다.")]
+        [SerializeField, Min(0f)] private float _needVisionBelow = 60;
+        [Tooltip("포만감 상태(포만감·수분 모두 넉넉): 체력·스태미나 자연 회복 배율.")]
+        [SerializeField, Min(1f)] private float _satedRegen = 2;
         [Tooltip("허기 3단계: 스태미나 회복 배율.")]
         [SerializeField, Range(0f, 1f)] private float _hungryStaminaRegen = .6f;
-        [Tooltip("탈수 1·2·3단계에서 막는 최대 스태미나.")]
-        [SerializeField, Min(0f)] private float _thirstBlock1 = 5;
-        [SerializeField, Min(0f)] private float _thirstBlock2 = 10;
-        [SerializeField, Min(0f)] private float _thirstBlock = 20;
         [Tooltip("탈수 3단계: 스태미나 회복 배율.")]
         [SerializeField, Range(0f, 1f)] private float _thirstyStaminaRegen = .7f;
         [Tooltip("탈수 3단계: 스태미나 소모에 더하는 배율(0.4 = 1.4배). 겹치면 더한다.")]
@@ -141,14 +136,32 @@ namespace ProjectCE.Features.Survival
         [SerializeField, Range(0f, 1f)] private float _coldStaminaRegen = .4f;
         [Tooltip("고체온: 스태미나 소모에 더하는 배율(0.4 = 1.4배). 겹치면 더한다.")]
         [SerializeField, Min(0f)] private float _heatStaminaCost = .4f;
-        [Tooltip("피로: 하루(낮+밤) 동안 안 자면 초당 이만큼 최대 스태미나를 막는다.")]
-        [SerializeField, Min(0f)] private float _fatigueRate = .1f;
-        [Tooltip("피로가 막는 최대 양.")]
-        [SerializeField, Min(0f)] private float _fatigueMax = 30;
+        // 12-31: 하루(17분) 뒤 30까지 → 10분 뒤부터 가득(100)까지. 가득 차면 그 자리에서 잠든다.
+        [Tooltip("마지막으로 잔 뒤 이만큼(초) 지나면 피로가 쌓이기 시작한다.")]
+        [SerializeField, Min(1f)] private float _fatigueStartSeconds = 600;
+        [Tooltip("피로가 쌓이는 동안 초당 이만큼 최대 스태미나를 막는다.")]
+        [SerializeField, Min(0f)] private float _fatigueBuild = .1f;
+        [Tooltip("피로가 이 값을 넘으면 곧 잠든다고 알린다.")]
+        [SerializeField, Min(0f)] private float _fatigueWarn = 80;
+        [Tooltip("피로가 가득 차 잠드는 시간(초).")]
+        [SerializeField, Min(1f)] private float _dozeSeconds = 20;
+        [Tooltip("잠들었다 깨면 남는 피로 비율.")]
+        [SerializeField, Range(0f, 1f)] private float _dozeFatigueLeft = .5f;
         [Tooltip("가득 쌓인 피로가 침대에 누워 다 풀리는 데 걸리는 시간(초). 중간에 일어나도 줄어든 만큼 남는다. 시트 FatigueClearBed가 비었을 때만 쓴다.")]
         [SerializeField, Min(1f)] private float _bedRecoverSeconds = 60;
-        [Tooltip("피로·허기·탈수가 막는 양의 합은 최대 스태미나의 이 비율까지.")]
-        [SerializeField, Range(0f, 1f)] private float _blockedMax = .9f;
+        [Header("작업 스태미나 (12-31)")]
+        [Tooltip("나무·바위를 한 번 찍거나 땅을 한 번 팔 때 쓰는 스태미나.")]
+        [SerializeField, Min(0f)] private float _workStrikeStamina = 4;
+        [Tooltip("손질·건설·철거하는 동안 초당 쓰는 스태미나.")]
+        [SerializeField, Min(0f)] private float _workSteadyStamina = 2;
+
+        [Header("음식 회복 (12-31: 바로 차지 않고 서서히)")]
+        [Tooltip("먹은 음식의 HP가 차는 빠르기(초당).")]
+        [SerializeField, Min(.01f)] private float _mendRate = 1;
+        [Tooltip("아직 차지 않은 음식 회복량은 이만큼까지 쌓인다.")]
+        [SerializeField, Min(0f)] private float _mendMax = 30;
+        [Tooltip("맞으면 이만큼(초) 음식 회복이 멈춘다.")]
+        [SerializeField, Min(0f)] private float _mendHitPause = 3;
 
         [Tooltip("횃불을 손에 들고 있을 때 스태미나 회복 배율(GDD 5-1).")]
         [SerializeField, Min(1f)] private float _torchStaminaRegen = 2;
@@ -197,17 +210,20 @@ namespace ProjectCE.Features.Survival
         private static SurvivalStatRow Hydration => Tables.SurvivalStat[2002];
         private static SurvivalStatRow BodyTemp => Tables.SurvivalStat[2003];
 
-        /// <summary>시작 포만감(0~100).</summary>
-        public float StartHunger => Hundredth(Fullness.StartValue) ?? SurvivorHunger.Max;
-        /// <summary>걷기 기준으로 최대치가 0이 되는 시간(초) = 최대 ÷ 분당 감소 × 60.</summary>
-        public float HungerEmptySeconds => EmptySeconds(Fullness);
+        /// <summary>
+        /// 시작 포만감(0~120). 시트 최대치가 아직 100인 동안(12-31에 120으로 올림)은 가득 찬 채로 시작한다.
+        /// 옛 시작값 80을 그대로 쓰면 시작하자마자 배가 고프다. 시트가 120으로 바뀌면 시트 시작값을 쓴다.
+        /// </summary>
+        public float StartHunger => StartNeed(Fullness, SurvivorHunger.Max);
+        /// <summary>걷기 기준 초당 감소(시트 ChangePerMin).</summary>
+        public float HungerPerSecond => PerSecond(Fullness);
         public float StarveDamage => Fullness.HPLossPerSecValue ?? 0;
         /// <summary>'배가 고파요' 알림과 배고픔 디버프 경계(시트 LowThreshold).</summary>
         public float HungerLow => Hundredth(Fullness.LowThreshold) ?? 0;
 
-        /// <summary>시작 수분(0~100).</summary>
-        public float StartThirst => Hundredth(Hydration.StartValue) ?? SurvivorThirst.Max;
-        public float ThirstEmptySeconds => EmptySeconds(Hydration);
+        /// <summary>시작 수분(0~120). 규칙은 StartHunger와 같다.</summary>
+        public float StartThirst => StartNeed(Hydration, SurvivorThirst.Max);
+        public float ThirstPerSecond => PerSecond(Hydration);
         public float ParchDamage => Hydration.HPLossPerSecValue ?? 0;
         public float DayThirstScale => _dayThirstScale;
 
@@ -270,22 +286,38 @@ namespace ProjectCE.Features.Survival
         public float MeleeStamina => _meleeStamina;
 
         public float NeedDebuffBelow => _needDebuffBelow;
-        public float NeedStage1Below => _needStage1Below;
-        public float NeedStage2Below => _needStage2Below;
-        /// <summary>허기 단계(1~3)에서 막는 최대 스태미나. 0단계는 0.</summary>
-        public float HungerBlockAt(int stage) => stage >= 3 ? _hungerBlock : stage == 2 ? _hungerBlock2 : stage == 1 ? _hungerBlock1 : 0;
-        /// <summary>탈수 단계(1~3)에서 막는 최대 스태미나. 0단계는 0.</summary>
-        public float ThirstBlockAt(int stage) => stage >= 3 ? _thirstBlock : stage == 2 ? _thirstBlock2 : stage == 1 ? _thirstBlock1 : 0;
+        public float NeedBelow => _needBelow;
+        public float NeedStrongBelow => _needStrongBelow;
+        public float NeedVisionBelow => _needVisionBelow;
+        public float SatedRegen => _satedRegen;
+        /// <summary>
+        /// 포만감·수분이 이 값일 때 막는 최대 스태미나(0~100). 처음에는 조금, 0에 가까울수록 빨리 늘어 0이면 전부 막는다.
+        /// 곧게 늘리면 둘 다 50만 돼도 스태미나가 하나도 남지 않는다.
+        /// </summary>
+        public float NeedBlock(float value)
+        {
+            float lack = Mathf.Clamp01(1 - value / _needBelow);
+            return SurvivorStamina.Max * lack * lack;
+        }
         public float HungryStaminaRegen => _hungryStaminaRegen;
         public float ThirstyStaminaRegen => _thirstyStaminaRegen;
         public float ThirstyStaminaCost => _thirstyStaminaCost;
         public float ColdStaminaRegen => _coldStaminaRegen;
         public float HeatStaminaCost => _heatStaminaCost;
-        public float FatigueRate => _fatigueRate;
-        public float FatigueMax => _fatigueMax;
+        public float FatigueStartSeconds => _fatigueStartSeconds;
+        public float FatigueRate => _fatigueBuild;
+        /// <summary>피로는 스태미나 전체를 막을 수 있다.</summary>
+        public float FatigueMax => SurvivorStamina.Max;
+        public float FatigueWarn => _fatigueWarn;
+        public float DozeSeconds => _dozeSeconds;
+        public float DozeFatigueLeft => _dozeFatigueLeft;
+        public float WorkStrikeStamina => _workStrikeStamina;
+        public float WorkSteadyStamina => _workSteadyStamina;
+        public float MendRate => _mendRate;
+        public float MendMax => _mendMax;
+        public float MendHitPause => _mendHitPause;
         public float BedRecoverSeconds => Mathf.Max(1f, Hundredth(Tables.Config.FatigueClearBed) ?? _bedRecoverSeconds);
         public float TorchStaminaRegen => _torchStaminaRegen;
-        public float BlockedMax => _blockedMax;
 
         /// <summary>소금물(바닷물)로 씻으면 출혈 남은 시간에 곱하는 값(시트 StatusCure 4102, 5000 = 0.5).</summary>
         public float SeaWashRemain => Tables.StatusCure[4102].ValueValue / 100f;
@@ -310,12 +342,10 @@ namespace ProjectCE.Features.Survival
 
         private static float? Hundredth(int? value) => value.HasValue ? value.Value / 100f : (float?)null;
 
-        private static float EmptySeconds(SurvivalStatRow stat)
-        {
-            float perMinute = stat.ChangePerMin ?? 0;
-            // 분당 감소가 비어 있거나 0이면 닳지 않게 아주 긴 시간을 준다(0으로 나누지 않도록).
-            return perMinute > 0 ? (stat.MaxValue ?? 10000) / perMinute * 60f : float.MaxValue;
-        }
+        private static float PerSecond(SurvivalStatRow stat) => (stat.ChangePerMin ?? 0) / 100f / 60f;
+
+        private static float StartNeed(SurvivalStatRow stat, float max) =>
+            Hundredth(stat.MaxValue) >= max ? Hundredth(stat.StartValue) ?? max : max;
 
         /// <summary>에셋을 넣지 않은 씬에서 쓰는 기본값 수치표.</summary>
         public static SurvivalTuning CreateDefault()

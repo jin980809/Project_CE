@@ -37,17 +37,27 @@ namespace ProjectCE.Features.Hunting
                 if (!on) Vitals.Warmth.Restore(rules.StartTemperature);
                 else Vitals.Warmth.Restore(condition == SurvivalCondition.Cold ? rules.HypothermiaAt - DebugTemperaturePast : rules.HyperthermiaAt + DebugTemperaturePast);
             }
-            else if (condition == SurvivalCondition.Fatigue) Vitals.DebugFatigue(on);
+            else if (condition == SurvivalCondition.Fatigue) Vitals.DebugFatigue(on ? Vitals.Tuning.FatigueWarn : 0);
             else return;
             DebugVitalsCount++;
         }
 
-        /// <summary>포만감·수분을 이 값(0~100)으로 맞춘다.</summary>
+        /// <summary>포만감·수분을 이 값(0~120)으로 맞춘다.</summary>
         public void DebugSetNeeds(float hunger, float thirst)
         {
             if (!DebugVitalsReady) return;
             Hunger.Reset(hunger);
             Thirst.Reset(thirst);
+            DebugVitalsCount++;
+        }
+
+        public float DebugFatigue => Vitals.Fatigue;
+
+        /// <summary>피로를 이 값(0~100)으로 맞춘다. 100이면 바로 그 자리에서 잠든다.</summary>
+        public void DebugSetFatigue(float value)
+        {
+            if (!DebugVitalsReady) return;
+            Vitals.DebugFatigue(value);
             DebugVitalsCount++;
         }
 

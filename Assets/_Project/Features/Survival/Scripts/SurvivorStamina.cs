@@ -51,8 +51,16 @@ namespace ProjectCE.Features.Survival
             }
             sinceRun += dt;
             if (sinceRun >= tuning.StaminaRegenDelay) Current = Mathf.Min(Room, Current + tuning.StaminaRegen * regenScale * dt);
-            if (Exhausted && Current >= tuning.ExhaustRecover) Exhausted = false;
+            // 막힌 칸 때문에 남은 자리가 없으면 달리지 않아도 지친 상태다.
+            if (Current <= 0) Exhausted = true;
+            else if (Exhausted && Current >= RecoverAt) Exhausted = false;
         }
+
+        // 지친 뒤 다시 움직일 수 있는 양. 많이 막혀 ExhaustRecover까지 찰 수 없으면 남은 자리의 절반으로 낮춘다(영영 풀리지 않게).
+        float RecoverAt => Mathf.Max(1, Mathf.Min(tuning.ExhaustRecover, Room * .5f));
+
+        // 작업(벌목·건설·손질 등)하는 동안 매 프레임 부른다. 회복이 빨라 멈추지 않으면 쓴 만큼 바로 다시 찬다(12-31).
+        public void HoldRegen() => sinceRun = 0;
 
         // 칼 휘두르기·점프처럼 한 번에 쓰는 양(초당 소모는 dt를 곱해 넘긴다). 남은 만큼만 빠지고, 0이 되면 지친다. 회복은 잠시 뒤부터.
         public void Spend(float amount)

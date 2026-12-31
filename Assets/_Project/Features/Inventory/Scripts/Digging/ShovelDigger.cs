@@ -108,6 +108,7 @@ namespace ProjectCE.Features.Inventory
                 if (_progress < 1f) return;
                 var stump = _stump;
                 StopDig();
+                _worker?.SpendStrike();
                 if (stump != null)
                 {
                     // 그사이 다른 사람이 파냈으면 아무 일도 없다.
@@ -163,6 +164,11 @@ namespace ProjectCE.Features.Inventory
                 _canDigHere = can;
             }
             if (!start) return;
+            if (_worker != null && _worker.Tired)
+            {
+                ShowMessage("지쳤어요. 잠깐 쉬었다가 하세요");
+                return;
+            }
             _filling = soil;
             _stump = root;
             _spot = spot;
