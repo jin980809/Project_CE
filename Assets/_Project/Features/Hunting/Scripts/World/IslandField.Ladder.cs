@@ -110,13 +110,13 @@ namespace ProjectCE.Features.Hunting
             HuntInput.ConsumeInteract();
         }
 
-        // 연료통을 든 채 사다리에 다가서면 왜 못 타는지 한 번 알린다. 멀어졌다 다시 오면 또 알린다.
+        // 연료통이나 요리를 든 채 사다리에 다가서면 왜 못 타는지 한 번 알린다. 멀어졌다 다시 오면 또 알린다.
         bool fuelLadderTold;
 
         void TellFuelLadder()
         {
-            bool blocked = PlayerFocus.FuelCanHeld && !Health.Fainted && NearestLadder(out _) != null;
-            if (blocked && !fuelLadderTold) camp.Notify("연료통을 들고는 사다리를 탈 수 없어요");
+            bool blocked = PlayerFocus.LoadHeld && !Health.Fainted && NearestLadder(out _) != null;
+            if (blocked && !fuelLadderTold) camp.Notify((PlayerFocus.DishHeld ? "요리를" : "연료통을") + " 들고는 사다리를 탈 수 없어요");
             fuelLadderTold = blocked;
         }
 
@@ -232,7 +232,7 @@ namespace ProjectCE.Features.Hunting
                 return;
             }
             // 손을 놓친다: 맞아 비틀거림·기절·경직·물. 잡는 순간 연료통을 들게 됐을 때도.
-            if (Stunned || swimming || Resting || PlayerFocus.FuelCanHeld)
+            if (Stunned || swimming || Resting || PlayerFocus.LoadHeld)
             {
                 LetGoLadder();
                 return;

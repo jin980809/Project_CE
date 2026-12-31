@@ -6,7 +6,8 @@ namespace ProjectCE.Features.Survival
 {
     /// <summary>
     /// 출혈 중인 생존자가 바닥에 남기는 핏자국(A-07).
-    /// 걸으면 일정 걸음마다 작은 방울이, 멈춰 서 있으면 같은 자리에 조금 더 큰 방울이 떨어지고, 시간이 지나면 흐려져 사라진다.
+    /// 걸으면 일정 걸음마다 작은 방울이, 멈춰 서 있으면 같은 자리에 조금 더 큰 방울이 떨어진다.
+    /// 시간이 지나면 갈색으로 마르고, 가장자리부터 땅에 스며들며 사라진다(12-31, 모양은 BloodDrop 셰이더).
     /// 핏방울마다 오브젝트를 만들지 않고 메시 하나에 모아 한 번에 그린다(방울이 많아도 드로우콜 1개).
     /// 지금은 화면 표시용이다. 짐승이 냄새로 따라오는 규칙 같은 것을 붙일 때는 Drops 위치를 읽으면 된다.
     /// </summary>
@@ -14,8 +15,14 @@ namespace ProjectCE.Features.Survival
     {
         // 수치는 아직 기획 확정 전이라 임시값. 확정되면 SurvivalTuning으로 옮긴다.
         const int MaxDrops = 160;
-        const float DefaultLifeSeconds = 120f;
-        const float FadeSeconds = 30f;
+        // 12-31 플레이테스트: 보이는 시간을 120 → 60초로 줄였다.
+        const float DefaultLifeSeconds = 60f;
+        // 늑대가 맡는 냄새는 눈에 안 보이게 된 뒤에도 예전만큼 남는다(보이는 시간만 줄이고 늑대 추적은 그대로 두려고).
+        const float ScentSeconds = 120f;
+        // 보이는 시간 가운데 갈색으로 다 마르는 때와 스며들기 시작하는 때(비율).
+        const float DriedAt = .6f, SoakFrom = .55f;
+        // 셰이더의 큰 얼룩은 사각형의 일부라, 방울 크기가 예전과 비슷해 보이게 사각형을 키운다(BloodDrop의 EXTENT와 짝).
+        const float QuadScale = 2.7f;
         const float WalkSpacing = .7f;
         const float IdleInterval = 2.2f;
         const float RefreshInterval = .5f;
@@ -37,9 +44,10 @@ namespace ProjectCE.Features.Survival
         readonly List<Vector3> vertices = new List<Vector3>(MaxDrops * 4);
         readonly List<Vector2> uvs = new List<Vector2>(MaxDrops * 4);
         readonly List<Color> colors = new List<Color>(MaxDrops * 4);
+        readonly List<Vector3> normals = new List<Vector3>(MaxDrops * 4);
         readonly int[] triangles = new int[MaxDrops * 6];
         readonly int groundMask;
-        // 방울이 남아 있는 시간(초). 손질한 자리 피 웅덩이(CarcassRemains)처럼 더 오래 남길 때 생성자에서 바꾼다.
+        // 방울이 보이는 시간(초). 손질한 자리 피 웅덩이(CarcassRemains)처럼 더 오래 남길 때 생성자에서 바꾼다.
         readonly float lifeSeconds;
         readonly GameObject holder;
         readonly Mesh mesh;
@@ -56,7 +64,7 @@ namespace ProjectCE.Features.Survival
         public BloodTrail(int groundMask, float lifeSeconds = DefaultLifeSeconds)
         {
             this.groundMask = groundMask;
-            this.lifeSeconds = Mathf.Max(FadeSeconds, lifeSeconds);
+            this.lifeSeconds = Mathf.Max(1f, lifeSeconds);
             // 이미 판 자리는 지울 것이 없다(새로 생긴 핏자국이 옛 구덩이 바닥에 있어도 그대로 둔다).
             seenDigs = TerrainDig.Current?.Digs?.Count ?? 0;
             for (int i = 0; i < MaxDrops; i++)
@@ -83,7 +91,7 @@ namespace ProjectCE.Features.Survival
             renderer.enabled = material != null;
         }
 
-        /// <summary>바닥에 남은 핏방울 수.</summary>
+        /// <summary>바닥에 남은 핏방울 수(보이지 않고 냄새만 남은 것 포함).</summary>
         public int Count => drops.Count;
 
         /// <summary>
@@ -241,9 +249,9 @@ namespace ProjectCE.Features.Survival
                     dirty = true;
                     continue;
                 }
-                if (d.Attached && d.Surface.localToWorldMatrix != d.SurfacePose) dirty = true;
+                if (d.Attached && d.Age < lifeSeconds && d.Surface.localToWorldMatrix != d.SurfacePose) dirty = true;
                 d.Age += dt;
-                if (d.Age >= lifeSeconds)
+                if (d.Age >= Mathf.Max(lifeSeconds, ScentSeconds))
                 {
                     // 오래된 것이 앞에 있으므로 여기서부터 앞쪽은 모두 지운다.
                     drops.RemoveRange(0, i + 1);
@@ -252,7 +260,7 @@ namespace ProjectCE.Features.Survival
                 }
                 drops[i] = d;
             }
-            // 흐려지는 정도는 자주 바꿀 필요가 없어 0.5초마다 메시를 다시 만든다.
+            // 마르고 스며드는 정도는 자주 바꿀 필요가 없어 0.5초마다 메시를 다시 만든다.
             refresh -= dt;
             if (dirty || refresh <= 0f) Rebuild();
         }
@@ -264,18 +272,23 @@ namespace ProjectCE.Features.Survival
             vertices.Clear();
             uvs.Clear();
             colors.Clear();
+            normals.Clear();
+            int seen = 0;
             for (int i = 0; i < drops.Count; i++)
             {
                 var d = drops[i];
+                if (d.Age >= lifeSeconds) continue;
+                seen++;
                 var pose = d.Attached ? d.Surface.localToWorldMatrix : Matrix4x4.identity;
                 d.SurfacePose = pose;
                 drops[i] = d;
                 var rotation = Quaternion.FromToRotation(Vector3.up, d.Normal) * Quaternion.Euler(0, d.Angle, 0);
-                var right = rotation * Vector3.right * d.Size;
-                var forward = rotation * Vector3.forward * d.Size;
+                var right = rotation * Vector3.right * (d.Size * QuadScale);
+                var forward = rotation * Vector3.forward * (d.Size * QuadScale);
                 var center = d.Position + d.Normal * .015f;
-                float alpha = Mathf.Clamp01((lifeSeconds - d.Age) / FadeSeconds);
-                var color = new Color(0, 0, d.Seed, alpha);
+                float old = d.Age / lifeSeconds;
+                var color = new Color(Mathf.Clamp01(old / DriedAt), Mathf.InverseLerp(SoakFrom, 1, old), d.Seed, 1);
+                var normal = pose.MultiplyVector(d.Normal).normalized;
                 vertices.Add(pose.MultiplyPoint3x4(center - right - forward));
                 vertices.Add(pose.MultiplyPoint3x4(center - right + forward));
                 vertices.Add(pose.MultiplyPoint3x4(center + right + forward));
@@ -284,14 +297,19 @@ namespace ProjectCE.Features.Survival
                 uvs.Add(new Vector2(0, 1));
                 uvs.Add(new Vector2(1, 1));
                 uvs.Add(new Vector2(1, 0));
-                for (int k = 0; k < 4; k++) colors.Add(color);
+                for (int k = 0; k < 4; k++)
+                {
+                    colors.Add(color);
+                    normals.Add(normal);
+                }
             }
             mesh.Clear();
-            if (drops.Count == 0) return;
+            if (seen == 0) return;
             mesh.SetVertices(vertices);
+            mesh.SetNormals(normals);
             mesh.SetUVs(0, uvs);
             mesh.SetColors(colors);
-            mesh.SetIndices(triangles, 0, drops.Count * 6, MeshTopology.Triangles, 0);
+            mesh.SetIndices(triangles, 0, seen * 6, MeshTopology.Triangles, 0);
         }
     }
 }

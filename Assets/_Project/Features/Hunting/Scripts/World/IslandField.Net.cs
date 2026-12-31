@@ -44,7 +44,7 @@ namespace ProjectCE.Features.Hunting
         /// <summary>쓰러진 몸을 줍거나 손질하려 한다(번호).</summary>
         public event Action<long> ClaimRequested;
         /// <summary>모두(멀티일 때): 내가 손질을 끝내 그 자리에 뼈·피 웅덩이를 남겼다(사체 가운데, 크기, 모양 시드).</summary>
-        public event Action<Vector3, float, int, CarcassRemains.Kind> RemainsLeft;
+        public event Action<Vector3, float, int, CarcassRemains.Kind, bool> RemainsLeft;
 
         readonly List<WildlifePeer> peers = new List<WildlifePeer>();
         readonly Dictionary<long, object> netAnimals = new Dictionary<long, object>();
@@ -139,7 +139,11 @@ namespace ProjectCE.Features.Hunting
         bool GoreMe(Vector3 from, Vector3 push, float damage, bool charge)
         {
             if (!Gore(from, push, damage)) return false;
-            if (charge) FuelCanRelease.DropMine?.Invoke();
+            if (charge)
+            {
+                FuelCanRelease.DropMine?.Invoke();
+                if (dishCarrier != null) dishCarrier.DropNow();
+            }
             return true;
         }
 
@@ -253,20 +257,18 @@ namespace ProjectCE.Features.Hunting
         {
             position = default;
             if (!netAnimals.TryGetValue(id, out var animal)) return false;
-            Transform body = animal is Hare h ? h.body : animal is FieldRat r ? r.Body : animal is FieldBoar b ? b.Body
-                : animal is FieldWolf w ? w.Body : animal is FieldDeer d ? d.Body : animal is FieldWolfPup p ? p.Body
-                : animal is PackCritters.Critter sc ? sc.Body : animal is TreeCritters.Critter tc ? tc.Root : null;
+            var body = BodyOf(animal);
             if (body == null) return false;
             position = body.position;
             return true;
         }
 
-        /// <summary>방장 장부용: 이 동물을 손질하면 가방에 들어오는 것. 모르는 번호면 false.</summary>
+        /// <summary>방장 장부용: 이 동물을 손질하면 나오는 것(썩은 정도 반영). 모르는 번호면 false.</summary>
         public bool TryGetButcherYield(long id, List<(ResourceType Type, int Amount)> into)
         {
             into.Clear();
             if (!netAnimals.TryGetValue(id, out var animal)) return false;
-            foreach (var (item, amount) in ButcherYield(animal)) into.Add((item, amount));
+            AddLedgerYield(animal, into);
             return true;
         }
 
@@ -385,6 +387,13 @@ namespace ProjectCE.Features.Hunting
                 list.Add(new WildlifeAnimal { Id = c.netId, Kind = c.chicken ? WildlifeKind.Chicken : WildlifeKind.Bird, Dead = c.Dead,
                     Position = c.falling ? c.land : c.Root.position, Rotation = c.Root.rotation });
             }
+            for (int i = 0; i < list.Count; i++)
+            {
+                var a = list[i];
+                if (!a.Dead || !netAnimals.TryGetValue(a.Id, out var body)) continue;
+                a.DeadAge = RotAge(body);
+                list[i] = a;
+            }
             if (packCritters == null) return;
             packCritters.CollectSharks(netSharks);
             foreach (var s in netSharks)
@@ -461,7 +470,9 @@ namespace ProjectCE.Features.Hunting
             }
             netAnimals[a.Id] = animal;
             // 이미 쓰러진 몸이면 그 자리에 쓰러뜨린다(살짝 아래로 미는 정도).
-            if (a.Dead) KillRemote(a.Id, Vector3.down * .01f, a.Position);
+            if (!a.Dead) return;
+            KillRemote(a.Id, Vector3.down * .01f, a.Position);
+            if (a.Kind != WildlifeKind.Shark) SetRotAge(animal, a.DeadAge);
         }
 
         /// <summary>참가자: 방장 쪽 위치·방향.</summary>
@@ -865,15 +876,15 @@ namespace ProjectCE.Features.Hunting
         // ---- 손질한 자리에 남는 뼈·피 웅덩이(CarcassRemains)
 
         // 내 화면에 남기고, 멀티면 다른 사람에게도 알린다. 시드를 같이 보내 모든 화면에서 같은 모양이 나온다.
-        void LeaveRemains(Vector3 point, float size, CarcassRemains.Kind kind)
+        void LeaveRemains(Vector3 point, float size, CarcassRemains.Kind kind, bool dry = false)
         {
             int seed = UnityEngine.Random.Range(1, int.MaxValue);
-            remains?.Leave(point, size, seed, kind);
-            if (wildlifeRole != WildlifeRole.Solo) RemainsLeft?.Invoke(point, size, seed, kind);
+            remains?.Leave(point, size, seed, kind, 0, dry);
+            if (wildlifeRole != WildlifeRole.Solo) RemainsLeft?.Invoke(point, size, seed, kind, dry);
         }
 
         /// <summary>모두: 다른 사람이 손질한 자리(또는 늦게 들어왔을 때 이미 남아 있던 것, age초 지남)에 뼈·피 웅덩이를 남긴다.</summary>
-        public void ApplyRemains(Vector3 point, float size, int seed, CarcassRemains.Kind kind, float age = 0) => remains?.Leave(point, size, seed, kind, age);
+        public void ApplyRemains(Vector3 point, float size, int seed, CarcassRemains.Kind kind, float age = 0, bool dry = false) => remains?.Leave(point, size, seed, kind, age, dry);
 
         /// <summary>방장: 늦게 들어온 사람에게 보낼, 지금 남아 있는 뼈 무더기.</summary>
         public void CollectRemains(List<CarcassRemains.Entry> list)

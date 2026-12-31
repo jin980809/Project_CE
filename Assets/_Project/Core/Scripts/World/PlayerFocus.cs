@@ -106,6 +106,12 @@ namespace ProjectCE.Core
         /// </summary>
         public static bool FuelCanHeld { get; set; }
 
+        /// <summary>요리를 두 손으로 들고 있거나 드는 중(사냥 쪽이 적음). 연료통과 같은 것들이 막히고 같은 만큼 느려진다(12-31).</summary>
+        public static bool DishHeld { get; set; }
+
+        /// <summary>연료통이나 요리를 두 손으로 들고 있음.</summary>
+        public static bool LoadHeld => FuelCanHeld || DishHeld;
+
         /// <summary>내가 헤엄치는 깊이의 물에 있음(사냥 쪽이 적음). 연료통을 든 채로는 헤엄칠 수 없어 통을 놓친다(GDD 4-1).</summary>
         public static bool Swimming { get; set; }
 
@@ -115,8 +121,8 @@ namespace ProjectCE.Core
         /// <summary>쓰러진 동료가 손 닿는 앞에 있거나 깨우는 중(사냥 쪽이 적음). 그동안 E는 동료 구조 것이다.</summary>
         public static bool AllyTargeted { get; set; }
 
-        /// <summary>연료통이나 동료를 들어 두 손이 다 찼음. 퀵슬롯·조준·점프·채집을 하지 않는다(달리기는 연료통이면 된다).</summary>
-        public static bool HandsFull => FuelCanHeld || AllyHeld;
+        /// <summary>연료통·요리나 동료를 들어 두 손이 다 찼음. 퀵슬롯·조준·점프·채집을 하지 않는다(달리기는 연료통·요리면 된다).</summary>
+        public static bool HandsFull => LoadHeld || AllyHeld;
 
         /// <summary>사다리에 매달림·뗏목에 탐·누움(사냥 쪽이 적음). 그동안 다른 대상은 E를 받지 않는다.</summary>
         public static bool PoseHeld { get; set; }
@@ -127,7 +133,7 @@ namespace ProjectCE.Core
         /// </summary>
         public static bool InteractTaken
         {
-            get => _interactTaken || AllyHeld || AllyTargeted || FuelCanHeld || PoseHeld || CursorWanted || Typing;
+            get => _interactTaken || AllyHeld || AllyTargeted || LoadHeld || PoseHeld || CursorWanted || Typing;
             set => _interactTaken = value;
         }
 
@@ -141,6 +147,7 @@ namespace ProjectCE.Core
             _cancelFrame = -10;
             TorchHeld = false;
             FuelCanHeld = false;
+            DishHeld = false;
             Swimming = false;
             InteractTaken = false;
             AllyHeld = false;

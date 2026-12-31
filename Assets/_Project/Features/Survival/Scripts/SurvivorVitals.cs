@@ -80,14 +80,17 @@ namespace ProjectCE.Features.Survival
 
         // ── 12-21 상태이상 8종 중 수치로 정해지는 것(허기·탈수·저체온·고체온·피로) ──
 
-        // 12-21 변경: 허기·탈수는 60·40·20 아래 세 단계. 1·2단계는 최대 스태미나만 막고, 회복 감소·소모 증가·HP 자연 회복 멈춤은 3단계(20 아래)만.
-        // 값이 오르내리면 단계도 그대로 따라간다(먹거나 마시면 바로 내려가고 60 이상이면 풀림).
+        // 12-31: 100 아래부터 허기·탈수. 막는 스태미나는 수치에 따라 끝까지 늘고(NeedBlock), 회복 감소·소모 증가·HP 자연 회복 멈춤은 3단계(20 아래)만.
+        // 값이 오르내리면 단계도 그대로 따라간다(먹거나 마시면 바로 내려가고 100 이상이면 풀림).
 
-        /// <summary>허기 단계: 0(없음), 1(포만감 60 아래), 2(40 아래), 3(20 아래).</summary>
+        /// <summary>허기 단계: 0(없음), 1(포만감 100 아래), 2(50 아래), 3(20 아래).</summary>
         public int HungerStage => NeedStage(Hunger.Current);
 
-        /// <summary>탈수 단계: 0(없음), 1(수분 60 아래), 2(40 아래), 3(20 아래).</summary>
+        /// <summary>탈수 단계: 0(없음), 1(수분 100 아래), 2(50 아래), 3(20 아래).</summary>
         public int ThirstStage => NeedStage(Thirst.Current);
+
+        /// <summary>포만감 상태(12-31): 포만감·수분이 모두 100 이상이면 체력·스태미나 자연 회복이 빨라진다.</summary>
+        public bool Sated => Health.Alive && !Hungry && !Thirsty;
 
         /// <summary>허기 1단계 이상(아이콘·막힌 구간이 보임).</summary>
         public bool Hungry => HungerStage > 0;
@@ -101,13 +104,19 @@ namespace ProjectCE.Features.Survival
         /// <summary>탈수 3단계: 스태미나 회복이 느려지고 소모가 늘고 HP 자연 회복이 멈춘다.</summary>
         public bool Dehydrated => ThirstStage >= 3;
 
-        int NeedStage(float value) => value < Tuning.NeedDebuffBelow ? 3 : value < Tuning.NeedStage2Below ? 2 : value < Tuning.NeedStage1Below ? 1 : 0;
+        int NeedStage(float value) => value < Tuning.NeedDebuffBelow ? 3 : value < Tuning.NeedStrongBelow ? 2 : value < Tuning.NeedBelow ? 1 : 0;
 
         public bool Cold => Warmth.Condition == SurvivorTemperature.State.Hypothermia;
         public bool Hot => Warmth.Condition == SurvivorTemperature.State.Hyperthermia;
 
-        /// <summary>피로가 막은 최대 스태미나(0 ~ FatigueMax). 하루 동안 안 자면 쌓인다.</summary>
+        /// <summary>피로가 막은 최대 스태미나(0 ~ FatigueMax). FatigueStartSeconds 동안 안 자면 쌓인다.</summary>
         public float Fatigue { get; private set; }
+
+        /// <summary>피로가 가득 차 더 버틸 수 없다. 부르는 쪽(IslandField.Doze)이 그 자리에서 재운다.</summary>
+        public bool WornOut => Fatigue >= Tuning.FatigueMax;
+
+        /// <summary>쓰러져 잠들었다 깼다. 피로가 일부 남아 침대에서 자지 않으면 곧 다시 잠든다.</summary>
+        public void WakeFromDoze() => Fatigue = Mathf.Min(Fatigue, Tuning.FatigueMax * Tuning.DozeFatigueLeft);
 
         // 켜진 횃불을 손에 들고 있는지(TickNeeds가 적음).
         bool torchHeld;
@@ -115,16 +124,16 @@ namespace ProjectCE.Features.Survival
         // 마지막으로 잔 뒤 깨어 있던 시간(초)과 지금 침대에 누워 있던 시간(초).
         float awake;
 
-        /// <summary>피로·허기·탈수가 막은 스태미나. 오른쪽 끝부터 피로, 허기, 탈수 순으로 채우고 합은 최대치의 BlockedMax까지.</summary>
+        /// <summary>피로·허기·탈수가 막은 스태미나. 오른쪽 끝부터 피로, 허기, 탈수 순으로 채우고 합은 최대치까지(12-31: 하나만으로도 전부 막을 수 있다).</summary>
         public void StaminaBlocks(out float fatigue, out float hunger, out float thirst)
         {
-            float room = SurvivorStamina.Max * Tuning.BlockedMax;
+            float room = SurvivorStamina.Max;
             fatigue = Mathf.Min(Fatigue, room);
-            hunger = Mathf.Min(Tuning.HungerBlockAt(HungerStage), room - fatigue);
-            thirst = Mathf.Min(Tuning.ThirstBlockAt(ThirstStage), room - fatigue - hunger);
+            hunger = Mathf.Min(Tuning.NeedBlock(Hunger.Current), room - fatigue);
+            thirst = Mathf.Min(Tuning.NeedBlock(Thirst.Current), room - fatigue - hunger);
         }
 
-        /// <summary>HUD 아이콘으로 띄우는 상태이상 8종.</summary>
+        /// <summary>HUD 아이콘으로 띄우는 상태(상태이상 8종과 포만감 상태).</summary>
         public SurvivalCondition Conditions
         {
             get
@@ -139,6 +148,7 @@ namespace ProjectCE.Features.Survival
                 if (Fatigue > 0) c |= SurvivalCondition.Fatigue;
                 if (Hungry) c |= SurvivalCondition.Hunger;
                 if (Thirsty) c |= SurvivalCondition.Thirst;
+                if (Sated) c |= SurvivalCondition.Sated;
                 return c;
             }
         }
@@ -146,7 +156,7 @@ namespace ProjectCE.Features.Survival
         /// <summary>스태미나 회복 배율. 쉬거나 횃불을 들고 있으면 빨라지고, 허기·탈수·저체온이면 곱해서 느려진다(겹치면 0.6 × 0.4처럼).</summary>
         public float StaminaRegenScale(RestPose pose) => Tuning.RestStaminaRegen(pose)
             * (Starving ? Tuning.HungryStaminaRegen : 1) * (Dehydrated ? Tuning.ThirstyStaminaRegen : 1) * (Cold ? Tuning.ColdStaminaRegen : 1)
-            * (torchHeld ? Tuning.TorchStaminaRegen : 1);
+            * (torchHeld ? Tuning.TorchStaminaRegen : 1) * (Sated ? Tuning.SatedRegen : 1);
 
         /// <summary>스태미나 소모 배율. 고체온·탈수의 증가분은 더한다(둘 다면 1.8배).</summary>
         public float StaminaCostScale => 1 + (Hot ? Tuning.HeatStaminaCost : 0) + (Dehydrated ? Tuning.ThirstyStaminaCost : 0);
@@ -180,12 +190,13 @@ namespace ProjectCE.Features.Survival
             Hunger.Tick(dt, activity);
             Thirst.Tick(dt, activity * (night ? 1 : Tuning.DayThirstScale));
             Effects.Tick(dt, Tuning.RestIllness(pose));
+            Effects.FitVenom(Health.Current);
             Warmth.Tick(dt, night, nearFire, torchHeld, warmTorch, cover, weather, clothing, inWater);
             TickFatigue(dt, inBed);
             Health.Drain((Hunger.HealthDrain + Thirst.HealthDrain + Warmth.HealthDrain + Effects.HealthDrain) * dt);
             Health.Cover(Effects.PoisonCover);
             Health.NoRegen = Starving || Dehydrated || Warmth.Abnormal || Effects.BlocksRegen;
-            Health.RegenScale = Tuning.RestHealthRegen(pose);
+            Health.RegenScale = Tuning.RestHealthRegen(pose) * (Sated ? Tuning.SatedRegen : 1);
 
             StaminaBlocks(out float fatigue, out float hunger, out float thirst);
             Stamina.Blocked = fatigue + hunger + thirst;
@@ -193,7 +204,7 @@ namespace ProjectCE.Features.Survival
             Stamina.CostScale = StaminaCostScale;
         }
 
-        // 하루(낮+밤) 동안 침대에서 안 자면 피로가 초당 FatigueRate씩 쌓인다. 침대에 누우면 BedRecoverSeconds에 걸쳐 풀린다.
+        // FatigueStartSeconds 동안 침대에서 안 자면 피로가 초당 FatigueRate씩 쌓인다. 침대에 누우면 BedRecoverSeconds에 걸쳐 풀린다.
         // 맨바닥에서는 풀리지 않는다(GDD 5-4).
         void TickFatigue(float dt, bool inBed)
         {
@@ -202,11 +213,11 @@ namespace ProjectCE.Features.Survival
                 // 깨어 있던 시간도 같은 비율로 줄인다. 그러지 않으면 일어나자마자 피로가 다시 쌓인다.
                 float part = dt / Tuning.BedRecoverSeconds;
                 Fatigue = Mathf.Max(0, Fatigue - Tuning.FatigueMax * part);
-                awake = Mathf.Max(0, Mathf.Min(awake, WorldClock.CycleSeconds) - WorldClock.CycleSeconds * part);
+                awake = Mathf.Max(0, Mathf.Min(awake, Tuning.FatigueStartSeconds) - Tuning.FatigueStartSeconds * part);
                 return;
             }
             awake += dt;
-            if (awake >= WorldClock.CycleSeconds) Fatigue = Mathf.Min(Tuning.FatigueMax, Fatigue + Tuning.FatigueRate * dt);
+            if (awake >= Tuning.FatigueStartSeconds) Fatigue = Mathf.Min(Tuning.FatigueMax, Fatigue + Tuning.FatigueRate * dt);
         }
 
         /// <summary>침대에서 자고 아침에 일어났다: 피로·출혈·중독이 없어진다. 골절과 체력은 그대로(12-23 사용자).</summary>
@@ -219,11 +230,11 @@ namespace ProjectCE.Features.Survival
         }
 
 #if UNITY_EDITOR
-        /// <summary>테스트 창: 피로를 끝까지 쌓거나 없앤다.</summary>
-        public void DebugFatigue(bool on)
+        /// <summary>테스트 창: 피로를 이 값(0~100)으로 맞춘다. 0이면 막 잔 상태.</summary>
+        public void DebugFatigue(float value)
         {
-            Fatigue = on ? Tuning.FatigueMax : 0;
-            awake = on ? WorldClock.CycleSeconds : 0;
+            Fatigue = Mathf.Clamp(value, 0, Tuning.FatigueMax);
+            awake = value > 0 ? Tuning.FatigueStartSeconds : 0;
         }
 #endif
 

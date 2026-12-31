@@ -31,11 +31,8 @@ namespace ProjectCE.Features.Hunting
         const float FallPush = .6f, FallCarry = 1.2f, FallGravity = 9.8f, DieSeconds = .8f;
         // 떨어질 곳이 지금보다 이만큼(m) 넘게 높으면 머리 위 절벽·바위 윗면을 찾은 것이라 쓰지 않는다.
         const float FallRise = .3f;
-        // 처음 채울 때 시작 자리에서 NearStart(m) 안에 둘 마릿수. 섬이 넓어 고르게만 흩으면 첫날 한 마리도 못 만난다.
-        const int StartBirds = 4;
-        const float NearStart = 120, StartClear = 20, BirdApart = 25;
-        // 아침에 다시 채울 때 사람에게서 이만큼(m) 떨어진 자리에 둔다(눈앞에서 튀어나오지 않게).
-        const float RefillClear = 40;
+        // 새로 앉힐 때 되도록 다른 새와 떨어뜨리는 거리(m).
+        const float BirdApart = 25;
         // 참가자 화면이 방장 위치를 따라가는 빠르기와, 바로 옮기는 거리.
         const float FollowSharpness = 12, FollowSnap = 8;
 
@@ -49,38 +46,19 @@ namespace ProjectCE.Features.Hunting
             foreach (var p in list) perches.Add(new Perch { seat = p.Seat, island = p });
         }
 
-        internal bool HasPerches => perches.Count > 0;
-
-        internal int LivingBirds
+        internal int CountFeathered(Vector3 around, float radius, bool chicken)
         {
-            get
-            {
-                int n = 0;
-                foreach (var c in critters) if (c.bird && !c.chicken && !c.Dead) n++;
-                return n;
-            }
+            int n = 0;
+            foreach (var c in critters)
+                if (c.bird && c.chicken == chicken && !c.Dead && Flat(c.root.position, around) < radius) n++;
+            return n;
         }
 
-        /// <summary>새 count마리를 빈 자리에 앉힌다. first: 섬에 처음 두는 것(몇 마리는 시작 자리 근처). 앉힌 마릿수.</summary>
-        internal int FillBirds(int count, bool first, Vector3 start, List<Vector3> players)
+        /// <summary>자리가 fits에 맞는 빈 가지 하나에 새를 앉힌다. 없으면 false.</summary>
+        internal bool AddBirdWhere(System.Predicate<Vector3> fits)
         {
-            int placed = 0;
-            for (int i = 0; i < count; i++)
-            {
-                bool near = first && i < StartBirds;
-                var perch = PickSeat(p =>
-                {
-                    float fromStart = Flat(p.seat, start);
-                    if (first) return fromStart > StartClear && (!near || fromStart < NearStart);
-                    foreach (var at in players) if (Flat(p.seat, at) < RefillClear) return false;
-                    return true;
-                });
-                // 시작 자리 근처에 판다누스가 없는 섬이면 아무 데나 둔다.
-                if (perch == null && near) perch = PickSeat(p => Flat(p.seat, start) > StartClear);
-                if (perch == null || AddBird(perch) == null) break;
-                placed++;
-            }
-            return placed;
+            var perch = PickSeat(p => fits(p.seat));
+            return perch != null && AddBird(perch) != null;
         }
 
         /// <summary>테스트 소환: point에서 가까운 빈 자리부터 count마리.</summary>

@@ -34,13 +34,13 @@ namespace ProjectCE.Features.Hunting
         /// <summary>side 자리의 요리. 없으면 null.</summary>
         public Meal MealAt(int side) => Retired ? null : Station.Meals.At(side);
 
-        public string MealHint(int side)
+        /// <summary>놓인 요리 앞의 안내. 불 옆이든 옮겨 놓은 것이든 같다.</summary>
+        internal static string MealHint(Meal meal)
         {
-            var meal = MealAt(side);
             if (meal == null) return null;
             meal.PerBowl(out float hunger, out float thirst);
             // 섬에서 독 열매가 밝혀지기 전에는 알려 주지 않는다(BerryLore).
-            return "[E] " + meal.Name + " 먹기 · " + meal.Left + "그릇 남음   " + (meal.HasPoisonBerry && BerryLore.Known ? "독 열매가 들어 있다"
+            return "[E] " + meal.Name + " 먹기 · 길게 들기 · " + meal.Left + "그릇 남음   " + (meal.HasPoisonBerry && BerryLore.Known ? "독 열매가 들어 있다"
                 : "체력 +" + Mathf.RoundToInt(meal.Heal) + " 포만감 +" + Mathf.RoundToInt(hunger) + " 수분 +" + Mathf.RoundToInt(thirst));
         }
 

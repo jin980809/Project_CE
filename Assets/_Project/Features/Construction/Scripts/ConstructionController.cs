@@ -330,6 +330,12 @@ namespace ProjectCE.Features.Construction
                 ShowMessage("현장에서 멀어져 작업을 멈췄어요");
                 return;
             }
+            if (_worker.Tired)
+            {
+                StopWork();
+                ShowMessage(TiredMessage);
+                return;
+            }
             if (_activeIsDemolition)
             {
                 ShowDemolishPreview(_activeSite);
@@ -365,12 +371,19 @@ namespace ProjectCE.Features.Construction
             }
         }
 
+        private const string TiredMessage = "지쳤어요. 잠깐 쉬었다가 하세요";
+
         public bool BeginWork(ConstructionSite site)
         {
             if (site == null || site.IsComplete || !InWorkRange(site)) return false;
             if (_worker.IsBusy)
             {
                 ShowMessage("다른 작업을 마친 뒤 건설하세요");
+                return false;
+            }
+            if (_worker.Tired)
+            {
+                ShowMessage(TiredMessage);
                 return false;
             }
             StopWork();
@@ -694,6 +707,11 @@ namespace ProjectCE.Features.Construction
             if (_worker.IsBusy)
             {
                 ShowMessage("다른 작업을 마친 뒤 철거하세요");
+                return;
+            }
+            if (_worker.Tired)
+            {
+                ShowMessage(TiredMessage);
                 return;
             }
             SetDemolishTarget(null);

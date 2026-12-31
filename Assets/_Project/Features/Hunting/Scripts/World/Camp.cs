@@ -339,7 +339,7 @@ namespace ProjectCE.Features.Hunting
             string status = PotStatus();
             if (status != null) fuel += "   " + status;
             // 냄비나 프라이팬을 들었으면 요리하기가 E의 첫 동작이라 맨 앞에 쓴다(불 옆 동그란 E). 나머지는 화면 아래에 남는다.
-            if (quickbar && CookHint(held) is string cook) return cook + "   " + fuel + (Station.Meals.Any ? "   놓인 요리는 다른 것을 들고 먹어요" : "");
+            if (quickbar && CookHint(held) is string cook) return cook + "   " + fuel + (Station.Meals.Any ? "   [E 길게] 놓인 요리 들기 · 먹으려면 다른 것을 들어요" : "");
             string action;
             if (!quickbar)
             {

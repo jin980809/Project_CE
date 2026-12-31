@@ -49,17 +49,20 @@ namespace ProjectCE.Features.Hunting
         internal bool CanStayAtDish => !Health.Fainted && !Stunned && !swimming && Gap(stewSpot) < DishStay * DishStay;
 
         /// <summary>한 그릇 떠서 먹는다. 먹을 것이 없으면 알린다.</summary>
-        internal void EatDish(Camp fire, int side)
+        internal void EatDish(IServedDish dish)
         {
-            if (!fire.TakeBowl(side)) camp.Notify("지금은 먹을 요리가 없어요");
+            if (!dish.TakeBowl()) camp.Notify("지금은 먹을 요리가 없어요");
         }
 
-        void OpenDish(Camp fire, int side)
+        /// <summary>창을 연 동안 뗏목에 실린 요리가 움직이면 보는 곳도 따라간다.</summary>
+        internal void WatchDish(IServedDish dish) => stewSpot = dish.Spot;
+
+        void OpenDish(IServedDish dish)
         {
-            if (fire.MealAt(side) == null) return;
-            stewSpot = fire.MealSpot(side);
+            if (dish.Meal == null) return;
+            WatchDish(dish);
             if (dishWindow == null) dishWindow = DishWindow.Create(this);
-            dishWindow.Open(fire, side);
+            dishWindow.Open(dish);
         }
 
         internal string WhyNotStew() =>
@@ -92,7 +95,7 @@ namespace ProjectCE.Features.Hunting
                     // 재료를 고르는 동안은 걸으려 하면 닫는다. 조리 중에 잘못 누른 이동 키로는 그만두지 않는다.
                     && (cookingWindow.Cooking || !HuntInput.MovePressed),
                 PickSide = () => FreeSide(fire),
-                Eat = side => OpenDish(fire, side),
+                Eat = side => OpenDish(new FireDish(fire, side)),
             });
             return true;
         }
@@ -115,40 +118,65 @@ namespace ProjectCE.Features.Hunting
             return any;
         }
 
-        // ---- 불 옆에 놓인 요리
+        // ---- 놓인 요리: 불 옆 자리와, 들어서 옮겨 놓은 것(FieldDish)
 
         const float DishReach = 1.4f;
         // 먹기 창을 열어 둘 수 있는 거리. 조리를 마치고 불 앞에 앉은 채로 바로 열어도 닿아야 한다.
         const float DishStay = 3f;
         readonly InteractOffer potOffer = new InteractOffer(InteractKind.Facility, first: true);
-        Camp mealFire;
-        int mealSide;
+        IServedDish nearDish;
+        DishCarrier dishCarrier;
 
-        // 앞에 놓인 요리가 있으면 E로 먹기 창을 연다. E를 썼으면 true.
+        // 앞에 놓인 요리가 있으면 E를 짧게 눌러 먹기 창을 열고, 길게 눌러 두 손으로 든다(12-31 사용자). E를 썼으면 true.
         bool UseMeal()
         {
-            mealFire = null;
-            // 냄비를 들었으면 새로 요리하려는 것이므로 요리 옆에서도 불이 먼저다. 먹으려면 다른 것을 든다.
-            if (heldItem == null || HeldType is ResourceType held && ResourceTypeNames.IsPot(held)) return false;
+            nearDish = null;
+            if (heldItem == null) return false;
+            if (dishCarrier == null) dishCarrier = DishCarrier.Attach(this, _player.gameObject);
+            nearDish = NearestDish();
+            if (nearDish == null) return false;
+            // 불 앞에서 냄비를 들었으면 새로 요리하려는 것이므로 짧은 E는 불이 먼저다. 막 만든 요리를 바로 옮길 수 있게 길게 누르기는 그때도 받는다.
+            bool cooking = HeldType is ResourceType held && ResourceTypeNames.IsPot(held) && NearCamp is Camp fire && fire.CanCook(held);
+            var offer = cooking ? campOffer : potOffer;
+            if (!cooking) potOffer.Show(nearDish.Spot);
+            bool mine = offer.Wins && !ActionBusy;
+            if (mine && HuntInput.InteractHoldStarted && !Airborne)
+            {
+                dishCarrier.Begin(nearDish);
+                return true;
+            }
+            if (cooking || !mine || !HuntInput.InteractTapped) return false;
+            OpenDish(nearDish);
+            return true;
+        }
+
+        IServedDish NearestDish()
+        {
+            Camp fireAt = null;
+            FieldDish moved = null;
+            int sideAt = 0;
             float best = DishReach * DishReach;
             foreach (var fire in camps)
             {
                 if (fire.Retired || !fire.Station.Meals.Any) continue;
                 for (int side = 0; side < MealSpots.Sides; side++)
-                {
-                    if (fire.MealAt(side) == null) continue;
-                    var spot = fire.MealSpot(side);
-                    float gap = Gap(spot);
-                    if (gap >= best || Mathf.Abs(spot.y - _player.position.y) > 1.5f || !Facing(spot, Mathf.Sqrt(gap) - .2f)) continue;
-                    best = gap;
-                    mealFire = fire;
-                    mealSide = side;
-                }
+                    if (fire.MealAt(side) != null && CanReachDish(fire.MealSpot(side), ref best))
+                    {
+                        fireAt = fire;
+                        sideAt = side;
+                    }
             }
-            if (mealFire == null) return false;
-            potOffer.Show(mealFire.MealSpot(mealSide));
-            if (!potOffer.Wins || !HuntInput.InteractTapped || ActionBusy) return false;
-            OpenDish(mealFire, mealSide);
+            foreach (var dish in FieldDish.All)
+                if (!dish.Carried && CanReachDish(dish.Spot, ref best)) moved = dish;
+            return moved != null ? moved : fireAt != null ? new FireDish(fireAt, sideAt) : null;
+        }
+
+        // 손이 닿고 바라보고 있고 지금까지 본 것보다 가까우면 best를 줄인다.
+        bool CanReachDish(Vector3 spot, ref float best)
+        {
+            float gap = Gap(spot);
+            if (gap >= best || Mathf.Abs(spot.y - _player.position.y) > 1.5f || !Facing(spot, Mathf.Sqrt(gap) - .2f)) return false;
+            best = gap;
             return true;
         }
 
@@ -186,9 +214,9 @@ namespace ProjectCE.Features.Hunting
             swallowed = true;
             if (Health.Fainted) return;
             Vitals.Consume(bowl.Hunger, bowl.Thirst);
-            Health.Heal(bowl.Heal);
+            Health.Mend(bowl.Heal);
             hungerStage = Vitals.HungerNoticeStage;
-            string text = bowl.Name + " 한 그릇을 먹었어요 (체력 +" + Mathf.RoundToInt(bowl.Heal) + ", 포만감 +" + Mathf.RoundToInt(bowl.Hunger)
+            string text = bowl.Name + " 한 그릇을 먹었어요 (체력 천천히 +" + Mathf.RoundToInt(bowl.Heal) + ", 포만감 +" + Mathf.RoundToInt(bowl.Hunger)
                 + ", 수분 +" + Mathf.RoundToInt(bowl.Thirst) + ")";
             if (bowl.PoisonBerry && Effects.TryApply(SurvivorStatusEffects.Effect.Venom, Food.VenomChance(ResourceType.PoisonBerry)))
             {

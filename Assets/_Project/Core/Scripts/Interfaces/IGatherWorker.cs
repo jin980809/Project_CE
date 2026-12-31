@@ -7,6 +7,13 @@ namespace ProjectCE.Core
     {
         Transform WorkerTransform { get; }
         bool IsBusy { get; }
+
+        /// <summary>스태미나가 바닥나 힘쓰는 일을 할 수 없는지(12-31). 하던 일은 멈추고, 다시 찰 때까지 시작하지 않는다.</summary>
+        bool Tired => false;
+
+        /// <summary>나무·바위를 한 번 찍었거나 땅을 한 번 팠다. 그만큼 스태미나를 쓴다.</summary>
+        void SpendStrike() { }
+
         void BeginChop(Vector3 lookAt);
         /// <summary>바위 캐기 동작을 시작합니다. 멈출 때는 StopChop. 따로 구현하지 않으면 벌목 동작으로 대신합니다.</summary>
         void BeginMine(Vector3 lookAt) => BeginChop(lookAt);
@@ -24,6 +31,16 @@ namespace ProjectCE.Core
         /// 동작으로 셀 수 없는 작업자는 -1을 돌려주고, 그러면 채집 쪽이 일정한 간격으로 대신 센다.
         /// </summary>
         int ChopStrikes => -1;
+
+        /// <summary>나무·바위를 찍을 기운이 있는지. 지쳤거나 골절이면 false이고 reason에 안내 문구가 담깁니다.</summary>
+        bool CanStrike(out string reason)
+        {
+            reason = null;
+            return true;
+        }
+
+        /// <summary>나무·바위를 한 번 친 만큼 스태미나를 씁니다. light: 곡괭이·맨손처럼 두 번 쳐야 한 번 찍은 것으로 치는 가벼운 타격.</summary>
+        void SpendStrike(bool light) { }
 
         /// <summary>줍기 동작을 재생하고 동작 길이(초)를 돌려줍니다.</summary>
         float PlayPickup(Vector3 lookAt);

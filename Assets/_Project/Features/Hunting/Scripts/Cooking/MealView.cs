@@ -12,7 +12,8 @@ namespace ProjectCE.Features.Hunting
     sealed class MealView
     {
         // 멀리서 내려다보는 화면에서도 무슨 요리인지 보이게 실제보다 키운다(12-29 피드백: 너무 작고 안 보임).
-        const float Scale = 1.75f, SteamHeight = .12f;
+        internal const float Scale = 1.75f;
+        const float SteamHeight = .12f;
         const int Puffs = 3;
         // 불꽃 재질은 더해 그리므로 어두운 회색이 옅은 김이 된다.
         static readonly Color Steam = new Color(.10f, .10f, .10f);

@@ -25,13 +25,16 @@ namespace ProjectCE.Features.Hunting
             public int Seed;
             public float Age;
             public Kind Species;
+            /// <summary>썩어서 남은 뼈: 피와 냄새가 없다.</summary>
+            public bool Dry;
         }
 
         // 수치는 아직 기획 확정 전이라 임시값.
         const int MaxPiles = 12;
         const float SpeciesVisualScale = 2f;
         const float LifeSeconds = 300f, SinkSeconds = 4f, SinkDepth = .3f;
-        const float BloodLifeSeconds = 240f;
+        // 12-31 플레이테스트: 피가 보이는 시간은 240 → 120초. 늑대가 냄새를 맡는 시간은 예전 그대로 둔다.
+        const float BloodLifeSeconds = 120f, ScentSeconds = 240f;
         static readonly Color BoneColor = new Color(.85f, .81f, .7f);
 
         sealed class Pile
@@ -42,6 +45,7 @@ namespace ProjectCE.Features.Hunting
             public float age, size;
             public int seed;
             public Kind species;
+            public bool dry;
         }
 
         struct Request
@@ -50,6 +54,7 @@ namespace ProjectCE.Features.Hunting
             public float size, age;
             public int seed, frame;
             public Kind species;
+            public bool dry;
         }
 
         readonly int groundMask;
@@ -69,28 +74,28 @@ namespace ProjectCE.Features.Hunting
 
         /// <summary>
         /// point(사체 가운데)에 뼈와 피 웅덩이를 남긴다. size는 늑대 크기를 1로 본 몸 크기, seed는 뼈 배치를 정하는 수.
-        /// age는 이미 지난 시간(늦게 들어온 사람에게 보낼 때). 사체는 이 프레임 끝에야 지워지므로,
+        /// age는 이미 지난 시간(늦게 들어온 사람에게 보낼 때), dry면 피 없이 뼈만. 사체는 이 프레임 끝에야 지워지므로,
         /// 그 몸에 바닥 찾기가 걸리지 않게 다음 프레임에 놓는다.
         /// </summary>
-        public void Leave(Vector3 point, float size, int seed, Kind species, float age = 0)
+        public void Leave(Vector3 point, float size, int seed, Kind species, float age = 0, bool dry = false)
         {
             if (age >= LifeSeconds) return;
-            pending.Add(new Request { point = point, size = size, seed = seed, species = species, age = age, frame = Time.frameCount });
+            pending.Add(new Request { point = point, size = size, seed = seed, species = species, age = age, dry = dry, frame = Time.frameCount });
         }
 
         /// <summary>방장: 늦게 들어온 사람에게 보낼, 지금 남아 있는(곧 놓일 것 포함) 무더기.</summary>
         public void Collect(List<Entry> list)
         {
             list.Clear();
-            foreach (var p in piles) list.Add(new Entry { Point = p.point, Size = p.size, Seed = p.seed, Age = p.age, Species = p.species });
-            foreach (var r in pending) list.Add(new Entry { Point = r.point, Size = r.size, Seed = r.seed, Age = r.age, Species = r.species });
+            foreach (var p in piles) list.Add(new Entry { Point = p.point, Size = p.size, Seed = p.seed, Age = p.age, Species = p.species, Dry = p.dry });
+            foreach (var r in pending) list.Add(new Entry { Point = r.point, Size = r.size, Seed = r.seed, Age = r.age, Species = r.species, Dry = r.dry });
         }
 
-        /// <summary>피가 아직 마르지 않은 손질 자리(늑대가 냄새를 맡고 옴). 늑대를 손질한 자리는 뺀다.</summary>
+        /// <summary>피 냄새가 아직 남은 손질 자리(늑대가 맡고 옴). 늑대를 손질한 자리는 뺀다.</summary>
         public void CollectFresh(List<Vector3> into)
         {
             foreach (var p in piles)
-                if (p.age < BloodLifeSeconds && p.species != Kind.Wolf) into.Add(p.point);
+                if (!p.dry && p.age < ScentSeconds && p.species != Kind.Wolf) into.Add(p.point);
         }
 
         /// <summary>매 프레임 부른다.</summary>
@@ -153,7 +158,7 @@ namespace ProjectCE.Features.Hunting
             if (!Physics.Raycast(r.point + Vector3.up, Vector3.down, out var hit, 3f, groundMask, QueryTriggerInteraction.Ignore)) return;
             // 피 웅덩이: 가운데 큰 방울 몇 개와 둘레로 튄 작은 방울. 늦게 들어와 이미 말랐을 때는 남기지 않는다.
             // (늦게 받은 방울은 새로 떨어진 것처럼 처음부터 흐려진다. 조금 오래 남는 것은 괜찮다.)
-            if (r.age < BloodLifeSeconds)
+            if (!r.dry && r.age < BloodLifeSeconds)
             {
                 for (int i = 0; i < 4; i++) blood.Splash(hit.point, .18f * size, Random.Range(.2f, .3f) * size);
                 for (int i = 0; i < 7; i++) blood.Splash(hit.point, .6f * size, Random.Range(.07f, .14f) * size);
@@ -195,7 +200,7 @@ namespace ProjectCE.Features.Hunting
             piles.Add(new Pile
             {
                 root = root, mesh = fallback, rest = hit.point, down = -up, point = r.point,
-                size = size, seed = r.seed, species = r.species, age = r.age
+                size = size, seed = r.seed, species = r.species, age = r.age, dry = r.dry
             });
         }
 

@@ -15,7 +15,7 @@ namespace ProjectCE.Features.Survival
         const float FlashSeconds = .5f;
 
         readonly SurvivalTuning tuning;
-        float invulnerable, sinceHit, faintTime, flash;
+        float invulnerable, sinceHit, faintTime, flash, mending;
 
         public SurvivorHealth(SurvivalTuning tuning)
         {
@@ -69,6 +69,7 @@ namespace ProjectCE.Features.Survival
         void Faint(FaintReason reason)
         {
             FaintedBy = reason;
+            mending = 0;
             faintTime = tuning.FaintSeconds;
         }
 
@@ -80,11 +81,15 @@ namespace ProjectCE.Features.Survival
             if (Fainted) Faint(FaintReason.Drain);
         }
 
-        // 음식을 먹어 HP가 바로 찬다(12-18 기획). 쓰러진 동안은 먹을 수 없으니 무시한다.
-        public void Heal(float amount)
+        // 먹은 음식으로 앞으로 찰 HP(12-31). HUD가 연하게 미리 보여 준다.
+        public float Mending => Fainted ? 0 : Mathf.Min(mending, Max - Current);
+
+        // 음식을 먹었다. HP는 바로 차지 않고 초당 MendRate씩 찬다. 자연 회복과 달리 굶주림·출혈 중에도 찬다.
+        // 이미 가득한 만큼은 쌓아 두지 않는다. 쓰러진 동안은 먹을 수 없으니 무시한다.
+        public void Mend(float amount)
         {
             if (Fainted || amount <= 0) return;
-            Current = Mathf.Min(Max, Current + amount);
+            mending = Mathf.Min(Mathf.Min(tuning.MendMax, Max - Current), mending + amount);
         }
 
         // 남은 기절 시간을 정한다. 동료의 구조를 기다리는 동안은 구조 제한 시간을 넣는다(H-03).
@@ -101,6 +106,7 @@ namespace ProjectCE.Features.Survival
             invulnerable = tuning.InvulnerableSeconds;
             faintTime = 0;
             flash = 0;
+            mending = 0;
         }
 
         // 저장본·방장이 보낸 값으로 맞춘다(섬 세이브). 0이면 기절한 채로 기절 시간을 처음부터 센다.
@@ -110,6 +116,7 @@ namespace ProjectCE.Features.Survival
             sinceHit = tuning.RegenDelay;
             invulnerable = 0;
             flash = 0;
+            mending = 0;
             faintTime = Fainted ? tuning.FaintSeconds : 0;
             FaintedBy = FaintReason.None;
         }
@@ -124,6 +131,13 @@ namespace ProjectCE.Features.Survival
                 return;
             }
             sinceHit += dt;
+            if (mending > 0 && sinceHit >= tuning.MendHitPause)
+            {
+                float step = Mathf.Min(mending, tuning.MendRate * dt);
+                mending -= step;
+                Current = Mathf.Min(Max, Current + step);
+                if (Current >= Max) mending = 0;
+            }
             if (NoRegen || sinceHit < tuning.RegenDelay) return;
             Current = Mathf.Min(Max, Current + tuning.Regen * RegenScale * dt);
         }

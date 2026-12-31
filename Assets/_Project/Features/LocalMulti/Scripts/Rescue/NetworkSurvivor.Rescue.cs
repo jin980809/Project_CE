@@ -22,6 +22,9 @@ namespace ProjectCE.Features.LocalMulti
         // 나를 업은 사람의 netId(0이면 없음), 거점 안에 누워 있는지. 둘 다 방장이 정한다.
         [SyncVar] private uint _carrier;
         [SyncVar] private bool _atBase;
+        // 피로에 지쳐 그 자리에서 잠들었는지(IslandField.Doze). 본인 PC가 알린다.
+        [SyncVar] private bool _dozing;
+        private bool _sentDozing;
 
         private readonly List<RescueAlly> _allies = new List<RescueAlly>();
         private IslandField _rescueSource;
@@ -55,20 +58,26 @@ namespace ProjectCE.Features.LocalMulti
                     field.LayDownRequested += OnLayDownRequested;
                     field.ReviveStarted += OnReviveStarted;
                     field.ReviveFinished += OnReviveFinished;
+                    field.WakeRequested += OnWakeRequested;
                 }
             }
             if (field == null) return;
+            if (field.Dozing != _sentDozing)
+            {
+                _sentDozing = field.Dozing;
+                CmdSetDozing(_sentDozing);
+            }
             _allies.Clear();
             foreach (var avatar in All)
             {
                 if (avatar == null || avatar == this) continue;
                 var position = avatar.transform.position;
-                if (avatar._down && avatar._hipsBone != null)
+                if ((avatar._down || avatar._dozing) && avatar._hipsBone != null)
                     position = new Vector3(avatar._hipsBone.position.x, position.y, avatar._hipsBone.position.z);
                 _allies.Add(new RescueAlly
                 {
                     Id = avatar.netId, Name = avatar._nickname, Root = avatar.transform, Position = position,
-                    Down = avatar._down, ReviveAsked = avatar._reviveAsked, Carrier = avatar._carrier, AtBase = avatar._atBase,
+                    Down = avatar._down, Dozing = avatar._dozing, ReviveAsked = avatar._reviveAsked, Carrier = avatar._carrier, AtBase = avatar._atBase,
                     TorchHeld = avatar._heldItem == (short)ResourceType.Torch,
                     Tending = !avatar._down && avatar._activity == (byte)SurvivorMotion.Activity.Treat,
                     Pushes = avatar.PushesOthers,
@@ -89,6 +98,7 @@ namespace ProjectCE.Features.LocalMulti
             _rescueSource.LayDownRequested -= OnLayDownRequested;
             _rescueSource.ReviveStarted -= OnReviveStarted;
             _rescueSource.ReviveFinished -= OnReviveFinished;
+            _rescueSource.WakeRequested -= OnWakeRequested;
             _rescueSource.SetAllies(0, 0, null);
             _rescueSource = null;
         }
@@ -98,7 +108,29 @@ namespace ProjectCE.Features.LocalMulti
         private void OnReviveStarted(uint id) => CmdReviveStart(id);
         private void OnReviveFinished(uint id) => CmdReviveFinish(id);
 
+        private void OnWakeRequested(uint id) => CmdWake(id);
+
         // ---- 방장 판정
+
+        [Command]
+        private void CmdSetDozing(bool dozing) => _dozing = dozing;
+
+        // 지쳐 잠든 동료를 흔들어 깨운다. 그사이 스스로 깼으면 아무 일도 없다.
+        [Command]
+        private void CmdWake(uint id)
+        {
+            var target = Find(id);
+            if (_down || target == null || target == this || !target._dozing) return;
+            if (!HostAuthority.HostAuthorityServer.InReach(connectionToClient, target.transform.position, IslandField.RescueRange + RescueSlack, "잠든 동료 깨우기")) return;
+            target.TargetWoken(_nickname);
+        }
+
+        [TargetRpc]
+        private void TargetWoken(string friend)
+        {
+            var field = Field;
+            if (field != null) field.WakeByAlly(friend);
+        }
 
         [Command]
         private void CmdCarry(uint id)

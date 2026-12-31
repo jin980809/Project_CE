@@ -236,7 +236,7 @@ namespace ProjectCE.Features.LocalMulti
 
         private static Msg.AnimalSpawn SpawnMessage(WildlifeAnimal a) => new Msg.AnimalSpawn
         {
-            Id = a.Id, Kind = (byte)a.Kind, Position = a.Position, Rotation = a.Rotation, Dead = a.Dead,
+            Id = a.Id, Kind = (byte)a.Kind, Position = a.Position, Rotation = a.Rotation, Dead = a.Dead, DeadAge = a.DeadAge,
         };
 
         private void OnAnimalSpawned(WildlifeAnimal a)
@@ -323,9 +323,9 @@ namespace ProjectCE.Features.LocalMulti
         }
 
         // 손질한 자리의 뼈(12-09): 방장은 바로 모두에게, 참가자는 방장에게 보내 방장이 모두에게 전한다.
-        private void OnRemainsLeft(Vector3 point, float size, int seed, CarcassRemains.Kind kind)
+        private void OnRemainsLeft(Vector3 point, float size, int seed, CarcassRemains.Kind kind, bool dry)
         {
-            var msg = new Msg.RemainsLeft { Point = point, Size = size, Seed = seed, Kind = (byte)kind, By = LocalSession.Slot };
+            var msg = new Msg.RemainsLeft { Point = point, Size = size, Seed = seed, Kind = (byte)kind, By = LocalSession.Slot, Dry = dry };
             if (NetworkServer.active) NetworkServer.SendToReady(msg);
             else if (NetworkClient.isConnected) NetworkClient.Send(msg);
         }
@@ -349,7 +349,7 @@ namespace ProjectCE.Features.LocalMulti
             for (int i = 0; i < _bushKeys.Count; i++) conn.Send(new Msg.BushCleared { Key = _bushKeys[i], Left = _bushLefts[i], By = -1 });
             // 손질한 자리에 남아 있는 뼈.
             _field.CollectRemains(_remains);
-            foreach (var r in _remains) conn.Send(new Msg.RemainsLeft { Point = r.Point, Size = r.Size, Seed = r.Seed, Kind = (byte)r.Species, Age = r.Age, By = -1 });
+            foreach (var r in _remains) conn.Send(new Msg.RemainsLeft { Point = r.Point, Size = r.Size, Seed = r.Seed, Kind = (byte)r.Species, Age = r.Age, By = -1, Dry = r.Dry });
             // 헤엄치는 물고기.
             _field.CollectFish(_fishIds, _fishPositions, _fishRotations);
             for (int i = 0; i < _fishIds.Count; i++)
@@ -448,8 +448,8 @@ namespace ProjectCE.Features.LocalMulti
                 // 크기는 동물 중 가장 큰 것 근처로 막는다(잘못 온 값으로 거대한 뼈가 생기지 않게).
                 float size = Mathf.Clamp(msg.Size, .1f, 2f);
                 if (msg.Kind > (byte)CarcassRemains.Kind.Rabbit) return;
-                Instance?._field?.ApplyRemains(msg.Point, size, msg.Seed, (CarcassRemains.Kind)msg.Kind);
-                NetworkServer.SendToReady(new Msg.RemainsLeft { Point = msg.Point, Size = size, Seed = msg.Seed, Kind = msg.Kind, By = LocalWorldSync.SlotOf(conn) });
+                Instance?._field?.ApplyRemains(msg.Point, size, msg.Seed, (CarcassRemains.Kind)msg.Kind, 0, msg.Dry);
+                NetworkServer.SendToReady(new Msg.RemainsLeft { Point = msg.Point, Size = size, Seed = msg.Seed, Kind = msg.Kind, By = LocalWorldSync.SlotOf(conn), Dry = msg.Dry });
             });
         }
 
@@ -503,7 +503,7 @@ namespace ProjectCE.Features.LocalMulti
             NetworkClient.ReplaceHandler<Msg.AnimalSpawn>(msg =>
             {
                 if (NetworkServer.active) return;
-                var a = new WildlifeAnimal { Id = msg.Id, Kind = (WildlifeKind)msg.Kind, Position = msg.Position, Rotation = msg.Rotation, Dead = msg.Dead };
+                var a = new WildlifeAnimal { Id = msg.Id, Kind = (WildlifeKind)msg.Kind, Position = msg.Position, Rotation = msg.Rotation, Dead = msg.Dead, DeadAge = msg.DeadAge };
                 Instance?.Apply(f => f.SpawnRemote(a));
             });
             NetworkClient.ReplaceHandler<Msg.AnimalPoses>(msg =>
@@ -563,7 +563,7 @@ namespace ProjectCE.Features.LocalMulti
             {
                 // 방장은 이미 남겼고, 손질한 본인도 자기 화면에 이미 남겼다.
                 if (NetworkServer.active || msg.By == LocalSession.Slot) return;
-                Instance?.Apply(f => f.ApplyRemains(msg.Point, msg.Size, msg.Seed, (CarcassRemains.Kind)msg.Kind, msg.Age));
+                Instance?.Apply(f => f.ApplyRemains(msg.Point, msg.Size, msg.Seed, (CarcassRemains.Kind)msg.Kind, msg.Age, msg.Dry));
             });
             NetworkClient.ReplaceHandler<Msg.PeerGore>(msg =>
             {
