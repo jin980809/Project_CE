@@ -9,7 +9,7 @@ namespace ProjectCE.Features.HostAuthority
     /// 그대로 믿으면 체력·포만감을 마음대로 채울 수 있다.
     ///
     /// 방장은 보고를 받을 때마다 직전 믿는 값에서 좋아질 수 있는 만큼만 따라간다.
-    /// - 체력·스태미나: 자연 회복(체력은 음식 회복 포함) 최대 속도까지. 쓰러졌다 깨어나면 깨어날 때 값까지.
+    /// - 체력·스태미나: 자연 회복(체력은 음식으로 천천히 차는 것 포함) 최대 속도까지. 체력은 먹은 음식이 채우는 만큼(<see cref="AddFood"/>)도. 쓰러졌다 깨어나면 깨어날 때 값까지.
     /// - 포만감·수분: 가방에서 음식·물이 빠진 만큼(<see cref="AddFood"/>). 수분은 물가에 있으면 손으로 떠 마신 만큼도.
     /// - 체온: 오르내리는 최대 속도까지.
     /// - 상태이상: 남은 시간이 쉬기 배율로 줄어드는 만큼. 출혈은 붕대·바닷물이 빠졌으면 바로 멎어도 된다.
@@ -44,7 +44,7 @@ namespace ProjectCE.Features.HostAuthority
 
         private float _lastAt;
         private float _faintedAt = float.NegativeInfinity;
-        private float _hunger, _thirst;
+        private float _hunger, _thirst, _heal;
         private float _foodUntil = float.NegativeInfinity;
         private float _cureUntil = float.NegativeInfinity;
         private float _sleptUntil = float.NegativeInfinity;
@@ -58,15 +58,16 @@ namespace ProjectCE.Features.HostAuthority
             Known = true;
             _lastAt = now;
             _faintedAt = Value.Health <= 0 ? now : float.NegativeInfinity;
-            _hunger = _thirst = 0;
+            _hunger = _thirst = _heal = 0;
         }
 
-        /// <summary>가방에서 음식·물이 빠졌다(먹었을 수 있다). 포만감·수분이 그만큼 올라도 된다.</summary>
-        public void AddFood(float hunger, float thirst, float now)
+        /// <summary>가방에서 음식·물이 빠졌다(먹었을 수 있다). 포만감·수분·체력이 그만큼 올라도 된다.</summary>
+        public void AddFood(float hunger, float thirst, float heal, float now)
         {
-            if (now > _foodUntil) _hunger = _thirst = 0;
+            if (now > _foodUntil) _hunger = _thirst = _heal = 0;
             if (hunger > 0) _hunger += hunger;
             if (thirst > 0) _thirst += thirst;
+            if (heal > 0) _heal += heal;
             _foodUntil = now + BudgetSeconds;
         }
 
@@ -98,7 +99,7 @@ namespace ProjectCE.Features.HostAuthority
 
             float dt = Math.Min(MaxGap, Math.Max(0f, now - _lastAt)) * TimeGrace;
             _lastAt = now;
-            if (now > _foodUntil) _hunger = _thirst = 0;
+            if (now > _foodUntil) _hunger = _thirst = _heal = 0;
             if (nearWater) _thirst += limits.HandDrinkPerSecond * dt;
 
             var was = Value;
@@ -116,7 +117,10 @@ namespace ProjectCE.Features.HostAuthority
             }
             else
             {
-                next.Health = Up("체력", was.Health, reported.Health, limits.HealthRegen * dt, unexplained);
+                float regen = limits.HealthRegen * dt;
+                next.Health = Up("체력", was.Health, reported.Health, regen + _heal, unexplained);
+                // 저절로 찬 만큼은 빼고, 음식으로 찬 만큼만 쓴 것으로 친다.
+                _heal = Math.Max(0, _heal - Math.Max(0, next.Health - was.Health - regen));
                 next.Stamina = Up("스태미나", was.Stamina, reported.Stamina, limits.StaminaRegen * dt, unexplained);
                 next.Hunger = Up("포만감", was.Hunger, reported.Hunger, _hunger, unexplained, NeedMax);
                 next.Thirst = Up("수분", was.Thirst, reported.Thirst, _thirst, unexplained, NeedMax);

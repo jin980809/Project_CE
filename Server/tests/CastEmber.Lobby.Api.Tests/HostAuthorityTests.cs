@@ -603,7 +603,7 @@ public class HostAuthorityTests
         Assert.Single(log);
         Assert.True(v.Value.Hunger <= 21f);
 
-        v.AddFood(35f, 5f, 2f); // 구운 고기를 먹음
+        v.AddFood(35f, 5f, 0f, 2f); // 구운 고기를 먹음
         log.Clear();
         v.Accept(V(hunger: v.Value.Hunger + 35f), 2.5f, Limits, false, log);
         Assert.Empty(log);
@@ -618,7 +618,7 @@ public class HostAuthorityTests
     {
         var v = new TrustedVitals();
         v.Accept(V(health: 100, hunger: 95, thirst: 95), 0f, Limits, false);
-        v.AddFood(35f, 35f, 1f);
+        v.AddFood(35f, 35f, 0f, 1f);
         var log = new List<string>();
         v.Accept(V(health: 100, hunger: 120, thirst: 120), 1.5f, Limits, false, log);
         Assert.Empty(log);
@@ -630,6 +630,34 @@ public class HostAuthorityTests
         Assert.Equal(100f, v.Value.Health);
         Assert.Equal(120f, v.Value.Hunger);
         Assert.Equal(120f, v.Value.Thirst);
+    }
+
+    [Fact]
+    public void Health_rises_at_once_by_food_only_once()
+    {
+        var v = new TrustedVitals();
+        v.Accept(V(health: 20), 0f, Limits, false);
+        var log = new List<string>();
+        v.AddFood(30f, 0f, 24f, 1f); // 대표 요리 한 그릇
+        v.Accept(V(health: 44), 1f, Limits, false, log);
+        Assert.Empty(log);
+        Assert.Equal(44f, v.Value.Health);
+        // 한 번 쓴 음식은 다시 못 쓴다
+        v.Accept(V(health: 68), 2f, Limits, false, log);
+        Assert.Single(log);
+        Assert.True(v.Value.Health < 60f);
+    }
+
+    [Fact]
+    public void Food_reported_after_health_still_catches_up()
+    {
+        var v = new TrustedVitals();
+        v.Accept(V(health: 20), 0f, Limits, false);
+        v.Accept(V(health: 30), .1f, Limits, false); // 수치 보고가 가방 보고보다 먼저 옴
+        Assert.True(v.Value.Health < 30f);
+        v.AddFood(35f, 0f, 10f, .2f);
+        v.Accept(V(health: 30), 1f, Limits, false);
+        Assert.Equal(30f, v.Value.Health);
     }
 
     [Fact]
@@ -776,10 +804,11 @@ public class HostAuthorityTests
     {
         HostPlayers.HungerOf = t => t == ResourceType.RoastMeat ? 35f : 0f;
         HostPlayers.ThirstOf = t => t == ResourceType.PondWater ? 25f : 0f;
+        HostPlayers.HealOf = t => t == ResourceType.RoastMeat ? 10f : 0f;
         try
         {
             var player = PlayerWith((0, ResourceType.RoastMeat, 1), (1, ResourceType.PondWater, 1));
-            player.Vitals.Accept(V(hunger: 20, thirst: 20), 0f, Limits, false);
+            player.Vitals.Accept(V(health: 50, hunger: 20, thirst: 20), 0f, Limits, false);
             // 고기를 먹고, 물을 마셔 빈 그릇이 돌아옴
             var (types, counts) = Bag((1, ResourceType.Bowl, 1));
             var unexplained = new List<(ResourceType Type, int Amount)>();
@@ -787,13 +816,14 @@ public class HostAuthorityTests
             Assert.Empty(unexplained);
 
             var log = new List<string>();
-            player.Vitals.Accept(V(hunger: 55, thirst: 45), 1.5f, Limits, false, log);
+            player.Vitals.Accept(V(health: 60, hunger: 55, thirst: 45), 1.5f, Limits, false, log);
             Assert.Empty(log);
         }
         finally
         {
             HostPlayers.HungerOf = null;
             HostPlayers.ThirstOf = null;
+            HostPlayers.HealOf = null;
         }
     }
 

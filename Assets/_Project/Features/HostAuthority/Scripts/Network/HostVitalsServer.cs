@@ -49,6 +49,7 @@ namespace ProjectCE.Features.HostAuthority
             _water = island.WaterMap;
             HostPlayers.HungerOf = Food.Hunger;
             HostPlayers.ThirstOf = Food.Thirst;
+            HostPlayers.HealOf = Food.Heal;
             _limitsKnown = true;
         }
 

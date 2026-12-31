@@ -16,9 +16,10 @@ namespace ProjectCE.Features.HostAuthority
         public static int SlotCount { get; set; }
         public static Func<ResourceType, int> StackFor { get; set; }
 
-        /// <summary>음식·물 1개를 먹으면 오르는 포만감·수분(Core Food). 생존 수치 검사(B2)에 쓴다. 없으면 음식으로 오르는 것을 인정하지 않는다.</summary>
+        /// <summary>음식·물 1개를 먹으면 오르는 포만감·수분·체력(Core Food). 생존 수치 검사(B2)에 쓴다. 없으면 음식으로 오르는 것을 인정하지 않는다.</summary>
         public static Func<ResourceType, float> HungerOf { get; set; }
         public static Func<ResourceType, float> ThirstOf { get; set; }
+        public static Func<ResourceType, float> HealOf { get; set; }
 
         public static IReadOnlyCollection<HostPlayer> All => Players.Values;
 
@@ -69,6 +70,7 @@ namespace ProjectCE.Features.HostAuthority
             StackFor = null;
             HungerOf = null;
             ThirstOf = null;
+            HealOf = null;
         }
     }
 }
