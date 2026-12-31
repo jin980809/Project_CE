@@ -1221,9 +1221,9 @@ namespace ProjectCE.Features.Hunting
                     boar.Follow(dt);
                     continue;
                 }
-                var target = BoarTarget(boar.Body.position, out bool targetRunning, out bool targetable, boar.Unaware);
+                var target = BoarTarget(boar.Body.position, out _, out bool targetable);
                 wadeDeep = !boar.Unaware;
-                boar.Tick(dt, target, targetRunning, targetable);
+                boar.Tick(dt, target, targetable);
                 wadeDeep = false;
             }
             TickWolves(dt);
@@ -6167,6 +6167,12 @@ namespace ProjectCE.Features.Hunting
             }
             DespawnWolvesBeyond(from, r2);
             DespawnDeerBeyond(from, r2);
+            // 새·닭도 다른 동물처럼 멀어지면 치운다.
+            for (int i = critters.All.Count - 1; i >= 0; i--)
+            {
+                var c = critters.All[i];
+                if (c.bird && !c.Dead && FarFromAll(c.Root.position, from, r2) && !InView(c.Root.position)) RemoveCarcass(c);
+            }
         }
 
         /// <summary>살아 있는 멧돼지 수 (평면 거리 radius 안).</summary>

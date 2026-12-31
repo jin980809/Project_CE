@@ -2,7 +2,8 @@ using UnityEngine;
 
 namespace ProjectCE.Features.Hunting
 {
-    // 첫 적대 동물. 숲을 천천히 돌아다니다 생존자를 발견하면 머리를 숙이고 앞발을 구른 뒤(피할 틈) 곧게 돌진한다.
+    // 먼저 덤비지 않는 동물(12-31 사용자). 숲을 천천히 돌아다니다, 맞으면 그때부터 멀어지거나 포기할 때까지 생존자에게 곧게 돌진한다.
+    // 돌진 사이에는 머리를 숙이고 앞발을 구른다(피할 틈). 박치기 바위의 대머리 멧돼지도 같아서, 한 대 때려야 바위로 유도할 수 있다.
     // 돌진은 출발할 때 방향을 정하고 거의 꺾지 않아서, 옆으로 비키면 지나쳐 미끄러지고 숨을 고른다.
     // 화살을 맞으면 도망 대신 바로 돌진하고, 체력이 다하면 RatRagdoll처럼 뼈 랙돌로 쓰러진다. 손질은 쓰러진 자리에서만 한다.
     // 모델·모션은 Animal pack deluxe 멧돼지(Resources/Hunting/Models/Pack/Boar, preview/animal 12-15. 예전 코드 모델은 FieldBoar.fbx).
@@ -14,8 +15,8 @@ namespace ProjectCE.Features.Hunting
 
         // 체력: 몸통 화살 1, 머리 화살 2.
         public static int MaxHealth => AnimalWound.SheetHealth(3001, 90);
-        // 발견: 앞쪽 SightAngle(좌우 합 120°) 안 SightRange, 또는 HearRange 안에서 뛰고 있으면 알아챈다. GiveUp보다 멀어지면 포기.
-        const float SightRange = 18, SightAngle = 60, HearRange = 10, GiveUp = 25;
+        // 맞은 뒤 쫓다가 이보다 멀어지면 포기하고 다시 순해진다.
+        const float GiveUp = 25;
         // 경계(앞발 구르기) 시간, 그동안 생존자 쪽으로 도는 속도(도/초).
         const float AlertSeconds = .8f, AlertTurn = 300;
         // 돌진: 최고 속도, 거기까지 걸리는 시간, 돌진 중 꺾는 속도(도/초), 최대 거리.
@@ -268,10 +269,12 @@ namespace ProjectCE.Features.Hunting
             ragdoll.Drop(velocity * KeptSpeed + Flat(way) * KnockSpeed, body.forward * (side * RollSpin), point, way * KnockImpulse);
         }
 
-        // 근처에 화살이 떨어짐. 멧돼지는 도망가지 않고 그쪽을 경계한다.
+        // 근처에 화살이 떨어짐. 맞은 것이 아니면 덤비지 않고 잠깐 멈춰 선다.
         public void Scare()
         {
-            if (state == State.Wander && calm <= 0) BeginAlert();
+            if (state != State.Wander) return;
+            moving = false;
+            timer = Mathf.Max(timer, 2);
         }
 
         void BeginAlert()
@@ -300,9 +303,9 @@ namespace ProjectCE.Features.Hunting
             ramLock = null;
         }
 
-        // player: 생존자 발 위치. running: 뛰는 중(소리로 알아챔). targetable: 생존자를 때릴 수 있는 상태(쓰러져 있지 않음).
+        // player: 생존자 발 위치. targetable: 생존자를 때릴 수 있는 상태(쓰러져 있지 않음).
         // 들이받으면 IslandField.Gore가 체력과 넉백을 처리한다.
-        public void Tick(float dt, Vector3 player, bool running, bool targetable)
+        public void Tick(float dt, Vector3 player, bool targetable)
         {
             flash.Tick(dt);
             wound.Tick(dt, body.position, !Dead);
@@ -330,21 +333,18 @@ namespace ProjectCE.Features.Hunting
             var toPlayer = player - body.position; toPlayer.y = 0;
             float distance = toPlayer.magnitude;
             float action = 0;
-            // 밤에는 GiveUp보다 멀리서도 알아채므로, 그때는 한 번 가까워질 때까지 알아챈 거리만큼 봐준다.
-            leash = Unaware ? Mathf.Max(GiveUp, SightRange * IslandField.SenseScale + 5) : Mathf.Max(GiveUp, Mathf.Min(leash, distance + 5));
             if (state == State.Wander) cut = gnawIdle = 0;
             switch (state)
             {
                 case State.Wander:
-                    if (calm <= 0 && targetable && Notices(player, distance, running)) { BeginAlert(); break; }
                     Wander(dt);
                     break;
                 case State.Alert:
                     Face(toPlayer, AlertTurn * dt);
                     // 경계: 머리 치켜들기는 들이받을 때 쓰므로 여기서는 노려보기만 한다.
-                    if (distance > leash) { besiege = 0; state = State.Wander; timer = 0; break; }
+                    if (distance > GiveUp) { besiege = 0; state = State.Wander; timer = 0; break; }
                     // 물체에 막힌 사람: 잠깐 노려보다가 포기하고 돌아선다(12-23 사용자).
-                    cut = Sees(player, true) ? Mathf.Max(0, cut - 2 * dt) : cut + dt;
+                    cut = Sees(player) ? Mathf.Max(0, cut - 2 * dt) : cut + dt;
                     // 쫓던 사람이 벽·문 뒤로 들어갔으면 길을 막은 것을 부순다(GDD 6-3, 하나에 20초).
                     if (cut >= IslandField.GiveUpAfter && GnawWall(dt, player, toPlayer, distance)) break;
                     if (cut >= IslandField.GiveUpAfter)
@@ -394,19 +394,18 @@ namespace ProjectCE.Features.Hunting
                     break;
                 case State.Recover:
                     if (timer > 0) break;
-                    if (calm <= 0 && targetable && distance < leash) BeginAlert();
+                    if (calm <= 0 && targetable && distance < GiveUp) BeginAlert();
                     else { state = State.Wander; timer = 0; }
                     break;
             }
             Animate(dt, action);
         }
 
-        // 대머리 멧돼지는 목책·벽을 부수고 가므로 길이 막힌 것은 보지 않는다. 이미 노리는 중(chasing)이면 벽 뒤로 숨어도 부수러 간다.
-        bool Sees(Vector3 player, bool chasing)
+        // 대머리 멧돼지는 목책·벽을 부수고 가므로 길이 막힌 것은 보지 않는다. 벽 뒤로 숨어도 부수러 간다.
+        bool Sees(Vector3 player)
         {
             if (!Bald) return island.Aware(body.position, .6f, player);
-            Vector3 eye = body.position + Vector3.up * .6f, chest = player + Vector3.up * 1.2f;
-            return chasing ? island.ClearLine(eye, chest) : island.InSight(eye, chest);
+            return island.ClearLine(body.position + Vector3.up * .6f, player + Vector3.up * 1.2f);
         }
 
         // 부술 것을 앞에 두면 SmashSee(m)부터 비껴 가지 않고 곧게 달려가, SmashTouch(m)에서 들이받는다(몸 가운데에서 잰 거리).
@@ -417,8 +416,6 @@ namespace ProjectCE.Features.Hunting
 
         // 노리는 사람이 물체에 막혀 있던 시간(초).
         float cut;
-        // 지금 포기하는 거리(m).
-        float leash = GiveUp;
         // 벽 부수기: 부순 시간, 부술 것을 못 찾은 시간, 다음 들이받기까지(초). GnawEvery초마다 머리로 들이받는다.
         IslandField.GnawWatch gnaw;
         float gnawIdle, gnawWait;
@@ -449,19 +446,8 @@ namespace ProjectCE.Features.Hunting
             return true;
         }
 
-        /// <summary>아직 아무도 알아채지 못한 상태.</summary>
+        /// <summary>아무도 노리지 않는 상태.</summary>
         internal bool Unaware => state == State.Wander;
-
-        bool Notices(Vector3 player, float distance, bool running)
-        {
-            float scale = IslandField.SenseScale;
-            if (distance > SightRange * scale) return false;
-            var toPlayer = player - body.position; toPlayer.y = 0;
-            bool heard = running && distance < HearRange * scale;
-            if (!heard && Vector3.Angle(Flat(body.forward), toPlayer) > SightAngle) return false;
-            // 나무·바위나 지은 것 너머의 사람은 보지도 듣지도 못한다(12-23 사용자).
-            return Sees(player, false);
-        }
 
         void Wander(float dt)
         {
