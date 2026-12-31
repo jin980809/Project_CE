@@ -177,10 +177,10 @@ namespace ProjectCE.Features.Hunting
         // 12-10 사용자: 섬 시작 구역에는 비행기·기장 말고 아무것도 두지 않는다 → 섬(서식지가 있는 씬)에서는 본진 모닥불을 보이지 않게 치운다.
         // 알림·남은 수 표시는 그대로 본진 모닥불(camp)이 맡는다. 다시 두려면 켠다.
         [SerializeField] private bool _homeCampfireOnIsland;
-        // 모닥불 가운데끼리 이보다 가까우면 돌 고리가 겹친다(m, 고리 지름 약 .75m).
-        const float CampfireOverlap = .8f;
-        // 다 피운 뒤 몸을 불 가운데서 이만큼(m) 떨어진 곳으로 뺀다(불 둘레 Camp.FireBlock .5m 밖).
-        const float FireStepBack = .8f;
+        // 모닥불 가운데끼리 이보다 가까우면 돌 고리가 겹친다(m, 고리 지름 약 1.1m).
+        const float CampfireOverlap = 1.2f;
+        // 다 피운 뒤 몸을 불 가운데서 이만큼(m) 떨어진 곳으로 뺀다(불 둘레 Camp.FireBlock .75m 밖).
+        const float FireStepBack = 1.1f;
         // Butchering: the shot body within reach or being cut up, how long it has been cut, and how far down on one knee.
         object carcass;
         bool butchering, butcherWalked;
@@ -2019,7 +2019,7 @@ namespace ProjectCE.Features.Hunting
                     dropTimer = DropRepeat;
                 }
                 // At the fire, E takes off roasted meat, puts raw meat on the spit, or adds a log.
-                // 퀵슬롯이 있는 씬: E로 다 된 것을 꺼내고, 꺼낼 것이 없으면 손에 든 것(장작·고기·물)을 넣는다(12-11, 예전엔 들고 좌클릭).
+                // 퀵슬롯이 있는 씬(12-31 사용자, 전용 창 없음): 땔감을 들었으면 넣고, 아니면 다 된 것을 꺼내고, 꺼낼 것이 없으면 손에 든 고기·물을 올린다.
                 // 꺼내면 모닥불 앞에 쪼그려 앉아 꼬챙이에서 빼는 동작을 한다(효과는 바로).
                 if (UseMeal()) return;
                 campHere = NearCamp;
@@ -2034,6 +2034,7 @@ namespace ProjectCE.Features.Hunting
                         if (fire.TakeOutAction() != null) ActAtFire(fire, SurvivorMotion.Activity.CookTake, () => fire.Interact());
                         else fire.Interact();
                     }
+                    else if (HeldType is ResourceType fuel && FireSource.IsFuel(fuel) && fire.CanUseHeld(fuel, out _)) UseAtFire(fire, fuel);
                     else if (fire.TakeOutAction() != null) ActAtFire(fire, SurvivorMotion.Activity.CookTake, () => fire.TakeOut());
                     else if (HeldType is ResourceType put) UseAtFire(fire, put);
                 }
@@ -2133,7 +2134,7 @@ namespace ProjectCE.Features.Hunting
                 cut.y = Mathf.Max(cut.y, _player.position.y + HandClearance);
                 // 손질·기절·치료 자세는 이제 클립(SurvivorMotion의 활동)이 하므로 절차 무릎 꿇기·손 뻗기는 끈다.
                 // kneelNow는 카메라가 낮아지는 정도로 계속 쓴다.
-                // 모닥불 창을 열어 둔 동안은 쪼그려 앉아 있는다(FaceStation).
+                // 조리 화면을 열어 둔 동안은 쪼그려 앉아 있는다(FaceStation).
                 motionCrouch = stationKneel;
                 archer.PickUp(0, 0, 0, cut);
                 return;
@@ -2481,7 +2482,7 @@ namespace ProjectCE.Features.Hunting
         {
             float unit = Mathf.Max(1, Screen.height / 720f);
             var middle = new Rect(0, Screen.height * .72f, Screen.width, 32 * unit);
-            string line = null, fireLine = null;
+            string line = null;
             string work = WorkLine(out float workProgress);
             DrawDozeDark();
             DrawSightLimit();
@@ -2507,7 +2508,7 @@ namespace ProjectCE.Features.Hunting
                     line = carriedCritters.Count >= CritterCapacity ? "작은 짐승을 더 매달 수 없어요"
                         : nearbyCritter.chicken ? "[E] 닭 줍기" : nearbyCritter.bird ? "[E] 새 줍기" : "[E] 다람쥐 줍기";
                 else if (potOffer.Wins && nearDish != null) line = Camp.MealHint(nearDish.Meal);
-                else if (campOffer.Wins && campHere != null) line = fireLine = heldItem == null ? campHere.FireHint() : campHere.FireHint(true, HeldType);
+                else if (campOffer.Wins && campHere != null) line = heldItem == null ? campHere.FireHint() : campHere.FireHint(true, HeldType);
                 else if (bushOffer.Wins && bushAim != BushAim.None) line = BushHint(nearBush);
                 else if (waterOffer.Wins && waterHere != WaterKind.None) line = WaterHint();
                 line = GearHint() ?? line;
@@ -2516,8 +2517,8 @@ namespace ProjectCE.Features.Hunting
                 line = PackHint() ?? line;
                 line = RaftHint() ?? line;
                 if (line == null && idle && BeltButcher) line = "[E 길게] 허리의 " + RotName(hungOrder[hungOrder.Count - 1]) + " 손질";
-                // 넣거나 꺼낼 것이 없어도 불 앞이면 남은 연료를 보여 준다(그때 E는 모닥불 창이다).
-                if (line == null && campHere != null && !campUsable) line = fireLine = campHere.FireHint(true, HeldType);
+                // 넣거나 꺼낼 것이 없어도 불 앞이면 무엇을 들고 와야 하는지 알려 준다.
+                if (line == null && campHere != null && !campUsable) line = campHere.FireHint(true, HeldType);
                 if (line == null && idle && bushAim != BushAim.None) line = BushHint(nearBush);
                 // 돌칼 손질·사다리 회수·횃불 뽑기는 마우스라 E 안내와 겹치지 않으므로 옆에 덧붙인다.
                 if (carcass != null && (!ButcherWithE || bodyOffer.Wins)) line = Beside(line, ButcherHint());
@@ -2539,7 +2540,7 @@ namespace ProjectCE.Features.Hunting
             if (RodHeld && !PlayerFocus.CursorWanted && !swimming) line = WithRodHint(line);
             if (!Health.Fainted && !PlayerFocus.CursorWanted) line = RescueHint() ?? line;
             // 다른 안내에 밀려나지 않고 실제로 보이는 것만 막대를 그린다.
-            if (work == null && line != null) DrawMeters(middle.center, fireLine != null && line.StartsWith(fireLine, System.StringComparison.Ordinal), nearTorch != null && line.Contains(TorchHint()));
+            if (work == null && line != null) DrawMeters(middle.center, nearTorch != null && line.Contains(TorchHint()));
             // 12-21 피드백: E로 하는 일은 글자 대신 그 물체 옆에 동그란 E만 띄운다(물체를 모르면 예전처럼 글자).
             if (work == null && line != null && !PlayerFocus.CursorWanted) line = KeyBesideTarget(line);
             // 진행 중인 일이 있으면 그것만 보인다(알약 + 막대).
@@ -5300,8 +5301,8 @@ namespace ProjectCE.Features.Hunting
         // 정해 둔 값이 없는 동작에서 손이 닿는 곳(모델 기준).
         static readonly Vector3 DefaultReach = new Vector3(.15f, .3f, .55f);
         // 모닥불 일을 할 때 손을 불 가운데서 이만큼(m) 앞(몸 쪽)에 둔다(불 속에 손을 넣지 않게).
-        const float FireHandGap = .3f;
-        // 불을 피울 때는 손을 돌 테두리(반지름 .87m) 바로 바깥에 둔다. 비비는 장작(KindlingProps)이 다 피운 순간 생기는 모닥불과 겹치지 않게.
+        const float FireHandGap = .45f;
+        // 불을 피울 때는 손을 돌 테두리(반지름 약 .55m) 바깥에 둔다. 비비는 장작(KindlingProps)이 다 피운 순간 생기는 모닥불과 겹치지 않게.
         const float KindlingGap = 1.05f;
 
         // 모닥불 앞으로 걸어가 쪼그려 앉아 activity를 한다(장작 넣기·꼬치에 올리기·꺼내기). effect는 손이 불에 닿는 순간 부른다.
@@ -5329,13 +5330,12 @@ namespace ProjectCE.Features.Hunting
             fire.Ground = at => GroundAt(at, out var land) ? land : (Vector3?)null;
         }
 
-        // 모닥불 창에서 넣거나 꺼냈다(효과는 창이 이미 줬다). 창을 연 동안 이미 불 앞에 쪼그려 앉아 있으므로(FaceStation)
+        // 조리 화면에서 넣거나 꺼냈다(효과는 화면이 이미 줬다). 화면을 연 동안 이미 불 앞에 쪼그려 앉아 있으므로(FaceStation)
         // 걸어가거나 앉는 것 없이 누른 순간 바로 손을 뻗는다. 잇달아 넣으면 그때마다 다시 뻗는다(12-23 사용자).
         void OnStationUsed(Camp fire, ProcessStation.Use use)
         {
             if (swimming || Health.Fainted || Picking || butchering || treating || aiming || MovementLocked || Stunned || Resting || Climbing || Airborne) return;
-            var activity = use == ProcessStation.Use.Fuel ? SurvivorMotion.Activity.AddWood
-                : use == ProcessStation.Use.Take ? SurvivorMotion.Activity.CookTake : SurvivorMotion.Activity.CookPut;
+            var activity = use == ProcessStation.Use.Take ? SurvivorMotion.Activity.CookTake : SurvivorMotion.Activity.CookPut;
             if (oneShot != SurvivorMotion.Activity.None && playerMotion != null && playerMotion.Shown == oneShot && playerMotion.Replay(activity))
             {
                 oneShot = activity;
@@ -5917,7 +5917,7 @@ namespace ProjectCE.Features.Hunting
 
         const int FireFloorMask = 1 | (1 << GroundLayer) | (1 << ObstacleLayer);
         // 돌 고리 반지름(m).
-        const float FireRing = .35f;
+        const float FireRing = .52f;
 
         // at 바로 아래가 사람이 지은 바닥(기본 레이어)인지. 1.5m 위에서 쏘아 집 지붕에 먼저 걸리지 않게 한다(작업대와 같음).
         static bool BuiltFloor(Vector3 at, out RaycastHit hit) =>
@@ -6309,6 +6309,7 @@ namespace ProjectCE.Features.Hunting
 
         void LateUpdate()
         {
+            OutlineCamp();
             if (!view || archer == null) return;
             float dt = Time.deltaTime;
             TickBerries();

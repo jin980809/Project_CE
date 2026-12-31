@@ -44,7 +44,7 @@ namespace ProjectCE.Features.Hunting
             if (rodState == RodState.Reeling) StopRod();
         }
 
-        // 제자리에서 하는 동작(열매 따기·모닥불 창)은 하면서 그쪽으로 몸을 돌린다.
+        // 제자리에서 하는 동작(열매 따기·조리 화면)은 하면서 그쪽으로 몸을 돌린다.
         void FaceOneShot(float dt)
         {
             if (oneShot != SurvivorMotion.Activity.None && oneShotFace.HasValue) TurnToward(oneShotFace.Value, dt);
@@ -57,14 +57,14 @@ namespace ProjectCE.Features.Hunting
             _player.rotation = Quaternion.RotateTowards(_player.rotation, Quaternion.LookRotation(way), dt * SpotTurn);
         }
 
-        // ---- 모닥불 창과 조리 화면: 열어 둔 동안 불을 보고 쪼그려 앉아 있어, 칸에 넣는 순간 바로 손을 뻗는다.
+        // ---- 조리 화면: 열어 둔 동안 불을 보고 쪼그려 앉아 있어, 칸에 넣는 순간 바로 손을 뻗는다.
 
         const float StationKneelSeconds = .35f;
         float stationKneel;
 
         void FaceStation(float dt)
         {
-            var station = cookingWindow != null && cookingWindow.IsOpen ? cookingWindow.Station : ProcessStationWindow.OpenStation;
+            var station = cookingWindow != null && cookingWindow.IsOpen ? cookingWindow.Station : null;
             Camp fire = null;
             if (station != null)
                 foreach (var c in camps)

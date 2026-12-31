@@ -1006,7 +1006,7 @@ namespace ProjectCE.Features.Hunting
             // 한 번 동작은 클립 하나(exit 구간)만 튼다.
             cutTime = -1;
             actSeconds = 0;
-            // 이미 쪼그려 앉아 있으면(모닥불 창을 열어 둔 동안) 앉는 클립을 건너뛰고 바로 손을 뻗는다.
+            // 이미 쪼그려 앉아 있으면(조리 화면을 열어 둔 동안) 앉는 클립을 건너뛰고 바로 손을 뻗는다.
             bool enter = act.enter >= 0 && !(IsFire(activity) && Crouch > .5f);
             stage = enter ? Stage.Enter : act.once ? Stage.Exit : Stage.Loop;
             shown = enter ? act.enter : act.once ? act.exit : act.loop;

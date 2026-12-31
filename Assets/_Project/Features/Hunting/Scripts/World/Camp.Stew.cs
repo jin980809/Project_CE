@@ -15,7 +15,7 @@ namespace ProjectCE.Features.Hunting
         // ---- 불 옆에 놓인 요리
 
         // 불 가운데에서 요리까지(m). 돌 테두리 바로 바깥이다. 불 높이와 이만큼 넘게 다르면 땅이 아니라 불과 같은 높이에 둔다(지은 바닥 위).
-        const float MealAway = .74f, MealStep = .25f;
+        const float MealAway = 1.02f, MealStep = .25f;
 
         /// <summary>땅 높이를 재는 법(섬이 알려 준다).</summary>
         public System.Func<Vector3, Vector3?> Ground { get; set; }

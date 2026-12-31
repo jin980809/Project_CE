@@ -482,7 +482,7 @@ namespace ProjectCE.Features.Inventory
             GameUi.Text(new Rect(panel.x, art.y, panel.width, 30 * s), _meal.Name + " 완성!", 20, GameUi.Gold, TextAnchor.MiddleCenter, true);
             if (Event.current.type == EventType.Repaint)
             {
-                ProcessStationWindow.Glow(new Rect(picture.x - 40 * s, picture.y - 40 * s, picture.width + 80 * s, picture.height + 80 * s), new Color(1f, .75f, .35f, .35f));
+                FireArt.Glow(new Rect(picture.x - 40 * s, picture.y - 40 * s, picture.width + 80 * s, picture.height + 80 * s), new Color(1f, .75f, .35f, .35f));
                 DishIcons.Draw(new Rect(picture.x + 24 * s, picture.y + 10 * s, picture.width - 48 * s, picture.height - 48 * s), _meal.ArtId);
             }
             DrawStars(new Vector2(panel.center.x, picture.yMax - 12 * s), _meal.Stars, s);

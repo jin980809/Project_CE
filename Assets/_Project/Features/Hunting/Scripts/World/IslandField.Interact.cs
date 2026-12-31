@@ -9,7 +9,6 @@ namespace ProjectCE.Features.Hunting
         readonly InteractOffer raftOffer = new InteractOffer(InteractKind.Facility);
         readonly InteractOffer bedOffer = new InteractOffer(InteractKind.Facility);
         readonly InteractOffer ladderOffer = new InteractOffer(InteractKind.Facility);
-        // 같은 모닥불에 창 열기(ProcessStationWindow)도 후보로 나온다. 꺼내거나 넣을 것이 있을 때는 그것이 먼저다.
         readonly InteractOffer campOffer = new InteractOffer(InteractKind.Facility, first: true);
         readonly InteractOffer gearOffer = new InteractOffer(InteractKind.Pickup);
         readonly InteractOffer bodyOffer = new InteractOffer(InteractKind.Pickup);
@@ -25,6 +24,12 @@ namespace ProjectCE.Features.Hunting
         const float ShoreRefreshSeconds = .1f;
         float shoreRefreshAt;
         Vector3? shoreWay;
+
+        // E가 모닥불 몫이면 흰 테두리(12-11). 불꽃은 빼고 화덕만. 불빛에 둘레 모래가 하얗게 타서 검은 테를 덧댄다(12-14).
+        readonly OutlineMarker campOutline = new OutlineMarker();
+
+        void OutlineCamp() =>
+            campOutline.Set(campUsable && campOffer.Wins && campHere != null && !campHere.Retired ? campHere.Station.OutlineBody : null, onBright: true);
 
         bool CanUseCamp(Camp fire) =>
             heldItem == null || fire.TakeOutAction() != null || fire.CanCook(HeldType) || HeldType is ResourceType put && fire.CanUseHeld(put, out _);
