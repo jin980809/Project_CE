@@ -462,7 +462,7 @@ namespace ProjectCE.Core
 1. 전원 기절 → `Downables.AllDowned` (박진호, 서버).
 2. 김표진 쪽 저장 시스템이 그걸 듣고 `RequestLoad(Morning)`.
 3. `BeforeLoad` → 각 `ISaveParticipant.Restore` → `AfterLoad`. 인벤토리는 `Restore`에서 `SyncList`를 통째로 바꾸고 `Changed`를 한 번만 발생시킵니다(`reason: Load`).
-4. 저장본에 없는 플레이어(그날 아침 뒤에 들어온 사람)는 빈 가방, 기본 복장으로 시작(지금 기획은 구멍 난 배낭과 비상용 도끼 1개도 가짐, GDD 7-3).
+4. 저장본에 없는 플레이어(그날 아침 뒤에 들어온 사람)는 빈 가방, 기본 복장으로 시작(지금 기획은 구멍 난 배낭도 멤, GDD 7-3).
 
 ---
 
