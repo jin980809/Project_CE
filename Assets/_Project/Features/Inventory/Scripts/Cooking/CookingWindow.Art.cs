@@ -171,12 +171,12 @@ namespace ProjectCE.Features.Inventory
         private static void DrawFire(Vector2 center, float width)
         {
             float t = Time.unscaledTime, flicker = .5f + .25f * Mathf.Sin(t * 7.3f) + .25f * Mathf.Sin(t * 11.9f + 1.3f), r = width * .56f;
-            ProcessStationWindow.Glow(new Rect(center.x - r, center.y - r, r * 2f, r * 2f), new Color(1f, .5f, .12f, .4f + .12f * flicker));
+            FireArt.Glow(new Rect(center.x - r, center.y - r, r * 2f, r * 2f), new Color(1f, .5f, .12f, .4f + .12f * flicker));
             var flames = GameSkin.Get("Station/Flames");
             for (int i = 0; i < 3; i++)
             {
                 float w = width * .42f, h = width * (.62f + .05f * (i % 2));
-                ProcessStationWindow.Flame(flames, new Rect(center.x + (i - 1) * width * .22f - w * .5f, center.y + width * .30f - h, w, h), i * 13);
+                FireArt.Flame(flames, new Rect(center.x + (i - 1) * width * .22f - w * .5f, center.y + width * .30f - h, w, h), i * 13);
             }
         }
 
@@ -232,7 +232,7 @@ namespace ProjectCE.Features.Inventory
             }
         }
 
-        private static void Dot(Vector2 at, float half, Color color) => ProcessStationWindow.Glow(new Rect(at.x - half, at.y - half, half * 2f, half * 2f), color);
+        private static void Dot(Vector2 at, float half, Color color) => FireArt.Glow(new Rect(at.x - half, at.y - half, half * 2f, half * 2f), color);
 
         // 정해진 자리의 0~1 값. 같은 turn의 정수 부분에서는 늘 같다.
         private static float Noise(float turn, int i) => Mathf.Repeat(Mathf.Sin((Mathf.Floor(turn) + i * 17f) * 12.99f) * 437.5f, 1f);

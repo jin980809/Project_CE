@@ -77,7 +77,7 @@ namespace ProjectCE.Features.Hunting
         int cookHits;
 
         // 냄비·프라이팬을 들고 모닥불 앞에서 E: 조리 화면을 연다. 여기서 E를 썼으면 true.
-        // 구워진 고기가 있어도 요리가 먼저다. 고기는 다른 것을 들거나 모닥불 창에서 꺼낸다.
+        // 구워진 고기가 있어도 요리가 먼저다. 고기는 다른 것을 들고 꺼낸다.
         bool UsePotAt(Camp fire)
         {
             if (heldItem == null || supplies == null || !(HeldType is ResourceType held) || !fire.CanCook(held)) return false;

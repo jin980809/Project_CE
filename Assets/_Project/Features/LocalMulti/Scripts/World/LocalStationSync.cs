@@ -242,7 +242,12 @@ namespace ProjectCE.Features.LocalMulti
             HostAuthority.HostAuthorityServer.AllowSpend(conn, type, msg.Amount, "시설 넣기");
             bool near = station != null && HostAuthority.HostAuthorityServer.InReach(conn, station.Position, StationReach, station.Title + " 넣기");
             int put = near && msg.Amount > 0 ? station.Put(type, msg.Amount) : 0;
-            if (put > 0) NetworkServer.SendToReady(ContentsMessage(station));
+            if (put > 0)
+            {
+                NetworkServer.SendToReady(ContentsMessage(station));
+                // 정제기: 물을 붓고 남은 빈 그릇이나, 그릇에 담은 정제수를 부탁한 사람에게 돌려준다.
+                foreach (var back in station.GivenBack) Give(conn, back.Type, back.Amount);
+            }
             if (put < msg.Amount)
             {
                 HostAuthority.HostAuthorityServer.Granted(conn, type, msg.Amount - put);

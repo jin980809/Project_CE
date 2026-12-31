@@ -6,16 +6,18 @@ namespace ProjectCE.Features.Inventory
 {
     /// <summary>
     /// 정제기(시설, 12-10 사용자 요청). 정제기 아이템(DistillKit)을 들고 놓으면 세워진다.
-    /// 가까이서 E를 짧게 누르면 가방 창 옆에 칸이 열리고, 물과 빈 그릇을 놓으면 정해진 시간 뒤 정제수와 소금이 나온다(ProcessStation.Still.cs).
-    /// 12-31 사용자: 위 칸 물 1잔 + 아래 칸 빈 그릇 1개 → 60초 → 위 칸 빈 그릇, 아래 칸 정제수, 옆 칸 소금(바닷물만, 쌓임).
-    /// 불은 필요 없다(가마 안에 불씨가 있는 모양). 건설 모드 철거(X)로 치우면 안의 것은 바닥에 쏟고 장치를 만들 때 든 재료를 돌려받는다.
-    /// 모델이 없어서 기본 도형(가마·솥·관·받침 그릇)으로 만든다.
+    /// 12-31 사용자: 전용 창 없이 물을 들고 E로 위 항아리에 붓는다 → 60초 동안 아래 그릇에 뚝뚝 떨어진다 → 빈 그릇을 들고 E로 옮겨 담는다.
+    /// 규칙은 ProcessStation.Still.cs, E는 DistillerUse, 물이 줄고 차는 모습은 DistillerWaterView.
+    /// 불은 필요 없다(가마 안에 불씨가 있는 모양). 건설 모드 철거(X)로 치우면 소금은 바닥에 쏟고(물은 없어짐) 장치를 만들 때 든 재료를 돌려받는다.
+    /// 모델(water_purifier)이 없으면 기본 도형(가마·솥·관·받침 그릇)으로 만든다.
     /// </summary>
     public class Distiller : MonoBehaviour, IDemolishable
     {
         // 물 1잔을 증류하는 시간은 시트 GlobalConfig DistillTime(초 x100).
         public static float DistillSeconds => (Tables.Config.DistillTime ?? 6000) / 100f;
-        public static readonly Vector3 Size = new Vector3(.9f, .9f, .7f);
+        // 12-31 사용자: 모델을 키운다. 아래 모양 수치는 모두 키우기 전 값이고 이 배율을 곱한다.
+        public const float Scale = 1.4f;
+        public static readonly Vector3 Size = new Vector3(.9f, .9f, .7f) * Scale;
         private const float PersonGap = .3f;
         private static readonly ResourceCost[] Refund = { new ResourceCost(ResourceType.DistillKit, 1) };
         private static readonly Color Clay = new Color(.55f, .36f, .26f);
@@ -127,22 +129,28 @@ namespace ProjectCE.Features.Inventory
             var box = root.AddComponent<BoxCollider>();
             box.size = Size;
             box.center = Vector3.up * Size.y * .5f;
-            BuildVisual(root.transform);
+            var visual = BuildVisual(root.transform);
             var distiller = root.AddComponent<Distiller>();
             distiller._renderers = root.GetComponentsInChildren<Renderer>();
             distiller.Station = root.AddComponent<ProcessStation>();
-            // 정제수는 아래 칸의 빈 그릇에 담기므로 나올 것에는 소금만 적는다. 연못물은 소금이 없다(12-18 사용자 결정, 시간은 바닷물과 같게).
+            // 나올 것에는 소금만 적는다(정제수는 늘 아래 그릇에 모임). 연못물은 소금이 없다(12-18 사용자 결정, 시간은 바닷물과 같게).
             var recipes = new List<ProcessStation.Recipe>();
             foreach (var vessel in WaterVessels.Vessels)
             {
                 recipes.Add(ProcessStation.Make(WaterVessels.Fill(vessel, ResourceType.SeaWater), 1, DistillSeconds, new ResourceCost(ResourceType.Salt, 1)));
                 recipes.Add(ProcessStation.Make(WaterVessels.Fill(vessel, ResourceType.PondWater), 1, DistillSeconds));
             }
-            distiller.Station.Setup("정제기", "위에 바닷물·연못물, 아래에 빈 그릇·코코넛 껍데기·물통을 놓으면 시작해요",
+            distiller.Station.Setup("정제기", "바닷물·연못물을 부으면 정제수가 모여요",
                 ProcessStation.StillSlots, recipes.ToArray());
             distiller.Station.UseRange = Size.x * .5f + 1.4f;
             distiller.Station.Style = ProcessStation.Look.Still;
             distiller.Station.Kind = ProcessStation.NetKind.Distiller;
+            // 흰 테두리와 E 표시는 물을 뺀 몸체에만.
+            distiller.Station.OutlineBody = visual.gameObject;
+            var water = new GameObject("Water").transform;
+            water.SetParent(root.transform, false);
+            water.localScale = Vector3.one * Scale;
+            water.gameObject.AddComponent<DistillerWaterView>().Setup(distiller.Station, visual);
             return distiller;
         }
 
@@ -161,9 +169,12 @@ namespace ProjectCE.Features.Inventory
         }
 
         // 흙 가마 위 솥, 솥에서 옆 받침 그릇으로 내려가는 관. 낮은 폴리곤으로 정제기임을 알아보게.
-        private static void BuildVisual(Transform root)
+        private static Transform BuildVisual(Transform parent)
         {
-            if (WorldPropModels.Create("water_purifier", root) != null) return;
+            var root = new GameObject("Visual").transform;
+            root.SetParent(parent, false);
+            root.localScale = Vector3.one * Scale;
+            if (WorldPropModels.Create("water_purifier", root) != null) return root;
             Workbench.Part(root, new Vector3(-.15f, .2f, 0), new Vector3(.5f, .4f, .5f), Clay);
             Workbench.Part(root, new Vector3(-.15f, .13f, .26f), new Vector3(.18f, .14f, .03f), new Color(.12f, .08f, .06f));
             Workbench.Part(root, new Vector3(-.15f, .52f, 0), new Vector3(.42f, .24f, .42f), Pot);
@@ -174,6 +185,7 @@ namespace ProjectCE.Features.Inventory
             pipe.localRotation = Quaternion.Euler(0, 0, -35f);
             Workbench.Part(pipe, new Vector3(.18f, 0, 0), new Vector3(.42f, .05f, .05f), Pipe);
             Workbench.Part(root, new Vector3(.33f, .06f, 0), new Vector3(.24f, .12f, .24f), new Color(.6f, .45f, .3f));
+            return root;
         }
 
         public void SetHighlight(bool highlighted)
@@ -194,7 +206,7 @@ namespace ProjectCE.Features.Inventory
             }
         }
 
-        /// <summary>철거: 칸 안의 것(다 된 것은 나온 것으로)을 바닥에 쏟고 정제기를 만들 때 든 재료를 돌려준다.</summary>
+        /// <summary>철거: 모인 소금을 바닥에 쏟고(부은 물은 그릇이 없어 흘러 없어진다) 정제기를 만들 때 든 재료를 돌려준다.</summary>
         public IReadOnlyList<ResourceCost> Demolish()
         {
             if (Station != null)

@@ -8,10 +8,11 @@ namespace ProjectCE.Core
     /// 넣어 두면 시간이 지나 다른 것으로 바뀌는 시설 칸(12-10 사용자 요청: "모닥불은 창고처럼").
     /// - 모닥불: 날음식(고기·작은 고기·날생선)만 넣을 수 있고, 불이 붙어 있는 동안 정해진 시간이 지나면 구운 음식이 된다.
     ///   12-11 사용자: 불이 꺼지면 멈추고(다시 붙으면 이어서), 다 익은 뒤 더 두면 탄 고기가 된다.
-    /// - 정제기: 물과 빈 그릇을 넣으면 정해진 시간 뒤 정제수·소금·빈 그릇이 칸마다 나온다(ProcessStation.Still.cs).
+    /// - 정제기: 위 항아리에 물을 부으면 아래 그릇에 정제수가 떨어져 모인다(ProcessStation.Still.cs).
     /// 칸 하나에 한 번 넣은 묶음이 들어가고, 시간은 그 칸이 "돌아간" 시간(Elapsed)으로 잰다(Running이 false면 멈춤).
     /// 다 된 칸을 누르면 나온 것을 모두 받고, 아직 안 된 칸을 누르면 넣은 것을 그대로 돌려받는다.
-    /// 모닥불(사냥)과 정제기(인벤토리)가 같이 쓰고, 창(인벤토리)·동기화(로컬 멀티)가 종류를 몰라도 되게 Core에 둔다.
+    /// 전용 창은 없다(12-31 사용자). 손에 든 것을 E로 넣고 꺼낸다(모닥불 Camp, 정제기 DistillerUse).
+    /// 모닥불(사냥)과 정제기(인벤토리)가 같이 쓰고, 동기화(로컬 멀티)가 종류를 몰라도 되게 Core에 둔다.
     /// 멀티: <see cref="Net"/>이 있으면 넣기·꺼내기를 방장에게 맡기고, 방장이 칸 내용(<see cref="SetSlot"/>)을 모두에게 맞춘다.
     /// 저장: 칸마다 Type·Count·Elapsed만 담으면 된다(<see cref="GetSlot"/>/<see cref="SetSlot"/>).
     /// </summary>
@@ -32,11 +33,11 @@ namespace ProjectCE.Core
         /// <summary>칸 상태.</summary>
         public enum Stage { Empty, Working, Done, Burnt }
 
-        /// <summary>창 모양: 모닥불(걸이 아래 칸과 불), 정제기(위에 넣는 칸, 아래에 나오는 것).</summary>
+        /// <summary>시설 모양: 모닥불, 정제기(위 항아리와 아래 그릇).</summary>
         public enum Look { Plain, Fire, Still }
 
-        /// <summary>이 PC의 사람이 창에서 한 일: 재료 넣기, 꺼내기, 장작 넣기.</summary>
-        public enum Use { Put, Take, Fuel }
+        /// <summary>이 PC의 사람이 조리 화면에서 한 일: 재료 넣기, 꺼내기.</summary>
+        public enum Use { Put, Take }
 
         /// <summary>네트워크 종류 번호(동기화·저장에서 시설을 가릴 때).</summary>
         public enum NetKind : byte { None = 0, Campfire = 1, Distiller = 2 }
@@ -55,6 +56,10 @@ namespace ProjectCE.Core
         private readonly List<Recipe> _recipes = new List<Recipe>();
         private Slot[] _slots = new Slot[0];
         private readonly List<ResourceCost> _outputs = new List<ResourceCost>();
+        private readonly List<ResourceCost> _givenBack = new List<ResourceCost>();
+
+        /// <summary>마지막 <see cref="Put"/>으로 넣은 사람이 바로 돌려받을 것(물을 붓고 남은 빈 그릇, 그릇에 담은 정제수와 소금). 다음 Put까지 유효하다.</summary>
+        public IReadOnlyList<ResourceCost> GivenBack => _givenBack;
 
         /// <summary>지금 섬에 있는 시설 칸 전부(가까운 것 찾기·동기화·저장).</summary>
         public static IReadOnlyList<ProcessStation> All => Stations;
@@ -91,7 +96,7 @@ namespace ProjectCE.Core
         /// <summary>칸 내용이 바뀌었다(넣기·꺼내기·맞추기). 시간이 흐르는 것은 따로 알리지 않는다.</summary>
         public event Action Changed;
 
-        /// <summary>이 PC의 사람이 창에서 넣거나 꺼냈다. 창(인벤토리)을 모르는 쪽(사냥)이 시설 앞 동작을 트는 데 쓴다.</summary>
+        /// <summary>이 PC의 사람이 조리 화면에서 넣거나 꺼냈다. 화면(인벤토리)을 모르는 쪽(사냥)이 시설 앞 동작을 트는 데 쓴다.</summary>
         public event Action<Use> Used;
 
         public void ReportUse(Use use) => Used?.Invoke(use);
@@ -191,7 +196,7 @@ namespace ProjectCE.Core
             return null;
         }
 
-        public bool CanTake(ResourceType type) => IsStill ? StillSlotFor(type) >= 0 : RecipeFor(type) != null;
+        public bool CanTake(ResourceType type) => IsStill ? CanPutStill(type) : RecipeFor(type) != null;
 
         /// <summary>index 칸에 type이 있을 수 있는지(저장본·방장 알림을 되살릴 때).</summary>
         public bool Fits(int index, ResourceType type) => IsStill ? FitsStill(index, type) : RecipeFor(type) != null;
@@ -251,6 +256,7 @@ namespace ProjectCE.Core
         /// </summary>
         public int Put(ResourceType type, int amount)
         {
+            _givenBack.Clear();
             if (IsStill) return PutStill(type, amount);
             var recipe = RecipeFor(type);
             if (recipe == null || amount <= 0) return 0;
@@ -283,10 +289,10 @@ namespace ProjectCE.Core
         {
             _outputs.Clear();
             if (index < 0 || index >= _slots.Length || _slots[index].Empty) return _outputs;
+            // 정제기에 부은 물은 그릇이 없어 꺼낼 수 없다. 정제수는 빈 그릇을 대고 담는다(PutStill).
+            if (IsStill && index != StillSalt) return _outputs;
             Collect(index, _outputs);
             _slots[index] = default;
-            // 증류하던 빈 그릇을 빼면 처음부터 다시 한다(12-31 사용자).
-            if (IsStill && index == StillVessel) _slots[StillWater].Elapsed = 0f;
             Changed?.Invoke();
             return _outputs;
         }
