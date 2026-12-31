@@ -59,6 +59,10 @@ namespace ProjectCE.Features.Survival
         [SerializeField, Min(0f)] private float _bowStamina = 5;
         [Tooltip("근접 공격 한 번에 쓰는 스태미나(무기 공통, 12-21).")]
         [SerializeField, Min(0f)] private float _meleeStamina = 3;
+        [Tooltip("도끼로 나무를 한 번 찍을 때 쓰는 스태미나(12-31).")]
+        [SerializeField, Min(0f)] private float _chopStamina = 3;
+        [Tooltip("곡괭이·맨손으로 한 번 칠 때 쓰는 스태미나. 두 번 쳐야 한 번 찍은 것으로 치므로 도끼의 절반(12-31).")]
+        [SerializeField, Min(0f)] private float _lightStrikeStamina = 1.5f;
 
         [Header("낙하 데미지")]
         // 12-15: 조금만 높아도 크게 다쳐서 안전 높이를 올리고(3.5 → 5m) 1m당 피해를 줄였다(12 → 8). 10m에서 떨어지면 78 → 40.
@@ -268,6 +272,8 @@ namespace ProjectCE.Features.Survival
         public float JumpStamina => _jumpStamina;
         public float BowStamina => _bowStamina;
         public float MeleeStamina => _meleeStamina;
+        public float ChopStamina => _chopStamina;
+        public float LightStrikeStamina => _lightStrikeStamina;
 
         public float NeedDebuffBelow => _needDebuffBelow;
         public float NeedStage1Below => _needStage1Below;

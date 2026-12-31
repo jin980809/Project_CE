@@ -39,7 +39,8 @@ namespace ProjectCE.Features.Survival
         public bool CanRun => Usable && Current > 0;
 
         // regenScale: 쉬면 크게, 허기·탈수·저체온이면 작게.
-        public void Tick(float dt, bool running, float regenScale = 1)
+        // working: 나무·바위를 캐는 중. 치는 사이(약 3초)에 다 차 버리지 않게 회복을 멈춘다(12-31 사용자).
+        public void Tick(float dt, bool running, float regenScale = 1, bool working = false)
         {
             if (Current > Room) Current = Room;
             if (running && !tuning.StaminaDrainOff)
@@ -47,6 +48,11 @@ namespace ProjectCE.Features.Survival
                 Current = Mathf.Max(0, Current - tuning.RunCost * CostScale * dt);
                 sinceRun = 0;
                 if (Current <= 0) Exhausted = true;
+                return;
+            }
+            if (working && !tuning.StaminaDrainOff)
+            {
+                sinceRun = 0;
                 return;
             }
             sinceRun += dt;

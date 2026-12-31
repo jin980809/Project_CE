@@ -1112,7 +1112,8 @@ namespace ProjectCE.Features.Hunting
             if (Knockback(dt)) walking = false;
             PushApart(direction * speed, dt);
             playerRunning = walking && runRequested;
-            Stamina.Tick(dt, playerRunning, Vitals.StaminaRegenScale(rest));
+            bool striking = MovementLocked && WorkMotion is SurvivorMotion.Activity.Chop or SurvivorMotion.Activity.Mine;
+            Stamina.Tick(dt, playerRunning, Vitals.StaminaRegenScale(rest), striking);
             UpdateNeeds(dt, walking);
             // 물속·공중에서는 바닥에 떨어지지 않는다. 기절해 누워 있어도 출혈이면 그 자리에 고인다.
             bloodTrail?.Tick(dt, _player.position, Vitals.Bleeding, !swimming && !Airborne, PlayerDeck?.transform, FieldRaft.DeckHeight);
@@ -4163,6 +4164,13 @@ namespace ProjectCE.Features.Hunting
 
         /// <summary>작업 기능(HuntingWorker)이 알려 주는 지금 작업 동작(벌목·건설·제작·채집). 없으면 None.</summary>
         internal SurvivorMotion.Activity WorkMotion { get; set; }
+        /// <summary>나무·바위를 찍을 기운이 있는지(근접 공격과 같은 규칙: 지쳤거나 골절이면 못 함).</summary>
+        internal bool CanStrike(out string reason)
+        {
+            reason = Stamina.Usable ? null : Stamina.Locked ? "다리가 부러져 캘 수 없어요" : "지쳐서 캘 수 없어요. 잠시 쉬세요";
+            return reason == null;
+        }
+        internal void SpendStrike(bool light) => Stamina.Spend(light ? Vitals.Tuning.LightStrikeStamina : Vitals.Tuning.ChopStamina);
         /// <summary>사다리를 잡고 있어 손에 든 것을 보이지 않을 때(횃불은 그대로 든다).</summary>
         internal bool HandsOnLadder => Climbing;
         /// <summary>두 손으로 나뭇가지를 비비는 중(KindlingProps). 손에 든 것을 보이지 않는다.</summary>
