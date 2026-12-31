@@ -237,9 +237,24 @@ namespace ProjectCE.Editor
             // 알림 줄(와이어프레임의 "알림 팝업 위치"): 실패 문구, 섬에서 돌아온 이유
             // 알림 줄은 나무 판자.
             // 12-21 피드백: 맨 아래(-405)에 있으면 로그인 폼 아래 회원가입·비밀번호 재설정을 가려서 로그인 버튼 아래 빈 곳으로 올렸다.
-            var errorBar = PlankPanel(root, "ErrorBar", Center(0, -240, 1215, 110));
-            var errorText = MakeLabel(errorBar, "Text", "", 28, _bold, new Color(1f, .9f, .74f, 1f), TextAnchor.MiddleCenter, Stretch(24));
-            var errorClose = MakeButton(errorBar, "CloseButton", "닫기", 22, ButtonColor, Color.white, Right(-12, 0, 96, 56));
+            // 12-31 피드백: 로그인 버튼과 회원가입·비밀번호 재설정 글자의 한가운데(-270)로 내렸다. 폭은 문구 길이에 맞춰 NoticeBar가 바꾼다.
+            var errorBar = PlankPanel(root, "ErrorBar", Center(0, -270, 1215, 110));
+            // 글자는 닫기 버튼 왼쪽까지만. 가장 긴 폭으로도 넘치면 줄을 바꾸고 글자를 줄인다.
+            var errorText = MakeLabel(errorBar, "Text", "", 28, _bold, new Color(1f, .9f, .74f, 1f), TextAnchor.MiddleCenter, new Placement
+            {
+                AnchorMin = Vector2.zero, AnchorMax = Vector2.one, Pivot = new Vector2(.5f, .5f),
+                Position = new Vector2(-55f, 0f), Size = new Vector2(-198f, -24f), Set = true,
+            });
+            errorText.resizeTextForBestFit = true;
+            errorText.resizeTextMinSize = 18;
+            errorText.resizeTextMaxSize = 28;
+            errorText.verticalOverflow = VerticalWrapMode.Truncate;
+            // 판자 오른쪽 끝은 비스듬히 갈라져 있어, 버튼이 삐져나와 보이지 않게 넉넉히 안으로 들인다(12-31 피드백).
+            var errorClose = MakeButton(errorBar, "CloseButton", "닫기", 22, ButtonColor, Color.white, Right(-44, 0, 96, 56));
+            var notice = errorBar.gameObject.AddComponent<NoticeBar>();
+            Wire(notice,
+                ("_plank", errorBar.GetComponent<Image>()), ("_text", errorText),
+                ("_shortPlank", _plankWoodShort), ("_longPlank", _plankWood));
 
             // 가입 완료(와이어프레임 13p): 복구 코드 한 번만
             var recovery = MakePanel(root, "RecoveryPopup", new Color(0f, 0f, 0f, .8f), Stretch());
@@ -261,6 +276,7 @@ namespace ProjectCE.Editor
                 ("_flow", flow),
                 ("_errorBar", errorBar.gameObject),
                 ("_errorText", errorText),
+                ("_notice", notice),
                 ("_errorClose", errorClose),
                 ("_busyOverlay", busy.gameObject),
                 ("_recoveryPopup", recovery.gameObject),
@@ -787,7 +803,8 @@ namespace ProjectCE.Editor
             // 시안 011: 양피지 옷 고르기 창.
             var box = PaperPanel(frame, "Wardrobe", Center(440, 55, 980, 760));
             MakeLabel(box, "Title", "옷 고르기", 36, _bold, Color.white, TextAnchor.MiddleLeft, TopLeft(70, -50, 500, 56));
-            var close = MakeButton(box, "CloseButton", "닫기", 28, ButtonColor, Color.white, Make(new Vector2(1f, 1f), new Vector2(1f, 1f), -70, -44, 150, 66));
+            // 오른쪽 위 모서리의 테이프 그림과 겹치지 않게 그 왼쪽에 둔다(12-31 피드백).
+            var close = MakeButton(box, "CloseButton", "닫기", 28, ButtonColor, Color.white, Make(new Vector2(1f, 1f), new Vector2(1f, 1f), -185, -44, 150, 66));
 
             var titles = new[] { "모자", "셔츠", "바지", "신발" };
             var rows = new RectTransform[titles.Length];
