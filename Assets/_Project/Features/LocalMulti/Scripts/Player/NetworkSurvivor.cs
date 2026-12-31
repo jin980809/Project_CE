@@ -883,7 +883,7 @@ namespace ProjectCE.Features.LocalMulti
             _nameStyle.normal.textColor = NameColor;
             _nameStyle.fontSize = _shadowStyle.fontSize = Mathf.RoundToInt(15 * scale);
             var rect = new Rect(screen.x - 120f * scale, Screen.height - screen.y - 14f * scale, 240f * scale, 28f * scale);
-            string label = _down ? _nickname + " (기절)" : _nickname;
+            string label = _down ? _nickname + " (기절)" : _dozing ? _nickname + " (잠듦)" : _nickname;
             GUI.Label(new Rect(rect.x + 1.5f, rect.y + 1.5f, rect.width, rect.height), label, _shadowStyle);
             GUI.Label(rect, label, _nameStyle);
         }

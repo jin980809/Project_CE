@@ -56,6 +56,11 @@ namespace ProjectCE.Features.Hunting
         // 사슴: 늑대 영역 밖 서식지에 2~4마리 무리. 생존자 CountRadius 안에 무리가 MaxHerds보다 적을 때 DeerMinWait~DeerMaxWait초마다.
         const float DeerFirstWait = 20, DeerMinWait = 45, DeerMaxWait = 90, DeerNear = 35;
         const int MaxHerds = 1, HerdMin = 2, HerdMax = 4;
+        // 새·야생 닭(12-31 사용자: 다른 동물처럼 나오게). 생존자 CountRadius 안에 새가 MaxBirds보다 적으면 MinWait~MaxWait초마다
+        // SpawnNear~SpawnFar 떨어진 가지에 한 마리. 닭은 CountRadius 안에 한 마리도 없으면 ChickenMinWait~ChickenMaxWait초마다
+        // 맹수 서식지·늑대 영역 밖에 ChickenMin~Max마리 한 무리. 둘 다 멀어지면 치운다. 수치는 기획 확정 전 임시값.
+        const float BirdFirstWait = 6, ChickenFirstWait = 12, ChickenMinWait = 45, ChickenMaxWait = 90;
+        const int MaxBirds = 2, ChickenMin = 2, ChickenMax = 3;
         // 멧돼지 서식지 무리: 생존자가 서식지 가운데에서 PackWake 안에 들어오고 서식지에 멧돼지가 없으면 BoarGroupMin~Max마리.
         // 잡힌 멧돼지는 다음 날 아침에 다시 채운다(12-17). 늑대처럼 생존자가 WolfPack.ResidentKeep(m)보다 멀어져야 치운다.
         // 마릿수는 시트 AnimalSpawn 3504(인원 1~2·3~4·5~6명)를 따르고, 표에 없으면 BoarGroupMin~Max.
@@ -92,7 +97,7 @@ namespace ProjectCE.Features.Hunting
         readonly IslandField field;
         readonly IWildlifeHabitat habitat;
         readonly List<Vector3> hidden = new List<Vector3>(), seen = new List<Vector3>(), players = new List<Vector3>();
-        float wait = FirstWait, boarWait = BoarFirstWait, wolfWait = WolfCheck, deerWait = DeerFirstWait;
+        float wait = FirstWait, boarWait = BoarFirstWait, wolfWait = WolfCheck, deerWait = DeerFirstWait, birdWait = BirdFirstWait, chickenWait = ChickenFirstWait;
         List<Vector3> territories;
         List<float> territoryRadius;
         // 영역마다 오늘(WorldClock.Day) 잡힌 늑대 수와 그 날. 날이 바뀌면 다시 0(아침 리스폰, 12-17).
@@ -140,6 +145,8 @@ namespace ProjectCE.Features.Hunting
             TickDen(dt);
             TickRoamingWolves(dt);
             TickDeer(dt);
+            TickBirds(dt);
+            TickChickens(dt);
             wait -= dt;
             if (wait > 0) return;
             wait = Random.Range(MinWait, MaxWait);
@@ -990,6 +997,46 @@ namespace ProjectCE.Features.Hunting
                     || !field.SpawnDeerHerdNear(point, Random.Range(HerdMin, HerdMax + 1)))
                     deerWait = RetryWait;
             }
+        }
+
+        void TickBirds(float dt)
+        {
+            birdWait -= dt;
+            if (birdWait > 0) return;
+            birdWait = Random.Range(MinWait, MaxWait);
+            field.GetPlayerPositions(players);
+            GroupPlayers();
+            for (int g = 0; g < groupAt.Count; g++)
+            {
+                if (field.CountBirds(groupAt[g], CountRadius + groupReach[g]) >= MaxBirds) continue;
+                var player = Member(g);
+                // 둘레에 앉을 나무가 없으면 다음 차례에 다시 본다.
+                field.SpawnBirdWhere(p => Flat2(p - player) < SpawnFar * SpawnFar && !AnyPlayerWithin(p, SpawnNear));
+            }
+        }
+
+        void TickChickens(float dt)
+        {
+            chickenWait -= dt;
+            if (chickenWait > 0) return;
+            chickenWait = Random.Range(ChickenMinWait, ChickenMaxWait);
+            field.GetPlayerPositions(players);
+            GroupPlayers();
+            for (int g = 0; g < groupAt.Count; g++)
+            {
+                if (field.CountChickens(groupAt[g], CountRadius + groupReach[g]) > 0) continue;
+                if (!PickPoint(Member(g), SpawnNear, out var point) || InWolfTerritory(point) || InBeastZone(point)
+                    || field.SpawnChickens(point, Random.Range(ChickenMin, ChickenMax + 1)) == 0)
+                    chickenWait = RetryWait;
+            }
+        }
+
+        // 늑대·멧돼지 서식지 안인지.
+        bool InBeastZone(Vector3 point)
+        {
+            foreach (var zone in habitat.Zones)
+                if (zone.Kind != WildlifeZoneKind.Meadow && Flat2(point - zone.Center) < zone.Radius * zone.Radius) return true;
+            return false;
         }
 
         static float Flat2(Vector3 v) => v.x * v.x + v.z * v.z;

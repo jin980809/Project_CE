@@ -985,7 +985,7 @@ namespace ProjectCE.Features.Hunting
             // Start가 도중에 실패하면 매 프레임 NullReference가 쌓여 첫 오류가 묻힌다. 준비가 안 됐으면 아무것도 하지 않는다.
             if (archer == null) return;
             var dt = Time.deltaTime;
-            PlayerFocus.PoseHeld = Climbing || ridingRaft != null || rest == RestPose.Lie;
+            PlayerFocus.PoseHeld = Climbing || ridingRaft != null || rest == RestPose.Lie || dozing;
             HuntInput.Tick(dt);
             movedThisFrame = 0;
             var input = Vector3.ClampMagnitude(new Vector3(HuntInput.Move.x, 0, HuntInput.Move.y), 1);
@@ -1012,6 +1012,7 @@ namespace ProjectCE.Features.Hunting
             DebugWeather();
 #endif
             UpdateFaint();
+            UpdateDoze(dt);
             UpdateSleep(dt);
             // 수심과 발 높이를 함께 검사해 다리 위와 공중에서는 걷기 상태를 유지한다.
             if (ridingRaft == null) CarryDeckPassenger();
@@ -1117,6 +1118,7 @@ namespace ProjectCE.Features.Hunting
             // 물속·공중에서는 바닥에 떨어지지 않는다. 기절해 누워 있어도 출혈이면 그 자리에 고인다.
             bloodTrail?.Tick(dt, _player.position, Vitals.Bleeding, !swimming && !Airborne, PlayerDeck?.transform, FieldRaft.DeckHeight);
             remains?.Tick(dt);
+            UpdateRot(dt);
             UnsettleDugBodies();
             runBlend = Mathf.MoveTowards(runBlend, walking && runRequested ? 1f : 0f, dt * 6f);
             Vector3 travel = _player.position - beforeMove;
@@ -1219,9 +1221,9 @@ namespace ProjectCE.Features.Hunting
                     boar.Follow(dt);
                     continue;
                 }
-                var target = BoarTarget(boar.Body.position, out bool targetRunning, out bool targetable, boar.Unaware);
+                var target = BoarTarget(boar.Body.position, out _, out bool targetable);
                 wadeDeep = !boar.Unaware;
-                boar.Tick(dt, target, targetRunning, targetable);
+                boar.Tick(dt, target, targetable);
                 wadeDeep = false;
             }
             TickWolves(dt);
@@ -2240,6 +2242,11 @@ namespace ProjectCE.Features.Hunting
                 // With nothing on the ground nearby (and away from the fire), E held takes the last one off the belt and cuts it up there.
                 if (carcass == null && BeltButcher) carcass = PutDown();
                 if (carcass == null) return;
+                if (WorkTired)
+                {
+                    camp.Notify(TiredLine);
+                    return;
+                }
                 butchering = true;
                 butcherWithKnife = knifeButcherStarted;
                 butcherTime = butcherApproach = 0;
@@ -2270,7 +2277,14 @@ namespace ProjectCE.Features.Hunting
             butcherKneel = Mathf.MoveTowards(butcherKneel, 1, dt / ButcherKneelSeconds);
             if (butcherKneel < 1) return;
             butcherTime += dt;
-            if (butcherTime < ButcherDuration(carcass)) return;
+            SpendSteadyWork(dt);
+            if (butcherTime < ButcherDuration(carcass))
+            {
+                if (!WorkTired) return;
+                butchering = false;
+                camp.Notify(TiredLine);
+                return;
+            }
             Butcher(carcass);
             butchering = false;
             carcass = null;
@@ -2345,7 +2359,7 @@ namespace ProjectCE.Features.Hunting
         // 손질 안내. 돌칼을 들지 않았으면 무엇이 필요한지 알려 준다.
         string ButcherHint()
         {
-            string name = CarcassName(carcass);
+            string name = RotName(carcass);
             if (ButcherWithE) return "[E 길게] " + name + " 손질";
             if (HeldMelee == MeleeWeapon.Knife) return "[좌클릭 길게] " + name + " 손질";
             if (supplies != null && supplies.Get(ResourceType.SwissKnife) > 0) return "맥가이버 칼을 들어야 손질할 수 있어요";
@@ -2362,7 +2376,7 @@ namespace ProjectCE.Features.Hunting
             // 고기·가죽은 가방이 아니라 바닥에 나온다(12-23 사용자). 가방이 가득 차도 사라지지 않고 남는다.
             var toBody = Vector3.ProjectOnPlane(CarcassPoint(body) - _player.position, Vector3.up);
             var dropWay = toBody.sqrMagnitude > 1e-4f ? toBody.normalized : _player.forward;
-            foreach (var (item, amount) in ButcherYield(body))
+            foreach (var (item, amount) in YieldNow(body))
             {
                 if (supplies != null) DropFromBush(item, amount, dropWay);
                 else camp.Add(Camp.ItemOf(item), amount);
@@ -2375,13 +2389,13 @@ namespace ProjectCE.Features.Hunting
             int spearsBack = PullSpears(body);
             if (spearsBack > 0) gained.Append(", 창 ").Append(spearsBack);
             if (spearsBroken > 0) gained.Append(", 창은 부서졌어요");
-            string bodyName = CarcassName(body);
+            string bodyName = RotName(body);
             LeaveRemains(CarcassPoint(body), RemainsSize(body), RemainsKind(body));
             RemoveCarcass(body);
             camp.Notify(bodyName + " 손질: " + gained);
         }
 
-        // 손질해서 나오는 것. 방장 장부(IslandField.Net TryGetButcherYield)도 같은 표를 쓴다.
+        // 신선한 몸을 손질해서 나오는 것(썩으면 IslandField.Rot의 RottedYield가 줄인다). 방장 장부(IslandField.Net TryGetButcherYield)도 같은 표를 쓴다.
         static (ResourceType Item, int Amount)[] ButcherYield(object body)
         {
             if (body is Hare) return new[] { (ResourceType.RabbitMeat, 2), (ResourceType.Hide, 1) };
@@ -2468,6 +2482,7 @@ namespace ProjectCE.Features.Hunting
             var middle = new Rect(0, Screen.height * .72f, Screen.width, 32 * unit);
             string line = null, fireLine = null;
             string work = WorkLine(out float workProgress);
+            DrawDozeDark();
             DrawSightLimit();
             DrawInjuryOverlay();
             DrawPinOverlay(unit);
@@ -2499,7 +2514,7 @@ namespace ProjectCE.Features.Hunting
                 line = LadderHint() ?? line;
                 line = PackHint() ?? line;
                 line = RaftHint() ?? line;
-                if (line == null && idle && BeltButcher) line = "[E 길게] 허리의 " + CarcassName(hungOrder[hungOrder.Count - 1]) + " 손질";
+                if (line == null && idle && BeltButcher) line = "[E 길게] 허리의 " + RotName(hungOrder[hungOrder.Count - 1]) + " 손질";
                 // 넣거나 꺼낼 것이 없어도 불 앞이면 남은 연료를 보여 준다(그때 E는 모닥불 창이다).
                 if (line == null && campHere != null && !campUsable) line = fireLine = campHere.FireHint(true, HeldType);
                 if (line == null && idle && bushAim != BushAim.None) line = BushHint(nearBush);
@@ -2548,6 +2563,11 @@ namespace ProjectCE.Features.Hunting
         {
             progress = 0;
             if (Health.Fainted) return null;
+            if (dozing)
+            {
+                progress = dozeTime / Vitals.Tuning.DozeSeconds;
+                return "너무 지쳐서 잠들었어요";
+            }
             if (reviving && !PlayerFocus.CursorWanted)
             {
                 progress = reviveTime / Vitals.Tuning.AllyReviveSeconds;
@@ -2620,6 +2640,7 @@ namespace ProjectCE.Features.Hunting
                 // 업은 동료는 내 등에 있으니 내 머리 위, 쓰러진 동료는 그 사람 옆.
                 if (allyHeld) point = me + Vector3.up * 1.4f;
                 else if (nearAlly.HasValue) point = nearAlly.Value.Position + Vector3.up * .5f;
+                else if (nearSleeper.HasValue) point = nearSleeper.Value.Position + Vector3.up * .5f;
                 return null;
             }
             if (Climbing) return null;
@@ -4141,8 +4162,8 @@ namespace ProjectCE.Features.Hunting
         }
 #endif
 
-        // 맞아서 밀려나는 중이거나 기절해 있거나 동료를 깨우는 중이면 걷기·조준·점프·줍기·손질을 하지 않는다.
-        bool Stunned => stunned > 0 || Health.Fainted || Pinned || reviving;
+        // 맞아서 밀려나는 중이거나 기절했거나 지쳐 잠들었거나 동료를 깨우는 중이면 걷기·조준·점프·줍기·손질을 하지 않는다.
+        bool Stunned => stunned > 0 || Health.Fainted || Pinned || reviving || dozing;
 
         /// <summary>출혈을 치료하거나 동료를 깨우거나 업고 있으면 true. 그동안 재료 줍기·건설을 하지 않는다.</summary>
         internal bool Treating => treating || reviving || allyHeld;
@@ -4172,12 +4193,13 @@ namespace ProjectCE.Features.Hunting
         /// <summary>도끼질하며 날이 닿은 횟수(12-15). 도끼질 클립이 없으면 -1(채집 쪽이 시간으로 센다).</summary>
         internal int ChopStrikes => playerMotion != null && playerMotion.Has(SurvivorMotion.Activity.Chop) ? playerMotion.ChopStrikes : -1;
 
-        // 여러 상태가 겹치면 앞의 것을 보인다: 기절 > 수영 > 사다리 > 한 번 동작(마시기·먹기 등) > 휴식 > 치료 > 손질 > 작업.
+        // 여러 상태가 겹치면 앞의 것을 보인다: 기절 > 수영 > 지쳐 잠듦 > 사다리 > 한 번 동작(마시기·먹기 등) > 휴식 > 치료 > 손질 > 작업.
         SurvivorMotion.Activity MotionActivity()
         {
             // 늑대에게 깔려 있을 때도 쓰러진 자세(누움)를 쓴다.
             if (Health.Fainted || Pinned) return SurvivorMotion.Activity.Faint;
             if (swimming) return SurvivorMotion.Activity.Swim;
+            if (dozing) return SurvivorMotion.Activity.Sleep;
             var ladderMotion = LadderMotion;
             if (ladderMotion != SurvivorMotion.Activity.None) return ladderMotion;
             if (oneShot != SurvivorMotion.Activity.None) return oneShot;
@@ -4943,6 +4965,7 @@ namespace ProjectCE.Features.Hunting
         float ISurvivalStatus.Hunger01 => Hunger.Current / SurvivorHunger.Max;
         float ISurvivalStatus.Thirst01 => Thirst.Current / SurvivorThirst.Max;
         float ISurvivalStatus.BodyTemperature => Warmth.Current;
+        float ISurvivalStatus.Mending01 => Health.Mending / SurvivorHealth.Max;
         SurvivalCondition ISurvivalStatus.Conditions => Vitals.Conditions;
         float ISurvivalStatus.PoisonCover01 => Health.Fainted ? 0 : Mathf.Min(Effects.PoisonCover, Health.Current) / SurvivorHealth.Max;
         float ISurvivalStatus.FatigueBlock01 => Block01(0);
@@ -4974,7 +4997,8 @@ namespace ProjectCE.Features.Hunting
             else if (swimming) tags.Add(new StatusTag("수영 중", 1));
             if (Resting) tags.Add(new StatusTag("쉬는 중", 1));
             if (cover == CoverKind.Shelter && Warmth.Condition != SurvivorTemperature.State.Hyperthermia) tags.Add(new StatusTag("쉼터 안이라 따뜻해요", 1));
-            if (Vitals.Fatigue > 0) tags.Add(new StatusTag("피곤해요 · 자면 풀려요", 3));
+            if (Vitals.Fatigue > 0) tags.Add(Vitals.Fatigue >= Vitals.Tuning.FatigueWarn ? new StatusTag("졸려요 · 곧 잠들어요", 4) : new StatusTag("피곤해요 · 자면 풀려요", 3));
+            if (Vitals.Sated) tags.Add(new StatusTag("포만감 · 빨리 나아요", 1));
             if (Hunger.Starving) tags.Add(new StatusTag("굶어서 체력이 줄어요", 4));
             else if (Vitals.Hungry) tags.Add(new StatusTag(Vitals.Starving ? "배가 너무 고파요" : Vitals.HungerStage >= 2 ? "배가 고파요" : "배가 조금 고파요", Vitals.Starving ? 3 : 2));
             if (Thirst.Parched) tags.Add(new StatusTag("목말라 체력이 줄어요", 4));
@@ -5077,12 +5101,12 @@ namespace ProjectCE.Features.Hunting
         {
             float full = Food.Hunger(food) * share, wet = Food.Thirst(food) * share;
             Vitals.Consume(full, wet);
-            // 12-18 기획: 음식은 먹으면 HP도 바로 찬다(물은 없음).
+            // 12-31: 음식의 HP는 바로 차지 않고 서서히 찬다(물은 없음).
             float heal = Food.Heal(food) * share;
-            Health.Heal(heal);
+            Health.Mend(heal);
             hungerStage = Vitals.HungerNoticeStage;
             var text = new System.Text.StringBuilder(what).Append(" (");
-            if (heal > 0) text.Append("체력 +").Append(Mathf.RoundToInt(heal)).Append(full > 0 || wet != 0 ? ", " : "");
+            if (heal > 0) text.Append("체력 천천히 +").Append(Mathf.RoundToInt(heal)).Append(full > 0 || wet != 0 ? ", " : "");
             if (full > 0) text.Append("포만감 +").Append(Mathf.RoundToInt(full)).Append(wet != 0 ? ", " : "");
             if (wet != 0) text.Append("수분 ").Append(wet > 0 ? "+" : "").Append(Mathf.RoundToInt(wet));
             text.Append(')');
@@ -6143,6 +6167,12 @@ namespace ProjectCE.Features.Hunting
             }
             DespawnWolvesBeyond(from, r2);
             DespawnDeerBeyond(from, r2);
+            // 새·닭도 다른 동물처럼 멀어지면 치운다.
+            for (int i = critters.All.Count - 1; i >= 0; i--)
+            {
+                var c = critters.All[i];
+                if (c.bird && !c.Dead && FarFromAll(c.Root.position, from, r2) && !InView(c.Root.position)) RemoveCarcass(c);
+            }
         }
 
         /// <summary>살아 있는 멧돼지 수 (평면 거리 radius 안).</summary>
@@ -6383,6 +6413,7 @@ namespace ProjectCE.Features.Hunting
             fishSchool?.Dispose();
             bloodTrail?.Dispose();
             remains?.Dispose();
+            DisposeRot();
             if (campfireBuilder != null) Facilities.Unregister(FacilityKind.Campfire, campfireBuilder);
             UnregisterLadder();
             UnregisterTorch();

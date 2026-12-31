@@ -3,11 +3,12 @@ using UnityEngine;
 namespace ProjectCE.Features.Survival
 {
     // 생존자 수분. 수치는 SurvivalTuning.
-    // - 100이 걷기 기준 ThirstEmptySeconds에 0이 된다. 달리면 더 빨리, 쉬면 덜 준다(활동 배율은 SurvivorVitals가 넘김).
+    // - 걷기 기준 초당 ThirstPerSecond씩 준다. 달리면 더 빨리, 쉬면 덜 준다(활동 배율은 SurvivorVitals가 넘김).
     // - 0이면 체력이 서서히 준다.
     public sealed class SurvivorThirst
     {
-        public const float Max = 100;
+        // 12-31: 100 이상은 넉넉한 구간(포만감 상태), 100 아래부터 허기·탈수.
+        public const float Max = 120;
 
         readonly SurvivalTuning tuning;
 
@@ -25,7 +26,7 @@ namespace ProjectCE.Features.Survival
 
         public void Tick(float dt, float scale)
         {
-            Current = Mathf.Max(0, Current - Max / tuning.ThirstEmptySeconds * scale * dt);
+            Current = Mathf.Max(0, Current - tuning.ThirstPerSecond * scale * dt);
         }
 
         // 마신다. 바닷물처럼 음수면 오히려 준다.

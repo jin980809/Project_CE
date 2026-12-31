@@ -28,22 +28,6 @@ namespace ProjectCE.Features.Hunting
         // 닭들이 함께 쓰는 날개 메시(처음 쓸 때 만들고 meshes와 함께 치운다).
         Mesh wingMesh;
 
-        internal int LivingChickens
-        {
-            get
-            {
-                int n = 0;
-                foreach (var c in critters) if (c.chicken && !c.Dead) n++;
-                return n;
-            }
-        }
-
-        internal bool ChickenNear(Vector3 at, float range)
-        {
-            foreach (var c in critters) if (c.chicken && !c.Dead && Flat(c.root.position, at) < range) return true;
-            return false;
-        }
-
         /// <summary>방장(혼자): at(땅)에 닭 한 마리를 둔다. home 둘레를 돌아다닌다.</summary>
         internal bool AddChicken(Vector3 at, Vector3 home)
         {

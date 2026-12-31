@@ -44,11 +44,14 @@ namespace ProjectCE.Features.Hunting
         public Transform WorkerTransform => transform;
         private bool PickingUp => Time.time < _pickupUntil;
         // 출혈 치료 중이거나 기절해 있으면 건설하지 않습니다.
-        bool IConstructionWorker.IsBusy => _chopping || _digging || _crafting || PickingUp || (_field != null && (_field.Rafting || _field.HandsBusy || _field.Treating || _field.IsFainted));
-        bool IGatherWorker.IsBusy => _building || _chopping || _digging || _crafting || PickingUp || (_field != null && (_field.Rafting || _field.Aiming || _field.HandsBusy || _field.Treating || _field.IsFainted));
+        bool IConstructionWorker.IsBusy => _chopping || _digging || _crafting || PickingUp || (_field != null && (_field.Rafting || _field.HandsBusy || _field.Treating || _field.IsFainted || _field.Dozing));
+        bool IGatherWorker.IsBusy => _building || _chopping || _digging || _crafting || PickingUp || (_field != null && (_field.Rafting || _field.Aiming || _field.HandsBusy || _field.Treating || _field.IsFainted || _field.Dozing));
 
         // 제작은 다른 일을 하지 않을 때만 시작한다. 죽으면 끊긴다.
-        bool ICraftWorker.IsBusy => _building || _chopping || _digging || _crafting || PickingUp || (_field != null && (_field.Rafting || _field.Aiming || _field.HandsBusy || _field.Treating));
+        bool ICraftWorker.IsBusy => _building || _chopping || _digging || _crafting || PickingUp || (_field != null && (_field.Rafting || _field.Aiming || _field.HandsBusy || _field.Treating || _field.Dozing));
+        // 작업 스태미나(12-31): 찍기·파기는 한 번마다, 건설·철거는 하는 동안 쓴다.
+        public bool Tired => _field != null && _field.WorkTired;
+        void IGatherWorker.SpendStrike() => _field?.SpendWorkStrike();
         bool ICraftWorker.IsDown => _field != null && _field.IsFainted;
 
         // 먹기는 가방 창·퀵슬롯에서 부르고, 허기는 생존자(IslandField)가 관리한다.
@@ -94,6 +97,12 @@ namespace ProjectCE.Features.Hunting
 
         private void Update()
         {
+            if (_field != null)
+            {
+                if (_building) _field.SpendSteadyWork(Time.deltaTime);
+                // 찍는 사이사이에 스태미나가 차면 쓴 표가 나지 않는다.
+                else if (_chopping || _digging) _field.HoldWorkStamina();
+            }
             // 작업 중(이동 잠금)에만 돈다. 잠금이 풀리면 이동 코드가 몸 방향을 맡는다.
             if (_faceGoal.HasValue)
             {
