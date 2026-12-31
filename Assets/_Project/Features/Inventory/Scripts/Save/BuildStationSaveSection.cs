@@ -9,10 +9,10 @@ using UnityEngine;
 namespace ProjectCE.Features.Inventory
 {
     /// <summary>
-    /// 저장 칸 "build.stations": 증류기(자리 + 안의 것)와 모닥불에 올려 둔 음식, 불 옆에 놓인 요리. 칸마다 돌아간 시간도 담아 이어서 익는다.
+    /// 저장 칸 "build.stations": 정제기(자리 + 안의 것)와 모닥불에 올려 둔 음식, 불 옆에 놓인 요리. 칸마다 돌아간 시간도 담아 이어서 익는다.
     /// 모닥불 자체(자리·연료)는 "build.fires"가 먼저 되살린다(Id 순서). 여기서는 같은 자리의 모닥불을 찾아 음식만 올린다.
     /// 물건 종류는 이름("SeaWater")으로 적는다(<see cref="GroundItemSaveSection"/>과 같은 까닭).
-    /// 멀티: 증류기는 LocalStationSync가 새로 생긴 것을 찾아 알리고, 아침으로 되돌린 뒤의 칸 내용은 MorningRollback이 보낸다.
+    /// 멀티: 정제기는 LocalStationSync가 새로 생긴 것을 찾아 알리고, 아침으로 되돌린 뒤의 칸 내용은 MorningRollback이 보낸다.
     /// </summary>
     public sealed class BuildStationSaveSection : ISaveSection
     {
@@ -24,7 +24,8 @@ namespace ProjectCE.Features.Inventory
         public string Id => "build.stations";
 
         // 2: 모닥불에 건 냄비(pot), 3: 냄비 대신 불 옆에 놓인 요리들(meals). 2의 냄비는 바닥에 돌려주고, 다 된 요리는 불 옆에 놓는다(RestoreOldPot).
-        public int Version => 3;
+        // 4: 정제기 칸이 셋(물·빈 그릇·소금)으로 늘었다. 그 전 저장본은 UpgradeStill로 옮긴다.
+        public int Version => 4;
 
         public int Order => SaveOrder.Build;
 
@@ -64,12 +65,12 @@ namespace ProjectCE.Features.Inventory
             {
                 if (!SaveVectors.TryRead(entry.P, out Vector3 position) || !SaveVectors.TryRead(entry.R, out Quaternion rotation))
                 {
-                    Debug.LogWarning($"[Save] build.stations: 증류기 #{entry.Uid} 줄이 망가져 놓지 않았습니다.");
+                    Debug.LogWarning($"[Save] build.stations: 정제기 #{entry.Uid} 줄이 망가져 놓지 않았습니다.");
                     continue;
                 }
                 var distiller = Distiller.Build(position, rotation);
                 BuildIds.Set(distiller, entry.Uid);
-                WriteSlots(distiller.Station, entry.Slots);
+                WriteSlots(distiller.Station, version < 4 ? UpgradeStill(entry.Slots) : entry.Slots);
             }
 
             var filled = new HashSet<ProcessStation>();
@@ -115,13 +116,33 @@ namespace ProjectCE.Features.Inventory
             foreach (var entry in slots)
             {
                 if (entry.Slot < 0 || entry.Slot >= station.SlotCount || entry.Count <= 0
-                    || !Enum.TryParse(entry.Type, out ResourceType type) || !station.CanTake(type))
+                    || !Enum.TryParse(entry.Type, out ResourceType type) || !station.Fits(entry.Slot, type))
                 {
                     Debug.LogWarning($"[Save] build.stations: {station.Title}의 {entry.Slot}칸({entry.Type} {entry.Count})을 읽지 못해 비웁니다.");
                     continue;
                 }
                 station.SetSlot(entry.Slot, type, entry.Count, SaveVectors.Finite(entry.Elapsed) ? entry.Elapsed : 0f);
             }
+        }
+
+        // 예전 정제기는 물 하나만 넣었고 정제수가 그 그릇에 담겨 나왔다. 다 된 것은 정제수·소금 칸으로, 아직인 것은 위 칸 물로 옮긴다.
+        private static List<SlotEntry> UpgradeStill(List<SlotEntry> old)
+        {
+            var slots = new List<SlotEntry>();
+            if (old == null) return slots;
+            foreach (var entry in old)
+            {
+                if (entry.Count <= 0 || !Enum.TryParse(entry.Type, out ResourceType type)) continue;
+                if (entry.Elapsed < Distiller.DistillSeconds)
+                {
+                    slots.Add(new SlotEntry { Slot = ProcessStation.StillWater, Type = entry.Type, Count = 1 });
+                    continue;
+                }
+                slots.Add(new SlotEntry { Slot = ProcessStation.StillVessel, Type = WaterVessels.Fill(WaterVessels.Empty(type), ResourceType.PureWater).ToString(), Count = 1 });
+                if (WaterVessels.Water(type) == ResourceType.SeaWater)
+                    slots.Add(new SlotEntry { Slot = ProcessStation.StillSalt, Type = ResourceType.Salt.ToString(), Count = 1 });
+            }
+            return slots;
         }
 
         private static ProcessStation NearestFire(Vector3 at, HashSet<ProcessStation> taken)

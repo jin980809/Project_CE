@@ -114,7 +114,7 @@ MonoBehaviour:
     - _type: 0
       _amount: 1
   - _id: distill_kit
-    _name: "\uC99D\uB958 \uC7A5\uCE58"
+    _name: "\uC815\uC81C\uAE30"
     _where: 1
     _seconds: 5
     _output: 27
@@ -127,7 +127,7 @@ MonoBehaviour:
     - _type: 3
       _amount: 1
   - _id: distill_kit_shell
-    _name: "\uC99D\uB958 \uC7A5\uCE58\xB7\uAECD\uB370\uAE30"
+    _name: "\uC815\uC81C\uAE30\xB7\uAECD\uB370\uAE30"
     _where: 1
     _seconds: 5
     _output: 27

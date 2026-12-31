@@ -29,7 +29,7 @@ namespace ProjectCE.Features.Inventory
         private IConstructionWorker _worker;
         private StorageChest _chest;
         private float _pressedAt = -1;
-        private GUIStyle _title, _count, _name, _footer;
+        private GUIStyle _title, _count, _footer;
 
         public StorageChest Current => _chest;
         /// <summary>마지막으로 그린 상자 창 자리. 열려 있지 않으면 크기 0.</summary>
@@ -164,7 +164,6 @@ namespace ProjectCE.Features.Inventory
             float s = InventoryWindow.WindowScale;
             _title.fontSize = Mathf.RoundToInt(18 * s);
             _count.fontSize = Mathf.RoundToInt(15 * s);
-            _name.fontSize = Mathf.RoundToInt(12 * s);
             _footer.fontSize = Mathf.RoundToInt(13 * s);
 
             float pad = 16 * s, cell = 62 * s, gap = 6 * s, header = 34 * s, between = 12 * s;
@@ -196,10 +195,9 @@ namespace ProjectCE.Features.Inventory
                 var slot = _chest.GetSlot(i);
                 Draw(rect, over ? SlotHover : SlotColor);
                 if (slot.Empty) continue;
-                ItemIcons.Draw(new Rect(rect.x + 8 * s, rect.y + 8 * s, rect.width - 16 * s, rect.height - 30 * s), slot.Type,
+                ItemIcons.Draw(new Rect(rect.x + 8 * s, rect.y + 9 * s, rect.width - 16 * s, rect.height - 18 * s), slot.Type,
                     ItemDrag.IsDragging(ItemDrag.Source.Chest, i) ? .3f : 1f);
                 GUI.Label(new Rect(rect.x, rect.yMax - 22 * s, rect.width - 5 * s, 20 * s), slot.Count.ToString(), _count);
-                GUI.Label(new Rect(rect.x + 5 * s, rect.yMax - 22 * s, rect.width, 20 * s), ResourceTypeNames.Korean(slot.Type), _name);
                 DurabilityBar.Draw(rect, slot.Type, slot.Durability, s);
                 if (!over) continue;
                 string wear = DurabilityBar.Text(slot.Type, slot.Durability);
@@ -223,8 +221,6 @@ namespace ProjectCE.Features.Inventory
             _title.normal.textColor = GameUi.Paper;
             _count = new GUIStyle(GUI.skin.label) { font = GameUi.BoldFont, alignment = TextAnchor.MiddleRight };
             _count.normal.textColor = Color.white;
-            _name = new GUIStyle(GUI.skin.label) { font = GameUi.Font, alignment = TextAnchor.MiddleLeft };
-            _name.normal.textColor = new Color(1, 1, 1, .75f);
             _footer = new GUIStyle(GUI.skin.label) { font = GameUi.Font, alignment = TextAnchor.MiddleCenter, wordWrap = true };
             _footer.normal.textColor = GameUi.Muted;
         }

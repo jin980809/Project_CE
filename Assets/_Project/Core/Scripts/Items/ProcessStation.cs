@@ -8,14 +8,14 @@ namespace ProjectCE.Core
     /// 넣어 두면 시간이 지나 다른 것으로 바뀌는 시설 칸(12-10 사용자 요청: "모닥불은 창고처럼").
     /// - 모닥불: 날음식(고기·작은 고기·날생선)만 넣을 수 있고, 불이 붙어 있는 동안 정해진 시간이 지나면 구운 음식이 된다.
     ///   12-11 사용자: 불이 꺼지면 멈추고(다시 붙으면 이어서), 다 익은 뒤 더 두면 탄 고기가 된다.
-    /// - 증류기: 바닷물을 넣으면 정해진 시간 뒤 정제수·소금(+빈 그릇)이 나온다.
+    /// - 정제기: 물과 빈 그릇을 넣으면 정해진 시간 뒤 정제수·소금·빈 그릇이 칸마다 나온다(ProcessStation.Still.cs).
     /// 칸 하나에 한 번 넣은 묶음이 들어가고, 시간은 그 칸이 "돌아간" 시간(Elapsed)으로 잰다(Running이 false면 멈춤).
     /// 다 된 칸을 누르면 나온 것을 모두 받고, 아직 안 된 칸을 누르면 넣은 것을 그대로 돌려받는다.
-    /// 모닥불(사냥)과 증류기(인벤토리)가 같이 쓰고, 창(인벤토리)·동기화(로컬 멀티)가 종류를 몰라도 되게 Core에 둔다.
+    /// 모닥불(사냥)과 정제기(인벤토리)가 같이 쓰고, 창(인벤토리)·동기화(로컬 멀티)가 종류를 몰라도 되게 Core에 둔다.
     /// 멀티: <see cref="Net"/>이 있으면 넣기·꺼내기를 방장에게 맡기고, 방장이 칸 내용(<see cref="SetSlot"/>)을 모두에게 맞춘다.
     /// 저장: 칸마다 Type·Count·Elapsed만 담으면 된다(<see cref="GetSlot"/>/<see cref="SetSlot"/>).
     /// </summary>
-    public sealed class ProcessStation : MonoBehaviour
+    public sealed partial class ProcessStation : MonoBehaviour
     {
         /// <summary>바꾸는 법 하나: Input을 InputCount개 넣으면 Seconds 뒤 Outputs가 나오고, 그 뒤 BurnSeconds가 더 지나면 Burnt가 나온다.</summary>
         public sealed class Recipe
@@ -32,7 +32,7 @@ namespace ProjectCE.Core
         /// <summary>칸 상태.</summary>
         public enum Stage { Empty, Working, Done, Burnt }
 
-        /// <summary>창 모양: 모닥불(걸이 아래 칸과 불), 증류기(위에 넣는 칸, 아래에 나오는 것).</summary>
+        /// <summary>창 모양: 모닥불(걸이 아래 칸과 불), 정제기(위에 넣는 칸, 아래에 나오는 것).</summary>
         public enum Look { Plain, Fire, Still }
 
         /// <summary>이 PC의 사람이 창에서 한 일: 재료 넣기, 꺼내기, 장작 넣기.</summary>
@@ -62,7 +62,7 @@ namespace ProjectCE.Core
         /// <summary>멀티에서 넣기·꺼내기를 보내는 쪽(로컬 멀티). 없으면(혼자) 바로 넣고 뺀다.</summary>
         public static IProcessStationNet Net { get; set; }
 
-        /// <summary>창 제목(예: "모닥불", "증류기").</summary>
+        /// <summary>창 제목(예: "모닥불", "정제기").</summary>
         public string Title { get; set; } = "시설";
         /// <summary>넣을 수 있는 것을 알려 주는 말(예: "날음식만 넣을 수 있어요").</summary>
         public string Accepts { get; set; } = "";
@@ -73,7 +73,7 @@ namespace ProjectCE.Core
 
         /// <summary>E로 열 수 있을 때 흰 아웃라인을 그릴 모양(12-11). 없으면 이 오브젝트 전체. 모닥불은 불꽃을 빼고 화덕만.</summary>
         public GameObject OutlineBody { get; set; }
-        /// <summary>한 칸에 넣을 수 있는 최대 개수. 12-11 사용자: 모닥불·증류기 모두 한 칸에 하나씩.</summary>
+        /// <summary>한 칸에 넣을 수 있는 최대 개수. 12-11 사용자: 모닥불·정제기 모두 한 칸에 하나씩.</summary>
         public int SlotStack { get; set; } = 1;
         public int SlotCount => _slots.Length;
         public Look Style { get; set; } = Look.Plain;
@@ -101,6 +101,7 @@ namespace ProjectCE.Core
         {
             Stations.Clear();
             Net = null;
+            Distilled = null;
         }
 
         private void OnEnable() => Stations.Add(this);
@@ -110,6 +111,11 @@ namespace ProjectCE.Core
         {
             if (!IsRunning) return;
             float dt = Time.deltaTime;
+            if (IsStill)
+            {
+                TickStill(dt);
+                return;
+            }
             bool gone = false;
             for (int i = 0; i < _slots.Length; i++)
             {
@@ -185,7 +191,10 @@ namespace ProjectCE.Core
             return null;
         }
 
-        public bool CanTake(ResourceType type) => RecipeFor(type) != null;
+        public bool CanTake(ResourceType type) => IsStill ? StillSlotFor(type) >= 0 : RecipeFor(type) != null;
+
+        /// <summary>index 칸에 type이 있을 수 있는지(저장본·방장 알림을 되살릴 때).</summary>
+        public bool Fits(int index, ResourceType type) => IsStill ? FitsStill(index, type) : RecipeFor(type) != null;
 
         public Slot GetSlot(int index) => _slots[index];
 
@@ -194,7 +203,7 @@ namespace ProjectCE.Core
         {
             if (index < 0 || index >= _slots.Length) return;
             var recipe = count > 0 ? RecipeFor(type) : null;
-            _slots[index] = recipe == null ? default : new Slot { Type = type, Count = count, Elapsed = Mathf.Max(0f, elapsed), Recipe = recipe };
+            _slots[index] = count <= 0 || !Fits(index, type) ? default : new Slot { Type = type, Count = count, Elapsed = Mathf.Max(0f, elapsed), Recipe = recipe };
             if (notify) Changed?.Invoke();
         }
 
@@ -242,6 +251,7 @@ namespace ProjectCE.Core
         /// </summary>
         public int Put(ResourceType type, int amount)
         {
+            if (IsStill) return PutStill(type, amount);
             var recipe = RecipeFor(type);
             if (recipe == null || amount <= 0) return 0;
             int put = Mathf.Min(amount, SlotStack);
@@ -275,6 +285,8 @@ namespace ProjectCE.Core
             if (index < 0 || index >= _slots.Length || _slots[index].Empty) return _outputs;
             Collect(index, _outputs);
             _slots[index] = default;
+            // 증류하던 빈 그릇을 빼면 처음부터 다시 한다(12-31 사용자).
+            if (IsStill && index == StillVessel) _slots[StillWater].Elapsed = 0f;
             Changed?.Invoke();
             return _outputs;
         }

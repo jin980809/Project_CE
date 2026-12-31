@@ -5,16 +5,15 @@ using UnityEngine;
 namespace ProjectCE.Features.Inventory
 {
     /// <summary>
-    /// 증류기(시설, 12-10 사용자 요청). 증류 장치(증류 장치 세트)를 들고 놓으면 세워진다.
-    /// 가까이서 E를 짧게 누르면 가방 창 옆에 칸이 열리고, 바닷물을 넣으면 넣은 때부터 정해진 시간 뒤 정제수와 소금이 나온다(ProcessStation).
-    /// 12-11 사용자: 바닷물 1잔 → 60초 → 정제수 1잔 + 소금 1(빈 그릇은 나오지 않음). 창은 사용자 그림대로 위 통 하나(칸 1개).
+    /// 정제기(시설, 12-10 사용자 요청). 정제기 아이템(DistillKit)을 들고 놓으면 세워진다.
+    /// 가까이서 E를 짧게 누르면 가방 창 옆에 칸이 열리고, 물과 빈 그릇을 놓으면 정해진 시간 뒤 정제수와 소금이 나온다(ProcessStation.Still.cs).
+    /// 12-31 사용자: 위 칸 물 1잔 + 아래 칸 빈 그릇 1개 → 60초 → 위 칸 빈 그릇, 아래 칸 정제수, 옆 칸 소금(바닷물만, 쌓임).
     /// 불은 필요 없다(가마 안에 불씨가 있는 모양). 건설 모드 철거(X)로 치우면 안의 것은 바닥에 쏟고 장치를 만들 때 든 재료를 돌려받는다.
     /// 모델이 없어서 기본 도형(가마·솥·관·받침 그릇)으로 만든다.
     /// </summary>
     public class Distiller : MonoBehaviour, IDemolishable
     {
-        public const int SlotCount = 1;
-        // 바닷물 1잔 → 정제수 1 + 소금 1. 시간은 시트 GlobalConfig DistillTime(초 x100).
+        // 물 1잔을 증류하는 시간은 시트 GlobalConfig DistillTime(초 x100).
         public static float DistillSeconds => (Tables.Config.DistillTime ?? 6000) / 100f;
         public static readonly Vector3 Size = new Vector3(.9f, .9f, .7f);
         private const float PersonGap = .3f;
@@ -32,7 +31,7 @@ namespace ProjectCE.Features.Inventory
 
         private static readonly List<Distiller> Placed = new List<Distiller>();
 
-        /// <summary>섬에 놓인 증류기 전부(동기화·저장).</summary>
+        /// <summary>섬에 놓인 정제기 전부(동기화·저장).</summary>
         public static IReadOnlyList<Distiller> All => Placed;
 
         /// <summary>동기화 번호(모든 PC에서 같음). 0 = 아직 없음. 칸 동기화도 같은 번호를 쓴다.</summary>
@@ -60,7 +59,7 @@ namespace ProjectCE.Features.Inventory
 
         private sealed class Builder : IFacilityBuilder
         {
-            public string Name => "증류기";
+            public string Name => "정제기";
             public GameObject BuildGhost() => Distiller.BuildGhost();
             public void SetGhostColor(GameObject ghost, Color color) => Workbench.SetGhostColor(ghost, color);
             public bool CheckSpot(Vector3 at, Quaternion rotation, Transform person, out Vector3 floor, out string reason) =>
@@ -68,7 +67,7 @@ namespace ProjectCE.Features.Inventory
             public void Build(Vector3 position, Quaternion rotation) => Distiller.Build(position, rotation);
         }
 
-        public string DisplayName => "증류기";
+        public string DisplayName => "정제기";
         public Vector3 Position => transform.position;
 
         public float DistanceTo(Vector3 position)
@@ -132,21 +131,15 @@ namespace ProjectCE.Features.Inventory
             var distiller = root.AddComponent<Distiller>();
             distiller._renderers = root.GetComponentsInChildren<Renderer>();
             distiller.Station = root.AddComponent<ProcessStation>();
-            // 연못물은 소금이 없어 정제수만 나온다(12-18 사용자 결정, 시간은 바닷물과 같게).
-            distiller.Station.Setup("증류기", "바닷물·연못물을 넣을 수 있어요 (바닷물 1잔 → 정제수 1 + 소금 1, 연못물 1잔 → 정제수 1)", SlotCount,
-                ProcessStation.Make(ResourceType.SeaWater, 1, DistillSeconds,
-                    new ResourceCost(ResourceType.PureWater, 1), new ResourceCost(ResourceType.Salt, 1)),
-                ProcessStation.Make(ResourceType.PondWater, 1, DistillSeconds,
-                    new ResourceCost(ResourceType.PureWater, 1)),
-                // 코코넛 껍데기에 담아 넣으면 정제수도 껍데기에 담겨 나온다(12-29 사용자).
-                ProcessStation.Make(ResourceType.ShellSeaWater, 1, DistillSeconds,
-                    new ResourceCost(ResourceType.ShellPureWater, 1), new ResourceCost(ResourceType.Salt, 1)),
-                ProcessStation.Make(ResourceType.ShellPondWater, 1, DistillSeconds,
-                    new ResourceCost(ResourceType.ShellPureWater, 1)),
-                ProcessStation.Make(ResourceType.BottleSeaWater, 1, DistillSeconds,
-                    new ResourceCost(ResourceType.BottlePureWater, 1), new ResourceCost(ResourceType.Salt, 1)),
-                ProcessStation.Make(ResourceType.BottlePondWater, 1, DistillSeconds,
-                    new ResourceCost(ResourceType.BottlePureWater, 1)));
+            // 정제수는 아래 칸의 빈 그릇에 담기므로 나올 것에는 소금만 적는다. 연못물은 소금이 없다(12-18 사용자 결정, 시간은 바닷물과 같게).
+            var recipes = new List<ProcessStation.Recipe>();
+            foreach (var vessel in WaterVessels.Vessels)
+            {
+                recipes.Add(ProcessStation.Make(WaterVessels.Fill(vessel, ResourceType.SeaWater), 1, DistillSeconds, new ResourceCost(ResourceType.Salt, 1)));
+                recipes.Add(ProcessStation.Make(WaterVessels.Fill(vessel, ResourceType.PondWater), 1, DistillSeconds));
+            }
+            distiller.Station.Setup("정제기", "위에 바닷물·연못물, 아래에 빈 그릇·코코넛 껍데기·물통을 놓으면 시작해요",
+                ProcessStation.StillSlots, recipes.ToArray());
             distiller.Station.UseRange = Size.x * .5f + 1.4f;
             distiller.Station.Style = ProcessStation.Look.Still;
             distiller.Station.Kind = ProcessStation.NetKind.Distiller;
@@ -167,7 +160,7 @@ namespace ProjectCE.Features.Inventory
             return root;
         }
 
-        // 흙 가마 위 솥, 솥에서 옆 받침 그릇으로 내려가는 관. 낮은 폴리곤으로 증류기임을 알아보게.
+        // 흙 가마 위 솥, 솥에서 옆 받침 그릇으로 내려가는 관. 낮은 폴리곤으로 정제기임을 알아보게.
         private static void BuildVisual(Transform root)
         {
             if (WorldPropModels.Create("water_purifier", root) != null) return;
@@ -201,7 +194,7 @@ namespace ProjectCE.Features.Inventory
             }
         }
 
-        /// <summary>철거: 칸 안의 것(다 된 것은 나온 것으로)을 바닥에 쏟고 증류 장치를 만들 때 든 재료를 돌려준다.</summary>
+        /// <summary>철거: 칸 안의 것(다 된 것은 나온 것으로)을 바닥에 쏟고 정제기를 만들 때 든 재료를 돌려준다.</summary>
         public IReadOnlyList<ResourceCost> Demolish()
         {
             if (Station != null)
