@@ -12,10 +12,10 @@ namespace ProjectCE.Core
         /// <summary>station의 slot 칸을 비우고 받을 것을 달라고 한다.</summary>
         void RequestTake(ProcessStation station, int slot);
 
-        /// <summary>
-        /// station의 냄비에 할 일을 부탁한다. value는 Put이면 아이템 번호, SetAside면 내려놓을 쪽.
-        /// 걸 냄비와 넣을 재료는 가방에서 이미 뺀 뒤 부른다(안 되면 방장이 돌려준다).
-        /// </summary>
-        void RequestPot(ProcessStation station, CookingPot.Act act, int value);
+        /// <summary>조리를 마친 요리를 station 옆 side 자리에 놓아 달라고 한다. 재료는 가방에서 이미 뺀 뒤 부른다(빈 물그릇과, 놓지 못했을 때의 재료는 방장이 돌려준다).</summary>
+        void RequestMeal(ProcessStation station, int side, Meal meal);
+
+        /// <summary>side 자리의 요리를 한 그릇 떠 달라고 한다. 뜬 그릇은 <see cref="Meal.Served"/>로 온다.</summary>
+        void RequestBowl(ProcessStation station, int side);
     }
 }

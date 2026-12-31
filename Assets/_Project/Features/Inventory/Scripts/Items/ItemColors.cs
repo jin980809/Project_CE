@@ -57,6 +57,7 @@ namespace ProjectCE.Features.Inventory
                 case ResourceType.ShellMedicalSaline: return new Color(.66f, .76f, .74f);
                 case ResourceType.SwissKnife: return new Color(.72f, .12f, .1f);
                 case ResourceType.TinPot: return new Color(.68f, .7f, .71f);
+                case ResourceType.FryingPan: return new Color(.2f, .2f, .22f);
                 case ResourceType.ChocoBar: return new Color(.38f, .2f, .12f);
                 case ResourceType.Bottle: return new Color(.84f, .9f, .92f);
                 case ResourceType.BottleSeaWater: return new Color(.18f, .46f, .58f);

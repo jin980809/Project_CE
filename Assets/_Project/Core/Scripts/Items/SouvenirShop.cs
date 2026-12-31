@@ -39,6 +39,7 @@ namespace ProjectCE.Core
             new Ware(ResourceType.BottlePureWater, 3000, false),
             new Ware(ResourceType.ChocoBar, 2500, false),
             new Ware(ResourceType.HatSouvenir, 4000, true),
+            new Ware(ResourceType.FryingPan, 6000, true),
         };
 
         private static readonly List<ResourceType> Basket = new List<ResourceType>();

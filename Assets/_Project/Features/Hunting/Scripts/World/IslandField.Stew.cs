@@ -5,12 +5,13 @@ using UnityEngine;
 
 namespace ProjectCE.Features.Hunting
 {
-    // 모닥불 냄비(GDD 5-2)를 쓰는 몸 동작. 다 된 냄비는 불 옆에 내려놓고, 떠먹기는 그 냄비 앞에 앉아 그릇을 들고 먹는다.
+    // 모닥불 요리(GDD 5-2)를 하고 먹는 몸 동작. 냄비·프라이팬을 들고 불 앞에서 E를 누르면 조리 화면(CookingWindow)이 뜨고, 그동안 불 앞에 앉아 있는다.
+    // 불 옆에 놓인 요리 앞에서 E를 누르면 먹기 창(DishWindow)이 열리고, 거기서 「먹기」를 누를 때마다 한 그릇을 먹는다(12-29 사용자).
     // 음식 먹기와 같은 상체 동작을 쓰되, 가방에 든 것이 아니라 이미 뜬 그릇이라 좌클릭을 누르고 있지 않아도 되고 도중에 그만둘 수 없다.
     public sealed partial class IslandField
     {
         StewBowl? stew;
-        // 떠먹는 냄비 자리. 먹는 동안 그쪽을 보고 앉는다.
+        // 떠먹는 요리 자리. 먹는 동안 그쪽을 보고 앉는다.
         Vector3 stewSpot;
         bool stewing;
 
@@ -29,121 +30,126 @@ namespace ProjectCE.Features.Hunting
             return ResourceType.Bowl;
         }
 
-        void HookStew()
+        void HookStew() => Meal.Served += OnStewServed;
+
+        void UnhookStew() => Meal.Served -= OnStewServed;
+
+        // ---- 먹기 창(DishWindow)
+
+        DishWindow dishWindow;
+
+        /// <summary>뜬 그릇을 아직 삼키지 않았는지.</summary>
+        internal bool EatingDish => stew.HasValue;
+
+        /// <summary>지금 그릇을 먹은 만큼(0~1). 먹고 있지 않으면 1.</summary>
+        internal float BiteProgress => !stew.HasValue ? 1f : !HoldingStew ? 0f
+            : Mathf.Clamp01(upperTime / (SurvivorMotion.UpperSeconds(upperAct) * SwallowShare));
+
+        /// <summary>창을 열어 둔 채 있을 수 있는지. 다쳐 쓰러지거나 요리에서 밀려나면 닫는다.</summary>
+        internal bool CanStayAtDish => !Health.Fainted && !Stunned && !swimming && Gap(stewSpot) < DishStay * DishStay;
+
+        /// <summary>한 그릇 떠서 먹는다. 먹을 것이 없으면 알린다.</summary>
+        internal void EatDish(Camp fire, int side)
         {
-            CookingPot.Served += OnStewServed;
-            CookingPot.SetAsideAsked += OnSetAsideAsked;
+            if (!fire.TakeBowl(side)) camp.Notify("지금은 먹을 요리가 없어요");
         }
 
-        void UnhookStew()
+        void OpenDish(Camp fire, int side)
         {
-            CookingPot.Served -= OnStewServed;
-            CookingPot.SetAsideAsked -= OnSetAsideAsked;
+            if (fire.MealAt(side) == null) return;
+            stewSpot = fire.MealSpot(side);
+            if (dishWindow == null) dishWindow = DishWindow.Create(this);
+            dishWindow.Open(fire, side);
         }
 
-        string WhyNotStew() =>
+        internal string WhyNotStew() =>
             Health.Fainted ? "쓰러져 있어요"
             : stew.HasValue || Eating || Picking || butchering || treating || aiming || MovementLocked || Stunned ? "다른 동작 중이에요"
             : Vitals.Full ? "배가 불러요" : null;
 
-        // 모닥불 앞에서 E로 냄비 걸기·내려놓기. 여기서 E를 썼으면 true. 할 일이 없으면 E는 모닥불 창이다.
+        // ---- 조리 화면(CookingWindow)
+
+        CookingWindow cookingWindow;
+        // 조리를 시작했을 때까지 맞은 횟수. 늘면 조리를 그만둔다.
+        int cookHits;
+
+        // 냄비·프라이팬을 들고 모닥불 앞에서 E: 조리 화면을 연다. 여기서 E를 썼으면 true.
+        // 구워진 고기가 있어도 요리가 먼저다. 고기는 다른 것을 들거나 모닥불 창에서 꺼낸다.
         bool UsePotAt(Camp fire)
         {
-            if (heldItem == null || fire.TakeOutAction() != null) return false;
-            var held = HeldType;
-            var act = fire.StewFor(held);
-            if (act == Camp.StewAct.None) return false;
+            if (heldItem == null || supplies == null || !(HeldType is ResourceType held) || !fire.CanCook(held)) return false;
             if (!HuntInput.InteractTapped || ActionBusy) return true;
-            if (act == Camp.StewAct.Install) ActAtFire(fire, SurvivorMotion.Activity.CookPut, () => fire.HangPot(held));
-            else ActAtFire(fire, SurvivorMotion.Activity.CookTake, () => fire.SetPotAside(PotSide(fire)));
-            return true;
-        }
-
-        void OnSetAsideAsked(ProcessStation station)
-        {
-            foreach (var fire in camps)
+            if (!fire.Cooking)
             {
-                if (fire.Station != station) continue;
-                fire.SetPotAside(PotSide(fire));
-                fire.Station.ReportUse(ProcessStation.Use.Take);
-                return;
-            }
-        }
-
-        // 냄비를 내려놓을 쪽. 내가 볼 때 불 오른쪽, 왼쪽부터 보고 평평하고 막히지 않은 곳을 고른다. 없으면 오른쪽.
-        static readonly int[] SideOrder = { 0, 4, 7, 5, 1, 3, 6, 2 };
-
-        int PotSide(Camp fire)
-        {
-            var way = fire.Fire - _player.position;
-            int right = Mathf.RoundToInt((Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg + 90f) * CookingPot.Sides / 360f);
-            foreach (int turn in SideOrder)
-            {
-                int side = (right + turn + CookingPot.Sides * 2) % CookingPot.Sides;
-                var spot = fire.PotSpot(side, out bool level);
-                if (level && !ObstacleAt(spot)) return side;
-            }
-            return (right + CookingPot.Sides * 2) % CookingPot.Sides;
-        }
-
-        // ---- 불 옆에 내려놓은 냄비
-
-        const float PotReach = 1.4f;
-        readonly InteractOffer potOffer = new InteractOffer(InteractKind.Facility, first: true);
-        Camp potHere;
-
-        // 앞에 내려놓은 냄비가 있으면 E로 떠먹거나 챙긴다. E를 썼으면 true.
-        bool UseAsidePot()
-        {
-            potHere = null;
-            if (heldItem == null) return false;
-            float best = PotReach * PotReach;
-            foreach (var fire in camps)
-            {
-                if (!fire.PotAside) continue;
-                var spot = fire.PotSpot(fire.Station.Pot.Side);
-                float gap = Gap(spot);
-                if (gap >= best || Mathf.Abs(spot.y - _player.position.y) > 1.5f || !Facing(spot, Mathf.Sqrt(gap) - .2f)) continue;
-                best = gap;
-                potHere = fire;
-            }
-            if (potHere == null) return false;
-            var pot = potHere;
-            var at = pot.PotSpot(pot.Station.Pot.Side);
-            potOffer.Show(at);
-            if (!potOffer.Wins || !HuntInput.InteractTapped || ActionBusy) return false;
-            if (!pot.Station.Pot.HasContents)
-            {
-                ActAtPot(at, pot, pot.PickUpPot);
+                camp.Notify("불을 먼저 살려 주세요");
                 return true;
             }
-            string no = WhyNotStew();
-            if (no != null) camp.Notify(no);
-            else ActAtPot(at, pot, () =>
+            if (cookingWindow == null && !_player.TryGetComponent(out cookingWindow)) cookingWindow = _player.gameObject.AddComponent<CookingWindow>();
+            cookHits = Health.Hits;
+            cookingWindow.Open(fire.Station, held, new CookingWindow.Host
             {
-                stewSpot = at;
-                if (!pot.TakeBowl()) camp.Notify("지금은 냄비에서 뜰 요리가 없어요");
+                CanStay = () => !fire.Retired && !Health.Fainted && !Stunned && !swimming && Health.Hits == cookHits && fire.Near(_player.position)
+                    // 재료를 고르는 동안은 걸으려 하면 닫는다. 조리 중에 잘못 누른 이동 키로는 그만두지 않는다.
+                    && (cookingWindow.Cooking || !HuntInput.MovePressed),
+                PickSide = () => FreeSide(fire),
+                Eat = side => OpenDish(fire, side),
             });
             return true;
         }
 
-        // 냄비 앞에 앉아 손을 뻗는다. effect는 손이 닿는 순간 부른다.
-        void ActAtPot(Vector3 at, Camp fire, System.Action effect)
+        // 요리를 놓을 쪽. 내가 볼 때 불 오른쪽, 왼쪽부터 보고 비어 있고 평평하고 막히지 않은 곳을 고른다. 그런 곳이 없으면 빈 쪽 아무 데나, 다 찼으면 -1.
+        static readonly int[] SideOrder = { 0, 4, 7, 5, 1, 3, 6, 2 };
+
+        int FreeSide(Camp fire)
         {
-            const SurvivorMotion.Activity activity = SurvivorMotion.Activity.CookTake;
-            if (playerMotion == null || !playerMotion.Has(activity))
+            var way = fire.Fire - _player.position;
+            int right = Mathf.RoundToInt((Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg + 90f) * MealSpots.Sides / 360f), any = -1;
+            foreach (int turn in SideOrder)
             {
-                effect();
-                return;
+                int side = (right + turn + MealSpots.Sides * 2) % MealSpots.Sides;
+                if (fire.MealAt(side) != null) continue;
+                var spot = fire.MealSpot(side, out bool level);
+                if (level && !ObstacleAt(spot)) return side;
+                if (any < 0) any = side;
             }
-            var way = at - _player.position;
-            way.y = 0;
-            var dir = way.sqrMagnitude > 1e-4f ? way.normalized : _player.forward;
-            ActAt(at - dir * .1f, dir, activity, () => PlayOnce(activity, () =>
+            return any;
+        }
+
+        // ---- 불 옆에 놓인 요리
+
+        const float DishReach = 1.4f;
+        // 먹기 창을 열어 둘 수 있는 거리. 조리를 마치고 불 앞에 앉은 채로 바로 열어도 닿아야 한다.
+        const float DishStay = 3f;
+        readonly InteractOffer potOffer = new InteractOffer(InteractKind.Facility, first: true);
+        Camp mealFire;
+        int mealSide;
+
+        // 앞에 놓인 요리가 있으면 E로 먹기 창을 연다. E를 썼으면 true.
+        bool UseMeal()
+        {
+            mealFire = null;
+            // 냄비를 들었으면 새로 요리하려는 것이므로 요리 옆에서도 불이 먼저다. 먹으려면 다른 것을 든다.
+            if (heldItem == null || HeldType is ResourceType held && ResourceTypeNames.IsPot(held)) return false;
+            float best = DishReach * DishReach;
+            foreach (var fire in camps)
             {
-                // 걸어가 앉는 사이 불이 치워졌을 수 있다(냄비도 같이 없어진다).
-                if (!fire.Retired) effect();
-            }));
+                if (fire.Retired || !fire.Station.Meals.Any) continue;
+                for (int side = 0; side < MealSpots.Sides; side++)
+                {
+                    if (fire.MealAt(side) == null) continue;
+                    var spot = fire.MealSpot(side);
+                    float gap = Gap(spot);
+                    if (gap >= best || Mathf.Abs(spot.y - _player.position.y) > 1.5f || !Facing(spot, Mathf.Sqrt(gap) - .2f)) continue;
+                    best = gap;
+                    mealFire = fire;
+                    mealSide = side;
+                }
+            }
+            if (mealFire == null) return false;
+            potOffer.Show(mealFire.MealSpot(mealSide));
+            if (!potOffer.Wins || !HuntInput.InteractTapped || ActionBusy) return false;
+            OpenDish(mealFire, mealSide);
+            return true;
         }
 
         void OnStewServed(StewBowl bowl)
@@ -171,7 +177,7 @@ namespace ProjectCE.Features.Hunting
             StartUpperAct(SurvivorMotion.Activity.Eat);
         }
 
-        // 뜬 그릇을 삼킨다. 동작이 끊겨도 그릇은 이미 냄비에서 나왔으므로 먹은 것으로 친다.
+        // 뜬 그릇을 삼킨다. 동작이 끊겨도 그릇은 이미 요리에서 떠냈으므로 먹은 것으로 친다.
         void FinishStew()
         {
             if (!stew.HasValue) return;
@@ -180,9 +186,9 @@ namespace ProjectCE.Features.Hunting
             swallowed = true;
             if (Health.Fainted) return;
             Vitals.Consume(bowl.Hunger, bowl.Thirst);
-            Health.Heal(StewRules.Heal);
+            Health.Heal(bowl.Heal);
             hungerStage = Vitals.HungerNoticeStage;
-            string text = bowl.Name + " 한 그릇을 먹었어요 (체력 +" + Mathf.RoundToInt(StewRules.Heal) + ", 포만감 +" + Mathf.RoundToInt(bowl.Hunger)
+            string text = bowl.Name + " 한 그릇을 먹었어요 (체력 +" + Mathf.RoundToInt(bowl.Heal) + ", 포만감 +" + Mathf.RoundToInt(bowl.Hunger)
                 + ", 수분 +" + Mathf.RoundToInt(bowl.Thirst) + ")";
             if (bowl.PoisonBerry && Effects.TryApply(SurvivorStatusEffects.Effect.Venom, Food.VenomChance(ResourceType.PoisonBerry)))
             {

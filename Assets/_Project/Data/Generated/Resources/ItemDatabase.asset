@@ -557,6 +557,14 @@ MonoBehaviour:
     _hold: 0
     _sheet: 0
     _durability: 0
+  - _id: frying_pan
+    _type: 103
+    _name: "\uD504\uB77C\uC774\uD32C"
+    _category: 6
+    _stack: 1
+    _hold: 0
+    _sheet: 0
+    _durability: 0
   - _id: choco_bar
     _type: 74
     _name: "\uCD08\uCF54\uBC14"

@@ -145,28 +145,29 @@ namespace ProjectCE.Features.LocalMulti
             NetworkClient.Send(new Msg.StationTake { Kind = (byte)station.Kind, Id = station.NetId, Slot = slot });
         }
 
-        public void RequestPot(ProcessStation station, CookingPot.Act act, int value)
+        public void RequestMeal(ProcessStation station, int side, Meal meal)
         {
             if (station == null || station.NetId == 0 || !Online)
             {
-                // 가방에서 먼저 뺀 것은 돌려준다.
-                if (PotInput(act, value, out var cost)) StorageChest.GiveToLocal(cost.Type, cost.Amount);
+                // 가방에서 먼저 뺀 재료는 돌려준다.
+                foreach (var cost in meal.Costs()) StorageChest.GiveToLocal(cost.Type, cost.Amount);
                 return;
             }
+            var data = new List<int>();
+            meal.Write(data);
             HostAuthority.HostAuthorityClient.FlushReport();
-            NetworkClient.Send(new Msg.PotRequest { Kind = (byte)station.Kind, Id = station.NetId, Act = (byte)act, Value = value });
+            NetworkClient.Send(new Msg.MealPlace { Kind = (byte)station.Kind, Id = station.NetId, Side = side, Meal = data.ToArray() });
         }
 
-        // 이 일을 부탁하기 전에 가방에서 빼는 것.
-        private static bool PotInput(CookingPot.Act act, int value, out ResourceCost cost)
+        public void RequestBowl(ProcessStation station, int side)
         {
-            cost = new ResourceCost((ResourceType)value, 1);
-            return act == CookingPot.Act.Install && ResourceTypeNames.IsPot((ResourceType)value) || act == CookingPot.Act.Put && CookingPot.Accepts((ResourceType)value);
+            if (station == null || station.NetId == 0 || !Online) return;
+            NetworkClient.Send(new Msg.MealEat { Kind = (byte)station.Kind, Id = station.NetId, Side = side });
         }
 
         private static bool Used(ProcessStation station)
         {
-            if (station.Pot != null && station.Pot.Now != CookingPot.Phase.None) return true;
+            if (station.Meals != null && station.Meals.Any) return true;
             for (int i = 0; i < station.SlotCount; i++)
                 if (!station.GetSlot(i).Empty) return true;
             return false;
@@ -183,16 +184,7 @@ namespace ProjectCE.Features.LocalMulti
                 msg.Counts[i] = s.Count;
                 msg.Elapsed[i] = s.Elapsed;
             }
-            if (station.Pot != null)
-            {
-                var pot = station.Pot.Read();
-                msg.PotInstalled = pot.Installed;
-                msg.PotSide = pot.Side;
-                msg.PotItems = pot.Items;
-                msg.PotElapsed = pot.Elapsed;
-                msg.PotLeft = pot.Left;
-                msg.PotTin = pot.Tin;
-            }
+            msg.Meals = station.Meals?.Write();
             return msg;
         }
 
@@ -202,10 +194,7 @@ namespace ProjectCE.Features.LocalMulti
             if (station == null || msg.Types == null || msg.Counts == null || msg.Elapsed == null) return;
             int n = Mathf.Min(station.SlotCount, Mathf.Min(msg.Types.Length, Mathf.Min(msg.Counts.Length, msg.Elapsed.Length)));
             for (int i = 0; i < n; i++) station.SetSlot(i, (ResourceType)msg.Types[i], msg.Counts[i], msg.Elapsed[i], i == n - 1);
-            station.Pot?.Apply(new CookingPot.State
-            {
-                Installed = msg.PotInstalled, Side = msg.PotSide, Items = msg.PotItems, Elapsed = msg.PotElapsed, Left = msg.PotLeft, Tin = msg.PotTin,
-            });
+            station.Meals?.Apply(msg.Meals);
         }
 
         // ================= 방장 =================
@@ -214,7 +203,8 @@ namespace ProjectCE.Features.LocalMulti
         {
             NetworkServer.ReplaceHandler<Msg.StationPut>(OnServerPut);
             NetworkServer.ReplaceHandler<Msg.StationTake>(OnServerTake);
-            NetworkServer.ReplaceHandler<Msg.PotRequest>(OnServerPot);
+            NetworkServer.ReplaceHandler<Msg.MealPlace>(OnServerMeal);
+            NetworkServer.ReplaceHandler<Msg.MealEat>(OnServerEat);
             NetworkServer.ReplaceHandler<Msg.DistillerBuilt>((conn, msg) =>
             {
                 if (!HostAuthority.HostAuthorityServer.AllowPlace(conn, msg.Position, "증류기 놓기")) { conn.Send(new Msg.DistillerRemoved { Id = msg.Id, From = -1 }); return; }
@@ -241,9 +231,7 @@ namespace ProjectCE.Features.LocalMulti
             // 넣는 물건이 방금 그 사람 가방에서 빠졌는지(복사 조작 대비). 지금은 기록만 한다.
             HostAuthority.HostAuthorityServer.AllowSpend(conn, type, msg.Amount, "시설 넣기");
             bool near = station != null && HostAuthority.HostAuthorityServer.InReach(conn, station.Position, StationReach, station.Title + " 넣기");
-            // 냄비가 걸린 동안은 굽는 자리가 없다.
-            bool blocked = station != null && station.Pot != null && station.Pot.Installed;
-            int put = near && !blocked && msg.Amount > 0 ? station.Put(type, msg.Amount) : 0;
+            int put = near && msg.Amount > 0 ? station.Put(type, msg.Amount) : 0;
             if (put > 0) NetworkServer.SendToReady(ContentsMessage(station));
             if (put < msg.Amount)
             {
@@ -267,43 +255,38 @@ namespace ProjectCE.Features.LocalMulti
             NetworkServer.SendToReady(ContentsMessage(station));
         }
 
-        // 냄비: 방장이 온 순서대로 처리한다. 두 사람이 마지막 그릇을 같이 눌러도 먼저 온 한 사람만 먹는다.
-        private static void OnServerPot(NetworkConnectionToClient conn, Msg.PotRequest msg)
+        // 요리 놓기: 방장이 재료로 요리를 다시 만들어 본다. 남은 그릇 수는 받은 값을 쓰지 않고 늘 가득이다.
+        private static void OnServerMeal(NetworkConnectionToClient conn, Msg.MealPlace msg)
         {
-            var station = ProcessStation.Find((ProcessStation.NetKind)msg.Kind, msg.Id);
-            var act = (CookingPot.Act)msg.Act;
-            bool paid = PotInput(act, msg.Value, out var cost);
-            if (paid) HostAuthority.HostAuthorityServer.AllowSpend(conn, cost.Type, cost.Amount, "냄비에 넣기");
-            var pot = station != null && HostAuthority.HostAuthorityServer.InReach(conn, station.Position, StationReach, station.Title + " 냄비") ? station.Pot : null;
-            bool ok = false;
-            if (pot != null)
-                switch (act)
-                {
-                    case CookingPot.Act.Install: ok = paid && station.AllFree() && pot.Install(cost.Type); break;
-                    case CookingPot.Act.SetAside: ok = pot.SetAside(msg.Value); break;
-                    case CookingPot.Act.Rehang: ok = station.AllFree() && pot.Rehang(); break;
-                    case CookingPot.Act.Remove:
-                        ok = pot.Remove();
-                        if (ok) Give(conn, pot.Kind, 1);
-                        break;
-                    case CookingPot.Act.Put:
-                        ok = pot.Put((ResourceType)msg.Value, out var vessel);
-                        if (ok && vessel.HasValue) Give(conn, vessel.Value, 1);
-                        break;
-                    case CookingPot.Act.Eat:
-                        ok = pot.TakeBowl(out var bowl);
-                        if (ok) HostAuthority.HostAuthorityServer.AteStew(conn, bowl.Hunger, bowl.Thirst);
-                        conn.Send(new Msg.PotServed { Ok = ok, Name = bowl.Name, Hunger = bowl.Hunger, Thirst = bowl.Thirst, PoisonBerry = bowl.PoisonBerry });
-                        break;
-                    case CookingPot.Act.Dump:
-                        var back = new List<ResourceCost>();
-                        ok = pot.Dump(back);
-                        foreach (var item in back) Give(conn, item.Type, item.Amount);
-                        break;
-                }
-            else if (act == CookingPot.Act.Eat) conn.Send(new Msg.PotServed());
+            var meal = Meal.Read(msg.Meal);
+            if (meal == null) return;
+            meal.WithLeft(meal.Bowls);
+            var costs = meal.Costs();
+            foreach (var cost in costs) HostAuthority.HostAuthorityServer.AllowSpend(conn, cost.Type, cost.Amount, "요리 재료");
+            if (Reached(conn, msg.Kind, msg.Id, " 요리", out var station) && station.Meals.Place(msg.Side, meal))
+            {
+                if (meal.Vessel is ResourceType vessel) Give(conn, vessel, 1);
+                NetworkServer.SendToReady(ContentsMessage(station));
+                return;
+            }
+            foreach (var cost in costs) Give(conn, cost.Type, cost.Amount);
+        }
+
+        // 떠먹기: 방장이 온 순서대로 처리한다. 두 사람이 마지막 그릇을 같이 눌러도 먼저 온 한 사람만 먹는다.
+        private static void OnServerEat(NetworkConnectionToClient conn, Msg.MealEat msg)
+        {
+            StewBowl bowl = default;
+            bool ok = Reached(conn, msg.Kind, msg.Id, " 떠먹기", out var station) && station.Meals.TakeBowl(msg.Side, out bowl);
+            if (ok) HostAuthority.HostAuthorityServer.AteStew(conn, bowl.Hunger, bowl.Thirst);
+            conn.Send(new Msg.MealServed { Ok = ok, Name = bowl.Name, Hunger = bowl.Hunger, Thirst = bowl.Thirst, Heal = bowl.Heal, PoisonBerry = bowl.PoisonBerry });
             if (ok) NetworkServer.SendToReady(ContentsMessage(station));
-            else if (paid) Give(conn, cost.Type, cost.Amount);
+        }
+
+        // 요리할 수 있는 시설이고 그 사람 손이 닿는지.
+        private static bool Reached(NetworkConnectionToClient conn, byte kind, long id, string what, out ProcessStation station)
+        {
+            station = ProcessStation.Find((ProcessStation.NetKind)kind, id);
+            return station != null && station.Meals != null && HostAuthority.HostAuthorityServer.InReach(conn, station.Position, StationReach, station.Title + what);
         }
 
         private static void Give(NetworkConnectionToClient conn, ResourceType type, int amount)
@@ -336,10 +319,10 @@ namespace ProjectCE.Features.LocalMulti
             });
             // 방장도 자기 몫은 이 메시지로 받는다.
             NetworkClient.ReplaceHandler<Msg.StationReturn>(msg => StorageChest.GiveToLocal((ResourceType)msg.Type, msg.Amount));
-            NetworkClient.ReplaceHandler<Msg.PotServed>(msg =>
+            NetworkClient.ReplaceHandler<Msg.MealServed>(msg =>
             {
-                if (msg.Ok) CookingPot.Serve(new StewBowl { Name = msg.Name, Hunger = msg.Hunger, Thirst = msg.Thirst, PoisonBerry = msg.PoisonBerry });
-                else ProjectCE.Shared.UI.GameNotice.Post("지금은 냄비에서 뜰 요리가 없어요");
+                if (msg.Ok) Meal.Serve(new StewBowl { Name = msg.Name, Hunger = msg.Hunger, Thirst = msg.Thirst, Heal = msg.Heal, PoisonBerry = msg.PoisonBerry });
+                else ProjectCE.Shared.UI.GameNotice.Post("지금은 먹을 요리가 없어요");
             });
             NetworkClient.ReplaceHandler<Msg.DistillerBuilt>(msg => { if (msg.From == LocalSession.Slot) return; Instance?.ApplyBuilt(msg); });
             NetworkClient.ReplaceHandler<Msg.DistillerRemoved>(msg => { if (msg.From == LocalSession.Slot) return; Instance?.ApplyRemoved(msg.Id); });

@@ -42,6 +42,18 @@ namespace ProjectCE.Features.Hunting
             return root;
         }
 
+        /// <summary>가장 긴 쪽이 size(m)가 되게 맞추고 바닥 가운데를 원점에 둔 모델(프라이팬 위 재료).</summary>
+        public static Transform Resting(ResourceType item, string name, Transform parent, float size)
+        {
+            var visual = Spawn(item, out var root, name, parent);
+            if (visual == null) return null;
+            var box = LocalBox(root);
+            visual.localPosition -= new Vector3(box.center.x, box.min.y, box.center.z);
+            float longest = box.size[Longest(box.size)];
+            if (longest > .001f) root.localScale = Vector3.one * (size / longest);
+            return root;
+        }
+
         /// <summary>창 모델. 자루 끝이 원점, 촉이 +z, 전체 길이가 length(m).</summary>
         public static Transform Spear(string name, Transform parent, float length)
         {

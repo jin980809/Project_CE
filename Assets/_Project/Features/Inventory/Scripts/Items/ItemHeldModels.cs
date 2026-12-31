@@ -45,7 +45,7 @@ namespace ProjectCE.Features.Inventory
 
             [Header("퀵슬롯에 넣어 두었을 때 (도구만)")]
             public StowPlace Stow = StowPlace.None;
-            /// <summary>손에서 늘어뜨려 드는 것(냄비): 손이 기울어도 똑바로 매달린다. 손에서 원점까지가 HeldPosition. 코드로만 정한다.</summary>
+            /// <summary>손이 기울어도 똑바로 드는 것(늘어뜨린 냄비, 손잡이를 쥔 프라이팬). 손에서 원점까지가 HeldPosition. 코드로만 정한다.</summary>
             [NonSerialized] public bool Hangs;
             [Tooltip("자리 기준 위치(m). 몸 방향 기준")]
             public Vector3 StowPosition;
@@ -112,7 +112,7 @@ namespace ProjectCE.Features.Inventory
         {
             if (Souvenir.TryGetValue(item, out entry) && entry.Prefab != null) return true;
             bool bottle = IsBottle(item);
-            string model = item == ResourceType.SwissKnife ? "swiss_knife" : item == ResourceType.TinPot ? "tin_pot"
+            string model = item == ResourceType.SwissKnife ? "swiss_knife" : item == ResourceType.TinPot ? "tin_pot" : item == ResourceType.FryingPan ? "frying_pan"
                 : item == ResourceType.ChocoBar ? "choco_bar" : bottle ? "water_bottle" : null;
             var prefab = model != null ? Resources.Load<GameObject>("WorldProps/" + model) : null;
             entry = null;
@@ -129,6 +129,13 @@ namespace ProjectCE.Features.Inventory
             {
                 entry.Hangs = true;
                 entry.HeldPosition = new Vector3(0, -.30f, 0);
+            }
+            else if (item == ResourceType.FryingPan)
+            {
+                // 손잡이(모델의 -x 쪽, 원점에서 25cm)를 쥐고 팬을 앞으로 내민다. 손잡이는 바닥보다 4cm 높다.
+                entry.Hangs = true;
+                entry.HeldPosition = new Vector3(0, -.04f, .25f);
+                entry.HeldRotation = new Vector3(0, -90f, 0);
             }
             Souvenir[item] = entry;
             return true;
