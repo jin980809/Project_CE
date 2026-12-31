@@ -1118,6 +1118,7 @@ namespace ProjectCE.Features.Hunting
             // 물속·공중에서는 바닥에 떨어지지 않는다. 기절해 누워 있어도 출혈이면 그 자리에 고인다.
             bloodTrail?.Tick(dt, _player.position, Vitals.Bleeding, !swimming && !Airborne, PlayerDeck?.transform, FieldRaft.DeckHeight);
             remains?.Tick(dt);
+            UpdateRot(dt);
             UnsettleDugBodies();
             runBlend = Mathf.MoveTowards(runBlend, walking && runRequested ? 1f : 0f, dt * 6f);
             Vector3 travel = _player.position - beforeMove;
@@ -2358,7 +2359,7 @@ namespace ProjectCE.Features.Hunting
         // 손질 안내. 돌칼을 들지 않았으면 무엇이 필요한지 알려 준다.
         string ButcherHint()
         {
-            string name = CarcassName(carcass);
+            string name = RotName(carcass);
             if (ButcherWithE) return "[E 길게] " + name + " 손질";
             if (HeldMelee == MeleeWeapon.Knife) return "[좌클릭 길게] " + name + " 손질";
             if (supplies != null && supplies.Get(ResourceType.SwissKnife) > 0) return "맥가이버 칼을 들어야 손질할 수 있어요";
@@ -2375,7 +2376,7 @@ namespace ProjectCE.Features.Hunting
             // 고기·가죽은 가방이 아니라 바닥에 나온다(12-23 사용자). 가방이 가득 차도 사라지지 않고 남는다.
             var toBody = Vector3.ProjectOnPlane(CarcassPoint(body) - _player.position, Vector3.up);
             var dropWay = toBody.sqrMagnitude > 1e-4f ? toBody.normalized : _player.forward;
-            foreach (var (item, amount) in ButcherYield(body))
+            foreach (var (item, amount) in YieldNow(body))
             {
                 if (supplies != null) DropFromBush(item, amount, dropWay);
                 else camp.Add(Camp.ItemOf(item), amount);
@@ -2388,13 +2389,13 @@ namespace ProjectCE.Features.Hunting
             int spearsBack = PullSpears(body);
             if (spearsBack > 0) gained.Append(", 창 ").Append(spearsBack);
             if (spearsBroken > 0) gained.Append(", 창은 부서졌어요");
-            string bodyName = CarcassName(body);
+            string bodyName = RotName(body);
             LeaveRemains(CarcassPoint(body), RemainsSize(body), RemainsKind(body));
             RemoveCarcass(body);
             camp.Notify(bodyName + " 손질: " + gained);
         }
 
-        // 손질해서 나오는 것. 방장 장부(IslandField.Net TryGetButcherYield)도 같은 표를 쓴다.
+        // 신선한 몸을 손질해서 나오는 것(썩으면 IslandField.Rot의 RottedYield가 줄인다). 방장 장부(IslandField.Net TryGetButcherYield)도 같은 표를 쓴다.
         static (ResourceType Item, int Amount)[] ButcherYield(object body)
         {
             if (body is Hare) return new[] { (ResourceType.RabbitMeat, 2), (ResourceType.Hide, 1) };
@@ -2513,7 +2514,7 @@ namespace ProjectCE.Features.Hunting
                 line = LadderHint() ?? line;
                 line = PackHint() ?? line;
                 line = RaftHint() ?? line;
-                if (line == null && idle && BeltButcher) line = "[E 길게] 허리의 " + CarcassName(hungOrder[hungOrder.Count - 1]) + " 손질";
+                if (line == null && idle && BeltButcher) line = "[E 길게] 허리의 " + RotName(hungOrder[hungOrder.Count - 1]) + " 손질";
                 // 넣거나 꺼낼 것이 없어도 불 앞이면 남은 연료를 보여 준다(그때 E는 모닥불 창이다).
                 if (line == null && campHere != null && !campUsable) line = fireLine = campHere.FireHint(true, HeldType);
                 if (line == null && idle && bushAim != BushAim.None) line = BushHint(nearBush);
@@ -6406,6 +6407,7 @@ namespace ProjectCE.Features.Hunting
             fishSchool?.Dispose();
             bloodTrail?.Dispose();
             remains?.Dispose();
+            DisposeRot();
             if (campfireBuilder != null) Facilities.Unregister(FacilityKind.Campfire, campfireBuilder);
             UnregisterLadder();
             UnregisterTorch();

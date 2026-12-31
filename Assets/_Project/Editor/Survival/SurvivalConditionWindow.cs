@@ -53,7 +53,10 @@ namespace ProjectCE.Editor.Survival
                 EditorGUILayout.Space();
                 if (GUILayout.Button("모두 낫고 포만감·수분 가득")) HealAll(field);
             }
-            EditorGUILayout.HelpBox("허기는 포만감, 탈수는 수분이 60 아래면 걸립니다. 화면 효과는 서서히 나타나 0으로 내리면 12초쯤 뒤에 가장 심합니다.\n"
+            EditorGUILayout.Space();
+            using (new EditorGUI.DisabledScope(field.DebugCarcasses == 0))
+                if (GUILayout.Button($"사체 {field.DebugCarcasses}마리 5분 더 썩히기 (이 PC에서만)")) field.DebugRot(300);
+            EditorGUILayout.HelpBox("허기는 포만감, 탈수는 수분이 100 아래면 걸리고, 둘 다 100 이상이면 회복이 2배입니다. 화면 효과는 60 아래부터 서서히 나타나 0으로 내리면 12초쯤 뒤에 가장 심합니다.\n"
                 + "저체온·고체온은 체온을 바꾸는 것이라 날씨·불에 따라 저절로 풀립니다.", MessageType.None);
             EditorGUILayout.EndScrollView();
         }
