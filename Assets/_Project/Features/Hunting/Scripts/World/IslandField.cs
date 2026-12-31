@@ -5403,6 +5403,7 @@ namespace ProjectCE.Features.Hunting
             var toBush = center - _player.position;
             toBush.y = 0;
             var dir = toBush.sqrMagnitude > 1e-4f ? toBush.normalized : _player.forward;
+            ShakeBush(bush, dir);
             bushes.Pick(bush);
             MaybeClearBush(bushes.KeyOf(bush));
             var type = Random.value < PoisonBerryChance ? ResourceType.PoisonBerry : ResourceType.Berry;
@@ -5487,17 +5488,25 @@ namespace ProjectCE.Features.Hunting
                 // 손을 뻗는 사이 다른 사람이 먼저 꺾었을 수 있어 다시 본다.
                 int now = bushes.IndexOf(key);
                 if (now < 0 || !bushes.CanStrip(now)) return;
-                var dir = bushes.Center(now) - _player.position;
-                dir.y = 0;
-                dir = dir.sqrMagnitude > 1e-4f ? dir.normalized : _player.forward;
-                bushes.Strip(now);
-                // 멀티: 잔가지·풀잎이 가방에 들어오기 전에 방장에게 알린다.
-                if (wildlifeRole != WildlifeRole.Solo) BushStripped?.Invoke(key, bushes.StripsOf(key));
-                bushes.ShowStrips(key);
-                MaybeClearBush(key);
-                DropFromBush(ResourceType.Twig, Random.Range(TwigMin, TwigMax + 1), dir);
-                DropFromBush(ResourceType.Herb, Random.Range(GrassMin, GrassMax + 1), dir);
+                ShakeBush(now, bushes.Center(now) - _player.position);
+                TakeBranches(now);
             });
+        }
+
+        // 가지·풀잎을 한 번 얻는다. 손으로 꺾을 때(StripBush)와 칼로 벨 때(CutBush)가 같이 쓴다.
+        void TakeBranches(int bush)
+        {
+            var key = bushes.KeyOf(bush);
+            var dir = bushes.Center(bush) - _player.position;
+            dir.y = 0;
+            dir = dir.sqrMagnitude > 1e-4f ? dir.normalized : _player.forward;
+            bushes.Strip(bush);
+            // 멀티: 잔가지·풀잎이 가방에 들어오기 전에 방장에게 알린다.
+            if (wildlifeRole != WildlifeRole.Solo) BushStripped?.Invoke(key, bushes.StripsOf(key));
+            bushes.ShowStrips(key);
+            MaybeClearBush(key);
+            DropFromBush(ResourceType.Twig, Random.Range(TwigMin, TwigMax + 1), dir);
+            DropFromBush(ResourceType.Herb, Random.Range(GrassMin, GrassMax + 1), dir);
         }
 
         // 꺾은 가지·풀잎과 딴 열매를 덤불과 몸 사이에 하나씩 떨어뜨린다(12-22 사용자: 나무·돌처럼 바닥에 나와 자동으로 줍게).
@@ -6313,6 +6322,7 @@ namespace ProjectCE.Features.Hunting
             if (!view || archer == null) return;
             float dt = Time.deltaTime;
             TickBerries();
+            TickPlants(dt);
             // 다시 시작한 직후에는 섬을 가로질러 날아가지 않게 카메라를 바로 옮긴다.
             cam.JumpBase = jumpBase;
             cam.TallView = LadderSpotHeightAbove();
@@ -6415,6 +6425,8 @@ namespace ProjectCE.Features.Hunting
             torch?.Dispose();
             kindlingProps?.Dispose();
             hitBurst?.Dispose();
+            leafBurst?.Dispose();
+            PlantSway.Clear();
             waterSplash?.Dispose();
             waterBlood?.Dispose();
             blade?.Dispose();

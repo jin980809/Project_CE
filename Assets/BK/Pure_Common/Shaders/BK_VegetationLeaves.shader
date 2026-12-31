@@ -23,6 +23,7 @@ Shader "BK/Vegetation Leaves"
 		_NoiseScale( "Noise Scale", Float ) = 0.5
 		[Space(10)][Header(Multipliers)][Space(10)] _WindMultiplier( "BaseWind Multiplier", Float ) = 1
 		_MicroWindMultiplier( "MicroWind Multiplier", Float ) = 1
+		_PlantSway( "Plant Sway (ProjectCE, 덤불만 1)", Float ) = 0
 		[Space(10)] _WindTrunkPosition( "Wind Trunk Position", Float ) = 0
 		_WindTrunkContrast( "Wind Trunk Contrast", Float ) = 10
 
@@ -211,6 +212,8 @@ Shader "BK/Vegetation Leaves"
 			const float bayer[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
 			clip( ( bayer[i] + 0.5 ) / 16.0 - hole );
 		}
+		// [ProjectCE] 플레이어가 지나가면 밀리는 움직임(값은 Core PlantSway.cs가 넘긴다)
+		#include "Assets/_Project/Shared/Resources/Shared/Shaders/PlantSway.hlsl"
 		ENDHLSL
 
 		
@@ -404,6 +407,7 @@ Shader "BK/Vegetation Leaves"
 			float _GradientPosition;
 			float _MicroWindMultiplier;
 			float _WindMultiplier;
+			float _PlantSway;
 			float _WindTrunkPosition;
 			float _HidePower;
 			float _AlphaClippingTreshold;
@@ -555,6 +559,7 @@ Shader "BK/Vegetation Leaves"
 				#endif
 
 				float3 vertexValue = ( BaseWind151 + MicroWind152 );
+				if ( _PlantSway > 0 ) vertexValue += TransformWorldToObjectDir( CE_PlantSway( ase_positionWS, GetObjectToWorldMatrix()._m13 ) * _PlantSway, false ); // [ProjectCE]
 
 				#ifdef ASE_ABSOLUTE_VERTEX_POS
 					input.positionOS.xyz = vertexValue;
@@ -1169,6 +1174,7 @@ Shader "BK/Vegetation Leaves"
 			float _GradientPosition;
 			float _MicroWindMultiplier;
 			float _WindMultiplier;
+			float _PlantSway;
 			float _WindTrunkPosition;
 			float _HidePower;
 			float _AlphaClippingTreshold;
@@ -1321,6 +1327,7 @@ Shader "BK/Vegetation Leaves"
 				#endif
 
 				float3 vertexValue = ( BaseWind151 + MicroWind152 );
+				if ( _PlantSway > 0 ) vertexValue += TransformWorldToObjectDir( CE_PlantSway( ase_positionWS, GetObjectToWorldMatrix()._m13 ) * _PlantSway, false ); // [ProjectCE]
 				#ifdef ASE_ABSOLUTE_VERTEX_POS
 					input.positionOS.xyz = vertexValue;
 				#else
@@ -1630,6 +1637,7 @@ Shader "BK/Vegetation Leaves"
 			float _GradientPosition;
 			float _MicroWindMultiplier;
 			float _WindMultiplier;
+			float _PlantSway;
 			float _WindTrunkPosition;
 			float _HidePower;
 			float _AlphaClippingTreshold;
@@ -1779,6 +1787,7 @@ Shader "BK/Vegetation Leaves"
 				#endif
 
 				float3 vertexValue = ( BaseWind151 + MicroWind152 );
+				if ( _PlantSway > 0 ) vertexValue += TransformWorldToObjectDir( CE_PlantSway( ase_positionWS, GetObjectToWorldMatrix()._m13 ) * _PlantSway, false ); // [ProjectCE]
 
 				#ifdef ASE_ABSOLUTE_VERTEX_POS
 					input.positionOS.xyz = vertexValue;
@@ -2055,6 +2064,7 @@ Shader "BK/Vegetation Leaves"
 			float _GradientPosition;
 			float _MicroWindMultiplier;
 			float _WindMultiplier;
+			float _PlantSway;
 			float _WindTrunkPosition;
 			float _HidePower;
 			float _AlphaClippingTreshold;
@@ -2213,6 +2223,7 @@ Shader "BK/Vegetation Leaves"
 				#endif
 
 				float3 vertexValue = ( BaseWind151 + MicroWind152 );
+				if ( _PlantSway > 0 ) vertexValue += TransformWorldToObjectDir( CE_PlantSway( ase_positionWS, GetObjectToWorldMatrix()._m13 ) * _PlantSway, false ); // [ProjectCE]
 
 				#ifdef ASE_ABSOLUTE_VERTEX_POS
 					input.positionOS.xyz = vertexValue;
@@ -2506,6 +2517,7 @@ Shader "BK/Vegetation Leaves"
 			float _GradientPosition;
 			float _MicroWindMultiplier;
 			float _WindMultiplier;
+			float _PlantSway;
 			float _WindTrunkPosition;
 			float _HidePower;
 			float _AlphaClippingTreshold;
@@ -2664,6 +2676,7 @@ Shader "BK/Vegetation Leaves"
 				#endif
 
 				float3 vertexValue = ( BaseWind151 + MicroWind152 );
+				if ( _PlantSway > 0 ) vertexValue += TransformWorldToObjectDir( CE_PlantSway( ase_positionWS, GetObjectToWorldMatrix()._m13 ) * _PlantSway, false ); // [ProjectCE]
 
 				#ifdef ASE_ABSOLUTE_VERTEX_POS
 					input.positionOS.xyz = vertexValue;
@@ -2977,6 +2990,7 @@ Shader "BK/Vegetation Leaves"
 			float _GradientPosition;
 			float _MicroWindMultiplier;
 			float _WindMultiplier;
+			float _PlantSway;
 			float _WindTrunkPosition;
 			float _HidePower;
 			float _AlphaClippingTreshold;
@@ -3126,6 +3140,7 @@ Shader "BK/Vegetation Leaves"
 				#endif
 
 				float3 vertexValue = ( BaseWind151 + MicroWind152 );
+				if ( _PlantSway > 0 ) vertexValue += TransformWorldToObjectDir( CE_PlantSway( ase_positionWS, GetObjectToWorldMatrix()._m13 ) * _PlantSway, false ); // [ProjectCE]
 
 				#ifdef ASE_ABSOLUTE_VERTEX_POS
 					input.positionOS.xyz = vertexValue;
@@ -3471,6 +3486,7 @@ Shader "BK/Vegetation Leaves"
 			float _GradientPosition;
 			float _MicroWindMultiplier;
 			float _WindMultiplier;
+			float _PlantSway;
 			float _WindTrunkPosition;
 			float _HidePower;
 			float _AlphaClippingTreshold;
@@ -3628,6 +3644,7 @@ Shader "BK/Vegetation Leaves"
 				#endif
 
 				float3 vertexValue = ( BaseWind151 + MicroWind152 );
+				if ( _PlantSway > 0 ) vertexValue += TransformWorldToObjectDir( CE_PlantSway( ase_positionWS, GetObjectToWorldMatrix()._m13 ) * _PlantSway, false ); // [ProjectCE]
 
 				#ifdef ASE_ABSOLUTE_VERTEX_POS
 					input.positionOS.xyz = vertexValue;
@@ -3902,6 +3919,7 @@ Shader "BK/Vegetation Leaves"
 			float _GradientPosition;
 			float _MicroWindMultiplier;
 			float _WindMultiplier;
+			float _PlantSway;
 			float _WindTrunkPosition;
 			float _HidePower;
 			float _AlphaClippingTreshold;
@@ -4059,6 +4077,7 @@ Shader "BK/Vegetation Leaves"
 				#endif
 
 				float3 vertexValue = ( BaseWind151 + MicroWind152 );
+				if ( _PlantSway > 0 ) vertexValue += TransformWorldToObjectDir( CE_PlantSway( ase_positionWS, GetObjectToWorldMatrix()._m13 ) * _PlantSway, false ); // [ProjectCE]
 
 				#ifdef ASE_ABSOLUTE_VERTEX_POS
 					input.positionOS.xyz = vertexValue;

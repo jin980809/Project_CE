@@ -91,6 +91,9 @@ namespace ProjectCE.Features.Hunting
         // 덤불 크기(반지름·높이 0.1m 단위)마다 열매 송이 모양 하나.
         readonly Dictionary<Vector2Int, Mesh> berryMeshes = new Dictionary<Vector2Int, Mesh>();
         Transform fruitRoot;
+        // 열매 재질: 공용 그림 재질의 사본에 "덤불과 같이 밀림"만 켠 것.
+        Material fruitPaint;
+        static readonly int SwayId = Shader.PropertyToID("_PlantSway");
         float nextShow;
         bool shapesDirty;
 
@@ -159,6 +162,15 @@ namespace ProjectCE.Features.Hunting
             near.Sort();
         }
 
+        /// <summary>position에서 가장자리까지 reach(m) 안일 수 있는, 사라지지 않은 덤불 번호를 into에 담는다(칼로 벨 덤불 후보).</summary>
+        public void CollectAround(Vector3 position, float reach, List<int> into)
+        {
+            into.Clear();
+            Refresh();
+            CollectNear(position, reach);
+            foreach (int i in near) if (!Cleared(i)) into.Add(i);
+        }
+
         static Vector2Int CellOf(float x, float z) => new Vector2Int(Mathf.FloorToInt(x / CellSize), Mathf.FloorToInt(z / CellSize));
 
         void IndexCells()
@@ -177,6 +189,7 @@ namespace ProjectCE.Features.Hunting
 
         public Vector3 Center(int bush) => list[bush].center;
         public float Radius(int bush) => list[bush].radius;
+        public float Height(int bush) => list[bush].height;
         public bool Ready(int bush) => Bears(bush) && RegrowLeft(bush) <= 0 && !Cleared(bush);
 
         /// <summary>이 덤불에 열매가 열리는지(덤불 위치로 정해서 모든 PC가 같다).</summary>
@@ -240,6 +253,7 @@ namespace ProjectCE.Features.Hunting
             foreach (var mesh in berryMeshes.Values) if (mesh) Object.Destroy(mesh);
             berryMeshes.Clear();
             if (fruitRoot) Object.Destroy(fruitRoot.gameObject);
+            if (fruitPaint) Object.Destroy(fruitPaint);
             DisposeOutline();
         }
 
@@ -269,6 +283,11 @@ namespace ProjectCE.Features.Hunting
             Highlight(-1, false);
             ClearShapes();
             if (paint == null) return;
+            if (fruitPaint == null)
+            {
+                fruitPaint = new Material(paint) { name = "Berries" };
+                fruitPaint.SetFloat(SwayId, 1);
+            }
             if (fruitRoot == null)
             {
                 fruitRoot = new GameObject("Berries").transform;
@@ -287,7 +306,7 @@ namespace ProjectCE.Features.Hunting
                 go.transform.SetPositionAndRotation(b.center, BerryTurn(i));
                 go.GetComponent<MeshFilter>().sharedMesh = BerryMesh(b.radius, b.height);
                 var renderer = go.GetComponent<MeshRenderer>();
-                renderer.sharedMaterial = paint;
+                renderer.sharedMaterial = fruitPaint;
                 renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 go.SetActive(Ready(i));
                 fruit.Add(go);
