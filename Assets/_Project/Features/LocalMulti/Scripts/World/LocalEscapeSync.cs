@@ -243,7 +243,7 @@ namespace ProjectCE.Features.LocalMulti
             var can = EscapeFuel.Find(msg.Index);
             if (can == null) return;
             int slot = LocalWorldSync.SlotOf(conn);
-            // 방장 판정: 들 때는 통에, 내려놓을 때는 그 자리에, 부을 때는 기장에게 손이 닿는지.
+            // 방장 판정: 들 때는 통에, 내려놓을 때는 그 자리에 손이 닿는지.
             // 멀면 거절을 알린다(부탁한 사람 화면은 방장 소식이 올 때까지 그대로라 되돌릴 것이 없음).
             // 통 상태가 서로 다르면 방장 상태를 그 사람에게 다시 보내 맞춘다.
             switch (msg.Action)
@@ -272,7 +272,7 @@ namespace ProjectCE.Features.LocalMulti
                     return;
                 case Pour:
                     if (can.State != FuelCanState.Carried || can.CarrierSlot != slot) { Resend(conn, can); return; }
-                    if (ProjectCE.Core.EscapeSites.HasCaptain && !HostAuthority.HostAuthorityServer.AllowFuelCan(conn, ProjectCE.Core.EscapeSites.CaptainPosition, "연료 붓기")) { DenyFar(conn); return; }
+                    // 기장과의 거리는 재지 않는다(12-31 사용자). 기장은 날개를 고치러 걸어 다니고, 통을 든 사람만 부을 수 있으면 충분하다.
                     EscapeFuel.ApplyPour(can.Index, slot);
                     NetworkServer.SendToReady(new Msg.FuelCanUpdate
                     {
