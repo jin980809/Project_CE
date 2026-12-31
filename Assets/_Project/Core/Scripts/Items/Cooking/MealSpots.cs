@@ -55,6 +55,16 @@ namespace ProjectCE.Core
             return true;
         }
 
+        /// <summary>side 자리의 요리를 통째로 들어낸다. 비었으면 null.</summary>
+        public Meal Remove(int side)
+        {
+            var meal = At(side);
+            if (meal == null) return null;
+            _meals[side] = null;
+            Changed?.Invoke();
+            return meal;
+        }
+
         public void Clear()
         {
             Array.Clear(_meals, 0, Sides);

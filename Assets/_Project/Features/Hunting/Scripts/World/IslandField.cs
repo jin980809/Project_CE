@@ -1076,7 +1076,7 @@ namespace ProjectCE.Features.Hunting
             swingSlow = Mathf.MoveTowards(swingSlow, swingAside ? 1 : 0, dt / SwingSlowSeconds);
             float runPace = runWanted ? Mathf.Lerp(RunSpeed, WalkSpeed, swingSlow) : WalkSpeed;
             // 골절·연료통 같은 감소 요인은 곱해서 적용하고, 기본값의 50% 아래로는 내려가지 않는다(통합기획서 6-5).
-            float speed = (swimming ? SwimSpeed * (Stamina.Usable ? 1f : ExhaustedSwimScale) : aiming || SpearAimView ? AimWalkSpeed : runPace) * Vitals.MoveSpeedScale(PlayerFocus.FuelCanHeld, allyHeld);
+            float speed = (swimming ? SwimSpeed * (Stamina.Usable ? 1f : ExhaustedSwimScale) : aiming || SpearAimView ? AimWalkSpeed : runPace) * Vitals.MoveSpeedScale(PlayerFocus.LoadHeld, allyHeld);
             // 물을 헤치고 걸으면 느리다. 연못에 숨었다가 물가로 나가는 순간 짐승에게 따라잡힐 수 있게(연못이 무적 자리가 되지 않게).
             if (Wading) speed *= WadeSpeed;
             float yaw = FaceYaw(direction, runRequested);
@@ -1951,7 +1951,7 @@ namespace ProjectCE.Features.Hunting
             // 치료·휴식·경직 중에도 짐승을 줍거나 손질하지 않는다(무릎을 이미 꿇고 있다).
             waterHere = WaterKind.None;
             campHere = null;
-            mealFire = null;
+            nearDish = null;
             nearBush = -1;
             aimedBush = -1;
             bushAim = BushAim.None;
@@ -2506,7 +2506,7 @@ namespace ProjectCE.Features.Hunting
                 else if (nearbyCritter != null && (carriedCritters.Count >= CritterCapacity ? idle : bodyOffer.Wins))
                     line = carriedCritters.Count >= CritterCapacity ? "작은 짐승을 더 매달 수 없어요"
                         : nearbyCritter.chicken ? "[E] 닭 줍기" : nearbyCritter.bird ? "[E] 새 줍기" : "[E] 다람쥐 줍기";
-                else if (potOffer.Wins && mealFire != null) line = mealFire.MealHint(mealSide);
+                else if (potOffer.Wins && nearDish != null) line = Camp.MealHint(nearDish.Meal);
                 else if (campOffer.Wins && campHere != null) line = fireLine = heldItem == null ? campHere.FireHint() : campHere.FireHint(true, HeldType);
                 else if (bushOffer.Wins && bushAim != BushAim.None) line = BushHint(nearBush);
                 else if (waterOffer.Wins && waterHere != WaterKind.None) line = WaterHint();
@@ -2666,9 +2666,9 @@ namespace ProjectCE.Features.Hunting
                 else if (carcass != null) point = CarcassPoint(carcass);
                 return null;
             }
-            if (potOffer.Wins && mealFire != null)
+            if (potOffer.Wins && nearDish != null)
             {
-                point = mealFire.MealSpot(mealSide);
+                point = nearDish.Spot;
                 return null;
             }
             if (campOffer.Wins && campHere != null)

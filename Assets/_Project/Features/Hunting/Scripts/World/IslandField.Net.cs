@@ -139,7 +139,11 @@ namespace ProjectCE.Features.Hunting
         bool GoreMe(Vector3 from, Vector3 push, float damage, bool charge)
         {
             if (!Gore(from, push, damage)) return false;
-            if (charge) FuelCanRelease.DropMine?.Invoke();
+            if (charge)
+            {
+                FuelCanRelease.DropMine?.Invoke();
+                if (dishCarrier != null) dishCarrier.DropNow();
+            }
             return true;
         }
 
