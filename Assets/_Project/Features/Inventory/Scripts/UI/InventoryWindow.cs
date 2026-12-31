@@ -375,18 +375,17 @@ namespace ProjectCE.Features.Inventory
                 x += cell + pad * 2;
             }
             string hover = DrawBag(new Rect(x, top, bagWidth, bagHeight), cell, gap, header, inMenu, out int materialSlot, out Rect materialRect) ?? equipHover;
-            hover = QuickbarHover(inMenu) ?? hover;
+            hover = QuickbarHover(inMenu, ref materialSlot, ref materialRect) ?? hover;
             float sideTop = top + bagHeight + 10 * s;
             DrawSections(new Rect(x, sideTop, bagWidth, contentBottom - sideTop), row, header);
             // 끄는 동안과 제작·작업대 탭(가방 칸 클릭이 재료 넣기)에서는 빠른 제작 메뉴를 숨긴다.
             if (ItemDrag.Pending || craftTab) materialSlot = -1;
             UpdateMenu(materialSlot, materialRect, inMenu, mouse);
             if (ItemDrag.Pending || craftTab) _menuSlot = -1;
-            string menuHover = DrawRecipeMenu();
 
             string info = ItemDrag.Active // 끄는 동안에는 놓을 곳 안내
                 ? ResourceTypeNames.Korean(ItemDrag.Type) + " " + ItemDrag.Amount + "개 옮기는 중  ·  칸에 놓기: 옮기기·바꾸기  ·  창 밖에 놓기: 버리기"
-                : menuHover ?? hover;
+                : hover;
             string controls = station
                 ? "드래그: 옮기기"
                 : craftTab
@@ -397,6 +396,8 @@ namespace ProjectCE.Features.Inventory
             bool basic = string.IsNullOrEmpty(info);
             _footer.normal.textColor = basic ? Muted : new Color(1, 1, 1, .85f);
             GUI.Label(new Rect(panel.x + pad, footerTop, width - pad * 2, footerHeight - 4 * s), basic ? controls : info, _footer);
+            // 퀵슬롯 카드가 창 아래와 겹칠 수 있어 아래 안내보다 나중에 그린다.
+            if (_menuSlot >= 0) DrawInfo();
 
             HandleDrop(e);
             DrawDragGhost(e);
@@ -457,10 +458,10 @@ namespace ProjectCE.Features.Inventory
                 Draw(rect, target ? Accent * new Color(1, 1, 1, .35f) : over || menuOpen ? SlotHover : SlotColor);
                 if (slot.Empty) continue;
                 bool dragged = ItemDrag.IsDragging(ItemDrag.Source.Inventory, i);
-                var icon = new Rect(rect.x + 8 * s, rect.y + 8 * s, rect.width - 16 * s, rect.height - 30 * s);
+                // 칸에는 그림과 개수만(12-31 사용자). 이름은 커서를 올렸을 때 정보 카드로 보인다.
+                var icon = new Rect(rect.x + 8 * s, rect.y + 9 * s, rect.width - 16 * s, rect.height - 18 * s);
                 ItemIcons.Draw(icon, slot.Type, dragged ? .3f : 1f);
                 GUI.Label(new Rect(rect.x, rect.yMax - 22 * s, rect.width - 5 * s, 20 * s), slot.Count.ToString(), _count);
-                GUI.Label(new Rect(rect.x + 5 * s, rect.yMax - 22 * s, rect.width, 20 * s), ResourceTypeNames.Korean(slot.Type), _slotName);
                 DurabilityBar.Draw(rect, slot.Type, slot.Durability, s);
                 if (!over || ItemDrag.Active) continue;
                 // 모든 아이템에 메뉴를 띄운다(적어도 "손에 들기"는 있음).
@@ -521,7 +522,7 @@ namespace ProjectCE.Features.Inventory
         }
 
         // 창이 열려 있는 동안 화면 아래 퀵슬롯 칸도 가방 칸처럼 끌고, 놓고, 버릴 수 있다.
-        private string QuickbarHover(bool blocked)
+        private string QuickbarHover(bool blocked, ref int hoverSlot, ref Rect hoverRect)
         {
             if (_inventory == null) return null;
             if (_slotRects.Length != _inventory.SlotCount) _slotRects = new Rect[_inventory.SlotCount];
@@ -543,6 +544,8 @@ namespace ProjectCE.Features.Inventory
                     hover = "퀵슬롯 " + (i + 1) + "번  ·  비어 있음 (가방 칸을 끌어다 놓으면 등록)";
                     continue;
                 }
+                hoverSlot = i;
+                hoverRect = rect;
                 hover = SlotInfo(i, slot);
                 HandleSlotInput(e, i, slot);
             }
@@ -643,13 +646,11 @@ namespace ProjectCE.Features.Inventory
             _menuSlotRect = materialRect;
         }
 
-        private string DrawRecipeMenu() => _menuSlot < 0 ? null : DrawInfo();
-
         // 정보 카드: 이름, 종류, 가진 수, 음식 효과, 내구도, 놓을 수 있는지·입을 수 있는지. 누를 것은 없다.
-        private string DrawInfo()
+        private void DrawInfo()
         {
             var slot = _inventory.GetSlot(_menuSlot);
-            if (slot.Empty) return null;
+            if (slot.Empty) return;
             var type = slot.Type;
             _infoLines.Clear();
             string kind = CategoryName(type);
@@ -677,6 +678,12 @@ namespace ProjectCE.Features.Inventory
             float x = _menuSlotRect.xMax + 2 * s, y = _menuSlotRect.y;
             if (x + width > Screen.width) x = _menuSlotRect.x - width - 2 * s;
             if (y + height > Screen.height) y = Screen.height - height;
+            // 퀵슬롯은 옆 칸을 가리지 않게 고른 칸 이름(판 위 한 줄)보다 위에 띄운다.
+            if (PlayerInventory.IsQuickSlot(_menuSlot))
+            {
+                x = Mathf.Clamp(_menuSlotRect.center.x - width * .5f, 0, Screen.width - width);
+                y = Quickbar.BarRect.y - 22 * Quickbar.Scale - height;
+            }
             var card = new Rect(x, y, width, height);
             Draw(new Rect(x - 1 * s, y - 1 * s, width + 2 * s, height + 2 * s), Accent * new Color(1, 1, 1, .6f));
             Draw(card, new Color(.12f, .075f, .045f, .96f));
@@ -687,7 +694,6 @@ namespace ProjectCE.Features.Inventory
                 GUI.Label(new Rect(x + 10 * s, rowY, width - 20 * s, line), text, _slotName);
                 rowY += line;
             }
-            return null;
         }
 
         // items.json의 category를 한국어로. 모르는 종류면 null(줄을 빼 둔다).
