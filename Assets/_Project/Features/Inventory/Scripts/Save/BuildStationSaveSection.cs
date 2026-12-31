@@ -25,7 +25,8 @@ namespace ProjectCE.Features.Inventory
 
         // 2: 모닥불에 건 냄비(pot), 3: 냄비 대신 불 옆에 놓인 요리들(meals). 2의 냄비는 바닥에 돌려주고, 다 된 요리는 불 옆에 놓는다(RestoreOldPot).
         // 4: 정제기 칸이 셋(물·빈 그릇·소금)으로 늘었다. 그 전 저장본은 UpgradeStill로 옮긴다.
-        public int Version => 4;
+        // 5: 정제기에 물을 그릇째 넣지 않고 붓는다. 그 전 저장본에 들어 있던 그릇은 바닥에 돌려준다(PourOut).
+        public int Version => 5;
 
         public int Order => SaveOrder.Build;
 
@@ -70,7 +71,8 @@ namespace ProjectCE.Features.Inventory
                 }
                 var distiller = Distiller.Build(position, rotation);
                 BuildIds.Set(distiller, entry.Uid);
-                WriteSlots(distiller.Station, version < 4 ? UpgradeStill(entry.Slots) : entry.Slots);
+                var slots = version < 4 ? UpgradeStill(entry.Slots) : entry.Slots;
+                WriteSlots(distiller.Station, version < 5 ? PourOut(distiller.Station, slots) : slots);
             }
 
             var filled = new HashSet<ProcessStation>();
@@ -138,10 +140,32 @@ namespace ProjectCE.Features.Inventory
                     slots.Add(new SlotEntry { Slot = ProcessStation.StillWater, Type = entry.Type, Count = 1 });
                     continue;
                 }
-                slots.Add(new SlotEntry { Slot = ProcessStation.StillVessel, Type = WaterVessels.Fill(WaterVessels.Empty(type), ResourceType.PureWater).ToString(), Count = 1 });
+                slots.Add(new SlotEntry { Slot = ProcessStation.StillPure, Type = WaterVessels.Fill(WaterVessels.Empty(type), ResourceType.PureWater).ToString(), Count = 1 });
                 if (WaterVessels.Water(type) == ResourceType.SeaWater)
                     slots.Add(new SlotEntry { Slot = ProcessStation.StillSalt, Type = ResourceType.Salt.ToString(), Count = 1 });
             }
+            return slots;
+        }
+
+        // 그릇째 들어 있던 물(v4)을 부은 것으로 바꾸고, 그릇은 바닥에 돌려준다.
+        private static List<SlotEntry> PourOut(ProcessStation station, List<SlotEntry> old)
+        {
+            var slots = new List<SlotEntry>();
+            var vessels = new List<ResourceType>();
+            if (old == null) return slots;
+            foreach (var entry in old)
+            {
+                if (entry.Count <= 0 || !Enum.TryParse(entry.Type, out ResourceType type)) continue;
+                if (entry.Slot == ProcessStation.StillSalt)
+                {
+                    slots.Add(entry);
+                    continue;
+                }
+                vessels.Add(WaterVessels.IsEmptyVessel(type) ? type : WaterVessels.Empty(type));
+                if (WaterVessels.IsEmptyVessel(type)) continue;
+                slots.Add(new SlotEntry { Slot = entry.Slot, Type = WaterVessels.Water(type).ToString(), Count = 1, Elapsed = entry.Elapsed });
+            }
+            if (vessels.Count > 0) station.StartCoroutine(DropLater(station.Position, vessels));
             return slots;
         }
 

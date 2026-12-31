@@ -6,7 +6,7 @@ namespace ProjectCE.Features.Inventory
 {
     /// <summary>
     /// 대표 요리 목록(12-29 사용자): 그림, 이름, 필요한 재료. 가방에 있는 재료는 밝게, 없는 재료는 붉게 보인다.
-    /// 모닥불 창 왼쪽에서는 보기만 하고, 조리 화면(CookingWindow)에서는 눌러서 재료를 고른다.
+    /// 조리 화면(CookingWindow)에서 눌러서 재료를 고른다.
     /// </summary>
     internal static class RecipeList
     {
