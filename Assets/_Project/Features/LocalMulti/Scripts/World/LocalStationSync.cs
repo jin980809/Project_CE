@@ -287,7 +287,7 @@ namespace ProjectCE.Features.LocalMulti
         {
             StewBowl bowl = default;
             bool ok = Reached(conn, msg.Kind, msg.Id, " 떠먹기", out var station) && station.Meals.TakeBowl(msg.Side, out bowl);
-            if (ok) HostAuthority.HostAuthorityServer.AteStew(conn, bowl.Hunger, bowl.Thirst);
+            if (ok) HostAuthority.HostAuthorityServer.AteStew(conn, bowl.Hunger, bowl.Thirst, bowl.Heal);
             conn.Send(new Msg.MealServed { Ok = ok, Name = bowl.Name, Hunger = bowl.Hunger, Thirst = bowl.Thirst, Heal = bowl.Heal, PoisonBerry = bowl.PoisonBerry });
             if (ok) NetworkServer.SendToReady(ContentsMessage(station));
         }

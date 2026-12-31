@@ -322,7 +322,8 @@ namespace ProjectCE.Features.HostAuthority
                 }
                 float hunger = HostPlayers.HungerOf?.Invoke(pair.Key) ?? 0f;
                 float thirst = HostPlayers.ThirstOf?.Invoke(pair.Key) ?? 0f;
-                if (hunger > 0 || thirst > 0) Vitals.AddFood(hunger * lost, thirst * lost, now);
+                float heal = HostPlayers.HealOf?.Invoke(pair.Key) ?? 0f;
+                if (hunger > 0 || thirst > 0 || heal > 0) Vitals.AddFood(hunger * lost, thirst * lost, heal * lost, now);
                 if (pair.Key == ResourceType.Bandage || WaterVessels.Water(pair.Key) == ResourceType.MedicalSaline) Vitals.AddCure(now);
                 if (pair.Key == ResourceType.Splint) Vitals.AddSplint(now);
             }
