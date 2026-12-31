@@ -67,7 +67,7 @@
     },
     {
       "id": "distill_kit",
-      "name": "증류 장치",
+      "name": "정제기",
       "place": "workbench",
       "seconds": 5,
       "output": { "id": "distill_kit", "count": 1 },
@@ -75,7 +75,7 @@
     },
     {
       "id": "distill_kit_shell",
-      "name": "증류 장치·껍데기",
+      "name": "정제기·껍데기",
       "place": "workbench",
       "seconds": 5,
       "output": { "id": "distill_kit", "count": 1 },

@@ -8,14 +8,14 @@ using Msg = ProjectCE.Features.LocalMulti.LocalStationMessages;
 namespace ProjectCE.Features.LocalMulti
 {
     /// <summary>
-    /// 모닥불·증류기 칸(ProcessStation)을 방장 기준으로 맞추고, 증류기 설치·철거를 알린다(12-11 사용자 "동기화 같이 해줘").
+    /// 모닥불·정제기 칸(ProcessStation)을 방장 기준으로 맞추고, 정제기 설치·철거를 알린다(12-11 사용자 "동기화 같이 해줘").
     ///
     /// 칸: 보관 상자(LocalStorageSync)와 같은 길. 넣기는 가방에서 먼저 빼서 방장에게 보내고, 방장이 넣을 수 있는 만큼 넣고 나머지를 돌려보낸다.
     /// 꺼내기는 방장에게 부탁하고, 방장이 칸을 비워 받을 것을 부탁한 사람에게 보낸다. 방장도 같은 길(자기 자신에게 보내기)이라 순서가 하나다.
     /// 칸 내용이 바뀌면 방장이 모두에게 보내고, 시간은 각 PC가 이어서 센다(모닥불은 불이 붙어 있을 때만, 불 연료는 LocalBuildSync가 맞춤).
     /// 조금씩 어긋나는 것을 막으려고 방장이 ResyncInterval초마다 내용이 있는 칸을 다시 보낸다.
     ///
-    /// 시설 번호: 모닥불은 LocalBuildSync의 모닥불 번호를 그대로 쓰고(같은 자리 불), 증류기는 놓은 PC가 번호를 붙인다.
+    /// 시설 번호: 모닥불은 LocalBuildSync의 모닥불 번호를 그대로 쓰고(같은 자리 불), 정제기는 놓은 PC가 번호를 붙인다.
     /// 판정(멀리서 넣기 등)은 HostAuthorityServer.InReach만 본다. 방장 가방 사본과 맞추는 검증은 저장·검증 담당이 이어서 한다.
     /// </summary>
     public sealed class LocalStationSync : MonoBehaviour, IProcessStationNet
@@ -34,17 +34,27 @@ namespace ProjectCE.Features.LocalMulti
 
         private static bool Online => NetworkClient.isConnected;
 
+        public bool Decides => NetworkServer.active;
+
         private void Awake()
         {
             Instance = this;
             ProcessStation.Net = this;
+            ProcessStation.Distilled += OnDistilled;
             _nextId = (long)Random.Range(0, 1 << 20) << 16;
         }
 
         private void OnDestroy()
         {
+            ProcessStation.Distilled -= OnDistilled;
             if (Instance == this) Instance = null;
             if (ReferenceEquals(ProcessStation.Net, this)) ProcessStation.Net = null;
+        }
+
+        // 방장: 증류가 끝난 칸을 바로 모두에게 맞춘다. 참가자는 스스로 끝내지 않고 이것을 기다린다.
+        private static void OnDistilled(ProcessStation station)
+        {
+            if (NetworkServer.active && station.NetId != 0) NetworkServer.SendToReady(ContentsMessage(station));
         }
 
         private long NewId() => ((long)(LocalSession.Slot + 1) << 40) | (++_nextId & 0xFF_FFFF_FFFFL);
@@ -87,7 +97,7 @@ namespace ProjectCE.Features.LocalMulti
             }
         }
 
-        // ================= 증류기 설치·철거 (보관 상자와 같은 방식) =================
+        // ================= 정제기 설치·철거 (보관 상자와 같은 방식) =================
 
         private void PollDistillers()
         {
@@ -207,17 +217,17 @@ namespace ProjectCE.Features.LocalMulti
             NetworkServer.ReplaceHandler<Msg.MealEat>(OnServerEat);
             NetworkServer.ReplaceHandler<Msg.DistillerBuilt>((conn, msg) =>
             {
-                if (!HostAuthority.HostAuthorityServer.AllowPlace(conn, msg.Position, "증류기 놓기")) { conn.Send(new Msg.DistillerRemoved { Id = msg.Id, From = -1 }); return; }
+                if (!HostAuthority.HostAuthorityServer.AllowPlace(conn, msg.Position, "정제기 놓기")) { conn.Send(new Msg.DistillerRemoved { Id = msg.Id, From = -1 }); return; }
                 msg.From = LocalWorldSync.SlotOf(conn);
                 NetworkServer.SendToReady(msg);
             });
-            // 철거를 방장이 판정하는 길(HostAuthorityClient.RequestRemove)에는 아직 증류기가 없어서 그대로 퍼뜨린다(검증 담당이 이어서 함).
-            // 다만 손이 닿지 않는 곳의 증류기를 지웠다고 하면(멀리서 남의 것을 지우는 조작) 퍼뜨리지 않는다.
+            // 철거를 방장이 판정하는 길(HostAuthorityClient.RequestRemove)에는 아직 정제기가 없어서 그대로 퍼뜨린다(검증 담당이 이어서 함).
+            // 다만 손이 닿지 않는 곳의 정제기를 지웠다고 하면(멀리서 남의 것을 지우는 조작) 퍼뜨리지 않는다.
             NetworkServer.ReplaceHandler<Msg.DistillerRemoved>((conn, msg) =>
             {
                 if (!(conn is LocalConnectionToClient) && Instance != null
                     && Instance._distillers.TryGetValue(msg.Id, out var distiller) && distiller != null
-                    && !HostAuthority.HostAuthorityServer.InReach(conn, distiller.transform.position, HostAuthority.ReachRule.Remove, "증류기 철거"))
+                    && !HostAuthority.HostAuthorityServer.InReach(conn, distiller.transform.position, HostAuthority.ReachRule.Remove, "정제기 철거"))
                     return;
                 msg.From = LocalWorldSync.SlotOf(conn);
                 NetworkServer.SendToReady(msg);
@@ -295,7 +305,7 @@ namespace ProjectCE.Features.LocalMulti
             conn.Send(new Msg.StationReturn { Type = (int)type, Amount = amount });
         }
 
-        /// <summary>방장: 늦게 들어온 사람에게 증류기와 칸 내용을 보낸다(모닥불은 LocalBuildSync가 먼저 보냄).</summary>
+        /// <summary>방장: 늦게 들어온 사람에게 정제기와 칸 내용을 보낸다(모닥불은 LocalBuildSync가 먼저 보냄).</summary>
         public void SendSnapshot(NetworkConnectionToClient conn)
         {
             PollFireIds();
