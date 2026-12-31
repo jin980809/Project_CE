@@ -642,11 +642,11 @@ namespace ProjectCE.Features.HostAuthority
             return InReach(conn, fire, ReachRule.Camp, "모닥불 요리");
         }
 
-        /// <summary>방장: 이 사람이 냄비 요리를 한 그릇 먹었다. 가방에서 빠지는 것이 없으므로 오를 포만감·수분을 따로 적어 둔다.</summary>
-        public static void AteStew(NetworkConnectionToClient conn, float hunger, float thirst)
+        /// <summary>방장: 이 사람이 냄비 요리를 한 그릇 먹었다. 가방에서 빠지는 것이 없으므로 오를 포만감·수분·체력을 따로 적어 둔다.</summary>
+        public static void AteStew(NetworkConnectionToClient conn, float hunger, float thirst, float heal)
         {
             if (conn == null || conn is LocalConnectionToClient) return;
-            HostPlayers.GetOrCreate(conn.connectionId)?.Vitals.AddFood(hunger, thirst, Time.unscaledTime);
+            HostPlayers.GetOrCreate(conn.connectionId)?.Vitals.AddFood(hunger, thirst, heal, Time.unscaledTime);
         }
 
         // ================= 땅 파기 (12-10) =================
