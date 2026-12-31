@@ -614,6 +614,25 @@ public class HostAuthorityTests
     }
 
     [Fact]
+    public void Hunger_and_thirst_fill_up_to_120_but_health_to_100()
+    {
+        var v = new TrustedVitals();
+        v.Accept(V(health: 100, hunger: 95, thirst: 95), 0f, Limits, false);
+        v.AddFood(35f, 35f, 0f, 1f);
+        var log = new List<string>();
+        v.Accept(V(health: 100, hunger: 120, thirst: 120), 1.5f, Limits, false, log);
+        Assert.Empty(log);
+        Assert.Equal(120f, v.Value.Hunger);
+        Assert.Equal(120f, v.Value.Thirst);
+        // 최대를 넘는 값은 자른다
+        v.Release(2f);
+        v.Accept(V(health: 150, hunger: 150, thirst: 150), 2.5f, Limits, false);
+        Assert.Equal(100f, v.Value.Health);
+        Assert.Equal(120f, v.Value.Hunger);
+        Assert.Equal(120f, v.Value.Thirst);
+    }
+
+    [Fact]
     public void Health_rises_at_once_by_food_only_once()
     {
         var v = new TrustedVitals();

@@ -8,10 +8,10 @@ namespace ProjectCE.Features.HostAuthority
     /// </summary>
     public struct VitalsLimits
     {
-        /// <summary>체력 자연 회복(초당, 쉬기 배율 포함 최대).</summary>
+        /// <summary>체력 회복(초당, 쉬기·포만감 상태 배율과 음식 회복 포함 최대).</summary>
         public float HealthRegen;
 
-        /// <summary>스태미나 회복(초당, 쉬기 배율 포함 최대).</summary>
+        /// <summary>스태미나 회복(초당, 쉬기·포만감 상태 배율 포함 최대).</summary>
         public float StaminaRegen;
 
         /// <summary>체온이 오르거나 내리는 최대 속도(°C/초).</summary>

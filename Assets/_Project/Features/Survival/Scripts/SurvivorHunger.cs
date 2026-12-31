@@ -3,11 +3,12 @@ using UnityEngine;
 namespace ProjectCE.Features.Survival
 {
     // 생존자 포만감. 수치는 SurvivalTuning.
-    // - 100이 걷기 기준 HungerEmptySeconds에 0이 된다. 달리면 더 빨리, 쉬면 덜 준다(활동 배율은 SurvivorVitals가 넘김).
+    // - 걷기 기준 초당 HungerPerSecond씩 준다. 달리면 더 빨리, 쉬면 덜 준다(활동 배율은 SurvivorVitals가 넘김).
     // - 0이면 체력이 서서히 줄고 자연 회복이 멈춘다.
     public sealed class SurvivorHunger
     {
-        public const float Max = 100;
+        // 12-31: 100 이상은 넉넉한 구간(포만감 상태), 100 아래부터 허기·탈수.
+        public const float Max = 120;
 
         readonly SurvivalTuning tuning;
 
@@ -28,7 +29,7 @@ namespace ProjectCE.Features.Survival
         // scale: 활동 배율.
         public void Tick(float dt, float scale)
         {
-            Current = Mathf.Clamp(Current - Max / tuning.HungerEmptySeconds * scale * dt, 0, Max);
+            Current = Mathf.Clamp(Current - tuning.HungerPerSecond * scale * dt, 0, Max);
         }
 
         public void Add(float amount)

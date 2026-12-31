@@ -186,9 +186,9 @@ namespace ProjectCE.Features.Hunting
             swallowed = true;
             if (Health.Fainted) return;
             Vitals.Consume(bowl.Hunger, bowl.Thirst);
-            Health.Heal(bowl.Heal);
+            Health.Mend(bowl.Heal);
             hungerStage = Vitals.HungerNoticeStage;
-            string text = bowl.Name + " 한 그릇을 먹었어요 (체력 +" + Mathf.RoundToInt(bowl.Heal) + ", 포만감 +" + Mathf.RoundToInt(bowl.Hunger)
+            string text = bowl.Name + " 한 그릇을 먹었어요 (체력 천천히 +" + Mathf.RoundToInt(bowl.Heal) + ", 포만감 +" + Mathf.RoundToInt(bowl.Hunger)
                 + ", 수분 +" + Mathf.RoundToInt(bowl.Thirst) + ")";
             if (bowl.PoisonBerry && Effects.TryApply(SurvivorStatusEffects.Effect.Venom, Food.VenomChance(ResourceType.PoisonBerry)))
             {

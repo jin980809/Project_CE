@@ -68,7 +68,7 @@ namespace ProjectCE.Core
             }
         }
 
-        /// <summary>먹으면 바로 차는 HP(12-18 기획). 12-21 절반으로 줄임: 날것·열매·바나나·작은 날고기·탄 음식·코코넛 과육 5, 구운 고기·생선 10, 물은 없음.</summary>
+        /// <summary>먹으면 차는 HP(12-18 기획). 12-31부터 바로 차지 않고 서서히 찬다(SurvivorHealth.Mend). 12-21 절반으로 줄임: 날것·열매·바나나·작은 날고기·탄 음식·코코넛 과육 5, 구운 고기·생선 10, 물은 없음.</summary>
         public static float Heal(ResourceType type)
         {
             switch (RawMeats.Original(Souvenirs.Original(type)))

@@ -441,6 +441,7 @@ namespace ProjectCE.Features.LocalMulti
             public UnityEngine.Vector3 Position;
             public UnityEngine.Quaternion Rotation;
             public bool Dead;
+            public float DeadAge; // 죽은 뒤 지난 시간(초), 부패 정도
         }
 
         /// <summary>방장 → 모두: 살아 있는 동물 위치·방향. 0.1초마다(순서 보장 없음).</summary>
@@ -514,6 +515,7 @@ namespace ProjectCE.Features.LocalMulti
             public byte Kind;
             public float Age;
             public int By;
+            public bool Dry; // 썩어서 남은 뼈(피 없음)
         }
 
         /// <summary>참가자 → 방장: 이 덤불의 열매를 따겠다.</summary>

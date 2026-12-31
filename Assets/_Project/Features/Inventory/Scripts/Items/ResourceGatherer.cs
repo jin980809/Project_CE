@@ -258,6 +258,7 @@ namespace ProjectCE.Features.Inventory
                 if (CountStrikes() <= 0) return;
                 var nut = _cracking;
                 StopChop();
+                _worker.SpendStrike();
                 Crack(nut);
                 return;
             }
@@ -274,6 +275,11 @@ namespace ProjectCE.Features.Inventory
             {
                 if (aimedNut)
                 {
+                    if (_worker.Tired)
+                    {
+                        StopTired();
+                        return;
+                    }
                     _cracking = _aimedNut;
                     _lastStrikes = _worker.ChopStrikes;
                     _nextStrikeAt = Time.time + FallbackStrikeSeconds;
@@ -399,6 +405,12 @@ namespace ProjectCE.Features.Inventory
             }
             if (broke) StopChop();
             else StopIfLogGone();
+        }
+
+        private void StopTired()
+        {
+            StopChop();
+            ShowMessage("지쳤어요. 잠깐 쉬었다가 하세요");
         }
 
         // 통나무는 끝부터 짧아지므로 찍던 자리에 줄기가 없어질 수 있다. 그대로 두면 멀리 있는 통나무가 허공 도끼질로 잘린다(12-15 사용자).

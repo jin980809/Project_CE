@@ -182,6 +182,7 @@ namespace ProjectCE.Features.Hunting
         void UpdateRescue(float dt)
         {
             nearAlly = null;
+            nearSleeper = null;
             PlayerFocus.AllyTargeted = false;
             if (Carried)
             {
@@ -231,7 +232,11 @@ namespace ProjectCE.Features.Hunting
             if (!free || swimming || PlayerFocus.FuelCanHeld || Resting || Picking || butchering || treating || MovementLocked || aiming
                 || Climbing || Airborne) return;
             nearAlly = NearestDownAlly();
-            if (!nearAlly.HasValue) return;
+            if (!nearAlly.HasValue)
+            {
+                OfferWake();
+                return;
+            }
             PlayerFocus.AllyTargeted = true;
             if (HuntInput.RescueHoldStarted) StartRevive(nearAlly.Value);
             else if (HuntInput.RescueTapped) CarryRequested?.Invoke(nearAlly.Value.Id);
@@ -398,7 +403,7 @@ namespace ProjectCE.Features.Hunting
         {
             if (reviving) return RevivingLine;
             if (allyHeld) return "[E] 동료 내려놓기";
-            if (!nearAlly.HasValue) return null;
+            if (!nearAlly.HasValue) return nearSleeper.HasValue ? "[E] " + nearSleeper.Value.Name + " 님 깨우기" : null;
             var ally = nearAlly.Value;
             return ally.AtBase
                 ? "[E 길게] " + ally.Name + " 님 깨우기   [E] 업기"

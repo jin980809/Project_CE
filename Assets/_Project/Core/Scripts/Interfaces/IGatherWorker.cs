@@ -7,6 +7,13 @@ namespace ProjectCE.Core
     {
         Transform WorkerTransform { get; }
         bool IsBusy { get; }
+
+        /// <summary>스태미나가 바닥나 힘쓰는 일을 할 수 없는지(12-31). 하던 일은 멈추고, 다시 찰 때까지 시작하지 않는다.</summary>
+        bool Tired => false;
+
+        /// <summary>나무·바위를 한 번 찍었거나 땅을 한 번 팠다. 그만큼 스태미나를 쓴다.</summary>
+        void SpendStrike() { }
+
         void BeginChop(Vector3 lookAt);
         /// <summary>바위 캐기 동작을 시작합니다. 멈출 때는 StopChop. 따로 구현하지 않으면 벌목 동작으로 대신합니다.</summary>
         void BeginMine(Vector3 lookAt) => BeginChop(lookAt);

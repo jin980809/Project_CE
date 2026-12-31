@@ -7,7 +7,7 @@ namespace ProjectCE.Features.Hunting
 {
     /// <summary>
     /// 탈수는 흐린 시야로, 허기는 어지러운 화면으로 보여 준다(12-23 사용자). 이 PC 생존자에게만 보인다.
-    /// 1단계 기준(60)에서 0으로 시작해 수치가 0에 가까울수록 점점 심해진다. 단계가 바뀔 때 갑자기 세지지 않게 단계가 아니라 수치로 정한다.
+    /// 60(NeedVisionBelow)에서 0으로 시작해 수치가 0에 가까울수록 점점 심해진다. 단계가 바뀔 때 갑자기 세지지 않게 단계가 아니라 수치로 정한다.
     /// 화면 위 글자·아이콘(HUD)은 카메라 뒤에 따로 그려지므로 흐려지지 않는다.
     /// </summary>
     internal sealed class NeedVision : System.IDisposable
@@ -54,7 +54,7 @@ namespace ProjectCE.Features.Hunting
         /// <summary>카메라가 자리를 잡은 뒤 매 프레임 부른다. show가 false면(기절·연출) 서서히 걷힌다.</summary>
         public void Tick(float dt, SurvivorVitals vitals, Camera view, Vector3 player, bool show)
         {
-            float begin = vitals.Tuning.NeedStage1Below;
+            float begin = vitals.Tuning.NeedVisionBelow;
             thirst = Approach(thirst, show ? Severity(vitals.Thirst.Current, begin) : 0, dt);
             hunger = Approach(hunger, show ? Severity(vitals.Hunger.Current, begin) : 0, dt);
             // 심할수록 조금 더 빨리 휘청인다. 박자가 다른 물결을 겹쳐 똑같이 되풀이되는 느낌을 없앤다.
