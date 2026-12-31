@@ -29,6 +29,7 @@ namespace ProjectCE.Features.Inventory
 
         private enum Page { Choose, Cook, Result }
 
+        private const float FinishSeconds = 1f;
         private const float PanelWidth = 800f, PanelHeight = 566f, Pad = 16f, Header = 34f, ArtSize = 330f, SideWidth = 166f, ArtTop = Pad + Header + 8f;
         private static readonly Key[] Digits = { Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5, Key.Digit6, Key.Digit7, Key.Digit8, Key.Digit9 };
 
@@ -42,7 +43,9 @@ namespace ProjectCE.Features.Inventory
         private readonly ResourceType?[] _plan = new ResourceType?[Meal.SlotCount];
         private Meal _meal;
         private CookingRun _run;
-        // 화면의 카드. 같은 일이 두 번 나와도 카드는 하나다.
+        // 다 만든 뒤 마지막 동작을 마저 보여 주고 완성 화면으로 넘어가는 시각.
+        private float _resultAt;
+        // 화면의 재료 카드. 같은 일이 두 번 나와도 카드는 하나다.
         private readonly List<CookingStep> _cards = new List<CookingStep>();
         private string _notice;
         private float _noticeUntil;
@@ -52,6 +55,8 @@ namespace ProjectCE.Features.Inventory
         public ProcessStation Station => IsOpen ? _station : null;
         /// <summary>재료를 다 골라 미니게임을 하는 중.</summary>
         public bool Cooking => IsOpen && _page == Page.Cook;
+        // 조리 그림을 보이는 동안(다 만든 직후까지).
+        private bool ShowsCook => _page == Page.Cook || _page == Page.Result && Time.time < _resultAt;
         private SignatureDishes.Tool Tool => _kind == ResourceType.FryingPan ? SignatureDishes.Tool.Pan : SignatureDishes.Tool.Pot;
 
         private void Awake()
@@ -112,6 +117,8 @@ namespace ProjectCE.Features.Inventory
                     Press(_cards[i]);
                     return;
                 }
+            // 손질은 그림을 누르는 대신 E로도 된다.
+            if (_run.Now != null && _run.Now.ByHand && GameKeys.Pressed(GameAction.Interact)) Press(_run.Now);
         }
 
         // ---- 재료 고르기(가방에서 아직 빠지지 않는다)
@@ -180,10 +187,9 @@ namespace ProjectCE.Features.Inventory
             var steps = CookingStep.Plan(_plan, Tool, _meal.Dish);
             _cards.Clear();
             foreach (var step in steps)
-                if (_cards.TrueForAll(card => card.Do != step.Do)) _cards.Add(step);
-            // 카드 차례가 조리 순서와 같으면 왼쪽부터 누르기만 하면 되므로, 넣는 것과 손동작으로 나눠 놓는다.
-            var order = new List<CookingStep>(_cards);
-            _cards.Sort((a, b) => a.Do != b.Do ? ((int)a.Do).CompareTo((int)b.Do) : order.IndexOf(a).CompareTo(order.IndexOf(b)));
+                if (!step.ByHand && _cards.TrueForAll(card => card.Do != step.Do)) _cards.Add(step);
+            // 카드 차례가 조리 순서와 같으면 왼쪽부터 누르기만 하면 되므로, 늘 물·고기·다른 재료·소금 차례로 놓는다.
+            _cards.Sort((a, b) => ((int)a.Do).CompareTo((int)b.Do));
             _run = new CookingRun(steps, Environment.TickCount);
             _run.Finished += OnStepFinished;
             _page = Page.Cook;
@@ -192,7 +198,7 @@ namespace ProjectCE.Features.Inventory
 
         private void Press(CookingStep card)
         {
-            if (_run == null || _run.Resting) return;
+            if (_run == null || _run.Done || _run.Resting) return;
             UiSound.Click();
             if (!_run.Press(card.Do)) Notice("지금은 " + _run.Now.Text + " 차례예요");
         }
@@ -202,7 +208,7 @@ namespace ProjectCE.Features.Inventory
             ShowStep(step, grade);
             _noticeUntil = 0f;
             // 불 앞의 몸도 같이 손을 뻗는다(다른 사람에게도 보인다).
-            _station.ReportUse(step.Do == CookingStep.Act.Serve ? ProcessStation.Use.Take : ProcessStation.Use.Put);
+            _station.ReportUse(_run.Done ? ProcessStation.Use.Take : ProcessStation.Use.Put);
             if (_run.Done) Serve();
         }
 
@@ -221,6 +227,7 @@ namespace ProjectCE.Features.Inventory
             }
             _meal = meal;
             _page = Page.Result;
+            _resultAt = Time.time + FinishSeconds;
             // 멀티: 재료를 먼저 빼고 방장에게 맡긴다. 빈 물그릇과 놓지 못한 재료는 방장이 돌려준다.
             if (ProcessStation.Net != null)
             {
@@ -263,8 +270,10 @@ namespace ProjectCE.Features.Inventory
             switch (_page)
             {
                 case Page.Choose: DrawChoose(panel, left, top, art, s); break;
-                case Page.Cook: DrawCook(panel, left, top, art, s); break;
-                default: DrawResult(panel, art, s); break;
+                default:
+                    if (ShowsCook) DrawCook(panel, left, top, art, s);
+                    else DrawResult(panel, art, s);
+                    break;
             }
         }
 
@@ -397,7 +406,11 @@ namespace ProjectCE.Features.Inventory
             // 오른쪽 재료 칸 자리까지 써서 가운데에 크게 둔다.
             float wide = panel.xMax - Pad * s - art.x;
             var area = new Rect(art.x, top, wide, art.height);
-            DrawTool(CookingRect(area), s);
+            var picture = CookingRect(area);
+            DrawTool(picture, s);
+            DrawGuide(picture, s);
+            // 안내를 눌러 마지막 단계가 실패로 끝났으면 창이 닫혔다.
+            if (!IsOpen) return;
             DrawGrade(area, s);
 
             var track = new Rect(art.x, art.yMax + 30 * s, wide, 22 * s);
@@ -409,7 +422,8 @@ namespace ProjectCE.Features.Inventory
                 DrawTrack(track, s);
             }
             DrawCards(new Rect(left, track.yMax + 14 * s, panel.xMax - Pad * s - left, 82 * s), s);
-            GameUi.Text(new Rect(left, panel.yMax - (Pad + 12) * s, panel.width - Pad * 2 * s, 16 * s), "바늘이 초록 칸에 왔을 때 맞는 카드를 눌러요 · 숫자 키도 돼요 · Esc 그만두기", 10.5f, GameUi.Muted);
+            if (!IsOpen) return;
+            GameUi.Text(new Rect(left, panel.yMax - (Pad + 12) * s, panel.width - Pad * 2 * s, 16 * s), "바늘이 초록 칸에 왔을 때 재료 카드(숫자 키)나 그림 위의 동그라미(E)를 눌러요 · Esc 그만두기", 10.5f, GameUi.Muted);
         }
 
         private void DrawTrack(Rect track, float s)
@@ -443,19 +457,19 @@ namespace ProjectCE.Features.Inventory
                 GameUi.Well(rect, over);
                 GameUi.KeyCap(new Vector2(rect.x + 4 * s, rect.y + 12 * s), (i + 1).ToString(), 9);
                 int n = card.Items.Count;
-                if (n > 0)
-                {
-                    float size = 42 * s, step = size * .55f, left = rect.center.x - (size + step * (n - 1)) * .5f;
-                    for (int k = 0; k < n; k++) DrawIngredient(new Rect(left + step * k, rect.y + 14 * s, size, size), card.Items[k]);
-                    GameUi.Text(new Rect(rect.x + 2 * s, rect.yMax - 24 * s, width - 4 * s, 20 * s), card.Do == CookingStep.Act.Water ? "물" : ResourceTypeNames.Korean(card.Items[0]), 10.5f, GameUi.Paper, TextAnchor.MiddleCenter, true);
-                }
-                else GameUi.Text(new Rect(rect.x + 4 * s, rect.y + 14 * s, width - 8 * s, rect.height - 18 * s), card.Text, 13, GameUi.Gold, TextAnchor.MiddleCenter, true, true);
+                float size = 42 * s, step = size * .55f, left = rect.center.x - (size + step * (n - 1)) * .5f;
+                for (int k = 0; k < n; k++) DrawIngredient(new Rect(left + step * k, rect.y + 14 * s, size, size), card.Items[k]);
+                GameUi.Text(new Rect(rect.x + 2 * s, rect.yMax - 24 * s, width - 4 * s, 20 * s), card.Do == CookingStep.Act.Water ? "물" : ResourceTypeNames.Korean(card.Items[0]), 10.5f, GameUi.Paper, TextAnchor.MiddleCenter, true);
                 if (!over || e.type != EventType.MouseDown || e.button != 0) continue;
                 e.Use();
                 Press(card);
                 // 마지막 카드였으면 화면이 바뀌었다.
                 if (_page != Page.Cook) return;
             }
+            // 조여 드는 테두리가 옆 카드에 가리지 않게 카드를 다 그린 뒤에 그린다.
+            for (int i = 0; i < _cards.Count; i++)
+                if (_run != null && _run.Now != null && _run.Now.Do == _cards[i].Do)
+                    DrawCardGuide(new Rect(x + i * (width + gap), area.y, width, area.height), s);
         }
 
         private static string GradeText(CookingRun.Grade grade) => grade == CookingRun.Grade.Perfect ? "완벽!" : grade == CookingRun.Grade.Good ? "좋아요" : "아쉬워요";

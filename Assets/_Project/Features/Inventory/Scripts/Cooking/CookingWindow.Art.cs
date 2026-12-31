@@ -21,6 +21,9 @@ namespace ProjectCE.Features.Inventory
         // 그림 속 음식의 가운데와 너비(그림 크기 1 기준).
         private static readonly Vector2 PanMiddle = new Vector2(.340f, .420f), PotMiddle = new Vector2(.5f, .455f);
         private const float FoodWidth = .5f;
+        // 프라이팬 손잡이의 자리와, 누르는 동그라미의 반지름(그림 크기 1 기준).
+        private static readonly Vector2 PanHandle = new Vector2(.795f, .663f);
+        private const float HandleRadius = .09f, PanFoodRadius = .15f, PotFoodRadius = .2f;
         private const float DropSeconds = .35f, FlipSeconds = .5f, StirSeconds = .7f, GradeSeconds = .9f;
 
         private readonly HashSet<CookingStep.Act> _in = new HashSet<CookingStep.Act>();
@@ -57,7 +60,7 @@ namespace ProjectCE.Features.Inventory
             int start = 0;
             while (start < _run.Steps.Count - 1 && _run.Steps[start].Do != CookingStep.Act.Main) start++;
             if (_run.Steps[start].Do != CookingStep.Act.Main) start = 0;
-            return Mathf.Clamp01((_run.Index - 1 - start + _run.At) / Mathf.Max(1, _run.Steps.Count - 2 - start));
+            return Mathf.Clamp01((_run.Index - 1 - start + _run.At) / Mathf.Max(1, _run.Steps.Count - 1 - start));
         }
 
         // 방금 한 일이 act면 그 뒤 지난 정도(0~1), 아니면 1.
@@ -75,10 +78,18 @@ namespace ProjectCE.Features.Inventory
         private void DrawTool(Rect rect, float s)
         {
             if (Event.current.type != EventType.Repaint) return;
-            bool pan = Tool == SignatureDishes.Tool.Pan, cooking = _page == Page.Cook;
+            bool pan = Tool == SignatureDishes.Tool.Pan, cooking = ShowsCook;
             var middle = pan ? PanMiddle : PotMiddle;
             var center = new Vector2(rect.x + rect.width * middle.x, rect.y + rect.height * middle.y);
             DrawFire(center, rect.width);
+            // 젓거나 볶으면 재료가 둥글게 흔들린다. 프라이팬은 손잡이를 잡고 흔드는 것이라 팬째 흔들리고, 재료는 그 위에서 조금 더 흔들린다.
+            float stir = cooking ? Since(CookingStep.Act.Stir, StirSeconds) : 1f, swing = Mathf.Sin(stir * Mathf.PI) * 9f * s;
+            var shake = new Vector2(Mathf.Cos(stir * Mathf.PI * 4f), Mathf.Sin(stir * Mathf.PI * 4f) * .6f) * swing;
+            if (pan)
+            {
+                rect = Shift(rect, shake * 1.4f);
+                center += shake * 1.4f;
+            }
             Layer(rect, pan ? "Pan" : _kind == ResourceType.TinPot ? "TinPot" : "StonePot", Color.white);
             if (!cooking) return;
             // 단계가 넘어갈 때 익은 정도가 툭 뛰지 않게 따라간다.
@@ -91,9 +102,6 @@ namespace ProjectCE.Features.Inventory
                 color.a = Since(CookingStep.Act.Water, DropSeconds);
                 Layer(rect, "Soup", color);
             }
-            // 젓거나 볶으면 재료가 둥글게 흔들린다.
-            float stir = Since(CookingStep.Act.Stir, StirSeconds), swing = Mathf.Sin(stir * Mathf.PI) * 9f * s;
-            var shake = new Vector2(Mathf.Cos(stir * Mathf.PI * 4f), Mathf.Sin(stir * Mathf.PI * 4f) * .6f) * swing;
             float hop = _cooked > 0f ? Mathf.Abs(Mathf.Sin(Time.time * 8f)) * 1.2f * s : 0f;
             shake.y -= hop;
             if (_meal.Dish != null) DrawDish(Shift(rect, shake), id, center.y - rect.y, s);
@@ -228,6 +236,61 @@ namespace ProjectCE.Features.Inventory
 
         // 정해진 자리의 0~1 값. 같은 turn의 정수 부분에서는 늘 같다.
         private static float Noise(float turn, int i) => Mathf.Repeat(Mathf.Sin((Mathf.Floor(turn) + i * 17f) * 12.99f) * 437.5f, 1f);
+
+        // 손질 단계의 클릭 안내: 누를 곳에 동그라미가 뜨고, 바깥 고리가 줄어들어 동그라미에 딱 맞는 순간이 가장 좋은 때다(막대의 바늘과 같은 때).
+        private void DrawGuide(Rect rect, float s)
+        {
+            var step = _run.Now;
+            if (step == null || !step.ByHand) return;
+            bool pan = Tool == SignatureDishes.Tool.Pan, handle = pan && step.Do == CookingStep.Act.Stir;
+            var middle = handle ? PanHandle : pan ? PanMiddle : PotMiddle;
+            var at = new Vector2(rect.x + rect.width * middle.x, rect.y + rect.height * middle.y);
+            float radius = rect.width * (handle ? HandleRadius : pan ? PanFoodRadius : PotFoodRadius);
+            var e = Event.current;
+            bool over = (e.mousePosition - at).sqrMagnitude <= radius * radius;
+            if (e.type == EventType.Repaint)
+            {
+                var color = GuideColor();
+                Ring(at, radius, color, (over ? 5f : 3f) * s);
+                if (!_run.Resting) Ring(at, radius * Mathf.Max(.3f, 1f + (_run.Center - _run.At) * 1.2f), color, 2f * s);
+                // 어두운 팬이나 밝은 국물 위에서도 읽히게 판을 깐다.
+                string text = step.Text + " · 클릭";
+                float w = GameUi.TextWidth(text, 12, true) + 20 * s;
+                var label = new Rect(at.x - w * .5f, at.y + radius + 6 * s, w, 22 * s);
+                GameUi.Rounded(label, new Color(.07f, .035f, .015f, .85f), 11 * s);
+                GameUi.Text(label, text, 12, color, TextAnchor.MiddleCenter, true);
+            }
+            if (!over || e.type != EventType.MouseDown || e.button != 0) return;
+            e.Use();
+            Press(step);
+        }
+
+        // 지금 누르면 받을 점수의 색. 단계 사이에 쉬는 동안은 흐리다.
+        private Color GuideColor()
+        {
+            float off = Mathf.Abs(_run.At - _run.Center);
+            return _run.Resting ? new Color(1f, .95f, .85f, .45f)
+                : off <= CookingRun.PerfectHalf ? GameUi.Gold : off <= CookingRun.GoodHalf ? GameUi.Good : GameUi.Paper;
+        }
+
+        // 넣을 차례인 재료 카드의 클릭 안내. 그림 위 동그라미와 같이, 바깥 테두리가 카드에 딱 맞는 순간이 가장 좋은 때다.
+        private void DrawCardGuide(Rect card, float s)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            var color = GuideColor();
+            GameUi.Rounded(card, Texture2D.whiteTexture, color, 7 * s, 3 * s);
+            if (!_run.Resting)
+            {
+                float by = (_run.Center - _run.At) * 32f * s;
+                GameUi.Rounded(new Rect(card.x - by, card.y - by, card.width + by * 2f, card.height + by * 2f), Texture2D.whiteTexture, color, Mathf.Max(3f * s, 7f * s + by), 2 * s);
+            }
+            var label = new Rect(card.xMax - 40 * s, card.y + 4 * s, 36 * s, 17 * s);
+            GameUi.Rounded(label, new Color(.07f, .035f, .015f, .85f), 8 * s);
+            GameUi.Text(label, "클릭", 10.5f, color, TextAnchor.MiddleCenter, true);
+        }
+
+        private static void Ring(Vector2 at, float radius, Color color, float width) =>
+            GameUi.Rounded(new Rect(at.x - radius, at.y - radius, radius * 2f, radius * 2f), Texture2D.whiteTexture, color, radius, width);
 
         private void DrawGrade(Rect rect, float s)
         {

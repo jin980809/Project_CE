@@ -7,19 +7,21 @@ namespace ProjectCE.Core
     /// </summary>
     public sealed class CookingStep
     {
-        /// <summary>하는 일. 화면의 카드 하나가 하나에 해당한다.</summary>
-        public enum Act { Water, Main, Side, Salt, Flip, Stir, Skim, Baste, Serve }
+        /// <summary>하는 일. 넣는 것(Water~Salt)은 재료 카드로, 손질(Flip~Baste)은 그림 위를 직접 눌러서 한다(12-31 사용자).</summary>
+        public enum Act { Water, Main, Side, Salt, Flip, Stir, Skim, Baste }
 
         public Act Do;
         /// <summary>넣는 재료(물·소금 포함). 손질 동작이면 비어 있다.</summary>
         public IReadOnlyList<ResourceType> Items;
         public string Text;
+        /// <summary>재료를 넣는 것이 아니라 손질하는 단계인지.</summary>
+        public bool ByHand => Items.Count == 0;
         /// <summary>바늘이 끝까지 가는 시간(초).</summary>
         public float Seconds;
 
         private const float PutSeconds = 3.2f, HandSeconds = 2.8f;
         // 대표 요리가 아닌 냄비 요리의 순서. 없는 재료의 단계는 빠진다.
-        private const string PlainOrder = "WMKOSTD";
+        private const string PlainOrder = "WMKOST";
         private static readonly IReadOnlyList<ResourceType> Nothing = new ResourceType[0];
 
         /// <summary>items는 Meal의 칸 순서. dish는 대표 요리가 아니면 null.</summary>
@@ -54,8 +56,7 @@ namespace ProjectCE.Core
                 case 'T': return Hand(Act.Stir, pan ? "볶기" : "젓기");
                 case 'R': return Hand(Act.Stir, "소스 졸이기");
                 case 'K': return Hand(Act.Skim, "거품 걷기");
-                case 'B': return Hand(Act.Baste, "기름 끼얹기");
-                default: return Hand(Act.Serve, pan ? "접시에 담기" : "그릇에 담기");
+                default: return Hand(Act.Baste, "기름 끼얹기");
             }
         }
 

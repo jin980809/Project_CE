@@ -24,24 +24,24 @@ namespace ProjectCE.Core
             public bool Salt;
             /// <summary>필요한 재료와 최소 개수. 첫째가 대표 날고기.</summary>
             public ResourceCost[] Needs;
-            /// <summary>조리 순서. 글자마다 한 단계: W 물, M 대표 날고기, O 다른 재료, S 소금, F 뒤집기, T 젓기·볶기, R 소스 졸이기, K 거품 걷기, B 기름 끼얹기, D 담기(CookingStep).</summary>
+            /// <summary>조리 순서. 글자마다 한 단계: W 물, M 대표 날고기, O 다른 재료, S 소금, F 뒤집기, T 젓기·볶기, R 소스 졸이기, K 거품 걷기, B 기름 끼얹기(CookingStep).</summary>
             public string Order;
             public ResourceType Main => Needs[0].Type;
         }
 
         public static readonly IReadOnlyList<Dish> All = new[]
         {
-            Make("RabbitBerryStew", "토끼 열매 스튜", Tool.Pot, "WMKOSTD", new ResourceCost(ResourceType.RabbitMeat, 1), new ResourceCost(ResourceType.Berry, 1)),
-            Make("WolfHotpot", "늑대 전골", Tool.Pot, "WMKTSTD", new ResourceCost(ResourceType.WolfMeat, 2)),
-            Make("BirdBananaSoup", "새고기 바나나 수프", Tool.Pot, "WMOKSTD", new ResourceCost(ResourceType.BirdMeat, 1), new ResourceCost(ResourceType.Banana, 1)),
-            Make("CoconutChickenStew", "코코넛 닭 스튜", Tool.Pot, "WMKSOTD", new ResourceCost(ResourceType.ChickenMeat, 1), new ResourceCost(ResourceType.CoconutFlesh, 1)),
-            Make("CrabPot", "통게탕", Tool.Pot, "WSMKTD", new ResourceCost(ResourceType.Crab, 2)),
-            Make("CoconutPikeSoup", "강꼬치 코코넛 수프", Tool.Pot, "WOMKSTD", new ResourceCost(ResourceType.Pike, 1), new ResourceCost(ResourceType.CoconutFlesh, 1)),
-            Make("VenisonBerrySteak", "사슴 열매 스테이크", Tool.Pan, "MFSORD", new ResourceCost(ResourceType.Venison, 1), new ResourceCost(ResourceType.Berry, 1)),
-            Make("BoarBananaFry", "멧돼지 바나나 볶음", Tool.Pan, "MTOSTD", new ResourceCost(ResourceType.BoarMeat, 1), new ResourceCost(ResourceType.Banana, 1)),
-            Make("SharkCoconutSteak", "상어 코코넛 스테이크", Tool.Pan, "MSFOFD", new ResourceCost(ResourceType.SharkMeat, 1), new ResourceCost(ResourceType.CoconutFlesh, 1)),
-            Make("PerchSaltFry", "농어 소금구이", Tool.Pan, "MSFBD", new ResourceCost(ResourceType.Perch, 1)),
-            Make("SalmonBerrySteak", "연어 열매 스테이크", Tool.Pan, "MFSOBD", new ResourceCost(ResourceType.Salmon, 1), new ResourceCost(ResourceType.Berry, 1)),
+            Make("RabbitBerryStew", "토끼 열매 스튜", Tool.Pot, "WMKOST", new ResourceCost(ResourceType.RabbitMeat, 1), new ResourceCost(ResourceType.Berry, 1)),
+            Make("WolfHotpot", "늑대 전골", Tool.Pot, "WMKTST", new ResourceCost(ResourceType.WolfMeat, 2)),
+            Make("BirdBananaSoup", "새고기 바나나 수프", Tool.Pot, "WMOKST", new ResourceCost(ResourceType.BirdMeat, 1), new ResourceCost(ResourceType.Banana, 1)),
+            Make("CoconutChickenStew", "코코넛 닭 스튜", Tool.Pot, "WMKSOT", new ResourceCost(ResourceType.ChickenMeat, 1), new ResourceCost(ResourceType.CoconutFlesh, 1)),
+            Make("CrabPot", "통게탕", Tool.Pot, "WSMKT", new ResourceCost(ResourceType.Crab, 2)),
+            Make("CoconutPikeSoup", "강꼬치 코코넛 수프", Tool.Pot, "WOMKST", new ResourceCost(ResourceType.Pike, 1), new ResourceCost(ResourceType.CoconutFlesh, 1)),
+            Make("VenisonBerrySteak", "사슴 열매 스테이크", Tool.Pan, "MFSOR", new ResourceCost(ResourceType.Venison, 1), new ResourceCost(ResourceType.Berry, 1)),
+            Make("BoarBananaFry", "멧돼지 바나나 볶음", Tool.Pan, "MTOST", new ResourceCost(ResourceType.BoarMeat, 1), new ResourceCost(ResourceType.Banana, 1)),
+            Make("SharkCoconutSteak", "상어 코코넛 스테이크", Tool.Pan, "MSFOF", new ResourceCost(ResourceType.SharkMeat, 1), new ResourceCost(ResourceType.CoconutFlesh, 1)),
+            Make("PerchSaltFry", "농어 소금구이", Tool.Pan, "MSFB", new ResourceCost(ResourceType.Perch, 1)),
+            Make("SalmonBerrySteak", "연어 열매 스테이크", Tool.Pan, "MFSOB", new ResourceCost(ResourceType.Salmon, 1), new ResourceCost(ResourceType.Berry, 1)),
         };
 
         // 대표 요리에는 모두 소금이 들어간다. 소금을 만들 이유가 되고, 아무렇게나 섞은 냄비와 구별된다.
