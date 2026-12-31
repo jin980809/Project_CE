@@ -17,6 +17,8 @@ namespace ProjectCE.Core
         /// <summary>윤곽을 부풀리는 기준점(월드). 렌더러마다 MaterialPropertyBlock으로 준다.</summary>
         public static readonly int CenterId = Shader.PropertyToID("_Center");
 
+        static readonly int SwayId = Shader.PropertyToID("_PlantSway");
+
         const string ShaderPath = "Shared/Shaders/Outline";
         // 셰이더 상태 값(UnityEngine.Rendering.CompareFunction·StencilOp).
         const int CompareAlways = 8, CompareNotEqual = 6, CompareLessEqual = 4, StencilReplace = 2, StencilKeep = 0;
@@ -74,8 +76,11 @@ namespace ProjectCE.Core
                 float cutoff = .5f;
                 foreach (var name in CutoffNames)
                     if (original.HasProperty(name)) { cutoff = original.GetFloat(name); break; }
+                // 덤불은 사람이 지나가면 셰이더가 옆으로 민다. 테두리도 같은 값으로 밀어야 어긋나지 않는다.
+                float sway = original.HasProperty(SwayId) ? original.GetFloat(SwayId) : 0;
                 pair = leaves != null ? new[] { New(true, leaves, cutoff), New(false, leaves, cutoff) }
                     : plain ??= new[] { New(true, null, 0), New(false, null, 0) };
+                if (leaves != null) foreach (var m in pair) m.SetFloat(SwayId, sway);
                 cache[original] = pair;
             }
             return pair[mask ? 0 : 1];

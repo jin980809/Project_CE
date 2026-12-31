@@ -228,6 +228,8 @@ namespace ProjectCE.Features.LocalMulti
             TickRagdoll(Time.deltaTime);
             Bleed(Time.deltaTime);
             ShowInstall(Time.deltaTime);
+            // 다른 사람이 지나가도 내 화면의 풀숲이 밀린다. 뗏목 위는 식물이 없다.
+            if (_remoteDeck == null) PlantSway.Walk(this, transform.position);
         }
 
         private void ReportDeck()

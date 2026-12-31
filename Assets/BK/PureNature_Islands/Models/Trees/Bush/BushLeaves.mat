@@ -186,6 +186,7 @@ Material:
     - _NormalPower: 0.5
     - _OcclusionStrength: 1
     - _Parallax: 0.02
+    - _PlantSway: 1
     - _Power: 0.1
     - _PrimaryFactor: 1.01
     - _PrimaryFactor1: 1.02

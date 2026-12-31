@@ -954,6 +954,7 @@ namespace ProjectCE.Features.Hunting
         public int CountBushStrip(Vector3Int key)
         {
             bushes ??= NewBushes();
+            ShakeBush(key);
             return bushes.CountStrip(key);
         }
 
@@ -961,6 +962,7 @@ namespace ProjectCE.Features.Hunting
         public void ApplyBushStrips(Vector3Int key, int count)
         {
             bushes ??= NewBushes();
+            if (count > bushes.StripsOf(key)) ShakeBush(key);
             bushes.SetStrips(key, count);
         }
 

@@ -183,6 +183,8 @@ Shader "BK/Grass"
 			return tess;
 		}
 		#endif //ASE_TESS_FUNCS
+		// [ProjectCE] 플레이어가 지나가면 밀리는 움직임(값은 Core PlantSway.cs가 넘긴다)
+		#include "Assets/_Project/Shared/Resources/Shared/Shaders/PlantSway.hlsl"
 		ENDHLSL
 
 		
@@ -480,6 +482,7 @@ Shader "BK/Grass"
 				#endif
 
 				float3 vertexValue = MicroWind125;
+				vertexValue += TransformWorldToObjectDir( CE_PlantSway( ase_positionWS, GetObjectToWorldMatrix()._m13 ), false ); // [ProjectCE]
 
 				#ifdef ASE_ABSOLUTE_VERTEX_POS
 					input.positionOS.xyz = vertexValue;
@@ -1179,6 +1182,7 @@ Shader "BK/Grass"
 				#endif
 
 				float3 vertexValue = MicroWind125;
+				vertexValue += TransformWorldToObjectDir( CE_PlantSway( ase_positionWS, GetObjectToWorldMatrix()._m13 ), false ); // [ProjectCE]
 				#ifdef ASE_ABSOLUTE_VERTEX_POS
 					input.positionOS.xyz = vertexValue;
 				#else
@@ -1574,6 +1578,7 @@ Shader "BK/Grass"
 				#endif
 
 				float3 vertexValue = MicroWind125;
+				vertexValue += TransformWorldToObjectDir( CE_PlantSway( ase_positionWS, GetObjectToWorldMatrix()._m13 ), false ); // [ProjectCE]
 
 				#ifdef ASE_ABSOLUTE_VERTEX_POS
 					input.positionOS.xyz = vertexValue;
@@ -1936,6 +1941,7 @@ Shader "BK/Grass"
 				#endif
 
 				float3 vertexValue = MicroWind125;
+				vertexValue += TransformWorldToObjectDir( CE_PlantSway( ase_positionWS, GetObjectToWorldMatrix()._m13 ), false ); // [ProjectCE]
 
 				#ifdef ASE_ABSOLUTE_VERTEX_POS
 					input.positionOS.xyz = vertexValue;
@@ -2308,6 +2314,7 @@ Shader "BK/Grass"
 				#endif
 
 				float3 vertexValue = MicroWind125;
+				vertexValue += TransformWorldToObjectDir( CE_PlantSway( ase_positionWS, GetObjectToWorldMatrix()._m13 ), false ); // [ProjectCE]
 
 				#ifdef ASE_ABSOLUTE_VERTEX_POS
 					input.positionOS.xyz = vertexValue;
@@ -2701,6 +2708,7 @@ Shader "BK/Grass"
 				#endif
 
 				float3 vertexValue = MicroWind125;
+				vertexValue += TransformWorldToObjectDir( CE_PlantSway( ase_positionWS, GetObjectToWorldMatrix()._m13 ), false ); // [ProjectCE]
 
 				#ifdef ASE_ABSOLUTE_VERTEX_POS
 					input.positionOS.xyz = vertexValue;
@@ -3216,6 +3224,7 @@ Shader "BK/Grass"
 				#endif
 
 				float3 vertexValue = MicroWind125;
+				vertexValue += TransformWorldToObjectDir( CE_PlantSway( ase_positionWS, GetObjectToWorldMatrix()._m13 ), false ); // [ProjectCE]
 
 				#ifdef ASE_ABSOLUTE_VERTEX_POS
 					input.positionOS.xyz = vertexValue;
@@ -3779,6 +3788,7 @@ Shader "BK/Grass"
 				#endif
 
 				float3 vertexValue = MicroWind125;
+				vertexValue += TransformWorldToObjectDir( CE_PlantSway( ase_positionWS, GetObjectToWorldMatrix()._m13 ), false ); // [ProjectCE]
 
 				#ifdef ASE_ABSOLUTE_VERTEX_POS
 					input.positionOS.xyz = vertexValue;
@@ -4147,6 +4157,7 @@ Shader "BK/Grass"
 				#endif
 
 				float3 vertexValue = MicroWind125;
+				vertexValue += TransformWorldToObjectDir( CE_PlantSway( ase_positionWS, GetObjectToWorldMatrix()._m13 ), false ); // [ProjectCE]
 
 				#ifdef ASE_ABSOLUTE_VERTEX_POS
 					input.positionOS.xyz = vertexValue;

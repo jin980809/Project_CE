@@ -49,7 +49,7 @@ namespace ProjectCE.Features.Hunting
 
         void BeginSweep()
         {
-            sweepKnown = sharkChecked = swingLanded = false;
+            sweepKnown = sharkChecked = swingLanded = swingCut = false;
             swingStruck.Clear();
         }
 
@@ -82,10 +82,11 @@ namespace ProjectCE.Features.Hunting
                     sweepGrip = lineGrip;
                     sweepTip = lineTip;
                 }
-                bool landed = swingLanded;
+                bool landed = swingLanded || swingCut;
                 StrikeSwept(linePhase >= hitAt);
-                // 맞혔을 때만 닳는다. 무기가 부서질 수 있어, 방장에게 맞힌 소식이 모두 간 뒤에 둔다.
-                if (!landed && swingLanded && heldWear != null && heldItem.TryGetHeld(out var weapon))
+                CutBush();
+                // 짐승을 맞혔거나 덤불을 벴을 때만 한 번 닳는다. 무기가 부서질 수 있어, 방장에게 맞힌 소식이 모두 간 뒤에 둔다.
+                if (!landed && (swingLanded || swingCut) && heldWear != null && heldItem.TryGetHeld(out var weapon))
                     heldWear.Wear(weapon, swingWeapon is MeleeWeapon.Spear or MeleeWeapon.Knife ? ItemDurability.WeaponHit : ItemDurability.ToolHit);
             }
             sweepGrip = lineGrip;
@@ -177,27 +178,30 @@ namespace ProjectCE.Features.Hunting
                 var gap = Vector2.Lerp(a, b, along) - from;
                 hit = gap.sqrMagnitude < MeleeClose * MeleeClose && Vector2.Dot(gap, Above(SwingAhead)) >= 0;
             }
-            if (!hit)
-            {
-                float travel = Mathf.Max((lineTip - sweepTip).magnitude, (lineGrip - sweepGrip).magnitude);
-                int steps = Mathf.Clamp(Mathf.CeilToInt(travel / SweepStep), 1, SweepMostSteps);
-                for (int i = 0; i <= steps && !hit; i++)
-                {
-                    float t = i / (float)steps;
-                    var grip = Vector3.Lerp(sweepGrip, lineGrip, t);
-                    // 무기는 손을 중심으로 돌므로 끝도 원을 그리게 잇는다.
-                    var tip = grip + Vector3.Slerp(sweepTip - sweepGrip, lineTip - lineGrip, t);
-                    from = Above(grip);
-                    hit = Gap(from, Above(tip), a, b, out along) <= reach;
-                }
-            }
-            if (!hit) return false;
+            if (!hit && !BladeOver(a, b, reach, out along)) return false;
             var body = Vector3.Lerp(tail, nose, along);
             if (SwingBlocked(origin, new Vector3(body.x, feet.y, body.z))) return false;
             // 효과는 몸속이 아니라 때린 사람 쪽 겉에서 터지게 한다.
             var toward = origin + Vector3.up * SwingHeight - body;
             at = body + toward.normalized * Mathf.Min(radius, toward.magnitude);
             return true;
+        }
+
+        // 위에서 봤을 때 지난 프레임부터 지금까지 무기가 지나간 자리가 선분 a~b에서 reach 안에 들었는지. along: a~b에서 닿은 곳(0~1).
+        bool BladeOver(Vector2 a, Vector2 b, float reach, out float along)
+        {
+            along = 0;
+            float travel = Mathf.Max((lineTip - sweepTip).magnitude, (lineGrip - sweepGrip).magnitude);
+            int steps = Mathf.Clamp(Mathf.CeilToInt(travel / SweepStep), 1, SweepMostSteps);
+            for (int i = 0; i <= steps; i++)
+            {
+                float t = i / (float)steps;
+                var grip = Vector3.Lerp(sweepGrip, lineGrip, t);
+                // 무기는 손을 중심으로 돌므로 끝도 원을 그리게 잇는다.
+                var tip = grip + Vector3.Slerp(sweepTip - sweepGrip, lineTip - lineGrip, t);
+                if (Gap(Above(grip), Above(tip), a, b, out along) <= reach) return true;
+            }
+            return false;
         }
 
         // 나무·바위·벽이 사이에 있으면 맞지 않는다. 바위에 기대거나 가지에 앉은 짐승까지 막히지 않게 짐승 바로 앞(.25m)은 보지 않는다.

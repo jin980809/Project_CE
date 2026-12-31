@@ -2,6 +2,11 @@
 // 팀 프로젝트가 URP라서 내장 파이프라인용 surface shader를 URP HLSL로 다시 썼다. 양면(Cull Off), 그림자 주고받기, Forward+ 추가 조명(모닥불 불빛)을 지원한다.
 Shader "Hunting/Painted"
 {
+    Properties
+    {
+        // 덤불 열매만 1: 플레이어가 지나갈 때 덤불과 같이 밀린다(PlantSway.hlsl).
+        _PlantSway ("Plant sway", Float) = 0
+    }
     SubShader
     {
         Tags { "RenderType"="Opaque" "RenderPipeline"="UniversalPipeline" "Queue"="Geometry" }
@@ -10,7 +15,15 @@ Shader "Hunting/Painted"
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         CBUFFER_START(UnityPerMaterial)
+            float _PlantSway;
         CBUFFER_END
+        #include "Assets/_Project/Shared/Resources/Shared/Shaders/PlantSway.hlsl"
+        float3 PaintedPosition(float3 positionOS)
+        {
+            float3 ws = TransformObjectToWorld(positionOS);
+            if (_PlantSway > 0) ws += CE_PlantSway(ws, GetObjectToWorldMatrix()._m13) * _PlantSway;
+            return ws;
+        }
         ENDHLSL
 
         Pass
@@ -42,7 +55,7 @@ Shader "Hunting/Painted"
             Varyings Vert(Attributes v)
             {
                 Varyings o;
-                o.positionWS = TransformObjectToWorld(v.positionOS.xyz);
+                o.positionWS = PaintedPosition(v.positionOS.xyz);
                 o.positionCS = TransformWorldToHClip(o.positionWS);
                 o.normalWS = TransformObjectToWorldNormal(v.normalOS);
                 o.fog = ComputeFogFactor(o.positionCS.z);
@@ -95,7 +108,7 @@ Shader "Hunting/Painted"
 
             float4 Vert(Attributes v) : SV_POSITION
             {
-                float3 position = TransformObjectToWorld(v.positionOS.xyz);
+                float3 position = PaintedPosition(v.positionOS.xyz);
                 float3 normal = TransformObjectToWorldNormal(v.normalOS);
             #if defined(_CASTING_PUNCTUAL_LIGHT_SHADOW)
                 float3 toLight = normalize(_LightPosition - position);
@@ -125,7 +138,7 @@ Shader "Hunting/Painted"
             HLSLPROGRAM
             #pragma vertex Vert
             #pragma fragment Frag
-            float4 Vert(float4 positionOS : POSITION) : SV_POSITION { return TransformObjectToHClip(positionOS.xyz); }
+            float4 Vert(float4 positionOS : POSITION) : SV_POSITION { return TransformWorldToHClip(PaintedPosition(positionOS.xyz)); }
             half Frag() : SV_Target { return 0; }
             ENDHLSL
         }
@@ -144,7 +157,7 @@ Shader "Hunting/Painted"
             Varyings Vert(Attributes v)
             {
                 Varyings o;
-                o.positionCS = TransformObjectToHClip(v.positionOS.xyz);
+                o.positionCS = TransformWorldToHClip(PaintedPosition(v.positionOS.xyz));
                 o.normalWS = TransformObjectToWorldNormal(v.normalOS);
                 return o;
             }

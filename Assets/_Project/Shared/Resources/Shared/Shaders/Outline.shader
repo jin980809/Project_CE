@@ -14,6 +14,7 @@ Shader "ProjectCE/Outline"
         _Cutoff ("Alpha cutoff", Range(0, 1)) = 0.5
         _Center ("Center (world)", Vector) = (0, 0, 0, 0)
         _Lift ("카메라 쪽으로 당기는 깊이 (m)", Float) = 0
+        _PlantSway ("덤불처럼 지나갈 때 밀리는 정도", Float) = 0
         [Enum(UnityEngine.Rendering.CompareFunction)] _StencilComp ("Stencil compare", Float) = 8
         [Enum(UnityEngine.Rendering.StencilOp)] _StencilPass ("Stencil pass", Float) = 2
         [Enum(UnityEngine.Rendering.CompareFunction)] _ZTest ("Z test", Float) = 4
@@ -52,7 +53,9 @@ Shader "ProjectCE/Outline"
                 float _Cutoff;
                 float4 _Center;
                 float _Lift;
+                float _PlantSway;
             CBUFFER_END
+            #include "Assets/_Project/Shared/Resources/Shared/Shaders/PlantSway.hlsl"
 
             struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; };
             struct Varyings { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; };
@@ -61,6 +64,7 @@ Shader "ProjectCE/Outline"
             {
                 Varyings o;
                 float3 ws = TransformObjectToWorld(v.positionOS.xyz);
+                if (_PlantSway > 0) ws += CE_PlantSway(ws, GetObjectToWorldMatrix()._m13) * _PlantSway;
                 float4 cs = TransformWorldToHClip(ws);
                 float4 center = TransformWorldToHClip(_Center.xyz);
                 if (_Width > 0 && center.w > 1e-4 && cs.w > 1e-4)
